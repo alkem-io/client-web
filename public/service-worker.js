@@ -34,8 +34,11 @@ async function checkVersion(currentVersion) {
   try {
     const response = await fetch(`${VERSION_URL}?${Date.now()}`, { cache: 'no-store' });
     if (response.status === 503) {
-      // Planned maintenance. Each page reloads itself: only the page knows its address after
-      // client-side navigation (a client's url here is the one its document was loaded with).
+      // Planned maintenance answers with our own page. Any other 503 (a proxy's) is no reason to
+      // reload a tab and lose what was typed in it.
+      if (!(await response.text()).includes(PAGE_MARKER)) return;
+      // Each page reloads itself: only the page knows its address after client-side navigation
+      // (a client's url here is the one its document was loaded with).
       const windows = await self.clients.matchAll({ type: 'window' });
       windows.forEach(client => client.postMessage({ type: EventTypes.MAINTENANCE }));
       return;

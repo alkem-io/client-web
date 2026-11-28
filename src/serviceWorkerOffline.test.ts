@@ -203,9 +203,11 @@ describe('service worker version check — refills a store the install missed', 
 });
 
 describe('service worker version check — planned maintenance (US5)', () => {
-  it('asks every window to reload itself on a 503, and does nothing else', async () => {
+  const plannedPage = '<html data-alkemio-maintenance lang="en"><title>Planned maintenance</title></html>';
+
+  it('asks every window to reload itself on the planned page, and does nothing else', async () => {
     const json = vi.fn();
-    fetchStub.mockResolvedValue({ status: 503, json });
+    fetchStub.mockResolvedValue({ status: 503, json, text: () => Promise.resolve(plannedPage) });
     const spaces = windowClient('https://alkem.io/spaces');
     const home = windowClient('https://alkem.io/home');
     matchAll.mockResolvedValue([spaces, home]);
@@ -218,6 +220,22 @@ describe('service worker version check — planned maintenance (US5)', () => {
     expect(spaces.postMessage).toHaveBeenCalledWith({ type: 'MAINTENANCE' });
     expect(home.postMessage).toHaveBeenCalledTimes(1);
     expect(home.postMessage).toHaveBeenCalledWith({ type: 'MAINTENANCE' });
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+    expect(cachesStub.match).not.toHaveBeenCalled();
+    expect(json).not.toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it('asks for no reload on a 503 that is not the planned page', async () => {
+    const json = vi.fn();
+    const proxyError = '<html><body><h1>503 Service Unavailable</h1></body></html>';
+    fetchStub.mockResolvedValue({ status: 503, json, text: () => Promise.resolve(proxyError) });
+    const client = windowClient('https://alkem.io/spaces');
+    matchAll.mockResolvedValue([client]);
+
+    await fireMessage('CHECK_VERSION', '1.1.0');
+
+    expect(client.postMessage).not.toHaveBeenCalled();
     expect(fetchStub).toHaveBeenCalledTimes(1);
     expect(cachesStub.match).not.toHaveBeenCalled();
     expect(json).not.toHaveBeenCalled();
