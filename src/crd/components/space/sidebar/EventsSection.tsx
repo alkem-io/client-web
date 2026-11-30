@@ -14,6 +14,7 @@ type SidebarEventItem = {
 
 type EventsSectionProps = {
   events: SidebarEventItem[];
+  status?: string;
   onShowCalendar?: () => void;
   onAddEvent?: () => void;
   /** Optional — when set, each row becomes interactive. */
@@ -26,6 +27,7 @@ type EventsSectionProps = {
 
 export function EventsSection({
   events,
+  status,
   onShowCalendar,
   onAddEvent,
   onEventClick,
@@ -67,8 +69,9 @@ export function EventsSection({
           </Button>
         )}
       </div>
+      {status && <output className="px-3 text-body text-muted-foreground">{status}</output>}
       {events.length === 0 ? (
-        <p className="px-3 text-body text-muted-foreground">{t('sidebar.noEvents')}</p>
+        !status && <p className="px-3 text-body text-muted-foreground">{t('sidebar.noEvents')}</p>
       ) : (
         <ul className="space-y-2 px-3">
           {events.map(event => {

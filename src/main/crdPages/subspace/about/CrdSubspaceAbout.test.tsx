@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import type { SpaceAboutData } from '@/crd/components/space/SpaceAboutView';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { subspaceAbout } from '@/domain/space/context/SubspaceContext';
 import { CrdSubspaceAbout } from './CrdSubspaceAbout';
 
@@ -34,7 +35,12 @@ const user = {
   id: 'u1',
   actorType: 'user',
   url: '/user/u1',
-  about: { __typename: 'About', displayName: 'Ada', avatar: null, location: { city: 'Delft', country: 'NL' } },
+  about: {
+    ...aboutFacetFixture(),
+    __typename: 'About',
+    displayName: 'Ada',
+    location: { city: 'Delft', country: 'NL' },
+  },
 };
 // The subspace D2 Space document fields About reads (021 F054-F068).
 const space = {
@@ -93,7 +99,7 @@ vi.mock('@/domain/space/hooks/useSubSpace', () => ({
   }),
 }));
 
-// The About reads the page's cached Space document only (cache-only): any request is recorded and fails the test.
+// The About reads the page's cached Space document; its only request is the guidelines id lookup (SpaceAboutDetails).
 function renderAbout(ui: ReactElement) {
   const sent: string[] = [];
   const client = new ApolloClient({
@@ -108,7 +114,7 @@ function renderAbout(ui: ReactElement) {
 }
 
 describe('CrdSubspaceAbout (021 T021, the page D2 data)', () => {
-  test('renders the About from the Space document, purpose facet and links included, with no request', () => {
+  test('renders the About from the Space document, purpose facet and links included; asks only for the guidelines id', () => {
     const sent = renderAbout(<CrdSubspaceAbout open={true} onClose={() => {}} />);
     expect(dialog?.data).toEqual({
       name: 'Subspace',
@@ -119,7 +125,28 @@ describe('CrdSubspaceAbout (021 T021, the page D2 data)', () => {
       who: 'Everyone',
       why: 'Because climate',
       provider: { name: 'Host', avatarUrl: undefined, type: 'organization', location: 'Delft, NL', href: '/user/u1' },
-      leadUsers: [{ name: 'Ada', avatarUrl: undefined, type: 'person', location: 'Delft, NL', href: '/user/u1' }],
+      // The lead's hover card (#10570): no Message action, contactability is not served (usersContactability).
+      leadUsers: [
+        {
+          name: 'Ada',
+          avatarUrl: undefined,
+          type: 'person',
+          location: 'Delft, NL',
+          href: '/user/u1',
+          preview: {
+            id: 'u1',
+            type: 'user',
+            name: 'Ada',
+            avatarUrl: undefined,
+            href: '/user/u1',
+            locationLabel: 'Delft, NL',
+            tagline: undefined,
+            tags: [],
+            self: false,
+            canMessage: false,
+          },
+        },
+      ],
       leadOrganizations: [],
       references: [
         { name: 'First', uri: 'https://example.org/a', description: 'Read' },
@@ -129,7 +156,7 @@ describe('CrdSubspaceAbout (021 T021, the page D2 data)', () => {
       classifications: [],
     });
     expect(dialog?.memberCount).toBe('12');
-    expect(sent).toEqual([]);
+    expect(sent).toEqual(['SpaceAboutDetails']);
   });
 
   test('a closed About issues no apply-flow request', () => {

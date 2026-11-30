@@ -1,0 +1,26 @@
+query MemoDocument($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Document {
+      url
+      about {
+        displayName
+      }
+      can {
+        edit
+        rename
+        delete
+        sign
+      }
+    }
+  }
+}
+
+mutation RenameMemoDocument($id: UUID!, $displayName: String!) {
+  updateDocument(id: $id, about: { displayName: $displayName }) {
+    id
+    about {
+      displayName
+    }
+  }
+}

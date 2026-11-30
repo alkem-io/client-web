@@ -1,6 +1,7 @@
 import type { ApolloError } from '@apollo/client';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { trackChatOpen } from '@/core/analytics/events/unifiedChat';
 import {
   useV2DashboardActivityQuery,
   useV2DashboardFeedSpacesQuery,
@@ -11,7 +12,6 @@ import {
   useV2DashboardSaveUserSettingsMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { RoleName } from '@/core/apollo/generated-v2/legacy-vocabulary';
-import { isNotServedYet } from '@/core/apollo/hooks/nativeErrorWording';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useReportedQueryError } from '@/core/apollo/hooks/useReportedQueryError';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
@@ -24,11 +24,17 @@ import { DashboardSidebar } from '@/crd/components/dashboard/DashboardSidebar';
 import { MyMembershipsPanel } from '@/crd/components/dashboard/MyMemberships/MyMembershipsPanel';
 import { RecentSpaces } from '@/crd/components/dashboard/RecentSpaces';
 import { TipsAndTricksDialog } from '@/crd/components/dashboard/TipsAndTricksDialog';
+import { UnreadSummaryRow } from '@/crd/components/dashboard/UnreadSummaryRow';
+import { useActivityContinuation } from '@/domain/collaboration/activity/useActivityContinuation';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { useHomeSpaceSettings } from '@/domain/community/userCurrent/useHomeSpaceSettings';
 import { CrdCreateSpaceDialog } from '@/main/crdPages/topLevelPages/createSpace/CrdCreateSpaceDialog';
 import { CrdVCCreationWizardDialog } from '@/main/crdPages/topLevelPages/vcPages/creationWizard/CrdVCCreationWizardDialog';
+import { useNativeInbox } from '@/main/inAppNotifications/native/NativeInboxProvider';
+import { useUnreadNotificationsCount } from '@/main/inAppNotifications/useUnreadNotificationsCount';
 import { URL_SPACE_EXPLORER } from '@/main/routing/urlBuilders';
+import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
+import { useUnreadConversationsCount } from '@/main/userMessaging/useUnreadConversationsCount';
 import { LEGACY_VIEW_KEY, resolveActivityView, SEED_FLAG_KEY, shouldSeedFromLegacy } from './activityViewPreference';
 import {
   type DashboardSpace,
@@ -72,12 +78,19 @@ export default function DashboardWithMemberships({
   const { t } = useTranslation('crd-dashboard');
   const { t: tMain } = useTranslation();
   const navigate = useNavigate();
-  const { platformRoles, userModel } = useCurrentUserContext();
+  const { loadingMe, platformRoles, userModel } = useCurrentUserContext();
   const handleError = useApolloErrorHandler();
   // The raw core.user_settings value: setSettings replaces the whole setting, so a write carries every other key.
   const { data: foundation } = useNativeFoundation();
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const [createVcOpen, setCreateVcOpen] = useState(false);
+
+  // Phone-only unread rows: the same cache-first counts as the header chat badge and bell.
+  const unreadMessagesCount = useUnreadConversationsCount();
+  const unreadNotificationsCount = useUnreadNotificationsCount();
+  const { setIsOpen: setMessagingOpen } = useUserMessagingContext();
+  // The Notifications row opens the same served native inbox the header bell opens; its count is that inbox's unread.
+  const inbox = useNativeInbox();
 
   // Activity view toggle — persisted per-user in UserSettings.dashboard.activityView.
   // Default: Activity view on (true) when the user has never set it (FR-024). A local
@@ -90,8 +103,9 @@ export default function DashboardWithMemberships({
   const [saveUserSettings] = useV2DashboardSaveUserSettingsMutation();
 
   // screens-dispositions.tsv:5213 (L009): setSettings(viewer, 'core', 'user_settings'); the returned actor settings
-  // update the foundation viewer in the cache, replacing the legacy UserSettings refetch.
-  const persistActivityView = (enabled: boolean) => {
+  // update the foundation viewer in the cache, replacing the legacy UserSettings refetch. A `quiet` write is one
+  // nobody asked for (the seed below), so its refusal raises no toast.
+  const persistActivityView = (enabled: boolean, quiet = false) => {
     if (!userId) return;
     const settings = (foundation?.viewer.actor?.settings ?? {}) as { dashboard?: Record<string, unknown> };
     saveUserSettings({
@@ -103,7 +117,7 @@ export default function DashboardWithMemberships({
       // Persist failed — drop the local override so the UI falls back to the
       // last-known server value rather than showing a change that didn't save.
       setActivityOverride(null);
-      handleError(error);
+      if (!quiet) handleError(error);
     });
   };
 
@@ -121,7 +135,8 @@ export default function DashboardWithMemberships({
     const legacy = localStorage.getItem(LEGACY_VIEW_KEY);
     if (shouldSeedFromLegacy(legacy, settingActivityView)) {
       setActivityOverride(false);
-      persistActivityView(false);
+      // Nobody asked for this write, so a refusal must not raise a toast.
+      persistActivityView(false, true);
     }
     localStorage.setItem(SEED_FLAG_KEY, '1');
   }, [userId, settingActivityView]);
@@ -171,8 +186,11 @@ export default function DashboardWithMemberships({
     skip: activityEnabled,
   });
   useReportedQueryError(exploreError);
-  // The sidebar's document (one viewer.account read serves the resources, the host section and the campaign).
-  const { data: hostedData, loading: hostedLoading, error: hostedError } = useV2DashboardHostedResourcesQuery();
+  const {
+    data: hostedData,
+    loading: hostedLoading,
+    error: hostedError,
+  } = useV2DashboardHostedResourcesQuery({ skip: loadingMe });
   useReportedQueryError(hostedError);
 
   const hostedSpaces = hostedData?.viewer.account?.hosted.spaces ?? [];
@@ -185,6 +203,7 @@ export default function DashboardWithMemberships({
 
   // Sidebar
   const sidebarData = useDashboardSidebar({
+    hosted: hostedData?.viewer.account?.hosted,
     onInvitationsClick: onPendingMembershipsClick,
     onTipsAndTricksClick: dialogState.openTipsAndTricks,
     onCreateSpaceClick: () => setCreateSpaceOpen(true),
@@ -205,7 +224,7 @@ export default function DashboardWithMemberships({
     { value: 'all', label: t('activity.filter.space.all') },
     ...flatSpaces.map(space => ({
       value: space.id,
-      label: space.about.displayName,
+      label: space.about.displayName ?? '',
     })),
   ];
 
@@ -245,10 +264,7 @@ export default function DashboardWithMemberships({
     skip: !needsActivityData || flatSpaces.length === 0,
     notifyOnNetworkStatusChange: true,
   });
-  // Query.activity is NOT1's: while it is not served, each feed shows its not-available state once, with no toast,
-  // retry or fetchMore.
-  const spaceActivityUnavailable = isNotServedYet(spaceActivityError);
-  useReportedQueryError(spaceActivityUnavailable ? undefined : spaceActivityError);
+  useReportedQueryError(spaceActivityError);
 
   const {
     data: personalActivityData,
@@ -260,9 +276,7 @@ export default function DashboardWithMemberships({
     skip: !needsActivityData || flatSpaces.length === 0,
     notifyOnNetworkStatusChange: true,
   });
-  const personalActivityUnavailable = isNotServedYet(personalActivityError);
-  useReportedQueryError(personalActivityUnavailable ? undefined : personalActivityError);
-  const activityUnavailableText = tMain('apollo.errors.userMessages.operations.notAvailableYet');
+  useReportedQueryError(personalActivityError);
 
   const spaceActivityItems = mapNativeActivityToFeedItems(
     spaceActivityData?.activity.edges.map(edge => edge.node) ?? [],
@@ -275,32 +289,18 @@ export default function DashboardWithMemberships({
 
   const spacePageInfo = spaceActivityData?.activity.pageInfo;
   const personalPageInfo = personalActivityData?.activity.pageInfo;
-  const [loadingMoreSpaceActivity, setLoadingMoreSpaceActivity] = useState(false);
-  const [loadingMorePersonalActivity, setLoadingMorePersonalActivity] = useState(false);
-
-  const loadMoreSpaceActivity = async () => {
-    if (loadingMoreSpaceActivity || !spacePageInfo?.endCursor) return;
-    setLoadingMoreSpaceActivity(true);
-    try {
-      await fetchMoreSpaceActivity({
-        variables: { first: ACTIVITY_PAGE_SIZE, after: spacePageInfo.endCursor, ...spaceActivityFilter_ },
-      });
-    } finally {
-      setLoadingMoreSpaceActivity(false);
-    }
-  };
-
-  const loadMorePersonalActivity = async () => {
-    if (loadingMorePersonalActivity || !personalPageInfo?.endCursor) return;
-    setLoadingMorePersonalActivity(true);
-    try {
-      await fetchMorePersonalActivity({
-        variables: { first: ACTIVITY_PAGE_SIZE, after: personalPageInfo.endCursor, ...personalActivityFilter_ },
-      });
-    } finally {
-      setLoadingMorePersonalActivity(false);
-    }
-  };
+  const spaceContinuation = useActivityContinuation(
+    spacePageInfo,
+    JSON.stringify([spaceActivityFilter, roleFilter]),
+    dialogState.openDialog === 'my-space-activity',
+    after => fetchMoreSpaceActivity({ variables: { first: ACTIVITY_PAGE_SIZE, after, ...spaceActivityFilter_ } })
+  );
+  const personalContinuation = useActivityContinuation(
+    personalPageInfo,
+    personalSpaceFilter,
+    dialogState.openDialog === 'my-activity',
+    after => fetchMorePersonalActivity({ variables: { first: ACTIVITY_PAGE_SIZE, after, ...personalActivityFilter_ } })
+  );
 
   // Memberships panel — reuses the same query loaded above.
   const membershipsItems = mapDashboardMemberships(memberships);
@@ -336,6 +336,16 @@ export default function DashboardWithMemberships({
           />
         }
       >
+        <UnreadSummaryRow
+          kind="messages"
+          count={unreadMessagesCount}
+          onOpen={() => {
+            trackChatOpen('homeUnreadRow');
+            setMessagingOpen(true);
+          }}
+        />
+        <UnreadSummaryRow kind="notifications" count={unreadNotificationsCount} onOpen={() => inbox?.open()} />
+
         {activityEnabled && (
           <RecentSpaces
             spaces={recentSpaces}
@@ -356,7 +366,7 @@ export default function DashboardWithMemberships({
               feedId="inline-spaces"
               title={t('activity.spacesTitle')}
               items={spaceActivityItems}
-              unavailableText={spaceActivityUnavailable ? activityUnavailableText : undefined}
+              hasMore={spacePageInfo?.hasNextPage ?? false}
               loading={spaceActivityLoading && spaceActivityItems.length === 0}
               spaceFilter={spaceActivityFilter}
               spaceFilterOptions={spaceFilterOptions}
@@ -372,7 +382,7 @@ export default function DashboardWithMemberships({
               feedId="inline-personal"
               title={t('activity.personalTitle')}
               items={personalActivityItems}
-              unavailableText={personalActivityUnavailable ? activityUnavailableText : undefined}
+              hasMore={personalPageInfo?.hasNextPage ?? false}
               loading={personalActivityLoading && personalActivityItems.length === 0}
               spaceFilter={personalSpaceFilter}
               spaceFilterOptions={spaceFilterOptions}
@@ -418,14 +428,13 @@ export default function DashboardWithMemberships({
           feedId="dialog-personal"
           title=""
           items={personalActivityItems}
-          unavailableText={personalActivityUnavailable ? activityUnavailableText : undefined}
           loading={personalActivityLoading && personalActivityItems.length === 0}
           spaceFilter={personalSpaceFilter}
           spaceFilterOptions={spaceFilterOptions}
           onSpaceFilterChange={setPersonalSpaceFilter}
-          onLoadMore={loadMorePersonalActivity}
-          hasMore={personalPageInfo?.hasNextPage ?? false}
-          loadingMore={loadingMorePersonalActivity}
+          onLoadMore={personalContinuation.loadMore}
+          hasMore={personalContinuation.hasMore}
+          loadingMore={personalContinuation.loadingMore}
           embedded={true}
         />
       </ActivityDialog>
@@ -440,7 +449,6 @@ export default function DashboardWithMemberships({
           feedId="dialog-spaces"
           title=""
           items={spaceActivityItems}
-          unavailableText={spaceActivityUnavailable ? activityUnavailableText : undefined}
           loading={spaceActivityLoading && spaceActivityItems.length === 0}
           spaceFilter={spaceActivityFilter}
           spaceFilterOptions={spaceFilterOptions}
@@ -448,9 +456,9 @@ export default function DashboardWithMemberships({
           roleFilter={roleFilter}
           roleFilterOptions={roleFilterOptions}
           onRoleFilterChange={setRoleFilter}
-          onLoadMore={loadMoreSpaceActivity}
-          hasMore={spacePageInfo?.hasNextPage ?? false}
-          loadingMore={loadingMoreSpaceActivity}
+          onLoadMore={spaceContinuation.loadMore}
+          hasMore={spaceContinuation.hasMore}
+          loadingMore={spaceContinuation.loadingMore}
           embedded={true}
         />
       </ActivityDialog>

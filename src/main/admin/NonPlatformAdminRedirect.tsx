@@ -1,6 +1,6 @@
 import type { FC, PropsWithChildren } from 'react';
-import { usePlatformLevelAuthorizationQuery } from '@/core/apollo/generated/apollo-hooks';
 import { canUseAdminArea } from '@/main/crdPages/topLevelPages/admin/adminSectionAccess';
+import { usePlatformAdminData } from '@/main/crdPages/topLevelPages/admin/usePlatformAdminData';
 import NonAdminRedirect from './NonAdminRedirect';
 
 /**
@@ -34,12 +34,7 @@ import NonAdminRedirect from './NonAdminRedirect';
  * `platform.authorization` silently denies half the model.
  */
 const NonPlatformAdminRedirect: FC<PropsWithChildren> = ({ children }) => {
-  const { data, loading } = usePlatformLevelAuthorizationQuery();
-
-  const privileges = [
-    ...(data?.platform.authorization?.myPrivileges ?? []),
-    ...(data?.platform.roleSet.authorization?.myPrivileges ?? []),
-  ];
+  const { privileges, roles, loading } = usePlatformAdminData();
 
   return (
     <NonAdminRedirect
@@ -48,7 +43,7 @@ const NonPlatformAdminRedirect: FC<PropsWithChildren> = ({ children }) => {
       // Slice B (T013): no single privilege admits to the platform area any
       // more — the decision is entirely `admitted`, derived per section.
       adminPrivilege={[]}
-      admitted={canUseAdminArea({ privileges, roles: data?.platform.roleSet.myRoles })}
+      admitted={canUseAdminArea({ privileges, roles })}
     >
       {children}
     </NonAdminRedirect>

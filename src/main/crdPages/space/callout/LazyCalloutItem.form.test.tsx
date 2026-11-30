@@ -1,12 +1,14 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalloutContributionType, CalloutFramingType } from '@/core/apollo/generated/graphql-schema';
+import { rememberEditedMemoMarkdown } from '@/main/crdPages/memo/memoPreview';
 import { LazyCalloutItem } from './LazyCalloutItem';
 
 const mocks = vi.hoisted(() => ({
   hasCommentsRoom: true,
   commentsEnabled: true,
+  framingMemo: undefined as { id: string; previewUrl?: string } | undefined,
 }));
 
 vi.mock('react-i18next', () => ({
@@ -32,7 +34,9 @@ const legacyCallout = () => ({
   draft: false,
   contributions: [],
   comments: mocks.hasCommentsRoom ? { id: 'room-1', messages: [] } : undefined,
-  framing: { type: CalloutFramingType.Form, profile: { displayName: 'Survey' } },
+  framing: mocks.framingMemo
+    ? { type: CalloutFramingType.Memo, profile: { displayName: 'Notes' }, memo: mocks.framingMemo }
+    : { type: CalloutFramingType.Form, profile: { displayName: 'Survey' } },
   settings: {
     framing: { commentsEnabled: mocks.commentsEnabled },
     contribution: { allowedTypes: [CalloutContributionType.Post], enabled: false },
@@ -46,7 +50,12 @@ vi.mock('../dataMappers/calloutDataMapper', () => ({
 }));
 
 vi.mock('@/crd/components/space/PostCard', () => ({
-  PostCard: (props: { children?: ReactNode }) => <div>{props.children}</div>,
+  PostCard: (props: { post: { framingMemoMarkdown?: string }; children?: ReactNode }) => (
+    <div>
+      <p data-testid="framing-memo">{props.post.framingMemoMarkdown ?? 'empty'}</p>
+      {props.children}
+    </div>
+  ),
   PostCardData: {},
 }));
 
@@ -66,6 +75,9 @@ vi.mock('@/main/crdPages/memo/MemoSignedCopiesDialogConnector', () => ({
 }));
 vi.mock('./CalloutDetailDialogConnector', () => ({ CalloutDetailDialogConnector: () => null }));
 vi.mock('./CalloutSettingsConnector', () => ({ CalloutSettingsConnector: () => null }));
+vi.mock('@/main/crdPages/topLevelPages/common/useSendMessageHandler', () => ({
+  useMessageContributor: () => vi.fn(),
+}));
 vi.mock('./CalloutShareDialog', () => ({ CalloutShareDialog: () => null }));
 vi.mock('./ContributionsPreviewConnector', () => ({ ContributionsPreviewConnector: () => null }));
 vi.mock('./CalloutPollConnector', () => ({ CalloutPollConnector: () => null }));
@@ -84,6 +96,7 @@ describe('LazyCalloutItem form framing', () => {
   beforeEach(() => {
     mocks.hasCommentsRoom = true;
     mocks.commentsEnabled = true;
+    mocks.framingMemo = undefined;
   });
 
   it('renders exactly one form fill-in on a card with a comments room', () => {
@@ -101,5 +114,38 @@ describe('LazyCalloutItem form framing', () => {
     mocks.hasCommentsRoom = false;
     render(<LazyCalloutItem calloutId="callout-1" calloutsSetId="callouts-set-1" />);
     expect(screen.getAllByTestId('framing-form')).toHaveLength(1);
+  });
+});
+
+describe('LazyCalloutItem framing memo feed preview', () => {
+  beforeEach(() => {
+    mocks.hasCommentsRoom = true;
+    mocks.commentsEnabled = true;
+  });
+
+  it('renders the memo preview file, then the edited text after its editor closes, with no reload', async () => {
+    const fetchMock = vi.fn(async () => new Response('# From the preview file'));
+    vi.stubGlobal('fetch', fetchMock);
+    mocks.framingMemo = { id: 'feed-memo-1', previewUrl: '/api/files/feed-memo-1-preview' };
+    render(<LazyCalloutItem calloutId="callout-1" calloutsSetId="callouts-set-1" />);
+    expect(await screen.findByText('# From the preview file')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/files/feed-memo-1-preview',
+      expect.objectContaining({ credentials: 'include' })
+    );
+    act(() => rememberEditedMemoMarkdown('feed-memo-1', '# Just edited'));
+    expect(screen.getByTestId('framing-memo').textContent).toBe('# Just edited');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the empty state and fetches nothing when the memo has no preview file', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    mocks.framingMemo = { id: 'feed-memo-2' };
+    render(<LazyCalloutItem calloutId="callout-1" calloutsSetId="callouts-set-1" />);
+    expect(screen.getByTestId('framing-memo').textContent).toBe('empty');
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { SpacePageDocument, SpaceTreeDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { SubspacesSection } from '@/crd/components/space/sidebar/SubspacesSection';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { spacePageVariables, spaceTreeVariables } from '@/domain/space/hooks/useSpacePage';
 import { nativePost } from '@/main/crdPages/space/dataMappers/nativePostFixtures.test-utils';
 import useSpaceDashboardNavigation from './useSpaceDashboardNavigation';
@@ -14,22 +15,29 @@ vi.mock('react-i18next', () => ({
 }));
 
 // A child space's face row in the space tree (NativeSubspaceCard).
-const card = (index: number, pinned = index === 1) => ({
+const card = (index: number, pinned = index === 1, sortOrder = index, name = `Child ${index}`) => ({
   __typename: 'Space',
   id: `child-${index}`,
   entityType: 'space',
   url: `/space/challenges/child-${index}`,
   pinned,
+  subspaceSortOrder: sortOrder,
   isContentPublic: index !== 2,
   status: 'ACTIVE',
   tags: [],
-  about: { __typename: 'About', displayName: `Child ${index}`, tagline: null, avatar: null, card: null },
+  about: { ...aboutFacetFixture(), __typename: 'About', displayName: name, tagline: null },
   membership: null,
   can: { __typename: 'SpaceCan', read: true },
   leads: [],
 });
 const treeEdges = (nodes: object[]) =>
   nodes.map((node, index) => ({ __typename: 'NodeEdge', cursor: `c${index}`, node }));
+const page = (nodes: object[], next = false) => ({
+  __typename: 'NodeConnection',
+  edges: treeEdges(nodes),
+  pageInfo: { __typename: 'PageInfo', hasNextPage: next, endCursor: next ? 'after-first-page' : null },
+  totalCount: null,
+});
 const NOT_SERVED = {
   errors: [
     { message: 'Unknown argument "stopAt"', extensions: { code: 'VALIDATION' }, locations: [{ line: 1, column: 1 }] },
@@ -55,10 +63,7 @@ const space = (sortMode: string) => ({
     tagline: null,
     description: null,
     location: null,
-    facets: [],
-    avatar: null,
-    banner: null,
-    card: null,
+    ...aboutFacetFixture(),
   },
   links: [],
   classifications: [],
@@ -67,6 +72,7 @@ const space = (sortMode: string) => ({
   host: null,
   leads: [],
   stages: [],
+  currentStage: null,
   membership: null,
   parent: null,
   entitlements: [],
@@ -95,7 +101,12 @@ const space = (sortMode: string) => ({
 });
 
 /** The Space document cached by the page, and the space tree: served with `count` child spaces among posts, or refused. */
-function setup(sortMode: string, count: number | 'not served', spaceId = 'space') {
+function setup(
+  sortMode: string,
+  children: ReturnType<typeof card>[] | 'not served',
+  spaceId = 'space',
+  remaining: ReturnType<typeof card>[] = []
+) {
   const sent: string[] = [];
   const client = new ApolloClient({
     cache: createV2Cache(),
@@ -103,8 +114,11 @@ function setup(sortMode: string, count: number | 'not served', spaceId = 'space'
       operation =>
         new Observable(observer => {
           sent.push(operation.operationName);
-          if (operation.operationName === 'SpaceTree' && count === 'not served') {
+          if (operation.operationName === 'SpaceTree' && children === 'not served') {
             observer.next(NOT_SERVED);
+            observer.complete();
+          } else if (operation.operationName === 'SpaceTree' && operation.variables.after === 'after-first-page') {
+            observer.next({ data: { tree: page(remaining) } });
             observer.complete();
           } else observer.error(new Error('unexpected'));
         })
@@ -115,19 +129,13 @@ function setup(sortMode: string, count: number | 'not served', spaceId = 'space'
     variables: spacePageVariables(spaceId, ['space']),
     data: { node: { ...space(sortMode), id: spaceId } },
   });
-  if (count !== 'not served') {
+  if (children !== 'not served') {
     // The tree lists the space's posts beside its child spaces; only the child spaces are links.
-    const children = Array.from({ length: count }, (_, index) => card(index + 1));
     client.writeQuery({
       query: SpaceTreeDocument,
       variables: spaceTreeVariables(spaceId),
       data: {
-        tree: {
-          __typename: 'NodeConnection',
-          edges: treeEdges([{ ...nativePost('post-1'), entityType: 'post' }, ...children]),
-          pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: `c${count}` },
-          totalCount: count + 1,
-        },
+        tree: page([{ ...nativePost('post-1'), entityType: 'post' }, ...children], remaining.length > 0),
       },
     });
   }
@@ -147,7 +155,10 @@ const renderSection = (children: { displayName: string; url: string }[] = [], un
 
 describe('useSpaceDashboardNavigation (021 T011, F040)', () => {
   test('the 7-view: six rows and Show all, the lock and the pin of an alphabetical parent, no request', () => {
-    const { sent, result } = setup('alphabetical', 12);
+    const childrenInOrder = Array.from({ length: 12 }, (_, index) =>
+      card(index + 1, index === 0, index, `Child ${String(index + 1).padStart(2, '0')}`)
+    );
+    const { sent, result } = setup('alphabetical', childrenInOrder);
     const children = result.current.dashboardNavigation?.children ?? [];
     expect(children.map(child => child.id)).toEqual([1, 2, 3, 4, 5, 6, 7].map(index => `child-${index}`));
     expect(children[0].pinned).toBe(true);
@@ -158,18 +169,44 @@ describe('useSpaceDashboardNavigation (021 T011, F040)', () => {
     expect(sent).toEqual([]);
   });
 
-  test('a custom-order parent shows no pin', () => {
-    const { result } = setup('custom', 3);
-    expect(result.current.dashboardNavigation?.children.map(child => child.pinned)).toEqual([false, false, false]);
+  test.each([
+    ['custom', [8, 5, 4, 6, 7, 1, 2], []],
+    ['alphabetical', [5, 6, 1, 2, 4, 7, 3], [5, 6, 1]],
+  ] as const)('takes the first seven in %s order after every cursor page', async (mode, expected, pinned) => {
+    const first = [
+      card(1, true, 30, 'Alpha'),
+      card(2, false, 30, 'Ägir'),
+      card(3, false, 40, 'Zulu'),
+      card(4, false, 20, 'Éclair'),
+      card(5, true, 10, 'Zulu'),
+      card(6, true, 20, 'Beta'),
+      card(7, false, 20, 'Éclair'),
+    ];
+    const { sent, result } = setup(mode, first, `space-${mode}`, [card(8, false, 0, 'Zzz')]);
+    expect(result.current.dashboardNavigation).toBeUndefined();
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const children = result.current.dashboardNavigation?.children ?? [];
+    expect(children.map(child => child.id)).toEqual(expected.map(id => `child-${id}`));
+    expect(children.filter(child => child.pinned).map(child => child.id)).toEqual(pinned.map(id => `child-${id}`));
+    expect(sent).toEqual(['SpaceTree']);
   });
 
-  test("the cached space tree serves its first 7 child spaces in the tree's order", () => {
-    const { sent, result } = setup('alphabetical', 500);
-    expect(result.current.dashboardNavigation?.children.map(child => child.displayName)).toEqual(
-      [1, 2, 3, 4, 5, 6, 7].map(index => `Child ${index}`)
+  test('agrees with the D8 prefix for accents, case and Unicode-equivalent names', () => {
+    const rows = [
+      card(1, false, 1, 'Ábaco'),
+      card(2, false, 2, 'Ägir'),
+      card(3, false, 3, 'Alpha'),
+      card(4, false, 4, 'A\u0301baco'),
+      card(5, false, 5, 'alpha'),
+      card(6, false, 6, 'alpha'),
+      card(7, false, 7, 'Banana'),
+      card(8, false, 8, 'Zebra'),
+    ];
+    const { result } = setup('alphabetical', rows);
+    expect(result.current.dashboardNavigation?.children.map(child => child.id)).toEqual(
+      [4, 1, 2, 5, 6, 3, 7].map(id => `child-${id}`)
     );
-    expect(result.current.loading).toBe(false);
-    expect(sent).toEqual([]);
   });
 
   test('skipped (no subspaceLinks widget): nothing read, not loading', () => {

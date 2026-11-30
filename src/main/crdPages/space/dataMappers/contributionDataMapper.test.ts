@@ -61,12 +61,12 @@ describe('mapAnyContributionToCardData', () => {
       collaboraDocument: {
         id: 'doc-4',
         documentType: CollaboraDocumentType.Presentation,
-        previewUrl: '/api/private/wopi/files/file-4/preview',
+        previewUrl: '/api/files/preview-4',
         profile: { displayName: 'Pitch deck' },
       },
     });
 
-    expect(result?.previewUrl).toBe('/api/private/wopi/files/file-4/preview');
+    expect(result?.previewUrl).toBe('/api/files/preview-4');
   });
 
   it('leaves previewUrl undefined when the backend resolves null (no backing file)', () => {

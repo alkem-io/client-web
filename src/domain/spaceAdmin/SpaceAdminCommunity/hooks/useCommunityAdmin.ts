@@ -1,14 +1,10 @@
-import type { ApolloError } from '@apollo/client';
 import { useEffect, useState } from 'react';
-import {
-  useSpaceCommunityAdminQuery,
-  useSpaceCommunityMembersQuery,
-  useSpaceCommunityVirtualContributorPickerQuery,
-} from '@/core/apollo/generated-v2/apollo-hooks';
+import { useSpaceCommunityAdminQuery, useSpaceCommunityMembersQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import useRoleSetApplicationsAndInvitations from '@/domain/access/ApplicationsAndInvitations/useRoleSetApplicationsAndInvitations';
 import type { ApplicationModel } from '@/domain/access/model/ApplicationModel';
 import type { InvitationModel } from '@/domain/access/model/InvitationModel';
 import type { PlatformInvitationModel } from '@/domain/access/model/PlatformInvitationModel';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import {
   ACTOR_TYPE,
   SPACE_ROLE,
@@ -105,8 +101,6 @@ const MEMBERS_PAGE_SIZE = 100;
 /** The roles the Community tab lists holders of (legacy `RELEVANT_ROLES.Community`). */
 const COMMUNITY_ROLES: readonly string[] = [SPACE_ROLE.Member, SPACE_ROLE.Lead, SPACE_ROLE.Admin];
 
-const isForbidden = (error: ApolloError) => error.graphQLErrors.some(e => e.extensions?.code === 'FORBIDDEN');
-
 const useCommunityAdmin = ({ spaceId, roleSetId }: useCommunityAdminParams): useCommunityAdminProvided => {
   const skip = !spaceId;
 
@@ -144,7 +138,8 @@ const useCommunityAdmin = ({ spaceId, roleSetId }: useCommunityAdminParams): use
 
   // roleset-privileges (:186) and role-bounds (:185).
   const adminQuery = useSpaceCommunityAdminQuery({ variables: { space: spaceId }, skip });
-  const pickerQuery = useSpaceCommunityVirtualContributorPickerQuery({ variables: { space: spaceId }, skip });
+  const space = skip ? undefined : adminQuery.data?.node;
+  const can = space && 'can' in space ? space.can : undefined;
 
   const allMembers = (connection?.edges ?? [])
     .map<CommunityActorMember>(({ node }) => {
@@ -153,7 +148,7 @@ const useCommunityAdmin = ({ spaceId, roleSetId }: useCommunityAdminParams): use
         id: actor.id,
         actorType: actor.actorType,
         displayName: actor.about?.displayName ?? '',
-        avatarUrl: actor.about?.avatar?.file.url,
+        avatarUrl: aboutImage(actor.about, 'avatar')?.uri,
         url: actor.url ?? undefined,
         firstName: ('firstName' in actor ? actor.firstName : undefined) ?? undefined,
         email: ('email' in actor ? actor.email : undefined) ?? undefined,
@@ -176,23 +171,15 @@ const useCommunityAdmin = ({ spaceId, roleSetId }: useCommunityAdminParams): use
     return { userPolicy: bounds(ACTOR_TYPE.User), organizationPolicy: bounds(ACTOR_TYPE.Organization) };
   };
 
-  const space = skip ? undefined : adminQuery.data?.node;
-  const can = space && 'can' in space ? space.can : undefined;
-  const virtualContributorPicker = skip
-    ? undefined
-    : pickerQuery.error
-      ? isForbidden(pickerQuery.error)
-        ? false
-        : undefined
-      : pickerQuery.data
-        ? true
-        : undefined;
   const gates: CommunityGates = {
     invite: can?.invite,
     manageMembers: can?.manageMembers,
     loading: adminQuery.loading,
-    virtualContributorPicker,
-    virtualContributorPickerLoading: pickerQuery.loading,
+    // Legacy useCommunityAdmin.ts:170–176 uses both verdicts. Candidates are read when the chooser opens.
+    virtualContributorPicker: can?.privileges.some(
+      privilege => privilege === 'ASSIGN' || privilege === 'ASSIGN_VC_FROM_ACCOUNT'
+    ),
+    virtualContributorPickerLoading: adminQuery.loading,
   };
 
   // role-assign-remove (:184) / direct-add-vc (:167): each change sends the actor's exact desired set.

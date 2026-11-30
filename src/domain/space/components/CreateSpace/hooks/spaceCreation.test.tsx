@@ -175,7 +175,6 @@ describe('visual upload after creation (023 FR-020; 022 FR-001/FR-002/FR-004)', 
         },
       },
     },
-    AttachVisual: { data: { attachFile: { __typename: 'Space', id: 'new-space' } } },
   };
 
   afterEach(() => {
@@ -184,7 +183,7 @@ describe('visual upload after creation (023 FR-020; 022 FR-001/FR-002/FR-004)', 
     logErrorMock.mockReset();
   });
 
-  it('requests an upload on the new space, PUTs the bytes with the token, then attaches the file under its role', async () => {
+  it('requests a grant for the new space’s slot and completes it with one PUT', async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValue(new Response(JSON.stringify({ id: 'file-1', mime: 'image/png', size: 3, reused: false })));
@@ -201,8 +200,15 @@ describe('visual upload after creation (023 FR-020; 022 FR-001/FR-002/FR-004)', 
       });
     });
 
-    expect(operations.map(op => op.operationName)).toEqual(['CreateSubspace', 'RequestVisualUpload', 'AttachVisual']);
-    expect(operations[1].variables).toEqual({ owner: 'new-space', mime: 'image/png', size: 3, role: 'avatar' });
+    expect(operations.map(op => op.operationName)).toEqual(['CreateSubspace', 'RequestVisualUpload']);
+    expect(operations[1].variables).toEqual({
+      owner: 'new-space',
+      mime: 'image/png',
+      size: 3,
+      destination: 'avatar',
+      displayName: 'logo é.png',
+      alt: 'A round logo',
+    });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://files.test/api/storage/b/files');
     expect(init.method).toBe('PUT');
@@ -211,13 +217,6 @@ describe('visual upload after creation (023 FR-020; 022 FR-001/FR-002/FR-004)', 
       Authorization: 'Bearer signed-token',
       'Content-Type': 'image/png',
       'Content-Disposition': "attachment; filename*=UTF-8''logo%20%C3%A9.png",
-    });
-    expect(operations[2].variables).toEqual({
-      owner: 'new-space',
-      file: 'file-1',
-      role: 'avatar',
-      displayName: 'logo é.png',
-      alt: 'A round logo',
     });
     expect(notifyMock).not.toHaveBeenCalled();
   });

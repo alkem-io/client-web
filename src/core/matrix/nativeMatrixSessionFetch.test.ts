@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { retainMatrixSyncRoom } from './matrixSyncRooms';
 import { matrixSessionFetch } from './nativeMatrixSessionFetch';
 
 describe('Matrix platform session transport', () => {
@@ -8,8 +9,8 @@ describe('Matrix platform session transport', () => {
     const fetch = vi.fn().mockResolvedValue(new Response('{}'));
     vi.stubGlobal('fetch', fetch);
     const lifetime = new AbortController();
-    const request = matrixSessionFetch('/api/matrix', 'web-tab', lifetime.signal);
-    const endpoint = new URL('/api/matrix/_matrix/client/v3/sync', window.location.href);
+    const request = matrixSessionFetch('/', 'web-tab', lifetime.signal);
+    const endpoint = new URL('/_matrix/client/v3/sync', window.location.href);
     await request(endpoint, { headers: { Accept: 'application/json' } });
 
     const [destination, init] = fetch.mock.calls[0];
@@ -21,11 +22,75 @@ describe('Matrix platform session transport', () => {
     expect(init.headers.get('Accept')).toBe('application/json');
     expect(init.headers.has('Authorization')).toBe(false);
 
-    await expect(request('https://untrusted.test/api/matrix/_matrix/client/v3/sync')).rejects.toThrow();
+    await expect(request('https://untrusted.test/_matrix/client/v3/sync')).rejects.toThrow();
     await expect(request('/api/matrix-other/_matrix/client/v3/sync')).rejects.toThrow();
     await expect(request(new URL('?access_token=token', endpoint))).rejects.toThrow();
     await expect(request(endpoint, { headers: { Authorization: 'Bearer token' } })).rejects.toThrow();
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds only the mounted rooms to the next sync and leaves other Matrix reads alone', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response('{}'));
+    vi.stubGlobal('fetch', fetch);
+    const request = matrixSessionFetch('/', 'web-tab', new AbortController().signal);
+    const comments = '!74bf964e-47c7-445b-bb73-1c4bc5b18f2f:matrix.test';
+    const updates = '!760929c0-b042-47ed-9c26-f27a956706ae:matrix.test';
+    const closeComments = retainMatrixSyncRoom(comments);
+    const closeDialog = retainMatrixSyncRoom(comments);
+    const closeUpdates = retainMatrixSyncRoom(updates);
+    const sync = new URL('/_matrix/client/v3/sync?since=cursor', window.location.href);
+    try {
+      await request(new Request(sync));
+      const synced = new URL(fetch.mock.lastCall?.[0].url);
+      expect(synced.searchParams.getAll('io.alkemio.rooms')).toEqual([comments, updates]);
+      expect(synced.searchParams.get('since')).toBe('cursor');
+      const messages = new URL('/_matrix/client/v3/rooms/room/messages', window.location.href);
+      await request(messages);
+      expect(fetch.mock.lastCall?.[0]).toBe(messages);
+      closeComments();
+      await request(sync);
+      expect(fetch.mock.lastCall?.[0].searchParams.getAll('io.alkemio.rooms')).toEqual([comments, updates]);
+      closeDialog();
+      await request(sync);
+      expect(fetch.mock.lastCall?.[0].searchParams.getAll('io.alkemio.rooms')).toEqual([updates]);
+      closeUpdates();
+      await request(sync);
+      expect(fetch.mock.lastCall?.[0]).toBe(sync);
+    } finally {
+      closeComments();
+      closeDialog();
+      closeUpdates();
+    }
+  });
+
+  it('leaves an in-flight sync running when a room is mounted or unmounted', async () => {
+    const firstResponse = Promise.withResolvers<Response>();
+    const fetch = vi.fn().mockReturnValueOnce(firstResponse.promise).mockResolvedValue(new Response('{}'));
+    vi.stubGlobal('fetch', fetch);
+    const consoleError = vi.spyOn(console, 'error');
+    const sdk = new AbortController();
+    const request = matrixSessionFetch('/', 'web-tab', new AbortController().signal);
+    const sync = new URL('/_matrix/client/v3/sync?since=cursor', window.location.href);
+    const first = request(sync, { signal: sdk.signal });
+    const room = '!760929c0-b042-47ed-9c26-f27a956706ae:matrix.test';
+    const close = retainMatrixSyncRoom(room);
+    try {
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(fetch.mock.calls[0][0]).toBe(sync);
+      expect(fetch.mock.calls[0][1].signal.aborted).toBe(false);
+      firstResponse.resolve(new Response('{}'));
+      expect((await first).ok).toBe(true);
+
+      expect((await request(sync, { signal: sdk.signal })).ok).toBe(true);
+      close();
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch.mock.calls[1][0].searchParams.getAll('io.alkemio.rooms')).toEqual([room]);
+      expect(fetch.mock.calls[1][1].signal.aborted).toBe(false);
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      close();
+      consoleError.mockRestore();
+    }
   });
 
   it('keeps each SDK request tied to the platform session after response headers arrive', async () => {
@@ -33,8 +98,8 @@ describe('Matrix platform session transport', () => {
     vi.stubGlobal('fetch', fetch);
     const lifetime = new AbortController();
     const sdk = new AbortController();
-    const request = matrixSessionFetch('/api/matrix', 'web-tab', lifetime.signal);
-    await request('/api/matrix/_matrix/client/v3/sync', { signal: sdk.signal });
+    const request = matrixSessionFetch('/', 'web-tab', lifetime.signal);
+    await request('/_matrix/client/v3/sync', { signal: sdk.signal });
     const signal = fetch.mock.calls[0][1].signal as AbortSignal;
     expect(signal.aborted).toBe(false);
     lifetime.abort();

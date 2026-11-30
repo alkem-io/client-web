@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthorizationPrivilege, type LicenseEntitlementType } from '@/core/apollo/generated/graphql-schema';
 import type { MemoSigningDialogProps } from '@/crd/components/memo/MemoSigningDialog';
+import type { MemoDocumentModel } from '@/domain/collaboration/memo/MemoManager/useMemoManager';
 import { CrdMemoDialog } from './CrdMemoDialog';
 
 const mocks = vi.hoisted(() => ({
@@ -11,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   authenticated: true,
   authenticationMethodsOptions: vi.fn(),
   authenticationMethodsResult: {
-    data: { me: { user: { authentication: { methods: [] as string[] } } } },
+    data: { viewer: { actor: { oidcProviders: [] as string[] } } },
     error: undefined,
     loading: false,
   } as Record<string, unknown>,
@@ -25,7 +26,12 @@ const mocks = vi.hoisted(() => ({
     | { open: boolean; memoId: string; onOpenChange: (open: boolean) => void }
     | undefined,
   lastSigningDialogProps: undefined as MemoSigningDialogProps | undefined,
-  memo: undefined as Record<string, unknown> | undefined,
+  memo: undefined as MemoDocumentModel | undefined,
+  displayName: undefined as
+    | { readOnly: boolean; onEdit: () => void; onChange: (value: string) => void; onSave: () => void }
+    | undefined,
+  renameMutation: vi.fn(),
+  footerOwner: undefined as { name: string; url?: string } | undefined,
   prepareMutation: vi.fn(),
   provider: undefined as Record<string, unknown> | undefined,
   refreshMemo: vi.fn(),
@@ -52,15 +58,18 @@ vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
     return mocks.returnAttempt;
   },
   usePrepareMemoSigningMutation: () => [mocks.prepareMutation],
-  useUserSecurityAuthenticationMethodsQuery: (options: unknown) => {
-    mocks.authenticationMethodsOptions(options);
-    return mocks.authenticationMethodsResult;
-  },
   useVerifyMemoSignatureLazyQuery: (options: unknown) => {
     mocks.verificationQueryOptions(options);
     return [mocks.verificationQuery, mocks.verificationResult];
   },
-  useUpdateMemoDisplayNameMutation: () => [vi.fn(), { loading: false }],
+}));
+
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useRenameMemoDocumentMutation: () => [mocks.renameMutation, { loading: false }],
+  useUserSecurityAuthenticationMethodsQuery: (options: unknown) => {
+    mocks.authenticationMethodsOptions(options);
+    return mocks.authenticationMethodsResult;
+  },
 }));
 
 vi.mock('@/core/auth/authentication/hooks/useAuthenticationContext', () => ({
@@ -83,8 +92,11 @@ vi.mock('@/domain/space/hooks/useSubSpace', () => ({
   useSubSpace: () => ({ subspace: { about: { membership: {} } } }),
 }));
 vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({ default: () => ({ spaceLevel: 'L0' }) }));
-vi.mock('@/main/crdPages/markdown/useMarkdownEditorIntegration', () => ({
-  useMarkdownEditorIntegration: () => ({ iframeAllowedUrls: [], onError: vi.fn(), onImageUpload: vi.fn() }),
+vi.mock('@/main/crdPages/markdown/useNativeMarkdownUpload', () => ({
+  useNativeMarkdownUpload: () => ({ iframeAllowedUrls: [], onError: vi.fn(), uploadImage: vi.fn() }),
+}));
+vi.mock('@/domain/collaboration/realTimeCollaboration/CollaborationSettings/useDocumentCollaborationMetadata', () => ({
+  useDocumentCollaborationMetadata: () => undefined,
 }));
 vi.mock('@/domain/collaboration/memo/MemoManager/useMemoManager', () => ({
   default: () => ({ memo: mocks.memo, loading: false, refreshMemo: mocks.refreshMemo }),
@@ -98,8 +110,20 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 vi.mock('@/crd/components/memo/MemoEditorShell', () => ({
-  MemoEditorShell: ({ children, headerActions }: { children: ReactNode; headerActions: ReactNode }) => (
+  MemoEditorShell: ({
+    children,
+    footer,
+    headerActions,
+    title,
+  }: {
+    children: ReactNode;
+    footer: ReactNode;
+    headerActions: ReactNode;
+    title: ReactNode;
+  }) => (
     <div>
+      {title}
+      {footer}
       {headerActions}
       {children}
     </div>
@@ -145,8 +169,18 @@ vi.mock('@/crd/components/common/ShareButton', () => ({
   ShareButton: ({ children }: { children?: ReactNode }) => <div data-testid="share-button">{children}</div>,
 }));
 vi.mock('@/crd/components/dialogs/ConfirmationDialog', () => ({ ConfirmationDialog: () => null }));
-vi.mock('@/crd/components/memo/MemoCollabFooter', () => ({ MemoCollabFooter: () => null }));
-vi.mock('@/crd/components/memo/MemoDisplayName', () => ({ MemoDisplayName: () => null }));
+vi.mock('@/crd/components/memo/MemoCollabFooter', () => ({
+  MemoCollabFooter: (props: { owner?: { name: string; url?: string } }) => {
+    mocks.footerOwner = props.owner;
+    return null;
+  },
+}));
+vi.mock('@/crd/components/memo/MemoDisplayName', () => ({
+  MemoDisplayName: (props: NonNullable<typeof mocks.displayName>) => {
+    mocks.displayName = props;
+    return null;
+  },
+}));
 vi.mock('@/crd/forms/markdown/CollaborativeMarkdownEditor', () => ({ CollaborativeMarkdownEditor: () => null }));
 vi.mock('@/main/crdPages/whiteboard/CrdCollaborationSettings', () => ({ CrdCollaborationSettings: () => null }));
 
@@ -157,13 +191,12 @@ vi.mock('./useMemoPdfDownload', () => ({
   },
 }));
 
-const readerMemo = () => ({
+const readerMemo = (): MemoDocumentModel => ({
   id: 'memo-1',
-  authorization: { myPrivileges: [AuthorizationPrivilege.Read] },
-  contentUpdatePolicy: 'CONTRIBUTORS',
-  createdBy: undefined,
-  profile: { displayName: 'Board decision', storageBucket: { id: 'bucket-1' }, url: '/memo-1' },
-  signatures: [],
+  displayName: 'Board decision',
+  url: '/memo-1',
+  myPrivileges: [AuthorizationPrivilege.Read],
+  canSign: false,
 });
 
 const renderDialog = () => render(<CrdMemoDialog open={true} memoId="memo-1" onClose={vi.fn()} />);
@@ -253,5 +286,29 @@ describe('CrdMemoDialog Download PDF action', () => {
     renderDialog();
 
     expect(downloadButton()).toBeInTheDocument();
+  });
+
+  it('renames a contribution memo through the native document write when the server allows rename', async () => {
+    mocks.memo = { ...readerMemo(), myPrivileges: [AuthorizationPrivilege.Update] };
+    render(<CrdMemoDialog open={true} memoId="memo-1" isContribution={true} onClose={vi.fn()} />);
+    expect(mocks.displayName?.readOnly).toBe(false);
+
+    act(() => mocks.displayName?.onEdit());
+    act(() => mocks.displayName?.onChange('Final decision'));
+    await act(async () => mocks.displayName?.onSave());
+
+    expect(mocks.renameMutation).toHaveBeenCalledWith({ variables: { id: 'memo-1', displayName: 'Final decision' } });
+  });
+
+  it('keeps the name read-only when the server refuses rename', () => {
+    mocks.memo = readerMemo();
+    render(<CrdMemoDialog open={true} memoId="memo-1" isContribution={true} onClose={vi.fn()} />);
+    expect(mocks.displayName?.readOnly).toBe(true);
+  });
+
+  it("names the memo's owner as not available yet in the footer, with no link, while the server serves no creator", () => {
+    mocks.memo = readerMemo();
+    renderDialog();
+    expect(mocks.footerOwner).toEqual({ name: 'memo.footer.ownerNotAvailable' });
   });
 });

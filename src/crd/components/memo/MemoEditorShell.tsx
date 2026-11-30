@@ -1,9 +1,9 @@
 import { X } from 'lucide-react';
-import { type ReactNode, type Ref, useId } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCombinedRefs } from '@/crd/lib/useCombinedRefs';
 import { cn } from '@/crd/lib/utils';
-import { Dialog, DialogContentRaw, DialogOverlay, DialogPortal } from '@/crd/primitives/dialog';
+import { Dialog, DialogContentRaw, DialogOverlay, DialogPortal, DialogTitle } from '@/crd/primitives/dialog';
 
 type MemoEditorShellProps = {
   open: boolean;
@@ -33,7 +33,6 @@ export function MemoEditorShell({
   onMounted,
 }: MemoEditorShellProps) {
   const { t } = useTranslation('crd-space');
-  const titleId = useId();
   const editorContentRef = useCombinedRefs<HTMLDivElement | null>(null, contentRef, element => {
     if (element) onMounted?.(element);
   });
@@ -49,7 +48,8 @@ export function MemoEditorShell({
         <DialogOverlay className="z-[60] bg-background/80 backdrop-blur-sm" />
         <DialogContentRaw
           ref={editorContentRef}
-          aria-labelledby={titleId}
+          // The editor has no description text; Radix's opt-out keeps its missing-description warning quiet.
+          aria-describedby={undefined}
           onInteractOutside={e => e.preventDefault()}
           onPointerDownOutside={e => e.preventDefault()}
           onEscapeKeyDown={e => {
@@ -66,10 +66,13 @@ export function MemoEditorShell({
         >
           {/* Header */}
           <div className="flex items-center gap-2 px-4 py-2 border-b border-border shrink-0">
-            <div id={titleId} className="flex-1 min-w-0 flex items-center gap-2">
-              {title}
-              {titleExtra}
-            </div>
+            {/* Radix's DialogTitle labels the dialog (as WhiteboardEditorShell does); a hand-made id is not seen by its check. */}
+            <DialogTitle asChild={true}>
+              <div className="flex-1 min-w-0 flex items-center gap-2">
+                {title}
+                {titleExtra}
+              </div>
+            </DialogTitle>
             <div className="flex items-center gap-1 shrink-0">
               {headerActions}
               <button

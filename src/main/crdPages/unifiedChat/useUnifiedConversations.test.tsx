@@ -9,7 +9,7 @@ import { useUnifiedConversations } from './useUnifiedConversations';
 const mocks = vi.hoisted(() => ({
   me: 'a40dcc42-d33c-435b-878d-d2524f63c222',
   selectedRoomId: null as string | null,
-  summaries: new Map<string, { unreadCount: number; lastMessage?: unknown }>(),
+  summaries: new Map<string, { unreadCount: number; lastMessage?: unknown; pinned?: boolean }>(),
 }));
 
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
@@ -90,6 +90,22 @@ describe('useUnifiedConversations', () => {
     expect(result.current.isLoading).toBe(false);
   });
 
+  it('lists a new room on the same SDK client as soon as sync delivers it', () => {
+    const client = makeClient();
+    setActiveClient(client);
+    const { result } = renderHook(useUnifiedConversations);
+    expect(result.current.conversations).toEqual([]);
+
+    act(() => {
+      const room = storeRoom(client, groupId, 'join', 'New conversation');
+      client.emit(ClientEvent.Room, room);
+    });
+
+    expect(result.current.conversations).toMatchObject([
+      { id: groupId, roomId: groupId, displayName: 'New conversation' },
+    ]);
+  });
+
   it('lists joined native rooms and updates direct identity, previews and badges from sync', () => {
     const client = makeClient();
     const direct = storeRoom(client, directId, 'join');
@@ -141,5 +157,16 @@ describe('useUnifiedConversations', () => {
     rerender();
     expect(result.current.list.totalUnreadCount).toBe(1);
     expect(result.current.badge).toBe(1);
+  });
+
+  it("flags a conversation the user pinned, from its room's summary", () => {
+    const client = makeClient();
+    storeRoom(client, groupId, 'join', 'Pinned group');
+    setActiveClient(client);
+    mocks.summaries.set(groupId, { unreadCount: 0, pinned: true });
+
+    const { result } = renderHook(useUnifiedConversations);
+
+    expect(result.current.conversations).toMatchObject([{ id: groupId, userPinned: true }]);
   });
 });

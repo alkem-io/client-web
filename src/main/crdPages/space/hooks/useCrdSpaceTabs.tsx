@@ -1,8 +1,9 @@
-import { BookOpen, Layers, LayoutDashboard, Users } from 'lucide-react';
+import { BookOpen, FileText, Layers, LayoutDashboard, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSpace } from '@/domain/space/context/useSpace';
-import { orderedStages, useSpacePageData } from '@/domain/space/hooks/useSpacePage';
+import { orderedStages, stageSettings, useSpacePageData } from '@/domain/space/hooks/useSpacePage';
+import { toWireSidebar } from '../layout/sidebarWidgetPlan';
 
 export type CrdTabDefinition = {
   index: number;
@@ -29,14 +30,18 @@ type UseCrdSpaceTabsProvided = {
    * `undefined` means "unknown", never "configured empty".
    */
   stateSidebars: ReadonlyArray<readonly string[]>;
-  /**
-   * The space has stages but the server does not serve their visibility, sidebar and the current stage yet
-   * (021 tasks.md S01): the strip, the default tab and the per-tab widgets are unavailable, never guessed.
-   */
-  unavailable: boolean;
+  /** False until the tabs query has returned; the defaults above are placeholders until then. */
+  loaded: boolean;
 };
 
 const defaultIcons = [LayoutDashboard, Users, Layers, BookOpen];
+const defaultLabels = ['tabs.dashboard', 'tabs.community', 'tabs.subspaces', 'tabs.knowledgeBase'] as const;
+const labelKeys: Readonly<Record<string, (typeof defaultLabels)[number]>> = {
+  dashboard: 'tabs.dashboard',
+  community: 'tabs.community',
+  subspaces: 'tabs.subspaces',
+  'knowledge base': 'tabs.knowledgeBase',
+};
 
 export function useCrdSpaceTabs({
   spaceId,
@@ -49,13 +54,26 @@ export function useCrdSpaceTabs({
   const { permissions } = useSpace();
 
   const space = useSpacePageData(skip ? undefined : spaceId, 'space')?.node;
-  const allStates = orderedStages(space && 'stages' in space ? space.stages : undefined);
-  const tabs: CrdTabDefinition[] = [];
+  const spaceDocument = space && 'stages' in space ? space : undefined;
+  const allStates = orderedStages(spaceDocument?.stages);
+  const tabs: CrdTabDefinition[] = allStates.flatMap((stage, index) => {
+    if (stageSettings(stage.settings).visible === false) return [];
+    const labelKey = labelKeys[stage.name.toLowerCase()];
+    const IconComponent = defaultIcons[index] ?? FileText;
+    return [
+      {
+        index,
+        label: labelKey ? t(labelKey) : stage.name,
+        description: stage.description ?? '',
+        icon: <IconComponent className="h-4 w-4" />,
+        isCustom: index >= defaultLabels.length,
+      },
+    ];
+  });
 
   // Provide defaults only when the space genuinely has no flow states — not when every phase
   // has been hidden (in that case the strip stays empty rather than resurrecting default tabs).
   if (allStates.length === 0) {
-    const defaultLabels = ['tabs.dashboard', 'tabs.community', 'tabs.subspaces', 'tabs.knowledgeBase'] as const;
     defaultLabels.forEach((key, index) => {
       const IconComponent = defaultIcons[index];
       tabs.push({
@@ -68,8 +86,8 @@ export function useCrdSpaceTabs({
     });
   }
 
-  const unavailable = allStates.length > 0;
-  const defaultTabIndex = unavailable ? -1 : 0;
+  const current = tabs.find(tab => allStates[tab.index]?.id === spaceDocument?.currentStage?.id);
+  const defaultTabIndex = current?.index ?? tabs[0]?.index ?? 0;
 
   // Full section count (including hidden ones) so direct-URL access to a hidden section still
   // resolves. Falls back to the default-tab count when the flow has no states.
@@ -80,7 +98,7 @@ export function useCrdSpaceTabs({
     defaultTabIndex,
     sectionCount,
     showSettings: permissions.canUpdate,
-    stateSidebars: [],
-    unavailable,
+    stateSidebars: allStates.map(stage => toWireSidebar(stageSettings(stage.settings).sidebar ?? [])),
+    loaded: spaceDocument !== undefined,
   };
 }

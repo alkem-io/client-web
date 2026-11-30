@@ -1,5 +1,3 @@
-import { useTranslation } from 'react-i18next';
-import { toast } from 'sonner';
 import {
   useCreateTaskColumnOnCalloutMutation,
   useDeleteTaskColumnOnCalloutMutation,
@@ -24,7 +22,6 @@ type TaskBoardColumnsConnectorProps = {
  * board content. Reads the board's columns and runs the four column mutations.
  */
 export function TaskBoardColumnsConnector({ calloutId, open, onOpenChange }: TaskBoardColumnsConnectorProps) {
-  const { t } = useTranslation('crd-taskBoard');
   // 021 H19: the board's columns are its TaskBoardContent, already in the cache with its card; no request.
   const board = useCachedPost(calloutId);
   const content = board?.contentKind === 'task_board' ? (board.content as TaskBoardContent | null) : undefined;
@@ -37,18 +34,12 @@ export function TaskBoardColumnsConnector({ calloutId, open, onOpenChange }: Tas
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map(column => column.name);
 
-  // Surface a toast for a failed column mutation and re-throw so the dialog's
-  // save sweep aborts and keeps itself open. Column edits run in their own
-  // server transactions under a template-row lock, so the sweep must sequence
-  // creates/renames before the reorder (a reorder naming a not-yet-committed
-  // column fails the server's permutation check).
+  // A failed column mutation is reported by the global error handler, with the server's reason, and
+  // rejects so the dialog's save sweep aborts and keeps itself open. Column edits run in their own
+  // server transactions under a template-row lock, so the sweep must sequence creates/renames before
+  // the reorder (a reorder naming a not-yet-committed column fails the server's permutation check).
   const runColumnMutation = async (mutate: () => Promise<unknown>): Promise<void> => {
-    try {
-      await mutate();
-    } catch (error) {
-      toast.error(t('columns.saveError'));
-      throw error;
-    }
+    await mutate();
   };
 
   return (

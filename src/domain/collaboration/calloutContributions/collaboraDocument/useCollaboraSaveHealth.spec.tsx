@@ -3,14 +3,14 @@ import { MockedProvider, type MockedResponse } from '@apollo/client/testing';
 import { act, renderHook } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CollaboraServiceAvailableDocument } from '@/core/apollo/generated/apollo-hooks';
+import { CollaboraSaveHealthDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { SAVE_STALL_TRIGGER_MS, useCollaboraSaveHealth } from './useCollaboraSaveHealth';
 
 const DOC = 'doc-1';
-const req = { query: CollaboraServiceAvailableDocument, variables: { collaboraDocumentId: DOC } };
+const req = { query: CollaboraSaveHealthDocument, variables: { id: DOC } };
 const availableMock = (available: boolean): MockedResponse => ({
   request: req,
-  result: { data: { collaboraServiceAvailable: available } },
+  result: { data: { node: { __typename: 'Document', id: DOC, saveServiceAvailable: available } } },
 });
 const erroredMock: MockedResponse = { request: req, error: new Error('server unreachable') };
 

@@ -1,11 +1,21 @@
-import { describe, expect, test } from 'vitest';
+import { print } from 'graphql';
+import { describe, expect, it, test } from 'vitest';
 import { RoleName } from '@/core/apollo/generated/graphql-schema';
+import { SpaceDocumentFragmentDoc } from '@/core/apollo/generated-v2/apollo-hooks';
 import { MembershipStatus, type SpaceDocumentFragment, SpaceStatus } from '@/core/apollo/generated-v2/graphql-schema';
 import type { SpaceAboutData } from '@/crd/components/space/SpaceAboutView';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { mapNativeMembersToMemberCards, mapRoleSetToMemberCards } from './communityDataMapper';
-import { actorsOfType, mapNativeSpaceAbout, mapSidebarLeads, nativeClassifications } from './spacePageDataMapper';
+import {
+  actorsOfType,
+  mapAboutLeads,
+  mapNativeSpaceAbout,
+  mapSidebarLeads,
+  nativeClassifications,
+} from './spacePageDataMapper';
 
-// ---- Legacy oracle: the About mapping of C 71f8ddcf7 main/crdPages/space/about/CrdSpaceAbout.tsx:68-131 ----
+// ---- Legacy oracle: the About mapping of C 71f8ddcf7 main/crdPages/space/about/CrdSpaceAbout.tsx:68-131, its leads as
+// C 16f797efe CrdSpaceAbout.tsx:76-89 maps them (mapAboutLeads, the profile hover-card previews) ----
 type LegacyProfile = {
   displayName: string;
   url: string;
@@ -16,7 +26,10 @@ type LegacyAbout = {
   profile: { displayName: string; tagline?: string; description?: string; location?: LegacyProfile['location'] };
   metrics: { name: string; value: string }[];
   provider?: { profile?: LegacyProfile };
-  membership: { leadUsers: { profile?: LegacyProfile }[]; leadOrganizations: { profile?: LegacyProfile }[] };
+  membership: {
+    leadUsers: { id: string; profile?: LegacyProfile }[];
+    leadOrganizations: { id: string; profile?: LegacyProfile }[];
+  };
   tags: string[];
 };
 const legacyLead = (type: 'person' | 'organization') => (profile: LegacyProfile) => ({
@@ -33,10 +46,7 @@ const legacyAboutData = (about: LegacyAbout): SpaceAboutData => ({
   location: [about.profile.location?.city, about.profile.location?.country].filter(Boolean).join(', ') || undefined,
   metrics: about.metrics,
   provider: about.provider?.profile ? legacyLead('organization')(about.provider.profile) : undefined,
-  leadUsers: about.membership.leadUsers.flatMap(u => (u.profile ? [legacyLead('person')(u.profile)] : [])),
-  leadOrganizations: about.membership.leadOrganizations.flatMap(o =>
-    o.profile ? [legacyLead('organization')(o.profile)] : []
-  ),
+  ...mapAboutLeads(about.membership.leadUsers, about.membership.leadOrganizations, undefined),
   references: [],
   tags: about.tags,
   classifications: [],
@@ -50,7 +60,7 @@ const actor = (id: string, actorType: string, city: string | null) => ({
   url: `/${id}`,
   about: {
     displayName: id.toUpperCase(),
-    avatar: { file: { url: `https://files/${id}.png` } },
+    ...aboutFacetFixture([{ namespace: 'profile', name: 'avatar', value: { file_id: `${id}.png` } }]),
     location: { city, country: 'NL' },
   },
 });
@@ -68,7 +78,13 @@ const doc = (overrides: Partial<SpaceDocumentFragment>): SpaceDocumentFragment =
   createdAt: '2026-01-01T00:00:00Z',
   tags: ['green', 'energy'],
   isContentPublic: false,
-  about: { displayName: 'Green Space', tagline: 'Tag line', description: 'Long text', location: null, facets: [] },
+  about: {
+    displayName: 'Green Space',
+    tagline: 'Tag line',
+    description: 'Long text',
+    location: null,
+    ...aboutFacetFixture(),
+  },
   can,
   ...overrides,
 });
@@ -81,7 +97,7 @@ const reader = doc({
     tagline: 'Tag line',
     description: 'Long text',
     location: { city: 'Amsterdam', country: 'NL' },
-    facets: [],
+    ...aboutFacetFixture(),
   },
   host: { ...actor('host-org', 'organization', 'Utrecht'), account: null },
   leads: [actor('ann', 'user', 'Delft'), actor('org', 'organization', null), actor('bob', 'user', null)],
@@ -90,7 +106,7 @@ const reader = doc({
 const legacyProfile = (id: string, city?: string): LegacyProfile => ({
   displayName: id.toUpperCase(),
   url: `/${id}`,
-  avatar: { uri: `https://files/${id}.png` },
+  avatar: { uri: `/api/files/${id}.png` },
   location: { city, country: 'NL' },
 });
 const legacyReader: LegacyAbout = {
@@ -103,8 +119,11 @@ const legacyReader: LegacyAbout = {
   metrics: [{ name: 'members', value: '12' }],
   provider: { profile: legacyProfile('host-org', 'Utrecht') },
   membership: {
-    leadUsers: [{ profile: legacyProfile('ann', 'Delft') }, { profile: legacyProfile('bob') }],
-    leadOrganizations: [{ profile: legacyProfile('org') }],
+    leadUsers: [
+      { id: 'ann', profile: legacyProfile('ann', 'Delft') },
+      { id: 'bob', profile: legacyProfile('bob') },
+    ],
+    leadOrganizations: [{ id: 'org', profile: legacyProfile('org') }],
   },
   tags: ['green', 'energy'],
 };
@@ -123,7 +142,7 @@ const anonymous = doc({
   host: null,
   leads: null,
   membership: null,
-  about: { displayName: 'Green Space', location: null, facets: [] },
+  about: { displayName: 'Green Space', location: null, ...aboutFacetFixture() },
 });
 const legacyAnonymous: LegacyAbout = {
   profile: { displayName: 'Green Space' },
@@ -138,15 +157,17 @@ describe('About props from the D2 Space document (021 T010)', () => {
     ['face-only viewer', faceOnly, legacyFaceOnly],
     ['anonymous visitor', anonymous, legacyAnonymous],
   ])('%s: deep-equal to the legacy mapping of the equivalent legacy data', (_, native, legacy) => {
-    expect(mapNativeSpaceAbout(native, 'not yet')).toEqual(legacyAboutData(legacy));
+    expect(mapNativeSpaceAbout(native)).toEqual(legacyAboutData(legacy));
   });
 
   test('why/who come from the core/purpose facet and references from the reference link roles in their order', () => {
+    expect(print(SpaceDocumentFragmentDoc)).toContain('facets(namespace: "core")');
+    const socialLinks = ['linkedin', 'bsky', 'github'];
     const native = doc({
       about: {
         displayName: 'Green Space',
         location: null,
-        facets: [
+        ...aboutFacetFixture([
           { namespace: 'core', name: 'purpose', value: { why: 'Because', who: 'Everyone' } },
           {
             namespace: 'core',
@@ -161,21 +182,29 @@ describe('About props from the D2 Space document (021 T010)', () => {
             name: 'link_role.website',
             value: [{ id: 'k3', role: 'website', uri: 'https://c', title: 'C', description: null, sortOrder: 1 }],
           },
+          ...socialLinks.map((role, index) => ({
+            namespace: 'core',
+            name: `link_role.${role}`,
+            value: [
+              { id: role, role, uri: `https://${role}.example`, title: role, description: null, sortOrder: 3 + index },
+            ],
+          })),
           {
             namespace: 'core',
             name: 'link_role.guidelines',
             value: [{ id: 'k4', role: 'guidelines', uri: 'https://d', title: 'D', description: null, sortOrder: 0 }],
           },
-        ],
+        ]),
       },
     });
-    expect(mapNativeSpaceAbout(native, 'not yet')).toMatchObject({
+    expect(mapNativeSpaceAbout(native)).toMatchObject({
       why: 'Because',
       who: 'Everyone',
       references: [
         { name: 'A', uri: 'https://a', description: 'First' },
         { name: 'C', uri: 'https://c', description: undefined },
         { name: 'B', uri: 'https://b', description: undefined },
+        ...socialLinks.map(name => ({ name, uri: `https://${name}.example`, description: undefined })),
       ],
     });
   });
@@ -199,7 +228,7 @@ describe('About props from the D2 Space document (021 T010)', () => {
       about: {
         displayName: 'Green Space',
         location: null,
-        facets: [
+        ...aboutFacetFixture([
           {
             namespace: 'core',
             name: 'classification',
@@ -210,17 +239,16 @@ describe('About props from the D2 Space document (021 T010)', () => {
               set('unserved', ['unserved-a']),
             ],
           },
-        ],
+        ]),
       },
     });
-    // A reader sees the shown sets in their order; an editor also the hidden one (legacy groupEntriesForDisplay). A set
-    // whose settings are not served yet says so in its label slot.
-    expect(nativeClassifications(native, false, 'not yet')).toEqual([
+    // A reader sees the shown sets in their order, and an editor also sees the hidden one.
+    expect(nativeClassifications(native, false)).toEqual([
       { id: 'sector', displayLabel: 'Sector', values: ['Beta'], hidden: false },
       { id: 'region', displayLabel: 'Region', values: ['Alpha'], hidden: false },
-      { id: 'unserved', displayLabel: 'not yet', values: ['Alpha'], hidden: false },
+      { id: 'unserved', displayLabel: '', values: ['Alpha'], hidden: false },
     ]);
-    expect(nativeClassifications(native, true, 'not yet').map(entry => [entry.id, entry.hidden])).toEqual([
+    expect(nativeClassifications(native, true).map(entry => [entry.id, entry.hidden])).toEqual([
       ['sector', false],
       ['region', false],
       ['hidden', true],
@@ -231,10 +259,11 @@ describe('About props from the D2 Space document (021 T010)', () => {
   test('sidebar leads: users first, then organizations, as the legacy mapper on legacy lead lists', () => {
     const toLegacy = (profile: LegacyProfile, id: string) => ({ id, profile });
     const leads = reader.leads;
-    expect(mapSidebarLeads(actorsOfType(leads, 'user'), actorsOfType(leads, 'organization'))).toEqual(
+    expect(mapSidebarLeads(actorsOfType(leads, 'user'), actorsOfType(leads, 'organization'), undefined)).toEqual(
       mapSidebarLeads(
         [toLegacy(legacyProfile('ann', 'Delft'), 'ann'), toLegacy(legacyProfile('bob'), 'bob')],
-        [toLegacy(legacyProfile('org'), 'org')]
+        [toLegacy(legacyProfile('org'), 'org')],
+        undefined
       )
     );
   });
@@ -272,5 +301,87 @@ describe('Community roster rows from D6 (021 T016)', () => {
       ]
     );
     expect(mapNativeMembersToMemberCards(native)).toEqual(legacy);
+  });
+});
+
+type Leads = NonNullable<Parameters<typeof mapSidebarLeads>[0]>;
+
+const leadUsers: Leads = [
+  {
+    id: 'bob',
+    profile: {
+      displayName: 'Bob Builder',
+      url: '/user/bob',
+      avatar: { uri: 'https://example.org/bob.png' },
+      tagline: 'Builds things',
+      location: { city: 'Utrecht', country: 'NL' },
+      keywords: { tags: ['climate'] },
+    },
+  },
+  {
+    id: 'me',
+    profile: { displayName: 'Me Myself', url: '/user/me', location: { city: 'Utrecht' } },
+  },
+];
+
+const leadOrganizations: Leads = [
+  { id: 'acme', profile: { displayName: 'Acme', url: '/organization/acme', tagline: 'We make anvils' } },
+];
+
+describe('mapSidebarLeads', () => {
+  it('sets a preview per lead and reads the item fields from it', () => {
+    const leads = mapSidebarLeads(leadUsers, leadOrganizations, 'me');
+
+    expect(leads.map(lead => [lead.type, lead.preview?.type])).toEqual([
+      ['person', 'user'],
+      ['person', 'user'],
+      ['org', 'organization'],
+    ]);
+    for (const lead of leads) {
+      expect(lead.name).toBe(lead.preview?.name);
+      expect(lead.avatarUrl).toBe(lead.preview?.avatarUrl);
+      expect(lead.href).toBe(lead.preview?.href);
+      expect(lead.location).toBe(lead.preview?.locationLabel);
+    }
+    expect(leads[0].preview).toMatchObject({ tagline: 'Builds things', tags: ['climate'], canMessage: true });
+    expect(leads[0].initials).toBe('BB');
+    expect(leads[2].preview?.canMessage).toBe(false);
+  });
+
+  it('gives the viewer themselves no message action', () => {
+    const me = mapSidebarLeads(leadUsers, undefined, 'me').find(lead => lead.id === 'me');
+    expect(me?.preview?.canMessage).toBe(false);
+  });
+
+  it('shows the city alone without a stray comma', () => {
+    const me = mapSidebarLeads(leadUsers, undefined, 'me').find(lead => lead.id === 'me');
+    expect(me?.location).toBe('Utrecht');
+  });
+
+  it('skips leads without a profile', () => {
+    expect(mapSidebarLeads([{ id: 'ghost', profile: null }], undefined, 'me')).toEqual([]);
+  });
+});
+
+describe('mapAboutLeads', () => {
+  it('builds the About lead lists from the same previews as the sidebar', () => {
+    const { leadUsers: users, leadOrganizations: orgs } = mapAboutLeads(leadUsers, leadOrganizations, 'me');
+    const sidebar = mapSidebarLeads(leadUsers, leadOrganizations, 'me');
+
+    expect([...users, ...orgs].map(lead => lead.preview)).toEqual(sidebar.map(lead => lead.preview));
+    expect(users.map(lead => lead.type)).toEqual(['person', 'person']);
+    expect(orgs.map(lead => lead.type)).toEqual(['organization']);
+    for (const lead of [...users, ...orgs]) {
+      expect(lead.name).toBe(lead.preview?.name);
+      expect(lead.href).toBe(lead.preview?.href);
+      expect(lead.location).toBe(lead.preview?.locationLabel);
+    }
+  });
+
+  it('skips leads without a profile', () => {
+    expect(mapAboutLeads([{ id: 'ghost', profile: null }], undefined, 'me')).toEqual({
+      leadUsers: [],
+      leadOrganizations: [],
+    });
   });
 });

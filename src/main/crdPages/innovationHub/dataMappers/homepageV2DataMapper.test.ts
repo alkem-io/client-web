@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { SpaceKind } from '@/core/apollo/generated-v2/graphql-schema';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import {
   homepageSpaceSelection,
   mapHomepageHeader,
@@ -15,8 +16,15 @@ const hub: NativeHomepage = {
   url: '/hub/example',
   can: { update: true },
   about: {
+    ...aboutFacetFixture([
+      {
+        __typename: 'AboutFacet',
+        namespace: 'profile',
+        name: 'banner',
+        value: { file_id: 'banner', alt: 'Original banner description' },
+      },
+    ]),
     displayName: 'Example',
-    banner: { alt: 'Original banner description', file: { id: 'banner', url: '/banner' } },
   },
 };
 
@@ -49,7 +57,7 @@ describe('legacy homepage space selection', () => {
             url: null,
             tags: [],
             templateCount: 2,
-            about: { displayName: 'Pack metadata' },
+            about: { ...aboutFacetFixture(), displayName: 'Pack metadata' },
           },
         },
         {
@@ -60,7 +68,7 @@ describe('legacy homepage space selection', () => {
             entityType: 'agent',
             actorType: 'agent',
             url: null,
-            about: { displayName: 'Agent metadata' },
+            about: { ...aboutFacetFixture(), displayName: 'Agent metadata' },
           },
         },
       ],
@@ -76,7 +84,7 @@ describe('legacy homepage space selection', () => {
   test('maps the existing header props and withholds settings for a non-editor', () => {
     expect(mapHomepageHeader(hub, 'https://platform.test')).toMatchObject({
       name: 'Example',
-      bannerImageUrl: '/banner',
+      bannerImageUrl: '/api/files/banner',
       bannerAlt: 'Original banner description',
       settingsUrl: '/hub/example/settings',
       allSpacesUrl: 'https://platform.test/spaces',
@@ -99,8 +107,8 @@ describe('legacy homepage space selection', () => {
             url: '/pack',
             tags: ['tag'],
             templateCount: 4,
-            about: { displayName: 'Pack', description: 'Description' },
-            host: { about: { displayName: 'Provider' }, url: null },
+            about: { ...aboutFacetFixture(), displayName: 'Pack', description: 'Description' },
+            host: { about: { ...aboutFacetFixture(), displayName: 'Provider' }, url: null },
           },
         },
         {
@@ -111,7 +119,7 @@ describe('legacy homepage space selection', () => {
             entityType: 'agent',
             actorType: 'agent',
             url: '/vc/agent',
-            about: { displayName: 'Contributor', tagline: 'Tagline' },
+            about: { ...aboutFacetFixture(), displayName: 'Contributor', tagline: 'Tagline' },
           },
         },
       ],

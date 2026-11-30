@@ -1,3 +1,5 @@
+import { ApolloError } from '@apollo/client';
+import { Maximize } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDeleteContributionMutation } from '@/core/apollo/generated/apollo-hooks';
@@ -7,7 +9,9 @@ import {
   CalloutFramingType,
 } from '@/core/apollo/generated/graphql-schema';
 import type { PostBodyFragment, ResponseCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
+import { useDialogTitle } from '@/core/routing/useDialogTitle';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { CalloutDetailDialog } from '@/crd/components/callout/CalloutDetailDialog';
 import { CalloutPostPreview } from '@/crd/components/callout/CalloutPostPreview';
@@ -17,20 +21,24 @@ import { ContributionLinkList } from '@/crd/components/contribution/Contribution
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
 import { formatRelativeFromNow } from '@/crd/lib/dateTimeFormat';
+import { Button } from '@/crd/primitives/button';
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
 import { useCachedPost } from '@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails';
 import { canRenameCollaboraDocument } from '@/domain/collaboration/calloutContributions/collaboraDocument/canRenameCollaboraDocument';
 import useCalloutCollaborationPermissions from '@/domain/collaboration/calloutContributions/useCalloutContributions/useCalloutCollaborationPermissions';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { usePostResponses } from '@/domain/space/hooks/useSpacePage';
 import { CrdMemoDialog } from '@/main/crdPages/memo/CrdMemoDialog';
 import { MemoSignedCopiesDialogConnector } from '@/main/crdPages/memo/MemoSignedCopiesDialogConnector';
 import type { CalloutMoveActions } from '@/main/crdPages/space/hooks/useCrdCalloutMoveActions';
+import { useMessageContributor } from '@/main/crdPages/topLevelPages/common/useSendMessageHandler';
 import type { MemoSigningRestoreIntent } from '@/main/ui/layout/MemoSigningReturnContext';
 import {
   getCalloutContributionType,
   mapCalloutDetailsToDialogData,
   mapReferenceToStripData,
 } from '../dataMappers/calloutDataMapper';
+import { postCommentRoom } from '../dataMappers/commentDataMapper';
 import {
   type ContributionCardData,
   mapContributionToLinkItem,
@@ -60,6 +68,8 @@ import { PostContributionAddConnector } from './PostContributionAddConnector';
 import { PostContributionConnector } from './PostContributionConnector';
 import { SpaceCollectionConnector } from './SpaceCollectionConnector';
 import { cardVariantFromServer } from './spaceCollectionCardVariant';
+import { TaskBoardConnector } from './TaskBoardConnector';
+import { TaskBoardDialog } from './TaskBoardDialog';
 import { WhiteboardContributionAddConnector } from './WhiteboardContributionAddConnector';
 import { WhiteboardContributionConnector } from './WhiteboardContributionConnector';
 import { WhiteboardFramingConnector } from './WhiteboardFramingConnector';
@@ -71,7 +81,11 @@ const documentOf = (response: ResponseCardFragment | undefined) =>
   response?.contentKind === 'document' ? (response.content as DocumentContent)?.document : undefined;
 const actorAuthor = (actor: ResponseCardFragment['author']) =>
   actor?.about
-    ? { name: actor.about.displayName, avatarUrl: actor.about.avatar?.file.url, profileUrl: actor.url ?? undefined }
+    ? {
+        name: actor.about.displayName ?? '',
+        avatarUrl: aboutImage(actor.about, 'avatar')?.uri,
+        profileUrl: actor.url ?? undefined,
+      }
     : undefined;
 
 type CalloutDetailDialogConnectorProps = {
@@ -92,8 +106,24 @@ type CalloutDetailDialogConnectorProps = {
    * it and every dialog it spawns (edit, delete, share) must stack above it.
    */
   elevated?: boolean;
+  /**
+   * The callout is a Tasks board. Its detail dialog then shows the board where
+   * other callouts show their responses, under the title, description and
+   * framing content. The board-only view and a task's focused dialog are opened
+   * from here and stack on top of it; an `initialContributionId` is such a task.
+   */
+  taskBoard?: boolean;
   memoSigningRestore?: MemoSigningRestoreIntent;
   onMemoSigningRestoreConsumed?: (attemptId: string, focusTarget?: HTMLElement) => void;
+};
+
+type CalloutDetailDialogLayerProps = Omit<CalloutDetailDialogConnectorProps, 'taskBoard'> & {
+  /** Set on the callout-level dialog of a Tasks board: the board replaces the responses grid. */
+  taskBoardView?: {
+    onOpenTask: (contributionId: string) => void;
+    /** `launcher` is the control that opened it, so focus can return there on close. */
+    onOpenBoardView: (launcher: HTMLElement) => void;
+  };
 };
 
 function ContributionsSlot({
@@ -264,7 +294,80 @@ function LinkContributionListSlot({
   );
 }
 
-export function CalloutDetailDialogConnector({
+export function CalloutDetailDialogConnector({ taskBoard = false, ...props }: CalloutDetailDialogConnectorProps) {
+  const { open, callout, initialContributionId, initialPostId } = props;
+  const [boardViewOpen, setBoardViewOpen] = useState(false);
+  // The task shown in its focused dialog on top (seeded from a deep-linked
+  // contribution, then driven by clicks in the board).
+  const [focusedTaskId, setFocusedTaskId] = useState<string | undefined>();
+
+  // Seeded after mount rather than as initial state: the task dialog has to
+  // mount after the callout dialog beneath it. Mounted in the same pass, the
+  // callout dialog would hide the task dialog from assistive technology.
+  useEffect(() => {
+    if (taskBoard && initialContributionId) setFocusedTaskId(initialContributionId);
+  }, [taskBoard, initialContributionId]);
+
+  // The layers on top belong to one opening of the callout dialog: a later
+  // opening must start from the callout, not from a leftover board view or task.
+  useEffect(() => {
+    if (open) return;
+    setBoardViewOpen(false);
+    setFocusedTaskId(undefined);
+  }, [open]);
+
+  // Same as the feed card's fullscreen control: the board-only view opens in
+  // browser fullscreen, which must be requested inside the click gesture.
+  const boardViewLauncherRef = useRef<HTMLElement | null>(null);
+  const openBoardView = (launcher: HTMLElement) => {
+    boardViewLauncherRef.current = launcher;
+    const request = document.documentElement.requestFullscreen?.();
+    if (request) request.catch(() => {});
+    setBoardViewOpen(true);
+  };
+
+  return (
+    <>
+      <CalloutDetailDialogLayer
+        {...props}
+        // On a board a contribution is a task: it opens in its own focused
+        // dialog below, not as a selection inside this one.
+        initialContributionId={taskBoard ? undefined : initialContributionId}
+        initialPostId={taskBoard ? undefined : initialPostId}
+        taskBoardView={taskBoard ? { onOpenTask: setFocusedTaskId, onOpenBoardView: openBoardView } : undefined}
+      />
+      {taskBoard && open && boardViewOpen && (
+        <TaskBoardDialog
+          calloutId={callout.id}
+          title={callout.framing.profile.displayName}
+          open={true}
+          onOpenChange={setBoardViewOpen}
+          onOpenTask={setFocusedTaskId}
+          // The board-only view has no trigger, so focus would drop to the page
+          // body on close: send it back to the control that opened it.
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            boardViewLauncherRef.current?.focus();
+          }}
+        />
+      )}
+      {taskBoard && open && focusedTaskId && (
+        <CalloutDetailDialogLayer
+          open={true}
+          onOpenChange={next => {
+            if (!next) setFocusedTaskId(undefined);
+          }}
+          callout={callout}
+          initialContributionId={focusedTaskId}
+          initialPostId={focusedTaskId === initialContributionId ? initialPostId : undefined}
+          elevated={true}
+        />
+      )}
+    </>
+  );
+}
+
+function CalloutDetailDialogLayer({
   open,
   onOpenChange,
   callout,
@@ -273,20 +376,41 @@ export function CalloutDetailDialogConnector({
   initialPostId,
   moveActions,
   elevated = false,
+  taskBoardView,
   memoSigningRestore,
   onMemoSigningRestoreConsumed,
-}: CalloutDetailDialogConnectorProps) {
+}: CalloutDetailDialogLayerProps) {
   const { t, i18n } = useTranslation('crd-space');
+  // Every opener (feed card, callout URL, Post Index) renders this connector,
+  // so the browser tab follows the open callout here.
+  useDialogTitle(callout.framing.profile.displayName, open);
   // Over the fullscreen board (z-[100]) the detail dialog sits at z-[110], and
   // any dialog it spawns (edit, delete, share) at z-[120] so it clears both.
   const elevatedDialog = elevated ? { overlayClassName: 'z-[110]', contentClassName: 'z-[110]' } : {};
   const elevatedNested = elevated ? { overlayClassName: 'z-[120]', contentClassName: 'z-[120]' } : {};
+  // A task's focused dialog has no trigger, so focus would drop to the page
+  // body on close: send it back to where it was when the dialog opened — the
+  // task that was clicked, or the dialog beneath when nothing was (a deep link).
+  const openerRef = useRef<HTMLElement | null>(null);
+  const restoreFocusToOpener = elevated
+    ? {
+        onOpenAutoFocus: () => {
+          openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        },
+        onCloseAutoFocus: (event: Event) => {
+          if (!openerRef.current?.isConnected) return;
+          event.preventDefault();
+          openerRef.current.focus();
+        },
+      }
+    : {};
   const contributionType = getCalloutContributionType(callout);
   const initialIsMemo = contributionType === CalloutContributionType.Memo;
   const initialIsPost = contributionType === CalloutContributionType.Post;
   const initialIsWhiteboard = contributionType === CalloutContributionType.Whiteboard;
   const initialIsDocument = open && contributionType === CalloutContributionType.CollaboraDocument;
 
+  const onMessageContributor = useMessageContributor();
   const [whiteboardContributionId, setWhiteboardContributionId] = useState<string | undefined>(
     initialIsWhiteboard ? initialContributionId : undefined
   );
@@ -323,6 +447,10 @@ export function CalloutDetailDialogConnector({
   >(undefined);
   const [deletingContribution, setDeletingContribution] = useState(false);
   const notify = useNotification();
+  const handleError = useApolloErrorHandler();
+  // A failure that carries no Apollo error gets the generic message.
+  const { t: tCore } = useTranslation();
+  // A failed delete reports one message with the server's reason (see handleDeleteContributionConfirm's catch).
   const [deleteContribution] = useDeleteContributionMutation();
   const consumedSigningRestore = useRef<string | undefined>(undefined);
   const [restoringAttemptId, setRestoringAttemptId] = useState<string>();
@@ -560,7 +688,9 @@ export function CalloutDetailDialogConnector({
 
   // See `ContributionsSlot` above for why `enabled` is intentionally NOT in this gate.
   const hasContributionType = Boolean(getCalloutContributionType(callout));
-  const contributionsSlot = !hasContributionType ? undefined : treeWindow.notServed ? (
+  const contributionsSlot = taskBoardView ? (
+    <TaskBoardConnector calloutId={callout.id} onOpenTask={taskBoardView.onOpenTask} fallback={null} />
+  ) : !hasContributionType ? undefined : treeWindow.notServed ? (
     // The space tree (the post's responses) is not served yet: the responses say so in place.
     <p className="text-body text-muted-foreground py-6 text-center">{t('tabs.unavailable')}</p>
   ) : (
@@ -572,6 +702,22 @@ export function CalloutDetailDialogConnector({
       onOpenMemoSignedCopies={setSignedCopiesMemoId}
     />
   );
+  const contributionsCount = post?.responseCount ?? responses.length;
+  // A board's responses are tasks: head them as the feed does, count included.
+  const contributionsTitle = taskBoardView ? t('callout.tasksHeader', { count: contributionsCount }) : undefined;
+  const contributionsActionSlot = taskBoardView ? (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="text-muted-foreground hover:text-foreground hover:bg-muted rounded-full"
+      aria-label={t('callout.fullscreen')}
+      title={t('callout.fullscreen')}
+      onClick={event => taskBoardView.onOpenBoardView(event.currentTarget)}
+    >
+      <Maximize className="size-5" aria-hidden="true" />
+    </Button>
+  ) : undefined;
 
   // Inline preview of the selected post contribution — mirrors the MUI flow
   // where clicking a post card swaps the contributions grid for a read-only
@@ -631,7 +777,10 @@ export function CalloutDetailDialogConnector({
       setConfirmDeleteContribution(undefined);
     } catch (err) {
       logError(new Error('Contribution delete failed', { cause: err as Error }));
-      notify(t('deleteContribution.saveFailed'), 'error');
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has
+      // no global error link.
+      if (err instanceof ApolloError) handleError(err);
+      else notify(tCore('apollo.errors.generic'), 'error');
     } finally {
       setDeletingContribution(false);
     }
@@ -881,7 +1030,7 @@ export function CalloutDetailDialogConnector({
       callout={callout}
       moveActions={moveActions}
       onShare={handleShareClick}
-      isTaskBoard={elevated}
+      isTaskBoard={elevated || Boolean(taskBoardView)}
       onDeleted={() => onOpenChange(false)}
     />
   );
@@ -917,18 +1066,8 @@ export function CalloutDetailDialogConnector({
   const calloutCommentsEnabled = callout.settings.framing.commentsEnabled;
   const postCommentsEnabled = callout.settings.contribution.commentsEnabled ?? false;
   const activeCommentsEnabled = isPostSelected ? postCommentsEnabled : calloutCommentsEnabled;
-  // Comment threads are not served yet (WP-MSG1): the rooms carry their message counts only.
-  const postRoom = selectedPost?.room;
-  const activeCommentsRoomId = isPostSelected ? postRoom?.id : callout.comments?.id;
-  const activeRoomData =
-    isPostSelected && postRoom
-      ? { id: postRoom.id, messagesCount: postRoom.messageCount, messages: [], vcInteractions: [] }
-      : callout.comments;
-  // Pre-load count fallback for case 2c — when comments are disabled and the live thread isn't
-  // mounted yet, this seeds the dialog's `showDiscussion` rule so the section stays hidden
-  // until/unless we actually have messages.
-  const postMessagesCount = postRoom?.messageCount ?? 0;
-
+  const activeRoomData = isPostSelected ? postCommentRoom(selectedPost) : callout.comments;
+  const activeCommentsRoomId = activeRoomData?.id;
   if (!activeCommentsRoomId) {
     return (
       <>
@@ -936,13 +1075,18 @@ export function CalloutDetailDialogConnector({
           open={open}
           onOpenChange={onOpenChange}
           {...elevatedDialog}
+          {...restoreFocusToOpener}
           focusedPost={elevated && isPostSelected}
           editing={postEditOpen}
           callout={{
             ...mapCalloutDetailsToDialogData(callout, t),
-            commentCount: isPostSelected ? postMessagesCount : undefined,
+            commentCount: undefined,
           }}
-          commentsSlot={<p className="text-body text-muted-foreground">{t('comments.empty')}</p>}
+          commentsSlot={
+            <output className="text-body text-muted-foreground">
+              {t(isPostSelected && loadingPostContribution ? 'comments.loading' : 'comments.unavailable')}
+            </output>
+          }
           commentsEnabled={activeCommentsEnabled}
           pollSlot={pollSlot}
           formFramingSlot={formFramingSlot}
@@ -955,7 +1099,9 @@ export function CalloutDetailDialogConnector({
           spacesFramingSlot={spacesFramingSlot}
           hasContributions={hasContributionType}
           contributionsSlot={contributionsSlot}
-          contributionsCount={post?.responseCount ?? responses.length}
+          contributionsActionSlot={contributionsActionSlot}
+          contributionsTitle={contributionsTitle}
+          contributionsCount={contributionsTitle ? undefined : contributionsCount}
           selectedContributionSlot={selectedContributionSlot}
           reactionsSlot={reactionsSlot}
           settingsSlot={settingsSlot}
@@ -977,29 +1123,23 @@ export function CalloutDetailDialogConnector({
   return (
     <>
       <CalloutCommentsConnector
-        // `key` on `roomId` so the inner intersection-observer + subscription state resets
-        // cleanly when the user swaps between callout-level and post-level comment surfaces.
         key={activeCommentsRoomId}
         roomId={activeCommentsRoomId}
-        calloutId={callout.id}
         roomData={activeRoomData}
+        open={open && !postEditOpen && (activeCommentsEnabled || Boolean(activeRoomData?.messagesCount))}
+        onMessageContributor={onMessageContributor}
         // In the focused-task dialog on a board (elevated, z-[110]) the comment
         // delete-confirmation would otherwise open behind it and block the UI —
         // lift it to the same nested tier as the dialog's other confirmations.
         confirmOverlayClassName={elevated ? 'z-[120]' : undefined}
         confirmContentClassName={elevated ? 'z-[120]' : undefined}
-        // The connector's wrapper `<div ref={ref}>` ends up in the feed-card's React tree
-        // (alongside the dialog trigger), NOT inside the dialog's Radix portal. With the user
-        // scrolled away from that card, `useInView` never fires and the post-comments query
-        // stays skipped — surfacing as "Discussion · 0 comments" even when the post has them.
-        // Eager loading is correct here: the dialog is open, the section IS visible.
-        eager={true}
       >
         {({ thread, commentInput, commentCount }) => (
           <CalloutDetailDialog
             open={open}
             onOpenChange={onOpenChange}
             {...elevatedDialog}
+            {...restoreFocusToOpener}
             focusedPost={elevated && isPostSelected}
             // The post/task edit dialog opens over this one; its comment surface stays
             // out of the way until the user saves or cancels. The comments connector
@@ -1007,21 +1147,16 @@ export function CalloutDetailDialogConnector({
             editing={postEditOpen}
             callout={{
               ...mapCalloutDetailsToDialogData(callout, t),
-              // While the live thread is still loading, fall back to the post's `messagesCount`
-              // (already on the prefetched preview payload) so the dialog header doesn't say
-              // "0 comments" for a post that actually has them. The live count takes over once
-              // the thread resolves.
-              commentCount: Math.max(
-                commentCount,
-                isPostSelected ? postMessagesCount : (callout.comments?.messagesCount ?? 0)
-              ),
+              commentCount,
             }}
             commentsSlot={thread}
             commentInputSlot={activeCommentsEnabled ? commentInput : null}
             commentsEnabled={activeCommentsEnabled}
             hasContributions={hasContributionType}
             contributionsSlot={contributionsSlot}
-            contributionsCount={post?.responseCount ?? responses.length}
+            contributionsActionSlot={contributionsActionSlot}
+            contributionsTitle={contributionsTitle}
+            contributionsCount={contributionsTitle ? undefined : contributionsCount}
             selectedContributionSlot={selectedContributionSlot}
             pollSlot={pollSlot}
             formFramingSlot={formFramingSlot}

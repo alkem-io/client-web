@@ -7,6 +7,7 @@ import type { PendingApplicationCardData } from '@/crd/components/dashboard/Pend
 import type { PendingInvitationCardData } from '@/crd/components/dashboard/PendingInvitationCard';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { type AboutImages, aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import type {
   InvitationWithMeta,
   PendingMembershipRequest,
@@ -44,7 +45,7 @@ const requireUrl = (space: PendingSpace): string => {
 type OrganizationResource = {
   id: string;
   url?: string | null;
-  about: { displayName: string; avatar?: { file: { url: string } } | null };
+  about: AboutImages & { displayName?: string | null };
 };
 
 export const requestOrganization = (request: PendingMembershipRequest): OrganizationResource => {
@@ -61,10 +62,11 @@ export const mapPendingInvitationToCardData = (
   const space = requestSpace(invitation);
   return {
     id: invitation.id,
-    spaceName: space.about.displayName,
-    spaceAvatarUrl: space.about.card?.file.url,
+    spaceName: space.about.displayName ?? '',
+    spaceAvatarUrl: aboutImage(space.about, 'card')?.uri,
     senderName: invitation.createdBy?.about?.displayName ?? '',
-    organizationName: invitation.actor?.actorType === 'organization' ? invitation.actor.about?.displayName : undefined,
+    organizationName:
+      invitation.actor?.actorType === 'organization' ? (invitation.actor.about?.displayName ?? undefined) : undefined,
     welcomeMessageExcerpt: invitation.message ? truncate(invitation.message, 100) : undefined,
     timeElapsed: formatTimeElapsed(invitation.createdAt, t),
     color: pickColorFromId(space.id),
@@ -75,8 +77,8 @@ export const mapPendingApplicationToCardData = (application: PendingMembershipRe
   const space = requestSpace(application);
   return {
     id: application.id,
-    spaceName: space.about.displayName,
-    spaceAvatarUrl: space.about.card?.file.url,
+    spaceName: space.about.displayName ?? '',
+    spaceAvatarUrl: aboutImage(space.about, 'card')?.uri,
     tagline: space.about.tagline ?? undefined,
     spaceHref: requireUrl(space),
     color: pickColorFromId(space.id),
@@ -89,8 +91,8 @@ export const mapPendingInvitationToDetailData = (
 ): InvitationDetailData => {
   const space = requestSpace(invitation);
   return {
-    spaceName: space.about.displayName,
-    spaceAvatarUrl: space.about.card?.file.url,
+    spaceName: space.about.displayName ?? '',
+    spaceAvatarUrl: aboutImage(space.about, 'card')?.uri,
     spaceTagline: space.about.tagline ?? undefined,
     spaceTags: space.tags,
     spaceHref: requireUrl(space),
@@ -162,8 +164,8 @@ export const mapOrgInvitationToCardData = (
   const organization = requestOrganization(item);
   return {
     id: item.id,
-    organizationName: organization.about.displayName,
-    organizationAvatarUrl: organization.about.avatar?.file.url,
+    organizationName: organization.about.displayName ?? '',
+    organizationAvatarUrl: aboutImage(organization.about, 'avatar')?.uri,
     offeredRoleLabel: t(ORG_ROLE_LABEL_KEY[offeredOrganizationRoleKey(item.roles)]),
     timeElapsed: formatTimeElapsed(item.createdAt, tCommon as TFunction),
     color: pickColorFromId(organization.id),
@@ -174,8 +176,8 @@ export const mapOrgApplicationToCardData = (item: PendingMembershipRequest): Org
   const organization = requestOrganization(item);
   return {
     id: item.id,
-    organizationName: organization.about.displayName,
-    organizationAvatarUrl: organization.about.avatar?.file.url,
+    organizationName: organization.about.displayName ?? '',
+    organizationAvatarUrl: aboutImage(organization.about, 'avatar')?.uri,
     organizationHref: organization.url ?? '',
     color: pickColorFromId(organization.id),
   };

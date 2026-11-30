@@ -33,9 +33,10 @@ import type {
   CalloutDetailsModelExtended,
 } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
 import type { PollDetailsModel } from '@/domain/collaboration/poll/models/PollModels';
-import { DefaultWhiteboardPreviewSettings } from '@/domain/collaboration/whiteboard/WhiteboardPreviewSettings/WhiteboardPreviewSettingsModel';
-import { WhiteboardPreviewVisualDimensions } from '@/domain/collaboration/whiteboard/WhiteboardVisuals/WhiteboardVisualsDimensions';
+import { nativeWhiteboard } from '@/domain/collaboration/whiteboard/nativeWhiteboard';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { mapLinkToCallToActionProps } from './callToActionDataMapper';
+import { postCommentRoom } from './commentDataMapper';
 import { mapMediaGalleryToViewProps } from './mediaGalleryDataMapper';
 
 /**
@@ -323,9 +324,9 @@ const nativeActor = (actor: PostBodyFragment['author']) =>
     ? {
         id: actor.id,
         profile: {
-          displayName: actor.about.displayName,
+          displayName: actor.about.displayName ?? '',
           url: actor.url ?? '',
-          avatar: actor.about.avatar ? { id: actor.id, uri: actor.about.avatar.file.url } : undefined,
+          avatar: aboutImage(actor.about, 'avatar'),
         },
       }
     : undefined;
@@ -333,36 +334,16 @@ const nativeActor = (actor: PostBodyFragment['author']) =>
 function documentFraming(post: PostBodyFragment): NativeFraming {
   const document = (post.content as ContentOf<'DocumentContent'>)?.document;
   if (!document) return { type: CalloutFramingType.None };
-  const displayName = document.about?.displayName ?? post.about.displayName;
+  const displayName = document.about?.displayName ?? post.about.displayName ?? '';
   const myPrivileges = document.can.edit
     ? [AuthorizationPrivilege.Read, AuthorizationPrivilege.UpdateContent]
     : [AuthorizationPrivilege.Read];
   const type = documentContributionType(document.docType);
   if (type === CalloutContributionType.Whiteboard) {
-    const preview = document.preview && {
-      id: document.id,
-      uri: document.preview.url,
-      ...WhiteboardPreviewVisualDimensions,
-    };
-    return {
-      type: CalloutFramingType.Whiteboard,
-      whiteboard: {
-        id: document.id,
-        nameID: document.id,
-        authorization: { myPrivileges },
-        profile: {
-          id: document.id,
-          displayName,
-          storageBucket: NO_BUCKET,
-          preview: preview ?? undefined,
-          url: document.url ?? undefined,
-        },
-        previewSettings: DefaultWhiteboardPreviewSettings,
-      },
-    };
+    return { type: CalloutFramingType.Whiteboard, whiteboard: nativeWhiteboard(document, displayName) };
   }
   if (type === CalloutContributionType.Memo) {
-    return { type: CalloutFramingType.Memo, memo: { id: document.id, markdown: document.textSnapshot ?? undefined } };
+    return { type: CalloutFramingType.Memo, memo: { id: document.id, previewUrl: document.preview?.url } };
   }
   return {
     type: CalloutFramingType.CollaboraDocument,
@@ -416,8 +397,8 @@ function nativePoll(post: PostBodyFragment, poll: NonNullable<ContentOf<'PollCon
         profile: voter.about
           ? {
               id: voter.id,
-              displayName: voter.about.displayName,
-              visual: voter.about.avatar ? { id: voter.id, uri: voter.about.avatar.file.url } : undefined,
+              displayName: voter.about.displayName ?? '',
+              visual: aboutImage(voter.about, 'avatar'),
             }
           : undefined,
       })),
@@ -524,7 +505,7 @@ export function mapPostToCallout(
     framing: {
       profile: {
         id: post.id,
-        displayName: post.about.displayName,
+        displayName: post.about.displayName ?? '',
         description: post.about.description ?? undefined,
         tagset: { id: post.id, name: 'default', tags: post.tags, allowedValues: [], type: TagsetType.Freeform },
         references: post.links.map(link => ({
@@ -553,20 +534,7 @@ export function mapPostToCallout(
       visibility,
     },
     contributionDefaults: { defaultDisplayName: defaults.display_name, postDescription: defaults.description },
-    comments: post.room
-      ? {
-          id: post.room.id,
-          messagesCount: post.room.messageCount,
-          // The post's own comment grant (can.comment): the room's grants are not read (spaces 2026-11-26).
-          authorization: {
-            myPrivileges: post.can.comment
-              ? [AuthorizationPrivilege.CreateMessage, AuthorizationPrivilege.CreateMessageReply]
-              : [],
-          },
-          messages: [],
-          vcInteractions: [],
-        }
-      : undefined,
+    comments: postCommentRoom(post),
     contributions: responses.map(({ id, sortOrder }) => ({ id, sortOrder })),
     reactionsSummary: null,
   };

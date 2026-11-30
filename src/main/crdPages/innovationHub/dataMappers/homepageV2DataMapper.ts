@@ -4,6 +4,7 @@ import type { VirtualContributorCardItem } from '@/crd/components/common/profile
 import type { InnovationHubHomeData } from '@/crd/components/innovationHub/InnovationHubHome';
 import type { InnovationPackCardData } from '@/crd/components/innovationPack/types';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { buildMainDomainUrl, buildSettingsUrl, URL_SPACE_EXPLORER } from '@/main/routing/urlBuilders';
 
 export type NativeHomepage = Extract<NonNullable<V2HomepageQuery['node']>, { kind: unknown }>;
@@ -13,12 +14,12 @@ export const homepageFromNode = (node: V2HomepageQuery['node']): NativeHomepage 
 
 // fed85 mapInnovationHubToHomeData.ts:34–61: live profile, edit affordance, and canonical explorer link.
 export const mapHomepageHeader = (hub: NativeHomepage, canonicalDomain: string): InnovationHubHomeData => ({
-  name: hub.about.displayName,
+  name: hub.about.displayName ?? '',
   tagline: hub.about.tagline ?? '',
   description: hub.about.description ?? '',
-  bannerImageUrl: hub.about.banner?.file.url || undefined,
+  bannerImageUrl: aboutImage(hub.about, 'banner')?.uri || undefined,
   bannerColor: pickColorFromId(hub.id),
-  bannerAlt: hub.about.banner?.alt ?? hub.about.displayName,
+  bannerAlt: aboutImage(hub.about, 'banner')?.alternativeText ?? hub.about.displayName ?? '',
   settingsUrl: hub.can.update && hub.url ? buildSettingsUrl(hub.url) : undefined,
   allSpacesUrl: buildMainDomainUrl(URL_SPACE_EXPLORER, canonicalDomain),
 });
@@ -29,14 +30,14 @@ export const mapHomepagePacks = (hub: NativeHomepage): InnovationPackCardData[] 
       ? [
           {
             id: node.id,
-            name: node.about.displayName,
+            name: node.about.displayName ?? '',
             description: node.about.description ?? '',
             tags: node.tags,
             color: pickColorFromId(node.id),
             templateCount: node.templateCount ?? 0,
             url: node.url ?? undefined,
-            providerName: node.host?.about?.displayName,
-            providerAvatarUrl: node.host?.about?.avatar?.file.url,
+            providerName: node.host?.about?.displayName ?? '',
+            providerAvatarUrl: aboutImage(node.host?.about, 'avatar')?.uri,
             providerUrl: node.host?.url ?? undefined,
           },
         ]
@@ -49,11 +50,11 @@ export const mapHomepageVirtualContributors = (hub: NativeHomepage, typeLabel: s
       ? [
           {
             id: node.id,
-            displayName: node.about.displayName,
+            displayName: node.about.displayName ?? '',
             description: node.about.tagline ?? null,
             type: typeLabel,
             href: node.url ?? undefined,
-            avatarImageUrl: node.about.avatar?.file.url ?? null,
+            avatarImageUrl: aboutImage(node.about, 'avatar')?.uri ?? null,
           },
         ]
       : []

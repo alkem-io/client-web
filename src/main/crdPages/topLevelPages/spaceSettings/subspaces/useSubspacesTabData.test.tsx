@@ -5,6 +5,7 @@ import type { PropsWithChildren } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NativeSubspaceCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 
 const handleError = vi.fn();
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => handleError }));
@@ -22,7 +23,7 @@ const child = (id: string, pinned = false): NativeSubspaceCardFragment => ({
   isContentPublic: true,
   pinned,
   tags: [],
-  about: { __typename: 'About', displayName: `Space ${id}`, tagline: null, avatar: null, card: null },
+  about: { ...aboutFacetFixture(), __typename: 'About', displayName: `Space ${id}`, tagline: null },
   membership: null,
   can: { __typename: 'SpaceCan', read: true },
   leads: [],
@@ -48,7 +49,11 @@ const templateDefaults: Reply = () => ({
       {
         __typename: 'TemplateDefault',
         slot: 'subspace_default',
-        template: { __typename: 'Template', id: 'tpl-default', about: { __typename: 'About', displayName: 'Default' } },
+        template: {
+          __typename: 'Template',
+          id: 'tpl-default',
+          about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Default' },
+        },
       },
     ],
   },
@@ -157,7 +162,11 @@ describe('useSubspacesTabData (native)', () => {
         () => ({
           data: {
             templates: [
-              { __typename: 'Template', id: 'tpl-1', about: { __typename: 'About', displayName: 'Template one' } },
+              {
+                __typename: 'Template',
+                id: 'tpl-1',
+                about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Template one' },
+              },
             ],
           },
         }),
@@ -172,7 +181,7 @@ describe('useSubspacesTabData (native)', () => {
                 template: {
                   __typename: 'Template',
                   id: 'tpl-1',
-                  about: { __typename: 'About', displayName: 'Template one' },
+                  about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Template one' },
                 },
               },
             ],

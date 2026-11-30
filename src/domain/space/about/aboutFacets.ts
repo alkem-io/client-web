@@ -1,9 +1,10 @@
+import type { ClassificationEntryData } from '@/crd/components/classification/types';
+
 /**
  * An About's declared extensions are its facets (model About.facets, `{ namespace, name, value }`, namespace the first
  * path level and name the rest; ReadMeta serves every declared one, a configured one without a value as null, USER via
  * spaces 2026-11-26): core/purpose is the why/who, core/link_role.<role> that role's links (the legacy references) and
- * core/classification the classification sets. Space.links and Space.classifications are not served, so the About's
- * slots read these.
+ * core/classification identifies the classification sets.
  */
 export type AboutFacet = { namespace: string; name: string; value?: unknown }; // served AboutFacet.value is nullable JSON
 
@@ -58,8 +59,10 @@ export const facetPurpose = (facets: Facets) =>
   coreEntries(facets, name => name === 'purpose')[0] as FacetPurpose | undefined;
 
 /** The About's references: the links of its reference roles, in their designed order (sortOrder, then as served). */
-export const facetLinks = (facets: Facets): FacetLink[] =>
-  coreEntries(facets, name => name.startsWith(LINK_ROLE) && !NOT_REFERENCES.has(name.slice(LINK_ROLE.length)))
+export const facetLinks = (facets: Facets, role?: string): FacetLink[] =>
+  coreEntries(facets, name =>
+    role ? name === LINK_ROLE + role : name.startsWith(LINK_ROLE) && !NOT_REFERENCES.has(name.slice(LINK_ROLE.length))
+  )
     .filter((value): value is FacetLink => typeof (value as FacetLink).uri === 'string')
     .map((link, index) => ({ link, index }))
     .sort((a, b) => (a.link.sortOrder ?? a.index) - (b.link.sortOrder ?? b.index) || a.index - b.index)
@@ -72,3 +75,19 @@ export const facetClassifications = (facets: Facets): FacetClassification[] =>
       typeof (value as FacetClassification).choiceSet?.id === 'string' &&
       Array.isArray((value as FacetClassification).choiceSet.values)
   );
+
+export const mapClassificationFacets = (facets: Facets): ClassificationEntryData[] =>
+  facetClassifications(facets).map((entry, index) => {
+    const settings = entry.choiceSet.settings;
+    return {
+      id: entry.choiceSet.id,
+      displayLabel: settings?.display_label ?? '',
+      cardinality: settings?.selection === 'one' ? 'SINGLE_SELECT' : 'MULTI_SELECT',
+      values: [...entry.choiceSet.values]
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+        .map(value => ({ id: value.id, label: value.value })),
+      selectedValueIDs: entry.selected ?? [],
+      display: settings?.visible ?? true,
+      sortOrder: settings?.order ?? index,
+    };
+  });

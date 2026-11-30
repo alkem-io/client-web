@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { useSpaceTemplatesManagerQuery } from '@/core/apollo/generated/apollo-hooks';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import {
   LONG_MARKDOWN_TEXT_LENGTH,
   LONG_TEXT_LENGTH,
@@ -18,6 +19,10 @@ import { AddCommunityMemberDialog } from '@/crd/components/space/settings/AddCom
 import { ChangeDefaultSubspaceTemplateDialog } from '@/crd/components/space/settings/ChangeDefaultSubspaceTemplateDialog';
 import { MemberSettingsDialog } from '@/crd/components/space/settings/MemberSettingsDialog';
 import type { MemberSettingsSubject } from '@/crd/components/space/settings/memberSettingsTypes';
+import type {
+  PendingMembershipState,
+  PendingMembershipType,
+} from '@/crd/components/space/settings/PendingMembershipsTable';
 import { SpaceSettingsAboutView } from '@/crd/components/space/settings/SpaceSettingsAboutView';
 import { SpaceSettingsAccountView } from '@/crd/components/space/settings/SpaceSettingsAccountView';
 import type { CommunityMember, CommunityOrg } from '@/crd/components/space/settings/SpaceSettingsCommunityView';
@@ -31,21 +36,21 @@ import { SpaceTemplateForm } from '@/crd/components/templates/forms/SpaceTemplat
 import { TemplateFormDialog } from '@/crd/components/templates/TemplateFormDialog';
 import { TemplatePicker } from '@/crd/components/templates/TemplatePicker';
 import { COUNTRIES } from '@/domain/common/location/countries.constants';
-import { useCreateDialogMarkdown } from '@/domain/space/components/CreateSpace/hooks/useCreateDialogMarkdown';
 import { useSpace } from '@/domain/space/context/useSpace';
+import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
 import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
 import usePermissionReasonText from '@/main/crdPages/permissions/usePermissionReasonText';
 import { InviteMembersDialogConnector } from '@/main/crdPages/space/dialogs/InviteMembersDialogConnector';
 import { useSettingsPostTemplatePicker } from '@/main/crdPages/templates/settingsTemplates/useSettingsPostTemplatePicker';
 import { useSettingsSaveSpaceAsTemplate } from '@/main/crdPages/templates/settingsTemplates/useSettingsSaveSpaceAsTemplate';
 import { useStageDefaultTemplate } from '@/main/crdPages/templates/settingsTemplates/useStageDefaultTemplate';
-import { useSaveAsTemplate } from '@/main/crdPages/templates/useSaveAsTemplate';
-import { useTemplatePicker } from '@/main/crdPages/templates/useTemplatePicker';
 import {
+  errorMessage,
   NO_UNSAVED_CHANGES,
   type TabUnsavedChanges,
   toUnsavedChangesBarState,
 } from '@/main/crdPages/utils/tabUnsavedChanges';
+import { useCityOptions } from '@/main/crdPages/utils/useCityOptions';
 import { buildSettingsTabUrl } from '@/main/routing/urlBuilders';
 import { CustomizeSidebarConnector } from '../../space/innovationFlow/CustomizeSidebarConnector';
 import { LayoutReplaceFlowConnector } from '../../space/innovationFlow/LayoutReplaceFlowConnector';
@@ -91,11 +96,13 @@ const ABOUT_MARKDOWN_MAX_LENGTH = {
  * NOT render a second hero here.
  */
 export default function CrdSpaceSettingsPage() {
+  const cities = useCityOptions();
   const { t, i18n } = useTranslation('crd-spaceSettings');
   const { t: tCommon } = useTranslation('crd-common');
   const notify = useNotification();
+  const serverErrorMessage = useServerErrorMessage();
   const scope = useSettingsScope();
-  const { id: spaceId, level, url: spaceUrl, roleSetId, communityId, accountId, loading: scopeLoading } = scope;
+  const { id: spaceId, level, url: spaceUrl, roleSetId, accountId, loading: scopeLoading } = scope;
 
   // Gate the page on the viewer's update verdict for this space. The hook
   // throws NotAuthorizedError (or signals a sign-in redirect) for anyone who
@@ -106,10 +113,12 @@ export default function CrdSpaceSettingsPage() {
   const { activeTab, setActiveTab } = useSpaceSettingsTab(visibleTabs);
   const guard = useDirtyTabGuardContext();
 
-  // The space exists: inline images go through the native file contract (useNativeMarkdownUpload). A template being
-  // created has no owner yet, so its editor fails an inline image visibly (useCreateDialogMarkdown).
+  // The space exists: inline images go through the native file contract (useNativeMarkdownUpload). Creating a
+  // subspace has no bucket yet, so it uploads against the parent space's bucket flagged temporary (server GCs it if
+  // the create is abandoned) — mirrors MUI. The ambient `StorageConfigContextProvider` (locationType="space") is
+  // mounted by `CrdSpacePageLayout` / `CrdSubspacePageLayout`.
   const md = useNativeMarkdownUpload(spaceId);
-  const mdCreate = useCreateDialogMarkdown();
+  const mdCreate = useMarkdownEditorIntegration({ temporaryLocation: true });
 
   const isTabVisible = (id: (typeof visibleTabs)[number]) => visibleTabs.includes(id);
 
@@ -121,7 +130,7 @@ export default function CrdSpaceSettingsPage() {
   // guard still sees `isDirty=true` at the moment of a tab switch.
   const navigate = useNavigate();
   const about = useAboutTabData(activeTab === 'about' ? spaceId : '', spaceUrl, level);
-  const layout = useLayoutTabData(activeTab === 'layout' ? spaceId : '', level);
+  const layout = useLayoutTabData(activeTab === 'layout' ? spaceId : '');
   const community = useCommunityTabData(
     activeTab === 'community' ? spaceId : '',
     activeTab === 'community' ? roleSetId : ''
@@ -144,53 +153,8 @@ export default function CrdSpaceSettingsPage() {
   // Space.applicationForm, read and written on the space id.
   const applicationForm = useApplicationFormData(activeTab === 'community' ? spaceId : '');
   const accountTab = useAccountTabData(activeTab === 'account' ? spaceId : '');
-  const updatesTab = useUpdatesTabData(activeTab === 'updates' ? communityId || undefined : undefined);
-  const communityGuidelinesId = scope.guidelinesId;
-  const communityGuidelines = useCommunityGuidelinesData(activeTab === 'community' ? communityGuidelinesId : undefined);
-
-  // Community-guidelines templating (FR-038 / T070): the templates set lives at L0; `useSpaceTemplatesManagerQuery`
-  // resolves it via the space lookup. Only the Community tab's guidelines picker / save-as still consume
-  // `templatesSetId`; the Layout default-post template and the space save-as run on the native template roots.
-  const needsTemplatesSet = activeTab === 'community';
-  const { data: templatesManagerData } = useSpaceTemplatesManagerQuery({
-    variables: { spaceId },
-    skip: !spaceId || !needsTemplatesSet,
-  });
-  const templatesSet = templatesManagerData?.lookup.space?.templatesManager?.templatesSet;
-  const templatesSetId = templatesSet?.id;
-  const guidelinesTemplatePicker = useTemplatePicker({
-    allowedTypes: ['communityGuidelines'],
-    accountId,
-    spaceTemplatesSetId: templatesSetId,
-  });
-  // "Save as a template" dialog driver of the Community-guidelines editor (US5/T070, FR-038). Saving a space
-  // (Subspaces tab kebab, a subspace's Settings tab) runs through `spaceSaveAs` below.
-  const saveAs = useSaveAsTemplate({
-    templatesSetId,
-    spaceId,
-    onSaved: () => subspacesTab.closeSaveAsTemplate(),
-    // Save-as always opens the create flow → temporary bucket.
-    markdownUpload: { create: mdCreate, edit: md },
-    // CG save-as opens the CG template form (title + body + references) — reuse the space-bucket
-    // reference upload the live CG editor already wires (same bucket, temporaryLocation: true).
-    referenceUpload: {
-      onFileUpload: communityGuidelines.onReferenceFileUpload,
-      accept: communityGuidelines.referenceUploadAccept,
-    },
-  });
-  const [confirmReplaceGuidelinesOpen, setConfirmReplaceGuidelinesOpen] = useState(false);
-  const selectedGuidelinesTemplateId = guidelinesTemplatePicker.selectedTemplateId;
-  useEffect(() => {
-    if (!selectedGuidelinesTemplateId) return;
-    void communityGuidelines.onApplyTemplate(selectedGuidelinesTemplateId);
-    // Consume the selection so re-picking the same template (e.g. after a failed apply, or reopening the
-    // picker to retry) fires the effect again instead of short-circuiting on a stale "already applied" id.
-    guidelinesTemplatePicker.clearSelection();
-  }, [selectedGuidelinesTemplateId, communityGuidelines, guidelinesTemplatePicker]);
-  const openGuidelinesTemplatePicker = () => {
-    if (communityGuidelines.hasContent) setConfirmReplaceGuidelinesOpen(true);
-    else guidelinesTemplatePicker.openPicker();
-  };
+  const updatesTab = useUpdatesTabData(activeTab === 'updates' ? spaceId || undefined : undefined);
+  const communityGuidelines = useCommunityGuidelinesData(activeTab === 'community' ? spaceId : undefined);
 
   const addVCDialog = useAddVirtualContributorDialog({
     community: community._adminRef,
@@ -224,6 +188,7 @@ export default function CrdSpaceSettingsPage() {
 
   const csvExport = useCommunityCsvExport({
     members: community.members,
+    organizations: community.organizations,
     applications: community.applications,
     spaceDisplayName: scope.displayName,
     loading: community.loading,
@@ -251,27 +216,18 @@ export default function CrdSpaceSettingsPage() {
           })
       : undefined;
   const columnMenu = useColumnMenu({
-    innovationFlowId: layout.innovationFlowId,
+    changeActiveStage: layout.changeActiveStage,
+    saveStageDetails: layout.saveStageDetails,
+    saveStageSettings: layout.saveStageSettings,
+    onSetAsDefaultCalloutTemplate: setStageDefaultTemplate,
     includeSidebar: level === 'L0',
-    collaborationId: layout.collaborationId,
     onOpenDefaultCalloutTemplatePicker: openDefaultCalloutTemplatePicker,
-    callouts: layout.columns.flatMap(col =>
-      col.callouts.map(c => ({ id: c.id, flowStateTagsetId: c.flowStateTagsetId, currentStateName: col.title }))
-    ),
-    columnNames: layout.columns.map(c => ({ id: c.id, title: c.title })),
     onColumnSaved: (columnId, title, description) => {
       layout.markColumnSaved(columnId, title, description);
     },
     onLayoutSaved: (columnId, layoutInput) => {
       layout.markLayoutSaved(columnId, layoutInput);
     },
-    onTemplateSaved: (columnId, defaultCalloutTemplate) => {
-      layout.markTemplateSaved(columnId, defaultCalloutTemplate);
-    },
-    onActivePhaseChanged: layout.markCurrentPhaseChanged,
-    // Delete is offered at every level now, including L0. Positional protection of the four
-    // built-in L0 tabs is enforced per-column via `column.isDeletable` (set in the layout mapper),
-    // so the menu entry never appears on those columns even though the handler is present here.
     onDeleteState: layout.onDeleteState,
     columnCount: layout.columns.length,
     minimumNumberOfStates: layout.minimumNumberOfStates,
@@ -279,7 +235,6 @@ export default function CrdSpaceSettingsPage() {
     // structure, only what members see in the menu. The CRD column menu self-gates the entry
     // on the column carrying a known `isHidden` (capability present).
     onToggleVisibility: layout.onToggleVisibility,
-    innovationFlowStates: layout.innovationFlowStates,
   });
   // When the user picks a post template in the layout-tab picker, set it as the chosen stage's default.
   const selectedDefaultCalloutTemplateId = defaultCalloutTemplatePicker.selectedTemplateId;
@@ -334,6 +289,9 @@ export default function CrdSpaceSettingsPage() {
   const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
 
   const [saveFailed, setSaveFailed] = useState(false);
+  // The reason a Save of the application form or the updates draft failed, shown in the
+  // save-failed dialog; a failed tab Save shows the tab's own error there instead.
+  const [saveFailedReason, setSaveFailedReason] = useState<string | null>(null);
   const [reloadRequested, setReloadRequested] = useState(false);
   // Reload only once the discarded buffers have disarmed the guard's reload confirm — the admin
   // already chose to drop the changes, so the browser must not ask a second time.
@@ -343,6 +301,7 @@ export default function CrdSpaceSettingsPage() {
 
   const saveActiveTab = async () => {
     if (!activeUnsaved.canSave) return;
+    setSaveFailedReason(null);
     if (await activeUnsaved.saveAll()) notify(tCommon('unsavedChanges.saved'), 'success');
     else setSaveFailed(true);
   };
@@ -426,13 +385,16 @@ export default function CrdSpaceSettingsPage() {
     // Invalid edits are never sent — the dialog's Save is disabled for them, as the bar's is.
     if (switchingSave || !canSaveAll) return;
     setSwitchingSave(true);
+    setSaveFailedReason(null);
     let saved = true;
     try {
       if (activeUnsaved.count > 0) saved = await activeUnsaved.saveAll();
-      if (saved && applicationForm.isDirty) await applicationForm.onSave();
-      if (saved && updatesTab.isDirty) await updatesTab.onSubmit();
-    } catch {
+      // A failure here opens the save-failed dialog below, with the server's reason; Updates reports its own.
+      if (saved && applicationForm.isDirty) await applicationForm.onSave(OWN_ERROR_HANDLING);
+      if (saved && updatesTab.isDirty) saved = await updatesTab.onSubmit();
+    } catch (error) {
       saved = false;
+      setSaveFailedReason(serverErrorMessage(error, errorMessage(error)));
     } finally {
       setSwitchingSave(false);
     }
@@ -460,6 +422,8 @@ export default function CrdSpaceSettingsPage() {
 
   const bootstrapping = scopeLoading || !spaceId;
 
+  if (activeTab === 'layout' && layout.error) throw layout.error;
+
   return (
     <div className="flex flex-col gap-4 pt-2">
       {/* Every tab lays out its own SettingsSection cards; extra room keeps the unsaved-changes bar off the last control. */}
@@ -475,6 +439,8 @@ export default function CrdSpaceSettingsPage() {
                   level={level}
                   previewCard={about.previewCard}
                   countries={COUNTRIES}
+                  cityOptions={cities.options}
+                  onCityFocus={cities.onRequest}
                   disabled={about.unsaved.saving}
                   markdownMaxLengthByField={ABOUT_MARKDOWN_MAX_LENGTH}
                   onChange={about.onChange}
@@ -486,6 +452,7 @@ export default function CrdSpaceSettingsPage() {
                   untitledReferenceIds={about.untitledReferenceIds}
                   onReferenceFileUpload={about.onReferenceFileUpload}
                   referenceUploadAccept={about.referenceUploadAccept}
+                  referencesKey={about.resetGeneration}
                   onImageUpload={md.onImageUpload}
                   iframeAllowedUrls={md.iframeAllowedUrls}
                   onError={md.onError}
@@ -506,12 +473,12 @@ export default function CrdSpaceSettingsPage() {
                 // it implies the manage-tabs privilege — the same implicit gating subspaces rely on.
                 // Enables add/delete of additional tabs on L0; the four built-in tabs stay protected
                 // per-column via `column.isDeletable`.
-                canManageTabs={true}
+                canManageTabs={layout.hasStagePolicy}
                 entityNoun={level === 'L0' ? 'tab' : 'phase'}
                 columns={layout.columns}
                 // The buffer seeds a render after the query settles, so an empty, error-free
                 // column list is still loading (a flow always has at least one state).
-                loading={layout.loading || (layout.columns.length === 0 && !layout.error)}
+                loading={layout.loading}
                 saveBar={layout.saveBar}
                 onReorder={layout.onReorder}
                 onReorderColumns={layout.onReorderColumns}
@@ -535,7 +502,7 @@ export default function CrdSpaceSettingsPage() {
                   else navigate(path);
                 }}
                 hasUnsavedChanges={layout.isDirty}
-                columnMenuActions={{ ...columnMenu, onSetAsDefaultCalloutTemplate: setStageDefaultTemplate }}
+                columnMenuActions={columnMenu}
                 onCreatePhase={layout.onCreateState}
                 maximumNumberOfStates={layout.maximumNumberOfStates}
                 isStructureMutating={layout.isStructureMutating}
@@ -548,13 +515,22 @@ export default function CrdSpaceSettingsPage() {
                   level !== 'L0' ? (
                     <>
                       <CustomizeSidebarConnector
-                        collaborationId={layout.collaborationId}
-                        innovationFlowStates={layout.innovationFlowStates}
+                        sidebar={layout.subspaceSidebar}
+                        onSaveSidebar={sidebar => {
+                          const first = layout.stages[0];
+                          if (!first) throw new Error('The subspace has no stage');
+                          return layout.saveStageSettings(first.id, { sidebar });
+                        }}
                         level={level}
-                        busy={layout.saveBar.kind === 'saving' || layout.isStructureMutating || isReplacingFlow}
+                        busy={
+                          layout.loading ||
+                          layout.saveBar.kind === 'saving' ||
+                          layout.isStructureMutating ||
+                          isReplacingFlow
+                        }
                       />
                       <LayoutReplaceFlowConnector
-                        collaborationId={layout.collaborationId}
+                        spaceId={spaceId}
                         existingCalloutsCount={layout.existingCalloutsCount}
                         disabledReason={layout.isDirty ? t('saveBar.lockedReason') : undefined}
                         onApplyComplete={layout.reseedFromServer}
@@ -574,31 +550,16 @@ export default function CrdSpaceSettingsPage() {
                 virtualContributors={community.virtualContributors}
                 pendingOrganizationInvitations={community.pendingOrganizationInvitations}
                 applicationFormSlot={
-                  roleSetId ? (
-                    <ApplicationFormSection
-                      form={applicationForm}
-                      onExportApplications={csvExport.exportApplications}
-                      exportDisabled={csvExport.exportDisabled}
-                      markdown={md}
-                    />
-                  ) : undefined
+                  roleSetId ? <ApplicationFormSection form={applicationForm} markdown={md} /> : undefined
                 }
                 communityGuidelinesSlot={
-                  communityGuidelinesId ? (
-                    <CommunityGuidelinesSection
-                      guidelines={communityGuidelines}
-                      onApplyTemplate={openGuidelinesTemplatePicker}
-                      onSaveAsTemplate={() =>
-                        saveAs.openSaveAs({
-                          kind: 'communityGuidelines',
-                          title: communityGuidelines.value.title,
-                          bodyMarkdown: communityGuidelines.value.body,
-                          references: communityGuidelines.value.references,
-                        })
-                      }
-                      markdown={md}
-                    />
-                  ) : undefined
+                  <CommunityGuidelinesSection
+                    guidelines={communityGuidelines}
+                    rootSpaceId={spaceContext.id}
+                    accountId={accountId}
+                    markdown={md}
+                    subspace={level !== 'L0'}
+                  />
                 }
                 permissions={community.permissions}
                 addDisabledReasons={{
@@ -611,8 +572,7 @@ export default function CrdSpaceSettingsPage() {
                 onOrgRemove={community.onOrgRemove}
                 onOrgChangeRole={org => setActiveMemberSubject(buildOrgSubject(org))}
                 onOrgInvitationRevoke={community.onOrgInvitationRevoke}
-                onVCAdd={addVCDialog.openDialog}
-                onVCAddExternal={() => setVcExternalOpen(true)}
+                // TEMP: VCs disabled (#10398) — restore: onVCAdd={addVCDialog.openDialog} onVCAddExternal={() => setVcExternalOpen(true)}
                 onVCRemove={community.onVCRemove}
                 onPendingView={id => {
                   const target = community.pendingMemberships.find(m => m.id === id);
@@ -625,6 +585,8 @@ export default function CrdSpaceSettingsPage() {
                 resendingIds={community.resendingIds}
                 onInviteUsers={() => setInviteMembersOpen(true)}
                 onExportMembers={csvExport.exportMembers}
+                onExportApplications={roleSetId ? csvExport.exportApplications : undefined}
+                onExportOrganizations={csvExport.exportOrganizations}
                 exportDisabled={csvExport.exportDisabled}
               />
             )}
@@ -650,10 +612,12 @@ export default function CrdSpaceSettingsPage() {
                 messages={updatesTab.messages}
                 draft={updatesTab.draft}
                 loading={updatesTab.loading}
+                ready={updatesTab.ready}
+                unavailable={updatesTab.unavailable}
                 submitting={updatesTab.submitting}
                 removing={updatesTab.removing}
-                canEdit={!!communityId}
-                canRemove={!!communityId}
+                canEdit={scope.canUpdate === true}
+                canRemove={scope.canUpdate === true && updatesTab.ready}
                 locale={i18n.language}
                 onDraftChange={updatesTab.onDraftChange}
                 onSubmit={() => void updatesTab.onSubmit()}
@@ -738,9 +702,9 @@ export default function CrdSpaceSettingsPage() {
 
       <CreateSubspaceDialogs
         createSubspace={createSubspace}
-        onImageUpload={createSubspace.markdown.onImageUpload}
-        iframeAllowedUrls={createSubspace.markdown.iframeAllowedUrls}
-        onError={createSubspace.markdown.onError}
+        onImageUpload={mdCreate.onImageUpload}
+        iframeAllowedUrls={mdCreate.iframeAllowedUrls}
+        onError={mdCreate.onError}
       />
 
       <ChangeDefaultSubspaceTemplateDialog
@@ -781,6 +745,7 @@ export default function CrdSpaceSettingsPage() {
         conflict={about.classificationConflict}
         onRetryWithLabel={stageClassificationAdd}
         onDismissConflict={about.dismissClassificationConflict}
+        subspace={level !== 'L0'}
       />
 
       <ConfirmationDialog
@@ -833,10 +798,7 @@ export default function CrdSpaceSettingsPage() {
             case 'organizationInvitationRevoke':
               return t('community.confirmRemove.invitation.title');
             case 'pendingDelete':
-              if (community.pendingRemoval.membershipType === 'application') {
-                return t('community.confirmRemove.applicationDelete.title');
-              }
-              return t('community.confirmRemove.invitation.title');
+              return t(`community.confirmRemove.${pendingDeleteCopy(community.pendingRemoval)}.title`);
             default:
               return '';
           }
@@ -851,14 +813,14 @@ export default function CrdSpaceSettingsPage() {
             case 'virtualContributor':
               return t('community.confirmRemove.virtualContributor.description', { name });
             case 'applicationReject':
-              return t('community.confirmRemove.applicationReject.description', { name });
+              return t('community.confirmRemove.applicationReject.description', {
+                name,
+                context: level === 'L0' ? undefined : 'subspace',
+              });
             case 'organizationInvitationRevoke':
               return t('community.confirmRemove.invitation.description', { name });
             case 'pendingDelete':
-              if (community.pendingRemoval.membershipType === 'application') {
-                return t('community.confirmRemove.applicationDelete.description', { name });
-              }
-              return t('community.confirmRemove.invitation.description', { name });
+              return t(`community.confirmRemove.${pendingDeleteCopy(community.pendingRemoval)}.description`, { name });
             default:
               return '';
           }
@@ -941,6 +903,7 @@ export default function CrdSpaceSettingsPage() {
         searchPlaceholder={t('community.virtualContributors.addDialog.search')}
         candidates={addVCDialog.candidates}
         loading={addVCDialog.loading}
+        unavailable={addVCDialog.unavailable}
         search={addVCDialog.search}
         addedIds={addVCDialog.addedIds}
         addingId={addVCDialog.addingId}
@@ -996,6 +959,7 @@ export default function CrdSpaceSettingsPage() {
         description={t('account.dangerZone.deleteDialog.description')}
         confirmLabel={t('account.dangerZone.deleteDialog.confirm')}
         cancelLabel={t('dirtyGuard.cancel')}
+        loading={accountTab.deletingSpace}
         onConfirm={accountTab.confirmDeleteSpace}
         onCancel={accountTab.cancelDeleteSpace}
       />
@@ -1050,7 +1014,7 @@ export default function CrdSpaceSettingsPage() {
 
       <SaveFailedDialog
         open={saveFailed}
-        message={activeUnsaved.error}
+        message={saveFailedReason ?? activeUnsaved.error}
         onRefresh={() => {
           discardAll();
           setReloadRequested(true);
@@ -1058,40 +1022,25 @@ export default function CrdSpaceSettingsPage() {
         onClose={() => setSaveFailed(false)}
       />
 
-      {/* Community-guidelines save-as drives the first `<TemplateFormDialog>` (`saveAs`, FR-038 / T070); saving a
-          space (Subspaces tab kebab, a subspace's Settings tab) drives the second (`spaceSaveAs`, T053). */}
-      <TemplatePicker {...guidelinesTemplatePicker.pickerProps} />
       <TemplatePicker {...defaultCalloutTemplatePicker.pickerProps} />
       <TemplateFormDialog {...spaceSaveAs.form} perTypeFormSlot={<SpaceTemplateForm {...spaceSaveAs.spaceForm} />} />
-      <TemplateFormDialog
-        open={saveAs.form.open}
-        intent={saveAs.form.intent}
-        type={saveAs.form.type}
-        commonValue={saveAs.form.commonValue}
-        commonErrors={saveAs.form.commonErrors}
-        onCommonChange={saveAs.form.onCommonChange}
-        perTypeFormSlot={saveAs.form.perTypeFormSlot}
-        submitting={saveAs.form.submitting}
-        onSubmit={saveAs.form.onSubmit}
-        onCancel={saveAs.form.onCancel}
-        isDirty={saveAs.form.isDirty}
-      />
-      <ConfirmationDialog
-        open={confirmReplaceGuidelinesOpen}
-        onOpenChange={open => {
-          if (!open) setConfirmReplaceGuidelinesOpen(false);
-        }}
-        variant="destructive"
-        title={t('community.guidelines.applyConfirm.title')}
-        description={t('community.guidelines.applyConfirm.description')}
-        confirmLabel={t('community.guidelines.applyConfirm.confirm')}
-        cancelLabel={t('community.guidelines.applyConfirm.cancel')}
-        onConfirm={() => {
-          setConfirmReplaceGuidelinesOpen(false);
-          guidelinesTemplatePicker.openPicker();
-        }}
-        onCancel={() => setConfirmReplaceGuidelinesOpen(false)}
-      />
     </div>
   );
 }
+
+/**
+ * Confirmation copy for a pending-table delete, named after what the delete really does
+ * (spec 045 FR-012b): reject + remove a new application, revoke an open invitation, or
+ * only clear a closed row from the list.
+ */
+const pendingDeleteCopy = ({
+  membershipType,
+  state,
+}: {
+  membershipType: PendingMembershipType;
+  state: PendingMembershipState;
+}): 'applicationDelete' | 'invitation' | 'platformInvitation' | 'resolvedDelete' => {
+  if (membershipType === 'application') return state === 'new' ? 'applicationDelete' : 'resolvedDelete';
+  if (membershipType === 'platformInvitation') return 'platformInvitation';
+  return state === 'invited' ? 'invitation' : 'resolvedDelete';
+};

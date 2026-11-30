@@ -6,6 +6,7 @@
  * until `unsaved.saveAll()`; `unsaved.reset()` restores the server values; a failed write keeps only that change
  * counted.
  */
+
 import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { GraphQLError, print } from 'graphql';
@@ -17,6 +18,7 @@ import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import i18n from '@/core/i18n/config';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import type { ClassificationTemplateOptionData } from '@/crd/components/classification/types';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { useAboutTabData } from './useAboutTabData';
 
 // The reference paperclip still reads the ambient storage bucket context; stub it, as before.
@@ -31,30 +33,35 @@ beforeAll(async () => {
 
 const SPACE_ID = 'space-1';
 
-type Classification = NonNullable<
-  Extract<SpaceSettingsAboutQuery['node'], { __typename?: 'Space' }>['classifications']
->[number];
-
 const classification = (
   id: string,
   overrides: Partial<{ label: string; selected: string[]; visible: boolean; values: Array<[string, string]> }> = {}
-): Classification => ({
-  __typename: 'Classification',
+) => ({
   id,
-  label: overrides.label ?? 'SDGs',
-  settings: { selection: 'many', order: 0, ...(overrides.visible === false ? { visible: false } : {}) },
+  settings: {
+    display_label: overrides.label ?? 'SDGs',
+    selection: 'many',
+    order: 0,
+    ...(overrides.visible === false ? { visible: false } : {}),
+  },
   values: (
     overrides.values ?? [
       [`${id}-climate`, 'Climate Action'],
       [`${id}-water`, 'Life Below Water'],
     ]
   ).map(([valueId, value], index) => ({ __typename: 'Choice' as const, id: valueId, value, sortOrder: index })),
-  selected: (overrides.selected ?? []).map(valueId => ({ __typename: 'Choice' as const, id: valueId })),
+  selected: overrides.selected ?? [],
 });
 
 const about = (
-  classifications: Classification[],
-  overrides: Partial<{ displayName: string; tagline: string; why: string; links: Array<[string, string, string]> }> = {}
+  classifications: ReturnType<typeof classification>[],
+  overrides: Partial<{
+    displayName: string;
+    tagline: string;
+    why: string;
+    bannerFile: string;
+    links: Array<[string, string, string]>;
+  }> = {}
 ): SpaceSettingsAboutQuery => ({
   node: {
     __typename: 'Space',
@@ -67,22 +74,26 @@ const about = (
       tagline: overrides.tagline ?? '',
       description: '',
       location: { country: 'NL', city: 'Utrecht' },
-      facets: [
+      ...aboutFacetFixture([
+        {
+          __typename: 'AboutFacet',
+          namespace: 'profile',
+          name: 'banner',
+          value: { file_id: overrides.bannerFile ?? 'file-banner', alt: 'Banner', aspect_ratio: 6 },
+        },
         {
           __typename: 'AboutFacet',
           namespace: 'core',
           name: 'purpose',
           value: { why: overrides.why ?? 'Why', who: 'Who' },
         },
-      ],
-      avatar: null,
-      banner: {
-        __typename: 'FileRef',
-        alt: 'Banner',
-        aspectRatio: 6,
-        file: { __typename: 'File', id: 'file-banner', url: '/api/files/file-banner' },
-      },
-      card: null,
+        {
+          __typename: 'AboutFacet',
+          namespace: 'core',
+          name: 'classification',
+          value: classifications.map(({ selected, ...choiceSet }) => ({ choiceSet, selected })),
+        },
+      ]),
     },
     links: (overrides.links ?? [['link-1', 'reference', 'Docs']]).map(([id, role, title], index) => ({
       __typename: 'Link' as const,
@@ -93,7 +104,6 @@ const about = (
       description: null,
       sortOrder: index,
     })),
-    classifications,
   },
   config: {
     __typename: 'Config',
@@ -177,7 +187,9 @@ describe('useAboutTabData — native read', () => {
     );
     await waitFor(() => expect(fixture.result.current.values).not.toBeNull());
     expect(fixture.named('SpaceSettingsAbout')[0].variables).toEqual({ id: SPACE_ID });
-    expect(fixture.named('SpaceSettingsAbout')[0].query).not.toMatch(/lookup|profile|tagset/);
+    const query = fixture.named('SpaceSettingsAbout')[0].query;
+    expect(query).not.toMatch(/\b(?:lookup|profile|tagset)\s*[{(]/);
+    expect(query).toMatch(/banner:\s*facets\(namespace:\s*"profile",\s*names:\s*\["banner"\]\)/);
     expect(fixture.result.current.values).toMatchObject({
       name: 'Test Space',
       country: 'NL',
@@ -198,6 +210,48 @@ describe('useAboutTabData — native read', () => {
         display: false,
       }),
     ]);
+  });
+});
+
+describe('useAboutTabData — visual upload grant', () => {
+  it('completes the banner grant and reads the saved slot without clearing buffered edits', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const { result, requests, named } = renderAbout({
+        SpaceSettingsAbout: [about([]), about([], { bannerFile: 'new-banner' })],
+        RequestVisualUpload: [
+          { requestUpload: { __typename: 'UploadToken', token: 'signed-banner', url: '/api/storage/bucket/files' } },
+        ],
+      });
+      await waitFor(() => expect(result.current.values?.pageBanner.id).toBe('file-banner'));
+      const cropped = new File(['banner'], 'banner.png', { type: 'image/png' });
+      act(() => {
+        result.current.onChange({ tagline: 'Buffered tagline' });
+        result.current.onUploadPageBanner(cropped);
+      });
+      act(() => result.current.onCropComplete(cropped, 'New alt'));
+      await waitFor(() => expect(result.current.values?.pageBanner.id).toBe('new-banner'));
+      expect(result.current.values?.tagline).toBe('Buffered tagline');
+      expect(requests.map(request => request.operationName)).toEqual([
+        'SpaceSettingsAbout',
+        'RequestVisualUpload',
+        'SpaceSettingsAbout',
+      ]);
+      expect(named('RequestVisualUpload')[0].variables).toEqual({
+        owner: SPACE_ID,
+        mime: 'image/png',
+        size: cropped.size,
+        destination: 'banner',
+        displayName: cropped.name,
+        alt: 'New alt',
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0]).toBe('/api/storage/bucket/files');
+      expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer signed-banner');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -364,7 +418,11 @@ describe('useAboutTabData — staged classifications (spec 024 Session 2026-10-2
       { space: SPACE_ID, template: 'tpl-sdgs', label: 'Goals' },
     ]);
     expect(fixture.named('SpaceSettingsUpdateClassification').map(r => r.variables)).toEqual([
-      { id: 'entry-9', selected: ['entry-9-climate'], settings: { selection: 'many', order: 0, visible: false } },
+      {
+        id: 'entry-9',
+        selected: ['entry-9-climate'],
+        settings: { display_label: 'Goals', selection: 'many', order: 0, visible: false },
+      },
     ]);
     await waitFor(() =>
       expect(result.current.classifications).toEqual([
@@ -452,7 +510,11 @@ describe('useAboutTabData — staged classifications (spec 024 Session 2026-10-2
     expect(result.current.unsaved.error).toMatch(/Selection rejected/);
     expect(fixture.named('SpaceSettingsRemoveClassification').map(r => r.variables)).toEqual([{ id: 'entry-2' }]);
     expect(fixture.named('SpaceSettingsUpdateClassification').map(r => r.variables)).toEqual([
-      { id: 'entry-1', selected: ['entry-1-climate'], settings: { selection: 'many', order: 0, visible: false } },
+      {
+        id: 'entry-1',
+        selected: ['entry-1-climate'],
+        settings: { display_label: 'SDGs', selection: 'many', order: 0, visible: false },
+      },
     ]);
     await waitFor(() => expect(result.current.unsaved.count).toBe(1));
     expect(result.current.classifications).toEqual([

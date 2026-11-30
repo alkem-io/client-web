@@ -6,7 +6,7 @@ describe('mapInvitationsToCards (Viewer.pendingInvitations)', () => {
   it('shows the card for an L0 space — it has no avatar, so the row used to be blank', () => {
     const [card] = mapInvitationsToCards([pendingSpaceRequest('inv', { card: 'card.png' })]);
 
-    expect(card.spaceAvatarUrl).toBe('card.png');
+    expect(card.spaceAvatarUrl).toBe('/api/files/card.png');
   });
 
   it('keeps using the avatar for depth 1 and 2 subspaces', () => {
@@ -17,8 +17,8 @@ describe('mapInvitationsToCards (Viewer.pendingInvitations)', () => {
       pendingSpaceRequest('l2', { depth: 2, avatar: 'avatar.png', card: 'card.png' }),
     ]);
 
-    expect(l1.spaceAvatarUrl).toBe('avatar.png');
-    expect(l2.spaceAvatarUrl).toBe('avatar.png');
+    expect(l1.spaceAvatarUrl).toBe('/api/files/avatar.png');
+    expect(l2.spaceAvatarUrl).toBe('/api/files/avatar.png');
   });
 
   it('falls back to initials rather than borrowing the other visual', () => {

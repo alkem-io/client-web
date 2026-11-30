@@ -11,9 +11,10 @@ type StackedAvatarsProps = {
   primary: StackedAvatarItem;
   secondary?: StackedAvatarItem;
   className?: string;
+  loading?: 'lazy' | 'eager';
 };
 
-export function StackedAvatars({ primary, secondary, className }: StackedAvatarsProps) {
+export function StackedAvatars({ primary, secondary, className, loading }: StackedAvatarsProps) {
   if (secondary) {
     return (
       <div className={cn('relative size-11', className)}>
@@ -23,7 +24,12 @@ export function StackedAvatars({ primary, secondary, className }: StackedAvatars
           style={{ background: secondary.avatarColor }}
         >
           {secondary.avatarUrl ? (
-            <img src={secondary.avatarUrl} alt={secondary.name ?? ''} className="w-full h-full object-cover" />
+            <img
+              src={secondary.avatarUrl}
+              alt={secondary.name ?? ''}
+              loading={loading}
+              className="w-full h-full object-cover"
+            />
           ) : (
             <span className="text-badge text-primary-foreground">{secondary.initials}</span>
           )}
@@ -34,7 +40,12 @@ export function StackedAvatars({ primary, secondary, className }: StackedAvatars
           style={{ background: primary.avatarColor }}
         >
           {primary.avatarUrl ? (
-            <img src={primary.avatarUrl} alt={primary.name ?? ''} className="w-full h-full object-cover" />
+            <img
+              src={primary.avatarUrl}
+              alt={primary.name ?? ''}
+              loading={loading}
+              className="w-full h-full object-cover"
+            />
           ) : (
             <span className="text-badge font-bold text-primary-foreground">{primary.initials}</span>
           )}
@@ -52,7 +63,12 @@ export function StackedAvatars({ primary, secondary, className }: StackedAvatars
       style={{ background: primary.avatarColor }}
     >
       {primary.avatarUrl ? (
-        <img src={primary.avatarUrl} alt={primary.name ?? ''} className="w-full h-full object-cover" />
+        <img
+          src={primary.avatarUrl}
+          alt={primary.name ?? ''}
+          loading={loading}
+          className="w-full h-full object-cover"
+        />
       ) : (
         <span className="text-label text-primary-foreground">{primary.initials}</span>
       )}

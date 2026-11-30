@@ -1,10 +1,12 @@
-import type { ApolloClient, ApolloQueryResult } from '@apollo/client';
-import { CollaboraEditorUrlDocument } from '@/core/apollo/generated/apollo-hooks';
-import type { CollaboraEditorUrlQuery, CollaboraEditorUrlQueryVariables } from '@/core/apollo/generated/graphql-schema';
+import type { ApolloClient } from '@apollo/client';
+import { OpenCollaboraDocumentDocument } from '@/core/apollo/generated-v2/apollo-hooks';
+import type {
+  OpenCollaboraDocumentMutation,
+  OpenCollaboraDocumentMutationVariables,
+} from '@/core/apollo/generated-v2/graphql-schema';
 
 /**
- * Apollo context that opts a query out of the app's global error toast — for silent background
- * Collabora queries whose failures are reported through the editor's own UI, not a toast.
+ * Collabora reports request failures through the editor's own UI.
  */
 export const SILENT_QUERY_CONTEXT = { skipGlobalErrorHandler: true } as const;
 
@@ -16,18 +18,19 @@ export function graphQLErrorCode(error: unknown): string | undefined {
 }
 
 /**
- * Fetch a freshly-issued editor URL + token TTL for a document. Always `network-only` (each call
- * must mint a new token) and silent (see {@link SILENT_QUERY_CONTEXT}). Shared by the initial
- * editor mount and the in-place token refresh.
+ * Open a fresh session for the initial editor mount or an in-place reconnect.
+ * The connection timers use the token's absolute expiration in milliseconds.
  */
-export function fetchCollaboraEditorUrl(
-  client: ApolloClient<object>,
-  collaboraDocumentId: string
-): Promise<ApolloQueryResult<CollaboraEditorUrlQuery>> {
-  return client.query<CollaboraEditorUrlQuery, CollaboraEditorUrlQueryVariables>({
-    query: CollaboraEditorUrlDocument,
-    variables: { collaboraDocumentId },
-    fetchPolicy: 'network-only',
+export async function fetchCollaboraEditorUrl(client: ApolloClient<object>, collaboraDocumentId: string) {
+  const { data } = await client.mutate<OpenCollaboraDocumentMutation, OpenCollaboraDocumentMutationVariables>({
+    mutation: OpenCollaboraDocumentDocument,
+    variables: { id: collaboraDocumentId },
+    fetchPolicy: 'no-cache',
     context: SILENT_QUERY_CONTEXT,
   });
+  const session = data?.openDocument;
+  if (!session) throw new Error('The document session was not returned');
+  const accessTokenTTL = Date.parse(session.expiresAt);
+  if (!Number.isFinite(accessTokenTTL)) throw new Error('The document session returned an invalid expiry');
+  return { editorUrl: session.editorUrl, accessTokenTTL };
 }

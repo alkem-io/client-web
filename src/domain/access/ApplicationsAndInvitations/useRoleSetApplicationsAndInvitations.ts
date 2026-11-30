@@ -13,6 +13,7 @@ import {
 } from '@/core/apollo/generated-v2/graphql-schema';
 import { RoleName } from '@/core/apollo/generated-v2/legacy-vocabulary';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import type { ApplicationModel } from '../model/ApplicationModel';
 import type { InvitationModel } from '../model/InvitationModel';
 import type { PlatformInvitationModel } from '../model/PlatformInvitationModel';
@@ -87,10 +88,10 @@ const toActor = (request: MembershipRequestRowFragment) => {
     profile: actor?.about
       ? {
           id: actor.id,
-          displayName: actor.about.displayName,
+          displayName: actor.about.displayName ?? '',
           email: request.email ?? undefined,
           url: actor.url ?? '',
-          avatar: actor.about.avatar ? { uri: actor.about.avatar.file.url } : undefined,
+          avatar: aboutImage(actor.about, 'avatar'),
         }
       : undefined,
   };

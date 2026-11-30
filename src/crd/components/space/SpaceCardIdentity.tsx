@@ -4,8 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { CollapsibleTagList } from '@/crd/components/common/CollapsibleTagList';
 import { StackedAvatars } from '@/crd/components/common/StackedAvatars';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
-import { cn } from '@/crd/lib/utils';
-import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import type { SpaceCardData, SpaceLead } from './SpaceCard';
 
 // Label keys for the visibilities that get a banner ribbon. `active` is intentionally
@@ -52,8 +51,9 @@ export function SpaceCardIdentity({ space, onParentClick, nameSlot, bannerClassN
         <div className={cn('overflow-hidden rounded-t-xl aspect-video', bannerClassName)}>
           {space.bannerImageUrl ? (
             <img
-              src={space.bannerImageUrl}
+              src={fileImageSize(space.bannerImageUrl, 'card')}
               alt={space.name}
+              loading="lazy"
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             />
           ) : (
@@ -124,6 +124,7 @@ export function SpaceCardIdentity({ space, onParentClick, nameSlot, bannerClassN
         {!space.hideAvatar && (
           <div className="absolute left-4 -bottom-[18px] z-10">
             <StackedAvatars
+              loading="lazy"
               primary={{
                 initials: space.initials,
                 avatarColor: space.avatarColor,
@@ -214,6 +215,7 @@ export type SpaceCardLeadsProps = {
  */
 export function SpaceCardLeads({ leads, className }: SpaceCardLeadsProps) {
   const { t } = useTranslation(['crd-exploreSpaces', 'crd-common']);
+
   const visibleLeads = leads.slice(0, MAX_VISIBLE_LEADS);
   const overflowCount = leads.length - MAX_VISIBLE_LEADS;
 
@@ -224,21 +226,33 @@ export function SpaceCardLeads({ leads, className }: SpaceCardLeadsProps) {
       <span className="text-label text-muted-foreground uppercase">{t('crd-common:leads')}</span>
       <div className="flex -space-x-2">
         {visibleLeads.map(lead => (
-          <Avatar
+          <span
             key={lead.name}
-            className="size-[26px] border-2 border-card"
+            role="img"
+            className="relative flex size-[26px] shrink-0 overflow-hidden rounded-full border-2 border-card"
             aria-label={`${lead.name} (${t(`crd-common:leadType.${lead.type}`)})`}
           >
-            <AvatarImage src={lead.avatarUrl} alt="" />
-            <AvatarFallback
+            {lead.avatarUrl && (
+              <img
+                key={lead.avatarUrl}
+                src={lead.avatarUrl}
+                alt=""
+                loading="lazy"
+                className="peer invisible absolute inset-0 aspect-square size-full data-[loaded=true]:visible"
+                onLoad={event => {
+                  event.currentTarget.dataset.loaded = 'true';
+                }}
+              />
+            )}
+            <span
               className={cn(
-                'text-badge',
+                'flex size-full items-center justify-center rounded-full text-badge peer-data-[loaded=true]:invisible',
                 lead.type === 'org' ? 'bg-accent text-accent-foreground' : 'bg-secondary text-secondary-foreground'
               )}
             >
               {lead.name.substring(0, 2).toUpperCase()}
-            </AvatarFallback>
-          </Avatar>
+            </span>
+          </span>
         ))}
         {overflowCount > 0 && (
           <span className="flex items-center justify-center size-[26px] border-2 border-card rounded-full bg-muted text-badge text-muted-foreground">

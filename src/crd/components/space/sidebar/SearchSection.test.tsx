@@ -68,4 +68,16 @@ describe('SearchSection', () => {
     await userEvent.click(clearButton);
     expect(onClear).toHaveBeenCalledTimes(1);
   });
+
+  test('a refused tags read says so in the tags area and keeps the search field usable', () => {
+    render(<SearchSection {...baseProps} tagsUnavailable={true} />);
+    expect(screen.getByText('knowledge.tagsUnavailable')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox')).toBeEnabled();
+  });
+
+  test('served tags render as chips, with no unavailable notice', () => {
+    render(<SearchSection {...baseProps} allTags={['climate', 'energy']} />);
+    expect(screen.getAllByText('climate').length).toBeGreaterThan(0);
+    expect(screen.queryByText('knowledge.tagsUnavailable')).toBeNull();
+  });
 });

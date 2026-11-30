@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { ContributionDocumentCard } from '@/crd/components/contribution/ContributionDocumentCard';
 import { ContributionGrid } from '@/crd/components/contribution/ContributionGrid';
-import { ContributionMemoCard } from '@/crd/components/contribution/ContributionMemoCard';
 import { ContributionPostCard } from '@/crd/components/contribution/ContributionPostCard';
 import { ContributionWhiteboardCard } from '@/crd/components/contribution/ContributionWhiteboardCard';
 import type { ContributionCardData } from '../dataMappers/contributionDataMapper';
+import { MemoContributionCard } from './ContributionsPreviewConnector';
 
 type ContributionGridConnectorProps = {
   contributions: ContributionCardData[];
@@ -29,7 +29,7 @@ export function ContributionGridConnector({
   if (contributions.length === 0 && !trailingSlot) return null;
 
   return (
-    <ContributionGrid totalCount={contributions.length + (trailingSlot ? 1 : 0)}>
+    <ContributionGrid contributionCount={contributions.length} columns={3}>
       {contributions.map(contribution => {
         switch (contribution.type) {
           case 'whiteboard':
@@ -45,8 +45,10 @@ export function ContributionGridConnector({
           case 'memo': {
             const memoId = contribution.memoId;
             return (
-              <ContributionMemoCard
+              <MemoContributionCard
                 key={contribution.id}
+                memoId={memoId}
+                previewUrl={contribution.previewUrl}
                 title={contribution.title}
                 markdownContent={contribution.markdownContent}
                 author={contribution.author?.name}

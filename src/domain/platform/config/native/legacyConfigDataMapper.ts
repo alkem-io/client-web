@@ -3,19 +3,18 @@ import type { Configuration } from '../configuration';
 
 // The legacy components already accept an absent top-level configuration slot.
 // Optional server values stay absent rather than becoming invented URLs or endpoints.
-export type LegacyConfigurationProjection = Omit<Partial<Configuration>, 'locations' | 'sentry' | 'apm' | 'geo'> & {
+export type LegacyConfigurationProjection = Omit<Partial<Configuration>, 'locations' | 'sentry' | 'apm'> & {
   locations: Pick<Configuration['locations'], 'domain'> & Partial<Omit<Configuration['locations'], 'domain'>>;
   sentry?: Omit<Configuration['sentry'], 'endpoint' | 'environment'> & {
     endpoint?: string;
     environment?: string;
   };
   apm?: Omit<Configuration['apm'], 'endpoint'> & { endpoint?: string };
-  geo?: Omit<Configuration['geo'], 'endpoint'> & { endpoint?: string };
 };
 
 type NativeConfigData = Pick<
   V2ConfigurationQuery['config'],
-  'languages' | 'defaultLanguage' | 'features' | 'links' | 'iframeAllowlist' | 'geo'
+  'languages' | 'defaultLanguage' | 'features' | 'links' | 'iframeAllowlist'
 > & { telemetry?: ConfigTelemetry | null };
 
 /** fed85 configuration.graphql:20–82; current public_config links/telemetry declaration. */
@@ -44,14 +43,6 @@ export function toLegacyConfiguration(config: NativeConfigData): LegacyConfigura
     },
     featureFlags: flags,
     integration: { iframeAllowedUrls: config.iframeAllowlist },
-    ...(config.geo
-      ? {
-          geo: {
-            enabled: config.geo.enabled,
-            ...(config.geo.endpoint != null ? { endpoint: config.geo.endpoint } : {}),
-          },
-        }
-      : {}),
     ...(telemetry?.sentry
       ? {
           sentry: {

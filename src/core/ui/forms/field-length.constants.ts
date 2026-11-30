@@ -34,6 +34,8 @@
 // 65568 — which is why they share one client constant.
 export const ALT_TEXT_LENGTH = 120;
 export const SMALL_TEXT_LENGTH = 128;
+// S30-REGISTRATION-NAME-128 leaves one character for the space between the names.
+export const USER_NAME_LIMITS = { displayName: SMALL_TEXT_LENGTH, firstName: 64, lastName: 63 } as const;
 export const MID_TEXT_LENGTH = 512;
 export const LONG_TEXT_LENGTH = 2048;
 export const MARKDOWN_TEXT_LENGTH = 8000;

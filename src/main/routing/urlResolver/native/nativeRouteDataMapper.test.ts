@@ -4,7 +4,7 @@ import { type NativeRouteResolutionQuery, ResolveState, SpaceKind } from '@/core
 import { nativeClosestAncestor, nativeRouteData } from './nativeRouteDataMapper';
 
 const inputs = (depth: number) => ({ depth, url: null, settings: null, stages: [] });
-const face = { displayName: 'Space' };
+const face = { displayName: 'Space', avatar: [], banner: [], card: [] };
 const resolution = (depth = 0): NativeRouteResolutionQuery['resolve'] => ({
   state: ResolveState.Ok,
   matchedPrefix: '/root',
@@ -97,6 +97,16 @@ describe('legacy route context from native resolution', () => {
       vcId: 'vc',
       spaceId: undefined,
     });
+  });
+  test('carries the hub of a /hub/<slug> route (the resolved innovation_hub node, no homepage)', () => {
+    expect(
+      nativeRouteData({
+        ...resolution(),
+        node: { __typename: 'GenericNode', entityType: 'innovation_hub', id: 'hub-1' },
+        space: null,
+        homepage: null,
+      } as NativeRouteResolutionQuery['resolve'])
+    ).toMatchObject({ type: UrlType.InnovationHub, innovationHubId: 'hub-1', spaceId: undefined });
   });
   test('closest-ancestor navigation requires its actual returned URL', () => {
     expect(

@@ -1,7 +1,6 @@
 import { MessageSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation } from 'react-router-dom';
-import { usePlatformDiscussionsQuery } from '@/core/apollo/generated/apollo-hooks';
 import useNavigate from '@/core/routing/useNavigate';
 import { ForumBanner } from '@/crd/components/forum/ForumBanner';
 import { ForumCategoryNav } from '@/crd/components/forum/ForumCategoryNav';
@@ -10,6 +9,7 @@ import { StorageConfigContextProvider } from '@/domain/storage/StorageBucket/Sto
 import CrdInnovationHubOutsideRibbon from '@/main/crdPages/innovationHub/components/CrdInnovationHubOutsideRibbon';
 import { buildCategoryEntries } from '@/main/crdPages/topLevelPages/forum/forumDataMapper';
 import { ALL_SLUG } from '@/main/crdPages/topLevelPages/forum/useCategorySlug';
+import { useNativeForum } from '@/main/crdPages/topLevelPages/forum/useNativeForum';
 
 const FORUM_PREFIX = '/forum';
 
@@ -29,9 +29,8 @@ export const ForumShell = () => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
-  const { data } = usePlatformDiscussionsQuery();
-  const validCategories = data?.platform.forum.discussionCategories ?? [];
-  const categoryEntries = buildCategoryEntries(validCategories, t, tDefault);
+  const { activeCategories } = useNativeForum();
+  const categoryEntries = buildCategoryEntries(activeCategories, t, tDefault);
 
   const activeSlug = deriveActiveSlug(pathname);
 

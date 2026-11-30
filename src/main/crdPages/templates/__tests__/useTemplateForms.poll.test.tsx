@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ApolloError } from '@apollo/client';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const harness = vi.hoisted(() => ({
   createReference: vi.fn(),
   deleteReference: vi.fn(),
   notify: vi.fn(),
+  handleError: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -42,6 +44,11 @@ vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
 }));
 
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => harness.notify }));
+// The native client has no global error link: the save reports through the Apollo handler (#10654's one message).
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/hooks/useApolloErrorHandler')>()),
+  useApolloErrorHandler: () => harness.handleError,
+}));
 vi.mock('@/core/logging/sentry/log', () => ({ error: vi.fn() }));
 
 vi.mock('@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals', () => ({
@@ -164,15 +171,19 @@ describe('useTemplateForms — editing a Poll template', () => {
     expect(harness.reorderPollOptions).not.toHaveBeenCalled();
   });
 
-  it('reports a failed option save and keeps the dialog open', async () => {
-    harness.removePollOption.mockRejectedValue(new Error('nope'));
+  it('leaves a failed option save to the global error handler and keeps the dialog open', async () => {
+    const refusal = new ApolloError({ errorMessage: 'nope' });
+    harness.removePollOption.mockRejectedValue(refusal);
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'Open poll template' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit options' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(harness.notify).toHaveBeenCalledWith('callout.pollOptionsSaveFailed', 'error'));
+    await waitFor(() => expect(harness.removePollOption).toHaveBeenCalled());
+    await act(async () => {});
     expect(screen.getByTestId('dialog-open')).toHaveTextContent('true');
+    expect(harness.notify).not.toHaveBeenCalledWith(expect.anything(), 'error');
+    expect(harness.handleError).toHaveBeenCalledExactlyOnceWith(refusal);
   });
 
   it('retries after a failed reorder without re-adding or re-removing what already succeeded', async () => {
@@ -182,7 +193,8 @@ describe('useTemplateForms — editing a Poll template', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit options' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(harness.notify).toHaveBeenCalledWith('callout.pollOptionsSaveFailed', 'error'));
+    await waitFor(() => expect(harness.reorderPollOptions).toHaveBeenCalled());
+    await act(async () => {});
     expect(screen.getByTestId('dialog-open')).toHaveTextContent('true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -204,7 +216,8 @@ describe('useTemplateForms — editing a Poll template', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit options' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(harness.notify).toHaveBeenCalledWith('callout.pollOptionsSaveFailed', 'error'));
+    await waitFor(() => expect(harness.updatePollOption).toHaveBeenCalled());
+    await act(async () => {});
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.getByTestId('dialog-open')).toHaveTextContent('false'));
@@ -225,7 +238,8 @@ describe('useTemplateForms — editing a Poll template', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit options' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(harness.notify).toHaveBeenCalledWith('callout.pollOptionsSaveFailed', 'error'));
+    await waitFor(() => expect(harness.reorderPollOptions).toHaveBeenCalled());
+    await act(async () => {});
     expect(screen.getByTestId('dialog-open')).toHaveTextContent('true');
     // The option save runs before the reference work, so a failure there leaves references untouched.
     expect(harness.createReference).not.toHaveBeenCalled();

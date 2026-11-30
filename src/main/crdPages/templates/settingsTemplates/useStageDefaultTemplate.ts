@@ -28,6 +28,6 @@ export function useStageDefaultTemplate({ spaceId, onTemplateSaved }: UseStageDe
     if (!data) return;
     const binding = data.setTemplateDefault.find(entry => entry.slot === STAGE_SLOT && entry.stage?.id === stageId);
     const template = binding?.template;
-    onTemplateSaved(stageId, template ? { id: template.id, displayName: template.about.displayName } : null);
+    onTemplateSaved(stageId, template ? { id: template.id, displayName: template.about.displayName ?? '' } : null);
   };
 }

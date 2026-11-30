@@ -1,15 +1,19 @@
 import { Lock, Mail } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useCommunityGuidelinesQuery, useSpaceAboutDetailsQuery } from '@/core/apollo/generated/apollo-hooks';
 import useNavigate from '@/core/routing/useNavigate';
 import { CommunityGuidelinesBlock } from '@/crd/components/space/CommunityGuidelinesBlock';
 import { SpaceAboutApplyButton } from '@/crd/components/space/SpaceAboutApplyButton';
 import { SpaceAboutDialog } from '@/crd/components/space/SpaceAboutDialog';
 import type { SpaceAboutData } from '@/crd/components/space/SpaceAboutView';
+import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { pageSpace } from '@/domain/space/context/spacePageShellMapper';
 import { useSpacePageData } from '@/domain/space/hooks/useSpacePage';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
-import { nativeClassifications } from '@/main/crdPages/space/dataMappers/spacePageDataMapper';
+import { mapAboutLeads, nativeClassifications } from '@/main/crdPages/space/dataMappers/spacePageDataMapper';
+import { useContactableUsers } from '@/main/crdPages/space/hooks/useContactableUsers';
 import { isApplyUnavailable } from '@/main/crdPages/space/isApplyUnavailable';
+import { useMessageContributor } from '@/main/crdPages/topLevelPages/common/useSendMessageHandler';
 import { buildSettingsTabUrl } from '@/main/routing/urlBuilders';
 import { useSpaceApplyFlow } from '../../space/useSpaceApplyFlow';
 
@@ -36,9 +40,15 @@ type CrdSubspaceAboutProps = {
 export function CrdSubspaceAbout({ open, onClose }: CrdSubspaceAboutProps) {
   const { subspace, permissions, parentSpaceId } = useSubSpace();
   const { t } = useTranslation();
+  const { userModel } = useCurrentUserContext();
   const navigate = useNavigate();
 
-  // The page's D2 Space document (021 T021): opening About sends no request of its own.
+  const { data } = useSpaceAboutDetailsQuery({
+    variables: { spaceId: subspace.id },
+    skip: !open || !subspace.id,
+  });
+
+  // The page's D2 Space document (021 T021).
   const about = subspace.about;
   const profile = about.profile;
   const profileUrl = profile.url;
@@ -60,25 +70,24 @@ export function CrdSubspaceAbout({ open, onClose }: CrdSubspaceAboutProps) {
     skip: !open,
   });
 
-  const leadUsers = (about.membership.leadUsers ?? [])
-    .filter((u): u is typeof u & { profile: NonNullable<typeof u.profile> } => !!u.profile)
-    .map(u => ({
-      name: u.profile.displayName,
-      avatarUrl: u.profile.avatar?.uri,
-      type: 'person' as const,
-      location: [u.profile.location?.city, u.profile.location?.country].filter(Boolean).join(', ') || undefined,
-      href: u.profile.url,
-    }));
+  const guidelinesId = data?.lookup.space?.about.guidelines.id;
+  const { data: guidelinesData } = useCommunityGuidelinesQuery({
+    variables: { communityGuidelinesId: guidelinesId ?? '' },
+    skip: !open || !guidelinesId,
+  });
 
-  const leadOrgs = (about.membership.leadOrganizations ?? [])
-    .filter((o): o is typeof o & { profile: NonNullable<typeof o.profile> } => !!o.profile)
-    .map(o => ({
-      name: o.profile.displayName,
-      avatarUrl: o.profile.avatar?.uri,
-      type: 'organization' as const,
-      location: [o.profile.location?.city, o.profile.location?.country].filter(Boolean).join(', ') || undefined,
-      href: o.profile.url,
-    }));
+  const { leadUsers: mappedLeadUsers, leadOrganizations } = mapAboutLeads(
+    about.membership.leadUsers,
+    about.membership.leadOrganizations,
+    userModel?.id
+  );
+  // Message only for leads who accept direct messages (FR-004).
+  const withContactability = useContactableUsers(
+    mappedLeadUsers.map(lead => lead.preview),
+    !userModel || !open
+  );
+  const leadUsers = mappedLeadUsers.map(lead => ({ ...lead, preview: withContactability(lead.preview) }));
+  const onMessageContributor = useMessageContributor();
 
   const provider = about.provider?.profile
     ? {
@@ -106,7 +115,7 @@ export function CrdSubspaceAbout({ open, onClose }: CrdSubspaceAboutProps) {
     why: about.why ?? undefined,
     provider,
     leadUsers,
-    leadOrganizations: leadOrgs,
+    leadOrganizations,
     references: (profile.references ?? []).map(r => ({
       name: r.name,
       uri: r.uri,
@@ -114,7 +123,7 @@ export function CrdSubspaceAbout({ open, onClose }: CrdSubspaceAboutProps) {
     })),
     // Freeform Tags stay visible beside Classifications (FR-013 coexistence).
     tags: profile.tagset?.tags ?? [],
-    classifications: nativeClassifications(document, permissions.canUpdate, t('tabs.unavailable', { ns: 'crd-space' })),
+    classifications: nativeClassifications(document, permissions.canUpdate),
   };
 
   const whyTitle = t(`about.context.${subspace.level}.why` as const, { ns: 'crd-space' });
@@ -145,10 +154,19 @@ export function CrdSubspaceAbout({ open, onClose }: CrdSubspaceAboutProps) {
     </a>
   ) : undefined;
 
-  // The `guidelines` JSON has no designed client shape yet (021 field-map F048): the block renders as legacy renders
-  // empty guidelines.
+  const guidelines = guidelinesData?.lookup.communityGuidelines?.profile;
+  // The block renders on the native guidelines face, as before; the legacy guidelines read fills its content.
   const guidelinesSlot = about.guidelines.id ? (
     <CommunityGuidelinesBlock
+      displayName={guidelines?.displayName}
+      description={guidelines?.description ?? undefined}
+      references={guidelines?.references?.map(r => ({
+        name: r.name,
+        uri: r.uri,
+        description: r.description ?? undefined,
+      }))}
+      // The native title and description show at once; only the references settle with their read.
+      loading={false}
       canEdit={permissions.canUpdate}
       onEditClick={() => navigate(buildSettingsTabUrl(profileUrl, 'community', 'guidelines'))}
     />
@@ -164,6 +182,7 @@ export function CrdSubspaceAbout({ open, onClose }: CrdSubspaceAboutProps) {
           }
         }}
         data={aboutData}
+        onMessageContributor={onMessageContributor}
         hasEditPrivilege={permissions.canUpdate}
         whyTitle={whyTitle}
         whoTitle={whoTitle}

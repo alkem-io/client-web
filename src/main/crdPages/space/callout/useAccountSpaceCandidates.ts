@@ -1,33 +1,7 @@
-/**
- * useAccountSpaceCandidates (feature 084, T102)
- *
- * The candidate set for a Spaces-collection callout's manual (CUSTOM) selection:
- * every space of the HOST space's account, at any level, on which the editor
- * holds READ. Replaces 025's host-scoped `useSubspacesInSpaceQuery` source, which
- * could only offer the host's own direct subspaces (084 FR-010).
- *
- * `hostSpaceId` is ONE id, and it is both the query variable and the row the
- * callout lives on (contract S4). The connector's only space id is
- * `useUrlResolver().spaceId`, which already resolves "the current Space *or*
- * Subspace id, whichever the URL points at" — so a second parameter would only
- * create a way for the two to diverge, and a divergence makes `isHost` match no
- * row (the "callout is here" badge silently disappears) and computes the
- * badge set from the wrong root, with no gate able to see it.
- *
- * The query is gated `UPDATE` on the space (server T009), while the edit surface
- * that renders this picker is reachable with UPDATE on the CALLOUT alone (a
- * demoted creator keeps that via `USER_SELF_MANAGEMENT`). The caller must
- * therefore pass `skip` for a non-admin editor, who would otherwise see a
- * permission refusal presented as a transient load failure; the connector does
- * not render the manual-selection block for them at all (FR-009a).
- *
- * Everything below the fetch is pure client work over the one fetched set — no
- * server search surface, no server pagination, no second request per interaction
- * (FR-029). The React Compiler memoizes it.
- */
-import type { ApolloError } from '@apollo/client';
-import { useAccountSpaceCandidatesQuery } from '@/core/apollo/generated/apollo-hooks';
+import { useEffect, useState } from 'react';
 import type { SpaceLevel } from '@/core/apollo/generated/graphql-schema';
+import { useNativeAccountSpaceCandidatesQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { shellSpaceLevel } from '@/domain/space/context/spacePageShellMapper';
 
 /**
  * Joins a path into the sort key. A unit separator cannot occur in a display
@@ -66,7 +40,6 @@ type AccountSpaceCandidate = {
 };
 
 type UseAccountSpaceCandidatesOptions = {
-  /** The space the callout is hosted on — the query variable AND the host row. */
   hostSpaceId: string | undefined;
   /** Skip the fetch entirely (dialog closed, another framing chip, non-admin editor). */
   skip?: boolean;
@@ -85,7 +58,7 @@ export type UseAccountSpaceCandidatesResult = {
    * consumer that destructures only `{ data, loading }` reads a failure as "this
    * account has no spaces" (FR-015/FR-026).
    */
-  error: ApolloError | undefined;
+  error: Error | undefined;
   /**
    * Re-run the query. The save-failure path calls it so a rejected id loses its
    * candidate entry and renders as the unnamed "no longer available" chip, which
@@ -98,16 +71,64 @@ export type UseAccountSpaceCandidatesResult = {
 const sortKey = (candidate: AccountSpaceCandidate): string =>
   [...candidate.ancestorPath.map(ancestor => ancestor.displayName), candidate.displayName].join(PATH_SEPARATOR);
 
+/** The host space identifies both the server-authorized account scope and the picker row (L172). */
 export function useAccountSpaceCandidates({
   hostSpaceId,
   skip = false,
 }: UseAccountSpaceCandidatesOptions): UseAccountSpaceCandidatesResult {
-  const { data, loading, error, refetch } = useAccountSpaceCandidatesQuery({
-    variables: { spaceId: hostSpaceId ?? '' },
-    skip: skip || !hostSpaceId,
+  const enabled = !skip && !!hostSpaceId;
+  const {
+    data,
+    loading,
+    error: firstPageError,
+    fetchMore,
+    refetch,
+  } = useNativeAccountSpaceCandidatesQuery({
+    variables: { hostSpaceId: hostSpaceId ?? '' },
+    skip: !enabled,
+    notifyOnNetworkStatusChange: true,
+    refetchWritePolicy: 'overwrite',
   });
+  const connection = enabled ? data?.spaces : undefined;
+  const after = connection?.pageInfo.hasNextPage ? (connection.pageInfo.endCursor ?? '') : undefined;
+  const [failedPage, setFailedPage] = useState<{ host: string; error: Error }>();
+  const error = enabled
+    ? (firstPageError ?? (failedPage?.host === hostSpaceId ? failedPage?.error : undefined))
+    : undefined;
 
-  const fetched = data?.lookup.space?.accountSpaces ?? [];
+  useEffect(() => {
+    if (!enabled || !hostSpaceId) {
+      setFailedPage(undefined);
+      return;
+    }
+    if (after === undefined || error) return;
+    let cancelled = false;
+    const fail = (failure: Error) => {
+      if (!cancelled) setFailedPage({ host: hostSpaceId, error: failure });
+    };
+    if (!after) {
+      fail(new Error('Space candidates continuation is missing its cursor'));
+      return;
+    }
+    void fetchMore({ variables: { after } })
+      .then(({ data: page }) => {
+        const { hasNextPage, endCursor } = page.spaces.pageInfo;
+        if (hasNextPage && (!endCursor || endCursor === after)) {
+          fail(new Error('Space candidates continuation did not advance its cursor'));
+        }
+      })
+      .catch(fail);
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, hostSpaceId, after, error, fetchMore]);
+
+  const fetched = (after === undefined ? (connection?.edges ?? []) : []).map(({ node }) => ({
+    id: node.id,
+    displayName: node.about.displayName ?? '',
+    level: shellSpaceLevel(node.depth),
+    parentSpaceID: node.parent?.id,
+  }));
   const fetchedById = new Map(fetched.map(space => [space.id, space]));
 
   const nameCounts = new Map<string, number>();
@@ -153,10 +174,15 @@ export function useAccountSpaceCandidates({
 
   return {
     candidates,
-    loading,
+    loading: loading || (after !== undefined && !error),
     error,
     refetch: () => {
-      void refetch();
+      if (!enabled || !hostSpaceId) return;
+      void refetch()
+        .then(() => setFailedPage(undefined))
+        .catch((failure: Error) => {
+          setFailedPage({ host: hostSpaceId, error: failure });
+        });
     },
   };
 }

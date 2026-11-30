@@ -12,17 +12,12 @@ import crdErrorEN from '@/crd/i18n/error/error.en.json';
 import crdExploreSpacesEN from '@/crd/i18n/exploreSpaces/exploreSpaces.en.json';
 // CRD layout namespace — eagerly loaded (renders on every CRD page)
 import crdLayoutEN from '@/crd/i18n/layout/layout.en.json';
-import { env } from '@/main/env';
 
 export const defaultNS = 'crd-common';
 
 const defaultLang = 'en';
 type SupportedLang = 'en' | 'nl' | 'es' | 'bg' | 'de' | 'fr';
-export const supportedLngs: (SupportedLang | 'inContextTool')[] = [defaultLang, 'nl', 'es', 'bg', 'de', 'fr'];
-
-if (env?.VITE_APP_IN_CONTEXT_TRANSLATION === 'true') {
-  supportedLngs.push('inContextTool');
-}
+export const supportedLngs: SupportedLang[] = [defaultLang, 'nl', 'es', 'bg', 'de', 'fr'];
 
 // Registry of CRD namespace imports for lazy loading
 // Each namespace maps language codes to dynamic import functions.
@@ -235,6 +230,16 @@ const crdNamespaceImports: Record<string, Record<string, () => Promise<{ default
     bg: () => import('@/crd/i18n/language/language.bg.json'),
     de: () => import('@/crd/i18n/language/language.de.json'),
     fr: () => import('@/crd/i18n/language/language.fr.json'),
+  },
+  // City-name suggestions for the profile Location field (spec 097 city-autocomplete).
+  // Never preloaded — fetched on first focus of the City input.
+  'crd-cities': {
+    en: () => import('@/crd/i18n/cities/cities.en.json'),
+    es: () => import('@/crd/i18n/cities/cities.es.json'),
+    nl: () => import('@/crd/i18n/cities/cities.nl.json'),
+    bg: () => import('@/crd/i18n/cities/cities.bg.json'),
+    de: () => import('@/crd/i18n/cities/cities.de.json'),
+    fr: () => import('@/crd/i18n/cities/cities.fr.json'),
   },
   'crd-reactions': {
     en: () => import('@/crd/i18n/reactions/reactions.en.json'),

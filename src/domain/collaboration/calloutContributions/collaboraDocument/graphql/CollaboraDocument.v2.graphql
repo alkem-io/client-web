@@ -1,0 +1,15 @@
+mutation OpenCollaboraDocument($id: UUID!) {
+  openDocument(id: $id) {
+    editorUrl
+    expiresAt
+  }
+}
+
+query CollaboraSaveHealth($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Document {
+      saveServiceAvailable
+    }
+  }
+}

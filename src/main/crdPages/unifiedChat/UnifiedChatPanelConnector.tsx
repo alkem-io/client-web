@@ -2,17 +2,26 @@ import { formatDistanceToNowStrict } from 'date-fns';
 import { Info, Loader2, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useMatrixClient } from '@/core/matrix/activeClient';
+import { rotateActiveSessionIfDue } from '@/core/matrix/activeSession';
 import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
+import { CallBanner } from '@/crd/components/chat/CallBanner';
+import { CallControls, chatHeaderIconButtonClass, chatHeaderIconClass } from '@/crd/components/chat/CallControls';
+import { ChatConnectionNotice } from '@/crd/components/chat/ChatConnectionNotice';
 import { ChatConversationList } from '@/crd/components/chat/ChatConversationList';
 import { ChatOptionsMenu } from '@/crd/components/chat/ChatOptionsMenu';
 import { ChatPanel } from '@/crd/components/chat/ChatPanel';
+import { ChatSettingsMenu } from '@/crd/components/chat/ChatSettingsMenu';
 import { ConversationAvatar } from '@/crd/components/chat/ConversationAvatar';
 import { GroupAvatar } from '@/crd/components/chat/GroupAvatar';
 import { GroupSettingsDialog } from '@/crd/components/chat/GroupSettingsDialog';
 import { GuidanceInfoDialog } from '@/crd/components/chat/GuidanceInfoDialog';
 import { NewChatDialog } from '@/crd/components/chat/NewChatDialog';
+import { PresenceIndicator } from '@/crd/components/chat/PresenceIndicator';
+import { SetStatusDialog } from '@/crd/components/chat/SetStatusDialog';
 import type { ChatThreadHeader } from '@/crd/components/chat/types';
+import { UserPresencePopover } from '@/crd/components/chat/UserPresencePopover';
 import type { CommentAuthor } from '@/crd/components/comment/types';
 import { ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
@@ -21,7 +30,24 @@ import { Avatar, AvatarImage } from '@/crd/primitives/avatar';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { buildUserNotificationSettingsUrl } from '@/main/routing/urlBuilders';
 import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
+import { dismissCall } from '@/main/userMessaging/calls/callDismissalStore';
+import { openCall } from '@/main/userMessaging/calls/callOverlayStore';
+import { useLiveCalls } from '@/main/userMessaging/calls/useActiveCallRooms';
+import {
+  membersWithoutKind,
+  useCallEligibility,
+  useCallsShown,
+  withMemberKinds,
+} from '@/main/userMessaging/calls/useCallEligibility';
+import { useRoomCallSession } from '@/main/userMessaging/calls/useRoomCallSession';
+import { type CallAction, type CallMedia, callIntentFor } from '@/main/userMessaging/calls/widgetUrl';
+import { storeFor } from '@/main/userMessaging/matrix/conversationSummaryStore';
+import { actorIdOf } from '@/main/userMessaging/matrix/matrixEvents';
+import { useActorProfiles } from '@/main/userMessaging/matrix/useActorProfiles';
+import { useOwnStatusMessage } from '@/main/userMessaging/matrix/useMatrixPresence';
+import { useShowOnlinePreference } from '@/main/userMessaging/matrix/useShowOnlinePreference';
 import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
+import { useChatSound } from '@/main/userMessaging/useChatSound';
 import { useConversationMessages } from '@/main/userMessaging/useConversationMessages';
 import { ConversationThread } from './ConversationThread';
 import { resolveChatLocale } from './chatLocale';
@@ -31,6 +57,7 @@ import {
   mapMembersToGroupMembers,
   mapMemberToCommentAuthor,
   mapMessageToChatMessage,
+  withActiveCallsFirst,
 } from './dataMapper';
 import { useUnifiedChatContext } from './UnifiedChatProvider';
 import { useChatDeepLinkSelect } from './useChatDeepLink';
@@ -40,21 +67,39 @@ import { useNewChat } from './useNewChat';
 import { useUnifiedConversations } from './useUnifiedConversations';
 import { useUnifiedConversationView } from './useUnifiedConversationView';
 
+// How long after the click a queued call may still open.
+const QUEUED_CALL_TIMEOUT_MS = 10_000;
+// How long the "try again" notice of a dropped call stays.
+const DROPPED_CALL_NOTICE_MS = 8_000;
+
 /**
  * Wires the unified conversation list + selected thread to the CRD ChatPanel.
  * Owns list/thread selection, realtime, send + reactions, and Guidance behaviors.
  */
-export const UnifiedChatPanelConnector = () => {
+type UnifiedChatPanelConnectorProps = {
+  /** The Matrix sync is catching up. Tracked by the always-mounted launcher, so a resume that happened before the panel opened still counts. */
+  catchingUp?: boolean;
+  /** Sync has stayed lost past the notice delay (computed by the always-mounted launcher). */
+  connectionLost?: boolean;
+};
+
+export const UnifiedChatPanelConnector = ({
+  catchingUp = false,
+  connectionLost = false,
+}: UnifiedChatPanelConnectorProps) => {
   const { t, i18n } = useTranslation('crd-chat');
   const { userModel } = useCurrentUserContext();
   const currentUserId = userModel?.id;
   const navigate = useNavigate();
   const notify = useNotification();
+  const chatSound = useChatSound();
 
   const {
     isOpen,
     setIsOpen,
+    newlyCreatedConversationId,
     selectedConversationId,
+    selectedRoomId,
     setSelectedConversationId,
     setSelectedRoomId,
     setNewlyCreatedConversationId,
@@ -68,12 +113,39 @@ export const UnifiedChatPanelConnector = () => {
     setSelectedRoomId(roomId);
   });
 
-  const { conversations, isLoading } = useUnifiedConversations();
+  const { conversations: listed, isLoading } = useUnifiedConversations();
+  // A 1:1 is callable only with another user; the members' kinds come from the actor directory, looked up only for
+  // those who see the call controls.
+  const callsShown = useCallsShown();
+  const memberProfiles = useActorProfiles(callsShown ? membersWithoutKind(listed) : []);
+  // Calls are watched only for those who see the call controls; for everyone else none is live.
+  const liveCalls = useLiveCalls(listed.map(conversation => withMemberKinds(conversation, memberProfiles)));
+  // A call membership outlives a device that vanished without leaving, until it expires.
+  // That device is offline within seconds, so only someone the chat server still sees
+  // counts as in a call.
+  const present = new Set(
+    listed
+      .flatMap(conversation => conversation.members)
+      .filter(member => member.presence === 'online' || member.presence === 'away')
+      .map(member => member.id)
+  );
+  const inCall = new Set(
+    [...liveCalls.values()].flatMap(call => call.participants).filter(actorId => present.has(actorId))
+  );
+  // Someone in a live call shows as busy wherever their dot appears, over their chat presence.
+  const conversations = listed.map(conversation => ({
+    ...conversation,
+    members: conversation.members.map(member =>
+      inCall.has(member.id) ? { ...member, presence: 'busy' as const } : member
+    ),
+  }));
   // `?chat={conversationID}` deep link (contract C-6 / US1) — selects the
   // conversation once this list resolves, then strips the param regardless
   // of match (unknown/inaccessible id degrades to the default list, no error UI).
   useChatDeepLinkSelect(conversations, isLoading);
   const selectedConversation = conversations.find(conversation => conversation.id === selectedConversationId);
+  const pendingRoomId =
+    !selectedConversation && selectedConversationId === newlyCreatedConversationId ? selectedRoomId : null;
   const {
     messages: rawMessages,
     replyTargets,
@@ -82,11 +154,85 @@ export const UnifiedChatPanelConnector = () => {
   } = useConversationMessages(selectedConversation ?? null);
   const isGuidanceThread = selectedConversation?.isGuidance ?? false;
 
+  // Calls: shown only to beta testers, in a synced session, where the environment has calls.
+  const callEligibility = useCallEligibility(
+    selectedConversation ? withMemberKinds(selectedConversation, memberProfiles) : null
+  );
+  const callSession = useRoomCallSession(callEligibility.matrixRoomId);
+  // A call clicked while the chat credential is being replaced: it opens once the new session
+  // has synced and resolved the same room again, so the call never spans the swap.
+  const [queuedCall, setQueuedCall] = useState<{
+    readonly conversationId: string;
+    readonly matrixRoomId: string;
+    readonly intent: ReturnType<typeof callIntentFor>;
+    readonly swapDone: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (!queuedCall) {
+      return;
+    }
+    if (queuedCall.conversationId !== selectedConversationId) {
+      setQueuedCall(null);
+    } else if (queuedCall.swapDone && callEligibility.matrixRoomId === queuedCall.matrixRoomId) {
+      setQueuedCall(null);
+      openCall({ matrixRoomId: queuedCall.matrixRoomId, intent: queuedCall.intent });
+    }
+  }, [queuedCall, selectedConversationId, callEligibility.matrixRoomId]);
+  // A call that has not opened by then is dropped, so none opens (or rings) long after the click,
+  // and the user is told to try again.
+  const [droppedCallIn, setDroppedCallIn] = useState<string | null>(null);
+  const queuedIn = queuedCall?.conversationId ?? null;
+  useEffect(() => {
+    if (!queuedIn) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setQueuedCall(null);
+      setDroppedCallIn(queuedIn);
+    }, QUEUED_CALL_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [queuedIn]);
+  useEffect(() => {
+    if (!droppedCallIn) {
+      return;
+    }
+    const timer = setTimeout(() => setDroppedCallIn(null), DROPPED_CALL_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [droppedCallIn]);
+  const openCallWith = (
+    conversation: { readonly id: string; readonly isGroup: boolean },
+    matrixRoomId: string,
+    action: CallAction,
+    media: CallMedia
+  ) => {
+    if (queuedCall) {
+      return;
+    }
+    const intent = callIntentFor({ isGroup: conversation.isGroup, action, media });
+    setDroppedCallIn(null);
+    const request = { conversationId: conversation.id, matrixRoomId, intent, swapDone: false };
+    setQueuedCall(request);
+    // A due chat credential is replaced first: a call open across the swap would end.
+    void rotateActiveSessionIfDue().then(rotated => {
+      if (rotated) {
+        // Only this request: one dropped meanwhile leaves a later call waiting for its own swap.
+        setQueuedCall(queued => (queued === request ? { ...queued, swapDone: true } : queued));
+      } else {
+        setQueuedCall(null);
+        openCall({ matrixRoomId, intent });
+      }
+    });
+  };
+
   // Realtime conversation events are subscribed globally by
   // <ConversationEventsSubscriber /> (mounted in root.tsx) so they arrive with
   // the panel closed too. The selected room's message stream is inside the view hook.
+  // The conversation the reader has scrolled up in. Messages that arrive there are not on
+  // screen, so the read marker waits until the reader is back at the latest message.
+  const [scrolledUpIn, setScrolledUpIn] = useState<string | null>(null);
+  const isReadingOlder = scrolledUpIn !== null && scrolledUpIn === selectedConversationId;
   const { isSending, handleSendMessage, handleAddReaction, handleRemoveReaction, handleLeaveGroup, clearGuidance } =
-    useUnifiedConversationView(selectedConversation ?? null, readUpToEventId);
+    useUnifiedConversationView(selectedConversation ?? null, isReadingOlder ? null : readUpToEventId);
 
   const groupSettings = useGroupSettings(selectedConversation?.id, selectedConversation?.members ?? [], {
     displayName: selectedConversation?.roomDisplayName ?? '',
@@ -116,13 +262,64 @@ export const UnifiedChatPanelConnector = () => {
   const formatTimestamp = (timestampMs: number) =>
     formatDistanceToNowStrict(new Date(timestampMs), { addSuffix: true, locale });
 
-  const listItems = conversations.map(conversation => {
-    const item = mapConversationToListItem(conversation, { currentUserId, formatTimestamp });
-    const draft = drafts[conversation.id];
-    // A draft replaces the last-message preview but leaves the ordering and the
-    // timestamp alone — the conversation does not jump the list for it.
-    return draft ? { ...item, draftPreview: draft.trim() } : item;
-  });
+  const matrixClient = useMatrixClient();
+  const handleTogglePin = (id: string) => {
+    const conversation = conversations.find(item => item.id === id);
+    if (!conversation) {
+      return;
+    }
+    if (!matrixClient) {
+      notify(t('list.pinError'), 'error');
+      return;
+    }
+    // The store shows the pin at once and takes it back if the write fails.
+    storeFor(matrixClient)
+      .togglePin(conversation.roomId)
+      .catch(() => notify(t('list.pinError'), 'error'));
+  };
+
+  const ownStatus = useOwnStatusMessage();
+  const [statusDialogOpen, setStatusDialogOpen] = useState(false);
+  const handleSaveStatus = (statusMessage: string) => {
+    ownStatus.setStatusMessage(statusMessage).catch(() => notify(t('status.saveError'), 'error'));
+  };
+  // While off there is no status: switching off clears it, and setting one would say online.
+  const { showOnline, setShowOnline } = useShowOnlinePreference();
+  const ownStatusMessage = showOnline ? ownStatus.statusMessage : '';
+  const handleShowOnlineChange = (value: boolean) => {
+    setShowOnline(value).catch(() => notify(t('status.showOnlineSaveError'), 'error'));
+  };
+
+  const listItems = withActiveCallsFirst(
+    conversations.map(conversation => {
+      const mapped = mapConversationToListItem(conversation, { currentUserId, formatTimestamp });
+      // A group shows as busy while someone is really in its call. A 1:1 keeps the
+      // counterpart's own dot, which is busy once they have joined: while you ring
+      // them they are not in a call.
+      const call = liveCalls.get(conversation.roomId);
+      const groupBusy = conversation.isGroup && call?.participants.some(actorId => inCall.has(actorId));
+      const item = call
+        ? {
+            ...mapped,
+            hasActiveCall: true,
+            presence: groupBusy ? ('busy' as const) : mapped.presence,
+            // Joining opens the conversation too. As in the banner, no Join while this browser's
+            // device is in the call; joined on another device, the user may still join here.
+            onJoinCall: call.withMyDevice
+              ? undefined
+              : () => {
+                  handleSelect(conversation.id);
+                  openCallWith(conversation, call.matrixRoomId, 'join', 'video');
+                },
+          }
+        : mapped;
+      const draft = drafts[conversation.id];
+      // A draft replaces the last-message preview but leaves the ordering and the
+      // timestamp alone — the conversation does not jump the list for it.
+      return draft ? { ...item, draftPreview: draft.trim() } : item;
+    }),
+    newlyCreatedConversationId
+  );
 
   const view = selectedConversationId ? 'thread' : 'list';
 
@@ -130,17 +327,38 @@ export const UnifiedChatPanelConnector = () => {
   // list renders for this conversation — header ≡ list row by construction
   // (research D4), so the two surfaces can never disagree (US2/US3).
   const selectedListItem = listItems.find(item => item.id === selectedConversationId);
-  const titleAvatar =
-    view === 'thread' && selectedListItem ? (
-      <ConversationAvatar
-        size="sm"
-        displayName={selectedListItem.displayName}
-        avatarUrl={selectedListItem.avatarUrl}
-        isGroup={selectedListItem.isGroup}
-        isGuidance={selectedListItem.isGuidance}
-        memberAvatars={selectedListItem.memberAvatars}
-      />
-    ) : undefined;
+  const conversationAvatar = selectedListItem && (
+    <ConversationAvatar
+      size="sm"
+      displayName={selectedListItem.displayName}
+      avatarUrl={selectedListItem.avatarUrl}
+      isGroup={selectedListItem.isGroup}
+      isGuidance={selectedListItem.isGuidance}
+      memberAvatars={selectedListItem.memberAvatars}
+    />
+  );
+  // A 1:1 header avatar is the counterpart's: it opens their card. Its dot is the list row's.
+  const counterpart =
+    selectedConversation && !selectedConversation.isGroup && !selectedConversation.isGuidance
+      ? selectedConversation.members.find(member => member.id !== currentUserId)
+      : undefined;
+  let titleAvatar: ReactNode;
+  if (view === 'thread' && conversationAvatar) {
+    titleAvatar = counterpart ? (
+      <UserPresencePopover
+        displayName={counterpart.displayName}
+        statusMessage={counterpart.statusMessage}
+        presence={selectedListItem.presence}
+      >
+        {conversationAvatar}
+      </UserPresencePopover>
+    ) : (
+      <span className="relative flex shrink-0">
+        {conversationAvatar}
+        <PresenceIndicator presence={selectedListItem.presence} />
+      </span>
+    );
+  }
 
   const threadHeader: ChatThreadHeader | undefined = selectedConversation
     ? {
@@ -177,16 +395,17 @@ export const UnifiedChatPanelConnector = () => {
   };
 
   const handleBack = () => {
+    setScrolledUpIn(null);
     setSelectedConversationId(null);
     setSelectedRoomId(null);
   };
 
-  // The reaction hooks reject when Matrix refuses the event; the message stays unchanged,
-  // so surface the same generic error toast a failed GraphQL mutation shows.
-  const notifyReactionFailed = () => notify(t('apollo.errors.generic', { ns: 'crd-common' }), 'error');
+  // When Matrix refuses an event (a reaction, a decline) nothing changes, so surface the same
+  // generic error toast a failed GraphQL mutation shows.
+  const notifyMatrixFailed = () => notify(t('apollo.errors.generic', { ns: 'crd-common' }), 'error');
 
   const onAddReaction = (messageId: string, emoji: string) => {
-    handleAddReaction(messageId)(emoji)?.catch(notifyReactionFailed);
+    handleAddReaction(messageId)(emoji)?.catch(notifyMatrixFailed);
   };
 
   // CommentReactions toggles by emoji; resolve the current user's reaction id for removal.
@@ -194,7 +413,7 @@ export const UnifiedChatPanelConnector = () => {
     const raw = rawMessages.find(message => message.id === messageId);
     const reaction = raw?.reactions.find(item => item.emoji === emoji && item.sender?.id === currentUserId);
     if (reaction) {
-      handleRemoveReaction(reaction.id)?.catch(notifyReactionFailed);
+      handleRemoveReaction(reaction.id)?.catch(notifyMatrixFailed);
     }
   };
 
@@ -212,10 +431,10 @@ export const UnifiedChatPanelConnector = () => {
     }
   };
 
-  const iconButtonClass =
-    'flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-
   let headerActions: ReactNode;
+  let callBanner: ReactNode;
+  // A missed call's row offers a call back while a call could be started from the header.
+  let callBack: (() => void) | undefined;
   if (isGuidanceThread) {
     headerActions = (
       <>
@@ -223,30 +442,97 @@ export const UnifiedChatPanelConnector = () => {
           type="button"
           onClick={() => setInfoOpen(true)}
           aria-label={t('guidance.infoButton')}
-          className={iconButtonClass}
+          className={chatHeaderIconButtonClass}
         >
-          <Info aria-hidden="true" className="size-4" />
+          <Info aria-hidden="true" className={chatHeaderIconClass} />
         </button>
         <button
           type="button"
           onClick={() => setClearConfirmOpen(true)}
           aria-label={t('guidance.clear')}
-          className={iconButtonClass}
+          className={chatHeaderIconButtonClass}
         >
-          <Trash2 aria-hidden="true" className="size-4" />
+          <Trash2 aria-hidden="true" className={chatHeaderIconClass} />
         </button>
       </>
     );
-  } else if (selectedConversation?.isGroup) {
-    headerActions = (
-      <ChatOptionsMenu
-        label={t('thread.options')}
-        settingsLabel={t('group.settings')}
-        onOpenSettings={groupSettings.openDialog}
-        leaveLabel={t('group.leave')}
-        onLeave={() => setLeaveConfirmOpen(true)}
-      />
-    );
+  } else if (selectedConversation) {
+    const { isGroup } = selectedConversation;
+    const { matrixRoomId } = callEligibility;
+    const openSelectedCall = (action: CallAction, media: CallMedia) => {
+      if (matrixRoomId) {
+        openCallWith(selectedConversation, matrixRoomId, action, media);
+      }
+    };
+    let callActions: ReactNode = null;
+    if (callEligibility.eligible && callSession.participantCount === 0) {
+      callBack = () => openSelectedCall('start', 'video');
+      callActions = (
+        <CallControls
+          startAudioLabel={t('call.startAudio')}
+          startVideoLabel={t('call.startVideo')}
+          onStartAudio={() => openSelectedCall('start', 'voice')}
+          onStartVideo={() => openSelectedCall('start', 'video')}
+        />
+      );
+    }
+    // A running call gets the banner under the header, unless this tab is in it: the call is open here.
+    if (callEligibility.eligible && callSession.participantCount > 0 && !callSession.isJoinedHere) {
+      const { roomId, members, ringing } = selectedConversation;
+      const call = liveCalls.get(roomId);
+      const firstName = (displayName: string) => displayName.split(' ')[0];
+      // Not where this device is already in the call (another tab): the running banner says so.
+      if (call && ringing && matrixRoomId && matrixClient && !callSession.isJoinedOnThisDevice) {
+        // Rings for as long as the other person's ring does, answered with the media the caller chose.
+        // Declining tells the caller, every device and every tab.
+        callBanner = (
+          <CallBanner
+            variant="ringing"
+            callerName={firstName(counterpart?.displayName ?? '')}
+            onAnswer={() => openSelectedCall('join', ringing.media)}
+            onDecline={() =>
+              matrixClient
+                .sendRtcDecline(matrixRoomId, ringing.eventId)
+                .then(() => dismissCall(roomId, call.latestTs), notifyMatrixFailed)
+            }
+          />
+        );
+      } else {
+        const names = callSession.participants
+          .map(actorIdOf)
+          .filter(actorId => actorId !== currentUserId)
+          .flatMap(actorId => {
+            const member = members.find(item => item.id === actorId);
+            return member ? [firstName(member.displayName)] : [];
+          });
+        callBanner = (
+          <CallBanner
+            variant="running"
+            names={names}
+            startedAt={call?.startedTs}
+            // Every tab of a browser is the same chat device: a join from a second tab would
+            // write over the first tab's membership, and its leave would end both.
+            onJoin={callSession.isJoinedOnThisDevice ? undefined : media => openSelectedCall('join', media)}
+          />
+        );
+      }
+    }
+    if (isGroup) {
+      headerActions = (
+        <div className="flex items-center gap-1">
+          {callActions}
+          <ChatOptionsMenu
+            label={t('thread.options')}
+            settingsLabel={t('group.settings')}
+            onOpenSettings={groupSettings.openDialog}
+            leaveLabel={t('group.leave')}
+            onLeave={() => setLeaveConfirmOpen(true)}
+          />
+        </div>
+      );
+    } else if (callActions) {
+      headerActions = <div className="flex items-center gap-1">{callActions}</div>;
+    }
   }
   const isGroupThread = view === 'thread' && Boolean(selectedConversation?.isGroup);
 
@@ -306,39 +592,84 @@ export const UnifiedChatPanelConnector = () => {
         closeLabel={t('launcher.close')}
         onBack={view === 'thread' ? handleBack : undefined}
         backLabel={t('thread.back')}
-        // The gear is about chat in general, so it lives in the list header only; a
-        // conversation's own options are in its header menu.
-        onGoToSettings={
-          view === 'list'
+        // The gear is about chat in general; a conversation's own options are in its header menu.
+        // In a thread the panel hands the gear its expand and sound toggles.
+        settingsMenu={toggles => (
+          <ChatSettingsMenu
+            {...toggles}
+            label={t('panel.settings')}
+            statusLabel={ownStatusMessage ? t('status.change') : t('status.set')}
+            onEditStatus={() => setStatusDialogOpen(true)}
+            notificationSettingsLabel={t('panel.settings')}
+            onOpenNotificationSettings={() => {
+              // Close first: the panel lives outside <Routes> and the messaging context has
+              // no route listener, so navigating alone leaves it mounted. On a small screen
+              // it is `fixed inset-0`, which would cover the settings page it just opened.
+              setIsOpen(false);
+              navigate(buildUserNotificationSettingsUrl());
+            }}
+          />
+        )}
+        // The sound is on or off for the whole chat, never per conversation, so only the list offers it.
+        onToggleSound={
+          view === 'list' && chatSound.setEnabled
             ? () => {
-                // Close first: the panel lives outside <Routes> and the messaging context has
-                // no route listener, so navigating alone leaves it mounted. On a small screen
-                // it is `fixed inset-0`, which would cover the settings page it just opened.
-                setIsOpen(false);
-                navigate(buildUserNotificationSettingsUrl());
+                // A failed save is reported by the global error handler; the toggle stays as it was.
+                chatSound.setEnabled?.(!chatSound.enabled).catch(() => undefined);
               }
             : undefined
         }
-        settingsLabel={t('panel.settings')}
+        soundMuted={!chatSound.enabled}
+        muteSoundLabel={t('panel.muteSound')}
+        unmuteSoundLabel={t('panel.unmuteSound')}
         expandLabel={t('panel.expand')}
         collapseLabel={t('panel.collapse')}
         titleAvatar={titleAvatar}
         onTitleClick={isGroupThread ? groupSettings.openDialog : undefined}
         titleActionLabel={isGroupThread ? t('group.settings') : undefined}
+        subtitle={
+          // In a 1:1 thread: the counterpart's status message, never their availability label.
+          view === 'thread' && counterpart?.statusMessage ? (
+            <span className="min-w-0 truncate" title={counterpart.statusMessage}>
+              {counterpart.statusMessage}
+            </span>
+          ) : view === 'list' && ownStatusMessage ? (
+            <button
+              type="button"
+              onClick={() => setStatusDialogOpen(true)}
+              aria-label={t('status.edit', { status: ownStatusMessage })}
+              className="min-w-0 truncate rounded-sm text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {ownStatusMessage}
+            </button>
+          ) : undefined
+        }
         headerActions={view === 'thread' ? headerActions : undefined}
+        banner={view === 'thread' ? callBanner : undefined}
+        notice={
+          queuedCall && view === 'thread' ? (
+            <ChatConnectionNotice kind="busy" message={t('call.preparing')} />
+          ) : droppedCallIn && droppedCallIn === selectedConversationId && view === 'thread' ? (
+            <ChatConnectionNotice kind="failed" message={t('call.dropped')} />
+          ) : connectionLost ? (
+            <ChatConnectionNotice message={t('panel.reconnecting')} />
+          ) : undefined
+        }
       >
         {view === 'thread' && selectedConversationId ? (
           <ConversationThread
             key={selectedConversationId}
             conversationId={selectedConversationId}
-            roomId={selectedConversation?.roomId}
-            attachmentsAllowed={!isGuidanceThread && Boolean(selectedConversation?.attachmentBucketId)}
+            roomId={selectedConversation?.roomId ?? pendingRoomId ?? undefined}
+            attachmentsAllowed={!isGuidanceThread && Boolean(selectedConversation?.roomId)}
             conversation={threadHeader}
+            onFollowingChange={following => setScrolledUpIn(following ? null : (selectedConversationId ?? null))}
             messages={chatMessages}
-            messagesLoading={messagesLoading}
+            // Older history paging in, or the sync bringing newer messages: both may change what the thread shows.
+            messagesLoading={Boolean(pendingRoomId) || messagesLoading || catchingUp}
             locale={resolveChatLocale(i18n.language, navigator.languages)}
             currentUser={currentUser}
-            isSending={isSending}
+            isSending={Boolean(pendingRoomId) || isSending}
             // No reactions on the AI assistant thread (incl. the synthetic intro) — FR-016a.
             canReact={Boolean(selectedConversation) && !isGuidanceThread}
             // Background-tracked, but only shown while the guidance thread is open.
@@ -359,6 +690,7 @@ export const UnifiedChatPanelConnector = () => {
             onRestoreDraft={text => setDraft(selectedConversationId, text)}
             onAddReaction={onAddReaction}
             onRemoveReaction={onRemoveReaction}
+            onCallBack={callBack}
           />
         ) : (
           <ChatConversationList
@@ -367,10 +699,19 @@ export const UnifiedChatPanelConnector = () => {
             isLoading={isLoading}
             onSelectConversation={handleSelect}
             onNewMessage={newChat.openDialog}
+            onTogglePin={handleTogglePin}
           />
         )}
       </ChatPanel>
 
+      <SetStatusDialog
+        open={statusDialogOpen}
+        onOpenChange={setStatusDialogOpen}
+        statusMessage={ownStatusMessage}
+        onSave={handleSaveStatus}
+        showOnline={showOnline}
+        onShowOnlineChange={handleShowOnlineChange}
+      />
       <NewChatDialog
         open={newChat.open}
         onOpenChange={newChat.onOpenChange}

@@ -6,10 +6,11 @@ import { TemplatePicker } from '@/crd/components/templates/TemplatePicker';
 import { TemplatePreviewDialog } from '@/crd/components/templates/TemplatePreviewDialog';
 import { TemplatesManagerView } from '@/crd/components/templates/TemplatesManagerView';
 import type { TemplateType } from '@/crd/components/templates/types';
-import { useCreateDialogMarkdown } from '@/domain/space/components/CreateSpace/hooks/useCreateDialogMarkdown';
+import { useStorageConfigContext } from '@/domain/storage/StorageBucket/StorageConfigContext';
+import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
 import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
 import { useTemplatesManager } from '@/main/crdPages/templates/useTemplatesManager';
-import { useNativeReferenceFileUpload } from '@/main/crdPages/utils/useNativeReferenceFileUpload';
+import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
 
 const allTypes = (_type: TemplateType) => true;
 
@@ -28,18 +29,26 @@ export function CrdSpaceTemplatesTab({ spaceId, accountId }: { spaceId: string; 
   // a template uploads to the space bucket (temporaryLocation: false); creating
   // one has no bucket yet → temporary (server GCs if abandoned) — mirrors MUI.
   const mdEdit = useNativeMarkdownUpload(spaceId);
-  const mdCreate = useCreateDialogMarkdown();
+  const mdCreate = useMarkdownEditorIntegration({ temporaryLocation: true });
   // References paperclip — uploads land in the space's own (ABOUT) bucket. The space already exists,
   // so the ambient context resolves `temporaryLocation: false` and the upload is permanent, so the
   // file is propagated to `file_backup_outbox` (issue #10126).
-  const { onFileUpload: onReferenceFileUpload, accept: referenceUploadAccept } = useNativeReferenceFileUpload();
+  const {
+    onFileUpload: onReferenceFileUpload,
+    accept: referenceUploadAccept,
+    uploading: referenceUploading,
+  } = useReferenceFileUpload(useStorageConfigContext());
   const tm = useTemplatesManager({
     holderKind: 'space',
     templatesSetId,
     accountId,
     spaceId,
     markdownUpload: { create: mdCreate, edit: mdEdit },
-    referenceUpload: { onFileUpload: onReferenceFileUpload, accept: referenceUploadAccept },
+    referenceUpload: {
+      onFileUpload: onReferenceFileUpload,
+      accept: referenceUploadAccept,
+      uploading: referenceUploading,
+    },
   });
 
   return (
@@ -81,6 +90,7 @@ export function CrdSpaceTemplatesTab({ spaceId, accountId }: { spaceId: string; 
         onCommonChange={tm.form.onCommonChange}
         perTypeFormSlot={tm.form.perTypeFormSlot}
         submitting={tm.form.submitting}
+        uploading={tm.form.uploading}
         onSubmit={tm.form.onSubmit}
         onCancel={tm.form.onCancel}
         isDirty={tm.form.isDirty}

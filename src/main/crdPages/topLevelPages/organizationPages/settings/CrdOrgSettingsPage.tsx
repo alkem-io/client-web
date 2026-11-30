@@ -6,6 +6,7 @@ import type { BreadcrumbTrailItem } from '@/crd/components/common/BreadcrumbsTra
 import { SettingsShell } from '@/crd/components/contributor/settings/SettingsShell';
 import type { SettingsTabDescriptor } from '@/crd/components/contributor/settings/SettingsTabStrip';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { useOrganizationContext } from '@/domain/community/organization/hooks/useOrganizationContext';
 import { buildSettingsUrl } from '@/main/routing/urlBuilders';
 import { useSetBreadcrumbs } from '@/main/ui/breadcrumbs/BreadcrumbsContext';
@@ -28,17 +29,18 @@ const computeFallback = (displayName: string | undefined): string => {
  */
 const CrdOrgSettingsPage = () => {
   const { t } = useTranslation('crd-contributorSettings');
-  const { organizationId, organization } = useOrganizationContext();
-  const profileUrl = organization?.profile?.url;
+  const { organizationId, native } = useOrganizationContext();
+  const profileUrl = native?.url ?? undefined;
 
   const { accessMode } = useOrgSettingsAccessGuard({ profileUrl });
   const { activeTabId, onTabSelect } = useOrgSettingsTab({ profileUrl });
   const unsavedChanges = useSettingsUnsavedChanges(onTabSelect);
 
-  usePageTitle(t('org.profile.pageTitle'));
+  // The shell is the only writer of the settings title: a lazy tab writing its own raced this one.
+  usePageTitle(t(`shell.tabs.org.${activeTabId}`));
 
-  const displayName = organization?.profile?.displayName ?? '';
-  const avatarUrl = organization?.profile?.avatar?.uri ?? undefined;
+  const displayName = native?.about.displayName ?? '';
+  const avatarUrl = aboutImage(native?.about, 'avatar')?.uri;
   const avatarColor = organizationId ? pickColorFromId(organizationId) : undefined;
 
   const breadcrumbItems: BreadcrumbTrailItem[] =

@@ -1,7 +1,8 @@
 import { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { useApplyForEntryRoleOnRoleSetMutation } from '@/core/apollo/generated/apollo-hooks';
+import { useSubmitMembershipApplicationMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import {
   type ApplicationAnswer,
@@ -12,14 +13,14 @@ import {
   ApplicationSubmittedBellIcon,
   ApplicationSubmittedDialog,
 } from '@/crd/components/community/ApplicationSubmittedDialog';
-import { AlkemioGraphqlErrorCode } from '@/main/constants/errors';
 
 export type OrgApplyDialogConnectorProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   organizationName: string;
-  roleSetId: string;
-  /** The organization role set's seeded application form (OrganizationInfo fragment). */
+  actor?: string;
+  organization: string;
+  /** WP-W6 owns serving the form authored for this organization. */
   applicationForm?: {
     questions: { question: string; required: boolean; maxLength: number; sortOrder?: number | null }[];
   } | null;
@@ -37,19 +38,21 @@ const graphQLErrorCode = (error: unknown): string | undefined =>
  * as an optional-message field: the cue the user reads is the organization copy, while
  * the form's own question text is still what gets persisted as the answer's name, so
  * admins reviewing the application see the form's question rather than a viewer-locale
- * label. A form with several questions is rendered verbatim; the local optional-message
- * question is only a fallback for a role set with no form questions.
+ * label. A form with several questions is rendered verbatim. When there are no authored
+ * questions, the optional message is submitted as the single fallback answer.
  */
 export function OrgApplyDialogConnector({
   open,
   onOpenChange,
   organizationName,
-  roleSetId,
+  actor,
+  organization,
   applicationForm,
   onSubmitted,
 }: OrgApplyDialogConnectorProps) {
   const { t } = useTranslation('crd-profilePages');
   const notify = useNotification();
+  const serverErrorMessage = useServerErrorMessage();
   const formQuestions: ApplicationQuestion[] = (applicationForm?.questions ?? []).map(q => ({
     question: q.question,
     required: q.required,
@@ -64,26 +67,26 @@ export function OrgApplyDialogConnector({
         ? formQuestions
         : [{ question: messageLabel, required: false, maxLength: 512 }];
   const [submitted, setSubmitted] = useState(false);
-  const [runApply, { loading: submitting }] = useApplyForEntryRoleOnRoleSetMutation();
+  const [runApply, { loading: submitting }] = useSubmitMembershipApplicationMutation();
 
   const handleSubmit = async (answers: ApplicationAnswer[]) => {
+    if (!actor) return;
     try {
       await runApply({
         variables: {
-          roleSetId,
-          questions: answers.map(a => ({ name: a.name, value: a.value, sortOrder: a.sortOrder })),
+          actor,
+          target: organization,
+          answers: answers.map(a => ({ question: a.name, value: a.value, sort_order: a.sortOrder })),
         },
-        // The failure is reported right below; the global error link must not add a second toast.
-        context: { skipGlobalErrorHandler: true },
       });
       setSubmitted(true);
       onSubmitted();
     } catch (error) {
       const code = graphQLErrorCode(error);
       notify(
-        code === AlkemioGraphqlErrorCode.ROLESET_APPLICATIONS_NOT_ACCEPTED
+        code === 'FORBIDDEN' || code === 'NOT_FOUND'
           ? t('orgProfile.associate.closed')
-          : t('orgProfile.applyDialog.error'),
+          : serverErrorMessage(error, t('orgProfile.applyDialog.error')),
         'error'
       );
     }
@@ -123,6 +126,7 @@ export function OrgApplyDialogConnector({
       questions={questions}
       mode="apply"
       submitting={submitting}
+      unavailable={!actor}
       onSubmit={handleSubmit}
       copy={{
         title: t('orgProfile.applyDialog.title', { organizationName }),

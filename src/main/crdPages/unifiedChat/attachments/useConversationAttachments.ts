@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { RoomMessageAttachmentInput } from '@/core/apollo/generated/graphql-schema';
+import { useMatrixClient } from '@/core/matrix/activeClient';
 import type { ComposerAttachment } from '@/crd/components/comment/types';
 import type { StorageConfig } from '@/domain/storage/StorageBucket/useStorageConfig';
 import { MIME_TO_EXT } from '@/main/crdPages/utils/mimeToExt';
+import { type UploadedRoomAttachment, uploadNativeRoomMedia } from '@/main/userMessaging/matrix/nativeRoomMedia';
 import {
   type AttachmentRejection,
   DEFAULT_ALLOWED_ATTACHMENT_MIME_TYPES,
@@ -14,9 +15,9 @@ import {
 
 type UploadLifetime = { disposed: boolean; busy: boolean; contextKey: string; upload?: AbortController };
 
-type SelectedFile = ComposerAttachment & { file: File; uploadedAttachment?: RoomMessageAttachmentInput };
+type SelectedFile = ComposerAttachment & { file: File; uploadedAttachment?: UploadedRoomAttachment };
 export type AttachmentContext = { roomID: string; threadID?: string };
-export type SendEvent = (text: string, attachmentUpload?: RoomMessageAttachmentInput) => Promise<boolean | undefined>;
+export type SendEvent = (text: string, attachmentUpload?: UploadedRoomAttachment) => Promise<boolean | undefined>;
 /**
  * Optional per-composer behaviour. Omitting both keeps the chat defaults: up to
  * MAX_ATTACHMENTS_PER_MESSAGE files, and the text is sent as its own message
@@ -26,15 +27,19 @@ export type SendEvent = (text: string, attachmentUpload?: RoomMessageAttachmentI
  *   the first file in one message (as its caption) instead of on its own. Nothing
  *   is posted until that file is uploaded, so a failed upload never loses the text.
  */
-export type AttachmentOptions = { maxAttachments?: number; textWithAttachment?: boolean };
+export type AttachmentOptions = {
+  maxAttachments?: number;
+  textWithAttachment?: boolean;
+};
 
 /** Owned by one keyed composer instance. Selection is local; Send uploads each file. */
 export function useConversationAttachments(
-  storageConfig: StorageConfig | undefined,
+  storageConfig: Pick<StorageConfig, 'allowedMimeTypes' | 'maxFileSize' | 'canUpload'> | undefined,
   context: AttachmentContext | undefined,
   options: AttachmentOptions = {}
 ) {
   const { t } = useTranslation('crd-space');
+  const client = useMatrixClient();
   const [draft, setDraft] = useState<{ items: SelectedFile[]; error?: string }>({ items: [] });
   const [isSending, setIsSending] = useState(false);
   const contextKey = JSON.stringify([context?.roomID, context?.threadID ?? null]);
@@ -54,7 +59,7 @@ export function useConversationAttachments(
   }, [contextKey]);
 
   const maxAttachments = options.maxAttachments ?? MAX_ATTACHMENTS_PER_MESSAGE;
-  const enabled = Boolean(storageConfig?.canUpload && context?.roomID);
+  const enabled = Boolean(client && storageConfig?.canUpload && context?.roomID);
   const allowedMimeTypes = storageConfig?.allowedMimeTypes ?? DEFAULT_ALLOWED_ATTACHMENT_MIME_TYPES;
   const accept = storageConfig
     ? allowedMimeTypes.flatMap(mime => (MIME_TO_EXT[mime] ? [mime, MIME_TO_EXT[mime]] : [mime])).join(',')
@@ -123,7 +128,7 @@ export function useConversationAttachments(
         activeFile = item;
         let uploadedAttachment = item.uploadedAttachment;
         if (!uploadedAttachment) {
-          if (!context) return false;
+          if (!client || !context) return false;
           uploading = true;
           setDraft(previous => ({
             ...previous,
@@ -131,27 +136,14 @@ export function useConversationAttachments(
           }));
           const controller = new AbortController();
           current.upload = controller;
-          let upload: { mediaId?: unknown };
+          let reference: string;
           try {
-            const response = await fetch(
-              `/api/private/rest/messaging/media/upload?filename=${encodeURIComponent(item.file.name)}`,
-              {
-                method: 'POST',
-                credentials: 'include',
-                headers: { 'Content-Type': item.file.type || 'application/octet-stream' },
-                body: item.file,
-                signal: controller.signal,
-              }
-            );
-            if (!response.ok) throw new Error('Media upload failed');
-            upload = await response.json();
+            reference = await uploadNativeRoomMedia(client, item.file, controller.signal);
           } finally {
             current.upload = undefined;
           }
           if (current.disposed) return false;
-          if (typeof upload.mediaId !== 'string' || !upload.mediaId)
-            throw new Error('Upload returned no media reference');
-          uploadedAttachment = { externalReference: upload.mediaId, displayName: item.file.name };
+          uploadedAttachment = { externalReference: reference, displayName: item.file.name, mimeType: item.file.type };
           uploading = false;
           setDraft(previous => ({
             ...previous,

@@ -8,11 +8,33 @@
     "emptyMessage": "Vous êtes à jour ! Les nouvelles notifications apparaîtront ici.",
     "loadMore": "Charger plus",
     "loading": "Chargement des notifications",
+    "newNotifications": "Nouvelles notifications",
     "actions": {
       "menu": "Actions",
       "read": "Marquer comme lu",
       "unread": "Marquer comme non lu",
       "archive": "Archiver"
+    },
+    "all": "Toutes",
+    "retry": "Réessayer",
+    "purposes": {
+      "message_received": "Nouveau message",
+      "mention": "Vous avez été mentionné",
+      "comment_reply": "Réponse à votre commentaire",
+      "post_published": "Nouvelle publication",
+      "response_received": "Nouvelle réponse",
+      "membership_requested": "Demande d’adhésion",
+      "member_joined": "Nouveau membre de la communauté",
+      "invitation_received": "Invitation à un espace",
+      "forum_discussion": "Discussion du forum",
+      "organization_message": "Message à votre organisation",
+      "organization_mention": "Votre organisation a été mentionnée",
+      "vc_invited": "Contributeur virtuel invité à un espace",
+      "organization_message_sender": "Message envoyé à une organisation",
+      "organization_invited_to_space": "Organisation invitée à un espace",
+      "organization_associate_application": "Demande d’adhésion à une organisation",
+      "post_contribution_comment": "Commentaire sur une contribution",
+      "space_communication_updates": "Nouvelle actualité dans un espace"
     }
   }
 }

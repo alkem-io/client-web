@@ -5,8 +5,12 @@ import {
   trackGuestAccessToggleFailure,
   trackGuestAccessToggleSuccess,
 } from '@/core/analytics/events/collaborationGuestAccess';
-import { useUpdateWhiteboardGuestAccessMutation } from '@/core/apollo/generated/apollo-hooks';
 import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+import {
+  useCreateWhiteboardGuestOfferMutation,
+  useRevokeWhiteboardGuestOfferMutation,
+  useWhiteboardGuestOffersQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import buildGuestShareUrl from '../utils/buildGuestShareUrl';
 
@@ -14,7 +18,6 @@ export interface UseWhiteboardGuestAccessOptions {
   whiteboard?: {
     id?: string;
     nameID?: string;
-    guestContributionsAllowed?: boolean | null;
     authorization?: {
       id?: string;
       myPrivileges?: AuthorizationPrivilege[] | null;
@@ -37,76 +40,56 @@ const PUBLIC_SHARE_PRIVILEGE =
   (AuthorizationPrivilege as Record<string, AuthorizationPrivilege | undefined>).PublicShare ??
   ('PUBLIC_SHARE' as AuthorizationPrivilege);
 
-const buildGuestLink = (guestShareUrl?: string, enabled?: boolean) => {
-  if (!enabled) {
-    return undefined;
-  }
-  return guestShareUrl;
-};
-
+/**
+ * The legacy guest-contributions switch over WP-OFF1 offers (FC-OFFER-LINKS, L081): on while the whiteboard has a live
+ * offer; switching on issues one, switching off revokes them all. The server returns an offer's token only when it
+ * issues it, so the guest link, `<guest share URL>#offer=<token>`, is known right after issuing.
+ */
 const useWhiteboardGuestAccess = ({ whiteboard, guestShareUrl }: UseWhiteboardGuestAccessOptions) => {
   const [hasError, setHasError] = useState(false);
-  const [updateGuestAccess, { loading }] = useUpdateWhiteboardGuestAccessMutation();
+  const [offerToken, setOfferToken] = useState<string>();
   const handleApolloError = useApolloErrorHandler();
+  const whiteboardId = whiteboard?.id;
+  const canToggle = Boolean(whiteboard?.authorization?.myPrivileges?.includes(PUBLIC_SHARE_PRIVILEGE) ?? false);
 
-  const resolvedGuestShareUrl = (() => {
-    if (guestShareUrl) {
-      return guestShareUrl;
-    }
-    return buildGuestShareUrl(whiteboard?.id ?? whiteboard?.nameID ?? undefined);
-  })();
+  const { data, refetch } = useWhiteboardGuestOffersQuery({
+    variables: { id: whiteboardId ?? '' },
+    skip: !whiteboardId || !canToggle,
+  });
+  const offers = data?.node && 'offers' in data.node ? data.node.offers : [];
+  const [createOffer, { loading: creating }] = useCreateWhiteboardGuestOfferMutation();
+  const [revokeOffer, { loading: revoking }] = useRevokeWhiteboardGuestOfferMutation();
 
-  const canToggle = (() => {
-    return Boolean(whiteboard?.authorization?.myPrivileges?.includes(PUBLIC_SHARE_PRIVILEGE) ?? false);
-  })();
-
-  const enabled = Boolean(whiteboard?.guestContributionsAllowed);
-
-  const guestLink = buildGuestLink(resolvedGuestShareUrl, enabled);
+  const shareUrl = guestShareUrl ?? buildGuestShareUrl(whiteboardId ?? whiteboard?.nameID ?? undefined);
+  const guestLink = offerToken && shareUrl ? `${shareUrl}#offer=${offerToken}` : undefined;
 
   const onToggle = async (nextState: boolean) => {
-    if (!whiteboard?.id || !canToggle) {
+    if (!whiteboardId || !canToggle) {
       return;
     }
 
     setHasError(false);
-    trackGuestAccessToggleAttempt({ whiteboardId: whiteboard.id, nextState });
+    trackGuestAccessToggleAttempt({ whiteboardId, nextState });
 
     try {
-      const { data } = await updateGuestAccess({
-        variables: {
-          input: {
-            whiteboardId: whiteboard.id,
-            guestAccessEnabled: nextState,
-          },
-        },
-      });
-
-      const result = data?.updateWhiteboardGuestAccess;
-      const updatedWhiteboard = result?.whiteboard;
-      if (!result?.success || !updatedWhiteboard) {
-        setHasError(true);
-        if (whiteboard.id) {
-          trackGuestAccessToggleFailure({
-            whiteboardId: whiteboard.id,
-            nextState,
-            reason: 'Guest access mutation failed.',
-          });
-        }
-        return;
+      if (nextState) {
+        const { data: created } = await createOffer({ variables: { target: whiteboardId } });
+        setOfferToken(created?.createOffer.offerToken ?? undefined);
+      } else {
+        for (const offer of offers) await revokeOffer({ variables: { id: offer.id } });
+        setOfferToken(undefined);
       }
-
-      trackGuestAccessToggleSuccess({ whiteboardId: whiteboard.id, nextState });
+      await refetch();
+      trackGuestAccessToggleSuccess({ whiteboardId, nextState });
     } catch (error) {
+      // A failed request is reported once, with the server's reason (#10654), by the error handler (the native client
+      // has no global error link); the inline error is for an answer that reports no success.
       handleApolloError(error as ApolloError);
-      setHasError(true);
-      if (whiteboard.id) {
-        trackGuestAccessToggleFailure({
-          whiteboardId: whiteboard.id,
-          nextState,
-          reason: error instanceof Error ? error.message : undefined,
-        });
-      }
+      trackGuestAccessToggleFailure({
+        whiteboardId,
+        nextState,
+        reason: error instanceof Error ? error.message : undefined,
+      });
       throw error;
     }
   };
@@ -114,9 +97,9 @@ const useWhiteboardGuestAccess = ({ whiteboard, guestShareUrl }: UseWhiteboardGu
   const resetError = () => setHasError(false);
 
   return {
-    enabled,
+    enabled: offers.length > 0,
     canToggle,
-    isUpdating: loading,
+    isUpdating: creating || revoking,
     guestLink,
     hasError,
     onToggle,

@@ -1,14 +1,15 @@
+import { ApolloError } from '@apollo/client';
 import { Formik, useFormikContext } from 'formik';
 import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as yup from 'yup';
-import {
-  refetchPlatformDiscussionQuery,
-  refetchPlatformDiscussionsQuery,
-  useCreateDiscussionMutation,
-  useUpdateDiscussionMutation,
-} from '@/core/apollo/generated/apollo-hooks';
 import { ForumDiscussionCategory } from '@/core/apollo/generated/graphql-schema';
+import {
+  useForumCreateDiscussionMutation,
+  useForumMoveDiscussionMutation,
+  useForumUpdateDiscussionMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import useNavigate from '@/core/routing/useNavigate';
 import { MARKDOWN_TEXT_LENGTH, SMALL_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
 import MarkdownValidator from '@/core/ui/forms/MarkdownInput/MarkdownValidator';
@@ -19,6 +20,7 @@ import { Label } from '@/crd/primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/crd/primitives/select';
 import { useValidationMessageTranslation } from '@/domain/shared/i18n/ValidationMessageTranslation';
 import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
+import type { NativeForumCategory } from '@/main/crdPages/topLevelPages/forum/useNativeForum';
 
 // Mirrors the legacy `DiscussionFormValues` (src/domain/communication/discussion/forms/DiscussionForm.tsx):
 // title, category, description — no tags. The CreateDiscussion mutation does
@@ -45,7 +47,8 @@ export type ForumDiscussionFormState = {
 
 type ForumDiscussionFormInitiateProps = {
   mode: 'initiate';
-  forumId: string;
+  /** The forum's categories as read, mapping the chosen category to the parent of the new post. */
+  categories: readonly NativeForumCategory[];
   availableCategories: ForumDiscussionCategory[];
   /** Receives the latest submitForm callable + submit-disabled / busy flags
    *  whenever they change. The parent dialog stores this in local state and
@@ -59,6 +62,7 @@ type ForumDiscussionFormInitiateProps = {
 
 type ForumDiscussionFormUpdateProps = {
   mode: 'update';
+  categories: readonly NativeForumCategory[];
   discussion: {
     id: string;
     title: string;
@@ -81,17 +85,47 @@ const validationSchema = yup.object().shape({
   description: MarkdownValidator(MARKDOWN_TEXT_LENGTH, { required: true }).trim(),
 });
 
+// A text post (server-go cmd/core/post_controls_test.go postControlsBlueprint with content_kind "text"): the
+// discussion's title and markdown body are its profile.
+const textDiscussionBlueprint = (title: string, description: string) => ({
+  v: 1,
+  root: 'post',
+  nodes: [
+    {
+      key: 'post',
+      parent: null,
+      type: 'post',
+      data: { content_kind: 'text', settings: {}, response_policy: {} },
+      profile: { display_name: title, description },
+      attributes: [],
+    },
+  ],
+  choiceSets: [],
+  labels: [],
+  references: [],
+  links: [],
+  defaults: [],
+  files: [],
+  assets: {},
+  artifacts: {},
+  bindings: { assets: {}, documents: {} },
+});
+
+const FORUM_READS = ['NativeForum', 'NativeForumDiscussion'];
+
 export function ForumDiscussionFormConnector(props: ForumDiscussionFormConnectorProps) {
   const navigate = useNavigate();
+  const handleError = useApolloErrorHandler();
   // Ambient `platform` StorageConfigContextProvider (ForumShell). Discussion
   // uploads are mode-independent in MUI → temporaryLocation: false for both
   // initiate (create) and update (edit).
   const markdownUpload = useMarkdownEditorIntegration();
 
-  const [createDiscussion, { loading: creating }] = useCreateDiscussionMutation({
-    refetchQueries: [refetchPlatformDiscussionsQuery()],
-  });
-  const [updateDiscussion, { loading: updating }] = useUpdateDiscussionMutation();
+  const [createDiscussion, { loading: creating }] = useForumCreateDiscussionMutation({ refetchQueries: FORUM_READS });
+  const [updateDiscussion, { loading: updating }] = useForumUpdateDiscussionMutation({ refetchQueries: FORUM_READS });
+  const [moveDiscussion, { loading: moving }] = useForumMoveDiscussionMutation({ refetchQueries: FORUM_READS });
+  const categoryIdOf = (category: ForumDiscussionCategory) =>
+    props.categories.find(entry => entry.category === category)?.id;
 
   const initialValues: ForumDiscussionFormValues =
     props.mode === 'update'
@@ -102,38 +136,39 @@ export function ForumDiscussionFormConnector(props: ForumDiscussionFormConnector
         }
       : { title: '', category: '', description: '' };
 
+  // A refused write keeps the dialog open and shows the server's refusal in its legacy wording.
   const handleSubmit = async (values: ForumDiscussionFormValues): Promise<void> => {
     if (!values.category) return;
-    if (props.mode === 'initiate') {
-      const { data } = await createDiscussion({
-        variables: {
-          input: {
-            forumID: props.forumId,
-            profile: { displayName: values.title, description: values.description },
-            category: values.category,
+    const parent = categoryIdOf(values.category);
+    try {
+      if (props.mode === 'initiate') {
+        if (!parent) return;
+        const { data } = await createDiscussion({
+          variables: {
+            input: { parent, blueprint: textDiscussionBlueprint(values.title, values.description), publish: true },
           },
-        },
+        });
+        props.onCompleted();
+        const created = data?.createPost.node;
+        const url = created && 'url' in created ? created.url : undefined;
+        if (url) navigate(url);
+        return;
+      }
+      const { id } = props.discussion;
+      // The category move runs first and the field update only after it succeeds, so a refused move commits nothing
+      // (spaces ruling on GATE FAIL 527602abf).
+      if (values.category !== props.discussion.category) {
+        if (!parent) return;
+        await moveDiscussion({ variables: { id, parent } });
+      }
+      await updateDiscussion({
+        variables: { id, about: { displayName: values.title, description: values.description } },
       });
       props.onCompleted();
-      if (data?.createDiscussion?.profile.url) {
-        navigate(data.createDiscussion.profile.url);
-      }
-      return;
+    } catch (error) {
+      if (!(error instanceof ApolloError)) throw error;
+      handleError(error);
     }
-    await updateDiscussion({
-      variables: {
-        input: {
-          ID: props.discussion.id,
-          profileData: { displayName: values.title, description: values.description },
-          category: values.category,
-        },
-      },
-      refetchQueries: [
-        refetchPlatformDiscussionsQuery(),
-        refetchPlatformDiscussionQuery({ discussionId: props.discussion.id }),
-      ],
-    });
-    props.onCompleted();
   };
 
   return (
@@ -146,7 +181,7 @@ export function ForumDiscussionFormConnector(props: ForumDiscussionFormConnector
       <ForumDiscussionFormBody
         editing={props.mode === 'update'}
         availableCategories={props.availableCategories}
-        mutationBusy={creating || updating}
+        mutationBusy={creating || updating || moving}
         onStateChange={props.onStateChange}
         markdownUpload={markdownUpload}
       />

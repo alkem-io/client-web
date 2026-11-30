@@ -1,9 +1,14 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { anonymousContext, foundationTestData } from '@/core/foundation/foundationTestData';
 import { getNavigationHistory } from '@/core/routing/NavigationHistory';
 
-vi.mock('@/core/i18n/config', () => ({ supportedLngs: ['en', 'nl'] }));
+// The default instance is read by the restored language resolution (App's LanguageOfferProvider); without it the root
+// re-renders without end and the worker runs out of heap (as root.test.tsx mocks it).
+vi.mock('@/core/i18n/config', () => ({
+  supportedLngs: ['en', 'nl'],
+  default: { language: 'en', changeLanguage: vi.fn(async () => undefined) },
+}));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', changeLanguage: vi.fn() } }),
   Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
@@ -17,7 +22,9 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
-      const body = JSON.parse(String(options?.body));
+      // The restored identity gateway reads (a GET, such as the OIDC id-token hint) answer a visitor without a session.
+      if (!options?.body) return new Response(null, { status: 401 });
+      const body = JSON.parse(String(options.body));
       const data =
         body.operationName === 'NativeConfiguration'
           ? { config: foundationTestData().config }
@@ -36,6 +43,24 @@ beforeEach(() => {
     })
   );
 });
+
+// Every request the page sent: a GraphQL document by its operation name, any other request (the restored identity
+// gateway reads) by its URL.
+const traffic = () =>
+  vi
+    .mocked(fetch)
+    .mock.calls.map(([url, options]) =>
+      options?.body ? `POST ${JSON.parse(String(options.body)).operationName}` : `GET ${String(url)}`
+    );
+// The startup traffic: the three native documents and the restored OIDC session status read.
+const STARTUP = [
+  'GET /api/auth/oidc/id-token-hint',
+  'POST ExplorerSpaceTree',
+  'POST NativeConfiguration',
+  'POST V2Foundation',
+];
+// Exactly these, once each.
+const startupSettled = () => waitFor(() => expect([...traffic()].sort()).toEqual(STARTUP));
 
 afterEach(() => {
   vi.useRealTimers();
@@ -62,6 +87,8 @@ describe('browser lifecycle mounted by the application root', () => {
   it('shows the retained offline and restored notices without starting another API operation', async () => {
     render(<Root />);
     await screen.findByRole('banner');
+    await startupSettled();
+    const startup = traffic();
     vi.useFakeTimers();
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     fireEvent.offline(window);
@@ -72,17 +99,23 @@ describe('browser lifecycle mounted by the application root', () => {
     expect(screen.getByText('onlineStatus.restored')).toBeVisible();
     await act(() => vi.advanceTimersByTimeAsync(6000));
     expect(screen.queryByText('onlineStatus.restored')).not.toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(3);
+    // Going offline and back starts no request of any kind.
+    expect(traffic()).toEqual(startup);
   });
 
   it('reloads the complete current URL after a version message and removes its listener on unmount', async () => {
-    const worker = new EventTarget();
+    // A registered service worker as the browser exposes it: VersionHandling's syncClientVersion (src/serviceWorker.ts)
+    // waits on `ready` and reads `controller` when a build version is set (pnpm test sets VITE_VERSION).
+    const worker = Object.assign(new EventTarget(), { ready: new Promise<never>(() => {}), controller: null });
     const remove = vi.spyOn(worker, 'removeEventListener');
     const original = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: worker });
     const view = render(<Root />);
+    let startup: string[] = [];
     try {
       await screen.findByRole('banner');
+      await startupSettled();
+      startup = traffic();
       act(() =>
         worker.dispatchEvent(
           new MessageEvent('message', {
@@ -101,6 +134,7 @@ describe('browser lifecycle mounted by the application root', () => {
       else Reflect.deleteProperty(navigator, 'serviceWorker');
     }
     expect(remove).toHaveBeenCalledWith('message', expect.any(Function));
-    expect(fetch).toHaveBeenCalledTimes(3);
+    // The version message and the reload start no request of any kind.
+    expect(traffic()).toEqual(startup);
   });
 });

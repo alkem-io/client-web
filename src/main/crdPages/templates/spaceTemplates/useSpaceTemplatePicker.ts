@@ -178,18 +178,24 @@ export function useSpaceTemplatePicker({
   sources.push({ key: 'platform', templates: platformTemplates, loading: platform.loading });
 
   const fetchSpaceTemplate = async (templateId: string): Promise<FetchedSpaceTemplate | undefined> => {
-    const nodes: NativeSpaceTemplate['nodes'] = [];
-    let after: string | undefined;
-    for (;;) {
+    const readPage = async (after?: string) => {
       const { data } = await client.query<CreateSpaceTemplateContentQuery, CreateSpaceTemplateContentQueryVariables>({
         query: CreateSpaceTemplateContentDocument,
         variables: after ? { template: templateId, after } : { template: templateId },
       });
-      const template = data.node;
-      if (!template || !('about' in template)) return undefined;
-      if (!data.subtree) throw new Error(`Space template ${templateId} has no readable subtree`);
-      nodes.push(...data.subtree.edges.map(edge => edge.node));
-      const { hasNextPage, endCursor } = data.subtree.pageInfo;
+      return data.subtree;
+    };
+    let page = await readPage();
+    const template = page?.edges.find(({ node }) => node.id === templateId)?.node;
+    if (!page || !template || !('body' in template)) return undefined;
+
+    const nodes: NativeSpaceTemplate['nodes'] = [];
+    let after: string | undefined;
+    for (;;) {
+      for (const { node } of page.edges) {
+        if ('isContentPublic' in node || 'contentKind' in node) nodes.push(node);
+      }
+      const { hasNextPage, endCursor } = page.pageInfo;
       if (!hasNextPage) {
         const native = { template, nodes };
         return { content: mapSpaceTemplateContent(native), prefill: spaceTemplatePrefill(native) };
@@ -198,6 +204,8 @@ export function useSpaceTemplatePicker({
         throw new Error(`Space template ${templateId} subtree continuation did not advance its opaque cursor`);
       }
       after = endCursor;
+      page = await readPage(after);
+      if (!page) throw new Error(`Space template ${templateId} has no readable subtree`);
     }
   };
 

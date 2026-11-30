@@ -5,7 +5,6 @@ import { useReportedQueryError } from '@/core/apollo/hooks/useReportedQueryError
 import { lazyWithGlobalErrorHandler } from '@/core/lazyLoading/lazyWithGlobalErrorHandler';
 import Loading from '@/core/ui/loading/Loading';
 import {
-  PendingMembershipsDialogProvider,
   PendingMembershipsDialogType,
   usePendingMembershipsDialog,
 } from '@/domain/community/pendingMembership/PendingMembershipsDialogContext';
@@ -16,21 +15,9 @@ import { useDashboardDialogs } from './useDashboardDialogs';
 const DashboardUnauthenticated = lazyWithGlobalErrorHandler(() => import('./DashboardUnauthenticated'));
 const DashboardWithMemberships = lazyWithGlobalErrorHandler(() => import('./DashboardWithMemberships'));
 const DashboardWithoutMemberships = lazyWithGlobalErrorHandler(() => import('./DashboardWithoutMemberships'));
-const CrdPendingMembershipsDialog = lazyWithGlobalErrorHandler(() => import('./CrdPendingMembershipsDialog'));
-
-/**
- * The pending-memberships dialog and its context, mounted at the shell in fed85 (root.tsx:116, CrdLayoutWrapper.tsx:33,
- * :131), are mounted with the dashboard that opens them (sidebar invitations, `?dialog=invitations`).
- */
+/** The pending-memberships dialog and its context are the shell's again (root.tsx, CrdLayoutWrapper.tsx), as upstream. */
 export default function DashboardPage() {
-  return (
-    <PendingMembershipsDialogProvider>
-      <DashboardContent />
-      <Suspense fallback={null}>
-        <CrdPendingMembershipsDialog />
-      </Suspense>
-    </PendingMembershipsDialogProvider>
-  );
+  return <DashboardContent />;
 }
 
 function DashboardContent() {

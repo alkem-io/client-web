@@ -1,19 +1,20 @@
 import type { NativeSubspaceCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import type { SubspaceTile } from '@/crd/components/space/settings/SpaceSettingsSubspacesView';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
 /** `core.space_settings.sort_mode` (schema.sql space_settings: enum custom | alphabetical, default alphabetical). */
 export type SpaceSortModeSetting = 'custom' | 'alphabetical';
 
 export function mapSubspaceToTile(s: NativeSubspaceCardFragment): SubspaceTile {
-  const name = s.about.displayName;
+  const name = s.about.displayName ?? '';
   return {
     id: s.id,
     name,
     description: s.about.tagline ?? '',
     href: s.url ?? '',
-    avatarUrl: s.about.avatar?.file.url ?? null,
-    bannerUrl: s.about.card?.file.url ?? null,
+    avatarUrl: aboutImage(s.about, 'avatar')?.uri ?? null,
+    bannerUrl: aboutImage(s.about, 'card')?.uri ?? null,
     color: pickColorFromId(s.id),
     initials: name.substring(0, 2).toUpperCase(),
     visibility: 'active',

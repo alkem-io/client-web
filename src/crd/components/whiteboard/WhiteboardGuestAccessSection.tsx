@@ -89,7 +89,7 @@ export function WhiteboardGuestAccessSection({
         </div>
       )}
 
-      {enabled && (
+      {guestLink && (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={urlId} className="text-caption text-muted-foreground">
             {urlLabel}

@@ -1,8 +1,5 @@
-import {
-  AuthorizationPrivilege,
-  CommunityMembershipStatus,
-  ContentUpdatePolicy,
-} from '@/core/apollo/generated/graphql-schema';
+import { AuthorizationPrivilege, CommunityMembershipStatus } from '@/core/apollo/generated/graphql-schema';
+import { UpdatePolicy } from '@/core/apollo/generated-v2/graphql-schema';
 import type {
   CollaboratorMode,
   CollaboratorModeReasons,
@@ -25,7 +22,7 @@ type MapWhiteboardFooterParams = {
   collaboratorModeReason: CollaboratorModeReasons | null;
   guestContributionsAllowed?: boolean;
   isAuthenticated: boolean;
-  contentUpdatePolicy?: ContentUpdatePolicy;
+  contentUpdatePolicy?: UpdatePolicy;
   myMembershipStatus?: CommunityMembershipStatus;
   // Whether the whiteboard still has an owner (`createdBy.profile`). When the policy locks the board and
   // the owner is gone, the footer points at a space admin instead of a (broken) owner link — mirrors the
@@ -44,7 +41,7 @@ export enum ReadonlyReason {
 export function getReadonlyReason(params: {
   canEdit: boolean;
   isAuthenticated: boolean;
-  contentUpdatePolicy?: ContentUpdatePolicy;
+  contentUpdatePolicy?: UpdatePolicy;
   myMembershipStatus?: CommunityMembershipStatus;
   collaboratorMode: CollaboratorMode | null;
   hasOwner?: boolean;
@@ -57,10 +54,7 @@ export function getReadonlyReason(params: {
   if (!isAuthenticated) {
     return ReadonlyReason.Unauthenticated;
   }
-  if (
-    contentUpdatePolicy === ContentUpdatePolicy.Contributors &&
-    myMembershipStatus !== CommunityMembershipStatus.Member
-  ) {
+  if (contentUpdatePolicy === UpdatePolicy.Contributors && myMembershipStatus !== CommunityMembershipStatus.Member) {
     return ReadonlyReason.NoMembership;
   }
   // Policy-locked: point at the owner when there is one, otherwise at a space admin (no broken owner link).

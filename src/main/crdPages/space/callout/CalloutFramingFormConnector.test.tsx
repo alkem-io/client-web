@@ -20,7 +20,7 @@ vi.mock('@/domain/space/hooks/useSubSpace', () => ({
 }));
 
 describe('CalloutFramingFormConnector (021 D11)', () => {
-  test('renders the served questions on mount and sends no request; the review stays closed without the read-all flag', () => {
+  test('renders the served questions on mount from the post; the review stays closed without the read-all verdict', () => {
     const operations: string[] = [];
     const client = new ApolloClient({
       cache: createV2Cache(),
@@ -48,6 +48,7 @@ describe('CalloutFramingFormConnector (021 D11)', () => {
     );
     expect(screen.getByText('What do you think?')).toBeInTheDocument();
     expect(screen.queryByText('formResponses.viewAction')).not.toBeInTheDocument();
-    expect(operations).toEqual([]);
+    // The only request is upstream's one-row summary for the read-all and moderation verdicts (16f797efe :88-94).
+    expect(operations).toEqual(['CalloutFormResponses']);
   });
 });

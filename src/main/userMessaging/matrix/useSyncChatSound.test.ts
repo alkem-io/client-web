@@ -1,18 +1,25 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
   client: null as unknown,
   playSound: vi.fn(),
+  stopSound: vi.fn(),
   selectedRoomId: null as string | null,
+  platformRoles: [] as string[],
+  callsConfigured: true,
   alkemioRoomIdFor: vi.fn((matrixRoomId: string) => (matrixRoomId === '!conv' ? 'alk-conv' : undefined)),
 }));
 
 vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => harness.client }));
-vi.mock('@/core/sound/soundPlayer', () => ({ playSound: harness.playSound }));
+vi.mock('@/core/sound/soundPlayer', () => ({ playSound: harness.playSound, stopSound: harness.stopSound }));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
-  useCurrentUserContext: () => ({ userModel: { id: 'me' } }),
+  useCurrentUserContext: () => ({
+    userModel: { id: 'me', settings: { notification: { sound: { chatMessage: true } } } },
+    platformRoles: harness.platformRoles,
+  }),
 }));
+vi.mock('../calls/callConfig', () => ({ isCallsConfigured: () => harness.callsConfigured }));
 vi.mock('../UserMessagingContext', () => ({
   useUserMessagingContext: () => ({ selectedRoomId: harness.selectedRoomId }),
 }));
@@ -20,6 +27,9 @@ vi.mock('./conversationSummaryStore', () => ({
   storeFor: () => ({ alkemioRoomIdFor: harness.alkemioRoomIdFor }),
 }));
 
+import { closeCall, getCallOverlay, openCall } from '../calls/callOverlayStore';
+import { setIncomingCallRooms } from '../calls/incomingCallStore';
+import { chatSoundStorageKey } from '../chatSoundPreference';
 import { useSyncChatSound } from './useSyncChatSound';
 
 const makeClient = (initialSyncComplete: boolean) => {
@@ -39,7 +49,10 @@ const live = { liveEvent: true };
 describe('useSyncChatSound', () => {
   beforeEach(() => {
     harness.playSound.mockClear();
+    localStorage.clear();
     harness.selectedRoomId = null;
+    harness.platformRoles = [];
+    harness.callsConfigured = true;
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   });
 
@@ -51,6 +64,26 @@ describe('useSyncChatSound', () => {
     client.emit('Room.timeline', message(), { roomId: '!conv' }, false, false, live);
 
     expect(harness.playSound).toHaveBeenCalledWith('chat');
+  });
+
+  it('stays silent once the sound is muted from another tab, though this tab’s saved setting still says on', () => {
+    const client = makeClient(true);
+    harness.client = client;
+    renderHook(() => useSyncChatSound());
+
+    localStorage.setItem(chatSoundStorageKey('me'), 'false');
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: chatSoundStorageKey('me'), newValue: 'false' }));
+    });
+    client.emit('Room.timeline', message(), { roomId: '!conv' }, false, false, live);
+    expect(harness.playSound).not.toHaveBeenCalled();
+
+    localStorage.setItem(chatSoundStorageKey('me'), 'true');
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: chatSoundStorageKey('me'), newValue: 'true' }));
+    });
+    client.emit('Room.timeline', message(), { roomId: '!conv' }, false, false, live);
+    expect(harness.playSound).toHaveBeenCalledOnce();
   });
 
   it('stays silent for own messages, the conversation being viewed, and rooms that are not conversations', () => {
@@ -81,5 +114,55 @@ describe('useSyncChatSound', () => {
 
     client.emit('Room.timeline', message(), { roomId: '!conv' }, false, false, live);
     expect(harness.playSound).toHaveBeenCalledOnce();
+  });
+
+  it('plays the call sound when someone else starts a call, 1:1 or group, for a beta tester where calls are configured', () => {
+    const client = makeClient(true);
+    harness.client = client;
+    harness.platformRoles = ['feature-beta-tester'];
+    renderHook(() => useSyncChatSound());
+    const callStarted = (sender = '@other:hs') => ({
+      getType: () => 'org.matrix.msc4075.rtc.notification',
+      getSender: () => sender,
+    });
+
+    client.emit('Room.timeline', callStarted('@me:hs'), { roomId: '!conv' }, false, false, live);
+    expect(harness.playSound).not.toHaveBeenCalled();
+
+    client.emit('Room.timeline', callStarted(), { roomId: '!conv' }, false, false, live);
+    // Its own sound, not the message ping.
+    expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('call');
+  });
+
+  it('stays silent for a call starting for anyone the call controls are hidden from', () => {
+    const client = makeClient(true);
+    harness.client = client;
+    const { rerender } = renderHook(() => useSyncChatSound());
+    const callStarted = { getType: () => 'org.matrix.msc4075.rtc.notification', getSender: () => '@other:hs' };
+
+    client.emit('Room.timeline', callStarted, { roomId: '!conv' }, false, false, live);
+    harness.platformRoles = ['feature-beta-tester'];
+    harness.callsConfigured = false;
+    rerender();
+    client.emit('Room.timeline', callStarted, { roomId: '!conv' }, false, false, live);
+
+    expect(harness.playSound).not.toHaveBeenCalled();
+  });
+
+  it('cuts the call sound short when the call is answered here, and when no call is left to deal with', () => {
+    harness.client = makeClient(true);
+    act(() => setIncomingCallRooms(new Map([['alk-conv', { name: 'Maria', isGroup: false }]])));
+    renderHook(() => useSyncChatSound());
+    harness.stopSound.mockClear();
+
+    // Answer: the call opens in this tab.
+    act(() => openCall({ matrixRoomId: '!conv', intent: 'join_existing_dm' }));
+    expect(harness.stopSound).toHaveBeenCalledExactlyOnceWith('call');
+    act(() => closeCall(getCallOverlay()?.widgetId ?? ''));
+    harness.stopSound.mockClear();
+
+    // Declined, answered elsewhere, or the caller gave up: nothing is waiting any more.
+    act(() => setIncomingCallRooms(new Map()));
+    expect(harness.stopSound).toHaveBeenCalledExactlyOnceWith('call');
   });
 });

@@ -1,8 +1,11 @@
+import type { ApolloError } from '@apollo/client';
 import { useInnovationHubByIdQuery } from '@/core/apollo/generated/apollo-hooks';
 import { canEditOrgResource } from '@/main/crdPages/innovationPack/innovationPackAccess';
 
 export type HubAccessGuardResult =
   | { state: 'loading' }
+  // The privilege read itself was refused (e.g. not served by the native server): its refusal is shown, never a redirect.
+  | { state: 'refused'; error: ApolloError }
   | { state: 'allowed' }
   | { state: 'denied'; redirectTo: string };
 
@@ -18,7 +21,7 @@ export type HubAccessGuardResult =
  * never render the form, never render a permission-denied page, never render read-only.
  */
 export const useHubAccessGuard = (innovationHubId: string | undefined): HubAccessGuardResult => {
-  const { data, loading } = useInnovationHubByIdQuery({
+  const { data, loading, error } = useInnovationHubByIdQuery({
     variables: { id: innovationHubId! },
     skip: !innovationHubId,
   });
@@ -28,6 +31,7 @@ export const useHubAccessGuard = (innovationHubId: string | undefined): HubAcces
   }
 
   const hub = data?.platform.innovationHub;
+  if (!hub && error) return { state: 'refused', error };
   if (!hub) {
     // Query finished but the hub is missing (deleted, wrong id, or the viewer
     // can't even see it exists). Send them to the platform home — we don't

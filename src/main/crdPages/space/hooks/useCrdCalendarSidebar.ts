@@ -13,11 +13,12 @@ export type CrdCalendarSidebar = {
   canCreateEvents: boolean;
   /** Loading state — the sidebar may render skeleton rows while true. */
   loading: boolean;
+  readError?: string;
 };
 
 /**
  * Sidebar-specific view of the calendar. Shares the underlying
- * `useSpaceCalendarEventsQuery` with CrdCalendarDialogConnector via Apollo's
+ * `useNativeSpaceEventsQuery` with CrdCalendarDialogConnector via Apollo's
  * normalised cache (no extra network request).
  *
  * `skip: true` suppresses the query — the sidebar connector passes this when
@@ -41,5 +42,6 @@ export function useCrdCalendarSidebar(skip?: boolean): CrdCalendarSidebar {
     events: futureSorted.slice(0, SIDEBAR_EVENT_LIMIT).map(mapCalendarEventInfoToSidebarItem),
     canCreateEvents: entities.privileges.canCreateEvents,
     loading: state.loading,
+    readError: state.readError,
   };
 }

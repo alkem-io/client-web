@@ -33,7 +33,8 @@ export function nativeRouteData(resolution: Resolution): Partial<UrlResolverCont
           ? UrlType.VirtualContributor
           : node?.entityType === 'space' && (node as RouteSpace).kind === SpaceKind.Pack
             ? UrlType.InnovationPacks
-            : node?.entityType === 'space' && (node as RouteSpace).kind === SpaceKind.Homepage
+            : (node?.entityType === 'space' && (node as RouteSpace).kind === SpaceKind.Homepage) ||
+                node?.entityType === 'innovation_hub'
               ? UrlType.InnovationHub
               : node?.entityType === 'space' && (node as RouteSpace).kind === SpaceKind.Space
                 ? UrlType.Space
@@ -50,7 +51,8 @@ export function nativeRouteData(resolution: Resolution): Partial<UrlResolverCont
     vcId: node?.entityType === 'virtual_contributor' ? node.id : undefined,
     innovationPackId:
       node?.entityType === 'space' && (node as RouteSpace).kind === SpaceKind.Pack ? node.id : undefined,
-    innovationHubId: resolution.homepage?.id,
+    // /hub/<slug> resolves to the hub itself (node, entity type innovation_hub); a hub host resolves its homepage.
+    innovationHubId: node?.entityType === 'innovation_hub' ? node.id : resolution.homepage?.id,
     postId: node?.entityType === 'post' ? node.id : undefined,
     templateId: node?.entityType === 'template' ? node.id : undefined,
   };

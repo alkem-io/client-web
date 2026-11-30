@@ -8,11 +8,33 @@
     "emptyMessage": "Je bent helemaal bij! Nieuwe meldingen verschijnen hier.",
     "loadMore": "Meer laden",
     "loading": "Meldingen laden",
+    "newNotifications": "Nieuwe meldingen",
     "actions": {
       "menu": "Acties",
       "read": "Markeer als gelezen",
       "unread": "Markeer als ongelezen",
       "archive": "Archiveren"
+    },
+    "all": "Alle",
+    "retry": "Opnieuw proberen",
+    "purposes": {
+      "message_received": "Nieuw bericht",
+      "mention": "Je bent genoemd",
+      "comment_reply": "Reactie op je opmerking",
+      "post_published": "Nieuwe post",
+      "response_received": "Nieuwe reactie",
+      "membership_requested": "Lidmaatschap aangevraagd",
+      "member_joined": "Nieuw communitylid",
+      "invitation_received": "Uitnodiging voor een ruimte",
+      "forum_discussion": "Forumdiscussie",
+      "organization_message": "Bericht aan je organisatie",
+      "organization_mention": "Je organisatie is genoemd",
+      "vc_invited": "Virtuele bijdrager uitgenodigd voor een ruimte",
+      "organization_message_sender": "Bericht verzonden aan een organisatie",
+      "organization_invited_to_space": "Organisatie uitgenodigd voor een ruimte",
+      "organization_associate_application": "Lidmaatschap van organisatie aangevraagd",
+      "post_contribution_comment": "Opmerking bij een bijdrage",
+      "space_communication_updates": "Nieuwe ruimte-update"
     }
   }
 }

@@ -1,9 +1,7 @@
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import type { PendingMembershipRequest } from '@/domain/community/pendingMembership/PendingMemberships';
 
-const fileRef = (id: string, url: string) => ({
-  __typename: 'FileRef' as const,
-  file: { __typename: 'File' as const, id, url },
-});
+const image = (name: 'avatar' | 'card', id: string) => ({ namespace: 'profile', name, value: { file_id: id } });
 
 type SpaceOpts = { depth?: number; avatar?: string; card?: string; url?: string | null };
 
@@ -32,8 +30,7 @@ export const pendingSpaceRequest = (
       __typename: 'About',
       displayName: 'A Space',
       tagline: 'Tagline',
-      avatar: avatar ? fileRef(`a-${id}`, avatar) : null,
-      card: card ? fileRef(`c-${id}`, card) : null,
+      ...aboutFacetFixture([...(avatar ? [image('avatar', avatar)] : []), ...(card ? [image('card', card)] : [])]),
     },
   },
   actor: { __typename: 'User', id: 'user-1', actorType: 'user', about: { __typename: 'About', displayName: 'Me' } },
@@ -53,7 +50,7 @@ export const pendingOrganizationRequest = (
     id: `org-${id}`,
     entityType: 'organization',
     url: `/organization/org-${id}`,
-    about: { __typename: 'About', displayName: 'Acme Org', avatar: fileRef('acme', 'acme.png') },
+    about: { __typename: 'About', displayName: 'Acme Org', ...aboutFacetFixture([image('avatar', 'acme.png')]) },
   },
   ...overrides,
 });

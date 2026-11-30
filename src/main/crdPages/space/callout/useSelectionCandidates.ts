@@ -1,39 +1,10 @@
-/**
- * useSelectionCandidates (feature 025, T005/T006)
- *
- * Derives the picker candidate set for the custom-selection mode of a
- * contributor-collection callout.  Consumes ONLY the already-shipped
- * host-scoped `RoleSetRoleAssignment` query (R-6, dissent afterlife) —
- * no new GraphQL documents, no platform-wide fetches.
- *
- * The hook returns:
- *  - `candidates`: the eligible set, scoped to the callout's configured
- *    contributor types INTERSECTED with the kinds this picker can select
- *    (users and organizations — 084 D2).  That scoping is load-bearing, not
- *    cosmetic: it is what keeps every selectable kind renderable by the
- *    callout (084 FR-002 / INV-OFFER).
- *  - `loading`: whether the role-set data is still in flight.
- *  - `resolveChips`: given `selectedIds` (from form state), returns the
- *    corresponding chip entries (eligible + ineligible) against the FULL
- *    all-types membership set (not the configured-types subset) — so that
- *    removing a type from the callout config does NOT cause still-member
- *    actors of that type to be marked ineligible on the next save (FR-011:
- *    the write-time scope guard checks space membership only, not type
- *    membership).
- *  - `refetch`: imperatively re-run the query (used on save failure to
- *    reload membership data so a departed member is removed from the
- *    candidate set and the next eligibility strip can succeed — spec Edge
- *    Case 'Concurrent churn', T005).
- *
- * HARD CRITERION (R-6): this hook MUST NOT add any new GraphQL document,
- * new query hook, or new server field.  It is read-only; it owns zero
- * mutations.
- */
-import type { ApolloError } from '@apollo/client';
-import { useRoleSetRoleAssignmentQuery } from '@/core/apollo/generated/apollo-hooks';
-import { RoleName } from '@/core/apollo/generated/graphql-schema';
+import { useEffect, useState } from 'react';
+import { useSelectionMembersQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { ContributorSelectorInvitee } from '@/crd/forms/ContributorSelector';
 import type { ContributorTypeId } from '@/crd/forms/callout/types';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
+import { MEMBERS_FIRST } from '@/domain/space/hooks/useSpacePage';
+import { ACTOR_TYPE, SPACE_ROLE } from '@/domain/spaceAdmin/SpaceAdminCommunity/native/spaceCommunityNative';
 
 /** A candidate entry in the picker. */
 export type SelectionCandidate = {
@@ -44,8 +15,7 @@ export type SelectionCandidate = {
 };
 
 type UseSelectionCandidatesOptions = {
-  /** The host space's roleSet id — from `useSpace().space.about.membership?.roleSetID`. */
-  roleSetId: string | undefined;
+  spaceId: string | undefined;
   /**
    * Contributor types currently configured on the callout.
    * `candidates` = these types ∩ SELECTABLE_KINDS, so the picker can never
@@ -68,7 +38,7 @@ type UseSelectionCandidatesResult = {
    * `candidates` then deletes all of it. Mirrors `useAccountSpaceCandidates`,
    * which surfaces it for the same reason on the spaces side (088).
    */
-  error: ApolloError | undefined;
+  error: Error | undefined;
   /**
    * Given the currently-saved `selectedIds` array, return the chip entries
    * for the picker.  Ids still present in the all-types membership set are
@@ -88,94 +58,77 @@ type UseSelectionCandidatesResult = {
   refetch: () => void;
 };
 
-const ALL_ROLES: RoleName[] = [RoleName.Admin, RoleName.Lead, RoleName.Member];
-
-// Kinds the manual picker can select. Virtual contributors are out of scope for
-// manual selection (084 D2 / operator ruling O2) — whether to offer them is a
-// product decision with its own story.
-const SELECTABLE_KINDS: SelectionCandidate['kind'][] = ['user', 'organization'];
+const COMMUNITY_ROLES: readonly string[] = [SPACE_ROLE.Admin, SPACE_ROLE.Lead, SPACE_ROLE.Member];
+const ACTOR_KINDS = {
+  [ACTOR_TYPE.User]: 'user',
+  [ACTOR_TYPE.Organization]: 'organization',
+  [ACTOR_TYPE.VirtualContributor]: 'virtualContributor',
+} as const;
 
 export function useSelectionCandidates({
-  roleSetId,
+  spaceId,
   contributorTypes,
   skip = false,
 }: UseSelectionCandidatesOptions): UseSelectionCandidatesResult {
-  // Always fetch all three contributor types so that `resolveChips` can check
-  // space membership independently of the callout's configured types (FR-011).
-  // The `candidates` array returned to the picker is then filtered to the
-  // configured types for display purposes (FR-005).
   const {
     data,
     loading,
-    error,
-    refetch: rawRefetch,
-  } = useRoleSetRoleAssignmentQuery({
-    variables: {
-      roleSetId: roleSetId ?? '',
-      roles: ALL_ROLES,
-      includeUsers: true,
-      includeOrganizations: true,
-      includeVirtualContributors: true,
-    },
-    skip: skip || !roleSetId,
+    error: firstPageError,
+    fetchMore,
+    refetch: refetchMembers,
+  } = useSelectionMembersQuery({
+    variables: { space: spaceId ?? '', first: MEMBERS_FIRST },
+    skip: skip || !spaceId,
+    notifyOnNetworkStatusChange: true,
+    refetchWritePolicy: 'overwrite',
   });
+  const connection = skip ? undefined : data?.members;
+  const nextCursor = connection?.pageInfo.hasNextPage ? (connection.pageInfo.endCursor ?? '') : undefined;
+  const [failedPage, setFailedPage] = useState<{ space: string; error: Error }>();
+  const error = firstPageError ?? (failedPage?.space === spaceId ? failedPage?.error : undefined);
 
-  const roleSet = data?.lookup.roleSet;
+  useEffect(() => {
+    if (!spaceId || nextCursor === undefined || skip || error) return;
+    let cancelled = false;
+    const fail = (failure: Error) => {
+      if (!cancelled) setFailedPage({ space: spaceId, error: failure });
+    };
+    if (!nextCursor) {
+      fail(new Error('Members continuation is missing its cursor'));
+      return;
+    }
+    void fetchMore({ variables: { after: nextCursor } })
+      .then(({ data: page }) => {
+        const { hasNextPage, endCursor } = page.members.pageInfo;
+        if (hasNextPage && (!endCursor || endCursor === nextCursor)) {
+          fail(new Error('Members continuation did not advance its cursor'));
+        }
+      })
+      .catch(fail);
+    return () => {
+      cancelled = true;
+    };
+  }, [spaceId, nextCursor, skip, error, fetchMore]);
 
-  // Build the full all-types membership map (used for eligibility checks).
-  // De-duplicate by id across roles — a member may appear under Admin + Member.
   const allMembersById = new Map<string, SelectionCandidate>();
-
-  if (roleSet?.usersInRoles) {
-    for (const entry of roleSet.usersInRoles) {
-      for (const user of entry.users) {
-        if (!allMembersById.has(user.id)) {
-          allMembersById.set(user.id, {
-            id: user.id,
-            displayName: user.profile?.displayName ?? user.id,
-            avatarUrl: user.profile?.avatar?.uri ?? undefined,
-            kind: 'user',
-          });
-        }
-      }
-    }
+  const users: SelectionCandidate[] = [];
+  const organizations: SelectionCandidate[] = [];
+  for (const {
+    node: { roles, actor },
+  } of connection?.edges ?? []) {
+    const kind = ACTOR_KINDS[actor.actorType as keyof typeof ACTOR_KINDS];
+    if (!kind || !roles.some(role => COMMUNITY_ROLES.includes(role)) || allMembersById.has(actor.id)) continue;
+    const candidate = {
+      id: actor.id,
+      displayName: actor.about?.displayName ?? '',
+      avatarUrl: aboutImage(actor.about, 'avatar')?.uri,
+      kind,
+    };
+    allMembersById.set(actor.id, candidate);
+    if (kind === 'user') users.push(candidate);
+    if (kind === 'organization') organizations.push(candidate);
   }
-
-  if (roleSet?.organizationsInRoles) {
-    for (const entry of roleSet.organizationsInRoles) {
-      for (const org of entry.organizations) {
-        if (!allMembersById.has(org.id)) {
-          allMembersById.set(org.id, {
-            id: org.id,
-            displayName: org.profile?.displayName ?? org.id,
-            avatarUrl: org.profile?.avatar?.uri ?? undefined,
-            kind: 'organization',
-          });
-        }
-      }
-    }
-  }
-
-  if (roleSet?.virtualContributorsInRoles) {
-    for (const entry of roleSet.virtualContributorsInRoles) {
-      for (const vc of entry.virtualContributors) {
-        if (!allMembersById.has(vc.id)) {
-          allMembersById.set(vc.id, {
-            id: vc.id,
-            displayName: vc.profile?.displayName ?? vc.id,
-            avatarUrl: vc.profile?.avatar?.uri ?? undefined,
-            kind: 'virtualContributor',
-          });
-        }
-      }
-    }
-  }
-
-  // The configured types ∩ the selectable kinds — the one owner of "which kinds
-  // are offered" (084 FR-002).
-  const candidates = Array.from(allMembersById.values()).filter(
-    c => SELECTABLE_KINDS.includes(c.kind) && contributorTypes.includes(c.kind)
-  );
+  const candidates = [...users, ...organizations].filter(candidate => contributorTypes.includes(candidate.kind));
 
   // resolveChips uses the full all-types map so that an id belonging to a
   // still-valid community member is never marked ineligible just because its
@@ -227,10 +180,14 @@ export function useSelectionCandidates({
   };
 
   const refetch = () => {
-    void rawRefetch();
+    void refetchMembers()
+      .then(() => setFailedPage(undefined))
+      .catch((failure: Error) => {
+        if (spaceId) setFailedPage({ space: spaceId, error: failure });
+      });
   };
 
-  return { candidates, loading, error, resolveChips, refetch };
+  return { candidates, loading: loading || (nextCursor !== undefined && !error), error, resolveChips, refetch };
 }
 
 /**

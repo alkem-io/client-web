@@ -1,0 +1,62 @@
+query SpaceLayoutSettings($space: UUID!) {
+  node(id: $space) {
+    id
+    entityType
+    ... on Space {
+      stagePolicy { min max protectedFirst }
+      stages { id defaultTemplate { id about { displayName } } }
+    }
+  }
+}
+
+fragment SpaceLayoutAfterStageWrite on Space {
+  id
+  entityType
+  settings
+  stages { id name description sortOrder settings }
+  currentStage { id }
+}
+
+mutation SpaceUpsertStage($owner: UUID!, $input: StageInput!, $withDefaultTemplate: Boolean = false) {
+  upsertStage(owner: $owner, input: $input) {
+    id
+    entityType
+    ...SpaceLayoutAfterStageWrite
+    ... on Space {
+      stages {
+        id
+        defaultTemplate @include(if: $withDefaultTemplate) { id about { displayName } }
+      }
+    }
+  }
+}
+
+mutation SpaceDeleteStage($id: UUID!) {
+  deleteStage(id: $id) {
+    id
+    entityType
+    ...SpaceLayoutAfterStageWrite
+  }
+}
+
+mutation SpaceReorderStages($input: ReorderInput!) {
+  reorderStages(input: $input) { id entityType ...SpaceLayoutAfterStageWrite }
+}
+
+mutation SpaceSetCurrentStage($space: UUID!, $stage: UUID!) {
+  setCurrentStage(space: $space, stage: $stage) { ...SpaceLayoutAfterStageWrite }
+}
+
+mutation SpaceMoveLayoutPost($id: UUID!, $stage: UUID!) {
+  movePost(id: $id, stage: $stage) { post { id stage { id } } }
+}
+
+mutation SpaceReorderLayoutPosts($input: ReorderInput!) {
+  reorderPosts(input: $input) { id entityType }
+}
+
+mutation SpaceApplyFlowTemplate($space: UUID!, $template: UUID!, $mode: String!) {
+  applyTemplate(target: $space, template: $template, mode: $mode) {
+    node { id }
+  }
+}

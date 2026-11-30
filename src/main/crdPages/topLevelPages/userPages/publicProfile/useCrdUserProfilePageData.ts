@@ -1,4 +1,6 @@
 import { useUserHostedResourcesQuery } from '@/core/apollo/generated/apollo-hooks';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import { useUserProvider } from '@/domain/community/user/hooks/useUserProvider';
 import useUserContributions from '@/domain/community/user/userContributions/useUserContributions';
 import useUserOrganizationIds from '@/domain/community/user/userContributions/useUserOrganizationIds';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
@@ -6,11 +8,14 @@ import useCanEditSettings from '../useCanEditSettings';
 import useUserPageRouteContext from '../useUserPageRouteContext';
 
 export const useCrdUserProfilePageData = () => {
-  const route = useUserPageRouteContext();
+  const route = useUserPageRouteContext(true);
   const { userId, loading: routeLoading } = route;
   const { isAuthenticated, loadingMe } = useCurrentUserContext();
 
   const { canEditSettings } = useCanEditSettings({ profileUserId: userId });
+  // Upstream's contact flags for the profile's Message action (16f797efe useUserPageRouteContext.ts:15-16), read only
+  // here, on the public profile; the page itself loads on the native face.
+  const { isContactable, isContactableViaEmail, loading: contactLoading } = useUserProvider(userId);
 
   // The server returns only the hosted resources this viewer may see; guests
   // get nothing, so the query is not sent for them at all. A failed read only
@@ -19,7 +24,7 @@ export const useCrdUserProfilePageData = () => {
     // biome-ignore lint/style/noNonNullAssertion: ensured by skip
     variables: { userId: userId! },
     skip: !userId || !isAuthenticated,
-    context: { skipGlobalErrorHandler: true },
+    context: OWN_ERROR_HANDLING,
   });
   const accountResources = hostedData?.lookup.user?.hostedResources ?? undefined;
 
@@ -28,6 +33,9 @@ export const useCrdUserProfilePageData = () => {
 
   return {
     ...route,
+    isContactable,
+    isContactableViaEmail,
+    contactLoading,
     canEditSettings,
     accountResources,
     contributions,

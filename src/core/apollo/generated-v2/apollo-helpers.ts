@@ -1,8 +1,5 @@
 import type { FieldPolicy, FieldReadFunction, TypePolicies, TypePolicy } from '@apollo/client/cache';
 export type AboutKeySpecifier = (
-  | 'avatar'
-  | 'banner'
-  | 'card'
   | 'description'
   | 'displayName'
   | 'facets'
@@ -11,9 +8,6 @@ export type AboutKeySpecifier = (
   | AboutKeySpecifier
 )[];
 export type AboutFieldPolicy = {
-  avatar?: FieldPolicy<any> | FieldReadFunction<any>;
-  banner?: FieldPolicy<any> | FieldReadFunction<any>;
-  card?: FieldPolicy<any> | FieldReadFunction<any>;
   description?: FieldPolicy<any> | FieldReadFunction<any>;
   displayName?: FieldPolicy<any> | FieldReadFunction<any>;
   facets?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -43,7 +37,7 @@ export type AccountSummaryKeySpecifier = (
   | 'canAcceptTransfer'
   | 'canCreate'
   | 'entitlements'
-  | 'externalSubscriptionId'
+  | 'externalSubscriptionLinked'
   | 'host'
   | 'hosted'
   | 'id'
@@ -54,7 +48,7 @@ export type AccountSummaryFieldPolicy = {
   canAcceptTransfer?: FieldPolicy<any> | FieldReadFunction<any>;
   canCreate?: FieldPolicy<any> | FieldReadFunction<any>;
   entitlements?: FieldPolicy<any> | FieldReadFunction<any>;
-  externalSubscriptionId?: FieldPolicy<any> | FieldReadFunction<any>;
+  externalSubscriptionLinked?: FieldPolicy<any> | FieldReadFunction<any>;
   host?: FieldPolicy<any> | FieldReadFunction<any>;
   hosted?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -116,11 +110,24 @@ export type ActorFieldPolicy = {
   settings?: FieldPolicy<any> | FieldReadFunction<any>;
   url?: FieldPolicy<any> | FieldReadFunction<any>;
 };
-export type ActorCanKeySpecifier = ('delete' | 'invite' | 'message' | 'read' | 'update' | ActorCanKeySpecifier)[];
+export type ActorCanKeySpecifier = (
+  | 'apply'
+  | 'delete'
+  | 'invite'
+  | 'join'
+  | 'message'
+  | 'privileges'
+  | 'read'
+  | 'update'
+  | ActorCanKeySpecifier
+)[];
 export type ActorCanFieldPolicy = {
+  apply?: FieldPolicy<any> | FieldReadFunction<any>;
   delete?: FieldPolicy<any> | FieldReadFunction<any>;
   invite?: FieldPolicy<any> | FieldReadFunction<any>;
+  join?: FieldPolicy<any> | FieldReadFunction<any>;
   message?: FieldPolicy<any> | FieldReadFunction<any>;
+  privileges?: FieldPolicy<any> | FieldReadFunction<any>;
   read?: FieldPolicy<any> | FieldReadFunction<any>;
   update?: FieldPolicy<any> | FieldReadFunction<any>;
 };
@@ -252,6 +259,51 @@ export type AttestationFieldPolicy = {
   kind?: FieldPolicy<any> | FieldReadFunction<any>;
   status?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type AuditEntryKeySpecifier = (
+  | 'action'
+  | 'category'
+  | 'correlationId'
+  | 'createdAt'
+  | 'effectiveActor'
+  | 'id'
+  | 'initiator'
+  | 'initiatorRole'
+  | 'outcome'
+  | 'payload'
+  | 'subject'
+  | 'subjectId'
+  | AuditEntryKeySpecifier
+)[];
+export type AuditEntryFieldPolicy = {
+  action?: FieldPolicy<any> | FieldReadFunction<any>;
+  category?: FieldPolicy<any> | FieldReadFunction<any>;
+  correlationId?: FieldPolicy<any> | FieldReadFunction<any>;
+  createdAt?: FieldPolicy<any> | FieldReadFunction<any>;
+  effectiveActor?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  initiator?: FieldPolicy<any> | FieldReadFunction<any>;
+  initiatorRole?: FieldPolicy<any> | FieldReadFunction<any>;
+  outcome?: FieldPolicy<any> | FieldReadFunction<any>;
+  payload?: FieldPolicy<any> | FieldReadFunction<any>;
+  subject?: FieldPolicy<any> | FieldReadFunction<any>;
+  subjectId?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type AuditEntryConnectionKeySpecifier = (
+  | 'edges'
+  | 'pageInfo'
+  | 'totalCount'
+  | AuditEntryConnectionKeySpecifier
+)[];
+export type AuditEntryConnectionFieldPolicy = {
+  edges?: FieldPolicy<any> | FieldReadFunction<any>;
+  pageInfo?: FieldPolicy<any> | FieldReadFunction<any>;
+  totalCount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type AuditEntryEdgeKeySpecifier = ('cursor' | 'node' | AuditEntryEdgeKeySpecifier)[];
+export type AuditEntryEdgeFieldPolicy = {
+  cursor?: FieldPolicy<any> | FieldReadFunction<any>;
+  node?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type AuthorizationProofKeySpecifier = (
   | 'basePrivilege'
   | 'criterion'
@@ -299,6 +351,11 @@ export type CapabilityFieldPolicy = {
   displayName?: FieldPolicy<any> | FieldReadFunction<any>;
   kind?: FieldPolicy<any> | FieldReadFunction<any>;
   name?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type CategoryCountKeySpecifier = ('category' | 'count' | CategoryCountKeySpecifier)[];
+export type CategoryCountFieldPolicy = {
+  category?: FieldPolicy<any> | FieldReadFunction<any>;
+  count?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type ChoiceKeySpecifier = ('description' | 'id' | 'settings' | 'sortOrder' | 'value' | ChoiceKeySpecifier)[];
 export type ChoiceFieldPolicy = {
@@ -440,6 +497,34 @@ export type CuratedItemFieldPolicy = {
   role?: FieldPolicy<any> | FieldReadFunction<any>;
   sortOrder?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type DeleteBlockerKeySpecifier = ('count' | 'kind' | 'resourceKind' | 'samples' | DeleteBlockerKeySpecifier)[];
+export type DeleteBlockerFieldPolicy = {
+  count?: FieldPolicy<any> | FieldReadFunction<any>;
+  kind?: FieldPolicy<any> | FieldReadFunction<any>;
+  resourceKind?: FieldPolicy<any> | FieldReadFunction<any>;
+  samples?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type DeleteBlockerSampleKeySpecifier = ('node' | 'selfResolvable' | 'url' | DeleteBlockerSampleKeySpecifier)[];
+export type DeleteBlockerSampleFieldPolicy = {
+  node?: FieldPolicy<any> | FieldReadFunction<any>;
+  selfResolvable?: FieldPolicy<any> | FieldReadFunction<any>;
+  url?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type DeletePreflightKeySpecifier = (
+  | 'allowed'
+  | 'blockers'
+  | 'externalSubscriptionLinked'
+  | 'sessionFresh'
+  | 'truncated'
+  | DeletePreflightKeySpecifier
+)[];
+export type DeletePreflightFieldPolicy = {
+  allowed?: FieldPolicy<any> | FieldReadFunction<any>;
+  blockers?: FieldPolicy<any> | FieldReadFunction<any>;
+  externalSubscriptionLinked?: FieldPolicy<any> | FieldReadFunction<any>;
+  sessionFresh?: FieldPolicy<any> | FieldReadFunction<any>;
+  truncated?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type DeleteResultKeySpecifier = ('deletedId' | 'parent' | DeleteResultKeySpecifier)[];
 export type DeleteResultFieldPolicy = {
   deletedId?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -455,6 +540,7 @@ export type DocumentKeySpecifier = (
   | 'engine'
   | 'entityType'
   | 'id'
+  | 'offers'
   | 'preview'
   | 'role'
   | 'saveServiceAvailable'
@@ -475,6 +561,7 @@ export type DocumentFieldPolicy = {
   engine?: FieldPolicy<any> | FieldReadFunction<any>;
   entityType?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
+  offers?: FieldPolicy<any> | FieldReadFunction<any>;
   preview?: FieldPolicy<any> | FieldReadFunction<any>;
   role?: FieldPolicy<any> | FieldReadFunction<any>;
   saveServiceAvailable?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -638,6 +725,34 @@ export type FormResponseContentKeySpecifier = ('answers' | FormResponseContentKe
 export type FormResponseContentFieldPolicy = {
   answers?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type ForumKeySpecifier = ('can' | 'categories' | 'entityType' | 'id' | ForumKeySpecifier)[];
+export type ForumFieldPolicy = {
+  can?: FieldPolicy<any> | FieldReadFunction<any>;
+  categories?: FieldPolicy<any> | FieldReadFunction<any>;
+  entityType?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ForumCanKeySpecifier = ('privileges' | ForumCanKeySpecifier)[];
+export type ForumCanFieldPolicy = {
+  privileges?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ForumCategoryKeySpecifier = (
+  | 'archived'
+  | 'can'
+  | 'entityType'
+  | 'handle'
+  | 'id'
+  | 'posts'
+  | ForumCategoryKeySpecifier
+)[];
+export type ForumCategoryFieldPolicy = {
+  archived?: FieldPolicy<any> | FieldReadFunction<any>;
+  can?: FieldPolicy<any> | FieldReadFunction<any>;
+  entityType?: FieldPolicy<any> | FieldReadFunction<any>;
+  handle?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  posts?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type GalleryContentKeySpecifier = ('images' | GalleryContentKeySpecifier)[];
 export type GalleryContentFieldPolicy = {
   images?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -664,6 +779,13 @@ export type GenericActorFieldPolicy = {
   notificationPrefs?: FieldPolicy<any> | FieldReadFunction<any>;
   settings?: FieldPolicy<any> | FieldReadFunction<any>;
   url?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type GenericNodeKeySpecifier = ('about' | 'entityType' | 'id' | 'kind' | GenericNodeKeySpecifier)[];
+export type GenericNodeFieldPolicy = {
+  about?: FieldPolicy<any> | FieldReadFunction<any>;
+  entityType?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  kind?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type HostedResourcesKeySpecifier = ('agents' | 'homepages' | 'packs' | 'spaces' | HostedResourcesKeySpecifier)[];
 export type HostedResourcesFieldPolicy = {
@@ -763,9 +885,11 @@ export type MembershipRequestKeySpecifier = (
   | 'decidedBy'
   | 'direction'
   | 'email'
+  | 'expiresAt'
   | 'id'
   | 'language'
   | 'message'
+  | 'offerToken'
   | 'profileCreated'
   | 'resource'
   | 'roles'
@@ -786,9 +910,11 @@ export type MembershipRequestFieldPolicy = {
   decidedBy?: FieldPolicy<any> | FieldReadFunction<any>;
   direction?: FieldPolicy<any> | FieldReadFunction<any>;
   email?: FieldPolicy<any> | FieldReadFunction<any>;
+  expiresAt?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   language?: FieldPolicy<any> | FieldReadFunction<any>;
   message?: FieldPolicy<any> | FieldReadFunction<any>;
+  offerToken?: FieldPolicy<any> | FieldReadFunction<any>;
   profileCreated?: FieldPolicy<any> | FieldReadFunction<any>;
   resource?: FieldPolicy<any> | FieldReadFunction<any>;
   roles?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -820,32 +946,60 @@ export type MembershipResultFieldPolicy = {
   request?: FieldPolicy<any> | FieldReadFunction<any>;
   viewer?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type MovePostResultKeySpecifier = ('from' | 'fromParent' | 'post' | 'to' | MovePostResultKeySpecifier)[];
+export type MovePostResultFieldPolicy = {
+  from?: FieldPolicy<any> | FieldReadFunction<any>;
+  fromParent?: FieldPolicy<any> | FieldReadFunction<any>;
+  post?: FieldPolicy<any> | FieldReadFunction<any>;
+  to?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type MutationKeySpecifier = (
   | 'addClassification'
+  | 'addPollOption'
+  | 'apply'
+  | 'applyTemplate'
   | 'assignPlan'
   | 'attachFile'
   | 'createDocument'
+  | 'createOffer'
+  | 'createPost'
   | 'createSpace'
   | 'createTemplate'
   | 'deleteDocument'
   | 'deleteFile'
   | 'deleteLink'
   | 'deletePlan'
+  | 'deletePost'
   | 'deleteSpace'
+  | 'deleteStage'
   | 'detachFile'
+  | 'enablePush'
   | 'inspectAccess'
   | 'invite'
+  | 'joinOrganization'
+  | 'joinSpace'
   | 'leave'
+  | 'markNotifications'
+  | 'movePost'
   | 'openDocument'
   | 'pinSubspace'
+  | 'react'
   | 'removeClassification'
+  | 'reorderPosts'
+  | 'reorderStages'
   | 'reorderSubspaces'
   | 'replaceDocument'
   | 'requestUpload'
   | 'resendInvitation'
   | 'respondToRequest'
+  | 'revokeOffer'
   | 'revokePlan'
+  | 'sendContactMessage'
+  | 'setCurrentStage'
+  | 'setEvent'
   | 'setLabels'
+  | 'setPlatformRoles'
+  | 'setPollStatus'
   | 'setPostStatus'
   | 'setReferences'
   | 'setRoles'
@@ -857,39 +1011,63 @@ export type MutationKeySpecifier = (
   | 'updateActor'
   | 'updateClassification'
   | 'updateDocument'
+  | 'updatePollOptions'
   | 'updatePost'
   | 'updateSpace'
   | 'updateTemplate'
   | 'upsertLink'
   | 'upsertPlan'
+  | 'upsertStage'
+  | 'vote'
   | MutationKeySpecifier
 )[];
 export type MutationFieldPolicy = {
   addClassification?: FieldPolicy<any> | FieldReadFunction<any>;
+  addPollOption?: FieldPolicy<any> | FieldReadFunction<any>;
+  apply?: FieldPolicy<any> | FieldReadFunction<any>;
+  applyTemplate?: FieldPolicy<any> | FieldReadFunction<any>;
   assignPlan?: FieldPolicy<any> | FieldReadFunction<any>;
   attachFile?: FieldPolicy<any> | FieldReadFunction<any>;
   createDocument?: FieldPolicy<any> | FieldReadFunction<any>;
+  createOffer?: FieldPolicy<any> | FieldReadFunction<any>;
+  createPost?: FieldPolicy<any> | FieldReadFunction<any>;
   createSpace?: FieldPolicy<any> | FieldReadFunction<any>;
   createTemplate?: FieldPolicy<any> | FieldReadFunction<any>;
   deleteDocument?: FieldPolicy<any> | FieldReadFunction<any>;
   deleteFile?: FieldPolicy<any> | FieldReadFunction<any>;
   deleteLink?: FieldPolicy<any> | FieldReadFunction<any>;
   deletePlan?: FieldPolicy<any> | FieldReadFunction<any>;
+  deletePost?: FieldPolicy<any> | FieldReadFunction<any>;
   deleteSpace?: FieldPolicy<any> | FieldReadFunction<any>;
+  deleteStage?: FieldPolicy<any> | FieldReadFunction<any>;
   detachFile?: FieldPolicy<any> | FieldReadFunction<any>;
+  enablePush?: FieldPolicy<any> | FieldReadFunction<any>;
   inspectAccess?: FieldPolicy<any> | FieldReadFunction<any>;
   invite?: FieldPolicy<any> | FieldReadFunction<any>;
+  joinOrganization?: FieldPolicy<any> | FieldReadFunction<any>;
+  joinSpace?: FieldPolicy<any> | FieldReadFunction<any>;
   leave?: FieldPolicy<any> | FieldReadFunction<any>;
+  markNotifications?: FieldPolicy<any> | FieldReadFunction<any>;
+  movePost?: FieldPolicy<any> | FieldReadFunction<any>;
   openDocument?: FieldPolicy<any> | FieldReadFunction<any>;
   pinSubspace?: FieldPolicy<any> | FieldReadFunction<any>;
+  react?: FieldPolicy<any> | FieldReadFunction<any>;
   removeClassification?: FieldPolicy<any> | FieldReadFunction<any>;
+  reorderPosts?: FieldPolicy<any> | FieldReadFunction<any>;
+  reorderStages?: FieldPolicy<any> | FieldReadFunction<any>;
   reorderSubspaces?: FieldPolicy<any> | FieldReadFunction<any>;
   replaceDocument?: FieldPolicy<any> | FieldReadFunction<any>;
   requestUpload?: FieldPolicy<any> | FieldReadFunction<any>;
   resendInvitation?: FieldPolicy<any> | FieldReadFunction<any>;
   respondToRequest?: FieldPolicy<any> | FieldReadFunction<any>;
+  revokeOffer?: FieldPolicy<any> | FieldReadFunction<any>;
   revokePlan?: FieldPolicy<any> | FieldReadFunction<any>;
+  sendContactMessage?: FieldPolicy<any> | FieldReadFunction<any>;
+  setCurrentStage?: FieldPolicy<any> | FieldReadFunction<any>;
+  setEvent?: FieldPolicy<any> | FieldReadFunction<any>;
   setLabels?: FieldPolicy<any> | FieldReadFunction<any>;
+  setPlatformRoles?: FieldPolicy<any> | FieldReadFunction<any>;
+  setPollStatus?: FieldPolicy<any> | FieldReadFunction<any>;
   setPostStatus?: FieldPolicy<any> | FieldReadFunction<any>;
   setReferences?: FieldPolicy<any> | FieldReadFunction<any>;
   setRoles?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -901,11 +1079,14 @@ export type MutationFieldPolicy = {
   updateActor?: FieldPolicy<any> | FieldReadFunction<any>;
   updateClassification?: FieldPolicy<any> | FieldReadFunction<any>;
   updateDocument?: FieldPolicy<any> | FieldReadFunction<any>;
+  updatePollOptions?: FieldPolicy<any> | FieldReadFunction<any>;
   updatePost?: FieldPolicy<any> | FieldReadFunction<any>;
   updateSpace?: FieldPolicy<any> | FieldReadFunction<any>;
   updateTemplate?: FieldPolicy<any> | FieldReadFunction<any>;
   upsertLink?: FieldPolicy<any> | FieldReadFunction<any>;
   upsertPlan?: FieldPolicy<any> | FieldReadFunction<any>;
+  upsertStage?: FieldPolicy<any> | FieldReadFunction<any>;
+  vote?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type NodeKeySpecifier = ('entityType' | 'id' | NodeKeySpecifier)[];
 export type NodeFieldPolicy = {
@@ -986,10 +1167,13 @@ export type OrganizationKeySpecifier = (
   | 'about'
   | 'account'
   | 'actorType'
+  | 'admins'
+  | 'applicationForm'
   | 'associateCount'
   | 'associates'
   | 'can'
   | 'capabilities'
+  | 'contactEmail'
   | 'domain'
   | 'entityType'
   | 'handle'
@@ -997,7 +1181,9 @@ export type OrganizationKeySpecifier = (
   | 'id'
   | 'legalName'
   | 'links'
+  | 'membership'
   | 'notificationPrefs'
+  | 'owners'
   | 'settings'
   | 'spacesLed'
   | 'spacesMemberOf'
@@ -1011,10 +1197,13 @@ export type OrganizationFieldPolicy = {
   about?: FieldPolicy<any> | FieldReadFunction<any>;
   account?: FieldPolicy<any> | FieldReadFunction<any>;
   actorType?: FieldPolicy<any> | FieldReadFunction<any>;
+  admins?: FieldPolicy<any> | FieldReadFunction<any>;
+  applicationForm?: FieldPolicy<any> | FieldReadFunction<any>;
   associateCount?: FieldPolicy<any> | FieldReadFunction<any>;
   associates?: FieldPolicy<any> | FieldReadFunction<any>;
   can?: FieldPolicy<any> | FieldReadFunction<any>;
   capabilities?: FieldPolicy<any> | FieldReadFunction<any>;
+  contactEmail?: FieldPolicy<any> | FieldReadFunction<any>;
   domain?: FieldPolicy<any> | FieldReadFunction<any>;
   entityType?: FieldPolicy<any> | FieldReadFunction<any>;
   handle?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1022,7 +1211,9 @@ export type OrganizationFieldPolicy = {
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   legalName?: FieldPolicy<any> | FieldReadFunction<any>;
   links?: FieldPolicy<any> | FieldReadFunction<any>;
+  membership?: FieldPolicy<any> | FieldReadFunction<any>;
   notificationPrefs?: FieldPolicy<any> | FieldReadFunction<any>;
+  owners?: FieldPolicy<any> | FieldReadFunction<any>;
   settings?: FieldPolicy<any> | FieldReadFunction<any>;
   spacesLed?: FieldPolicy<any> | FieldReadFunction<any>;
   spacesMemberOf?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1132,6 +1323,8 @@ export type PostKeySpecifier = (
   | 'author'
   | 'availableEvents'
   | 'can'
+  | 'columnPolicy'
+  | 'columns'
   | 'commentsEnabled'
   | 'content'
   | 'contentKind'
@@ -1143,6 +1336,7 @@ export type PostKeySpecifier = (
   | 'parentPost'
   | 'publishedAt'
   | 'publishedBy'
+  | 'reactions'
   | 'responseCount'
   | 'responseDefaults'
   | 'responseKind'
@@ -1163,6 +1357,8 @@ export type PostFieldPolicy = {
   author?: FieldPolicy<any> | FieldReadFunction<any>;
   availableEvents?: FieldPolicy<any> | FieldReadFunction<any>;
   can?: FieldPolicy<any> | FieldReadFunction<any>;
+  columnPolicy?: FieldPolicy<any> | FieldReadFunction<any>;
+  columns?: FieldPolicy<any> | FieldReadFunction<any>;
   commentsEnabled?: FieldPolicy<any> | FieldReadFunction<any>;
   content?: FieldPolicy<any> | FieldReadFunction<any>;
   contentKind?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1174,6 +1370,7 @@ export type PostFieldPolicy = {
   parentPost?: FieldPolicy<any> | FieldReadFunction<any>;
   publishedAt?: FieldPolicy<any> | FieldReadFunction<any>;
   publishedBy?: FieldPolicy<any> | FieldReadFunction<any>;
+  reactions?: FieldPolicy<any> | FieldReadFunction<any>;
   responseCount?: FieldPolicy<any> | FieldReadFunction<any>;
   responseDefaults?: FieldPolicy<any> | FieldReadFunction<any>;
   responseKind?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1192,12 +1389,14 @@ export type PostCanKeySpecifier = (
   | 'comment'
   | 'delete'
   | 'manageColumns'
+  | 'moderateResponses'
   | 'move'
   | 'moveTask'
   | 'privileges'
   | 'publish'
   | 'react'
   | 'read'
+  | 'readAllResponses'
   | 'respond'
   | 'share'
   | 'update'
@@ -1208,12 +1407,14 @@ export type PostCanFieldPolicy = {
   comment?: FieldPolicy<any> | FieldReadFunction<any>;
   delete?: FieldPolicy<any> | FieldReadFunction<any>;
   manageColumns?: FieldPolicy<any> | FieldReadFunction<any>;
+  moderateResponses?: FieldPolicy<any> | FieldReadFunction<any>;
   move?: FieldPolicy<any> | FieldReadFunction<any>;
   moveTask?: FieldPolicy<any> | FieldReadFunction<any>;
   privileges?: FieldPolicy<any> | FieldReadFunction<any>;
   publish?: FieldPolicy<any> | FieldReadFunction<any>;
   react?: FieldPolicy<any> | FieldReadFunction<any>;
   read?: FieldPolicy<any> | FieldReadFunction<any>;
+  readAllResponses?: FieldPolicy<any> | FieldReadFunction<any>;
   respond?: FieldPolicy<any> | FieldReadFunction<any>;
   share?: FieldPolicy<any> | FieldReadFunction<any>;
   update?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1247,65 +1448,140 @@ export type PostKindInfoFieldPolicy = {
   settingsSchema?: FieldPolicy<any> | FieldReadFunction<any>;
   templatable?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type ProviderIdentityKeySpecifier = (
+  | 'createdAt'
+  | 'email'
+  | 'firstName'
+  | 'id'
+  | 'isVerified'
+  | 'lastName'
+  | 'verificationStatus'
+  | ProviderIdentityKeySpecifier
+)[];
+export type ProviderIdentityFieldPolicy = {
+  createdAt?: FieldPolicy<any> | FieldReadFunction<any>;
+  email?: FieldPolicy<any> | FieldReadFunction<any>;
+  firstName?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  isVerified?: FieldPolicy<any> | FieldReadFunction<any>;
+  lastName?: FieldPolicy<any> | FieldReadFunction<any>;
+  verificationStatus?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ProviderIdentityConnectionKeySpecifier = (
+  | 'edges'
+  | 'pageInfo'
+  | 'totalCount'
+  | ProviderIdentityConnectionKeySpecifier
+)[];
+export type ProviderIdentityConnectionFieldPolicy = {
+  edges?: FieldPolicy<any> | FieldReadFunction<any>;
+  pageInfo?: FieldPolicy<any> | FieldReadFunction<any>;
+  totalCount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ProviderIdentityEdgeKeySpecifier = ('cursor' | 'node' | ProviderIdentityEdgeKeySpecifier)[];
+export type ProviderIdentityEdgeFieldPolicy = {
+  cursor?: FieldPolicy<any> | FieldReadFunction<any>;
+  node?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type PushSubscriptionKeySpecifier = (
-  | 'endpoint'
   | 'id'
   | 'status'
+  | 'transport'
   | 'userAgent'
   | PushSubscriptionKeySpecifier
 )[];
 export type PushSubscriptionFieldPolicy = {
-  endpoint?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   status?: FieldPolicy<any> | FieldReadFunction<any>;
+  transport?: FieldPolicy<any> | FieldReadFunction<any>;
   userAgent?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type QueryKeySpecifier = (
   | 'activity'
   | 'actors'
+  | 'auditEntries'
   | 'candidates'
   | 'config'
+  | 'deletePreflight'
   | 'files'
+  | 'identities'
   | 'library'
   | 'members'
   | 'node'
   | 'notifications'
   | 'plans'
   | 'post'
+  | 'readMeta'
   | 'requests'
   | 'resolve'
   | 'rolePolicies'
   | 'spaceActivity'
+  | 'spaceEvents'
   | 'spacePosts'
+  | 'spaceTags'
   | 'spaces'
   | 'subtree'
   | 'templateDefaults'
   | 'templates'
   | 'viewer'
+  | 'walk'
   | QueryKeySpecifier
 )[];
 export type QueryFieldPolicy = {
   activity?: FieldPolicy<any> | FieldReadFunction<any>;
   actors?: FieldPolicy<any> | FieldReadFunction<any>;
+  auditEntries?: FieldPolicy<any> | FieldReadFunction<any>;
   candidates?: FieldPolicy<any> | FieldReadFunction<any>;
   config?: FieldPolicy<any> | FieldReadFunction<any>;
+  deletePreflight?: FieldPolicy<any> | FieldReadFunction<any>;
   files?: FieldPolicy<any> | FieldReadFunction<any>;
+  identities?: FieldPolicy<any> | FieldReadFunction<any>;
   library?: FieldPolicy<any> | FieldReadFunction<any>;
   members?: FieldPolicy<any> | FieldReadFunction<any>;
   node?: FieldPolicy<any> | FieldReadFunction<any>;
   notifications?: FieldPolicy<any> | FieldReadFunction<any>;
   plans?: FieldPolicy<any> | FieldReadFunction<any>;
   post?: FieldPolicy<any> | FieldReadFunction<any>;
+  readMeta?: FieldPolicy<any> | FieldReadFunction<any>;
   requests?: FieldPolicy<any> | FieldReadFunction<any>;
   resolve?: FieldPolicy<any> | FieldReadFunction<any>;
   rolePolicies?: FieldPolicy<any> | FieldReadFunction<any>;
   spaceActivity?: FieldPolicy<any> | FieldReadFunction<any>;
+  spaceEvents?: FieldPolicy<any> | FieldReadFunction<any>;
   spacePosts?: FieldPolicy<any> | FieldReadFunction<any>;
+  spaceTags?: FieldPolicy<any> | FieldReadFunction<any>;
   spaces?: FieldPolicy<any> | FieldReadFunction<any>;
   subtree?: FieldPolicy<any> | FieldReadFunction<any>;
   templateDefaults?: FieldPolicy<any> | FieldReadFunction<any>;
   templates?: FieldPolicy<any> | FieldReadFunction<any>;
   viewer?: FieldPolicy<any> | FieldReadFunction<any>;
+  walk?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ReactionSummaryKeySpecifier = (
+  | 'allowed'
+  | 'emojis'
+  | 'myReactionEmoji'
+  | 'reactors'
+  | 'total'
+  | ReactionSummaryKeySpecifier
+)[];
+export type ReactionSummaryFieldPolicy = {
+  allowed?: FieldPolicy<any> | FieldReadFunction<any>;
+  emojis?: FieldPolicy<any> | FieldReadFunction<any>;
+  myReactionEmoji?: FieldPolicy<any> | FieldReadFunction<any>;
+  reactors?: FieldPolicy<any> | FieldReadFunction<any>;
+  total?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ReactorKeySpecifier = ('actor' | 'at' | 'emoji' | ReactorKeySpecifier)[];
+export type ReactorFieldPolicy = {
+  actor?: FieldPolicy<any> | FieldReadFunction<any>;
+  at?: FieldPolicy<any> | FieldReadFunction<any>;
+  emoji?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ReadMetaEntryKeySpecifier = ('id' | 'meta' | ReadMetaEntryKeySpecifier)[];
+export type ReadMetaEntryFieldPolicy = {
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  meta?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type RecentSpaceKeySpecifier = ('lastParticipatedAt' | 'space' | RecentSpaceKeySpecifier)[];
 export type RecentSpaceFieldPolicy = {
@@ -1408,6 +1684,7 @@ export type SpaceKeySpecifier = (
   | 'classifications'
   | 'createdAt'
   | 'curated'
+  | 'currentStage'
   | 'depth'
   | 'entitlements'
   | 'entityType'
@@ -1426,8 +1703,10 @@ export type SpaceKeySpecifier = (
   | 'planAssignments'
   | 'settings'
   | 'sortOrder'
+  | 'stagePolicy'
   | 'stages'
   | 'status'
+  | 'storage'
   | 'subdomain'
   | 'subspaces'
   | 'tags'
@@ -1445,6 +1724,7 @@ export type SpaceFieldPolicy = {
   classifications?: FieldPolicy<any> | FieldReadFunction<any>;
   createdAt?: FieldPolicy<any> | FieldReadFunction<any>;
   curated?: FieldPolicy<any> | FieldReadFunction<any>;
+  currentStage?: FieldPolicy<any> | FieldReadFunction<any>;
   depth?: FieldPolicy<any> | FieldReadFunction<any>;
   entitlements?: FieldPolicy<any> | FieldReadFunction<any>;
   entityType?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1463,8 +1743,10 @@ export type SpaceFieldPolicy = {
   planAssignments?: FieldPolicy<any> | FieldReadFunction<any>;
   settings?: FieldPolicy<any> | FieldReadFunction<any>;
   sortOrder?: FieldPolicy<any> | FieldReadFunction<any>;
+  stagePolicy?: FieldPolicy<any> | FieldReadFunction<any>;
   stages?: FieldPolicy<any> | FieldReadFunction<any>;
   status?: FieldPolicy<any> | FieldReadFunction<any>;
+  storage?: FieldPolicy<any> | FieldReadFunction<any>;
   subdomain?: FieldPolicy<any> | FieldReadFunction<any>;
   subspaces?: FieldPolicy<any> | FieldReadFunction<any>;
   tags?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1476,13 +1758,16 @@ export type SpaceCanKeySpecifier = (
   | 'apply'
   | 'archive'
   | 'createDocument'
+  | 'createEvent'
   | 'createPost'
   | 'createSubspace'
   | 'delete'
   | 'invite'
   | 'join'
   | 'manageMembers'
+  | 'manageStages'
   | 'manageTemplates'
+  | 'privileges'
   | 'read'
   | 'readActivity'
   | 'saveAsTemplate'
@@ -1494,13 +1779,16 @@ export type SpaceCanFieldPolicy = {
   apply?: FieldPolicy<any> | FieldReadFunction<any>;
   archive?: FieldPolicy<any> | FieldReadFunction<any>;
   createDocument?: FieldPolicy<any> | FieldReadFunction<any>;
+  createEvent?: FieldPolicy<any> | FieldReadFunction<any>;
   createPost?: FieldPolicy<any> | FieldReadFunction<any>;
   createSubspace?: FieldPolicy<any> | FieldReadFunction<any>;
   delete?: FieldPolicy<any> | FieldReadFunction<any>;
   invite?: FieldPolicy<any> | FieldReadFunction<any>;
   join?: FieldPolicy<any> | FieldReadFunction<any>;
   manageMembers?: FieldPolicy<any> | FieldReadFunction<any>;
+  manageStages?: FieldPolicy<any> | FieldReadFunction<any>;
   manageTemplates?: FieldPolicy<any> | FieldReadFunction<any>;
+  privileges?: FieldPolicy<any> | FieldReadFunction<any>;
   read?: FieldPolicy<any> | FieldReadFunction<any>;
   readActivity?: FieldPolicy<any> | FieldReadFunction<any>;
   saveAsTemplate?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1530,18 +1818,57 @@ export type SpacesContentFieldPolicy = {
   settings?: FieldPolicy<any> | FieldReadFunction<any>;
   spaces?: FieldPolicy<any> | FieldReadFunction<any>;
 };
-export type StageKeySpecifier = ('defaultTemplate' | 'description' | 'id' | 'name' | 'sortOrder' | StageKeySpecifier)[];
+export type StageKeySpecifier = (
+  | 'defaultTemplate'
+  | 'description'
+  | 'id'
+  | 'name'
+  | 'settings'
+  | 'sortOrder'
+  | StageKeySpecifier
+)[];
 export type StageFieldPolicy = {
   defaultTemplate?: FieldPolicy<any> | FieldReadFunction<any>;
   description?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   name?: FieldPolicy<any> | FieldReadFunction<any>;
+  settings?: FieldPolicy<any> | FieldReadFunction<any>;
   sortOrder?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type StagePolicyKeySpecifier = ('max' | 'min' | 'protectedFirst' | StagePolicyKeySpecifier)[];
+export type StagePolicyFieldPolicy = {
+  max?: FieldPolicy<any> | FieldReadFunction<any>;
+  min?: FieldPolicy<any> | FieldReadFunction<any>;
+  protectedFirst?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type StorageCanKeySpecifier = ('upload' | StorageCanKeySpecifier)[];
+export type StorageCanFieldPolicy = {
+  upload?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type StorageLimitsKeySpecifier = ('allowedMime' | 'maxFileSize' | StorageLimitsKeySpecifier)[];
 export type StorageLimitsFieldPolicy = {
   allowedMime?: FieldPolicy<any> | FieldReadFunction<any>;
   maxFileSize?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type StorageSummaryKeySpecifier = (
+  | 'allowedMimeTypes'
+  | 'can'
+  | 'maxFileSize'
+  | 'quotaBytes'
+  | 'usedBytes'
+  | StorageSummaryKeySpecifier
+)[];
+export type StorageSummaryFieldPolicy = {
+  allowedMimeTypes?: FieldPolicy<any> | FieldReadFunction<any>;
+  can?: FieldPolicy<any> | FieldReadFunction<any>;
+  maxFileSize?: FieldPolicy<any> | FieldReadFunction<any>;
+  quotaBytes?: FieldPolicy<any> | FieldReadFunction<any>;
+  usedBytes?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TagCountKeySpecifier = ('count' | 'tag' | TagCountKeySpecifier)[];
+export type TagCountFieldPolicy = {
+  count?: FieldPolicy<any> | FieldReadFunction<any>;
+  tag?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type TaskBoardContentKeySpecifier = ('columns' | 'tasks' | TaskBoardContentKeySpecifier)[];
 export type TaskBoardContentFieldPolicy = {
@@ -1551,12 +1878,16 @@ export type TaskBoardContentFieldPolicy = {
 export type TemplateKeySpecifier = (
   | 'about'
   | 'body'
+  | 'can'
+  | 'documents'
   | 'entityType'
   | 'handle'
   | 'id'
   | 'kind'
   | 'provider'
+  | 'ready'
   | 'scope'
+  | 'settings'
   | 'tags'
   | 'url'
   | TemplateKeySpecifier
@@ -1564,14 +1895,26 @@ export type TemplateKeySpecifier = (
 export type TemplateFieldPolicy = {
   about?: FieldPolicy<any> | FieldReadFunction<any>;
   body?: FieldPolicy<any> | FieldReadFunction<any>;
+  can?: FieldPolicy<any> | FieldReadFunction<any>;
+  documents?: FieldPolicy<any> | FieldReadFunction<any>;
   entityType?: FieldPolicy<any> | FieldReadFunction<any>;
   handle?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   kind?: FieldPolicy<any> | FieldReadFunction<any>;
   provider?: FieldPolicy<any> | FieldReadFunction<any>;
+  ready?: FieldPolicy<any> | FieldReadFunction<any>;
   scope?: FieldPolicy<any> | FieldReadFunction<any>;
+  settings?: FieldPolicy<any> | FieldReadFunction<any>;
   tags?: FieldPolicy<any> | FieldReadFunction<any>;
   url?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TemplateCanKeySpecifier = ('delete' | 'privileges' | 'read' | 'update' | 'use' | TemplateCanKeySpecifier)[];
+export type TemplateCanFieldPolicy = {
+  delete?: FieldPolicy<any> | FieldReadFunction<any>;
+  privileges?: FieldPolicy<any> | FieldReadFunction<any>;
+  read?: FieldPolicy<any> | FieldReadFunction<any>;
+  update?: FieldPolicy<any> | FieldReadFunction<any>;
+  use?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type TemplateConnectionKeySpecifier = ('edges' | 'pageInfo' | 'totalCount' | TemplateConnectionKeySpecifier)[];
 export type TemplateConnectionFieldPolicy = {
@@ -1595,6 +1938,11 @@ export type TypeCountFieldPolicy = {
   count?: FieldPolicy<any> | FieldReadFunction<any>;
   type?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type UnreadCountsKeySpecifier = ('byCategory' | 'notifications' | UnreadCountsKeySpecifier)[];
+export type UnreadCountsFieldPolicy = {
+  byCategory?: FieldPolicy<any> | FieldReadFunction<any>;
+  notifications?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type UploadTokenKeySpecifier = (
   | 'allowedMime'
   | 'expiresAt'
@@ -1615,6 +1963,7 @@ export type UserKeySpecifier = (
   | 'account'
   | 'actorType'
   | 'can'
+  | 'credentialTypes'
   | 'email'
   | 'entityType'
   | 'firstName'
@@ -1626,6 +1975,7 @@ export type UserKeySpecifier = (
   | 'links'
   | 'memberships'
   | 'notificationPrefs'
+  | 'oidcProviders'
   | 'organizations'
   | 'settings'
   | 'skills'
@@ -1637,6 +1987,7 @@ export type UserFieldPolicy = {
   account?: FieldPolicy<any> | FieldReadFunction<any>;
   actorType?: FieldPolicy<any> | FieldReadFunction<any>;
   can?: FieldPolicy<any> | FieldReadFunction<any>;
+  credentialTypes?: FieldPolicy<any> | FieldReadFunction<any>;
   email?: FieldPolicy<any> | FieldReadFunction<any>;
   entityType?: FieldPolicy<any> | FieldReadFunction<any>;
   firstName?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1648,6 +1999,7 @@ export type UserFieldPolicy = {
   links?: FieldPolicy<any> | FieldReadFunction<any>;
   memberships?: FieldPolicy<any> | FieldReadFunction<any>;
   notificationPrefs?: FieldPolicy<any> | FieldReadFunction<any>;
+  oidcProviders?: FieldPolicy<any> | FieldReadFunction<any>;
   organizations?: FieldPolicy<any> | FieldReadFunction<any>;
   settings?: FieldPolicy<any> | FieldReadFunction<any>;
   skills?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1664,8 +2016,10 @@ export type ViewerKeySpecifier = (
   | 'pendingInvitations'
   | 'platformPrivileges'
   | 'platformRoles'
+  | 'pushSubscriptions'
   | 'recentSpaces'
   | 'session'
+  | 'unread'
   | ViewerKeySpecifier
 )[];
 export type ViewerFieldPolicy = {
@@ -1679,8 +2033,10 @@ export type ViewerFieldPolicy = {
   pendingInvitations?: FieldPolicy<any> | FieldReadFunction<any>;
   platformPrivileges?: FieldPolicy<any> | FieldReadFunction<any>;
   platformRoles?: FieldPolicy<any> | FieldReadFunction<any>;
+  pushSubscriptions?: FieldPolicy<any> | FieldReadFunction<any>;
   recentSpaces?: FieldPolicy<any> | FieldReadFunction<any>;
   session?: FieldPolicy<any> | FieldReadFunction<any>;
+  unread?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type VisualConstraintKeySpecifier = (
   | 'allowedTypes'
@@ -1791,6 +2147,18 @@ export type StrictTypedTypePolicies = {
     keyFields?: false | AttestationKeySpecifier | (() => undefined | AttestationKeySpecifier);
     fields?: AttestationFieldPolicy;
   };
+  AuditEntry?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | AuditEntryKeySpecifier | (() => undefined | AuditEntryKeySpecifier);
+    fields?: AuditEntryFieldPolicy;
+  };
+  AuditEntryConnection?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | AuditEntryConnectionKeySpecifier | (() => undefined | AuditEntryConnectionKeySpecifier);
+    fields?: AuditEntryConnectionFieldPolicy;
+  };
+  AuditEntryEdge?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | AuditEntryEdgeKeySpecifier | (() => undefined | AuditEntryEdgeKeySpecifier);
+    fields?: AuditEntryEdgeFieldPolicy;
+  };
   AuthorizationProof?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | AuthorizationProofKeySpecifier | (() => undefined | AuthorizationProofKeySpecifier);
     fields?: AuthorizationProofFieldPolicy;
@@ -1814,6 +2182,10 @@ export type StrictTypedTypePolicies = {
   Capability?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | CapabilityKeySpecifier | (() => undefined | CapabilityKeySpecifier);
     fields?: CapabilityFieldPolicy;
+  };
+  CategoryCount?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | CategoryCountKeySpecifier | (() => undefined | CategoryCountKeySpecifier);
+    fields?: CategoryCountFieldPolicy;
   };
   Choice?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | ChoiceKeySpecifier | (() => undefined | ChoiceKeySpecifier);
@@ -1866,6 +2238,18 @@ export type StrictTypedTypePolicies = {
   CuratedItem?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | CuratedItemKeySpecifier | (() => undefined | CuratedItemKeySpecifier);
     fields?: CuratedItemFieldPolicy;
+  };
+  DeleteBlocker?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | DeleteBlockerKeySpecifier | (() => undefined | DeleteBlockerKeySpecifier);
+    fields?: DeleteBlockerFieldPolicy;
+  };
+  DeleteBlockerSample?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | DeleteBlockerSampleKeySpecifier | (() => undefined | DeleteBlockerSampleKeySpecifier);
+    fields?: DeleteBlockerSampleFieldPolicy;
+  };
+  DeletePreflight?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | DeletePreflightKeySpecifier | (() => undefined | DeletePreflightKeySpecifier);
+    fields?: DeletePreflightFieldPolicy;
   };
   DeleteResult?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | DeleteResultKeySpecifier | (() => undefined | DeleteResultKeySpecifier);
@@ -1935,6 +2319,18 @@ export type StrictTypedTypePolicies = {
     keyFields?: false | FormResponseContentKeySpecifier | (() => undefined | FormResponseContentKeySpecifier);
     fields?: FormResponseContentFieldPolicy;
   };
+  Forum?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | ForumKeySpecifier | (() => undefined | ForumKeySpecifier);
+    fields?: ForumFieldPolicy;
+  };
+  ForumCan?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | ForumCanKeySpecifier | (() => undefined | ForumCanKeySpecifier);
+    fields?: ForumCanFieldPolicy;
+  };
+  ForumCategory?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | ForumCategoryKeySpecifier | (() => undefined | ForumCategoryKeySpecifier);
+    fields?: ForumCategoryFieldPolicy;
+  };
   GalleryContent?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | GalleryContentKeySpecifier | (() => undefined | GalleryContentKeySpecifier);
     fields?: GalleryContentFieldPolicy;
@@ -1942,6 +2338,10 @@ export type StrictTypedTypePolicies = {
   GenericActor?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | GenericActorKeySpecifier | (() => undefined | GenericActorKeySpecifier);
     fields?: GenericActorFieldPolicy;
+  };
+  GenericNode?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | GenericNodeKeySpecifier | (() => undefined | GenericNodeKeySpecifier);
+    fields?: GenericNodeFieldPolicy;
   };
   HostedResources?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | HostedResourcesKeySpecifier | (() => undefined | HostedResourcesKeySpecifier);
@@ -2005,6 +2405,10 @@ export type StrictTypedTypePolicies = {
   MembershipResult?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | MembershipResultKeySpecifier | (() => undefined | MembershipResultKeySpecifier);
     fields?: MembershipResultFieldPolicy;
+  };
+  MovePostResult?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | MovePostResultKeySpecifier | (() => undefined | MovePostResultKeySpecifier);
+    fields?: MovePostResultFieldPolicy;
   };
   Mutation?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | MutationKeySpecifier | (() => undefined | MutationKeySpecifier);
@@ -2090,6 +2494,21 @@ export type StrictTypedTypePolicies = {
     keyFields?: false | PostKindInfoKeySpecifier | (() => undefined | PostKindInfoKeySpecifier);
     fields?: PostKindInfoFieldPolicy;
   };
+  ProviderIdentity?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | ProviderIdentityKeySpecifier | (() => undefined | ProviderIdentityKeySpecifier);
+    fields?: ProviderIdentityFieldPolicy;
+  };
+  ProviderIdentityConnection?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | ProviderIdentityConnectionKeySpecifier
+      | (() => undefined | ProviderIdentityConnectionKeySpecifier);
+    fields?: ProviderIdentityConnectionFieldPolicy;
+  };
+  ProviderIdentityEdge?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | ProviderIdentityEdgeKeySpecifier | (() => undefined | ProviderIdentityEdgeKeySpecifier);
+    fields?: ProviderIdentityEdgeFieldPolicy;
+  };
   PushSubscription?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | PushSubscriptionKeySpecifier | (() => undefined | PushSubscriptionKeySpecifier);
     fields?: PushSubscriptionFieldPolicy;
@@ -2097,6 +2516,18 @@ export type StrictTypedTypePolicies = {
   Query?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | QueryKeySpecifier | (() => undefined | QueryKeySpecifier);
     fields?: QueryFieldPolicy;
+  };
+  ReactionSummary?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | ReactionSummaryKeySpecifier | (() => undefined | ReactionSummaryKeySpecifier);
+    fields?: ReactionSummaryFieldPolicy;
+  };
+  Reactor?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | ReactorKeySpecifier | (() => undefined | ReactorKeySpecifier);
+    fields?: ReactorFieldPolicy;
+  };
+  ReadMetaEntry?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | ReadMetaEntryKeySpecifier | (() => undefined | ReadMetaEntryKeySpecifier);
+    fields?: ReadMetaEntryFieldPolicy;
   };
   RecentSpace?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | RecentSpaceKeySpecifier | (() => undefined | RecentSpaceKeySpecifier);
@@ -2154,9 +2585,25 @@ export type StrictTypedTypePolicies = {
     keyFields?: false | StageKeySpecifier | (() => undefined | StageKeySpecifier);
     fields?: StageFieldPolicy;
   };
+  StagePolicy?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | StagePolicyKeySpecifier | (() => undefined | StagePolicyKeySpecifier);
+    fields?: StagePolicyFieldPolicy;
+  };
+  StorageCan?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | StorageCanKeySpecifier | (() => undefined | StorageCanKeySpecifier);
+    fields?: StorageCanFieldPolicy;
+  };
   StorageLimits?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | StorageLimitsKeySpecifier | (() => undefined | StorageLimitsKeySpecifier);
     fields?: StorageLimitsFieldPolicy;
+  };
+  StorageSummary?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | StorageSummaryKeySpecifier | (() => undefined | StorageSummaryKeySpecifier);
+    fields?: StorageSummaryFieldPolicy;
+  };
+  TagCount?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | TagCountKeySpecifier | (() => undefined | TagCountKeySpecifier);
+    fields?: TagCountFieldPolicy;
   };
   TaskBoardContent?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | TaskBoardContentKeySpecifier | (() => undefined | TaskBoardContentKeySpecifier);
@@ -2165,6 +2612,10 @@ export type StrictTypedTypePolicies = {
   Template?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | TemplateKeySpecifier | (() => undefined | TemplateKeySpecifier);
     fields?: TemplateFieldPolicy;
+  };
+  TemplateCan?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | TemplateCanKeySpecifier | (() => undefined | TemplateCanKeySpecifier);
+    fields?: TemplateCanFieldPolicy;
   };
   TemplateConnection?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | TemplateConnectionKeySpecifier | (() => undefined | TemplateConnectionKeySpecifier);
@@ -2181,6 +2632,10 @@ export type StrictTypedTypePolicies = {
   TypeCount?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | TypeCountKeySpecifier | (() => undefined | TypeCountKeySpecifier);
     fields?: TypeCountFieldPolicy;
+  };
+  UnreadCounts?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | UnreadCountsKeySpecifier | (() => undefined | UnreadCountsKeySpecifier);
+    fields?: UnreadCountsFieldPolicy;
   };
   UploadToken?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | UploadTokenKeySpecifier | (() => undefined | UploadTokenKeySpecifier);

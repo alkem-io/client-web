@@ -5,37 +5,23 @@ import { LoadingSpinner } from '@/crd/components/common/LoadingSpinner';
 import { EntityPageSection } from '@/domain/shared/layout/EntityPageSection';
 import { SpaceContextProvider } from '@/domain/space/context/SpaceContext';
 import SubspaceContextProvider from '@/domain/space/context/SubspaceContext';
+import { spaceIndexRoute, subspaceRoute } from '@/domain/space/routing/spaceRouteDefinitions';
 import { TabbedLayoutParams } from '@/main/routing/urlBuilders';
 import { nameOfUrl } from '@/main/routing/urlParams';
-import { BreadcrumbsProvider } from '@/main/ui/breadcrumbs/BreadcrumbsContext';
-import { BannerOverlayProvider } from '@/main/ui/layout/BannerOverlayContext';
-import { LayoutWidthProvider } from '@/main/ui/layout/LayoutWidthContext';
 import CrdSpacePageLayout from '../layout/CrdSpacePageLayout';
 import CrdSpaceProtectedRoutes from './CrdSpaceProtectedRoutes';
 
-const CrdSpaceTabbedPages = lazyWithGlobalErrorHandler(() => import('../tabs/CrdSpaceTabbedPages'));
+const CrdSpaceTabbedPages = lazyWithGlobalErrorHandler(spaceIndexRoute.load);
 const CrdSpaceAboutPage = lazyWithGlobalErrorHandler(() => import('../about/CrdSpaceAboutPage'));
 const CrdSpaceSettingsPage = lazyWithGlobalErrorHandler(
   () => import('@/main/crdPages/topLevelPages/spaceSettings/CrdSpaceSettingsPage')
 );
-const SubspaceRoutes = lazyWithGlobalErrorHandler(() => import('@/main/crdPages/subspace/routing/CrdSubspaceRoutes'));
+const SubspaceRoutes = lazyWithGlobalErrorHandler(subspaceRoute.load);
 const CrdSpaceCalloutPage = lazyWithGlobalErrorHandler(() => import('../CrdSpaceCalloutPage'));
 
-// The space layout needs the shell providers legacy's CrdLayoutWrapper mounted (71f8ddcf CrdLayoutWrapper.tsx:147-157);
-// develop's reduced shell has none, so the space routes mount them (rf2-create-dialogs ae7ba8523) until the shell does.
+// The breadcrumb, banner-overlay and width providers are the shell's (CrdLayoutWrapper, restored from upstream
+// 16f797efe): the space pages publish into the ones the header reads, as upstream's CrdSpaceRoutes does.
 export default function CrdSpaceRoutes() {
-  return (
-    <BreadcrumbsProvider>
-      <BannerOverlayProvider>
-        <LayoutWidthProvider>
-          <SpaceRoutes />
-        </LayoutWidthProvider>
-      </BannerOverlayProvider>
-    </BreadcrumbsProvider>
-  );
-}
-
-function SpaceRoutes() {
   return (
     <SpaceContextProvider>
       <Routes>
@@ -53,7 +39,7 @@ function SpaceRoutes() {
           {/* Protected routes — require canRead permission */}
           <Route element={<CrdSpaceProtectedRoutes />}>
             <Route
-              index={true}
+              index={spaceIndexRoute.index}
               element={
                 <Suspense fallback={<LoadingSpinner />}>
                   <CrdSpaceTabbedPages />
@@ -118,7 +104,7 @@ function SpaceRoutes() {
               gets bounced to the parent's About ("Apply") and can never reach the subspace's own
               About to accept the invitation. Mirrors the legacy MUI SpaceRoutes. */}
           <Route
-            path={`/challenges/:${nameOfUrl.subspaceNameId}/*`}
+            path={subspaceRoute.path}
             element={
               <SubspaceContextProvider>
                 <Suspense fallback={<LoadingSpinner />}>

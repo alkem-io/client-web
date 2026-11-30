@@ -1,8 +1,9 @@
-import { useApolloClient } from '@apollo/client';
+import { ApolloError, useApolloClient } from '@apollo/client';
 import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  useCalloutFormResponsesQuery,
   useDeleteCalloutFormResponseMutation,
   useSubmitCalloutFormResponseMutation,
 } from '@/core/apollo/generated/apollo-hooks';
@@ -13,6 +14,8 @@ import {
   CalloutFormState,
 } from '@/core/apollo/generated/graphql-schema';
 import type { PostBodyFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { CalloutFormBox } from '@/crd/components/callout/CalloutFormBox';
@@ -33,13 +36,17 @@ import type {
   CalloutFormResponseModel,
 } from '@/domain/collaboration/callout-form/models/CalloutFormModels';
 import { CalloutFormErrorCode, getCalloutFormError } from '@/domain/collaboration/callout-form/utils/calloutFormErrors';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { useSpace } from '@/domain/space/context/useSpace';
-import { usePostResponses } from '@/domain/space/hooks/useSpacePage';
+import { reloadSpaceTree, usePostResponses } from '@/domain/space/hooks/useSpacePage';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
 import { mapFormQuestionsToViews, mapFormResponseToView } from './calloutFormResponseMapper';
 import { translateFormSubmitError } from './translateFormSubmitError';
 import { useFormResponsesCsvExport } from './useFormResponsesCsvExport';
+
+/** Rows per page of the review table (upstream :42). */
+const RESPONSES_PAGE_SIZE = 50;
 
 type FormContent = Extract<NonNullable<PostBodyFragment['content']>, { __typename: 'FormContent' }>;
 /** A form response: its child post in the page's space tree (depth 2), its answers the FormResponseContent arm. */
@@ -53,9 +60,9 @@ const toFormResponse = ({ id, createdAt, author, content }: FormResponseNode): C
     id: author.id,
     profile: author.about && {
       id: author.id,
-      displayName: author.about.displayName,
+      displayName: author.about.displayName ?? '',
       url: author.url ?? '',
-      avatar: author.about.avatar && { id: author.id, uri: author.about.avatar.file.url },
+      avatar: aboutImage(author.about, 'avatar'),
     },
   },
   answers: ((content && 'answers' in content ? content.answers : []) as CalloutFormAnswerModel[]).map(answer => ({
@@ -94,6 +101,10 @@ function CalloutFramingFormConnectorInner({
 }) {
   const { t } = useTranslation('crd-space');
   const notify = useNotification();
+  const serverErrorMessage = useServerErrorMessage();
+  const handleError = useApolloErrorHandler();
+  // A failure that carries no Apollo error gets the generic message.
+  const { t: tCore } = useTranslation();
   const client = useApolloClient();
   const { space } = useSpace();
   const { subspace } = useSubSpace();
@@ -107,18 +118,28 @@ function CalloutFramingFormConnectorInner({
   const hasContribute = callout.authorization?.myPrivileges?.includes(AuthorizationPrivilege.Contribute) ?? false;
   const canSubmit = hasContribute && published && isOpen;
 
-  // 021 D11: nothing is asked; the counts arrive with the post (FormContent) and the responses are the form's child
-  // posts in the page's space tree (depth 2). Reading every response needs the read-all flag, not served yet (seed
-  // batch 2), so the viewer's scope is their own responses: the rows they authored.
+  // 021 D11: the counts arrive with the post (FormContent) and the responses are the form's child posts in the page's
+  // space tree (depth 2); the viewer's own responses are the rows they authored. The read-all and moderation verdicts and
+  // the true total are upstream's one-row summary read (16f797efe CalloutFramingFormConnector.tsx:88-94); the review
+  // and its export and moderation read the tree's rows.
   const content = useCachedPost(callout.id)?.content as FormContent | null | undefined;
   const { userModel } = useCurrentUserContext();
   const formTree = usePostResponses(callout.calloutsSetId, callout.id);
   const formRows = formTree.responses;
+  const {
+    data: summaryData,
+    error: summaryError,
+    refetch: refetchSummary,
+  } = useCalloutFormResponsesQuery({
+    variables: { formID: form.id, first: 1 },
+    fetchPolicy: 'cache-and-network',
+  });
+  const summary = summaryData?.lookup.calloutFormResponses;
   const responses = content && {
     mine: (formRows ?? []).filter(row => row.author?.id === userModel?.id).map(toFormResponse),
-    canReadAll: false,
-    canModerate: false,
-    all: { total: content.myResponseCount },
+    canReadAll: summary?.canReadAll ?? false,
+    canModerate: summary?.canModerate ?? false,
+    all: { total: summary?.canReadAll ? summary.all.total : content.myResponseCount },
   };
 
   const [submitResponse, { loading: submitting }] = useSubmitCalloutFormResponseMutation();
@@ -142,8 +163,11 @@ function CalloutFramingFormConnectorInner({
     number: mineOffset + index + 1,
   }));
 
+  // As upstream (16f797efe :148-153): a submission or withdrawal reloads the sources of the shown rows before settling,
+  // here the native space tree (the viewer's own responses) and the summary, and remounts the review.
   const refreshResponses = async () => {
     setReviewRefreshKey(key => key + 1);
+    await Promise.allSettled([reloadSpaceTree(client, callout.calloutsSetId), refetchSummary()]);
   };
 
   /**
@@ -175,7 +199,7 @@ function CalloutFramingFormConnectorInner({
             })),
           },
         },
-        context: { skipGlobalErrorHandler: true },
+        context: OWN_ERROR_HANDLING,
       });
     } catch (err) {
       const rejection = getCalloutFormError(err);
@@ -185,7 +209,9 @@ function CalloutFramingFormConnectorInner({
       // because the fill-in keeps its own state across these refetches.
       await Promise.allSettled([refreshDefinition(), refreshResponses()]);
       notify(
-        translateFormSubmitError(rejection?.code, t),
+        rejection
+          ? translateFormSubmitError(rejection.code, t)
+          : serverErrorMessage(err, t('formFillIn.errors.generic')),
         rejection?.code === CalloutFormErrorCode.FORM_VISIBILITY_CHANGED ? 'warning' : 'error'
       );
       if (rejection?.questionIDs.length) {
@@ -205,15 +231,15 @@ function CalloutFramingFormConnectorInner({
 
   const handleDelete = async (responseId: string, ownership: 'own' | 'moderated') => {
     try {
-      await deleteResponse({
-        variables: { deleteData: { responseID: responseId } },
-        context: { skipGlobalErrorHandler: true },
-      });
+      await deleteResponse({ variables: { deleteData: { responseID: responseId } } });
       if (ownership === 'own') notify(t('formFillIn.withdrawn'), 'success');
       await refreshResponses();
     } catch (err) {
       logError(new Error('Form response deletion failed', { cause: err as Error }));
-      notify(ownership === 'own' ? t('formFillIn.withdrawFailed') : t('formResponses.deleteFailed'), 'error');
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has
+      // no global error link.
+      if (err instanceof ApolloError) handleError(err);
+      else notify(tCore('apollo.errors.generic'), 'error');
     }
   };
 
@@ -266,13 +292,15 @@ function CalloutFramingFormConnectorInner({
         />
       )}
 
+      {/* The summary read (read-all, moderation, total) was refused: the form stays usable, the failure shows in place
+          (upstream :225-228 shows formResponses.loadFailed for a failed responses read). */}
+      {summaryError && <p className="text-caption text-muted-foreground">{t('formResponses.loadFailed')}</p>}
       {responses.canReadAll && (
         <FormResponsesReviewDialog
           // A change to the responses (a submission, a deletion) remounts the dialog so it reloads from page one.
           key={`review-${reviewRefreshKey}`}
           open={reviewOpen}
           onOpenChange={setReviewOpen}
-          spaceId={callout.calloutsSetId}
           formId={form.id}
           formTitle={formTitle}
           questions={questions}
@@ -288,8 +316,6 @@ function CalloutFramingFormConnectorInner({
 type FormResponsesReviewDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The space whose tree carries the form's responses (its child posts). */
-  spaceId: string | undefined;
   formId: string;
   /** The Form title (or the generic "Form"), shown as the heading context of the review. */
   formTitle: string;
@@ -299,10 +325,15 @@ type FormResponsesReviewDialogProps = {
   deletedUserLabel: string;
 };
 
+type LoadedPage = {
+  responses: CalloutFormResponseModel[];
+  hasNextPage: boolean;
+  endCursor: string | undefined;
+};
+
 function FormResponsesReviewDialog({
   open,
   onOpenChange,
-  spaceId,
   formId,
   formTitle,
   questions,
@@ -312,12 +343,45 @@ function FormResponsesReviewDialog({
 }: FormResponsesReviewDialogProps) {
   const { t } = useTranslation('crd-space');
   const [openResponseId, setOpenResponseId] = useState<string | null>(null);
+  const [extraPages, setExtraPages] = useState<LoadedPage[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
   const { exportCsv, exporting } = useFormResponsesCsvExport({ formId, formTitle, questions });
 
-  // Every response is a child post of the form in the page's space tree (depth 2): no request of its own.
-  const rows = usePostResponses(spaceId, formId).responses;
-  const firstPage = open && rows ? { total: rows.length } : undefined;
-  const loadedResponses: CalloutFormResponseModel[] = (rows ?? []).map(toFormResponse);
+  const { data, loading, error, fetchMore } = useCalloutFormResponsesQuery({
+    variables: { formID: formId, first: RESPONSES_PAGE_SIZE },
+    skip: !open,
+    fetchPolicy: 'network-only',
+  });
+
+  const firstPage = data?.lookup.calloutFormResponses.all;
+  const loadedResponses: CalloutFormResponseModel[] = [
+    ...(firstPage?.responses ?? []),
+    ...extraPages.flatMap(page => page.responses),
+  ];
+  const lastExtra = extraPages.length > 0 ? extraPages[extraPages.length - 1] : undefined;
+  const hasMore = lastExtra ? lastExtra.hasNextPage : Boolean(firstPage?.pageInfo.hasNextPage);
+  const cursor = lastExtra ? lastExtra.endCursor : (firstPage?.pageInfo.endCursor ?? undefined);
+
+  const handleLoadMore = async () => {
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const result = await fetchMore({ variables: { formID: formId, first: RESPONSES_PAGE_SIZE, after: cursor } });
+      const page = result.data.lookup.calloutFormResponses.all;
+      setExtraPages(pages => [
+        ...pages,
+        {
+          responses: page.responses,
+          hasNextPage: page.pageInfo.hasNextPage,
+          endCursor: page.pageInfo.endCursor ?? undefined,
+        },
+      ]);
+    } catch (err) {
+      logError(new Error('Form responses page load failed', { cause: err as Error }));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const responseViews = loadedResponses.map(mapFormResponseToView);
   const columns = deriveFormColumns(questions, responseViews);
@@ -334,14 +398,16 @@ function FormResponsesReviewDialog({
           </div>
           <Separator className="shrink-0" />
           <div className="flex-1 min-h-0 overflow-y-auto">
-            {!firstPage ? null : (
+            {error && !firstPage ? (
+              <p className="text-body text-muted-foreground">{t('formResponses.loadFailed')}</p>
+            ) : loading && !firstPage ? null : (
               <CalloutFormResponsesTable
                 columns={columns}
                 responses={responseViews}
                 total={total}
-                hasMore={false}
-                loadingMore={false}
-                onLoadMore={() => undefined}
+                hasMore={hasMore}
+                loadingMore={loadingMore}
+                onLoadMore={() => void handleLoadMore()}
                 canModerate={canModerate}
                 onDelete={id => void onDelete(id)}
                 onOpen={setOpenResponseId}

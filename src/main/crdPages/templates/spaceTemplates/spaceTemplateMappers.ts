@@ -5,19 +5,19 @@ import type {
 } from '@/core/apollo/generated-v2/graphql-schema';
 import type { FramingKind, TemplateCardData, TemplateContent } from '@/crd/components/templates/types';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
 type LibraryNode = CreateSpacePickerLibraryQuery['library']['edges'][number]['node'];
 export type LibraryTemplate = Extract<LibraryNode, { kind: unknown }>;
-type ContentNode = NonNullable<CreateSpaceTemplateContentQuery['node']>;
-export type SpaceTemplateNode = Extract<ContentNode, { about: unknown }>;
 type SubtreeNode = NonNullable<CreateSpaceTemplateContentQuery['subtree']>['edges'][number]['node'];
+export type SpaceTemplateNode = Extract<SubtreeNode, { __typename?: 'Template' }>;
 type SubtreeSpace = Extract<SubtreeNode, { isContentPublic: unknown }>;
 type SubtreePost = Extract<SubtreeNode, { contentKind: unknown }>;
 
-/** A space template's content as read by `CreateSpaceTemplateContent`: the `node` and every `subtree` page's nodes. */
+/** The template at the subtree root and its space and post rows across all pages. */
 export type NativeSpaceTemplate = {
   template: SpaceTemplateNode;
-  nodes: SubtreeNode[];
+  nodes: Array<SubtreeSpace | SubtreePost>;
 };
 
 export type SpaceTemplatePrefill = {
@@ -53,11 +53,11 @@ const framingKind = (contentKind: string): FramingKind => FRAMING_BY_CONTENT_KIN
 export function mapSpaceTemplateCard(template: CreateSpacePickerCardFragment, ownerLabel?: string): TemplateCardData {
   if (template.kind !== 'SPACE') throw new Error(`Space template picker received a ${template.kind} template`);
   const body = template.body && 'about' in template.body ? template.body : undefined;
-  const bannerUrl = body?.about.card?.file.url || template.about.card?.file.url;
+  const bannerUrl = aboutImage(body?.about, 'card')?.uri || aboutImage(template.about, 'card')?.uri;
   return {
     id: template.id,
     type: 'space',
-    name: template.about.displayName,
+    name: template.about.displayName ?? '',
     description: template.about.description ?? '',
     tags: template.tags,
     bannerUrl: bannerUrl || undefined,
@@ -69,7 +69,7 @@ export function mapSpaceTemplateCard(template: CreateSpacePickerCardFragment, ow
 }
 
 const packName = (template: LibraryTemplate) =>
-  'about' in template.scope ? template.scope.about.displayName : undefined;
+  'about' in template.scope ? (template.scope.about.displayName ?? '') : undefined;
 
 /** Account source: the owning pack's name. */
 export const accountOwnerLabel = (template: LibraryTemplate) => packName(template);
@@ -96,15 +96,15 @@ export function mapSpaceTemplateContent(native: NativeSpaceTemplate): Extract<Te
     type: 'space',
     phases: stages.map(stage => ({ name: stage.name, description: stage.description || undefined })),
     starterCallouts: posts.map(post => ({
-      name: post.about.displayName,
+      name: post.about.displayName ?? '',
       framingKind: framingKind(post.contentKind),
       flowStateName: post.stage?.name,
       description: post.about.description || undefined,
     })),
     subspaceTemplates: children.map(space => ({
       id: space.id,
-      name: space.about.displayName,
-      bannerUrl: space.about.card?.file.url || undefined,
+      name: space.about.displayName ?? '',
+      bannerUrl: aboutImage(space.about, 'card')?.uri || undefined,
       isPrivate: !space.isContentPublic,
     })),
   };
@@ -116,7 +116,7 @@ export function spaceTemplatePrefill(native: NativeSpaceTemplate): SpaceTemplate
   const { template } = native;
   const bodyTags = body?.tags ?? [];
   return {
-    templateName: template.about.displayName,
+    templateName: template.about.displayName ?? '',
     displayName: body?.about.displayName || template.about.displayName || '',
     tagline: body?.about.tagline || '',
     description: body?.about.description || template.about.description || '',

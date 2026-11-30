@@ -35,6 +35,8 @@ export type SpaceSettingsUpdatesViewProps = {
   messages: UpdateMessage[];
   draft: string;
   loading: boolean;
+  ready: boolean;
+  unavailable: boolean;
   submitting: boolean;
   removing: boolean;
   canEdit: boolean;
@@ -61,6 +63,8 @@ export function SpaceSettingsUpdatesView({
   messages,
   draft,
   loading,
+  ready,
+  unavailable,
   submitting,
   removing,
   canEdit,
@@ -98,6 +102,14 @@ export function SpaceSettingsUpdatesView({
   };
 
   const canSubmit = canEdit && draft.trim().length > 0 && !submitting;
+  const status = unavailable ? t('updates.unavailable') : loading ? t('updates.loading') : undefined;
+  const statusNotice = status ? (
+    <output className="flex items-center justify-center gap-2 py-6 text-body text-muted-foreground">
+      {loading && <Loader2 aria-hidden="true" className="size-5 animate-spin" />}
+      {status}
+    </output>
+  ) : null;
+  const composerNotice = ready ? null : statusNotice;
 
   const handlePublish = () => {
     onSubmit();
@@ -117,7 +129,9 @@ export function SpaceSettingsUpdatesView({
           iconColor="orange"
           collapsible={false}
         >
-          {composerOpen ? (
+          {composerNotice ? (
+            composerNotice
+          ) : composerOpen ? (
             <div className="flex flex-col gap-4">
               <MarkdownEditor
                 value={draft}
@@ -164,13 +178,8 @@ export function SpaceSettingsUpdatesView({
 
       <SettingsSection title={t('updates.sections.published')} icon={<Calendar className="size-4" />} iconColor="green">
         <div className="flex flex-col gap-4">
-          {loading && messages.length === 0 ? (
-            <output
-              aria-label={t('updates.loading')}
-              className="flex items-center justify-center py-10 text-muted-foreground"
-            >
-              <Loader2 aria-hidden="true" className="size-5 animate-spin" />
-            </output>
+          {statusNotice && messages.length === 0 ? (
+            statusNotice
           ) : messages.length === 0 ? (
             <p className="text-center text-body text-muted-foreground py-12">{t('updates.empty')}</p>
           ) : (

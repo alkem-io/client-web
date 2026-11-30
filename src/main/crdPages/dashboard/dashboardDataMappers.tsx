@@ -26,6 +26,7 @@ import type { ApplicationCardData } from '@/crd/components/dashboard/Application
 import type { MembershipItem } from '@/crd/components/dashboard/MyMemberships/types';
 import { getInitials } from '@/crd/lib/getInitials';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { formatTimeElapsed } from '@/domain/shared/utils/formatTimeElapsed';
 
 export type CompactSpaceCardData = {
@@ -389,7 +390,7 @@ const toActivityEntry = (activity: NativeActivity): ActivityEntry => {
   const name = subject?.about?.displayName ?? subject?.documentAbout?.displayName ?? subject?.actorAbout?.displayName;
   const profile = toProfile(name, subject?.url);
   const parent = subject?.parentPost
-    ? toProfile(subject.parentPost.about.displayName, subject.parentPost.url)
+    ? toProfile(subject.parentPost.about.displayName ?? '', subject.parentPost.url)
     : undefined;
   const entry: ActivityEntry = {
     id: activity.id,
@@ -397,12 +398,12 @@ const toActivityEntry = (activity: NativeActivity): ActivityEntry => {
     triggeredBy: activity.actor?.about
       ? {
           profile: {
-            displayName: activity.actor.about.displayName,
-            avatar: activity.actor.about.avatar ? { uri: activity.actor.about.avatar.file.url } : undefined,
+            displayName: activity.actor.about.displayName ?? '',
+            avatar: aboutImage(activity.actor.about, 'avatar'),
           },
         }
       : undefined,
-    spaceDisplayName: activity.space?.about.displayName,
+    spaceDisplayName: activity.space?.about.displayName ?? '',
     createdDate: activity.createdAt,
     space: activity.space ? { about: { profile: { url: activity.space.url ?? undefined } } } : undefined,
   };
@@ -441,7 +442,7 @@ type ProfileShape = {
   avatar?: { uri: string };
 };
 
-type HostedResources = NonNullable<V2DashboardHostedResourcesQuery['viewer']['account']>['hosted'];
+export type HostedResources = NonNullable<V2DashboardHostedResourcesQuery['viewer']['account']>['hosted'];
 type HostedResource = HostedResources['agents'][number] | HostedResources['packs'][number];
 
 type SidebarResources = {
@@ -466,18 +467,18 @@ const mapProfileToSidebarItem = (id: string, profile: ProfileShape): SidebarReso
 
 const mapResourceToSidebarItem = (resource: HostedResource): SidebarResourceData =>
   mapProfileToSidebarItem(resource.id, {
-    displayName: resource.about.displayName,
+    displayName: resource.about.displayName ?? '',
     url: requireUrl(resource),
-    avatar: resource.about.avatar ? { uri: resource.about.avatar.file.url } : undefined,
+    avatar: aboutImage(resource.about, 'avatar'),
   });
 
 // screens-dispositions.tsv:4917 / :15710 / :16042: the viewer account's hosted spaces, agents (VCs), homepages (hubs)
 // and packs; every item routes to its server url.
 export const mapResourcesToSidebarItems = (resources: HostedResources | undefined): SidebarResources => ({
   spaces: (resources?.spaces ?? []).map(space => ({
-    ...mapProfileToSidebarItem(space.id, { displayName: space.about.displayName, url: requireUrl(space) }),
+    ...mapProfileToSidebarItem(space.id, { displayName: space.about.displayName ?? '', url: requireUrl(space) }),
     // L0 spaces rarely have an AVATAR but usually a card banner; no visual → grey fallback.
-    avatarUrl: (space.about.avatar ?? space.about.card)?.file.url || undefined,
+    avatarUrl: (aboutImage(space.about, 'avatar') ?? aboutImage(space.about, 'card'))?.uri,
   })),
   virtualContributors: (resources?.agents ?? []).map(agent => ({
     ...mapResourceToSidebarItem(agent),
@@ -558,7 +559,7 @@ type PendingSpace = NonNullable<PendingRequest['space']>;
  * never substitutes for the other (spaceTileImageUrl rule).
  */
 export const pendingSpaceTileImageUrl = (space: PendingSpace): string | undefined =>
-  (space.depth === 0 ? space.about.card : space.about.avatar)?.file.url || undefined;
+  aboutImage(space.about, space.depth === 0 ? 'card' : 'avatar')?.uri;
 
 /** A pending space request without its space is not a space card (resource is another kind). */
 const requireSpace = (request: PendingRequest): PendingSpace => {
@@ -572,10 +573,10 @@ export const mapInvitationsToCards = (invitations: PendingRequest[]): Invitation
     return {
       id: invitation.id,
       spaceId: space.id,
-      spaceName: space.about.displayName,
+      spaceName: space.about.displayName ?? '',
       spaceHref: requireUrl(space),
       spaceAvatarUrl: pendingSpaceTileImageUrl(space),
-      inviterName: invitation.createdBy?.about?.displayName,
+      inviterName: invitation.createdBy?.about?.displayName ?? undefined,
       color: pickColorFromId(space.id),
     };
   });
@@ -585,7 +586,7 @@ export const mapApplicationsToCards = (applications: PendingRequest[]): Applicat
     const space = requireSpace(application);
     return {
       id: application.id,
-      spaceName: space.about.displayName,
+      spaceName: space.about.displayName ?? '',
       spaceHref: requireUrl(space),
       spaceImageUrl: pendingSpaceTileImageUrl(space),
       color: pickColorFromId(space.id),
@@ -596,13 +597,13 @@ export const mapApplicationsToCards = (applications: PendingRequest[]): Applicat
 
 const spaceToCompactCard = (space: DashboardSpace, homeSpaceId?: string): CompactSpaceCardData => ({
   id: space.id,
-  name: space.about.displayName,
+  name: space.about.displayName ?? '',
   href: requireUrl(space),
   // Leave undefined when the space has no card — the component renders the deterministic gradient from `color`.
-  bannerUrl: space.about.card?.file.url || undefined,
+  bannerUrl: aboutImage(space.about, 'card')?.uri || undefined,
   isPrivate: !space.isContentPublic,
   isHomeSpace: space.id === homeSpaceId,
-  initials: getInitials(space.about.displayName),
+  initials: getInitials(space.about.displayName ?? ''),
   color: pickColorFromId(space.id),
 });
 
@@ -688,11 +689,11 @@ export const mapHostSection = (spaces: ActivityScoredSpace[]): CompactSpaceCardD
 export const mapHostedSpacesToPanelItems = (spaces: ActivityScoredSpace[]): MembershipItem[] =>
   sortedHostedSpaces(spaces).map(space => ({
     id: space.id,
-    name: space.about.displayName,
+    name: space.about.displayName ?? '',
     href: requireUrl(space),
     isPrivate: !space.isContentPublic,
     roles: [],
-    initials: getInitials(space.about.displayName),
+    initials: getInitials(space.about.displayName ?? ''),
     color: pickColorFromId(space.id),
-    image: space.about.card?.file.url || undefined,
+    image: aboutImage(space.about, 'card')?.uri || undefined,
   }));

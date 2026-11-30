@@ -1,4 +1,4 @@
-import type { EditorOptions, Extensions } from '@tiptap/core';
+import { type EditorOptions, type Extensions, mergeAttributes } from '@tiptap/core';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import Highlight from '@tiptap/extension-highlight';
@@ -12,6 +12,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import StarterKit from '@tiptap/starter-kit';
 import type { CollabProviderLike, YDocLike } from './collabProviderTypes';
 import { Iframe } from './extensions/iframe/Iframe';
+import { fileImageSource } from './fileImageSource';
 
 type SharedConfig = {
   disabled?: boolean;
@@ -19,7 +20,7 @@ type SharedConfig = {
   /**
    * Optional uploader for pasted/dropped image files. When provided, image files
    * in clipboard or drag-drop payloads are uploaded via this callback and the
-   * resulting URL is inserted as `<img src>` — bypassing the data-URL path that
+   * returned file reference is inserted as `<img src>` — bypassing the data-URL path that
    * the markdown sanitizer would later strip on round-trip.
    */
   onImageUpload?: (file: File) => Promise<string>;
@@ -40,6 +41,18 @@ type CollabConfig = SharedConfig & {
 
 type BuildConfig = NonCollabConfig | CollabConfig;
 
+const CollaborativeImage = Image.extend({
+  renderHTML({ HTMLAttributes }) {
+    const { src } = HTMLAttributes;
+    return [
+      'img',
+      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
+        src: typeof src === 'string' ? fileImageSource(src) : src,
+      }),
+    ];
+  },
+});
+
 const isImageFile = (item: DataTransferItem) => item.kind === 'file' && item.type.startsWith('image/');
 
 function createImagePasteHandler(onImageUpload: (file: File) => Promise<string>, onError?: (message: string) => void) {
@@ -47,10 +60,10 @@ function createImagePasteHandler(onImageUpload: (file: File) => Promise<string>,
     let pos = startPos;
     for (const file of files) {
       try {
-        const url = await onImageUpload(file);
+        const source = await onImageUpload(file);
         if (view.isDestroyed) return;
         const { schema } = view.state;
-        const node = schema.nodes.image?.create({ src: url, alt: file.name });
+        const node = schema.nodes.image?.create({ src: source, alt: file.name });
         if (!node) continue;
         const tr = view.state.tr.insert(pos, node);
         view.dispatch(tr);
@@ -110,7 +123,7 @@ export function buildCrdMarkdownExtensions(config: BuildConfig): Partial<EditorO
       link: false,
       undoRedo: collaborative ? false : undefined,
     }),
-    Image.configure({ inline: true }),
+    (collaborative ? CollaborativeImage : Image).configure({ inline: true }),
     Link.configure({ openOnClick: false }),
     Highlight,
     Iframe,

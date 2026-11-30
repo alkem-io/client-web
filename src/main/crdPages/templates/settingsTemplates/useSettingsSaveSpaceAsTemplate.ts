@@ -21,6 +21,7 @@ import type {
   TemplateFormDialogProps,
   TemplateFormErrors,
 } from '@/crd/components/templates/types';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { mapLiveSpaceStructure } from './settingsTemplateMappers';
 import { useReportTemplateFailure } from './useReportTemplateFailure';
 
@@ -124,8 +125,8 @@ export function useSettingsSaveSpaceAsTemplate({
     }
     if (!space) return undefined;
     return {
-      displayName: space.about.displayName,
-      avatarUrl: space.about.avatar?.file.url || undefined,
+      displayName: space.about.displayName ?? '',
+      avatarUrl: aboutImage(space.about, 'avatar')?.uri || undefined,
       canSaveAsTemplate: space.can.saveAsTemplate,
       structure: mapLiveSpaceStructure(spaceId, nodes),
     };

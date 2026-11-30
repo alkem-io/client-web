@@ -1,12 +1,15 @@
+import { ApolloError } from '@apollo/client';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useCalloutContentLazyQuery,
   useCalloutContributionsSortOrderQuery,
   useCalloutFormResponsesQuery,
+  useSpaceTemplatesManagerQuery,
   useUpdateContributionsSortOrderMutation,
 } from '@/core/apollo/generated/apollo-hooks';
 import { CalloutFramingType, CalloutVisibility } from '@/core/apollo/generated/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { CalloutContextMenu } from '@/crd/components/callout/CalloutContextMenu';
@@ -17,6 +20,7 @@ import { TemplateFormDialog } from '@/crd/components/templates/TemplateFormDialo
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
 import { useCalloutManager } from '@/domain/collaboration/callout/utils/useCalloutManager';
 import { useSpace } from '@/domain/space/context/useSpace';
+import useSpacePermissionsAndEntitlements from '@/domain/space/hooks/useSpacePermissionsAndEntitlements';
 import type { CalloutFormValues } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
 import type { CalloutMoveActions } from '@/main/crdPages/space/hooks/useCrdCalloutMoveActions';
 import { useSaveAsTemplate } from '@/main/crdPages/templates/useSaveAsTemplate';
@@ -78,6 +82,9 @@ export function CalloutSettingsConnector({
 }: CalloutSettingsConnectorProps) {
   const { t } = useTranslation('crd-space');
   const notify = useNotification();
+  const handleError = useApolloErrorHandler();
+  // A failure that carries no Apollo error gets the generic message.
+  const { t: tCore } = useTranslation();
   const {
     space: { levelZeroSpaceId },
   } = useSpace();
@@ -92,9 +99,15 @@ export function CalloutSettingsConnector({
   const { changeCalloutVisibility, deleteCallout } = useCalloutManager();
   const [fetchCalloutContent] = useCalloutContentLazyQuery();
 
-  // Save-as-template is not served (PostCan.saveAsTemplate, 021): the card reads no templates set and the item
-  // keeps legacy's state for an absent flag (`canBeSavedAsTemplate` false).
-  const saveAs = useSaveAsTemplate({ templatesSetId: undefined, spaceId: levelZeroSpaceId });
+  // Save-as-template — the level-zero space owns the templates set (upstream useCalloutDetails.ts:37 gate).
+  const { entitlements, permissions } = useSpacePermissionsAndEntitlements();
+  const canBeSavedAsTemplate = permissions.canSaveAsTemplate && entitlements.entitledToSaveAsTemplate;
+  const { data: templatesManagerData } = useSpaceTemplatesManagerQuery({
+    variables: { spaceId: levelZeroSpaceId ?? '' },
+    skip: !levelZeroSpaceId,
+  });
+  const saveAsTemplatesSetId = templatesManagerData?.lookup.space?.templatesManager?.templatesSet?.id;
+  const saveAs = useSaveAsTemplate({ templatesSetId: saveAsTemplatesSetId, spaceId: levelZeroSpaceId });
 
   // Contributions sort — fetched only while the dialog is open.
   const { data: sortData, loading: sortLoading } = useCalloutContributionsSortOrderQuery({
@@ -141,7 +154,7 @@ export function CalloutSettingsConnector({
     contributionsEnabled: callout.settings.contribution.enabled,
     contributionsCount: callout.contributions.length,
     isTaskBoard: isTaskBoard ?? false,
-    canBeSavedAsTemplate: callout.canBeSavedAsTemplate,
+    canBeSavedAsTemplate,
     saveAsTemplateFeatureEnabled: true,
     // Saving a document callout as a template is not yet supported — the menu
     // item is shown greyed out rather than hidden (mirrors the old UI hiding
@@ -160,7 +173,10 @@ export function CalloutSettingsConnector({
       setVisibilityAction(null);
     } catch (err) {
       logError(new Error('Callout visibility change failed', { cause: err as Error }));
-      notify(t('visibilityChange.saveFailed'), 'error');
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client
+      // has no global error link.
+      if (err instanceof ApolloError) handleError(err);
+      else notify(tCore('apollo.errors.generic'), 'error');
     } finally {
       setMutating(false);
     }
@@ -183,7 +199,10 @@ export function CalloutSettingsConnector({
       onDeleted?.();
     } catch (err) {
       logError(new Error('Callout delete failed', { cause: err as Error }));
-      notify(t('deleteCallout.saveFailed'), 'error');
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client
+      // has no global error link.
+      if (err instanceof ApolloError) handleError(err);
+      else notify(tCore('apollo.errors.generic'), 'error');
     } finally {
       setMutating(false);
       deletingRef.current = false;
@@ -199,7 +218,10 @@ export function CalloutSettingsConnector({
       setSortOpen(false);
     } catch (err) {
       logError(new Error('Contribution sort-order update failed', { cause: err as Error }));
-      notify(t('sortContributions.saveFailed'), 'error');
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client
+      // has no global error link.
+      if (err instanceof ApolloError) handleError(err);
+      else notify(tCore('apollo.errors.generic'), 'error');
     }
   };
 

@@ -1,10 +1,18 @@
 import { createRoot } from 'react-dom/client';
+import { installAppBack } from '@/core/appMode/appBack';
+import { preloadRouteModules } from '@/core/routing/RouteWorkProviders';
 import '@/crd/styles/crd.css';
+import { topLevelRoutes } from '@/main/routing/TopLevelRoutes';
+import './fonts/fonts.css';
 import './index.css';
 import Root from './root';
 import { register as registerServiceWorker, unregister as unregisterServiceWorker } from './serviceWorker';
 
+// Before the first render, so the app shell's Back button can ask the page from the first press.
+installAppBack();
+
 const root = createRoot(document.getElementById('root')!);
+preloadRouteModules(topLevelRoutes, globalThis.location.pathname);
 root.render(<Root />);
 
 // `import.meta.hot` is defined ONLY under the Vite dev server. Do not use

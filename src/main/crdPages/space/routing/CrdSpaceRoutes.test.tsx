@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let canRead = true;
 vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({ default: () => ({ loading: false }) }));
@@ -29,6 +29,19 @@ function Where({ label }: { label: string }) {
 }
 
 import CrdSpaceRoutes from './CrdSpaceRoutes';
+
+// Load every lazily rendered route module in fixture setup, so each test's timeout covers its route, not loading its
+// module graph, which takes seconds when the whole suite runs in parallel.
+beforeAll(async () => {
+  await Promise.all([
+    import('@/domain/space/routing/spaceRouteDefinitions').then(({ spaceIndexRoute, subspaceRoute }) =>
+      Promise.all([spaceIndexRoute.load(), subspaceRoute.load()])
+    ),
+    import('../about/CrdSpaceAboutPage'),
+    import('../CrdSpaceCalloutPage'),
+    import('@/main/crdPages/topLevelPages/spaceSettings/CrdSpaceSettingsPage'),
+  ]);
+}, 60_000);
 
 // Mounted as TopLevelRoutes mounts it (legacy 71f8ddcf TopLevelRoutes.tsx:245-256), at ':spaceNameId/*'.
 const renderAt = (path: string) =>

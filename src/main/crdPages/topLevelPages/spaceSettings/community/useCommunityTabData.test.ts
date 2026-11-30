@@ -5,8 +5,19 @@ import { ActorType, RoleName } from '@/core/apollo/generated/graphql-schema';
 import type { InvitationModel } from '@/domain/access/model/InvitationModel';
 
 const notify = vi.fn();
+const report = vi.fn();
+const logError = vi.fn();
+const getAvailable = vi.fn();
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({
+  useApolloErrorHandler: () => report,
+  useServerErrorMessage: () => (_error: unknown, fallback: string) => fallback,
+}));
+vi.mock('@/core/logging/sentry/log', () => ({ error: (cause: unknown) => logError(cause) }));
+vi.mock('@/domain/spaceAdmin/SpaceAdminCommunity/hooks/useVirtualContributorsAdmin', () => ({
+  default: () => ({ virtualContributorAdmin: { getAvailable } }),
+}));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({ userModel: undefined }),
 }));
@@ -18,6 +29,7 @@ vi.mock('@/domain/spaceAdmin/SpaceAdminCommunity/hooks/useCommunityAdmin', () =>
 import useCommunityAdmin, {
   type CommunityActorMember,
 } from '@/domain/spaceAdmin/SpaceAdminCommunity/hooks/useCommunityAdmin';
+import { useAddVirtualContributorDialog } from './useAddCommunityMemberDialog';
 import { useCommunityTabData } from './useCommunityTabData';
 
 const orgInvitation = (overrides: Partial<InvitationModel> = {}): InvitationModel => ({
@@ -373,5 +385,112 @@ describe('useCommunityTabData — request actions follow MembershipRequest.avail
     expect(result.current.pendingMemberships).toEqual([
       expect.objectContaining({ id: 'inv-user-1', canDelete: false }),
     ]);
+  });
+});
+
+describe('useAddVirtualContributorDialog', () => {
+  beforeEach(() => {
+    getAvailable.mockReset();
+    report.mockClear();
+    logError.mockClear();
+  });
+
+  it.each([
+    {
+      scenario: 'a directory refusal',
+      cause: new ApolloError({ graphQLErrors: [{ message: 'Forbidden', extensions: { code: 'FORBIDDEN' } }] }),
+      reports: 0,
+      logs: 0,
+    },
+    {
+      scenario: 'a network error',
+      cause: new ApolloError({ networkError: new Error('Connection lost') }),
+      reports: 1,
+      logs: 0,
+    },
+    { scenario: 'a cursor error', cause: new Error('Candidates cursor did not advance'), reports: 0, logs: 1 },
+  ])('keeps $scenario visible in the chooser', async ({ cause, reports, logs }) => {
+    getAvailable.mockRejectedValueOnce(cause);
+    const community = baseAdmin([]) as ReturnType<typeof useCommunityAdmin>;
+    const { result } = renderHook(() => useAddVirtualContributorDialog({ community, spaceId: 'space-1' }));
+
+    expect(getAvailable).not.toHaveBeenCalled();
+    act(() => result.current.openDialog());
+
+    await waitFor(() => expect(result.current.unavailable).toBe(true));
+    expect(result.current).toMatchObject({ open: true, loading: false, candidates: [] });
+    expect(report).toHaveBeenCalledTimes(reports);
+    expect(logError).toHaveBeenCalledTimes(logs);
+    if (reports) expect(report).toHaveBeenCalledWith(cause);
+    if (logs) expect(logError).toHaveBeenCalledWith(cause);
+  });
+});
+
+describe('useCommunityTabData — pending rows and delete rules (spec 045 FR-012a / FR-012b)', () => {
+  beforeEach(() => {
+    vi.mocked(useCommunityAdmin).mockReset();
+  });
+
+  // The events the server offers the admin in each state (MembershipRequest.availableEvents).
+  const APPLICATION_EVENTS: Record<string, string[]> = { new: ['APPROVE', 'REJECT'], rejected: ['ARCHIVE'] };
+  const INVITATION_EVENTS: Record<string, string[]> = { invited: ['REJECT', 'CANCEL'], rejected: ['ARCHIVE'] };
+
+  const application = (id: string, state: string) => ({
+    id,
+    state,
+    nextEvents: APPLICATION_EVENTS[state] ?? [],
+    contributorType: ActorType.User,
+    createdDate: new Date('2026-01-01T00:00:00.000Z'),
+    updatedDate: new Date('2026-01-01T00:00:00.000Z'),
+    questions: [],
+    actor: { id: `actor-${id}`, profile: { id: `p-${id}`, displayName: id, url: `/user/${id}` } },
+  });
+
+  const invitation = (id: string, state: string): InvitationModel => ({
+    ...userInvitation(),
+    id,
+    state,
+    nextEvents: INVITATION_EVENTS[state] ?? [],
+  });
+
+  const rows = () => {
+    const admin = baseAdmin([
+      invitation('inv-invited', 'invited'),
+      invitation('inv-accepting', 'accepting'),
+      invitation('inv-accepted', 'accepted'),
+      invitation('inv-rejected', 'rejected'),
+    ]);
+    admin.membershipAdmin.applications = [
+      application('app-new', 'new'),
+      application('app-approving', 'approving'),
+      application('app-approved', 'approved'),
+      application('app-rejected', 'rejected'),
+    ] as never[];
+    vi.mocked(useCommunityAdmin).mockReturnValue(admin as ReturnType<typeof useCommunityAdmin>);
+    const { result } = renderHook(() => useCommunityTabData('space-1', 'rs1'));
+    return Object.fromEntries(result.current.pendingMemberships.map(r => [r.id, r]));
+  };
+
+  it('lists transient (approving / accepting) rows with their in-flight state', () => {
+    const byId = rows();
+    expect(byId['app-approving'].state).toBe('approving');
+    expect(byId['inv-accepting'].state).toBe('accepting');
+  });
+
+  it('offers delete only on new / rejected applications and open / rejected invitations', () => {
+    const byId = rows();
+    const deletable = Object.values(byId)
+      .filter(r => r.canDelete)
+      .map(r => r.id)
+      .sort();
+    expect(deletable).toEqual(['app-new', 'app-rejected', 'inv-invited', 'inv-rejected']);
+  });
+
+  it('offers approve / reject only on a new application', () => {
+    const byId = rows();
+    const actionable = Object.values(byId)
+      .filter(r => r.canApprove || r.canReject)
+      .map(r => r.id);
+    expect(actionable).toEqual(['app-new']);
   });
 });

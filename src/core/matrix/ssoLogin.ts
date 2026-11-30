@@ -9,6 +9,8 @@ type SilentSsoOptions = {
   readonly signal?: AbortSignal;
   /** The origin serving the callback page; defaults to this page's origin. */
   readonly platformOrigin?: string;
+  /** The device whose stored record this attempt replaces; that record is not success. */
+  readonly replacing?: string;
 };
 
 /**
@@ -37,11 +39,18 @@ const buildSsoUrl = (homeserverUrl: string, platformOrigin: string): string => {
  * else stalls invisibly until the timeout and fails closed. Success is
  * detected by fresh credentials appearing in this origin's IndexedDB — put
  * there by the callback itself on the platform origin, or by the token
- * handoff below on any other origin.
+ * handoff below on any other origin. A record of the replaced device does
+ * not count.
  */
 const attemptSilentSso = async (
   expectedLocalpart: string,
-  { timeoutMs = 20_000, pollIntervalMs = 400, signal, platformOrigin = window.location.origin }: SilentSsoOptions = {}
+  {
+    timeoutMs = 20_000,
+    pollIntervalMs = 400,
+    signal,
+    platformOrigin = window.location.origin,
+    replacing,
+  }: SilentSsoOptions = {}
 ): Promise<SilentSsoOutcome> => {
   const { homeserverUrl } = getConfig();
   if (homeserverUrl === '' || signal?.aborted) {
@@ -71,6 +80,9 @@ const attemptSilentSso = async (
   // settles it rather than walking away from it.
   const exchangeAbort = new AbortController();
   signal?.addEventListener('abort', () => exchangeAbort.abort());
+  // The caller holds the credential lock across this round-trip, so the
+  // exchange settles before it returns, never after the lock is released.
+  let exchange: Promise<void> = Promise.resolve();
   const onMessage = (event: MessageEvent) => {
     if (tokenConsumed || signal?.aborted || event.origin !== platformOrigin) {
       return;
@@ -80,9 +92,14 @@ const attemptSilentSso = async (
       return;
     }
     tokenConsumed = true;
-    void exchangeAndStore(homeserverUrl, loginToken, exchangeAbort.signal);
+    exchange = exchangeAndStore(homeserverUrl, loginToken, exchangeAbort.signal);
   };
   window.addEventListener('message', onMessage);
+
+  const found = async (): Promise<boolean> => {
+    const record = await loadActorCredentials(expectedLocalpart);
+    return record !== null && record.deviceId !== replacing;
+  };
 
   try {
     while (Date.now() < deadline) {
@@ -90,14 +107,14 @@ const attemptSilentSso = async (
         return 'timeout';
       }
       await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
-      if (await loadActorCredentials(expectedLocalpart)) {
+      if (await found()) {
         return 'authenticated';
       }
     }
     // The deadline passed. One last read first: an exchange that completed
     // between the final poll and here has already persisted, and reporting that
     // as a timeout would mint a second credential for no reason.
-    if (await loadActorCredentials(expectedLocalpart)) {
+    if (await found()) {
       return 'authenticated';
     }
     // Otherwise cancel it, so no write of its can land after the caller has
@@ -111,6 +128,7 @@ const attemptSilentSso = async (
   } finally {
     window.removeEventListener('message', onMessage);
     iframe.remove();
+    await exchange;
   }
 };
 

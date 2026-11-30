@@ -1,4 +1,5 @@
 import { type ComponentProps, useState } from 'react';
+import { isAppMode } from '@/core/appMode/isAppMode';
 import { ChatThreadView } from '@/crd/components/chat/ChatThreadView';
 import type { ChatMessage } from '@/crd/components/chat/types';
 import { type SendEvent, useConversationAttachments } from './attachments/useConversationAttachments';
@@ -54,6 +55,9 @@ export function ConversationThread({
       onReply={view.conversation && !view.conversation.isGuidance ? setReplyTo : undefined}
       replyPreview={replyTo ? (preview(loadedMessages.get(replyTo)) ?? '') : undefined}
       onCancelReply={() => setReplyTo(undefined)}
+      // The iOS shell opens every `_blank` link in Safari, whose separate cookie jar would leave
+      // a link back to the platform signed out, so in the app those stay in the WebView.
+      newTabLinks={isAppMode() ? 'external' : 'all'}
       isSending={view.isSending || files.isSending}
       onSendMessage={text => files.send(text, sendWithDraft, () => {})}
       attachmentsEnabled={files.enabled}

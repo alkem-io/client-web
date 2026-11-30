@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchQuery, useSpaceAboutBaseQuery } from '@/core/apollo/generated/apollo-hooks';
 import { SearchCategory, type SearchQuery, SearchResultType } from '@/core/apollo/generated/graphql-schema';
+import { isNotServedYet, NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import useNavigate from '@/core/routing/useNavigate';
 import { OrgResultCard } from '@/crd/components/search/OrgResultCard';
 import { PostResultCard } from '@/crd/components/search/PostResultCard';
@@ -112,6 +114,7 @@ export function CrdSearchOverlay() {
   const {
     data,
     loading: isSearching,
+    error: searchError,
     fetchMore,
   } = useSearchQuery({
     variables: {
@@ -265,9 +268,20 @@ export function CrdSearchOverlay() {
   // treat as loading to avoid a flash of "no results" before the query fires.
   const queryNotStartedYet = !hasNoTags && !data && !isSearching;
 
+  // A refused search shows its refusal (not available yet for an operation the server does not serve), never loading.
+  const { t: tCommon } = useTranslation('crd-common');
+  const serverErrorMessage = useServerErrorMessage();
+  const unavailableMessage = searchError
+    ? isNotServedYet(searchError)
+      ? tCommon(NOT_AVAILABLE_YET_KEY)
+      : serverErrorMessage(searchError, tCommon(NOT_AVAILABLE_YET_KEY))
+    : undefined;
+
   let overlayState: SearchOverlayState = 'empty';
   if (!hasNoTags) {
-    if (isSearching || queryNotStartedYet) {
+    if (searchError && !isSearching) {
+      overlayState = 'unavailable';
+    } else if (isSearching || queryNotStartedYet) {
       overlayState = 'loading';
     } else if (hasAnyResults) {
       overlayState = 'results';
@@ -641,6 +655,7 @@ export function CrdSearchOverlay() {
       allSidebarCategories={allSidebarCategories}
       disclaimer={t('search.disclaimer')}
       noResultsTerms={searchTags.join(', ')}
+      unavailableMessage={unavailableMessage}
     />
   );
 }

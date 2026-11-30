@@ -1,3 +1,4 @@
+import type { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -6,6 +7,7 @@ import {
   useTransferInnovationHubToAccountMutation,
 } from '@/core/apollo/generated/apollo-hooks';
 import { UrlResolverResultState, UrlType } from '@/core/apollo/generated/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import toFullUrl from '../toFullUrl';
 
@@ -14,6 +16,7 @@ const T_PREFIX = 'pages.admin.transferHub';
 const useTransferInnovationHub = () => {
   const { t } = useTranslation();
   const notify = useNotification();
+  const handleError = useApolloErrorHandler();
   const [hubUrl, setHubUrl] = useState('');
   const [mutationCompleted, setMutationCompleted] = useState(false);
 
@@ -64,8 +67,9 @@ const useTransferInnovationHub = () => {
       notify(t(`${T_PREFIX}.successMessage`), 'success');
       setMutationCompleted(true);
     } catch (error) {
-      const message = error instanceof Error ? error.message : t(`${T_PREFIX}.errorMessage`);
-      notify(message, 'error');
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has
+      // no global error link.
+      handleError(error as ApolloError);
     }
   };
 

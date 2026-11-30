@@ -1,7 +1,7 @@
 import { Pencil, Presentation, Trash2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { Skeleton } from '@/crd/primitives/skeleton';
@@ -157,7 +157,7 @@ export function CalloutWhiteboardContributionPreview({
             </div>
           ) : whiteboard.previewUrl ? (
             <img
-              src={whiteboard.previewUrl}
+              src={fileImageSize(whiteboard.previewUrl, 'card')}
               alt={whiteboard.title}
               className="w-full h-full object-contain transition-transform group-hover:scale-[1.01]"
             />

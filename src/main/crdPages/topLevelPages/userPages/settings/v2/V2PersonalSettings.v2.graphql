@@ -1,3 +1,32 @@
+query NativeUserPageFace($id: UUID!, $details: Boolean!) {
+  node(id: $id) {
+    id
+    ... on User {
+      url
+      about {
+        displayName
+        tagline @include(if: $details)
+        description @include(if: $details)
+        location @include(if: $details)
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+        core: facets(namespace: "core") @include(if: $details) { namespace name value }
+      }
+    }
+  }
+}
+
+query UserSecurityAuthenticationMethods {
+  viewer {
+    actor {
+      id
+      ... on User {
+        credentialTypes
+        oidcProviders
+      }
+    }
+  }
+}
+
 mutation V2SavePersonalSettings($id: UUID!, $value: JSON!) {
   setSettings(id: $id, namespace: "core", name: "user_settings", value: $value) {
     id

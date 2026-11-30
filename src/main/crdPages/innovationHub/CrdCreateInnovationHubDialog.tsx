@@ -1,5 +1,7 @@
+import { ApolloError } from '@apollo/client';
 import { Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { MARKDOWN_TEXT_LENGTH, MID_TEXT_LENGTH, SMALL_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { CreateInnovationHubDialog } from '@/crd/components/innovationHub/CreateInnovationHubDialog';
@@ -47,6 +49,9 @@ export function CrdCreateInnovationHubDialog({
 function Connector({ accountId, accountName, open, onClose }: CrdCreateInnovationHubDialogProps) {
   const { t } = useTranslation('crd-innovationHub');
   const notify = useNotification();
+  const handleError = useApolloErrorHandler();
+  // A failure that carries no Apollo error gets the generic message.
+  const { t: tCore } = useTranslation();
   const md = useMarkdownEditorIntegration({ temporaryLocation: true });
 
   const [value, setValue] = useState<CreateInnovationHubValues>(EMPTY);
@@ -114,8 +119,11 @@ function Connector({ accountId, accountName, open, onClose }: CrdCreateInnovatio
     if (!canSubmit) return;
     try {
       await create(value);
-    } catch {
-      notify(t('createHub.createError'), 'error');
+    } catch (error) {
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has
+      // no global error link. The dialog stays open to retry.
+      if (error instanceof ApolloError) handleError(error);
+      else notify(tCore('apollo.errors.generic'), 'error');
     }
   };
 

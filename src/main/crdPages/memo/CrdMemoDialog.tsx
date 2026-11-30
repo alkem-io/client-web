@@ -1,20 +1,14 @@
-import { useApolloClient } from '@apollo/client';
 import type { Editor } from '@tiptap/react';
 import { Download, FileSignature, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useContinueMemoSigningMutation, usePrepareMemoSigningMutation } from '@/core/apollo/generated/apollo-hooks';
+import { AuthorizationPrivilege, LicenseEntitlementType, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import {
-  useContinueMemoSigningMutation,
-  usePrepareMemoSigningMutation,
-  useUpdateMemoDisplayNameMutation,
+  useRenameMemoDocumentMutation,
   useUserSecurityAuthenticationMethodsQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import {
-  AuthenticationType,
-  AuthorizationPrivilege,
-  LicenseEntitlementType,
-  SpaceLevel,
-} from '@/core/apollo/generated/graphql-schema';
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useAuthenticationContext } from '@/core/auth/authentication/hooks/useAuthenticationContext';
 import { useRegisterFullscreenEditor } from '@/core/ui/fullscreen/FullscreenEditorContext';
 import { useFullscreen } from '@/core/ui/fullscreen/useFullscreen';
@@ -34,13 +28,15 @@ import { useMediaQuery } from '@/crd/hooks/useMediaQuery';
 import { Button } from '@/crd/primitives/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
 import useMemoManager from '@/domain/collaboration/memo/MemoManager/useMemoManager';
+import { useDocumentCollaborationMetadata } from '@/domain/collaboration/realTimeCollaboration/CollaborationSettings/useDocumentCollaborationMetadata';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
 import { withCloseFinalizing } from '@/main/crdPages/closeFinalizing';
-import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
+import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
 import { MemoSignedCopiesDialogConnector } from '@/main/crdPages/memo/MemoSignedCopiesDialogConnector';
 import { mapMemoFooterProps } from '@/main/crdPages/memo/memoFooterMapper';
+import { rememberEditedMemoMarkdown } from '@/main/crdPages/memo/memoPreview';
 import { useCrdMemoProvider } from '@/main/crdPages/memo/useCrdMemoProvider';
 import { useMemoPdfDownload } from '@/main/crdPages/memo/useMemoPdfDownload';
 import { useMemoSigningFlow } from '@/main/crdPages/memo/useMemoSigningFlow';
@@ -61,25 +57,26 @@ type CrdMemoDialogProps = {
   onEditorMounted?: (focusTarget: HTMLElement) => void;
 };
 
-export const updateMemoMarkdownCache = (
+/** Keeps the memo's cards showing what this editor left, until the collab-written preview file is read again. */
+export const updateMemoPreviewOnClose = async (
   editor: Pick<Editor, 'getHTML'> | null,
-  writeMarkdown: (markdown: string) => void,
+  documentId: string,
   hadLocalEdits = true
 ): Promise<void> => {
-  if (!editor || !hadLocalEdits) return Promise.resolve();
-  return htmlToMarkdown(editor.getHTML()).then(writeMarkdown);
+  if (!editor || !hadLocalEdits) return;
+  rememberEditedMemoMarkdown(documentId, await htmlToMarkdown(editor.getHTML()));
 };
 
 export const canStartMemoSigning = (
-  privileges: AuthorizationPrivilege[],
+  canSign: boolean,
   entitlements: LicenseEntitlementType[],
-  authenticationMethods: AuthenticationType[] | undefined,
+  oidcProviders: readonly string[] | null | undefined,
   authenticationMethodsReady: boolean
 ) =>
   authenticationMethodsReady &&
-  privileges.includes(AuthorizationPrivilege.Contribute) &&
+  canSign &&
   entitlements.includes(LicenseEntitlementType.SpaceFlagMemoSigning) &&
-  authenticationMethods?.includes(AuthenticationType.Cleverbase) === true;
+  oidcProviders?.includes('cleverbase') === true;
 
 export function CrdMemoDialog({
   open,
@@ -95,9 +92,9 @@ export function CrdMemoDialog({
   const { t } = useTranslation('crd-space');
   const { t: tCommon } = useTranslation('crd-common');
   useRegisterFullscreenEditor(open);
-  const client = useApolloClient();
   const notify = useNotification();
   const { memo, loading, refreshMemo } = useMemoManager({ id: memoId });
+  const updatePolicy = useDocumentCollaborationMetadata(open ? memoId : undefined)?.updatePolicy;
   const editorRef = useRef<Editor | null>(null);
   const { isAuthenticated } = useAuthenticationContext();
   const { loading: currentUserLoading, userModel } = useCurrentUserContext();
@@ -121,6 +118,7 @@ export function CrdMemoDialog({
     connectionStatus,
     synced,
     isReadOnly,
+    readOnlyCode,
     memberCount,
     connectedUsers,
     user,
@@ -130,10 +128,7 @@ export function CrdMemoDialog({
     provider ? () => provider.requestDurability() : undefined
   );
 
-  // Memo images upload into the memo's own storage bucket (where collaborators have FileUpload),
-  // not the ambient space bucket. Mirrors the legacy MUI `MemoDialog`, which passed the memo's
-  // bucket explicitly. The memo always exists when this dialog is open, so no temporary location.
-  const markdownIntegration = useMarkdownEditorIntegration({ storageBucketId: memo?.profile.storageBucket.id });
+  const markdownIntegration = useNativeMarkdownUpload(memo?.id);
 
   // Fullscreen + share parity with the legacy MUI MemoDialog (which exposed both
   // in its header). `CrdFullscreenButton` reads/toggles fullscreen via the DOM
@@ -146,7 +141,7 @@ export function CrdMemoDialog({
     editorRef.current = editor;
   };
 
-  const [updateMemoDisplayName, { loading: savingDisplayName }] = useUpdateMemoDisplayNameMutation();
+  const [renameMemo, { loading: savingDisplayName }] = useRenameMemoDocumentMutation();
   const [editingDisplayName, setEditingDisplayName] = useState(false);
   const [displayNameDraft, setDisplayNameDraft] = useState('');
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -165,12 +160,15 @@ export function CrdMemoDialog({
     memoId,
     requestDurability: () => provider?.requestDurability() ?? Promise.reject(new Error('Memo is not connected')),
     prepare: async id => {
-      const result = (await prepareMemoSigning({ variables: { memoID: id } })).data?.prepareMemoSigning;
+      // A failed signing step is shown as the signing dialog's error stage, which names the next step.
+      const result = (await prepareMemoSigning({ variables: { memoID: id }, context: OWN_ERROR_HANDLING })).data
+        ?.prepareMemoSigning;
       if (!result) throw new Error('Memo signing preparation returned no result');
       return result;
     },
     continueSigning: async attemptID => {
-      const result = (await continueMemoSigning({ variables: { attemptID } })).data?.continueMemoSigning;
+      const result = (await continueMemoSigning({ variables: { attemptID }, context: OWN_ERROR_HANDLING })).data
+        ?.continueMemoSigning;
       if (!result) throw new Error('Memo signing continuation returned no result');
       return result.authorizeUrl;
     },
@@ -198,31 +196,27 @@ export function CrdMemoDialog({
     onEditorMounted(focusTarget);
   };
   const closeSigningDialog = () => setSigningDialogOpen(false);
-  const signedCopiesCount = memo?.signatures.filter(signature => signature.document).length ?? 0;
 
-  const privileges = memo?.authorization?.myPrivileges ?? [];
+  const privileges = memo?.myPrivileges ?? [];
   const hasUpdatePrivileges = privileges.includes(AuthorizationPrivilege.Update);
   const hasDeletePrivileges = privileges.includes(AuthorizationPrivilege.Delete);
   const hasContributePrivileges = privileges.includes(AuthorizationPrivilege.Contribute);
-  const authenticationMethods = authenticationMethodsData?.me.user?.authentication?.methods;
+  const actor = authenticationMethodsData?.viewer.actor;
+  const oidcProviders = actor && 'oidcProviders' in actor ? actor.oidcProviders : undefined;
   const authenticationMethodsReady = isAuthenticated && !authenticationMethodsLoading && !authenticationMethodsError;
   const hasSigningEntitlement = entitlements.includes(LicenseEntitlementType.SpaceFlagMemoSigning);
   const signingIdentityReady = !currentUserLoading && Boolean(userModel);
+  const servedCanSign = memo?.canSign === true;
   const signingAvailableForActor =
-    authenticationMethodsReady && hasContributePrivileges && hasSigningEntitlement && signingIdentityReady;
-  const hasLinkedCleverbase = authenticationMethods?.includes(AuthenticationType.Cleverbase) === true;
-  const hasSigningAccess = canStartMemoSigning(
-    privileges,
-    entitlements,
-    authenticationMethods,
-    authenticationMethodsReady
-  );
+    authenticationMethodsReady && servedCanSign && hasSigningEntitlement && signingIdentityReady;
+  const hasLinkedCleverbase = oidcProviders?.includes('cleverbase') === true;
+  const hasSigningAccess = canStartMemoSigning(servedCanSign, entitlements, oidcProviders, authenticationMethodsReady);
   const canSign = hasSigningAccess && signingIdentityReady;
   const signingIdentityLoading = hasSigningAccess && currentUserLoading;
   const showCleverbaseGuidance = signingAvailableForActor && !hasLinkedCleverbase && Boolean(provider);
 
   const canEditDisplayName = isContribution && hasUpdatePrivileges;
-  const displayName = memo?.profile.displayName ?? t('memo.errors.loading');
+  const displayName = memo?.displayName ?? t('memo.errors.loading');
 
   const handleStartEdit = () => {
     setDisplayNameDraft(displayName);
@@ -234,31 +228,19 @@ export function CrdMemoDialog({
       setEditingDisplayName(false);
       return;
     }
-    await updateMemoDisplayName({ variables: { memoId, displayName: displayNameDraft.trim() } });
+    await renameMemo({ variables: { id: memoId, displayName: displayNameDraft.trim() } });
     setEditingDisplayName(false);
   };
 
   const handleCancelEdit = () => setEditingDisplayName(false);
 
-  // Write the editor's current content directly to Apollo cache so previews update instantly.
-  // The collab room debounces its snapshot save by ~2s; fetching from the server immediately returns stale data.
-  // Instead, we grab the HTML from Tiptap, convert to markdown, and write it to the normalized
-  // cache entry. Connectors schedule a delayed server fetch as a safety net.
+  // After the close durability check, the framing and contribution cards show the edited text (memoPreview).
   const currentMarkdown = () => htmlToMarkdown(editorRef.current?.getHTML() ?? '');
   const finishClose = async () => {
     try {
-      await updateMemoMarkdownCache(
-        editorRef.current,
-        markdown => {
-          client.cache.modify({
-            id: client.cache.identify({ __typename: 'Memo', id: memoId }),
-            fields: { markdown: () => markdown },
-          });
-        },
-        !!provider?.hasLocalEdits
-      );
+      await updateMemoPreviewOnClose(editorRef.current, memoId, !!provider?.hasLocalEdits);
     } catch {
-      // The connector's delayed refetch remains the cache fallback.
+      notify(t('memo.previewRefreshFailed'), 'error');
     }
     onClose();
   };
@@ -317,13 +299,14 @@ export function CrdMemoDialog({
     synced,
     isAuthenticated,
     isReadOnly,
+    readOnlyCode,
     memberCount,
     connectedUsers,
     isContribution,
     hasDeletePrivileges,
     onDelete: handleRequestDelete,
-    contentUpdatePolicy: memo?.contentUpdatePolicy,
-    hasOwner: !!memo?.createdBy?.profile,
+    contentUpdatePolicy: updatePolicy,
+    hasOwner: true,
     myMembershipStatus,
   });
   const footerStatusLabel = closeFinalizing
@@ -363,17 +346,12 @@ export function CrdMemoDialog({
 
   const headerActions = (
     <>
-      {signedCopiesCount > 0 && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
-          onClick={() => setSignedCopiesDialogOpen(true)}
-        >
-          <FileSignature aria-hidden="true" />
-          {t('memo.signing.signedCopiesCount', { count: signedCopiesCount })}
-        </Button>
+      {/* The native Document serves no signatures yet: the signed-copies count reads "not available yet", never a 0. */}
+      {memo && (
+        <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
+          <FileSignature aria-hidden="true" className="size-4" />
+          {t('memo.signing.signedCopiesNotAvailable')}
+        </span>
       )}
       {(canSign || signingIdentityLoading) && (
         <Button
@@ -436,8 +414,10 @@ export function CrdMemoDialog({
           control (Owner / Admins / Contributors) — parity with the CRD whiteboard and the legacy MUI
           memo dialog, and what makes the footer's "ask the owner to change the share settings" message
           actionable. The component is generic via `elementType="memo"`. */}
-      <ShareButton url={memo?.profile.url} disabled={!memo?.profile.url}>
-        {hasUpdatePrivileges && <CrdCollaborationSettings element={memo} elementType="memo" />}
+      <ShareButton url={memo?.url} disabled={!memo?.url}>
+        {hasUpdatePrivileges && (
+          <CrdCollaborationSettings element={memo} elementType="memo" updatePolicy={updatePolicy} />
+        )}
       </ShareButton>
       {!isSmallScreen && <CrdFullscreenButton label={tCommon('fullscreen')} />}
     </>
@@ -458,11 +438,8 @@ export function CrdMemoDialog({
             saveStatus={closeFinalizing ? 'finalizing' : footerProps.saveStatus}
             statusLabel={footerStatusLabel}
             saveErrorLabel={lastSaveError ? t('memo.footer.saveFailed') : undefined}
-            owner={
-              memo?.createdBy?.profile
-                ? { name: memo.createdBy.profile.displayName, url: memo.createdBy.profile.url }
-                : undefined
-            }
+            // The native Document serves no creator yet: the policy-locked footer names the owner "not available yet".
+            owner={{ name: t('memo.footer.ownerNotAvailable') }}
           />
         }
       >
@@ -488,7 +465,7 @@ export function CrdMemoDialog({
                 disabled={editorDisabled}
                 onReady={handleEditorReady}
                 className="h-full"
-                onImageUpload={markdownIntegration.onImageUpload}
+                onImageUpload={markdownIntegration.uploadImage}
                 iframeAllowedUrls={markdownIntegration.iframeAllowedUrls}
                 onError={markdownIntegration.onError}
                 hideEmbedOption={true}

@@ -21,8 +21,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 
-vi.mock('@/core/auth/authentication/hooks/useAuthenticationContext', () => ({
-  useAuthenticationContext: () => ({ isAuthenticated: true, loading: false }),
+vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
+  useCurrentUserContext: () => ({ isAuthenticated: true, loading: false }),
 }));
 
 let usePlatformLevelAuthorizationQueryResult: { data: unknown; loading: boolean } = {

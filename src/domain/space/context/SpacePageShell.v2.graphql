@@ -23,9 +23,9 @@ query SpacePageShell($id: UUID!) {
         displayName
         tagline
         description
-        avatar { file { url } alt }
-        banner { file { url } alt aspectRatio }
-        card { file { url } alt }
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+        banner: facets(namespace: "profile", names: ["banner"]) { namespace name value }
+        card: facets(namespace: "profile", names: ["card"]) { namespace name value }
       }
       can { read update createSubspace manageTemplates saveAsTemplate }
       membership { status }

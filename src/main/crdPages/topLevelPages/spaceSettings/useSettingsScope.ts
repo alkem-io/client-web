@@ -69,7 +69,7 @@ export function useSettingsScope(): SettingsScope {
     guidelinesId: space.id,
     // The account section of pickers is the top-level space's hosting account, as before (L1/L2 have none).
     accountId: level === 'L0' ? (space.host?.account?.id ?? undefined) : undefined,
-    displayName: space.about.displayName,
+    displayName: space.about.displayName ?? '',
     tagline: space.about.tagline ?? undefined,
     canUpdate: space.can.update,
     canCreateSubspace: space.can.createSubspace,

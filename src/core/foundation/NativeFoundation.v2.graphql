@@ -6,7 +6,7 @@ query V2Foundation($origin: String!, $resolveHomepage: Boolean!) {
       id
       actorType
       url
-      about { displayName tagline avatar { file { url } } }
+      about { displayName tagline avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value } }
       settings
       notificationPrefs
       ... on User { firstName lastName }

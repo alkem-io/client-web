@@ -23,9 +23,9 @@ query NativeRouteResolution($url: String!) {
         about {
           displayName
           tagline
-          avatar { alt file { id url } }
-          card { alt file { id url } }
-          banner { alt aspectRatio file { id url } }
+          avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+          banner: facets(namespace: "profile", names: ["banner"]) { namespace name value }
+          card: facets(namespace: "profile", names: ["card"]) { namespace name value }
         }
       }
     }

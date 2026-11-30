@@ -1,4 +1,5 @@
 import type { NativeConfigurationQuery, V2FoundationQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 
 export const anonymousContext = {
   requester: '00000000-0000-0000-0000-000000000008',
@@ -9,7 +10,8 @@ export const foundationTestData = (): V2FoundationQuery & NativeConfigurationQue
   config: {
     __typename: 'Config',
     platformId: '00000000-0000-0000-0000-000000000001',
-    matrix: { __typename: 'ConfigMatrix', sessionBaseUrl: '/api/matrix' },
+    matrix: { __typename: 'ConfigMatrix', sessionBaseUrl: '/', serverName: 'matrix.example.test' },
+    activityKinds: [],
     languages: ['en', 'nl'],
     defaultLanguage: 'en',
     features: { 'landing-page': false },
@@ -59,8 +61,10 @@ export const memberFoundationTestData = (): V2FoundationQuery & NativeConfigurat
       __typename: 'User',
       id: memberContext.effective,
       actorType: 'user',
+      firstName: 'Current',
+      lastName: 'member',
       url: '/member',
-      about: { __typename: 'About', displayName: 'Current member', tagline: 'Own profile' },
+      about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Current member', tagline: 'Own profile' },
       settings: {
         home_space: { id: '00000000-0000-0000-0000-000000000052', auto_redirect: true },
         notification_sounds: { chat_message: false, in_app: true },

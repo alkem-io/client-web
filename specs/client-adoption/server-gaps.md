@@ -205,3 +205,28 @@ request count/shape and end-to-end HTTP p50/p95 against the previous Pi result,
 identifying both pins and the tested shapes. Missing measurements remain an open
 acceptance requirement. The public deployment changes only on an explicit
 release instruction from the orchestrator.
+
+## S30 restoration gaps (client-restore-all, 2026-11-30)
+
+S30-CLIENT-FEATURES-STAY brought upstream 16f797efe client code back wherever the lost piece came from its own call.
+These lost pieces came from the same legacy read a native replacement now serves, so their original code cannot
+return without replacing that native path. They stay visible gaps until a native carrier serves them; census rows
+are in the client-restore-all census (`/tmp/claude-1000/cra-census-*.md`, ids below).
+
+| Gap (census id) | Reproduction | Follow-up |
+| --- | --- | --- |
+| Matrix session recovery, renewal, pre-call rotation, cross-tab propagation (E-16) | Expire or reject the Matrix session: chat stops with a generic alert and does not restart | Native session restart on SessionLoggedOut/expiry from the foundation grant |
+| URL-resolver ids collaborationId, calloutsSetId, calloutId, contributionId, whiteboardId, calendarId, calendarEventId, templatesSetId, discussionId (D-U1) | Readers of these UrlResolver fields get undefined on native routes | Server resolve returns the ids, or each reader moves to its native document |
+| Dashboard activity text and document parent (C-10) | Comment, discussion and update-sent entries render with an empty title | V2DashboardActivity carries the text and the parent callout |
+| Space-template preview whiteboard/memo kind (C-16) | Starter whiteboard/memo callouts preview as a generic document | SpaceTemplatePicker selects the content docType |
+| Live activity in the space activity dialog (E-17) | New activity appears only after reopening | Native activity push |
+| Callout reactions, framing whiteboard bucket/privileges/preview settings, memo signed-copies count (S-06 S-08 S-09 S-10 C-07) | Feed and dialog show no reactions; framing whiteboard uploads get an empty bucket; UPDATE controls hidden; signed-copies chip 0 | mapPostToCallout reads them from the native Post/Document |
+| Contributor collection role badge and joined date, lazy per-type full set (C-09) | Cards show no lead/member badge or "Joined this space" | ContributorsContent carries role and joined date |
+| Spaces collection expanded What/Why/Who excerpts (C-10) | The expanded card variant shows no excerpts | SpacesContent carries the about excerpts |
+| Direct-message contactability check before a text send (D-M1) | Upstream looks up the counterpart's ActorDetails and stops the send on a failed lookup; server-go has no actor(id:) read, so restoring it would block every text DM | A native contactability verdict on the conversation member |
+| Header language choice saved to the account (D-N2) | The header switch changes only the display language; the account settings tab keeps saving | Wire the native setSettings write to the header (native, not upstream code) |
+| NonIdentity on Docs, Spaces and the resolver routes (D-T3) | Upstream bounces non-identity pages on the identity origin; the native config maps no issuer (E-15), so there is no identity origin and the wrapper would only hold every route on the authentication load (Home and VC keep it) | Map the issuer (E-15), then wrap the routes as upstream |
+| Rich notification text (A7) | The native bell shows the native item wording; upstream's mapper reads the legacy InAppNotification payload (space, post and role names), the native notice carries only their ids (the new-notification sound A8 plays on the native unread delta) | A native item mapper over the notice's ref faces |
+| `/registration` signed-in redirect (C-6) | A registered signed-in visitor on `/registration` sees the form; `/sign_up` already sends them home through the native guest-aware check | The same native check on `/registration` "/" with its legacy-page guard tuple |
+| Config `authentication.providers` (E-15) | useIdentityOrigin/useRedirectToIdentityDomain get no issuer | Map NativeConfig authProviders in legacyConfigDataMapper |
+| Upstream GraphQL link chain and subscriptions (E-02) | The adopted V2 client keeps its own chain (request context, retry, plain HttpLink with credentials; no ws or upload link) and per-hook error handling; upstream's guest-header, global error toast, Sentry logger and cookie-expiry redirect links are not composed into it, and server-go has no GraphQL subscriptions (live updates over Matrix, user 2026-11-30) | Native equivalents per link only if a flow needs one |

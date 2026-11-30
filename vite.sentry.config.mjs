@@ -8,6 +8,8 @@ import { sentryVitePlugin } from '@sentry/vite-plugin';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { version } from './package.json';
 import { generateMetaJson } from './build-utils.mjs';
+import { elementCallStaticCopy } from './vite.element-call.mjs';
+import { thirdPartyLicenses } from './vite.third-party-licenses.mjs';
 
 export default defineConfig({
   resolve: {
@@ -38,31 +40,6 @@ export default defineConfig({
         entryFileNames: 'assets/[name][hash].js',
         chunkFileNames: 'assets/[name][hash].js',
         assetFileNames: 'assets/[name][hash].[ext]',
-        manualChunks(id) {
-          if (!id.includes('node_modules')) return;
-
-          // Extract the actual package name from the module path.
-          // With pnpm, paths look like: .pnpm/pkg@ver/node_modules/pkg/file.js
-          // The package name is what comes after the LAST node_modules/
-          const parts = id.split('node_modules/');
-          const segment = parts[parts.length - 1];
-          const pkg = segment.startsWith('@')
-            ? segment.split('/').slice(0, 2).join('/')
-            : segment.split('/')[0];
-
-          // DO NOT manually chunk react/react-dom/scheduler — Rollup must
-          // place them to avoid circular cross-chunk dependencies.
-
-          if (pkg === '@apollo/client' || pkg === 'apollo-upload-client') return 'vendor-apollo';
-          if (pkg.startsWith('@tiptap/')) return 'vendor-tiptap';
-          if (pkg === 'yjs' || pkg === 'y-prosemirror' || pkg === 'socket.io-client') return 'vendor-realtime';
-          if (pkg.startsWith('@sentry/') || pkg === '@elastic/apm-rum') return 'vendor-monitoring';
-          if (
-            pkg === 'lodash-es' || pkg === 'formik' || pkg === 'yup' ||
-            pkg === 'date-fns' || pkg === 'axios' || pkg === 'react-router' ||
-            pkg === 'react-i18next' || pkg === 'i18next'
-          ) return 'vendor-utils';
-        },
       },
     },
   },
@@ -94,6 +71,8 @@ export default defineConfig({
         generateMetaJson();
       },
     },
+    elementCallStaticCopy(),
+    thirdPartyLicenses(),
     // Bundle analyzer - generates stats.html when ANALYZE=true
     process.env.ANALYZE === 'true' && visualizer({
       open: true,

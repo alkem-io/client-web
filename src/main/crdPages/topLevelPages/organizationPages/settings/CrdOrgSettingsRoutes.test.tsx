@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrgSettingsAccessMode } from '../useCanEditOrganizationSettings';
 
 // This test is about which route wins for a given URL. The settings shell and the
@@ -21,6 +21,19 @@ vi.mock('../useCanEditOrganizationSettings', () => ({
 }));
 
 import CrdOrgSettingsRoutes from './CrdOrgSettingsRoutes';
+
+// Load every lazily rendered tab module in fixture setup, so each test's timeout covers its route, not loading its
+// module graph, which takes seconds when the whole suite runs in parallel.
+beforeAll(async () => {
+  await Promise.all([
+    import('./profile/CrdOrgProfileTab'),
+    import('./account/CrdOrgAccountTab'),
+    import('./community/CrdOrgAssociatesTab'),
+    import('./membership/CrdOrgMembershipTab'),
+    import('./invitations/CrdOrgInvitationsTab'),
+    import('./settings/CrdOrgSettingsTab'),
+  ]);
+}, 60_000);
 
 const LocationProbe = () => <div data-testid="location">{useLocation().pathname}</div>;
 

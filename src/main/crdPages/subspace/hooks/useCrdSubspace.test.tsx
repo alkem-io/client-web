@@ -11,23 +11,32 @@ import {
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { getInitials } from '@/crd/lib/getInitials';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import SubspaceContextProvider from '@/domain/space/context/SubspaceContext';
 import { spacePageVariables, spaceTreeVariables } from '@/domain/space/hooks/useSpacePage';
 import { UrlResolverProvider } from '@/main/routing/urlResolver/UrlResolverProvider';
 import { mapInnovationFlowPhases, mapSubspaceBanner, mapSubspaceSidebar } from '../dataMappers/subspacePageDataMapper';
 import { useCrdSubspace } from './useCrdSubspace';
 
-vi.mock('@/core/auth/authentication/context/AuthenticationProvider', async () => {
-  const { createContext } = await import('react');
-  return { AuthenticationContext: createContext({ isAuthenticated: true }) };
+vi.mock('@/core/foundation/NativeFoundationProvider', async () => {
+  const { memberFoundationTestData } = await import('@/core/foundation/foundationTestData');
+  return { useNativeFoundation: () => ({ data: memberFoundationTestData(), loading: false }) };
 });
 
 // ---- 021 D1 / D2 fixtures ----------------------------------------------------
 
-const file = (url: string) => ({ __typename: 'File', id: `file${url}`, url });
-const ref = (url: string) => ({ __typename: 'FileRef', alt: `alt${url}`, file: file(url) });
+const image = (name: string, id: string, alt?: string, aspectRatio?: number) => ({
+  __typename: 'AboutFacet',
+  namespace: 'profile',
+  name,
+  value: { file_id: id, alt: alt ?? null, aspect_ratio: aspectRatio ?? null },
+});
 
-const face = (id: string, depth: number, banner: unknown = { ...ref(`/banner-${id}`), aspectRatio: 7 }) => ({
+const face = (
+  id: string,
+  depth: number,
+  banner: ReturnType<typeof image> | null = image('banner', `banner-${id}`, `alt/banner-${id}`, 7)
+) => ({
   __typename: 'Space',
   id,
   entityType: 'space',
@@ -38,15 +47,20 @@ const face = (id: string, depth: number, banner: unknown = { ...ref(`/banner-${i
     __typename: 'About',
     displayName: `Space ${id}`,
     tagline: `Tagline ${id}`,
-    avatar: ref(`/avatar-${id}`),
-    card: ref(`/card-${id}`),
-    banner,
+    ...aboutFacetFixture([image('avatar', `avatar-${id}`), image('card', `card-${id}`), ...(banner ? [banner] : [])]),
   },
 });
 
 const stages = [
-  { __typename: 'Stage', id: 'stage-b', name: 'Build', description: 'Second', sortOrder: 2 },
-  { __typename: 'Stage', id: 'stage-a', name: 'Explore', description: null, sortOrder: 1 },
+  {
+    __typename: 'Stage',
+    id: 'stage-b',
+    name: 'Build',
+    description: 'Second',
+    sortOrder: 2,
+    settings: { visible: true },
+  },
+  { __typename: 'Stage', id: 'stage-a', name: 'Explore', description: null, sortOrder: 1, settings: { visible: true } },
 ];
 
 type Settings = { subspace_sidebar?: string[]; sort_mode?: string };
@@ -83,7 +97,7 @@ const actor = (typename: string, id: string, actorType: string) => ({
   about: {
     __typename: 'About',
     displayName: `Actor ${id}`,
-    avatar: { __typename: 'FileRef', alt: null, file: { __typename: 'File', url: `/a-${id}` } },
+    ...aboutFacetFixture([image('avatar', `a-${id}`)]),
     location: { city: 'Delft', country: 'NL' },
   },
 });
@@ -125,8 +139,6 @@ const spaceDocument = (id: string, depth: number, settings: Settings, overrides:
     ...face(id, depth).about,
     description: `Description ${id}`,
     location: null,
-    facets: [],
-    banner: null,
   },
   links: [],
   classifications: [],
@@ -135,6 +147,7 @@ const spaceDocument = (id: string, depth: number, settings: Settings, overrides:
   host: null,
   leads: [actor('User', 'u1', 'user'), actor('Organization', 'o1', 'organization')],
   stages,
+  currentStage: { __typename: 'Stage', id: 'stage-b' },
   membership: { __typename: 'Membership', roles: [], status: 'NONE', request: null },
   parent: null,
   entitlements: [],
@@ -151,13 +164,13 @@ const child = (id: string, pinned: boolean) => ({
   status: 'ACTIVE',
   isContentPublic: false,
   pinned,
+  subspaceSortOrder: 0,
   tags: [],
   about: {
     __typename: 'About',
     displayName: `Child ${id}`,
     tagline: null,
-    avatar: { __typename: 'FileRef', file: { __typename: 'File', url: `/child-avatar-${id}` } },
-    card: null,
+    ...aboutFacetFixture([image('avatar', `child-avatar-${id}`)]),
   },
   membership: null,
   can: { __typename: 'SpaceCan', read: true },
@@ -248,9 +261,9 @@ const legacyProfile = (id: string): LegacyProfile => ({
   displayName: `Space ${id}`,
   tagline: `Tagline ${id}`,
   url: `/${id}`,
-  avatar: { uri: `/avatar-${id}` },
-  cardBanner: { uri: `/card-${id}` },
-  banner: { uri: `/banner-${id}`, alternativeText: `alt/banner-${id}`, aspectRatio: 7 },
+  avatar: { uri: `/api/files/avatar-${id}` },
+  cardBanner: { uri: `/api/files/card-${id}` },
+  banner: { uri: `/api/files/banner-${id}`, alternativeText: `alt/banner-${id}`, aspectRatio: 7 },
 });
 // C:main/crdPages/subspace/hooks/useCrdSubspace.ts:194-208 (71f8ddcf7)
 const legacyStackItem = (id: string, profile: LegacyProfile) => ({
@@ -271,7 +284,7 @@ const legacyLead = (id: string, type: string) => ({
   id,
   profile: {
     displayName: `Actor ${id}`,
-    avatar: { uri: `/a-${id}` },
+    avatar: { uri: `/api/files/a-${id}` },
     url: `/${type}/${id}`,
     location: { city: 'Delft', country: 'NL' },
   },
@@ -303,7 +316,8 @@ describe('useCrdSubspace (021 T019, from D1 and D2 only)', () => {
     expect(result.current.ancestorCrumbs).toEqual([legacyHop(legacyProfile('root'), 'cardBanner')]);
     expect(result.current.sidebar).toEqual(legacySidebar('l1'));
     expect(result.current.phases).toEqual(legacyPhases);
-    expect(result.current.subspaceAvatarUrl).toBe('/avatar-l1');
+    expect(result.current.currentPhaseId).toBe('stage-b');
+    expect(result.current.subspaceAvatarUrl).toBe('/api/files/avatar-l1');
     expect(sent).toEqual([]);
   });
 
@@ -337,11 +351,15 @@ describe('useCrdSubspace (021 T019, from D1 and D2 only)', () => {
     });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    expect(result.current.banner).toMatchObject({ title: 'Space l3', bannerUrl: '/banner-root', bannerAspectRatio: 7 });
+    expect(result.current.banner).toMatchObject({
+      title: 'Space l3',
+      bannerUrl: '/api/files/banner-root',
+      bannerAspectRatio: 7,
+    });
     expect(result.current.ancestorCrumbs.map(crumb => [crumb.label, crumb.avatar?.src])).toEqual([
-      ['Space root', '/card-root'],
-      ['Space l1', '/avatar-l1'],
-      ['Space l2', '/avatar-l2'],
+      ['Space root', '/api/files/card-root'],
+      ['Space l1', '/api/files/avatar-l1'],
+      ['Space l2', '/api/files/avatar-l2'],
     ]);
     expect(result.current.parentSpaceStack.map(item => item.href)).toEqual(['/root', '/l1', '/l2']);
   });
@@ -405,7 +423,7 @@ describe('useCrdSubspace (021 T019, from D1 and D2 only)', () => {
         name: 'Child c1',
         initials: 'CC',
         href: '/child-c1',
-        avatarUrl: '/child-avatar-c1',
+        avatarUrl: '/api/files/child-avatar-c1',
         isPrivate: true,
         isPinned: true,
       },

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { checkRouteCensus, routeDeclarations } from './route-census.mjs';
 
-export const LEGACY_COMMIT = '71f8ddcf7d0a97097a4de445c0ddc0c8a8ecb252';
+export const LEGACY_COMMIT = '16f797efe267740052628840bad2cfb9b7cf8ef0';
 const compact = text => text.replace(/\s+/g, ' ').trim();
 const routeLike = source => /\bRoute\b/.test(source);
 const isProtected = file =>
@@ -161,6 +161,36 @@ function importResolver(files, read) {
       return target && hasExport(target, name, next);
     });
   }
+  // Shared loaders use a literal property of an imported route declaration, with the same
+  // literal import check as inline loaders.
+  function declaredLoader(file, reference) {
+    if (!reference || !ts.isPropertyAccessExpression(reference) || !ts.isIdentifier(reference.expression)) return;
+    const alias = info(file).imports.get(reference.expression.text);
+    if (!alias || alias.exported === '*' || alias.exported === 'default') return;
+    const owner = moduleFile(file, alias.module);
+    if (!owner) return;
+    const exportedConsts = info(owner).ast.statements
+      .filter(
+        statement =>
+          ts.isVariableStatement(statement) &&
+          statement.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword) &&
+          (statement.declarationList.flags & ts.NodeFlags.Const)
+      )
+      .flatMap(statement => [...statement.declarationList.declarations]);
+    const initializer = exportedConsts.find(item => ts.isIdentifier(item.name) && item.name.text === alias.exported)
+      ?.initializer;
+    const declaration = initializer && ts.isSatisfiesExpression(initializer) ? initializer.expression : initializer;
+    if (!declaration || !ts.isObjectLiteralExpression(declaration)) return;
+    if (
+      declaration.properties.some(
+        property => ts.isSpreadAssignment(property) || (property.name && ts.isComputedPropertyName(property.name))
+      )
+    )
+      return;
+    const properties = declaration.properties.filter(property => property.name?.getText() === reference.name.text);
+    if (properties.length !== 1 || !ts.isPropertyAssignment(properties[0])) return;
+    return { file: owner, callback: properties[0].initializer };
+  }
   function binding(file, name, seen = new Set()) {
     const key = `${file}:${name}`;
     if (seen.has(key)) throw new Error(`cyclic component binding: ${key}`);
@@ -204,8 +234,9 @@ function importResolver(files, read) {
       ts.forEachChild(node, imports);
     }
     imports(local);
-    if (ts.isCallExpression(local) && local.arguments.length === 1 && targets.length === 1) {
-      const callback = local.arguments[0];
+    const shared = ts.isCallExpression(local) && declaredLoader(file, local.arguments[0]);
+    if (ts.isCallExpression(local) && local.arguments.length === 1 && (targets.length === 1 || shared)) {
+      const callback = shared ? shared.callback : local.arguments[0];
       const loader = binding(file, local.expression.getText(), new Set([...seen, key]));
       if (
         ['external:react#lazy', 'src/core/lazyLoading/lazyWithGlobalErrorHandler.ts#lazyWithGlobalErrorHandler'].includes(
@@ -215,9 +246,13 @@ function importResolver(files, read) {
         callback.parameters.length === 0 &&
         ts.isCallExpression(callback.body) &&
         callback.body.expression.kind === ts.SyntaxKind.ImportKeyword &&
-        callback.body.arguments.length === 1
-      )
-        return targets[0];
+        callback.body.arguments.length === 1 &&
+        ts.isStringLiteral(callback.body.arguments[0])
+      ) {
+        return shared
+          ? imported(shared.file, { module: callback.body.arguments[0].text, exported: 'default' }, seen)
+          : targets[0];
+      }
     }
     return `${key}:${compact(local.getText())}:${targets.sort().join('|')}`;
   }
@@ -234,6 +269,7 @@ export function checkNoNewPages({
   readCurrent,
   exceptions,
   routeModules = {},
+  componentBindings = {},
   retiredModules = /** @type {string[]} */ ([]),
 }) {
   const findings = [];
@@ -272,10 +308,17 @@ export function checkNoNewPages({
         JSON.stringify(routeDeclarations(file, readCurrent(file))) !==
           JSON.stringify(declaredRoutes ?? routeDeclarations(file, readBaseline(file)))
       ) {
-        findings.push(`Route declarations differ from 71f8: ${file}`);
+        findings.push(`Route declarations differ from 16f7: ${file}`);
       }
-      for (const [name, origin] of actual.components)
-        if (expected.components.get(name) !== origin) findings.push(`Route component rebound: ${file}: ${name}`);
+      const declaredBindings = declaredRoutes ? componentBindings[file] : undefined;
+      for (const [name, origin] of actual.components) {
+        const declared = declaredBindings?.[name];
+        if (declared && !baselineFiles.has(declared.split('#')[0])) {
+          findings.push(`Declared route binding is outside the legacy baseline: ${file}: ${name}`);
+        } else if ((declared ?? expected.components.get(name)) !== origin) {
+          findings.push(`Route component rebound: ${file}: ${name}`);
+        }
+      }
     } catch (error) {
       findings.push(`Route component resolution failed: ${file}: ${error.message}`);
     }
@@ -300,7 +343,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!cache.has(file)) cache.set(file, git(['show', `${LEGACY_COMMIT}:${file}`]));
     return cache.get(file);
   };
-  const fixture = JSON.parse(readCurrent('scripts/parity/fixtures/legacy-routes.71f8.json'));
+  const fixture = JSON.parse(readCurrent('scripts/parity/fixtures/legacy-routes.16f7.json'));
   const exceptions = JSON.parse(readCurrent('scripts/parity/data-file-exceptions.json'));
   const findings = [
     ...checkRouteCensus(fixture, readCurrent, readBaseline),
@@ -311,6 +354,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       readCurrent,
       exceptions,
       routeModules: fixture.runtimeIncrement?.routeModules,
+      componentBindings: fixture.runtimeIncrement?.componentBindings,
       retiredModules: fixture.policy.retiredComponents,
     }),
   ];

@@ -9,7 +9,7 @@ import { useSpace } from '@/domain/space/context/useSpace';
 import { useFlowReplaceFlow } from './useFlowReplaceFlow';
 
 export type LayoutReplaceFlowConnectorProps = {
-  collaborationId: string | undefined;
+  spaceId: string | undefined;
   /**
    * Number of callouts currently attached to this collaboration. Drives the
    * destructive "replace all" confirmation in `CrdApplySpaceTemplateDialog`. Must
@@ -26,7 +26,7 @@ export type LayoutReplaceFlowConnectorProps = {
    */
   disabledReason?: string;
   /** Called after the replace mutation completes + refetches land. */
-  onApplyComplete?: () => void;
+  onApplyComplete?: () => Promise<void>;
   /**
    * Reports whether the replace mutation is in flight, so the parent can dim
    * the columns area and overlay a "Loading new flow…" indicator. Mirrors
@@ -43,7 +43,7 @@ export type LayoutReplaceFlowConnectorProps = {
  * `TemplatePicker` + `CrdApplySpaceTemplateDialog` as sibling portals.
  */
 export function LayoutReplaceFlowConnector({
-  collaborationId,
+  spaceId,
   existingCalloutsCount,
   disabledReason,
   onApplyComplete,
@@ -53,7 +53,7 @@ export function LayoutReplaceFlowConnector({
   const {
     space: { accountId, levelZeroSpaceId },
   } = useSpace();
-  const replaceFlow = useFlowReplaceFlow({ collaborationId, levelZeroSpaceId, accountId, onApplyComplete });
+  const replaceFlow = useFlowReplaceFlow({ spaceId, levelZeroSpaceId, accountId, onApplyComplete });
 
   // Mirror the connector's local `importing` flag up to the parent so it can
   // render the loading overlay over the columns area while the mutation +
@@ -71,7 +71,7 @@ export function LayoutReplaceFlowConnector({
           size="sm"
           className="gap-2 shrink-0"
           onClick={replaceFlow.open}
-          disabled={!collaborationId || replaceFlow.importing}
+          disabled={!spaceId || replaceFlow.importing}
         >
           <Replace aria-hidden="true" className="size-4" />
           {t('layout.replaceFlow.button')}

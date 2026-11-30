@@ -1,17 +1,13 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
+import { act, fireEvent, render as renderWithTestingLibrary, screen, waitFor } from '@testing-library/react';
+import type { PropsWithChildren, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import type { ContributionDefaults } from '@/crd/forms/callout/types';
 
 const harness = vi.hoisted(() => ({
   applyDraft: vi.fn(),
-  allowedTypes: [] as string[],
-  selectedTemplateContent: undefined as
-    | { type: 'post'; defaultDescription: string }
-    | { type: 'whiteboard'; sourceWhiteboardId: string }
-    | undefined,
-  selectedTemplateId: undefined as string | undefined,
   onCancel: undefined as (() => Promise<boolean>) | undefined,
   dialogOpenChange: undefined as ((open: boolean) => void) | undefined,
   whiteboardApplyDraft: vi.fn(),
@@ -21,38 +17,24 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useSpaceTemplatesManagerQuery: () => ({ data: undefined }),
-}));
-
 vi.mock('@/domain/space/context/useSpace', () => ({
   useSpace: () => ({ space: { accountId: 'account-1' } }),
 }));
 
-vi.mock('@/main/crdPages/templates/useTemplatePicker', () => ({
-  useTemplatePicker: ({ allowedTypes }: { allowedTypes: string[] }) => {
-    harness.allowedTypes = allowedTypes;
-    return {
-      selectedTemplateContent: harness.selectedTemplateContent,
-      selectedTemplateId: harness.selectedTemplateId,
-      openPicker: vi.fn(),
-      pickerProps: {},
-    };
-  },
-}));
-
-vi.mock('@/crd/components/templates/TemplatePicker', () => ({
-  TemplatePicker: () => null,
+vi.mock('@/main/crdPages/templates/settingsTemplates/useReportTemplateFailure', () => ({
+  useReportTemplateFailure: () => vi.fn(),
 }));
 
 vi.mock('@/crd/forms/callout/ResponseDefaultsDialog', () => ({
   ResponseDefaultsDialog: ({
+    open,
     templateSlot,
     whiteboardSlot,
     onCancel,
     onOpenChange,
     values,
   }: {
+    open: boolean;
     templateSlot?: (args: { applyDraft: typeof harness.applyDraft }) => ReactNode;
     whiteboardSlot?: (args: {
       draft: ContributionDefaults;
@@ -64,12 +46,13 @@ vi.mock('@/crd/forms/callout/ResponseDefaultsDialog', () => ({
   }) => {
     harness.onCancel = onCancel;
     harness.dialogOpenChange = onOpenChange;
-    return (
+    return open ? (
       <>
+        <input aria-label="response-defaults-editor" />
         {templateSlot?.({ applyDraft: harness.applyDraft })}
         {whiteboardSlot?.({ draft: values, applyDraft: harness.whiteboardApplyDraft })}
       </>
-    );
+    ) : null;
   },
 }));
 
@@ -85,55 +68,136 @@ const values = {
   whiteboardContentAvailable: false,
 };
 
+let operations: { name: string; kind?: string }[];
+
+function render(element: ReactNode) {
+  const client = new ApolloClient({
+    cache: createV2Cache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          const {
+            operationName: name,
+            variables: { kind },
+          } = operation;
+          operations.push({ name, kind });
+          const pageInfo = { __typename: 'PageInfo', hasNextPage: false, endCursor: null };
+          const template = {
+            __typename: 'Template',
+            id: 'template-1',
+            kind,
+            url: null,
+            tags: [],
+            about: { __typename: 'About', displayName: 'Saved template', description: null, card: [] },
+          };
+          if (name === 'SettingsPostTemplates') observer.next({ data: { templates: [template] } });
+          if (name === 'SettingsPostTemplateLibrary') {
+            observer.next({ data: { library: { __typename: 'NodeConnection', edges: [], pageInfo } } });
+          }
+          if (name === 'ResponseDefaultTemplateBody') {
+            observer.next({
+              data: {
+                node: {
+                  ...template,
+                  about: {
+                    __typename: 'About',
+                    response: [{ __typename: 'AboutFacet', name: 'response_default', value: 'memo template body' }],
+                  },
+                },
+              },
+            });
+          }
+          if (name === 'ResponseDefaultWhiteboardPreview') {
+            observer.next({
+              data: {
+                subtree: {
+                  __typename: 'NodeConnection',
+                  edges: [
+                    {
+                      __typename: 'NodeEdge',
+                      node: { __typename: 'Document', id: 'board', docType: 'EXCALIDRAW', preview: null },
+                    },
+                  ],
+                },
+              },
+            });
+          }
+          observer.complete();
+        })
+    ),
+  });
+  const Wrapper = ({ children }: PropsWithChildren) => <ApolloProvider client={client}>{children}</ApolloProvider>;
+  return renderWithTestingLibrary(element, { wrapper: Wrapper });
+}
+
 describe('ResponseDefaultsConnector template boundaries', () => {
   beforeEach(() => {
     harness.applyDraft.mockReset();
-    harness.allowedTypes = [];
-    harness.selectedTemplateContent = undefined;
-    harness.selectedTemplateId = undefined;
     harness.onCancel = undefined;
     harness.dialogOpenChange = undefined;
     harness.whiteboardApplyDraft.mockReset();
+    operations = [];
   });
 
-  it('keeps memo defaults on the Markdown/post-template path', async () => {
-    harness.selectedTemplateContent = { type: 'post', defaultDescription: 'memo template body' };
-    harness.selectedTemplateId = 'post-template-1';
-
-    render(
-      <ResponseDefaultsConnector open={true} onOpenChange={vi.fn()} type="memo" values={values} onSave={vi.fn()} />
-    );
-
-    expect(harness.allowedTypes).toEqual(['post']);
+  it('loads native templates only once the picker opens and applies the response text to the local draft', async () => {
+    const props = { onOpenChange: vi.fn(), type: 'memo' as const, values, onSave: vi.fn(), spaceId: 'space-1' };
+    const { rerender } = render(<ResponseDefaultsConnector {...props} open={false} />);
+    await act(async () => {});
+    expect(operations).toEqual([]);
+    rerender(<ResponseDefaultsConnector {...props} open={true} />);
+    expect(screen.getByRole('textbox', { name: 'response-defaults-editor' })).toBeVisible();
+    await act(async () => {});
+    expect(operations).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'responseDefaults.templatePlaceholder' }));
+    await screen.findByRole('button', { name: 'card.preview: Saved template' });
+    expect(operations).toHaveLength(3);
+    expect(operations).toContainEqual({ name: 'SettingsPostTemplates', kind: 'RESPONSE_DEFAULT' });
+    expect(operations.filter(operation => operation.name === 'SettingsPostTemplateLibrary')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'card.use' }));
     await waitFor(() => expect(harness.applyDraft).toHaveBeenCalledWith({ postDescription: 'memo template body' }));
+    expect(operations.filter(operation => operation.name === 'ResponseDefaultTemplateBody')).toHaveLength(1);
+    expect(props.onSave).not.toHaveBeenCalled();
   });
 
   it('applies a whiteboard template by source id without snapshot bytes', async () => {
-    harness.selectedTemplateContent = { type: 'whiteboard', sourceWhiteboardId: 'whiteboard-source-1' };
-    harness.selectedTemplateId = 'whiteboard-template-1';
-
-    render(
-      <ResponseDefaultsConnector
-        open={true}
-        onOpenChange={vi.fn()}
-        type="whiteboard"
-        values={values}
-        onSave={vi.fn()}
-      />
-    );
-
-    expect(harness.allowedTypes).toEqual(['whiteboard']);
-    await waitFor(() =>
-      expect(harness.applyDraft).toHaveBeenCalledWith({
-        sourceWhiteboardId: 'whiteboard-source-1',
-        sourceCalloutId: undefined,
-        whiteboardContentAvailable: true,
-        clearWhiteboardContent: false,
-      })
-    );
-    const appliedDraft = harness.applyDraft.mock.calls[0]?.[0];
-    expect(appliedDraft).toHaveProperty('sourceCalloutId', undefined);
-    expect(appliedDraft).not.toHaveProperty('whiteboardContent');
+    const consoleError = vi.spyOn(console, 'error');
+    try {
+      render(
+        <ResponseDefaultsConnector
+          open={true}
+          onOpenChange={vi.fn()}
+          type="whiteboard"
+          values={values}
+          onSave={vi.fn()}
+          spaceId="space-1"
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'responseDefaults.templatePlaceholder' }));
+      await screen.findByRole('button', { name: 'card.preview: Saved template' });
+      expect(operations).toHaveLength(3);
+      expect(operations).toContainEqual({ name: 'SettingsPostTemplates', kind: 'DOCUMENT' });
+      fireEvent.click(screen.getByRole('button', { name: 'card.preview: Saved template' }));
+      expect(await screen.findByText('preview.whiteboard.empty')).toBeVisible();
+      expect(operations).toHaveLength(4);
+      expect(operations[3]?.name).toBe('ResponseDefaultWhiteboardPreview');
+      fireEvent.click(screen.getByRole('button', { name: 'card.use' }));
+      await waitFor(() =>
+        expect(harness.applyDraft).toHaveBeenCalledWith({
+          sourceWhiteboardId: 'board',
+          sourceCalloutId: undefined,
+          whiteboardContentAvailable: true,
+          clearWhiteboardContent: false,
+        })
+      );
+      const appliedDraft = harness.applyDraft.mock.calls[0]?.[0];
+      expect(appliedDraft).toHaveProperty('sourceCalloutId', undefined);
+      // The template supersedes a native whiteboard draft made earlier (the submit prefers a draft).
+      expect(appliedDraft).toHaveProperty('whiteboardDraft', undefined);
+      expect(appliedDraft).not.toHaveProperty('whiteboardContent');
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it('does not delete an already accepted draft when the dialog is reopened and cancelled', async () => {

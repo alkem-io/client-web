@@ -32,7 +32,7 @@ describe('mapOrgInvitationToCardData (062, T011; MembershipRequest.resource = or
     const card = mapOrgInvitationToCardData(pendingOrganizationRequest('inv-1'), t, tCommon);
     expect(card.id).toBe('inv-1');
     expect(card.organizationName).toBe('Acme Org');
-    expect(card.organizationAvatarUrl).toBe('acme.png');
+    expect(card.organizationAvatarUrl).toBe('/api/files/acme.png');
     expect(card.color).toBeTruthy();
   });
 
@@ -66,7 +66,7 @@ describe('mapOrgApplicationToCardData (062, T011)', () => {
     expect(card).toMatchObject({
       id: 'app-1',
       organizationName: 'Acme Org',
-      organizationAvatarUrl: 'acme.png',
+      organizationAvatarUrl: '/api/files/acme.png',
       organizationHref: '/organization/org-app-1',
     });
     expect(card.color).toBeTruthy();
@@ -89,7 +89,7 @@ describe('space request cards and detail (Viewer.pendingInvitations / pendingApp
     expect(card).toMatchObject({
       id: 'inv-1',
       spaceName: 'A Space',
-      spaceAvatarUrl: 'card.png',
+      spaceAvatarUrl: '/api/files/card.png',
       senderName: 'Jane Doe',
       organizationName: 'Org',
     });

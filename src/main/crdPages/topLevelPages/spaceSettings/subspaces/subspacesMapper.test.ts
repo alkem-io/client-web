@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { NativeSubspaceCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { mapSortMode, mapSortModeToBackend, mapSubspaceToTile } from './subspacesMapper';
 
 describe('mapSortMode / mapSortModeToBackend', () => {
@@ -32,11 +33,13 @@ describe('mapSubspaceToTile', () => {
       pinned: true,
       tags: [],
       about: {
+        ...aboutFacetFixture([
+          { __typename: 'AboutFacet', namespace: 'profile', name: 'avatar', value: { file_id: 'avatar' } },
+          { __typename: 'AboutFacet', namespace: 'profile', name: 'card', value: { file_id: 'card' } },
+        ]),
         __typename: 'About',
         displayName: 'Child space',
         tagline: 'Tagline',
-        avatar: { __typename: 'FileRef', file: { __typename: 'File', url: '/avatar' } },
-        card: { __typename: 'FileRef', file: { __typename: 'File', url: '/card' } },
       },
       membership: null,
       can: { __typename: 'SpaceCan', read: true },
@@ -47,8 +50,8 @@ describe('mapSubspaceToTile', () => {
       name: 'Child space',
       description: 'Tagline',
       href: '/space/child',
-      avatarUrl: '/avatar',
-      bannerUrl: '/card',
+      avatarUrl: '/api/files/avatar',
+      bannerUrl: '/api/files/card',
       initials: 'CH',
       visibility: 'active',
       isPinned: true,

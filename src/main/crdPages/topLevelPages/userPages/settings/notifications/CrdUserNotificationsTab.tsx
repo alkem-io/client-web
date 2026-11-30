@@ -1,7 +1,9 @@
+import type { ApolloError } from '@apollo/client';
 import { Bot, Building2, Globe, Layers, type LucideIcon, Shield, ShieldCheck, User, Volume2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useUserSettingsQuery } from '@/core/apollo/generated/apollo-hooks';
 import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type { SettingsSectionIconColor } from '@/crd/components/common/SettingsSection';
@@ -27,13 +29,15 @@ import useUserNotificationsTabData from './useUserNotificationsTabData';
  * - `useUserNotificationsTabData` (optimistic-overrides + onToggle with
  *   hard-failure revert per FR-064 / Q5).
  *
- * On hard failure the hook re-throws; this page catches and surfaces an
- * error toast. The failed channel snaps back to the server value because
- * the override has already been cleared by the hook.
+ * On hard failure the hook re-throws and the global error handler reports
+ * it, with the server's reason. The failed channel snaps back to the server
+ * value because the override has already been cleared by the hook.
  */
 const CrdUserNotificationsTab = () => {
   const { t } = useTranslation('crd-contributorSettings');
   const notify = useNotification();
+  const serverErrorMessage = useServerErrorMessage();
+  const handleError = useApolloErrorHandler();
   const { userId } = useUserPageRouteContext();
   const { platformPrivilegeWrapper } = useCurrentUserContext();
 
@@ -97,16 +101,18 @@ const CrdUserNotificationsTab = () => {
       // The view passes the groupId as a plain string; cast to the union the
       // hook expects. The mapper produced these ids so they're guaranteed valid.
       await onToggle(groupId as Parameters<typeof onToggle>[0], property, channel, next);
-    } catch {
-      notify(t('user.notifications.toggleError'), 'error');
+    } catch (error) {
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
+      handleError(error as ApolloError);
     }
   };
 
   const handleToggleSound = async (property: SoundSettingKey, next: boolean) => {
     try {
       await onToggleSound(property, next);
-    } catch {
-      notify(t('user.notifications.toggleError'), 'error');
+    } catch (error) {
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
+      handleError(error as ApolloError);
     }
   };
 
@@ -117,8 +123,8 @@ const CrdUserNotificationsTab = () => {
       } else {
         await pushSubscribe();
       }
-    } catch {
-      notify(t('user.notifications.push.error'), 'error');
+    } catch (error) {
+      notify(serverErrorMessage(error, t('user.notifications.push.error')), 'error');
     }
   };
 

@@ -1,12 +1,10 @@
-import { compact } from 'lodash-es';
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { usePlatformDiscussionsQuery } from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
 import useNavigate from '@/core/routing/useNavigate';
 import { usePageTitle } from '@/core/routing/usePageTitle';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { ForumDiscussionList } from '@/crd/components/forum/ForumDiscussionList';
 import { ForumDiscussionListHeader } from '@/crd/components/forum/ForumDiscussionListHeader';
 import { ForumEmptyState } from '@/crd/components/forum/ForumEmptyState';
@@ -14,8 +12,6 @@ import { ForumInitiateDiscussionDialog } from '@/crd/components/forum/ForumIniti
 import type { ForumSortOrder } from '@/crd/components/forum/forumTypes';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
 import { Button } from '@/crd/primitives/button';
-import { useAuthorsDetails } from '@/domain/community/user/hooks/useAuthorsDetails';
-import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import {
   ForumDiscussionFormConnector,
   type ForumDiscussionFormState,
@@ -26,7 +22,7 @@ import {
   mapDiscussionsToListData,
 } from '@/main/crdPages/topLevelPages/forum/forumDataMapper';
 import { ALL_SLUG, categoryFor } from '@/main/crdPages/topLevelPages/forum/useCategorySlug';
-import { useForumSubscription } from '@/main/crdPages/topLevelPages/forum/useForumSubscription';
+import { useNativeForum } from '@/main/crdPages/topLevelPages/forum/useNativeForum';
 
 const CrdForumPage = () => {
   const { t } = useTranslation('crd-forum');
@@ -39,38 +35,25 @@ const CrdForumPage = () => {
   const params = useParams<{ categorySlug?: string }>();
   const slugFromUrl = params.categorySlug ?? ALL_SLUG;
 
-  const { data, loading: loadingDiscussions, subscribeToMore } = usePlatformDiscussionsQuery();
-  // @ts-expect-error react-18 / subscribeToMore generic mismatch (matches legacy MUI pattern)
-  useForumSubscription(data, query => query?.platform.forum, subscribeToMore);
+  // The forum read polls (no server tick); a new discussion appears on the next poll or on the refetch after create.
+  const {
+    categories,
+    activeCategories: validCategories,
+    discussions,
+    loading,
+    unavailable,
+  } = useNativeForum({ refresh: true });
 
-  const { loading: loadingUser, platformPrivilegeWrapper } = useCurrentUserContext();
-  const canCreateDiscussion =
-    data?.platform.forum.authorization?.myPrivileges?.includes(AuthorizationPrivilege.CreateDiscussion) ?? false;
-
-  // spec-clientweb-5 (2026-07-31): re-anchored off the retiring
-  // `PLATFORM_ADMIN` catch-all onto A15's own privilege,
-  // `PLATFORM_FORUM_MANAGE` (owner: platform-support). T013 (Slice B): the
-  // `PLATFORM_ADMIN` companion is dropped with the privilege, leaving the forum
-  // exclusively Support's — which is the whole reason FR-007(e) gave it a
-  // non-CRUD privilege of its own rather than letting it ride plain `UPDATE`.
-  const canManageForum =
-    [AuthorizationPrivilege.PlatformForumManage].some(privilege =>
-      Boolean(platformPrivilegeWrapper?.hasPlatformPrivilege(privilege))
-    ) ?? false;
-
-  // Non-admins can't create posts in the outbound editorial categories
-  // (Releases, Newsletter) — those speak in the platform's voice. The server
-  // is the actual control; this filter is UX only.
-  const validCategories = data?.platform.forum.discussionCategories ?? [];
-  const discussionCreationCategories = discussionCreationCategoriesFor(validCategories, canManageForum);
+  // Each category's own CREATE verdict decides where a discussion may go, the editorial releases/newsletter gates
+  // included; the Initiate action shows while any category grants it (legacy: the forum's CreateDiscussion).
+  const discussionCreationCategories = discussionCreationCategoriesFor(categories);
+  const canCreateDiscussion = discussionCreationCategories.length > 0;
 
   // Resolve the URL slug against the active list the server actually sent, not
   // just the categories this build was compiled against — otherwise a category
   // the server knows and this client doesn't resolves to `undefined` and the
   // filter below degrades into "show every discussion" on that category's page.
   const activeCategory = categoryFor(slugFromUrl, validCategories);
-
-  const forumId = data?.platform.forum.id;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState<ForumSortOrder>('newest');
@@ -100,15 +83,12 @@ const CrdForumPage = () => {
     }
   };
 
-  const allAuthorIds = compact(data?.platform.forum.discussions?.map(d => d.createdBy));
-  const { getAuthor } = useAuthorsDetails(allAuthorIds);
-
   const locale = resolveDateFnsLocale(i18n.language);
 
-  const allItems = mapDiscussionsToListData(data, { t, tDefault, locale, getAuthor });
+  const allItems = mapDiscussionsToListData(discussions, { t, tDefault, locale });
 
   const filteredItems = allItems.filter(item => {
-    const discussion = data?.platform.forum.discussions?.find(d => d.id === item.id);
+    const discussion = discussions.find(d => d.id === item.id);
     if (!discussion) return false;
     const matchesCategory = !activeCategory || discussion.category === activeCategory;
     if (!matchesCategory) return false;
@@ -125,8 +105,6 @@ const CrdForumPage = () => {
     if (delta !== 0) return sortOrder === 'oldest' ? delta : -delta;
     return sortOrder === 'oldest' ? a.id.localeCompare(b.id) : b.id.localeCompare(a.id);
   });
-
-  const loading = loadingDiscussions || loadingUser;
 
   return (
     <div className="flex flex-col gap-4">
@@ -157,14 +135,20 @@ const CrdForumPage = () => {
         metaLineFor={item => buildMetaLine(item, t)}
         loading={loading}
         loadingLabel={t('list.loading')}
-        emptySlot={<ForumEmptyState title={t('list.empty.title')} subtitle={t('list.empty.subtitle')} />}
+        emptySlot={
+          unavailable ? (
+            <ContentUnavailable />
+          ) : (
+            <ForumEmptyState title={t('list.empty.title')} subtitle={t('list.empty.subtitle')} />
+          )
+        }
         onActivate={id => {
           const item = sortedItems.find(entry => entry.id === id);
           if (item?.href) navigate(item.href);
         }}
       />
 
-      {canCreateDiscussion && forumId ? (
+      {canCreateDiscussion ? (
         <ForumInitiateDiscussionDialog
           open={isInitiateOpen}
           onOpenChange={handleCloseInitiate}
@@ -179,7 +163,7 @@ const CrdForumPage = () => {
         >
           <ForumDiscussionFormConnector
             mode="initiate"
-            forumId={forumId}
+            categories={categories}
             availableCategories={discussionCreationCategories}
             onStateChange={setFormState}
             onCompleted={() => setIsInitiateOpen(false)}

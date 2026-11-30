@@ -3,19 +3,18 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NotFoundError } from '@/core/40XErrorHandler/40XErrors';
 import {
+  useRequestVisualUploadMutation,
   useSpaceSettingsAboutQuery,
   useSpaceSettingsAddClassificationMutation,
-  useSpaceSettingsAttachVisualMutation,
   useSpaceSettingsDeleteLinkMutation,
   useSpaceSettingsRemoveClassificationMutation,
-  useSpaceSettingsRequestVisualUploadMutation,
   useSpaceSettingsUpdateAboutMutation,
   useSpaceSettingsUpdateClassificationMutation,
   useSpaceSettingsUpsertLinkMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { UpdateAboutInput } from '@/core/apollo/generated-v2/graphql-schema';
 import { NativeErrorCode } from '@/core/apollo/hooks/nativeErrorWording';
-import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type { ClassificationEntryData, ClassificationTemplateOptionData } from '@/crd/components/classification/types';
@@ -28,8 +27,10 @@ import type {
 } from '@/crd/components/space/settings/SpaceSettingsAboutView.types';
 import type { ReferenceRow } from '@/crd/forms/references/ReferencesEditor';
 import { MAX_BANNER_ASPECT_RATIO, MIN_BANNER_ASPECT_RATIO } from '@/crd/lib/bannerAspectRatio';
-import { errorMessage, type TabUnsavedChanges } from '@/main/crdPages/utils/tabUnsavedChanges';
-import { useNativeReferenceFileUpload } from '@/main/crdPages/utils/useNativeReferenceFileUpload';
+import { facetClassifications } from '@/domain/space/about/aboutFacets';
+import { useStorageConfigContext } from '@/domain/storage/StorageBucket/StorageConfigContext';
+import { errorMessage, type TabUnsavedChanges, useUploadGate } from '@/main/crdPages/utils/tabUnsavedChanges';
+import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
 import {
   type AboutSpace,
   buildPreviewCard,
@@ -44,6 +45,8 @@ export type { AboutFormValues };
 
 export type UseAboutTabDataResult = {
   values: AboutFormValues | null;
+  /** Incremented by every Discard; keys the references editor so a Discard drops its pending files. */
+  resetGeneration: number;
   previewCard: ReturnType<typeof buildPreviewCard> | null;
   loading: boolean;
   error: Error | null;
@@ -112,7 +115,7 @@ function isDisplayLabelConflictError(err: unknown): boolean {
 
 type VisualKey = 'avatar' | 'pageBanner' | 'cardBanner';
 
-/** Each About visual and its file role, which is also its Config.visualConstraints name (schema.sql file_roles). */
+/** Each About visual and its attachment slot, which is also its Config.visualConstraints name. */
 const VISUAL_ROLE: Record<VisualKey, 'avatar' | 'banner' | 'card'> = {
   avatar: 'avatar',
   pageBanner: 'banner',
@@ -121,8 +124,6 @@ const VISUAL_ROLE: Record<VisualKey, 'avatar' | 'banner' | 'card'> = {
 
 /** A space's own references are links of role `reference` (screens-dispositions.tsv:3198). */
 const REFERENCE_LINK_ROLE = 'reference';
-
-type UploadedFile = { id: string };
 
 const TEMP_PREFIX = 'temp-';
 function isTempId(id: string) {
@@ -178,14 +179,16 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
   const [updateAbout] = useSpaceSettingsUpdateAboutMutation();
   const [upsertLink] = useSpaceSettingsUpsertLinkMutation();
   const [deleteLink] = useSpaceSettingsDeleteLinkMutation();
-  const [requestUpload] = useSpaceSettingsRequestVisualUploadMutation();
-  const [attachVisual] = useSpaceSettingsAttachVisualMutation();
+  const [requestUpload] = useRequestVisualUploadMutation();
   const [addClassification] = useSpaceSettingsAddClassificationMutation();
   const [updateClassification] = useSpaceSettingsUpdateClassificationMutation();
   const [removeClassificationEntry] = useSpaceSettingsRemoveClassificationMutation();
+  // Save failures show in the unsaved-changes bar and the save-failed dialog, with the server's reason.
+  const serverErrorMessage = useServerErrorMessage();
+  const describeSaveError = (err: unknown) => serverErrorMessage(err, errorMessage(err));
 
   // The allowed ratio range is a property of the visual's slot type, so it comes from Config.visualConstraints
-  // (one row per file role) rather than from this space's own image.
+  // for each slot rather than from this space's own image.
   const constraintOf = (key: VisualKey) =>
     data?.config.visualConstraints.find(constraint => constraint.name === VISUAL_ROLE[key]);
   const bannerConstraints = level === 'L0' ? constraintOf('pageBanner') : undefined;
@@ -203,7 +206,12 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
 
   // Reference file upload (paperclip) — the space settings tab is always rendered inside the
   // ambient space StorageConfigContextProvider, so the bucket resolves from context.
-  const { onFileUpload: onReferenceFileUpload, accept: referenceUploadAccept } = useNativeReferenceFileUpload();
+  const {
+    onFileUpload: onReferenceFileUpload,
+    accept: referenceUploadAccept,
+    uploading: referenceUploading,
+  } = useReferenceFileUpload(useStorageConfigContext());
+  const withUploadGate = useUploadGate();
 
   // Seed once when the query first resolves. Subsequent cache updates are
   // picked up via `saved` (for dirty detection) without overwriting user edits.
@@ -274,14 +282,20 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
   // ────────────────── Image uploads (immediate) ──────────────────
 
   /**
-   * Replaces the image in a slot through the file contract, as useUploadVisualsOnCreate: requestUpload on the space
-   * under the slot's role, PUT the bytes to the token's url, then attachFile under that role with the alt text; the
-   * server takes the ratio from the cropped image. A failure is shown, never dropped silently.
+   * Grants a save to the named slot. The PUT publishes and attaches the image using the ratio from the crop.
+   * Read the saved slot back to refresh the form and cache.
    */
   const uploadVisual = async (key: VisualKey, file: File, altText: string) => {
     const role = VISUAL_ROLE[key];
     const { data: token } = await requestUpload({
-      variables: { owner: spaceId, mime: file.type, size: file.size, role },
+      variables: {
+        owner: spaceId,
+        mime: file.type,
+        size: file.size,
+        destination: role,
+        displayName: file.name,
+        alt: altText || undefined,
+      },
     });
     if (!token) throw new Error(`requestUpload returned no token for the ${role} of ${spaceId}`);
     const response = await fetch(token.requestUpload.url, {
@@ -294,18 +308,9 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
       body: file,
     });
     if (!response.ok) throw new Error(`Upload of the ${role} of ${spaceId} failed with HTTP ${response.status}`);
-    const uploaded = (await response.json()) as UploadedFile;
-    const { data: attached } = await attachVisual({
-      variables: {
-        owner: spaceId,
-        file: uploaded.id,
-        role,
-        displayName: file.name,
-        alt: altText || undefined,
-      },
-    });
-    const node = attached?.attachFile;
-    return node && node.entityType === 'space' && 'about' in node ? node.about[role] : undefined;
+    const { data: fresh } = await refetch();
+    const node = fresh?.node;
+    return node?.entityType === 'space' && 'about' in node ? node.about : undefined;
   };
 
   const uploadVisualForField = async (
@@ -325,7 +330,7 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
             if (!base) return prev;
             // The server derives the stored ratio from the uploaded pixels (the crop is cut to the slider's
             // ratio); take its value as the truth so local state and the Apollo cache never disagree.
-            const next: AboutFormValues = { ...base, [key]: mapVisual(uploaded, key === 'pageBanner') };
+            const next: AboutFormValues = { ...base, [key]: mapVisual(uploaded, VISUAL_ROLE[key]) };
             valuesRef.current = next;
             return next;
           });
@@ -582,13 +587,15 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
 
   /** The stored instance settings of each served entry, so a display toggle rewrites only `visible`. */
   const settingsOf = (entryId: string): ClassificationSettings =>
-    ((space?.classifications ?? []).find(entry => entry.id === entryId)?.settings ?? {}) as ClassificationSettings;
+    facetClassifications(space?.about.facets).find(entry => entry.choiceSet.id === entryId)?.choiceSet.settings ?? {};
 
   /** Writes the staged classification changes; returns the error of the first failure, if any. */
   const saveClassifications = async (): Promise<string | null> => {
     const errors: string[] = [];
     const fail = (err: unknown) => {
-      errors.push(isDisplayLabelConflictError(err) ? t('classifications.picker.conflict.title') : errorMessage(err));
+      errors.push(
+        isDisplayLabelConflictError(err) ? t('classifications.picker.conflict.title') : describeSaveError(err)
+      );
     };
 
     // Removals first, so a label freed by a removal is free for an add in the same Save.
@@ -628,9 +635,10 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
       });
       const freshSpace = fresh?.data?.node?.entityType === 'space' ? (fresh.data.node as AboutSpace) : undefined;
       for (const add of pendingCreated) {
-        const created = (freshSpace?.classifications ?? []).find(
-          entry => normalizeDisplayLabel(entry.label) === normalizeDisplayLabel(add.displayLabel)
-        );
+        const created = facetClassifications(freshSpace?.about.facets).find(
+          ({ choiceSet }) =>
+            normalizeDisplayLabel(choiceSet.settings?.display_label ?? '') === normalizeDisplayLabel(add.displayLabel)
+        )?.choiceSet;
         if (!created) {
           fail(new Error(`The added classification "${add.displayLabel}" is not on the space after the add`));
           continue;
@@ -730,7 +738,7 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
         });
       } catch (err) {
         coreFailed = true;
-        firstError ??= errorMessage(err);
+        firstError ??= describeSaveError(err);
       }
     }
 
@@ -752,7 +760,7 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
         });
       } catch (err) {
         failedCreates.push(ref);
-        firstError ??= errorMessage(err);
+        firstError ??= describeSaveError(err);
       }
     }
     for (const ref of edited) {
@@ -769,14 +777,14 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
         });
       } catch (err) {
         failedEdits.set(ref.id, ref);
-        firstError ??= errorMessage(err);
+        firstError ??= describeSaveError(err);
       }
     }
     for (const ref of removed) {
       try {
         await deleteLink({ variables: { id: ref.id } });
       } catch (err) {
-        firstError ??= errorMessage(err);
+        firstError ??= describeSaveError(err);
       }
     }
 
@@ -820,6 +828,8 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
 
   const dismissClassificationConflict = () => setClassificationConflict(null);
 
+  const [resetGeneration, setResetGeneration] = useState(0);
+
   const reset = () => {
     if (saved) {
       setValues(saved);
@@ -827,10 +837,12 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
     }
     resetClassifications();
     setSaveError(null);
+    setResetGeneration(generation => generation + 1);
   };
 
   return {
     values,
+    resetGeneration,
     previewCard,
     loading: queryLoading,
     error: queryError ?? null,
@@ -850,14 +862,17 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
     onReferenceFileUpload,
     referenceUploadAccept,
     untitledReferenceIds,
-    unsaved: {
-      count: unsavedCount,
-      canSave: untitledReferenceIds.length === 0,
-      saving,
-      error: saveError,
-      saveAll,
-      reset,
-    },
+    unsaved: withUploadGate(
+      {
+        count: unsavedCount,
+        canSave: untitledReferenceIds.length === 0,
+        saving,
+        error: saveError,
+        saveAll,
+        reset,
+      },
+      referenceUploading
+    ),
     classifications,
     unsavedClassificationIds: stagedAdds.map(add => add.tempId),
     addClassificationFromTemplate,

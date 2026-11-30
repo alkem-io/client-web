@@ -5,7 +5,10 @@ import { describe, expect, test, vi } from 'vitest';
 import { SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import { SpacePageDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { memberFoundationTestData } from '@/core/foundation/foundationTestData';
+import { NativeFoundationContext } from '@/core/foundation/NativeFoundationProvider';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { spacePageVariables } from '@/domain/space/hooks/useSpacePage';
 import { CrdSpaceAbout } from './CrdSpaceAbout';
 
@@ -34,7 +37,12 @@ const lead = (id: string, actorType: string) => ({
   id,
   actorType,
   url: `/${id}`,
-  about: { __typename: 'About', displayName: `Lead ${id}`, avatar: null, location: { city: 'Delft', country: null } },
+  about: {
+    ...aboutFacetFixture(),
+    __typename: 'About',
+    displayName: `Lead ${id}`,
+    location: { city: 'Delft', country: null },
+  },
 });
 const node = {
   __typename: 'Space',
@@ -56,10 +64,7 @@ const node = {
     tagline: 'Greener',
     description: 'About text',
     location: null,
-    facets: [],
-    avatar: null,
-    banner: null,
-    card: null,
+    ...aboutFacetFixture(),
   },
   links: [],
   classifications: [],
@@ -68,6 +73,7 @@ const node = {
   host: null,
   leads: [lead('ann', 'user')],
   stages: [],
+  currentStage: null,
   membership: { __typename: 'Membership', roles: ['member'], status: 'MEMBER', request: null },
   parent: null,
   entitlements: [],
@@ -75,7 +81,7 @@ const node = {
 };
 
 describe('CrdSpaceAbout (021 T010)', () => {
-  test('opening About from a tab renders the cached D2 document and sends no request', async () => {
+  test('opening About from a tab renders the cached D2 document and asks only for the guidelines id', async () => {
     const sent: string[] = [];
     const client = new ApolloClient({
       cache: createV2Cache(),
@@ -97,7 +103,9 @@ describe('CrdSpaceAbout (021 T010)', () => {
       <ApolloProvider client={client}>
         <GlobalStateProvider>
           <MemoryRouter initialEntries={['/space']}>
-            <CrdSpaceAbout open={true} onClose={vi.fn()} />
+            <NativeFoundationContext value={{ data: memberFoundationTestData(), loading: false, refetch: vi.fn() }}>
+              <CrdSpaceAbout open={true} onClose={vi.fn()} />
+            </NativeFoundationContext>
           </MemoryRouter>
         </GlobalStateProvider>
       </ApolloProvider>
@@ -107,6 +115,6 @@ describe('CrdSpaceAbout (021 T010)', () => {
     expect(screen.getByText('House rules')).toBeInTheDocument();
     expect(screen.getAllByText('Green Space').length).toBeGreaterThan(0);
     await new Promise(resolve => setTimeout(resolve, 50));
-    expect(sent).toEqual([]);
+    expect(sent).toEqual(['SpaceAboutDetails']);
   });
 });

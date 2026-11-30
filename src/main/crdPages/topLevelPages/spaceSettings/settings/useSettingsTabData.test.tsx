@@ -234,7 +234,9 @@ describe('useSettingsTabData — native Space.settings / audience / trusted_org 
     });
 
     expect(ok).toBe(false);
-    expect(fixture.result.current.unsaved.error).toBe('Forbidden');
+    // Upstream #10654: the save failure reads like the global handler, the generic translation then the server's
+    // reason (keys render untranslated here).
+    expect(fixture.result.current.unsaved.error).toBe('apollo.errors.generic Forbidden');
     expect(fixture.result.current.unsaved.count).toBe(1);
     expect(fixture.result.current.privacy).toBe('private');
   });

@@ -1,4 +1,5 @@
 import type { MutationBaseOptions } from '@apollo/client/core/watchQueryOptions';
+import { useEffect, useRef, useState } from 'react';
 import {
   refetchCalendarEventImportUrlsQuery,
   refetchSpaceCalendarEventsQuery,
@@ -6,7 +7,13 @@ import {
   useDeleteCalendarEventMutation,
   useUpdateCalendarEventMutation,
 } from '@/core/apollo/generated/apollo-hooks';
-import type { CalendarEvent, CalendarEventInfoFragment } from '@/core/apollo/generated/graphql-schema';
+import {
+  type CalendarEvent,
+  type CalendarEventInfoFragment,
+  CalendarEventType,
+} from '@/core/apollo/generated/graphql-schema';
+import { useNativeSpaceEventsQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import type { NativeCalendarEventFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { isSameDay } from '@/core/utils/time/utils';
 import { toWholeDayWire, wholeDaySpanMinutes } from '@/core/utils/time/wholeDayDate';
 import type { LocationModel } from '@/domain/common/location/LocationModel';
@@ -16,6 +23,7 @@ import {
 } from '@/domain/common/profile/ProfileModelUtils';
 import type { ReferenceModel } from '@/domain/common/reference/ReferenceModel';
 import type { TagsetModel } from '@/domain/common/tagset/TagsetModel';
+import { useCalendarReadError } from './useCalendarReadError';
 
 export interface CalendarEventFormData
   extends Pick<
@@ -81,12 +89,19 @@ export interface CalendarEventsActions {
 
 export interface CalendarEventsState {
   loading: boolean;
+  readError?: string;
   creatingCalendarEvent: boolean;
   updatingCalendarEvent: boolean;
 }
 
+type CalendarEventCard = CalendarEventInfoFragment & {
+  handle: string;
+  spaceId: string;
+  commentsPost: Pick<NativeCalendarEventFragment, 'room' | 'can'>;
+};
+
 export interface CalendarEventsEntities {
-  events: CalendarEventInfoFragment[];
+  events: CalendarEventCard[];
   privileges: {
     canCreateEvents: boolean;
     canEditEvents: boolean;
@@ -105,13 +120,90 @@ type UseCalendarEventsResult = {
   state: CalendarEventsState;
 };
 
-// 021 F041/F074: spaceEvents is not served yet (WP-RF4, tasks.md S04), so the calendar renders as legacy renders an
-// absent events read: no events and no create, edit or delete privilege. The write steps stay as they are.
-const NO_EVENTS: CalendarEventInfoFragment[] = [];
 const NO_PRIVILEGES = { canCreateEvents: false, canEditEvents: false, canDeleteEvents: false };
+
+export function nativeEventSchedule(content: NativeCalendarEventFragment['content']) {
+  if (!content || !('allDay' in content)) return undefined;
+  const { allDay: wholeDay, type, rollUp: visibleOnParentCalendar } = content;
+  const start = wholeDay ? content.startsOn : content.startsAt;
+  const end = wholeDay ? content.endsOn : content.endsAt;
+  const startDate = start ? new Date(start) : undefined;
+  const durationMinutes = startDate && end ? (new Date(end).getTime() - startDate.getTime()) / 60_000 : 0;
+  const durationDays = Math.floor(durationMinutes / 1440);
+  return {
+    startDate,
+    durationMinutes,
+    durationDays,
+    wholeDay,
+    multipleDays: durationDays > 0,
+    visibleOnParentCalendar,
+    type: Object.values(CalendarEventType).find(value => value === type?.toUpperCase()) ?? CalendarEventType.Event,
+  };
+}
 
 const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams): UseCalendarEventsResult => {
   const calendarId: string | undefined = undefined;
+  const includeSubspaces = !parentSpaceId;
+  const { data, loading, error, fetchMore } = useNativeSpaceEventsQuery({
+    variables: { space: spaceId ?? '', includeSubspaces },
+    skip: !spaceId,
+  });
+  const connection = spaceId ? data?.spaceEvents : undefined;
+  const cursor = connection?.pageInfo.hasNextPage ? connection.pageInfo.endCursor : undefined;
+  const lastRequest = useRef<string | undefined>(undefined);
+  const [continuationFailure, setContinuationFailure] = useState<{ scope: string; cause: unknown }>();
+  const scope = JSON.stringify([spaceId, includeSubspaces]);
+
+  useEffect(() => {
+    if (!spaceId || !cursor) return;
+    const key = JSON.stringify([scope, cursor]);
+    if (lastRequest.current === key) return;
+    lastRequest.current = key;
+    void fetchMore({ variables: { after: cursor } })
+      .then(({ data }) => {
+        const next = data.spaceEvents.pageInfo;
+        if (next.hasNextPage && (!next.endCursor || next.endCursor === cursor)) {
+          throw new Error('The calendar continuation cursor did not advance');
+        }
+      })
+      .catch(cause => setContinuationFailure({ scope, cause }));
+  }, [cursor, fetchMore, scope, spaceId]);
+
+  const events = (connection?.edges ?? []).flatMap(({ node }) => {
+    const schedule = nativeEventSchedule(node.content);
+    // Post.space is nullable on the served SDL (a forum post has none); a calendar card needs its space's URL.
+    const { id, handle, about, space } = node;
+    if (!schedule || !space?.url) return [];
+    return [
+      {
+        ...schedule,
+        id,
+        handle,
+        spaceId: space.id,
+        commentsPost: { room: node.room, can: node.can },
+        profile: {
+          id,
+          displayName: about.displayName ?? '',
+          description: about.description ?? undefined,
+          url: `${space.url}/calendar/${encodeURIComponent(handle)}`,
+        },
+        subspace:
+          space.id === spaceId
+            ? undefined
+            : {
+                id: space.id,
+                about: { id: space.id, profile: { id: space.id, displayName: space.about.displayName ?? '' } },
+              },
+      },
+    ];
+  });
+  const readError = useCalendarReadError(
+    error ??
+      (continuationFailure?.scope === scope ? continuationFailure.cause : undefined) ??
+      (connection?.pageInfo.hasNextPage && !cursor
+        ? new Error('The calendar continuation cursor is missing')
+        : undefined)
+  );
 
   const [createCalendarEvent, { loading: creatingCalendarEvent }] = useCreateCalendarEventMutation();
 
@@ -207,9 +299,14 @@ const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams):
   };
 
   return {
-    entities: { events: NO_EVENTS, privileges: NO_PRIVILEGES },
+    entities: { events, privileges: NO_PRIVILEGES },
     actions: { createEvent, updateEvent, deleteEvent },
-    state: { loading: false, creatingCalendarEvent, updatingCalendarEvent },
+    state: {
+      loading: Boolean(spaceId && !readError && (loading || cursor)),
+      readError,
+      creatingCalendarEvent,
+      updatingCalendarEvent,
+    },
   };
 };
 

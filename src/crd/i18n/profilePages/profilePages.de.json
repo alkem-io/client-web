@@ -232,8 +232,7 @@
       "placeholder": "Beschreibe, was dieser Virtual Contributor weiß…",
       "save": "Speichern",
       "cancel": "Abbrechen",
-      "saving": "Speichern…",
-      "saveError": "Die Beschreibung konnte nicht gespeichert werden — bitte erneut versuchen."
+      "saving": "Speichern…"
     },
     "empty": {
       "title": "Noch kein Wissen",

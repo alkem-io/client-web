@@ -1,17 +1,9 @@
 import type { SettingsFlow, UiNode, UiNodeInputAttributes } from '@ory/kratos-client';
-import { AuthenticationType } from '@/core/apollo/generated/graphql-schema';
 import { isHiddenInput, isSubmitButton } from '@/core/auth/authentication/components/Kratos/helpers';
 import { socialProviderCustomizations } from '@/core/auth/authentication/socialProviderCustomizations';
 import type { KratosMessage } from '@/crd/components/auth/flowDescriptor';
 
 type InputNode = UiNode & { attributes: UiNodeInputAttributes };
-
-/** `authentication.methods` mixes credential kinds with OIDC providers; these are the kinds. */
-const NON_PROVIDER_AUTHENTICATION_TYPES: ReadonlySet<AuthenticationType> = new Set([
-  AuthenticationType.Email,
-  AuthenticationType.Passkey,
-  AuthenticationType.Unknown,
-]);
 
 export type ConnectionAction = {
   kind: 'link' | 'unlink';
@@ -70,20 +62,12 @@ const UNAVAILABLE: ConnectedAccountsModel = {
 
 const isOidcSubmitNode = (node: UiNode): node is InputNode => node.group === 'oidc' && isSubmitButton(node);
 
-const isPasswordCredentialPresent = (methods: AuthenticationType[]): boolean =>
-  methods.includes(AuthenticationType.Email);
-
-// A registered passkey/WebAuthn credential is what produces a *remove* node
-// (as opposed to the registration-trigger nodes present regardless of
-// whether a credential exists). Kratos names it `webauthn_remove` in some
-// configurations and `passkey_remove` in others (V4 pins which on our
-// deployment) — accept either so this doesn't silently under-detect.
-const isPasskeyRemoveNode = (node: UiNode): boolean => {
-  if (node.group !== 'webauthn' && node.group !== 'passkey') return false;
-  if (!isSubmitButton(node)) return false;
-  const name = node.attributes.name;
-  return name === 'webauthn_remove' || name === 'passkey_remove';
-};
+// A registered passkey is what produces a *remove* node (as opposed to the
+// registration-trigger node present regardless of whether a credential
+// exists). Kratos's `webauthn` method is the security key — a second factor,
+// not a way to sign in — so its `webauthn_remove` nodes do not count.
+const isPasskeyRemoveNode = (node: UiNode): boolean =>
+  node.group === 'passkey' && isSubmitButton(node) && node.attributes.name === 'passkey_remove';
 
 export const displayNameFor = (providerId: string): string => {
   const customisation = socialProviderCustomizations[providerId];
@@ -110,9 +94,7 @@ const toAction = (
 
 /**
  * Projects the Kratos settings flow's `oidc`-group nodes plus the account's
- * current `authentication.methods` onto the Connected Accounts view model.
- * Pure — `(flow, authenticationMethods) → ConnectedAccountsModel` — so it is
- * unit-tested exactly like `passwordFlowAdapter`. Fails closed to
+ * self Viewer's credential types and linked providers onto the Connected Accounts view model. Fails closed to
  * `unavailable` when either source is missing (FR-024) or when the flow
  * contradicts itself (both a `link` and an `unlink` node for one provider —
  * Kratos constructs these disjointly, so seeing both means something is
@@ -120,9 +102,11 @@ const toAction = (
  */
 export const adaptConnectedAccountsFlow = (
   flow: SettingsFlow | undefined,
-  authenticationMethods: AuthenticationType[] | undefined
+  viewerCredentials:
+    | { credentialTypes?: readonly string[] | null; oidcProviders?: readonly string[] | null }
+    | undefined
 ): ConnectedAccountsModel => {
-  if (!flow || !authenticationMethods) return UNAVAILABLE;
+  if (!flow || !viewerCredentials?.credentialTypes || !viewerCredentials.oidcProviders) return UNAVAILABLE;
 
   const nodes = flow.ui?.nodes ?? [];
   const formAction = flow.ui.action;
@@ -157,25 +141,12 @@ export const adaptConnectedAccountsFlow = (
     if (unlinkNodes.has(providerId)) return UNAVAILABLE;
   }
 
-  const providerIds = new Set<string>([...linkNodes.keys(), ...unlinkNodes.keys()]);
-  for (const authMethod of authenticationMethods) {
-    // This loop is the ONLY source for a connected-but-locked row: Kratos omits the unlink
-    // node for the last first-factor credential, so such a provider appears nowhere else.
-    // Filtering it by "do we have branding for this id" would make a newly configured
-    // provider vanish from the section entirely rather than explain why it can't be
-    // disconnected (FR-007/FR-008) — reintroducing exactly the silence the derivation table
-    // exists to break. Exclude the credential kinds by name instead; everything else is a
-    // provider, branded or not, matching how the link/unlink path already renders an
-    // unrecognised provider id under its fallback display name (FR-025/FR-026).
-    if (NON_PROVIDER_AUTHENTICATION_TYPES.has(authMethod)) continue;
-    providerIds.add(authMethod.toLowerCase());
-  }
+  const providerIds = new Set([...linkNodes.keys(), ...unlinkNodes.keys(), ...viewerCredentials.oidcProviders]);
 
   const providers: ProviderRow[] = Array.from(providerIds)
-    .map((providerId): ProviderRow | null => {
+    .map((providerId): ProviderRow => {
       const linkNode = linkNodes.get(providerId);
       const unlinkNode = unlinkNodes.get(providerId);
-      const inMethods = authenticationMethods.some(m => m.toLowerCase() === providerId);
       const customisation = socialProviderCustomizations[providerId];
 
       let state: ProviderRowState;
@@ -188,16 +159,13 @@ export const adaptConnectedAccountsFlow = (
       } else if (unlinkNode) {
         state = 'connected';
         action = toAction('unlink', unlinkNode, formAction, method, csrf);
-      } else if (inMethods) {
+      } else {
         // Kratos omitted the unlink node: this is the account's last active
         // first-factor credential — connected, but disconnecting is blocked
         // until another sign-in method exists (FR-007/FR-008).
         state = 'connected-locked';
         action = null;
         lockedReasonKey = 'user.security.connectedAccounts.locked.reason';
-      } else {
-        // Neither a node nor a methods entry — not offered to this account.
-        return null;
       }
 
       return {
@@ -209,7 +177,6 @@ export const adaptConnectedAccountsFlow = (
         lockedReasonKey,
       };
     })
-    .filter((row): row is ProviderRow => row !== null)
     .sort((a, b) => {
       const orderA = socialProviderCustomizations[a.providerId]?.sortOrder ?? Number.POSITIVE_INFINITY;
       const orderB = socialProviderCustomizations[b.providerId]?.sortOrder ?? Number.POSITIVE_INFINITY;
@@ -218,7 +185,7 @@ export const adaptConnectedAccountsFlow = (
     });
 
   const credentials: CredentialRow[] = [
-    { kind: 'password', present: isPasswordCredentialPresent(authenticationMethods) },
+    { kind: 'password', present: viewerCredentials.credentialTypes.includes('password') },
     { kind: 'passkey', present: nodes.some(isPasskeyRemoveNode) },
   ];
 

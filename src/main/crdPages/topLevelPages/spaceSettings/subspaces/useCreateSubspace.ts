@@ -1,10 +1,11 @@
 import { ApolloError } from '@apollo/client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as yup from 'yup';
 import { useCreateSubspaceRootQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
+import useNavigate from '@/core/routing/useNavigate';
 import { MARKDOWN_TEXT_LENGTH, SMALL_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
 import type { ImageCropConfig } from '@/crd/components/common/ImageCropDialog';
 import type {
@@ -13,12 +14,21 @@ import type {
 } from '@/crd/components/space/settings/CreateSubspaceDialog';
 import type { TemplateContent, TemplatePickerSelectProps } from '@/crd/components/templates/types';
 import type { VisualConstraints } from '@/domain/common/visual/model/VisualModel';
-import { useCreateDialogMarkdown } from '@/domain/space/components/CreateSpace/hooks/useCreateDialogMarkdown';
-import { useSpaceVisualConstraints } from '@/domain/space/components/CreateSpace/hooks/useSpaceVisualConstraints';
+import { useVisualConstraints } from '@/domain/common/visual/v2/useVisualConstraints';
 import { useSubspaceCreation } from '@/domain/space/components/CreateSpace/hooks/useSubspaceCreation/useSubspaceCreation';
 import { useSpaceTemplatePicker } from '@/main/crdPages/templates/spaceTemplates/useSpaceTemplatePicker';
 import { useSubspaceDefaultTemplate } from '@/main/crdPages/templates/spaceTemplates/useSubspaceDefaultTemplate';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
+
+export type UseCreateSubspaceOptions = {
+  /**
+   * Whether a successful create lands the user on the new subspace. Off by
+   * default: the member-facing space/subspace pages opt in, because creating there
+   * is a step into the new subspace. The parent's Settings → Subspaces list stays
+   * put, because there the admin is managing the list and wants to see the new row.
+   */
+  navigateOnCreate?: boolean;
+};
 
 /** An avatar/card image awaiting crop in the ImageCropDialog. */
 export type CreateSubspacePendingCrop = {
@@ -53,8 +63,6 @@ export type UseCreateSubspaceResult = {
   cardBannerConstraints: VisualConstraints | null;
   onChange: (patch: Partial<CreateSubspaceFormValues>) => void;
   onSubmit: () => Promise<void>;
-  /** The description editor's integration before the subspace exists (useCreateDialogMarkdown). */
-  markdown: ReturnType<typeof useCreateDialogMarkdown>;
 };
 
 const EMPTY_VALUES: CreateSubspaceFormValues = {
@@ -78,8 +86,10 @@ const EMPTY_VALUES: CreateSubspaceFormValues = {
  * dialog when the form already holds user data. The space's configured default
  * subspace template (if any) is pre-selected when the dialog opens.
  */
-export function useCreateSubspace(spaceId: string): UseCreateSubspaceResult {
+export function useCreateSubspace(spaceId: string, options: UseCreateSubspaceOptions = {}): UseCreateSubspaceResult {
+  const { navigateOnCreate = false } = options;
   const { t } = useTranslation('crd-spaceSettings');
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<CreateSubspaceFormValues>(EMPTY_VALUES);
   const [errors, setErrors] = useState<CreateSubspaceFieldErrors>({});
@@ -100,7 +110,16 @@ export function useCreateSubspace(spaceId: string): UseCreateSubspaceResult {
 
   // 023 FR-020 "After the subspace submit": each mounted view re-reads through its own read;
   // the parent's subspace list is NativeSubspaces (RF1).
-  const { createSubspace, loading: submitting } = useSubspaceCreation({
+  // One create at a time. The ref is the synchronous guard — it is set before the
+  // first await, so a second click in the same tick (before any re-render
+  // disables the button) is rejected. The state mirrors it for the UI. Both span
+  // the whole create → refetch → visual upload sequence, not just the mutation,
+  // because the button would otherwise re-enable while the upload is running and
+  // the dialog is still open.
+  const inFlightRef = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const { createSubspace } = useSubspaceCreation({
     refetchQueries: ['NativeSubspaces'],
     awaitRefetchQueries: true,
   });
@@ -119,9 +138,8 @@ export function useCreateSubspace(spaceId: string): UseCreateSubspaceResult {
   // True from opening until the root's default has been read and, when there is one, applied (FR-020 preselect).
   const [preselectPending, setPreselectPending] = useState(false);
   const handleError = useApolloErrorHandler();
-  const markdown = useCreateDialogMarkdown();
 
-  const { constraintsFor } = useSpaceVisualConstraints({ skip: !open });
+  const { constraintsFor } = useVisualConstraints({ skip: !open });
   const avatarConstraints = constraintsFor('avatar');
   const cardBannerConstraints = constraintsFor('card');
 
@@ -346,14 +364,19 @@ export function useCreateSubspace(spaceId: string): UseCreateSubspaceResult {
   };
 
   const onSubmit = async () => {
+    if (inFlightRef.current) return;
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
     }
 
+    inFlightRef.current = true;
+    setSubmitting(true);
+
+    let created: Awaited<ReturnType<typeof createSubspace>>;
     try {
-      await createSubspace({
+      created = await createSubspace({
         parentId: spaceId,
         profile: {
           displayName: values.displayName.trim(),
@@ -372,9 +395,16 @@ export function useCreateSubspace(spaceId: string): UseCreateSubspaceResult {
     } catch {
       // Keep the dialog open with the user's input; useSubspaceCreation has shown the refusal.
       return;
+    } finally {
+      inFlightRef.current = false;
+      setSubmitting(false);
     }
 
     closeDialog();
+    // The create result carries the new subspace's canonical url — no lookup needed.
+    if (navigateOnCreate && created?.url) {
+      navigate(created.url);
+    }
   };
 
   return {
@@ -401,6 +431,5 @@ export function useCreateSubspace(spaceId: string): UseCreateSubspaceResult {
     cardBannerConstraints,
     onChange,
     onSubmit,
-    markdown,
   };
 }

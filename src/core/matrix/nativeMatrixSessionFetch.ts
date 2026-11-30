@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid';
+import { appendMatrixSyncRooms } from './matrixSyncRooms';
 
 const tabKey = 'alkemio-matrix-client-instance';
 const instancePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -30,15 +31,16 @@ export function sessionEndpoint(value: string): string {
     url.password ||
     url.search ||
     url.hash ||
-    url.pathname.replace(/\/$/, '') !== '/api/matrix'
+    url.pathname !== '/'
   ) {
     throw new Error('Invalid platform Matrix endpoint');
   }
-  return `${url.origin}/api/matrix`;
+  return url.origin;
 }
 
 export function matrixSessionFetch(base: string, instance: string, lifetime: AbortSignal): typeof fetch {
   const endpoint = sessionEndpoint(base);
+  const syncPath = new URL(`${endpoint}/_matrix/client/v3/sync`).pathname;
   return (input, init) => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request?.url ?? String(input), window.location.origin);
@@ -53,6 +55,12 @@ export function matrixSessionFetch(base: string, instance: string, lifetime: Abo
     headers.set('X-Alkemio-Client', 'web');
     headers.set('X-Alkemio-Client-Instance', instance);
     const caller = init?.signal ?? request?.signal;
+    const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
+    if (method === 'GET' && url.pathname === syncPath) {
+      const query = url.search;
+      appendMatrixSyncRooms(url.searchParams);
+      if (url.search !== query) input = request ? new Request(url, request) : url;
+    }
     return fetch(input, {
       ...init,
       headers,

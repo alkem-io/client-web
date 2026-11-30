@@ -6,11 +6,7 @@ query ChatRecipientDirectory($terms: String!) {
         about {
           displayName
           location
-          avatar {
-            file {
-              url
-            }
-          }
+          avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
         }
       }
     }

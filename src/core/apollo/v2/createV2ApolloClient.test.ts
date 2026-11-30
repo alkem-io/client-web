@@ -1,10 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ExplorerRootSpacesDocument, V2SavePersonalSettingsDocument } from '@/core/apollo/generated-v2/apollo-hooks';
+import {
+  DeleteSpaceSettingsSubspaceDocument,
+  ExplorerRootSpacesDocument,
+  SettingsCreateSpaceTemplateDocument,
+  SettingsSetStageTemplateDefaultDocument,
+  SettingsUpdateSpaceTemplateDocument,
+  SpaceSettingsAddClassificationDocument,
+  SpaceSettingsDeleteSpaceDocument,
+  SpaceSettingsRemoveClassificationDocument,
+  SpaceSettingsUpdateClassificationDocument,
+  V2SavePersonalSettingsDocument,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2ApolloLifetime } from './createV2ApolloClient';
+import { isSessionStoreUnavailable } from './isSessionStoreUnavailable';
 
 const createV2ApolloClient = (uri: string) => createV2ApolloLifetime(uri).getSnapshot().client;
-
-import { isSessionStoreUnavailable } from './isSessionStoreUnavailable';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -12,6 +22,37 @@ afterEach(() => {
 });
 
 describe('served explorer HttpLink transport', () => {
+  it.each([
+    ['SettingsCreateSpaceTemplate', SettingsCreateSpaceTemplateDocument],
+    ['SettingsUpdateSpaceTemplate', SettingsUpdateSpaceTemplateDocument],
+    ['SpaceSettingsDeleteSpace', SpaceSettingsDeleteSpaceDocument],
+    ['DeleteSpaceSettingsSubspace', DeleteSpaceSettingsSubspaceDocument],
+    ['SettingsSetStageTemplateDefault', SettingsSetStageTemplateDefaultDocument],
+    ['SpaceSettingsAddClassification', SpaceSettingsAddClassificationDocument],
+    ['SpaceSettingsUpdateClassification', SpaceSettingsUpdateClassificationDocument],
+    ['SpaceSettingsRemoveClassification', SpaceSettingsRemoveClassificationDocument],
+  ])('forwards %s and preserves the served refusal', async (operationName, mutation) => {
+    const actor = '10000000-0000-4000-8000-000000000001';
+    const fetch = vi.fn(async (_input: RequestInfo | URL, _options?: RequestInit) =>
+      Response.json({
+        errors: [{ message: 'Forbidden', extensions: { code: 'FORBIDDEN' } }],
+        extensions: { requestContext: { requester: actor, effective: actor, anonymous: false } },
+      })
+    );
+    vi.stubGlobal('fetch', fetch);
+    const client = createV2ApolloClient('/api/private/graphql');
+    try {
+      await expect(client.mutate({ mutation })).rejects.toMatchObject({
+        graphQLErrors: [{ extensions: { code: 'FORBIDDEN' } }],
+        networkError: null,
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toMatchObject({ operationName });
+    } finally {
+      client.stop();
+    }
+  });
+
   it('retries a transient query failure through the existing bounded retry policy', async () => {
     vi.useFakeTimers();
     const spaces = {

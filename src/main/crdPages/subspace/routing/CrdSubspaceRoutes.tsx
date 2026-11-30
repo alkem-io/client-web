@@ -4,6 +4,7 @@ import { lazyWithGlobalErrorHandler } from '@/core/lazyLoading/lazyWithGlobalErr
 import { LoadingSpinner } from '@/crd/components/common/LoadingSpinner';
 import { EntityPageSection } from '@/domain/shared/layout/EntityPageSection';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
+import { subspaceIndexRoute, subsubspaceRoute } from '@/domain/space/routing/spaceRouteDefinitions';
 import NonSpaceAdminRedirect from '@/domain/spaceAdmin/routing/NonSpaceAdminRedirect';
 import { CrdNotFoundBranch } from '@/main/crdPages/error/CrdNotFoundBranch';
 import { nameOfUrl } from '@/main/routing/urlParams';
@@ -49,7 +50,7 @@ export default function CrdSubspaceRoutes() {
 
         {/* Protected routes — require canRead permission */}
         <Route element={<CrdSubspaceProtectedRoutes />}>
-          <Route index={true} element={<CrdSubspaceCalloutsPage />} />
+          <Route index={subspaceIndexRoute.index} element={<CrdSubspaceCalloutsPage />} />
           <Route path={`${EntityPageSection.Settings}/*`} element={<CrdSubspaceSettingsRoute />} />
           {/* Calendar dialog routes — render the callouts page so the URL resolver
               populates calendarEventId; the dialog opens on top via
@@ -82,7 +83,7 @@ export default function CrdSubspaceRoutes() {
         (mounted in CrdSpaceRoutes) re-resolves to the deeper space via useUrlResolver when the
         subsubspaceNameId param appears in the URL.
       */}
-      <Route path={`opportunities/:${nameOfUrl.subsubspaceNameId}`} element={<CrdSubspacePageLayout />}>
+      <Route path={subsubspaceRoute.path} element={<CrdSubspacePageLayout />}>
         {/* About is accessible without canRead permission */}
         <Route
           path={EntityPageSection.About}
@@ -95,7 +96,7 @@ export default function CrdSubspaceRoutes() {
 
         {/* Protected routes — require canRead permission */}
         <Route element={<CrdSubspaceProtectedRoutes />}>
-          <Route index={true} element={<CrdSubspaceCalloutsPage />} />
+          <Route index={subspaceIndexRoute.index} element={<CrdSubspaceCalloutsPage />} />
           <Route path={`${EntityPageSection.Settings}/*`} element={<CrdSubspaceSettingsRoute />} />
           <Route path="calendar" element={<CrdSubspaceCalloutsPage />} />
           <Route path={`calendar/:${nameOfUrl.calendarEventNameId}`} element={<CrdSubspaceCalloutsPage />} />

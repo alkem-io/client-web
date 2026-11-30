@@ -1,0 +1,16 @@
+query DocumentCollaborationMetadata($id: UUID!, $withUpdatedAt: Boolean!) {
+  node(id: $id) {
+    id
+    ... on Document {
+      updatePolicy
+      updatedAt @include(if: $withUpdatedAt)
+    }
+  }
+}
+
+mutation UpdateDocumentCollaborationPolicy($id: UUID!, $policy: UpdatePolicy!) {
+  updateDocument(id: $id, updatePolicy: $policy) {
+    id
+    updatePolicy
+  }
+}

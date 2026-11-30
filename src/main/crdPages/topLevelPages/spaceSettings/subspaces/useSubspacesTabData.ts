@@ -72,7 +72,7 @@ export function useSubspacesTabData(spaceId: string): UseSubspacesTabDataResult 
     skip: !spaceId || !selectDefaultTemplateOpen,
   });
   const subspaceTemplateChoices =
-    templatesData?.templates.map(template => ({ id: template.id, name: template.about.displayName })) ?? [];
+    templatesData?.templates.map(template => ({ id: template.id, name: template.about.displayName ?? '' })) ?? [];
 
   const [deleteSpace] = useDeleteSpaceSettingsSubspaceMutation({
     refetchQueries: SUBSPACE_LIST,

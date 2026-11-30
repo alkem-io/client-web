@@ -1,9 +1,12 @@
 import { clearNamespace, storeCredentials } from './storage';
+import { canRenew, refreshPair } from './tokenRefresh';
 
 type ExchangeResult = {
   readonly user_id: string;
   readonly device_id: string;
   readonly access_token: string;
+  readonly refresh_token?: string;
+  readonly expires_in_ms?: number;
 };
 
 const exchangeLoginToken = async (
@@ -20,6 +23,7 @@ const exchangeLoginToken = async (
       type: 'm.login.token',
       token: loginToken,
       initial_device_display_name: 'Alkemio Web',
+      refresh_token: canRenew(),
     }),
   });
 
@@ -47,6 +51,8 @@ const exchangeAndStore = async (homeserverUrl: string, loginToken: string, signa
       deviceId: result.device_id,
       accessToken: result.access_token,
       homeserverUrl,
+      ...refreshPair(result),
+      issuedAt: Date.now(),
     });
     // A sign-out during the write may already have listed and cleared the
     // stored namespaces; remove what this write left behind.
@@ -73,7 +79,11 @@ const isAcceptedParent = (parent: string, ownHost: string): boolean => {
 };
 
 /**
- * Runs inside the hidden silent-SSO iframe, on the platform origin. With no
+ * Runs inside the hidden silent-SSO iframe, on the platform origin. The page
+ * that opened the frame holds the user's credential lock for the whole
+ * round-trip and removes the frame before releasing it, so this write is part
+ * of that page's turn. It must never take the lock itself: the holder is
+ * waiting for it and the two would wait on each other until the SSO deadline. With no
  * `parent`, the embedding page is this origin: exchange the loginToken and
  * persist the credentials here. With an accepted `parent` (an innovation-hub
  * origin), the credentials must land in the parent's own storage, so the

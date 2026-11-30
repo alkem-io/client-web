@@ -3,6 +3,7 @@ import type { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-sch
 import type { V2FoundationQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { LicenseEntitlementType, RoleName } from '@/core/apollo/generated-v2/legacy-vocabulary';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import type { UserModel } from '../../user/models/UserModel';
 import { CurrentUserContext } from '../CurrentUserProvider/CurrentUserProvider';
 import { toPlatformPrivilegeWrapper } from '../CurrentUserProvider/usePlatformPrivilegeWrapper';
@@ -48,7 +49,7 @@ const toUserModel = (viewer: NativeViewer): UserModel | undefined => {
       displayName: actor.about?.displayName ?? '',
       tagline: actor.about?.tagline ?? undefined,
       url: actor.url ?? undefined,
-      avatar: actor.about?.avatar ? { uri: actor.about.avatar.file.url } : undefined,
+      avatar: aboutImage(actor.about, 'avatar'),
     },
     settings: {
       homeSpace: settings.home_space

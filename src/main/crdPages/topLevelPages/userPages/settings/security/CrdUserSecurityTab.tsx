@@ -1,19 +1,25 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useUserSecurityAuthenticationMethodsQuery } from '@/core/apollo/generated/apollo-hooks';
-import { AuthenticationType } from '@/core/apollo/generated/graphql-schema';
+import { useSecondFactorRequirementQuery } from '@/core/apollo/generated/apollo-hooks';
+import { useUserSecurityAuthenticationMethodsQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { isAppMode } from '@/core/appMode/isAppMode';
 import { AUTH_LOGOUT_PATH } from '@/core/auth/authentication/constants/authentication.constants';
 import usePasskeyScript from '@/core/auth/authentication/hooks/usePasskeyScript';
 import useNavigate from '@/core/routing/useNavigate';
 import { CrdKratosFlow } from '@/crd/components/auth/CrdKratosFlow';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { McpApiKeyCreateDialog } from '@/crd/components/user/settings/McpApiKeyCreateDialog';
 import { McpApiKeyRevealPanel } from '@/crd/components/user/settings/McpApiKeyRevealPanel';
 import { McpApiKeysCard } from '@/crd/components/user/settings/McpApiKeysCard';
 import { UserSecurityTabView, type UserSecurityViewState } from '@/crd/components/user/settings/UserSecurityTabView';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
+import { ROUTE_HOME } from '@/domain/platform/routes/constants';
 import { platformBaseAddress } from '@/main/constants/endpoints';
+import { CrdCookieSettingsSection } from '@/main/cookies/CrdCookieSettingsSection';
 import { flowDescriptorAdapter } from '@/main/crdPages/auth/flowDescriptorAdapter';
 import { invokePasskeyTrigger } from '@/main/crdPages/auth/passkeyTrigger';
+import { TwoStepVerification } from '@/main/crdPages/auth/TwoStepVerification';
+import { offersTwoStepVerification } from '@/main/crdPages/auth/twoStepVerificationModel';
 import { buildSettingsTabUrl } from '@/main/routing/urlBuilders';
 import useCanEditUserSettings from '../../useCanEditUserSettings';
 import useUserPageRouteContext from '../../useUserPageRouteContext';
@@ -76,8 +82,10 @@ const CrdUserSecurityTab = () => {
         state={{ kind: 'loading' }}
         passwordForm={null}
         webauthnForm={null}
+        twoStepVerificationSection={null}
         mcpApiKeysCard={null}
         connectedAccountsSection={null}
+        cookieSettingsSection={isOwner ? <CrdCookieSettingsSection /> : null}
       />
     );
   }
@@ -100,18 +108,15 @@ const OwnerSecurityTabContent = ({ profileUrl }: { profileUrl: string }) => {
   const flowNodes = flowResult.kind === 'ready' ? flowResult.flow.ui?.nodes : undefined;
   usePasskeyScript(flowNodes);
 
-  // Whether the account actually has a password credential is answered
-  // authoritatively by the server — `User.authentication.methods` includes
-  // EMAIL iff a Kratos password credential exists. We intentionally do NOT
-  // infer this from the presence of a `password` settings node, which Kratos
-  // exposes config-dependently (e.g. offering first-time password set to
-  // social-only accounts).
+  // Kratos can offer a password settings node even before the account has a password.
   const {
     data: authData,
     loading: authMethodsLoading,
     refetch: refetchAuthMethods,
   } = useUserSecurityAuthenticationMethodsQuery();
-  const hasPasswordCredential = Boolean(authData?.me.user?.authentication?.methods.includes(AuthenticationType.Email));
+  const actor = authData?.viewer.actor;
+  const credentials = actor && 'credentialTypes' in actor ? actor : undefined;
+  const hasPasswordCredential = credentials?.credentialTypes?.includes('password') ?? false;
 
   // A lapsed identity-provider session gets its own state, ahead of the generic
   // error one. The way out is the platform's sign-out route, not sign-in:
@@ -123,11 +128,17 @@ const OwnerSecurityTabContent = ({ profileUrl }: { profileUrl: string }) => {
   const state: UserSecurityViewState =
     flowResult.kind === 'loading' || authMethodsLoading
       ? { kind: 'loading' }
-      : flowResult.kind === 'sessionExpired'
-        ? { kind: 'sessionExpired', reauthHref: AUTH_LOGOUT_PATH }
-        : flowResult.kind === 'error'
-          ? { kind: 'error' }
-          : { kind: 'ready', hasPassword: hasPasswordCredential, hasWebauthn: flowResult.hasWebauthn };
+      : // In the store app a 401 here is not a lapsed session: the WebView never holds a Kratos session
+        // after the SSO handoff (079), and signing out and in again re-enters that handoff — a loop. The
+        // way out is a web browser. `/home`, not the bare address: a signed-out visit to the bare address
+        // is sent to the marketing site.
+        flowResult.kind === 'sessionExpired' && isAppMode()
+        ? { kind: 'manageInBrowser', address: `${platformBaseAddress}${ROUTE_HOME}` }
+        : flowResult.kind === 'sessionExpired'
+          ? { kind: 'sessionExpired', reauthHref: AUTH_LOGOUT_PATH }
+          : flowResult.kind === 'error'
+            ? { kind: 'error' }
+            : { kind: 'ready', hasPassword: hasPasswordCredential, hasWebauthn: flowResult.hasWebauthn };
 
   const passwordForm =
     flowResult.kind === 'ready' && hasPasswordCredential ? <PasswordChangeForm flow={flowResult.flow} /> : null;
@@ -156,17 +167,35 @@ const OwnerSecurityTabContent = ({ profileUrl }: { profileUrl: string }) => {
       />
     ) : null;
 
+  // Two-step verification: the same settings flow's totp / lookup_secret / webauthn nodes. Whether a
+  // rule requires a second factor of this person decides the warning on removing the last one, and whether its
+  // sign-in counted a single way to pass the second step decides the notice asking for a second.
+  const twoStepFlow =
+    flowResult.kind === 'ready' && offersTwoStepVerification(flowResult.flow) ? flowResult.flow : undefined;
+  const { data: requirementData, error: requirementError } = useSecondFactorRequirementQuery({ skip: !twoStepFlow });
+  const twoStepVerificationSection = twoStepFlow ? (
+    <>
+      {/* Until the requirement is known (loading or failed), warn as if it applies: the warning is the safe default. */}
+      <TwoStepVerification
+        flow={twoStepFlow}
+        requirementCovered={requirementData?.me.secondFactorRequirement.covered ?? true}
+        secondWayNeeded={requirementData?.me.secondFactorRequirement.secondWayNeeded}
+      />
+      {/* The second-factor requirement read is not served by the native API yet: its notice stays visibly unavailable. */}
+      {requirementError && <ContentUnavailable />}
+    </>
+  ) : null;
+
   // Connected Accounts (US1-3, FR-001-FR-012, FR-017-FR-026): derived from
   // the same Settings flow plus the same authentication-methods query the
   // Change Password card already loads — no new round trip (research D2).
   // Fails closed (FR-024) whenever either source hasn't resolved cleanly.
-  const authenticationMethods = authData?.me.user?.authentication?.methods;
   const connectedAccountsModel = adaptConnectedAccountsFlow(
     flowResult.kind === 'ready' ? flowResult.flow : undefined,
     // A lapsed identity-provider session withholds the methods for the same
     // fail-closed reason a load error does: without the settings flow there is
     // nothing to reconcile them against.
-    flowResult.kind === 'error' || flowResult.kind === 'sessionExpired' ? undefined : authenticationMethods
+    flowResult.kind === 'error' || flowResult.kind === 'sessionExpired' ? undefined : credentials
   );
   // A lapsed identity-provider session is kept distinct from a generic unavailable here too, for the
   // same reason the tab-level state is: the section's `unavailable` state offers a retry, and a retry
@@ -227,8 +256,10 @@ const OwnerSecurityTabContent = ({ profileUrl }: { profileUrl: string }) => {
       state={state}
       passwordForm={passwordForm}
       webauthnForm={webauthnForm}
+      twoStepVerificationSection={twoStepVerificationSection}
       mcpApiKeysCard={mcpApiKeysCard}
       connectedAccountsSection={connectedAccountsSection}
+      cookieSettingsSection={<CrdCookieSettingsSection />}
     />
   );
 };

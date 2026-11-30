@@ -71,7 +71,7 @@ export function mapPostIndexRowsToListItems(
     const docType = row.contentKind === 'document' ? (row.content as IndexDocument)?.document?.docType : undefined;
     return {
       id: row.id,
-      title: row.about.displayName,
+      title: row.about.displayName ?? '',
       type: docType === DocType.Excalidraw ? 'whiteboard' : 'text',
       href: row.url ? buildSpaceSectionUrl(row.url, tabSectionNumber) : undefined,
       meta:

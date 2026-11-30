@@ -1,120 +1,62 @@
-import type { ApolloError } from '@apollo/client';
-import { useRemoveMessageOnRoomMutation } from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege, type CalendarEventDetailsFragment } from '@/core/apollo/generated/graphql-schema';
-import { evictFromCache } from '@/core/apollo/utils/evictFromCache';
-import useSubscribeOnRoomEvents from '@/domain/collaboration/callout/useSubscribeOnRoomEvents';
-import usePostMessageMutations from '@/domain/communication/room/Comments/usePostMessageMutations';
-import type { Message } from '@/domain/communication/room/models/Message';
-import { buildAuthorFromUser } from '@/domain/community/user/utils/buildAuthorFromUser';
-import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
+import type { CalendarEventDetailsFragment } from '@/core/apollo/generated/graphql-schema';
+import { useNativeCalendarEventDetailQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
+import { nativeEventSchedule } from './useCalendarEvents';
+import { useCalendarReadError } from './useCalendarReadError';
 
-export type CalendarEventDetailData = CalendarEventDetailsFragment;
+export type CalendarEventDetailData = Omit<CalendarEventDetailsFragment, 'comments'>;
 
-type UseCalendarEventDetailParams = {
-  eventId: string | undefined;
-};
-
-type UseCalendarEventDetailResult = {
-  canReadComments: boolean;
-  canPostComments: boolean;
-  canDeleteComment: (authorId: string | undefined) => boolean;
-  canAddReaction: boolean;
-  event?: CalendarEventDetailData;
-  messages: Message[];
-  vcInteractions: {
-    threadID: string;
-    virtualContributorID: string;
-  }[];
-  roomId: string | undefined;
-  creatorAvatar?: string;
-  creatorName?: string;
-  createdDate?: string;
-  postMessage: (message: string) => void;
-  postReply: (reply: { messageText: string; threadId: string }) => void;
-  handleDeleteComment: (commentsId: string, messageId: string) => void;
-  loading: boolean;
-  error?: ApolloError;
-  deletingComment?: boolean;
-  postingMessage: boolean;
-  postingReply: boolean;
-};
-
-const useCalendarEventDetail = ({ eventId }: UseCalendarEventDetailParams): UseCalendarEventDetailResult => {
-  const { userModel, isAuthenticated } = useCurrentUserContext();
-
-  // 021 F076: the event post's detail is not served yet (spaceEvents, WP-RF4), so it renders as legacy renders an
-  // absent event.
-  const loading = !eventId;
-  const event = undefined as CalendarEventDetailData | undefined;
-  const error = undefined as ApolloError | undefined;
-
-  const roomId = event?.comments.id;
-  const isSubscribedToMessages = useSubscribeOnRoomEvents(roomId);
-
-  const creator = event?.createdBy;
-  const creatorAvatar = creator?.profile?.visual?.uri;
-  const creatorName = creator?.profile?.displayName;
-  const createdDate = event?.createdDate?.toString();
-
-  const _messages = event?.comments?.messages ?? [];
-  const messages = _messages?.map(x => ({
-    id: x.id,
-    message: x.message,
-    author: x?.sender ? buildAuthorFromUser(x.sender) : undefined,
-    createdAt: new Date(x.timestamp),
-    reactions: x.reactions,
-    threadID: x.threadID,
-  }));
-
-  const vcInteractions = event?.comments?.vcInteractions ?? [];
-
-  const commentsPrivileges = event?.comments?.authorization?.myPrivileges ?? [];
-  const canDeleteComments = commentsPrivileges.includes(AuthorizationPrivilege.Delete);
-  const canDeleteComment = (authorId: string | undefined) =>
-    canDeleteComments || (isAuthenticated && authorId === userModel?.id);
-
-  const canReadComments = commentsPrivileges.includes(AuthorizationPrivilege.Read);
-  const canPostComments = commentsPrivileges.includes(AuthorizationPrivilege.CreateMessage);
-  const canAddReaction = commentsPrivileges.includes(AuthorizationPrivilege.CreateMessageReaction);
-
-  const [deleteComment, { loading: deletingComment }] = useRemoveMessageOnRoomMutation({
-    update: (cache, { data }) =>
-      data?.removeMessageOnRoom && evictFromCache(cache, String(data.removeMessageOnRoom), 'Message'),
+export default function useCalendarEventDetail(eventId: string | undefined) {
+  const { data, loading, error } = useNativeCalendarEventDetailQuery({
+    variables: { id: eventId ?? '' },
+    skip: !eventId,
   });
+  const readError = useCalendarReadError(error);
+  const post = data?.post?.id === eventId ? data?.post : undefined;
+  const schedule = nativeEventSchedule(post?.content);
+  if (!post || !schedule || !post.content || !('calendarLinks' in post.content)) {
+    return { loading: Boolean(eventId && loading), readError };
+  }
 
-  const handleDeleteComment = (commentsId: string, messageId: string) =>
-    deleteComment({
-      variables: {
-        messageData: {
-          roomID: commentsId,
-          messageID: messageId,
-        },
-      },
-    });
-
-  const postMessageProps = usePostMessageMutations({
-    roomId,
-    isSubscribedToMessages,
-  });
-
-  return {
-    canReadComments,
-    canPostComments,
-    canDeleteComment,
-    canAddReaction,
-    event,
-    messages,
-    vcInteractions,
-    roomId,
-    creatorAvatar,
-    creatorName,
-    createdDate,
-    handleDeleteComment,
-    loading,
-    error,
-    deletingComment,
-    ...postMessageProps,
+  const city = (post.about.location as { city?: unknown } | null)?.city;
+  const author = post.author;
+  const event: CalendarEventDetailData = {
+    ...schedule,
+    id: post.id,
+    createdDate: new Date(post.createdAt),
+    createdBy: author
+      ? {
+          id: author.id,
+          profile: {
+            id: author.id,
+            displayName: author.about?.displayName ?? '',
+            url: author.url ?? '',
+            visual: aboutImage(author.about, 'avatar'),
+          },
+        }
+      : undefined,
+    profile: {
+      id: post.id,
+      displayName: post.about.displayName ?? '',
+      description: post.about.description ?? undefined,
+      url: '',
+      location: typeof city === 'string' ? { id: post.id, city } : undefined,
+      references: post.links.map(link => ({
+        id: link.id,
+        name: link.title ?? link.uri,
+        uri: link.uri,
+        description: link.description ?? undefined,
+      })),
+    },
   };
-};
+  return {
+    event,
+    commentsPost: post,
+    tags: post.tags,
+    calendarLinks: post.content.calendarLinks,
+    loading,
+    readError,
+  };
+}
 
-export default useCalendarEventDetail;
+export type CalendarEventResult = ReturnType<typeof useCalendarEventDetail>;

@@ -1,80 +1,37 @@
-import { renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+import { renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConversationStorageConfig } from './useConversationStorageConfig';
+import { DEFAULT_ALLOWED_ATTACHMENT_MIME_TYPES } from './validateAttachments';
 
-const mockUseQuery = vi.fn();
-
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useConversationStorageConfigQuery: (opts: unknown) => mockUseQuery(opts),
-}));
-
-const bucket = {
-  id: 'bucket-1',
-  allowedMimeTypes: ['image/png'],
-  maxFileSize: 1024,
-  authorization: { id: 'auth-1', myPrivileges: [AuthorizationPrivilege.FileUpload] },
-};
-
-const withBucket = (storageBucket: unknown) => ({
-  data: { lookup: { conversation: { id: 'conv-1', storageBucket } } },
-});
+const client = { getMediaConfig: vi.fn() };
+vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => client }));
 
 describe('useConversationStorageConfig', () => {
   beforeEach(() => {
-    mockUseQuery.mockReset();
-    mockUseQuery.mockReturnValue({ data: undefined });
+    client.getMediaConfig.mockReset().mockResolvedValue({ 'm.upload.size': 5 * 1024 * 1024 });
   });
 
-  // Regression guard: an earlier revision gated the query on
-  // `isFeatureEnabled('ATTACHMENTS')`, which is not a PlatformFeatureFlagName —
-  // so the query was skipped forever, storageConfig was always undefined and the
-  // composer's attach affordance could never render. Selecting a conversation
-  // MUST be enough to ask the server for the bucket; the server's null bucket is
-  // the only gate.
-  test('queries the conversation bucket whenever a conversation is selected', () => {
-    mockUseQuery.mockReturnValue(withBucket(bucket));
-
-    renderHook(() => useConversationStorageConfig('conv-1'));
-
-    expect(mockUseQuery).toHaveBeenCalledWith(
-      expect.objectContaining({ skip: false, variables: { conversationId: 'conv-1' } })
-    );
-  });
-
-  test('skips the query and stays inert when no conversation is selected', () => {
-    const { result } = renderHook(() => useConversationStorageConfig(undefined));
-
-    expect(mockUseQuery).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
-    expect(result.current.storageConfig).toBeUndefined();
-  });
-
-  test('a present bucket enables attachments (maps into a writable StorageConfig)', () => {
-    mockUseQuery.mockReturnValue(withBucket(bucket));
-
-    const { result } = renderHook(() => useConversationStorageConfig('conv-1'));
-
-    expect(result.current.storageConfig).toEqual({
-      storageBucketId: 'bucket-1',
-      allowedMimeTypes: ['image/png'],
-      maxFileSize: 1024,
-      canUpload: true,
-      temporaryLocation: false,
+  it('does not read a media limit until a room allows attachments', async () => {
+    const { result, rerender } = renderHook(({ room }: { room?: string }) => useConversationStorageConfig(room), {
+      initialProps: {},
     });
-  });
-
-  test('a null bucket disables attachments (server feature off / non-member)', () => {
-    mockUseQuery.mockReturnValue(withBucket(null));
-
-    const { result } = renderHook(() => useConversationStorageConfig('conv-1'));
-
     expect(result.current.storageConfig).toBeUndefined();
+    expect(client.getMediaConfig).not.toHaveBeenCalled();
+    rerender({ room: 'room-1' });
+    await waitFor(() =>
+      expect(result.current.storageConfig).toEqual({
+        allowedMimeTypes: DEFAULT_ALLOWED_ATTACHMENT_MIME_TYPES,
+        maxFileSize: 5 * 1024 * 1024,
+        canUpload: true,
+      })
+    );
+    expect(client.getMediaConfig).toHaveBeenCalledExactlyOnceWith(true);
   });
 
-  test('canUpload is false when the member lacks the FILE_UPLOAD privilege', () => {
-    mockUseQuery.mockReturnValue(withBucket({ ...bucket, authorization: { id: 'a', myPrivileges: [] } }));
-
-    const { result } = renderHook(() => useConversationStorageConfig('conv-1'));
-    expect(result.current.storageConfig?.canUpload).toBe(false);
+  it('does not authorize uploads with an absent or refused media limit', async () => {
+    client.getMediaConfig.mockRejectedValue(new Error('refused'));
+    const { result } = renderHook(() => useConversationStorageConfig('room-1'));
+    await waitFor(() => expect(client.getMediaConfig).toHaveBeenCalledOnce());
+    expect(result.current.storageConfig).toBeUndefined();
   });
 });

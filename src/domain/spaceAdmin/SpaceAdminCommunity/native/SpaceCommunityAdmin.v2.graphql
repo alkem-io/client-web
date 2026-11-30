@@ -9,7 +9,7 @@ fragment SpaceCommunityActor on Actor {
   url
   about {
     displayName
-    avatar { file { url } }
+    avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
   }
   ... on User {
     firstName
@@ -24,7 +24,7 @@ query SpaceCommunityAdmin($space: UUID!) {
     id
     entityType
     ... on Space {
-      can { invite manageMembers }
+      can { invite manageMembers privileges }
     }
   }
   rolePolicies(resource: $space) {
@@ -81,7 +81,7 @@ query SpaceCommunityCandidates(
           displayName
           description
           location
-          avatar { file { url } }
+          avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
         }
         ... on Agent {
           keywords
@@ -89,15 +89,6 @@ query SpaceCommunityCandidates(
       }
     }
     pageInfo { hasNextPage endCursor }
-  }
-}
-
-# The add-VC picker's verdict (roleset-privileges :186 via invite-candidates :173). The server
-# admits the directory when the space's INVITE answer or an admitted DIRECT path exists, and
-# refuses it (FORBIDDEN) otherwise; account agency is never inferred in the client.
-query SpaceCommunityVirtualContributorPicker($space: UUID!) {
-  candidates(resource: $space, role: "member", entry: DIRECT, actorType: "virtual_contributor", first: 1) {
-    edges { node { id } }
   }
 }
 

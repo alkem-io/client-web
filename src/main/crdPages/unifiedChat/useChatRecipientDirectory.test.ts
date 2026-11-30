@@ -1,5 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { useChatRecipientDirectory } from './useChatRecipientDirectory';
 
 const query = vi.fn();
@@ -16,8 +17,11 @@ const data = {
         node: {
           id: 'visible',
           about: {
+            ...aboutFacetFixture([
+              { __typename: 'AboutFacet', namespace: 'profile', name: 'avatar', value: { file_id: 'ada' } },
+            ]),
             displayName: 'Ada',
-            avatar: { file: { url: '/avatar/ada' } },
+
             location: { city: 'Delft', country: 31 },
           },
         },
@@ -34,7 +38,7 @@ test('searches trimmed terms and returns only visible faces other than the viewe
 
   expect(query).toHaveBeenCalledWith({ variables: { terms: 'Ada' }, skip: false });
   expect(result.current).toEqual({
-    searchResults: [{ id: 'visible', displayName: 'Ada', avatarUrl: '/avatar/ada', city: 'Delft' }],
+    searchResults: [{ id: 'visible', displayName: 'Ada', avatarUrl: '/api/files/ada', city: 'Delft' }],
     loading: false,
     error: undefined,
   });

@@ -7,6 +7,8 @@ import type { StrictTypedTypePolicies } from '@/core/apollo/generated-v2/apollo-
 const V2_MERGED_VALUE_TYPES = [
   'About',
   'Config',
+  'DocumentCan',
+  'EventContent',
   'FileRef',
   'HostedResources',
   'Membership',
@@ -40,6 +42,7 @@ export const v2TypePolicies: StrictTypedTypePolicies = {
         'order',
         'first',
       ]),
+      spaceEvents: relayStylePagination(['space', 'from', 'to', 'includeSubspaces', 'first']),
       spaceActivity: relayStylePagination(['space', 'types', 'first']),
     },
   },

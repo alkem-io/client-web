@@ -1,6 +1,8 @@
 import { FolderOpen, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
+import { ProgressiveGrid } from '@/crd/components/common/ProgressiveGrid';
 import type { SpaceCardData, SpaceCardParent } from '@/crd/components/space/SpaceCard';
 import { SpaceCard, SpaceCardSkeleton } from '@/crd/components/space/SpaceCard';
 import { TagsInput } from '@/crd/forms/tags-input';
@@ -17,10 +19,10 @@ import {
   DropdownMenuTrigger,
 } from '@/crd/primitives/dropdown-menu';
 
-export type SpacesFilterValue = 'all' | 'member' | 'public';
+export type SpacesFilterValue = 'all' | 'member';
 
-type TypeFilter = 'all' | 'spaces' | 'subspaces';
-type PrivacyFilter = 'all' | 'public' | 'private';
+export type SpaceTypeFilter = 'all' | 'spaces' | 'subspaces';
+export type SpacePrivacyFilter = 'all' | 'public' | 'private';
 
 export type SpaceExplorerProps = {
   spaces: SpaceCardData[];
@@ -30,6 +32,13 @@ export type SpaceExplorerProps = {
   membershipFilter?: SpacesFilterValue;
   authenticated?: boolean;
   loadingSearchResults?: boolean;
+  /** How many results the search has in total; undefined while not searching or when the server did not count. */
+  searchTotal?: number;
+  /** The Type the search filtered by on the server, so searchTotal counts only that Type; absent: every Type. */
+  searchTotalType?: SpaceTypeFilter;
+  /** The Type the explorer shows, reported whenever it changes, so a search can ask the server for that Type. */
+  onTypeFilterChange?: (typeFilter: SpaceTypeFilter) => void;
+  unavailable?: boolean;
   onSearchTermsChange?: (terms: string[]) => void;
   onMembershipFilterChange?: (filter: SpacesFilterValue) => void;
   onLoadMore: () => Promise<void>;
@@ -40,6 +49,7 @@ export type SpaceExplorerProps = {
 };
 
 const SKELETON_COUNT = 6;
+const DEFAULT_SEARCH_TERMS: string[] = [];
 
 const filterLabelClassName = 'text-badge uppercase tracking-[0.08em] text-muted-foreground';
 
@@ -47,10 +57,14 @@ export function SpaceExplorer({
   spaces,
   loading,
   hasMore,
-  searchTerms = [],
+  searchTerms = DEFAULT_SEARCH_TERMS,
   membershipFilter = 'all',
   authenticated,
   loadingSearchResults,
+  searchTotal,
+  searchTotalType = 'all',
+  onTypeFilterChange,
+  unavailable,
   onSearchTermsChange,
   onMembershipFilterChange,
   onLoadMore,
@@ -61,36 +75,31 @@ export function SpaceExplorer({
   const { t } = useTranslation(['crd-exploreSpaces', 'crd-common']);
   const [loadingMore, setLoadingMore] = useState(false);
   const [continuationError, setContinuationError] = useState<Error>();
-  const sentinel = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
 
-  useEffect(() => {
-    if (!hasMore || loading || loadingMore || !sentinel.current) return;
-    const observer = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting) || inFlight.current) return;
-      inFlight.current = true;
-      setLoadingMore(true);
-      void onLoadMore()
-        .catch(cause =>
-          setContinuationError(cause instanceof Error ? cause : new Error('Explorer continuation failed'))
-        )
-        .finally(() => {
-          inFlight.current = false;
-          setLoadingMore(false);
-        });
-    });
-    observer.observe(sentinel.current);
-    return () => observer.disconnect();
-  }, [hasMore, loading, loadingMore, onLoadMore]);
-
-  if (continuationError) throw continuationError;
+  const loadNextPage = () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setLoadingMore(true);
+    void onLoadMore()
+      .catch(cause => setContinuationError(cause instanceof Error ? cause : new Error('Explorer continuation failed')))
+      .finally(() => {
+        inFlight.current = false;
+        setLoadingMore(false);
+      });
+  };
 
   const gridCols = gridClassName ?? 'grid-cols-[repeat(auto-fill,minmax(280px,1fr))]';
   const cardsListClassName = cn('grid gap-6 list-none p-0 m-0', gridCols);
 
-  // Client-side filters
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
-  const [privacyFilter, setPrivacyFilter] = useState<PrivacyFilter>('all');
+  // Client-side filters. undefined = the user hasn't picked a Type: "Spaces only" while browsing, "All" while
+  // searching (#10405).
+  const [chosenTypeFilter, setTypeFilter] = useState<SpaceTypeFilter>();
+  const typeFilter = chosenTypeFilter ?? (searchTerms.length > 0 ? 'all' : 'spaces');
+  const [privacyFilter, setPrivacyFilter] = useState<SpacePrivacyFilter>('all');
+  useEffect(() => {
+    onTypeFilterChange?.(typeFilter);
+  }, [typeFilter, onTypeFilterChange]);
 
   // Client-side filtering
   const displayedSpaces = (() => {
@@ -99,13 +108,14 @@ export function SpaceExplorer({
     if (privacyFilter === 'public') result = result.filter(s => s.isPrivate === false);
     if (privacyFilter === 'private') result = result.filter(s => s.isPrivate === true);
 
-    if (typeFilter === 'spaces') result = result.filter(s => !s.parent);
-    if (typeFilter === 'subspaces') result = result.filter(s => !!s.parent);
+    if (typeFilter === 'spaces') result = result.filter(s => (s.depth === undefined ? !s.parent : s.depth === 0));
+    if (typeFilter === 'subspaces') result = result.filter(s => (s.depth === undefined ? !!s.parent : s.depth > 0));
 
     return result;
   })();
 
-  const activeFilterCount = (privacyFilter !== 'all' ? 1 : 0) + (typeFilter !== 'all' ? 1 : 0);
+  const activeFilterCount =
+    (membershipFilter !== 'all' ? 1 : 0) + (privacyFilter !== 'all' ? 1 : 0) + (typeFilter !== 'all' ? 1 : 0);
 
   const clearFilters = () => {
     setPrivacyFilter('all');
@@ -113,8 +123,12 @@ export function SpaceExplorer({
     onMembershipFilterChange?.('all');
   };
 
-  const showEmpty = displayedSpaces.length === 0 && !loading && !loadingSearchResults;
+  // Privacy filters the loaded cards here, so the total holds only without it; Type is the search's own (#10547).
+  const shownTotal = privacyFilter === 'all' && searchTotalType === typeFilter ? searchTotal : undefined;
+  const showEmpty = displayedSpaces.length === 0 && !hasMore && !loading && !loadingSearchResults && !unavailable;
   const showSkeletons = loading && spaces.length === 0;
+
+  if (continuationError) throw continuationError;
 
   return (
     <div className={cn('w-full px-6 md:px-8 py-8', className)}>
@@ -160,30 +174,28 @@ export function SpaceExplorer({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-[200px]">
-                {/* Membership section (server-side) */}
-                <DropdownMenuLabel className={filterLabelClassName}>{t('spaces.filterMembership')}</DropdownMenuLabel>
-                <DropdownMenuCheckboxItem
-                  checked={membershipFilter === 'all'}
-                  onCheckedChange={() => onMembershipFilterChange?.('all')}
-                >
-                  {t('spaces.filterAll')}
-                </DropdownMenuCheckboxItem>
+                {/* Membership section (server-side). Guests could only pick "All", so they don't get it. */}
                 {authenticated && (
-                  <DropdownMenuCheckboxItem
-                    checked={membershipFilter === 'member'}
-                    onCheckedChange={() => onMembershipFilterChange?.('member')}
-                  >
-                    {t('spaces.filterMember')}
-                  </DropdownMenuCheckboxItem>
-                )}
-                <DropdownMenuCheckboxItem
-                  checked={membershipFilter === 'public'}
-                  onCheckedChange={() => onMembershipFilterChange?.('public')}
-                >
-                  {t('spaces.filterPublic')}
-                </DropdownMenuCheckboxItem>
+                  <>
+                    <DropdownMenuLabel className={filterLabelClassName}>
+                      {t('spaces.filterMembership')}
+                    </DropdownMenuLabel>
+                    <DropdownMenuCheckboxItem
+                      checked={membershipFilter === 'all'}
+                      onCheckedChange={() => onMembershipFilterChange?.('all')}
+                    >
+                      {t('spaces.filterAll')}
+                    </DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem
+                      checked={membershipFilter === 'member'}
+                      onCheckedChange={() => onMembershipFilterChange?.('member')}
+                    >
+                      {t('spaces.filterMember')}
+                    </DropdownMenuCheckboxItem>
 
-                <DropdownMenuSeparator />
+                    <DropdownMenuSeparator />
+                  </>
+                )}
 
                 {/* Privacy section (client-side) */}
                 <DropdownMenuLabel className={filterLabelClassName}>{t('spaces.filterPrivacy')}</DropdownMenuLabel>
@@ -249,6 +261,17 @@ export function SpaceExplorer({
           {/* Active filter chips */}
           {activeFilterCount > 0 && (
             <div className="flex flex-wrap items-center gap-2 mb-4">
+              {membershipFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => onMembershipFilterChange?.('all')}
+                  className="inline-flex items-center gap-1 cursor-pointer rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 text-caption px-2.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                >
+                  {t('spaces.filterMember')}
+                  <X aria-hidden="true" className="size-2.5" />
+                  <span className="sr-only">, {t('spaces.removeFilter')}</span>
+                </button>
+              )}
               {privacyFilter !== 'all' && (
                 <button
                   type="button"
@@ -274,15 +297,14 @@ export function SpaceExplorer({
             </div>
           )}
 
-          {/* Results count */}
-          {!showSkeletons && displayedSpaces.length > 0 && (
-            <div className="flex items-center justify-between mb-4">
-              <p className="text-body text-muted-foreground">
-                {t('spaces.showing')}{' '}
-                <span className="text-body-emphasis text-foreground">{displayedSpaces.length}</span>{' '}
-                {t('spaces.spacesLabel')}
-              </p>
-            </div>
+          {/* A search names its terms, with the server's total while Type and Privacy (filtered here) show all of it
+              (#10547); the loaded spaces are only a page of the results, so their number is never shown. */}
+          {searchTerms.length > 0 && !showSkeletons && (displayedSpaces.length > 0 || shownTotal === 0) && (
+            <p className="mb-4 text-body text-muted-foreground">
+              {shownTotal === undefined
+                ? t('spaces.matchingTerms', { terms: searchTerms.join(', ') })
+                : t('spaces.matchingTermsCount', { count: shownTotal, terms: searchTerms.join(', ') })}
+            </p>
           )}
 
           {/* Loading search indicator */}
@@ -300,17 +322,20 @@ export function SpaceExplorer({
                 <SpaceCardSkeleton key={i} />
               ))}
             </output>
-          ) : displayedSpaces.length > 0 ? (
-            // biome-ignore lint/a11y/noRedundantRoles: Tailwind preflight removes list-style
-            // biome-ignore lint/a11y/useSemanticElements: role="list" restores list semantics after the list-style reset
-            <ul role="list" className={cardsListClassName} aria-label={t('spaces.spacesLabel')}>
+          ) : (
+            <ProgressiveGrid
+              key={JSON.stringify([displayedSpaces[0]?.id, searchTerms, membershipFilter, privacyFilter, typeFilter])}
+              className={cardsListClassName}
+              label={t('spaces.spacesLabel')}
+              onEndVisible={hasMore && !loading && !loadingMore ? loadNextPage : undefined}
+            >
               {displayedSpaces.map(space => (
-                <li key={space.id}>
-                  <SpaceCard space={space} onParentClick={onParentClick} />
-                </li>
+                <SpaceCard key={space.id} space={space} onParentClick={onParentClick} />
               ))}
-            </ul>
-          ) : null}
+            </ProgressiveGrid>
+          )}
+
+          {unavailable && <ContentUnavailable />}
 
           {/* Empty state */}
           {showEmpty && (
@@ -327,7 +352,6 @@ export function SpaceExplorer({
             </div>
           )}
 
-          {hasMore && <div ref={sentinel} className="h-px" aria-hidden="true" />}
           {loadingMore && (
             <output className="flex justify-center mt-8" aria-label={t('spaces.loading')}>
               <div className="animate-spin rounded-full size-4 border-2 border-current border-t-transparent" />

@@ -67,7 +67,11 @@ export const warn = log('warning');
 
 export const info = log('info');
 
-export const log404NotFound = () => {
+/** A step on the trail of the next error report. Kept only with `analysis` consent (see bootstrap.ts). */
+export const breadcrumb = (message: string, tags?: Tags) =>
+  Sentry.addBreadcrumb({ message, level: 'info', category: tags?.category, data: tags });
+
+export const log404NotFound = ({ logToConsole = true }: { logToConsole?: boolean } = {}) => {
   const severity = 'error';
   const currentURL = document.location.href;
   const referrer = document.referrer;
@@ -75,7 +79,7 @@ export const log404NotFound = () => {
   const message = `404: url: '${currentURL}', referrer: '${referrer}'`;
   const tags = { code: '404' };
 
-  isDevelopment && consoleLog(severity, message, tags);
+  isDevelopment && logToConsole && consoleLog(severity, message, tags);
 
   Sentry.withScope(scope => {
     scope.setLevel(severity);

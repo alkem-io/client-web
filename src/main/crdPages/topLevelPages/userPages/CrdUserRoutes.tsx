@@ -7,6 +7,7 @@ import { MeUserProvider } from '@/domain/community/user/routing/MeUserContext';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { CrdNotFoundView } from '@/main/crdPages/error/CrdNotFoundView';
 import { nameOfUrl } from '@/main/routing/urlParams';
+import { BreadcrumbsProvider } from '@/main/ui/breadcrumbs/BreadcrumbsContext';
 import { CrdLayoutWrapper } from '@/main/ui/layout/CrdLayoutWrapper';
 import CrdUserProfilePage from './publicProfile/CrdUserProfilePage';
 
@@ -68,4 +69,10 @@ export const CrdUserRoutes = () => (
   </Routes>
 );
 
-export default CrdUserRoutes;
+export default function UserRoutesWithBreadcrumbs() {
+  return (
+    <BreadcrumbsProvider>
+      <CrdUserRoutes />
+    </BreadcrumbsProvider>
+  );
+}

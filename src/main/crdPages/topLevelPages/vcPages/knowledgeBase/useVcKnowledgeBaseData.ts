@@ -1,10 +1,11 @@
+import type { ApolloError } from '@apollo/client';
 import { format } from 'date-fns';
 import { useTranslation } from 'react-i18next';
 import {
   useVirtualContributorKnowledgeBaseLastUpdatedQuery,
   useVirtualContributorProfileWithModelCardQuery,
 } from '@/core/apollo/generated/apollo-hooks';
-import { useNotification } from '@/core/ui/notifications/useNotification';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
 import type { CalloutModelLightExtended } from '@/domain/collaboration/callout/models/CalloutModelLight';
 import useKnowledgeBase from '@/domain/community/virtualContributor/knowledgeBase/useKnowledgeBase';
@@ -18,18 +19,19 @@ import { mapVcKnowledgeBaseToViewProps } from './vcKnowledgeBaseMapper';
  * callouts list is returned raw for the page to feed into the CRD callouts feed.
  */
 export const useVcKnowledgeBaseData = () => {
-  const { t, i18n } = useTranslation('crd-profilePages');
-  const notify = useNotification();
+  const { i18n } = useTranslation('crd-profilePages');
   const { vcId } = useUrlResolver();
 
   const kb = useKnowledgeBase({ id: vcId });
+  const handleError = useApolloErrorHandler();
 
   const onSaveDescription = async (next: string): Promise<boolean> => {
     try {
       await kb.updateDescription({ description: next });
       return true;
-    } catch {
-      notify(t('knowledgeBase.description.saveError'), 'error');
+    } catch (error) {
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
+      handleError(error as ApolloError);
       return false;
     }
   };

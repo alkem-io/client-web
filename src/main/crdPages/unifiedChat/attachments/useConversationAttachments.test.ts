@@ -1,15 +1,18 @@
 import { act, render, renderHook } from '@testing-library/react';
 import { createElement, StrictMode, useLayoutEffect } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { StorageConfig } from '@/domain/storage/StorageBucket/useStorageConfig';
 import { useConversationAttachments } from './useConversationAttachments';
 
-const mockFetch = vi.fn();
+const mockUpload = vi.fn();
 const mockLegacyUpload = vi.fn();
 const roomContext = { roomID: 'room-A' };
 const identityT = (key: string) => key;
 const mockT = vi.hoisted(() => vi.fn());
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockT }) }));
+vi.mock('@/core/matrix/activeClient', () => ({
+  useMatrixClient: () => ({ getUserId: () => '@me:matrix.test', http: { authedRequest: mockUpload } }),
+}));
 beforeEach(() => mockT.mockImplementation(identityT));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
   useUploadFileMutation: () => [mockLegacyUpload, { loading: false }],
@@ -24,19 +27,16 @@ const bucketConfig: StorageConfig = {
   temporaryLocation: false,
 };
 const file = (name: string, type = 'image/png') => new File(['bytes'], name, { type });
-const uploadedAttachment = (externalReference: string, displayName = 'a.png') => ({ externalReference, displayName });
-const uploadResult = (externalReference: string) => ({
-  ok: true,
-  status: 201,
-  json: async () => ({ mediaId: externalReference, contentUri: `mxc://matrix.test/${externalReference}` }),
+const uploadedAttachment = (mediaId: string, displayName = 'a.png') => ({
+  externalReference: `mxc://matrix.test/${mediaId}`,
+  displayName,
+  mimeType: 'image/png',
 });
-
-afterEach(() => vi.unstubAllGlobals());
+const uploadResult = (mediaId: string) => ({ content_uri: `mxc://matrix.test/${mediaId}` });
 
 describe('useConversationAttachments', () => {
   beforeEach(() => {
-    mockFetch.mockReset();
-    vi.stubGlobal('fetch', mockFetch);
+    mockUpload.mockReset();
     mockLegacyUpload.mockReset();
   });
 
@@ -45,7 +45,7 @@ describe('useConversationAttachments', () => {
     act(() => result.current.attachFiles([file('a.png')]));
     expect(result.current.attachments).toHaveLength(1);
     expect(result.current.accept).toBe('image/png,.png');
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
     act(() => result.current.removeAttachment(result.current.attachments[0].id));
     expect(result.current.attachments).toHaveLength(0);
   });
@@ -55,7 +55,7 @@ describe('useConversationAttachments', () => {
     act(() => result.current.attachFiles([file('a.png')]));
     expect(result.current.enabled).toBe(false);
     expect(result.current.attachments).toHaveLength(0);
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 
   test('validates type, byte size and the count from pending selections', () => {
@@ -70,7 +70,7 @@ describe('useConversationAttachments', () => {
     });
     expect(result.current.attachments).toHaveLength(10);
     expect(result.current.error).toBe('comments.attachments.errorTooMany');
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 
   test('an explicitly empty MIME allow-list rejects selection', () => {
@@ -80,7 +80,7 @@ describe('useConversationAttachments', () => {
     act(() => result.current.attachFiles([file('a.png')]));
     expect(result.current.attachments).toHaveLength(0);
     expect(result.current.error).toBe('comments.attachments.errorUnsupportedType');
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 
   test.each([true, false])('after unmount, clears text only when send is confirmed (%s)', async confirmed => {
@@ -104,7 +104,7 @@ describe('useConversationAttachments', () => {
     });
     expect(textSent).toHaveBeenCalledTimes(confirmed ? 1 : 0);
     expect(sendEvent).toHaveBeenCalledExactlyOnceWith('hello');
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 
   test('streams the unchanged File to the gateway route without an actor header or whole-file read', async () => {
@@ -113,30 +113,25 @@ describe('useConversationAttachments', () => {
       throw new Error('Must not buffer a file');
     });
     Object.defineProperty(selected, 'arrayBuffer', { value: readAll });
-    mockFetch.mockResolvedValue(uploadResult('native-media'));
+    mockUpload.mockResolvedValue(uploadResult('native-media'));
     const sendEvent = vi.fn().mockResolvedValue(true);
     const { result } = renderHook(() => useConversationAttachments(bucketConfig, roomContext));
     act(() => result.current.attachFiles([selected]));
     await act(async () => {
       expect(await result.current.send('', sendEvent, vi.fn())).toBe(true);
     });
-    expect(mockFetch).toHaveBeenCalledExactlyOnceWith(
-      '/api/private/rest/messaging/media/upload?filename=r%C3%A9sum%C3%A9%20photo.png',
-      {
-        method: 'POST',
-        credentials: 'include',
-        body: selected,
-        headers: { 'Content-Type': 'image/png' },
-        signal: expect.any(AbortSignal),
-      }
-    );
+    expect(mockUpload).toHaveBeenCalledExactlyOnceWith('POST', '/upload', { filename: selected.name }, selected, {
+      prefix: '/_matrix/media/v3',
+      headers: { 'Content-Type': 'image/png' },
+      abortSignal: expect.any(AbortSignal),
+    });
     expect(readAll).not.toHaveBeenCalled();
     expect(sendEvent).toHaveBeenCalledExactlyOnceWith('', uploadedAttachment('native-media', selected.name));
     expect(mockLegacyUpload).not.toHaveBeenCalled();
   });
 
   test.each([401, 413, 500])('does not publish media after HTTP upload failure %s', async status => {
-    mockFetch.mockResolvedValue({ ok: false, status });
+    mockUpload.mockRejectedValue(new Error(`HTTP ${status}`));
     const sendEvent = vi.fn();
     const { result } = renderHook(() => useConversationAttachments(bucketConfig, roomContext));
     act(() => result.current.attachFiles([file('a.png')]));
@@ -149,7 +144,7 @@ describe('useConversationAttachments', () => {
   });
 
   test('sends text and each uploaded file separately, clearing only confirmed items', async () => {
-    mockFetch.mockResolvedValueOnce(uploadResult('first')).mockResolvedValueOnce(uploadResult('second'));
+    mockUpload.mockResolvedValueOnce(uploadResult('first')).mockResolvedValueOnce(uploadResult('second'));
     const sendEvent = vi.fn().mockResolvedValue(true);
     const textSent = vi.fn();
     const { result } = renderHook(() => useConversationAttachments(bucketConfig, roomContext));
@@ -163,21 +158,19 @@ describe('useConversationAttachments', () => {
       ['', uploadedAttachment('second', 'b.png')],
     ]);
     expect(textSent).toHaveBeenCalledTimes(1);
-    expect(mockFetch).toHaveBeenCalledWith(
-      '/api/private/rest/messaging/media/upload?filename=a.png',
-      expect.objectContaining({
-        method: 'POST',
-        credentials: 'include',
-        body: expect.any(File),
-        headers: { 'Content-Type': 'image/png' },
-      })
+    expect(mockUpload).toHaveBeenCalledWith(
+      'POST',
+      '/upload',
+      { filename: 'a.png' },
+      expect.any(File),
+      expect.objectContaining({ headers: { 'Content-Type': 'image/png' } })
     );
     expect(result.current.attachments).toHaveLength(0);
     expect(mockLegacyUpload).not.toHaveBeenCalled();
   });
 
   test('second-file failure keeps it and remaining files; retry reuses its upload', async () => {
-    mockFetch
+    mockUpload
       .mockResolvedValueOnce(uploadResult('first'))
       .mockResolvedValueOnce(uploadResult('second'))
       .mockResolvedValueOnce(uploadResult('third'));
@@ -195,7 +188,7 @@ describe('useConversationAttachments', () => {
     });
     expect(result.current.attachments.map(item => item.name)).toEqual(['b.png', 'c.png']);
     expect(result.current.error).toBe('comments.attachments.sendUnconfirmed');
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockUpload).toHaveBeenCalledTimes(2);
     expect(result.current.attachments[0]).toMatchObject({ uploadedAttachment: uploadedAttachment('second', 'b.png') });
     expect(result.current.attachments[0]).not.toHaveProperty('documentId');
     expect(textSent).toHaveBeenCalledTimes(1);
@@ -209,13 +202,13 @@ describe('useConversationAttachments', () => {
       ['', uploadedAttachment('second', 'b.png')],
       ['', uploadedAttachment('third', 'c.png')],
     ]);
-    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(mockUpload).toHaveBeenCalledTimes(3);
     expect(result.current.attachments).toHaveLength(0);
     expect(textSent).toHaveBeenCalledTimes(1);
   });
 
   test('an upload failure stops before media publication and retains the files', async () => {
-    mockFetch.mockRejectedValue(new Error('upload unavailable'));
+    mockUpload.mockRejectedValue(new Error('upload unavailable'));
     const sendEvent = vi.fn();
     const { result } = renderHook(() => useConversationAttachments(bucketConfig, roomContext));
     act(() => result.current.attachFiles([file('a.png'), file('b.png')]));
@@ -225,13 +218,13 @@ describe('useConversationAttachments', () => {
     expect(result.current.attachments.map(item => item.name)).toEqual(['a.png', 'b.png']);
     expect(result.current.error).toBe('comments.attachments.uploadFailed');
     expect(sendEvent).not.toHaveBeenCalled();
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
   });
 
   test('unmount aborts the native upload and never publishes its media', async () => {
     let signal!: AbortSignal;
-    mockFetch.mockImplementation((_url, options) => {
-      signal = options.signal;
+    mockUpload.mockImplementation((_method, _path, _query, _body, options) => {
+      signal = options.abortSignal;
       return new Promise((_resolve, reject) =>
         signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
       );
@@ -250,7 +243,7 @@ describe('useConversationAttachments', () => {
   });
 
   test('a successful HTTP response without a media reference is not published or cached', async () => {
-    mockFetch.mockResolvedValue({ ok: true, json: async () => ({}) });
+    mockUpload.mockResolvedValue({});
     const sendEvent = vi.fn();
     const { result } = renderHook(() => useConversationAttachments(bucketConfig, roomContext));
     act(() => result.current.attachFiles([file('a.png')]));
@@ -264,7 +257,7 @@ describe('useConversationAttachments', () => {
 
   test('busy send rejects another send and selection changes', async () => {
     let finish!: (value: ReturnType<typeof uploadResult>) => void;
-    mockFetch.mockReturnValue(
+    mockUpload.mockReturnValue(
       new Promise(resolve => {
         finish = resolve;
       })
@@ -286,14 +279,14 @@ describe('useConversationAttachments', () => {
       finish(uploadResult('first'));
       await sending;
     });
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
     expect(sendEvent).toHaveBeenCalledTimes(1);
   });
 
   // Original A→B→A regression: adapted to upload-on-Send and the actual keyed lifetime.
   test('returning to a conversation does not resume its discarded upload draft', async () => {
     let finishFirst!: () => void;
-    mockFetch
+    mockUpload
       .mockImplementationOnce(
         () =>
           new Promise(resolve => {
@@ -323,15 +316,14 @@ describe('useConversationAttachments', () => {
       await sending;
     });
     expect(current.attachments).toHaveLength(0);
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
     expect(sendEvent).not.toHaveBeenCalled();
   });
 });
 
 describe('completed upload lifetime', () => {
   beforeEach(() => {
-    mockFetch.mockReset();
-    vi.stubGlobal('fetch', mockFetch);
+    mockUpload.mockReset();
     mockLegacyUpload.mockReset();
   });
 
@@ -343,7 +335,7 @@ describe('completed upload lifetime', () => {
   });
 
   test('uploads without room/reply context and reuses its reference after definite rejection', async () => {
-    mockFetch.mockResolvedValue(uploadResult('reply-file'));
+    mockUpload.mockResolvedValue(uploadResult('reply-file'));
     const sendEvent = vi.fn().mockRejectedValueOnce(new Error('rejected')).mockResolvedValueOnce(true);
     const { result } = renderHook(() =>
       useConversationAttachments(bucketConfig, { roomID: 'room-A', threadID: '$parent' })
@@ -352,9 +344,12 @@ describe('completed upload lifetime', () => {
     await act(async () => {
       expect(await result.current.send('', sendEvent, vi.fn())).toBe(false);
     });
-    expect(mockFetch).toHaveBeenCalledExactlyOnceWith(
-      '/api/private/rest/messaging/media/upload?filename=a.png',
-      expect.objectContaining({ body: expect.any(File), headers: { 'Content-Type': 'image/png' } })
+    expect(mockUpload).toHaveBeenCalledExactlyOnceWith(
+      'POST',
+      '/upload',
+      { filename: 'a.png' },
+      expect.any(File),
+      expect.objectContaining({ headers: { 'Content-Type': 'image/png' } })
     );
     expect(result.current.attachments[0]).toMatchObject({
       uploadedAttachment: uploadedAttachment('reply-file'),
@@ -367,11 +362,11 @@ describe('completed upload lifetime', () => {
       ['', uploadedAttachment('reply-file')],
       ['', uploadedAttachment('reply-file')],
     ]);
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
   });
 
   test('uncertain publication keeps the completed upload and never retries automatically', async () => {
-    mockFetch.mockResolvedValue(uploadResult('uncertain-file'));
+    mockUpload.mockResolvedValue(uploadResult('uncertain-file'));
     const sendEvent = vi.fn().mockResolvedValue(undefined);
     const { result, rerender } = renderHook(() => useConversationAttachments(bucketConfig, roomContext));
     act(() => result.current.attachFiles([file('a.png')]));
@@ -388,14 +383,14 @@ describe('completed upload lifetime', () => {
     });
     expect(result.current.error).toBe('comments.attachments.sendUnconfirmed');
     expect(sendEvent).toHaveBeenCalledTimes(1);
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
   });
 
   test.each([
     { roomID: 'room-B', threadID: '$parent' },
     { roomID: 'room-A', threadID: '$other' },
   ])('never reuses a completed upload after room/reply changes: %j', async nextContext => {
-    mockFetch.mockResolvedValue(uploadResult('old-context'));
+    mockUpload.mockResolvedValue(uploadResult('old-context'));
     const sendEvent = vi.fn().mockResolvedValue(false);
     const { result, rerender } = renderHook(context => useConversationAttachments(bucketConfig, context), {
       initialProps: { roomID: 'room-A', threadID: '$parent' },
@@ -409,12 +404,12 @@ describe('completed upload lifetime', () => {
       await result.current.send('', sendEvent, vi.fn());
     });
     expect(sendEvent).toHaveBeenCalledTimes(1);
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
   });
 
   test('a context change while uploading prevents the old send from publishing', async () => {
     let finish!: (result: ReturnType<typeof uploadResult>) => void;
-    mockFetch.mockReturnValue(
+    mockUpload.mockReturnValue(
       new Promise(resolve => {
         finish = resolve;
       })
@@ -428,7 +423,7 @@ describe('completed upload lifetime', () => {
     act(() => {
       pending = result.current.send('', sendEvent, vi.fn());
     });
-    const signal = mockFetch.mock.calls[0][1].signal as AbortSignal;
+    const signal = mockUpload.mock.calls[0][4].abortSignal as AbortSignal;
     expect(signal.aborted).toBe(false);
     rerender({ roomID: 'room-B' });
     expect(signal.aborted).toBe(true);
@@ -441,7 +436,7 @@ describe('completed upload lifetime', () => {
   });
 
   test('a rejected completed upload never silently uploads again', async () => {
-    mockFetch.mockResolvedValue(uploadResult('rejected-file'));
+    mockUpload.mockResolvedValue(uploadResult('rejected-file'));
     const sendEvent = vi.fn().mockRejectedValue(new Error('attachment rejected'));
     const { result, rerender } = renderHook(() => useConversationAttachments(bucketConfig, roomContext));
     act(() => result.current.attachFiles([file('a.png')]));
@@ -453,7 +448,7 @@ describe('completed upload lifetime', () => {
       uploadedAttachment: uploadedAttachment('rejected-file'),
       status: 'error',
     });
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
     expect(sendEvent).toHaveBeenCalledTimes(1);
     expect(result.current.error).toBe('comments.attachments.sendUnconfirmed');
   });
@@ -464,13 +459,12 @@ describe('composer options', () => {
     opts?.count !== undefined ? `${key}:${opts.count}` : key;
 
   beforeEach(() => {
-    mockFetch.mockReset();
-    vi.stubGlobal('fetch', mockFetch);
+    mockUpload.mockReset();
     mockT.mockImplementation(countingT);
   });
 
   test('defaults unchanged: text is sent before the images and the 11th file is refused with count 10', async () => {
-    mockFetch.mockResolvedValueOnce(uploadResult('img1')).mockResolvedValueOnce(uploadResult('img2'));
+    mockUpload.mockResolvedValueOnce(uploadResult('img1')).mockResolvedValueOnce(uploadResult('img2'));
     const sendEvent = vi.fn().mockResolvedValue(true);
     const { result } = renderHook(() => useConversationAttachments(bucketConfig, roomContext));
     act(() => result.current.attachFiles([file('a.png'), file('b.png')]));
@@ -498,11 +492,11 @@ describe('composer options', () => {
     act(() => result.current.attachFiles([file('c.png'), file('d.png')]));
     expect(result.current.attachments.map(item => item.name)).toEqual(['c.png']);
     expect(result.current.error).toBe('comments.attachments.errorTooMany:1');
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 
   test('textWithAttachment: the text and the image go in one send, and textSent runs after it is confirmed', async () => {
-    mockFetch.mockResolvedValueOnce(uploadResult('img1'));
+    mockUpload.mockResolvedValueOnce(uploadResult('img1'));
     const order: string[] = [];
     const sendEvent = vi.fn(async () => {
       order.push('send');
@@ -532,11 +526,11 @@ describe('composer options', () => {
     });
     expect(sendEvent.mock.calls).toEqual([['hello']]);
     expect(textSent).toHaveBeenCalledOnce();
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 
   test('textWithAttachment: a failed upload posts nothing, keeps the text unsent and marks the chip', async () => {
-    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
+    mockUpload.mockRejectedValueOnce(new Error('HTTP 500'));
     const sendEvent = vi.fn().mockResolvedValue(true);
     const textSent = vi.fn();
     const { result } = renderHook(() =>
@@ -553,7 +547,7 @@ describe('composer options', () => {
   });
 
   test('textWithAttachment: an unconfirmed send keeps the text, and the retry sends both again in one call without re-uploading', async () => {
-    mockFetch.mockResolvedValueOnce(uploadResult('img1'));
+    mockUpload.mockResolvedValueOnce(uploadResult('img1'));
     const sendEvent = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     const textSent = vi.fn();
     const { result } = renderHook(() =>
@@ -573,7 +567,7 @@ describe('composer options', () => {
       ['hello', uploadedAttachment('img1')],
       ['hello', uploadedAttachment('img1')],
     ]);
-    expect(mockFetch).toHaveBeenCalledOnce();
+    expect(mockUpload).toHaveBeenCalledOnce();
     expect(textSent).toHaveBeenCalledOnce();
     expect(result.current.attachments).toHaveLength(0);
   });

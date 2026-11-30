@@ -13,14 +13,14 @@ import type {
 } from '@/crd/components/templates/types';
 import type { FormQuestionKind } from '@/crd/forms/callout/types';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
 type LibraryNode = SettingsPostTemplateLibraryQuery['library']['edges'][number]['node'];
 export type PostLibraryTemplate = Extract<LibraryNode, { kind: unknown }>;
-type ContentNode = NonNullable<SettingsPostTemplateContentQuery['node']>;
-type PostTemplateNode = Extract<ContentNode, { kind: unknown }>;
+type ContentSubtreeNode = NonNullable<SettingsPostTemplateContentQuery['subtree']>['edges'][number]['node'];
+type PostTemplateNode = Extract<ContentSubtreeNode, { kind: unknown }>;
 type TemplateBody = NonNullable<PostTemplateNode['body']>;
 export type PostTemplateBody = Extract<TemplateBody, { contentKind: unknown }>;
-type ContentSubtreeNode = NonNullable<SettingsPostTemplateContentQuery['subtree']>['edges'][number]['node'];
 export type TemplateDocumentNode = Extract<ContentSubtreeNode, { role: unknown }>;
 type SourceSubtreeNode = NonNullable<SettingsSaveAsSourceQuery['subtree']>['edges'][number]['node'];
 export type SourceSpaceNode = Extract<SourceSubtreeNode, { isContentPublic: unknown }>;
@@ -64,15 +64,28 @@ export function postFramingKind(contentKind: string, docType: DocType | undefine
 }
 
 /** `SettingsPostTemplateCard` → `TemplateCardData` of the CRD `callout` type (a POST template is a whole post). */
-export function mapPostTemplateCard(template: SettingsPostTemplateCardFragment, ownerLabel?: string): TemplateCardData {
-  if (template.kind !== 'POST') throw new Error(`Post template picker received a ${template.kind} template`);
+const pickerTypes = {
+  POST: 'callout',
+  RESPONSE_DEFAULT: 'post',
+  DOCUMENT: 'whiteboard',
+  GUIDELINES: 'communityGuidelines',
+} as const;
+
+export type PickerTemplateKind = keyof typeof pickerTypes;
+
+export function mapNativeTemplateCard(
+  template: SettingsPostTemplateCardFragment,
+  kind: PickerTemplateKind,
+  ownerLabel?: string
+): TemplateCardData {
+  if (template.kind !== kind) throw new Error(`Template picker expected ${kind}, received ${template.kind}`);
   return {
     id: template.id,
-    type: 'callout',
-    name: template.about.displayName,
+    type: pickerTypes[kind],
+    name: template.about.displayName ?? '',
     description: template.about.description ?? '',
     tags: template.tags,
-    bannerUrl: template.about.card?.file.url || undefined,
+    bannerUrl: aboutImage(template.about, 'card')?.uri || undefined,
     color: pickColorFromId(template.id),
     url: template.url ?? undefined,
     ownerLabel,
@@ -81,7 +94,7 @@ export function mapPostTemplateCard(template: SettingsPostTemplateCardFragment, 
 }
 
 const packName = (template: PostLibraryTemplate) =>
-  'about' in template.scope ? template.scope.about.displayName : undefined;
+  'about' in template.scope ? (template.scope.about.displayName ?? '') : undefined;
 
 /** Account source: the owning pack's name. */
 export const postAccountOwnerLabel = (template: PostLibraryTemplate) => packName(template);
@@ -177,7 +190,7 @@ export function mapPostTemplateContent({ body, documents }: NativePostTemplate):
     type: 'callout',
     sourceCalloutId: body.id,
     framingKind,
-    framingTitle: body.about.displayName,
+    framingTitle: body.about.displayName ?? '',
     framingDescription: body.about.description ?? '',
     framingWhiteboardPreviewImageUrl: framingKind === 'whiteboard' ? document?.preview?.url || undefined : undefined,
     framingMemoContent: framingKind === 'memo' ? (document?.textSnapshot ?? undefined) : undefined,
@@ -242,7 +255,7 @@ export function mapLiveSpaceStructure(
     type: 'space',
     phases: stages.map(stage => ({ name: stage.name, description: stage.description || undefined })),
     starterCallouts: posts.map(post => ({
-      name: post.about.displayName,
+      name: post.about.displayName ?? '',
       framingKind: postFramingKind(
         post.contentKind,
         post.content && 'document' in post.content ? post.content.document.docType : undefined
@@ -252,8 +265,8 @@ export function mapLiveSpaceStructure(
     })),
     subspaceTemplates: children.map(space => ({
       id: space.id,
-      name: space.about.displayName,
-      bannerUrl: space.about.card?.file.url || undefined,
+      name: space.about.displayName ?? '',
+      bannerUrl: aboutImage(space.about, 'card')?.uri || undefined,
       isPrivate: !space.isContentPublic,
     })),
   };

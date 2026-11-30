@@ -1,5 +1,5 @@
 import { useFragment } from '@apollo/client';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AuthorizationPrivilege,
@@ -12,10 +12,13 @@ import { isTaskBoardEnabled } from '@/crd/components/callout/task-board/taskBoar
 import { PostCard } from '@/crd/components/space/PostCard';
 import { PostCardSkeleton } from '@/crd/components/space/PostCardSkeleton';
 import { canRenameCollaboraDocument } from '@/domain/collaboration/calloutContributions/collaboraDocument/canRenameCollaboraDocument';
+import type { FlowStateLayout } from '@/domain/collaboration/InnovationFlow/utils/resolveFlowStateLayout';
 import buildGuestShareUrl from '@/domain/collaboration/whiteboard/utils/buildGuestShareUrl';
 import { usePostResponses } from '@/domain/space/hooks/useSpacePage';
 import { CrdMemoDialog } from '@/main/crdPages/memo/CrdMemoDialog';
 import { MemoSignedCopiesDialogConnector } from '@/main/crdPages/memo/MemoSignedCopiesDialogConnector';
+import { useMemoPreviewMarkdown } from '@/main/crdPages/memo/memoPreview';
+import { useMessageContributor } from '@/main/crdPages/topLevelPages/common/useSendMessageHandler';
 import CrdWhiteboardView from '@/main/crdPages/whiteboard/CrdWhiteboardView';
 import {
   getCalloutContributionType,
@@ -40,6 +43,9 @@ import { cardVariantFromServer } from './spaceCollectionCardVariant';
 import { TaskBoardConnector } from './TaskBoardConnector';
 import { TaskBoardDialog } from './TaskBoardDialog';
 
+/** Two rows of the widest preview grid (upstream ContributionsPreviewConnector PREVIEW_PAGE_SIZE). */
+const PREVIEW_RESPONSES_PAGE = 6;
+
 type LazyCalloutItemProps = {
   calloutId: string;
   calloutsSetId: string | undefined;
@@ -53,6 +59,7 @@ type LazyCalloutItemProps = {
    * compact regardless of how the tab is configured to browse.
    */
   forceDescriptionCollapsed?: boolean;
+  layout?: FlowStateLayout;
   onClick?: () => void;
   onExpandClick?: () => void;
 };
@@ -63,6 +70,7 @@ export function LazyCalloutItem({
   orderedCalloutIds = [],
   canReorder = false,
   forceDescriptionCollapsed = false,
+  layout,
   onClick,
   onExpandClick,
 }: LazyCalloutItemProps) {
@@ -95,6 +103,7 @@ export function LazyCalloutItem({
           orderedCalloutIds={orderedCalloutIds}
           canReorder={canReorder}
           forceDescriptionCollapsed={forceDescriptionCollapsed}
+          layout={layout}
           onClick={onClick}
           onExpandClick={onExpandClick}
         />
@@ -113,6 +122,7 @@ function LazyCalloutItemContent({
   orderedCalloutIds,
   canReorder,
   forceDescriptionCollapsed,
+  layout,
   onClick,
   onExpandClick,
 }: {
@@ -121,16 +131,30 @@ function LazyCalloutItemContent({
   orderedCalloutIds: string[];
   canReorder: boolean;
   forceDescriptionCollapsed: boolean;
+  layout?: FlowStateLayout;
   onClick?: () => void;
   onExpandClick?: () => void;
 }) {
   const [dialogOpen, setDialogOpen] = useState(false);
-  // A Tasks board (content kind task_board, H19) opens to the board dialog, not the post-detail dialog.
+  // A Tasks board (content kind task_board, H19) opens to the same detail dialog as any callout, with the board in
+  // place of the responses; the board-only dialog opens from the fullscreen control or a task click in the inline board.
   const isBoard = post.contentKind === 'task_board' && isTaskBoardEnabled();
-  // The card's response preview: the post's first 4 responses, its child posts in the page's space tree (no request).
-  const preview = (usePostResponses(calloutsSetId, post.id).responses ?? []).slice(0, 4);
-  const callout = mapPostToCallout(post, preview, calloutsSetId);
+  // The card's responses: its child posts in the page's space tree (no request); the preview shows two rows of them.
+  const postResponses = usePostResponses(calloutsSetId, post.id);
+  const responses = postResponses.responses ?? [];
+  const callout = mapPostToCallout(post, responses.slice(0, 4), calloutsSetId);
   const [boardDialogOpen, setBoardDialogOpen] = useState(false);
+  // The task shown in its focused dialog on top of the board-only dialog.
+  const [boardTaskId, setBoardTaskId] = useState<string | undefined>();
+  // A task clicked in the inline board, waiting for the board-only dialog to
+  // mount. Mounted in the same pass, the board dialog would hide the task
+  // dialog from assistive technology.
+  const [queuedBoardTaskId, setQueuedBoardTaskId] = useState<string | undefined>();
+  useEffect(() => {
+    if (!boardDialogOpen || !queuedBoardTaskId) return;
+    setBoardTaskId(queuedBoardTaskId);
+    setQueuedBoardTaskId(undefined);
+  }, [boardDialogOpen, queuedBoardTaskId]);
   const [initialContributionId, setInitialContributionId] = useState<string | undefined>();
   const [initialMemoId, setInitialMemoId] = useState<string | undefined>();
   const [initialPostId, setInitialPostId] = useState<string | undefined>();
@@ -143,13 +167,21 @@ function LazyCalloutItemContent({
   const [signedCopiesMemoId, setSignedCopiesMemoId] = useState<string>();
   const [framingWhiteboardOpen, setFramingWhiteboardOpen] = useState(false);
   const { t } = useTranslation('crd-space');
+  const onMessageContributor = useMessageContributor();
 
-  // The per-phase display mode and publish-details setting are Stage.settings, not served yet (021 S01):
-  // every card takes the layout defaults (expanded, publish details shown), as legacy does for a miss.
+  const card = mapCalloutDetailsToPostCard(callout, t);
+  // The framing memo's feed preview is its collab-written .md (or what its editor just left), as in the dialog.
+  const framingMemo = callout.framing.type === CalloutFramingType.Memo ? callout.framing.memo : undefined;
+  const framingMemoMarkdown = useMemoPreviewMarkdown(
+    framingMemo?.id,
+    framingMemo?.previewUrl,
+    card.framingMemoMarkdown
+  );
   const postData = {
-    ...mapCalloutDetailsToPostCard(callout, t),
-    descriptionExpanded: !forceDescriptionCollapsed,
-    showPublishDetails: true,
+    ...card,
+    framingMemoMarkdown,
+    descriptionExpanded: !forceDescriptionCollapsed && !layout?.descriptionCollapsed,
+    showPublishDetails: forceDescriptionCollapsed || layout?.showPublishDetails !== false,
   };
 
   // The hook must run unconditionally (rules of hooks), but the move menu items
@@ -180,17 +212,6 @@ function LazyCalloutItemContent({
       setInitialPostId(undefined);
     }
     setDialogOpen(true);
-  };
-
-  // A Tasks board callout opens to the board dialog; any other callout opens its
-  // detail dialog. Detection is async, so this falls back to the dialog until
-  // the board connector confirms.
-  const handleCardOpen = () => {
-    if (isBoard) {
-      setBoardDialogOpen(true);
-    } else {
-      openDialog();
-    }
   };
 
   // The callout-header fullscreen icon opens the board dialog AND enters browser
@@ -265,10 +286,15 @@ function LazyCalloutItemContent({
   const plainContributionsPreview = hasContributionType ? (
     <ContributionsPreviewConnector
       callout={callout}
-      responses={preview}
+      responses={responses}
       total={post.responseCount}
-      onShowAll={() => openDialog()}
+      // As upstream's preview-sized page (16f797efe ContributionsPreviewConnector.tsx:37-40): loaded once the tree
+      // carries a preview's worth of responses (two rows at the widest layout), or all of them, or is complete.
+      responsesLoaded={
+        postResponses.complete || responses.length >= Math.min(post.responseCount, PREVIEW_RESPONSES_PAGE)
+      }
       onContributionClick={(contributionId, memoId) => openDialog(contributionId, memoId)}
+      onShowRemaining={() => openDialog()}
       onOpenMemoSignedCopies={setSignedCopiesMemoId}
       isTaskBoard={isBoard}
     />
@@ -282,7 +308,7 @@ function LazyCalloutItemContent({
         // Clicking a task in the inline preview presents it on top of the board
         // dialog: open the board dialog and the task's focused dialog above it.
         setBoardDialogOpen(true);
-        openDialog(contributionId);
+        setQueuedBoardTaskId(contributionId);
       }}
     />
   ) : (
@@ -333,15 +359,15 @@ function LazyCalloutItemContent({
       {hasCommentsRoom && commentsRoomId ? (
         <CalloutCommentsConnector
           roomId={commentsRoomId}
-          calloutId={callout.id}
           roomData={callout.comments}
-          skipSubscription={!commentsExpanded}
+          open={commentsExpanded}
+          onMessageContributor={onMessageContributor}
         >
           {({ thread, commentInput }) => (
             <PostCard
               post={postData}
               onClick={() => {
-                handleCardOpen();
+                openDialog();
                 onClick?.();
               }}
               onOpenFraming={handleOpenFraming}
@@ -379,7 +405,7 @@ function LazyCalloutItemContent({
         <PostCard
           post={postData}
           onClick={() => {
-            handleCardOpen();
+            openDialog();
             onClick?.();
           }}
           onOpenFraming={handleOpenFraming}
@@ -418,7 +444,7 @@ function LazyCalloutItemContent({
           title={callout.framing.profile.displayName}
           open={boardDialogOpen}
           onOpenChange={setBoardDialogOpen}
-          onOpenTask={openDialog}
+          onOpenTask={setBoardTaskId}
         />
       )}
 
@@ -430,10 +456,22 @@ function LazyCalloutItemContent({
         initialContributionId={initialContributionId}
         initialMemoId={initialMemoId}
         initialPostId={initialPostId}
-        // A task's focused dialog opens on top of the board dialog, so it (and
-        // its edit/delete/share) must stack above it.
-        elevated={isBoard}
+        taskBoard={isBoard}
       />
+
+      {/* A task's focused dialog opens on top of the board dialog, so it (and
+          its edit/delete/share) must stack above it. */}
+      {isBoard && boardTaskId && (
+        <CalloutDetailDialogConnector
+          open={true}
+          onOpenChange={open => {
+            if (!open) setBoardTaskId(undefined);
+          }}
+          callout={callout}
+          initialContributionId={boardTaskId}
+          elevated={true}
+        />
+      )}
 
       {collaboraDocumentId && (
         <CollaboraFramingEditorOverlay

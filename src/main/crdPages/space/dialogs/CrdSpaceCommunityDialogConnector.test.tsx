@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import type { MemberCardData } from '@/crd/components/space/SpaceMembers';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { CrdSpaceCommunityDialogConnector } from './CrdSpaceCommunityDialogConnector';
 
 vi.mock('react-i18next', () => ({
@@ -27,7 +28,13 @@ const member = (index: number) => ({
     id: `user-${index}`,
     actorType: 'user',
     url: `/user/${index}`,
-    about: { __typename: 'About', displayName: `User ${index}`, avatar: null, location: null, description: null },
+    about: {
+      ...aboutFacetFixture(),
+      __typename: 'About',
+      displayName: `User ${index}`,
+      location: null,
+      description: null,
+    },
     skills: [],
     keywords: [],
   },

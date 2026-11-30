@@ -10,6 +10,7 @@ import {
 } from '@/core/apollo/generated/graphql-schema';
 import { SpacePageDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { spacePageVariables } from '@/domain/space/hooks/useSpacePage';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
 import SubspaceContextProvider from './SubspaceContext';
@@ -18,10 +19,11 @@ vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({
   default: () => ({ spaceId: 'l2', parentSpaceId: 'l1', loading: false }),
 }));
 
-const fileRef = (url: string) => ({
-  __typename: 'FileRef',
-  alt: null,
-  file: { __typename: 'File', id: `f${url}`, url },
+const image = (name: string, id: string) => ({
+  __typename: 'AboutFacet',
+  namespace: 'profile',
+  name,
+  value: { file_id: id },
 });
 const lead = (typename: string, id: string, actorType: string) => ({
   __typename: typename,
@@ -31,7 +33,7 @@ const lead = (typename: string, id: string, actorType: string) => ({
   about: {
     __typename: 'About',
     displayName: `Lead ${id}`,
-    avatar: { __typename: 'FileRef', alt: null, file: { __typename: 'File', url: `/a-${id}` } },
+    ...aboutFacetFixture([image('avatar', `a-${id}`)]),
     location: { city: 'Delft', country: 'NL' },
   },
 });
@@ -79,10 +81,7 @@ const document = (reader: boolean, depth = 2) => ({
     tagline: 'Deep tagline',
     description: 'Deep description',
     location: { city: 'Delft', country: 'NL' },
-    facets: [],
-    avatar: fileRef('/avatar'),
-    banner: null,
-    card: reader ? fileRef('/card') : null,
+    ...aboutFacetFixture([image('avatar', 'avatar'), ...(reader ? [image('card', 'card')] : [])]),
   },
   links: [],
   classifications: [],
@@ -91,6 +90,7 @@ const document = (reader: boolean, depth = 2) => ({
   host: reader ? { ...lead('Organization', 'host', 'organization'), account: null } : null,
   leads: reader ? [lead('User', 'u1', 'user'), lead('Organization', 'o1', 'organization')] : null,
   stages: null,
+  currentStage: null,
   membership: { __typename: 'Membership', roles: [], status: reader ? 'MEMBER' : 'NONE', request: null },
   parent: null,
   entitlements: null,
@@ -127,7 +127,7 @@ const contributor = (id: string) => ({
     id,
     displayName: `Lead ${id}`,
     url: `/${id}`,
-    avatar: { id, uri: `/a-${id}` },
+    avatar: { id: `a-${id}`, uri: `/api/files/a-${id}` },
     location: { city: 'Delft', country: 'NL' },
   },
 });
@@ -173,9 +173,9 @@ describe('SubspaceContext (021 T004, the subspace D2 Space document)', () => {
               allowedValues: [],
               type: TagsetType.Freeform,
             },
-            avatar: { id: 'f/avatar', uri: '/avatar', alternativeText: undefined },
+            avatar: { id: 'avatar', uri: '/api/files/avatar', alternativeText: undefined },
             banner: undefined,
-            cardBanner: { id: 'f/card', uri: '/card', alternativeText: undefined },
+            cardBanner: { id: 'card', uri: '/api/files/card', alternativeText: undefined },
             references: [],
             location: { id: 'l2', city: 'Delft', country: 'NL' },
           },

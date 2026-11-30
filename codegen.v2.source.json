@@ -1,13 +1,13 @@
 {
   "scope": "SOURCE: canonical Space/Subspace route and basic About using actual node/resolve, arbitrary returned hierarchy and server parent URLs. Existing child reader retained. No client permission preflight, fabricated parent, evaluator change, rich facet claim or served/Pi acceptance. Actual backend errors remain visible.",
-  "legacyCommit": "71f8ddcf7d0a97097a4de445c0ddc0c8a8ecb252",
+  "legacyCommit": "16f797efe267740052628840bad2cfb9b7cf8ef0",
   "cleanBase": "7e04079c5b93179a0c603043bb3c71f11f625d2c",
   "censusChild": "220e415ffbf455f69b388b4aadf3e1a3c1fe2137",
   "legacyPageGuard": {
     "sourceCommit": "a51f6d9886981a359680847cdabdb20d283842f0",
     "sourceGate": "Sol bounded SOURCE GATE PASS message-vthq0z628pd6; tooling composition only",
-    "fixture": "scripts/parity/fixtures/legacy-routes.71f8.json",
-    "fixtureSHA256": "a4f0b7842c0b59dbc097b1e91a11f7324b76cfbe958349daf8e498733f859c32",
+    "fixture": "scripts/parity/fixtures/legacy-routes.16f7.json",
+    "fixtureSHA256": "0eb561dd56e5da17f54fe50e8427bed5f30dc434414f3ba60ffe02b2e2b49e92",
     "verifiedCompositionTree": "cd810221702c85700f6fe0dcd6cbf3aab7ecd168",
     "scope": "Exact existing /logout route added to declared runtime tuple; all historical152routes retained,0served pending actual E2E. No checker change or broad exception.38guard controls PASS.",
     "retirementAuthority": ["Astra5qx513wdj6cz", "Astramcyjjolevspr"]
@@ -18,70 +18,91 @@
     "homeData": "61086fe425274f70344f4b786c206e98b53fc92e",
     "settings": "320228189ed758e1ba21d95b66cd9607e695f221 source changes already present in newer exact71f8; never overwrite those pages with older WIP"
   },
-  "serverCommit": "88d60ec5b3c36cab09f6cda6d7690fffc3eae499",
-  "schemaPath": "internal/adapter/graphql/schema/*.graphql + local designed additions (see schemaComposition)",
+  "serverCommit": "8f5509aa6cd3d38e8890434f461932413a2e9b99",
+  "schemaPath": "internal/adapter/graphql/schema/*.graphql at serverCommit with schemaComposition.heldWriteOverlay",
   "schemaFiles": {
-    "internal/adapter/graphql/schema/actors.graphql": "0cf1633c015cd33671ac8b4275c9f2f18c535ab96c3dd7982120ae65c3e2efbd",
-    "internal/adapter/graphql/schema/boot.graphql": "78ae1feca482b89021f0be9c1f7715caccbf4010605c22daffd86de7743bfc66",
-    "internal/adapter/graphql/schema/connections.gen.graphql": "753a6b11df637f5b8439a6d84837f5d58855e0234921c4508471412249baec03",
+    "internal/adapter/graphql/schema/actors.graphql": "e16348848151650b2d45a9562f9e82ab376cea58620666d75519ec4d3d4b9a71",
+    "internal/adapter/graphql/schema/admin.graphql": "c4fe13d4d954e20e79444c303b12687baeb3364b29b7257385c171d32a566feb",
+    "internal/adapter/graphql/schema/boot.graphql": "bb5c5e62a9f629e48e4b3bcb36c468eaa256ef61bfebdb67319f1fde64fc7b7d",
+    "internal/adapter/graphql/schema/connections.gen.graphql": "ab3ce5f308396adb3b33fd078f401e235541a534dc72c2e272836290b4539ca8",
     "internal/adapter/graphql/schema/creations.graphql": "6ceb5d60c5ef948eed6d09fae0f1c8dffcc6c7e1a286369c506af730abeb5fca",
-    "internal/adapter/graphql/schema/document_faces.graphql": "ff48bf537b9b5813e02fcaf14907b21f611e734d297a045f8c185214b2620fc8",
-    "internal/adapter/graphql/schema/files.graphql": "0a10ff75b9631b6a068b6f7c1832631935bf048521379cb7914a7b1fdca572a8",
-    "internal/adapter/graphql/schema/membership.graphql": "56cf320f865d651488861e1c8899a3a3037eecd485d28a1d15631cac3721b45f",
-    "internal/adapter/graphql/schema/membership_invite.graphql": "c934966f99443d0103ea40dd2384553b08cb6cb471424473b85a3d77c3171554",
-    "internal/adapter/graphql/schema/native_comments.graphql": "56fb72fb172fe3418f2f8e29c4562467390a6a5225fc45d4e0fccfa35597f162",
-    "internal/adapter/graphql/schema/notifications.graphql": "8fa6b12c74d41e2c5a80c6f2624ae457f6e131d3269a0a42c2fba0c3a317c8b5",
+    "internal/adapter/graphql/schema/document_faces.graphql": "3dad41d9f525d25ce2bf8e7ab99c2857b2286adca15eee02a39cf6f91a614daf",
+    "internal/adapter/graphql/schema/files.graphql": "621eb26f1d9ccf23e388f7732ab7b77706ad6ac01b20a0500db1d1a6d1e290bf",
+    "internal/adapter/graphql/schema/forums.graphql": "07f1beb73500721bdc8d4f45f2479be336a2f99ea83f639ff751dcabfb46a113",
+    "internal/adapter/graphql/schema/membership.graphql": "d180a7e2d73b554b732c3be10e2fc017be40f40e8b8783eb8b09d2c4df2e9cae",
+    "internal/adapter/graphql/schema/membership_invite.graphql": "56229af0a7730e2ed9af74fde03ef66fbcfa9a62b9b540c59fb03a5f5efa3e32",
+    "internal/adapter/graphql/schema/native_comments.graphql": "096ae3bb1614d1d1ba2a3ad2851527f370fcb5150284c5ba1d525807894eb291",
+    "internal/adapter/graphql/schema/notifications.graphql": "903e2cdab98a9772e83e86ea9c55fbc70d3cb1c746e691f075fa211bee9ec15b",
     "internal/adapter/graphql/schema/plan.graphql": "bf45f071deca0b0d734becae7ca0d6346483471f90385cc67ebb714bb513b5e5",
-    "internal/adapter/graphql/schema/posts.graphql": "424977a62796ac4c29dcab75302eb44429d430ff9f60cf2f7c7a8e893681bf6b",
-    "internal/adapter/graphql/schema/public.graphql": "873d46af3fcdaffe39fcfa3c649b16b8696eb7b50216c401d7383320b1a995ed",
+    "internal/adapter/graphql/schema/posts.graphql": "6919a92db4967cea70f35e7f1e49e58e77a73dbf6f50d159aa19e203bde410f5",
+    "internal/adapter/graphql/schema/public.graphql": "69c040fa9b2f62752ec746f70a1f3e1e6020165ec7fdba800964c31f2b7314d5",
     "internal/adapter/graphql/schema/space_writes.graphql": "2a3a52a02a551afb71dac537baabfc8e2a445122fb3fe7b4cbe2ca634483ef75",
-    "internal/adapter/graphql/schema/viewer.graphql": "b65cba848b02725bcaf064fe4e290f5ff3e7a06e84f279bf0745ef719a0a8b13"
+    "internal/adapter/graphql/schema/stages.graphql": "653a6f1b8ebb85945cc17f0fb9df04e475467b7010027baaa7db140e961ca578",
+    "internal/adapter/graphql/schema/templates.graphql": "03b31f92fb0bd12293bf8f5f67723451a82d90ec71c366bfdea6957d6e495908",
+    "internal/adapter/graphql/schema/viewer.graphql": "ee556a3696bb70f0513b8249cab077814717d1078550302246b1283d60e3885b"
   },
   "documents": {
-    "src/core/foundation/NativeFoundation.v2.graphql": "5367765550ec4dd97ecf2220618bc9a7122f15cd6057969b3e489421c95163ac",
-    "src/domain/access/ApplicationsAndInvitations/MembershipRequests.v2.graphql": "527e2a0f25018cb9470f8cb8ca034ded0e7e9f155eead1d4aa777ff0ef17d485",
+    "src/core/foundation/NativeFoundation.v2.graphql": "a0cd5599030cfe85f7c65f031cc87b39ccfb190eafe95c1cadeb32f117c344a6",
+    "src/domain/access/ApplicationsAndInvitations/MembershipRequests.v2.graphql": "af9f1ba7411f16827c8396ffb51cfff6051e0293acf99a447dad35b945e87c8d",
+    "src/domain/collaboration/calloutContributions/collaboraDocument/graphql/CollaboraDocument.v2.graphql": "38233045f85d69b4264f2fd8559f46e1c974ff0ce2f337cdcbd51ba418beadea",
+    "src/domain/collaboration/memo/MemoManager/MemoDocument.v2.graphql": "0d29a87fb649402cd7796c482c366af3054169cc460bcc4980c134a42804422b",
     "src/domain/collaboration/post/PostDetail.v2.graphql": "7b3f76fe9d3cfa1de5908b856c469e81512d15055ced88955282853a02de4196",
-    "src/domain/common/visual/v2/V2FileRef.v2.graphql": "80b74f8a93553e6c9cb977eded66e4ba907e768b73189662faf8701ae4e1b5e9",
+    "src/domain/collaboration/realTimeCollaboration/CollaborationSettings/DocumentCollaborationMetadata.v2.graphql": "eaa8ee2afb3002381e4294c028d398f84fa93654915f4df0ffe71444d830b7b9",
+    "src/domain/collaboration/whiteboard/guestAccess/PublicWhiteboard.v2.graphql": "141174531c0dd735f790a82dcce2ec2e6fc847be70a68b82159b75e1042cabec",
+    "src/domain/collaboration/whiteboard/guestAccess/WhiteboardGuestOffers.v2.graphql": "cde3526b265c1e022d480a78ef5f4bb6e09b59f99b3d44bbcdf18a62e357b207",
+    "src/domain/communication/messaging/ContactMessage.v2.graphql": "b53e995c06dfae0b427c5d79d239d9afed38eff351c20343b2a6bcf1d0d6c1b7",
     "src/domain/community/invitations/RespondToRequest.v2.graphql": "15891bf2f645582cc80d83eafd196e22edb608d1e88324eb918f9c91030d015d",
-    "src/domain/community/pendingMembership/PendingMemberships.v2.graphql": "2ab04848fd7d8083cdc47cd1d62ead0137e4be9c8ab2b565cc7a9ae8e96914a5",
-    "src/domain/platform/config/native/NativeConfig.v2.graphql": "499aa670314b3d168f43d39eeeca9fcf5cf5802dfb5944dd7240423b382f2c87",
+    "src/domain/community/organization/context/OrganizationProfile.v2.graphql": "f521514a1cd574c134ebbdc6c22fc330b02652ac1b348709b90179aa0e80deac",
+    "src/domain/community/pendingMembership/PendingMemberships.v2.graphql": "42d3ebf2c8bb90f8254e2f6444af31bea661d77f97e252df3b6dae17d5634f8d",
+    "src/domain/platform/config/native/NativeConfig.v2.graphql": "583b713ab4b1bb0e886f2aee171fc1e9994c6e564b4bfff132280fa740eed674",
     "src/domain/platform/config/v2/V2Configuration.v2.graphql": "2c0cf054bfaaf571270ef9128c1a59e4dc5e788c238739d48537ea5d1ec79a15",
     "src/domain/platform/routes/HomeRedirect.v2.graphql": "16340986878eac7bf618c070bc6a93fa4265a21d97d1b72996d6bc82ee0b0191",
+    "src/domain/platformAdmin/management/authorization/graphql/PlatformRoleReaders.v2.graphql": "839f4f3870811d3fe22a90cc0af20663e9664e4bd840608c2be033acc42e1710",
     "src/domain/space/components/CreateSpace/hooks/CreateSpaceVisualConstraints.v2.graphql": "24cbbc49bcc6ed185e33ef575ceb5deafdf2d2089503b5d52fc61c5bca66d165",
     "src/domain/space/components/CreateSpace/hooks/spacePlans/CreateSpaceAccount.v2.graphql": "5a4e7d05b98ae36654b73bd4deb21e6471c6cafb2b3cbf75624fc8454da2f2f4",
     "src/domain/space/components/CreateSpace/hooks/useSpaceCreation/CreateSpace.v2.graphql": "61cab7afedaf3a98c77089897fbb6c322ecc7d9b26f58249eee515245e948aea",
     "src/domain/space/components/CreateSpace/hooks/useSubspaceCreation/CreateSubspace.v2.graphql": "b492fe78691691421b6c5ac13d6f6914155e0bf4a3df7df198f93e0412094dbf",
-    "src/domain/space/components/CreateSpace/hooks/useUploadVisualsOnCreate/UploadVisualsOnCreate.v2.graphql": "4733eaf1baeca8242147a723aa58b6af481f0371e3a38f2a0f2c11bb7ed36c5a",
-    "src/domain/space/context/SpacePageShell.v2.graphql": "ff63fbeb6dd1dbf22187b4bd8e61a2614e80e71ea5f41b5c19990f1436b1febe",
-    "src/domain/space/queries/NativeSubspaces.v2.graphql": "90fefaf92ccf2e9f2f81d8d3eeaae5dabd176ab8f39272ba2333c619ce24512e",
+    "src/domain/space/components/CreateSpace/hooks/useUploadVisualsOnCreate/UploadVisualsOnCreate.v2.graphql": "8a612dca003d11079f05b4136ab9078f27545bd40d784ab88a4173349cf5cb15",
+    "src/domain/space/context/SpacePageShell.v2.graphql": "83643f6977fab8712766adc6c6ae17e7d707588e35a65683f162c9797ca7981e",
+    "src/domain/space/queries/AccountSpaceCandidates.v2.graphql": "acd5efb750dcddb1612beac7dfdfbecf8ae7fc47fb398656c59badba0f8a5ee1",
+    "src/domain/space/queries/NativeSubspaces.v2.graphql": "fa4c01ee0e764a937f7e34ca3fa48cfe3ad9c8f35c8f10b1dc3304885d809118",
+    "src/domain/space/queries/SelectionMembers.v2.graphql": "ecfd93f2e85ea0e2468acce75e746e3af66e3e8902c4dd4a16116d42431dda1f",
     "src/domain/space/queries/SpaceCommunity.v2.graphql": "b14b18508a2d89ec13bf6d34bfc68212e005bbf744299703a2aea6c7b81b79ea",
-    "src/domain/space/queries/SpacePage.v2.graphql": "a4c6e4350621e6cb2c915b38187a26cc9c00b4c9980442c750bce314f5c53109",
-    "src/domain/spaceAdmin/SpaceAdminCommunity/native/SpaceCommunityAdmin.v2.graphql": "78676bf0d15b714df81440db5db555f8b1e87821528d7fcd0577d069b9e2f180",
-    "src/main/crdPages/dashboard/v2/V2Dashboard.v2.graphql": "ca3eded47e226636bfc8ee3aeeddf4ae3a5869bcfb450e28d74c45437dc8bdfc",
-    "src/main/crdPages/innovationHub/v2/V2Homepage.v2.graphql": "753d83a7637857ccd03ea409ec372a54fe21da54d89bc3b419adf8351f1d4ab5",
-    "src/main/crdPages/spaces/v2/V2SpaceCards.v2.graphql": "471e4c55f925820a6e66ac6858c8d790f788207328ca17c076ffd3a32a34162b",
-    "src/main/crdPages/templates/settingsTemplates/SettingsTemplates.v2.graphql": "fede2597424b4a88333267e7ce683572cdb7c7cc34a642264601e464eaca2958",
-    "src/main/crdPages/templates/spaceTemplates/SpaceTemplatePicker.v2.graphql": "73628be5d34d83b798a570077434516ce4b3537eb2fc3ba4ae1877c2ee2c42a4",
-    "src/main/crdPages/topLevelPages/spaceSettings/about/SpaceSettingsAbout.v2.graphql": "b5e28e374cdeba8718358d12b89d73cf5ea9fa8a0699179415a0b5a3f8872e23",
-    "src/main/crdPages/topLevelPages/spaceSettings/account/SpaceSettingsAccount.v2.graphql": "582be2b186c80ab578c1dd9cee19b6119d44c5520d41ff6e3735133657f83607",
-    "src/main/crdPages/topLevelPages/spaceSettings/settings/SpaceSettingsApplicationForm.v2.graphql": "d568164c95b93fa27f760a9ee6102a7832de72a30c6899aa51ca0589674e0a9d",
+    "src/domain/space/queries/SpaceLayout.v2.graphql": "5322e5f536308bcef0b84a73386e1a178ec50011086f9f5531b10ee3396f9567",
+    "src/domain/space/queries/SpacePage.v2.graphql": "c84e12fa03bdaf138d6b55369d54930a862938f76d021271cb6fba1b87414d9c",
+    "src/domain/space/queries/SpaceTags.v2.graphql": "648e11618116b2cdea51cffd8d081dc653d87c17797d844943a92b8a2756c49e",
+    "src/domain/spaceAdmin/SpaceAdminCommunity/native/SpaceCommunityAdmin.v2.graphql": "27ef922791d58fe3151c520cac341a065ff1719a04310d3d458ac587cf867145",
+    "src/domain/timeline/calendar/CalendarEvents.v2.graphql": "959dc3e191fd9bd7654231d822aa04e1c5817c3e9728b931683efb0c718713f9",
+    "src/main/crdPages/dashboard/v2/V2Dashboard.v2.graphql": "b5f016538fba939faea3e96e377f9d5c18467d2eca48d723dbcf349cc10d5b05",
+    "src/main/crdPages/innovationHub/v2/V2Homepage.v2.graphql": "5db364366a4974d4b43da653c4961ac2621ef3ba2846d07db2e120cc40fc3aea",
+    "src/main/crdPages/space/callout/RequestOfficeReplacement.v2.graphql": "bf4562d28f220a1059961fdb56472d6244a30542fb9059237f229ece853c4d79",
+    "src/main/crdPages/spaces/v2/V2SpaceCards.v2.graphql": "438415b46c9d42a69dbf711a395a6980fa30ad4d505c1905c5e71f47b5ad6af3",
+    "src/main/crdPages/templates/settingsTemplates/SettingsTemplates.v2.graphql": "f31c637cc48ed36427b4c864960df3f1dd8a3888325cddcd7e97fa044739aaa5",
+    "src/main/crdPages/templates/spaceTemplates/SpaceTemplatePicker.v2.graphql": "63a0d2acb66ef6845415c5737e85f5aff10735ede94506620878827ec55c69d3",
+    "src/main/crdPages/topLevelPages/forum/NativeForum.v2.graphql": "9e5706b32d8ed4eeec5c54a2a71e1500a8bcfb53cc959a8690340b506bf3cdf6",
+    "src/main/crdPages/topLevelPages/spaceSettings/about/SpaceSettingsAbout.v2.graphql": "60ff5a80edf378710f6aa58540cb399785f77e6e0b7befdb3c179d2c33f8ffd9",
+    "src/main/crdPages/topLevelPages/spaceSettings/account/SpaceSettingsAccount.v2.graphql": "bd5764815dfbff506b4b4c73e1e3ac1c236bca3e81beffdaa8664cc192a25f2d",
+    "src/main/crdPages/topLevelPages/spaceSettings/settings/SpaceSettingsApplicationForm.v2.graphql": "629d0dee9f647f25bc9281a0221dc603654f2fa598d2e20cf2002e757f064e85",
     "src/main/crdPages/topLevelPages/spaceSettings/settings/SpaceSettingsDeleteSpace.v2.graphql": "0a03b30d1b97595ecbf4f1f6d10f1fec89d99d7721a758699364770a0d9fd9c5",
     "src/main/crdPages/topLevelPages/spaceSettings/settings/SpaceSettingsSettings.v2.graphql": "ab0d18f232f6d4d4e5f9b41ecc6d2338b3e9b9d55150fbb3a2573f46ff49c640",
+    "src/main/crdPages/topLevelPages/spaceSettings/storage/SpaceStorageFiles.v2.graphql": "89df990a0d8f47d32327fb3aa2577b14e2397ef16f9da0900480a74f586a2b9c",
     "src/main/crdPages/topLevelPages/spaceSettings/subspaces/CreateSubspaceRoot.v2.graphql": "6363f6566dd49fea23fd8f34352197e93a38fef41df9946cb9e2c7f128ad1c57",
     "src/main/crdPages/topLevelPages/spaceSettings/subspaces/SpaceSettingsSubspaces.v2.graphql": "26b9cc569f9c32d41b99784efac94bbd4b190743f62d1c3510ede578a1a55af8",
-    "src/main/crdPages/topLevelPages/userPages/settings/v2/V2PersonalSettings.v2.graphql": "96ab9a36b165ddc8a66e93e9e178b8e7e3ac371c022b411337a1fbbadad2fe0e",
-    "src/main/crdPages/unifiedChat/ChatRecipientDirectory.v2.graphql": "9d1983de43f568f39ee521205674e52b687a9fa257abc25a6e7a4325538f915e",
-    "src/main/routing/urlResolver/native/NativeRouteResolution.v2.graphql": "e8997c617f990f57baec811949f84fc400b7c6b2afb14e64872ded3160b0c927",
-    "src/main/routing/v2/V2Resolve.v2.graphql": "e8da6cbfc880152a751fdfdfa582ff24e97898ee405f6e7442e47093d8d0d255"
+    "src/main/crdPages/topLevelPages/userPages/settings/v2/V2PersonalSettings.v2.graphql": "c84927d6156c9637de28a36a69b00e52cf2ae9e405e1e96b5fed5948a089e6be",
+    "src/main/crdPages/unifiedChat/ChatRecipientDirectory.v2.graphql": "179e1e66627ce7af50359688057ea9bb5d3d86b0499da949b1da1d039df9726a",
+    "src/main/inAppNotifications/native/V2Inbox.v2.graphql": "19de3d69b3ae6d116fb17187f293f32febf099f1b5fe603a03951856551508f1",
+    "src/main/routing/urlResolver/native/NativeRouteResolution.v2.graphql": "8fba61668de20596f6dc59e57515e5ff0f84a54c9ec54de0a1853b3776d0e695",
+    "src/main/routing/v2/V2Resolve.v2.graphql": "e8da6cbfc880152a751fdfdfa582ff24e97898ee405f6e7442e47093d8d0d255",
+    "src/main/userMessaging/graphql/MessageAuthorFaces.v2.graphql": "cd0b26e4279c1e36f6ab716124fd10ad64ab597425e3eb769a276369ab31f325"
   },
   "outputs": {
-    "src/core/apollo/generated-v2/apollo-helpers.ts": "98fe9bb979bccd10e128bda6bd741c5c8b9dc64ba77401586fcb728bf2707798",
-    "src/core/apollo/generated-v2/apollo-hooks.ts": "214947ae6b3b96f99d49b780aed3cb1a4592f04573541cc24b10a16236dc7a0a",
-    "src/core/apollo/generated-v2/graphql-schema.ts": "2fc187722316c70b136004505e67587764632b9a2f1cb4e8e85c4f69161b892c",
+    "src/core/apollo/generated-v2/apollo-helpers.ts": "427b5a22ca0a461c8cf2508cec4cf025368185e04f7bd0e97e453f46faafcaee",
+    "src/core/apollo/generated-v2/apollo-hooks.ts": "2e69e9a244b1e4ec778eac647252148adfe39b1f38bf7b897e38ae92b8b24e7d",
+    "src/core/apollo/generated-v2/graphql-schema.ts": "e721f73acb3fadde611d90e5078e37891fc5b42bb087c78ec0f3ece5eb607df9",
     "src/core/apollo/generated-v2/legacy-vocabulary.ts": "6a27a8f49ac14e150b8df9451f38a1ec38eba1b4af9a23943cfbeda716a102d2",
-    "src/core/apollo/generated-v2/possible-types.ts": "1308b728e55dd6144df543c8af3533f9fbf662234ec1fcec5d7202f89ae79bbc"
+    "src/core/apollo/generated-v2/possible-types.ts": "a2bca772485f0dc5cb33eec95c22deaf029fde1f6b72c8374dc94675f7f78e05"
   },
-  "recipe": "CODEGEN_V2_SCHEMA='<served SDL at serverCommit + designed additions>/*.graphql' pnpm run codegen:v2",
+  "recipe": "Copy the exact served SDL and write schemaComposition.heldWriteOverlay.lines as newline-terminated lines to its extensionFile. Copy each schemaComposition.otherServers source at its serverCommit to its extensionFile. Set CODEGEN_V2_SCHEMA to that directory/*.graphql and run pnpm run codegen:v2.",
   "runtime": {
     "node": "24.14.0",
     "pnpm": "10.17.1"
@@ -153,7 +174,7 @@
     }
   },
   "serverAboutSourceSuccessor": "d4b6d420661cf3356cb254967a820fe443c014b0; historical About source successor, not the current SDL producer pin",
-  "aboutContract": "server-go docs/spaces-deployable-increment@c86ac30b675cb5c7fa7d5c06e5c47edf3cb31dea; one shared About/about surface, no alias; same authority/storage/nullability",
+  "aboutContract": "The served About.facets(namespace, names) read selects per-slot profile images and core facets by namespace so every declared reference role is available.",
   "historicalC0LocalChanges": [
     "Keep71f8 MatrixSession provider and logout; no V2 Matrix UI or old mint fallback transplant.",
     "Remove dormant operation definitions not referenced by adopted data code/types.",
@@ -338,12 +359,88 @@
     }
   },
   "schemaComposition": {
-    "status": "RED until served: 4 documents select model fields server-go ReadMeta 88d60ec5b does not serve (SettingsTemplates: Stage.defaultTemplate, createTemplate, updateTemplate; SpaceSettingsAbout: Space.links, Space.classifications, upsertLink, add/update/removeClassification; SpaceSettingsDeleteSpace and SpaceSettingsSubspaces: deleteSpace); the documents stay (user: do not cut functionality), the local composite supplies only those fields",
-    "served": "server-go origin/seedfix3-db-cleanup4 88d60ec5b3c36cab09f6cda6d7690fffc3eae499 (WP-RF2: ReadMeta, one meta read for every entity type), its served SDL internal/adapter/graphql/schema/*.graphql",
-    "designAdditionsSha256": "39660eee8a40159a4a8163d3d35231207f0dff2fb91cb2dde1141d7782b8b7cb",
-    "designAdditionsSource": "the model fields rf2-create-dialogs selects that ReadMeta 88d60ec5b does not serve (18 lines: Classification, Space.links/classifications, Stage.defaultTemplate, TemplateDocumentInit/TemplatePostInit/TemplateInitInput, createTemplate/updateTemplate, upsertLink, add/update/removeClassification, deleteSpace); About.facets, AboutFacet, attachFile and DeleteResult are now served and dropped from it; never committed",
+    "status": "Forum server head SDL (on the folded RF4 and guest-links collector) with the four held write signatures.",
+    "served": "server-go 8f5509aa6cd3d38e8890434f461932413a2e9b99 (origin/rf1-post-any-parent, the forum server head: forum read, route projection, any-parent posts, resolve ancestors), internal/adapter/graphql/schema/*.graphql",
+    "designAdditionsSha256": "5845c18c220af08b0e4a8ea30a1f8753d742919014855e101c26fa99e5a599aa",
+    "designAdditionsSource": "Client-only signatures for the held template source/recursive writers and the two held deleteSpace writers.",
+    "heldWriteOverlay": {
+      "extensionFile": "zz-client-held-writes.graphql",
+      "operations": [
+        "SettingsCreateSpaceTemplate",
+        "SettingsUpdateSpaceTemplate",
+        "SpaceSettingsDeleteSpace",
+        "DeleteSpaceSettingsSubspace"
+      ],
+      "lines": [
+        "extend type Mutation {",
+        "  createTemplate(scope: UUID!, kind: TemplateKind!, init: TemplateInitInput, about: UpdateAboutInput, handle: String, source: UUID, recursive: Boolean = true): BlueprintResult!",
+        "  updateTemplate(id: UUID!, about: UpdateAboutInput, tags: [String!], settings: JSON, init: TemplateInitInput, source: UUID, recursive: Boolean = true): BlueprintResult!",
+        "  deleteSpace(id: UUID!): DeleteResult!",
+        "}"
+      ]
+    },
     "otherServers": {
-      "ActorFilter.terms, AccountSummary.entitlements nullable, Viewer.matrix / MatrixAccess": "served by 88d60ec5b (actors.graphql:102, plan.graphql:16, viewer.graphql:7); no other server needed"
+      "Forum read (rf1-forum-read)": {
+        "serverCommit": "0c10d22e8984abe001e4e0ee7239d6a5018d1963",
+        "source": "internal/adapter/graphql/schema/forums.graphql",
+        "extensionFile": "forums.graphql",
+        "sha256": "07f1beb73500721bdc8d4f45f2479be336a2f99ea83f639ff751dcabfb46a113",
+        "status": "WP-C2 c2-forum: the RF1 forum read built by spaces-setroles-builder, not yet folded; the served Post fields and Post.room it reads are already in serverCommit. Re-pin when rf1-forum-read folds."
+      }
     }
+  },
+  "uploadRoleRemoval": {
+    "decision": "S28-UPLOAD-ROLE-REMOVED",
+    "serverCommit": "1437693f38c2a24ef3af0f46f94591d11bd1b096",
+    "serverPath": "internal/adapter/graphql/schema/files.graphql",
+    "serverSHA256": "a415d62c23e2483cb512738b4c93382e619f4c17680580a400af4d612661d010",
+    "operationFiles": {
+      "src/domain/space/components/CreateSpace/hooks/useUploadVisualsOnCreate/UploadVisualsOnCreate.v2.graphql": "53fe76530863d8b6e6b59452a70b234d22ad3124a9d16ac1203b8c5759948f6d",
+      "src/main/crdPages/topLevelPages/spaceSettings/about/SpaceSettingsAbout.v2.graphql": "6f8e4463c9bc9b0062706484e58aa86f84268b73d9b4a00754304865c1d1dd4b"
+    },
+    "generation": "Full stock codegen with the recorded server files.graphql replacing the base SDL file."
+  },
+  "uploadTicketGrant": {
+    "decision": "S28-UPLOAD-TICKET-GRANT",
+    "serverCommit": "b91796e2330e16e28434936bc1a8441a291dcf0e",
+    "schemaFiles": {
+      "internal/adapter/graphql/schema/files.graphql": "1ef92ae76c543a667c1dbc8f310fc9d4516222cde3fc8d3938a57c172540e962",
+      "internal/adapter/graphql/schema/document_faces.graphql": "4fd93a7969bdde6f025dbb17208672c7901f084ef993ab4694ff2da0bf3d3d68"
+    },
+    "operationFiles": {
+      "src/domain/space/components/CreateSpace/hooks/useUploadVisualsOnCreate/UploadVisualsOnCreate.v2.graphql": "8a612dca003d11079f05b4136ab9078f27545bd40d784ab88a4173349cf5cb15",
+      "src/main/crdPages/topLevelPages/spaceSettings/about/SpaceSettingsAbout.v2.graphql": "60ff5a80edf378710f6aa58540cb399785f77e6e0b7befdb3c179d2c33f8ffd9",
+      "src/main/crdPages/space/callout/RequestOfficeReplacement.v2.graphql": "bf4562d28f220a1059961fdb56472d6244a30542fb9059237f229ece853c4d79"
+    },
+    "generation": "Scoped stock codegen.v2 and Biome against the two served SDL changes. Replaced the upload action arguments and operation blocks and removed the three retired upload/attach operations."
+  },
+  "attachmentDestination": {
+    "decision": "S28-ATTACH-DESTINATION-ARG",
+    "serverCommit": "8cc005cd2c7d74c2277b019387adea56cb688fdc",
+    "serverPath": "internal/adapter/graphql/schema/files.graphql",
+    "serverSHA256": "621eb26f1d9ccf23e388f7732ab7b77706ad6ac01b20a0500db1d1a6d1e290bf",
+    "generation": "Stock codegen.v2 and Biome for MutationAttachFileArgs and MutationDetachFileArgs."
+  },
+  "q6Inbox": {
+    "decision": "S28-LIVE-INBOX-CHAT-FACT",
+    "serverCommit": "91295fcde405adf3cbaa18e136714d9d76c80ab8",
+    "operationFiles": {
+      "src/main/inAppNotifications/native/V2Inbox.v2.graphql": "19de3d69b3ae6d116fb17187f293f32febf099f1b5fe603a03951856551508f1"
+    },
+    "generation": "Stock codegen.v2 plugins scoped to the four native inbox operations on the pinned SDL, then Biome. Generated operation blocks only.",
+    "schemaFiles": {
+      "internal/adapter/graphql/schema/notifications.graphql": "903e2cdab98a9772e83e86ea9c55fbc70d3cb1c746e691f075fa211bee9ec15b",
+      "internal/adapter/graphql/schema/boot.graphql": "8b33d828444b0930f25a410a6fe2c9689b27b393bcb2c67eacc66ecbba4a3550",
+      "internal/adapter/graphql/schema/actors.graphql": "d5265533940d9feb9d447991815c0067c6bebb0d0fc3bee6ae5a7966d2d9b15c",
+      "internal/adapter/graphql/schema/posts.graphql": "3f578f77b8b7bac57ccc464e2495299d9ad7762b5942f716e7949acd054322af"
+    }
+  },
+  "legacyRepin": {
+    "date": "2026-11-30",
+    "authority": "user 2026-11-30 via the seed lead (legacy-repin lane): repin to latest; the client merges latest develop now",
+    "from": "71f8ddcf7d0a97097a4de445c0ddc0c8a8ecb252",
+    "to": "16f797efe267740052628840bad2cfb9b7cf8ef0",
+    "merge": "alkem-io/client-web develop 16f797efe merged into m10-wave2-client; native rewiring kept; upstream operations the collector SDL does not serve stay visible through the server refusal (not available yet)",
+    "guard": "legacy-routes.16f7.json regenerated by extract-legacy-fixture.mjs at 16f797efe: 153 routes (adds /second-factor), 19 route modules, every route annotation and runtimeIncrement carried; only derived legacy line numbers moved. The hand-declared spaceRouteDefinitions.tsx behaviour source is carried; the declared IdentityRoute runtime tuple adds the legacy /second-factor route (#6761) the merge mounts. The restoration of the old client functionality (user 2026-11-30) brings back upstream's VC, innovation library, innovation packs, hub and forum routes and the Home dispatcher: the TopLevelRoutes runtime tuple carries them and CrdHomePage, CrdInnovationHubHomePage and CrdHubRoute leave the retired list. Older entries keep their 71f8 citations."
   }
 }

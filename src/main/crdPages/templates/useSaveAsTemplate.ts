@@ -3,6 +3,7 @@ import type { CalloutFormValues } from '@/main/crdPages/space/hooks/useCrdCallou
 import {
   type TemplateMarkdownUploadByIntent,
   type TemplateReferenceUpload,
+  type UseTemplateFormsArgs,
   type UseTemplateFormsResult,
   useTemplateForms,
 } from './useTemplateForms';
@@ -74,6 +75,7 @@ export function useSaveAsTemplate(args: {
   markdownUpload?: TemplateMarkdownUploadByIntent;
   /** References paperclip file-upload — forwarded to `useTemplateForms` (CG template form). */
   referenceUpload?: TemplateReferenceUpload;
+  createGuidelines?: UseTemplateFormsArgs['createGuidelines'];
 }): UseSaveAsTemplateResult {
   const form = useTemplateForms({
     templatesSetId: args.templatesSetId,
@@ -81,6 +83,7 @@ export function useSaveAsTemplate(args: {
     onSaved: args.onSaved,
     markdownUpload: args.markdownUpload,
     referenceUpload: args.referenceUpload,
+    createGuidelines: args.createGuidelines,
   });
   return {
     form,

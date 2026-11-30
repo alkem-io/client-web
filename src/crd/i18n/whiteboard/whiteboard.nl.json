@@ -18,6 +18,14 @@
       "title": "Er ging iets mis",
       "message": "We konden dit whiteboard niet laden. Probeer het opnieuw."
     },
+    "invalidOffer": {
+      "title": "Link niet geldig",
+      "message": "Deze whiteboardlink is niet geldig. Vraag degene die hem heeft gedeeld om een nieuwe link."
+    },
+    "sessionEnded": {
+      "title": "Sessie beëindigd",
+      "message": "Je sessie is beëindigd. Probeer opnieuw om dit whiteboard te openen."
+    },
     "retry": "Opnieuw proberen"
   },
   "editor": {

@@ -1,76 +1,64 @@
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  AuthenticationType,
-  AuthorizationPrivilege,
-  LicenseEntitlementType,
-} from '@/core/apollo/generated/graphql-schema';
-import { canStartMemoSigning, updateMemoMarkdownCache } from '@/main/crdPages/memo/CrdMemoDialog';
+import { LicenseEntitlementType } from '@/core/apollo/generated/graphql-schema';
+import { canStartMemoSigning, updateMemoPreviewOnClose } from '@/main/crdPages/memo/CrdMemoDialog';
+import { useMemoPreviewMarkdown } from '@/main/crdPages/memo/memoPreview';
 
-describe('updateMemoMarkdownCache', () => {
-  it('does not replace cached content when the editor has not mounted', async () => {
-    const writeMarkdown = vi.fn();
+describe('updateMemoPreviewOnClose', () => {
+  it('leaves the preview alone when the editor never mounted or made no local edit, and shows the edit otherwise', async () => {
+    const preview = renderHook(() => useMemoPreviewMarkdown('memo-close', undefined, 'Before editing'));
+    const getHTML = vi.fn(() => '<p>After editing</p>');
 
-    await updateMemoMarkdownCache(null, writeMarkdown);
+    await act(() => updateMemoPreviewOnClose(null, 'memo-close', true));
+    await act(() => updateMemoPreviewOnClose({ getHTML }, 'memo-close', false));
+    expect(getHTML).not.toHaveBeenCalled();
+    expect(preview.result.current).toBe('Before editing');
 
-    expect(writeMarkdown).not.toHaveBeenCalled();
-  });
-
-  it('does not read or replace content for a look-only session', async () => {
-    const editor = { getHTML: vi.fn(() => '<p>unchanged</p>') };
-    const writeMarkdown = vi.fn();
-
-    await updateMemoMarkdownCache(editor, writeMarkdown, false);
-
-    expect(editor.getHTML).not.toHaveBeenCalled();
-    expect(writeMarkdown).not.toHaveBeenCalled();
+    await act(() => updateMemoPreviewOnClose({ getHTML }, 'memo-close', true));
+    expect(preview.result.current).toBe('After editing\n');
   });
 });
 
 describe('canStartMemoSigning', () => {
   it.each([
     {
-      privileges: [AuthorizationPrivilege.Contribute],
+      canSign: true,
       entitlements: [LicenseEntitlementType.SpaceFlagMemoSigning],
-      authenticationMethods: [AuthenticationType.Cleverbase],
+      oidcProviders: ['cleverbase'],
       authenticationMethodsReady: true,
       expected: true,
     },
     {
-      privileges: [AuthorizationPrivilege.Read],
+      canSign: false,
       entitlements: [LicenseEntitlementType.SpaceFlagMemoSigning],
-      authenticationMethods: [AuthenticationType.Cleverbase],
+      oidcProviders: ['cleverbase'],
       authenticationMethodsReady: true,
       expected: false,
     },
     {
-      privileges: [AuthorizationPrivilege.Contribute],
+      canSign: true,
       entitlements: [],
-      authenticationMethods: [AuthenticationType.Cleverbase],
+      oidcProviders: ['cleverbase'],
       authenticationMethodsReady: true,
       expected: false,
     },
     {
-      privileges: [AuthorizationPrivilege.Contribute],
+      canSign: true,
       entitlements: [LicenseEntitlementType.SpaceFlagMemoSigning],
-      authenticationMethods: [AuthenticationType.Email],
+      oidcProviders: [],
       authenticationMethodsReady: true,
       expected: false,
     },
     {
-      privileges: [AuthorizationPrivilege.Contribute],
+      canSign: true,
       entitlements: [LicenseEntitlementType.SpaceFlagMemoSigning],
-      authenticationMethods: [AuthenticationType.Cleverbase],
+      oidcProviders: ['cleverbase'],
       authenticationMethodsReady: false,
       expected: false,
     },
   ])('returns $expected for the complete signing gate', gate => {
     expect(
-      canStartMemoSigning(
-        gate.privileges,
-        gate.entitlements,
-        gate.authenticationMethods,
-        gate.authenticationMethodsReady
-      )
+      canStartMemoSigning(gate.canSign, gate.entitlements, gate.oidcProviders, gate.authenticationMethodsReady)
     ).toBe(gate.expected);
   });
 });

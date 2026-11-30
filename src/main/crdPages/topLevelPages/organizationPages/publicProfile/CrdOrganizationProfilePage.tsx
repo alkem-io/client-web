@@ -1,15 +1,28 @@
 import { Building2 } from 'lucide-react';
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { OrganizationVerificationEnum } from '@/core/apollo/generated/graphql-schema';
+import {
+  AuthorizationPrivilege,
+  OrganizationVerificationEnum,
+  type RoleName,
+} from '@/core/apollo/generated/graphql-schema';
+import {
+  type OrganizationProfileSpaceFragment,
+  RequestDirection,
+  RequestState,
+  VerificationState,
+} from '@/core/apollo/generated-v2/graphql-schema';
 import useNavigate from '@/core/routing/useNavigate';
 import { usePageTitle } from '@/core/routing/usePageTitle';
 import type { BreadcrumbTrailItem } from '@/crd/components/common/BreadcrumbsTrail';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import type { ProfileResourceTab } from '@/crd/components/common/ProfileResourceTabStrip';
 import { OrganizationAssociateAction } from '@/crd/components/organization/OrganizationAssociateAction';
 import { OrganizationPublicProfileView } from '@/crd/components/organization/OrganizationPublicProfileView';
 import { OrgInvitationDetailDialog } from '@/crd/components/organization/OrgInvitationDetailDialog';
+import { SpaceGridCard } from '@/crd/components/user/SpaceGridCard';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { RoleType } from '@/domain/community/user/constants/RoleType';
 import useFilteredMemberships from '@/domain/community/user/hooks/useFilteredMemberships';
 import { MetricType } from '@/domain/platform/metrics/MetricType';
@@ -92,14 +105,24 @@ export const buildOrganizationGuestNotice = ({ organization, isAuthenticated, lo
 export const CrdOrganizationProfilePage = () => {
   const { t } = useTranslation('crd-profilePages');
   const navigate = useNavigate();
-  const { organization, provided, isAuthenticated, loadingMe, accountResources, loading, refreshOrganization } =
-    useCrdOrganizationProfilePageData();
-
-  usePageTitle(organization?.profile?.displayName);
-
-  const { onSendMessage } = useSendMessageToOrganizationHandler({
-    recipientOrganizationId: organization?.id,
-  });
+  const {
+    org,
+    organization,
+    provided,
+    isAuthenticated,
+    loadingMe,
+    accountResources,
+    loading,
+    refreshOrganization,
+    references,
+    unavailable,
+    canReadUsers,
+  } = useCrdOrganizationProfilePageData();
+  const name = org?.about.displayName ?? '';
+  const url = org?.url ?? undefined;
+  const avatar = aboutImage(org?.about, 'avatar')?.uri;
+  usePageTitle(name);
+  const { onSendMessage } = useSendMessageToOrganizationHandler({ recipientOrganizationId: org?.id });
 
   const [applyDialogOpen, setApplyDialogOpen] = useState(false);
   const [invitationDialogOpen, setInvitationDialogOpen] = useState(false);
@@ -109,18 +132,16 @@ export const CrdOrganizationProfilePage = () => {
   const [applicationJustSubmittedFor, setApplicationJustSubmittedFor] = useState<string | null>(null);
 
   const associateAction = useOrganizationAssociateAction({
-    organizationId: organization?.id,
-    roleSetId: organization?.roleSet.id,
-    eligibilityReason: organization?.myAssociateEligibility.reason,
-    membershipStatus: organization?.roleSet.myMembershipStatus,
+    organization: org?.id,
+    status: org?.membership?.status,
+    can: org?.can,
     isAuthenticated,
     onJoined: refreshOrganization,
   });
-
-  const invitationResponse = useOrgInvitationResponse(() => {
-    setInvitationDialogOpen(false);
-    refreshOrganization();
-  }, associateAction.pendingInvitation?.invitation.id);
+  const request = org?.membership?.request;
+  const pendingInvitation =
+    request?.state === RequestState.Invited && request.direction === RequestDirection.Inbound ? request : undefined;
+  const invitationResponse = useOrgInvitationResponse(() => setInvitationDialogOpen(false), pendingInvitation?.id);
 
   const [leadItems, memberItems] = useFilteredMemberships(provided.contributions ?? [], [RoleType.Lead]);
 
@@ -132,36 +153,30 @@ export const CrdOrganizationProfilePage = () => {
     hostedVirtualContributors.length > 0 || hostedInnovationPacks.length > 0 || hostedInnovationHubs.length > 0;
 
   const tabs: ProfileResourceTab[] = [
-    ...(leadItems.length > 0 ? [{ key: 'leading' as const, label: t('orgProfile.tabs.leading') }] : []),
+    ...((org?.spacesLed ?? leadItems).length > 0
+      ? [{ key: 'leading' as const, label: t('orgProfile.tabs.leading') }]
+      : []),
     { key: 'memberOf', label: t('orgProfile.tabs.memberOf') },
     ...(hasOtherResources ? [{ key: 'otherResources' as const, label: t('orgProfile.tabs.otherResources') }] : []),
   ];
   const { activeTab, onSelectTab } = useResourceTabs(
     tabs.map(tab => tab.key),
-    organization?.id
+    org?.id
   );
 
-  const breadcrumbDisplayName = organization?.profile?.displayName ?? '';
-  const breadcrumbItems: BreadcrumbTrailItem[] = breadcrumbDisplayName
-    ? [{ label: breadcrumbDisplayName, icon: Building2 }]
-    : [];
+  const breadcrumbItems: BreadcrumbTrailItem[] = name ? [{ label: name, icon: Building2 }] : [];
   useSetBreadcrumbs(breadcrumbItems);
 
-  if (!loading.context && !loading.provider && !organization) {
-    return <CrdNotFoundView />;
-  }
+  if (unavailable) return <ContentUnavailable />;
+  if (!loading.context && !org) return <CrdNotFoundView />;
 
-  const heroLoading = loading.context || loading.provider || !organization;
-  const sidebarLoading = heroLoading;
-  const hostedResourcesLoading = loading.account;
-  const membershipsLoading = loading.provider;
-
-  const id = organization?.id ?? '';
+  const id = org?.id ?? '';
   const color = pickColorFromId(id);
-  const profile = organization?.profile;
+  const profile = org?.about;
+  const address = profile?.location as { city?: string; country?: string } | undefined;
 
-  const city = profile?.location?.city?.trim() ?? '';
-  const country = profile?.location?.country?.trim() ?? '';
+  const city = address?.city?.trim() ?? '';
+  const country = address?.country?.trim() ?? '';
   const location =
     city && country
       ? t('common.locationFormat', { city, country })
@@ -171,42 +186,102 @@ export const CrdOrganizationProfilePage = () => {
           ? t('common.locationCountryOnly', { country })
           : null;
 
-  const verified = organization?.verification.status === OrganizationVerificationEnum.VerifiedManualAttestation;
-
-  const settingsHref = orgSettingsHref(provided.permissions, profile?.url);
-
-  const associatesCount = getMetricCount(organization?.metrics ?? [], MetricType.Associate);
-
-  const tagsets = buildTagsetGroups([
-    { key: 'keywords', name: t('orgProfile.sidebar.tagsetKeywords'), tags: provided.keywords },
-    { key: 'capabilities', name: t('orgProfile.sidebar.tagsetCapabilities'), tags: provided.capabilities },
-  ]);
-  const references = normaliseReferences(provided.references);
-  const associatesGrid = mapAssociates(
-    provided.associates.map(a => ({
-      id: a.id,
-      displayName: a.displayName,
-      avatar: a.avatar,
-      url: a.url,
-    }))
+  // The native face's fields when it serves them (RF3), else the restored OrganizationInfo read.
+  const verified =
+    org?.verification !== undefined
+      ? org.verification === VerificationState.Verified
+      : organization?.verification.status === OrganizationVerificationEnum.VerifiedManualAttestation;
+  const settingsHref = orgSettingsHref(
+    {
+      canEdit: org?.can.privileges.includes(AuthorizationPrivilege.Update) ?? false,
+      canManageCommunityAsSupport:
+        org?.can.privileges.includes(AuthorizationPrivilege.PlatformSupportOrgMembership) ?? false,
+    },
+    url
   );
 
-  const leadSpaces = leadItems.map(item => <MembershipCardConnector key={item.id} contribution={item} />);
-  const memberOf = memberItems.map(item => <MembershipCardConnector key={item.id} contribution={item} />);
+  const associatesCount = org?.associateCount ?? getMetricCount(organization?.metrics ?? [], MetricType.Associate);
+
+  const tagsets = buildTagsetGroups([
+    { key: 'keywords', name: t('orgProfile.sidebar.tagsetKeywords'), tags: org?.tags ?? [] },
+    {
+      key: 'capabilities',
+      name: t('orgProfile.sidebar.tagsetCapabilities'),
+      tags: org?.capabilities ?? provided.capabilities,
+    },
+  ]);
+  const associatesGrid = mapAssociates(
+    org?.associates
+      ? org.associates.flatMap(actor =>
+          actor.url
+            ? [
+                {
+                  id: actor.id,
+                  displayName: actor.about.displayName ?? '',
+                  avatar: aboutImage(actor.about, 'avatar')?.uri,
+                  url: actor.url,
+                },
+              ]
+            : []
+        )
+      : provided.associates.map(a => ({
+          id: a.id,
+          displayName: a.displayName,
+          avatar: a.avatar,
+          url: a.url,
+        }))
+  );
+  // Native references, with the restored read's website and contact references while the native face omits them.
+  const pageReferences = org?.website
+    ? references
+    : [...references, ...provided.references.filter(reference => !references.some(own => own.uri === reference.uri))];
+
+  const spaceCard = (space: OrganizationProfileSpaceFragment) =>
+    space.url && (
+      <SpaceGridCard
+        key={space.id}
+        space={{
+          id: space.id,
+          title: space.about.displayName ?? '',
+          description: space.about.tagline ?? null,
+          href: space.url,
+          imageUrl: aboutImage(space.about, 'card')?.uri,
+          color: pickColorFromId(space.id),
+          isPrivate: !space.isContentPublic,
+        }}
+        labels={{
+          privacyPrivate: t('common.spacePrivacy.private'),
+          privacyPublic: t('common.spacePrivacy.public'),
+        }}
+      />
+    );
+
+  const leadSpaces = org?.spacesLed
+    ? org.spacesLed.map(spaceCard)
+    : leadItems.map(item => <MembershipCardConnector key={item.id} contribution={item} />);
+  const memberOf = org?.spacesMemberOf
+    ? org.spacesMemberOf.map(spaceCard)
+    : memberItems.map(item => <MembershipCardConnector key={item.id} contribution={item} />);
 
   const applicationJustSubmitted = applicationJustSubmittedFor !== null && applicationJustSubmittedFor === id;
   const displayedAction = applicationJustSubmitted ? 'pending-application' : associateAction.action;
-  const pendingInvitation = associateAction.pendingInvitation;
-  const inviterName = pendingInvitation?.invitation.createdBy?.profile?.displayName;
-
-  const guestNotice = buildOrganizationGuestNotice({ organization, isAuthenticated, loadingMe });
+  const inviterName = pendingInvitation?.createdBy?.about?.displayName;
+  const form = org?.applicationForm as
+    | { questions: { question: string; required: boolean; max_length: number; sort_order: number }[] }
+    | null
+    | undefined;
+  const guestNotice = buildOrganizationGuestNotice({
+    organization: org && { profile: { displayName: name, url } },
+    isAuthenticated,
+    loadingMe,
+  });
 
   return (
     <OrganizationPublicProfileView
       hero={{
-        avatarImageUrl: profile?.avatar?.uri ?? null,
+        avatarImageUrl: avatar ?? null,
         color,
-        displayName: profile?.displayName ?? '',
+        displayName: name,
         tagline: profile?.tagline?.trim() || null,
         location,
         verified,
@@ -215,27 +290,23 @@ export const CrdOrganizationProfilePage = () => {
         associateAction: (
           <OrganizationAssociateAction
             action={displayedAction}
-            helperText={
-              displayedAction === 'join' && organization?.myAssociateEligibility.canJoinDirectly
-                ? t('orgProfile.associate.joinCaption')
-                : undefined
-            }
-            loading={associateAction.joining}
+            helperText={displayedAction === 'join' && org?.can.join ? t('orgProfile.associate.joinCaption') : undefined}
+            loading={associateAction.joining || (displayedAction === 'respond' && !pendingInvitation)}
             onJoin={associateAction.onJoin}
             onApply={() => setApplyDialogOpen(true)}
             onRespond={() => setInvitationDialogOpen(true)}
-            onLogin={() => navigate(buildLoginUrl(profile?.url))}
+            onLogin={() => navigate(buildLoginUrl(url))}
           />
         ),
       }}
       sidebar={{
         bio: profile?.description ?? null,
         tagsets,
-        references,
+        references: normaliseReferences(pageReferences),
         associates: {
           associates: associatesGrid,
           totalCount: associatesCount,
-          canReadUsers: provided.permissions.canReadUsers,
+          canReadUsers: canReadUsers || provided.permissions.canReadUsers,
         },
         labels: {
           bioTitle: t('orgProfile.sidebar.bioTitle'),
@@ -271,10 +342,11 @@ export const CrdOrganizationProfilePage = () => {
         },
       }}
       loading={{
-        hero: heroLoading,
-        sidebar: sidebarLoading,
-        hostedResources: hostedResourcesLoading,
-        memberships: membershipsLoading,
+        hero: loading.context,
+        sidebar: loading.context,
+        // Native sections wait on the native face; the restored sections on their own reads.
+        hostedResources: org?.hosted ? loading.context : loading.account,
+        memberships: org?.spacesLed ? loading.context : loading.provider,
       }}
       loadingLabels={{
         hero: t('common.loading.hero'),
@@ -284,15 +356,25 @@ export const CrdOrganizationProfilePage = () => {
       }}
       guestNotice={guestNotice}
     >
-      {organization && (
+      {org && (
         <OrgApplyDialogConnector
           open={applyDialogOpen}
           onOpenChange={setApplyDialogOpen}
-          organizationName={profile?.displayName ?? ''}
-          roleSetId={organization.roleSet.id}
-          applicationForm={organization.roleSet.applicationForm}
+          organizationName={name}
+          organization={id}
+          actor={associateAction.actor}
+          applicationForm={
+            form && {
+              questions: form.questions.map(question => ({
+                question: question.question,
+                required: question.required,
+                maxLength: question.max_length,
+                sortOrder: question.sort_order,
+              })),
+            }
+          }
           onSubmitted={() => {
-            setApplicationJustSubmittedFor(organization.id);
+            setApplicationJustSubmittedFor(id);
             refreshOrganization();
           }}
         />
@@ -304,16 +386,16 @@ export const CrdOrganizationProfilePage = () => {
             setInvitationDialogOpen(open);
             if (!open) invitationResponse.clearWithheldNotice();
           }}
-          organizationName={pendingInvitation.organization.profile?.displayName ?? ''}
-          organizationAvatarUrl={pendingInvitation.organization.profile?.avatar?.uri}
-          organizationColor={pickColorFromId(pendingInvitation.organization.id)}
+          organizationName={name}
+          organizationAvatarUrl={avatar}
+          organizationColor={color}
           offeredRoleLabel={t(
-            `orgProfile.invitationDialog.offeredRole.${offeredRoleLabelKey(pendingInvitation.invitation.extraRoles)}`
+            `orgProfile.invitationDialog.offeredRole.${offeredRoleLabelKey(pendingInvitation.roles.map(role => role.toUpperCase() as RoleName))}`
           )}
           invitedByLabel={inviterName ? t('orgProfile.invitationDialog.invitedBy', { name: inviterName }) : undefined}
-          message={pendingInvitation.invitation.welcomeMessage ?? undefined}
-          onAccept={() => invitationResponse.onAccept(pendingInvitation.invitation.id)}
-          onDecline={() => invitationResponse.onDecline(pendingInvitation.invitation.id)}
+          message={pendingInvitation.message ?? undefined}
+          onAccept={() => invitationResponse.onAccept(pendingInvitation.id)}
+          onDecline={() => invitationResponse.onDecline(pendingInvitation.id)}
           accepting={invitationResponse.accepting}
           declining={invitationResponse.declining}
           withheldNotice={invitationResponse.withheldNotice}

@@ -80,7 +80,20 @@ describe('one foundation observation', () => {
         </MemoryRouter>
       </ApolloProvider>
     );
-    await waitFor(() => expect(JSON.parse(String(screen.getByRole('status').textContent))).toEqual(data.viewer));
+    // The complete own identity is read back from the cache: the Viewer as the document selects it.
+    const about = data.viewer.actor?.about as {
+      displayName?: string | null;
+      tagline?: string | null;
+      avatar?: unknown;
+    };
+    const selectedViewer = {
+      ...data.viewer,
+      actor: {
+        ...data.viewer.actor,
+        about: { __typename: 'About', displayName: about.displayName, tagline: about.tagline, avatar: about.avatar },
+      },
+    };
+    await waitFor(() => expect(JSON.parse(String(screen.getByRole('status').textContent))).toEqual(selectedViewer));
     expect(fetch).toHaveBeenCalledTimes(1);
     view.unmount();
     client.stop();

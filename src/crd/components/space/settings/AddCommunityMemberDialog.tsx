@@ -1,5 +1,6 @@
 import { Check, Loader2, Plus, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { GatedAction } from '@/crd/components/common/GatedAction';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
@@ -22,6 +23,7 @@ export type AddCommunityMemberDialogProps = {
   searchPlaceholder: string;
   candidates: AddCommunityMemberCandidate[];
   loading: boolean;
+  unavailable?: boolean;
   search: string;
   /** Ids already added during this dialog session — shown as "Added" instead of an Add button. */
   addedIds: ReadonlySet<string>;
@@ -50,6 +52,7 @@ export function AddCommunityMemberDialog({
   searchPlaceholder,
   candidates,
   loading,
+  unavailable,
   search,
   addedIds,
   addingId,
@@ -101,7 +104,7 @@ export function AddCommunityMemberDialog({
                 ) : candidates.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={2} className="py-6 text-center text-muted-foreground text-caption">
-                      {emptyLabel ?? t('community.addDialog.empty')}
+                      {unavailable ? <ContentUnavailable /> : (emptyLabel ?? t('community.addDialog.empty'))}
                     </TableCell>
                   </TableRow>
                 ) : (

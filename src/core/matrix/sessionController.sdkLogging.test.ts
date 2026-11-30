@@ -20,10 +20,10 @@ it('quiets SDK diagnostics before a session can issue its identity request', asy
     },
   });
   const running = establishSession(
-    '/api/matrix',
+    '/',
     {
       userId: '@actor:platform.example.test',
-      sessionBaseUrl: '/api/matrix',
+      sessionBaseUrl: '/',
       expiresAt: '2099-01-01T00:00:00Z',
     },
     new AbortController().signal

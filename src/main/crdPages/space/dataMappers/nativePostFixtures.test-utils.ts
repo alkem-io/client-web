@@ -1,4 +1,5 @@
 import type { PostCardFragment, ResponseCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 
 /** D2 fixtures (021 data-model.md PostCard / ResponseCard), complete for cache writes. */
 export const nativeActor = (id = 'user-1', displayName = 'Ada') => ({
@@ -9,7 +10,7 @@ export const nativeActor = (id = 'user-1', displayName = 'Ada') => ({
   about: {
     __typename: 'About' as const,
     displayName,
-    avatar: { __typename: 'FileRef' as const, alt: null, file: { __typename: 'File' as const, url: `/avatar/${id}` } },
+    ...aboutFacetFixture([{ namespace: 'profile', name: 'avatar', value: { file_id: id } }]),
   },
 });
 
@@ -25,8 +26,13 @@ export const nativeResponse = (id: string, overrides: Partial<ResponseCardFragme
   about: { __typename: 'About', displayName: `Response ${id}`, description: 'Body' },
   links: [],
   author: nativeActor(),
-  room: { __typename: 'Room', id: `room-${id}`, messageCount: 2 },
-  can: { __typename: 'PostCan', update: false, delete: false, moveTask: false },
+  room: {
+    __typename: 'Room',
+    can: { react: false, deleteAny: false },
+    id: `room-${id}`,
+    messageCount: 2,
+  },
+  can: { __typename: 'PostCan', update: false, delete: false, moveTask: false, comment: false },
   content: null,
   ...overrides,
 });

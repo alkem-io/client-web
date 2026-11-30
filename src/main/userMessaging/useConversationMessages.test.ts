@@ -4,7 +4,14 @@ import { ActorType } from '@/core/apollo/generated/graphql-schema';
 import { projectMessages } from './matrix/matrixEvents';
 import { useConversationMessages } from './useConversationMessages';
 
-const fixture = vi.hoisted(() => ({ messages: [] as ReturnType<typeof projectMessages>, resolver: vi.fn() }));
+const fixture = vi.hoisted(() => ({
+  messages: [] as ReturnType<typeof projectMessages>,
+  resolver: vi.fn(),
+  authedRequest: vi.fn(),
+}));
+vi.mock('@/core/matrix/activeClient', () => ({
+  useMatrixClient: () => ({ getUserId: () => '@alice:matrix.example', http: { authedRequest: fixture.authedRequest } }),
+}));
 vi.mock('@apollo/client', () => ({ useApolloClient: () => ({ query: fixture.resolver }) }));
 vi.mock('./matrix/useConversationTimeline', () => ({
   useConversationTimeline: () => ({ messages: fixture.messages, readUpToEventId: '$image', isLoading: false }),
@@ -14,8 +21,9 @@ vi.mock('./matrix/useActorProfiles', () => ({ useActorProfiles: () => new Map() 
 const conversation = {
   id: 'conversation',
   roomId: 'room',
+  isGroup: false,
   attachmentBucketId: 'bucket-A',
-  members: [{ id: 'alice', type: ActorType.User, displayName: 'Alice' }],
+  members: [{ id: 'alice', type: ActorType.User, displayName: 'Alice', presence: 'unknown' as const }],
 };
 const media = () =>
   projectMessages(
@@ -42,9 +50,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   fixture.resolver.mockReset();
+  fixture.authedRequest.mockReset();
 });
 
 describe('native conversation attachment integration', () => {
+  it('downloads a native room attachment through the Matrix session on demand', async () => {
+    fixture.messages = media();
+    const blob = new Blob(['image'], { type: 'image/png' });
+    fixture.authedRequest.mockResolvedValue(blob);
+    const { result } = renderHook(() => useConversationMessages({ ...conversation, attachmentBucketId: undefined }));
+    expect(fixture.authedRequest).not.toHaveBeenCalled();
+    const signal = new AbortController().signal;
+    await expect(result.current.messages[0].attachments[0].load?.('media-1', signal)).resolves.toBe(blob);
+    expect(fixture.authedRequest).toHaveBeenCalledExactlyOnceWith(
+      'GET',
+      '/media/download/matrix.example/media-1',
+      undefined,
+      undefined,
+      { prefix: '/_matrix/client/v1', rawResponseBody: true, abortSignal: signal }
+    );
+  });
   it('renders event metadata at the direct bucket/reference URL with no resolver or eager probe', () => {
     fixture.messages = media();
     const fetch = vi.fn();

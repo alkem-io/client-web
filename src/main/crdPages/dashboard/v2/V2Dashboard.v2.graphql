@@ -6,12 +6,8 @@ fragment V2DashboardSpaceCard on Space {
   about {
     displayName
     tagline
-    avatar {
-      ...V2FileRef
-    }
-    card {
-      ...V2FileRef
-    }
+    avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+    card: facets(namespace: "profile", names: ["card"]) { namespace name value }
   }
 }
 
@@ -101,9 +97,7 @@ query V2DashboardHostedResources {
           url
           about {
             displayName
-            avatar {
-              ...V2FileRef
-            }
+            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
           }
         }
         packs {
@@ -111,9 +105,7 @@ query V2DashboardHostedResources {
           url
           about {
             displayName
-            avatar {
-              ...V2FileRef
-            }
+            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
           }
         }
         homepages {
@@ -121,9 +113,7 @@ query V2DashboardHostedResources {
           url
           about {
             displayName
-            avatar {
-              ...V2FileRef
-            }
+            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
           }
         }
       }
@@ -158,65 +148,75 @@ query V2DashboardActivity(
     edges {
       cursor
       node {
-        id
-        type
-        createdAt
-        actor {
-          id
-          about {
-            displayName
-            avatar {
-              ...V2FileRef
-            }
-          }
-        }
-        space {
-          id
-          url
-          about {
-            displayName
-          }
-        }
-        subject {
-          id
-          entityType
-          ... on Post {
-            url
-            about {
-              displayName
-            }
-            parentPost {
-              id
-              url
-              about {
-                displayName
-              }
-            }
-          }
-          ... on Document {
-            url
-            documentAbout: about {
-              displayName
-            }
-          }
-          ... on Space {
-            url
-            about {
-              displayName
-            }
-          }
-          ... on Actor {
-            url
-            actorAbout: about {
-              displayName
-            }
-          }
-        }
+        ...NativeActivityFeedItem
       }
     }
     pageInfo {
       hasNextPage
       endCursor
+    }
+  }
+}
+
+# 021 D7. Request the shared activity window only when a space or subspace opens its dialog.
+query SpaceRecentActivity($space: UUID!, $types: [String!], $after: String) {
+  spaceActivity(space: $space, types: $types, first: 25, after: $after) {
+    edges { cursor node { ...NativeActivityFeedItem } }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+
+fragment NativeActivityFeedItem on Activity {
+  id
+  type
+  createdAt
+  actor {
+    id
+    about {
+      displayName
+      avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+    }
+  }
+  space {
+    id
+    url
+    about {
+      displayName
+    }
+  }
+  subject {
+    id
+    entityType
+    ... on Post {
+      url
+      about {
+        displayName
+      }
+      parentPost {
+        id
+        url
+        about {
+          displayName
+        }
+      }
+    }
+    ... on Document {
+      url
+      documentAbout: about {
+        displayName
+      }
+    }
+    ... on Space {
+      url
+      about {
+        displayName
+      }
+    }
+    ... on Actor {
+      url
+      actorAbout: about {
+        displayName
+      }
     }
   }
 }

@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import { SpacePageDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { spacePageVariables, spaceTreeVariables } from '@/domain/space/hooks/useSpacePage';
 import { nativePost, nativeResponseRow, treeOf } from '../../space/dataMappers/nativePostFixtures.test-utils';
 import { CrdSubspaceIndexDialogConnector } from './CrdSubspaceIndexDialogConnector';
@@ -23,7 +24,7 @@ const NOT_SERVED = {
   ],
 };
 
-function setup(id = 'l1', served = true) {
+function setup(id = 'l1', served = true, phaseNames = ['Explore', 'Build']) {
   const sent: Operation[] = [];
   const client = new ApolloClient({
     cache: createV2Cache(),
@@ -61,10 +62,7 @@ function setup(id = 'l1', served = true) {
           tagline: null,
           description: null,
           location: null,
-          facets: [],
-          avatar: null,
-          banner: null,
-          card: null,
+          ...aboutFacetFixture(),
         },
         links: [],
         classifications: [],
@@ -97,21 +95,17 @@ function setup(id = 'l1', served = true) {
             ].map(flag => [flag, true])
           ),
         },
+        currentStage: null,
         stages: [
-          { __typename: 'Stage', id: 'stage-a', name: 'Explore', description: null, sortOrder: 1 },
-          { __typename: 'Stage', id: 'stage-b', name: 'Build', description: null, sortOrder: 2 },
+          { __typename: 'Stage', id: 'stage-a', name: 'Explore', description: null, sortOrder: 1, settings: null },
+          { __typename: 'Stage', id: 'stage-b', name: 'Build', description: null, sortOrder: 2, settings: null },
         ],
       },
     },
   });
   const view = (open: boolean) => (
     <ApolloProvider client={client}>
-      <CrdSubspaceIndexDialogConnector
-        open={open}
-        onOpenChange={() => {}}
-        calloutsSetId={id}
-        phaseNames={['Explore', 'Build']}
-      />
+      <CrdSubspaceIndexDialogConnector open={open} onOpenChange={() => {}} calloutsSetId={id} phaseNames={phaseNames} />
     </ApolloProvider>
   );
   return { sent, view };
@@ -133,6 +127,15 @@ describe('CrdSubspaceIndexDialogConnector (021 T021, D9)', () => {
     expect(within(build).getAllByRole('link')[0]).toHaveAttribute('href', '/root/challenges/l1/collaboration/p1');
     expect(screen.getByText('Explore')).toBeInTheDocument();
     expect(screen.queryByText('Response r1')).not.toBeInTheDocument();
+  });
+
+  test('posts of a phase the tab strip hides are left out; shown phases keep flow order', async () => {
+    const { view } = setup('l1-hidden-phase', true, ['Build']);
+    render(view(true));
+    await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(3));
+    expect(screen.getAllByRole('list')).toHaveLength(1);
+    expect(screen.getByText('Build')).toBeInTheDocument();
+    expect(screen.queryByText('Explore')).not.toBeInTheDocument();
   });
 
   test('a space tree the server does not serve yet: the index says so in place, asked once', async () => {

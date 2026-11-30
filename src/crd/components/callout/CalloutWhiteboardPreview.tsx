@@ -1,6 +1,6 @@
 import { Presentation } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 
 type CalloutWhiteboardPreviewProps = {
   previewUrl?: string;
@@ -24,7 +24,7 @@ export function CalloutWhiteboardPreview({ previewUrl, onOpen, className }: Call
       )}
     >
       {previewUrl ? (
-        <img src={previewUrl} alt="" className="w-full h-full object-cover" />
+        <img src={fileImageSize(previewUrl, 'card')} alt="" className="w-full h-full object-cover" />
       ) : (
         <div className="w-full h-full flex items-center justify-center bg-muted">
           <Presentation className="w-12 h-12 text-muted-foreground/50" aria-hidden="true" />

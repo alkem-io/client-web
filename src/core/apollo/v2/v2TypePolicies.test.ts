@@ -21,6 +21,29 @@ describe('v2TypePolicies', () => {
     });
   });
 
+  test("keeps the page's Document verdicts when the memo dialog reads its own", () => {
+    const cache = createV2Cache();
+    const memo = { __typename: 'Document', id: 'memo-1', entityType: 'document' };
+    cache.writeQuery({
+      query: gql`query Page { node(id: "memo-1") { id ... on Document { can { read edit } } } }`,
+      data: { node: { ...memo, can: { __typename: 'DocumentCan', read: true, edit: true } } },
+    });
+    cache.writeQuery({
+      query: gql`query Dialog { node(id: "memo-1") { id ... on Document { can { edit rename delete sign } } } }`,
+      data: {
+        node: { ...memo, can: { __typename: 'DocumentCan', edit: true, rename: false, delete: false, sign: false } },
+      },
+    });
+    expect(cache.extract()['Document:memo-1']?.can).toEqual({
+      __typename: 'DocumentCan',
+      read: true,
+      edit: true,
+      rename: false,
+      delete: false,
+      sign: false,
+    });
+  });
+
   test('keeps URL-specific route state separate while sharing the normalized Space', async () => {
     const query = gql`
       query CachedRoute($url: String!) {
@@ -84,6 +107,32 @@ describe('v2TypePolicies', () => {
       displayName: 'Space One',
       tagline: 'Tagline',
     });
+  });
+
+  test('a role-scoped upload refreshes the same profile slot without replacing its peers', () => {
+    const cache = createV2Cache();
+    const space = { __typename: 'Space', id: 'space-1' };
+    const image = (name: string, id: string) => ({
+      __typename: 'AboutFacet',
+      namespace: 'profile',
+      name,
+      value: { file_id: id },
+    });
+    const card = [image('card', 'card-id')];
+    const before = gql`query Before { node(id: "space-1") { id ... on Space { about {
+      avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+      card: facets(namespace: "profile", names: ["card"]) { namespace name value }
+    } } } }`;
+    cache.writeQuery({ query: before, data: { node: { ...space, about: { __typename: 'About', avatar: [], card } } } });
+    const avatar = [image('avatar', 'new-avatar')];
+    cache.writeQuery({
+      query: gql`query After($role: String!) { node(id: "space-1") { id ... on Space { about {
+        uploadedImage: facets(namespace: "profile", names: [$role]) { namespace name value }
+      } } } }`,
+      variables: { role: 'avatar' },
+      data: { node: { ...space, about: { __typename: 'About', uploadedImage: avatar } } },
+    });
+    expect(cache.readQuery({ query: before })).toMatchObject({ node: { about: { avatar, card } } });
   });
 
   test('spaces pages are kept per filter and page size, and appended per cursor', () => {

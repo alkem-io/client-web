@@ -26,6 +26,7 @@ import { Skeleton } from '@/crd/primitives/skeleton';
 import type { ClassificationTagsetModel } from '@/domain/collaboration/calloutsSet/Classification/ClassificationTagset.model';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { isApplyUnavailable } from '@/main/crdPages/space/isApplyUnavailable';
+import { useMessageContributor } from '@/main/crdPages/topLevelPages/common/useSendMessageHandler';
 import { buildSettingsTabUrl } from '@/main/routing/urlBuilders';
 import { PostIndexDialogConnector } from '../callout/PostIndexDialogConnector';
 import { getInitials } from '../dataMappers/spacePageDataMapper';
@@ -99,6 +100,7 @@ export function SpaceTabSidebarConnector({
   const { t } = useTranslation('crd-space');
   const navigate = useNavigate();
   const locale = useCrdSpaceLocale();
+  const onMessageContributor = useMessageContributor();
 
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [updatesOpen, setUpdatesOpen] = useState(false);
@@ -181,7 +183,12 @@ export function SpaceTabSidebarConnector({
       isPinned: child.pinned,
     })) ?? [];
 
-  const { events: sidebarEvents, canCreateEvents } = useCrdCalendarSidebar(skips.events);
+  const {
+    events: sidebarEvents,
+    canCreateEvents,
+    loading: eventsLoading,
+    readError: eventsReadError,
+  } = useCrdCalendarSidebar(skips.events);
   const { isAnyCalendarRoute, navigateToList, navigateToCreate, navigateToEvent } = useCrdCalendarUrlState();
   const openCalendar = () => {
     setCalendarOpen(true);
@@ -197,7 +204,7 @@ export function SpaceTabSidebarConnector({
     navigateToEvent(event.url);
   };
 
-  const communityUpdates = useCrdCommunityUpdates(space.about.membership?.communityID, skips.updates);
+  const communityUpdates = useCrdCommunityUpdates(space.id, skips.updates, updatesOpen);
 
   // Per-widget query gating: contactLeads + virtualContributors genuinely share
   // the one contributor-roster fetch (useRoleSetManager), so that query is gated
@@ -223,7 +230,9 @@ export function SpaceTabSidebarConnector({
   // so only a signed-in viewer can end up with the button; nearly every space has a user lead.
   const showContactLeadsPlaceholder =
     !skips.contactLeads && communityLoading && isAuthenticated && hasWidgetsBelow('contactLeads');
-  const canInviteVc = hasVcEntitlement && canInvite && Boolean(roleSetId);
+  // TEMP: VCs disabled (#10398) — drop `vcsPaused` to restore the Invite VC button.
+  const vcsPaused = true;
+  const canInviteVc = !vcsPaused && hasVcEntitlement && canInvite && Boolean(roleSetId);
   const leadRecipients: ContactLeadRecipient[] = leadUsers.map(lead => ({
     id: lead.id,
     displayName: lead.name,
@@ -242,6 +251,7 @@ export function SpaceTabSidebarConnector({
         leads={sidebarLeads}
         leadsLoading={leadsLoading && hasWidgetsBelow('intent')}
         onEditClick={onEditClick}
+        onMessageContributor={onMessageContributor}
       />
     ),
     about: <AboutButton key="about" onClick={onAboutClick} />,
@@ -281,6 +291,7 @@ export function SpaceTabSidebarConnector({
       <EventsSection
         key="events"
         events={sidebarEvents}
+        status={eventsReadError ?? (eventsLoading ? t('calendar.addToCalendar.loading') : undefined)}
         onShowCalendar={openCalendar}
         onAddEvent={canCreateEvents ? openCreateEvent : undefined}
         onEventClick={openEventDetail}

@@ -11,6 +11,8 @@ export type FloatingFieldProps = {
   required?: boolean;
   disabled?: boolean;
   autoComplete?: string;
+  maxLength?: number;
+  hint?: string;
   errorMessage?: string;
   /** Accessible label for the show/hide toggle when hidden (password type only). */
   showPasswordLabel?: string;
@@ -43,6 +45,8 @@ export function FloatingField({
   required,
   disabled,
   autoComplete,
+  maxLength,
+  hint,
   errorMessage,
   showPasswordLabel,
   hidePasswordLabel,
@@ -68,6 +72,7 @@ export function FloatingField({
   const displayedError = errorMessage ?? inlineEmailError;
   const hasError = !!displayedError;
   const errorId = `${id}-error`;
+  const hintId = `${id}-hint`;
 
   const handleBlur = (event: FocusEvent<HTMLInputElement>) => {
     if (!isEmail) return;
@@ -86,9 +91,10 @@ export function FloatingField({
           required={required}
           disabled={disabled}
           autoComplete={autoComplete}
+          maxLength={maxLength}
           placeholder=" "
           aria-invalid={hasError || undefined}
-          aria-describedby={hasError ? errorId : undefined}
+          aria-describedby={[hasError ? errorId : '', hint ? hintId : ''].filter(Boolean).join(' ') || undefined}
           onChange={event => {
             // Clear the inline format error while typing so the user isn't yelled
             // at mid-edit; it re-evaluates on the next blur.
@@ -153,6 +159,11 @@ export function FloatingField({
           {displayedError}
         </p>
       ) : null}
+      {hint && (
+        <p id={hintId} className="text-caption text-muted-foreground">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

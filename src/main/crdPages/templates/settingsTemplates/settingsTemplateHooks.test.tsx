@@ -8,6 +8,7 @@ import type {
   SettingsPostTemplateLibraryQuery,
   SettingsSaveAsSourceQuery,
 } from '@/core/apollo/generated-v2/graphql-schema';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 
 const notifyMock = vi.fn();
 const logErrorMock = vi.fn();
@@ -75,7 +76,7 @@ const postCard = (id: string) => ({
   kind: 'POST' as const,
   url: `/t/${id}`,
   tags: [],
-  about: { __typename: 'About' as const, displayName: id, description: null, card: null },
+  about: { __typename: 'About' as const, displayName: id, description: null, ...aboutFacetFixture() },
 });
 
 const libraryPage = (ids: string[], endCursor: string | null): SettingsPostTemplateLibraryQuery => ({
@@ -93,30 +94,32 @@ const libraryPage = (ids: string[], endCursor: string | null): SettingsPostTempl
   },
 });
 
-const postContent: SettingsPostTemplateContentQuery = {
-  node: {
-    __typename: 'Template',
-    id: 'tpl',
-    kind: 'POST',
-    body: {
-      __typename: 'Post',
-      id: 'body',
-      about: { __typename: 'About', displayName: 'Ideas', description: 'Share' },
-      contentKind: 'text',
-      links: [],
-      responseKind: 'text',
-      responsePolicy: { accept_new: true },
-      responseDefaults: { description: 'Describe it' },
-      commentsEnabled: true,
-      content: null,
-    },
-  },
-  subtree: {
-    __typename: 'NodeConnection',
-    edges: [],
-    pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: null },
+type TemplateContentNode = NonNullable<SettingsPostTemplateContentQuery['subtree']>['edges'][number]['node'];
+const postTemplateRoot: TemplateContentNode = {
+  __typename: 'Template',
+  id: 'tpl',
+  entityType: 'template',
+  kind: 'POST',
+  body: {
+    __typename: 'Post',
+    id: 'body',
+    about: { __typename: 'About', displayName: 'Ideas', description: 'Share' },
+    contentKind: 'text',
+    links: [],
+    responseKind: 'text',
+    responsePolicy: { accept_new: true },
+    responseDefaults: { description: 'Describe it' },
+    commentsEnabled: true,
+    content: null,
   },
 };
+const postPage = (nodes: TemplateContentNode[], endCursor: string | null): SettingsPostTemplateContentQuery => ({
+  subtree: {
+    __typename: 'NodeConnection',
+    edges: nodes.map(node => ({ __typename: 'NodeEdge', node })),
+    pageInfo: { __typename: 'PageInfo', hasNextPage: endCursor !== null, endCursor },
+  },
+});
 
 const pickerReply: Reply = ({ operationName, variables }) => {
   if (operationName === 'SettingsPostTemplates') return { templates: [postCard('own')] };
@@ -126,7 +129,21 @@ const pickerReply: Reply = ({ operationName, variables }) => {
     return libraryPage(['p2'], null);
   }
   if (operationName === 'SettingsPostTemplateContent') {
-    return variables.template === 'tpl' ? postContent : { node: null, subtree: null };
+    if (variables.template !== 'tpl') return { subtree: null };
+    return variables.after
+      ? postPage(
+          [
+            {
+              __typename: 'Document',
+              id: 'board',
+              entityType: 'document',
+              role: 'RESPONSE_DEFAULT',
+              docType: 'EXCALIDRAW',
+            },
+          ],
+          null
+        )
+      : postPage([postTemplateRoot, { __typename: 'Post', id: 'body', entityType: 'post' }], 'content-page-2');
   }
   return undefined;
 };
@@ -146,18 +163,18 @@ describe('useSettingsPostTemplatePicker', () => {
     await waitFor(() => expect(result.current.pickerProps.sources.every(source => !source.loading)).toBe(true));
     expect(sent(fixture.requests)).toEqual(
       expect.arrayContaining([
-        ['SettingsPostTemplates', { space: 'root' }],
-        ['SettingsPostTemplateLibrary', { scope: 'account' }],
-        ['SettingsPostTemplateLibrary', {}],
-        ['SettingsPostTemplateLibrary', { after: 'cursor-1' }],
+        ['SettingsPostTemplates', { space: 'root', kind: 'POST' }],
+        ['SettingsPostTemplateLibrary', { scope: 'account', kind: 'POST' }],
+        ['SettingsPostTemplateLibrary', { kind: 'POST' }],
+        ['SettingsPostTemplateLibrary', { after: 'cursor-1', kind: 'POST' }],
       ])
     );
     expect(fixture.requests).toHaveLength(4);
     expect(fixture.requests.find(r => r.operationName === 'SettingsPostTemplates')?.query).toContain(
-      'templates(scope: $space, kind: POST)'
+      'templates(scope: $space, kind: $kind)'
     );
     expect(fixture.requests.find(r => r.operationName === 'SettingsPostTemplateLibrary')?.query).toContain(
-      'library(\n    filter: {itemType: TEMPLATE, kinds: [POST], scope: $scope}'
+      'library(\n    filter: {itemType: TEMPLATE, kinds: [$kind], scope: $scope}'
     );
     const { sources } = result.current.pickerProps;
     expect(
@@ -184,14 +201,21 @@ describe('useSettingsPostTemplatePicker', () => {
     act(() => result.current.openPicker());
     act(() => result.current.pickerProps.onPreview('tpl'));
     await waitFor(() => expect(result.current.pickerProps.previewLoading).toBe(false));
-    const contentRequest = fixture.requests.find(r => r.operationName === 'SettingsPostTemplateContent');
-    expect(contentRequest?.variables).toEqual({ template: 'tpl' });
-    expect(contentRequest?.query).toContain('subtree(\n    root: $template\n    maxDepth: 2\n    types: ["document"]');
+    const contentRequests = fixture.requests.filter(r => r.operationName === 'SettingsPostTemplateContent');
+    expect(contentRequests.map(r => r.variables)).toEqual([
+      { template: 'tpl' },
+      { template: 'tpl', after: 'content-page-2' },
+    ]);
+    expect(contentRequests[0].query).toContain(
+      'subtree(\n    root: $template\n    includeRoot: true\n    maxDepth: 2\n    types: ["template", "post", "document"]'
+    );
+    expect(contentRequests[0].query).not.toContain('node(id:');
     expect(result.current.pickerProps.previewContent).toMatchObject({
       type: 'callout',
       framingTitle: 'Ideas',
       allowedContributionTypes: ['post'],
       defaultPostDescription: 'Describe it',
+      defaultWhiteboardAvailable: true,
     });
 
     act(() => result.current.pickerProps.onSelect('tpl'));
@@ -281,9 +305,11 @@ const source = (id: string, canSaveAsTemplate = true): SettingsSaveAsSourceQuery
     __typename: 'Space',
     id,
     about: {
+      ...aboutFacetFixture([
+        { __typename: 'AboutFacet', namespace: 'profile', name: 'avatar', value: { file_id: 'avatar' } },
+      ]),
       __typename: 'About',
       displayName: `Space ${id}`,
-      avatar: { __typename: 'FileRef', file: { __typename: 'File', url: '/avatar' } },
     },
     can: { __typename: 'SpaceCan', saveAsTemplate: canSaveAsTemplate },
   },
@@ -296,7 +322,7 @@ const source = (id: string, canSaveAsTemplate = true): SettingsSaveAsSourceQuery
           __typename: 'Space',
           id,
           entityType: 'space',
-          about: { __typename: 'About', displayName: `Space ${id}`, card: null },
+          about: { __typename: 'About', displayName: `Space ${id}`, ...aboutFacetFixture() },
           isContentPublic: true,
           stages: [{ __typename: 'Stage', name: 'Explore', description: null, sortOrder: 1 }],
         },

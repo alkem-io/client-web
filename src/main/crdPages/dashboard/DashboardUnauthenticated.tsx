@@ -10,7 +10,24 @@ export default function DashboardUnauthenticated() {
   const { t } = useTranslation('crd-dashboard');
   const navigate = useNavigate();
 
-  const { spaces, loading, hasMore, fetchMore } = useSpaceExplorer();
+  // Upstream's guest explorer (search, membership and Type filters, the search total) on the native explorer, wired as
+  // SpaceExplorerPage wires it; Privacy and Type filtering live in SpaceExplorer.
+  const {
+    spaces,
+    loading,
+    hasMore,
+    fetchMore,
+    notServed,
+    authenticated,
+    membershipFilter,
+    setMembershipFilter,
+    searchTerms,
+    setSearchTerms,
+    loadingSearchResults,
+    searchTotal,
+    searchTotalType,
+    setTypeFilter,
+  } = useSpaceExplorer();
 
   return (
     <>
@@ -18,6 +35,16 @@ export default function DashboardUnauthenticated() {
         spaces={spaces ?? []}
         loading={loading}
         hasMore={hasMore}
+        unavailable={notServed}
+        authenticated={authenticated}
+        searchTerms={searchTerms}
+        loadingSearchResults={loadingSearchResults}
+        searchTotal={searchTotal}
+        searchTotalType={searchTotalType}
+        onTypeFilterChange={setTypeFilter}
+        onSearchTermsChange={setSearchTerms}
+        membershipFilter={membershipFilter}
+        onMembershipFilterChange={setMembershipFilter}
         onLoadMore={fetchMore}
         onParentClick={parent => navigate(parent.href)}
       />

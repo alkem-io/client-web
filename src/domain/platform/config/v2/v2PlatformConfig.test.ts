@@ -12,7 +12,7 @@ const config = (features: unknown, links: { key: string; url: string }[] = []): 
     matrix: {
       homeserverUrl: 'https://matrix.alkem.io',
       serverName: 'alkem.io',
-      sessionBaseUrl: 'https://alkem.io/api/matrix',
+      sessionBaseUrl: 'https://alkem.io',
     },
     links,
     iframeAllowlist: ['https://www.youtube.com'],
@@ -54,7 +54,7 @@ describe('toV2PlatformConfig', () => {
     expect(toV2PlatformConfig(config({})).matrix).toEqual({
       homeserverUrl: 'https://matrix.alkem.io',
       serverName: 'alkem.io',
-      sessionBaseUrl: 'https://alkem.io/api/matrix',
+      sessionBaseUrl: 'https://alkem.io',
     });
   });
 

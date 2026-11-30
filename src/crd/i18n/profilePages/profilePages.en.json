@@ -232,8 +232,7 @@
       "placeholder": "Describe what this Virtual Contributor knows…",
       "save": "Save",
       "cancel": "Cancel",
-      "saving": "Saving…",
-      "saveError": "Couldn't save the description — try again."
+      "saving": "Saving…"
     },
     "empty": {
       "title": "No knowledge yet",

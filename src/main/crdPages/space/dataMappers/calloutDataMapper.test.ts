@@ -26,14 +26,14 @@ describe('mapCalloutDetailsToPostCard — CollaboraDocument framing', () => {
         collaboraDocument: {
           id: 'doc-1',
           documentType: CollaboraDocumentType.Wordprocessing,
-          previewUrl: '/api/private/wopi/files/file-1/preview',
+          previewUrl: '/api/files/preview-1',
         },
       },
     });
 
     const result = mapCalloutDetailsToPostCard(callout, t);
 
-    expect(result.framingDocumentPreviewUrl).toBe('/api/private/wopi/files/file-1/preview');
+    expect(result.framingDocumentPreviewUrl).toBe('/api/files/preview-1');
     expect(result.framingDocumentType).toBe('text');
   });
 

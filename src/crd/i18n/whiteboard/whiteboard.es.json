@@ -18,6 +18,14 @@
       "title": "Algo salió mal",
       "message": "No pudimos cargar esta pizarra. Inténtalo de nuevo."
     },
+    "invalidOffer": {
+      "title": "Enlace no válido",
+      "message": "Este enlace a la pizarra no es válido. Pide un enlace nuevo a quien lo compartió."
+    },
+    "sessionEnded": {
+      "title": "Sesión finalizada",
+      "message": "Tu sesión ha finalizado. Inténtalo de nuevo para abrir esta pizarra."
+    },
     "retry": "Reintentar"
   },
   "editor": {

@@ -1,20 +1,18 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  OrganizationHostedResourcesDocument,
-  OrganizationInfoDocument,
-  refetchPendingInvitationsCountQuery,
-  refetchUserPendingMembershipsQuery,
-  useInvitationStateEventMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import { RoleName } from '@/core/apollo/generated/graphql-schema';
+  NativeOrganizationProfileDocument,
+  useV2RespondToRequestMutation,
+  V2PendingMembershipsDocument,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { InvitationEvent } from '@/domain/community/invitations/InvitationApplicationConstants';
 
 /** The withheld notice names the single elevated role that could not be granted. */
-const withheldRoleKey = (extraRoles: RoleName[]): 'admin' | 'owner' | undefined => {
-  if (extraRoles.includes(RoleName.Admin)) return 'admin';
-  if (extraRoles.includes(RoleName.Owner)) return 'owner';
+const withheldRoleKey = (roles: readonly string[]): 'admin' | 'owner' | undefined => {
+  if (roles.includes('admin')) return 'admin';
+  if (roles.includes('owner')) return 'owner';
   return undefined;
 };
 
@@ -50,35 +48,22 @@ export const useOrgInvitationResponse = (
 ): UseOrgInvitationResponseResult => {
   const { t } = useTranslation('crd-profilePages');
   const notify = useNotification();
-  const [runEvent, { loading }] = useInvitationStateEventMutation();
+  const serverErrorMessage = useServerErrorMessage();
+  const [runEvent, { loading }] = useV2RespondToRequestMutation();
   const [pendingAction, setPendingAction] = useState<'accept' | 'decline' | null>(null);
   const [withheldNotice, setWithheldNotice] = useState<WithheldNotice | undefined>(undefined);
-
-  // OrganizationInfo too: the profile's associate action ("Respond to invitation") comes from
-  // it, so answering from the top-bar pending dialog would otherwise leave that button stale,
-  // pointing at an invitation the refetched pending list no longer has. Hosted resources
-  // too: accepting can widen the viewer-scoped list the profile's Other Resources tab shows.
-  const refetchQueries = [
-    refetchUserPendingMembershipsQuery(),
-    refetchPendingInvitationsCountQuery(),
-    OrganizationInfoDocument,
-    OrganizationHostedResourcesDocument,
-  ];
 
   const respond = async (invitationId: string, eventName: InvitationEvent, action: 'accept' | 'decline') => {
     setPendingAction(action);
     setWithheldNotice(undefined);
     try {
       const result = await runEvent({
-        variables: { invitationId, eventName },
-        refetchQueries,
+        variables: { id: invitationId, event: eventName },
+        refetchQueries: [V2PendingMembershipsDocument, NativeOrganizationProfileDocument],
         awaitRefetchQueries: true,
-        // Every outcome is reported below (inline notice, warning or error toast) — the
-        // global error link must not add a second, generic toast.
-        context: { skipGlobalErrorHandler: true },
       });
-      const withheld = result.data?.eventOnInvitation.extraRolesWithheld;
-      const withheldRole = withheld && withheldRoleKey(withheld);
+      const withheld = result.data?.respondToRequest.request?.withheldRoles ?? [];
+      const withheldRole = withheldRoleKey(withheld.map(item => item.role));
       if (action === 'accept' && withheldRole) {
         const message = t('orgProfile.invitationDialog.withheld', {
           role: t(`orgProfile.invitationDialog.roleName.${withheldRole}`),
@@ -93,11 +78,15 @@ export const useOrgInvitationResponse = (
         notify(message, 'warning');
       }
       onSettled();
-    } catch {
+    } catch (error) {
+      // The native client has no global error link: report the failure here, with the server's reason (#10654).
       notify(
-        action === 'accept'
-          ? t('orgProfile.invitationDialog.acceptError')
-          : t('orgProfile.invitationDialog.declineError'),
+        serverErrorMessage(
+          error,
+          action === 'accept'
+            ? t('orgProfile.invitationDialog.acceptError')
+            : t('orgProfile.invitationDialog.declineError')
+        ),
         'error'
       );
     } finally {

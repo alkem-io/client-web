@@ -1,10 +1,10 @@
 import { useApolloClient } from '@apollo/client';
 import { useEffect, useState } from 'react';
-import { CollaboraServiceAvailableDocument } from '@/core/apollo/generated/apollo-hooks';
+import { CollaboraSaveHealthDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import type {
-  CollaboraServiceAvailableQuery,
-  CollaboraServiceAvailableQueryVariables,
-} from '@/core/apollo/generated/graphql-schema';
+  CollaboraSaveHealthQuery,
+  CollaboraSaveHealthQueryVariables,
+} from '@/core/apollo/generated-v2/graphql-schema';
 import type { CollaboraSaveStatus } from '@/crd/components/collabora/CollaboraCollabFooter';
 import { SILENT_QUERY_CONTEXT } from './collaboraEditorSession';
 
@@ -34,7 +34,7 @@ export const SAVE_HEALTH_MAX_INTERVAL_MS = 30_000;
  * "unsaved too long ⇒ service down" heuristic alone would false-positive during normal editing.
  *
  * So we confirm with a **probe**: once the document has been unsaved past {@link SAVE_STALL_TRIGGER_MS},
- * we run the **`collaboraServiceAvailable`** query. Unlike the editor-URL query, this is
+ * we read **`Document.saveServiceAvailable`**. Unlike opening an editor session, this is
  * side-effect-free — the server just pings wopi-service `/health`, minting NO token and recording
  * NO analytics (the earlier editor-URL probe spammed `COLLABORA_DOCUMENT_OPENED` events + tokens).
  * `false` (or a failed query) means a service is unreachable → `serviceUnavailable`; `true` means
@@ -71,18 +71,20 @@ export function useCollaboraSaveHealth(
     const probe = async () => {
       let down: boolean;
       try {
-        const { data, error } = await client.query<
-          CollaboraServiceAvailableQuery,
-          CollaboraServiceAvailableQueryVariables
-        >({
-          query: CollaboraServiceAvailableDocument,
-          variables: { collaboraDocumentId },
+        const { data, error } = await client.query<CollaboraSaveHealthQuery, CollaboraSaveHealthQueryVariables>({
+          query: CollaboraSaveHealthDocument,
+          variables: { id: collaboraDocumentId },
           fetchPolicy: 'network-only',
           // Silent background health check — failures drive our own UI, never the global toast.
           context: SILENT_QUERY_CONTEXT,
         });
         // A reachable-but-false result, or a failed query, both mean a service is down.
-        down = Boolean(error) || data?.collaboraServiceAvailable === false;
+        const document = data?.node;
+        down =
+          Boolean(error) ||
+          !document ||
+          !('saveServiceAvailable' in document) ||
+          document.saveServiceAvailable === false;
       } catch {
         down = true;
       }

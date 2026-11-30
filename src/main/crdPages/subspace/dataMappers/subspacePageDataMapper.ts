@@ -9,6 +9,7 @@ import type {
 } from '@/crd/components/space/SubspaceSidebar';
 import { resolveBannerAspectRatio } from '@/crd/lib/bannerAspectRatio';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { type AboutImages, aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { buildSubspaceSettingsUrl } from '@/main/routing/urlBuilders';
 import { getInitials } from '../../space/dataMappers/spacePageDataMapper';
 
@@ -66,22 +67,20 @@ type AncestorLike = {
   id: string;
   depth: number;
   url?: string | null;
-  about: {
-    displayName: string;
+  about: AboutImages & {
+    displayName?: string | null;
     tagline?: string | null;
-    avatar?: { file: { url: string } } | null;
-    card?: { file: { url: string } } | null;
   };
 };
 
 /** Breadcrumb hops above the current space; the root has no avatar, so its card banner is its identity image. */
 export const mapAncestorCrumbs = (ancestors: AncestorLike[]): BreadcrumbTrailItem[] =>
   ancestors.map(ancestor => ({
-    label: ancestor.about.displayName,
+    label: ancestor.about.displayName ?? '',
     href: ancestor.url ?? undefined,
     avatar: {
-      src: (ancestor.depth === 0 ? ancestor.about.card : ancestor.about.avatar)?.file.url || undefined,
-      initials: getInitials(ancestor.about.displayName),
+      src: aboutImage(ancestor.about, ancestor.depth === 0 ? 'card' : 'avatar')?.uri || undefined,
+      initials: getInitials(ancestor.about.displayName ?? ''),
     },
   }));
 
@@ -91,10 +90,10 @@ export const mapParentSpaceStack = (ancestors: AncestorLike[]): ParentSpaceStack
     ancestor.url
       ? [
           {
-            name: ancestor.about.displayName,
-            initials: getInitials(ancestor.about.displayName),
+            name: ancestor.about.displayName ?? '',
+            initials: getInitials(ancestor.about.displayName ?? ''),
             href: ancestor.url,
-            bannerUrl: ancestor.about.card?.file.url || undefined,
+            bannerUrl: aboutImage(ancestor.about, 'card')?.uri || undefined,
             color: pickColorFromId(ancestor.id),
             tagline: ancestor.about.tagline ?? undefined,
           },

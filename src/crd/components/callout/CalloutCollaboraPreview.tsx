@@ -8,7 +8,7 @@ import {
   openLabelKey,
   typeLabelKey,
 } from '@/crd/lib/collaboraDocumentPreview';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 
 export type { CollaboraDocumentPreviewType } from '@/crd/lib/collaboraDocumentPreview';
@@ -50,7 +50,7 @@ export function CalloutCollaboraPreview({
   // change — this component being pointed at a different document — starts in
   // the correct not-yet-loaded/not-errored state without an extra effect to
   // reset it. A re-rendered preview does NOT change the URL: it carries the
-  // SOURCE file's id and the server refreshes the image in place behind it.
+  // PREVIEW file's id and the server refreshes the image in place behind it.
   const [loadedUrl, setLoadedUrl] = useState<string | undefined>(undefined);
   const [erroredUrl, setErroredUrl] = useState<string | undefined>(undefined);
   const showImage = Boolean(previewImageUrl) && previewImageUrl !== erroredUrl;
@@ -74,7 +74,7 @@ export function CalloutCollaboraPreview({
         <Icon className={cn('w-12 h-12', accentColor)} aria-hidden="true" />
         {showImage && (
           <img
-            src={previewImageUrl}
+            src={fileImageSize(previewImageUrl, 'card')}
             // Empty alt: the type badge below already names the document type,
             // and the card/dialog around this component carries its own
             // accessible name — this image is decorative, not a second label.

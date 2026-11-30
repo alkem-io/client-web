@@ -1,6 +1,7 @@
 import { ApolloProvider } from '@apollo/client';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { pendingOrganizationRequest, pendingSpaceRequest } from './dashboardPendingTestData';
 import { createCapturingClient, type NativeReplies } from './nativeTestClient';
 
@@ -122,15 +123,17 @@ const card = (id: string, depth = 0) => ({
   url: `/${id}`,
   depth,
   isContentPublic: true,
-  about: { __typename: 'About', displayName: id, tagline: null, avatar: null, card: null },
+  about: { ...aboutFacetFixture(), __typename: 'About', displayName: id, tagline: null },
 });
 const named = (id: string) => ({
   id,
   url: `/${id}`,
   about: {
+    ...aboutFacetFixture([
+      { __typename: 'AboutFacet', namespace: 'profile', name: 'avatar', value: { file_id: `f-${id}` } },
+    ]),
     __typename: 'About',
     displayName: id,
-    avatar: { __typename: 'FileRef', file: { __typename: 'File', id: `f-${id}`, url: `/avatar/${id}` } },
   },
 });
 
@@ -278,15 +281,16 @@ describe('DashboardWithoutMemberships — native reads', () => {
   });
 
   test('the sidebar lists the account’s hosted spaces, VCs, hubs and packs at their server urls', async () => {
-    renderDashboard();
+    const { requests } = renderDashboard();
 
     await waitFor(() => expect(screen.getAllByTestId('resource')).toHaveLength(4));
     expect(screen.getAllByTestId('resource').map(node => node.textContent)).toEqual([
       'sidebar.mySpaces:hosted:/hosted:undefined',
-      'sidebar.virtualContributors:vc:/vc:/avatar/vc',
-      'sidebar.innovationHubs:hub:/hub:/avatar/hub',
-      'sidebar.innovationPacks:pack:/pack:/avatar/pack',
+      'sidebar.virtualContributors:vc:/vc:/api/files/f-vc',
+      'sidebar.innovationHubs:hub:/hub:/api/files/f-hub',
+      'sidebar.innovationPacks:pack:/pack:/api/files/f-pack',
     ]);
+    expect(requests.filter(request => request.operationName === 'V2DashboardHostedResources')).toHaveLength(1);
     expect(screen.getByTestId('create-space-link').textContent).toContain('/user/me');
   });
 

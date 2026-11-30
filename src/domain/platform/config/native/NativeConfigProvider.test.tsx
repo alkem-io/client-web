@@ -33,7 +33,8 @@ function Probe() {
 const config = {
   __typename: 'Config',
   platformId: '00000000-0000-0000-0000-000000000001',
-  matrix: { __typename: 'ConfigMatrix', sessionBaseUrl: '/api/matrix' },
+  matrix: { __typename: 'ConfigMatrix', sessionBaseUrl: '/', serverName: 'matrix.example.test' },
+  activityKinds: [],
   languages: ['en', 'nl'],
   defaultLanguage: 'en',
   authProviders: ['ory'],

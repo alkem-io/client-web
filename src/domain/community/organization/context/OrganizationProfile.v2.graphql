@@ -1,0 +1,86 @@
+fragment OrganizationProfileSpace on Space {
+  id
+  url
+  isContentPublic
+  about {
+    displayName
+    tagline
+    card: facets(namespace: "profile", names: ["card"]) { namespace name value }
+  }
+}
+
+fragment OrganizationHostedItem on Actor {
+  id
+  url
+  about {
+    displayName
+    tagline
+    avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+  }
+}
+
+query NativeOrganizationProfile($id: UUID!, $signedIn: Boolean!, $withRf3: Boolean! = false, $withHosted: Boolean! = false) {
+  node(id: $id) {
+    id
+    ... on Organization {
+      url
+      website @include(if: $withRf3)
+      tags
+      capabilities @include(if: $withRf3)
+      verification @include(if: $withRf3)
+      associateCount @include(if: $withRf3)
+      about {
+        displayName
+        tagline
+        description
+        location
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+        references: facets(namespace: "core") { namespace name value }
+      }
+      can { privileges join apply }
+      applicationForm @include(if: $signedIn)
+      membership @include(if: $signedIn) {
+        status
+        request {
+          id
+          direction
+          state
+          message
+          roles
+          createdBy { about { displayName } }
+        }
+      }
+      associates @include(if: $withRf3) {
+        id
+        url
+        about {
+          displayName
+          avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+        }
+      }
+      spacesLed @include(if: $withRf3) { ...OrganizationProfileSpace }
+      spacesMemberOf @include(if: $withRf3) { ...OrganizationProfileSpace }
+      hosted @include(if: $withHosted) {
+        agents { ...OrganizationHostedItem }
+        packs {
+          id
+          url
+          about {
+            displayName
+            tagline
+            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+          }
+        }
+        homepages {
+          id
+          url
+          about {
+            displayName
+            tagline
+            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+          }
+        }
+      }
+    }
+  }
+}

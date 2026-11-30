@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useReducer } from 'react';
 import type { BreadcrumbTrailItem } from '@/crd/components/common/BreadcrumbsTrail';
 
 type BreadcrumbsContextValue = {
@@ -26,24 +26,18 @@ function itemsEqual(a: BreadcrumbTrailItem[], b: BreadcrumbTrailItem[]): boolean
 }
 
 export function BreadcrumbsProvider({ children }: { children: ReactNode }) {
-  const [items, setItemsRaw] = useState<BreadcrumbTrailItem[]>([]);
-
-  // Shallow-equal guard prevents update cycles when callers pass a fresh
-  // array on every render (e.g., literals built in page layouts). Without
-  // it, useSetBreadcrumbs could loop when the React Compiler fails to
-  // memoize the caller's array.
-  const setItems = (next: BreadcrumbTrailItem[]) => {
-    setItemsRaw(prev => (itemsEqual(prev, next) ? prev : next));
-  };
+  // The stable dispatch also keeps the breadcrumb effect's cleanup tied to unmount.
+  const [items, setItems] = useReducer(
+    (previous: BreadcrumbTrailItem[], next: BreadcrumbTrailItem[]) => (itemsEqual(previous, next) ? previous : next),
+    []
+  );
 
   const value = { items, setItems };
   return <BreadcrumbsContext.Provider value={value}>{children}</BreadcrumbsContext.Provider>;
 }
 
-export function useBreadcrumbs(): BreadcrumbTrailItem[] {
-  const ctx = useContext(BreadcrumbsContext);
-  if (!ctx) throw new Error('useBreadcrumbs must be used within BreadcrumbsProvider');
-  return ctx.items;
+export function useBreadcrumbs() {
+  return useContext(BreadcrumbsContext)?.items;
 }
 
 export function useSetBreadcrumbs(items: BreadcrumbTrailItem[]) {

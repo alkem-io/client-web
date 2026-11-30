@@ -1,137 +1,124 @@
+import { useApolloClient } from '@apollo/client';
 import { useEffect, useState } from 'react';
-import { useCreateReferenceOnProfileMutation, useDeleteReferenceMutation } from '@/core/apollo/generated/apollo-hooks';
-import type {
-  CommunityGuidelinesEditorValue,
-  CommunityGuidelinesReferenceRow,
-} from '@/crd/components/space/settings/CommunityGuidelinesEditor';
-import useCommunityGuidelines from '@/domain/community/community/CommunityGuidelines/useCommunityGuidelines';
-import { useNativeReferenceFileUpload } from '@/main/crdPages/utils/useNativeReferenceFileUpload';
+import {
+  SpacePageDocument,
+  useSpaceSettingsApplyGuidelinesTemplateMutation,
+  useSpaceSettingsDeleteLinkMutation,
+  useSpaceSettingsUpdateGuidelinesMutation,
+  useSpaceSettingsUpsertLinkMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import type { CommunityGuidelinesEditorValue } from '@/crd/components/space/settings/CommunityGuidelinesEditor';
+import { facetLinks } from '@/domain/space/about/aboutFacets';
+import { pageSpace } from '@/domain/space/context/spacePageShellMapper';
+import { spacePageVariables, useSpacePageData } from '@/domain/space/hooks/useSpacePage';
+import { useStorageConfigContext } from '@/domain/storage/StorageBucket/StorageConfigContext';
+import { nativeGuidelines } from '@/main/crdPages/space/dataMappers/spacePageDataMapper';
+import { useReportTemplateFailure } from '@/main/crdPages/templates/settingsTemplates/useReportTemplateFailure';
+import { useUploadGate } from '@/main/crdPages/utils/tabUnsavedChanges';
+import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
 
-export type UseCommunityGuidelinesDataResult = {
-  value: CommunityGuidelinesEditorValue;
-  loading: boolean;
-  submitting: boolean;
-  isDirty: boolean;
-  canSave: boolean;
-  onChange: (patch: Partial<CommunityGuidelinesEditorValue>) => void;
-  onSave: () => Promise<void>;
-  /** Drops unsaved edits, back to the server value. */
-  onReset: () => void;
-  /** Apply a community-guidelines template (id) to the live guidelines — overwrites title/body/references on the server. */
-  onApplyTemplate: (templateId: string) => Promise<void>;
-  /** True when there is any user-authored content (title / body / a link) — used to gate the apply-template confirm. */
-  hasContent: boolean;
-  /** Per-row paperclip file-attach for the references editor (D24) — uploads to the space bucket, resolves the stored URL. */
-  onReferenceFileUpload: ((file: File) => Promise<string | null>) | undefined;
-  /** `accept` attribute for the references file picker, derived from the bucket's allowed mime types. */
-  referenceUploadAccept: string | undefined;
-};
+export type UseCommunityGuidelinesDataResult = ReturnType<typeof useCommunityGuidelinesData>;
 
-const toEditorReferences = (
-  refs: ReadonlyArray<{ id: string; name: string; description?: string; uri: string }>
-): CommunityGuidelinesReferenceRow[] =>
-  refs.map(r => ({ id: r.id, name: r.name, uri: r.uri, description: r.description }));
-
-const EMPTY_VALUE: CommunityGuidelinesEditorValue = { title: '', body: '', references: [] };
-
-/**
- * Drives the CRD `CommunityGuidelinesEditor` (FR-038). Wraps the domain `useCommunityGuidelines`
- * hook: maps `CommunityGuidelines.profile.{displayName,description,references}` ⇄ the editor value,
- * tracks local edits, and forwards save / apply-template. `apply-template` delegates to the domain
- * hook's `onSelectCommunityGuidelinesTemplate` (which handles the reference remove/recreate cascade
- * server-side).
- */
-export function useCommunityGuidelinesData(
-  communityGuidelinesId: string | undefined
-): UseCommunityGuidelinesDataResult {
-  const { communityGuidelines, profileId, loading, onUpdateCommunityGuidelines, onSelectCommunityGuidelinesTemplate } =
-    useCommunityGuidelines(communityGuidelinesId);
-  const [createReferenceOnProfile] = useCreateReferenceOnProfileMutation();
-  const [deleteReference] = useDeleteReferenceMutation();
-  // The Community tab renders inside the space's ambient `StorageConfigContextProvider`, so reference
-  // file uploads land in the space's own bucket. The space already exists, so the context resolves
-  // `temporaryLocation: false` and the upload is permanent (propagated to `file_backup_outbox`,
-  // issue #10126) — same path as the About tab references and the Innovation Pack form (spec 098 D24 / FR-038).
-  const { onFileUpload: onReferenceFileUpload, accept: referenceUploadAccept } = useNativeReferenceFileUpload();
-
-  const serverValue: CommunityGuidelinesEditorValue = communityGuidelines
-    ? {
-        title: communityGuidelines.displayName,
-        body: communityGuidelines.description ?? '',
-        references: toEditorReferences(communityGuidelines.references),
-      }
-    : EMPTY_VALUE;
-  // A stable signature of the server value so the local buffer resets when the server data actually changes.
-  const serverSignature = JSON.stringify(serverValue);
-
-  const [localValue, setLocalValue] = useState<CommunityGuidelinesEditorValue | null>(null);
+/** L045: Space.guidelines and the guidelines link role, already read by the native Space page. */
+export function useCommunityGuidelinesData(spaceId: string | undefined) {
+  const client = useApolloClient();
+  const report = useReportTemplateFailure();
+  const space = pageSpace(useSpacePageData(spaceId, 'space')?.node, spaceId);
+  const guidelines = nativeGuidelines(space);
+  const serverValue: CommunityGuidelinesEditorValue = {
+    title: guidelines?.displayName ?? '',
+    body: guidelines?.description ?? '',
+    references: facetLinks(space?.about.facets, 'guidelines').map(link => ({
+      id: link.id,
+      name: link.title ?? '',
+      uri: link.uri,
+      description: link.description ?? undefined,
+    })),
+  };
+  const signature = JSON.stringify(serverValue);
+  const [localValue, setLocalValue] = useState<CommunityGuidelinesEditorValue>();
   const [submitting, setSubmitting] = useState(false);
+  useEffect(() => setLocalValue(undefined), [spaceId, signature]);
+  // Incremented by each onReset; keys the references editor so a Discard drops its row state.
+  const [resetGeneration, setResetGeneration] = useState(0);
 
-  // Reset the local edit buffer whenever the guidelines id or the server data changes.
-  useEffect(() => {
-    setLocalValue(null);
-  }, [communityGuidelinesId, serverSignature]);
+  const [update] = useSpaceSettingsUpdateGuidelinesMutation();
+  const [upsertLink] = useSpaceSettingsUpsertLinkMutation();
+  const [deleteLink] = useSpaceSettingsDeleteLinkMutation();
+  const [apply] = useSpaceSettingsApplyGuidelinesTemplateMutation();
+  const {
+    onFileUpload: onReferenceFileUpload,
+    accept: referenceUploadAccept,
+    uploading: referenceUploading,
+  } = useReferenceFileUpload(useStorageConfigContext());
+  const withUploadGate = useUploadGate();
 
   const value = localValue ?? serverValue;
-  const isDirty = localValue !== null && JSON.stringify(localValue) !== serverSignature;
-  const hasContent = value.title.trim().length > 0 || value.body.trim().length > 0 || value.references.length > 0;
-
-  const onChange = (patch: Partial<CommunityGuidelinesEditorValue>) => {
-    setLocalValue({ ...value, ...patch });
-  };
+  const isDirty = !!localValue && JSON.stringify(localValue) !== signature;
+  // Save waits for a reference file upload that has not settled (#10552).
+  const canSave = withUploadGate(
+    { canSave: Boolean(space?.can.update && isDirty && !submitting) },
+    referenceUploading
+  ).canSave;
+  const refresh = (id: string) =>
+    client.query({
+      query: SpacePageDocument,
+      variables: spacePageVariables(id, ['space']),
+      fetchPolicy: 'network-only',
+    });
 
   const onSave = async () => {
-    if (!communityGuidelines || !communityGuidelinesId) return;
+    if (!spaceId || !canSave) return;
     setSubmitting(true);
     try {
-      // The bulk-update mutation keys on existing reference IDs only, so a row that the user added in this
-      // editing session has no ID and would be silently dropped. Create those rows first via
-      // `createReferenceOnProfile` (mirroring `useInnovationPackAdmin`), then issue the bulk update with the
-      // existing rows. The CG query refetch triggered by `onUpdateCommunityGuidelines` reseeds the new rows
-      // from the server on the next render.
-      const newRefs = value.references.filter(r => !r.id);
-      if (newRefs.length > 0 && profileId) {
-        for (const ref of newRefs) {
-          await createReferenceOnProfile({
-            variables: {
-              input: {
-                profileID: profileId,
-                name: ref.name,
-                uri: ref.uri,
-                description: ref.description ?? '',
-              },
-            },
-          });
+      if (value.title !== serverValue.title || value.body !== serverValue.body) {
+        await update({
+          variables: {
+            id: spaceId,
+            guidelines: { displayName: value.title, description: value.body },
+          },
+        });
+      }
+      const before = new Map(serverValue.references.map(link => [link.id, link]));
+      for (const link of value.references) {
+        const previous = before.get(link.id);
+        before.delete(link.id);
+        if (previous?.uri === link.uri && previous?.name === link.name && previous?.description === link.description) {
+          continue;
         }
+        await upsertLink({
+          variables: {
+            owner: spaceId,
+            id: previous?.id,
+            role: 'guidelines',
+            uri: link.uri,
+            title: link.name,
+            description: link.description,
+          },
+        });
       }
-      // Delete references the user removed this session. The bulk update only upserts the references it's
-      // handed (keyed by ID) — it never deletes the ones omitted from the array — so removed rows have to be
-      // deleted explicitly. Do this before the update so its awaited refetch reflects the deletions.
-      const remainingIds = new Set(value.references.flatMap(r => (r.id ? [r.id] : [])));
-      const removedRefs = serverValue.references.filter(
-        (r): r is CommunityGuidelinesReferenceRow & { id: string } => !!r.id && !remainingIds.has(r.id)
-      );
-      for (const ref of removedRefs) {
-        await deleteReference({ variables: { input: { ID: ref.id } } });
+      for (const link of before.values()) {
+        if (link.id) await deleteLink({ variables: { id: link.id } });
       }
-      await onUpdateCommunityGuidelines({
-        displayName: value.title,
-        description: value.body,
-        references: value.references.flatMap(r =>
-          r.id ? [{ id: r.id, name: r.name, uri: r.uri, description: r.description }] : []
-        ),
-      });
-      setLocalValue(null);
+      if (JSON.stringify(value.references) !== JSON.stringify(serverValue.references)) await refresh(spaceId);
+      setLocalValue(undefined);
+    } catch (cause) {
+      report(cause);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const onApplyTemplate = async (templateId: string) => {
+  const onApplyTemplate = async (template: string) => {
+    if (!spaceId || !space?.can.update || submitting) return false;
     setSubmitting(true);
     try {
-      await onSelectCommunityGuidelinesTemplate({ id: templateId });
-      setLocalValue(null);
+      await apply({ variables: { space: spaceId, template } });
+      await refresh(spaceId);
+      return true;
+    } catch (cause) {
+      report(cause);
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -139,16 +126,22 @@ export function useCommunityGuidelinesData(
 
   return {
     value,
-    loading: loading && !communityGuidelines,
+    loading: !!spaceId && !space,
     submitting,
     isDirty,
-    canSave: !!communityGuidelinesId && isDirty && !submitting,
-    onChange,
+    canSave,
+    onChange: (patch: Partial<CommunityGuidelinesEditorValue>) => setLocalValue({ ...value, ...patch }),
     onSave,
-    onReset: () => setLocalValue(null),
+    onReset: () => {
+      setLocalValue(undefined);
+      setResetGeneration(generation => generation + 1);
+    },
+    resetGeneration,
     onApplyTemplate,
-    hasContent,
+    hasContent: Boolean(value.title || value.body || value.references.length),
     onReferenceFileUpload,
+    /** Whether a reference file upload has not settled yet; Save and the template actions wait for it. */
+    referenceUploading,
     referenceUploadAccept,
   };
 }

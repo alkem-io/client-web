@@ -8,8 +8,7 @@ export type UseCrdSubspaceFlowResult = {
 };
 
 /**
- * The active phase: `?phase` when it names a stage, else the current stage when it is one. The current stage is not
- * served yet (021 tasks.md S01), so without `?phase` there is no active phase, never a guessed first one.
+ * The active phase is the visible URL phase, the visible current stage, or the first visible phase (021 FR-006).
  */
 export function useCrdSubspaceFlow(
   phases: ReadonlyArray<{ id: string }>,
@@ -21,7 +20,7 @@ export function useCrdSubspaceFlow(
   const validUrlPhase = fromUrl && phases.some(p => p.id === fromUrl) ? fromUrl : undefined;
   const validCurrentState = currentStateId && phases.some(p => p.id === currentStateId) ? currentStateId : undefined;
 
-  const activePhaseId = validUrlPhase ?? validCurrentState;
+  const activePhaseId = validUrlPhase ?? validCurrentState ?? phases[0]?.id;
 
   const setActivePhaseId = (id: string) => {
     const next = new URLSearchParams(searchParams);

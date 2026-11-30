@@ -6,8 +6,10 @@ import { Cookies, CookiesProvider } from 'react-cookie';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { V2ApolloProvider } from '@/core/apollo/v2/V2ApolloProvider';
+import { AUTH_RESET_PASSWORD_REQUEST } from '@/core/auth/authentication/constants/authentication.constants';
 import { KratosPublicUrlContext } from '@/core/auth/authentication/hooks/KratosPublicUrlContext';
 import { GlobalErrorProvider } from '@/core/lazyLoading/GlobalErrorContext';
+import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import { PlatformOriginContext } from '@/domain/platform/routes/PlatformOriginContext';
 
 let server: Server;
@@ -25,6 +27,9 @@ const { foundation } = vi.hoisted(() => ({
   },
 }));
 vi.mock('@/core/foundation/NativeFoundationProvider', () => ({ useNativeFoundation: () => foundation }));
+vi.mock('@/core/auth/authentication/pages/LoginSuccessPage', () => ({
+  default: () => <output data-testid="login-success" />,
+}));
 let kratosLogoutStatus = 200;
 const transport = globalThis.fetch;
 const replace = vi.fn();
@@ -109,6 +114,10 @@ beforeAll(async () => {
       response.writeHead(204).end();
       return;
     }
+    if (url.pathname === '/api/auth/oidc/id-token-hint') {
+      response.end(JSON.stringify({ id_token: 'provider-id-token' }));
+      return;
+    }
     if (url.pathname === '/ory/kratos/public/self-service/logout/browser') {
       response
         .writeHead(kratosLogoutStatus)
@@ -153,8 +162,19 @@ beforeAll(async () => {
   window._env_ = { VITE_APP_ALKEMIO_DOMAIN: 'https://unadmitted-build-origin.invalid' };
   await import('@/core/i18n/config');
   identityRoutes = (await import('./IdentityRoute')).IdentityRoute;
-  // Load the login module in fixture setup so the test timeout covers the issued flow.
-  await import('@/main/crdPages/auth/LoginCrdRoute');
+  // Load every lazily rendered route module in fixture setup, so each test's timeout covers its issued flow, not
+  // compiling its route's module graph, which takes seconds when the whole suite runs in parallel.
+  await Promise.all([
+    import('@/main/crdPages/auth/LoginCrdRoute'),
+    import('@/main/crdPages/auth/SignUpCrdRoute'),
+    import('@/main/crdPages/auth/RecoveryCrdRoute'),
+    import('@/main/crdPages/auth/SettingsCrdRoute'),
+    import('@/main/crdPages/auth/VerifyCrdRoute'),
+    import('@/main/crdPages/auth/ErrorCrdRoute'),
+    import('@/main/crdPages/error/CrdAuthRequiredRoute'),
+    import('@/main/crdPages/auth/SecondFactorCrdRoute'),
+    import('./LogoutRoute'),
+  ]);
   // These first imports transform the route modules; in the full suite they exceed the 10 s default.
 }, 60_000);
 
@@ -190,23 +210,25 @@ function CaptureClient({ children }: { children: ReactNode }) {
 const renderRoute = (path: string) =>
   render(
     <MemoryRouter initialEntries={[path]}>
-      <V2ApolloProvider uri="/unserved-graphql">
-        <CaptureClient>
-          <PlatformOriginContext value={origin}>
-            <KratosPublicUrlContext value={`${origin}/ory/kratos/public`}>
-              <CookiesProvider>
-                <GlobalErrorProvider>
-                  <Routes>
-                    {identityRoutes()}
-                    <Route path="/home" element={<output data-testid="completed-home" />} />
-                    <Route path="*" element={<output data-testid="unserved" />} />
-                  </Routes>
-                </GlobalErrorProvider>
-              </CookiesProvider>
-            </KratosPublicUrlContext>
-          </PlatformOriginContext>
-        </CaptureClient>
-      </V2ApolloProvider>
+      <GlobalStateProvider>
+        <V2ApolloProvider uri="/unserved-graphql">
+          <CaptureClient>
+            <PlatformOriginContext value={origin}>
+              <KratosPublicUrlContext value={`${origin}/ory/kratos/public`}>
+                <CookiesProvider>
+                  <GlobalErrorProvider>
+                    <Routes>
+                      {identityRoutes()}
+                      <Route path="/home" element={<output data-testid="completed-home" />} />
+                      <Route path="*" element={<output data-testid="unserved" />} />
+                    </Routes>
+                  </GlobalErrorProvider>
+                </CookiesProvider>
+              </KratosPublicUrlContext>
+            </PlatformOriginContext>
+          </CaptureClient>
+        </V2ApolloProvider>
+      </GlobalStateProvider>
     </MemoryRouter>
   );
 
@@ -253,7 +275,6 @@ describe('issued Kratos UI route closure with actual SDK HTTP transport', () => 
   it.each([
     ['/sign_up', 'registration'],
     ['/registration', 'registration'],
-    ['/recovery', 'recovery'],
     ['/verify', 'verification'],
   ])('%s creates its existing browser self-service flow when no flow is supplied', async (path, kind) => {
     if (path === '/sign_up') foundation.data = { viewer: { session: { authenticated: false } } };
@@ -261,6 +282,13 @@ describe('issued Kratos UI route closure with actual SDK HTTP transport', () => 
     await waitFor(() => expect(container.querySelector('form')).not.toBeNull(), { timeout: 5000 });
     expect(container.querySelector('form')?.getAttribute('action')).toBe(flow(kind, 'provider-flow').ui.action);
     expect(requests).toEqual([`GET /ory/kratos/public/self-service/${kind}/browser`]);
+  });
+
+  it('starts /recovery with document navigation so Kratos can redirect an existing session', async () => {
+    vi.stubGlobal('location', { ...originalLocation, replace });
+    renderRoute('/recovery');
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith(AUTH_RESET_PASSWORD_REQUEST));
+    expect(requests).toEqual([]);
   });
 
   it('the registration form keeps the provider terms trait and native submit gate', async () => {
@@ -299,7 +327,7 @@ describe('issued Kratos UI route closure with actual SDK HTTP transport', () => 
     expect(requests).toEqual([]);
   });
 
-  it('mounts the existing logout route and navigates the BFF action without a second status probe', async () => {
+  it('mounts the existing logout route and navigates the BFF action with the id_token_hint', async () => {
     vi.stubGlobal('fetch', (input: RequestInfo | URL, options?: RequestInit) =>
       transport(new URL(String(input), origin), options)
     );
@@ -307,10 +335,10 @@ describe('issued Kratos UI route closure with actual SDK HTTP transport', () => 
     renderRoute('/logout');
     await waitFor(() =>
       expect(replace).toHaveBeenCalledExactlyOnceWith(
-        `/api/auth/oidc/logout?${new URLSearchParams({ post_logout_redirect_uri: `${originalLocation.origin}/logout` })}`
+        `/api/auth/oidc/logout?${new URLSearchParams({ id_token_hint: 'provider-id-token', post_logout_redirect_uri: `${originalLocation.origin}/logout` })}`
       )
     );
-    expect(requests).toEqual([]);
+    expect(requests).toEqual(['GET /api/auth/oidc/id-token-hint']);
     expect(screen.queryByTestId('unserved')).not.toBeInTheDocument();
   });
 
@@ -381,8 +409,15 @@ describe('issued Kratos UI route closure with actual SDK HTTP transport', () => 
     ]);
   });
 
-  it.each(['/login/success', '/settings'])('%s stays unserved without probing auth or GraphQL', path => {
-    renderRoute(path);
+  it('/login/success mounts the post-login terminal without probing auth or GraphQL', async () => {
+    renderRoute('/login/success');
+    expect(await screen.findByTestId('login-success')).toBeInTheDocument();
+    expect(screen.queryByTestId('unserved')).not.toBeInTheDocument();
+    expect(requests).toEqual([]);
+  });
+
+  it('/settings stays unserved without probing auth or GraphQL', () => {
+    renderRoute('/settings');
     expect(screen.getByTestId('unserved')).toBeInTheDocument();
     expect(requests).toEqual([]);
   });

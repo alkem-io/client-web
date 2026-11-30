@@ -11,6 +11,7 @@ import { Button } from '@/crd/primitives/button';
 import { Separator } from '@/crd/primitives/separator';
 import type { CollaborationState } from '@/domain/collaboration/realTimeCollaboration/unifiedCollabProvider';
 import { useWhiteboardViewState } from '@/domain/collaboration/whiteboard/WhiteboardsManagement/useWhiteboardViewState';
+import { CalloutShareOnAlkemioForm } from '@/main/crdPages/space/callout/CalloutShareOnAlkemioForm';
 import { CrdCollaborationSettings } from '@/main/crdPages/whiteboard/CrdCollaborationSettings';
 import { CrdWhiteboardGuestAccessControls } from '@/main/crdPages/whiteboard/CrdWhiteboardGuestAccessControls';
 import { WhiteboardAssistantButton } from '@/main/crdPages/whiteboard/WhiteboardAssistantButton';
@@ -58,6 +59,7 @@ const CrdWhiteboardView = ({
   const {
     lastSuccessfulSavedDate,
     setLastSuccessfulSavedDate,
+    updatePolicy,
     hasUpdatePrivileges,
     hasUpdateContentPrivileges,
     hasDeletePrivileges,
@@ -81,7 +83,7 @@ const CrdWhiteboardView = ({
   return (
     <Suspense fallback={<Loading />}>
       <CrdWhiteboardDialog
-        entities={{ whiteboard }}
+        entities={{ whiteboard: whiteboard && { ...whiteboard, contentUpdatePolicy: updatePolicy } }}
         lastSuccessfulSavedDate={lastSuccessfulSavedDate}
         actions={{
           onCancel: handleCancel,
@@ -107,7 +109,20 @@ const CrdWhiteboardView = ({
           requireDurableClose,
           headerActions: (collabState: CollaborationState) => (
             <>
-              <ShareButton url={whiteboardShareUrl} disabled={!whiteboardShareUrl}>
+              <ShareButton
+                url={whiteboardShareUrl}
+                disabled={!whiteboardShareUrl}
+                // A just-issued guest link goes to a direct chat the ordinary Share on Alkemio way (WP-OFF1, L063).
+                shareOnAlkemioSlot={
+                  guestAccess.guestLink && (
+                    <CalloutShareOnAlkemioForm
+                      key={guestAccess.guestLink}
+                      url={guestAccess.guestLink}
+                      entityLabel={tCommon('common.whiteboard')}
+                    />
+                  )
+                }
+              >
                 <CrdWhiteboardGuestAccessControls whiteboard={whiteboard} guestAccess={guestAccess} />
                 {hasUpdatePrivileges && (
                   <>
@@ -115,6 +130,7 @@ const CrdWhiteboardView = ({
                     <CrdCollaborationSettings
                       element={whiteboard}
                       elementType="whiteboard"
+                      updatePolicy={updatePolicy}
                       guestAccessEnabled={guestAccess.enabled}
                     />
                   </>

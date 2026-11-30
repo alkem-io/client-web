@@ -1,8 +1,14 @@
-import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
-import { Dialog, DialogContentRaw, DialogOverlay, DialogPortal } from '@/crd/primitives/dialog';
+import {
+  Dialog,
+  DialogContentRaw,
+  DialogDescription,
+  DialogOverlay,
+  DialogPortal,
+  DialogTitle,
+} from '@/crd/primitives/dialog';
 import { Input } from '@/crd/primitives/input';
 
 type JoinWhiteboardDialogProps = {
@@ -31,7 +37,6 @@ export function JoinWhiteboardDialog({
   className,
 }: JoinWhiteboardDialogProps) {
   const { t } = useTranslation('crd-whiteboard');
-  const titleId = useId();
   const showError = !!touched && !!error;
   const isDisabled = submitting || value.trim().length === 0 || showError;
 
@@ -44,8 +49,9 @@ export function JoinWhiteboardDialog({
     <Dialog open={open}>
       <DialogPortal>
         <DialogOverlay />
+        {/* No-exit gate: the app's OS Back must pass through to history — see src/core/appMode/appBack.ts */}
         <DialogContentRaw
-          aria-labelledby={titleId}
+          data-app-back="pass"
           onInteractOutside={e => e.preventDefault()}
           onEscapeKeyDown={e => e.preventDefault()}
           className={cn(
@@ -57,13 +63,11 @@ export function JoinWhiteboardDialog({
           <form onSubmit={handleSubmit} noValidate={true} className="flex flex-col gap-5">
             <div className="flex flex-col gap-1">
               <p className="text-body text-muted-foreground">{t('join.welcome')}</p>
-              <h1 id={titleId} className="text-page-title text-primary">
-                {t('join.title')}
-              </h1>
+              <DialogTitle className="text-page-title text-primary">{t('join.title')}</DialogTitle>
             </div>
 
             <div className="flex flex-col gap-4">
-              <p className="text-body text-muted-foreground">{t('join.description')}</p>
+              <DialogDescription className="text-body text-muted-foreground">{t('join.description')}</DialogDescription>
 
               <div className="flex flex-col gap-1">
                 <Input

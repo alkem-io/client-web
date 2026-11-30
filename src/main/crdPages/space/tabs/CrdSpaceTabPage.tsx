@@ -11,6 +11,7 @@ import { CalloutFormConnector } from '../callout/CalloutFormConnector';
 import { CalloutListConnector } from '../callout/CalloutListConnector';
 import { LazyCalloutItem } from '../callout/LazyCalloutItem';
 import { useCrdCalloutList } from '../hooks/useCrdCalloutList';
+import { useFlowStateLayout } from '../hooks/useFlowStateLayout';
 import { useSidebarFlowStateSearch } from '../hooks/useSidebarFlowStateSearch';
 import { SpaceTabSidebarConnector } from '../layout/SpaceTabSidebarConnector';
 import { resolveSidebarPlan } from '../layout/sidebarWidgetPlan';
@@ -37,6 +38,7 @@ export default function CrdSpaceTabPage({ tabPosition, onOpenAbout }: CrdSpaceTa
     loading,
     unavailable,
   } = useCrdCalloutList({ tabPosition });
+  const feedLayout = useFlowStateLayout(spaceId, flowStateForNewCallouts?.id);
 
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -52,7 +54,7 @@ export default function CrdSpaceTabPage({ tabPosition, onOpenAbout }: CrdSpaceTa
   // for either entry point — not only the dedicated `createSubspace` widget.
   const hasCreateSubspaceEntry = sidebarPlan.includes('createSubspace') || sidebarPlan.includes('subspaceLinks');
   const canCreateSubspace = hasCreateSubspaceEntry && permissions.canCreateSubspaces;
-  const createSubspace = useCreateSubspace(spaceId ?? '');
+  const createSubspace = useCreateSubspace(spaceId ?? '', { navigateOnCreate: true });
 
   // Search widget (the sidebar `search` widget — every tab it's configured
   // on, not position-keyed). The page owns all of the search state and data
@@ -62,6 +64,7 @@ export default function CrdSpaceTabPage({ tabPosition, onOpenAbout }: CrdSpaceTa
   const search = useSidebarFlowStateSearch({
     enabled: sidebarPlan.includes('search'),
     spaceId: space.id,
+    tagsSpaceId: space.id,
     flowStateId: flowStateForNewCallouts?.id,
     calloutsSetId,
     classificationTagsets: classificationTagsetModelToTagsetArgs(classificationTagsets),
@@ -72,6 +75,7 @@ export default function CrdSpaceTabPage({ tabPosition, onOpenAbout }: CrdSpaceTa
     errorTitle: t('crd-space:knowledge.search.errorTitle'),
     errorDescription: t('crd-space:knowledge.search.errorDescription'),
     retry: t('crd-space:knowledge.search.retry'),
+    notAvailable: t('crd-space:knowledge.search.notAvailable'),
     loadingLabel: t('crd-space:knowledge.search.loadingLabel'),
     appendingLabel: t('crd-space:knowledge.search.appendingLabel'),
   };
@@ -123,6 +127,7 @@ export default function CrdSpaceTabPage({ tabPosition, onOpenAbout }: CrdSpaceTa
             calloutsSetId={calloutsSetId}
             canReorder={canReorderCallouts}
             loading={loading}
+            layout={feedLayout}
           />
         )}
       </div>

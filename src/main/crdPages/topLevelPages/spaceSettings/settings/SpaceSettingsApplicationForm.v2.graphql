@@ -17,3 +17,33 @@ mutation SpaceSettingsUpdateApplicationForm($id: UUID!, $applicationForm: JSON!)
     applicationForm
   }
 }
+
+mutation SpaceSettingsUpdateGuidelines($id: UUID!, $guidelines: JSON!) {
+  updateSpace(id: $id, guidelines: $guidelines) {
+    id
+    guidelines
+  }
+}
+
+query SpaceSettingsGuidelinesTemplate($template: UUID!) {
+  node(id: $template) {
+    id
+    ... on Template {
+      about {
+        facets(namespace: "core", names: ["guidelines", "link_role.guidelines"]) { namespace name value }
+      }
+    }
+  }
+}
+
+mutation SpaceSettingsApplyGuidelinesTemplate($space: UUID!, $template: UUID!) {
+  applyTemplate(target: $space, template: $template, mode: "replace") { node { id } }
+}
+
+mutation SpaceSettingsCreateGuidelinesTemplate($scope: UUID!, $about: UpdateAboutInput!, $init: TemplateInitInput!) {
+  createTemplate(scope: $scope, kind: GUIDELINES, about: $about, init: $init) { node { id } }
+}
+
+mutation SpaceSettingsUpdateGuidelinesTemplate($id: UUID!, $about: UpdateAboutInput!, $init: TemplateInitInput!, $tags: [String!]!) {
+  updateTemplate(id: $id, about: $about, init: $init, tags: $tags) { node { id } }
+}

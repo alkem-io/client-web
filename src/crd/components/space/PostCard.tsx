@@ -32,7 +32,7 @@ import {
   MediaGalleryFeedGrid,
   type MediaGalleryFeedThumbnail,
 } from '@/crd/components/mediaGallery/MediaGalleryFeedGrid';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
@@ -268,7 +268,9 @@ export function PostCard({
   return (
     <Card
       className={cn(
-        'group hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 border-border/60',
+        // Lift from sm only: a translated card would be the containing block of
+        // CommentInput's fixed mobile mention list.
+        'group hover:shadow-md transition-all duration-200 sm:hover:-translate-y-0.5 border-border/60',
         post.isDraft && 'border-l-4 border-l-amber-400',
         // Without the footer the last section would sit on the card's bottom border.
         !showFooter && 'pb-6',
@@ -455,7 +457,7 @@ export function PostCard({
           >
             {post.framingImageUrl ? (
               <img
-                src={post.framingImageUrl}
+                src={fileImageSize(post.framingImageUrl, 'card')}
                 alt={t('callout.whiteboard')}
                 className="w-full h-full object-cover transition-transform group-hover:scale-105 duration-500"
               />

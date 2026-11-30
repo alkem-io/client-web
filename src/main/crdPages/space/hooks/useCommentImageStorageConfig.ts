@@ -7,7 +7,12 @@ import type { StorageConfig } from '@/domain/storage/StorageBucket/useStorageCon
  * route strips on the server (GIF carries none). HEIC, HEIF and AVIF are left
  * out. The server enforces the same set.
  */
-const COMMENT_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+export const COMMENT_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+]);
 
 /** Upload policy for each comment-room composer; undefined means images are off for it. */
 export type CommentImageStorageConfigs = {

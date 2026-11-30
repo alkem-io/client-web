@@ -30,6 +30,8 @@ export function ProfileFieldBlock({ label, hint, children }: { label: string; hi
 type ProfileTextFieldProps = {
   label: string;
   hint?: string;
+  limitHint?: string;
+  maxLength?: number;
   value: string;
   /** Replaces the hint, in the destructive colour, while the value is invalid. */
   error?: string;
@@ -43,6 +45,8 @@ type ProfileTextFieldProps = {
 export function ProfileTextField({
   label,
   hint,
+  limitHint,
+  maxLength,
   value,
   error,
   icon: Icon,
@@ -53,6 +57,7 @@ export function ProfileTextField({
 }: ProfileTextFieldProps) {
   const id = useId();
   const messageId = `${id}-message`;
+  const limitId = `${id}-limit`;
   const message = error ?? hint;
   return (
     <div>
@@ -66,15 +71,21 @@ export function ProfileTextField({
           value={value}
           placeholder={placeholder}
           readOnly={readOnly}
+          maxLength={maxLength}
           onChange={onChange ? e => onChange(e.target.value) : undefined}
           aria-invalid={error ? true : undefined}
-          aria-describedby={message ? messageId : undefined}
+          aria-describedby={[message ? messageId : '', limitHint ? limitId : ''].filter(Boolean).join(' ') || undefined}
           className={cn('flex-1', readOnly && 'cursor-not-allowed bg-muted/30 text-muted-foreground', className)}
         />
       </div>
       {message && (
         <p id={messageId} className={cn('mt-1 text-caption', error ? 'text-destructive' : 'text-muted-foreground')}>
           {message}
+        </p>
+      )}
+      {limitHint && (
+        <p id={limitId} className="mt-1 text-caption text-muted-foreground">
+          {limitHint}
         </p>
       )}
     </div>

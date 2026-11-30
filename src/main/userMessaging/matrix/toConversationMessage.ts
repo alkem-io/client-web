@@ -1,3 +1,4 @@
+import type { ActorType } from '@/core/apollo/generated/graphql-schema';
 import {
   type ConversationMember,
   type ConversationMessage,
@@ -6,7 +7,13 @@ import {
 } from '../models';
 import { actorIdOf, type ParsedMessage } from './matrixEvents';
 
-type SenderProfile = { readonly displayName: string; readonly avatarUri?: string };
+type SenderProfile = {
+  readonly displayName: string;
+  readonly avatarUri?: string;
+  readonly url?: string;
+  /** The actor's kind, from the actor directory (a Matrix member carries none). */
+  readonly kind?: ActorType;
+};
 
 type MappingContext = {
   readonly members: readonly ConversationMember[];
@@ -19,10 +26,12 @@ const senderOf = (matrixUserId: string, context: MappingContext): MessageSender 
   const actorId = actorIdOf(matrixUserId);
   const member = context.members.find(candidate => candidate.id === actorId);
   if (member) {
-    return { id: actorId, displayName: member.displayName, avatarUri: member.avatarUri };
+    const { displayName, avatarUri, presence, statusMessage } = member;
+    return { id: actorId, displayName, avatarUri, presence, statusMessage };
   }
+  // A former member's presence and status message are not tracked.
   const profile = context.otherProfiles.get(actorId);
-  return { id: actorId, displayName: profile?.displayName ?? '', avatarUri: profile?.avatarUri };
+  return { id: actorId, displayName: profile?.displayName ?? '', avatarUri: profile?.avatarUri, presence: 'unknown' };
 };
 
 const toConversationMessage = (message: ParsedMessage, context: MappingContext): ConversationMessage => ({
@@ -40,6 +49,7 @@ const toConversationMessage = (message: ParsedMessage, context: MappingContext):
     };
   }),
   attachments: mapMessageAttachments(message.media ? [message.media] : [], context.attachmentBucketId),
+  call: message.call,
 });
 
 /** Actor ids of senders (and reactors) who are not current members. */

@@ -8,6 +8,7 @@ import type {
   SetSpaceCommunityRolesMutation,
   SpaceCommunityCandidatesQuery,
 } from '@/core/apollo/generated-v2/graphql-schema';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
 /** Space role names: the `authz_credential_role` values the space rows declare (server schema.sql:84-90, :8529-8554). */
 export const SPACE_ROLE = {
@@ -24,7 +25,7 @@ export const ACTOR_TYPE = {
 } as const;
 
 /** Every query a role or invitation change must refresh on the Community tab. */
-const COMMUNITY_REFETCH = ['SpaceCommunityMembers', 'SpaceCommunityAdmin', 'SpaceCommunityVirtualContributorPicker'];
+const COMMUNITY_REFETCH = ['SpaceCommunityMembers', 'SpaceCommunityAdmin'];
 
 /**
  * The exact desired role set after granting (`held`) or revoking one role. `setRoles` takes the
@@ -88,7 +89,7 @@ export const toSpaceCommunityCandidate = (node: CandidateNode): SpaceCommunityCa
   id: node.id,
   actorType: node.actorType,
   displayName: node.about?.displayName ?? '',
-  avatarUrl: node.about?.avatar?.file.url,
+  avatarUrl: aboutImage(node.about, 'avatar')?.uri,
   description: node.about?.description ?? undefined,
   location: locationText(node.about?.location),
   tags: 'keywords' in node ? node.keywords : [],

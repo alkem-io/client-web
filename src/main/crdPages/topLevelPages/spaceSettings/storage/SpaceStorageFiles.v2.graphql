@@ -1,0 +1,28 @@
+query SpaceStorageFiles($space: UUID!, $after: String) {
+  files(resource: $space, first: 100, after: $after) {
+    edges {
+      node {
+        id
+        name
+        size
+        createdAt
+        uploadedBy { about { displayName } url }
+        folder {
+          id
+          ... on Space { about { displayName } }
+          ... on Post { about { displayName } }
+          ... on Document { optionalAbout: about { displayName } }
+          ... on Template { about { displayName } }
+          ... on InnovationPack { about { displayName } }
+          ... on Actor { optionalAbout: about { displayName } }
+        }
+        can { delete }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+
+mutation DeleteSpaceStorageFile($id: UUID!) {
+  deleteFile(id: $id) { deletedId }
+}

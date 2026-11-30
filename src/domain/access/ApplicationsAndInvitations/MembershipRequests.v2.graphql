@@ -4,6 +4,22 @@
 # revoke-pending :183 (Mutation.respondToRequest; revoke = CANCEL, B2.6), resend-invitation :181
 # (Mutation.resendInvitation), csv-export :166 (answers, createdAt; the client pages to the end, A5.17).
 
+mutation JoinSpace($actor: UUID!, $space: UUID!) {
+  joinSpace(actor: $actor, space: $space) { node { id } }
+}
+
+mutation JoinOrganization($actor: UUID!, $organization: UUID!) {
+  joinOrganization(actor: $actor, organization: $organization) { node { id } }
+}
+
+mutation SubmitMembershipApplication($actor: UUID!, $target: UUID!, $answers: JSON!) {
+  apply(actor: $actor, target: $target, answers: $answers) { request { id state } }
+}
+
+mutation SetPlatformRoles($actor: UUID!, $roles: [String!]!) {
+  setPlatformRoles(actor: $actor, roles: $roles) { id about { displayName } }
+}
+
 fragment MembershipRequestRow on MembershipRequest {
   id
   direction
@@ -22,7 +38,7 @@ fragment MembershipRequestRow on MembershipRequest {
     about {
       displayName
       location
-      avatar { file { url } }
+      avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
     }
   }
 }

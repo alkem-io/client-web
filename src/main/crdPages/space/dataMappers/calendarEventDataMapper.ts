@@ -15,11 +15,8 @@
  * for the full type contracts.
  */
 
-import type {
-  CalendarEventDetailsFragment,
-  CalendarEventImportUrlsQuery,
-  CalendarEventInfoFragment,
-} from '@/core/apollo/generated/graphql-schema';
+import type { CalendarEventDetailsFragment, CalendarEventInfoFragment } from '@/core/apollo/generated/graphql-schema';
+import type { CalendarLink } from '@/core/apollo/generated-v2/graphql-schema';
 import { fromWholeDayWire } from '@/core/utils/time/wholeDayDate';
 
 // -----------------------------------------------------------------------------
@@ -141,7 +138,7 @@ export function mapCalendarEventInfoToListItem(event: CalendarEventInfoFragment)
 }
 
 export function mapCalendarEventDetailsToDetailData(
-  event: CalendarEventDetailsFragment | undefined,
+  event: Omit<CalendarEventDetailsFragment, 'comments'> | undefined,
   opts: { loading: boolean; notFound?: boolean }
 ): EventDetailData {
   const notFound = opts.notFound ?? false;
@@ -206,17 +203,14 @@ export function mapCalendarEventDetailsToDetailData(
   };
 }
 
-export function mapCalendarEventImportUrlsToLinks(
-  data: NonNullable<CalendarEventImportUrlsQuery['lookup']['calendarEvent']>
+export function mapCalendarEventLinks(
+  displayName: string,
+  links: Pick<CalendarLink, 'provider' | 'url'>[]
 ): AddToCalendarLinks {
-  const safeFilename = `${data.profile.displayName.replace(/[^\w.-]+/g, '_') || 'event'}.ics`;
-  // The schema marks each URL as optional even though the resolver always
-  // returns one. Coerce to '' so the consumer can still render disabled-link
-  // states uniformly without per-field undefined checks.
   return {
-    googleUrl: data.googleCalendarUrl ?? '',
-    outlookUrl: data.outlookCalendarUrl ?? '',
-    icsUrl: data.icsDownloadUrl ?? '',
-    icsFilename: safeFilename,
+    googleUrl: links.find(link => link.provider === 'google')?.url ?? '',
+    outlookUrl: links.find(link => link.provider === 'outlook')?.url ?? '',
+    icsUrl: links.find(link => link.provider === 'ics')?.url ?? '',
+    icsFilename: `${displayName.replace(/[^\w.-]+/g, '_') || 'event'}.ics`,
   };
 }

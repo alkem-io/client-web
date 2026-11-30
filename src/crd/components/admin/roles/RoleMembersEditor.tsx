@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { GatedAction } from '@/crd/components/common/GatedAction';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { SearchField } from '@/crd/forms/SearchField';
@@ -32,6 +33,7 @@ export type RoleOrganizationSection = {
   onRemove: (organizationId: string) => void;
   loadingMembers?: boolean;
   loadingAvailable?: boolean;
+  availableUnavailable?: boolean | 'rf3';
   hasMore?: boolean;
   onLoadMore?: () => void;
 };
@@ -64,6 +66,7 @@ type RoleMembersEditorProps = {
   removeDisabledReason?: string;
   loadingMembers?: boolean;
   loadingAvailable?: boolean;
+  availableUnavailable?: boolean | 'rf3';
   updating?: boolean;
   hasMore?: boolean;
   onLoadMore?: () => void;
@@ -109,6 +112,7 @@ type MemberColumnsProps = {
   removeDisabledReason?: string;
   loadingMembers?: boolean;
   loadingAvailable?: boolean;
+  availableUnavailable?: boolean | 'rf3';
   updating?: boolean;
   hasMore?: boolean;
   onLoadMore?: () => void;
@@ -137,6 +141,7 @@ function MemberColumns({
   removeDisabledReason,
   loadingMembers = false,
   loadingAvailable = false,
+  availableUnavailable = false,
   updating = false,
   hasMore = false,
   onLoadMore,
@@ -200,7 +205,9 @@ function MemberColumns({
         <section className="flex flex-col gap-3">
           <h3 className="text-subheader font-semibold">{titleAdd}</h3>
           <SearchField value={searchTerm} onValueChange={onSearchTermChange} placeholder={searchPlaceholder} />
-          {available.length === 0 ? (
+          {availableUnavailable ? (
+            <ContentUnavailable reason={availableUnavailable === 'rf3' ? availableUnavailable : undefined} />
+          ) : available.length === 0 ? (
             <p className="text-body text-muted-foreground">
               {loadingAvailable ? t('roleMembers.loading') : noResultsText}
             </p>
@@ -272,6 +279,7 @@ export function RoleMembersEditor({
   removeDisabledReason,
   loadingMembers = false,
   loadingAvailable = false,
+  availableUnavailable = false,
   updating = false,
   hasMore = false,
   onLoadMore,
@@ -317,6 +325,7 @@ export function RoleMembersEditor({
         removeDisabledReason={removeDisabledReason}
         loadingMembers={loadingMembers}
         loadingAvailable={loadingAvailable}
+        availableUnavailable={availableUnavailable}
         updating={updating}
         hasMore={hasMore}
         onLoadMore={onLoadMore}
@@ -342,6 +351,7 @@ export function RoleMembersEditor({
             removeDisabledReason={removeDisabledReason}
             loadingMembers={organizationSection.loadingMembers}
             loadingAvailable={organizationSection.loadingAvailable}
+            availableUnavailable={organizationSection.availableUnavailable}
             updating={updating}
             hasMore={organizationSection.hasMore}
             onLoadMore={organizationSection.onLoadMore}

@@ -6,6 +6,7 @@ import {
   useSpaceCommunityInviteTargetQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { CandidateEntry, type InviteOutcomeKind } from '@/core/apollo/generated-v2/graphql-schema';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import {
   type InvitationResult,
@@ -232,6 +233,8 @@ export function InviteMembersDialogConnector({
   const { t } = useTranslation('crd-community');
   const { i18n } = useTranslation();
   const notify = useNotification();
+  // The native client has no global error link: each failure is reported here, with the server's reason (#10654).
+  const serverErrorMessage = useServerErrorMessage();
   const { spaceId: resolvedSpaceId } = useUrlResolver();
   const spaceId = spaceIdOverride ?? resolvedSpaceId;
   const { userModel: currentUser } = useCurrentUserContext();
@@ -416,8 +419,8 @@ export function InviteMembersDialogConnector({
       await setRoles(id, [SPACE_ROLE.Member]);
       notify(t('inviteMembers.dialog.virtualContributor.addedNotice'), 'success');
       closeAndReset();
-    } catch {
-      notify(t('inviteMembers.dialog.virtualContributor.error'), 'error');
+    } catch (error) {
+      notify(serverErrorMessage(error, t('inviteMembers.dialog.virtualContributor.error')), 'error');
     } finally {
       setVcBusyId(null);
     }
@@ -433,8 +436,8 @@ export function InviteMembersDialogConnector({
       }
       notify(t('inviteMembers.dialog.virtualContributor.invitedNotice'), 'success');
       closeAndReset();
-    } catch {
-      notify(t('inviteMembers.dialog.virtualContributor.error'), 'error');
+    } catch (error) {
+      notify(serverErrorMessage(error, t('inviteMembers.dialog.virtualContributor.error')), 'error');
     } finally {
       setVcBusyId(null);
     }
@@ -569,8 +572,8 @@ export function InviteMembersDialogConnector({
               : t('inviteMembers.toast.someFailed', { count: notSent.length });
           notify(message, hasFailure ? 'error' : 'info');
         }
-      } catch (_err) {
-        notify(t('inviteMembers.errors.networkFailure'), 'error');
+      } catch (error) {
+        notify(serverErrorMessage(error, t('inviteMembers.errors.networkFailure')), 'error');
         // Stay on the form view with chips intact (per spec FR-007 edge case).
       }
     });

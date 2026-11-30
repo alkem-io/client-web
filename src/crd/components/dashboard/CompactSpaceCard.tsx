@@ -1,7 +1,7 @@
 import { Lock, Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Skeleton } from '@/crd/primitives/skeleton';
 
 export type CompactSpaceCardData = {
@@ -54,7 +54,7 @@ export function CompactSpaceCard({
       <div className="relative aspect-video overflow-hidden">
         {bannerUrl ? (
           <img
-            src={bannerUrl}
+            src={fileImageSize(bannerUrl, 'card')}
             alt=""
             className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
             aria-hidden="true"

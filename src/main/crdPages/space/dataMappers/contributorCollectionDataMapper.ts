@@ -2,6 +2,7 @@ import { format, type Locale, parseISO } from 'date-fns';
 import type { ActorType, ContributorCollectionByTypeQuery } from '@/core/apollo/generated/graphql-schema';
 import type { ContributorCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import type { ContributorCardData } from '@/crd/components/callout/ContributorCollection/ContributorCard';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { contributorTypeFromServer } from '@/main/crdPages/space/callout/contributorCollectionMapper';
 
 type ContributorItem = NonNullable<
@@ -79,7 +80,7 @@ export function mapActorToContributorCard(actor: ContributorCardFragment): Contr
     id: actor.id,
     type: contributorTypeFromServer(actor.actorType.toUpperCase() as ActorType),
     name: actor.about?.displayName ?? '',
-    avatarUrl: actor.about?.avatar?.file.url,
+    avatarUrl: aboutImage(actor.about, 'avatar')?.uri,
     href: actor.url ?? undefined,
     locationLabel: [location?.city, location?.country].filter(Boolean).join(', ') || undefined,
     latitude: hasValidCoordinates ? location?.latitude : undefined,

@@ -1,70 +1,54 @@
 import { renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { CalloutDescriptionDisplayMode, SidebarWidget } from '@/core/apollo/generated/graphql-schema';
+import { expect, test, vi } from 'vitest';
 import { useColumnMenu } from './useColumnMenu';
 
-const updateFlowStateSettings = vi.fn(async (_options: { variables: { settings: Record<string, unknown> } }) => ({}));
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  refetchInnovationFlowSettingsQuery: (variables: unknown) => ({ query: 'InnovationFlowSettings', variables }),
-  useRemoveDefaultCalloutTemplateOnInnovationFlowStateMutation: () => [vi.fn()],
-  useSetDefaultCalloutTemplateOnInnovationFlowStateMutation: () => [vi.fn()],
-  useUpdateCalloutFlowStateMutation: () => [vi.fn()],
-  useUpdateInnovationFlowCurrentStateMutation: () => [vi.fn()],
-  useUpdateInnovationFlowStateMutation: () => [vi.fn()],
-  useUpdateInnovationFlowStateSettingsMutation: () => [updateFlowStateSettings],
-}));
-
-const renderColumnMenu = (includeSidebar: boolean) =>
-  renderHook(() =>
+function renderMenu(includeSidebar: boolean, saveStageSettings = vi.fn(async () => {})) {
+  const onLayoutSaved = vi.fn();
+  const { result } = renderHook(() =>
     useColumnMenu({
-      innovationFlowId: 'flow-1',
-      collaborationId: 'collab-1',
-      onOpenDefaultCalloutTemplatePicker: vi.fn(),
-      callouts: [],
-      columnNames: [],
-      innovationFlowStates: [{ id: 'state-1' }],
       includeSidebar,
+      saveStageSettings,
+      changeActiveStage: vi.fn(),
+      saveStageDetails: vi.fn(),
+      onOpenDefaultCalloutTemplatePicker: vi.fn(),
+      onSetAsDefaultCalloutTemplate: vi.fn(),
+      onLayoutSaved,
     })
-  ).result.current;
+  );
+  return { actions: result.current, saveStageSettings, onLayoutSaved };
+}
 
-const layout = {
-  descriptionCollapsed: true,
-  showPublishDetails: false,
-  sidebar: ['intent' as const, 'search' as const],
-  sidebarUnknown: [{ index: 1, value: 'FUTURE_WIDGET' }],
-};
+const layout = { descriptionCollapsed: true, showPublishDetails: false, sidebar: ['intent'] } as const;
 
-const savedSettings = () => updateFlowStateSettings.mock.calls[0][0].variables.settings;
-
-describe('useColumnMenu onSaveLayout', () => {
-  beforeEach(() => {
-    updateFlowStateSettings.mockClear();
+test('uses the native presentation names without modifying visibility or a subspace sidebar', async () => {
+  const { actions, saveStageSettings, onLayoutSaved } = renderMenu(false);
+  await actions.onSaveLayout('stage', { ...layout, sidebar: [...layout.sidebar] });
+  expect(saveStageSettings).toHaveBeenCalledWith('stage', {
+    description_display_mode: 'collapsed',
+    show_publish_details: false,
   });
+  expect(onLayoutSaved).toHaveBeenCalled();
+});
 
-  test('on subspaces (includeSidebar=false) the settings payload has no sidebar key', async () => {
-    await renderColumnMenu(false).onSaveLayout('state-1', layout);
-
-    expect(updateFlowStateSettings).toHaveBeenCalledOnce();
-    expect(savedSettings()).not.toHaveProperty('sidebar');
-    expect(savedSettings()).toEqual({
-      descriptionDisplayMode: CalloutDescriptionDisplayMode.Collapsed,
-      showPublishDetails: false,
-    });
+test('saves the sidebar with its unknown values on a top-level stage', async () => {
+  const { actions, saveStageSettings } = renderMenu(true);
+  await actions.onSaveLayout('stage', {
+    ...layout,
+    sidebar: [...layout.sidebar],
+    sidebarUnknown: [{ index: 1, value: 'future-widget' }],
   });
-
-  test('on top-level Spaces (includeSidebar=true) the sidebar is written, unknown values carried', async () => {
-    await renderColumnMenu(true).onSaveLayout('state-1', layout);
-
-    expect(savedSettings()).toEqual({
-      descriptionDisplayMode: CalloutDescriptionDisplayMode.Collapsed,
-      showPublishDetails: false,
-      sidebar: [SidebarWidget.Intent, 'FUTURE_WIDGET', SidebarWidget.Search],
-    });
+  expect(saveStageSettings).toHaveBeenCalledWith('stage', {
+    description_display_mode: 'collapsed',
+    show_publish_details: false,
+    sidebar: ['intent', 'future-widget'],
   });
+});
 
-  test('rejects when the target state no longer exists', async () => {
-    await expect(renderColumnMenu(false).onSaveLayout('missing', layout)).rejects.toThrow();
-    expect(updateFlowStateSettings).not.toHaveBeenCalled();
-  });
+test('keeps a refused edit uncommitted in the buffer', async () => {
+  const refusal = new Error('FORBIDDEN');
+  const { actions, onLayoutSaved } = renderMenu(false, vi.fn().mockRejectedValue(refusal));
+  await expect(actions.onSaveLayout('stage', { ...layout, sidebar: [...layout.sidebar] })).rejects.toBe(refusal);
+  expect(onLayoutSaved).not.toHaveBeenCalled();
 });

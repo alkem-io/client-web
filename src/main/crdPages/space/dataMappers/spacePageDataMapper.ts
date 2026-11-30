@@ -1,14 +1,12 @@
 import { SpaceVisibility } from '@/core/apollo/generated/graphql-schema';
 import type { SpaceDocumentFragment } from '@/core/apollo/generated-v2/graphql-schema';
-import {
-  type ClassificationEntryData,
-  groupEntriesForDisplay,
-  resolveSelectedValues,
-} from '@/crd/components/classification/types';
-import type { SpaceAboutData } from '@/crd/components/space/SpaceAboutView';
+import { groupEntriesForDisplay, resolveSelectedValues } from '@/crd/components/classification/types';
+import type { SpaceAboutData, SpaceLeadData } from '@/crd/components/space/SpaceAboutView';
 import type { LeadItem } from '@/crd/components/space/sidebar/InfoBlock';
 import { getInitials } from '@/crd/lib/getInitials';
-import { type AboutFacet, facetClassifications, facetLinks, facetPurpose } from '@/domain/space/about/aboutFacets';
+import { type AboutImages, aboutImage } from '@/domain/common/visual/v2/aboutImage';
+import { type AboutFacet, facetLinks, facetPurpose, mapClassificationFacets } from '@/domain/space/about/aboutFacets';
+import { mapContributorPreview, type PreviewProfileLike } from './contributorPreviewMapper';
 
 export { getInitials };
 
@@ -32,40 +30,52 @@ export function mapSpaceVisibility(visibility: SpaceVisibility | undefined): Spa
 
 type LeadContributorLike = {
   id: string;
-  profile?: {
-    displayName?: string | null;
-    avatar?: { uri?: string | null } | null;
-    url?: string | null;
-    location?: { city?: string | null; country?: string | null } | null;
-  } | null;
+  profile?: (Omit<PreviewProfileLike, 'keywords'> & { keywords?: { tags: string[] } | null }) | null;
 };
 
-function mapLeadContributor(contributor: LeadContributorLike, type: 'person' | 'org'): LeadItem | undefined {
-  if (!contributor.profile) return undefined;
-  const name = contributor.profile.displayName ?? '';
-  const cityCountry = [contributor.profile.location?.city, contributor.profile.location?.country]
-    .filter(Boolean)
-    .join(', ');
+const leadPreview = (
+  contributor: LeadContributorLike,
+  kind: 'user' | 'organization',
+  currentUserId: string | undefined
+) =>
+  contributor.profile
+    ? mapContributorPreview(
+        contributor.id,
+        kind,
+        { ...contributor.profile, keywords: contributor.profile.keywords?.tags },
+        currentUserId
+      )
+    : undefined;
+
+function mapLeadContributor(
+  contributor: LeadContributorLike,
+  type: 'person' | 'org',
+  currentUserId: string | undefined
+): LeadItem | undefined {
+  const preview = leadPreview(contributor, type === 'person' ? 'user' : 'organization', currentUserId);
+  if (!preview) return undefined;
   return {
-    id: contributor.id,
-    name,
-    avatarUrl: contributor.profile.avatar?.uri ?? undefined,
-    initials: getInitials(name) || '??',
-    location: cityCountry || undefined,
-    href: contributor.profile.url ?? undefined,
+    id: preview.id,
+    name: preview.name,
+    avatarUrl: preview.avatarUrl,
+    initials: getInitials(preview.name) || '??',
+    location: preview.locationLabel,
+    href: preview.href,
     type,
+    preview,
   };
 }
 
 export function mapSidebarLeads(
   leadUsers: LeadContributorLike[] | undefined,
-  leadOrganizations?: LeadContributorLike[] | undefined
+  leadOrganizations: LeadContributorLike[] | undefined,
+  currentUserId: string | undefined
 ): LeadItem[] {
   const users = (leadUsers ?? [])
-    .map(u => mapLeadContributor(u, 'person'))
+    .map(u => mapLeadContributor(u, 'person', currentUserId))
     .filter((l): l is LeadItem => l !== undefined);
   const orgs = (leadOrganizations ?? [])
-    .map(o => mapLeadContributor(o, 'org'))
+    .map(o => mapLeadContributor(o, 'org', currentUserId))
     .filter((l): l is LeadItem => l !== undefined);
   return [...users, ...orgs];
 }
@@ -76,7 +86,7 @@ type NativeActorFace = {
   id: string;
   actorType: string;
   url?: string | null;
-  about?: { displayName: string; avatar?: { file: { url: string } } | null; location?: unknown } | null;
+  about?: (AboutImages & { displayName?: string | null; location?: unknown }) | null;
 };
 
 /** A native actor face in the legacy contributor-profile shape the existing mappers read. */
@@ -84,9 +94,9 @@ export const actorProfile = (actor: NativeActorFace) => ({
   id: actor.id,
   profile: actor.about
     ? {
-        displayName: actor.about.displayName,
+        displayName: actor.about.displayName ?? '',
         url: actor.url ?? '',
-        avatar: actor.about.avatar ? { uri: actor.about.avatar.file.url } : undefined,
+        avatar: aboutImage(actor.about, 'avatar'),
         location: actor.about.location as NativeLocation,
       }
     : undefined,
@@ -113,9 +123,6 @@ const aboutLead = (profile: NonNullable<ReturnType<typeof actorProfile>['profile
   href: profile.url,
 });
 
-const aboutLeads = (actors: NativeActorFace[] | null | undefined, actorType: string, type: SpaceLeadType) =>
-  actorsOfType(actors, actorType).flatMap(({ profile }) => (profile ? [aboutLead(profile, type)] : []));
-
 type FacetedAbout = { about: { facets: readonly AboutFacet[] } };
 
 /** The About's why/who: the core.purpose facet (A4.1; H-about-meta-8), absent when the space holds none. */
@@ -134,23 +141,8 @@ export const nativeReferences = (space: FacetedAbout | undefined) =>
  * (`visible`) and the entry order (`order`); an editor also sees hidden and empty groups, a reader neither (legacy
  * groupEntriesForDisplay).
  */
-export const nativeClassifications = (space: FacetedAbout | undefined, canEdit: boolean, unservedLabel: string) => {
-  // The set's instance settings carry its display label, shown/hidden flag, order and cardinality (A4.2); a set whose
-  // settings the server does not serve yet says so in its label slot (unservedLabel) and takes the defaults.
-  const entries: ClassificationEntryData[] = facetClassifications(space?.about.facets).map((entry, index) => {
-    const settings = entry.choiceSet.settings;
-    return {
-      id: entry.choiceSet.id,
-      displayLabel: settings ? (settings.display_label ?? '') : unservedLabel,
-      cardinality: settings?.selection === 'one' ? 'SINGLE_SELECT' : 'MULTI_SELECT',
-      values: [...entry.choiceSet.values]
-        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-        .map(value => ({ id: value.id, label: value.value })),
-      selectedValueIDs: entry.selected ?? [],
-      display: settings?.visible ?? true,
-      sortOrder: settings?.order ?? index,
-    };
-  });
+export const nativeClassifications = (space: FacetedAbout | undefined, canEdit: boolean) => {
+  const entries = mapClassificationFacets(space?.about.facets);
   return groupEntriesForDisplay(entries, { canEdit }).map(entry => ({
     id: entry.id,
     displayLabel: entry.displayLabel,
@@ -166,7 +158,7 @@ export const nativeClassifications = (space: FacetedAbout | undefined, canEdit: 
  */
 export const mapNativeSpaceAbout = (
   space: SpaceDocumentFragment | undefined,
-  unservedLabel: string
+  currentUserId?: string
 ): SpaceAboutData => {
   const host = space?.host && actorProfile(space.host).profile;
   const purpose = nativePurpose(space);
@@ -179,10 +171,41 @@ export const mapNativeSpaceAbout = (
     who: purpose?.who ?? undefined,
     why: purpose?.why ?? undefined,
     provider: host ? aboutLead(host, 'organization') : undefined,
-    leadUsers: aboutLeads(space?.leads, 'user', 'person'),
-    leadOrganizations: aboutLeads(space?.leads, 'organization', 'organization'),
+    ...mapAboutLeads(actorsOfType(space?.leads, 'user'), actorsOfType(space?.leads, 'organization'), currentUserId),
     references: nativeReferences(space),
     tags: space?.tags ?? [],
-    classifications: nativeClassifications(space, space?.can.update ?? false, unservedLabel),
+    classifications: nativeClassifications(space, space?.can.update ?? false),
   };
 };
+
+function mapAboutLead(
+  contributor: LeadContributorLike,
+  type: SpaceLeadData['type'],
+  currentUserId: string | undefined
+): SpaceLeadData | undefined {
+  const preview = leadPreview(contributor, type === 'person' ? 'user' : 'organization', currentUserId);
+  if (!preview) return undefined;
+  return {
+    name: preview.name,
+    avatarUrl: preview.avatarUrl,
+    type,
+    location: preview.locationLabel,
+    href: preview.href ?? '',
+    preview,
+  };
+}
+
+/** The About dialog's lead lists, from the same preview the sidebar leads use. */
+export function mapAboutLeads(
+  leadUsers: LeadContributorLike[] | undefined,
+  leadOrganizations: LeadContributorLike[] | undefined,
+  currentUserId: string | undefined
+): Pick<SpaceAboutData, 'leadUsers' | 'leadOrganizations'> {
+  const isLead = (lead: SpaceLeadData | undefined): lead is SpaceLeadData => lead !== undefined;
+  return {
+    leadUsers: (leadUsers ?? []).map(u => mapAboutLead(u, 'person', currentUserId)).filter(isLead),
+    leadOrganizations: (leadOrganizations ?? [])
+      .map(o => mapAboutLead(o, 'organization', currentUserId))
+      .filter(isLead),
+  };
+}

@@ -10,8 +10,8 @@ fragment CreateSpacePickerCard on Template {
   kind
   url
   tags
-  about { displayName description card { file { url } } }
-  body { id ... on Space { about { card { file { url } } } } }
+  about { displayName description card: facets(namespace: "profile", names: ["card"]) { namespace name value } }
+  body { id ... on Space { about { card: facets(namespace: "profile", names: ["card"]) { namespace name value } } } }
 }
 
 query CreateSpacePickerSpaceTemplates($space: UUID!) {
@@ -34,17 +34,14 @@ query CreateSpacePickerLibrary($scope: UUID, $after: String) {
 }
 
 query CreateSpaceTemplateContent($template: UUID!, $after: String) {
-  node(id: $template) {
-    id
-    ... on Template { about { displayName description } tags body { id } }
-  }
-  subtree(root: $template, maxDepth: 2, types: ["space", "post"], first: 500, after: $after) {
+  subtree(root: $template, includeRoot: true, maxDepth: 2, types: ["template", "space", "post"], first: 500, after: $after) {
     edges {
       node {
         id
         entityType
+        ... on Template { about { displayName description } tags body { id } }
         ... on Space {
-          about { displayName tagline description card { file { url } } }
+          about { displayName tagline description card: facets(namespace: "profile", names: ["card"]) { namespace name value } }
           tags
           isContentPublic
           stages { name description sortOrder }

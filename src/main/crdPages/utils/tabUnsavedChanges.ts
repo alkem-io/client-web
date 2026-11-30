@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { UnsavedChangesBarState } from '@/crd/components/common/UnsavedChangesBar';
 
 /**
@@ -10,6 +11,8 @@ export type TabUnsavedChanges = {
   count: number;
   /** False while any buffered edit is invalid. */
   canSave: boolean;
+  /** Why Save is disabled, shown on the disabled button — for an invalid edit the user may not be looking at. */
+  saveBlockedReason?: string;
   saving: boolean;
   /** Message of the last failed Save; the failed parts stay counted. */
   error: string | null;
@@ -28,12 +31,33 @@ export const NO_UNSAVED_CHANGES: TabUnsavedChanges = {
   reset: () => {},
 };
 
+/**
+ * The one rule that withholds a form's Save while any of its file uploads runs, and says why.
+ * Returns `withUploadGate(unsaved, uploading)`.
+ */
+export const useUploadGate = () => {
+  const { t } = useTranslation('crd-common');
+  return <Gated extends { canSave: boolean; saveBlockedReason?: string }>(unsaved: Gated, uploading: boolean): Gated =>
+    uploading ? { ...unsaved, canSave: false, saveBlockedReason: t('fileSelection.saveBlocked') } : unsaved;
+};
+
 export function toUnsavedChangesBarState(unsaved: TabUnsavedChanges): UnsavedChangesBarState {
   if (unsaved.saving) return { kind: 'saving', count: unsaved.count };
   if (unsaved.count === 0) return { kind: 'clean' };
   if (unsaved.error)
-    return { kind: 'saveError', count: unsaved.count, message: unsaved.error, canSave: unsaved.canSave };
-  return { kind: 'dirty', count: unsaved.count, canSave: unsaved.canSave };
+    return {
+      kind: 'saveError',
+      count: unsaved.count,
+      message: unsaved.error,
+      canSave: unsaved.canSave,
+      saveBlockedReason: unsaved.saveBlockedReason,
+    };
+  return {
+    kind: 'dirty',
+    count: unsaved.count,
+    canSave: unsaved.canSave,
+    saveBlockedReason: unsaved.saveBlockedReason,
+  };
 }
 
 export const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));

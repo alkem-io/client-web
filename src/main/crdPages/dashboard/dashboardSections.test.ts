@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RoleName } from '@/core/apollo/generated-v2/legacy-vocabulary';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import {
   type DashboardSpace,
   mapHostSection,
@@ -24,8 +25,10 @@ const makeSpace = (id: string, opts: SpaceOpts = {}): DashboardSpace & { activit
   isContentPublic: opts.isPublic ?? true,
   activityScore: opts.activityScore === undefined ? 0 : opts.activityScore,
   about: {
+    ...aboutFacetFixture([
+      { __typename: 'AboutFacet', namespace: 'profile', name: 'card', value: { file_id: `card-${id}` } },
+    ]),
     displayName: opts.name ?? id,
-    card: { file: { id: `card-${id}`, url: `/card/${id}` } },
   },
 });
 
@@ -44,7 +47,7 @@ describe('mapLastActiveSection (Section 1, Viewer.recentSpaces L011)', () => {
     const result = mapLastActiveSection(recentSpaces, undefined, undefined, now);
 
     expect(result.map(c => c.id)).toEqual(['recent', 'older-recent']);
-    expect(result[0]).toMatchObject({ href: '/space/recent', bannerUrl: '/card/recent', isPrivate: false });
+    expect(result[0]).toMatchObject({ href: '/space/recent', bannerUrl: '/api/files/card-recent', isPrivate: false });
   });
 
   it('pins the home Space (Viewer.homeSpace) first and never duplicates it among the recent items', () => {

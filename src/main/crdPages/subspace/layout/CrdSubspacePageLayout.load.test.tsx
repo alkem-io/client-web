@@ -5,6 +5,7 @@ import { Link, MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import type { SubspaceSidebar as SubspaceSidebarComponent } from '@/crd/components/space/SubspaceSidebar';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import SubspaceContextProvider from '@/domain/space/context/SubspaceContext';
 import { UrlResolverProvider } from '@/main/routing/urlResolver/UrlResolverProvider';
 import CrdSubspacePageLayout from './CrdSubspacePageLayout';
@@ -14,9 +15,9 @@ let desktopSidebar: SidebarProps | undefined;
 
 // The page's own data path is real (D1 resolver, SubspaceContext, useCrdSubspace, useSpacePageLoad, the collapse
 // state); the other packages' widgets and dialogs are stand-ins.
-vi.mock('@/core/auth/authentication/context/AuthenticationProvider', async () => {
-  const { createContext } = await import('react');
-  return { AuthenticationContext: createContext({ isAuthenticated: true }) };
+vi.mock('@/core/foundation/NativeFoundationProvider', async () => {
+  const { memberFoundationTestData } = await import('@/core/foundation/foundationTestData');
+  return { useNativeFoundation: () => ({ data: memberFoundationTestData(), loading: false }) };
 });
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
@@ -94,8 +95,8 @@ vi.mock('../dialogs/CrdSubspaceIndexDialogConnector', () => ({ CrdSubspaceIndexD
 
 const PATH = '/root/challenges/l1';
 const stages = [
-  { __typename: 'Stage', id: 'stage-a', name: 'Explore', description: null, sortOrder: 1 },
-  { __typename: 'Stage', id: 'stage-b', name: 'Build', description: null, sortOrder: 2 },
+  { __typename: 'Stage', id: 'stage-a', name: 'Explore', description: null, sortOrder: 1, settings: null },
+  { __typename: 'Stage', id: 'stage-b', name: 'Build', description: null, sortOrder: 2, settings: null },
 ];
 let sidebar: string[] = [];
 let createSubspace = false;
@@ -113,14 +114,7 @@ const inputs = () => ({
   settings: { subspace_sidebar: sidebar },
   stages: stages.map(({ id, sortOrder }) => ({ __typename: 'Stage', id, sortOrder })),
 });
-const about = (name: string) => ({
-  __typename: 'About',
-  displayName: name,
-  tagline: null,
-  avatar: null,
-  card: null,
-  banner: null,
-});
+const about = (name: string) => ({ ...aboutFacetFixture(), __typename: 'About', displayName: name, tagline: null });
 const resolution = () => ({
   __typename: 'ResolveResult',
   matchedPrefix: PATH,
@@ -152,7 +146,7 @@ const spaceDocument = () => ({
   isContentPublic: true,
   videoCallUrl: null,
   memberCount: 1,
-  about: { ...about('Subspace'), description: null, location: null, facets: [] },
+  about: { ...about('Subspace'), description: null, location: null, ...aboutFacetFixture() },
   links: [],
   classifications: [],
   guidelines: null,
@@ -160,6 +154,7 @@ const spaceDocument = () => ({
   host: null,
   leads: [],
   stages,
+  currentStage: { __typename: 'Stage', id: 'stage-a' },
   membership: null,
   parent: null,
   entitlements: [],
@@ -181,8 +176,9 @@ const childSpace = {
   status: 'ACTIVE',
   isContentPublic: true,
   pinned: false,
+  subspaceSortOrder: 0,
   tags: [],
-  about: { __typename: 'About', displayName: 'Child one', tagline: null, avatar: null, card: null },
+  about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Child one', tagline: null },
   membership: null,
   can: { __typename: 'SpaceCan', read: true },
   leads: [],

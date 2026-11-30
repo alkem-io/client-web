@@ -1,9 +1,14 @@
+import { ApolloError } from '@apollo/client';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { GraphQLError } from 'graphql';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import '@/core/i18n/config';
+import commonEN from '@/crd/i18n/common/common.en.json';
 
 // ---- Mocks ----
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async importOriginal => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
@@ -203,5 +208,51 @@ describe('CalloutShareOnAlkemioForm (US2 — Share on Alkemio → individual cha
     expect(screen.getByTestId('selected').textContent).toBe(alice);
     expect(screen.queryByTestId('confirmation')).not.toBeInTheDocument();
     expect(sendTextMessageMock).not.toHaveBeenCalled();
+  });
+});
+
+// Upstream #10655 on the native send: each recipient's message goes out on its own, so a refusal of one recipient is
+// listed as not reached (above); the hourly allowance used up is said once, in its own words.
+describe('CalloutShareOnAlkemioForm — hourly message allowance used up', () => {
+  const limitText = commonEN.apollo.errors.userMessages.operations.messageSendLimitReached;
+  const limitRefusal = () =>
+    new ApolloError({
+      graphQLErrors: [new GraphQLError('refused', { extensions: { code: 'MESSAGE_SEND_LIMIT_REACHED' } })],
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    connected = true;
+    createRoomMock.mockReset().mockResolvedValue({ room_id: matrixBobRoom });
+    sendTextMessageMock.mockReset().mockResolvedValue({ event_id: '$sent' });
+  });
+
+  test('a limit refusal raises exactly one notification, with the limit text, and keeps the form', async () => {
+    sendTextMessageMock.mockRejectedValue(limitRefusal());
+    render(<CalloutShareOnAlkemioForm url="https://alkem.io/x" entityLabel="post" />);
+
+    fireEvent.click(screen.getByText('add-alice'));
+    fireEvent.click(screen.getByText('share.alkemio.send'));
+
+    await waitFor(() => expect(notifyMock).toHaveBeenCalled());
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    expect(notifyMock).toHaveBeenCalledWith(limitText, 'error');
+    expect(screen.getByTestId('selected').textContent).toBe(alice);
+    expect(screen.queryByTestId('confirmation')).not.toBeInTheDocument();
+  });
+
+  test('a limit refusal for one of several recipients is said once beside the ones it reached', async () => {
+    sendTextMessageMock.mockImplementation((room: string) =>
+      room === matrixAliceRoom ? Promise.reject(limitRefusal()) : Promise.resolve({ event_id: '$sent' })
+    );
+    render(<CalloutShareOnAlkemioForm url="https://alkem.io/x" entityLabel="post" />);
+
+    fireEvent.click(screen.getByText('add-alice'));
+    fireEvent.click(screen.getByText('add-bob'));
+    fireEvent.click(screen.getByText('share.alkemio.send'));
+
+    expect(await screen.findByTestId('not-reached')).toHaveTextContent(/^Alice$/);
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    expect(notifyMock).toHaveBeenCalledWith(limitText, 'error');
   });
 });

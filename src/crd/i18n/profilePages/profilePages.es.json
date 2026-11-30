@@ -232,8 +232,7 @@
       "placeholder": "Describe lo que sabe este Virtual Contributor…",
       "save": "Guardar",
       "cancel": "Cancelar",
-      "saving": "Guardando…",
-      "saveError": "No se pudo guardar la descripción — inténtalo de nuevo."
+      "saving": "Guardando…"
     },
     "empty": {
       "title": "Aún no hay conocimiento",

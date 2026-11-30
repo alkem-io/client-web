@@ -7,11 +7,17 @@ const ROOM_TIMELINE = 'Room.timeline';
 const ROOM_REDACTION = 'Room.redaction';
 const ROOM_ACCOUNT_DATA = 'Room.accountData';
 const ROOM_LOCAL_ECHO_UPDATED = 'Room.localEchoUpdated';
+const ROOM_TAGS = 'Room.tags';
 const CLIENT_ROOM = 'Room';
 const CLIENT_SYNC = 'sync';
 const DIRECTION_BACKWARD = 'b';
 const NOTIFICATION_TOTAL = 'total';
 const FULLY_READ = 'm.fully_read';
+// A pin is the user's own favourite tag on the room, so every client of the
+// account sees it; other members of the room do not.
+const FAVOURITE_TAG = 'm.favourite';
+const HISTORY_DEPTH = 1000;
+const HISTORY_PAGE_SIZE = 100;
 
 const toRawEvent = (event: MatrixEvent): RawEvent => ({
   eventId: event.getId() ?? '',
@@ -19,6 +25,7 @@ const toRawEvent = (event: MatrixEvent): RawEvent => ({
   sender: event.getSender() ?? '',
   timestamp: event.getTs(),
   content: event.getOriginalContent() as Record<string, unknown>,
+  redacts: event.event?.redacts,
 });
 
 // The SDK puts our own unsent events (local echoes) into the live timeline
@@ -37,10 +44,15 @@ const homeserverOf = (client: MatrixClient): string => serverNameOf(ownUserId(cl
 const nativeId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const nilId = '00000000-0000-0000-0000-000000000000';
 
-const nativeMatrixId = (id: string, sigil: '@' | '!', client: MatrixClient): string | undefined => {
-  const server = homeserverOf(client);
-  return server && nativeId.test(id) && id !== nilId ? `${sigil}${id}:${server}` : undefined;
-};
+const nativeMatrixIdForServer = (id: string, sigil: '@' | '!', server: string): string | undefined =>
+  server && nativeId.test(id) && id !== nilId ? `${sigil}${id}:${server}` : undefined;
+
+const nativeMatrixId = (id: string, sigil: '@' | '!', client: MatrixClient): string | undefined =>
+  nativeMatrixIdForServer(id, sigil, homeserverOf(client));
+
+// A native conversation room's Matrix id is its own id on this homeserver: no alias lookup (the calls modules ask).
+const resolveMatrixRoomId = (client: MatrixClient, alkemioRoomId: string): Promise<string | null> =>
+  Promise.resolve(nativeMatrixId(alkemioRoomId, '!', client) ?? null);
 
 const nativeEntityId = (matrixId: string, sigil: '@' | '!', client: MatrixClient): string | undefined => {
   const id = matrixId.slice(1, 37);
@@ -52,26 +64,44 @@ const fullyReadEventId = (room: Room): string | undefined => {
   return typeof eventId === 'string' ? eventId : undefined;
 };
 
-const fetchBackward =
-  (client: MatrixClient, roomId: string) =>
-  async (from: string | undefined, limit: number): Promise<{ events: RawEvent[]; end?: string }> => {
-    const response = await client.createMessagesRequest(
+const isFavourite = (room: Room): boolean => FAVOURITE_TAG in room.tags;
+
+type MatrixHistoryResponse = Awaited<ReturnType<MatrixClient['createMessagesRequest']>>;
+
+const historyPage = (response: MatrixHistoryResponse): { events: RawEvent[]; end?: string } => ({
+  events: response.chunk.map(event => ({
+    eventId: event.event_id,
+    type: event.type,
+    sender: event.sender,
+    timestamp: event.origin_server_ts,
+    content: event.content as Record<string, unknown>,
+    redacts: (event as { redacts?: string }).redacts,
+  })),
+  end: response.end,
+});
+
+const fetchBackward = (client: MatrixClient, roomId: string) => async (from: string | undefined, limit: number) =>
+  historyPage(
+    await client.createMessagesRequest(
       roomId,
       from ?? null,
       limit,
       DIRECTION_BACKWARD as Parameters<MatrixClient['createMessagesRequest']>[3]
-    );
-    return {
-      events: response.chunk.map(event => ({
-        eventId: event.event_id,
-        type: event.type,
-        sender: event.sender,
-        timestamp: event.origin_server_ts,
-        content: event.content as Record<string, unknown>,
-      })),
-      end: response.end,
-    };
-  };
+    )
+  );
+
+/** The last 1,000 events, in the server's order, from Matrix's backward pagination. */
+async function readRoomHistory(page: ReturnType<typeof fetchBackward>, cancelled: () => boolean, newestOnly = false) {
+  const events: RawEvent[] = [];
+  let cursor: string | undefined;
+  do {
+    const next = await page(cursor, Math.min(HISTORY_PAGE_SIZE, HISTORY_DEPTH - events.length));
+    events.push(...next.events);
+    if (newestOnly || next.end === cursor || next.events.length === 0) break;
+    cursor = next.end;
+  } while (cursor && events.length < HISTORY_DEPTH && !cancelled());
+  return events.reverse();
+}
 
 const notificationCount = (room: Room): number =>
   room.getUnreadNotificationCount(NOTIFICATION_TOTAL as Parameters<Room['getUnreadNotificationCount']>[0]) ?? 0;
@@ -79,18 +109,28 @@ const notificationCount = (room: Room): number =>
 export {
   CLIENT_ROOM,
   CLIENT_SYNC,
+  FAVOURITE_TAG,
   FULLY_READ,
+  HISTORY_DEPTH,
+  HISTORY_PAGE_SIZE,
   ROOM_ACCOUNT_DATA,
   ROOM_LOCAL_ECHO_UPDATED,
   ROOM_REDACTION,
+  ROOM_TAGS,
   ROOM_TIMELINE,
   fetchBackward,
   fullyReadEventId,
+  historyPage,
   homeserverOf,
+  isFavourite,
   liveEvents,
   nativeEntityId,
   nativeMatrixId,
+  resolveMatrixRoomId,
+  nativeMatrixIdForServer,
   notificationCount,
   ownUserId,
+  readRoomHistory,
   toRawEvent,
+  type MatrixHistoryResponse,
 };

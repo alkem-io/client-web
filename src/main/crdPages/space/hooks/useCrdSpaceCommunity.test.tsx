@@ -6,6 +6,7 @@ import { LicenseEntitlementType } from '@/core/apollo/generated/graphql-schema';
 import { SpacePageDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { spacePageVariables } from '@/domain/space/hooks/useSpacePage';
 import { useCrdSpaceCommunity } from './useCrdSpaceCommunity';
 
@@ -29,7 +30,7 @@ const face = (id: string, actorType: string) => ({
   id,
   actorType,
   url: `/${id}`,
-  about: { __typename: 'About', displayName: id, avatar: null, location: null },
+  about: { ...aboutFacetFixture(), __typename: 'About', displayName: id, location: null },
 });
 const vcs = (from: number, to: number, hasNextPage: boolean) => ({
   __typename: 'MemberConnection',
@@ -69,16 +70,14 @@ const node = {
     tagline: null,
     description: null,
     location: null,
-    facets: [],
-    avatar: null,
-    banner: null,
-    card: null,
+    ...aboutFacetFixture(),
   },
   guidelines: { displayName: 'Rules', description: 'Be kind' },
   applicationForm: null,
   host: null,
   leads: [face('lead-user', 'user'), face('lead-org', 'organization')],
   stages: [],
+  currentStage: null,
   membership: null,
   parent: null,
   entitlements: [],
@@ -99,7 +98,10 @@ function setup({ served = true } = {}) {
         new Observable(observer => {
           sent.push(operation);
           const page = operation.variables.after ? vcs(500, 501, false) : vcs(0, 500, true);
-          observer.next(served ? { data: { members: page } } : NOT_SERVED);
+          // The guidelines id lookup (SpaceAboutDetails) finds no legacy space here.
+          if (operation.operationName === 'SpaceAboutDetails')
+            observer.next({ data: { lookup: { __typename: 'LookupQueryResults', space: null } } });
+          else observer.next(served ? { data: { members: page } } : NOT_SERVED);
           observer.complete();
         })
     ),
@@ -118,7 +120,7 @@ function setup({ served = true } = {}) {
 }
 
 describe('useCrdSpaceCommunity (021 T009)', () => {
-  test('leads and guidelines from the cached Space document; without the VC entitlement no members read', async () => {
+  test('leads and guidelines from the cached Space document, the guidelines id looked up; no members read without the VC entitlement', async () => {
     entitlements = [];
     const { sent, wrapper } = setup();
     const { result } = renderHook(() => useCrdSpaceCommunity(), { wrapper });
@@ -128,28 +130,29 @@ describe('useCrdSpaceCommunity (021 T009)', () => {
     await new Promise(resolve => setTimeout(resolve, 50));
     // without the VC entitlement the widget does not render, so its members are not read
     expect(result.current.virtualContributors).toEqual([]);
-    expect(sent).toEqual([]);
+    expect(result.current.guidelines).toMatchObject({ references: [], loading: false });
+    expect(sent.map(operation => operation.operationName)).toEqual(['SpaceAboutDetails']);
   });
 
   test('with the VC entitlement, 501 virtual contributors show from the members read and one continuation', async () => {
     entitlements = [LicenseEntitlementType.SpaceFlagVirtualContributorAccess];
     const { sent, wrapper } = setup();
-    const { result } = renderHook(() => useCrdSpaceCommunity(), { wrapper });
+    const { result } = renderHook(() => useCrdSpaceCommunity({ skipGuidelines: true }), { wrapper });
     await waitFor(() => expect(result.current.virtualContributors).toHaveLength(501));
-    expect(result.current.virtualContributorsUnavailable).toBe(false);
     expect(sent.map(operation => [operation.operationName, operation.variables])).toEqual([
       ['SpaceVirtualContributors', { space: 'space', membersFirst: 500 }],
       ['SpaceVirtualContributors', { space: 'space', membersFirst: 500, after: 'c500' }],
     ]);
+    expect(result.current.virtualContributorsUnavailable).toBe(false);
   });
 
   test('a members read the server does not serve yet: the widget is unavailable, asked once', async () => {
     entitlements = [LicenseEntitlementType.SpaceFlagVirtualContributorAccess];
     const { sent, wrapper } = setup({ served: false });
-    const { result } = renderHook(() => useCrdSpaceCommunity(), { wrapper });
+    const { result } = renderHook(() => useCrdSpaceCommunity({ skipGuidelines: true }), { wrapper });
     await waitFor(() => expect(result.current.virtualContributorsUnavailable).toBe(true));
-    expect(result.current.virtualContributors).toEqual([]);
     await new Promise(resolve => setTimeout(resolve, 50));
+    expect(result.current.virtualContributors).toEqual([]);
     expect(sent.map(operation => operation.operationName)).toEqual(['SpaceVirtualContributors']);
   });
 });

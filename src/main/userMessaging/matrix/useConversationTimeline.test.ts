@@ -1,12 +1,15 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { appendMatrixSyncRooms } from '@/core/matrix/matrixSyncRooms';
 
-const harness = vi.hoisted(() => ({ client: null as unknown, establishing: false }));
+const harness = vi.hoisted(() => ({ client: null as unknown, establishing: false, callsShown: false }));
 
 vi.mock('@/core/matrix/activeClient', () => ({
   useMatrixClient: () => harness.client,
   useMatrixSessionEstablishing: () => harness.establishing,
 }));
+
+vi.mock('../calls/useCallEligibility', () => ({ useCallsShown: () => harness.callsShown }));
 
 import { computeUnreadCount } from './unreadCount';
 import { useConversationTimeline } from './useConversationTimeline';
@@ -41,11 +44,76 @@ const makeClient = (total: number, live: number) => {
 };
 
 describe('useConversationTimeline', () => {
+  it('shows an acknowledged send before sync and replaces it with one canonical event', async () => {
+    const consoleError = vi.spyOn(console, 'error');
+    const { client } = makeClient(0, 0);
+    client.getRoom.mockReturnValue(null);
+    const read = vi.fn().mockResolvedValueOnce({
+      chunk: [
+        {
+          event_id: '$older',
+          type: 'm.room.message',
+          sender: `@a:${HS}`,
+          origin_server_ts: 2,
+          content: { body: 'Older' },
+        },
+      ],
+    });
+    harness.client = { ...client, createMessagesRequest: read };
+    const { result, unmount } = renderHook(() => useConversationTimeline(roomId, false, true));
+    try {
+      const params = new URLSearchParams();
+      appendMatrixSyncRooms(params);
+      expect(params.getAll('io.alkemio.rooms')).toEqual([matrixRoomId]);
+      await waitFor(() => expect(result.current.messages.map(message => message.eventId)).toEqual(['$older']));
+      expect(read).toHaveBeenCalledWith(matrixRoomId, null, 100, 'b');
+      act(() =>
+        result.current.acceptSentEvent?.({
+          eventId: '$new',
+          type: 'm.room.message',
+          sender: `@a:${HS}`,
+          timestamp: 4,
+          content: { body: 'New' },
+        })
+      );
+      expect(result.current.messages).toHaveLength(2);
+      expect(result.current.messages[1]).toMatchObject({ eventId: '$new', body: 'New', timestamp: 4 });
+      expect(result.current.readUpToEventId).toBe('$older');
+      const onRoom = client.on.mock.calls.find(([event]) => event === 'Room')?.[1];
+      const live = {
+        roomId: matrixRoomId,
+        getLiveTimeline: () => ({
+          getEvents: () => [
+            {
+              getId: () => '$new',
+              getType: () => 'm.room.message',
+              getSender: () => `@a:${HS}`,
+              getTs: () => 3,
+              getOriginalContent: () => ({ body: 'New' }),
+            },
+          ],
+        }),
+      };
+      act(() => onRoom?.(live));
+      expect(result.current.messages.map(message => message.eventId)).toEqual(['$older', '$new']);
+      expect(result.current.messages[1]?.timestamp).toBe(3);
+      expect(result.current.readUpToEventId).toBe('$new');
+      expect(read).toHaveBeenCalledOnce();
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+      consoleError.mockRestore();
+    }
+    const after = new URLSearchParams();
+    appendMatrixSyncRooms(after);
+    expect(after.has('io.alkemio.rooms')).toBe(false);
+  });
+
   it('pages the opened conversation back to 1,000 events and stops there', async () => {
     const { client, scrollback } = makeClient(5000, 20);
     harness.client = client;
 
-    const { result } = renderHook(() => useConversationTimeline(roomId));
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.messages).toHaveLength(1000);
@@ -56,7 +124,7 @@ describe('useConversationTimeline', () => {
     const { client } = makeClient(130, 20);
     harness.client = client;
 
-    const { result } = renderHook(() => useConversationTimeline(roomId));
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.messages).toHaveLength(130);
@@ -67,7 +135,7 @@ describe('useConversationTimeline', () => {
     scrollback.mockRejectedValueOnce(new Error('M_LIMIT_EXCEEDED'));
     harness.client = client;
 
-    const { result } = renderHook(() => useConversationTimeline(roomId));
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.messages).toHaveLength(20);
@@ -78,7 +146,7 @@ describe('useConversationTimeline', () => {
     client.getRoom.mockReturnValue(null);
     harness.client = client;
 
-    const { result } = renderHook(() => useConversationTimeline(roomId));
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.messages).toEqual([]);
@@ -90,7 +158,7 @@ describe('useConversationTimeline', () => {
     client.getRoom.mockReturnValueOnce(null);
     harness.client = client;
 
-    const { result } = renderHook(() => useConversationTimeline(roomId));
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.messages).toEqual([]);
 
@@ -121,7 +189,7 @@ describe('useConversationTimeline', () => {
       getRoom: () => ({ roomId: matrixRoomId, getLiveTimeline: () => ({ getEvents: () => events }) }),
     };
 
-    const { result } = renderHook(() => useConversationTimeline(roomId));
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.messages.map(message => message.eventId)).toEqual(['$text']);
@@ -131,9 +199,13 @@ describe('useConversationTimeline', () => {
       computeUnreadCount({
         markerEventId,
         ownUserId: `@me:${HS}`,
-        loadedNewestFirst: [...events]
-          .reverse()
-          .map(e => ({ eventId: e.getId(), type: e.getType(), sender: e.getSender() })),
+        loadedNewestFirst: [...events].reverse().map(e => ({
+          eventId: e.getId(),
+          type: e.getType(),
+          sender: e.getSender(),
+          timestamp: e.getTs(),
+          content: e.getOriginalContent(),
+        })),
         fetchBatch: async () => ({ events: [] }),
         notificationCount: () => 99,
       });
@@ -142,16 +214,102 @@ describe('useConversationTimeline', () => {
     expect(await unreadFrom('$text')).toBe(1);
   });
 
+  it('makes a ring an entry in a 1:1 conversation only, never in a group where any member could send one', async () => {
+    const ring = {
+      getId: () => '$ring',
+      getType: () => 'org.matrix.msc4075.rtc.notification',
+      getSender: () => `@a:${HS}`,
+      getTs: () => 0,
+      getOriginalContent: () => ({ notification_type: 'ring', lifetime: 1 }),
+    };
+    const { client } = makeClient(0, 0);
+    harness.client = {
+      ...client,
+      getRoom: () => ({ roomId: matrixRoomId, getLiveTimeline: () => ({ getEvents: () => [ring] }) }),
+    };
+    harness.callsShown = true;
+
+    const direct = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(direct.result.current.isLoading).toBe(false));
+    expect(direct.result.current.messages.map(message => message.eventId)).toEqual(['$ring']);
+
+    const group = renderHook(() => useConversationTimeline(roomId, true));
+    await waitFor(() => expect(group.result.current.isLoading).toBe(false));
+    expect(group.result.current.messages).toEqual([]);
+    expect(group.result.current.readUpToEventId).toBeNull();
+    harness.callsShown = false;
+  });
+
+  it('shows a ring once it stops ringing, though no further event arrives', async () => {
+    // A controlled clock: the ring cannot stop ringing while the thread is still loading.
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const rungAt = Date.now();
+    const ring = {
+      getId: () => '$ring',
+      getType: () => 'org.matrix.msc4075.rtc.notification',
+      getSender: () => `@a:${HS}`,
+      getTs: () => rungAt,
+      getOriginalContent: () => ({ notification_type: 'ring', lifetime: 60_000 }),
+    };
+    const { client } = makeClient(0, 0);
+    harness.client = {
+      ...client,
+      getRoom: () => ({ roomId: matrixRoomId, getLiveTimeline: () => ({ getEvents: () => [ring] }) }),
+    };
+    harness.callsShown = true;
+
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.messages).toEqual([]);
+    expect(result.current.readUpToEventId).toBeNull();
+
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(result.current.messages.map(message => message.call?.outcome)).toEqual(['unanswered']);
+    expect(result.current.readUpToEventId).toBe('$ring');
+    harness.callsShown = false;
+  });
+
+  it('shows or hides ring entries in place when calls start or stop showing, without loading again', async () => {
+    const ring = {
+      getId: () => '$ring',
+      getType: () => 'org.matrix.msc4075.rtc.notification',
+      getSender: () => `@a:${HS}`,
+      getTs: () => 0,
+      getOriginalContent: () => ({ notification_type: 'ring', lifetime: 1 }),
+    };
+    const { client } = makeClient(0, 0);
+    harness.client = {
+      ...client,
+      getRoom: () => ({ roomId: matrixRoomId, getLiveTimeline: () => ({ getEvents: () => [ring] }) }),
+    };
+
+    const { result, rerender } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.messages).toEqual([]);
+    const subscriptions = client.on.mock.calls.length;
+
+    harness.callsShown = true;
+    rerender();
+    expect(result.current.messages.map(message => message.eventId)).toEqual(['$ring']);
+    expect(result.current.isLoading).toBe(false);
+    expect(client.on.mock.calls.length).toBe(subscriptions);
+    harness.callsShown = false;
+  });
+
   it('does nothing without an opened conversation or without a Matrix session', () => {
     const { client, scrollback } = makeClient(10, 10);
     harness.client = client;
-    const { result } = renderHook(() => useConversationTimeline(null));
+    const { result } = renderHook(() => useConversationTimeline(null, false));
     expect(result.current).toEqual({ messages: [], readUpToEventId: null, isLoading: false });
     expect(client.getRoom).not.toHaveBeenCalled();
 
     harness.client = null;
     harness.establishing = false;
-    const { result: noSession } = renderHook(() => useConversationTimeline(roomId));
+    const { result: noSession } = renderHook(() => useConversationTimeline(roomId, false));
     expect(noSession.current).toEqual({ messages: [], readUpToEventId: null, isLoading: false });
     expect(scrollback).not.toHaveBeenCalled();
   });
@@ -159,7 +317,7 @@ describe('useConversationTimeline', () => {
   it('shows loading while the Matrix session is being established, and the empty state once it is not', () => {
     harness.client = null;
     harness.establishing = true;
-    const { result, rerender } = renderHook(() => useConversationTimeline(roomId));
+    const { result, rerender } = renderHook(() => useConversationTimeline(roomId, false));
     expect(result.current).toEqual({ messages: [], readUpToEventId: null, isLoading: true });
 
     harness.establishing = false;
@@ -170,7 +328,7 @@ describe('useConversationTimeline', () => {
   it('shows no loading without an opened conversation even while establishing', () => {
     harness.client = null;
     harness.establishing = true;
-    const { result } = renderHook(() => useConversationTimeline(null));
+    const { result } = renderHook(() => useConversationTimeline(null, false));
     expect(result.current).toEqual({ messages: [], readUpToEventId: null, isLoading: false });
     harness.establishing = false;
   });

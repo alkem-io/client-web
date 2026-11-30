@@ -2,9 +2,10 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSpaceCommunityQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useNotServed, useWasNotServed } from '@/core/apollo/v2/readAvailability';
 import { SpaceMembers } from '@/crd/components/space/SpaceMembers';
 import { SubspaceCommunityDialog } from '@/crd/components/space/SubspaceCommunityDialog';
-import { MEMBERS_FIRST, useNotServed, wasNotServed } from '@/domain/space/hooks/useSpacePage';
+import { MEMBERS_FIRST } from '@/domain/space/hooks/useSpacePage';
 import { mapNativeMembersToMemberCards } from '../dataMappers/communityDataMapper';
 
 type CrdSpaceCommunityDialogConnectorProps = {
@@ -26,12 +27,13 @@ export function CrdSpaceCommunityDialogConnector({
 }: CrdSpaceCommunityDialogConnectorProps) {
   const { t } = useTranslation(['crd-subspace', 'crd-space']);
   const handleError = useApolloErrorHandler();
+  const alreadyRefused = useWasNotServed('community', roleSetId);
 
   // 021 D6 on open only, the whole roster: 500 per request, continued with no control (S23-LIST-PAGE-500). While the
   // server does not serve the members read yet, the dialog says so in place (asked once, never retried).
   const { data, loading, error, fetchMore } = useSpaceCommunityQuery({
     variables: { space: roleSetId ?? '', first: MEMBERS_FIRST },
-    skip: !open || !roleSetId || wasNotServed('community', roleSetId),
+    skip: !open || !roleSetId || alreadyRefused,
   });
   const notServed = useNotServed('community', roleSetId, error);
   const pageInfo = data?.members.pageInfo;
