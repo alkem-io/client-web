@@ -65,9 +65,14 @@ export const memberFoundationTestData = (): V2FoundationQuery & NativeConfigurat
       lastName: 'member',
       url: '/member',
       about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Current member', tagline: 'Own profile' },
+      // The face as the server returns it: core/user_settings plus the fact-backed settings folded in at their paths
+      // (adapter/postgres/subtree.go:116-157): email_contact (cmd/core/space_settings_mutations_test.go:120,
+      // "email_contact":false) and user_contact (WP-T1.2, default any_registered).
       settings: {
         home_space: { id: '00000000-0000-0000-0000-000000000052', auto_redirect: true },
         notification_sounds: { chat_message: false, in_app: true },
+        email_contact: false,
+        user_contact: 'any_registered',
       },
       notificationPrefs: null,
     },

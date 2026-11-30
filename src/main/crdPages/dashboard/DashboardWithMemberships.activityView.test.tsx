@@ -266,7 +266,12 @@ describe('DashboardWithMemberships — activity view preference wiring (corr-cli
 
   test('the toggle persists core.user_settings through setSettings, keeping every other settings key', async () => {
     mockUserModel = { id: 'user-1', settings: { dashboard: { activityView: true } } };
-    mockRawSettings = { home_space: { id: 'home', auto_redirect: true }, dashboard: { activity_view: true } };
+    // As the server's Viewer face carries it: email_contact is folded in from its own fact-backed setting.
+    mockRawSettings = {
+      home_space: { id: 'home', auto_redirect: true },
+      dashboard: { activity_view: true },
+      email_contact: false,
+    };
     localStorage.setItem('dashboardViewSeeded', '1');
     const { requests } = renderDashboard();
 
@@ -277,9 +282,14 @@ describe('DashboardWithMemberships — activity view preference wiring (corr-cli
     await waitFor(() => expect(requests.some(r => r.operationName === 'V2DashboardSaveUserSettings')).toBe(true));
     const save = requests.find(r => r.operationName === 'V2DashboardSaveUserSettings');
     expect(save?.query).toContain('setSettings(id: $id, namespace: "core", name: "user_settings", value: $value)');
+    // The face goes back whole, its folded email_contact included: the server splits it to its fact.
     expect(save?.variables).toEqual({
       id: 'user-1',
-      value: { home_space: { id: 'home', auto_redirect: true }, dashboard: { activity_view: false } },
+      value: {
+        home_space: { id: 'home', auto_redirect: true },
+        dashboard: { activity_view: false },
+        email_contact: false,
+      },
     });
     expect(screen.getByTestId('non-activity-sections')).toBeTruthy();
     expect(requests.some(r => r.operationName === 'V2DashboardMostActiveSpaces')).toBe(true);

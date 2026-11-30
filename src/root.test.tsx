@@ -42,19 +42,26 @@ const refuseRestored = (options?: RequestInit): Response | undefined => {
       : new Response(null, { status: 401 });
   const { operationName } = JSON.parse(String(options.body)) as { operationName: string };
   if (NATIVE_OPERATIONS.has(operationName)) return undefined;
-  // The restored pending-invitations badge and membership-change refresh read served native documents: nothing pending.
+  // The restored pending-invitations badge, membership-change refresh and language-offer invitation tier read served
+  // native documents: nothing pending.
   const viewer = { __typename: 'Viewer', id: memberFoundationTestData().viewer.id };
-  if (operationName === 'V2PendingMemberships' || operationName === 'V2DashboardMemberships')
+  if (
+    operationName === 'V2PendingMemberships' ||
+    operationName === 'V2DashboardMemberships' ||
+    operationName === 'V2InvitationSuggestedLanguage'
+  )
     return new Response(
       JSON.stringify({
         data: {
           viewer:
             operationName === 'V2PendingMemberships'
               ? { ...viewer, pendingInvitations: [], pendingApplications: [] }
-              : {
-                  ...viewer,
-                  actor: { __typename: 'User', id: memberContext.effective, memberships: [] },
-                },
+              : operationName === 'V2InvitationSuggestedLanguage'
+                ? { ...viewer, pendingInvitations: [] }
+                : {
+                    ...viewer,
+                    actor: { __typename: 'User', id: memberContext.effective, memberships: [] },
+                  },
         },
         extensions: { requestContext: memberContext },
       }),
@@ -263,13 +270,10 @@ describe('foundation root composition', () => {
       'V2Inbox',
     ]);
     // Upstream's restored pieces send their own documents, which the native server refuses: the conversation-events
-    // subscription, the second-factor reminder (#10621) and the pending-memberships dialog. The notifications are the
-    // native inbox's.
-    expect([...new Set(refused)].sort()).toEqual([
-      'ConversationEvents',
-      'SecondFactorRequirement',
-      'UserPendingMemberships',
-    ]);
+    // subscription and the second-factor reminder (#10621). The notifications are the native inbox's; the language
+    // offer's invitation tier reads natively (V2InvitationSuggestedLanguage), so upstream's UserPendingMemberships is
+    // no longer sent.
+    expect([...new Set(refused)].sort()).toEqual(['ConversationEvents', 'SecondFactorRequirement']);
     expect(requests.find(request => request.operationName === 'V2Inbox')?.variables).toEqual({ showInbox: false });
     expect(requests.every(request => request.credentials === 'include')).toBe(true);
   });

@@ -5,19 +5,21 @@ type Sound = { chatMessage?: boolean };
 const harness = vi.hoisted(() => ({
   userModel: undefined as { id: string; settings?: { notification?: { sound?: Sound } } } | undefined,
   updateUserSettings: vi.fn(),
-  query: vi.fn(),
-}));
-
-vi.mock('@apollo/client', () => ({
-  useApolloClient: () => ({ query: harness.query }),
 }));
 
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({ userModel: harness.userModel }),
 }));
+// The native whole-value write of core/user_settings (merged into the current settings).
+vi.mock('@/domain/community/userCurrent/native/useNativeUserSettings', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/domain/community/userCurrent/native/useNativeUserSettings')>()),
+  useNativeUserSettingsWriter: () => ({ updateUserSettings: harness.updateUserSettings }),
+}));
+// The legacy client is never used for the chat sound.
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: () => [harness.updateUserSettings],
-  refetchUserSettingsQuery: (variables: unknown) => ({ query: 'UserSettings', variables }),
+  useUpdateUserSettingsMutation: () => {
+    throw new Error('Unserved mutation');
+  },
 }));
 
 import { chatSoundStorageKey } from './chatSoundPreference';
@@ -39,8 +41,7 @@ describe('useChatSound', () => {
   beforeEach(() => {
     localStorage.clear();
     harness.userModel = undefined;
-    harness.updateUserSettings.mockReset().mockResolvedValue({});
-    harness.query.mockReset().mockResolvedValue({});
+    harness.updateUserSettings.mockReset().mockResolvedValue(undefined);
   });
 
   it('is on by default and offers no way to change it to a visitor who is not signed in', () => {
@@ -109,24 +110,27 @@ describe('useChatSound', () => {
     expect(result.current.enabled).toBe(false);
     expect(localStorage.getItem(chatSoundStorageKey('toggle'))).toBe('false');
     expect(harness.updateUserSettings).toHaveBeenCalledOnce();
-    const options = harness.updateUserSettings.mock.calls[0][0];
-    expect(options.variables).toEqual({
-      settingsData: { userID: 'toggle', settings: { notification: { sound: { chatMessage: false } } } },
+    const [userId, update] = harness.updateUserSettings.mock.calls[0];
+    expect(userId).toBe('toggle');
+    // Merged into the current settings: the in-app sound and every other key are carried.
+    expect(
+      update({
+        language: 'nl',
+        notification_sounds: { chat_message: true, in_app: false },
+        dashboard: { activity_view: true },
+      })
+    ).toEqual({
+      language: 'nl',
+      notification_sounds: { chat_message: false, in_app: false },
+      dashboard: { activity_view: true },
     });
-    // A failed save is reported by the global error handler, with the server's reason.
-    expect(options.context).toBeUndefined();
-    expect(harness.query).not.toHaveBeenCalled();
+    expect(update({})).toEqual({ notification_sounds: { chat_message: false } });
 
     await act(async () => {
-      save({});
+      save(undefined);
       await pending;
     });
     expect(result.current.enabled).toBe(false);
-    expect(harness.query).toHaveBeenCalledExactlyOnceWith({
-      query: 'UserSettings',
-      variables: { userID: 'toggle' },
-      fetchPolicy: 'network-only',
-    });
   });
 
   it('a failed save restores the previous value and rejects', async () => {
@@ -144,54 +148,6 @@ describe('useChatSound', () => {
     expect(failure).toEqual(new Error('network'));
     expect(result.current.enabled).toBe(true);
     expect(localStorage.getItem(chatSoundStorageKey('failure'))).toBe('true');
-    expect(harness.query).not.toHaveBeenCalled();
-  });
-
-  it('ignores a press until the saved setting has been read back', async () => {
-    signIn('read-back', true);
-    let finishReadBack: () => void = () => {};
-    harness.query.mockImplementation(
-      () =>
-        new Promise<void>(resolve => {
-          finishReadBack = resolve;
-        })
-    );
-    const { result } = renderHook(() => useChatSound());
-
-    let first: Promise<void> | undefined;
-    await act(async () => {
-      first = result.current.setEnabled?.(false);
-    });
-    expect(harness.query).toHaveBeenCalledOnce();
-    await act(async () => {
-      await result.current.setEnabled?.(true);
-    });
-
-    expect(harness.updateUserSettings).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(chatSoundStorageKey('read-back'))).toBe('false');
-
-    await act(async () => {
-      finishReadBack();
-      await first;
-    });
-    harness.query.mockResolvedValue({});
-    await act(async () => {
-      await result.current.setEnabled?.(true);
-    });
-    expect(harness.updateUserSettings).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps the saved choice when reading it back fails', async () => {
-    signIn('read-back-failure', true);
-    harness.query.mockRejectedValue(new Error('network'));
-    const { result } = renderHook(() => useChatSound());
-
-    await act(async () => {
-      await result.current.setEnabled?.(false);
-    });
-
-    expect(result.current.enabled).toBe(false);
-    expect(localStorage.getItem(chatSoundStorageKey('read-back-failure'))).toBe('false');
   });
 
   it('ignores a press while a save is still running', async () => {

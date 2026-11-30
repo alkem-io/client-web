@@ -1,0 +1,23 @@
+# A user's own setting values, for a user other than the viewer (an admin on that user's settings pages): the native
+# settings tabs read them, and a whole-value write merges into them first (setSettings replaces the setting). The
+# server returns null for values the viewer may not read (resolver/boot.go bootActorPreferences), which is refused.
+# The viewer's own come from the foundation Viewer (NativeFoundation.v2.graphql).
+query V2UserSettingsFace($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on User {
+      settings
+      notificationPrefs
+    }
+  }
+}
+
+# setSettings(core/notification_prefs) replaces the user's notification choices with the given per-purpose channels
+# (server app/notification_preferences.go setNotificationPreferences); the returned effective preferences update the
+# foundation viewer (or the read user) in the cache.
+mutation V2SaveNotificationPrefs($id: UUID!, $value: JSON!) {
+  setSettings(id: $id, namespace: "core", name: "notification_prefs", value: $value) {
+    id
+    notificationPrefs
+  }
+}

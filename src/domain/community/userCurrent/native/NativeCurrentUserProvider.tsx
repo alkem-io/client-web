@@ -64,7 +64,9 @@ const toUserModel = (viewer: NativeViewer): UserModel | undefined => {
           }
         : undefined,
       language: settings.language,
-      languageOfferAnswered: settings.language_offer_answered,
+      // The setting only ever holds `true` (its schema's const); an absent key is an unanswered offer, as the server reads
+      // it (COALESCE(language_offer_answered, false)). Upstream's gate takes undefined for a user still loading.
+      languageOfferAnswered: settings.language_offer_answered === true,
       dashboard: settings.dashboard ? { activityView: settings.dashboard.activity_view } : undefined,
     },
   };

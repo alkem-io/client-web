@@ -1,24 +1,23 @@
 import type { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  refetchUserSettingsQuery,
-  useUpdateUserSettingsMutation,
-  useUserSettingsQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import type {
-  CurrentUserLightQuery,
-  UpdateUserSettingsCommunicationInput,
-} from '@/core/apollo/generated/graphql-schema';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 // Do not import the i18n singleton directly — it runs side-effects on import
 // that break tests. Use i18nInstance from useTranslation() instead.
 // supportedLngs is pulled from i18nInstance.options.supportedLngs at runtime.
 import { UserSettingsTabView } from '@/crd/components/user/settings/UserSettingsTabView';
+import {
+  useNativeUserSettingsFace,
+  useNativeUserSettingsWriter,
+} from '@/domain/community/userCurrent/native/useNativeUserSettings';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
+import { useNativeLanguageSettings } from '@/domain/language/useNativeLanguageSettings';
 import { useConfig } from '@/domain/platform/config/useConfig';
 import useUserPageRouteContext from '../../useUserPageRouteContext';
-import { mapUserSettings } from './userSettingsMapper';
+
+/** The chat contact modes of core/user_contact: legacy allowOtherUsersToSendMessages true / false (A2.2). */
+const ALLOW_MESSAGES = 'any_registered';
+const NO_MESSAGES = 'nobody';
 
 const CrdUserSettingsTab = () => {
   const handleError = useApolloErrorHandler();
@@ -27,56 +26,45 @@ const CrdUserSettingsTab = () => {
   const { language: languageConfig } = useConfig();
   const platformDefault = languageConfig?.default ?? 'en';
 
-  const { data, loading } = useUserSettingsQuery({
-    variables: { userID: userId ?? '' },
-    skip: !userId,
-  });
-  const mapped = mapUserSettings(data);
-
-  // A failed save is reported by the global error handler, with the server's reason.
-  const [updateUserSettings] = useUpdateUserSettingsMutation();
+  // The messages toggle is the user's chat contact: the native face folds core/user_contact into settings
+  // (settings.user_contact, the contact fact), the viewer's own from the foundation, another user's read for an admin.
+  // An unread or unreadable value is undefined and the row shows as unavailable, never as a default.
+  const face = useNativeUserSettingsFace(userId);
+  const contact = face.settings?.user_contact;
+  const savedAllowMessages = contact === ALLOW_MESSAGES ? true : contact === NO_MESSAGES ? false : undefined;
+  // Written inside the merged core/user_settings write: the server splits user_contact to its own setting and fact
+  // (write UPDATE, as legacy updateUserSettings) in the same transaction; the returned settings update the cache, so the
+  // switch shows the stored value. Upstream's updateUserSettings is not served.
+  const { updateUserSettings } = useNativeUserSettingsWriter();
   const [messagesOverride, setMessagesOverride] = useState<boolean | null>(null);
   // Email-contact toggle temporarily disabled client-side (chat-only).
   // const [emailContactOverride, setEmailContactOverride] = useState<boolean | null>(null);
   const [communicationSaving, setCommunicationSaving] = useState(false);
 
-  const allowMessages = messagesOverride ?? mapped.allowOtherUsersToSendMessages;
+  const allowMessages = messagesOverride ?? savedAllowMessages;
 
-  const persistCommunication = async (communication: UpdateUserSettingsCommunicationInput, rollback: () => void) => {
+  const onToggleAllowMessages = async (next: boolean) => {
     if (!userId) return;
+    setMessagesOverride(next);
     setCommunicationSaving(true);
     try {
-      await updateUserSettings({
-        variables: {
-          settingsData: {
-            userID: userId,
-            settings: { communication },
-          },
-        },
-        refetchQueries: [refetchUserSettingsQuery({ userID: userId })],
-        awaitRefetchQueries: true,
-      });
+      await updateUserSettings(userId, current => ({ ...current, user_contact: next ? ALLOW_MESSAGES : NO_MESSAGES }));
     } catch (error) {
       // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
       handleError(error as ApolloError);
     } finally {
-      rollback();
+      setMessagesOverride(null);
       setCommunicationSaving(false);
     }
   };
 
-  const onToggleAllowMessages = async (next: boolean) => {
-    setMessagesOverride(next);
-    await persistCommunication({ allowOtherUsersToSendMessages: next }, () => setMessagesOverride(null));
-  };
-
   // ── Language (T011 — FR-011/FR-017) ──────────────────────────────────
-  // Current effective language: account setting (from CurrentUserLight, which includes language)
-  // ?? platform default. Cast to the CurrentUserLightQuery user shape (T001).
+  // Current effective language: account setting (the native current user's core/user_settings language)
+  // ?? platform default.
   const { userModel } = useCurrentUserContext();
-  type CurrentUser = NonNullable<CurrentUserLightQuery['me']['user']>;
-  const userDetails = userModel as CurrentUser | undefined;
-  const accountLanguage = userDetails?.settings?.language ?? null;
+  const accountLanguage = userModel?.settings?.language ?? null;
+  // Written natively (core/user_settings through setSettings), merged into the user's current settings.
+  const saveLanguageSettings = useNativeLanguageSettings();
   const [languageSaving, setLanguageSaving] = useState(false);
   const [languageOverride, setLanguageOverride] = useState<string | null>(null);
   const currentLanguage = languageOverride ?? accountLanguage ?? platformDefault;
@@ -98,19 +86,12 @@ const CrdUserSettingsTab = () => {
     setLanguageOverride(languageCode);
     setLanguageSaving(true);
     try {
-      await updateUserSettings({
-        variables: {
-          settingsData: {
-            userID: userId,
-            settings: { language: languageCode },
-          },
-        },
-        refetchQueries: [refetchUserSettingsQuery({ userID: userId })],
-        awaitRefetchQueries: true,
-      });
-      // Apply immediately (FR-011). Use the i18n instance from useTranslation()
+      // The native settings document latches nothing itself: choosing a language answers the offer (FR-023).
+      await saveLanguageSettings(userId, { language: languageCode, language_offer_answered: true });
+      // Apply immediately (FR-011), to the viewer's own display only: an admin setting another user's language
+      // keeps their own. Use the i18n instance from useTranslation()
       // to avoid importing the config singleton (side-effects in tests).
-      void i18nInstance.changeLanguage(languageCode);
+      if (userId === userModel?.id) void i18nInstance.changeLanguage(languageCode);
     } catch (error) {
       // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
       handleError(error as ApolloError);
@@ -123,7 +104,7 @@ const CrdUserSettingsTab = () => {
 
   return (
     <UserSettingsTabView
-      loading={loading && !data}
+      loading={face.loading}
       allowOtherUsersToSendMessages={allowMessages}
       communicationSaving={communicationSaving}
       onToggleAllowMessages={onToggleAllowMessages}

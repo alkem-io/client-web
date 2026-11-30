@@ -28,3 +28,26 @@ describe('toCurrentUserModel — account entitlements', () => {
     expect(model.accountId).toBe('00000000-0000-0000-0000-000000000053');
   });
 });
+
+describe('toCurrentUserModel — language offer answer', () => {
+  const viewerWithSettings = (settings: Record<string, unknown>): Viewer => {
+    const viewer = memberFoundationTestData().viewer;
+    return { ...viewer, actor: viewer.actor ? { ...viewer.actor, settings } : viewer.actor };
+  };
+
+  it('reads an absent answer as unanswered, so a loaded user is offered (undefined would mean still loading)', () => {
+    const model = toCurrentUserModel(viewerWithSettings({ dashboard: { activity_view: true } }), false);
+    expect(model.userModel?.settings?.languageOfferAnswered).toBe(false);
+    expect(model.userModel?.settings?.language).toBeUndefined();
+  });
+
+  it('reads the stored answer and language', () => {
+    const model = toCurrentUserModel(viewerWithSettings({ language: 'nl', language_offer_answered: true }), false);
+    expect(model.userModel?.settings?.languageOfferAnswered).toBe(true);
+    expect(model.userModel?.settings?.language).toBe('nl');
+  });
+
+  it('has no user, so no answer, while the viewer is not loaded', () => {
+    expect(toCurrentUserModel(undefined, true).userModel).toBeUndefined();
+  });
+});

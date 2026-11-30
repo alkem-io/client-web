@@ -1,0 +1,14 @@
+# Invitation tier of the language offer (T012 / DL-1): the language the inviter suggested on the viewer's pending
+# invitations (server membership.graphql:50 MembershipRequest.language, membership_invite.graphql:19). Replaces
+# upstream's UserPendingMemberships read (me.communityInvitations[].invitation.suggestedLanguage), which the native
+# server does not serve. Its own read, so a refused field never fails the pending-memberships list.
+query V2InvitationSuggestedLanguage {
+  viewer {
+    id
+    pendingInvitations {
+      id
+      createdAt
+      language
+    }
+  }
+}

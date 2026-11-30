@@ -4,6 +4,7 @@ import type { PropsWithChildren } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { SpacePageDocument, SpaceTreeDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { spaceTreeLink } from '@/core/apollo/v2/spaceTreeLink';
 import { SubspacesSection } from '@/crd/components/space/sidebar/SubspacesSection';
 import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { spacePageVariables, spaceTreeVariables } from '@/domain/space/hooks/useSpacePage';
@@ -110,32 +111,42 @@ function setup(
   const sent: string[] = [];
   const client = new ApolloClient({
     cache: createV2Cache(),
-    link: new ApolloLink(
-      operation =>
-        new Observable(observer => {
-          sent.push(operation.operationName);
-          if (operation.operationName === 'SpaceTree' && children === 'not served') {
-            observer.next(NOT_SERVED);
-            observer.complete();
-          } else if (operation.operationName === 'SpaceTree' && operation.variables.after === 'after-first-page') {
-            observer.next({ data: { tree: page(remaining) } });
-            observer.complete();
-          } else observer.error(new Error('unexpected'));
-        })
-    ),
+    link: ApolloLink.from([
+      spaceTreeLink,
+      new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            sent.push(operation.operationName);
+            if (operation.operationName === 'SpaceTree' && children === 'not served') {
+              observer.next(NOT_SERVED);
+              observer.complete();
+            } else if (operation.operationName === 'SpaceTree' && children !== 'not served' && remaining.length) {
+              // The tree's first page names a next page: the one read continues it with `after`.
+              observer.next({
+                data: {
+                  tree: operation.variables.after
+                    ? page(remaining)
+                    : page([{ ...nativePost('post-1'), entityType: 'post' }, ...children], true),
+                },
+              });
+              observer.complete();
+            } else observer.error(new Error('unexpected'));
+          })
+      ),
+    ]),
   });
   client.writeQuery({
     query: SpacePageDocument,
     variables: spacePageVariables(spaceId, ['space']),
     data: { node: { ...space(sortMode), id: spaceId } },
   });
-  if (children !== 'not served') {
+  if (children !== 'not served' && !remaining.length) {
     // The tree lists the space's posts beside its child spaces; only the child spaces are links.
     client.writeQuery({
       query: SpaceTreeDocument,
       variables: spaceTreeVariables(spaceId),
       data: {
-        tree: page([{ ...nativePost('post-1'), entityType: 'post' }, ...children], remaining.length > 0),
+        tree: page([{ ...nativePost('post-1'), entityType: 'post' }, ...children]),
       },
     });
   }
@@ -189,7 +200,7 @@ describe('useSpaceDashboardNavigation (021 T011, F040)', () => {
     const children = result.current.dashboardNavigation?.children ?? [];
     expect(children.map(child => child.id)).toEqual(expected.map(id => `child-${id}`));
     expect(children.filter(child => child.pinned).map(child => child.id)).toEqual(pinned.map(id => `child-${id}`));
-    expect(sent).toEqual(['SpaceTree']);
+    expect(sent).toEqual(['SpaceTree', 'SpaceTree']);
   });
 
   test('agrees with the D8 prefix for accents, case and Unicode-equivalent names', () => {

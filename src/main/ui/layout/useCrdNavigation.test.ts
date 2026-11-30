@@ -9,16 +9,27 @@ vi.mock('react-router-dom', () => ({
   useLocation: () => ({ pathname: '/spaces', search: '?view=all', hash: '#cards' }),
 }));
 vi.mock('@/core/i18n/config', () => ({ supportedLngs: ['en', 'nl'] }));
+// The legacy client is never used: the header's choice is stored natively.
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
   useUpdateUserSettingsMutation: () => {
     throw new Error('Unserved mutation');
   },
 }));
-vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
-  useCurrentUserContext: () => {
-    throw new Error('Unserved current user');
+const currentUser = vi.hoisted(() => ({
+  value: { isAuthenticated: false, userModel: undefined } as {
+    isAuthenticated: boolean;
+    userModel: { id: string } | undefined;
   },
 }));
+vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
+  useCurrentUserContext: () => currentUser.value,
+}));
+const saveLanguageSettings = vi.fn();
+vi.mock('@/domain/language/useNativeLanguageSettings', () => ({
+  useNativeLanguageSettings: () => saveLanguageSettings,
+}));
+const handleError = vi.fn();
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => handleError }));
 vi.mock('@/domain/platform/config/useConfig', () => ({
   useConfig: () => {
     return {
@@ -30,7 +41,10 @@ vi.mock('@/domain/platform/config/useConfig', () => ({
 
 import { useCrdNavigation } from './useCrdNavigation';
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  currentUser.value = { isAuthenticated: false, userModel: undefined };
+});
 describe('increment1 local navigation boundary', () => {
   it('uses the real same-origin BFF login with the issued return path and does not assert a viewer', () => {
     const { result } = renderHook(useCrdNavigation);
@@ -51,10 +65,38 @@ describe('increment1 local navigation boundary', () => {
     });
     expect('authenticated' in result.current).toBe(false);
   });
-  it('changes only local display language while settings persistence is unavailable', () => {
+  it('changes only the display language for a visitor without an account', async () => {
     const { result } = renderHook(useCrdNavigation);
-    act(() => result.current.handleLanguageChange('nl'));
+    await act(() => result.current.handleLanguageChange('nl'));
     expect(changeLanguage).toHaveBeenCalledWith('nl');
+    expect(saveLanguageSettings).not.toHaveBeenCalled();
     expect(result.current.languages.map(language => language.code)).toEqual(['nl', 'en']);
+  });
+
+  it("stores a signed-in user's choice natively, answering the offer, then shows it", async () => {
+    currentUser.value = { isAuthenticated: true, userModel: { id: 'user-1' } };
+    saveLanguageSettings.mockResolvedValue(undefined);
+    const { result } = renderHook(useCrdNavigation);
+
+    await act(() => result.current.handleLanguageChange('nl'));
+
+    expect(saveLanguageSettings).toHaveBeenCalledExactlyOnceWith('user-1', {
+      language: 'nl',
+      language_offer_answered: true,
+    });
+    expect(changeLanguage).toHaveBeenCalledWith('nl');
+    expect(handleError).not.toHaveBeenCalled();
+  });
+
+  it('keeps the display language and reports a refused save once', async () => {
+    currentUser.value = { isAuthenticated: true, userModel: { id: 'user-1' } };
+    const refusal = new Error('refused');
+    saveLanguageSettings.mockRejectedValue(refusal);
+    const { result } = renderHook(useCrdNavigation);
+
+    await act(() => result.current.handleLanguageChange('nl'));
+
+    expect(changeLanguage).not.toHaveBeenCalled();
+    expect(handleError).toHaveBeenCalledExactlyOnceWith(refusal);
   });
 });

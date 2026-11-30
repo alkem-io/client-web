@@ -7,14 +7,21 @@
  * - already-answered account → no-op
  * - runs at most once
  */
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mockUpdateUserSettings = vi.fn().mockResolvedValue({ data: {} });
-const mockUseUpdateUserSettingsMutation = vi.fn((_options?: unknown) => [mockUpdateUserSettings]);
+// The native setSettings write (useNativeLanguageSettings) replaces the whole core/user_settings value.
+const mockSaveUserSettings = vi.fn().mockResolvedValue({ data: {} });
+// The user's other settings, which the write must carry.
+const mockCurrentSettings = { dashboard: { activity_view: true }, profile_visibility: 'members' };
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: (options?: unknown) => mockUseUpdateUserSettingsMutation(options),
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
+  useV2UserSettingsFaceLazyQuery: () => [vi.fn()],
+  useV2SaveNotificationPrefsMutation: () => [vi.fn()],
+}));
+vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
+  useNativeFoundation: () => ({ data: { viewer: { actor: { id: 'user-1', settings: mockCurrentSettings } } } }),
 }));
 
 vi.mock('@/core/i18n/config', () => ({
@@ -45,11 +52,15 @@ const renderWithOpts = async (opts: TestOpts) => {
 
 beforeEach(() => {
   window.localStorage.clear();
-  mockUpdateUserSettings.mockClear();
-  mockUseUpdateUserSettingsMutation.mockClear();
+  mockSaveUserSettings.mockClear();
   vi.resetModules();
-  vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-    useUpdateUserSettingsMutation: (options?: unknown) => mockUseUpdateUserSettingsMutation(options),
+  vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+    useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
+    useV2UserSettingsFaceLazyQuery: () => [vi.fn()],
+    useV2SaveNotificationPrefsMutation: () => [vi.fn()],
+  }));
+  vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
+    useNativeFoundation: () => ({ data: { viewer: { actor: { id: 'user-1', settings: mockCurrentSettings } } } }),
   }));
   vi.mock('@/core/i18n/config', () => ({
     default: { changeLanguage: vi.fn().mockResolvedValue(undefined), language: 'en' },
@@ -72,21 +83,18 @@ describe('useLegacyLanguageReconciliation', () => {
       platformDefault: 'en',
       isAuthenticated: true,
     });
+    await act(async () => {});
 
-    expect(mockUpdateUserSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        variables: expect.objectContaining({
-          settingsData: expect.objectContaining({
-            settings: expect.objectContaining({ language: 'es' }),
-          }),
-        }),
-      })
-    );
+    // The native settings document latches nothing itself, so the answered flag is written with the language.
+    expect(mockSaveUserSettings).toHaveBeenCalledExactlyOnceWith({
+      variables: { id: 'user-1', value: { ...mockCurrentSettings, language: 'es', language_offer_answered: true } },
+    });
   });
 
-  it('adopts the legacy language unasked, so the write opts out of the global error handler', async () => {
+  it('adopts the legacy language unasked, so a failed write shows nothing and still completes reconciliation', async () => {
     window.localStorage.setItem('i18nextLng', 'es');
-    await renderWithOpts({
+    mockSaveUserSettings.mockRejectedValueOnce(new Error('refused'));
+    const { result } = await renderWithOpts({
       userId: 'user-1',
       accountLanguage: null,
       languageOfferAnswered: false,
@@ -94,9 +102,10 @@ describe('useLegacyLanguageReconciliation', () => {
       isAuthenticated: true,
     });
 
-    expect(mockUseUpdateUserSettingsMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ context: { skipGlobalErrorHandler: true } })
-    );
+    await act(async () => {});
+
+    expect(mockSaveUserSettings).toHaveBeenCalledOnce();
+    expect(result.current.reconcileComplete).toBe(true);
   });
 
   it('no-op when legacy language equals platform default (keeps offer available)', async () => {
@@ -108,7 +117,7 @@ describe('useLegacyLanguageReconciliation', () => {
       platformDefault: 'en',
       isAuthenticated: true,
     });
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
   });
 
   it('no-op for inContextTool legacy value', async () => {
@@ -120,7 +129,7 @@ describe('useLegacyLanguageReconciliation', () => {
       platformDefault: 'en',
       isAuthenticated: true,
     });
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
   });
 
   it('no-op for garbage/unsupported legacy value', async () => {
@@ -132,7 +141,7 @@ describe('useLegacyLanguageReconciliation', () => {
       platformDefault: 'en',
       isAuthenticated: true,
     });
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
   });
 
   it('no-op when account already has a language (languageOfferAnswered=true)', async () => {
@@ -144,7 +153,7 @@ describe('useLegacyLanguageReconciliation', () => {
       platformDefault: 'en',
       isAuthenticated: true,
     });
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
   });
 
   it('no-op when definitively anonymous (authLoading=false, isAuthenticated=false) — reconcileComplete=true, no mutation', async () => {
@@ -157,7 +166,7 @@ describe('useLegacyLanguageReconciliation', () => {
       isAuthenticated: false,
       authLoading: false, // definitively anonymous
     });
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
     // BUG-B fix: reconcileComplete must be true for definitively-anonymous visitors
     expect(result.current.reconcileComplete).toBe(true);
   });
@@ -172,7 +181,7 @@ describe('useLegacyLanguageReconciliation', () => {
       isAuthenticated: false,
       authLoading: true, // auth still in-flight — not yet definitively anonymous
     });
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
     expect(result.current.reconcileComplete).toBe(false);
   });
 });

@@ -2,8 +2,8 @@
  * T010 paired tests — useAnonymousLanguageCarry (FR-013c + DL-11 kiosk protection).
  *
  * Covers:
- *  - signup marker present + accept → updateUserSettings({language}) called + store cleared
- *  - signup marker present + decline → updateUserSettings({languageOfferAnswered: true}) called + store cleared
+ *  - signup marker present + accept → core/user_settings {language, language_offer_answered} written + store cleared
+ *  - signup marker present + decline → core/user_settings {language_offer_answered: true} written + store cleared
  *  - no marker (kiosk sign-in) → no write + store cleared (corr-client-1)
  *  - account already has language set → no-op (gate not met)
  *  - anonymousChoice not answered → no-op
@@ -14,25 +14,36 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SIGNUP_INITIATED_MARKER } from './useAnonymousLanguageCarry';
 
 // ── mocks ─────────────────────────────────────────────────────────────────────
-const mockUpdateUserSettings = vi.fn();
-const mockUseUpdateUserSettingsMutation = vi.fn((_options?: unknown) => [mockUpdateUserSettings]);
+// The native setSettings write (useNativeLanguageSettings) replaces the whole core/user_settings value.
+const mockSaveUserSettings = vi.fn();
+// The user's other settings, which the write must carry.
+const mockCurrentSettings = { dashboard: { activity_view: true }, profile_visibility: 'members' };
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: (options?: unknown) => mockUseUpdateUserSettingsMutation(options),
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
+  useV2UserSettingsFaceLazyQuery: () => [vi.fn()],
+  useV2SaveNotificationPrefsMutation: () => [vi.fn()],
+}));
+vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
+  useNativeFoundation: () => ({ data: { viewer: { actor: { id: 'user-1', settings: mockCurrentSettings } } } }),
 }));
 
 beforeEach(() => {
-  mockUpdateUserSettings.mockClear();
-  mockUpdateUserSettings.mockResolvedValue({ data: {} });
-  mockUseUpdateUserSettingsMutation.mockClear();
+  mockSaveUserSettings.mockClear();
+  mockSaveUserSettings.mockResolvedValue({ data: {} });
   try {
     sessionStorage.clear();
   } catch {
     // ignore in jsdom
   }
   vi.resetModules();
-  vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-    useUpdateUserSettingsMutation: (options?: unknown) => mockUseUpdateUserSettingsMutation(options),
+  vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+    useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
+    useV2UserSettingsFaceLazyQuery: () => [vi.fn()],
+    useV2SaveNotificationPrefsMutation: () => [vi.fn()],
+  }));
+  vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
+    useNativeFoundation: () => ({ data: { viewer: { actor: { id: 'user-1', settings: mockCurrentSettings } } } }),
   }));
 });
 
@@ -49,7 +60,7 @@ const baseOpts = {
 };
 
 describe('useAnonymousLanguageCarry — carry path (signup marker present)', () => {
-  it('accept carry: updateUserSettings({language}) is called, discardAnonymousChoice fires, and carryComplete becomes true', async () => {
+  it('accept carry: the language and the answered flag are written, discardAnonymousChoice fires, and carryComplete becomes true', async () => {
     sessionStorage.setItem(SIGNUP_INITIATED_MARKER, '1');
     const discardAnonymousChoice = vi.fn();
 
@@ -64,16 +75,9 @@ describe('useAnonymousLanguageCarry — carry path (signup marker present)', () 
 
     await act(async () => {});
 
-    expect(mockUpdateUserSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        variables: expect.objectContaining({
-          settingsData: expect.objectContaining({
-            userID: 'user-1',
-            settings: { language: 'nl' },
-          }),
-        }),
-      })
-    );
+    expect(mockSaveUserSettings).toHaveBeenCalledExactlyOnceWith({
+      variables: { id: 'user-1', value: { ...mockCurrentSettings, language: 'nl', language_offer_answered: true } },
+    });
     expect(discardAnonymousChoice).toHaveBeenCalled();
     // Marker consumed
     expect(sessionStorage.getItem(SIGNUP_INITIATED_MARKER)).toBeNull();
@@ -81,26 +85,28 @@ describe('useAnonymousLanguageCarry — carry path (signup marker present)', () 
     expect(result.current.carryComplete).toBe(true);
   });
 
-  it('carries the choice unasked on landing, so the write opts out of the global error handler', async () => {
+  it('carries the choice unasked on landing, so a failed write shows nothing and still completes the carry', async () => {
     sessionStorage.setItem(SIGNUP_INITIATED_MARKER, '1');
+    mockSaveUserSettings.mockRejectedValueOnce(new Error('refused'));
+    const discardAnonymousChoice = vi.fn();
 
     const { useAnonymousLanguageCarry } = await import('./useAnonymousLanguageCarry');
-    renderHook(() =>
+    const { result } = renderHook(() =>
       useAnonymousLanguageCarry({
         ...baseOpts,
         anonymousChoice: { language: 'nl', answered: true },
-        discardAnonymousChoice: vi.fn(),
+        discardAnonymousChoice,
       })
     );
 
     await act(async () => {});
 
-    expect(mockUseUpdateUserSettingsMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ context: { skipGlobalErrorHandler: true } })
-    );
+    expect(mockSaveUserSettings).toHaveBeenCalledOnce();
+    expect(discardAnonymousChoice).toHaveBeenCalled();
+    expect(result.current.carryComplete).toBe(true);
   });
 
-  it('decline carry: updateUserSettings({languageOfferAnswered: true}) is called, discardAnonymousChoice fires, carryComplete becomes true', async () => {
+  it('decline carry: the answered flag is written, discardAnonymousChoice fires, carryComplete becomes true', async () => {
     sessionStorage.setItem(SIGNUP_INITIATED_MARKER, '1');
     const discardAnonymousChoice = vi.fn();
 
@@ -115,16 +121,9 @@ describe('useAnonymousLanguageCarry — carry path (signup marker present)', () 
 
     await act(async () => {});
 
-    expect(mockUpdateUserSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        variables: expect.objectContaining({
-          settingsData: expect.objectContaining({
-            userID: 'user-1',
-            settings: { languageOfferAnswered: true },
-          }),
-        }),
-      })
-    );
+    expect(mockSaveUserSettings).toHaveBeenCalledExactlyOnceWith({
+      variables: { id: 'user-1', value: { ...mockCurrentSettings, language_offer_answered: true } },
+    });
     expect(discardAnonymousChoice).toHaveBeenCalled();
     expect(result.current.carryComplete).toBe(true);
   });
@@ -147,7 +146,7 @@ describe('useAnonymousLanguageCarry — kiosk path (no marker)', () => {
     await act(async () => {});
 
     // No write to account
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
     // But the anonymous store IS cleared so localStorage is wiped (corr-client-1)
     expect(discardAnonymousChoice).toHaveBeenCalled();
     expect(result.current.carryComplete).toBe(true);
@@ -172,7 +171,7 @@ describe('useAnonymousLanguageCarry — gate conditions', () => {
 
     // While auth is still loading the hook must not complete prematurely
     expect(result.current.carryComplete).toBe(false);
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
     expect(discardAnonymousChoice).not.toHaveBeenCalled();
   });
 
@@ -192,7 +191,7 @@ describe('useAnonymousLanguageCarry — gate conditions', () => {
 
     await act(async () => {});
 
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
     expect(discardAnonymousChoice).not.toHaveBeenCalled();
     expect(result.current.carryComplete).toBe(true);
   });
@@ -215,7 +214,7 @@ describe('useAnonymousLanguageCarry — gate conditions', () => {
 
     await act(async () => {});
 
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
     // discardAnonymousChoice MUST be called so the leftover anonymous choice is cleared
     expect(discardAnonymousChoice).toHaveBeenCalled();
     expect(result.current.carryComplete).toBe(true);
@@ -236,7 +235,7 @@ describe('useAnonymousLanguageCarry — gate conditions', () => {
 
     await act(async () => {});
 
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
     expect(discardAnonymousChoice).not.toHaveBeenCalled();
     expect(result.current.carryComplete).toBe(true);
   });

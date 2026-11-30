@@ -4106,6 +4106,60 @@ export type V2PendingMembershipsQuery = {
   };
 };
 
+export type V2UserSettingsFaceQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type V2UserSettingsFaceQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string }
+    | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; settings?: unknown | null; notificationPrefs?: unknown | null; id: string }
+    | null;
+};
+
+export type V2SaveNotificationPrefsMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  value: Scalars['JSON']['input'];
+}>;
+
+export type V2SaveNotificationPrefsMutation = {
+  __typename?: 'Mutation';
+  setSettings:
+    | { __typename?: 'Agent'; id: string; notificationPrefs?: unknown | null }
+    | { __typename?: 'GenericActor'; id: string; notificationPrefs?: unknown | null }
+    | { __typename?: 'Organization'; id: string; notificationPrefs?: unknown | null }
+    | { __typename?: 'User'; id: string; notificationPrefs?: unknown | null };
+};
+
+export type V2InvitationSuggestedLanguageQueryVariables = Exact<{ [key: string]: never }>;
+
+export type V2InvitationSuggestedLanguageQuery = {
+  __typename?: 'Query';
+  viewer: {
+    __typename?: 'Viewer';
+    id: string;
+    pendingInvitations: Array<{
+      __typename?: 'MembershipRequest';
+      id: string;
+      createdAt: string;
+      language?: string | null;
+    }>;
+  };
+};
+
 export type NativeConfigurationQueryVariables = Exact<{ [key: string]: never }>;
 
 export type NativeConfigurationQuery = {

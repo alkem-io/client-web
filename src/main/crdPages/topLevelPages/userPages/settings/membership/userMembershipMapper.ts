@@ -1,9 +1,5 @@
 import type { TFunction } from 'i18next';
-import type {
-  UserContributionsQuery,
-  UserPendingMembershipsQuery,
-  UserSettingsQuery,
-} from '@/core/apollo/generated/graphql-schema';
+import type { UserContributionsQuery, UserPendingMembershipsQuery } from '@/core/apollo/generated/graphql-schema';
 import { RoleName, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
 import type { LeadUser, MembershipEnrichment } from './useMembershipEnrichment';
@@ -54,8 +50,8 @@ export type UserMembershipMappedData = {
  * Mirrors the existing MUI `UserAdminMembershipPage` reading pattern:
  * - `useUserContributionsQuery().rolesUser.spaces[]` provides L0 spaces +
  *   their subspaces with `roles[]` per row.
- * - `useUserSettingsQuery().lookup.user.settings.homeSpace` provides
- *   `{spaceID, autoRedirect}`.
+ * - the native core/user_settings `home_space` provides `{id, auto_redirect}`
+ *   (useNativeUserSettingsFace; upstream's UserSettings read is not served).
  * - `useUserPendingMembershipsQuery().me.communityApplications[]` provides
  *   pending applications.
  *
@@ -64,7 +60,8 @@ export type UserMembershipMappedData = {
  */
 export const mapUserMembershipData = (
   contributions: UserContributionsQuery | undefined,
-  settings: UserSettingsQuery | undefined,
+  /** core/user_settings home_space; undefined while unread. */
+  homeSpace: { id?: unknown; auto_redirect?: unknown } | undefined,
   pending: UserPendingMembershipsQuery | undefined,
   /**
    * Per-row profile enrichment from `useMembershipEnrichment` (which fans
@@ -82,8 +79,8 @@ export const mapUserMembershipData = (
     label: space.displayName,
   }));
 
-  const selectedSpaceId = settings?.lookup.user?.settings?.homeSpace?.spaceID ?? null;
-  const autoRedirect = settings?.lookup.user?.settings?.homeSpace?.autoRedirect ?? false;
+  const selectedSpaceId = typeof homeSpace?.id === 'string' ? homeSpace.id : null;
+  const autoRedirect = homeSpace?.auto_redirect === true;
 
   const rows = mapMembershipRows(l0Spaces, enrichment, subspace => subspaceLabel(t, subspace.level, subspace.id));
 
