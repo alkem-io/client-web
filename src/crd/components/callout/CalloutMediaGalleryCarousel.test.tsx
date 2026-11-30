@@ -105,6 +105,24 @@ describe('CalloutMediaGalleryCarousel', () => {
     expect(shouldDragCarousel(undefined, onImage)).toBe(true);
   });
 
+  test('a drag on a zoomed image, or with a second finger down, is left to the image', () => {
+    render(<CalloutMediaGalleryCarousel items={mixed} onDownload={vi.fn()} />);
+    const image = screen.getByRole('img', { name: 'picture' });
+
+    const pinch = new Event('touchstart') as TouchEvent;
+    Object.defineProperty(pinch, 'target', { value: image });
+    Object.defineProperty(pinch, 'touches', { value: [{}, {}] });
+    expect(shouldDragCarousel(undefined, pinch)).toBe(false);
+
+    const swipe = new Event('touchstart') as TouchEvent;
+    Object.defineProperty(swipe, 'target', { value: image });
+    Object.defineProperty(swipe, 'touches', { value: [{}] });
+    expect(shouldDragCarousel(undefined, swipe)).toBe(true);
+
+    image.parentElement?.setAttribute('data-zoomed', '');
+    expect(shouldDragCarousel(undefined, swipe)).toBe(false);
+  });
+
   test('video slides use video wording for their download and thumbnail labels', async () => {
     const onDownload = vi.fn();
     render(<CalloutMediaGalleryCarousel items={mixed} onDownload={onDownload} />);

@@ -12,6 +12,7 @@ import {
   CarouselPrevious,
   isMediaControlTarget,
 } from '@/crd/primitives/carousel';
+import { ZoomableImage } from './ZoomableImage';
 
 export type CalloutMediaGalleryCarouselItem = {
   id: string;
@@ -37,9 +38,13 @@ type CalloutMediaGalleryCarouselProps<Item extends CalloutMediaGalleryCarouselIt
 // Higher = faster fade. Multiplied by scrollSnap count so it scales with gallery size.
 const TWEEN_FACTOR_BASE = 0.52;
 
-// A pointer drag on a video belongs to its native controls (scrubbing, volume), not to the carousel.
+// A pointer drag on a video belongs to its native controls (scrubbing, volume), and a drag on a
+// zoomed image or with a second finger down moves or zooms that image; none is the carousel's.
 export const shouldDragCarousel = (_api: unknown, event: MouseEvent | TouchEvent) =>
-  !(event.target instanceof Element && event.target.closest('video'));
+  !(
+    ('touches' in event && event.touches.length > 1) ||
+    (event.target instanceof Element && event.target.closest('video, [data-zoomed]'))
+  );
 
 export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCarouselItem>({
   items,
@@ -327,7 +332,7 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
           }}
         >
           <CarouselContent className={cn('-ml-4', isFullscreen && 'h-full')}>
-            {items.map(item => (
+            {items.map((item, index) => (
               <CarouselItem key={item.id} className={cn('flex items-center justify-center pl-4 basis-[100%]')}>
                 {item.kind === 'video' ? (
                   // Uploaded clips carry no caption track.
@@ -344,12 +349,12 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
                     )}
                   />
                 ) : (
-                  <img
+                  <ZoomableImage
                     src={item.uri}
                     alt={item.alternativeText ?? ''}
-                    draggable={false}
+                    active={index === currentIndex}
                     className={cn(
-                      'block mx-auto object-contain rounded-md pointer-events-none',
+                      'block mx-auto object-contain rounded-md',
                       isFullscreen ? 'max-h-[calc(100vh-8rem)] max-w-full' : 'max-h-[60vh] max-w-full'
                     )}
                   />
