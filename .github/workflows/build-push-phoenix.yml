@@ -1,0 +1,38 @@
+# Pushes the client built for the Phoenix backend to the private registry on every push to the phoenix branch.
+# A separate image name keeps it apart from alkemio-web, which the legacy stack's environments run.
+# Tagged with the commit sha; deployment is owned by the orchestration repositories.
+name: Build & Push Phoenix client
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [phoenix]
+
+permissions:
+  contents: read
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/phoenix'
+    steps:
+      - uses: actions/checkout@v7
+      - id: build
+        run: echo "date=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ${{ secrets.REGISTRY_LOGIN_SERVER }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          build-args: |
+            ARG_BUILD_VERSION=phoenix-${{ github.sha }}
+            ARG_BUILD_DATE=${{ steps.build.outputs.date }}
+            ARG_BUILD_REVISION=${{ github.sha }}
+          tags: ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web-phoenix:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
