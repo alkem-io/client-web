@@ -75,6 +75,8 @@ const view = {
 };
 
 type ThreadProps = {
+  canReply?: boolean;
+  sendEvent: (text: string, attachmentUpload?: unknown, replyToId?: string) => Promise<boolean | undefined>;
   onAddReaction: (id: string, emoji: string) => void;
   onRemoveReaction: (id: string, e: string) => void;
   onFollowingChange: (following: boolean) => void;
@@ -135,5 +137,22 @@ describe('UnifiedChatPanelConnector read marker', () => {
 
     act(() => threadProps.onFollowingChange(true));
     expect(readMarker).toHaveBeenLastCalledWith('m1');
+  });
+});
+
+describe('UnifiedChatPanelConnector replies', () => {
+  it('offers replies and sends the replied-to message with the text, and none once the reply is dropped', async () => {
+    render(<UnifiedChatPanelConnector />);
+    expect(threadProps.canReply).toBe(true);
+
+    await act(async () => {
+      await threadProps.sendEvent('yes', undefined, 'm1');
+      await threadProps.sendEvent('and also');
+    });
+
+    expect(view.handleSendMessage.mock.calls).toEqual([
+      ['yes', undefined, 'm1'],
+      ['and also', undefined, undefined],
+    ]);
   });
 });

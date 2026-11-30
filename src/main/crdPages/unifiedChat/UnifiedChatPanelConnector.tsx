@@ -355,7 +355,8 @@ export const UnifiedChatPanelConnector = ({
       }
     : undefined;
 
-  let chatMessages = rawMessages.map(message => mapMessageToChatMessage(message, { currentUserId }));
+  const loadedMessages = new Map(rawMessages.map(message => [message.id, message]));
+  let chatMessages = rawMessages.map(message => mapMessageToChatMessage(message, { currentUserId, loadedMessages }));
   if (isGuidanceThread && selectedConversation) {
     const vcMember = selectedConversation.members.find(member => member.id === guidanceVcId);
     const author: CommentAuthor = vcMember
@@ -652,6 +653,8 @@ export const UnifiedChatPanelConnector = ({
             isSending={isSending}
             // No reactions on the AI assistant thread (incl. the synthetic intro) — FR-016a.
             canReact={Boolean(selectedConversation) && !isGuidanceThread}
+            // Nor replies: the assistant reads only the text of a message.
+            canReply={Boolean(selectedConversation) && !isGuidanceThread}
             // Background-tracked, but only shown while the guidance thread is open.
             isAwaitingGuidanceResponse={isGuidanceThread && guidanceResponse.awaiting}
             // Keyed by conversation, so re-pointing the open thread (guidance
@@ -662,9 +665,9 @@ export const UnifiedChatPanelConnector = ({
                 setDraft(selectedConversationId, value);
               }
             }}
-            sendEvent={async (message, attachmentUpload) => {
+            sendEvent={async (message, attachmentUpload, replyToId) => {
               if (isGuidanceThread) guidanceResponse.markSent();
-              return handleSendMessage(message, attachmentUpload);
+              return handleSendMessage(message, attachmentUpload, replyToId);
             }}
             onClearDraft={() => clearDraft(selectedConversationId)}
             onRestoreDraft={text => setDraft(selectedConversationId, text)}

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConversationThread } from './ConversationThread';
 
 type View = {
-  onSendMessage: (text: string) => Promise<boolean>;
+  onSendMessage: (text: string, replyToId?: string) => Promise<boolean>;
   onAttachFiles: (files: File[]) => void;
   newTabLinks?: string;
 };
@@ -94,7 +94,7 @@ describe('native conversation composer', () => {
       sending = renderedView().onSendMessage('draft text');
     });
     expect(clear).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledExactlyOnceWith('draft text');
+    expect(send).toHaveBeenCalledExactlyOnceWith('draft text', undefined, undefined);
     expect(upload).not.toHaveBeenCalled();
     await act(async () => {
       acknowledge(confirmed);
@@ -142,5 +142,27 @@ describe('native conversation composer', () => {
     expect(upload).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenLastCalledWith('', { externalReference: 'media-1', displayName: 'photo.png' });
     expect(clear).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('replies', () => {
+  it('a text send carries the replied-to message to sendEvent', async () => {
+    const send = vi.fn().mockResolvedValue(true);
+    render(
+      <ConversationThread
+        conversationId="conversation"
+        roomId="room"
+        attachmentsAllowed={true}
+        messages={[]}
+        messagesLoading={false}
+        sendEvent={send}
+        onClearDraft={vi.fn()}
+        onRestoreDraft={vi.fn()}
+      />
+    );
+    await act(async () => {
+      await renderedView().onSendMessage('yes', '$parent');
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith('yes', undefined, '$parent');
   });
 });
