@@ -55,12 +55,34 @@ vi.mock('@/crd/components/dashboard/MyMemberships/MyMembershipsPanel', () => ({ 
 vi.mock('@/crd/components/dashboard/RecentSpaces', () => ({ RecentSpaces: () => <div data-testid="recent-spaces" /> }));
 vi.mock('@/crd/components/dashboard/TipsAndTricksDialog', () => ({ TipsAndTricksDialog: () => null }));
 vi.mock('./NonActivityHomeSections', () => ({ NonActivityHomeSections: () => null }));
+vi.mock('@/main/userMessaging/useUnreadConversationsCount', () => ({ useUnreadConversationsCount: () => 0 }));
+vi.mock('@/main/inAppNotifications/native/NativeInboxProvider', () => ({
+  useNativeInbox: () => ({ unread: 0, open: vi.fn() }),
+}));
+vi.mock('@/main/userMessaging/UserMessagingContext', () => ({
+  useUserMessagingContext: () => ({ setIsOpen: vi.fn() }),
+}));
+vi.mock('@/crd/components/dashboard/UnreadSummaryRow', () => ({ UnreadSummaryRow: () => null }));
 vi.mock('@/main/crdPages/topLevelPages/createSpace/CrdCreateSpaceDialog', () => ({
   CrdCreateSpaceDialog: () => null,
 }));
 vi.mock('@/main/crdPages/topLevelPages/vcPages/creationWizard/CrdVCCreationWizardDialog', () => ({
   CrdVCCreationWizardDialog: () => null,
 }));
+
+// The banner's native targeting (9e9bee8c0) is tested with upstream's #10398 pause lifted; the pause case uses the
+// module's own default.
+let campaignPauseLifted = true;
+vi.mock('./isVcCampaignTargeted', async importOriginal => {
+  const actual = await importOriginal<typeof import('./isVcCampaignTargeted')>();
+  return {
+    ...actual,
+    isVcCampaignTargeted: (platformRoles: readonly string[] | undefined) =>
+      campaignPauseLifted
+        ? actual.isVcCampaignTargeted(platformRoles, false)
+        : actual.isVcCampaignTargeted(platformRoles),
+  };
+});
 
 import DashboardWithMemberships from './DashboardWithMemberships';
 
@@ -126,6 +148,7 @@ describe('DashboardWithMemberships — VC campaign banner gating (workspace#027 
   afterEach(() => {
     vi.clearAllMocks();
     mockPlatformRoles = [];
+    campaignPauseLifted = true;
     localStorage.clear();
   });
 
@@ -148,6 +171,16 @@ describe('DashboardWithMemberships — VC campaign banner gating (workspace#027 
 
   test('a viewer holding neither campaign role does not see the banner, entitlement or not', async () => {
     mockPlatformRoles = [RoleName.FeatureBetaTester];
+    const { requests } = renderDashboard(true);
+
+    await settled(requests);
+    await screen.findByTestId('recent-spaces');
+    expect(screen.queryByTestId('campaign-banner')).toBeNull();
+  });
+
+  test("upstream's #10398 pause keeps the banner off for a targeted viewer with the entitlement", async () => {
+    campaignPauseLifted = false;
+    mockPlatformRoles = [RoleName.FeatureVcCampaign];
     const { requests } = renderDashboard(true);
 
     await settled(requests);

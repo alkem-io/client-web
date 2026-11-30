@@ -7,15 +7,15 @@ fragment SettingsPostTemplateCard on Template {
   kind
   url
   tags
-  about { displayName description card { file { url } } }
+  about { displayName description card: facets(namespace: "profile", names: ["card"]) { namespace name value } }
 }
 
-query SettingsPostTemplates($space: UUID!) {
-  templates(scope: $space, kind: POST) { ...SettingsPostTemplateCard }
+query SettingsPostTemplates($space: UUID!, $kind: TemplateKind!) {
+  templates(scope: $space, kind: $kind) { ...SettingsPostTemplateCard }
 }
 
-query SettingsPostTemplateLibrary($scope: UUID, $after: String) {
-  library(filter: { itemType: TEMPLATE, kinds: [POST], scope: $scope }, first: 20, after: $after) {
+query SettingsPostTemplateLibrary($scope: UUID, $after: String, $kind: TemplateKind!) {
+  library(filter: { itemType: TEMPLATE, kinds: [$kind], scope: $scope }, first: 20, after: $after) {
     edges {
       node {
         ... on Template {
@@ -30,32 +30,35 @@ query SettingsPostTemplateLibrary($scope: UUID, $after: String) {
 }
 
 query SettingsPostTemplateContent($template: UUID!, $after: String) {
-  node(id: $template) {
-    id
-    ... on Template {
-      kind
-      body {
+  subtree(root: $template, includeRoot: true, maxDepth: 2, types: ["template", "post", "document"], first: 500, after: $after) {
+    edges {
+      node {
         id
-        ... on Post {
-          about { displayName description }
-          contentKind
-          links { id uri title description sortOrder }
-          responseKind
-          responsePolicy
-          responseDefaults
-          commentsEnabled
-          content {
-            ... on DocumentContent { document { id docType about { displayName } textSnapshot preview { url } } }
-            ... on LinkContent { link { id uri title } }
-            ... on GalleryContent { images { alt file { url } } }
-            ... on PollContent { question options { id value sortOrder } }
+        entityType
+        ... on Template {
+          kind
+          body {
+            id
+            ... on Post {
+              about { displayName description }
+              contentKind
+              links { id uri title description sortOrder }
+              responseKind
+              responsePolicy
+              responseDefaults
+              commentsEnabled
+              content {
+                ... on DocumentContent { document { id docType about { displayName } textSnapshot preview { url } } }
+                ... on LinkContent { link { id uri title } }
+                ... on GalleryContent { images { alt file { url } } }
+                ... on PollContent { question options { id value sortOrder } }
+              }
+            }
           }
         }
+        ... on Document { role docType }
       }
     }
-  }
-  subtree(root: $template, maxDepth: 2, types: ["document"], first: 500, after: $after) {
-    edges { node { id entityType ... on Document { role docType } } }
     pageInfo { hasNextPage endCursor }
   }
 }
@@ -80,7 +83,7 @@ query SettingsSaveAsSource($space: UUID!, $after: String) {
   node(id: $space) {
     id
     ... on Space {
-      about { displayName avatar { file { url } } }
+      about { displayName avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value } }
       can { saveAsTemplate }
     }
   }
@@ -90,7 +93,7 @@ query SettingsSaveAsSource($space: UUID!, $after: String) {
         id
         entityType
         ... on Space {
-          about { displayName card { file { url } } }
+          about { displayName card: facets(namespace: "profile", names: ["card"]) { namespace name value } }
           isContentPublic
           stages { name description sortOrder }
         }
@@ -124,5 +127,21 @@ mutation SettingsUpdateSpaceTemplate(
   updateTemplate(id: $id, source: $source, recursive: $recursive, about: $about, tags: $tags) {
     node { id }
     omissions { path code }
+  }
+}
+
+# templates.md: legacy postDefaultDescription is the core.response_default section on RESPONSE_DEFAULT templates.
+query ResponseDefaultTemplateBody($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Template {
+      about { response: facets(namespace: "core", names: ["response_default"]) { name value } }
+    }
+  }
+}
+
+query ResponseDefaultWhiteboardPreview($id: UUID!) {
+  subtree(root: $id, maxDepth: 1, types: ["document"]) {
+    edges { node { id ... on Document { docType preview { url } } } }
   }
 }

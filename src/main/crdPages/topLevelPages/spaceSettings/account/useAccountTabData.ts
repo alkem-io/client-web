@@ -1,18 +1,23 @@
-import { useState } from 'react';
+import { type MouseEvent, useState } from 'react';
 import { NotFoundError } from '@/core/40XErrorHandler/40XErrors';
 import {
   useSpaceSettingsAccountQuery,
   useSpaceSettingsDeleteSpaceMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
-import type { AccountHost, AccountPlan } from '@/crd/components/space/settings/SpaceSettingsAccountView';
+import type {
+  AccountHost,
+  AccountPlan,
+  AccountVisibility,
+} from '@/crd/components/space/settings/SpaceSettingsAccountView';
 import { useConfig } from '@/domain/platform/config/useConfig';
-import { type AccountSpace, mapAccountHost, mapAccountPlan } from './accountMapper';
+import { ROUTE_HOME } from '@/domain/platform/routes/constants';
+import { type AccountSpace, mapAccountHost, mapAccountPlan, mapAccountVisibility } from './accountMapper';
 
 export type UseAccountTabDataResult = {
   url: string;
   plan: AccountPlan | null;
-  visibility: string;
+  visibility: AccountVisibility | null;
   host: AccountHost | null;
   contactSupportHref: string;
   changeLicenseHref: string | null;
@@ -21,7 +26,8 @@ export type UseAccountTabDataResult = {
   onDeleteSpace: () => void;
   onCopyUrl: () => Promise<boolean>;
   pendingDeleteSpace: boolean;
-  confirmDeleteSpace: () => void;
+  deletingSpace: boolean;
+  confirmDeleteSpace: (event: MouseEvent<HTMLButtonElement>) => void;
   cancelDeleteSpace: () => void;
 };
 
@@ -39,8 +45,7 @@ export function useAccountTabData(spaceId: string): UseAccountTabDataResult {
   const { locations } = useConfig();
 
   const url = space?.url ?? '';
-  // Space.status carries the legacy visibility values (ACTIVE, ARCHIVED, DEMO, INACTIVE).
-  const visibility = space?.status ?? '';
+  const visibility = mapAccountVisibility(space?.status);
   const plan = space ? mapAccountPlan(space) : null;
   const host = space ? mapAccountHost(space) : null;
   const contactSupportHref = locations?.support ?? '';
@@ -51,19 +56,32 @@ export function useAccountTabData(spaceId: string): UseAccountTabDataResult {
   const canDeleteSpace = space?.can.delete ?? false;
 
   const handleError = useApolloErrorHandler();
-  const [deleteSpace] = useSpaceSettingsDeleteSpaceMutation({ onError: handleError });
+  // Spec 045 FR-024a: the deleted space's pages no longer exist, and a hard navigation also drops its
+  // cached data. No success toast — notifications are in memory and would not survive the reload.
   const [pendingDeleteSpace, setPendingDeleteSpace] = useState(false);
+  // The dialog stays open with a busy Confirm until the reload, so the delete cannot be sent twice.
+  // A failure (the held write's not-available refusal, or the server's reason, e.g. the Space still has
+  // subspaces) is reported through the error handler and closes the dialog.
+  const [deleteSpace, { loading: deletingSpace }] = useSpaceSettingsDeleteSpaceMutation({
+    onCompleted: () => window.location.replace(ROUTE_HOME),
+    onError: error => {
+      setPendingDeleteSpace(false);
+      handleError(error);
+    },
+  });
 
   const onDeleteSpace = () => {
     setPendingDeleteSpace(true);
   };
 
-  const confirmDeleteSpace = () => {
+  const confirmDeleteSpace = (event: MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    if (deletingSpace) return;
     void deleteSpace({ variables: { id: spaceId } });
-    setPendingDeleteSpace(false);
   };
 
   const cancelDeleteSpace = () => {
+    if (deletingSpace) return;
     setPendingDeleteSpace(false);
   };
 
@@ -89,6 +107,7 @@ export function useAccountTabData(spaceId: string): UseAccountTabDataResult {
     onDeleteSpace,
     onCopyUrl,
     pendingDeleteSpace,
+    deletingSpace,
     confirmDeleteSpace,
     cancelDeleteSpace,
   };

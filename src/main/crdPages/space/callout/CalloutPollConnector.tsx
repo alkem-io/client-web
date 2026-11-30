@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AuthorizationPrivilege, PollResultsDetail, PollStatus } from '@/core/apollo/generated/graphql-schema';
+import {
+  AuthorizationPrivilege,
+  PlatformFeatureFlagName,
+  PollResultsDetail,
+  PollStatus,
+} from '@/core/apollo/generated/graphql-schema';
 import type { PollOptionData, PollVoterData } from '@/crd/components/callout/CalloutPoll';
 import { CalloutPoll } from '@/crd/components/callout/CalloutPoll';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { MAX_POLL_OPTIONS } from '@/crd/forms/callout/PollOptionsEditor';
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
 import { usePollOptionManagement } from '@/domain/collaboration/poll/hooks/usePollOptionManagement';
+import { usePollSubscriptions } from '@/domain/collaboration/poll/hooks/usePollSubscriptions';
 import { usePollVote } from '@/domain/collaboration/poll/hooks/usePollVote';
 import type { PollDetailsModel } from '@/domain/collaboration/poll/models/PollModels';
+import { useConfig } from '@/domain/platform/config/useConfig';
 
 const CHECKBOX_DEBOUNCE_MS = 2_000;
 
@@ -100,8 +107,12 @@ type CalloutPollConnectorProps = {
 };
 
 export function CalloutPollConnector({ callout }: CalloutPollConnectorProps) {
-  // The poll renders from the post's PollContent (021 F091); the legacy live-vote subscriptions are not served.
   const poll = callout.framing.poll;
+
+  // As upstream's subscription hooks (useSubscribeToMore, useSubscribeOnRoomEvents): live updates only while the
+  // platform's Subscriptions flag is on; server-go's is off until its transport ships (S30-LIVE-UPDATES-NEXT-WAVE).
+  const { isFeatureEnabled } = useConfig();
+  usePollSubscriptions({ pollId: poll?.id, skip: !isFeatureEnabled(PlatformFeatureFlagName.Subscriptions) });
 
   if (!poll) return null;
 
@@ -164,13 +175,7 @@ function CalloutPollConnectorInner({
     });
   }, [poll.options]);
 
-  const {
-    castVote,
-    removeVote,
-    voteRemoved,
-    loading: voteLoading,
-    error: voteError,
-  } = usePollVote({ pollId: poll.id, poll });
+  const { castVote, removeVote, voteRemoved, loading: voteLoading } = usePollVote({ pollId: poll.id, poll });
   const { addOption } = usePollOptionManagement({ pollId: poll.id });
 
   const showResults = poll.canSeeDetailedResults;
@@ -243,8 +248,6 @@ function CalloutPollConnectorInner({
 
   const warningMessage = voteRevoked && !hasVoted && !voteRemoved ? t('poll.subscription.voteRevoked') : undefined;
 
-  const errorMessage = voteError ? t('poll.error.voteFailed') : undefined;
-
   return (
     <>
       <CalloutPoll
@@ -267,7 +270,6 @@ function CalloutPollConnectorInner({
         onRemoveVote={() => setConfirmRemoveOpen(true)}
         statusMessage={statusMessage}
         statusProgress={isDebouncing ? debounceProgress : undefined}
-        errorMessage={errorMessage}
         warningMessage={warningMessage}
       />
       <ConfirmationDialog

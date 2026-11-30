@@ -6,10 +6,11 @@
 # core.classification sets), mapped into the legacy slots (spacePageDataMapper).
 # The page reads the SPACE TREE (USER via spaces, 2026-11-26: "but why don't you grab this data as space tree???" and
 # "you need to grab all subtree, excluding subspaces"): SpaceTree is ONE read of the space's whole subtree that does not
-# enter child spaces (stopAt: ["space"]: a child space is its face row): depth 1 the space's posts and child spaces,
-# depth 2 each post's responses, tasks and form responses (posts whose parentPost is that post). Rooms are not asked:
-# the server answers no room node (resolver/boot.go bootNode), and one such row would fail the whole read. A stage's feed
-# filters the tree's posts by Post.stage on the client (subtree has no stage filter). node(id) reads a single post
+# enter child spaces or templates: only the child space face belongs to this page, and template snapshots are not
+# live children. Depth 1 is the space's posts and child spaces,
+# depth 2 each post's responses, tasks and form responses. The room-kind filter selects only the Updates room. The
+# sidebar reads its count here and its latest event through Matrix. A stage filters posts by Post.stage.
+# node(id) reads a single post
 # outside the tree (PostDetail); the members reader the virtual contributors (SpaceVirtualContributors).
 query SpacePage($space: UUID!, $withSpace: Boolean!) {
   ...SpacePageRoots
@@ -25,8 +26,10 @@ query SpaceTree($space: UUID!, $treeFirst: Int!, $after: String) {
   tree: subtree(
     root: $space
     maxDepth: 2
-    types: ["post", "space"]
-    stopAt: ["space"]
+    types: ["post", "space", "room"]
+    kinds: ["updates"]
+    kindTypes: ["room"]
+    stopAt: ["space", "template"]
     first: $treeFirst
     after: $after
   ) {
@@ -37,6 +40,8 @@ query SpaceTree($space: UUID!, $treeFirst: Int!, $after: String) {
         entityType
         ...PostCard
         ...NativeSubspaceCard
+        ... on Space { subspaceSortOrder: sortOrder }
+        ... on Room { kind messageCount }
       }
     }
     pageInfo { hasNextPage endCursor }
@@ -61,7 +66,7 @@ fragment ActorIdentity on Actor {
   id
   actorType
   url
-  about { displayName avatar { alt file { url } } }
+  about { displayName avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value } }
 }
 
 fragment LeadFace on Actor {
@@ -93,16 +98,17 @@ fragment SpaceDocument on Space {
     tagline
     description
     location
-    facets { namespace name value }
-    avatar { alt file { id url } }
-    banner { alt aspectRatio file { id url } }
-    card { alt file { id url } }
+    avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+    banner: facets(namespace: "profile", names: ["banner"]) { namespace name value }
+    card: facets(namespace: "profile", names: ["card"]) { namespace name value }
+    facets(namespace: "core") { namespace name value }
   }
   guidelines
   applicationForm
   host { ...LeadFace account { id } }
   leads { ...LeadFace }
-  stages { id name description sortOrder }
+  stages { id name description sortOrder settings }
+  currentStage { id }
   membership { roles status request { id state direction message createdAt createdBy { ...ActorIdentity } } }
   parent { id url can { join apply } membership { status } }
   entitlements { name }
@@ -137,11 +143,11 @@ fragment ResponseCard on Post {
   about { displayName description }
   links { id title description uri file { id url } sortOrder }
   author { ...ActorIdentity }
-  room { id messageCount }
-  can { update delete moveTask }
+  room { id messageCount can { react deleteAny } }
+  can { update delete moveTask comment }
   content {
     __typename
-    ... on DocumentContent { document { id docType textSnapshot preview { url } about { displayName } } }
+    ... on DocumentContent { document { id docType preview { url } about { displayName } } }
     ... on LinkContent { link { id uri title description file { id url } } }
   }
 }
@@ -167,14 +173,13 @@ fragment PostBody on Post {
   links { id title description uri file { id url } sortOrder }
   author { ...ActorIdentity }
   publishedBy { ...ActorIdentity }
-  # The flags the client reads, each from its declared read_can_rules on the card and node(id) alike; the comment
-  # control follows can.comment. The room's own grants are not asked: the server answers no room node (spaces 2026-11-26).
-  room { id messageCount }
+  # The post carries the comment verdict, and the room carries the reaction and redaction verdicts.
+  room { id messageCount can { react deleteAny } }
   can { read update delete respond comment move moveTask manageColumns }
   content {
     __typename
     ... on DocumentContent {
-      document { id docType url textSnapshot preview { url } about { displayName } can { read edit } }
+      document { id docType url preview { url } about { displayName } can { read edit share } }
     }
     ... on LinkContent { link { id uri title description file { id url } } }
     ... on GalleryContent { images { alt file { id url mime } } }
@@ -211,7 +216,8 @@ fragment PostBody on Post {
         isContentPublic
         tags
         membership { status }
-        about { displayName tagline description card { file { url } } avatar { file { url } } }
+        about { displayName tagline description avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+          card: facets(namespace: "profile", names: ["card"]) { namespace name value } }
         leads { ...ActorIdentity }
       }
     }

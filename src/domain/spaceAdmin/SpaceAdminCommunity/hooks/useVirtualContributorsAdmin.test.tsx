@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { describe, expect, it } from 'vitest';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import type { SpaceCommunityCandidate } from '@/domain/spaceAdmin/SpaceAdminCommunity/native/spaceCommunityNative';
 import useVirtualContributorsAdmin from './useVirtualContributorsAdmin';
 
@@ -20,13 +21,7 @@ const vc = (id: string) => ({
   actorType: 'virtual_contributor',
   url: `/vc/${id}`,
   keywords: ['kb'],
-  about: {
-    __typename: 'About',
-    displayName: id,
-    description: `About ${id}`,
-    location: null,
-    avatar: null,
-  },
+  about: { ...aboutFacetFixture(), __typename: 'About', displayName: id, description: `About ${id}`, location: null },
 });
 const page = (ids: string[], endCursor: string | null) => ({
   candidates: {

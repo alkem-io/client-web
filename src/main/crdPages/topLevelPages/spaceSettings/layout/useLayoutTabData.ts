@@ -1,14 +1,19 @@
+import { useApolloClient } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
-  refetchInnovationFlowSettingsQuery,
-  useInnovationFlowSettingsQuery,
-  useSpaceSettingsQuery,
-  useUpdateCalloutFlowStateMutation,
-  useUpdateCalloutsSortOrderMutation,
-  useUpdateInnovationFlowStateMutation,
-  useUpdateInnovationFlowStateSettingsMutation,
-  useUpdateInnovationFlowStatesSortOrderMutation,
-} from '@/core/apollo/generated/apollo-hooks';
+  SpaceTreeDocument,
+  useSpaceDeleteStageMutation,
+  useSpaceLayoutSettingsQuery,
+  useSpaceMoveLayoutPostMutation,
+  useSpaceReorderLayoutPostsMutation,
+  useSpaceReorderStagesMutation,
+  useSpaceSetCurrentStageMutation,
+  useSpaceUpsertStageMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import type { SpaceTreeQuery, SpaceTreeQueryVariables } from '@/core/apollo/generated-v2/graphql-schema';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useNotification } from '@/core/ui/notifications/useNotification';
 import type {
   LayoutColumnId,
   LayoutPoolColumn,
@@ -16,9 +21,17 @@ import type {
   LayoutSaveBarState,
   PhaseLayoutInput,
 } from '@/crd/components/space/settings/SpaceSettingsLayoutView.types';
-import useInnovationFlowSettings from '@/domain/collaboration/InnovationFlow/InnovationFlowDialogs/useInnovationFlowSettings';
+import { pageSpace } from '@/domain/space/context/spacePageShellMapper';
+import {
+  appendPage,
+  orderedStages,
+  spaceTreeVariables,
+  treePosts,
+  useSpacePageData,
+  useSpaceTree,
+} from '@/domain/space/hooks/useSpacePage';
 import { errorMessage, type TabUnsavedChanges } from '@/main/crdPages/utils/tabUnsavedChanges';
-import { mapCollaborationToLayoutColumns, type SpaceLevelTag } from './layoutMapper';
+import { mapSpaceToLayoutColumns } from './layoutMapper';
 
 export type {
   LayoutPoolColumn,
@@ -27,6 +40,7 @@ export type {
 
 export type UseLayoutTabDataResult = {
   columns: LayoutPoolColumn[];
+  hasStagePolicy: boolean;
   saveBar: LayoutSaveBarState;
   loading: boolean;
   error: Error | null;
@@ -69,10 +83,11 @@ export type UseLayoutTabDataResult = {
    * across all viewers without disturbing any other setting.
    */
   onToggleVisibility: (columnId: LayoutColumnId, nextHidden: boolean) => Promise<void>;
-  /** Underlying ids — useful for the view's useColumnMenu consumer. */
-  collaborationId: string;
-  innovationFlowId: string;
-  calloutsSetId: string;
+  changeActiveStage: (id: string) => Promise<void>;
+  saveStageDetails: (id: string, title: string, description: string) => Promise<void>;
+  saveStageSettings: (id: string, settings: Record<string, unknown>) => Promise<void>;
+  subspaceSidebar: readonly string[];
+  stages: ReadonlyArray<{ id: string; sortOrder: number }>;
   /**
    * Phase add/delete (immediate-save) — adds a new flow state at the end (or
    * after `afterStateId` if provided) and resets the rename buffer so the
@@ -99,14 +114,7 @@ export type UseLayoutTabDataResult = {
    * mutation (e.g. "Replace innovation flow") that the parent already
    * refetched — without it the buffer keeps showing the pre-mutation columns.
    */
-  reseedFromServer: () => void;
-  /**
-   * Innovation flow states as persisted on the server (never the unsaved column buffer) —
-   * passed to `useColumnMenu`'s `innovationFlowStates` option so `onSaveLayout` can verify
-   * the target state exists, and to Customize Sidebar, which reads and writes the persisted
-   * first state's sidebar.
-   */
-  innovationFlowStates: ReadonlyArray<{ id: string; sortOrder: number; settings: { sidebar: readonly string[] } }>;
+  reseedFromServer: () => Promise<void>;
 };
 
 type Snapshot = {
@@ -168,65 +176,62 @@ function columnsEqual(a: LayoutPoolColumn[], b: LayoutPoolColumn[]): boolean {
   return true;
 }
 
-export function useLayoutTabData(spaceId: string, level: SpaceLevelTag): UseLayoutTabDataResult {
-  // Fetch the space settings to resolve the collaboration ID (on
-  // space.collaboration.id). The per-phase layout settings (descriptionDisplayMode,
-  // showPublishDetails) are now on the innovation flow states themselves and are
-  // seeded from the InnovationFlowSettings query below; the space-wide
-  // calloutDescriptionDisplayMode is deprecated (REMOVE_AFTER=2026-10-31).
-  const {
-    data: settingsData,
-    loading: settingsLoading,
-    error: settingsError,
-  } = useSpaceSettingsQuery({ variables: { spaceId }, skip: !spaceId });
-
-  const collaborationId = settingsData?.lookup.space?.collaboration.id ?? '';
-
-  const {
-    data: flowData,
-    loading: flowLoading,
-    error: flowError,
-  } = useInnovationFlowSettingsQuery({
-    variables: { collaborationId },
-    skip: !collaborationId,
-  });
-
+export function useLayoutTabData(spaceId: string): UseLayoutTabDataResult {
+  const client = useApolloClient();
+  const { t } = useTranslation();
+  const notify = useNotification();
+  const space = pageSpace(useSpacePageData(spaceId, 'space')?.node, spaceId);
+  const layout = useSpaceLayoutSettingsQuery({ variables: { space: spaceId }, skip: !spaceId });
+  const { tree, error: treeError, loading: treeLoading } = useSpaceTree(spaceId);
+  const settings = layout.data?.node;
+  const layoutSettings = settings && 'stagePolicy' in settings ? settings : undefined;
+  const policy = layoutSettings?.stagePolicy;
+  const complete = !!tree && !tree.pageInfo.hasNextPage;
   const [columns, setColumns] = useState<LayoutPoolColumn[]>([]);
   const snapshotRef = useRef<Snapshot | null>(null);
   const [saveBar, setSaveBar] = useState<LayoutSaveBarState>({ kind: 'clean' });
   const [isStructureMutating, setIsStructureMutating] = useState(false);
-  // Bumped by `reseedFromServer` to force the seed effect to re-run even when
-  // the flowData/settingsData references haven't changed since the last render
-  // (the refetch landed BEFORE the snapshot was dropped, so the effect already
-  // bailed once with the new data still in scope).
   const [reseedToken, setReseedToken] = useState(0);
+  const [upsertStage] = useSpaceUpsertStageMutation();
+  const [deleteStage] = useSpaceDeleteStageMutation();
+  const [reorderStages] = useSpaceReorderStagesMutation();
+  const [setCurrentStage] = useSpaceSetCurrentStageMutation();
+  const [movePost] = useSpaceMoveLayoutPostMutation();
+  const [reorderPosts] = useSpaceReorderLayoutPostsMutation();
 
-  const [updateInnovationFlowState] = useUpdateInnovationFlowStateMutation();
-  const [updateInnovationFlowStateSettings] = useUpdateInnovationFlowStateSettingsMutation();
-  const [updateCalloutFlowState] = useUpdateCalloutFlowStateMutation();
-  const [updateCalloutsSortOrder] = useUpdateCalloutsSortOrderMutation();
-  const [updateInnovationFlowStatesSortOrder] = useUpdateInnovationFlowStatesSortOrderMutation();
+  // Save failures show in the unsaved-changes bar, with the server's reason.
+  const serverErrorMessage = useServerErrorMessage();
 
-  // Borrow only the structural action handlers from the legacy hook —
-  // they handle the create+sortOrder atomicity and refetches.
-  const innovationFlowSettings = useInnovationFlowSettings({
-    collaborationId,
-    skip: !collaborationId,
-  });
-
-  // Seed the buffer once, from the first successful query pair.
-  // Per-phase layout settings (descriptionDisplayMode, showPublishDetails) are now on
-  // innovation flow states and seeded via mapCollaborationToLayoutColumns.
   useEffect(() => {
-    if (snapshotRef.current !== null) return;
-    const collaboration = flowData?.lookup.collaboration;
-    // settingsData is used only for the collaborationId (resolved above). The
-    // per-phase layout values come from the flow states in flowData.
-    if (!collaboration || !settingsData) return;
-    const nextColumns = mapCollaborationToLayoutColumns(collaboration, level);
-    snapshotRef.current = toSnapshot(nextColumns);
-    setColumns(nextColumns);
-  }, [flowData, settingsData, reseedToken, level]);
+    snapshotRef.current = null;
+    setColumns([]);
+  }, [spaceId]);
+
+  useEffect(() => {
+    if (snapshotRef.current || !space || !complete || !layoutSettings) return;
+    const seeded = mapSpaceToLayoutColumns(space, layoutSettings, treePosts(tree));
+    snapshotRef.current = toSnapshot(seeded);
+    setColumns(seeded);
+  }, [space, tree, complete, layoutSettings, reseedToken]);
+
+  const reloadTree = async () => {
+    const variables = spaceTreeVariables(spaceId);
+    let result: SpaceTreeQuery['tree'];
+    let after: string | undefined;
+    do {
+      const { data } = await client.query<SpaceTreeQuery, SpaceTreeQueryVariables>({
+        query: SpaceTreeDocument,
+        variables: { ...variables, after },
+        fetchPolicy: 'no-cache',
+      });
+      if (!data.tree) throw new Error('Space posts are unavailable');
+      result = appendPage(result, data.tree);
+      const { endCursor, hasNextPage } = data.tree.pageInfo;
+      if (hasNextPage && (!endCursor || endCursor === after)) throw new Error('Space tree cursor did not advance');
+      after = hasNextPage ? (endCursor ?? undefined) : undefined;
+    } while (after);
+    client.writeQuery({ query: SpaceTreeDocument, variables, data: { tree: result } });
+  };
 
   // Dirty flag — tracks whether the buffer differs from the snapshot.
   // Using state (not useMemo on a ref) so it updates when onSave/onReset clear it.
@@ -330,45 +335,35 @@ export function useLayoutTabData(spaceId: string, level: SpaceLevelTag): UseLayo
     }
   };
 
-  /**
-   * Visibility toggle — immediate-save, NOT part of the Save Changes buffer (mirrors the
-   * active-phase + default-template actions). Optimistically flips `isHidden` on buffer and
-   * snapshot so the kebab + badge update instantly, then persists via the settings-only
-   * mutation carrying ONLY `visible` — omitting the other settings/description leaves them
-   * unchanged, so a concurrent layout or description edit is never reverted (FR-013).
-   */
+  const writeStage = async (
+    id: string,
+    patch: { name?: string; description?: string; settings?: Record<string, unknown> }
+  ) => {
+    const stage = space?.stages?.find(item => item.id === id);
+    if (!stage) throw new Error('The stage is missing from the space');
+    await upsertStage({
+      variables: { owner: spaceId, input: { id, name: stage.name, description: stage.description, ...patch } },
+    });
+  };
+
+  const saveStageDetails = (id: string, name: string, description: string) => writeStage(id, { name, description });
+  const saveStageSettings = (id: string, settings: Record<string, unknown>) => writeStage(id, { settings });
+
   const onToggleVisibility = async (columnId: LayoutColumnId, nextHidden: boolean): Promise<void> => {
-    const state = innovationFlowSettings.data.innovationFlow?.states?.find(s => s.id === columnId);
-    if (!state) return;
-
-    // Snapshot the pre-toggle state so a failed persist can roll the optimistic flip back —
-    // otherwise the kebab/badge stay toggled while the server is unchanged, and because the
-    // snapshot is mutated too, dirty-tracking would wrongly read as clean.
-    const previousColumns = columns;
-    const previousSnapshot = snapshotRef.current;
-
-    const applyHidden = (cols: LayoutPoolColumn[]) =>
-      cols.map(c => (c.id === columnId ? { ...c, isHidden: nextHidden } : c));
-    setColumns(prev => applyHidden(prev));
-    if (snapshotRef.current) {
-      snapshotRef.current = { ...snapshotRef.current, columns: applyHidden(snapshotRef.current.columns) };
-    }
-
     try {
-      await updateInnovationFlowStateSettings({
-        variables: {
-          innovationFlowStateId: columnId,
-          // Settings-only: send just `visible` (inverse of `isHidden`); everything else omitted
-          // is left unchanged, so a concurrent rename/description/layout edit is never clobbered.
-          settings: { visible: !nextHidden },
-        },
-        refetchQueries: [refetchInnovationFlowSettingsQuery({ collaborationId })],
-      });
-    } catch (error) {
-      setColumns(previousColumns);
-      snapshotRef.current = previousSnapshot;
-      throw error;
+      await saveStageSettings(columnId, { visible: !nextHidden });
+      const update = (items: LayoutPoolColumn[]) =>
+        items.map(item => (item.id === columnId ? { ...item, isHidden: nextHidden } : item));
+      setColumns(update);
+      if (snapshotRef.current) snapshotRef.current = { columns: update(snapshotRef.current.columns) };
+    } catch {
+      notify(t('apollo.errors.network.generic'), 'error');
     }
+  };
+
+  const changeActiveStage = async (id: string) => {
+    await setCurrentStage({ variables: { space: spaceId, stage: id } });
+    markCurrentPhaseChanged(id);
   };
 
   /** Update both buffer and snapshot for a column saved directly via the Edit Details dialog. */
@@ -431,93 +426,39 @@ export function useLayoutTabData(spaceId: string, level: SpaceLevelTag): UseLayo
     setSaveBar({ kind: 'saving' });
 
     try {
-      // 0) Column reorder — fire first so subsequent column-rename mutations
-      //    (and the local snapshot we set at the end) reflect the final order.
-      //    The mutation persists the new sortOrder; we already updated the
-      //    local buffer when the drag ended, so no UI shuffle on success.
-      const innovationFlowId = flowData?.lookup.collaboration?.innovationFlow.id ?? '';
-      const priorOrder = snap.columns.map(c => c.id);
-      const nextOrder = columns.map(c => c.id);
-      const orderChanged =
-        innovationFlowId.length > 0 &&
-        priorOrder.length === nextOrder.length &&
-        priorOrder.some((id, i) => id !== nextOrder[i]);
-      if (orderChanged) {
-        await updateInnovationFlowStatesSortOrder({
-          variables: { innovationFlowID: innovationFlowId, stateIDs: nextOrder },
-        });
+      const priorOrder = snap.columns.map(column => column.id);
+      const nextOrder = columns.map(column => column.id);
+      if (priorOrder.some((id, index) => id !== nextOrder[index])) {
+        await reorderStages({ variables: { input: { parent: spaceId, ids: nextOrder } } });
       }
 
-      // 1) Column renames — only fire when title or description actually changed.
-      const renames = columns.filter(col => {
-        const prior = snap.columns.find(p => p.id === col.id);
-        return prior && (prior.title !== col.title || prior.description !== col.description);
-      });
-      for (const col of renames) {
-        await updateInnovationFlowState({
-          variables: {
-            innovationFlowStateId: col.id,
-            displayName: col.title,
-            description: col.description,
-          },
-        });
-      }
-
-      // 2) Callout moves — only retag callouts that actually changed column.
-      //    A callout needs retagging if:
-      //    (a) it was dragged to a different column (its snapshot column title ≠ its buffer column title), OR
-      //    (b) it stayed in the same column but that column's title was renamed.
-      //    We use the SNAPSHOT's column titles to detect changes (not the buffer's).
-      const titleRenameMap = new Map<string, string>(); // old title → new title
-      for (const col of renames) {
-        const prior = snap.columns.find(p => p.id === col.id);
-        if (prior && prior.title !== col.title) {
-          titleRenameMap.set(prior.title, col.title);
+      for (const column of columns) {
+        const prior = snap.columns.find(item => item.id === column.id);
+        if (prior && (prior.title !== column.title || prior.description !== column.description)) {
+          await saveStageDetails(column.id, column.title, column.description);
         }
       }
 
-      const calloutMoves: Array<{ calloutId: string; flowStateTagsetId: string; value: string }> = [];
-      for (const col of columns) {
-        for (const callout of col.callouts) {
-          const prior = findCalloutInSnapshot(snap.columns, callout.id);
-          if (!prior) continue;
-          // What tag does this callout currently carry on the server?
-          const serverTag = prior.columnTitle;
-          // What tag should it carry after save?
-          const targetTag = col.title;
-          // Only issue a mutation if the tag will actually change.
-          if (serverTag !== targetTag) {
-            calloutMoves.push({
-              calloutId: callout.id,
-              flowStateTagsetId: callout.flowStateTagsetId,
-              value: targetTag,
-            });
+      const priorStages = new Map(snap.columns.flatMap(column => column.callouts.map(post => [post.id, column.id])));
+      let postsChanged = false;
+      for (const column of columns) {
+        for (const post of column.callouts) {
+          if (priorStages.get(post.id) !== column.id) {
+            await movePost({ variables: { id: post.id, stage: column.id } });
+            postsChanged = true;
           }
         }
       }
-      for (const move of calloutMoves) {
-        await updateCalloutFlowState({ variables: move });
-      }
-
-      // 3) Within-column reorders — only fire for columns whose order changed.
-      const calloutsSetId = flowData?.lookup.collaboration?.calloutsSet.id ?? '';
-      if (calloutsSetId) {
-        for (const col of columns) {
-          const prior = snap.columns.find(p => p.id === col.id);
-          if (!prior) continue;
-          const orderChanged =
-            prior.callouts.length !== col.callouts.length ||
-            prior.callouts.some((c, i) => c.id !== col.callouts[i]?.id);
-          if (orderChanged) {
-            await updateCalloutsSortOrder({
-              variables: { calloutsSetID: calloutsSetId, calloutIds: col.callouts.map(c => c.id) },
-            });
-          }
+      for (const column of columns) {
+        const ids = column.callouts.map(post => post.id);
+        const initial = snap.columns.find(item => item.id === column.id)?.callouts;
+        if (ids.length && (ids.length !== initial?.length || ids.some((id, index) => id !== initial[index].id))) {
+          await reorderPosts({ variables: { input: { parent: column.id, ids } } });
+          postsChanged = true;
         }
       }
 
-      // No refetch needed — update the snapshot to match the buffer directly.
-      // We know exactly what the server state is now (our buffer was accepted).
+      if (postsChanged) await reloadTree();
       snapshotRef.current = toSnapshot(columns);
       setIsDirty(false);
       setSaveBar({ kind: 'clean' });
@@ -525,21 +466,17 @@ export function useLayoutTabData(spaceId: string, level: SpaceLevelTag): UseLayo
     } catch (err) {
       setSaveBar({
         kind: 'saveError',
-        message: errorMessage(err),
+        message: serverErrorMessage(err, errorMessage(err)),
       });
       return false;
     }
   };
 
-  // Structural actions — fire immediately, then reset the rename buffer so the
-  // seed effect re-seeds from the refetched query.
+  // Structural actions reseed the buffer from the normalized mutation results.
   const resetSnapshotForReseed = () => {
     snapshotRef.current = null;
     setIsDirty(false);
     setSaveBar({ kind: 'clean' });
-    // Bump the seed token so the seed effect re-runs even when flowData /
-    // settingsData haven't changed since their last render — common when the
-    // refetched data landed BEFORE we nulled the snapshot.
     setReseedToken(t => t + 1);
   };
 
@@ -554,13 +491,26 @@ export function useLayoutTabData(spaceId: string, level: SpaceLevelTag): UseLayo
   }): Promise<void> => {
     setIsStructureMutating(true);
     try {
-      await innovationFlowSettings.actions.createState(
-        { displayName, description, sortOrder: 0, settings: { allowNewCallouts: true } },
-        afterStateId
-      );
-      // `createState` now awaits its refetch queries, so by the time it
-      // resolves the InnovationFlowSettings cache holds the final, de-collided
-      // column order — safe to drop the snapshot and reseed straight away.
+      const priorIds = new Set(space?.stages?.map(stage => stage.id));
+      const { data } = await upsertStage({
+        variables: {
+          owner: spaceId,
+          withDefaultTemplate: true,
+          input: { name: displayName, description, settings: { allow_new_posts: true } },
+        },
+      });
+      const updated = data?.upsertStage;
+      if (!updated || !('stages' in updated)) throw new Error('The server did not return the new stage');
+      const stages = orderedStages(updated.stages);
+      const created = stages.find(stage => !priorIds.has(stage.id));
+      if (afterStateId && created) {
+        const ids = stages.filter(stage => stage.id !== created.id).map(stage => stage.id);
+        const target = ids.indexOf(afterStateId);
+        if (target >= 0) {
+          ids.splice(target + 1, 0, created.id);
+          await reorderStages({ variables: { input: { parent: spaceId, ids } } });
+        }
+      }
       resetSnapshotForReseed();
     } finally {
       setIsStructureMutating(false);
@@ -570,37 +520,29 @@ export function useLayoutTabData(spaceId: string, level: SpaceLevelTag): UseLayo
   const onDeleteState = async (stateId: string): Promise<void> => {
     setIsStructureMutating(true);
     try {
-      // The backend rejects deleting the currently-active state. If the user
-      // targets the active phase, advance the active state to the *adjacent*
-      // surviving state first, then delete: prefer the next state by sortOrder
-      // (so phase progression continues forward), and fall back to the
-      // previous state when the active phase being deleted is the last one.
-      const flow = innovationFlowSettings.data.innovationFlow;
-      if (flow?.currentState?.id === stateId) {
-        const deleted = (flow.states ?? []).find(s => s.id === stateId);
-        const remaining = (flow.states ?? []).filter(s => s.id !== stateId).sort((a, b) => a.sortOrder - b.sortOrder);
-        const nextActive =
-          remaining.find(s => s.sortOrder > (deleted?.sortOrder ?? -1)) ?? remaining[remaining.length - 1];
-        if (nextActive) {
-          await innovationFlowSettings.actions.updateInnovationFlowCurrentState(nextActive.id);
-        }
+      if (space?.currentStage?.id === stateId) {
+        const stages = orderedStages(space.stages);
+        const index = stages.findIndex(stage => stage.id === stateId);
+        const next = stages[index + 1] ?? stages[index - 1];
+        if (next) await changeActiveStage(next.id);
       }
-      await innovationFlowSettings.actions.deleteState(stateId);
-      // `deleteState` now awaits its refetch, so the cache already reflects the
-      // post-delete column set — reseed directly.
+      await deleteStage({ variables: { id: stateId } });
+      await reloadTree();
       resetSnapshotForReseed();
     } finally {
       setIsStructureMutating(false);
     }
   };
 
-  const flowSettings = innovationFlowSettings.data.innovationFlow?.settings;
+  const spaceSettings = space?.settings as { subspace_sidebar?: string[] } | undefined;
+  const error = layout.error ?? treeError ?? null;
 
   return {
     columns,
+    hasStagePolicy: !!policy,
     saveBar,
-    loading: settingsLoading || flowLoading,
-    error: settingsError ?? flowError ?? null,
+    loading: Boolean(spaceId && !error && (!space || !complete || layout.loading || treeLoading)),
+    error,
     onReorder,
     onReorderColumns,
     onMoveToColumn,
@@ -620,25 +562,20 @@ export function useLayoutTabData(spaceId: string, level: SpaceLevelTag): UseLayo
     markTemplateSaved,
     markCurrentPhaseChanged,
     onToggleVisibility,
-    collaborationId,
-    innovationFlowId: flowData?.lookup.collaboration?.innovationFlow.id ?? '',
-    calloutsSetId: flowData?.lookup.collaboration?.calloutsSet.id ?? '',
+    changeActiveStage,
+    saveStageDetails,
+    saveStageSettings,
+    subspaceSidebar: spaceSettings?.subspace_sidebar ?? [],
+    stages: orderedStages(space?.stages),
     onCreateState,
     onDeleteState,
-    minimumNumberOfStates: flowSettings?.minimumNumberOfStates ?? 0,
-    maximumNumberOfStates: flowSettings?.maximumNumberOfStates ?? Number.POSITIVE_INFINITY,
-    existingCalloutsCount: flowData?.lookup.collaboration?.calloutsSet.callouts?.length ?? 0,
+    minimumNumberOfStates: policy?.min ?? 0,
+    maximumNumberOfStates: policy?.max ?? Number.POSITIVE_INFINITY,
+    existingCalloutsCount: treePosts(tree).length,
     isStructureMutating,
-    reseedFromServer: resetSnapshotForReseed,
-    innovationFlowStates: innovationFlowSettings.data.innovationFlow?.states ?? [],
+    reseedFromServer: async () => {
+      await Promise.all([reloadTree(), layout.refetch()]);
+      resetSnapshotForReseed();
+    },
   };
-}
-
-function findCalloutInSnapshot(columns: LayoutPoolColumn[], calloutId: string): { columnTitle: string } | null {
-  for (const col of columns) {
-    if (col.callouts.some(c => c.id === calloutId)) {
-      return { columnTitle: col.title };
-    }
-  }
-  return null;
 }

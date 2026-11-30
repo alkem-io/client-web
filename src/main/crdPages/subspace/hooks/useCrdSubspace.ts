@@ -9,8 +9,15 @@ import {
   type SidebarWidgetId,
 } from '@/crd/components/space/settings/SpaceSettingsLayoutView.types';
 import { getInitials } from '@/crd/lib/getInitials';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { pageSpace, rootFaceAbout } from '@/domain/space/context/spacePageShellMapper';
-import { orderedStages, treeSubspaces, useSpacePageData, useSpaceTree } from '@/domain/space/hooks/useSpacePage';
+import {
+  orderedStages,
+  stageSettings,
+  treeSubspaces,
+  useSpacePageData,
+  useSpaceTree,
+} from '@/domain/space/hooks/useSpacePage';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
 import { useNativeRouteSpace } from '@/main/routing/urlResolver/native/useNativeRouteSpace';
 import { mapSpaceVisibility, type SpaceVisibilityData } from '../../space/dataMappers/spacePageDataMapper';
@@ -70,7 +77,7 @@ export type CrdSubspacePageData = {
   }>;
   visibility: SpaceVisibilityData;
 
-  /** Phases are the space's stages; the current stage is not served yet (021 tasks.md S01). */
+  /** The visible phases in stored stage order (021 FR-006). */
   phases: SubspaceFlowPhase[];
   currentPhaseId: string | undefined;
   canEditFlow: boolean;
@@ -110,13 +117,14 @@ export function useCrdSubspace(): CrdSubspacePageData {
 
   // The collapsed rail and the 7 rows read the subspaces of the page's space tree.
   const spaceTree = useSpaceTree(subspaceId);
-  const subspaces = treeSubspaces(spaceTree.tree).map(child => ({
-    name: child.about.displayName,
-    initials: getInitials(child.about.displayName),
+  const showPins = settings?.sort_mode !== 'custom';
+  const subspaces = (treeSubspaces(spaceTree.tree, !showPins) ?? []).map(child => ({
+    name: child.about.displayName ?? '',
+    initials: getInitials(child.about.displayName ?? ''),
     href: child.url ?? '',
-    avatarUrl: child.about.avatar?.file.url,
+    avatarUrl: aboutImage(child.about, 'avatar')?.uri,
     isPrivate: !child.isContentPublic,
-    isPinned: settings?.sort_mode === 'alphabetical' && Boolean(child.pinned),
+    isPinned: showPins && Boolean(child.pinned),
   }));
 
   const subspaceProfile = subspace.about.profile;
@@ -172,13 +180,15 @@ export function useCrdSubspace(): CrdSubspacePageData {
     visibility: mapSpaceVisibility(space?.status as SpaceVisibility | undefined),
 
     phases: mapInnovationFlowPhases(
-      orderedStages(space?.stages).map(stage => ({
-        id: stage.id,
-        displayName: stage.name,
-        description: stage.description,
-      }))
+      orderedStages(space?.stages)
+        .filter(stage => stageSettings(stage.settings).visible !== false)
+        .map(stage => ({
+          id: stage.id,
+          displayName: stage.name,
+          description: stage.description,
+        }))
     ),
-    currentPhaseId: undefined,
+    currentPhaseId: space?.currentStage?.id,
     canEditFlow: permissions.canUpdate,
 
     level: subspace.level === SpaceLevel.L2 ? 'L2' : 'L1',

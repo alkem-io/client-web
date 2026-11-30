@@ -60,6 +60,22 @@ describe('ChatMessageBubble', () => {
     expect(img).toHaveAttribute('alt', '');
   });
 
+  test('the group sender avatar shows the availability dot and opens the sender card', async () => {
+    const { getByRole, findByText } = render(
+      <ChatMessageBubble
+        message={{
+          ...baseMessage,
+          author: { id: 'u1', name: 'Alice Smith', statusMessage: 'In a workshop', presence: 'online' },
+        }}
+        avatarGutter={true}
+        showAvatar={true}
+        showAuthor={true}
+      />
+    );
+    fireEvent.click(getByRole('button', { name: 'Alice Smith, In a workshop presence.online' }));
+    expect(await findByText('In a workshop')).toBeInTheDocument();
+  });
+
   test('avatarGutter without showAvatar renders the spacer and no avatar', () => {
     const { container } = render(
       <ChatMessageBubble message={baseMessage} avatarGutter={true} showAvatar={false} showAuthor={false} />
@@ -86,8 +102,9 @@ describe('ChatMessageBubble', () => {
     const { getByText, container } = render(
       <ChatMessageBubble message={vcMessage} avatarGutter={true} showAvatar={true} showAuthor={true} />
     );
-    const nameSpan = getByText('Alice Smith');
-    expect(nameSpan).not.toHaveClass('sr-only');
+    // The avatar button names the sender too, in screen-reader-only text.
+    const nameSpan = getByText('Alice Smith', { selector: ':not(.sr-only)' });
+    expect(nameSpan).toBeInTheDocument();
     // VC badge renders (VirtualContributorBadge renders "virtualContributor" key via the mocked t()).
     expect(container.textContent).toContain('virtualContributor');
   });
@@ -333,5 +350,49 @@ describe('ChatMessageBubble', () => {
       const classes = cornersOf(position, true)?.split(' ') ?? [];
       for (const c of present) expect(classes).toContain(c);
     });
+  });
+});
+
+describe('ChatMessageBubble links', () => {
+  const linkIn = (content: string) => {
+    const { container } = render(<ChatMessageBubble message={{ ...baseMessage, content }} />);
+    return container.querySelector('a');
+  };
+
+  // Chat lives in a popup over whatever page the user is on, so following any web
+  // link in place would lose that page, even when the link stays on the platform.
+  test.each([
+    ['external', '[x](https://example.com/a)'],
+    ['bare external URL', 'https://example.com/a'],
+    ['same-origin', `[x](${window.location.origin}/space/a)`],
+    ['relative', '[x](/space/a)'],
+    ['protocol-relative', '[x](//example.com/a)'],
+  ])('%s link opens in a new tab', (_name, content) => {
+    const link = linkIn(content);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  test('a host can limit new tabs to external links', () => {
+    const { container } = render(
+      <ChatMessageBubble
+        newTabLinks="external"
+        message={{ ...baseMessage, content: `[a](${window.location.origin}/space/a) [b](https://example.com/b)` }}
+      />
+    );
+    const [internal, external] = container.querySelectorAll('a');
+    expect(internal).not.toHaveAttribute('target');
+    expect(external).toHaveAttribute('target', '_blank');
+  });
+
+  test.each([
+    ['fragment', '[x](#section)'],
+    ['mailto', '[x](mailto:a@example.com)'],
+    ['unparseable', '[x](http://)'],
+  ])('%s link stays as it is', (_name, content) => {
+    const link = linkIn(content);
+    expect(link).toHaveAttribute('href');
+    expect(link).not.toHaveAttribute('target');
+    expect(link).not.toHaveAttribute('rel');
   });
 });

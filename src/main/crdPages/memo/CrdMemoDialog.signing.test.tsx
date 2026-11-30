@@ -2,13 +2,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentType, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  AuthenticationType,
-  AuthorizationPrivilege,
-  LicenseEntitlementType,
-  SigningAttemptStatus,
-} from '@/core/apollo/generated/graphql-schema';
+import { AuthorizationPrivilege, LicenseEntitlementType } from '@/core/apollo/generated/graphql-schema';
 import type { MemoSigningDialogProps } from '@/crd/components/memo/MemoSigningDialog';
+import type { MemoDocumentModel } from '@/domain/collaboration/memo/MemoManager/useMemoManager';
 import { CrdMemoDialog } from './CrdMemoDialog';
 
 const mocks = vi.hoisted(() => ({
@@ -16,13 +12,7 @@ const mocks = vi.hoisted(() => ({
   authenticated: true,
   authenticationMethodsOptions: vi.fn(),
   authenticationMethodsResult: {
-    data: {
-      me: {
-        user: {
-          authentication: { methods: ['CLEVERBASE'] },
-        },
-      },
-    },
+    data: { viewer: { actor: { oidcProviders: ['cleverbase'] } } },
     error: undefined,
     loading: false,
   } as Record<string, unknown>,
@@ -33,7 +23,7 @@ const mocks = vi.hoisted(() => ({
     | { open: boolean; memoId: string; onOpenChange: (open: boolean) => void }
     | undefined,
   lastSigningDialogProps: undefined as MemoSigningDialogProps | undefined,
-  memo: undefined as Record<string, unknown> | undefined,
+  memo: undefined as MemoDocumentModel | undefined,
   prepareMutation: vi.fn(),
   provider: undefined as Record<string, unknown> | undefined,
   replaceState: vi.fn(),
@@ -61,15 +51,18 @@ vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
     return mocks.returnAttempt;
   },
   usePrepareMemoSigningMutation: () => [mocks.prepareMutation],
-  useUserSecurityAuthenticationMethodsQuery: (options: unknown) => {
-    mocks.authenticationMethodsOptions(options);
-    return mocks.authenticationMethodsResult;
-  },
   useVerifyMemoSignatureLazyQuery: (options: unknown) => {
     mocks.verificationQueryOptions(options);
     return [mocks.verificationQuery, mocks.verificationResult];
   },
-  useUpdateMemoDisplayNameMutation: () => [vi.fn(), { loading: false }],
+}));
+
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useRenameMemoDocumentMutation: () => [vi.fn(), { loading: false }],
+  useUserSecurityAuthenticationMethodsQuery: (options: unknown) => {
+    mocks.authenticationMethodsOptions(options);
+    return mocks.authenticationMethodsResult;
+  },
 }));
 
 vi.mock('@/core/auth/authentication/hooks/useAuthenticationContext', () => ({
@@ -92,8 +85,11 @@ vi.mock('@/domain/space/hooks/useSubSpace', () => ({
   useSubSpace: () => ({ subspace: { about: { membership: {} } } }),
 }));
 vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({ default: () => ({ spaceLevel: 'L0' }) }));
-vi.mock('@/main/crdPages/markdown/useMarkdownEditorIntegration', () => ({
-  useMarkdownEditorIntegration: () => ({ iframeAllowedUrls: [], onError: vi.fn(), onImageUpload: vi.fn() }),
+vi.mock('@/main/crdPages/markdown/useNativeMarkdownUpload', () => ({
+  useNativeMarkdownUpload: () => ({ iframeAllowedUrls: [], onError: vi.fn(), uploadImage: vi.fn() }),
+}));
+vi.mock('@/domain/collaboration/realTimeCollaboration/CollaborationSettings/useDocumentCollaborationMetadata', () => ({
+  useDocumentCollaborationMetadata: () => undefined,
 }));
 vi.mock('@/domain/collaboration/memo/MemoManager/useMemoManager', () => ({
   default: () => ({ memo: mocks.memo, loading: false, refreshMemo: mocks.refreshMemo }),
@@ -159,12 +155,12 @@ vi.mock('@/crd/components/memo/MemoDisplayName', () => ({ MemoDisplayName: () =>
 vi.mock('@/crd/forms/markdown/CollaborativeMarkdownEditor', () => ({ CollaborativeMarkdownEditor: () => null }));
 vi.mock('@/main/crdPages/whiteboard/CrdCollaborationSettings', () => ({ CrdCollaborationSettings: () => null }));
 
-const memoWith = (privileges: AuthorizationPrivilege[], signatures: Record<string, unknown>[] = []) => ({
-  authorization: { myPrivileges: privileges },
-  contentUpdatePolicy: 'CONTRIBUTORS',
-  createdBy: undefined,
-  profile: { displayName: 'Signing memo', storageBucket: { id: 'bucket-1' }, url: '/memo-1' },
-  signatures,
+const memoWith = (privileges: AuthorizationPrivilege[], canSign = true): MemoDocumentModel => ({
+  id: 'memo-1',
+  displayName: 'Signing memo',
+  url: '/memo-1',
+  myPrivileges: privileges,
+  canSign,
 });
 
 const renderDialog = () => render(<CrdMemoDialog open={true} memoId="memo-1" onClose={vi.fn()} />);
@@ -189,13 +185,7 @@ describe('CrdMemoDialog signing connector', () => {
     mocks.currentUserLoading = false;
     mocks.currentUserModel = { id: 'user-1' };
     mocks.authenticationMethodsResult = {
-      data: {
-        me: {
-          user: {
-            authentication: { methods: [AuthenticationType.Cleverbase] },
-          },
-        },
-      },
+      data: { viewer: { actor: { oidcProviders: ['cleverbase'] } } },
       error: undefined,
       loading: false,
     };
@@ -246,11 +236,15 @@ describe('CrdMemoDialog signing connector', () => {
 
     await waitFor(() => expect(screen.getByTestId('signing-dialog')).toHaveAttribute('data-stage', 'preview'));
     expect(mocks.requestDurability).toHaveBeenCalledOnce();
-    expect(mocks.prepareMutation).toHaveBeenCalledWith({ variables: { memoID: 'memo-1' } });
+    expect(mocks.prepareMutation).toHaveBeenCalledWith(expect.objectContaining({ variables: { memoID: 'memo-1' } }));
 
     await user.click(screen.getByRole('button', { name: 'continue signing' }));
 
-    await waitFor(() => expect(mocks.continueMutation).toHaveBeenCalledWith({ variables: { attemptID: 'attempt-1' } }));
+    await waitFor(() =>
+      expect(mocks.continueMutation).toHaveBeenCalledWith(
+        expect.objectContaining({ variables: { attemptID: 'attempt-1' } })
+      )
+    );
     expect(mocks.assign).toHaveBeenCalledWith('https://cleverbase.example/authorize');
   });
 
@@ -313,33 +307,6 @@ describe('CrdMemoDialog signing connector', () => {
     setItem.mockRestore();
   });
 
-  it('renders history and new-signature actions independently for an eligible signer', async () => {
-    const user = userEvent.setup();
-    mocks.memo = memoWith(
-      [AuthorizationPrivilege.Contribute],
-      [
-        {
-          id: 'signed-1',
-          status: SigningAttemptStatus.Signed,
-          document: { id: 'document-1', url: '/api/private/document-1' },
-          updatedDate: new Date(),
-        },
-      ]
-    );
-
-    renderDialog();
-
-    expect(screen.getByRole('button', { name: 'memo.signing.title' })).toBeInTheDocument();
-    const history = screen.getByRole('button', { name: 'memo.signing.signedCopiesCount' });
-    expect(history).not.toHaveClass('border');
-    await user.click(history);
-
-    expect(mocks.requestDurability).not.toHaveBeenCalled();
-    expect(mocks.prepareMutation).not.toHaveBeenCalled();
-    expect(screen.getByTestId('history-dialog')).toHaveAttribute('data-memo-id', 'memo-1');
-    expect(screen.queryByTestId('signing-dialog')).not.toBeInTheDocument();
-  });
-
   it('disables duplicate preparation while durability is unresolved', async () => {
     const user = userEvent.setup();
     let releaseDurability!: () => void;
@@ -357,146 +324,6 @@ describe('CrdMemoDialog signing connector', () => {
     releaseDurability();
     await waitFor(() => expect(mocks.prepareMutation).toHaveBeenCalledOnce());
     expect(screen.getByTestId('signing-dialog')).toHaveAttribute('data-stage', 'preview');
-  });
-
-  it('opens signed copies for a READ-only actor without preparing another copy', async () => {
-    const user = userEvent.setup();
-    mocks.memo = memoWith(
-      [AuthorizationPrivilege.Read],
-      [
-        {
-          id: 'signed-1',
-          status: SigningAttemptStatus.Signed,
-          document: { id: 'document-1', url: '/api/private/document-1' },
-          updatedDate: new Date(),
-        },
-      ]
-    );
-    mocks.spaceEntitlements = [];
-    mocks.authenticationMethodsResult = {
-      data: undefined,
-      error: undefined,
-      loading: false,
-    };
-
-    renderDialog();
-    await user.click(screen.getByRole('button', { name: 'memo.signing.signedCopiesCount' }));
-
-    expect(screen.getByTestId('history-dialog')).toHaveAttribute('data-memo-id', 'memo-1');
-    expect(screen.queryByTestId('signing-dialog')).not.toBeInTheDocument();
-    expect(mocks.requestDurability).not.toHaveBeenCalled();
-    expect(mocks.prepareMutation).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: 'close history' }));
-    expect(screen.queryByTestId('history-dialog')).not.toBeInTheDocument();
-  });
-
-  it('does not expose history when the memo has only documentless signing rows', () => {
-    mocks.memo = memoWith(
-      [AuthorizationPrivilege.Read],
-      [{ id: 'incomplete-1', status: SigningAttemptStatus.Signed, document: null, updatedDate: new Date() }]
-    );
-    mocks.spaceEntitlements = [];
-
-    renderDialog();
-
-    expect(screen.queryByRole('button', { name: /memo\.signing\.signedCopies/ })).not.toBeInTheDocument();
-    expect(mocks.requestDurability).not.toHaveBeenCalled();
-    expect(mocks.prepareMutation).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['the space entitlement', [], [AuthenticationType.Cleverbase]],
-    ['a linked Cleverbase identity', [LicenseEntitlementType.SpaceFlagMemoSigning], [AuthenticationType.Email]],
-  ] as const)('opens existing signed copies for a contributor without %s and never prepares', async (_gate, entitlements, methods) => {
-    const user = userEvent.setup();
-    mocks.memo = memoWith(
-      [AuthorizationPrivilege.Contribute],
-      [
-        {
-          id: 'signed-1',
-          status: SigningAttemptStatus.Signed,
-          document: { id: 'document-1', url: '/api/private/document-1' },
-          updatedDate: new Date(),
-        },
-      ]
-    );
-    mocks.spaceEntitlements = [...entitlements];
-    mocks.authenticationMethodsResult = {
-      data: { me: { user: { authentication: { methods: [...methods] } } } },
-      error: undefined,
-      loading: false,
-    };
-
-    renderDialog();
-    await user.click(screen.getByRole('button', { name: 'memo.signing.signedCopiesCount' }));
-
-    expect(screen.getByTestId('history-dialog')).toHaveAttribute('data-memo-id', 'memo-1');
-    expect(screen.queryByTestId('signing-dialog')).not.toBeInTheDocument();
-    expect(mocks.prepareMutation).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    {
-      name: 'CONTRIBUTE',
-      privileges: [AuthorizationPrivilege.Read],
-    },
-    { name: 'the space entitlement', entitlements: [] },
-    { name: 'loaded authentication methods', loading: true },
-    { name: 'available authentication methods', error: new Error('offline') },
-  ])('hides Sign without $name', gate => {
-    mocks.memo = memoWith(gate.privileges ?? [AuthorizationPrivilege.Contribute]);
-    mocks.spaceEntitlements = gate.entitlements ?? [LicenseEntitlementType.SpaceFlagMemoSigning];
-    mocks.authenticationMethodsResult = {
-      data: {
-        me: {
-          user: {
-            authentication: {
-              methods: [AuthenticationType.Cleverbase],
-            },
-          },
-        },
-      },
-      error: gate.error,
-      loading: gate.loading ?? false,
-    };
-
-    renderDialog();
-
-    expect(screen.queryByRole('button', { name: 'memo.signing.title' })).not.toBeInTheDocument();
-  });
-
-  it('shows focusable connected-accounts guidance without invocation for an otherwise eligible unlinked contributor', async () => {
-    const user = userEvent.setup();
-    mocks.authenticationMethodsResult = {
-      data: { me: { user: { authentication: { methods: [AuthenticationType.Email] } } } },
-      error: undefined,
-      loading: false,
-    };
-
-    renderDialog();
-
-    const sign = screen.getByRole('button', { name: 'memo.signing.title' });
-    expect(sign).toBeDisabled();
-    await user.tab();
-    expect(screen.getByRole('link', { name: 'memo.signing.connectCleverbase' })).toHaveAttribute(
-      'href',
-      'https://alkem.io/documentation/en-US/how-to/connected-accounts'
-    );
-    expect(screen.getByText('memo.signing.cleverbaseRequired')).toBeInTheDocument();
-    expect(mocks.requestDurability).not.toHaveBeenCalled();
-    expect(mocks.prepareMutation).not.toHaveBeenCalled();
-  });
-
-  it('skips authentication methods and hides Sign for an unauthenticated actor', () => {
-    mocks.authenticated = false;
-
-    renderDialog();
-
-    expect(mocks.authenticationMethodsOptions).toHaveBeenCalledWith({
-      skip: true,
-    });
-    expect(screen.queryByRole('button', { name: 'memo.signing.title' })).not.toBeInTheDocument();
   });
 
   it('fails preparation when GraphQL returns no prepared attempt', async () => {
@@ -529,6 +356,77 @@ describe('CrdMemoDialog signing connector', () => {
     expect(screen.getByRole('button', { name: 'memo.signing.title' })).toBeDisabled();
   });
 
+  it('shows the signed-copies count as not available yet, never a 0, and never prepares', () => {
+    mocks.memo = memoWith([AuthorizationPrivilege.Read], false);
+    mocks.spaceEntitlements = [];
+
+    renderDialog();
+
+    expect(screen.getByText('memo.signing.signedCopiesNotAvailable')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /memo\.signing\.signedCopies/ })).not.toBeInTheDocument();
+    expect(mocks.prepareMutation).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: 'the served sign verdict', canSign: false },
+    { name: 'the space entitlement', entitlements: [] },
+    { name: 'loaded authentication methods', loading: true },
+    { name: 'available authentication methods', error: new Error('offline') },
+  ])('hides Sign without $name', gate => {
+    mocks.memo = memoWith([AuthorizationPrivilege.Contribute], gate.canSign ?? true);
+    mocks.spaceEntitlements = gate.entitlements ?? [LicenseEntitlementType.SpaceFlagMemoSigning];
+    mocks.authenticationMethodsResult = {
+      data: { viewer: { actor: { oidcProviders: ['cleverbase'] } } },
+      error: gate.error,
+      loading: gate.loading ?? false,
+    };
+
+    renderDialog();
+
+    expect(screen.queryByRole('button', { name: 'memo.signing.title' })).not.toBeInTheDocument();
+  });
+
+  it('shows focusable connected-accounts guidance without invocation for an otherwise eligible unlinked contributor', async () => {
+    const user = userEvent.setup();
+    mocks.authenticationMethodsResult = {
+      data: { viewer: { actor: { oidcProviders: [] } } },
+      error: undefined,
+      loading: false,
+    };
+
+    renderDialog();
+
+    const sign = screen.getByRole('button', { name: 'memo.signing.title' });
+    expect(sign).toBeDisabled();
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'memo.signing.connectCleverbase' })).toHaveAttribute(
+      'href',
+      'https://alkem.io/documentation/en-US/how-to/connected-accounts'
+    );
+    expect(screen.getByText('memo.signing.cleverbaseRequired')).toBeInTheDocument();
+    expect(mocks.requestDurability).not.toHaveBeenCalled();
+    expect(mocks.prepareMutation).not.toHaveBeenCalled();
+  });
+
+  it('skips authentication methods and hides Sign for an unauthenticated actor', () => {
+    mocks.authenticated = false;
+
+    renderDialog();
+
+    expect(mocks.authenticationMethodsOptions).toHaveBeenCalledWith({
+      skip: true,
+    });
+    expect(screen.queryByRole('button', { name: 'memo.signing.title' })).not.toBeInTheDocument();
+  });
+
+  it('disables Sign until the collaboration provider exists', () => {
+    mocks.provider = { ...mocks.provider, provider: undefined };
+
+    renderDialog();
+
+    expect(screen.getByRole('button', { name: 'memo.signing.title' })).toBeDisabled();
+  });
+
   it('does not own or query a signing return token from the memo editor', () => {
     vi.stubGlobal('location', {
       assign: mocks.assign,
@@ -543,7 +441,7 @@ describe('CrdMemoDialog signing connector', () => {
     expect(screen.queryByTestId('signing-dialog')).not.toBeInTheDocument();
   });
 
-  it('refetches MemoDetails once only when the normal restored editor receives the validated success signal', async () => {
+  it('refetches the memo document once only when the normal restored editor receives the validated success signal', async () => {
     const view = render(
       <RefreshCapableCrdMemoDialog
         open={true}
@@ -566,7 +464,7 @@ describe('CrdMemoDialog signing connector', () => {
     expect(mocks.refreshMemo).toHaveBeenCalledOnce();
   });
 
-  it('does not refetch MemoDetails for a context-free result without a restored success signal', () => {
+  it('does not refetch the memo document for a context-free result without a restored success signal', () => {
     render(<RefreshCapableCrdMemoDialog open={true} memoId="memo-1" onClose={vi.fn()} />);
 
     expect(mocks.refreshMemo).not.toHaveBeenCalled();

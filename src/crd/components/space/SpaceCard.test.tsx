@@ -1,5 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { CompactSpaceCard } from '../dashboard/CompactSpaceCard';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -57,7 +58,24 @@ afterEach(() => {
 describe('SpaceCard (characterisation)', () => {
   test('renders a banner image when bannerImageUrl is set (not the gradient fallback)', () => {
     const { container } = render(<SpaceCard space={fullFixture} />);
-    expect(container.querySelector('.aspect-video img')).not.toBeNull();
+    expect(container.querySelector('.aspect-video img')).toHaveAttribute('src', fullFixture.bannerImageUrl);
+  });
+
+  test('requests the card size for File banners on both space cards', () => {
+    const banner = '/api/files/01940000-0000-7000-8000-000000000000';
+    const card = render(<SpaceCard space={{ ...fullFixture, bannerImageUrl: banner }} />);
+    expect(card.container.querySelector('.aspect-video img')).toHaveAttribute('src', `${banner}?size=card`);
+    const compact = render(
+      <CompactSpaceCard
+        id="recent"
+        name="Recent space"
+        href="/space/recent"
+        bannerUrl={banner}
+        isPrivate={false}
+        isHomeSpace={false}
+      />
+    );
+    expect(compact.container.querySelector('img')).toHaveAttribute('src', `${banner}?size=card`);
   });
 
   test('renders the gradient fallback when bannerImageUrl is missing', () => {

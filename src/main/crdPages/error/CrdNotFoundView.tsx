@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { log404NotFound } from '@/core/logging/sentry/log';
 import useNavigate from '@/core/routing/useNavigate';
 import { usePageTitle } from '@/core/routing/usePageTitle';
+import { CrdForbiddenPage } from '@/crd/components/error/CrdForbiddenPage';
 import { CrdNotFoundPage } from '@/crd/components/error/CrdNotFoundPage';
 import { hasInAppHistory } from '@/main/crdPages/error/hasInAppHistory';
 import { TopLevelRoutePath } from '@/main/routing/TopLevelRoutePath';
@@ -16,22 +17,28 @@ import { TopLevelRoutePath } from '@/main/routing/TopLevelRoutePath';
  * `CrdNotFoundBranch`, which wraps this view in `CrdLayoutWrapper`.
  */
 export function CrdNotFoundView() {
-  const { t } = useTranslation('crd-error');
-  const navigate = useNavigate();
-  const showGoBack = hasInAppHistory();
-
-  usePageTitle(t('notFound.title'));
-
   useEffect(() => {
     log404NotFound();
   }, []);
 
+  return <CrdRouteStatusView status="notFound" />;
+}
+
+/** Presentation for a resolved 404/403. Missing data reported as an error uses CrdNotFoundView. */
+export function CrdRouteStatusView({ status }: { status: 'notFound' | 'forbidden' }) {
+  const { t } = useTranslation('crd-error');
+  const navigate = useNavigate();
+  const showGoBack = hasInAppHistory();
+  const Page = status === 'notFound' ? CrdNotFoundPage : CrdForbiddenPage;
+
+  usePageTitle(t(`${status}.title`));
+
   return (
-    <CrdNotFoundPage
-      title={t('notFound.title')}
-      description={t('notFound.description')}
-      goHomeLabel={t('notFound.actions.goHome')}
-      goBackLabel={t('notFound.actions.goBack')}
+    <Page
+      title={t(`${status}.title`)}
+      description={t(`${status}.description`)}
+      goHomeLabel={t(`${status}.actions.goHome`)}
+      goBackLabel={t(`${status}.actions.goBack`)}
       onGoHome={() => navigate(`/${TopLevelRoutePath.Home}`)}
       onGoBack={showGoBack ? () => navigate(-1) : undefined}
       showGoBack={showGoBack}

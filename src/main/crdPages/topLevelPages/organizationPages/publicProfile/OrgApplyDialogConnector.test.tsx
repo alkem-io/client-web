@@ -9,11 +9,11 @@ const runApply = vi.fn();
 const notify = vi.fn();
 
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useApplyForEntryRoleOnRoleSetMutation: () => [runApply, { loading: false }],
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useSubmitMembershipApplicationMutation: () => [runApply, { loading: false }],
 }));
 
-import { OrgApplyDialogConnector } from './OrgApplyDialogConnector';
+import { OrgApplyDialogConnector, type OrgApplyDialogConnectorProps } from './OrgApplyDialogConnector';
 
 // Real i18next with BOTH namespaces the two dialogs read: proving the organization copy
 // wins over the Space defaults needs the Space strings present, not a `t` that echoes keys.
@@ -29,15 +29,21 @@ beforeAll(async () => {
 
 const SEEDED_QUESTION = 'Why do you want to join?';
 
-const renderConnector = (onSubmitted = vi.fn()) =>
+const renderConnector = (
+  onSubmitted = vi.fn(),
+  applicationForm: OrgApplyDialogConnectorProps['applicationForm'] = {
+    questions: [{ question: SEEDED_QUESTION, required: false, maxLength: 500, sortOrder: 0 }],
+  }
+) =>
   render(
     <I18nextProvider i18n={i18n}>
       <OrgApplyDialogConnector
         open={true}
         onOpenChange={vi.fn()}
         organizationName="Acme"
-        roleSetId="rs-1"
-        applicationForm={{ questions: [{ question: SEEDED_QUESTION, required: false, maxLength: 500, sortOrder: 0 }] }}
+        actor="viewer"
+        organization="org-1"
+        applicationForm={applicationForm}
         onSubmitted={onSubmitted}
       />
     </I18nextProvider>
@@ -75,8 +81,34 @@ describe('OrgApplyDialogConnector — organization copy, not the Space dialog wo
 
     await waitFor(() => expect(onSubmitted).toHaveBeenCalledTimes(1));
     expect(runApply).toHaveBeenCalledWith({
-      variables: { roleSetId: 'rs-1', questions: [{ name: SEEDED_QUESTION, value: 'Hello', sortOrder: 0 }] },
-      context: { skipGlobalErrorHandler: true },
+      variables: {
+        actor: 'viewer',
+        target: 'org-1',
+        answers: [{ question: SEEDED_QUESTION, value: 'Hello', sort_order: 0 }],
+      },
+    });
+  });
+
+  it.each([
+    { label: 'empty form', form: { questions: [] }, value: 'I would like to help.' },
+    { label: 'missing form', form: null, value: '' },
+  ])('submits the optional message with a $label', async ({ form, value }) => {
+    const onSubmitted = vi.fn();
+    renderConnector(onSubmitted, form);
+
+    const message = screen.getByLabelText('Message (optional)');
+    expect(message).toHaveAttribute('maxlength', '512');
+    expect(message).toHaveAttribute('aria-required', 'false');
+    fireEvent.change(message, { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
+
+    await waitFor(() => expect(onSubmitted).toHaveBeenCalledTimes(1));
+    expect(runApply).toHaveBeenCalledWith({
+      variables: {
+        actor: 'viewer',
+        target: 'org-1',
+        answers: [{ question: 'Message (optional)', value, sort_order: 0 }],
+      },
     });
   });
 

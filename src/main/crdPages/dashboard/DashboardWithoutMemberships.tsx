@@ -55,14 +55,18 @@ export default function DashboardWithoutMemberships({
 }: DashboardWithoutMembershipsProps) {
   const { t } = useTranslation('crd-dashboard');
   const navigate = useNavigate();
-  const { platformRoles } = useCurrentUserContext();
+  const { loadingMe, platformRoles } = useCurrentUserContext();
   const [createVcOpen, setCreateVcOpen] = useState(false);
 
   const { acceptInvitation, rejectInvitation } = useInvitationActions({
     onAccept: spaceUrl => navigate(spaceUrl),
   });
 
+  const { data: accountData, error: accountError } = useV2DashboardHostedResourcesQuery({ skip: loadingMe });
+  useReportedQueryError(accountError);
+  const account = accountData?.viewer.account;
   const sidebarData = useDashboardSidebar({
+    hosted: account?.hosted,
     onInvitationsClick: onPendingMembershipsClick,
     onTipsAndTricksClick: dialogState.openTipsAndTricks,
   });
@@ -126,11 +130,8 @@ export default function DashboardWithoutMemberships({
     return [welcomeCard, ...ranked.filter(card => card.id !== welcomeCard.id)].slice(0, EXPLORE_LIMIT);
   })();
 
-  // Campaign (screens-dispositions.tsv:16196); the sidebar's account document carries canCreate.
-  const { data: accountData, error: accountError } = useV2DashboardHostedResourcesQuery();
-  useReportedQueryError(accountError);
-  const showCampaign =
-    isVcCampaignTargeted(platformRoles) && isVcCreationAvailable(accountData?.viewer.account?.canCreate);
+  // Campaign (screens-dispositions.tsv:16196).
+  const showCampaign = isVcCampaignTargeted(platformRoles) && isVcCreationAvailable(account?.canCreate);
 
   return (
     <>

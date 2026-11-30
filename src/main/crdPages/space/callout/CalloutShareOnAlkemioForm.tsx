@@ -12,6 +12,7 @@ import { Label } from '@/crd/primitives/label';
 import { Textarea } from '@/crd/primitives/textarea';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import useLoadingState from '@/domain/shared/utils/useLoadingState';
+import { getMessageSendLimitMessage } from '@/main/constants/messageSendLimit';
 import { useChatRecipientDirectory } from '@/main/crdPages/unifiedChat/useChatRecipientDirectory';
 import { openNativeConversation } from '@/main/crdPages/unifiedChat/useStartDirectChat';
 import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
@@ -93,6 +94,14 @@ export function CalloutShareOnAlkemioForm({ url, entityLabel, onClose }: Callout
         failedNames.push(selectedUsers[index].displayName);
       }
     }
+
+    // The hourly message allowance used up (#10655) is said once, in its own words. When it refused every
+    // recipient, the send was refused as a whole: the form keeps the draft and recipients, as upstream does.
+    const limitMessage = results
+      .map(result => (result.status === 'rejected' ? getMessageSendLimitMessage(result.reason) : undefined))
+      .find(Boolean);
+    if (limitMessage) notify(limitMessage, 'error');
+    if (limitMessage && sentIds.length === 0) return;
 
     setNotReached(failedNames);
     setSentConversationIds(sentIds);

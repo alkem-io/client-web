@@ -43,7 +43,7 @@ export interface UseOrganizationProvided {
 }
 
 const useOrganizationProvider = (): UseOrganizationProvided => {
-  const { organizationId, roleSetId, loading, organization, canReadUsers } = useOrganizationContext();
+  const { organizationId, roleSetId, loading, organization, canReadUsers, native } = useOrganizationContext();
 
   const { t } = useTranslation();
   const { usersByRole } = useRoleSetManager({
@@ -84,9 +84,13 @@ const useOrganizationProvider = (): UseOrganizationProvided => {
   const roleSetPrivileges = organization?.roleSet?.authorization?.myPrivileges ?? [];
 
   const permissions = {
-    canEdit: organizationPrivileges.includes(AuthorizationPrivilege.Update),
+    canEdit:
+      native?.can.privileges.includes(AuthorizationPrivilege.Update) ??
+      organizationPrivileges.includes(AuthorizationPrivilege.Update),
     canReadUsers,
-    canManageCommunityAsSupport: roleSetPrivileges.includes(AuthorizationPrivilege.PlatformSupportOrgMembership),
+    canManageCommunityAsSupport:
+      native?.can.privileges.includes(AuthorizationPrivilege.PlatformSupportOrgMembership) ??
+      roleSetPrivileges.includes(AuthorizationPrivilege.PlatformSupportOrgMembership),
   };
 
   const associates = (() => {

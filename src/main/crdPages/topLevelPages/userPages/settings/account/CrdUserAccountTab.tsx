@@ -1,3 +1,4 @@
+import type { ApolloError } from '@apollo/client';
 import { useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -9,6 +10,7 @@ import {
   useUserAccountQuery,
 } from '@/core/apollo/generated/apollo-hooks';
 import { LicenseEntitlementType } from '@/core/apollo/generated/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ContributorAccountView } from '@/crd/components/contributor/settings/ContributorAccountView';
@@ -74,26 +76,31 @@ const CrdUserAccountTab = () => {
   const accountHostName = userData?.lookup.user?.profile?.displayName;
 
   const refetchAccount = ['AccountInformation'];
+  // A failed delete is reported by the global error handler, with the server's reason (such as a
+  // Space that still has subspaces). One message with the server's reason, as upstream's global error link
+  // shows it (#10654); the native client has no global error link.
+  const handleError = useApolloErrorHandler();
+  const reportedByGlobalHandler = (error: ApolloError) => handleError(error);
 
   const [deleteSpace, { loading: deletingSpace }] = useDeleteSpaceMutation({
     refetchQueries: refetchAccount,
     onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
-    onError: () => notify(t('shared.account.deleteError'), 'error'),
+    onError: reportedByGlobalHandler,
   });
   const [deleteVc, { loading: deletingVc }] = useDeleteVirtualContributorOnAccountMutation({
     refetchQueries: refetchAccount,
     onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
-    onError: () => notify(t('shared.account.deleteError'), 'error'),
+    onError: reportedByGlobalHandler,
   });
   const [deletePack, { loading: deletingPack }] = useDeleteInnovationPackMutation({
     refetchQueries: refetchAccount,
     onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
-    onError: () => notify(t('shared.account.deleteError'), 'error'),
+    onError: reportedByGlobalHandler,
   });
   const [deleteHub, { loading: deletingHub }] = useDeleteInnovationHubMutation({
     refetchQueries: refetchAccount,
     onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
-    onError: () => notify(t('shared.account.deleteError'), 'error'),
+    onError: reportedByGlobalHandler,
   });
   const deletingAny = deletingSpace || deletingVc || deletingPack || deletingHub;
 

@@ -5,6 +5,7 @@ import { Component, type PropsWithChildren } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NativeSubspaceCardFragment, NativeSubspacesQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { nativeSubspaceCard } from '@/main/crdPages/space/dataMappers/subspaceCardDataMapper';
 import { useNativeSubspaces } from './useNativeSubspaces';
 
@@ -17,11 +18,13 @@ const child = (id: string): NativeSubspaceCardFragment => ({
   pinned: true,
   tags: ['shared'],
   about: {
+    ...aboutFacetFixture([
+      { __typename: 'AboutFacet', namespace: 'profile', name: 'avatar', value: { file_id: 'avatar' } },
+      { __typename: 'AboutFacet', namespace: 'profile', name: 'card', value: { file_id: 'card' } },
+    ]),
     __typename: 'About',
     displayName: id,
     tagline: 'Tagline',
-    avatar: { __typename: 'FileRef', file: { __typename: 'File', url: '/avatar' } },
-    card: { __typename: 'FileRef', file: { __typename: 'File', url: '/card' } },
   },
   membership: { __typename: 'Membership', roles: ['member'] },
   can: { __typename: 'SpaceCan', read: true },
@@ -30,7 +33,7 @@ const child = (id: string): NativeSubspaceCardFragment => ({
       __typename: 'Organization',
       id: 'lead',
       actorType: 'organization',
-      about: { __typename: 'About', displayName: 'Lead', avatar: null },
+      about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Lead' },
     },
   ],
 });
@@ -45,13 +48,12 @@ const page = (
     entityType: 'space',
     settings: { sort_mode: 'alphabetical' },
   },
-  // The space tree's rows of type space (subtree, types [space]).
   spaces: {
-    __typename: 'NodeConnection',
+    __typename: 'SpaceConnection',
     edges: children.map((node, index) => ({
-      __typename: 'NodeEdge',
+      __typename: 'SpaceEdge',
       cursor: index === children.length - 1 && after ? after : `opaque-${node.id}`,
-      node: { ...node, entityType: 'space' },
+      node,
     })),
     pageInfo: { __typename: 'PageInfo', hasNextPage: after !== null, endCursor: after },
     totalCount: null,
@@ -112,7 +114,9 @@ describe('native direct children', () => {
     await waitFor(() => expect(fixture.result.current.subspaces).toHaveLength(305));
     expect(fixture.requests).toHaveLength(1);
     expect(fixture.requests[0].variables).toEqual({ root: 'parent', first: 500 });
-    expect(fixture.requests[0].query).toMatch(/subtree\(\s*root: \$root\s+maxDepth: 1\s+types: \["space"\]/);
+    expect(fixture.requests[0].query).toContain(
+      'spaces(filter: {parent: $root, kind: SPACE}, first: $first, after: $after)'
+    );
     expect(fixture.requests[0].query).toContain('totalCount');
     expect(fixture.requests[0].query).not.toMatch(/lookup|\bsubspaces\(/);
     expect(fixture.result.current.subspaces?.map(node => node.id)).toEqual(children.map(node => node.id));
@@ -120,8 +124,8 @@ describe('native direct children', () => {
     expect(nativeSubspaceCard(children[0], fixture.result.current.showPins)).toMatchObject({
       name: 'child-304',
       href: '/spaces/child-304',
-      avatarUrl: '/avatar',
-      bannerImageUrl: '/card',
+      avatarUrl: '/api/files/avatar',
+      bannerImageUrl: '/api/files/card',
       description: 'Tagline',
       isPrivate: true,
       isMember: true,

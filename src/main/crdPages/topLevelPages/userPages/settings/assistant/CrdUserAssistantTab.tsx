@@ -1,7 +1,7 @@
-import { useTranslation } from 'react-i18next';
+import type { ApolloError } from '@apollo/client';
 import { Navigate } from 'react-router-dom';
 import { usePlatformCapabilitiesQuery, useUserAssistantSettingsQuery } from '@/core/apollo/generated/apollo-hooks';
-import { useNotification } from '@/core/ui/notifications/useNotification';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { UserAssistantTabView } from '@/crd/components/user/settings/UserAssistantTabView';
 import { useAssistantEnabled } from '@/main/assistant/useAssistantEnabled';
 import { buildSettingsTabUrl } from '@/main/routing/urlBuilders';
@@ -25,8 +25,7 @@ import useUserAssistantTabData from './useUserAssistantTabData';
  * the tab is never reachable while the feature ships OFF.
  */
 const CrdUserAssistantTab = () => {
-  const { t } = useTranslation('crd-contributorSettings');
-  const notify = useNotification();
+  const handleError = useApolloErrorHandler();
   const isAssistantEnabled = useAssistantEnabled();
   const { userId, profileUrl } = useUserPageRouteContext();
 
@@ -51,8 +50,9 @@ const CrdUserAssistantTab = () => {
   const handleToggle = async (capabilityName: string, next: boolean) => {
     try {
       await onToggle(capabilityName, next);
-    } catch {
-      notify(t('user.assistant.toggleError'), 'error');
+    } catch (error) {
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
+      handleError(error as ApolloError);
     }
   };
 

@@ -10,6 +10,7 @@ import type {
   CreateSpaceTemplateContentQuery,
   CreateSubspaceTemplateDefaultQuery,
 } from '@/core/apollo/generated-v2/graphql-schema';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 
 const notifyMock = vi.fn();
 const logErrorMock = vi.fn();
@@ -55,7 +56,7 @@ function client(reply: Reply) {
   return { requests, wrapper };
 }
 
-const file = (url: string) => ({ __typename: 'FileRef' as const, file: { __typename: 'File' as const, url } });
+const cardFacet = (url: string) => ({ namespace: 'profile', name: 'card', value: { file_id: url.slice(1) } });
 
 const cardFields = (id: string, bodyCard: string | null = null): CreateSpacePickerCardFragment => ({
   __typename: 'Template',
@@ -63,11 +64,11 @@ const cardFields = (id: string, bodyCard: string | null = null): CreateSpacePick
   kind: 'SPACE',
   url: `/templates/${id}`,
   tags: [],
-  about: { __typename: 'About', displayName: id, description: null, card: file(`/${id}-card`) },
+  about: { __typename: 'About', displayName: id, description: null, ...aboutFacetFixture([cardFacet(`/${id}-card`)]) },
   body: {
     __typename: 'Space',
     id: `${id}-body`,
-    about: { __typename: 'About', card: bodyCard ? file(bodyCard) : null },
+    about: { __typename: 'About', ...aboutFacetFixture(bodyCard ? [cardFacet(bodyCard)] : []) },
   },
 });
 
@@ -151,10 +152,10 @@ describe('useSpaceTemplatePicker sources', () => {
     const sources = fixture.result.current.pickerProps.sources;
     expect(sources.map(source => source.key)).toEqual(['space', 'account', 'platform']);
     expect(sources[0].templates.map(t => [t.id, t.ownerLabel, t.bannerUrl])).toEqual([
-      ['own', undefined, '/own-body-card'],
+      ['own', undefined, '/api/files/own-body-card'],
     ]);
     expect(sources[1].templates.map(t => [t.id, t.ownerLabel, t.bannerUrl])).toEqual([
-      ['acc', 'Account pack', '/acc-card'],
+      ['acc', 'Account pack', '/api/files/acc-card'],
     ]);
     expect(sources[2].templates.map(t => [t.id, t.ownerLabel])).toEqual([
       ['p1', 'Provider'],
@@ -179,14 +180,15 @@ describe('useSpaceTemplatePicker sources', () => {
 });
 
 type ContentNode = NonNullable<CreateSpaceTemplateContentQuery['subtree']>['edges'][number]['node'];
+const templateRoot: ContentNode = {
+  __typename: 'Template',
+  id: 'tpl',
+  entityType: 'template',
+  tags: ['template-tag'],
+  about: { __typename: 'About', displayName: 'Template name', description: 'Template description' },
+  body: { __typename: 'Space', id: 'body' },
+};
 const contentPage = (nodes: ContentNode[], endCursor: string | null): CreateSpaceTemplateContentQuery => ({
-  node: {
-    __typename: 'Template',
-    id: 'tpl',
-    tags: ['template-tag'],
-    about: { __typename: 'About', displayName: 'Template name', description: 'Template description' },
-    body: { __typename: 'Space', id: 'body' },
-  },
   subtree: {
     __typename: 'NodeConnection',
     edges: nodes.map(node => ({ __typename: 'NodeEdge', node })),
@@ -199,7 +201,13 @@ const contentSpace = (id: string, displayName: string, stages: Array<[string, nu
   entityType: 'space',
   tags: [],
   isContentPublic: true,
-  about: { __typename: 'About', displayName, tagline: `${displayName} tagline`, description: null, card: null },
+  about: {
+    __typename: 'About',
+    displayName,
+    tagline: `${displayName} tagline`,
+    description: null,
+    ...aboutFacetFixture(),
+  },
   stages: stages.map(([name, sortOrder]) => ({ __typename: 'Stage', name, description: null, sortOrder })),
 });
 const contentPost = (id: string, sortOrder: number): ContentNode => ({
@@ -214,8 +222,10 @@ const contentPost = (id: string, sortOrder: number): ContentNode => ({
 
 const contentReply: Reply = ({ operationName, variables }) => {
   if (operationName !== 'CreateSpaceTemplateContent') return pickerReply({ operationName, variables, query: '' });
-  if (variables.template === 'missing') return { node: null, subtree: null };
-  if (!variables.after) return contentPage([contentSpace('child', 'Child'), contentPost('later', 2)], 'page-2');
+  if (variables.template === 'missing') return { subtree: null };
+  if (!variables.after) {
+    return contentPage([templateRoot, contentSpace('child', 'Child'), contentPost('later', 2)], 'page-2');
+  }
   return contentPage([contentSpace('body', 'Body name', [['Phase', 1]]), contentPost('earlier', 1)], null);
 };
 
@@ -231,8 +241,9 @@ describe('useSpaceTemplatePicker template content', () => {
       ['CreateSpaceTemplateContent', { template: 'tpl', after: 'page-2' }],
     ]);
     expect(fixture.requests[0].query).toContain(
-      'subtree(\n    root: $template\n    maxDepth: 2\n    types: ["space", "post"]\n    first: 500\n    after: $after\n  )'
+      'subtree(\n    root: $template\n    includeRoot: true\n    maxDepth: 2\n    types: ["template", "space", "post"]'
     );
+    expect(fixture.requests[0].query).not.toContain('node(id:');
     expect(fetched).toEqual({
       content: {
         type: 'space',

@@ -3,10 +3,11 @@ import { act, render, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { RoleSetInvitationResultNotice, RoleSetInvitationResultType } from '@/core/apollo/generated/graphql-schema';
-import { useSpaceCommunityVirtualContributorPickerQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useSpaceCommunityAdminQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import type { ContributorSelectorInvitee } from '@/crd/forms/ContributorSelector';
 import type InvitationResultModel from '@/domain/access/model/InvitationResultModel';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import type { SpaceCommunityInviteOutcome } from '@/domain/spaceAdmin/SpaceAdminCommunity/native/spaceCommunityNative';
 import { InviteMembersDialogConnector, mapInvitationResults, mapInviteOutcomes } from './InviteMembersDialogConnector';
 
@@ -62,7 +63,9 @@ const about = (displayName: string, extra: Record<string, unknown> = {}) => ({
   displayName,
   description: null,
   location: null,
-  avatar: { __typename: 'FileRef', file: { __typename: 'File', url: `/avatar/${displayName}` } },
+  ...aboutFacetFixture([
+    { __typename: 'AboutFacet', namespace: 'profile', name: 'avatar', value: { file_id: displayName } },
+  ]),
   ...extra,
 });
 const candidates = (nodes: Array<Record<string, unknown>>, endCursor: string | null = null) => ({
@@ -99,7 +102,7 @@ const inviteTarget = {
     __typename: 'Space',
     id: 'space-1',
     entityType: 'space',
-    about: { __typename: 'About', displayName: 'My Space' },
+    about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'My Space' },
   },
 };
 
@@ -460,7 +463,7 @@ describe('InviteMembersDialogConnector — user invite', () => {
     // The viewer is never offered to themselves.
     await waitFor(() =>
       expect(latestProps().searchResults).toEqual([
-        { userId: 'u-1', displayName: 'u-1', avatarUrl: '/avatar/u-1', location: 'Delft, NL' },
+        { userId: 'u-1', displayName: 'u-1', avatarUrl: '/api/files/u-1', location: 'Delft, NL' },
       ])
     );
     expect(fixture.named('SpaceCommunityCandidates')).toEqual([
@@ -535,10 +538,10 @@ describe('InviteMembersDialogConnector — virtual contributors', () => {
     );
     expect(fixture.named('SpaceCommunityCandidates')).toHaveLength(2);
     expect(latestProps().vcAccountItems).toEqual([
-      { id: 'vc-account', displayName: 'vc-account', avatarUrl: '/avatar/vc-account' },
+      { id: 'vc-account', displayName: 'vc-account', avatarUrl: '/api/files/vc-account' },
     ]);
     expect(latestProps().vcLibraryItems).toEqual([
-      { id: 'vc-library', displayName: 'vc-library', avatarUrl: '/avatar/vc-library' },
+      { id: 'vc-library', displayName: 'vc-library', avatarUrl: '/api/files/vc-library' },
     ]);
   });
 
@@ -592,25 +595,25 @@ describe('InviteMembersDialogConnector — virtual contributors', () => {
   });
 });
 
-/** The Community tab's mounted VC picker: a mutation's refetch list re-reads it. */
-const PickerWatcher = () => {
-  useSpaceCommunityVirtualContributorPickerQuery({ variables: { space: 'space-1' } });
+/** The Community tab’s mounted admin query: the mutation’s refetch list re-reads it. */
+const CommunityAdminWatcher = () => {
+  useSpaceCommunityAdminQuery({ variables: { space: 'space-1' } });
   return null;
 };
 
 /**
- * A write the server committed resolves on its own result: a refetched query the caller may not read (the VC picker
+ * A write the server committed resolves on its own result: a refetched query the caller may not read (the Community admin query
  * refused FORBIDDEN) keeps its error to itself and never rejects the mutation, as legacy's role-set writes did
  * (useRoleSetManagerRolesAssignment evicted the role set and awaited no re-read).
  */
 describe('InviteMembersDialogConnector — a refused refetch never rejects a committed write', () => {
-  const refusedPicker = () =>
+  const refusedAdmin = () =>
     setup(({ operationName, variables }) => {
-      if (operationName === 'SpaceCommunityVirtualContributorPicker') return FORBIDDEN;
+      if (operationName === 'SpaceCommunityAdmin') return FORBIDDEN;
       if (operationName === 'SpaceCommunityInviteTarget') return inviteTarget;
       if (operationName === 'SpaceCommunityCandidates')
         return candidates([variables.actorType === 'user' ? userNode('u-1') : vcNode('vc-account')]);
-      if (operationName === 'SpaceCommunityMembers' || operationName === 'SpaceCommunityAdmin') return undefined;
+      if (operationName === 'SpaceCommunityMembers') return undefined;
       if (operationName === 'SetSpaceCommunityRoles')
         return {
           setRoles: {
@@ -635,36 +638,36 @@ describe('InviteMembersDialogConnector — a refused refetch never rejects a com
     });
 
   test('setRoles: the account VC is added and the dialog closes', async () => {
-    const fixture = refusedPicker();
+    const fixture = refusedAdmin();
     const onClose = vi.fn();
     render(
       <>
         <InviteMembersDialogConnector open={true} kind="virtualContributor" spaceId="space-1" onClose={onClose} />
-        <PickerWatcher />
+        <CommunityAdminWatcher />
       </>,
       { wrapper: fixture.wrapper }
     );
     await waitFor(() => expect(latestProps().vcAccountItems).toHaveLength(1));
-    await waitFor(() => expect(fixture.named('SpaceCommunityVirtualContributorPicker')).toHaveLength(1));
+    await waitFor(() => expect(fixture.named('SpaceCommunityAdmin')).toHaveLength(1));
 
     await act(() => latestProps().onAddAccountVc('vc-account'));
 
-    await waitFor(() => expect(fixture.named('SpaceCommunityVirtualContributorPicker')).toHaveLength(2));
+    await waitFor(() => expect(fixture.named('SpaceCommunityAdmin')).toHaveLength(2));
     expect(notify).toHaveBeenCalledWith('inviteMembers.dialog.virtualContributor.addedNotice', 'success');
     expect(onClose).toHaveBeenCalled();
   });
 
   test('invite: the SENT outcome reaches the result screen', async () => {
-    const fixture = refusedPicker();
+    const fixture = refusedAdmin();
     render(
       <>
         <InviteMembersDialogConnector open={true} spaceId="space-1" onClose={vi.fn()} />
-        <PickerWatcher />
+        <CommunityAdminWatcher />
       </>,
       { wrapper: fixture.wrapper }
     );
     await waitFor(() => expect(latestProps().spaceName).toBe('My Space'));
-    await waitFor(() => expect(fixture.named('SpaceCommunityVirtualContributorPicker')).toHaveLength(1));
+    await waitFor(() => expect(fixture.named('SpaceCommunityAdmin')).toHaveLength(1));
     act(() => latestProps().onSearchChange('u'));
     await waitFor(() => expect(latestProps().searchResults).toHaveLength(1));
     act(() => latestProps().onSelectUser('u-1'));
@@ -672,6 +675,6 @@ describe('InviteMembersDialogConnector — a refused refetch never rejects a com
     act(() => latestProps().onSend());
 
     await waitFor(() => expect(latestProps().results?.map(r => r.outcome)).toEqual(['sent']));
-    await waitFor(() => expect(fixture.named('SpaceCommunityVirtualContributorPicker')).toHaveLength(2));
+    await waitFor(() => expect(fixture.named('SpaceCommunityAdmin')).toHaveLength(2));
   });
 });

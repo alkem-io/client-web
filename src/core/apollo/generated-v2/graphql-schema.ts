@@ -21,14 +21,16 @@ export type Scalars = {
 
 export type About = {
   __typename?: 'About';
-  avatar?: Maybe<FileRef>;
-  banner?: Maybe<FileRef>;
-  card?: Maybe<FileRef>;
   description?: Maybe<Scalars['String']['output']>;
-  displayName: Scalars['String']['output'];
+  displayName?: Maybe<Scalars['String']['output']>;
   facets: Array<AboutFacet>;
   location?: Maybe<Scalars['JSON']['output']>;
   tagline?: Maybe<Scalars['String']['output']>;
+};
+
+export type AboutFacetsArgs = {
+  names?: InputMaybe<Array<Scalars['String']['input']>>;
+  namespace?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type AboutFacet = {
@@ -48,7 +50,7 @@ export type AccessInspection = {
   __typename?: 'AccessInspection';
   actor: Scalars['UUID']['output'];
   privileges: Array<Scalars['String']['output']>;
-  proofs: Array<AuthorizationProof>;
+  proofs?: Maybe<Array<AuthorizationProof>>;
   target: Scalars['UUID']['output'];
 };
 
@@ -57,7 +59,7 @@ export type AccountSummary = {
   canAcceptTransfer: Scalars['Boolean']['output'];
   canCreate: Array<CanCreate>;
   entitlements?: Maybe<Array<Entitlement>>;
-  externalSubscriptionId?: Maybe<Scalars['String']['output']>;
+  externalSubscriptionLinked: Scalars['Boolean']['output'];
   host?: Maybe<Actor>;
   hosted: HostedResources;
   id: Scalars['UUID']['output'];
@@ -107,9 +109,12 @@ export type Actor = {
 
 export type ActorCan = {
   __typename?: 'ActorCan';
+  apply: Scalars['Boolean']['output'];
   delete: Scalars['Boolean']['output'];
   invite: Scalars['Boolean']['output'];
+  join: Scalars['Boolean']['output'];
   message: Scalars['Boolean']['output'];
+  privileges: Array<Scalars['String']['output']>;
   read: Scalars['Boolean']['output'];
   update: Scalars['Boolean']['output'];
 };
@@ -128,10 +133,13 @@ export type ActorEdge = {
 };
 
 export type ActorFilter = {
-  displayName?: InputMaybe<Scalars['String']['input']>;
+  canAcceptTransfer?: InputMaybe<Scalars['Boolean']['input']>;
   email?: InputMaybe<Scalars['String']['input']>;
-  firstName?: InputMaybe<Scalars['String']['input']>;
-  lastName?: InputMaybe<Scalars['String']['input']>;
+  hasAccount?: InputMaybe<Scalars['Boolean']['input']>;
+  ids?: InputMaybe<Array<Scalars['UUID']['input']>>;
+  listed?: InputMaybe<Scalars['Boolean']['input']>;
+  platformRole?: InputMaybe<Scalars['String']['input']>;
+  searchVisibility?: InputMaybe<SearchVisibility>;
   status?: InputMaybe<Scalars['String']['input']>;
   terms?: InputMaybe<Scalars['String']['input']>;
   types?: InputMaybe<Array<Scalars['String']['input']>>;
@@ -232,6 +240,35 @@ export const Audience = {
 } as const;
 
 export type Audience = (typeof Audience)[keyof typeof Audience];
+export type AuditEntry = {
+  __typename?: 'AuditEntry';
+  action: Scalars['String']['output'];
+  category: Scalars['String']['output'];
+  correlationId?: Maybe<Scalars['UUID']['output']>;
+  createdAt: Scalars['DateTime']['output'];
+  effectiveActor?: Maybe<Actor>;
+  id: Scalars['UUID']['output'];
+  initiator?: Maybe<Actor>;
+  initiatorRole?: Maybe<Scalars['String']['output']>;
+  outcome?: Maybe<Scalars['String']['output']>;
+  payload: Scalars['JSON']['output'];
+  subject?: Maybe<Node>;
+  subjectId?: Maybe<Scalars['UUID']['output']>;
+};
+
+export type AuditEntryConnection = {
+  __typename?: 'AuditEntryConnection';
+  edges: Array<AuditEntryEdge>;
+  pageInfo: PageInfo;
+  totalCount?: Maybe<Scalars['Int']['output']>;
+};
+
+export type AuditEntryEdge = {
+  __typename?: 'AuditEntryEdge';
+  cursor: Scalars['String']['output'];
+  node: AuditEntry;
+};
+
 export type AuthorizationProof = {
   __typename?: 'AuthorizationProof';
   basePrivilege: Scalars['String']['output'];
@@ -302,6 +339,12 @@ export const CapabilityKind = {
 } as const;
 
 export type CapabilityKind = (typeof CapabilityKind)[keyof typeof CapabilityKind];
+export type CategoryCount = {
+  __typename?: 'CategoryCount';
+  category: NotificationCategory;
+  count: Scalars['Int']['output'];
+};
+
 export type Choice = {
   __typename?: 'Choice';
   description?: Maybe<Scalars['String']['output']>;
@@ -418,6 +461,16 @@ export type CreateDocumentInput = {
   sourceDocument?: InputMaybe<Scalars['UUID']['input']>;
 };
 
+export type CreatePostInput = {
+  blueprint: Scalars['JSON']['input'];
+  handle?: InputMaybe<Scalars['String']['input']>;
+  notify?: InputMaybe<Scalars['Boolean']['input']>;
+  parent: Scalars['UUID']['input'];
+  publish?: InputMaybe<Scalars['Boolean']['input']>;
+  stage?: InputMaybe<Scalars['UUID']['input']>;
+  template?: InputMaybe<Scalars['UUID']['input']>;
+};
+
 export type CreateSpaceInput = {
   account?: InputMaybe<Scalars['UUID']['input']>;
   blueprint: Scalars['JSON']['input'];
@@ -433,6 +486,39 @@ export type CuratedItem = {
   node: Node;
   role: Scalars['String']['output'];
   sortOrder: Scalars['Int']['output'];
+};
+
+export type DeleteBlocker = {
+  __typename?: 'DeleteBlocker';
+  count: Scalars['Int']['output'];
+  kind: DeleteBlockerKind;
+  resourceKind: Scalars['String']['output'];
+  samples: Array<DeleteBlockerSample>;
+};
+
+export const DeleteBlockerKind = {
+  ChildSpaces: 'CHILD_SPACES',
+  Hosted: 'HOSTED',
+  KnowledgeUsers: 'KNOWLEDGE_USERS',
+  LastHolder: 'LAST_HOLDER',
+  OwnedAccounts: 'OWNED_ACCOUNTS',
+} as const;
+
+export type DeleteBlockerKind = (typeof DeleteBlockerKind)[keyof typeof DeleteBlockerKind];
+export type DeleteBlockerSample = {
+  __typename?: 'DeleteBlockerSample';
+  node: Node;
+  selfResolvable: Scalars['Boolean']['output'];
+  url: Scalars['String']['output'];
+};
+
+export type DeletePreflight = {
+  __typename?: 'DeletePreflight';
+  allowed: Scalars['Boolean']['output'];
+  blockers: Array<DeleteBlocker>;
+  externalSubscriptionLinked?: Maybe<Scalars['Boolean']['output']>;
+  sessionFresh?: Maybe<Scalars['Boolean']['output']>;
+  truncated: Scalars['Boolean']['output'];
 };
 
 export type DeleteResult = {
@@ -470,6 +556,7 @@ export type Document = Node & {
   engine: Scalars['String']['output'];
   entityType: Scalars['String']['output'];
   id: Scalars['UUID']['output'];
+  offers: Array<MembershipRequest>;
   preview?: Maybe<File>;
   role: DocRole;
   saveServiceAvailable?: Maybe<Scalars['Boolean']['output']>;
@@ -571,6 +658,18 @@ export type EventContent = {
   type?: Maybe<Scalars['String']['output']>;
 };
 
+export type EventInput = {
+  allDay?: InputMaybe<Scalars['Boolean']['input']>;
+  endsAt?: InputMaybe<Scalars['DateTime']['input']>;
+  endsOn?: InputMaybe<Scalars['Date']['input']>;
+  location?: InputMaybe<Scalars['String']['input']>;
+  rollUp?: InputMaybe<Scalars['Boolean']['input']>;
+  startsAt?: InputMaybe<Scalars['DateTime']['input']>;
+  startsOn?: InputMaybe<Scalars['Date']['input']>;
+  timezone?: InputMaybe<Scalars['String']['input']>;
+  type?: InputMaybe<Scalars['String']['input']>;
+};
+
 export type File = {
   __typename?: 'File';
   can: FileCan;
@@ -621,6 +720,29 @@ export type FormResponseContent = {
   answers: Scalars['JSON']['output'];
 };
 
+export type Forum = Node & {
+  __typename?: 'Forum';
+  can: ForumCan;
+  categories?: Maybe<Array<ForumCategory>>;
+  entityType: Scalars['String']['output'];
+  id: Scalars['UUID']['output'];
+};
+
+export type ForumCan = {
+  __typename?: 'ForumCan';
+  privileges: Array<Scalars['String']['output']>;
+};
+
+export type ForumCategory = Node & {
+  __typename?: 'ForumCategory';
+  archived?: Maybe<Scalars['Boolean']['output']>;
+  can: ForumCan;
+  entityType: Scalars['String']['output'];
+  handle: Scalars['String']['output'];
+  id: Scalars['UUID']['output'];
+  posts?: Maybe<Array<Post>>;
+};
+
 export type GalleryContent = {
   __typename?: 'GalleryContent';
   images: Array<FileRef>;
@@ -640,6 +762,14 @@ export type GenericActor = Actor &
     url?: Maybe<Scalars['String']['output']>;
   };
 
+export type GenericNode = Node & {
+  __typename?: 'GenericNode';
+  about?: Maybe<About>;
+  entityType: Scalars['String']['output'];
+  id: Scalars['UUID']['output'];
+  kind?: Maybe<Scalars['String']['output']>;
+};
+
 export type HostedResources = {
   __typename?: 'HostedResources';
   agents: Array<Agent>;
@@ -648,6 +778,13 @@ export type HostedResources = {
   spaces: Array<Space>;
 };
 
+export const IdentityVerificationFilter = {
+  All: 'ALL',
+  Unverified: 'UNVERIFIED',
+  Verified: 'VERIFIED',
+} as const;
+
+export type IdentityVerificationFilter = (typeof IdentityVerificationFilter)[keyof typeof IdentityVerificationFilter];
 export type InnovationPack = Node & {
   __typename?: 'InnovationPack';
   about: About;
@@ -770,9 +907,11 @@ export type MembershipRequest = {
   decidedBy?: Maybe<Actor>;
   direction: RequestDirection;
   email?: Maybe<Scalars['String']['output']>;
+  expiresAt?: Maybe<Scalars['DateTime']['output']>;
   id: Scalars['UUID']['output'];
   language?: Maybe<Scalars['String']['output']>;
   message?: Maybe<Scalars['String']['output']>;
+  offerToken?: Maybe<Scalars['String']['output']>;
   profileCreated?: Maybe<Scalars['Boolean']['output']>;
   resource: Node;
   roles: Array<Scalars['String']['output']>;
@@ -811,33 +950,62 @@ export const MembershipStatus = {
 } as const;
 
 export type MembershipStatus = (typeof MembershipStatus)[keyof typeof MembershipStatus];
+export type MovePostResult = {
+  __typename?: 'MovePostResult';
+  from?: Maybe<Stage>;
+  fromParent?: Maybe<Post>;
+  post: Post;
+  to?: Maybe<Stage>;
+};
+
 export type Mutation = {
   __typename?: 'Mutation';
   addClassification: BlueprintResult;
+  addPollOption: Post;
+  apply: MembershipResult;
+  applyTemplate: BlueprintResult;
   assignPlan: PlanAssignment;
   attachFile: Node;
   createDocument: BlueprintResult;
+  createOffer: MembershipRequest;
+  createPost: BlueprintResult;
   createSpace: BlueprintResult;
   createTemplate: BlueprintResult;
   deleteDocument: DeleteResult;
   deleteFile: DeleteResult;
   deleteLink: Node;
   deletePlan: Scalars['Boolean']['output'];
+  deletePost: DeleteResult;
   deleteSpace: DeleteResult;
+  deleteStage: Node;
   detachFile: Node;
+  enablePush: Scalars['Boolean']['output'];
   inspectAccess: AccessInspection;
   invite: Array<InviteOutcome>;
+  joinOrganization: MembershipResult;
+  joinSpace: MembershipResult;
   leave: MembershipResult;
+  markNotifications: Viewer;
+  movePost: MovePostResult;
   openDocument: DocumentSession;
   pinSubspace: Space;
+  react: Post;
   removeClassification: Space;
+  reorderPosts: Node;
+  reorderStages: Node;
   reorderSubspaces: Space;
   replaceDocument: Document;
   requestUpload: UploadToken;
   resendInvitation: MembershipRequest;
   respondToRequest: MembershipResult;
+  revokeOffer: MembershipResult;
   revokePlan: Scalars['Boolean']['output'];
+  sendContactMessage: Scalars['Boolean']['output'];
+  setCurrentStage: Space;
+  setEvent: Post;
   setLabels: Node;
+  setPlatformRoles: Actor;
+  setPollStatus: Post;
   setPostStatus: Post;
   setReferences: Node;
   setRoles: MembershipResult;
@@ -849,16 +1017,36 @@ export type Mutation = {
   updateActor: Actor;
   updateClassification: Space;
   updateDocument: Document;
+  updatePollOptions: Post;
   updatePost: BlueprintResult;
   updateSpace: Space;
   updateTemplate: BlueprintResult;
   upsertLink: Node;
   upsertPlan: Plan;
+  upsertStage: Node;
+  vote: Post;
 };
 
 export type MutationAddClassificationArgs = {
   label?: InputMaybe<Scalars['String']['input']>;
   space: Scalars['UUID']['input'];
+  template: Scalars['UUID']['input'];
+};
+
+export type MutationAddPollOptionArgs = {
+  post: Scalars['UUID']['input'];
+  value: Scalars['String']['input'];
+};
+
+export type MutationApplyArgs = {
+  actor: Scalars['UUID']['input'];
+  answers: Scalars['JSON']['input'];
+  target: Scalars['UUID']['input'];
+};
+
+export type MutationApplyTemplateArgs = {
+  mode: Scalars['String']['input'];
+  target: Scalars['UUID']['input'];
   template: Scalars['UUID']['input'];
 };
 
@@ -869,15 +1057,26 @@ export type MutationAssignPlanArgs = {
 export type MutationAttachFileArgs = {
   alt?: InputMaybe<Scalars['String']['input']>;
   aspectRatio?: InputMaybe<Scalars['Float']['input']>;
+  destination: Scalars['String']['input'];
   displayName: Scalars['String']['input'];
   file: Scalars['UUID']['input'];
   owner: Scalars['UUID']['input'];
-  role: Scalars['String']['input'];
   sortOrder?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type MutationCreateDocumentArgs = {
   input: CreateDocumentInput;
+};
+
+export type MutationCreateOfferArgs = {
+  expiresAt?: InputMaybe<Scalars['DateTime']['input']>;
+  role: Scalars['String']['input'];
+  target: Scalars['UUID']['input'];
+  useLimit?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type MutationCreatePostArgs = {
+  input: CreatePostInput;
 };
 
 export type MutationCreateSpaceArgs = {
@@ -886,7 +1085,6 @@ export type MutationCreateSpaceArgs = {
 
 export type MutationCreateTemplateArgs = {
   about?: InputMaybe<UpdateAboutInput>;
-  blueprint?: InputMaybe<Scalars['JSON']['input']>;
   handle?: InputMaybe<Scalars['String']['input']>;
   init?: InputMaybe<TemplateInitInput>;
   kind: TemplateKind;
@@ -911,14 +1109,26 @@ export type MutationDeletePlanArgs = {
   id: Scalars['UUID']['input'];
 };
 
+export type MutationDeletePostArgs = {
+  id: Scalars['UUID']['input'];
+};
+
 export type MutationDeleteSpaceArgs = {
   id: Scalars['UUID']['input'];
 };
 
+export type MutationDeleteStageArgs = {
+  id: Scalars['UUID']['input'];
+};
+
 export type MutationDetachFileArgs = {
+  destination: Scalars['String']['input'];
   file: Scalars['UUID']['input'];
   owner: Scalars['UUID']['input'];
-  role: Scalars['String']['input'];
+};
+
+export type MutationEnablePushArgs = {
+  id: Scalars['UUID']['input'];
 };
 
 export type MutationInspectAccessArgs = {
@@ -931,8 +1141,31 @@ export type MutationInviteArgs = {
   resource: Scalars['UUID']['input'];
 };
 
+export type MutationJoinOrganizationArgs = {
+  actor: Scalars['UUID']['input'];
+  organization: Scalars['UUID']['input'];
+};
+
+export type MutationJoinSpaceArgs = {
+  actor: Scalars['UUID']['input'];
+  space: Scalars['UUID']['input'];
+};
+
 export type MutationLeaveArgs = {
+  actor?: InputMaybe<Scalars['UUID']['input']>;
   resource: Scalars['UUID']['input'];
+};
+
+export type MutationMarkNotificationsArgs = {
+  categories?: InputMaybe<Array<NotificationCategory>>;
+  ids?: InputMaybe<Array<Scalars['UUID']['input']>>;
+  state: NotificationState;
+};
+
+export type MutationMovePostArgs = {
+  id: Scalars['UUID']['input'];
+  parent?: InputMaybe<Scalars['UUID']['input']>;
+  stage?: InputMaybe<Scalars['UUID']['input']>;
 };
 
 export type MutationOpenDocumentArgs = {
@@ -944,8 +1177,21 @@ export type MutationPinSubspaceArgs = {
   pinned: Scalars['Boolean']['input'];
 };
 
+export type MutationReactArgs = {
+  emoji?: InputMaybe<Scalars['String']['input']>;
+  post: Scalars['UUID']['input'];
+};
+
 export type MutationRemoveClassificationArgs = {
   id: Scalars['UUID']['input'];
+};
+
+export type MutationReorderPostsArgs = {
+  input: ReorderInput;
+};
+
+export type MutationReorderStagesArgs = {
+  input: ReorderInput;
 };
 
 export type MutationReorderSubspacesArgs = {
@@ -953,16 +1199,21 @@ export type MutationReorderSubspacesArgs = {
 };
 
 export type MutationReplaceDocumentArgs = {
-  file?: InputMaybe<Scalars['UUID']['input']>;
   id: Scalars['UUID']['input'];
-  sourceDocument?: InputMaybe<Scalars['UUID']['input']>;
+  sourceDocument: Scalars['UUID']['input'];
 };
 
 export type MutationRequestUploadArgs = {
+  action: Scalars['String']['input'];
+  alt?: InputMaybe<Scalars['String']['input']>;
+  aspectRatio?: InputMaybe<Scalars['Float']['input']>;
+  destination?: InputMaybe<Scalars['String']['input']>;
+  displayName?: InputMaybe<Scalars['String']['input']>;
   mime: Scalars['String']['input'];
+  onBehalfOf?: InputMaybe<Scalars['UUID']['input']>;
   owner: Scalars['UUID']['input'];
-  role: Scalars['String']['input'];
   size: Scalars['Long']['input'];
+  sortOrder?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type MutationResendInvitationArgs = {
@@ -974,12 +1225,42 @@ export type MutationRespondToRequestArgs = {
   id: Scalars['UUID']['input'];
 };
 
+export type MutationRevokeOfferArgs = {
+  id: Scalars['UUID']['input'];
+};
+
 export type MutationRevokePlanArgs = {
   id: Scalars['UUID']['input'];
 };
 
+export type MutationSendContactMessageArgs = {
+  actor: Scalars['UUID']['input'];
+  message: Scalars['String']['input'];
+  onBehalfOf?: InputMaybe<Scalars['UUID']['input']>;
+};
+
+export type MutationSetCurrentStageArgs = {
+  space: Scalars['UUID']['input'];
+  stage: Scalars['UUID']['input'];
+};
+
+export type MutationSetEventArgs = {
+  input: EventInput;
+  post: Scalars['UUID']['input'];
+};
+
 export type MutationSetLabelsArgs = {
   input: SetLabelsInput;
+};
+
+export type MutationSetPlatformRolesArgs = {
+  actor: Scalars['UUID']['input'];
+  roles: Array<Scalars['String']['input']>;
+};
+
+export type MutationSetPollStatusArgs = {
+  event: Scalars['String']['input'];
+  post: Scalars['UUID']['input'];
 };
 
 export type MutationSetPostStatusArgs = {
@@ -1004,7 +1285,7 @@ export type MutationSetSettingsArgs = {
   id: Scalars['UUID']['input'];
   name: Scalars['String']['input'];
   namespace: Scalars['String']['input'];
-  value?: InputMaybe<Scalars['JSON']['input']>;
+  value: Scalars['JSON']['input'];
 };
 
 export type MutationSetSpaceAudienceArgs = {
@@ -1021,7 +1302,8 @@ export type MutationSetTemplateDefaultArgs = {
 
 export type MutationSubscribePushArgs = {
   endpoint: Scalars['String']['input'];
-  keys: Scalars['JSON']['input'];
+  keys?: InputMaybe<Scalars['JSON']['input']>;
+  transport: Scalars['String']['input'];
   userAgent?: InputMaybe<Scalars['String']['input']>;
 };
 
@@ -1051,6 +1333,11 @@ export type MutationUpdateDocumentArgs = {
   updatePolicy?: InputMaybe<UpdatePolicy>;
 };
 
+export type MutationUpdatePollOptionsArgs = {
+  options: Array<PollOptionInput>;
+  post: Scalars['UUID']['input'];
+};
+
 export type MutationUpdatePostArgs = {
   about?: InputMaybe<UpdateAboutInput>;
   commentsEnabled?: InputMaybe<Scalars['Boolean']['input']>;
@@ -1076,8 +1363,8 @@ export type MutationUpdateSpaceArgs = {
 
 export type MutationUpdateTemplateArgs = {
   about?: InputMaybe<UpdateAboutInput>;
-  blueprint?: InputMaybe<Scalars['JSON']['input']>;
   id: Scalars['UUID']['input'];
+  init?: InputMaybe<TemplateInitInput>;
   recursive?: InputMaybe<Scalars['Boolean']['input']>;
   settings?: InputMaybe<Scalars['JSON']['input']>;
   source?: InputMaybe<Scalars['UUID']['input']>;
@@ -1097,6 +1384,16 @@ export type MutationUpsertLinkArgs = {
 
 export type MutationUpsertPlanArgs = {
   input: PlanInput;
+};
+
+export type MutationUpsertStageArgs = {
+  input: StageInput;
+  owner: Scalars['UUID']['input'];
+};
+
+export type MutationVoteArgs = {
+  options: Array<Scalars['UUID']['input']>;
+  post: Scalars['UUID']['input'];
 };
 
 export type Node = {
@@ -1168,6 +1465,10 @@ export type NotificationKindInfo = {
   type: Scalars['String']['output'];
 };
 
+export type NotificationKindInfoDebounceArgs = {
+  channel: Scalars['String']['input'];
+};
+
 export const NotificationState = {
   Archived: 'ARCHIVED',
   Read: 'READ',
@@ -1181,10 +1482,13 @@ export type Organization = Actor &
     about: About;
     account?: Maybe<AccountSummary>;
     actorType: Scalars['String']['output'];
+    admins?: Maybe<Array<User>>;
+    applicationForm?: Maybe<Scalars['JSON']['output']>;
     associateCount?: Maybe<Scalars['Int']['output']>;
     associates?: Maybe<Array<User>>;
     can: ActorCan;
     capabilities: Array<Scalars['String']['output']>;
+    contactEmail?: Maybe<Scalars['String']['output']>;
     domain?: Maybe<Scalars['String']['output']>;
     entityType: Scalars['String']['output'];
     handle: Scalars['String']['output'];
@@ -1192,7 +1496,9 @@ export type Organization = Actor &
     id: Scalars['UUID']['output'];
     legalName?: Maybe<Scalars['String']['output']>;
     links: Array<Link>;
+    membership?: Maybe<Membership>;
     notificationPrefs?: Maybe<Scalars['JSON']['output']>;
+    owners?: Maybe<Array<User>>;
     settings?: Maybe<Scalars['JSON']['output']>;
     spacesLed: Array<Space>;
     spacesMemberOf: Array<Space>;
@@ -1288,6 +1594,12 @@ export type PollOption = {
   votes?: Maybe<Scalars['Int']['output']>;
 };
 
+export type PollOptionInput = {
+  id?: InputMaybe<Scalars['UUID']['input']>;
+  sortOrder?: InputMaybe<Scalars['Int']['input']>;
+  value: Scalars['String']['input'];
+};
+
 export const PollStatus = {
   Closed: 'CLOSED',
   Open: 'OPEN',
@@ -1300,6 +1612,8 @@ export type Post = Node & {
   author?: Maybe<Actor>;
   availableEvents: Array<Scalars['String']['output']>;
   can: PostCan;
+  columnPolicy?: Maybe<StagePolicy>;
+  columns: Array<Stage>;
   commentsEnabled: Scalars['Boolean']['output'];
   content?: Maybe<PostContent>;
   contentKind: Scalars['String']['output'];
@@ -1311,6 +1625,7 @@ export type Post = Node & {
   parentPost?: Maybe<Post>;
   publishedAt?: Maybe<Scalars['DateTime']['output']>;
   publishedBy?: Maybe<Actor>;
+  reactions: ReactionSummary;
   responseCount: Scalars['Int']['output'];
   responseDefaults?: Maybe<Scalars['JSON']['output']>;
   responseKind?: Maybe<Scalars['String']['output']>;
@@ -1318,7 +1633,7 @@ export type Post = Node & {
   responses: PostConnection;
   room?: Maybe<Room>;
   sortOrder: Scalars['Int']['output'];
-  space: Space;
+  space?: Maybe<Space>;
   stage?: Maybe<Stage>;
   status: PostStatus;
   tags: Array<Scalars['String']['output']>;
@@ -1340,12 +1655,14 @@ export type PostCan = {
   comment: Scalars['Boolean']['output'];
   delete: Scalars['Boolean']['output'];
   manageColumns: Scalars['Boolean']['output'];
+  moderateResponses: Scalars['Boolean']['output'];
   move: Scalars['Boolean']['output'];
   moveTask: Scalars['Boolean']['output'];
   privileges: Array<Scalars['String']['output']>;
   publish: Scalars['Boolean']['output'];
   react: Scalars['Boolean']['output'];
   read: Scalars['Boolean']['output'];
+  readAllResponses: Scalars['Boolean']['output'];
   respond: Scalars['Boolean']['output'];
   share: Scalars['Boolean']['output'];
   update: Scalars['Boolean']['output'];
@@ -1402,11 +1719,35 @@ export const PostStatus = {
 } as const;
 
 export type PostStatus = (typeof PostStatus)[keyof typeof PostStatus];
+export type ProviderIdentity = {
+  __typename?: 'ProviderIdentity';
+  createdAt: Scalars['DateTime']['output'];
+  email: Scalars['String']['output'];
+  firstName?: Maybe<Scalars['String']['output']>;
+  id: Scalars['UUID']['output'];
+  isVerified: Scalars['Boolean']['output'];
+  lastName?: Maybe<Scalars['String']['output']>;
+  verificationStatus: Scalars['String']['output'];
+};
+
+export type ProviderIdentityConnection = {
+  __typename?: 'ProviderIdentityConnection';
+  edges: Array<ProviderIdentityEdge>;
+  pageInfo: PageInfo;
+  totalCount?: Maybe<Scalars['Int']['output']>;
+};
+
+export type ProviderIdentityEdge = {
+  __typename?: 'ProviderIdentityEdge';
+  cursor: Scalars['String']['output'];
+  node: ProviderIdentity;
+};
+
 export type PushSubscription = {
   __typename?: 'PushSubscription';
-  endpoint: Scalars['String']['output'];
   id: Scalars['UUID']['output'];
   status: Scalars['String']['output'];
+  transport: Scalars['String']['output'];
   userAgent?: Maybe<Scalars['String']['output']>;
 };
 
@@ -1414,25 +1755,32 @@ export type Query = {
   __typename?: 'Query';
   activity: ActivityConnection;
   actors: ActorConnection;
+  auditEntries: AuditEntryConnection;
   candidates: ActorConnection;
   config: Config;
+  deletePreflight: DeletePreflight;
   files: FileConnection;
+  identities: ProviderIdentityConnection;
   library: NodeConnection;
   members: MemberConnection;
   node?: Maybe<Node>;
   notifications: NotificationConnection;
   plans: Array<Plan>;
   post?: Maybe<Post>;
+  readMeta: Array<ReadMetaEntry>;
   requests: MembershipRequestConnection;
   resolve: ResolveResult;
   rolePolicies: Array<RolePolicy>;
   spaceActivity: ActivityConnection;
+  spaceEvents: PostConnection;
   spacePosts: PostConnection;
+  spaceTags: Array<TagCount>;
   spaces: SpaceConnection;
   subtree?: Maybe<NodeConnection>;
   templateDefaults: Array<TemplateDefault>;
   templates: Array<Template>;
   viewer: Viewer;
+  walk: NodeConnection;
 };
 
 export type QueryActivityArgs = {
@@ -1451,6 +1799,16 @@ export type QueryActorsArgs = {
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
+export type QueryAuditEntriesArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  category?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  from?: InputMaybe<Scalars['DateTime']['input']>;
+  initiator?: InputMaybe<Scalars['UUID']['input']>;
+  subject?: InputMaybe<Scalars['UUID']['input']>;
+  to?: InputMaybe<Scalars['DateTime']['input']>;
+};
+
 export type QueryCandidatesArgs = {
   actorType?: InputMaybe<Scalars['String']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
@@ -1461,11 +1819,21 @@ export type QueryCandidatesArgs = {
   terms?: InputMaybe<Scalars['String']['input']>;
 };
 
+export type QueryDeletePreflightArgs = {
+  id: Scalars['UUID']['input'];
+};
+
 export type QueryFilesArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   includeSubspaces?: InputMaybe<Scalars['Boolean']['input']>;
   resource: Scalars['UUID']['input'];
+};
+
+export type QueryIdentitiesArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  verification?: InputMaybe<IdentityVerificationFilter>;
 };
 
 export type QueryLibraryArgs = {
@@ -1501,10 +1869,15 @@ export type QueryPostArgs = {
   id: Scalars['UUID']['input'];
 };
 
+export type QueryReadMetaArgs = {
+  ids: Array<Scalars['UUID']['input']>;
+};
+
 export type QueryRequestsArgs = {
+  actor?: InputMaybe<Scalars['UUID']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
-  resource: Scalars['UUID']['input'];
+  resource?: InputMaybe<Scalars['UUID']['input']>;
   state?: InputMaybe<RequestState>;
 };
 
@@ -1523,6 +1896,15 @@ export type QuerySpaceActivityArgs = {
   types?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
+export type QuerySpaceEventsArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  from?: InputMaybe<Scalars['DateTime']['input']>;
+  includeSubspaces?: InputMaybe<Scalars['Boolean']['input']>;
+  space: Scalars['UUID']['input'];
+  to?: InputMaybe<Scalars['DateTime']['input']>;
+};
+
 export type QuerySpacePostsArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
@@ -1535,6 +1917,11 @@ export type QuerySpacePostsArgs = {
   tags?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
+export type QuerySpaceTagsArgs = {
+  space: Scalars['UUID']['input'];
+  stage?: InputMaybe<Scalars['UUID']['input']>;
+};
+
 export type QuerySpacesArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   filter?: InputMaybe<SpaceFilter>;
@@ -1545,6 +1932,7 @@ export type QuerySubtreeArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   includeRoot?: InputMaybe<Scalars['Boolean']['input']>;
+  kindTypes?: InputMaybe<Array<Scalars['String']['input']>>;
   kinds?: InputMaybe<Array<Scalars['String']['input']>>;
   maxDepth: Scalars['Int']['input'];
   root: Scalars['UUID']['input'];
@@ -1559,6 +1947,36 @@ export type QueryTemplateDefaultsArgs = {
 export type QueryTemplatesArgs = {
   kind?: InputMaybe<TemplateKind>;
   scope: Scalars['UUID']['input'];
+};
+
+export type QueryWalkArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  maxDepth?: InputMaybe<Scalars['Int']['input']>;
+  root: Scalars['UUID']['input'];
+  types: Array<Scalars['String']['input']>;
+};
+
+export type ReactionSummary = {
+  __typename?: 'ReactionSummary';
+  allowed: Array<Scalars['String']['output']>;
+  emojis: Array<Scalars['String']['output']>;
+  myReactionEmoji?: Maybe<Scalars['String']['output']>;
+  reactors?: Maybe<Array<Reactor>>;
+  total: Scalars['Int']['output'];
+};
+
+export type Reactor = {
+  __typename?: 'Reactor';
+  actor: Actor;
+  at: Scalars['DateTime']['output'];
+  emoji: Scalars['String']['output'];
+};
+
+export type ReadMetaEntry = {
+  __typename?: 'ReadMetaEntry';
+  id: Scalars['UUID']['output'];
+  meta: About;
 };
 
 export type RecentSpace = {
@@ -1587,6 +2005,7 @@ export const RequestState = {
   Cancelled: 'CANCELLED',
   Invited: 'INVITED',
   New: 'NEW',
+  Open: 'OPEN',
   Rejected: 'REJECTED',
 } as const;
 
@@ -1683,9 +2102,10 @@ export type Space = Node & {
   applicationForm?: Maybe<Scalars['JSON']['output']>;
   audience?: Maybe<Audience>;
   can: SpaceCan;
-  classifications: Array<Classification>;
+  classifications?: Maybe<Array<Classification>>;
   createdAt: Scalars['DateTime']['output'];
   curated?: Maybe<Array<CuratedItem>>;
+  currentStage?: Maybe<Stage>;
   depth: Scalars['Int']['output'];
   entitlements?: Maybe<Array<Entitlement>>;
   entityType: Scalars['String']['output'];
@@ -1696,7 +2116,7 @@ export type Space = Node & {
   isContentPublic: Scalars['Boolean']['output'];
   kind: SpaceKind;
   leads?: Maybe<Array<Actor>>;
-  links: Array<Link>;
+  links?: Maybe<Array<Link>>;
   memberCount?: Maybe<Scalars['Int']['output']>;
   membership?: Maybe<Membership>;
   parent?: Maybe<Space>;
@@ -1704,8 +2124,10 @@ export type Space = Node & {
   planAssignments?: Maybe<Array<PlanAssignment>>;
   settings?: Maybe<Scalars['JSON']['output']>;
   sortOrder?: Maybe<Scalars['Int']['output']>;
+  stagePolicy?: Maybe<StagePolicy>;
   stages?: Maybe<Array<Stage>>;
   status: SpaceStatus;
+  storage?: Maybe<StorageSummary>;
   subdomain?: Maybe<Scalars['String']['output']>;
   subspaces?: Maybe<Array<Space>>;
   tags: Array<Scalars['String']['output']>;
@@ -1723,13 +2145,16 @@ export type SpaceCan = {
   apply: Scalars['Boolean']['output'];
   archive: Scalars['Boolean']['output'];
   createDocument: Scalars['Boolean']['output'];
+  createEvent: Scalars['Boolean']['output'];
   createPost: Scalars['Boolean']['output'];
   createSubspace: Scalars['Boolean']['output'];
   delete: Scalars['Boolean']['output'];
   invite: Scalars['Boolean']['output'];
   join: Scalars['Boolean']['output'];
   manageMembers: Scalars['Boolean']['output'];
+  manageStages: Scalars['Boolean']['output'];
   manageTemplates: Scalars['Boolean']['output'];
+  privileges: Array<Scalars['String']['output']>;
   read: Scalars['Boolean']['output'];
   readActivity: Scalars['Boolean']['output'];
   saveAsTemplate: Scalars['Boolean']['output'];
@@ -1752,8 +2177,10 @@ export type SpaceEdge = {
 
 export type SpaceFilter = {
   account?: InputMaybe<Scalars['UUID']['input']>;
+  accountOf?: InputMaybe<Scalars['UUID']['input']>;
   depths?: InputMaybe<Array<Scalars['Int']['input']>>;
   ids?: InputMaybe<Array<Scalars['UUID']['input']>>;
+  includeChildren?: InputMaybe<Scalars['Boolean']['input']>;
   kind?: InputMaybe<SpaceKind>;
   labels?: InputMaybe<Array<Scalars['UUID']['input']>>;
   listed?: InputMaybe<Scalars['Boolean']['input']>;
@@ -1762,7 +2189,6 @@ export type SpaceFilter = {
   parent?: InputMaybe<Scalars['UUID']['input']>;
   public?: InputMaybe<Scalars['Boolean']['input']>;
   status?: InputMaybe<Array<SpaceStatus>>;
-  terms?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
 export const SpaceKind = {
@@ -1802,13 +2228,48 @@ export type Stage = {
   description?: Maybe<Scalars['String']['output']>;
   id: Scalars['UUID']['output'];
   name: Scalars['String']['output'];
+  settings?: Maybe<Scalars['JSON']['output']>;
   sortOrder: Scalars['Int']['output'];
+};
+
+export type StageInput = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  id?: InputMaybe<Scalars['UUID']['input']>;
+  name: Scalars['String']['input'];
+  settings?: InputMaybe<Scalars['JSON']['input']>;
+};
+
+export type StagePolicy = {
+  __typename?: 'StagePolicy';
+  max?: Maybe<Scalars['Int']['output']>;
+  min: Scalars['Int']['output'];
+  protectedFirst: Scalars['Int']['output'];
+};
+
+export type StorageCan = {
+  __typename?: 'StorageCan';
+  upload: Scalars['Boolean']['output'];
 };
 
 export type StorageLimits = {
   __typename?: 'StorageLimits';
   allowedMime: Array<Scalars['String']['output']>;
   maxFileSize: Scalars['Long']['output'];
+};
+
+export type StorageSummary = {
+  __typename?: 'StorageSummary';
+  allowedMimeTypes: Array<Scalars['String']['output']>;
+  can: StorageCan;
+  maxFileSize: Scalars['Long']['output'];
+  quotaBytes?: Maybe<Scalars['Long']['output']>;
+  usedBytes: Scalars['Long']['output'];
+};
+
+export type TagCount = {
+  __typename?: 'TagCount';
+  count: Scalars['Int']['output'];
+  tag: Scalars['String']['output'];
 };
 
 export type TaskBoardContent = {
@@ -1821,14 +2282,38 @@ export type Template = Node & {
   __typename?: 'Template';
   about: About;
   body?: Maybe<Node>;
+  can: TemplateCan;
+  documents: Array<Document>;
   entityType: Scalars['String']['output'];
   handle: Scalars['String']['output'];
   id: Scalars['UUID']['output'];
   kind: TemplateKind;
   provider?: Maybe<Actor>;
+  ready: Scalars['Boolean']['output'];
   scope: Node;
+  settings: Scalars['JSON']['output'];
   tags: Array<Scalars['String']['output']>;
   url?: Maybe<Scalars['String']['output']>;
+};
+
+export type TemplateCan = {
+  __typename?: 'TemplateCan';
+  delete: Scalars['Boolean']['output'];
+  privileges: Array<Scalars['String']['output']>;
+  read: Scalars['Boolean']['output'];
+  update: Scalars['Boolean']['output'];
+  use: Scalars['Boolean']['output'];
+};
+
+export type TemplateChoiceInit = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  key: Scalars['String']['input'];
+  value: Scalars['String']['input'];
+};
+
+export type TemplateChoiceSetInit = {
+  settings?: InputMaybe<Scalars['JSON']['input']>;
+  values: Array<TemplateChoiceInit>;
 };
 
 export type TemplateConnection = {
@@ -1845,17 +2330,6 @@ export type TemplateDefault = {
   template?: Maybe<Template>;
 };
 
-export type TemplateDocumentInit = {
-  blueprint?: InputMaybe<Scalars['JSON']['input']>;
-  displayName?: InputMaybe<Scalars['String']['input']>;
-  docType: DocType;
-  draft?: InputMaybe<Scalars['Boolean']['input']>;
-  file?: InputMaybe<Scalars['UUID']['input']>;
-  handle?: InputMaybe<Scalars['String']['input']>;
-  role?: InputMaybe<DocRole>;
-  sourceDocument?: InputMaybe<Scalars['UUID']['input']>;
-};
-
 export type TemplateEdge = {
   __typename?: 'TemplateEdge';
   cursor: Scalars['String']['output'];
@@ -1863,8 +2337,8 @@ export type TemplateEdge = {
 };
 
 export type TemplateInitInput = {
-  document?: InputMaybe<TemplateDocumentInit>;
-  post?: InputMaybe<TemplatePostInit>;
+  choiceSet?: InputMaybe<TemplateChoiceSetInit>;
+  section?: InputMaybe<TemplateSectionInit>;
 };
 
 export const TemplateKind = {
@@ -1877,19 +2351,28 @@ export const TemplateKind = {
 } as const;
 
 export type TemplateKind = (typeof TemplateKind)[keyof typeof TemplateKind];
-export type TemplatePostInit = {
-  blueprint: Scalars['JSON']['input'];
-  handle?: InputMaybe<Scalars['String']['input']>;
-  notify?: InputMaybe<Scalars['Boolean']['input']>;
-  publish?: InputMaybe<Scalars['Boolean']['input']>;
-  stage?: InputMaybe<Scalars['UUID']['input']>;
-  template?: InputMaybe<Scalars['UUID']['input']>;
+export type TemplateSectionInit = {
+  links?: InputMaybe<Array<TemplateSectionLinkInit>>;
+  value: Scalars['JSON']['input'];
+};
+
+export type TemplateSectionLinkInit = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  file?: InputMaybe<Scalars['UUID']['input']>;
+  title?: InputMaybe<Scalars['String']['input']>;
+  uri: Scalars['String']['input'];
 };
 
 export type TypeCount = {
   __typename?: 'TypeCount';
   count: Scalars['Int']['output'];
   type: Scalars['String']['output'];
+};
+
+export type UnreadCounts = {
+  __typename?: 'UnreadCounts';
+  byCategory: Array<CategoryCount>;
+  notifications: Scalars['Int']['output'];
 };
 
 export type UpdateAboutInput = {
@@ -1923,6 +2406,7 @@ export type User = Actor &
     account?: Maybe<AccountSummary>;
     actorType: Scalars['String']['output'];
     can: ActorCan;
+    credentialTypes?: Maybe<Array<Scalars['String']['output']>>;
     email?: Maybe<Scalars['String']['output']>;
     entityType: Scalars['String']['output'];
     firstName?: Maybe<Scalars['String']['output']>;
@@ -1934,6 +2418,7 @@ export type User = Actor &
     links: Array<Link>;
     memberships: Array<SpaceMembership>;
     notificationPrefs?: Maybe<Scalars['JSON']['output']>;
+    oidcProviders?: Maybe<Array<Scalars['String']['output']>>;
     organizations: Array<OrganizationMembership>;
     settings?: Maybe<Scalars['JSON']['output']>;
     skills: Array<Scalars['String']['output']>;
@@ -1961,8 +2446,10 @@ export type Viewer = {
   pendingInvitations: Array<MembershipRequest>;
   platformPrivileges: Array<Scalars['String']['output']>;
   platformRoles: Array<Scalars['String']['output']>;
+  pushSubscriptions: Array<PushSubscription>;
   recentSpaces: Array<RecentSpace>;
   session: SessionInfo;
+  unread: UnreadCounts;
 };
 
 export type ViewerRecentSpacesArgs = {
@@ -2020,9 +2507,9 @@ export type V2FoundationQuery = {
           notificationPrefs?: unknown | null;
           about: {
             __typename?: 'About';
-            displayName: string;
+            displayName?: string | null;
             tagline?: string | null;
-            avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
         }
       | {
@@ -2034,9 +2521,9 @@ export type V2FoundationQuery = {
           notificationPrefs?: unknown | null;
           about?: {
             __typename?: 'About';
-            displayName: string;
+            displayName?: string | null;
             tagline?: string | null;
-            avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           } | null;
         }
       | {
@@ -2048,9 +2535,9 @@ export type V2FoundationQuery = {
           notificationPrefs?: unknown | null;
           about: {
             __typename?: 'About';
-            displayName: string;
+            displayName?: string | null;
             tagline?: string | null;
-            avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
         }
       | {
@@ -2064,9 +2551,9 @@ export type V2FoundationQuery = {
           notificationPrefs?: unknown | null;
           about: {
             __typename?: 'About';
-            displayName: string;
+            displayName?: string | null;
             tagline?: string | null;
-            avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
         }
       | null;
@@ -2093,6 +2580,90 @@ export type V2FoundationQuery = {
   };
 };
 
+export type JoinSpaceMutationVariables = Exact<{
+  actor: Scalars['UUID']['input'];
+  space: Scalars['UUID']['input'];
+}>;
+
+export type JoinSpaceMutation = {
+  __typename?: 'Mutation';
+  joinSpace: {
+    __typename?: 'MembershipResult';
+    node?:
+      | { __typename?: 'Agent'; id: string }
+      | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
+      | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
+      | { __typename?: 'InnovationPack'; id: string }
+      | { __typename?: 'Member'; id: string }
+      | { __typename?: 'Organization'; id: string }
+      | { __typename?: 'Post'; id: string }
+      | { __typename?: 'Room'; id: string }
+      | { __typename?: 'Space'; id: string }
+      | { __typename?: 'Template'; id: string }
+      | { __typename?: 'User'; id: string }
+      | null;
+  };
+};
+
+export type JoinOrganizationMutationVariables = Exact<{
+  actor: Scalars['UUID']['input'];
+  organization: Scalars['UUID']['input'];
+}>;
+
+export type JoinOrganizationMutation = {
+  __typename?: 'Mutation';
+  joinOrganization: {
+    __typename?: 'MembershipResult';
+    node?:
+      | { __typename?: 'Agent'; id: string }
+      | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
+      | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
+      | { __typename?: 'InnovationPack'; id: string }
+      | { __typename?: 'Member'; id: string }
+      | { __typename?: 'Organization'; id: string }
+      | { __typename?: 'Post'; id: string }
+      | { __typename?: 'Room'; id: string }
+      | { __typename?: 'Space'; id: string }
+      | { __typename?: 'Template'; id: string }
+      | { __typename?: 'User'; id: string }
+      | null;
+  };
+};
+
+export type SubmitMembershipApplicationMutationVariables = Exact<{
+  actor: Scalars['UUID']['input'];
+  target: Scalars['UUID']['input'];
+  answers: Scalars['JSON']['input'];
+}>;
+
+export type SubmitMembershipApplicationMutation = {
+  __typename?: 'Mutation';
+  apply: {
+    __typename?: 'MembershipResult';
+    request?: { __typename?: 'MembershipRequest'; id: string; state?: RequestState | null } | null;
+  };
+};
+
+export type SetPlatformRolesMutationVariables = Exact<{
+  actor: Scalars['UUID']['input'];
+  roles: Array<Scalars['String']['input']> | Scalars['String']['input'];
+}>;
+
+export type SetPlatformRolesMutation = {
+  __typename?: 'Mutation';
+  setPlatformRoles:
+    | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+    | { __typename?: 'GenericActor'; id: string; about?: { __typename?: 'About'; displayName?: string | null } | null }
+    | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+    | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } };
+};
+
 export type MembershipRequestRowFragment = {
   __typename?: 'MembershipRequest';
   id: string;
@@ -2113,9 +2684,9 @@ export type MembershipRequestRowFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           location?: unknown | null;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -2125,9 +2696,9 @@ export type MembershipRequestRowFragment = {
         url?: string | null;
         about?: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           location?: unknown | null;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         } | null;
       }
     | {
@@ -2137,9 +2708,9 @@ export type MembershipRequestRowFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           location?: unknown | null;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -2149,9 +2720,9 @@ export type MembershipRequestRowFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           location?: unknown | null;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | null;
@@ -2189,9 +2760,9 @@ export type MembershipRequestsQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
+                displayName?: string | null;
                 location?: unknown | null;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -2201,9 +2772,9 @@ export type MembershipRequestsQuery = {
               url?: string | null;
               about?: {
                 __typename?: 'About';
-                displayName: string;
+                displayName?: string | null;
                 location?: unknown | null;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -2213,9 +2784,9 @@ export type MembershipRequestsQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
+                displayName?: string | null;
                 location?: unknown | null;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -2225,9 +2796,9 @@ export type MembershipRequestsQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
+                displayName?: string | null;
                 location?: unknown | null;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | null;
@@ -2264,6 +2835,83 @@ export type ResendMembershipInvitationMutation = {
   resendInvitation: { __typename?: 'MembershipRequest'; id: string };
 };
 
+export type OpenCollaboraDocumentMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type OpenCollaboraDocumentMutation = {
+  __typename?: 'Mutation';
+  openDocument: { __typename?: 'DocumentSession'; editorUrl: string; expiresAt: string };
+};
+
+export type CollaboraSaveHealthQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type CollaboraSaveHealthQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string }
+    | { __typename?: 'Document'; saveServiceAvailable?: boolean | null; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string }
+    | null;
+};
+
+export type MemoDocumentQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type MemoDocumentQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string }
+    | {
+        __typename?: 'Document';
+        url?: string | null;
+        id: string;
+        about?: { __typename?: 'About'; displayName?: string | null } | null;
+        can: { __typename?: 'DocumentCan'; edit: boolean; rename: boolean; delete: boolean; sign: boolean };
+      }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string }
+    | null;
+};
+
+export type RenameMemoDocumentMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  displayName: Scalars['String']['input'];
+}>;
+
+export type RenameMemoDocumentMutation = {
+  __typename?: 'Mutation';
+  updateDocument: {
+    __typename?: 'Document';
+    id: string;
+    about?: { __typename?: 'About'; displayName?: string | null } | null;
+  };
+};
+
 export type PostDetailQueryVariables = Exact<{
   id: Scalars['UUID']['input'];
 }>;
@@ -2273,7 +2921,10 @@ export type PostDetailQuery = {
   post?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -2296,7 +2947,7 @@ export type PostDetailQuery = {
         postStatus: PostStatus;
         parentPost?: { __typename?: 'Post'; id: string; url?: string | null } | null;
         stage?: { __typename?: 'Stage'; id: string } | null;
-        about: { __typename?: 'About'; displayName: string; description?: string | null };
+        about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
         links: Array<{
           __typename?: 'Link';
           id: string;
@@ -2314,12 +2965,8 @@ export type PostDetailQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -2329,12 +2976,8 @@ export type PostDetailQuery = {
               url?: string | null;
               about?: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -2344,12 +2987,8 @@ export type PostDetailQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -2359,12 +2998,8 @@ export type PostDetailQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | null;
@@ -2376,12 +3011,8 @@ export type PostDetailQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -2391,12 +3022,8 @@ export type PostDetailQuery = {
               url?: string | null;
               about?: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -2406,12 +3033,8 @@ export type PostDetailQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -2421,16 +3044,17 @@ export type PostDetailQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | null;
-        room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
+        room?: {
+          __typename?: 'Room';
+          id: string;
+          messageCount: number;
+          can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+        } | null;
         can: {
           __typename?: 'PostCan';
           read: boolean;
@@ -2457,12 +3081,13 @@ export type PostDetailQuery = {
                       __typename?: 'About';
                       tagline?: string | null;
                       location?: unknown | null;
-                      displayName: string;
-                      avatar?: {
-                        __typename?: 'FileRef';
-                        alt?: string | null;
-                        file: { __typename?: 'File'; url: string };
-                      } | null;
+                      displayName?: string | null;
+                      avatar: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
                     };
                   }
                 | {
@@ -2474,12 +3099,13 @@ export type PostDetailQuery = {
                       __typename?: 'About';
                       tagline?: string | null;
                       location?: unknown | null;
-                      displayName: string;
-                      avatar?: {
-                        __typename?: 'FileRef';
-                        alt?: string | null;
-                        file: { __typename?: 'File'; url: string };
-                      } | null;
+                      displayName?: string | null;
+                      avatar: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
                     } | null;
                   }
                 | {
@@ -2494,12 +3120,13 @@ export type PostDetailQuery = {
                       __typename?: 'About';
                       tagline?: string | null;
                       location?: unknown | null;
-                      displayName: string;
-                      avatar?: {
-                        __typename?: 'FileRef';
-                        alt?: string | null;
-                        file: { __typename?: 'File'; url: string };
-                      } | null;
+                      displayName?: string | null;
+                      avatar: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
                     };
                   }
                 | {
@@ -2513,12 +3140,13 @@ export type PostDetailQuery = {
                       __typename?: 'About';
                       tagline?: string | null;
                       location?: unknown | null;
-                      displayName: string;
-                      avatar?: {
-                        __typename?: 'FileRef';
-                        alt?: string | null;
-                        file: { __typename?: 'File'; url: string };
-                      } | null;
+                      displayName?: string | null;
+                      avatar: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
                     };
                   }
               > | null;
@@ -2530,10 +3158,9 @@ export type PostDetailQuery = {
                 id: string;
                 docType: DocType;
                 url?: string | null;
-                textSnapshot?: string | null;
                 preview?: { __typename?: 'File'; url: string } | null;
-                about?: { __typename?: 'About'; displayName: string } | null;
-                can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean };
+                about?: { __typename?: 'About'; displayName?: string | null } | null;
+                can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
               };
             }
           | {
@@ -2594,12 +3221,13 @@ export type PostDetailQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -2609,12 +3237,13 @@ export type PostDetailQuery = {
                       url?: string | null;
                       about?: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       } | null;
                     }
                   | {
@@ -2624,12 +3253,13 @@ export type PostDetailQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -2639,12 +3269,13 @@ export type PostDetailQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                 > | null;
@@ -2665,11 +3296,11 @@ export type PostDetailQuery = {
                 membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
+                  displayName?: string | null;
                   tagline?: string | null;
                   description?: string | null;
-                  card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-                  avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                  card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
                 leads?: Array<
                   | {
@@ -2679,12 +3310,13 @@ export type PostDetailQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -2694,12 +3326,13 @@ export type PostDetailQuery = {
                       url?: string | null;
                       about?: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       } | null;
                     }
                   | {
@@ -2709,12 +3342,13 @@ export type PostDetailQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -2724,12 +3358,13 @@ export type PostDetailQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                 > | null;
@@ -2747,7 +3382,7 @@ export type PostDetailQuery = {
                 tags: Array<string>;
                 sortOrder: number;
                 stage?: { __typename?: 'Stage'; id: string } | null;
-                about: { __typename?: 'About'; displayName: string; description?: string | null };
+                about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
                 links: Array<{
                   __typename?: 'Link';
                   id: string;
@@ -2765,12 +3400,13 @@ export type PostDetailQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -2780,12 +3416,13 @@ export type PostDetailQuery = {
                       url?: string | null;
                       about?: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       } | null;
                     }
                   | {
@@ -2795,12 +3432,13 @@ export type PostDetailQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -2810,17 +3448,23 @@ export type PostDetailQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | null;
-                room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
-                can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean };
+                room?: {
+                  __typename?: 'Room';
+                  id: string;
+                  messageCount: number;
+                  can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+                } | null;
+                can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean; comment: boolean };
                 content?:
                   | { __typename: 'ContributorsContent' }
                   | {
@@ -2829,9 +3473,8 @@ export type PostDetailQuery = {
                         __typename?: 'Document';
                         id: string;
                         docType: DocType;
-                        textSnapshot?: string | null;
                         preview?: { __typename?: 'File'; url: string } | null;
-                        about?: { __typename?: 'About'; displayName: string } | null;
+                        about?: { __typename?: 'About'; displayName?: string | null } | null;
                       };
                     }
                   | { __typename: 'EventContent' }
@@ -2864,7 +3507,121 @@ export type PostDetailQuery = {
     | null;
 };
 
-export type V2FileRefFragment = { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } };
+export type DocumentCollaborationMetadataQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  withUpdatedAt: Scalars['Boolean']['input'];
+}>;
+
+export type DocumentCollaborationMetadataQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string }
+    | { __typename?: 'Document'; updatePolicy: UpdatePolicy; updatedAt?: string; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string }
+    | null;
+};
+
+export type UpdateDocumentCollaborationPolicyMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  policy: UpdatePolicy;
+}>;
+
+export type UpdateDocumentCollaborationPolicyMutation = {
+  __typename?: 'Mutation';
+  updateDocument: { __typename?: 'Document'; id: string; updatePolicy: UpdatePolicy };
+};
+
+export type PublicWhiteboardDocumentQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type PublicWhiteboardDocumentQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string }
+    | {
+        __typename?: 'Document';
+        url?: string | null;
+        id: string;
+        preview?: { __typename?: 'File'; url: string } | null;
+        about?: { __typename?: 'About'; displayName?: string | null } | null;
+        can: { __typename?: 'DocumentCan'; edit: boolean; share: boolean };
+      }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string }
+    | null;
+};
+
+export type WhiteboardGuestOffersQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type WhiteboardGuestOffersQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string }
+    | { __typename?: 'Document'; id: string; offers: Array<{ __typename?: 'MembershipRequest'; id: string }> }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string }
+    | null;
+};
+
+export type CreateWhiteboardGuestOfferMutationVariables = Exact<{
+  target: Scalars['UUID']['input'];
+}>;
+
+export type CreateWhiteboardGuestOfferMutation = {
+  __typename?: 'Mutation';
+  createOffer: { __typename?: 'MembershipRequest'; id: string; offerToken?: string | null };
+};
+
+export type RevokeWhiteboardGuestOfferMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type RevokeWhiteboardGuestOfferMutation = {
+  __typename?: 'Mutation';
+  revokeOffer: { __typename?: 'MembershipResult'; request?: { __typename?: 'MembershipRequest'; id: string } | null };
+};
+
+export type SendContactMessageMutationVariables = Exact<{
+  actor: Scalars['UUID']['input'];
+  message: Scalars['String']['input'];
+  onBehalfOf?: InputMaybe<Scalars['UUID']['input']>;
+}>;
+
+export type SendContactMessageMutation = { __typename?: 'Mutation'; sendContactMessage: boolean };
 
 export type V2RespondToRequestMutationVariables = Exact<{
   id: Scalars['UUID']['input'];
@@ -2885,6 +3642,208 @@ export type V2RespondToRequestMutation = {
   };
 };
 
+export type OrganizationProfileSpaceFragment = {
+  __typename?: 'Space';
+  id: string;
+  url?: string | null;
+  isContentPublic: boolean;
+  about: {
+    __typename?: 'About';
+    displayName?: string | null;
+    tagline?: string | null;
+    card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+  };
+};
+
+type OrganizationHostedItem_Agent_Fragment = {
+  __typename?: 'Agent';
+  id: string;
+  url?: string | null;
+  about: {
+    __typename?: 'About';
+    displayName?: string | null;
+    tagline?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+  };
+};
+
+type OrganizationHostedItem_GenericActor_Fragment = {
+  __typename?: 'GenericActor';
+  id: string;
+  url?: string | null;
+  about?: {
+    __typename?: 'About';
+    displayName?: string | null;
+    tagline?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+  } | null;
+};
+
+type OrganizationHostedItem_Organization_Fragment = {
+  __typename?: 'Organization';
+  id: string;
+  url?: string | null;
+  about: {
+    __typename?: 'About';
+    displayName?: string | null;
+    tagline?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+  };
+};
+
+type OrganizationHostedItem_User_Fragment = {
+  __typename?: 'User';
+  id: string;
+  url?: string | null;
+  about: {
+    __typename?: 'About';
+    displayName?: string | null;
+    tagline?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+  };
+};
+
+export type OrganizationHostedItemFragment =
+  | OrganizationHostedItem_Agent_Fragment
+  | OrganizationHostedItem_GenericActor_Fragment
+  | OrganizationHostedItem_Organization_Fragment
+  | OrganizationHostedItem_User_Fragment;
+
+export type NativeOrganizationProfileQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  signedIn: Scalars['Boolean']['input'];
+  withRf3?: Scalars['Boolean']['input'];
+  withHosted?: Scalars['Boolean']['input'];
+}>;
+
+export type NativeOrganizationProfileQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string }
+    | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | {
+        __typename?: 'Organization';
+        url?: string | null;
+        website?: string | null;
+        tags: Array<string>;
+        capabilities?: Array<string>;
+        verification?: VerificationState | null;
+        associateCount?: number | null;
+        applicationForm?: unknown | null;
+        id: string;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          tagline?: string | null;
+          description?: string | null;
+          location?: unknown | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          references: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+        can: { __typename?: 'ActorCan'; privileges: Array<string>; join: boolean; apply: boolean };
+        membership?: {
+          __typename?: 'Membership';
+          status: MembershipStatus;
+          request?: {
+            __typename?: 'MembershipRequest';
+            id: string;
+            direction: RequestDirection;
+            state?: RequestState | null;
+            message?: string | null;
+            roles: Array<string>;
+            createdBy?:
+              | { __typename?: 'Agent'; about: { __typename?: 'About'; displayName?: string | null } }
+              | { __typename?: 'GenericActor'; about?: { __typename?: 'About'; displayName?: string | null } | null }
+              | { __typename?: 'Organization'; about: { __typename?: 'About'; displayName?: string | null } }
+              | { __typename?: 'User'; about: { __typename?: 'About'; displayName?: string | null } }
+              | null;
+          } | null;
+        } | null;
+        associates?: Array<{
+          __typename?: 'User';
+          id: string;
+          url?: string | null;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }> | null;
+        spacesLed?: Array<{
+          __typename?: 'Space';
+          id: string;
+          url?: string | null;
+          isContentPublic: boolean;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }>;
+        spacesMemberOf?: Array<{
+          __typename?: 'Space';
+          id: string;
+          url?: string | null;
+          isContentPublic: boolean;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }>;
+        hosted?: {
+          __typename?: 'HostedResources';
+          agents: Array<{
+            __typename?: 'Agent';
+            id: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              displayName?: string | null;
+              tagline?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+          }>;
+          packs: Array<{
+            __typename?: 'Space';
+            id: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              displayName?: string | null;
+              tagline?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+          }>;
+          homepages: Array<{
+            __typename?: 'Space';
+            id: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              displayName?: string | null;
+              tagline?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+          }>;
+        } | null;
+      }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string }
+    | null;
+};
+
 export type V2PendingMembershipRequestFragment = {
   __typename?: 'MembershipRequest';
   id: string;
@@ -2897,7 +3856,10 @@ export type V2PendingMembershipRequestFragment = {
   resource:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | {
@@ -2907,8 +3869,8 @@ export type V2PendingMembershipRequestFragment = {
         entityType: string;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | { __typename?: 'Post'; id: string; entityType: string }
@@ -2924,33 +3886,43 @@ export type V2PendingMembershipRequestFragment = {
     tags: Array<string>;
     about: {
       __typename?: 'About';
-      displayName: string;
+      displayName?: string | null;
       tagline?: string | null;
-      avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
-      card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+      avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+      card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
     };
   } | null;
   actor?:
-    | { __typename?: 'Agent'; id: string; actorType: string; about: { __typename?: 'About'; displayName: string } }
+    | {
+        __typename?: 'Agent';
+        id: string;
+        actorType: string;
+        about: { __typename?: 'About'; displayName?: string | null };
+      }
     | {
         __typename?: 'GenericActor';
         id: string;
         actorType: string;
-        about?: { __typename?: 'About'; displayName: string } | null;
+        about?: { __typename?: 'About'; displayName?: string | null } | null;
       }
     | {
         __typename?: 'Organization';
         id: string;
         actorType: string;
-        about: { __typename?: 'About'; displayName: string };
+        about: { __typename?: 'About'; displayName?: string | null };
       }
-    | { __typename?: 'User'; id: string; actorType: string; about: { __typename?: 'About'; displayName: string } }
+    | {
+        __typename?: 'User';
+        id: string;
+        actorType: string;
+        about: { __typename?: 'About'; displayName?: string | null };
+      }
     | null;
   createdBy?:
-    | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName: string } }
-    | { __typename?: 'GenericActor'; id: string; about?: { __typename?: 'About'; displayName: string } | null }
-    | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName: string } }
-    | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName: string } }
+    | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+    | { __typename?: 'GenericActor'; id: string; about?: { __typename?: 'About'; displayName?: string | null } | null }
+    | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+    | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
     | null;
 };
 
@@ -2973,7 +3945,10 @@ export type V2PendingMembershipsQuery = {
       resource:
         | { __typename?: 'Agent'; id: string; entityType: string }
         | { __typename?: 'Document'; id: string; entityType: string }
+        | { __typename?: 'Forum'; id: string; entityType: string }
+        | { __typename?: 'ForumCategory'; id: string; entityType: string }
         | { __typename?: 'GenericActor'; id: string; entityType: string }
+        | { __typename?: 'GenericNode'; id: string; entityType: string }
         | { __typename?: 'InnovationPack'; id: string; entityType: string }
         | { __typename?: 'Member'; id: string; entityType: string }
         | {
@@ -2983,8 +3958,8 @@ export type V2PendingMembershipsQuery = {
             entityType: string;
             about: {
               __typename?: 'About';
-              displayName: string;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
           }
         | { __typename?: 'Post'; id: string; entityType: string }
@@ -3000,33 +3975,47 @@ export type V2PendingMembershipsQuery = {
         tags: Array<string>;
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           tagline?: string | null;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
-          card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       } | null;
       actor?:
-        | { __typename?: 'Agent'; id: string; actorType: string; about: { __typename?: 'About'; displayName: string } }
+        | {
+            __typename?: 'Agent';
+            id: string;
+            actorType: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          }
         | {
             __typename?: 'GenericActor';
             id: string;
             actorType: string;
-            about?: { __typename?: 'About'; displayName: string } | null;
+            about?: { __typename?: 'About'; displayName?: string | null } | null;
           }
         | {
             __typename?: 'Organization';
             id: string;
             actorType: string;
-            about: { __typename?: 'About'; displayName: string };
+            about: { __typename?: 'About'; displayName?: string | null };
           }
-        | { __typename?: 'User'; id: string; actorType: string; about: { __typename?: 'About'; displayName: string } }
+        | {
+            __typename?: 'User';
+            id: string;
+            actorType: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          }
         | null;
       createdBy?:
-        | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName: string } }
-        | { __typename?: 'GenericActor'; id: string; about?: { __typename?: 'About'; displayName: string } | null }
-        | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName: string } }
-        | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName: string } }
+        | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+        | {
+            __typename?: 'GenericActor';
+            id: string;
+            about?: { __typename?: 'About'; displayName?: string | null } | null;
+          }
+        | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+        | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
         | null;
     }>;
     pendingApplications: Array<{
@@ -3041,7 +4030,10 @@ export type V2PendingMembershipsQuery = {
       resource:
         | { __typename?: 'Agent'; id: string; entityType: string }
         | { __typename?: 'Document'; id: string; entityType: string }
+        | { __typename?: 'Forum'; id: string; entityType: string }
+        | { __typename?: 'ForumCategory'; id: string; entityType: string }
         | { __typename?: 'GenericActor'; id: string; entityType: string }
+        | { __typename?: 'GenericNode'; id: string; entityType: string }
         | { __typename?: 'InnovationPack'; id: string; entityType: string }
         | { __typename?: 'Member'; id: string; entityType: string }
         | {
@@ -3051,8 +4043,8 @@ export type V2PendingMembershipsQuery = {
             entityType: string;
             about: {
               __typename?: 'About';
-              displayName: string;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
           }
         | { __typename?: 'Post'; id: string; entityType: string }
@@ -3068,33 +4060,47 @@ export type V2PendingMembershipsQuery = {
         tags: Array<string>;
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           tagline?: string | null;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
-          card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       } | null;
       actor?:
-        | { __typename?: 'Agent'; id: string; actorType: string; about: { __typename?: 'About'; displayName: string } }
+        | {
+            __typename?: 'Agent';
+            id: string;
+            actorType: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          }
         | {
             __typename?: 'GenericActor';
             id: string;
             actorType: string;
-            about?: { __typename?: 'About'; displayName: string } | null;
+            about?: { __typename?: 'About'; displayName?: string | null } | null;
           }
         | {
             __typename?: 'Organization';
             id: string;
             actorType: string;
-            about: { __typename?: 'About'; displayName: string };
+            about: { __typename?: 'About'; displayName?: string | null };
           }
-        | { __typename?: 'User'; id: string; actorType: string; about: { __typename?: 'About'; displayName: string } }
+        | {
+            __typename?: 'User';
+            id: string;
+            actorType: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          }
         | null;
       createdBy?:
-        | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName: string } }
-        | { __typename?: 'GenericActor'; id: string; about?: { __typename?: 'About'; displayName: string } | null }
-        | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName: string } }
-        | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName: string } }
+        | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+        | {
+            __typename?: 'GenericActor';
+            id: string;
+            about?: { __typename?: 'About'; displayName?: string | null } | null;
+          }
+        | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+        | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
         | null;
     }>;
   };
@@ -3112,7 +4118,8 @@ export type NativeConfigurationQuery = {
     features: unknown;
     authProviders: Array<string>;
     iframeAllowlist: Array<string>;
-    matrix: { __typename?: 'ConfigMatrix'; sessionBaseUrl: string };
+    matrix: { __typename?: 'ConfigMatrix'; sessionBaseUrl: string; serverName: string };
+    activityKinds: Array<{ __typename?: 'ActivityKindInfo'; type: string }>;
     authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
     links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
     telemetry?: {
@@ -3198,6 +4205,131 @@ export type HomeRedirectMembershipsQuery = {
   };
 };
 
+type PlatformRoleActor_Agent_Fragment = {
+  __typename?: 'Agent';
+  id: string;
+  actorType: string;
+  about: { __typename?: 'About'; displayName?: string | null };
+};
+
+type PlatformRoleActor_GenericActor_Fragment = {
+  __typename?: 'GenericActor';
+  id: string;
+  actorType: string;
+  about?: { __typename?: 'About'; displayName?: string | null } | null;
+};
+
+type PlatformRoleActor_Organization_Fragment = {
+  __typename?: 'Organization';
+  id: string;
+  actorType: string;
+  about: { __typename?: 'About'; displayName?: string | null };
+};
+
+type PlatformRoleActor_User_Fragment = {
+  __typename?: 'User';
+  email?: string | null;
+  id: string;
+  actorType: string;
+  about: { __typename?: 'About'; displayName?: string | null };
+};
+
+export type PlatformRoleActorFragment =
+  | PlatformRoleActor_Agent_Fragment
+  | PlatformRoleActor_GenericActor_Fragment
+  | PlatformRoleActor_Organization_Fragment
+  | PlatformRoleActor_User_Fragment;
+
+export type PlatformRoleRosterQueryVariables = Exact<{
+  platform: Scalars['UUID']['input'];
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+export type PlatformRoleRosterQuery = {
+  __typename?: 'Query';
+  members: {
+    __typename?: 'MemberConnection';
+    edges: Array<{
+      __typename?: 'MemberEdge';
+      node: {
+        __typename?: 'Member';
+        roles: Array<string>;
+        actor:
+          | {
+              __typename?: 'Agent';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              actorType: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'User';
+              email?: string | null;
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            };
+      };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+};
+
+export type PlatformRoleCandidatesQueryVariables = Exact<{
+  type: Scalars['String']['input'];
+  search?: InputMaybe<Scalars['String']['input']>;
+  first: Scalars['Int']['input'];
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+export type PlatformRoleCandidatesQuery = {
+  __typename?: 'Query';
+  actors: {
+    __typename?: 'ActorConnection';
+    edges: Array<{
+      __typename?: 'ActorEdge';
+      node:
+        | {
+            __typename?: 'Agent';
+            id: string;
+            actorType: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          }
+        | {
+            __typename?: 'GenericActor';
+            id: string;
+            actorType: string;
+            about?: { __typename?: 'About'; displayName?: string | null } | null;
+          }
+        | {
+            __typename?: 'Organization';
+            id: string;
+            actorType: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          }
+        | {
+            __typename?: 'User';
+            email?: string | null;
+            id: string;
+            actorType: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+};
+
 export type CreateSpaceVisualConstraintsQueryVariables = Exact<{ [key: string]: never }>;
 
 export type CreateSpaceVisualConstraintsQuery = {
@@ -3261,7 +4393,10 @@ export type CreateSpaceOrganizationAccountQuery = {
   node?:
     | { __typename?: 'Agent'; id: string }
     | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
     | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
     | { __typename?: 'InnovationPack'; id: string }
     | { __typename?: 'Member'; id: string }
     | {
@@ -3321,7 +4456,10 @@ export type CreateSpaceMutation = {
     node:
       | { __typename?: 'Agent'; id: string }
       | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
       | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
       | { __typename?: 'InnovationPack'; id: string }
       | { __typename?: 'Member'; id: string }
       | { __typename?: 'Organization'; id: string }
@@ -3345,7 +4483,10 @@ export type CreateSubspaceMutation = {
     node:
       | { __typename?: 'Agent'; id: string }
       | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
       | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
       | { __typename?: 'InnovationPack'; id: string }
       | { __typename?: 'Member'; id: string }
       | { __typename?: 'Organization'; id: string }
@@ -3362,36 +4503,14 @@ export type RequestVisualUploadMutationVariables = Exact<{
   owner: Scalars['UUID']['input'];
   mime: Scalars['String']['input'];
   size: Scalars['Long']['input'];
-  role: Scalars['String']['input'];
+  destination: Scalars['String']['input'];
+  displayName?: InputMaybe<Scalars['String']['input']>;
+  alt?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 export type RequestVisualUploadMutation = {
   __typename?: 'Mutation';
   requestUpload: { __typename?: 'UploadToken'; token: string; url: string };
-};
-
-export type AttachVisualMutationVariables = Exact<{
-  owner: Scalars['UUID']['input'];
-  file: Scalars['UUID']['input'];
-  role: Scalars['String']['input'];
-  displayName: Scalars['String']['input'];
-  alt?: InputMaybe<Scalars['String']['input']>;
-}>;
-
-export type AttachVisualMutation = {
-  __typename?: 'Mutation';
-  attachFile:
-    | { __typename?: 'Agent'; id: string }
-    | { __typename?: 'Document'; id: string }
-    | { __typename?: 'GenericActor'; id: string }
-    | { __typename?: 'InnovationPack'; id: string }
-    | { __typename?: 'Member'; id: string }
-    | { __typename?: 'Organization'; id: string }
-    | { __typename?: 'Post'; id: string }
-    | { __typename?: 'Room'; id: string }
-    | { __typename?: 'Space'; id: string }
-    | { __typename?: 'Template'; id: string }
-    | { __typename?: 'User'; id: string };
 };
 
 export type SpacePageShellQueryVariables = Exact<{
@@ -3403,7 +4522,10 @@ export type SpacePageShellQuery = {
   node?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -3423,17 +4545,12 @@ export type SpacePageShellQuery = {
         entityType: string;
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           tagline?: string | null;
           description?: string | null;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
-          banner?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            aspectRatio?: number | null;
-            file: { __typename?: 'File'; url: string };
-          } | null;
-          card?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
         can: {
           __typename?: 'SpaceCan';
@@ -3457,23 +4574,43 @@ export type SpacePageShellQuery = {
     | null;
 };
 
-export type NativeSubspaceCardFragment = {
+export type NativeAccountSpaceCandidatesQueryVariables = Exact<{
+  hostSpaceId: Scalars['UUID']['input'];
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+export type NativeAccountSpaceCandidatesQuery = {
+  __typename?: 'Query';
+  spaces: {
+    __typename?: 'SpaceConnection';
+    edges: Array<{
+      __typename?: 'SpaceEdge';
+      node: {
+        __typename?: 'Space';
+        id: string;
+        depth: number;
+        parent?: { __typename?: 'Space'; id: string } | null;
+        about: { __typename?: 'About'; displayName?: string | null };
+      };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+};
+
+export type NativeSpaceCardFragment = {
   __typename?: 'Space';
   id: string;
   url?: string | null;
   status: SpaceStatus;
   isContentPublic: boolean;
-  pinned?: boolean | null;
   tags: Array<string>;
   about: {
     __typename?: 'About';
-    displayName: string;
+    displayName?: string | null;
     tagline?: string | null;
-    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-    card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+    card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
-  membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
-  can: { __typename?: 'SpaceCan'; read: boolean };
   leads?: Array<
     | {
         __typename?: 'Agent';
@@ -3481,8 +4618,8 @@ export type NativeSubspaceCardFragment = {
         actorType: string;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -3491,8 +4628,8 @@ export type NativeSubspaceCardFragment = {
         actorType: string;
         about?: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         } | null;
       }
     | {
@@ -3501,8 +4638,8 @@ export type NativeSubspaceCardFragment = {
         actorType: string;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -3511,8 +4648,69 @@ export type NativeSubspaceCardFragment = {
         actorType: string;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+      }
+  > | null;
+};
+
+export type NativeSubspaceCardFragment = {
+  __typename?: 'Space';
+  pinned?: boolean | null;
+  id: string;
+  url?: string | null;
+  status: SpaceStatus;
+  isContentPublic: boolean;
+  tags: Array<string>;
+  membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
+  can: { __typename?: 'SpaceCan'; read: boolean };
+  about: {
+    __typename?: 'About';
+    displayName?: string | null;
+    tagline?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+    card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+  };
+  leads?: Array<
+    | {
+        __typename?: 'Agent';
+        id: string;
+        actorType: string;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+      }
+    | {
+        __typename?: 'GenericActor';
+        id: string;
+        actorType: string;
+        about?: {
+          __typename?: 'About';
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        } | null;
+      }
+    | {
+        __typename?: 'Organization';
+        id: string;
+        actorType: string;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+      }
+    | {
+        __typename?: 'User';
+        id: string;
+        actorType: string;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
   > | null;
@@ -3529,7 +4727,10 @@ export type NativeSubspacesQuery = {
   node?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -3539,87 +4740,137 @@ export type NativeSubspacesQuery = {
     | { __typename?: 'Template'; id: string; entityType: string }
     | { __typename?: 'User'; id: string; entityType: string }
     | null;
-  spaces?: {
-    __typename?: 'NodeConnection';
+  spaces: {
+    __typename?: 'SpaceConnection';
     totalCount?: number | null;
     edges: Array<{
-      __typename?: 'NodeEdge';
+      __typename?: 'SpaceEdge';
       cursor: string;
-      node:
-        | { __typename?: 'Agent'; id: string; entityType: string }
-        | { __typename?: 'Document'; id: string; entityType: string }
-        | { __typename?: 'GenericActor'; id: string; entityType: string }
-        | { __typename?: 'InnovationPack'; id: string; entityType: string }
-        | { __typename?: 'Member'; id: string; entityType: string }
-        | { __typename?: 'Organization'; id: string; entityType: string }
-        | { __typename?: 'Post'; id: string; entityType: string }
-        | { __typename?: 'Room'; id: string; entityType: string }
-        | {
-            __typename?: 'Space';
-            id: string;
-            entityType: string;
-            url?: string | null;
-            status: SpaceStatus;
-            isContentPublic: boolean;
-            pinned?: boolean | null;
-            tags: Array<string>;
-            about: {
-              __typename?: 'About';
-              displayName: string;
-              tagline?: string | null;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-              card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-            };
-            membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
-            can: { __typename?: 'SpaceCan'; read: boolean };
-            leads?: Array<
-              | {
-                  __typename?: 'Agent';
-                  id: string;
-                  actorType: string;
-                  about: {
-                    __typename?: 'About';
-                    displayName: string;
-                    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-                  };
-                }
-              | {
-                  __typename?: 'GenericActor';
-                  id: string;
-                  actorType: string;
-                  about?: {
-                    __typename?: 'About';
-                    displayName: string;
-                    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-                  } | null;
-                }
-              | {
-                  __typename?: 'Organization';
-                  id: string;
-                  actorType: string;
-                  about: {
-                    __typename?: 'About';
-                    displayName: string;
-                    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-                  };
-                }
-              | {
-                  __typename?: 'User';
-                  id: string;
-                  actorType: string;
-                  about: {
-                    __typename?: 'About';
-                    displayName: string;
-                    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-                  };
-                }
-            > | null;
-          }
-        | { __typename?: 'Template'; id: string; entityType: string }
-        | { __typename?: 'User'; id: string; entityType: string };
+      node: {
+        __typename?: 'Space';
+        pinned?: boolean | null;
+        id: string;
+        url?: string | null;
+        status: SpaceStatus;
+        isContentPublic: boolean;
+        tags: Array<string>;
+        membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
+        can: { __typename?: 'SpaceCan'; read: boolean };
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          tagline?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+        leads?: Array<
+          | {
+              __typename?: 'Agent';
+              id: string;
+              actorType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              actorType: string;
+              about?: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              actorType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              actorType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+        > | null;
+      };
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
-  } | null;
+  };
+};
+
+export type SelectionMembersQueryVariables = Exact<{
+  space: Scalars['UUID']['input'];
+  first: Scalars['Int']['input'];
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+export type SelectionMembersQuery = {
+  __typename?: 'Query';
+  members: {
+    __typename?: 'MemberConnection';
+    edges: Array<{
+      __typename?: 'MemberEdge';
+      node: {
+        __typename?: 'Member';
+        roles: Array<string>;
+        actor:
+          | {
+              __typename?: 'Agent';
+              id: string;
+              actorType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              actorType: string;
+              about?: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              actorType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              actorType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            };
+      };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
 };
 
 export type SpaceCommunityQueryVariables = Exact<{
@@ -3651,12 +4902,8 @@ export type SpaceCommunityQuery = {
                 __typename?: 'About';
                 location?: unknown | null;
                 description?: string | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -3668,12 +4915,8 @@ export type SpaceCommunityQuery = {
                 __typename?: 'About';
                 location?: unknown | null;
                 description?: string | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -3686,12 +4929,8 @@ export type SpaceCommunityQuery = {
                 __typename?: 'About';
                 location?: unknown | null;
                 description?: string | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -3705,17 +4944,273 @@ export type SpaceCommunityQuery = {
                 __typename?: 'About';
                 location?: unknown | null;
                 description?: string | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             };
       };
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+};
+
+export type SpaceLayoutSettingsQueryVariables = Exact<{
+  space: Scalars['UUID']['input'];
+}>;
+
+export type SpaceLayoutSettingsQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string; entityType: string }
+    | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
+    | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
+    | { __typename?: 'InnovationPack'; id: string; entityType: string }
+    | { __typename?: 'Member'; id: string; entityType: string }
+    | { __typename?: 'Organization'; id: string; entityType: string }
+    | { __typename?: 'Post'; id: string; entityType: string }
+    | { __typename?: 'Room'; id: string; entityType: string }
+    | {
+        __typename?: 'Space';
+        id: string;
+        entityType: string;
+        stagePolicy?: { __typename?: 'StagePolicy'; min: number; max?: number | null; protectedFirst: number } | null;
+        stages?: Array<{
+          __typename?: 'Stage';
+          id: string;
+          defaultTemplate?: {
+            __typename?: 'Template';
+            id: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          } | null;
+        }> | null;
+      }
+    | { __typename?: 'Template'; id: string; entityType: string }
+    | { __typename?: 'User'; id: string; entityType: string }
+    | null;
+};
+
+export type SpaceLayoutAfterStageWriteFragment = {
+  __typename?: 'Space';
+  id: string;
+  entityType: string;
+  settings?: unknown | null;
+  stages?: Array<{
+    __typename?: 'Stage';
+    id: string;
+    name: string;
+    description?: string | null;
+    sortOrder: number;
+    settings?: unknown | null;
+  }> | null;
+  currentStage?: { __typename?: 'Stage'; id: string } | null;
+};
+
+export type SpaceUpsertStageMutationVariables = Exact<{
+  owner: Scalars['UUID']['input'];
+  input: StageInput;
+  withDefaultTemplate?: InputMaybe<Scalars['Boolean']['input']>;
+}>;
+
+export type SpaceUpsertStageMutation = {
+  __typename?: 'Mutation';
+  upsertStage:
+    | { __typename?: 'Agent'; id: string; entityType: string }
+    | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
+    | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
+    | { __typename?: 'InnovationPack'; id: string; entityType: string }
+    | { __typename?: 'Member'; id: string; entityType: string }
+    | { __typename?: 'Organization'; id: string; entityType: string }
+    | { __typename?: 'Post'; id: string; entityType: string }
+    | { __typename?: 'Room'; id: string; entityType: string }
+    | {
+        __typename?: 'Space';
+        id: string;
+        entityType: string;
+        settings?: unknown | null;
+        stages?: Array<{
+          __typename?: 'Stage';
+          id: string;
+          name: string;
+          description?: string | null;
+          sortOrder: number;
+          settings?: unknown | null;
+          defaultTemplate?: {
+            __typename?: 'Template';
+            id: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          } | null;
+        }> | null;
+        currentStage?: { __typename?: 'Stage'; id: string } | null;
+      }
+    | { __typename?: 'Template'; id: string; entityType: string }
+    | { __typename?: 'User'; id: string; entityType: string };
+};
+
+export type SpaceDeleteStageMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type SpaceDeleteStageMutation = {
+  __typename?: 'Mutation';
+  deleteStage:
+    | { __typename?: 'Agent'; id: string; entityType: string }
+    | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
+    | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
+    | { __typename?: 'InnovationPack'; id: string; entityType: string }
+    | { __typename?: 'Member'; id: string; entityType: string }
+    | { __typename?: 'Organization'; id: string; entityType: string }
+    | { __typename?: 'Post'; id: string; entityType: string }
+    | { __typename?: 'Room'; id: string; entityType: string }
+    | {
+        __typename?: 'Space';
+        id: string;
+        entityType: string;
+        settings?: unknown | null;
+        stages?: Array<{
+          __typename?: 'Stage';
+          id: string;
+          name: string;
+          description?: string | null;
+          sortOrder: number;
+          settings?: unknown | null;
+        }> | null;
+        currentStage?: { __typename?: 'Stage'; id: string } | null;
+      }
+    | { __typename?: 'Template'; id: string; entityType: string }
+    | { __typename?: 'User'; id: string; entityType: string };
+};
+
+export type SpaceReorderStagesMutationVariables = Exact<{
+  input: ReorderInput;
+}>;
+
+export type SpaceReorderStagesMutation = {
+  __typename?: 'Mutation';
+  reorderStages:
+    | { __typename?: 'Agent'; id: string; entityType: string }
+    | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
+    | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
+    | { __typename?: 'InnovationPack'; id: string; entityType: string }
+    | { __typename?: 'Member'; id: string; entityType: string }
+    | { __typename?: 'Organization'; id: string; entityType: string }
+    | { __typename?: 'Post'; id: string; entityType: string }
+    | { __typename?: 'Room'; id: string; entityType: string }
+    | {
+        __typename?: 'Space';
+        id: string;
+        entityType: string;
+        settings?: unknown | null;
+        stages?: Array<{
+          __typename?: 'Stage';
+          id: string;
+          name: string;
+          description?: string | null;
+          sortOrder: number;
+          settings?: unknown | null;
+        }> | null;
+        currentStage?: { __typename?: 'Stage'; id: string } | null;
+      }
+    | { __typename?: 'Template'; id: string; entityType: string }
+    | { __typename?: 'User'; id: string; entityType: string };
+};
+
+export type SpaceSetCurrentStageMutationVariables = Exact<{
+  space: Scalars['UUID']['input'];
+  stage: Scalars['UUID']['input'];
+}>;
+
+export type SpaceSetCurrentStageMutation = {
+  __typename?: 'Mutation';
+  setCurrentStage: {
+    __typename?: 'Space';
+    id: string;
+    entityType: string;
+    settings?: unknown | null;
+    stages?: Array<{
+      __typename?: 'Stage';
+      id: string;
+      name: string;
+      description?: string | null;
+      sortOrder: number;
+      settings?: unknown | null;
+    }> | null;
+    currentStage?: { __typename?: 'Stage'; id: string } | null;
+  };
+};
+
+export type SpaceMoveLayoutPostMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  stage: Scalars['UUID']['input'];
+}>;
+
+export type SpaceMoveLayoutPostMutation = {
+  __typename?: 'Mutation';
+  movePost: {
+    __typename?: 'MovePostResult';
+    post: { __typename?: 'Post'; id: string; stage?: { __typename?: 'Stage'; id: string } | null };
+  };
+};
+
+export type SpaceReorderLayoutPostsMutationVariables = Exact<{
+  input: ReorderInput;
+}>;
+
+export type SpaceReorderLayoutPostsMutation = {
+  __typename?: 'Mutation';
+  reorderPosts:
+    | { __typename?: 'Agent'; id: string; entityType: string }
+    | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
+    | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
+    | { __typename?: 'InnovationPack'; id: string; entityType: string }
+    | { __typename?: 'Member'; id: string; entityType: string }
+    | { __typename?: 'Organization'; id: string; entityType: string }
+    | { __typename?: 'Post'; id: string; entityType: string }
+    | { __typename?: 'Room'; id: string; entityType: string }
+    | { __typename?: 'Space'; id: string; entityType: string }
+    | { __typename?: 'Template'; id: string; entityType: string }
+    | { __typename?: 'User'; id: string; entityType: string };
+};
+
+export type SpaceApplyFlowTemplateMutationVariables = Exact<{
+  space: Scalars['UUID']['input'];
+  template: Scalars['UUID']['input'];
+  mode: Scalars['String']['input'];
+}>;
+
+export type SpaceApplyFlowTemplateMutation = {
+  __typename?: 'Mutation';
+  applyTemplate: {
+    __typename?: 'BlueprintResult';
+    node:
+      | { __typename?: 'Agent'; id: string }
+      | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
+      | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
+      | { __typename?: 'InnovationPack'; id: string }
+      | { __typename?: 'Member'; id: string }
+      | { __typename?: 'Organization'; id: string }
+      | { __typename?: 'Post'; id: string }
+      | { __typename?: 'Room'; id: string }
+      | { __typename?: 'Space'; id: string }
+      | { __typename?: 'Template'; id: string }
+      | { __typename?: 'User'; id: string };
   };
 };
 
@@ -3729,7 +5224,10 @@ export type SpacePageQuery = {
   node?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -3753,27 +5251,14 @@ export type SpacePageQuery = {
         applicationForm?: unknown | null;
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           tagline?: string | null;
           description?: string | null;
           location?: unknown | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           facets: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-          avatar?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
-          banner?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            aspectRatio?: number | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
-          card?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
         };
         host?:
           | {
@@ -3785,12 +5270,8 @@ export type SpacePageQuery = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -3802,12 +5283,8 @@ export type SpacePageQuery = {
               about?: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -3819,12 +5296,8 @@ export type SpacePageQuery = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -3836,12 +5309,8 @@ export type SpacePageQuery = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | null;
@@ -3854,12 +5323,8 @@ export type SpacePageQuery = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -3870,12 +5335,8 @@ export type SpacePageQuery = {
               about?: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -3886,12 +5347,8 @@ export type SpacePageQuery = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -3902,12 +5359,8 @@ export type SpacePageQuery = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
         > | null;
@@ -3917,7 +5370,9 @@ export type SpacePageQuery = {
           name: string;
           description?: string | null;
           sortOrder: number;
+          settings?: unknown | null;
         }> | null;
+        currentStage?: { __typename?: 'Stage'; id: string } | null;
         membership?: {
           __typename?: 'Membership';
           roles: Array<string>;
@@ -3937,12 +5392,13 @@ export type SpacePageQuery = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -3952,12 +5408,13 @@ export type SpacePageQuery = {
                   url?: string | null;
                   about?: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   } | null;
                 }
               | {
@@ -3967,12 +5424,13 @@ export type SpacePageQuery = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -3982,12 +5440,13 @@ export type SpacePageQuery = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | null;
@@ -4036,7 +5495,10 @@ export type SpacePageWithPostQuery = {
   post?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -4059,7 +5521,7 @@ export type SpacePageWithPostQuery = {
         postStatus: PostStatus;
         parentPost?: { __typename?: 'Post'; id: string; url?: string | null } | null;
         stage?: { __typename?: 'Stage'; id: string } | null;
-        about: { __typename?: 'About'; displayName: string; description?: string | null };
+        about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
         links: Array<{
           __typename?: 'Link';
           id: string;
@@ -4077,12 +5539,8 @@ export type SpacePageWithPostQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -4092,12 +5550,8 @@ export type SpacePageWithPostQuery = {
               url?: string | null;
               about?: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -4107,12 +5561,8 @@ export type SpacePageWithPostQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -4122,12 +5572,8 @@ export type SpacePageWithPostQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | null;
@@ -4139,12 +5585,8 @@ export type SpacePageWithPostQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -4154,12 +5596,8 @@ export type SpacePageWithPostQuery = {
               url?: string | null;
               about?: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -4169,12 +5607,8 @@ export type SpacePageWithPostQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -4184,16 +5618,17 @@ export type SpacePageWithPostQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | null;
-        room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
+        room?: {
+          __typename?: 'Room';
+          id: string;
+          messageCount: number;
+          can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+        } | null;
         can: {
           __typename?: 'PostCan';
           read: boolean;
@@ -4220,12 +5655,13 @@ export type SpacePageWithPostQuery = {
                       __typename?: 'About';
                       tagline?: string | null;
                       location?: unknown | null;
-                      displayName: string;
-                      avatar?: {
-                        __typename?: 'FileRef';
-                        alt?: string | null;
-                        file: { __typename?: 'File'; url: string };
-                      } | null;
+                      displayName?: string | null;
+                      avatar: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
                     };
                   }
                 | {
@@ -4237,12 +5673,13 @@ export type SpacePageWithPostQuery = {
                       __typename?: 'About';
                       tagline?: string | null;
                       location?: unknown | null;
-                      displayName: string;
-                      avatar?: {
-                        __typename?: 'FileRef';
-                        alt?: string | null;
-                        file: { __typename?: 'File'; url: string };
-                      } | null;
+                      displayName?: string | null;
+                      avatar: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
                     } | null;
                   }
                 | {
@@ -4257,12 +5694,13 @@ export type SpacePageWithPostQuery = {
                       __typename?: 'About';
                       tagline?: string | null;
                       location?: unknown | null;
-                      displayName: string;
-                      avatar?: {
-                        __typename?: 'FileRef';
-                        alt?: string | null;
-                        file: { __typename?: 'File'; url: string };
-                      } | null;
+                      displayName?: string | null;
+                      avatar: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
                     };
                   }
                 | {
@@ -4276,12 +5714,13 @@ export type SpacePageWithPostQuery = {
                       __typename?: 'About';
                       tagline?: string | null;
                       location?: unknown | null;
-                      displayName: string;
-                      avatar?: {
-                        __typename?: 'FileRef';
-                        alt?: string | null;
-                        file: { __typename?: 'File'; url: string };
-                      } | null;
+                      displayName?: string | null;
+                      avatar: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
                     };
                   }
               > | null;
@@ -4293,10 +5732,9 @@ export type SpacePageWithPostQuery = {
                 id: string;
                 docType: DocType;
                 url?: string | null;
-                textSnapshot?: string | null;
                 preview?: { __typename?: 'File'; url: string } | null;
-                about?: { __typename?: 'About'; displayName: string } | null;
-                can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean };
+                about?: { __typename?: 'About'; displayName?: string | null } | null;
+                can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
               };
             }
           | {
@@ -4357,12 +5795,13 @@ export type SpacePageWithPostQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -4372,12 +5811,13 @@ export type SpacePageWithPostQuery = {
                       url?: string | null;
                       about?: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       } | null;
                     }
                   | {
@@ -4387,12 +5827,13 @@ export type SpacePageWithPostQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -4402,12 +5843,13 @@ export type SpacePageWithPostQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                 > | null;
@@ -4428,11 +5870,11 @@ export type SpacePageWithPostQuery = {
                 membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
+                  displayName?: string | null;
                   tagline?: string | null;
                   description?: string | null;
-                  card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-                  avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                  card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
                 leads?: Array<
                   | {
@@ -4442,12 +5884,13 @@ export type SpacePageWithPostQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -4457,12 +5900,13 @@ export type SpacePageWithPostQuery = {
                       url?: string | null;
                       about?: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       } | null;
                     }
                   | {
@@ -4472,12 +5916,13 @@ export type SpacePageWithPostQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -4487,12 +5932,13 @@ export type SpacePageWithPostQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                 > | null;
@@ -4510,7 +5956,7 @@ export type SpacePageWithPostQuery = {
                 tags: Array<string>;
                 sortOrder: number;
                 stage?: { __typename?: 'Stage'; id: string } | null;
-                about: { __typename?: 'About'; displayName: string; description?: string | null };
+                about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
                 links: Array<{
                   __typename?: 'Link';
                   id: string;
@@ -4528,12 +5974,13 @@ export type SpacePageWithPostQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -4543,12 +5990,13 @@ export type SpacePageWithPostQuery = {
                       url?: string | null;
                       about?: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       } | null;
                     }
                   | {
@@ -4558,12 +6006,13 @@ export type SpacePageWithPostQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -4573,17 +6022,23 @@ export type SpacePageWithPostQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          alt?: string | null;
-                          file: { __typename?: 'File'; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | null;
-                room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
-                can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean };
+                room?: {
+                  __typename?: 'Room';
+                  id: string;
+                  messageCount: number;
+                  can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+                } | null;
+                can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean; comment: boolean };
                 content?:
                   | { __typename: 'ContributorsContent' }
                   | {
@@ -4592,9 +6047,8 @@ export type SpacePageWithPostQuery = {
                         __typename?: 'Document';
                         id: string;
                         docType: DocType;
-                        textSnapshot?: string | null;
                         preview?: { __typename?: 'File'; url: string } | null;
-                        about?: { __typename?: 'About'; displayName: string } | null;
+                        about?: { __typename?: 'About'; displayName?: string | null } | null;
                       };
                     }
                   | { __typename: 'EventContent' }
@@ -4628,7 +6082,10 @@ export type SpacePageWithPostQuery = {
   node?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -4652,27 +6109,14 @@ export type SpacePageWithPostQuery = {
         applicationForm?: unknown | null;
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           tagline?: string | null;
           description?: string | null;
           location?: unknown | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           facets: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-          avatar?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
-          banner?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            aspectRatio?: number | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
-          card?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
         };
         host?:
           | {
@@ -4684,12 +6128,8 @@ export type SpacePageWithPostQuery = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -4701,12 +6141,8 @@ export type SpacePageWithPostQuery = {
               about?: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -4718,12 +6154,8 @@ export type SpacePageWithPostQuery = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -4735,12 +6167,8 @@ export type SpacePageWithPostQuery = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | null;
@@ -4753,12 +6181,8 @@ export type SpacePageWithPostQuery = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -4769,12 +6193,8 @@ export type SpacePageWithPostQuery = {
               about?: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -4785,12 +6205,8 @@ export type SpacePageWithPostQuery = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -4801,12 +6217,8 @@ export type SpacePageWithPostQuery = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
         > | null;
@@ -4816,7 +6228,9 @@ export type SpacePageWithPostQuery = {
           name: string;
           description?: string | null;
           sortOrder: number;
+          settings?: unknown | null;
         }> | null;
+        currentStage?: { __typename?: 'Stage'; id: string } | null;
         membership?: {
           __typename?: 'Membership';
           roles: Array<string>;
@@ -4836,12 +6250,13 @@ export type SpacePageWithPostQuery = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -4851,12 +6266,13 @@ export type SpacePageWithPostQuery = {
                   url?: string | null;
                   about?: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   } | null;
                 }
               | {
@@ -4866,12 +6282,13 @@ export type SpacePageWithPostQuery = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -4881,12 +6298,13 @@ export type SpacePageWithPostQuery = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | null;
@@ -4941,7 +6359,10 @@ export type SpaceTreeQuery = {
       node:
         | { __typename?: 'Agent'; id: string; entityType: string }
         | { __typename?: 'Document'; id: string; entityType: string }
+        | { __typename?: 'Forum'; id: string; entityType: string }
+        | { __typename?: 'ForumCategory'; id: string; entityType: string }
         | { __typename?: 'GenericActor'; id: string; entityType: string }
+        | { __typename?: 'GenericNode'; id: string; entityType: string }
         | { __typename?: 'InnovationPack'; id: string; entityType: string }
         | { __typename?: 'Member'; id: string; entityType: string }
         | { __typename?: 'Organization'; id: string; entityType: string }
@@ -4964,7 +6385,7 @@ export type SpaceTreeQuery = {
             postStatus: PostStatus;
             parentPost?: { __typename?: 'Post'; id: string } | null;
             stage?: { __typename?: 'Stage'; id: string } | null;
-            about: { __typename?: 'About'; displayName: string; description?: string | null };
+            about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
             links: Array<{
               __typename?: 'Link';
               id: string;
@@ -4982,12 +6403,13 @@ export type SpaceTreeQuery = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -4997,12 +6419,13 @@ export type SpaceTreeQuery = {
                   url?: string | null;
                   about?: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   } | null;
                 }
               | {
@@ -5012,12 +6435,13 @@ export type SpaceTreeQuery = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -5027,12 +6451,13 @@ export type SpaceTreeQuery = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | null;
@@ -5044,12 +6469,13 @@ export type SpaceTreeQuery = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -5059,12 +6485,13 @@ export type SpaceTreeQuery = {
                   url?: string | null;
                   about?: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   } | null;
                 }
               | {
@@ -5074,12 +6501,13 @@ export type SpaceTreeQuery = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -5089,16 +6517,22 @@ export type SpaceTreeQuery = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | null;
-            room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
+            room?: {
+              __typename?: 'Room';
+              id: string;
+              messageCount: number;
+              can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+            } | null;
             can: {
               __typename?: 'PostCan';
               read: boolean;
@@ -5125,12 +6559,13 @@ export type SpaceTreeQuery = {
                           __typename?: 'About';
                           tagline?: string | null;
                           location?: unknown | null;
-                          displayName: string;
-                          avatar?: {
-                            __typename?: 'FileRef';
-                            alt?: string | null;
-                            file: { __typename?: 'File'; url: string };
-                          } | null;
+                          displayName?: string | null;
+                          avatar: Array<{
+                            __typename?: 'AboutFacet';
+                            namespace: string;
+                            name: string;
+                            value?: unknown | null;
+                          }>;
                         };
                       }
                     | {
@@ -5142,12 +6577,13 @@ export type SpaceTreeQuery = {
                           __typename?: 'About';
                           tagline?: string | null;
                           location?: unknown | null;
-                          displayName: string;
-                          avatar?: {
-                            __typename?: 'FileRef';
-                            alt?: string | null;
-                            file: { __typename?: 'File'; url: string };
-                          } | null;
+                          displayName?: string | null;
+                          avatar: Array<{
+                            __typename?: 'AboutFacet';
+                            namespace: string;
+                            name: string;
+                            value?: unknown | null;
+                          }>;
                         } | null;
                       }
                     | {
@@ -5162,12 +6598,13 @@ export type SpaceTreeQuery = {
                           __typename?: 'About';
                           tagline?: string | null;
                           location?: unknown | null;
-                          displayName: string;
-                          avatar?: {
-                            __typename?: 'FileRef';
-                            alt?: string | null;
-                            file: { __typename?: 'File'; url: string };
-                          } | null;
+                          displayName?: string | null;
+                          avatar: Array<{
+                            __typename?: 'AboutFacet';
+                            namespace: string;
+                            name: string;
+                            value?: unknown | null;
+                          }>;
                         };
                       }
                     | {
@@ -5181,12 +6618,13 @@ export type SpaceTreeQuery = {
                           __typename?: 'About';
                           tagline?: string | null;
                           location?: unknown | null;
-                          displayName: string;
-                          avatar?: {
-                            __typename?: 'FileRef';
-                            alt?: string | null;
-                            file: { __typename?: 'File'; url: string };
-                          } | null;
+                          displayName?: string | null;
+                          avatar: Array<{
+                            __typename?: 'AboutFacet';
+                            namespace: string;
+                            name: string;
+                            value?: unknown | null;
+                          }>;
                         };
                       }
                   > | null;
@@ -5198,10 +6636,9 @@ export type SpaceTreeQuery = {
                     id: string;
                     docType: DocType;
                     url?: string | null;
-                    textSnapshot?: string | null;
                     preview?: { __typename?: 'File'; url: string } | null;
-                    about?: { __typename?: 'About'; displayName: string } | null;
-                    can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean };
+                    about?: { __typename?: 'About'; displayName?: string | null } | null;
+                    can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
                   };
                 }
               | {
@@ -5262,12 +6699,13 @@ export type SpaceTreeQuery = {
                           url?: string | null;
                           about: {
                             __typename?: 'About';
-                            displayName: string;
-                            avatar?: {
-                              __typename?: 'FileRef';
-                              alt?: string | null;
-                              file: { __typename?: 'File'; url: string };
-                            } | null;
+                            displayName?: string | null;
+                            avatar: Array<{
+                              __typename?: 'AboutFacet';
+                              namespace: string;
+                              name: string;
+                              value?: unknown | null;
+                            }>;
                           };
                         }
                       | {
@@ -5277,12 +6715,13 @@ export type SpaceTreeQuery = {
                           url?: string | null;
                           about?: {
                             __typename?: 'About';
-                            displayName: string;
-                            avatar?: {
-                              __typename?: 'FileRef';
-                              alt?: string | null;
-                              file: { __typename?: 'File'; url: string };
-                            } | null;
+                            displayName?: string | null;
+                            avatar: Array<{
+                              __typename?: 'AboutFacet';
+                              namespace: string;
+                              name: string;
+                              value?: unknown | null;
+                            }>;
                           } | null;
                         }
                       | {
@@ -5292,12 +6731,13 @@ export type SpaceTreeQuery = {
                           url?: string | null;
                           about: {
                             __typename?: 'About';
-                            displayName: string;
-                            avatar?: {
-                              __typename?: 'FileRef';
-                              alt?: string | null;
-                              file: { __typename?: 'File'; url: string };
-                            } | null;
+                            displayName?: string | null;
+                            avatar: Array<{
+                              __typename?: 'AboutFacet';
+                              namespace: string;
+                              name: string;
+                              value?: unknown | null;
+                            }>;
                           };
                         }
                       | {
@@ -5307,12 +6747,13 @@ export type SpaceTreeQuery = {
                           url?: string | null;
                           about: {
                             __typename?: 'About';
-                            displayName: string;
-                            avatar?: {
-                              __typename?: 'FileRef';
-                              alt?: string | null;
-                              file: { __typename?: 'File'; url: string };
-                            } | null;
+                            displayName?: string | null;
+                            avatar: Array<{
+                              __typename?: 'AboutFacet';
+                              namespace: string;
+                              name: string;
+                              value?: unknown | null;
+                            }>;
                           };
                         }
                     > | null;
@@ -5333,11 +6774,21 @@ export type SpaceTreeQuery = {
                     membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
                     about: {
                       __typename?: 'About';
-                      displayName: string;
+                      displayName?: string | null;
                       tagline?: string | null;
                       description?: string | null;
-                      card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-                      avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                      avatar: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
+                      card: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
                     };
                     leads?: Array<
                       | {
@@ -5347,12 +6798,13 @@ export type SpaceTreeQuery = {
                           url?: string | null;
                           about: {
                             __typename?: 'About';
-                            displayName: string;
-                            avatar?: {
-                              __typename?: 'FileRef';
-                              alt?: string | null;
-                              file: { __typename?: 'File'; url: string };
-                            } | null;
+                            displayName?: string | null;
+                            avatar: Array<{
+                              __typename?: 'AboutFacet';
+                              namespace: string;
+                              name: string;
+                              value?: unknown | null;
+                            }>;
                           };
                         }
                       | {
@@ -5362,12 +6814,13 @@ export type SpaceTreeQuery = {
                           url?: string | null;
                           about?: {
                             __typename?: 'About';
-                            displayName: string;
-                            avatar?: {
-                              __typename?: 'FileRef';
-                              alt?: string | null;
-                              file: { __typename?: 'File'; url: string };
-                            } | null;
+                            displayName?: string | null;
+                            avatar: Array<{
+                              __typename?: 'AboutFacet';
+                              namespace: string;
+                              name: string;
+                              value?: unknown | null;
+                            }>;
                           } | null;
                         }
                       | {
@@ -5377,12 +6830,13 @@ export type SpaceTreeQuery = {
                           url?: string | null;
                           about: {
                             __typename?: 'About';
-                            displayName: string;
-                            avatar?: {
-                              __typename?: 'FileRef';
-                              alt?: string | null;
-                              file: { __typename?: 'File'; url: string };
-                            } | null;
+                            displayName?: string | null;
+                            avatar: Array<{
+                              __typename?: 'AboutFacet';
+                              namespace: string;
+                              name: string;
+                              value?: unknown | null;
+                            }>;
                           };
                         }
                       | {
@@ -5392,12 +6846,13 @@ export type SpaceTreeQuery = {
                           url?: string | null;
                           about: {
                             __typename?: 'About';
-                            displayName: string;
-                            avatar?: {
-                              __typename?: 'FileRef';
-                              alt?: string | null;
-                              file: { __typename?: 'File'; url: string };
-                            } | null;
+                            displayName?: string | null;
+                            avatar: Array<{
+                              __typename?: 'AboutFacet';
+                              namespace: string;
+                              name: string;
+                              value?: unknown | null;
+                            }>;
                           };
                         }
                     > | null;
@@ -5415,7 +6870,7 @@ export type SpaceTreeQuery = {
                     tags: Array<string>;
                     sortOrder: number;
                     stage?: { __typename?: 'Stage'; id: string } | null;
-                    about: { __typename?: 'About'; displayName: string; description?: string | null };
+                    about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
                     links: Array<{
                       __typename?: 'Link';
                       id: string;
@@ -5433,12 +6888,13 @@ export type SpaceTreeQuery = {
                           url?: string | null;
                           about: {
                             __typename?: 'About';
-                            displayName: string;
-                            avatar?: {
-                              __typename?: 'FileRef';
-                              alt?: string | null;
-                              file: { __typename?: 'File'; url: string };
-                            } | null;
+                            displayName?: string | null;
+                            avatar: Array<{
+                              __typename?: 'AboutFacet';
+                              namespace: string;
+                              name: string;
+                              value?: unknown | null;
+                            }>;
                           };
                         }
                       | {
@@ -5448,12 +6904,13 @@ export type SpaceTreeQuery = {
                           url?: string | null;
                           about?: {
                             __typename?: 'About';
-                            displayName: string;
-                            avatar?: {
-                              __typename?: 'FileRef';
-                              alt?: string | null;
-                              file: { __typename?: 'File'; url: string };
-                            } | null;
+                            displayName?: string | null;
+                            avatar: Array<{
+                              __typename?: 'AboutFacet';
+                              namespace: string;
+                              name: string;
+                              value?: unknown | null;
+                            }>;
                           } | null;
                         }
                       | {
@@ -5463,12 +6920,13 @@ export type SpaceTreeQuery = {
                           url?: string | null;
                           about: {
                             __typename?: 'About';
-                            displayName: string;
-                            avatar?: {
-                              __typename?: 'FileRef';
-                              alt?: string | null;
-                              file: { __typename?: 'File'; url: string };
-                            } | null;
+                            displayName?: string | null;
+                            avatar: Array<{
+                              __typename?: 'AboutFacet';
+                              namespace: string;
+                              name: string;
+                              value?: unknown | null;
+                            }>;
                           };
                         }
                       | {
@@ -5478,17 +6936,29 @@ export type SpaceTreeQuery = {
                           url?: string | null;
                           about: {
                             __typename?: 'About';
-                            displayName: string;
-                            avatar?: {
-                              __typename?: 'FileRef';
-                              alt?: string | null;
-                              file: { __typename?: 'File'; url: string };
-                            } | null;
+                            displayName?: string | null;
+                            avatar: Array<{
+                              __typename?: 'AboutFacet';
+                              namespace: string;
+                              name: string;
+                              value?: unknown | null;
+                            }>;
                           };
                         }
                       | null;
-                    room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
-                    can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean };
+                    room?: {
+                      __typename?: 'Room';
+                      id: string;
+                      messageCount: number;
+                      can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+                    } | null;
+                    can: {
+                      __typename?: 'PostCan';
+                      update: boolean;
+                      delete: boolean;
+                      moveTask: boolean;
+                      comment: boolean;
+                    };
                     content?:
                       | { __typename: 'ContributorsContent' }
                       | {
@@ -5497,9 +6967,8 @@ export type SpaceTreeQuery = {
                             __typename?: 'Document';
                             id: string;
                             docType: DocType;
-                            textSnapshot?: string | null;
                             preview?: { __typename?: 'File'; url: string } | null;
-                            about?: { __typename?: 'About'; displayName: string } | null;
+                            about?: { __typename?: 'About'; displayName?: string | null } | null;
                           };
                         }
                       | { __typename: 'EventContent' }
@@ -5525,25 +6994,26 @@ export type SpaceTreeQuery = {
                 }
               | null;
           }
-        | { __typename?: 'Room'; id: string; entityType: string }
+        | { __typename?: 'Room'; kind: RoomKind; messageCount: number; id: string; entityType: string }
         | {
             __typename?: 'Space';
             id: string;
             entityType: string;
+            pinned?: boolean | null;
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
-            pinned?: boolean | null;
             tags: Array<string>;
-            about: {
-              __typename?: 'About';
-              displayName: string;
-              tagline?: string | null;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-              card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-            };
+            subspaceSortOrder?: number | null;
             membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
             can: { __typename?: 'SpaceCan'; read: boolean };
+            about: {
+              __typename?: 'About';
+              displayName?: string | null;
+              tagline?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
             leads?: Array<
               | {
                   __typename?: 'Agent';
@@ -5551,8 +7021,13 @@ export type SpaceTreeQuery = {
                   actorType: string;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -5561,8 +7036,13 @@ export type SpaceTreeQuery = {
                   actorType: string;
                   about?: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   } | null;
                 }
               | {
@@ -5571,8 +7051,13 @@ export type SpaceTreeQuery = {
                   actorType: string;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -5581,8 +7066,13 @@ export type SpaceTreeQuery = {
                   actorType: string;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
             > | null;
@@ -5618,12 +7108,8 @@ export type SpaceVirtualContributorsQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -5633,12 +7119,8 @@ export type SpaceVirtualContributorsQuery = {
               url?: string | null;
               about?: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -5648,12 +7130,8 @@ export type SpaceVirtualContributorsQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -5663,12 +7141,8 @@ export type SpaceVirtualContributorsQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             };
       };
@@ -5682,7 +7156,10 @@ export type SpacePageRootsFragment = {
   node?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -5706,27 +7183,14 @@ export type SpacePageRootsFragment = {
         applicationForm?: unknown | null;
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           tagline?: string | null;
           description?: string | null;
           location?: unknown | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           facets: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-          avatar?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
-          banner?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            aspectRatio?: number | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
-          card?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
         };
         host?:
           | {
@@ -5738,12 +7202,8 @@ export type SpacePageRootsFragment = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -5755,12 +7215,8 @@ export type SpacePageRootsFragment = {
               about?: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -5772,12 +7228,8 @@ export type SpacePageRootsFragment = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -5789,12 +7241,8 @@ export type SpacePageRootsFragment = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | null;
@@ -5807,12 +7255,8 @@ export type SpacePageRootsFragment = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -5823,12 +7267,8 @@ export type SpacePageRootsFragment = {
               about?: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -5839,12 +7279,8 @@ export type SpacePageRootsFragment = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -5855,12 +7291,8 @@ export type SpacePageRootsFragment = {
               about: {
                 __typename?: 'About';
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
         > | null;
@@ -5870,7 +7302,9 @@ export type SpacePageRootsFragment = {
           name: string;
           description?: string | null;
           sortOrder: number;
+          settings?: unknown | null;
         }> | null;
+        currentStage?: { __typename?: 'Stage'; id: string } | null;
         membership?: {
           __typename?: 'Membership';
           roles: Array<string>;
@@ -5890,12 +7324,13 @@ export type SpacePageRootsFragment = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -5905,12 +7340,13 @@ export type SpacePageRootsFragment = {
                   url?: string | null;
                   about?: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   } | null;
                 }
               | {
@@ -5920,12 +7356,13 @@ export type SpacePageRootsFragment = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -5935,12 +7372,13 @@ export type SpacePageRootsFragment = {
                   url?: string | null;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: {
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | null;
@@ -5985,8 +7423,8 @@ type ActorIdentity_Agent_Fragment = {
   url?: string | null;
   about: {
     __typename?: 'About';
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -5997,8 +7435,8 @@ type ActorIdentity_GenericActor_Fragment = {
   url?: string | null;
   about?: {
     __typename?: 'About';
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   } | null;
 };
 
@@ -6009,8 +7447,8 @@ type ActorIdentity_Organization_Fragment = {
   url?: string | null;
   about: {
     __typename?: 'About';
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -6021,8 +7459,8 @@ type ActorIdentity_User_Fragment = {
   url?: string | null;
   about: {
     __typename?: 'About';
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -6040,8 +7478,8 @@ type LeadFace_Agent_Fragment = {
   about: {
     __typename?: 'About';
     location?: unknown | null;
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -6053,8 +7491,8 @@ type LeadFace_GenericActor_Fragment = {
   about?: {
     __typename?: 'About';
     location?: unknown | null;
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   } | null;
 };
 
@@ -6066,8 +7504,8 @@ type LeadFace_Organization_Fragment = {
   about: {
     __typename?: 'About';
     location?: unknown | null;
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -6079,8 +7517,8 @@ type LeadFace_User_Fragment = {
   about: {
     __typename?: 'About';
     location?: unknown | null;
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -6099,8 +7537,8 @@ type ContributorCard_Agent_Fragment = {
     __typename?: 'About';
     tagline?: string | null;
     location?: unknown | null;
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -6113,8 +7551,8 @@ type ContributorCard_GenericActor_Fragment = {
     __typename?: 'About';
     tagline?: string | null;
     location?: unknown | null;
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   } | null;
 };
 
@@ -6130,8 +7568,8 @@ type ContributorCard_Organization_Fragment = {
     __typename?: 'About';
     tagline?: string | null;
     location?: unknown | null;
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -6146,8 +7584,8 @@ type ContributorCard_User_Fragment = {
     __typename?: 'About';
     tagline?: string | null;
     location?: unknown | null;
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -6174,27 +7612,14 @@ export type SpaceDocumentFragment = {
   applicationForm?: unknown | null;
   about: {
     __typename?: 'About';
-    displayName: string;
+    displayName?: string | null;
     tagline?: string | null;
     description?: string | null;
     location?: unknown | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+    banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+    card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
     facets: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-    avatar?: {
-      __typename?: 'FileRef';
-      alt?: string | null;
-      file: { __typename?: 'File'; id: string; url: string };
-    } | null;
-    banner?: {
-      __typename?: 'FileRef';
-      alt?: string | null;
-      aspectRatio?: number | null;
-      file: { __typename?: 'File'; id: string; url: string };
-    } | null;
-    card?: {
-      __typename?: 'FileRef';
-      alt?: string | null;
-      file: { __typename?: 'File'; id: string; url: string };
-    } | null;
   };
   host?:
     | {
@@ -6206,8 +7631,8 @@ export type SpaceDocumentFragment = {
         about: {
           __typename?: 'About';
           location?: unknown | null;
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -6219,8 +7644,8 @@ export type SpaceDocumentFragment = {
         about?: {
           __typename?: 'About';
           location?: unknown | null;
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         } | null;
       }
     | {
@@ -6232,8 +7657,8 @@ export type SpaceDocumentFragment = {
         about: {
           __typename?: 'About';
           location?: unknown | null;
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -6245,8 +7670,8 @@ export type SpaceDocumentFragment = {
         about: {
           __typename?: 'About';
           location?: unknown | null;
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | null;
@@ -6259,8 +7684,8 @@ export type SpaceDocumentFragment = {
         about: {
           __typename?: 'About';
           location?: unknown | null;
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -6271,8 +7696,8 @@ export type SpaceDocumentFragment = {
         about?: {
           __typename?: 'About';
           location?: unknown | null;
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         } | null;
       }
     | {
@@ -6283,8 +7708,8 @@ export type SpaceDocumentFragment = {
         about: {
           __typename?: 'About';
           location?: unknown | null;
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -6295,8 +7720,8 @@ export type SpaceDocumentFragment = {
         about: {
           __typename?: 'About';
           location?: unknown | null;
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
   > | null;
@@ -6306,7 +7731,9 @@ export type SpaceDocumentFragment = {
     name: string;
     description?: string | null;
     sortOrder: number;
+    settings?: unknown | null;
   }> | null;
+  currentStage?: { __typename?: 'Stage'; id: string } | null;
   membership?: {
     __typename?: 'Membership';
     roles: Array<string>;
@@ -6326,12 +7753,8 @@ export type SpaceDocumentFragment = {
             url?: string | null;
             about: {
               __typename?: 'About';
-              displayName: string;
-              avatar?: {
-                __typename?: 'FileRef';
-                alt?: string | null;
-                file: { __typename?: 'File'; url: string };
-              } | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
           }
         | {
@@ -6341,12 +7764,8 @@ export type SpaceDocumentFragment = {
             url?: string | null;
             about?: {
               __typename?: 'About';
-              displayName: string;
-              avatar?: {
-                __typename?: 'FileRef';
-                alt?: string | null;
-                file: { __typename?: 'File'; url: string };
-              } | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             } | null;
           }
         | {
@@ -6356,12 +7775,8 @@ export type SpaceDocumentFragment = {
             url?: string | null;
             about: {
               __typename?: 'About';
-              displayName: string;
-              avatar?: {
-                __typename?: 'FileRef';
-                alt?: string | null;
-                file: { __typename?: 'File'; url: string };
-              } | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
           }
         | {
@@ -6371,12 +7786,8 @@ export type SpaceDocumentFragment = {
             url?: string | null;
             about: {
               __typename?: 'About';
-              displayName: string;
-              avatar?: {
-                __typename?: 'FileRef';
-                alt?: string | null;
-                file: { __typename?: 'File'; url: string };
-              } | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
           }
         | null;
@@ -6419,7 +7830,7 @@ export type ResponseCardFragment = {
   tags: Array<string>;
   sortOrder: number;
   stage?: { __typename?: 'Stage'; id: string } | null;
-  about: { __typename?: 'About'; displayName: string; description?: string | null };
+  about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
   links: Array<{
     __typename?: 'Link';
     id: string;
@@ -6437,8 +7848,8 @@ export type ResponseCardFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -6448,8 +7859,8 @@ export type ResponseCardFragment = {
         url?: string | null;
         about?: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         } | null;
       }
     | {
@@ -6459,8 +7870,8 @@ export type ResponseCardFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -6470,13 +7881,18 @@ export type ResponseCardFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | null;
-  room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
-  can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean };
+  room?: {
+    __typename?: 'Room';
+    id: string;
+    messageCount: number;
+    can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+  } | null;
+  can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean; comment: boolean };
   content?:
     | { __typename: 'ContributorsContent' }
     | {
@@ -6485,9 +7901,8 @@ export type ResponseCardFragment = {
           __typename?: 'Document';
           id: string;
           docType: DocType;
-          textSnapshot?: string | null;
           preview?: { __typename?: 'File'; url: string } | null;
-          about?: { __typename?: 'About'; displayName: string } | null;
+          about?: { __typename?: 'About'; displayName?: string | null } | null;
         };
       }
     | { __typename: 'EventContent' }
@@ -6528,7 +7943,7 @@ export type PostBodyFragment = {
   responseCount: number;
   postStatus: PostStatus;
   stage?: { __typename?: 'Stage'; id: string } | null;
-  about: { __typename?: 'About'; displayName: string; description?: string | null };
+  about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
   links: Array<{
     __typename?: 'Link';
     id: string;
@@ -6546,8 +7961,8 @@ export type PostBodyFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -6557,8 +7972,8 @@ export type PostBodyFragment = {
         url?: string | null;
         about?: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         } | null;
       }
     | {
@@ -6568,8 +7983,8 @@ export type PostBodyFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -6579,8 +7994,8 @@ export type PostBodyFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | null;
@@ -6592,8 +8007,8 @@ export type PostBodyFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -6603,8 +8018,8 @@ export type PostBodyFragment = {
         url?: string | null;
         about?: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         } | null;
       }
     | {
@@ -6614,8 +8029,8 @@ export type PostBodyFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -6625,12 +8040,17 @@ export type PostBodyFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | null;
-  room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
+  room?: {
+    __typename?: 'Room';
+    id: string;
+    messageCount: number;
+    can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+  } | null;
   can: {
     __typename?: 'PostCan';
     read: boolean;
@@ -6657,12 +8077,8 @@ export type PostBodyFragment = {
                 __typename?: 'About';
                 tagline?: string | null;
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -6674,12 +8090,8 @@ export type PostBodyFragment = {
                 __typename?: 'About';
                 tagline?: string | null;
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -6694,12 +8106,8 @@ export type PostBodyFragment = {
                 __typename?: 'About';
                 tagline?: string | null;
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -6713,12 +8121,8 @@ export type PostBodyFragment = {
                 __typename?: 'About';
                 tagline?: string | null;
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
         > | null;
@@ -6730,10 +8134,9 @@ export type PostBodyFragment = {
           id: string;
           docType: DocType;
           url?: string | null;
-          textSnapshot?: string | null;
           preview?: { __typename?: 'File'; url: string } | null;
-          about?: { __typename?: 'About'; displayName: string } | null;
-          can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean };
+          about?: { __typename?: 'About'; displayName?: string | null } | null;
+          can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
         };
       }
     | {
@@ -6794,12 +8197,8 @@ export type PostBodyFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -6809,12 +8208,8 @@ export type PostBodyFragment = {
                 url?: string | null;
                 about?: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 } | null;
               }
             | {
@@ -6824,12 +8219,8 @@ export type PostBodyFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -6839,12 +8230,8 @@ export type PostBodyFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
           > | null;
@@ -6865,11 +8252,11 @@ export type PostBodyFragment = {
           membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
           about: {
             __typename?: 'About';
-            displayName: string;
+            displayName?: string | null;
             tagline?: string | null;
             description?: string | null;
-            card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-            avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
           leads?: Array<
             | {
@@ -6879,12 +8266,8 @@ export type PostBodyFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -6894,12 +8277,8 @@ export type PostBodyFragment = {
                 url?: string | null;
                 about?: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 } | null;
               }
             | {
@@ -6909,12 +8288,8 @@ export type PostBodyFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -6924,12 +8299,8 @@ export type PostBodyFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
           > | null;
@@ -6947,7 +8318,7 @@ export type PostBodyFragment = {
           tags: Array<string>;
           sortOrder: number;
           stage?: { __typename?: 'Stage'; id: string } | null;
-          about: { __typename?: 'About'; displayName: string; description?: string | null };
+          about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
           links: Array<{
             __typename?: 'Link';
             id: string;
@@ -6965,12 +8336,8 @@ export type PostBodyFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -6980,12 +8347,8 @@ export type PostBodyFragment = {
                 url?: string | null;
                 about?: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 } | null;
               }
             | {
@@ -6995,12 +8358,8 @@ export type PostBodyFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -7010,17 +8369,18 @@ export type PostBodyFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | null;
-          room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
-          can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean };
+          room?: {
+            __typename?: 'Room';
+            id: string;
+            messageCount: number;
+            can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+          } | null;
+          can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean; comment: boolean };
           content?:
             | { __typename: 'ContributorsContent' }
             | {
@@ -7029,9 +8389,8 @@ export type PostBodyFragment = {
                   __typename?: 'Document';
                   id: string;
                   docType: DocType;
-                  textSnapshot?: string | null;
                   preview?: { __typename?: 'File'; url: string } | null;
-                  about?: { __typename?: 'About'; displayName: string } | null;
+                  about?: { __typename?: 'About'; displayName?: string | null } | null;
                 };
               }
             | { __typename: 'EventContent' }
@@ -7076,7 +8435,7 @@ export type PostCardFragment = {
   postStatus: PostStatus;
   parentPost?: { __typename?: 'Post'; id: string } | null;
   stage?: { __typename?: 'Stage'; id: string } | null;
-  about: { __typename?: 'About'; displayName: string; description?: string | null };
+  about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
   links: Array<{
     __typename?: 'Link';
     id: string;
@@ -7094,8 +8453,8 @@ export type PostCardFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -7105,8 +8464,8 @@ export type PostCardFragment = {
         url?: string | null;
         about?: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         } | null;
       }
     | {
@@ -7116,8 +8475,8 @@ export type PostCardFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -7127,8 +8486,8 @@ export type PostCardFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | null;
@@ -7140,8 +8499,8 @@ export type PostCardFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -7151,8 +8510,8 @@ export type PostCardFragment = {
         url?: string | null;
         about?: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         } | null;
       }
     | {
@@ -7162,8 +8521,8 @@ export type PostCardFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -7173,12 +8532,17 @@ export type PostCardFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | null;
-  room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
+  room?: {
+    __typename?: 'Room';
+    id: string;
+    messageCount: number;
+    can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+  } | null;
   can: {
     __typename?: 'PostCan';
     read: boolean;
@@ -7205,12 +8569,8 @@ export type PostCardFragment = {
                 __typename?: 'About';
                 tagline?: string | null;
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -7222,12 +8582,8 @@ export type PostCardFragment = {
                 __typename?: 'About';
                 tagline?: string | null;
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -7242,12 +8598,8 @@ export type PostCardFragment = {
                 __typename?: 'About';
                 tagline?: string | null;
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -7261,12 +8613,8 @@ export type PostCardFragment = {
                 __typename?: 'About';
                 tagline?: string | null;
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
         > | null;
@@ -7278,10 +8626,9 @@ export type PostCardFragment = {
           id: string;
           docType: DocType;
           url?: string | null;
-          textSnapshot?: string | null;
           preview?: { __typename?: 'File'; url: string } | null;
-          about?: { __typename?: 'About'; displayName: string } | null;
-          can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean };
+          about?: { __typename?: 'About'; displayName?: string | null } | null;
+          can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
         };
       }
     | {
@@ -7342,12 +8689,8 @@ export type PostCardFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -7357,12 +8700,8 @@ export type PostCardFragment = {
                 url?: string | null;
                 about?: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 } | null;
               }
             | {
@@ -7372,12 +8711,8 @@ export type PostCardFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -7387,12 +8722,8 @@ export type PostCardFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
           > | null;
@@ -7413,11 +8744,11 @@ export type PostCardFragment = {
           membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
           about: {
             __typename?: 'About';
-            displayName: string;
+            displayName?: string | null;
             tagline?: string | null;
             description?: string | null;
-            card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-            avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
           leads?: Array<
             | {
@@ -7427,12 +8758,8 @@ export type PostCardFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -7442,12 +8769,8 @@ export type PostCardFragment = {
                 url?: string | null;
                 about?: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 } | null;
               }
             | {
@@ -7457,12 +8780,8 @@ export type PostCardFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -7472,12 +8791,8 @@ export type PostCardFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
           > | null;
@@ -7495,7 +8810,7 @@ export type PostCardFragment = {
           tags: Array<string>;
           sortOrder: number;
           stage?: { __typename?: 'Stage'; id: string } | null;
-          about: { __typename?: 'About'; displayName: string; description?: string | null };
+          about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
           links: Array<{
             __typename?: 'Link';
             id: string;
@@ -7513,12 +8828,8 @@ export type PostCardFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -7528,12 +8839,8 @@ export type PostCardFragment = {
                 url?: string | null;
                 about?: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 } | null;
               }
             | {
@@ -7543,12 +8850,8 @@ export type PostCardFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -7558,17 +8861,18 @@ export type PostCardFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | null;
-          room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
-          can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean };
+          room?: {
+            __typename?: 'Room';
+            id: string;
+            messageCount: number;
+            can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+          } | null;
+          can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean; comment: boolean };
           content?:
             | { __typename: 'ContributorsContent' }
             | {
@@ -7577,9 +8881,8 @@ export type PostCardFragment = {
                   __typename?: 'Document';
                   id: string;
                   docType: DocType;
-                  textSnapshot?: string | null;
                   preview?: { __typename?: 'File'; url: string } | null;
-                  about?: { __typename?: 'About'; displayName: string } | null;
+                  about?: { __typename?: 'About'; displayName?: string | null } | null;
                 };
               }
             | { __typename: 'EventContent' }
@@ -7624,7 +8927,7 @@ export type PostDetailFragment = {
   postStatus: PostStatus;
   parentPost?: { __typename?: 'Post'; id: string; url?: string | null } | null;
   stage?: { __typename?: 'Stage'; id: string } | null;
-  about: { __typename?: 'About'; displayName: string; description?: string | null };
+  about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
   links: Array<{
     __typename?: 'Link';
     id: string;
@@ -7642,8 +8945,8 @@ export type PostDetailFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -7653,8 +8956,8 @@ export type PostDetailFragment = {
         url?: string | null;
         about?: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         } | null;
       }
     | {
@@ -7664,8 +8967,8 @@ export type PostDetailFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -7675,8 +8978,8 @@ export type PostDetailFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | null;
@@ -7688,8 +8991,8 @@ export type PostDetailFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -7699,8 +9002,8 @@ export type PostDetailFragment = {
         url?: string | null;
         about?: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         } | null;
       }
     | {
@@ -7710,8 +9013,8 @@ export type PostDetailFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | {
@@ -7721,12 +9024,17 @@ export type PostDetailFragment = {
         url?: string | null;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; alt?: string | null; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | null;
-  room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
+  room?: {
+    __typename?: 'Room';
+    id: string;
+    messageCount: number;
+    can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+  } | null;
   can: {
     __typename?: 'PostCan';
     read: boolean;
@@ -7753,12 +9061,8 @@ export type PostDetailFragment = {
                 __typename?: 'About';
                 tagline?: string | null;
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -7770,12 +9074,8 @@ export type PostDetailFragment = {
                 __typename?: 'About';
                 tagline?: string | null;
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -7790,12 +9090,8 @@ export type PostDetailFragment = {
                 __typename?: 'About';
                 tagline?: string | null;
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -7809,12 +9105,8 @@ export type PostDetailFragment = {
                 __typename?: 'About';
                 tagline?: string | null;
                 location?: unknown | null;
-                displayName: string;
-                avatar?: {
-                  __typename?: 'FileRef';
-                  alt?: string | null;
-                  file: { __typename?: 'File'; url: string };
-                } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
         > | null;
@@ -7826,10 +9118,9 @@ export type PostDetailFragment = {
           id: string;
           docType: DocType;
           url?: string | null;
-          textSnapshot?: string | null;
           preview?: { __typename?: 'File'; url: string } | null;
-          about?: { __typename?: 'About'; displayName: string } | null;
-          can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean };
+          about?: { __typename?: 'About'; displayName?: string | null } | null;
+          can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
         };
       }
     | {
@@ -7890,12 +9181,8 @@ export type PostDetailFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -7905,12 +9192,8 @@ export type PostDetailFragment = {
                 url?: string | null;
                 about?: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 } | null;
               }
             | {
@@ -7920,12 +9203,8 @@ export type PostDetailFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -7935,12 +9214,8 @@ export type PostDetailFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
           > | null;
@@ -7961,11 +9236,11 @@ export type PostDetailFragment = {
           membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
           about: {
             __typename?: 'About';
-            displayName: string;
+            displayName?: string | null;
             tagline?: string | null;
             description?: string | null;
-            card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-            avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
           leads?: Array<
             | {
@@ -7975,12 +9250,8 @@ export type PostDetailFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -7990,12 +9261,8 @@ export type PostDetailFragment = {
                 url?: string | null;
                 about?: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 } | null;
               }
             | {
@@ -8005,12 +9272,8 @@ export type PostDetailFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -8020,12 +9283,8 @@ export type PostDetailFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
           > | null;
@@ -8043,7 +9302,7 @@ export type PostDetailFragment = {
           tags: Array<string>;
           sortOrder: number;
           stage?: { __typename?: 'Stage'; id: string } | null;
-          about: { __typename?: 'About'; displayName: string; description?: string | null };
+          about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
           links: Array<{
             __typename?: 'Link';
             id: string;
@@ -8061,12 +9320,8 @@ export type PostDetailFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -8076,12 +9331,8 @@ export type PostDetailFragment = {
                 url?: string | null;
                 about?: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 } | null;
               }
             | {
@@ -8091,12 +9342,8 @@ export type PostDetailFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | {
@@ -8106,17 +9353,18 @@ export type PostDetailFragment = {
                 url?: string | null;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
-                  avatar?: {
-                    __typename?: 'FileRef';
-                    alt?: string | null;
-                    file: { __typename?: 'File'; url: string };
-                  } | null;
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | null;
-          room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
-          can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean };
+          room?: {
+            __typename?: 'Room';
+            id: string;
+            messageCount: number;
+            can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+          } | null;
+          can: { __typename?: 'PostCan'; update: boolean; delete: boolean; moveTask: boolean; comment: boolean };
           content?:
             | { __typename: 'ContributorsContent' }
             | {
@@ -8125,9 +9373,8 @@ export type PostDetailFragment = {
                   __typename?: 'Document';
                   id: string;
                   docType: DocType;
-                  textSnapshot?: string | null;
                   preview?: { __typename?: 'File'; url: string } | null;
-                  about?: { __typename?: 'About'; displayName: string } | null;
+                  about?: { __typename?: 'About'; displayName?: string | null } | null;
                 };
               }
             | { __typename: 'EventContent' }
@@ -8154,6 +9401,16 @@ export type PostDetailFragment = {
     | null;
 };
 
+export type SpaceTagsQueryVariables = Exact<{
+  space: Scalars['UUID']['input'];
+  stage?: InputMaybe<Scalars['UUID']['input']>;
+}>;
+
+export type SpaceTagsQuery = {
+  __typename?: 'Query';
+  spaceTags: Array<{ __typename?: 'TagCount'; tag: string; count: number }>;
+};
+
 type SpaceCommunityActor_Agent_Fragment = {
   __typename?: 'Agent';
   id: string;
@@ -8161,8 +9418,8 @@ type SpaceCommunityActor_Agent_Fragment = {
   url?: string | null;
   about: {
     __typename?: 'About';
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -8173,8 +9430,8 @@ type SpaceCommunityActor_GenericActor_Fragment = {
   url?: string | null;
   about?: {
     __typename?: 'About';
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   } | null;
 };
 
@@ -8185,8 +9442,8 @@ type SpaceCommunityActor_Organization_Fragment = {
   url?: string | null;
   about: {
     __typename?: 'About';
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -8199,8 +9456,8 @@ type SpaceCommunityActor_User_Fragment = {
   url?: string | null;
   about: {
     __typename?: 'About';
-    displayName: string;
-    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+    displayName?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -8219,7 +9476,10 @@ export type SpaceCommunityAdminQuery = {
   node?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -8229,7 +9489,7 @@ export type SpaceCommunityAdminQuery = {
         __typename?: 'Space';
         id: string;
         entityType: string;
-        can: { __typename?: 'SpaceCan'; invite: boolean; manageMembers: boolean };
+        can: { __typename?: 'SpaceCan'; invite: boolean; manageMembers: boolean; privileges: Array<string> };
       }
     | { __typename?: 'Template'; id: string; entityType: string }
     | { __typename?: 'User'; id: string; entityType: string }
@@ -8267,8 +9527,8 @@ export type SpaceCommunityMembersQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -8278,8 +9538,8 @@ export type SpaceCommunityMembersQuery = {
               url?: string | null;
               about?: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -8289,8 +9549,8 @@ export type SpaceCommunityMembersQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -8302,8 +9562,8 @@ export type SpaceCommunityMembersQuery = {
               url?: string | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             };
       };
@@ -8321,13 +9581,21 @@ export type SpaceCommunityInviteTargetQuery = {
   node?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
     | { __typename?: 'Post'; id: string; entityType: string }
     | { __typename?: 'Room'; id: string; entityType: string }
-    | { __typename?: 'Space'; id: string; entityType: string; about: { __typename?: 'About'; displayName: string } }
+    | {
+        __typename?: 'Space';
+        id: string;
+        entityType: string;
+        about: { __typename?: 'About'; displayName?: string | null };
+      }
     | { __typename?: 'Template'; id: string; entityType: string }
     | { __typename?: 'User'; id: string; entityType: string }
     | null;
@@ -8358,10 +9626,10 @@ export type SpaceCommunityCandidatesQuery = {
             url?: string | null;
             about: {
               __typename?: 'About';
-              displayName: string;
+              displayName?: string | null;
               description?: string | null;
               location?: unknown | null;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
           }
         | {
@@ -8371,10 +9639,10 @@ export type SpaceCommunityCandidatesQuery = {
             url?: string | null;
             about?: {
               __typename?: 'About';
-              displayName: string;
+              displayName?: string | null;
               description?: string | null;
               location?: unknown | null;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             } | null;
           }
         | {
@@ -8384,10 +9652,10 @@ export type SpaceCommunityCandidatesQuery = {
             url?: string | null;
             about: {
               __typename?: 'About';
-              displayName: string;
+              displayName?: string | null;
               description?: string | null;
               location?: unknown | null;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
           }
         | {
@@ -8397,33 +9665,14 @@ export type SpaceCommunityCandidatesQuery = {
             url?: string | null;
             about: {
               __typename?: 'About';
-              displayName: string;
+              displayName?: string | null;
               description?: string | null;
               location?: unknown | null;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
           };
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
-  };
-};
-
-export type SpaceCommunityVirtualContributorPickerQueryVariables = Exact<{
-  space: Scalars['UUID']['input'];
-}>;
-
-export type SpaceCommunityVirtualContributorPickerQuery = {
-  __typename?: 'Query';
-  candidates: {
-    __typename?: 'ActorConnection';
-    edges: Array<{
-      __typename?: 'ActorEdge';
-      node:
-        | { __typename?: 'Agent'; id: string }
-        | { __typename?: 'GenericActor'; id: string }
-        | { __typename?: 'Organization'; id: string }
-        | { __typename?: 'User'; id: string };
-    }>;
   };
 };
 
@@ -8440,7 +9689,10 @@ export type SetSpaceCommunityRolesMutation = {
     node?:
       | { __typename?: 'Agent'; id: string }
       | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
       | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
       | { __typename?: 'InnovationPack'; id: string }
       | { __typename?: 'Member'; id: string }
       | { __typename?: 'Organization'; id: string }
@@ -8470,6 +9722,192 @@ export type InviteToSpaceCommunityMutation = {
   }>;
 };
 
+export type NativeCalendarEventFragment = {
+  __typename?: 'Post';
+  id: string;
+  handle: string;
+  about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
+  content?:
+    | { __typename?: 'ContributorsContent' }
+    | { __typename?: 'DocumentContent' }
+    | {
+        __typename?: 'EventContent';
+        allDay: boolean;
+        startsAt?: string | null;
+        endsAt?: string | null;
+        startsOn?: string | null;
+        endsOn?: string | null;
+        type?: string | null;
+        rollUp: boolean;
+      }
+    | { __typename?: 'FormContent' }
+    | { __typename?: 'FormResponseContent' }
+    | { __typename?: 'GalleryContent' }
+    | { __typename?: 'LinkContent' }
+    | { __typename?: 'PollContent' }
+    | { __typename?: 'SpacesContent' }
+    | { __typename?: 'TaskBoardContent' }
+    | null;
+  room?: {
+    __typename?: 'Room';
+    id: string;
+    messageCount: number;
+    can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+  } | null;
+  can: { __typename?: 'PostCan'; comment: boolean };
+};
+
+export type NativeSpaceEventsQueryVariables = Exact<{
+  space: Scalars['UUID']['input'];
+  includeSubspaces: Scalars['Boolean']['input'];
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+export type NativeSpaceEventsQuery = {
+  __typename?: 'Query';
+  spaceEvents: {
+    __typename?: 'PostConnection';
+    edges: Array<{
+      __typename?: 'PostEdge';
+      cursor: string;
+      node: {
+        __typename?: 'Post';
+        id: string;
+        handle: string;
+        space?: {
+          __typename?: 'Space';
+          id: string;
+          url?: string | null;
+          about: { __typename?: 'About'; displayName?: string | null };
+        } | null;
+        about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
+        content?:
+          | { __typename?: 'ContributorsContent' }
+          | { __typename?: 'DocumentContent' }
+          | {
+              __typename?: 'EventContent';
+              allDay: boolean;
+              startsAt?: string | null;
+              endsAt?: string | null;
+              startsOn?: string | null;
+              endsOn?: string | null;
+              type?: string | null;
+              rollUp: boolean;
+            }
+          | { __typename?: 'FormContent' }
+          | { __typename?: 'FormResponseContent' }
+          | { __typename?: 'GalleryContent' }
+          | { __typename?: 'LinkContent' }
+          | { __typename?: 'PollContent' }
+          | { __typename?: 'SpacesContent' }
+          | { __typename?: 'TaskBoardContent' }
+          | null;
+        room?: {
+          __typename?: 'Room';
+          id: string;
+          messageCount: number;
+          can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+        } | null;
+        can: { __typename?: 'PostCan'; comment: boolean };
+      };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+};
+
+export type NativeCalendarEventDetailQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type NativeCalendarEventDetailQuery = {
+  __typename?: 'Query';
+  post?: {
+    __typename?: 'Post';
+    tags: Array<string>;
+    createdAt: string;
+    id: string;
+    handle: string;
+    about: {
+      __typename?: 'About';
+      location?: unknown | null;
+      displayName?: string | null;
+      description?: string | null;
+    };
+    links: Array<{ __typename?: 'Link'; id: string; title?: string | null; uri: string; description?: string | null }>;
+    author?:
+      | {
+          __typename?: 'Agent';
+          id: string;
+          url?: string | null;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }
+      | {
+          __typename?: 'GenericActor';
+          id: string;
+          url?: string | null;
+          about?: {
+            __typename?: 'About';
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          } | null;
+        }
+      | {
+          __typename?: 'Organization';
+          id: string;
+          url?: string | null;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }
+      | {
+          __typename?: 'User';
+          id: string;
+          url?: string | null;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }
+      | null;
+    content?:
+      | { __typename?: 'ContributorsContent' }
+      | { __typename?: 'DocumentContent' }
+      | {
+          __typename?: 'EventContent';
+          allDay: boolean;
+          startsAt?: string | null;
+          endsAt?: string | null;
+          startsOn?: string | null;
+          endsOn?: string | null;
+          type?: string | null;
+          rollUp: boolean;
+          calendarLinks: Array<{ __typename?: 'CalendarLink'; provider: string; url: string }>;
+        }
+      | { __typename?: 'FormContent' }
+      | { __typename?: 'FormResponseContent' }
+      | { __typename?: 'GalleryContent' }
+      | { __typename?: 'LinkContent' }
+      | { __typename?: 'PollContent' }
+      | { __typename?: 'SpacesContent' }
+      | { __typename?: 'TaskBoardContent' }
+      | null;
+    room?: {
+      __typename?: 'Room';
+      id: string;
+      messageCount: number;
+      can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+    } | null;
+    can: { __typename?: 'PostCan'; comment: boolean };
+  } | null;
+};
+
 export type V2DashboardSpaceCardFragment = {
   __typename?: 'Space';
   id: string;
@@ -8478,10 +9916,10 @@ export type V2DashboardSpaceCardFragment = {
   isContentPublic: boolean;
   about: {
     __typename?: 'About';
-    displayName: string;
+    displayName?: string | null;
     tagline?: string | null;
-    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
-    card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+    card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
@@ -8515,10 +9953,10 @@ export type V2DashboardRecentSpacesQuery = {
         isContentPublic: boolean;
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           tagline?: string | null;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
-          card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       };
     }>;
@@ -8530,10 +9968,10 @@ export type V2DashboardRecentSpacesQuery = {
       isContentPublic: boolean;
       about: {
         __typename?: 'About';
-        displayName: string;
+        displayName?: string | null;
         tagline?: string | null;
-        avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
-        card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+        avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
       };
     } | null;
   };
@@ -8566,10 +10004,10 @@ export type V2DashboardMembershipsQuery = {
               parent?: { __typename?: 'Space'; id: string } | null;
               about: {
                 __typename?: 'About';
-                displayName: string;
+                displayName?: string | null;
                 tagline?: string | null;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
-                card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             };
           }>;
@@ -8597,10 +10035,10 @@ export type V2DashboardMostActiveSpacesQuery = {
         isContentPublic: boolean;
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           tagline?: string | null;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
-          card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       };
     }>;
@@ -8635,10 +10073,10 @@ export type V2DashboardHostedResourcesQuery = {
           isContentPublic: boolean;
           about: {
             __typename?: 'About';
-            displayName: string;
+            displayName?: string | null;
             tagline?: string | null;
-            avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
-            card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
         }>;
         agents: Array<{
@@ -8647,8 +10085,8 @@ export type V2DashboardHostedResourcesQuery = {
           url?: string | null;
           about: {
             __typename?: 'About';
-            displayName: string;
-            avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
         }>;
         packs: Array<{
@@ -8657,8 +10095,8 @@ export type V2DashboardHostedResourcesQuery = {
           url?: string | null;
           about: {
             __typename?: 'About';
-            displayName: string;
-            avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
         }>;
         homepages: Array<{
@@ -8667,8 +10105,8 @@ export type V2DashboardHostedResourcesQuery = {
           url?: string | null;
           about: {
             __typename?: 'About';
-            displayName: string;
-            avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
         }>;
       };
@@ -8684,7 +10122,7 @@ export type V2DashboardFeedSpacesQuery = {
     __typename?: 'SpaceConnection';
     edges: Array<{
       __typename?: 'SpaceEdge';
-      node: { __typename?: 'Space'; id: string; about: { __typename?: 'About'; displayName: string } };
+      node: { __typename?: 'Space'; id: string; about: { __typename?: 'About'; displayName?: string | null } };
     }>;
   };
 };
@@ -8716,8 +10154,8 @@ export type V2DashboardActivityQuery = {
               id: string;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -8725,8 +10163,8 @@ export type V2DashboardActivityQuery = {
               id: string;
               about?: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -8734,8 +10172,8 @@ export type V2DashboardActivityQuery = {
               id: string;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -8743,8 +10181,8 @@ export type V2DashboardActivityQuery = {
               id: string;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | null;
@@ -8752,7 +10190,7 @@ export type V2DashboardActivityQuery = {
           __typename?: 'Space';
           id: string;
           url?: string | null;
-          about: { __typename?: 'About'; displayName: string };
+          about: { __typename?: 'About'; displayName?: string | null };
         } | null;
         subject?:
           | {
@@ -8760,22 +10198,25 @@ export type V2DashboardActivityQuery = {
               url?: string | null;
               id: string;
               entityType: string;
-              actorAbout: { __typename?: 'About'; displayName: string };
+              actorAbout: { __typename?: 'About'; displayName?: string | null };
             }
           | {
               __typename?: 'Document';
               url?: string | null;
               id: string;
               entityType: string;
-              documentAbout?: { __typename?: 'About'; displayName: string } | null;
+              documentAbout?: { __typename?: 'About'; displayName?: string | null } | null;
             }
+          | { __typename?: 'Forum'; id: string; entityType: string }
+          | { __typename?: 'ForumCategory'; id: string; entityType: string }
           | {
               __typename?: 'GenericActor';
               url?: string | null;
               id: string;
               entityType: string;
-              actorAbout?: { __typename?: 'About'; displayName: string } | null;
+              actorAbout?: { __typename?: 'About'; displayName?: string | null } | null;
             }
+          | { __typename?: 'GenericNode'; id: string; entityType: string }
           | { __typename?: 'InnovationPack'; id: string; entityType: string }
           | { __typename?: 'Member'; id: string; entityType: string }
           | {
@@ -8783,19 +10224,19 @@ export type V2DashboardActivityQuery = {
               url?: string | null;
               id: string;
               entityType: string;
-              actorAbout: { __typename?: 'About'; displayName: string };
+              actorAbout: { __typename?: 'About'; displayName?: string | null };
             }
           | {
               __typename?: 'Post';
               url?: string | null;
               id: string;
               entityType: string;
-              about: { __typename?: 'About'; displayName: string };
+              about: { __typename?: 'About'; displayName?: string | null };
               parentPost?: {
                 __typename?: 'Post';
                 id: string;
                 url?: string | null;
-                about: { __typename?: 'About'; displayName: string };
+                about: { __typename?: 'About'; displayName?: string | null };
               } | null;
             }
           | { __typename?: 'Room'; id: string; entityType: string }
@@ -8804,7 +10245,7 @@ export type V2DashboardActivityQuery = {
               url?: string | null;
               id: string;
               entityType: string;
-              about: { __typename?: 'About'; displayName: string };
+              about: { __typename?: 'About'; displayName?: string | null };
             }
           | { __typename?: 'Template'; id: string; entityType: string }
           | {
@@ -8812,13 +10253,260 @@ export type V2DashboardActivityQuery = {
               url?: string | null;
               id: string;
               entityType: string;
-              actorAbout: { __typename?: 'About'; displayName: string };
+              actorAbout: { __typename?: 'About'; displayName?: string | null };
             }
           | null;
       };
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
   };
+};
+
+export type SpaceRecentActivityQueryVariables = Exact<{
+  space: Scalars['UUID']['input'];
+  types?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+export type SpaceRecentActivityQuery = {
+  __typename?: 'Query';
+  spaceActivity: {
+    __typename?: 'ActivityConnection';
+    edges: Array<{
+      __typename?: 'ActivityEdge';
+      cursor: string;
+      node: {
+        __typename?: 'Activity';
+        id: string;
+        type: string;
+        createdAt: string;
+        actor?:
+          | {
+              __typename?: 'Agent';
+              id: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              about?: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | null;
+        space?: {
+          __typename?: 'Space';
+          id: string;
+          url?: string | null;
+          about: { __typename?: 'About'; displayName?: string | null };
+        } | null;
+        subject?:
+          | {
+              __typename?: 'Agent';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              actorAbout: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'Document';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              documentAbout?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | { __typename?: 'Forum'; id: string; entityType: string }
+          | { __typename?: 'ForumCategory'; id: string; entityType: string }
+          | {
+              __typename?: 'GenericActor';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              actorAbout?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | { __typename?: 'GenericNode'; id: string; entityType: string }
+          | { __typename?: 'InnovationPack'; id: string; entityType: string }
+          | { __typename?: 'Member'; id: string; entityType: string }
+          | {
+              __typename?: 'Organization';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              actorAbout: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'Post';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+              parentPost?: {
+                __typename?: 'Post';
+                id: string;
+                url?: string | null;
+                about: { __typename?: 'About'; displayName?: string | null };
+              } | null;
+            }
+          | { __typename?: 'Room'; id: string; entityType: string }
+          | {
+              __typename?: 'Space';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | { __typename?: 'Template'; id: string; entityType: string }
+          | {
+              __typename?: 'User';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              actorAbout: { __typename?: 'About'; displayName?: string | null };
+            }
+          | null;
+      };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+};
+
+export type NativeActivityFeedItemFragment = {
+  __typename?: 'Activity';
+  id: string;
+  type: string;
+  createdAt: string;
+  actor?:
+    | {
+        __typename?: 'Agent';
+        id: string;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+      }
+    | {
+        __typename?: 'GenericActor';
+        id: string;
+        about?: {
+          __typename?: 'About';
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        } | null;
+      }
+    | {
+        __typename?: 'Organization';
+        id: string;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+      }
+    | {
+        __typename?: 'User';
+        id: string;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+      }
+    | null;
+  space?: {
+    __typename?: 'Space';
+    id: string;
+    url?: string | null;
+    about: { __typename?: 'About'; displayName?: string | null };
+  } | null;
+  subject?:
+    | {
+        __typename?: 'Agent';
+        url?: string | null;
+        id: string;
+        entityType: string;
+        actorAbout: { __typename?: 'About'; displayName?: string | null };
+      }
+    | {
+        __typename?: 'Document';
+        url?: string | null;
+        id: string;
+        entityType: string;
+        documentAbout?: { __typename?: 'About'; displayName?: string | null } | null;
+      }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
+    | {
+        __typename?: 'GenericActor';
+        url?: string | null;
+        id: string;
+        entityType: string;
+        actorAbout?: { __typename?: 'About'; displayName?: string | null } | null;
+      }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
+    | { __typename?: 'InnovationPack'; id: string; entityType: string }
+    | { __typename?: 'Member'; id: string; entityType: string }
+    | {
+        __typename?: 'Organization';
+        url?: string | null;
+        id: string;
+        entityType: string;
+        actorAbout: { __typename?: 'About'; displayName?: string | null };
+      }
+    | {
+        __typename?: 'Post';
+        url?: string | null;
+        id: string;
+        entityType: string;
+        about: { __typename?: 'About'; displayName?: string | null };
+        parentPost?: {
+          __typename?: 'Post';
+          id: string;
+          url?: string | null;
+          about: { __typename?: 'About'; displayName?: string | null };
+        } | null;
+      }
+    | { __typename?: 'Room'; id: string; entityType: string }
+    | {
+        __typename?: 'Space';
+        url?: string | null;
+        id: string;
+        entityType: string;
+        about: { __typename?: 'About'; displayName?: string | null };
+      }
+    | { __typename?: 'Template'; id: string; entityType: string }
+    | {
+        __typename?: 'User';
+        url?: string | null;
+        id: string;
+        entityType: string;
+        actorAbout: { __typename?: 'About'; displayName?: string | null };
+      }
+    | null;
 };
 
 export type V2DashboardSaveUserSettingsMutationVariables = Exact<{
@@ -8848,7 +10536,10 @@ export type V2DashboardWelcomeSpaceQuery = {
     node?:
       | { __typename?: 'Agent'; id: string; entityType: string }
       | { __typename?: 'Document'; id: string; entityType: string }
+      | { __typename?: 'Forum'; id: string; entityType: string }
+      | { __typename?: 'ForumCategory'; id: string; entityType: string }
       | { __typename?: 'GenericActor'; id: string; entityType: string }
+      | { __typename?: 'GenericNode'; id: string; entityType: string }
       | { __typename?: 'InnovationPack'; id: string; entityType: string }
       | { __typename?: 'Member'; id: string; entityType: string }
       | { __typename?: 'Organization'; id: string; entityType: string }
@@ -8863,10 +10554,10 @@ export type V2DashboardWelcomeSpaceQuery = {
           isContentPublic: boolean;
           about: {
             __typename?: 'About';
-            displayName: string;
+            displayName?: string | null;
             tagline?: string | null;
-            avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
-            card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
         }
       | { __typename?: 'Template'; id: string; entityType: string }
@@ -8884,7 +10575,10 @@ export type V2HomepageQuery = {
   node?:
     | { __typename?: 'Agent'; id: string }
     | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
     | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
     | { __typename?: 'InnovationPack'; id: string }
     | { __typename?: 'Member'; id: string }
     | { __typename?: 'Organization'; id: string }
@@ -8900,14 +10594,10 @@ export type V2HomepageQuery = {
         can: { __typename?: 'SpaceCan'; update: boolean };
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           tagline?: string | null;
           description?: string | null;
-          banner?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
+          banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
         curated?: Array<{
           __typename?: 'CuratedItem';
@@ -8922,13 +10612,16 @@ export type V2HomepageQuery = {
                 entityType: string;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
+                  displayName?: string | null;
                   tagline?: string | null;
-                  avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
               }
             | { __typename?: 'Document'; id: string; entityType: string }
+            | { __typename?: 'Forum'; id: string; entityType: string }
+            | { __typename?: 'ForumCategory'; id: string; entityType: string }
             | { __typename?: 'GenericActor'; id: string; entityType: string }
+            | { __typename?: 'GenericNode'; id: string; entityType: string }
             | { __typename?: 'InnovationPack'; id: string; entityType: string }
             | { __typename?: 'Member'; id: string; entityType: string }
             | { __typename?: 'Organization'; id: string; entityType: string }
@@ -8944,9 +10637,9 @@ export type V2HomepageQuery = {
                 entityType: string;
                 about: {
                   __typename?: 'About';
-                  displayName: string;
+                  displayName?: string | null;
                   description?: string | null;
-                  avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; id: string; url: string } } | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                 };
                 host?:
                   | {
@@ -8954,11 +10647,13 @@ export type V2HomepageQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          file: { __typename?: 'File'; id: string; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -8966,11 +10661,13 @@ export type V2HomepageQuery = {
                       url?: string | null;
                       about?: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          file: { __typename?: 'File'; id: string; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       } | null;
                     }
                   | {
@@ -8978,11 +10675,13 @@ export type V2HomepageQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          file: { __typename?: 'File'; id: string; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | {
@@ -8990,11 +10689,13 @@ export type V2HomepageQuery = {
                       url?: string | null;
                       about: {
                         __typename?: 'About';
-                        displayName: string;
-                        avatar?: {
-                          __typename?: 'FileRef';
-                          file: { __typename?: 'File'; id: string; url: string };
-                        } | null;
+                        displayName?: string | null;
+                        avatar: Array<{
+                          __typename?: 'AboutFacet';
+                          namespace: string;
+                          name: string;
+                          value?: unknown | null;
+                        }>;
                       };
                     }
                   | null;
@@ -9006,6 +10707,18 @@ export type V2HomepageQuery = {
     | { __typename?: 'Template'; id: string }
     | { __typename?: 'User'; id: string }
     | null;
+};
+
+export type RequestOfficeReplacementMutationVariables = Exact<{
+  owner: Scalars['UUID']['input'];
+  mime: Scalars['String']['input'];
+  size: Scalars['Long']['input'];
+  displayName?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+export type RequestOfficeReplacementMutation = {
+  __typename?: 'Mutation';
+  requestUpload: { __typename?: 'UploadToken'; token: string; url: string };
 };
 
 export type ExplorerRootSpacesQueryVariables = Exact<{
@@ -9025,7 +10738,7 @@ export type ExplorerRootSpacesQuery = {
         depth: number;
         status: SpaceStatus;
         url?: string | null;
-        about: { __typename?: 'About'; displayName: string; tagline?: string | null };
+        about: { __typename?: 'About'; displayName?: string | null; tagline?: string | null };
       };
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
@@ -9046,7 +10759,10 @@ export type ExplorerSpaceTreeQuery = {
       node:
         | { __typename?: 'Agent'; id: string }
         | { __typename?: 'Document'; id: string }
+        | { __typename?: 'Forum'; id: string }
+        | { __typename?: 'ForumCategory'; id: string }
         | { __typename?: 'GenericActor'; id: string }
+        | { __typename?: 'GenericNode'; id: string }
         | { __typename?: 'InnovationPack'; id: string }
         | { __typename?: 'Member'; id: string }
         | { __typename?: 'Organization'; id: string }
@@ -9059,18 +10775,15 @@ export type ExplorerSpaceTreeQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
-            pinned?: boolean | null;
             tags: Array<string>;
             parent?: { __typename?: 'Space'; id: string } | null;
             about: {
               __typename?: 'About';
-              displayName: string;
+              displayName?: string | null;
               tagline?: string | null;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
-              card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
-            membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
-            can: { __typename?: 'SpaceCan'; read: boolean };
             leads?: Array<
               | {
                   __typename?: 'Agent';
@@ -9078,8 +10791,13 @@ export type ExplorerSpaceTreeQuery = {
                   actorType: string;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -9088,8 +10806,13 @@ export type ExplorerSpaceTreeQuery = {
                   actorType: string;
                   about?: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   } | null;
                 }
               | {
@@ -9098,8 +10821,13 @@ export type ExplorerSpaceTreeQuery = {
                   actorType: string;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
               | {
@@ -9108,8 +10836,13 @@ export type ExplorerSpaceTreeQuery = {
                   actorType: string;
                   about: {
                     __typename?: 'About';
-                    displayName: string;
-                    avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                 }
             > | null;
@@ -9121,6 +10854,80 @@ export type ExplorerSpaceTreeQuery = {
   } | null;
 };
 
+export type ExplorerMemberSpacesQueryVariables = Exact<{
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+export type ExplorerMemberSpacesQuery = {
+  __typename?: 'Query';
+  spaces: {
+    __typename?: 'SpaceConnection';
+    edges: Array<{
+      __typename?: 'SpaceEdge';
+      node: {
+        __typename?: 'Space';
+        depth: number;
+        id: string;
+        url?: string | null;
+        status: SpaceStatus;
+        isContentPublic: boolean;
+        tags: Array<string>;
+        parent?: { __typename?: 'Space'; id: string } | null;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          tagline?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+        leads?: Array<
+          | {
+              __typename?: 'Agent';
+              id: string;
+              actorType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              actorType: string;
+              about?: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              actorType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              actorType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+        > | null;
+      };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+};
+
 export type SettingsPostTemplateCardFragment = {
   __typename?: 'Template';
   id: string;
@@ -9129,14 +10936,15 @@ export type SettingsPostTemplateCardFragment = {
   tags: Array<string>;
   about: {
     __typename?: 'About';
-    displayName: string;
+    displayName?: string | null;
     description?: string | null;
-    card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+    card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
 };
 
 export type SettingsPostTemplatesQueryVariables = Exact<{
   space: Scalars['UUID']['input'];
+  kind: TemplateKind;
 }>;
 
 export type SettingsPostTemplatesQuery = {
@@ -9149,9 +10957,9 @@ export type SettingsPostTemplatesQuery = {
     tags: Array<string>;
     about: {
       __typename?: 'About';
-      displayName: string;
+      displayName?: string | null;
       description?: string | null;
-      card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+      card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
     };
   }>;
 };
@@ -9159,6 +10967,7 @@ export type SettingsPostTemplatesQuery = {
 export type SettingsPostTemplateLibraryQueryVariables = Exact<{
   scope?: InputMaybe<Scalars['UUID']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
+  kind: TemplateKind;
 }>;
 
 export type SettingsPostTemplateLibraryQuery = {
@@ -9170,7 +10979,10 @@ export type SettingsPostTemplateLibraryQuery = {
       node:
         | { __typename?: 'Agent' }
         | { __typename?: 'Document' }
+        | { __typename?: 'Forum' }
+        | { __typename?: 'ForumCategory' }
         | { __typename?: 'GenericActor' }
+        | { __typename?: 'GenericNode' }
         | { __typename?: 'InnovationPack' }
         | { __typename?: 'Member' }
         | { __typename?: 'Organization' }
@@ -9186,8 +10998,15 @@ export type SettingsPostTemplateLibraryQuery = {
             scope:
               | { __typename?: 'Agent'; id: string }
               | { __typename?: 'Document'; id: string }
+              | { __typename?: 'Forum'; id: string }
+              | { __typename?: 'ForumCategory'; id: string }
               | { __typename?: 'GenericActor'; id: string }
-              | { __typename?: 'InnovationPack'; id: string; about: { __typename?: 'About'; displayName: string } }
+              | { __typename?: 'GenericNode'; id: string }
+              | {
+                  __typename?: 'InnovationPack';
+                  id: string;
+                  about: { __typename?: 'About'; displayName?: string | null };
+                }
               | { __typename?: 'Member'; id: string }
               | { __typename?: 'Organization'; id: string }
               | { __typename?: 'Post'; id: string }
@@ -9196,20 +11015,24 @@ export type SettingsPostTemplateLibraryQuery = {
               | { __typename?: 'Template'; id: string }
               | { __typename?: 'User'; id: string };
             provider?:
-              | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName: string } }
+              | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
               | {
                   __typename?: 'GenericActor';
                   id: string;
-                  about?: { __typename?: 'About'; displayName: string } | null;
+                  about?: { __typename?: 'About'; displayName?: string | null } | null;
                 }
-              | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName: string } }
-              | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName: string } }
+              | {
+                  __typename?: 'Organization';
+                  id: string;
+                  about: { __typename?: 'About'; displayName?: string | null };
+                }
+              | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
               | null;
             about: {
               __typename?: 'About';
-              displayName: string;
+              displayName?: string | null;
               description?: string | null;
-              card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
           }
         | { __typename?: 'User' };
@@ -9225,89 +11048,6 @@ export type SettingsPostTemplateContentQueryVariables = Exact<{
 
 export type SettingsPostTemplateContentQuery = {
   __typename?: 'Query';
-  node?:
-    | { __typename?: 'Agent'; id: string }
-    | { __typename?: 'Document'; id: string }
-    | { __typename?: 'GenericActor'; id: string }
-    | { __typename?: 'InnovationPack'; id: string }
-    | { __typename?: 'Member'; id: string }
-    | { __typename?: 'Organization'; id: string }
-    | { __typename?: 'Post'; id: string }
-    | { __typename?: 'Room'; id: string }
-    | { __typename?: 'Space'; id: string }
-    | {
-        __typename?: 'Template';
-        kind: TemplateKind;
-        id: string;
-        body?:
-          | { __typename?: 'Agent'; id: string }
-          | { __typename?: 'Document'; id: string }
-          | { __typename?: 'GenericActor'; id: string }
-          | { __typename?: 'InnovationPack'; id: string }
-          | { __typename?: 'Member'; id: string }
-          | { __typename?: 'Organization'; id: string }
-          | {
-              __typename?: 'Post';
-              contentKind: string;
-              responseKind?: string | null;
-              responsePolicy?: unknown | null;
-              responseDefaults?: unknown | null;
-              commentsEnabled: boolean;
-              id: string;
-              about: { __typename?: 'About'; displayName: string; description?: string | null };
-              links: Array<{
-                __typename?: 'Link';
-                id: string;
-                uri: string;
-                title?: string | null;
-                description?: string | null;
-                sortOrder: number;
-              }>;
-              content?:
-                | { __typename?: 'ContributorsContent' }
-                | {
-                    __typename?: 'DocumentContent';
-                    document: {
-                      __typename?: 'Document';
-                      id: string;
-                      docType: DocType;
-                      textSnapshot?: string | null;
-                      about?: { __typename?: 'About'; displayName: string } | null;
-                      preview?: { __typename?: 'File'; url: string } | null;
-                    };
-                  }
-                | { __typename?: 'EventContent' }
-                | { __typename?: 'FormContent' }
-                | { __typename?: 'FormResponseContent' }
-                | {
-                    __typename?: 'GalleryContent';
-                    images: Array<{
-                      __typename?: 'FileRef';
-                      alt?: string | null;
-                      file: { __typename?: 'File'; url: string };
-                    }>;
-                  }
-                | {
-                    __typename?: 'LinkContent';
-                    link: { __typename?: 'Link'; id: string; uri: string; title?: string | null };
-                  }
-                | {
-                    __typename?: 'PollContent';
-                    question: string;
-                    options: Array<{ __typename?: 'PollOption'; id: string; value: string; sortOrder: number }>;
-                  }
-                | { __typename?: 'SpacesContent' }
-                | { __typename?: 'TaskBoardContent' }
-                | null;
-            }
-          | { __typename?: 'Room'; id: string }
-          | { __typename?: 'Space'; id: string }
-          | { __typename?: 'Template'; id: string }
-          | { __typename?: 'User'; id: string }
-          | null;
-      }
-    | { __typename?: 'User'; id: string }
-    | null;
   subtree?: {
     __typename?: 'NodeConnection';
     edges: Array<{
@@ -9315,14 +11055,91 @@ export type SettingsPostTemplateContentQuery = {
       node:
         | { __typename?: 'Agent'; id: string; entityType: string }
         | { __typename?: 'Document'; role: DocRole; docType: DocType; id: string; entityType: string }
+        | { __typename?: 'Forum'; id: string; entityType: string }
+        | { __typename?: 'ForumCategory'; id: string; entityType: string }
         | { __typename?: 'GenericActor'; id: string; entityType: string }
+        | { __typename?: 'GenericNode'; id: string; entityType: string }
         | { __typename?: 'InnovationPack'; id: string; entityType: string }
         | { __typename?: 'Member'; id: string; entityType: string }
         | { __typename?: 'Organization'; id: string; entityType: string }
         | { __typename?: 'Post'; id: string; entityType: string }
         | { __typename?: 'Room'; id: string; entityType: string }
         | { __typename?: 'Space'; id: string; entityType: string }
-        | { __typename?: 'Template'; id: string; entityType: string }
+        | {
+            __typename?: 'Template';
+            kind: TemplateKind;
+            id: string;
+            entityType: string;
+            body?:
+              | { __typename?: 'Agent'; id: string }
+              | { __typename?: 'Document'; id: string }
+              | { __typename?: 'Forum'; id: string }
+              | { __typename?: 'ForumCategory'; id: string }
+              | { __typename?: 'GenericActor'; id: string }
+              | { __typename?: 'GenericNode'; id: string }
+              | { __typename?: 'InnovationPack'; id: string }
+              | { __typename?: 'Member'; id: string }
+              | { __typename?: 'Organization'; id: string }
+              | {
+                  __typename?: 'Post';
+                  contentKind: string;
+                  responseKind?: string | null;
+                  responsePolicy?: unknown | null;
+                  responseDefaults?: unknown | null;
+                  commentsEnabled: boolean;
+                  id: string;
+                  about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
+                  links: Array<{
+                    __typename?: 'Link';
+                    id: string;
+                    uri: string;
+                    title?: string | null;
+                    description?: string | null;
+                    sortOrder: number;
+                  }>;
+                  content?:
+                    | { __typename?: 'ContributorsContent' }
+                    | {
+                        __typename?: 'DocumentContent';
+                        document: {
+                          __typename?: 'Document';
+                          id: string;
+                          docType: DocType;
+                          textSnapshot?: string | null;
+                          about?: { __typename?: 'About'; displayName?: string | null } | null;
+                          preview?: { __typename?: 'File'; url: string } | null;
+                        };
+                      }
+                    | { __typename?: 'EventContent' }
+                    | { __typename?: 'FormContent' }
+                    | { __typename?: 'FormResponseContent' }
+                    | {
+                        __typename?: 'GalleryContent';
+                        images: Array<{
+                          __typename?: 'FileRef';
+                          alt?: string | null;
+                          file: { __typename?: 'File'; url: string };
+                        }>;
+                      }
+                    | {
+                        __typename?: 'LinkContent';
+                        link: { __typename?: 'Link'; id: string; uri: string; title?: string | null };
+                      }
+                    | {
+                        __typename?: 'PollContent';
+                        question: string;
+                        options: Array<{ __typename?: 'PollOption'; id: string; value: string; sortOrder: number }>;
+                      }
+                    | { __typename?: 'SpacesContent' }
+                    | { __typename?: 'TaskBoardContent' }
+                    | null;
+                }
+              | { __typename?: 'Room'; id: string }
+              | { __typename?: 'Space'; id: string }
+              | { __typename?: 'Template'; id: string }
+              | { __typename?: 'User'; id: string }
+              | null;
+          }
         | { __typename?: 'User'; id: string; entityType: string };
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
@@ -9346,10 +11163,14 @@ export type SettingsSetStageTemplateDefaultMutation = {
       defaultTemplate?: {
         __typename?: 'Template';
         id: string;
-        about: { __typename?: 'About'; displayName: string };
+        about: { __typename?: 'About'; displayName?: string | null };
       } | null;
     } | null;
-    template?: { __typename?: 'Template'; id: string; about: { __typename?: 'About'; displayName: string } } | null;
+    template?: {
+      __typename?: 'Template';
+      id: string;
+      about: { __typename?: 'About'; displayName?: string | null };
+    } | null;
   }>;
 };
 
@@ -9366,7 +11187,10 @@ export type SettingsSaveAsResolveSourceQuery = {
     node?:
       | { __typename?: 'Agent'; id: string; entityType: string }
       | { __typename?: 'Document'; id: string; entityType: string }
+      | { __typename?: 'Forum'; id: string; entityType: string }
+      | { __typename?: 'ForumCategory'; id: string; entityType: string }
       | { __typename?: 'GenericActor'; id: string; entityType: string }
+      | { __typename?: 'GenericNode'; id: string; entityType: string }
       | { __typename?: 'InnovationPack'; id: string; entityType: string }
       | { __typename?: 'Member'; id: string; entityType: string }
       | { __typename?: 'Organization'; id: string; entityType: string }
@@ -9389,7 +11213,10 @@ export type SettingsSaveAsSourceQuery = {
   node?:
     | { __typename?: 'Agent'; id: string }
     | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
     | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
     | { __typename?: 'InnovationPack'; id: string }
     | { __typename?: 'Member'; id: string }
     | { __typename?: 'Organization'; id: string }
@@ -9400,8 +11227,8 @@ export type SettingsSaveAsSourceQuery = {
         id: string;
         about: {
           __typename?: 'About';
-          displayName: string;
-          avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
         can: { __typename?: 'SpaceCan'; saveAsTemplate: boolean };
       }
@@ -9415,7 +11242,10 @@ export type SettingsSaveAsSourceQuery = {
       node:
         | { __typename?: 'Agent'; id: string; entityType: string }
         | { __typename?: 'Document'; id: string; entityType: string }
+        | { __typename?: 'Forum'; id: string; entityType: string }
+        | { __typename?: 'ForumCategory'; id: string; entityType: string }
         | { __typename?: 'GenericActor'; id: string; entityType: string }
+        | { __typename?: 'GenericNode'; id: string; entityType: string }
         | { __typename?: 'InnovationPack'; id: string; entityType: string }
         | { __typename?: 'Member'; id: string; entityType: string }
         | { __typename?: 'Organization'; id: string; entityType: string }
@@ -9425,7 +11255,7 @@ export type SettingsSaveAsSourceQuery = {
             sortOrder: number;
             id: string;
             entityType: string;
-            about: { __typename?: 'About'; displayName: string; description?: string | null };
+            about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
             stage?: { __typename?: 'Stage'; name: string } | null;
             content?:
               | { __typename?: 'ContributorsContent' }
@@ -9448,8 +11278,8 @@ export type SettingsSaveAsSourceQuery = {
             entityType: string;
             about: {
               __typename?: 'About';
-              displayName: string;
-              card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              displayName?: string | null;
+              card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             stages?: Array<{
               __typename?: 'Stage';
@@ -9479,7 +11309,10 @@ export type SettingsCreateSpaceTemplateMutation = {
     node:
       | { __typename?: 'Agent'; id: string }
       | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
       | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
       | { __typename?: 'InnovationPack'; id: string }
       | { __typename?: 'Member'; id: string }
       | { __typename?: 'Organization'; id: string }
@@ -9507,7 +11340,10 @@ export type SettingsUpdateSpaceTemplateMutation = {
     node:
       | { __typename?: 'Agent'; id: string }
       | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
       | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
       | { __typename?: 'InnovationPack'; id: string }
       | { __typename?: 'Member'; id: string }
       | { __typename?: 'Organization'; id: string }
@@ -9520,6 +11356,71 @@ export type SettingsUpdateSpaceTemplateMutation = {
   };
 };
 
+export type ResponseDefaultTemplateBodyQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type ResponseDefaultTemplateBodyQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string }
+    | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | {
+        __typename?: 'Template';
+        id: string;
+        about: {
+          __typename?: 'About';
+          response: Array<{ __typename?: 'AboutFacet'; name: string; value?: unknown | null }>;
+        };
+      }
+    | { __typename?: 'User'; id: string }
+    | null;
+};
+
+export type ResponseDefaultWhiteboardPreviewQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type ResponseDefaultWhiteboardPreviewQuery = {
+  __typename?: 'Query';
+  subtree?: {
+    __typename?: 'NodeConnection';
+    edges: Array<{
+      __typename?: 'NodeEdge';
+      node:
+        | { __typename?: 'Agent'; id: string }
+        | {
+            __typename?: 'Document';
+            docType: DocType;
+            id: string;
+            preview?: { __typename?: 'File'; url: string } | null;
+          }
+        | { __typename?: 'Forum'; id: string }
+        | { __typename?: 'ForumCategory'; id: string }
+        | { __typename?: 'GenericActor'; id: string }
+        | { __typename?: 'GenericNode'; id: string }
+        | { __typename?: 'InnovationPack'; id: string }
+        | { __typename?: 'Member'; id: string }
+        | { __typename?: 'Organization'; id: string }
+        | { __typename?: 'Post'; id: string }
+        | { __typename?: 'Room'; id: string }
+        | { __typename?: 'Space'; id: string }
+        | { __typename?: 'Template'; id: string }
+        | { __typename?: 'User'; id: string };
+    }>;
+  } | null;
+};
+
 export type CreateSubspaceTemplateDefaultQueryVariables = Exact<{
   root: Scalars['UUID']['input'];
 }>;
@@ -9529,7 +11430,11 @@ export type CreateSubspaceTemplateDefaultQuery = {
   templateDefaults: Array<{
     __typename?: 'TemplateDefault';
     slot: string;
-    template?: { __typename?: 'Template'; id: string; about: { __typename?: 'About'; displayName: string } } | null;
+    template?: {
+      __typename?: 'Template';
+      id: string;
+      about: { __typename?: 'About'; displayName?: string | null };
+    } | null;
   }>;
 };
 
@@ -9541,14 +11446,17 @@ export type CreateSpacePickerCardFragment = {
   tags: Array<string>;
   about: {
     __typename?: 'About';
-    displayName: string;
+    displayName?: string | null;
     description?: string | null;
-    card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+    card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
   };
   body?:
     | { __typename?: 'Agent'; id: string }
     | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
     | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
     | { __typename?: 'InnovationPack'; id: string }
     | { __typename?: 'Member'; id: string }
     | { __typename?: 'Organization'; id: string }
@@ -9559,7 +11467,7 @@ export type CreateSpacePickerCardFragment = {
         id: string;
         about: {
           __typename?: 'About';
-          card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
         };
       }
     | { __typename?: 'Template'; id: string }
@@ -9581,14 +11489,17 @@ export type CreateSpacePickerSpaceTemplatesQuery = {
     tags: Array<string>;
     about: {
       __typename?: 'About';
-      displayName: string;
+      displayName?: string | null;
       description?: string | null;
-      card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+      card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
     };
     body?:
       | { __typename?: 'Agent'; id: string }
       | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
       | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
       | { __typename?: 'InnovationPack'; id: string }
       | { __typename?: 'Member'; id: string }
       | { __typename?: 'Organization'; id: string }
@@ -9599,7 +11510,7 @@ export type CreateSpacePickerSpaceTemplatesQuery = {
           id: string;
           about: {
             __typename?: 'About';
-            card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
         }
       | { __typename?: 'Template'; id: string }
@@ -9622,7 +11533,10 @@ export type CreateSpacePickerLibraryQuery = {
       node:
         | { __typename?: 'Agent' }
         | { __typename?: 'Document' }
+        | { __typename?: 'Forum' }
+        | { __typename?: 'ForumCategory' }
         | { __typename?: 'GenericActor' }
+        | { __typename?: 'GenericNode' }
         | { __typename?: 'InnovationPack' }
         | { __typename?: 'Member' }
         | { __typename?: 'Organization' }
@@ -9638,8 +11552,15 @@ export type CreateSpacePickerLibraryQuery = {
             scope:
               | { __typename?: 'Agent'; id: string }
               | { __typename?: 'Document'; id: string }
+              | { __typename?: 'Forum'; id: string }
+              | { __typename?: 'ForumCategory'; id: string }
               | { __typename?: 'GenericActor'; id: string }
-              | { __typename?: 'InnovationPack'; id: string; about: { __typename?: 'About'; displayName: string } }
+              | { __typename?: 'GenericNode'; id: string }
+              | {
+                  __typename?: 'InnovationPack';
+                  id: string;
+                  about: { __typename?: 'About'; displayName?: string | null };
+                }
               | { __typename?: 'Member'; id: string }
               | { __typename?: 'Organization'; id: string }
               | { __typename?: 'Post'; id: string }
@@ -9648,25 +11569,32 @@ export type CreateSpacePickerLibraryQuery = {
               | { __typename?: 'Template'; id: string }
               | { __typename?: 'User'; id: string };
             provider?:
-              | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName: string } }
+              | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
               | {
                   __typename?: 'GenericActor';
                   id: string;
-                  about?: { __typename?: 'About'; displayName: string } | null;
+                  about?: { __typename?: 'About'; displayName?: string | null } | null;
                 }
-              | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName: string } }
-              | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName: string } }
+              | {
+                  __typename?: 'Organization';
+                  id: string;
+                  about: { __typename?: 'About'; displayName?: string | null };
+                }
+              | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
               | null;
             about: {
               __typename?: 'About';
-              displayName: string;
+              displayName?: string | null;
               description?: string | null;
-              card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             body?:
               | { __typename?: 'Agent'; id: string }
               | { __typename?: 'Document'; id: string }
+              | { __typename?: 'Forum'; id: string }
+              | { __typename?: 'ForumCategory'; id: string }
               | { __typename?: 'GenericActor'; id: string }
+              | { __typename?: 'GenericNode'; id: string }
               | { __typename?: 'InnovationPack'; id: string }
               | { __typename?: 'Member'; id: string }
               | { __typename?: 'Organization'; id: string }
@@ -9677,7 +11605,7 @@ export type CreateSpacePickerLibraryQuery = {
                   id: string;
                   about: {
                     __typename?: 'About';
-                    card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                    card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                   };
                 }
               | { __typename?: 'Template'; id: string }
@@ -9697,37 +11625,6 @@ export type CreateSpaceTemplateContentQueryVariables = Exact<{
 
 export type CreateSpaceTemplateContentQuery = {
   __typename?: 'Query';
-  node?:
-    | { __typename?: 'Agent'; id: string }
-    | { __typename?: 'Document'; id: string }
-    | { __typename?: 'GenericActor'; id: string }
-    | { __typename?: 'InnovationPack'; id: string }
-    | { __typename?: 'Member'; id: string }
-    | { __typename?: 'Organization'; id: string }
-    | { __typename?: 'Post'; id: string }
-    | { __typename?: 'Room'; id: string }
-    | { __typename?: 'Space'; id: string }
-    | {
-        __typename?: 'Template';
-        tags: Array<string>;
-        id: string;
-        about: { __typename?: 'About'; displayName: string; description?: string | null };
-        body?:
-          | { __typename?: 'Agent'; id: string }
-          | { __typename?: 'Document'; id: string }
-          | { __typename?: 'GenericActor'; id: string }
-          | { __typename?: 'InnovationPack'; id: string }
-          | { __typename?: 'Member'; id: string }
-          | { __typename?: 'Organization'; id: string }
-          | { __typename?: 'Post'; id: string }
-          | { __typename?: 'Room'; id: string }
-          | { __typename?: 'Space'; id: string }
-          | { __typename?: 'Template'; id: string }
-          | { __typename?: 'User'; id: string }
-          | null;
-      }
-    | { __typename?: 'User'; id: string }
-    | null;
   subtree?: {
     __typename?: 'NodeConnection';
     edges: Array<{
@@ -9735,7 +11632,10 @@ export type CreateSpaceTemplateContentQuery = {
       node:
         | { __typename?: 'Agent'; id: string; entityType: string }
         | { __typename?: 'Document'; id: string; entityType: string }
+        | { __typename?: 'Forum'; id: string; entityType: string }
+        | { __typename?: 'ForumCategory'; id: string; entityType: string }
         | { __typename?: 'GenericActor'; id: string; entityType: string }
+        | { __typename?: 'GenericNode'; id: string; entityType: string }
         | { __typename?: 'InnovationPack'; id: string; entityType: string }
         | { __typename?: 'Member'; id: string; entityType: string }
         | { __typename?: 'Organization'; id: string; entityType: string }
@@ -9745,7 +11645,7 @@ export type CreateSpaceTemplateContentQuery = {
             sortOrder: number;
             id: string;
             entityType: string;
-            about: { __typename?: 'About'; displayName: string; description?: string | null };
+            about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
             stage?: { __typename?: 'Stage'; name: string } | null;
           }
         | { __typename?: 'Room'; id: string; entityType: string }
@@ -9757,10 +11657,10 @@ export type CreateSpaceTemplateContentQuery = {
             entityType: string;
             about: {
               __typename?: 'About';
-              displayName: string;
+              displayName?: string | null;
               tagline?: string | null;
               description?: string | null;
-              card?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             stages?: Array<{
               __typename?: 'Stage';
@@ -9769,18 +11669,393 @@ export type CreateSpaceTemplateContentQuery = {
               sortOrder: number;
             }> | null;
           }
-        | { __typename?: 'Template'; id: string; entityType: string }
+        | {
+            __typename?: 'Template';
+            tags: Array<string>;
+            id: string;
+            entityType: string;
+            about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
+            body?:
+              | { __typename?: 'Agent'; id: string }
+              | { __typename?: 'Document'; id: string }
+              | { __typename?: 'Forum'; id: string }
+              | { __typename?: 'ForumCategory'; id: string }
+              | { __typename?: 'GenericActor'; id: string }
+              | { __typename?: 'GenericNode'; id: string }
+              | { __typename?: 'InnovationPack'; id: string }
+              | { __typename?: 'Member'; id: string }
+              | { __typename?: 'Organization'; id: string }
+              | { __typename?: 'Post'; id: string }
+              | { __typename?: 'Room'; id: string }
+              | { __typename?: 'Space'; id: string }
+              | { __typename?: 'Template'; id: string }
+              | { __typename?: 'User'; id: string }
+              | null;
+          }
         | { __typename?: 'User'; id: string; entityType: string };
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
   } | null;
 };
 
-export type SpaceSettingsAboutVisualFragment = {
-  __typename?: 'FileRef';
-  alt?: string | null;
-  aspectRatio?: number | null;
-  file: { __typename?: 'File'; id: string; url: string };
+export type ForumPointersQueryVariables = Exact<{ [key: string]: never }>;
+
+export type ForumPointersQuery = {
+  __typename?: 'Query';
+  config: {
+    __typename?: 'Config';
+    pointers: { __typename?: 'ConfigPointers'; forumSpace?: string | null; releasesCategory?: string | null };
+  };
+};
+
+export type ForumDiscussionCardFragment = {
+  __typename?: 'Post';
+  id: string;
+  handle: string;
+  url?: string | null;
+  createdAt: string;
+  about: { __typename?: 'About'; displayName?: string | null };
+  author?:
+    | {
+        __typename?: 'Agent';
+        id: string;
+        actorType: string;
+        url?: string | null;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+      }
+    | {
+        __typename?: 'GenericActor';
+        id: string;
+        actorType: string;
+        url?: string | null;
+        about?: {
+          __typename?: 'About';
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        } | null;
+      }
+    | {
+        __typename?: 'Organization';
+        id: string;
+        actorType: string;
+        url?: string | null;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+      }
+    | {
+        __typename?: 'User';
+        id: string;
+        actorType: string;
+        url?: string | null;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+      }
+    | null;
+  room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
+};
+
+export type NativeForumQueryVariables = Exact<{
+  forum: Scalars['UUID']['input'];
+}>;
+
+export type NativeForumQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string; entityType: string }
+    | { __typename?: 'Document'; id: string; entityType: string }
+    | {
+        __typename?: 'Forum';
+        id: string;
+        entityType: string;
+        can: { __typename?: 'ForumCan'; privileges: Array<string> };
+        categories?: Array<{
+          __typename?: 'ForumCategory';
+          id: string;
+          entityType: string;
+          handle: string;
+          archived?: boolean | null;
+          can: { __typename?: 'ForumCan'; privileges: Array<string> };
+          posts?: Array<{
+            __typename?: 'Post';
+            id: string;
+            handle: string;
+            url?: string | null;
+            createdAt: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+            author?:
+              | {
+                  __typename?: 'Agent';
+                  id: string;
+                  actorType: string;
+                  url?: string | null;
+                  about: {
+                    __typename?: 'About';
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
+                  };
+                }
+              | {
+                  __typename?: 'GenericActor';
+                  id: string;
+                  actorType: string;
+                  url?: string | null;
+                  about?: {
+                    __typename?: 'About';
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
+                  } | null;
+                }
+              | {
+                  __typename?: 'Organization';
+                  id: string;
+                  actorType: string;
+                  url?: string | null;
+                  about: {
+                    __typename?: 'About';
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
+                  };
+                }
+              | {
+                  __typename?: 'User';
+                  id: string;
+                  actorType: string;
+                  url?: string | null;
+                  about: {
+                    __typename?: 'About';
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
+                  };
+                }
+              | null;
+            room?: { __typename?: 'Room'; id: string; messageCount: number } | null;
+          }> | null;
+        }> | null;
+      }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
+    | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
+    | { __typename?: 'InnovationPack'; id: string; entityType: string }
+    | { __typename?: 'Member'; id: string; entityType: string }
+    | { __typename?: 'Organization'; id: string; entityType: string }
+    | { __typename?: 'Post'; id: string; entityType: string }
+    | { __typename?: 'Room'; id: string; entityType: string }
+    | { __typename?: 'Space'; id: string; entityType: string }
+    | { __typename?: 'Template'; id: string; entityType: string }
+    | { __typename?: 'User'; id: string; entityType: string }
+    | null;
+};
+
+export type NativeForumDiscussionQueryVariables = Exact<{
+  url: Scalars['String']['input'];
+}>;
+
+export type NativeForumDiscussionQuery = {
+  __typename?: 'Query';
+  resolve: {
+    __typename?: 'ResolveResult';
+    state: ResolveState;
+    node?:
+      | { __typename?: 'Agent'; id: string; entityType: string }
+      | { __typename?: 'Document'; id: string; entityType: string }
+      | { __typename?: 'Forum'; id: string; entityType: string }
+      | { __typename?: 'ForumCategory'; id: string; entityType: string }
+      | { __typename?: 'GenericActor'; id: string; entityType: string }
+      | { __typename?: 'GenericNode'; id: string; entityType: string }
+      | { __typename?: 'InnovationPack'; id: string; entityType: string }
+      | { __typename?: 'Member'; id: string; entityType: string }
+      | { __typename?: 'Organization'; id: string; entityType: string }
+      | {
+          __typename?: 'Post';
+          id: string;
+          entityType: string;
+          handle: string;
+          url?: string | null;
+          createdAt: string;
+          about: { __typename?: 'About'; description?: string | null; displayName?: string | null };
+          room?: {
+            __typename?: 'Room';
+            id: string;
+            messageCount: number;
+            can: { __typename?: 'RoomCan'; createMessage: boolean; react: boolean; deleteAny: boolean };
+          } | null;
+          can: { __typename?: 'PostCan'; update: boolean; delete: boolean; comment: boolean };
+          author?:
+            | {
+                __typename?: 'Agent';
+                id: string;
+                actorType: string;
+                url?: string | null;
+                about: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                };
+              }
+            | {
+                __typename?: 'GenericActor';
+                id: string;
+                actorType: string;
+                url?: string | null;
+                about?: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                } | null;
+              }
+            | {
+                __typename?: 'Organization';
+                id: string;
+                actorType: string;
+                url?: string | null;
+                about: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                };
+              }
+            | {
+                __typename?: 'User';
+                id: string;
+                actorType: string;
+                url?: string | null;
+                about: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                };
+              }
+            | null;
+        }
+      | { __typename?: 'Room'; id: string; entityType: string }
+      | { __typename?: 'Space'; id: string; entityType: string }
+      | { __typename?: 'Template'; id: string; entityType: string }
+      | { __typename?: 'User'; id: string; entityType: string }
+      | null;
+    ancestors: Array<
+      | { __typename?: 'Agent'; id: string; entityType: string }
+      | { __typename?: 'Document'; id: string; entityType: string }
+      | { __typename?: 'Forum'; id: string; entityType: string }
+      | { __typename?: 'ForumCategory'; handle: string; id: string; entityType: string }
+      | { __typename?: 'GenericActor'; id: string; entityType: string }
+      | { __typename?: 'GenericNode'; id: string; entityType: string }
+      | { __typename?: 'InnovationPack'; id: string; entityType: string }
+      | { __typename?: 'Member'; id: string; entityType: string }
+      | { __typename?: 'Organization'; id: string; entityType: string }
+      | { __typename?: 'Post'; id: string; entityType: string }
+      | { __typename?: 'Room'; id: string; entityType: string }
+      | { __typename?: 'Space'; id: string; entityType: string }
+      | { __typename?: 'Template'; id: string; entityType: string }
+      | { __typename?: 'User'; id: string; entityType: string }
+    >;
+  };
+};
+
+export type ForumCreateDiscussionMutationVariables = Exact<{
+  input: CreatePostInput;
+}>;
+
+export type ForumCreateDiscussionMutation = {
+  __typename?: 'Mutation';
+  createPost: {
+    __typename?: 'BlueprintResult';
+    node:
+      | { __typename?: 'Agent'; id: string; entityType: string }
+      | { __typename?: 'Document'; id: string; entityType: string }
+      | { __typename?: 'Forum'; id: string; entityType: string }
+      | { __typename?: 'ForumCategory'; id: string; entityType: string }
+      | { __typename?: 'GenericActor'; id: string; entityType: string }
+      | { __typename?: 'GenericNode'; id: string; entityType: string }
+      | { __typename?: 'InnovationPack'; id: string; entityType: string }
+      | { __typename?: 'Member'; id: string; entityType: string }
+      | { __typename?: 'Organization'; id: string; entityType: string }
+      | { __typename?: 'Post'; id: string; url?: string | null; entityType: string }
+      | { __typename?: 'Room'; id: string; entityType: string }
+      | { __typename?: 'Space'; id: string; entityType: string }
+      | { __typename?: 'Template'; id: string; entityType: string }
+      | { __typename?: 'User'; id: string; entityType: string };
+  };
+};
+
+export type ForumUpdateDiscussionMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  about: UpdateAboutInput;
+}>;
+
+export type ForumUpdateDiscussionMutation = {
+  __typename?: 'Mutation';
+  updatePost: {
+    __typename?: 'BlueprintResult';
+    node:
+      | { __typename?: 'Agent'; id: string; entityType: string }
+      | { __typename?: 'Document'; id: string; entityType: string }
+      | { __typename?: 'Forum'; id: string; entityType: string }
+      | { __typename?: 'ForumCategory'; id: string; entityType: string }
+      | { __typename?: 'GenericActor'; id: string; entityType: string }
+      | { __typename?: 'GenericNode'; id: string; entityType: string }
+      | { __typename?: 'InnovationPack'; id: string; entityType: string }
+      | { __typename?: 'Member'; id: string; entityType: string }
+      | { __typename?: 'Organization'; id: string; entityType: string }
+      | {
+          __typename?: 'Post';
+          id: string;
+          entityType: string;
+          about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
+        }
+      | { __typename?: 'Room'; id: string; entityType: string }
+      | { __typename?: 'Space'; id: string; entityType: string }
+      | { __typename?: 'Template'; id: string; entityType: string }
+      | { __typename?: 'User'; id: string; entityType: string };
+  };
+};
+
+export type ForumMoveDiscussionMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  parent: Scalars['UUID']['input'];
+}>;
+
+export type ForumMoveDiscussionMutation = {
+  __typename?: 'Mutation';
+  movePost: { __typename?: 'MovePostResult'; post: { __typename?: 'Post'; id: string; url?: string | null } };
+};
+
+export type ForumDeleteDiscussionMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type ForumDeleteDiscussionMutation = {
+  __typename?: 'Mutation';
+  deletePost: { __typename?: 'DeleteResult'; deletedId: string };
 };
 
 export type SpaceSettingsAboutQueryVariables = Exact<{
@@ -9792,7 +12067,10 @@ export type SpaceSettingsAboutQuery = {
   node?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -9805,31 +12083,16 @@ export type SpaceSettingsAboutQuery = {
         entityType: string;
         about: {
           __typename?: 'About';
-          displayName: string;
+          displayName?: string | null;
           tagline?: string | null;
           description?: string | null;
           location?: unknown | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           facets: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-          avatar?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            aspectRatio?: number | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
-          banner?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            aspectRatio?: number | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
-          card?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            aspectRatio?: number | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
         };
-        links: Array<{
+        links?: Array<{
           __typename?: 'Link';
           id: string;
           role: string;
@@ -9837,15 +12100,7 @@ export type SpaceSettingsAboutQuery = {
           title?: string | null;
           description?: string | null;
           sortOrder: number;
-        }>;
-        classifications: Array<{
-          __typename?: 'Classification';
-          id: string;
-          label: string;
-          settings?: unknown | null;
-          values: Array<{ __typename?: 'Choice'; id: string; value: string; sortOrder: number }>;
-          selected: Array<{ __typename?: 'Choice'; id: string }>;
-        }>;
+        }> | null;
       }
     | { __typename?: 'Template'; id: string; entityType: string }
     | { __typename?: 'User'; id: string; entityType: string }
@@ -9891,7 +12146,10 @@ export type SpaceSettingsUpsertLinkMutation = {
   upsertLink:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -9911,7 +12169,10 @@ export type SpaceSettingsDeleteLinkMutation = {
   deleteLink:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -9935,7 +12196,10 @@ export type SpaceSettingsAddClassificationMutation = {
     node:
       | { __typename?: 'Agent'; id: string; entityType: string }
       | { __typename?: 'Document'; id: string; entityType: string }
+      | { __typename?: 'Forum'; id: string; entityType: string }
+      | { __typename?: 'ForumCategory'; id: string; entityType: string }
       | { __typename?: 'GenericActor'; id: string; entityType: string }
+      | { __typename?: 'GenericNode'; id: string; entityType: string }
       | { __typename?: 'InnovationPack'; id: string; entityType: string }
       | { __typename?: 'Member'; id: string; entityType: string }
       | { __typename?: 'Organization'; id: string; entityType: string }
@@ -9967,67 +12231,6 @@ export type SpaceSettingsRemoveClassificationMutation = {
   removeClassification: { __typename?: 'Space'; id: string };
 };
 
-export type SpaceSettingsRequestVisualUploadMutationVariables = Exact<{
-  owner: Scalars['UUID']['input'];
-  mime: Scalars['String']['input'];
-  size: Scalars['Long']['input'];
-  role: Scalars['String']['input'];
-}>;
-
-export type SpaceSettingsRequestVisualUploadMutation = {
-  __typename?: 'Mutation';
-  requestUpload: { __typename?: 'UploadToken'; token: string; url: string };
-};
-
-export type SpaceSettingsAttachVisualMutationVariables = Exact<{
-  owner: Scalars['UUID']['input'];
-  file: Scalars['UUID']['input'];
-  role: Scalars['String']['input'];
-  displayName: Scalars['String']['input'];
-  alt?: InputMaybe<Scalars['String']['input']>;
-}>;
-
-export type SpaceSettingsAttachVisualMutation = {
-  __typename?: 'Mutation';
-  attachFile:
-    | { __typename?: 'Agent'; id: string; entityType: string }
-    | { __typename?: 'Document'; id: string; entityType: string }
-    | { __typename?: 'GenericActor'; id: string; entityType: string }
-    | { __typename?: 'InnovationPack'; id: string; entityType: string }
-    | { __typename?: 'Member'; id: string; entityType: string }
-    | { __typename?: 'Organization'; id: string; entityType: string }
-    | { __typename?: 'Post'; id: string; entityType: string }
-    | { __typename?: 'Room'; id: string; entityType: string }
-    | {
-        __typename?: 'Space';
-        id: string;
-        entityType: string;
-        about: {
-          __typename?: 'About';
-          avatar?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            aspectRatio?: number | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
-          banner?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            aspectRatio?: number | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
-          card?: {
-            __typename?: 'FileRef';
-            alt?: string | null;
-            aspectRatio?: number | null;
-            file: { __typename?: 'File'; id: string; url: string };
-          } | null;
-        };
-      }
-    | { __typename?: 'Template'; id: string; entityType: string }
-    | { __typename?: 'User'; id: string; entityType: string };
-};
-
 export type SpaceSettingsAccountQueryVariables = Exact<{
   id: Scalars['UUID']['input'];
 }>;
@@ -10037,7 +12240,10 @@ export type SpaceSettingsAccountQuery = {
   node?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -10056,8 +12262,8 @@ export type SpaceSettingsAccountQuery = {
               actorType: string;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -10066,8 +12272,8 @@ export type SpaceSettingsAccountQuery = {
               actorType: string;
               about?: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               } | null;
             }
           | {
@@ -10076,8 +12282,8 @@ export type SpaceSettingsAccountQuery = {
               actorType: string;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | {
@@ -10086,8 +12292,8 @@ export type SpaceSettingsAccountQuery = {
               actorType: string;
               about: {
                 __typename?: 'About';
-                displayName: string;
-                avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               };
             }
           | null;
@@ -10113,7 +12319,10 @@ export type SpaceSettingsApplicationFormQuery = {
   node?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -10135,6 +12344,131 @@ export type SpaceSettingsUpdateApplicationFormMutation = {
   updateSpace: { __typename?: 'Space'; id: string; applicationForm?: unknown | null };
 };
 
+export type SpaceSettingsUpdateGuidelinesMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  guidelines: Scalars['JSON']['input'];
+}>;
+
+export type SpaceSettingsUpdateGuidelinesMutation = {
+  __typename?: 'Mutation';
+  updateSpace: { __typename?: 'Space'; id: string; guidelines?: unknown | null };
+};
+
+export type SpaceSettingsGuidelinesTemplateQueryVariables = Exact<{
+  template: Scalars['UUID']['input'];
+}>;
+
+export type SpaceSettingsGuidelinesTemplateQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string }
+    | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | {
+        __typename?: 'Template';
+        id: string;
+        about: {
+          __typename?: 'About';
+          facets: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+      }
+    | { __typename?: 'User'; id: string }
+    | null;
+};
+
+export type SpaceSettingsApplyGuidelinesTemplateMutationVariables = Exact<{
+  space: Scalars['UUID']['input'];
+  template: Scalars['UUID']['input'];
+}>;
+
+export type SpaceSettingsApplyGuidelinesTemplateMutation = {
+  __typename?: 'Mutation';
+  applyTemplate: {
+    __typename?: 'BlueprintResult';
+    node:
+      | { __typename?: 'Agent'; id: string }
+      | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
+      | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
+      | { __typename?: 'InnovationPack'; id: string }
+      | { __typename?: 'Member'; id: string }
+      | { __typename?: 'Organization'; id: string }
+      | { __typename?: 'Post'; id: string }
+      | { __typename?: 'Room'; id: string }
+      | { __typename?: 'Space'; id: string }
+      | { __typename?: 'Template'; id: string }
+      | { __typename?: 'User'; id: string };
+  };
+};
+
+export type SpaceSettingsCreateGuidelinesTemplateMutationVariables = Exact<{
+  scope: Scalars['UUID']['input'];
+  about: UpdateAboutInput;
+  init: TemplateInitInput;
+}>;
+
+export type SpaceSettingsCreateGuidelinesTemplateMutation = {
+  __typename?: 'Mutation';
+  createTemplate: {
+    __typename?: 'BlueprintResult';
+    node:
+      | { __typename?: 'Agent'; id: string }
+      | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
+      | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
+      | { __typename?: 'InnovationPack'; id: string }
+      | { __typename?: 'Member'; id: string }
+      | { __typename?: 'Organization'; id: string }
+      | { __typename?: 'Post'; id: string }
+      | { __typename?: 'Room'; id: string }
+      | { __typename?: 'Space'; id: string }
+      | { __typename?: 'Template'; id: string }
+      | { __typename?: 'User'; id: string };
+  };
+};
+
+export type SpaceSettingsUpdateGuidelinesTemplateMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  about: UpdateAboutInput;
+  init: TemplateInitInput;
+  tags: Array<Scalars['String']['input']> | Scalars['String']['input'];
+}>;
+
+export type SpaceSettingsUpdateGuidelinesTemplateMutation = {
+  __typename?: 'Mutation';
+  updateTemplate: {
+    __typename?: 'BlueprintResult';
+    node:
+      | { __typename?: 'Agent'; id: string }
+      | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
+      | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
+      | { __typename?: 'InnovationPack'; id: string }
+      | { __typename?: 'Member'; id: string }
+      | { __typename?: 'Organization'; id: string }
+      | { __typename?: 'Post'; id: string }
+      | { __typename?: 'Room'; id: string }
+      | { __typename?: 'Space'; id: string }
+      | { __typename?: 'Template'; id: string }
+      | { __typename?: 'User'; id: string };
+  };
+};
+
 export type SpaceSettingsDeleteGateQueryVariables = Exact<{
   id: Scalars['UUID']['input'];
 }>;
@@ -10144,7 +12478,10 @@ export type SpaceSettingsDeleteGateQuery = {
   node?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -10174,7 +12511,10 @@ export type SpaceSettingsSettingsQuery = {
   node?:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -10191,21 +12531,26 @@ export type SpaceSettingsSettingsQuery = {
               __typename?: 'Agent';
               id: string;
               actorType: string;
-              about: { __typename?: 'About'; displayName: string };
+              about: { __typename?: 'About'; displayName?: string | null };
             }
           | {
               __typename?: 'GenericActor';
               id: string;
               actorType: string;
-              about?: { __typename?: 'About'; displayName: string } | null;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
             }
           | {
               __typename?: 'Organization';
               id: string;
               actorType: string;
-              about: { __typename?: 'About'; displayName: string };
+              about: { __typename?: 'About'; displayName?: string | null };
             }
-          | { __typename?: 'User'; id: string; actorType: string; about: { __typename?: 'About'; displayName: string } }
+          | {
+              __typename?: 'User';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
           | null;
         curated?: Array<{
           __typename?: 'CuratedItem';
@@ -10214,7 +12559,10 @@ export type SpaceSettingsSettingsQuery = {
           node:
             | { __typename?: 'Agent'; id: string; entityType: string }
             | { __typename?: 'Document'; id: string; entityType: string }
+            | { __typename?: 'Forum'; id: string; entityType: string }
+            | { __typename?: 'ForumCategory'; id: string; entityType: string }
             | { __typename?: 'GenericActor'; id: string; entityType: string }
+            | { __typename?: 'GenericNode'; id: string; entityType: string }
             | { __typename?: 'InnovationPack'; id: string; entityType: string }
             | { __typename?: 'Member'; id: string; entityType: string }
             | { __typename?: 'Organization'; id: string; entityType: string }
@@ -10260,7 +12608,10 @@ export type SpaceSettingsSetTrustedOrganizationsMutation = {
   setReferences:
     | { __typename?: 'Agent'; id: string; entityType: string }
     | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
     | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
     | { __typename?: 'InnovationPack'; id: string; entityType: string }
     | { __typename?: 'Member'; id: string; entityType: string }
     | { __typename?: 'Organization'; id: string; entityType: string }
@@ -10277,7 +12628,10 @@ export type SpaceSettingsSetTrustedOrganizationsMutation = {
           node:
             | { __typename?: 'Agent'; id: string; entityType: string }
             | { __typename?: 'Document'; id: string; entityType: string }
+            | { __typename?: 'Forum'; id: string; entityType: string }
+            | { __typename?: 'ForumCategory'; id: string; entityType: string }
             | { __typename?: 'GenericActor'; id: string; entityType: string }
+            | { __typename?: 'GenericNode'; id: string; entityType: string }
             | { __typename?: 'InnovationPack'; id: string; entityType: string }
             | { __typename?: 'Member'; id: string; entityType: string }
             | { __typename?: 'Organization'; id: string; entityType: string }
@@ -10292,6 +12646,81 @@ export type SpaceSettingsSetTrustedOrganizationsMutation = {
     | { __typename?: 'User'; id: string; entityType: string };
 };
 
+export type SpaceStorageFilesQueryVariables = Exact<{
+  space: Scalars['UUID']['input'];
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+export type SpaceStorageFilesQuery = {
+  __typename?: 'Query';
+  files: {
+    __typename?: 'FileConnection';
+    edges: Array<{
+      __typename?: 'FileEdge';
+      node: {
+        __typename?: 'File';
+        id: string;
+        name?: string | null;
+        size: number;
+        createdAt?: string | null;
+        uploadedBy?:
+          | { __typename?: 'Agent'; url?: string | null; about: { __typename?: 'About'; displayName?: string | null } }
+          | {
+              __typename?: 'GenericActor';
+              url?: string | null;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              url?: string | null;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | { __typename?: 'User'; url?: string | null; about: { __typename?: 'About'; displayName?: string | null } }
+          | null;
+        folder?:
+          | { __typename?: 'Agent'; id: string; optionalAbout: { __typename?: 'About'; displayName?: string | null } }
+          | {
+              __typename?: 'Document';
+              id: string;
+              optionalAbout?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | { __typename?: 'Forum'; id: string }
+          | { __typename?: 'ForumCategory'; id: string }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              optionalAbout?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | { __typename?: 'GenericNode'; id: string }
+          | { __typename?: 'InnovationPack'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | { __typename?: 'Member'; id: string }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              optionalAbout: { __typename?: 'About'; displayName?: string | null };
+            }
+          | { __typename?: 'Post'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | { __typename?: 'Room'; id: string }
+          | { __typename?: 'Space'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | { __typename?: 'Template'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | { __typename?: 'User'; id: string; optionalAbout: { __typename?: 'About'; displayName?: string | null } }
+          | null;
+        can: { __typename?: 'FileCan'; delete: boolean };
+      };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+};
+
+export type DeleteSpaceStorageFileMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type DeleteSpaceStorageFileMutation = {
+  __typename?: 'Mutation';
+  deleteFile: { __typename?: 'DeleteResult'; deletedId: string };
+};
+
 export type CreateSubspaceRootQueryVariables = Exact<{
   root: Scalars['UUID']['input'];
 }>;
@@ -10301,7 +12730,10 @@ export type CreateSubspaceRootQuery = {
   node?:
     | { __typename?: 'Agent'; id: string }
     | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
     | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
     | { __typename?: 'InnovationPack'; id: string }
     | { __typename?: 'Member'; id: string }
     | { __typename?: 'Organization'; id: string }
@@ -10367,7 +12799,11 @@ export type SpaceSettingsSubspaceTemplatesQueryVariables = Exact<{
 
 export type SpaceSettingsSubspaceTemplatesQuery = {
   __typename?: 'Query';
-  templates: Array<{ __typename?: 'Template'; id: string; about: { __typename?: 'About'; displayName: string } }>;
+  templates: Array<{
+    __typename?: 'Template';
+    id: string;
+    about: { __typename?: 'About'; displayName?: string | null };
+  }>;
 };
 
 export type SetSpaceSettingsSubspaceDefaultTemplateMutationVariables = Exact<{
@@ -10380,8 +12816,70 @@ export type SetSpaceSettingsSubspaceDefaultTemplateMutation = {
   setTemplateDefault: Array<{
     __typename?: 'TemplateDefault';
     slot: string;
-    template?: { __typename?: 'Template'; id: string; about: { __typename?: 'About'; displayName: string } } | null;
+    template?: {
+      __typename?: 'Template';
+      id: string;
+      about: { __typename?: 'About'; displayName?: string | null };
+    } | null;
   }>;
+};
+
+export type NativeUserPageFaceQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  details: Scalars['Boolean']['input'];
+}>;
+
+export type NativeUserPageFaceQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string }
+    | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | {
+        __typename?: 'User';
+        url?: string | null;
+        id: string;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          tagline?: string | null;
+          description?: string | null;
+          location?: unknown | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          core?: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+      }
+    | null;
+};
+
+export type UserSecurityAuthenticationMethodsQueryVariables = Exact<{ [key: string]: never }>;
+
+export type UserSecurityAuthenticationMethodsQuery = {
+  __typename?: 'Query';
+  viewer: {
+    __typename?: 'Viewer';
+    actor?:
+      | { __typename?: 'Agent'; id: string }
+      | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'Organization'; id: string }
+      | {
+          __typename?: 'User';
+          credentialTypes?: Array<string> | null;
+          oidcProviders?: Array<string> | null;
+          id: string;
+        }
+      | null;
+  };
 };
 
 export type V2SavePersonalSettingsMutationVariables = Exact<{
@@ -10414,9 +12912,9 @@ export type ChatRecipientDirectoryQuery = {
             id: string;
             about: {
               __typename?: 'About';
-              displayName: string;
+              displayName?: string | null;
               location?: unknown | null;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
           }
         | {
@@ -10424,9 +12922,9 @@ export type ChatRecipientDirectoryQuery = {
             id: string;
             about?: {
               __typename?: 'About';
-              displayName: string;
+              displayName?: string | null;
               location?: unknown | null;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             } | null;
           }
         | {
@@ -10434,9 +12932,9 @@ export type ChatRecipientDirectoryQuery = {
             id: string;
             about: {
               __typename?: 'About';
-              displayName: string;
+              displayName?: string | null;
               location?: unknown | null;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
           }
         | {
@@ -10444,13 +12942,111 @@ export type ChatRecipientDirectoryQuery = {
             id: string;
             about: {
               __typename?: 'About';
-              displayName: string;
+              displayName?: string | null;
               location?: unknown | null;
-              avatar?: { __typename?: 'FileRef'; file: { __typename?: 'File'; url: string } } | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
           };
     }>;
   };
+};
+
+export type V2InboxQueryVariables = Exact<{
+  showInbox: Scalars['Boolean']['input'];
+  after?: InputMaybe<Scalars['String']['input']>;
+  categories?: InputMaybe<Array<NotificationCategory> | NotificationCategory>;
+}>;
+
+export type V2InboxQuery = {
+  __typename?: 'Query';
+  viewer: {
+    __typename?: 'Viewer';
+    id: string;
+    unread: {
+      __typename?: 'UnreadCounts';
+      notifications: number;
+      byCategory: Array<{ __typename?: 'CategoryCount'; category: NotificationCategory; count: number }>;
+    };
+  };
+  notifications?: {
+    __typename?: 'NotificationConnection';
+    edges: Array<{
+      __typename?: 'NotificationEdge';
+      cursor: string;
+      node: {
+        __typename?: 'Notification';
+        id: string;
+        type: string;
+        category: NotificationCategory;
+        state: NotificationState;
+        createdAt: string;
+        payload: unknown;
+      };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+};
+
+export type V2MarkInboxMutationVariables = Exact<{
+  ids?: InputMaybe<Array<Scalars['UUID']['input']> | Scalars['UUID']['input']>;
+  categories?: InputMaybe<Array<NotificationCategory> | NotificationCategory>;
+  state: NotificationState;
+}>;
+
+export type V2MarkInboxMutation = {
+  __typename?: 'Mutation';
+  markNotifications: {
+    __typename?: 'Viewer';
+    id: string;
+    unread: {
+      __typename?: 'UnreadCounts';
+      notifications: number;
+      byCategory: Array<{ __typename?: 'CategoryCount'; category: NotificationCategory; count: number }>;
+    };
+  };
+};
+
+export type V2InboxFacesQueryVariables = Exact<{
+  ids: Array<Scalars['UUID']['input']> | Scalars['UUID']['input'];
+}>;
+
+export type V2InboxFacesQuery = {
+  __typename?: 'Query';
+  viewer: { __typename?: 'Viewer'; id: string };
+  readMeta: Array<{
+    __typename?: 'ReadMetaEntry';
+    id: string;
+    meta: {
+      __typename?: 'About';
+      displayName?: string | null;
+      avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+    };
+  }>;
+};
+
+export type V2InboxDestinationQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type V2InboxDestinationQuery = {
+  __typename?: 'Query';
+  viewer: { __typename?: 'Viewer'; id: string };
+  node?:
+    | { __typename?: 'Agent'; url?: string | null }
+    | { __typename?: 'Document' }
+    | { __typename?: 'Forum' }
+    | { __typename?: 'ForumCategory' }
+    | { __typename?: 'GenericActor'; url?: string | null }
+    | { __typename?: 'GenericNode' }
+    | { __typename?: 'InnovationPack' }
+    | { __typename?: 'Member' }
+    | { __typename?: 'Organization'; url?: string | null }
+    | { __typename?: 'Post'; url?: string | null }
+    | { __typename?: 'Room' }
+    | { __typename?: 'Space'; url?: string | null }
+    | { __typename?: 'Template' }
+    | { __typename?: 'User'; url?: string | null }
+    | null;
 };
 
 export type NativeRouteResolutionQueryVariables = Exact<{
@@ -10467,7 +13063,10 @@ export type NativeRouteResolutionQuery = {
     node?:
       | { __typename: 'Agent'; id: string; entityType: string }
       | { __typename: 'Document'; id: string; entityType: string }
+      | { __typename: 'Forum'; id: string; entityType: string }
+      | { __typename: 'ForumCategory'; id: string; entityType: string }
       | { __typename: 'GenericActor'; id: string; entityType: string }
+      | { __typename: 'GenericNode'; id: string; entityType: string }
       | { __typename: 'InnovationPack'; id: string; entityType: string }
       | { __typename: 'Member'; id: string; entityType: string }
       | { __typename: 'Organization'; id: string; entityType: string }
@@ -10496,7 +13095,10 @@ export type NativeRouteResolutionQuery = {
     ancestors: Array<
       | { __typename: 'Agent'; id: string; entityType: string }
       | { __typename: 'Document'; id: string; entityType: string }
+      | { __typename: 'Forum'; id: string; entityType: string }
+      | { __typename: 'ForumCategory'; id: string; entityType: string }
       | { __typename: 'GenericActor'; id: string; entityType: string }
+      | { __typename: 'GenericNode'; id: string; entityType: string }
       | { __typename: 'InnovationPack'; id: string; entityType: string }
       | { __typename: 'Member'; id: string; entityType: string }
       | { __typename: 'Organization'; id: string; entityType: string }
@@ -10511,24 +13113,11 @@ export type NativeRouteResolutionQuery = {
           entityType: string;
           about: {
             __typename?: 'About';
-            displayName: string;
+            displayName?: string | null;
             tagline?: string | null;
-            avatar?: {
-              __typename?: 'FileRef';
-              alt?: string | null;
-              file: { __typename?: 'File'; id: string; url: string };
-            } | null;
-            card?: {
-              __typename?: 'FileRef';
-              alt?: string | null;
-              file: { __typename?: 'File'; id: string; url: string };
-            } | null;
-            banner?: {
-              __typename?: 'FileRef';
-              alt?: string | null;
-              aspectRatio?: number | null;
-              file: { __typename?: 'File'; id: string; url: string };
-            } | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
         }
       | { __typename: 'Template'; id: string; entityType: string }
@@ -10537,7 +13126,10 @@ export type NativeRouteResolutionQuery = {
     closestReadable?:
       | { __typename: 'Agent'; id: string; entityType: string }
       | { __typename: 'Document'; id: string; entityType: string }
+      | { __typename: 'Forum'; id: string; entityType: string }
+      | { __typename: 'ForumCategory'; id: string; entityType: string }
       | { __typename: 'GenericActor'; id: string; entityType: string }
+      | { __typename: 'GenericNode'; id: string; entityType: string }
       | { __typename: 'InnovationPack'; id: string; entityType: string }
       | { __typename: 'Member'; id: string; entityType: string }
       | { __typename: 'Organization'; id: string; entityType: string }
@@ -10576,4 +13168,60 @@ export type V2ResolveQueryVariables = Exact<{
 export type V2ResolveQuery = {
   __typename?: 'Query';
   resolve: { __typename?: 'ResolveResult'; homepage?: { __typename?: 'Space'; id: string } | null };
+};
+
+export type MessageAuthorFacesQueryVariables = Exact<{
+  ids: Array<Scalars['UUID']['input']> | Scalars['UUID']['input'];
+  withUrl?: Scalars['Boolean']['input'];
+}>;
+
+export type MessageAuthorFacesQuery = {
+  __typename?: 'Query';
+  actors: {
+    __typename?: 'ActorConnection';
+    edges: Array<{
+      __typename?: 'ActorEdge';
+      node:
+        | {
+            __typename?: 'Agent';
+            id: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+          }
+        | {
+            __typename?: 'GenericActor';
+            id: string;
+            url?: string | null;
+            about?: {
+              __typename?: 'About';
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            } | null;
+          }
+        | {
+            __typename?: 'Organization';
+            id: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+          }
+        | {
+            __typename?: 'User';
+            id: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+          };
+    }>;
+  };
 };

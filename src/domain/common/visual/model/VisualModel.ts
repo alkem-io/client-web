@@ -10,7 +10,7 @@ export interface VisualModel {
 /**
  * Upload constraints for a visual (avatar / banner / cardBanner): the allowed mime
  * types plus the min/max dimensions and aspect ratio an image must satisfy. Sourced
- * from `platform.configuration.defaultVisualTypeConstraints`.
+ * from the platform's visual-role configuration.
  */
 export type VisualConstraints = {
   maxWidth: number;

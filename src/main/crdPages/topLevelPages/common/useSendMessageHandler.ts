@@ -1,9 +1,11 @@
+import { ApolloError } from '@apollo/client';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import {
-  useSendMessageToOrganizationMutation,
-  useSendMessageToUsersMutation,
-} from '@/core/apollo/generated/apollo-hooks';
+import { useSendContactMessageMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import type { ContributorPreviewData } from '@/crd/components/contributor/ContributorHoverCard';
+import { AlkemioGraphqlErrorCode } from '@/main/constants/errors';
+import { getMessageSendLimitMessage } from '@/main/constants/messageSendLimit';
 import { useStartDirectChat } from '@/main/crdPages/unifiedChat/useStartDirectChat';
 
 export type SendMessageHandlerResult = {
@@ -11,7 +13,7 @@ export type SendMessageHandlerResult = {
 };
 
 export type OpenDirectChatHandlerResult = {
-  onOpenChat: () => Promise<void>;
+  onOpenChat: (targetUserId?: string) => Promise<void>;
 };
 
 /**
@@ -21,84 +23,81 @@ export type OpenDirectChatHandlerResult = {
  * (dedup-or-create, FR-002). There is NO intermediate compose dialog: the user
  * writes inside the chat thread itself, so the handler opens/focuses the
  * conversation and does not send any message.
+ *
+ * `onOpenChat` takes an optional call-time recipient for hosts that list many
+ * contributors; it defaults to `recipientUserId`.
  */
 export const useOpenDirectChatHandler = (params: {
   recipientUserId: string | undefined;
 }): OpenDirectChatHandlerResult => {
   const { recipientUserId } = params;
-  const { t } = useTranslation('crd-profilePages');
+  // Lazily loaded namespace: without useSuspense: false every host suspends on first render; `t` is read only at click time.
+  const { t } = useTranslation('crd-profilePages', { useSuspense: false });
   const { startDirectChat } = useStartDirectChat(recipientUserId);
+  const serverErrorMessage = useServerErrorMessage();
 
-  const onOpenChat = async () => {
-    if (!recipientUserId) {
+  const onOpenChat = async (targetUserId: string | undefined = recipientUserId) => {
+    if (!targetUserId) {
       throw new Error('Recipient user not loaded.');
     }
     try {
-      await startDirectChat();
-    } catch {
-      toast.error(t('common.messagePopover.openChatError'));
+      await startDirectChat(targetUserId);
+    } catch (err) {
+      const code = err instanceof ApolloError ? err.graphQLErrors[0]?.extensions?.code : undefined;
+      toast.error(
+        code === AlkemioGraphqlErrorCode.MESSAGING_NOT_ENABLED
+          ? t('common.messagePopover.cannotBeReached')
+          : serverErrorMessage(err, t('common.messagePopover.openChatError'))
+      );
     }
   };
 
   return { onOpenChat };
 };
 
-/**
- * Email-fallback flow (US4 / FR-011): used only when the recipient has chat
- * disabled but has opted in to email contact (`!isContactable &&
- * isContactableViaEmail`). Routes to the retained `sendMessageToUsers` email
- * transport; the sender never sees the recipient's address.
- *
- * NOTE: temporarily UNUSED — the user email-contact route is disabled
- * client-side (see CrdUserProfilePage.tsx and the user settings tab). Kept in
- * place so the route can be re-enabled without re-implementing it.
- */
-export const useSendEmailToUserHandler = (params: {
-  recipientUserId: string | undefined;
-}): SendMessageHandlerResult => {
-  const { recipientUserId } = params;
+/** The hover card's Message action for hosts that list many contributors: a direct chat with the one clicked. */
+export const useMessageContributor = () => {
+  const { onOpenChat } = useOpenDirectChatHandler({ recipientUserId: undefined });
+  return (contributor: Pick<ContributorPreviewData, 'id'>) => void onOpenChat(contributor.id);
+};
+
+const useContactMessageHandler = (
+  actor: string | undefined,
+  recipientKind: 'user' | 'organization',
+  onBehalfOf?: string
+): SendMessageHandlerResult => {
   const { t } = useTranslation('crd-profilePages');
-  const [sendMessageToUsers] = useSendMessageToUsersMutation();
+  const serverErrorMessage = useServerErrorMessage();
+  const [sendContactMessage] = useSendContactMessageMutation();
 
   const onSendMessage = async (messageText: string) => {
-    if (!recipientUserId) {
-      throw new Error('Recipient user not loaded.');
+    if (!actor) {
+      throw new Error(`Recipient ${recipientKind} not loaded.`);
     }
-    await sendMessageToUsers({
-      variables: {
-        messageData: {
-          message: messageText,
-          receiverIds: [recipientUserId],
-        },
-      },
-    });
-    toast.success(t('common.messagePopover.emailSuccessToast'));
+    try {
+      await sendContactMessage({ variables: { actor, message: messageText, onBehalfOf } });
+    } catch (error) {
+      // The compose surface shows the rejection's message inline.
+      throw new Error(
+        getMessageSendLimitMessage(error) ?? serverErrorMessage(error, t('common.messagePopover.errorTitle'))
+      );
+    }
+    toast.success(
+      t(recipientKind === 'user' ? 'common.messagePopover.emailSuccessToast' : 'common.messagePopover.successToast')
+    );
   };
 
   return { onSendMessage };
 };
+
+/** User email fallback for profiles that offer email contact. */
+export const useSendEmailToUserHandler = (params: {
+  recipientUserId: string | undefined;
+  onBehalfOf?: string;
+}): SendMessageHandlerResult => useContactMessageHandler(params.recipientUserId, 'user', params.onBehalfOf);
 
 export const useSendMessageToOrganizationHandler = (params: {
   recipientOrganizationId: string | undefined;
-}): SendMessageHandlerResult => {
-  const { recipientOrganizationId } = params;
-  const { t } = useTranslation('crd-profilePages');
-  const [sendMessageToOrganization] = useSendMessageToOrganizationMutation();
-
-  const onSendMessage = async (messageText: string) => {
-    if (!recipientOrganizationId) {
-      throw new Error('Recipient organization not loaded.');
-    }
-    await sendMessageToOrganization({
-      variables: {
-        messageData: {
-          message: messageText,
-          organizationId: recipientOrganizationId,
-        },
-      },
-    });
-    toast.success(t('common.messagePopover.successToast'));
-  };
-
-  return { onSendMessage };
-};
+  onBehalfOf?: string;
+}): SendMessageHandlerResult =>
+  useContactMessageHandler(params.recipientOrganizationId, 'organization', params.onBehalfOf);

@@ -1,0 +1,3 @@
+mutation SendContactMessage($actor: UUID!, $message: String!, $onBehalfOf: UUID) {
+  sendContactMessage(actor: $actor, message: $message, onBehalfOf: $onBehalfOf)
+}

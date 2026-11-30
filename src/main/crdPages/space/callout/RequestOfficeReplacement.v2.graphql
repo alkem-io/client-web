@@ -1,0 +1,7 @@
+# S28-UPLOAD-TICKET-GRANT: the PUT saves new bytes under the current Office file ID.
+mutation RequestOfficeReplacement($owner: UUID!, $mime: String!, $size: Long!, $displayName: String) {
+  requestUpload(owner: $owner, mime: $mime, size: $size, action: "REPLACE_CONTENT", displayName: $displayName) {
+    token
+    url
+  }
+}

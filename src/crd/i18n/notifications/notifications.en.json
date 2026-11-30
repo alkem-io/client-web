@@ -8,11 +8,33 @@
     "emptyMessage": "You're all caught up! New notifications will appear here.",
     "loadMore": "Load more",
     "loading": "Loading notifications",
+    "newNotifications": "New notifications",
     "actions": {
       "menu": "Actions",
       "read": "Mark as read",
       "unread": "Mark as unread",
       "archive": "Archive"
+    },
+    "all": "All",
+    "retry": "Try again",
+    "purposes": {
+      "message_received": "New message",
+      "mention": "You were mentioned",
+      "comment_reply": "Reply to your comment",
+      "post_published": "New post",
+      "response_received": "New response",
+      "membership_requested": "Membership requested",
+      "member_joined": "New community member",
+      "invitation_received": "Invitation to a space",
+      "forum_discussion": "Forum discussion",
+      "organization_message": "Message to your organization",
+      "organization_mention": "Your organization was mentioned",
+      "vc_invited": "Virtual Contributor invited to a space",
+      "organization_message_sender": "Message sent to an organization",
+      "organization_invited_to_space": "Organization invited to a space",
+      "organization_associate_application": "Organization membership requested",
+      "post_contribution_comment": "Comment on a contribution",
+      "space_communication_updates": "New space update"
     }
   }
 }

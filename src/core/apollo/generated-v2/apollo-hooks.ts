@@ -23,20 +23,43 @@ export const MembershipRequestRowFragmentDoc = gql`
     about {
       displayName
       location
-      avatar {
-        file {
-          url
-        }
+      avatar: facets(namespace: "profile", names: ["avatar"]) {
+        namespace
+        name
+        value
       }
     }
   }
 }
     `;
-export const V2FileRefFragmentDoc = gql`
-    fragment V2FileRef on FileRef {
-  file {
-    id
-    url
+export const OrganizationProfileSpaceFragmentDoc = gql`
+    fragment OrganizationProfileSpace on Space {
+  id
+  url
+  isContentPublic
+  about {
+    displayName
+    tagline
+    card: facets(namespace: "profile", names: ["card"]) {
+      namespace
+      name
+      value
+    }
+  }
+}
+    `;
+export const OrganizationHostedItemFragmentDoc = gql`
+    fragment OrganizationHostedItem on Actor {
+  id
+  url
+  about {
+    displayName
+    tagline
+    avatar: facets(namespace: "profile", names: ["avatar"]) {
+      namespace
+      name
+      value
+    }
   }
 }
     `;
@@ -59,8 +82,10 @@ export const V2PendingMembershipRequestFragmentDoc = gql`
       url
       about {
         displayName
-        avatar {
-          ...V2FileRef
+        avatar: facets(namespace: "profile", names: ["avatar"]) {
+          namespace
+          name
+          value
         }
       }
     }
@@ -73,11 +98,15 @@ export const V2PendingMembershipRequestFragmentDoc = gql`
     about {
       displayName
       tagline
-      avatar {
-        ...V2FileRef
+      avatar: facets(namespace: "profile", names: ["avatar"]) {
+        namespace
+        name
+        value
       }
-      card {
-        ...V2FileRef
+      card: facets(namespace: "profile", names: ["card"]) {
+        namespace
+        name
+        value
       }
     }
   }
@@ -95,7 +124,19 @@ export const V2PendingMembershipRequestFragmentDoc = gql`
     }
   }
 }
-    ${V2FileRefFragmentDoc}`;
+    `;
+export const PlatformRoleActorFragmentDoc = gql`
+    fragment PlatformRoleActor on Actor {
+  id
+  actorType
+  about {
+    displayName
+  }
+  ... on User {
+    email
+  }
+}
+    `;
 export const CreateSpaceAccountFragmentDoc = gql`
     fragment CreateSpaceAccount on AccountSummary {
   id
@@ -110,45 +151,67 @@ export const CreateSpaceAccountFragmentDoc = gql`
   }
 }
     `;
-export const NativeSubspaceCardFragmentDoc = gql`
-    fragment NativeSubspaceCard on Space {
+export const NativeSpaceCardFragmentDoc = gql`
+    fragment NativeSpaceCard on Space {
   id
   url
   status
   isContentPublic
-  pinned
   tags
   about {
     displayName
     tagline
-    avatar {
-      file {
-        url
-      }
+    avatar: facets(namespace: "profile", names: ["avatar"]) {
+      namespace
+      name
+      value
     }
-    card {
-      file {
-        url
-      }
+    card: facets(namespace: "profile", names: ["card"]) {
+      namespace
+      name
+      value
     }
-  }
-  membership {
-    roles
-  }
-  can {
-    read
   }
   leads {
     id
     actorType
     about {
       displayName
-      avatar {
-        file {
-          url
-        }
+      avatar: facets(namespace: "profile", names: ["avatar"]) {
+        namespace
+        name
+        value
       }
     }
+  }
+}
+    `;
+export const NativeSubspaceCardFragmentDoc = gql`
+    fragment NativeSubspaceCard on Space {
+  ...NativeSpaceCard
+  pinned
+  membership {
+    roles
+  }
+  can {
+    read
+  }
+}
+    ${NativeSpaceCardFragmentDoc}`;
+export const SpaceLayoutAfterStageWriteFragmentDoc = gql`
+    fragment SpaceLayoutAfterStageWrite on Space {
+  id
+  entityType
+  settings
+  stages {
+    id
+    name
+    description
+    sortOrder
+    settings
+  }
+  currentStage {
+    id
   }
 }
     `;
@@ -159,11 +222,10 @@ export const ActorIdentityFragmentDoc = gql`
   url
   about {
     displayName
-    avatar {
-      alt
-      file {
-        url
-      }
+    avatar: facets(namespace: "profile", names: ["avatar"]) {
+      namespace
+      name
+      value
     }
   }
 }
@@ -194,32 +256,25 @@ export const SpaceDocumentFragmentDoc = gql`
     tagline
     description
     location
-    facets {
+    avatar: facets(namespace: "profile", names: ["avatar"]) {
       namespace
       name
       value
     }
-    avatar {
-      alt
-      file {
-        id
-        url
-      }
+    banner: facets(namespace: "profile", names: ["banner"]) {
+      namespace
+      name
+      value
     }
-    banner {
-      alt
-      aspectRatio
-      file {
-        id
-        url
-      }
+    card: facets(namespace: "profile", names: ["card"]) {
+      namespace
+      name
+      value
     }
-    card {
-      alt
-      file {
-        id
-        url
-      }
+    facets(namespace: "core") {
+      namespace
+      name
+      value
     }
   }
   guidelines
@@ -238,6 +293,10 @@ export const SpaceDocumentFragmentDoc = gql`
     name
     description
     sortOrder
+    settings
+  }
+  currentStage {
+    id
   }
   membership {
     roles
@@ -346,11 +405,16 @@ export const ResponseCardFragmentDoc = gql`
   room {
     id
     messageCount
+    can {
+      react
+      deleteAny
+    }
   }
   can {
     update
     delete
     moveTask
+    comment
   }
   content {
     __typename
@@ -358,7 +422,6 @@ export const ResponseCardFragmentDoc = gql`
       document {
         id
         docType
-        textSnapshot
         preview {
           url
         }
@@ -425,6 +488,10 @@ export const PostBodyFragmentDoc = gql`
   room {
     id
     messageCount
+    can {
+      react
+      deleteAny
+    }
   }
   can {
     read
@@ -443,7 +510,6 @@ export const PostBodyFragmentDoc = gql`
         id
         docType
         url
-        textSnapshot
         preview {
           url
         }
@@ -453,6 +519,7 @@ export const PostBodyFragmentDoc = gql`
         can {
           read
           edit
+          share
         }
       }
     }
@@ -539,15 +606,15 @@ export const PostBodyFragmentDoc = gql`
           displayName
           tagline
           description
-          card {
-            file {
-              url
-            }
+          avatar: facets(namespace: "profile", names: ["avatar"]) {
+            namespace
+            name
+            value
           }
-          avatar {
-            file {
-              url
-            }
+          card: facets(namespace: "profile", names: ["card"]) {
+            namespace
+            name
+            value
           }
         }
         leads {
@@ -602,15 +669,47 @@ export const SpaceCommunityActorFragmentDoc = gql`
   url
   about {
     displayName
-    avatar {
-      file {
-        url
-      }
+    avatar: facets(namespace: "profile", names: ["avatar"]) {
+      namespace
+      name
+      value
     }
   }
   ... on User {
     firstName
     email
+  }
+}
+    `;
+export const NativeCalendarEventFragmentDoc = gql`
+    fragment NativeCalendarEvent on Post {
+  id
+  handle
+  about {
+    displayName
+    description
+  }
+  content {
+    ... on EventContent {
+      allDay
+      startsAt
+      endsAt
+      startsOn
+      endsOn
+      type
+      rollUp
+    }
+  }
+  room {
+    id
+    messageCount
+    can {
+      react
+      deleteAny
+    }
+  }
+  can {
+    comment
   }
 }
     `;
@@ -623,15 +722,79 @@ export const V2DashboardSpaceCardFragmentDoc = gql`
   about {
     displayName
     tagline
-    avatar {
-      ...V2FileRef
+    avatar: facets(namespace: "profile", names: ["avatar"]) {
+      namespace
+      name
+      value
     }
-    card {
-      ...V2FileRef
+    card: facets(namespace: "profile", names: ["card"]) {
+      namespace
+      name
+      value
     }
   }
 }
-    ${V2FileRefFragmentDoc}`;
+    `;
+export const NativeActivityFeedItemFragmentDoc = gql`
+    fragment NativeActivityFeedItem on Activity {
+  id
+  type
+  createdAt
+  actor {
+    id
+    about {
+      displayName
+      avatar: facets(namespace: "profile", names: ["avatar"]) {
+        namespace
+        name
+        value
+      }
+    }
+  }
+  space {
+    id
+    url
+    about {
+      displayName
+    }
+  }
+  subject {
+    id
+    entityType
+    ... on Post {
+      url
+      about {
+        displayName
+      }
+      parentPost {
+        id
+        url
+        about {
+          displayName
+        }
+      }
+    }
+    ... on Document {
+      url
+      documentAbout: about {
+        displayName
+      }
+    }
+    ... on Space {
+      url
+      about {
+        displayName
+      }
+    }
+    ... on Actor {
+      url
+      actorAbout: about {
+        displayName
+      }
+    }
+  }
+}
+    `;
 export const SettingsPostTemplateCardFragmentDoc = gql`
     fragment SettingsPostTemplateCard on Template {
   id
@@ -641,10 +804,10 @@ export const SettingsPostTemplateCardFragmentDoc = gql`
   about {
     displayName
     description
-    card {
-      file {
-        url
-      }
+    card: facets(namespace: "profile", names: ["card"]) {
+      namespace
+      name
+      value
     }
   }
 }
@@ -658,36 +821,44 @@ export const CreateSpacePickerCardFragmentDoc = gql`
   about {
     displayName
     description
-    card {
-      file {
-        url
-      }
+    card: facets(namespace: "profile", names: ["card"]) {
+      namespace
+      name
+      value
     }
   }
   body {
     id
     ... on Space {
       about {
-        card {
-          file {
-            url
-          }
+        card: facets(namespace: "profile", names: ["card"]) {
+          namespace
+          name
+          value
         }
       }
     }
   }
 }
     `;
-export const SpaceSettingsAboutVisualFragmentDoc = gql`
-    fragment SpaceSettingsAboutVisual on FileRef {
-  alt
-  aspectRatio
-  file {
+export const ForumDiscussionCardFragmentDoc = gql`
+    fragment ForumDiscussionCard on Post {
+  id
+  handle
+  url
+  createdAt
+  about {
+    displayName
+  }
+  author {
+    ...ActorIdentity
+  }
+  room {
     id
-    url
+    messageCount
   }
 }
-    `;
+    ${ActorIdentityFragmentDoc}`;
 export const SpaceInputsFragmentDoc = gql`
     fragment SpaceInputs on Space {
   depth
@@ -715,10 +886,10 @@ export const V2FoundationDocument = gql`
       about {
         displayName
         tagline
-        avatar {
-          file {
-            url
-          }
+        avatar: facets(namespace: "profile", names: ["avatar"]) {
+          namespace
+          name
+          value
         }
       }
       settings
@@ -820,6 +991,207 @@ export type V2FoundationQueryResult = Apollo.QueryResult<
 export function refetchV2FoundationQuery(variables: SchemaTypes.V2FoundationQueryVariables) {
   return { query: V2FoundationDocument, variables: variables };
 }
+export const JoinSpaceDocument = gql`
+    mutation JoinSpace($actor: UUID!, $space: UUID!) {
+  joinSpace(actor: $actor, space: $space) {
+    node {
+      id
+    }
+  }
+}
+    `;
+export type JoinSpaceMutationFn = Apollo.MutationFunction<
+  SchemaTypes.JoinSpaceMutation,
+  SchemaTypes.JoinSpaceMutationVariables
+>;
+
+/**
+ * __useJoinSpaceMutation__
+ *
+ * To run a mutation, you first call `useJoinSpaceMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useJoinSpaceMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [joinSpaceMutation, { data, loading, error }] = useJoinSpaceMutation({
+ *   variables: {
+ *      actor: // value for 'actor'
+ *      space: // value for 'space'
+ *   },
+ * });
+ */
+export function useJoinSpaceMutation(
+  baseOptions?: Apollo.MutationHookOptions<SchemaTypes.JoinSpaceMutation, SchemaTypes.JoinSpaceMutationVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.JoinSpaceMutation, SchemaTypes.JoinSpaceMutationVariables>(
+    JoinSpaceDocument,
+    options
+  );
+}
+export type JoinSpaceMutationHookResult = ReturnType<typeof useJoinSpaceMutation>;
+export type JoinSpaceMutationResult = Apollo.MutationResult<SchemaTypes.JoinSpaceMutation>;
+export type JoinSpaceMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.JoinSpaceMutation,
+  SchemaTypes.JoinSpaceMutationVariables
+>;
+export const JoinOrganizationDocument = gql`
+    mutation JoinOrganization($actor: UUID!, $organization: UUID!) {
+  joinOrganization(actor: $actor, organization: $organization) {
+    node {
+      id
+    }
+  }
+}
+    `;
+export type JoinOrganizationMutationFn = Apollo.MutationFunction<
+  SchemaTypes.JoinOrganizationMutation,
+  SchemaTypes.JoinOrganizationMutationVariables
+>;
+
+/**
+ * __useJoinOrganizationMutation__
+ *
+ * To run a mutation, you first call `useJoinOrganizationMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useJoinOrganizationMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [joinOrganizationMutation, { data, loading, error }] = useJoinOrganizationMutation({
+ *   variables: {
+ *      actor: // value for 'actor'
+ *      organization: // value for 'organization'
+ *   },
+ * });
+ */
+export function useJoinOrganizationMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.JoinOrganizationMutation,
+    SchemaTypes.JoinOrganizationMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.JoinOrganizationMutation, SchemaTypes.JoinOrganizationMutationVariables>(
+    JoinOrganizationDocument,
+    options
+  );
+}
+export type JoinOrganizationMutationHookResult = ReturnType<typeof useJoinOrganizationMutation>;
+export type JoinOrganizationMutationResult = Apollo.MutationResult<SchemaTypes.JoinOrganizationMutation>;
+export type JoinOrganizationMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.JoinOrganizationMutation,
+  SchemaTypes.JoinOrganizationMutationVariables
+>;
+export const SubmitMembershipApplicationDocument = gql`
+    mutation SubmitMembershipApplication($actor: UUID!, $target: UUID!, $answers: JSON!) {
+  apply(actor: $actor, target: $target, answers: $answers) {
+    request {
+      id
+      state
+    }
+  }
+}
+    `;
+export type SubmitMembershipApplicationMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SubmitMembershipApplicationMutation,
+  SchemaTypes.SubmitMembershipApplicationMutationVariables
+>;
+
+/**
+ * __useSubmitMembershipApplicationMutation__
+ *
+ * To run a mutation, you first call `useSubmitMembershipApplicationMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSubmitMembershipApplicationMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [submitMembershipApplicationMutation, { data, loading, error }] = useSubmitMembershipApplicationMutation({
+ *   variables: {
+ *      actor: // value for 'actor'
+ *      target: // value for 'target'
+ *      answers: // value for 'answers'
+ *   },
+ * });
+ */
+export function useSubmitMembershipApplicationMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SubmitMembershipApplicationMutation,
+    SchemaTypes.SubmitMembershipApplicationMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.SubmitMembershipApplicationMutation,
+    SchemaTypes.SubmitMembershipApplicationMutationVariables
+  >(SubmitMembershipApplicationDocument, options);
+}
+export type SubmitMembershipApplicationMutationHookResult = ReturnType<typeof useSubmitMembershipApplicationMutation>;
+export type SubmitMembershipApplicationMutationResult =
+  Apollo.MutationResult<SchemaTypes.SubmitMembershipApplicationMutation>;
+export type SubmitMembershipApplicationMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SubmitMembershipApplicationMutation,
+  SchemaTypes.SubmitMembershipApplicationMutationVariables
+>;
+export const SetPlatformRolesDocument = gql`
+    mutation SetPlatformRoles($actor: UUID!, $roles: [String!]!) {
+  setPlatformRoles(actor: $actor, roles: $roles) {
+    id
+    about {
+      displayName
+    }
+  }
+}
+    `;
+export type SetPlatformRolesMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SetPlatformRolesMutation,
+  SchemaTypes.SetPlatformRolesMutationVariables
+>;
+
+/**
+ * __useSetPlatformRolesMutation__
+ *
+ * To run a mutation, you first call `useSetPlatformRolesMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSetPlatformRolesMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [setPlatformRolesMutation, { data, loading, error }] = useSetPlatformRolesMutation({
+ *   variables: {
+ *      actor: // value for 'actor'
+ *      roles: // value for 'roles'
+ *   },
+ * });
+ */
+export function useSetPlatformRolesMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SetPlatformRolesMutation,
+    SchemaTypes.SetPlatformRolesMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.SetPlatformRolesMutation, SchemaTypes.SetPlatformRolesMutationVariables>(
+    SetPlatformRolesDocument,
+    options
+  );
+}
+export type SetPlatformRolesMutationHookResult = ReturnType<typeof useSetPlatformRolesMutation>;
+export type SetPlatformRolesMutationResult = Apollo.MutationResult<SchemaTypes.SetPlatformRolesMutation>;
+export type SetPlatformRolesMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SetPlatformRolesMutation,
+  SchemaTypes.SetPlatformRolesMutationVariables
+>;
 export const MembershipRequestsDocument = gql`
     query MembershipRequests($resource: UUID!, $first: Int!, $after: String) {
   requests(resource: $resource, first: $first, after: $after) {
@@ -1001,6 +1373,257 @@ export type ResendMembershipInvitationMutationOptions = Apollo.BaseMutationOptio
   SchemaTypes.ResendMembershipInvitationMutation,
   SchemaTypes.ResendMembershipInvitationMutationVariables
 >;
+export const OpenCollaboraDocumentDocument = gql`
+    mutation OpenCollaboraDocument($id: UUID!) {
+  openDocument(id: $id) {
+    editorUrl
+    expiresAt
+  }
+}
+    `;
+export type OpenCollaboraDocumentMutationFn = Apollo.MutationFunction<
+  SchemaTypes.OpenCollaboraDocumentMutation,
+  SchemaTypes.OpenCollaboraDocumentMutationVariables
+>;
+
+/**
+ * __useOpenCollaboraDocumentMutation__
+ *
+ * To run a mutation, you first call `useOpenCollaboraDocumentMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useOpenCollaboraDocumentMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [openCollaboraDocumentMutation, { data, loading, error }] = useOpenCollaboraDocumentMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useOpenCollaboraDocumentMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.OpenCollaboraDocumentMutation,
+    SchemaTypes.OpenCollaboraDocumentMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.OpenCollaboraDocumentMutation,
+    SchemaTypes.OpenCollaboraDocumentMutationVariables
+  >(OpenCollaboraDocumentDocument, options);
+}
+export type OpenCollaboraDocumentMutationHookResult = ReturnType<typeof useOpenCollaboraDocumentMutation>;
+export type OpenCollaboraDocumentMutationResult = Apollo.MutationResult<SchemaTypes.OpenCollaboraDocumentMutation>;
+export type OpenCollaboraDocumentMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.OpenCollaboraDocumentMutation,
+  SchemaTypes.OpenCollaboraDocumentMutationVariables
+>;
+export const CollaboraSaveHealthDocument = gql`
+    query CollaboraSaveHealth($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Document {
+      saveServiceAvailable
+    }
+  }
+}
+    `;
+
+/**
+ * __useCollaboraSaveHealthQuery__
+ *
+ * To run a query within a React component, call `useCollaboraSaveHealthQuery` and pass it any options that fit your needs.
+ * When your component renders, `useCollaboraSaveHealthQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useCollaboraSaveHealthQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useCollaboraSaveHealthQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.CollaboraSaveHealthQuery,
+    SchemaTypes.CollaboraSaveHealthQueryVariables
+  > &
+    ({ variables: SchemaTypes.CollaboraSaveHealthQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.CollaboraSaveHealthQuery, SchemaTypes.CollaboraSaveHealthQueryVariables>(
+    CollaboraSaveHealthDocument,
+    options
+  );
+}
+export function useCollaboraSaveHealthLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.CollaboraSaveHealthQuery,
+    SchemaTypes.CollaboraSaveHealthQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.CollaboraSaveHealthQuery, SchemaTypes.CollaboraSaveHealthQueryVariables>(
+    CollaboraSaveHealthDocument,
+    options
+  );
+}
+export function useCollaboraSaveHealthSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.CollaboraSaveHealthQuery,
+        SchemaTypes.CollaboraSaveHealthQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.CollaboraSaveHealthQuery, SchemaTypes.CollaboraSaveHealthQueryVariables>(
+    CollaboraSaveHealthDocument,
+    options
+  );
+}
+export type CollaboraSaveHealthQueryHookResult = ReturnType<typeof useCollaboraSaveHealthQuery>;
+export type CollaboraSaveHealthLazyQueryHookResult = ReturnType<typeof useCollaboraSaveHealthLazyQuery>;
+export type CollaboraSaveHealthSuspenseQueryHookResult = ReturnType<typeof useCollaboraSaveHealthSuspenseQuery>;
+export type CollaboraSaveHealthQueryResult = Apollo.QueryResult<
+  SchemaTypes.CollaboraSaveHealthQuery,
+  SchemaTypes.CollaboraSaveHealthQueryVariables
+>;
+export function refetchCollaboraSaveHealthQuery(variables: SchemaTypes.CollaboraSaveHealthQueryVariables) {
+  return { query: CollaboraSaveHealthDocument, variables: variables };
+}
+export const MemoDocumentDocument = gql`
+    query MemoDocument($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Document {
+      url
+      about {
+        displayName
+      }
+      can {
+        edit
+        rename
+        delete
+        sign
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useMemoDocumentQuery__
+ *
+ * To run a query within a React component, call `useMemoDocumentQuery` and pass it any options that fit your needs.
+ * When your component renders, `useMemoDocumentQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useMemoDocumentQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useMemoDocumentQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.MemoDocumentQuery, SchemaTypes.MemoDocumentQueryVariables> &
+    ({ variables: SchemaTypes.MemoDocumentQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.MemoDocumentQuery, SchemaTypes.MemoDocumentQueryVariables>(
+    MemoDocumentDocument,
+    options
+  );
+}
+export function useMemoDocumentLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<SchemaTypes.MemoDocumentQuery, SchemaTypes.MemoDocumentQueryVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.MemoDocumentQuery, SchemaTypes.MemoDocumentQueryVariables>(
+    MemoDocumentDocument,
+    options
+  );
+}
+export function useMemoDocumentSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.MemoDocumentQuery, SchemaTypes.MemoDocumentQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.MemoDocumentQuery, SchemaTypes.MemoDocumentQueryVariables>(
+    MemoDocumentDocument,
+    options
+  );
+}
+export type MemoDocumentQueryHookResult = ReturnType<typeof useMemoDocumentQuery>;
+export type MemoDocumentLazyQueryHookResult = ReturnType<typeof useMemoDocumentLazyQuery>;
+export type MemoDocumentSuspenseQueryHookResult = ReturnType<typeof useMemoDocumentSuspenseQuery>;
+export type MemoDocumentQueryResult = Apollo.QueryResult<
+  SchemaTypes.MemoDocumentQuery,
+  SchemaTypes.MemoDocumentQueryVariables
+>;
+export function refetchMemoDocumentQuery(variables: SchemaTypes.MemoDocumentQueryVariables) {
+  return { query: MemoDocumentDocument, variables: variables };
+}
+export const RenameMemoDocumentDocument = gql`
+    mutation RenameMemoDocument($id: UUID!, $displayName: String!) {
+  updateDocument(id: $id, about: {displayName: $displayName}) {
+    id
+    about {
+      displayName
+    }
+  }
+}
+    `;
+export type RenameMemoDocumentMutationFn = Apollo.MutationFunction<
+  SchemaTypes.RenameMemoDocumentMutation,
+  SchemaTypes.RenameMemoDocumentMutationVariables
+>;
+
+/**
+ * __useRenameMemoDocumentMutation__
+ *
+ * To run a mutation, you first call `useRenameMemoDocumentMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useRenameMemoDocumentMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [renameMemoDocumentMutation, { data, loading, error }] = useRenameMemoDocumentMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      displayName: // value for 'displayName'
+ *   },
+ * });
+ */
+export function useRenameMemoDocumentMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.RenameMemoDocumentMutation,
+    SchemaTypes.RenameMemoDocumentMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.RenameMemoDocumentMutation, SchemaTypes.RenameMemoDocumentMutationVariables>(
+    RenameMemoDocumentDocument,
+    options
+  );
+}
+export type RenameMemoDocumentMutationHookResult = ReturnType<typeof useRenameMemoDocumentMutation>;
+export type RenameMemoDocumentMutationResult = Apollo.MutationResult<SchemaTypes.RenameMemoDocumentMutation>;
+export type RenameMemoDocumentMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.RenameMemoDocumentMutation,
+  SchemaTypes.RenameMemoDocumentMutationVariables
+>;
 export const PostDetailDocument = gql`
     query PostDetail($id: UUID!) {
   post: node(id: $id) {
@@ -1067,6 +1690,454 @@ export type PostDetailQueryResult = Apollo.QueryResult<
 export function refetchPostDetailQuery(variables: SchemaTypes.PostDetailQueryVariables) {
   return { query: PostDetailDocument, variables: variables };
 }
+export const DocumentCollaborationMetadataDocument = gql`
+    query DocumentCollaborationMetadata($id: UUID!, $withUpdatedAt: Boolean!) {
+  node(id: $id) {
+    id
+    ... on Document {
+      updatePolicy
+      updatedAt @include(if: $withUpdatedAt)
+    }
+  }
+}
+    `;
+
+/**
+ * __useDocumentCollaborationMetadataQuery__
+ *
+ * To run a query within a React component, call `useDocumentCollaborationMetadataQuery` and pass it any options that fit your needs.
+ * When your component renders, `useDocumentCollaborationMetadataQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useDocumentCollaborationMetadataQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *      withUpdatedAt: // value for 'withUpdatedAt'
+ *   },
+ * });
+ */
+export function useDocumentCollaborationMetadataQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.DocumentCollaborationMetadataQuery,
+    SchemaTypes.DocumentCollaborationMetadataQueryVariables
+  > &
+    ({ variables: SchemaTypes.DocumentCollaborationMetadataQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    SchemaTypes.DocumentCollaborationMetadataQuery,
+    SchemaTypes.DocumentCollaborationMetadataQueryVariables
+  >(DocumentCollaborationMetadataDocument, options);
+}
+export function useDocumentCollaborationMetadataLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.DocumentCollaborationMetadataQuery,
+    SchemaTypes.DocumentCollaborationMetadataQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.DocumentCollaborationMetadataQuery,
+    SchemaTypes.DocumentCollaborationMetadataQueryVariables
+  >(DocumentCollaborationMetadataDocument, options);
+}
+export function useDocumentCollaborationMetadataSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.DocumentCollaborationMetadataQuery,
+        SchemaTypes.DocumentCollaborationMetadataQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.DocumentCollaborationMetadataQuery,
+    SchemaTypes.DocumentCollaborationMetadataQueryVariables
+  >(DocumentCollaborationMetadataDocument, options);
+}
+export type DocumentCollaborationMetadataQueryHookResult = ReturnType<typeof useDocumentCollaborationMetadataQuery>;
+export type DocumentCollaborationMetadataLazyQueryHookResult = ReturnType<
+  typeof useDocumentCollaborationMetadataLazyQuery
+>;
+export type DocumentCollaborationMetadataSuspenseQueryHookResult = ReturnType<
+  typeof useDocumentCollaborationMetadataSuspenseQuery
+>;
+export type DocumentCollaborationMetadataQueryResult = Apollo.QueryResult<
+  SchemaTypes.DocumentCollaborationMetadataQuery,
+  SchemaTypes.DocumentCollaborationMetadataQueryVariables
+>;
+export function refetchDocumentCollaborationMetadataQuery(
+  variables: SchemaTypes.DocumentCollaborationMetadataQueryVariables
+) {
+  return { query: DocumentCollaborationMetadataDocument, variables: variables };
+}
+export const UpdateDocumentCollaborationPolicyDocument = gql`
+    mutation UpdateDocumentCollaborationPolicy($id: UUID!, $policy: UpdatePolicy!) {
+  updateDocument(id: $id, updatePolicy: $policy) {
+    id
+    updatePolicy
+  }
+}
+    `;
+export type UpdateDocumentCollaborationPolicyMutationFn = Apollo.MutationFunction<
+  SchemaTypes.UpdateDocumentCollaborationPolicyMutation,
+  SchemaTypes.UpdateDocumentCollaborationPolicyMutationVariables
+>;
+
+/**
+ * __useUpdateDocumentCollaborationPolicyMutation__
+ *
+ * To run a mutation, you first call `useUpdateDocumentCollaborationPolicyMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useUpdateDocumentCollaborationPolicyMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [updateDocumentCollaborationPolicyMutation, { data, loading, error }] = useUpdateDocumentCollaborationPolicyMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      policy: // value for 'policy'
+ *   },
+ * });
+ */
+export function useUpdateDocumentCollaborationPolicyMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.UpdateDocumentCollaborationPolicyMutation,
+    SchemaTypes.UpdateDocumentCollaborationPolicyMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.UpdateDocumentCollaborationPolicyMutation,
+    SchemaTypes.UpdateDocumentCollaborationPolicyMutationVariables
+  >(UpdateDocumentCollaborationPolicyDocument, options);
+}
+export type UpdateDocumentCollaborationPolicyMutationHookResult = ReturnType<
+  typeof useUpdateDocumentCollaborationPolicyMutation
+>;
+export type UpdateDocumentCollaborationPolicyMutationResult =
+  Apollo.MutationResult<SchemaTypes.UpdateDocumentCollaborationPolicyMutation>;
+export type UpdateDocumentCollaborationPolicyMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.UpdateDocumentCollaborationPolicyMutation,
+  SchemaTypes.UpdateDocumentCollaborationPolicyMutationVariables
+>;
+export const PublicWhiteboardDocumentDocument = gql`
+    query PublicWhiteboardDocument($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Document {
+      url
+      preview {
+        url
+      }
+      about {
+        displayName
+      }
+      can {
+        edit
+        share
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __usePublicWhiteboardDocumentQuery__
+ *
+ * To run a query within a React component, call `usePublicWhiteboardDocumentQuery` and pass it any options that fit your needs.
+ * When your component renders, `usePublicWhiteboardDocumentQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = usePublicWhiteboardDocumentQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function usePublicWhiteboardDocumentQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.PublicWhiteboardDocumentQuery,
+    SchemaTypes.PublicWhiteboardDocumentQueryVariables
+  > &
+    ({ variables: SchemaTypes.PublicWhiteboardDocumentQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.PublicWhiteboardDocumentQuery, SchemaTypes.PublicWhiteboardDocumentQueryVariables>(
+    PublicWhiteboardDocumentDocument,
+    options
+  );
+}
+export function usePublicWhiteboardDocumentLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.PublicWhiteboardDocumentQuery,
+    SchemaTypes.PublicWhiteboardDocumentQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.PublicWhiteboardDocumentQuery,
+    SchemaTypes.PublicWhiteboardDocumentQueryVariables
+  >(PublicWhiteboardDocumentDocument, options);
+}
+export function usePublicWhiteboardDocumentSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.PublicWhiteboardDocumentQuery,
+        SchemaTypes.PublicWhiteboardDocumentQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.PublicWhiteboardDocumentQuery,
+    SchemaTypes.PublicWhiteboardDocumentQueryVariables
+  >(PublicWhiteboardDocumentDocument, options);
+}
+export type PublicWhiteboardDocumentQueryHookResult = ReturnType<typeof usePublicWhiteboardDocumentQuery>;
+export type PublicWhiteboardDocumentLazyQueryHookResult = ReturnType<typeof usePublicWhiteboardDocumentLazyQuery>;
+export type PublicWhiteboardDocumentSuspenseQueryHookResult = ReturnType<
+  typeof usePublicWhiteboardDocumentSuspenseQuery
+>;
+export type PublicWhiteboardDocumentQueryResult = Apollo.QueryResult<
+  SchemaTypes.PublicWhiteboardDocumentQuery,
+  SchemaTypes.PublicWhiteboardDocumentQueryVariables
+>;
+export function refetchPublicWhiteboardDocumentQuery(variables: SchemaTypes.PublicWhiteboardDocumentQueryVariables) {
+  return { query: PublicWhiteboardDocumentDocument, variables: variables };
+}
+export const WhiteboardGuestOffersDocument = gql`
+    query WhiteboardGuestOffers($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Document {
+      offers {
+        id
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useWhiteboardGuestOffersQuery__
+ *
+ * To run a query within a React component, call `useWhiteboardGuestOffersQuery` and pass it any options that fit your needs.
+ * When your component renders, `useWhiteboardGuestOffersQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useWhiteboardGuestOffersQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useWhiteboardGuestOffersQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.WhiteboardGuestOffersQuery,
+    SchemaTypes.WhiteboardGuestOffersQueryVariables
+  > &
+    ({ variables: SchemaTypes.WhiteboardGuestOffersQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.WhiteboardGuestOffersQuery, SchemaTypes.WhiteboardGuestOffersQueryVariables>(
+    WhiteboardGuestOffersDocument,
+    options
+  );
+}
+export function useWhiteboardGuestOffersLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.WhiteboardGuestOffersQuery,
+    SchemaTypes.WhiteboardGuestOffersQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.WhiteboardGuestOffersQuery, SchemaTypes.WhiteboardGuestOffersQueryVariables>(
+    WhiteboardGuestOffersDocument,
+    options
+  );
+}
+export function useWhiteboardGuestOffersSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.WhiteboardGuestOffersQuery,
+        SchemaTypes.WhiteboardGuestOffersQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.WhiteboardGuestOffersQuery,
+    SchemaTypes.WhiteboardGuestOffersQueryVariables
+  >(WhiteboardGuestOffersDocument, options);
+}
+export type WhiteboardGuestOffersQueryHookResult = ReturnType<typeof useWhiteboardGuestOffersQuery>;
+export type WhiteboardGuestOffersLazyQueryHookResult = ReturnType<typeof useWhiteboardGuestOffersLazyQuery>;
+export type WhiteboardGuestOffersSuspenseQueryHookResult = ReturnType<typeof useWhiteboardGuestOffersSuspenseQuery>;
+export type WhiteboardGuestOffersQueryResult = Apollo.QueryResult<
+  SchemaTypes.WhiteboardGuestOffersQuery,
+  SchemaTypes.WhiteboardGuestOffersQueryVariables
+>;
+export function refetchWhiteboardGuestOffersQuery(variables: SchemaTypes.WhiteboardGuestOffersQueryVariables) {
+  return { query: WhiteboardGuestOffersDocument, variables: variables };
+}
+export const CreateWhiteboardGuestOfferDocument = gql`
+    mutation CreateWhiteboardGuestOffer($target: UUID!) {
+  createOffer(target: $target, role: "guest-contributor") {
+    id
+    offerToken
+  }
+}
+    `;
+export type CreateWhiteboardGuestOfferMutationFn = Apollo.MutationFunction<
+  SchemaTypes.CreateWhiteboardGuestOfferMutation,
+  SchemaTypes.CreateWhiteboardGuestOfferMutationVariables
+>;
+
+/**
+ * __useCreateWhiteboardGuestOfferMutation__
+ *
+ * To run a mutation, you first call `useCreateWhiteboardGuestOfferMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useCreateWhiteboardGuestOfferMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [createWhiteboardGuestOfferMutation, { data, loading, error }] = useCreateWhiteboardGuestOfferMutation({
+ *   variables: {
+ *      target: // value for 'target'
+ *   },
+ * });
+ */
+export function useCreateWhiteboardGuestOfferMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.CreateWhiteboardGuestOfferMutation,
+    SchemaTypes.CreateWhiteboardGuestOfferMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.CreateWhiteboardGuestOfferMutation,
+    SchemaTypes.CreateWhiteboardGuestOfferMutationVariables
+  >(CreateWhiteboardGuestOfferDocument, options);
+}
+export type CreateWhiteboardGuestOfferMutationHookResult = ReturnType<typeof useCreateWhiteboardGuestOfferMutation>;
+export type CreateWhiteboardGuestOfferMutationResult =
+  Apollo.MutationResult<SchemaTypes.CreateWhiteboardGuestOfferMutation>;
+export type CreateWhiteboardGuestOfferMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.CreateWhiteboardGuestOfferMutation,
+  SchemaTypes.CreateWhiteboardGuestOfferMutationVariables
+>;
+export const RevokeWhiteboardGuestOfferDocument = gql`
+    mutation RevokeWhiteboardGuestOffer($id: UUID!) {
+  revokeOffer(id: $id) {
+    request {
+      id
+    }
+  }
+}
+    `;
+export type RevokeWhiteboardGuestOfferMutationFn = Apollo.MutationFunction<
+  SchemaTypes.RevokeWhiteboardGuestOfferMutation,
+  SchemaTypes.RevokeWhiteboardGuestOfferMutationVariables
+>;
+
+/**
+ * __useRevokeWhiteboardGuestOfferMutation__
+ *
+ * To run a mutation, you first call `useRevokeWhiteboardGuestOfferMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useRevokeWhiteboardGuestOfferMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [revokeWhiteboardGuestOfferMutation, { data, loading, error }] = useRevokeWhiteboardGuestOfferMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useRevokeWhiteboardGuestOfferMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.RevokeWhiteboardGuestOfferMutation,
+    SchemaTypes.RevokeWhiteboardGuestOfferMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.RevokeWhiteboardGuestOfferMutation,
+    SchemaTypes.RevokeWhiteboardGuestOfferMutationVariables
+  >(RevokeWhiteboardGuestOfferDocument, options);
+}
+export type RevokeWhiteboardGuestOfferMutationHookResult = ReturnType<typeof useRevokeWhiteboardGuestOfferMutation>;
+export type RevokeWhiteboardGuestOfferMutationResult =
+  Apollo.MutationResult<SchemaTypes.RevokeWhiteboardGuestOfferMutation>;
+export type RevokeWhiteboardGuestOfferMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.RevokeWhiteboardGuestOfferMutation,
+  SchemaTypes.RevokeWhiteboardGuestOfferMutationVariables
+>;
+export const SendContactMessageDocument = gql`
+    mutation SendContactMessage($actor: UUID!, $message: String!, $onBehalfOf: UUID) {
+  sendContactMessage(actor: $actor, message: $message, onBehalfOf: $onBehalfOf)
+}
+    `;
+export type SendContactMessageMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SendContactMessageMutation,
+  SchemaTypes.SendContactMessageMutationVariables
+>;
+
+/**
+ * __useSendContactMessageMutation__
+ *
+ * To run a mutation, you first call `useSendContactMessageMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSendContactMessageMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [sendContactMessageMutation, { data, loading, error }] = useSendContactMessageMutation({
+ *   variables: {
+ *      actor: // value for 'actor'
+ *      message: // value for 'message'
+ *      onBehalfOf: // value for 'onBehalfOf'
+ *   },
+ * });
+ */
+export function useSendContactMessageMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SendContactMessageMutation,
+    SchemaTypes.SendContactMessageMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.SendContactMessageMutation, SchemaTypes.SendContactMessageMutationVariables>(
+    SendContactMessageDocument,
+    options
+  );
+}
+export type SendContactMessageMutationHookResult = ReturnType<typeof useSendContactMessageMutation>;
+export type SendContactMessageMutationResult = Apollo.MutationResult<SchemaTypes.SendContactMessageMutation>;
+export type SendContactMessageMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SendContactMessageMutation,
+  SchemaTypes.SendContactMessageMutationVariables
+>;
 export const V2RespondToRequestDocument = gql`
     mutation V2RespondToRequest($id: UUID!, $event: String!) {
   respondToRequest(id: $id, event: $event) {
@@ -1123,6 +2194,179 @@ export type V2RespondToRequestMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.V2RespondToRequestMutation,
   SchemaTypes.V2RespondToRequestMutationVariables
 >;
+export const NativeOrganizationProfileDocument = gql`
+    query NativeOrganizationProfile($id: UUID!, $signedIn: Boolean!, $withRf3: Boolean! = false, $withHosted: Boolean! = false) {
+  node(id: $id) {
+    id
+    ... on Organization {
+      url
+      website @include(if: $withRf3)
+      tags
+      capabilities @include(if: $withRf3)
+      verification @include(if: $withRf3)
+      associateCount @include(if: $withRf3)
+      about {
+        displayName
+        tagline
+        description
+        location
+        avatar: facets(namespace: "profile", names: ["avatar"]) {
+          namespace
+          name
+          value
+        }
+        references: facets(namespace: "core") {
+          namespace
+          name
+          value
+        }
+      }
+      can {
+        privileges
+        join
+        apply
+      }
+      applicationForm @include(if: $signedIn)
+      membership @include(if: $signedIn) {
+        status
+        request {
+          id
+          direction
+          state
+          message
+          roles
+          createdBy {
+            about {
+              displayName
+            }
+          }
+        }
+      }
+      associates @include(if: $withRf3) {
+        id
+        url
+        about {
+          displayName
+          avatar: facets(namespace: "profile", names: ["avatar"]) {
+            namespace
+            name
+            value
+          }
+        }
+      }
+      spacesLed @include(if: $withRf3) {
+        ...OrganizationProfileSpace
+      }
+      spacesMemberOf @include(if: $withRf3) {
+        ...OrganizationProfileSpace
+      }
+      hosted @include(if: $withHosted) {
+        agents {
+          ...OrganizationHostedItem
+        }
+        packs {
+          id
+          url
+          about {
+            displayName
+            tagline
+            avatar: facets(namespace: "profile", names: ["avatar"]) {
+              namespace
+              name
+              value
+            }
+          }
+        }
+        homepages {
+          id
+          url
+          about {
+            displayName
+            tagline
+            avatar: facets(namespace: "profile", names: ["avatar"]) {
+              namespace
+              name
+              value
+            }
+          }
+        }
+      }
+    }
+  }
+}
+    ${OrganizationProfileSpaceFragmentDoc}
+${OrganizationHostedItemFragmentDoc}`;
+
+/**
+ * __useNativeOrganizationProfileQuery__
+ *
+ * To run a query within a React component, call `useNativeOrganizationProfileQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNativeOrganizationProfileQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNativeOrganizationProfileQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *      signedIn: // value for 'signedIn'
+ *      withRf3: // value for 'withRf3'
+ *      withHosted: // value for 'withHosted'
+ *   },
+ * });
+ */
+export function useNativeOrganizationProfileQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.NativeOrganizationProfileQuery,
+    SchemaTypes.NativeOrganizationProfileQueryVariables
+  > &
+    ({ variables: SchemaTypes.NativeOrganizationProfileQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    SchemaTypes.NativeOrganizationProfileQuery,
+    SchemaTypes.NativeOrganizationProfileQueryVariables
+  >(NativeOrganizationProfileDocument, options);
+}
+export function useNativeOrganizationProfileLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.NativeOrganizationProfileQuery,
+    SchemaTypes.NativeOrganizationProfileQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.NativeOrganizationProfileQuery,
+    SchemaTypes.NativeOrganizationProfileQueryVariables
+  >(NativeOrganizationProfileDocument, options);
+}
+export function useNativeOrganizationProfileSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeOrganizationProfileQuery,
+        SchemaTypes.NativeOrganizationProfileQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.NativeOrganizationProfileQuery,
+    SchemaTypes.NativeOrganizationProfileQueryVariables
+  >(NativeOrganizationProfileDocument, options);
+}
+export type NativeOrganizationProfileQueryHookResult = ReturnType<typeof useNativeOrganizationProfileQuery>;
+export type NativeOrganizationProfileLazyQueryHookResult = ReturnType<typeof useNativeOrganizationProfileLazyQuery>;
+export type NativeOrganizationProfileSuspenseQueryHookResult = ReturnType<
+  typeof useNativeOrganizationProfileSuspenseQuery
+>;
+export type NativeOrganizationProfileQueryResult = Apollo.QueryResult<
+  SchemaTypes.NativeOrganizationProfileQuery,
+  SchemaTypes.NativeOrganizationProfileQueryVariables
+>;
+export function refetchNativeOrganizationProfileQuery(variables: SchemaTypes.NativeOrganizationProfileQueryVariables) {
+  return { query: NativeOrganizationProfileDocument, variables: variables };
+}
 export const V2PendingMembershipsDocument = gql`
     query V2PendingMemberships {
   viewer {
@@ -1206,9 +2450,13 @@ export const NativeConfigurationDocument = gql`
     platformId
     matrix {
       sessionBaseUrl
+      serverName
     }
     languages
     defaultLanguage
+    activityKinds {
+      type
+    }
     features
     authProviders
     authentication {
@@ -1564,6 +2812,172 @@ export type HomeRedirectMembershipsQueryResult = Apollo.QueryResult<
 >;
 export function refetchHomeRedirectMembershipsQuery(variables?: SchemaTypes.HomeRedirectMembershipsQueryVariables) {
   return { query: HomeRedirectMembershipsDocument, variables: variables };
+}
+export const PlatformRoleRosterDocument = gql`
+    query PlatformRoleRoster($platform: UUID!, $after: String) {
+  members(resource: $platform, first: 500, after: $after) {
+    edges {
+      node {
+        roles
+        actor {
+          ...PlatformRoleActor
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+    ${PlatformRoleActorFragmentDoc}`;
+
+/**
+ * __usePlatformRoleRosterQuery__
+ *
+ * To run a query within a React component, call `usePlatformRoleRosterQuery` and pass it any options that fit your needs.
+ * When your component renders, `usePlatformRoleRosterQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = usePlatformRoleRosterQuery({
+ *   variables: {
+ *      platform: // value for 'platform'
+ *      after: // value for 'after'
+ *   },
+ * });
+ */
+export function usePlatformRoleRosterQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.PlatformRoleRosterQuery,
+    SchemaTypes.PlatformRoleRosterQueryVariables
+  > &
+    ({ variables: SchemaTypes.PlatformRoleRosterQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.PlatformRoleRosterQuery, SchemaTypes.PlatformRoleRosterQueryVariables>(
+    PlatformRoleRosterDocument,
+    options
+  );
+}
+export function usePlatformRoleRosterLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.PlatformRoleRosterQuery,
+    SchemaTypes.PlatformRoleRosterQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.PlatformRoleRosterQuery, SchemaTypes.PlatformRoleRosterQueryVariables>(
+    PlatformRoleRosterDocument,
+    options
+  );
+}
+export function usePlatformRoleRosterSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.PlatformRoleRosterQuery, SchemaTypes.PlatformRoleRosterQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.PlatformRoleRosterQuery, SchemaTypes.PlatformRoleRosterQueryVariables>(
+    PlatformRoleRosterDocument,
+    options
+  );
+}
+export type PlatformRoleRosterQueryHookResult = ReturnType<typeof usePlatformRoleRosterQuery>;
+export type PlatformRoleRosterLazyQueryHookResult = ReturnType<typeof usePlatformRoleRosterLazyQuery>;
+export type PlatformRoleRosterSuspenseQueryHookResult = ReturnType<typeof usePlatformRoleRosterSuspenseQuery>;
+export type PlatformRoleRosterQueryResult = Apollo.QueryResult<
+  SchemaTypes.PlatformRoleRosterQuery,
+  SchemaTypes.PlatformRoleRosterQueryVariables
+>;
+export function refetchPlatformRoleRosterQuery(variables: SchemaTypes.PlatformRoleRosterQueryVariables) {
+  return { query: PlatformRoleRosterDocument, variables: variables };
+}
+export const PlatformRoleCandidatesDocument = gql`
+    query PlatformRoleCandidates($type: String!, $search: String, $first: Int!, $after: String) {
+  actors(filter: {types: [$type], terms: $search}, first: $first, after: $after) {
+    edges {
+      node {
+        ...PlatformRoleActor
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+    ${PlatformRoleActorFragmentDoc}`;
+
+/**
+ * __usePlatformRoleCandidatesQuery__
+ *
+ * To run a query within a React component, call `usePlatformRoleCandidatesQuery` and pass it any options that fit your needs.
+ * When your component renders, `usePlatformRoleCandidatesQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = usePlatformRoleCandidatesQuery({
+ *   variables: {
+ *      type: // value for 'type'
+ *      search: // value for 'search'
+ *      first: // value for 'first'
+ *      after: // value for 'after'
+ *   },
+ * });
+ */
+export function usePlatformRoleCandidatesQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.PlatformRoleCandidatesQuery,
+    SchemaTypes.PlatformRoleCandidatesQueryVariables
+  > &
+    ({ variables: SchemaTypes.PlatformRoleCandidatesQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.PlatformRoleCandidatesQuery, SchemaTypes.PlatformRoleCandidatesQueryVariables>(
+    PlatformRoleCandidatesDocument,
+    options
+  );
+}
+export function usePlatformRoleCandidatesLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.PlatformRoleCandidatesQuery,
+    SchemaTypes.PlatformRoleCandidatesQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.PlatformRoleCandidatesQuery, SchemaTypes.PlatformRoleCandidatesQueryVariables>(
+    PlatformRoleCandidatesDocument,
+    options
+  );
+}
+export function usePlatformRoleCandidatesSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.PlatformRoleCandidatesQuery,
+        SchemaTypes.PlatformRoleCandidatesQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.PlatformRoleCandidatesQuery,
+    SchemaTypes.PlatformRoleCandidatesQueryVariables
+  >(PlatformRoleCandidatesDocument, options);
+}
+export type PlatformRoleCandidatesQueryHookResult = ReturnType<typeof usePlatformRoleCandidatesQuery>;
+export type PlatformRoleCandidatesLazyQueryHookResult = ReturnType<typeof usePlatformRoleCandidatesLazyQuery>;
+export type PlatformRoleCandidatesSuspenseQueryHookResult = ReturnType<typeof usePlatformRoleCandidatesSuspenseQuery>;
+export type PlatformRoleCandidatesQueryResult = Apollo.QueryResult<
+  SchemaTypes.PlatformRoleCandidatesQuery,
+  SchemaTypes.PlatformRoleCandidatesQueryVariables
+>;
+export function refetchPlatformRoleCandidatesQuery(variables: SchemaTypes.PlatformRoleCandidatesQueryVariables) {
+  return { query: PlatformRoleCandidatesDocument, variables: variables };
 }
 export const CreateSpaceVisualConstraintsDocument = gql`
     query CreateSpaceVisualConstraints {
@@ -2003,8 +3417,16 @@ export type CreateSubspaceMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.CreateSubspaceMutationVariables
 >;
 export const RequestVisualUploadDocument = gql`
-    mutation RequestVisualUpload($owner: UUID!, $mime: String!, $size: Long!, $role: String!) {
-  requestUpload(owner: $owner, mime: $mime, size: $size, role: $role) {
+    mutation RequestVisualUpload($owner: UUID!, $mime: String!, $size: Long!, $destination: String!, $displayName: String, $alt: String) {
+  requestUpload(
+    owner: $owner
+    mime: $mime
+    size: $size
+    action: "CREATE_AND_ATTACH"
+    destination: $destination
+    displayName: $displayName
+    alt: $alt
+  ) {
     token
     url
   }
@@ -2031,7 +3453,9 @@ export type RequestVisualUploadMutationFn = Apollo.MutationFunction<
  *      owner: // value for 'owner'
  *      mime: // value for 'mime'
  *      size: // value for 'size'
- *      role: // value for 'role'
+ *      destination: // value for 'destination'
+ *      displayName: // value for 'displayName'
+ *      alt: // value for 'alt'
  *   },
  * });
  */
@@ -2053,60 +3477,6 @@ export type RequestVisualUploadMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.RequestVisualUploadMutation,
   SchemaTypes.RequestVisualUploadMutationVariables
 >;
-export const AttachVisualDocument = gql`
-    mutation AttachVisual($owner: UUID!, $file: UUID!, $role: String!, $displayName: String!, $alt: String) {
-  attachFile(
-    owner: $owner
-    file: $file
-    role: $role
-    displayName: $displayName
-    alt: $alt
-  ) {
-    id
-  }
-}
-    `;
-export type AttachVisualMutationFn = Apollo.MutationFunction<
-  SchemaTypes.AttachVisualMutation,
-  SchemaTypes.AttachVisualMutationVariables
->;
-
-/**
- * __useAttachVisualMutation__
- *
- * To run a mutation, you first call `useAttachVisualMutation` within a React component and pass it any options that fit your needs.
- * When your component renders, `useAttachVisualMutation` returns a tuple that includes:
- * - A mutate function that you can call at any time to execute the mutation
- * - An object with fields that represent the current status of the mutation's execution
- *
- * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
- *
- * @example
- * const [attachVisualMutation, { data, loading, error }] = useAttachVisualMutation({
- *   variables: {
- *      owner: // value for 'owner'
- *      file: // value for 'file'
- *      role: // value for 'role'
- *      displayName: // value for 'displayName'
- *      alt: // value for 'alt'
- *   },
- * });
- */
-export function useAttachVisualMutation(
-  baseOptions?: Apollo.MutationHookOptions<SchemaTypes.AttachVisualMutation, SchemaTypes.AttachVisualMutationVariables>
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useMutation<SchemaTypes.AttachVisualMutation, SchemaTypes.AttachVisualMutationVariables>(
-    AttachVisualDocument,
-    options
-  );
-}
-export type AttachVisualMutationHookResult = ReturnType<typeof useAttachVisualMutation>;
-export type AttachVisualMutationResult = Apollo.MutationResult<SchemaTypes.AttachVisualMutation>;
-export type AttachVisualMutationOptions = Apollo.BaseMutationOptions<
-  SchemaTypes.AttachVisualMutation,
-  SchemaTypes.AttachVisualMutationVariables
->;
 export const SpacePageShellDocument = gql`
     query SpacePageShell($id: UUID!) {
   node(id: $id) {
@@ -2125,24 +3495,20 @@ export const SpacePageShellDocument = gql`
         displayName
         tagline
         description
-        avatar {
-          file {
-            url
-          }
-          alt
+        avatar: facets(namespace: "profile", names: ["avatar"]) {
+          namespace
+          name
+          value
         }
-        banner {
-          file {
-            url
-          }
-          alt
-          aspectRatio
+        banner: facets(namespace: "profile", names: ["banner"]) {
+          namespace
+          name
+          value
         }
-        card {
-          file {
-            url
-          }
-          alt
+        card: facets(namespace: "profile", names: ["card"]) {
+          namespace
+          name
+          value
         }
       }
       can {
@@ -2225,6 +3591,101 @@ export type SpacePageShellQueryResult = Apollo.QueryResult<
 export function refetchSpacePageShellQuery(variables: SchemaTypes.SpacePageShellQueryVariables) {
   return { query: SpacePageShellDocument, variables: variables };
 }
+export const NativeAccountSpaceCandidatesDocument = gql`
+    query NativeAccountSpaceCandidates($hostSpaceId: UUID!, $after: String) {
+  spaces(filter: {accountOf: $hostSpaceId}, first: 500, after: $after) {
+    edges {
+      node {
+        id
+        depth
+        parent {
+          id
+        }
+        about {
+          displayName
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+    `;
+
+/**
+ * __useNativeAccountSpaceCandidatesQuery__
+ *
+ * To run a query within a React component, call `useNativeAccountSpaceCandidatesQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNativeAccountSpaceCandidatesQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNativeAccountSpaceCandidatesQuery({
+ *   variables: {
+ *      hostSpaceId: // value for 'hostSpaceId'
+ *      after: // value for 'after'
+ *   },
+ * });
+ */
+export function useNativeAccountSpaceCandidatesQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.NativeAccountSpaceCandidatesQuery,
+    SchemaTypes.NativeAccountSpaceCandidatesQueryVariables
+  > &
+    ({ variables: SchemaTypes.NativeAccountSpaceCandidatesQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    SchemaTypes.NativeAccountSpaceCandidatesQuery,
+    SchemaTypes.NativeAccountSpaceCandidatesQueryVariables
+  >(NativeAccountSpaceCandidatesDocument, options);
+}
+export function useNativeAccountSpaceCandidatesLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.NativeAccountSpaceCandidatesQuery,
+    SchemaTypes.NativeAccountSpaceCandidatesQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.NativeAccountSpaceCandidatesQuery,
+    SchemaTypes.NativeAccountSpaceCandidatesQueryVariables
+  >(NativeAccountSpaceCandidatesDocument, options);
+}
+export function useNativeAccountSpaceCandidatesSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeAccountSpaceCandidatesQuery,
+        SchemaTypes.NativeAccountSpaceCandidatesQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.NativeAccountSpaceCandidatesQuery,
+    SchemaTypes.NativeAccountSpaceCandidatesQueryVariables
+  >(NativeAccountSpaceCandidatesDocument, options);
+}
+export type NativeAccountSpaceCandidatesQueryHookResult = ReturnType<typeof useNativeAccountSpaceCandidatesQuery>;
+export type NativeAccountSpaceCandidatesLazyQueryHookResult = ReturnType<
+  typeof useNativeAccountSpaceCandidatesLazyQuery
+>;
+export type NativeAccountSpaceCandidatesSuspenseQueryHookResult = ReturnType<
+  typeof useNativeAccountSpaceCandidatesSuspenseQuery
+>;
+export type NativeAccountSpaceCandidatesQueryResult = Apollo.QueryResult<
+  SchemaTypes.NativeAccountSpaceCandidatesQuery,
+  SchemaTypes.NativeAccountSpaceCandidatesQueryVariables
+>;
+export function refetchNativeAccountSpaceCandidatesQuery(
+  variables: SchemaTypes.NativeAccountSpaceCandidatesQueryVariables
+) {
+  return { query: NativeAccountSpaceCandidatesDocument, variables: variables };
+}
 export const NativeSubspacesDocument = gql`
     query NativeSubspaces($root: UUID!, $first: Int!, $after: String) {
   node(id: $root) {
@@ -2234,18 +3695,10 @@ export const NativeSubspacesDocument = gql`
       settings
     }
   }
-  spaces: subtree(
-    root: $root
-    maxDepth: 1
-    types: ["space"]
-    first: $first
-    after: $after
-  ) {
+  spaces(filter: {parent: $root, kind: SPACE}, first: $first, after: $after) {
     edges {
       cursor
       node {
-        id
-        entityType
         ...NativeSubspaceCard
       }
     }
@@ -2315,6 +3768,95 @@ export type NativeSubspacesQueryResult = Apollo.QueryResult<
 >;
 export function refetchNativeSubspacesQuery(variables: SchemaTypes.NativeSubspacesQueryVariables) {
   return { query: NativeSubspacesDocument, variables: variables };
+}
+export const SelectionMembersDocument = gql`
+    query SelectionMembers($space: UUID!, $first: Int!, $after: String) {
+  members(resource: $space, first: $first, after: $after) {
+    edges {
+      node {
+        roles
+        actor {
+          id
+          actorType
+          about {
+            displayName
+            avatar: facets(namespace: "profile", names: ["avatar"]) {
+              namespace
+              name
+              value
+            }
+          }
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+    `;
+
+/**
+ * __useSelectionMembersQuery__
+ *
+ * To run a query within a React component, call `useSelectionMembersQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSelectionMembersQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSelectionMembersQuery({
+ *   variables: {
+ *      space: // value for 'space'
+ *      first: // value for 'first'
+ *      after: // value for 'after'
+ *   },
+ * });
+ */
+export function useSelectionMembersQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.SelectionMembersQuery, SchemaTypes.SelectionMembersQueryVariables> &
+    ({ variables: SchemaTypes.SelectionMembersQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.SelectionMembersQuery, SchemaTypes.SelectionMembersQueryVariables>(
+    SelectionMembersDocument,
+    options
+  );
+}
+export function useSelectionMembersLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.SelectionMembersQuery,
+    SchemaTypes.SelectionMembersQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.SelectionMembersQuery, SchemaTypes.SelectionMembersQueryVariables>(
+    SelectionMembersDocument,
+    options
+  );
+}
+export function useSelectionMembersSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.SelectionMembersQuery, SchemaTypes.SelectionMembersQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.SelectionMembersQuery, SchemaTypes.SelectionMembersQueryVariables>(
+    SelectionMembersDocument,
+    options
+  );
+}
+export type SelectionMembersQueryHookResult = ReturnType<typeof useSelectionMembersQuery>;
+export type SelectionMembersLazyQueryHookResult = ReturnType<typeof useSelectionMembersLazyQuery>;
+export type SelectionMembersSuspenseQueryHookResult = ReturnType<typeof useSelectionMembersSuspenseQuery>;
+export type SelectionMembersQueryResult = Apollo.QueryResult<
+  SchemaTypes.SelectionMembersQuery,
+  SchemaTypes.SelectionMembersQueryVariables
+>;
+export function refetchSelectionMembersQuery(variables: SchemaTypes.SelectionMembersQueryVariables) {
+  return { query: SelectionMembersDocument, variables: variables };
 }
 export const SpaceCommunityDocument = gql`
     query SpaceCommunity($space: UUID!, $first: Int!, $after: String) {
@@ -2408,6 +3950,456 @@ export type SpaceCommunityQueryResult = Apollo.QueryResult<
 export function refetchSpaceCommunityQuery(variables: SchemaTypes.SpaceCommunityQueryVariables) {
   return { query: SpaceCommunityDocument, variables: variables };
 }
+export const SpaceLayoutSettingsDocument = gql`
+    query SpaceLayoutSettings($space: UUID!) {
+  node(id: $space) {
+    id
+    entityType
+    ... on Space {
+      stagePolicy {
+        min
+        max
+        protectedFirst
+      }
+      stages {
+        id
+        defaultTemplate {
+          id
+          about {
+            displayName
+          }
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useSpaceLayoutSettingsQuery__
+ *
+ * To run a query within a React component, call `useSpaceLayoutSettingsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSpaceLayoutSettingsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSpaceLayoutSettingsQuery({
+ *   variables: {
+ *      space: // value for 'space'
+ *   },
+ * });
+ */
+export function useSpaceLayoutSettingsQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.SpaceLayoutSettingsQuery,
+    SchemaTypes.SpaceLayoutSettingsQueryVariables
+  > &
+    ({ variables: SchemaTypes.SpaceLayoutSettingsQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.SpaceLayoutSettingsQuery, SchemaTypes.SpaceLayoutSettingsQueryVariables>(
+    SpaceLayoutSettingsDocument,
+    options
+  );
+}
+export function useSpaceLayoutSettingsLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.SpaceLayoutSettingsQuery,
+    SchemaTypes.SpaceLayoutSettingsQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.SpaceLayoutSettingsQuery, SchemaTypes.SpaceLayoutSettingsQueryVariables>(
+    SpaceLayoutSettingsDocument,
+    options
+  );
+}
+export function useSpaceLayoutSettingsSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.SpaceLayoutSettingsQuery,
+        SchemaTypes.SpaceLayoutSettingsQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.SpaceLayoutSettingsQuery, SchemaTypes.SpaceLayoutSettingsQueryVariables>(
+    SpaceLayoutSettingsDocument,
+    options
+  );
+}
+export type SpaceLayoutSettingsQueryHookResult = ReturnType<typeof useSpaceLayoutSettingsQuery>;
+export type SpaceLayoutSettingsLazyQueryHookResult = ReturnType<typeof useSpaceLayoutSettingsLazyQuery>;
+export type SpaceLayoutSettingsSuspenseQueryHookResult = ReturnType<typeof useSpaceLayoutSettingsSuspenseQuery>;
+export type SpaceLayoutSettingsQueryResult = Apollo.QueryResult<
+  SchemaTypes.SpaceLayoutSettingsQuery,
+  SchemaTypes.SpaceLayoutSettingsQueryVariables
+>;
+export function refetchSpaceLayoutSettingsQuery(variables: SchemaTypes.SpaceLayoutSettingsQueryVariables) {
+  return { query: SpaceLayoutSettingsDocument, variables: variables };
+}
+export const SpaceUpsertStageDocument = gql`
+    mutation SpaceUpsertStage($owner: UUID!, $input: StageInput!, $withDefaultTemplate: Boolean = false) {
+  upsertStage(owner: $owner, input: $input) {
+    id
+    entityType
+    ...SpaceLayoutAfterStageWrite
+    ... on Space {
+      stages {
+        id
+        defaultTemplate @include(if: $withDefaultTemplate) {
+          id
+          about {
+            displayName
+          }
+        }
+      }
+    }
+  }
+}
+    ${SpaceLayoutAfterStageWriteFragmentDoc}`;
+export type SpaceUpsertStageMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SpaceUpsertStageMutation,
+  SchemaTypes.SpaceUpsertStageMutationVariables
+>;
+
+/**
+ * __useSpaceUpsertStageMutation__
+ *
+ * To run a mutation, you first call `useSpaceUpsertStageMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSpaceUpsertStageMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [spaceUpsertStageMutation, { data, loading, error }] = useSpaceUpsertStageMutation({
+ *   variables: {
+ *      owner: // value for 'owner'
+ *      input: // value for 'input'
+ *      withDefaultTemplate: // value for 'withDefaultTemplate'
+ *   },
+ * });
+ */
+export function useSpaceUpsertStageMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SpaceUpsertStageMutation,
+    SchemaTypes.SpaceUpsertStageMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.SpaceUpsertStageMutation, SchemaTypes.SpaceUpsertStageMutationVariables>(
+    SpaceUpsertStageDocument,
+    options
+  );
+}
+export type SpaceUpsertStageMutationHookResult = ReturnType<typeof useSpaceUpsertStageMutation>;
+export type SpaceUpsertStageMutationResult = Apollo.MutationResult<SchemaTypes.SpaceUpsertStageMutation>;
+export type SpaceUpsertStageMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SpaceUpsertStageMutation,
+  SchemaTypes.SpaceUpsertStageMutationVariables
+>;
+export const SpaceDeleteStageDocument = gql`
+    mutation SpaceDeleteStage($id: UUID!) {
+  deleteStage(id: $id) {
+    id
+    entityType
+    ...SpaceLayoutAfterStageWrite
+  }
+}
+    ${SpaceLayoutAfterStageWriteFragmentDoc}`;
+export type SpaceDeleteStageMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SpaceDeleteStageMutation,
+  SchemaTypes.SpaceDeleteStageMutationVariables
+>;
+
+/**
+ * __useSpaceDeleteStageMutation__
+ *
+ * To run a mutation, you first call `useSpaceDeleteStageMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSpaceDeleteStageMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [spaceDeleteStageMutation, { data, loading, error }] = useSpaceDeleteStageMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useSpaceDeleteStageMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SpaceDeleteStageMutation,
+    SchemaTypes.SpaceDeleteStageMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.SpaceDeleteStageMutation, SchemaTypes.SpaceDeleteStageMutationVariables>(
+    SpaceDeleteStageDocument,
+    options
+  );
+}
+export type SpaceDeleteStageMutationHookResult = ReturnType<typeof useSpaceDeleteStageMutation>;
+export type SpaceDeleteStageMutationResult = Apollo.MutationResult<SchemaTypes.SpaceDeleteStageMutation>;
+export type SpaceDeleteStageMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SpaceDeleteStageMutation,
+  SchemaTypes.SpaceDeleteStageMutationVariables
+>;
+export const SpaceReorderStagesDocument = gql`
+    mutation SpaceReorderStages($input: ReorderInput!) {
+  reorderStages(input: $input) {
+    id
+    entityType
+    ...SpaceLayoutAfterStageWrite
+  }
+}
+    ${SpaceLayoutAfterStageWriteFragmentDoc}`;
+export type SpaceReorderStagesMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SpaceReorderStagesMutation,
+  SchemaTypes.SpaceReorderStagesMutationVariables
+>;
+
+/**
+ * __useSpaceReorderStagesMutation__
+ *
+ * To run a mutation, you first call `useSpaceReorderStagesMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSpaceReorderStagesMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [spaceReorderStagesMutation, { data, loading, error }] = useSpaceReorderStagesMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useSpaceReorderStagesMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SpaceReorderStagesMutation,
+    SchemaTypes.SpaceReorderStagesMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.SpaceReorderStagesMutation, SchemaTypes.SpaceReorderStagesMutationVariables>(
+    SpaceReorderStagesDocument,
+    options
+  );
+}
+export type SpaceReorderStagesMutationHookResult = ReturnType<typeof useSpaceReorderStagesMutation>;
+export type SpaceReorderStagesMutationResult = Apollo.MutationResult<SchemaTypes.SpaceReorderStagesMutation>;
+export type SpaceReorderStagesMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SpaceReorderStagesMutation,
+  SchemaTypes.SpaceReorderStagesMutationVariables
+>;
+export const SpaceSetCurrentStageDocument = gql`
+    mutation SpaceSetCurrentStage($space: UUID!, $stage: UUID!) {
+  setCurrentStage(space: $space, stage: $stage) {
+    ...SpaceLayoutAfterStageWrite
+  }
+}
+    ${SpaceLayoutAfterStageWriteFragmentDoc}`;
+export type SpaceSetCurrentStageMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SpaceSetCurrentStageMutation,
+  SchemaTypes.SpaceSetCurrentStageMutationVariables
+>;
+
+/**
+ * __useSpaceSetCurrentStageMutation__
+ *
+ * To run a mutation, you first call `useSpaceSetCurrentStageMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSpaceSetCurrentStageMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [spaceSetCurrentStageMutation, { data, loading, error }] = useSpaceSetCurrentStageMutation({
+ *   variables: {
+ *      space: // value for 'space'
+ *      stage: // value for 'stage'
+ *   },
+ * });
+ */
+export function useSpaceSetCurrentStageMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SpaceSetCurrentStageMutation,
+    SchemaTypes.SpaceSetCurrentStageMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.SpaceSetCurrentStageMutation,
+    SchemaTypes.SpaceSetCurrentStageMutationVariables
+  >(SpaceSetCurrentStageDocument, options);
+}
+export type SpaceSetCurrentStageMutationHookResult = ReturnType<typeof useSpaceSetCurrentStageMutation>;
+export type SpaceSetCurrentStageMutationResult = Apollo.MutationResult<SchemaTypes.SpaceSetCurrentStageMutation>;
+export type SpaceSetCurrentStageMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SpaceSetCurrentStageMutation,
+  SchemaTypes.SpaceSetCurrentStageMutationVariables
+>;
+export const SpaceMoveLayoutPostDocument = gql`
+    mutation SpaceMoveLayoutPost($id: UUID!, $stage: UUID!) {
+  movePost(id: $id, stage: $stage) {
+    post {
+      id
+      stage {
+        id
+      }
+    }
+  }
+}
+    `;
+export type SpaceMoveLayoutPostMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SpaceMoveLayoutPostMutation,
+  SchemaTypes.SpaceMoveLayoutPostMutationVariables
+>;
+
+/**
+ * __useSpaceMoveLayoutPostMutation__
+ *
+ * To run a mutation, you first call `useSpaceMoveLayoutPostMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSpaceMoveLayoutPostMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [spaceMoveLayoutPostMutation, { data, loading, error }] = useSpaceMoveLayoutPostMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      stage: // value for 'stage'
+ *   },
+ * });
+ */
+export function useSpaceMoveLayoutPostMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SpaceMoveLayoutPostMutation,
+    SchemaTypes.SpaceMoveLayoutPostMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.SpaceMoveLayoutPostMutation, SchemaTypes.SpaceMoveLayoutPostMutationVariables>(
+    SpaceMoveLayoutPostDocument,
+    options
+  );
+}
+export type SpaceMoveLayoutPostMutationHookResult = ReturnType<typeof useSpaceMoveLayoutPostMutation>;
+export type SpaceMoveLayoutPostMutationResult = Apollo.MutationResult<SchemaTypes.SpaceMoveLayoutPostMutation>;
+export type SpaceMoveLayoutPostMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SpaceMoveLayoutPostMutation,
+  SchemaTypes.SpaceMoveLayoutPostMutationVariables
+>;
+export const SpaceReorderLayoutPostsDocument = gql`
+    mutation SpaceReorderLayoutPosts($input: ReorderInput!) {
+  reorderPosts(input: $input) {
+    id
+    entityType
+  }
+}
+    `;
+export type SpaceReorderLayoutPostsMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SpaceReorderLayoutPostsMutation,
+  SchemaTypes.SpaceReorderLayoutPostsMutationVariables
+>;
+
+/**
+ * __useSpaceReorderLayoutPostsMutation__
+ *
+ * To run a mutation, you first call `useSpaceReorderLayoutPostsMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSpaceReorderLayoutPostsMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [spaceReorderLayoutPostsMutation, { data, loading, error }] = useSpaceReorderLayoutPostsMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useSpaceReorderLayoutPostsMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SpaceReorderLayoutPostsMutation,
+    SchemaTypes.SpaceReorderLayoutPostsMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.SpaceReorderLayoutPostsMutation,
+    SchemaTypes.SpaceReorderLayoutPostsMutationVariables
+  >(SpaceReorderLayoutPostsDocument, options);
+}
+export type SpaceReorderLayoutPostsMutationHookResult = ReturnType<typeof useSpaceReorderLayoutPostsMutation>;
+export type SpaceReorderLayoutPostsMutationResult = Apollo.MutationResult<SchemaTypes.SpaceReorderLayoutPostsMutation>;
+export type SpaceReorderLayoutPostsMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SpaceReorderLayoutPostsMutation,
+  SchemaTypes.SpaceReorderLayoutPostsMutationVariables
+>;
+export const SpaceApplyFlowTemplateDocument = gql`
+    mutation SpaceApplyFlowTemplate($space: UUID!, $template: UUID!, $mode: String!) {
+  applyTemplate(target: $space, template: $template, mode: $mode) {
+    node {
+      id
+    }
+  }
+}
+    `;
+export type SpaceApplyFlowTemplateMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SpaceApplyFlowTemplateMutation,
+  SchemaTypes.SpaceApplyFlowTemplateMutationVariables
+>;
+
+/**
+ * __useSpaceApplyFlowTemplateMutation__
+ *
+ * To run a mutation, you first call `useSpaceApplyFlowTemplateMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSpaceApplyFlowTemplateMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [spaceApplyFlowTemplateMutation, { data, loading, error }] = useSpaceApplyFlowTemplateMutation({
+ *   variables: {
+ *      space: // value for 'space'
+ *      template: // value for 'template'
+ *      mode: // value for 'mode'
+ *   },
+ * });
+ */
+export function useSpaceApplyFlowTemplateMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SpaceApplyFlowTemplateMutation,
+    SchemaTypes.SpaceApplyFlowTemplateMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.SpaceApplyFlowTemplateMutation,
+    SchemaTypes.SpaceApplyFlowTemplateMutationVariables
+  >(SpaceApplyFlowTemplateDocument, options);
+}
+export type SpaceApplyFlowTemplateMutationHookResult = ReturnType<typeof useSpaceApplyFlowTemplateMutation>;
+export type SpaceApplyFlowTemplateMutationResult = Apollo.MutationResult<SchemaTypes.SpaceApplyFlowTemplateMutation>;
+export type SpaceApplyFlowTemplateMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SpaceApplyFlowTemplateMutation,
+  SchemaTypes.SpaceApplyFlowTemplateMutationVariables
+>;
 export const SpacePageDocument = gql`
     query SpacePage($space: UUID!, $withSpace: Boolean!) {
   ...SpacePageRoots
@@ -2546,8 +4538,10 @@ export const SpaceTreeDocument = gql`
   tree: subtree(
     root: $space
     maxDepth: 2
-    types: ["post", "space"]
-    stopAt: ["space"]
+    types: ["post", "space", "room"]
+    kinds: ["updates"]
+    kindTypes: ["room"]
+    stopAt: ["space", "template"]
     first: $treeFirst
     after: $after
   ) {
@@ -2558,6 +4552,13 @@ export const SpaceTreeDocument = gql`
         entityType
         ...PostCard
         ...NativeSubspaceCard
+        ... on Space {
+          subspaceSortOrder: sortOrder
+        }
+        ... on Room {
+          kind
+          messageCount
+        }
       }
     }
     pageInfo {
@@ -2716,6 +4717,66 @@ export type SpaceVirtualContributorsQueryResult = Apollo.QueryResult<
 export function refetchSpaceVirtualContributorsQuery(variables: SchemaTypes.SpaceVirtualContributorsQueryVariables) {
   return { query: SpaceVirtualContributorsDocument, variables: variables };
 }
+export const SpaceTagsDocument = gql`
+    query SpaceTags($space: UUID!, $stage: UUID) {
+  spaceTags(space: $space, stage: $stage) {
+    tag
+    count
+  }
+}
+    `;
+
+/**
+ * __useSpaceTagsQuery__
+ *
+ * To run a query within a React component, call `useSpaceTagsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSpaceTagsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSpaceTagsQuery({
+ *   variables: {
+ *      space: // value for 'space'
+ *      stage: // value for 'stage'
+ *   },
+ * });
+ */
+export function useSpaceTagsQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.SpaceTagsQuery, SchemaTypes.SpaceTagsQueryVariables> &
+    ({ variables: SchemaTypes.SpaceTagsQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.SpaceTagsQuery, SchemaTypes.SpaceTagsQueryVariables>(SpaceTagsDocument, options);
+}
+export function useSpaceTagsLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<SchemaTypes.SpaceTagsQuery, SchemaTypes.SpaceTagsQueryVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.SpaceTagsQuery, SchemaTypes.SpaceTagsQueryVariables>(
+    SpaceTagsDocument,
+    options
+  );
+}
+export function useSpaceTagsSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.SpaceTagsQuery, SchemaTypes.SpaceTagsQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.SpaceTagsQuery, SchemaTypes.SpaceTagsQueryVariables>(
+    SpaceTagsDocument,
+    options
+  );
+}
+export type SpaceTagsQueryHookResult = ReturnType<typeof useSpaceTagsQuery>;
+export type SpaceTagsLazyQueryHookResult = ReturnType<typeof useSpaceTagsLazyQuery>;
+export type SpaceTagsSuspenseQueryHookResult = ReturnType<typeof useSpaceTagsSuspenseQuery>;
+export type SpaceTagsQueryResult = Apollo.QueryResult<SchemaTypes.SpaceTagsQuery, SchemaTypes.SpaceTagsQueryVariables>;
+export function refetchSpaceTagsQuery(variables: SchemaTypes.SpaceTagsQueryVariables) {
+  return { query: SpaceTagsDocument, variables: variables };
+}
 export const SpaceCommunityAdminDocument = gql`
     query SpaceCommunityAdmin($space: UUID!) {
   node(id: $space) {
@@ -2725,6 +4786,7 @@ export const SpaceCommunityAdminDocument = gql`
       can {
         invite
         manageMembers
+        privileges
       }
     }
   }
@@ -2992,10 +5054,10 @@ export const SpaceCommunityCandidatesDocument = gql`
           displayName
           description
           location
-          avatar {
-            file {
-              url
-            }
+          avatar: facets(namespace: "profile", names: ["avatar"]) {
+            namespace
+            name
+            value
           }
         }
         ... on Agent {
@@ -3083,100 +5145,6 @@ export type SpaceCommunityCandidatesQueryResult = Apollo.QueryResult<
 >;
 export function refetchSpaceCommunityCandidatesQuery(variables: SchemaTypes.SpaceCommunityCandidatesQueryVariables) {
   return { query: SpaceCommunityCandidatesDocument, variables: variables };
-}
-export const SpaceCommunityVirtualContributorPickerDocument = gql`
-    query SpaceCommunityVirtualContributorPicker($space: UUID!) {
-  candidates(
-    resource: $space
-    role: "member"
-    entry: DIRECT
-    actorType: "virtual_contributor"
-    first: 1
-  ) {
-    edges {
-      node {
-        id
-      }
-    }
-  }
-}
-    `;
-
-/**
- * __useSpaceCommunityVirtualContributorPickerQuery__
- *
- * To run a query within a React component, call `useSpaceCommunityVirtualContributorPickerQuery` and pass it any options that fit your needs.
- * When your component renders, `useSpaceCommunityVirtualContributorPickerQuery` returns an object from Apollo Client that contains loading, error, and data properties
- * you can use to render your UI.
- *
- * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
- *
- * @example
- * const { data, loading, error } = useSpaceCommunityVirtualContributorPickerQuery({
- *   variables: {
- *      space: // value for 'space'
- *   },
- * });
- */
-export function useSpaceCommunityVirtualContributorPickerQuery(
-  baseOptions: Apollo.QueryHookOptions<
-    SchemaTypes.SpaceCommunityVirtualContributorPickerQuery,
-    SchemaTypes.SpaceCommunityVirtualContributorPickerQueryVariables
-  > &
-    (
-      | { variables: SchemaTypes.SpaceCommunityVirtualContributorPickerQueryVariables; skip?: boolean }
-      | { skip: boolean }
-    )
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useQuery<
-    SchemaTypes.SpaceCommunityVirtualContributorPickerQuery,
-    SchemaTypes.SpaceCommunityVirtualContributorPickerQueryVariables
-  >(SpaceCommunityVirtualContributorPickerDocument, options);
-}
-export function useSpaceCommunityVirtualContributorPickerLazyQuery(
-  baseOptions?: Apollo.LazyQueryHookOptions<
-    SchemaTypes.SpaceCommunityVirtualContributorPickerQuery,
-    SchemaTypes.SpaceCommunityVirtualContributorPickerQueryVariables
-  >
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useLazyQuery<
-    SchemaTypes.SpaceCommunityVirtualContributorPickerQuery,
-    SchemaTypes.SpaceCommunityVirtualContributorPickerQueryVariables
-  >(SpaceCommunityVirtualContributorPickerDocument, options);
-}
-export function useSpaceCommunityVirtualContributorPickerSuspenseQuery(
-  baseOptions?:
-    | Apollo.SkipToken
-    | Apollo.SuspenseQueryHookOptions<
-        SchemaTypes.SpaceCommunityVirtualContributorPickerQuery,
-        SchemaTypes.SpaceCommunityVirtualContributorPickerQueryVariables
-      >
-) {
-  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
-  return Apollo.useSuspenseQuery<
-    SchemaTypes.SpaceCommunityVirtualContributorPickerQuery,
-    SchemaTypes.SpaceCommunityVirtualContributorPickerQueryVariables
-  >(SpaceCommunityVirtualContributorPickerDocument, options);
-}
-export type SpaceCommunityVirtualContributorPickerQueryHookResult = ReturnType<
-  typeof useSpaceCommunityVirtualContributorPickerQuery
->;
-export type SpaceCommunityVirtualContributorPickerLazyQueryHookResult = ReturnType<
-  typeof useSpaceCommunityVirtualContributorPickerLazyQuery
->;
-export type SpaceCommunityVirtualContributorPickerSuspenseQueryHookResult = ReturnType<
-  typeof useSpaceCommunityVirtualContributorPickerSuspenseQuery
->;
-export type SpaceCommunityVirtualContributorPickerQueryResult = Apollo.QueryResult<
-  SchemaTypes.SpaceCommunityVirtualContributorPickerQuery,
-  SchemaTypes.SpaceCommunityVirtualContributorPickerQueryVariables
->;
-export function refetchSpaceCommunityVirtualContributorPickerQuery(
-  variables: SchemaTypes.SpaceCommunityVirtualContributorPickerQueryVariables
-) {
-  return { query: SpaceCommunityVirtualContributorPickerDocument, variables: variables };
 }
 export const SetSpaceCommunityRolesDocument = gql`
     mutation SetSpaceCommunityRoles($space: UUID!, $actor: UUID!, $roles: [String!]!) {
@@ -3283,6 +5251,205 @@ export type InviteToSpaceCommunityMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.InviteToSpaceCommunityMutation,
   SchemaTypes.InviteToSpaceCommunityMutationVariables
 >;
+export const NativeSpaceEventsDocument = gql`
+    query NativeSpaceEvents($space: UUID!, $includeSubspaces: Boolean!, $after: String) {
+  spaceEvents(
+    space: $space
+    includeSubspaces: $includeSubspaces
+    first: 500
+    after: $after
+  ) {
+    edges {
+      cursor
+      node {
+        ...NativeCalendarEvent
+        space {
+          id
+          url
+          about {
+            displayName
+          }
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+    ${NativeCalendarEventFragmentDoc}`;
+
+/**
+ * __useNativeSpaceEventsQuery__
+ *
+ * To run a query within a React component, call `useNativeSpaceEventsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNativeSpaceEventsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNativeSpaceEventsQuery({
+ *   variables: {
+ *      space: // value for 'space'
+ *      includeSubspaces: // value for 'includeSubspaces'
+ *      after: // value for 'after'
+ *   },
+ * });
+ */
+export function useNativeSpaceEventsQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.NativeSpaceEventsQuery,
+    SchemaTypes.NativeSpaceEventsQueryVariables
+  > &
+    ({ variables: SchemaTypes.NativeSpaceEventsQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.NativeSpaceEventsQuery, SchemaTypes.NativeSpaceEventsQueryVariables>(
+    NativeSpaceEventsDocument,
+    options
+  );
+}
+export function useNativeSpaceEventsLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.NativeSpaceEventsQuery,
+    SchemaTypes.NativeSpaceEventsQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.NativeSpaceEventsQuery, SchemaTypes.NativeSpaceEventsQueryVariables>(
+    NativeSpaceEventsDocument,
+    options
+  );
+}
+export function useNativeSpaceEventsSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.NativeSpaceEventsQuery, SchemaTypes.NativeSpaceEventsQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.NativeSpaceEventsQuery, SchemaTypes.NativeSpaceEventsQueryVariables>(
+    NativeSpaceEventsDocument,
+    options
+  );
+}
+export type NativeSpaceEventsQueryHookResult = ReturnType<typeof useNativeSpaceEventsQuery>;
+export type NativeSpaceEventsLazyQueryHookResult = ReturnType<typeof useNativeSpaceEventsLazyQuery>;
+export type NativeSpaceEventsSuspenseQueryHookResult = ReturnType<typeof useNativeSpaceEventsSuspenseQuery>;
+export type NativeSpaceEventsQueryResult = Apollo.QueryResult<
+  SchemaTypes.NativeSpaceEventsQuery,
+  SchemaTypes.NativeSpaceEventsQueryVariables
+>;
+export function refetchNativeSpaceEventsQuery(variables: SchemaTypes.NativeSpaceEventsQueryVariables) {
+  return { query: NativeSpaceEventsDocument, variables: variables };
+}
+export const NativeCalendarEventDetailDocument = gql`
+    query NativeCalendarEventDetail($id: UUID!) {
+  post(id: $id) {
+    ...NativeCalendarEvent
+    about {
+      location
+    }
+    tags
+    links {
+      id
+      title
+      uri
+      description
+    }
+    author {
+      id
+      url
+      about {
+        displayName
+        avatar: facets(namespace: "profile", names: ["avatar"]) {
+          namespace
+          name
+          value
+        }
+      }
+    }
+    createdAt
+    content {
+      ... on EventContent {
+        calendarLinks {
+          provider
+          url
+        }
+      }
+    }
+  }
+}
+    ${NativeCalendarEventFragmentDoc}`;
+
+/**
+ * __useNativeCalendarEventDetailQuery__
+ *
+ * To run a query within a React component, call `useNativeCalendarEventDetailQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNativeCalendarEventDetailQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNativeCalendarEventDetailQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useNativeCalendarEventDetailQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.NativeCalendarEventDetailQuery,
+    SchemaTypes.NativeCalendarEventDetailQueryVariables
+  > &
+    ({ variables: SchemaTypes.NativeCalendarEventDetailQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    SchemaTypes.NativeCalendarEventDetailQuery,
+    SchemaTypes.NativeCalendarEventDetailQueryVariables
+  >(NativeCalendarEventDetailDocument, options);
+}
+export function useNativeCalendarEventDetailLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.NativeCalendarEventDetailQuery,
+    SchemaTypes.NativeCalendarEventDetailQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.NativeCalendarEventDetailQuery,
+    SchemaTypes.NativeCalendarEventDetailQueryVariables
+  >(NativeCalendarEventDetailDocument, options);
+}
+export function useNativeCalendarEventDetailSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeCalendarEventDetailQuery,
+        SchemaTypes.NativeCalendarEventDetailQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.NativeCalendarEventDetailQuery,
+    SchemaTypes.NativeCalendarEventDetailQueryVariables
+  >(NativeCalendarEventDetailDocument, options);
+}
+export type NativeCalendarEventDetailQueryHookResult = ReturnType<typeof useNativeCalendarEventDetailQuery>;
+export type NativeCalendarEventDetailLazyQueryHookResult = ReturnType<typeof useNativeCalendarEventDetailLazyQuery>;
+export type NativeCalendarEventDetailSuspenseQueryHookResult = ReturnType<
+  typeof useNativeCalendarEventDetailSuspenseQuery
+>;
+export type NativeCalendarEventDetailQueryResult = Apollo.QueryResult<
+  SchemaTypes.NativeCalendarEventDetailQuery,
+  SchemaTypes.NativeCalendarEventDetailQueryVariables
+>;
+export function refetchNativeCalendarEventDetailQuery(variables: SchemaTypes.NativeCalendarEventDetailQueryVariables) {
+  return { query: NativeCalendarEventDetailDocument, variables: variables };
+}
 export const V2DashboardMembershipProbeDocument = gql`
     query V2DashboardMembershipProbe {
   spaces(filter: {membership: true}, first: 1) {
@@ -3640,8 +5807,10 @@ export const V2DashboardHostedResourcesDocument = gql`
           url
           about {
             displayName
-            avatar {
-              ...V2FileRef
+            avatar: facets(namespace: "profile", names: ["avatar"]) {
+              namespace
+              name
+              value
             }
           }
         }
@@ -3650,8 +5819,10 @@ export const V2DashboardHostedResourcesDocument = gql`
           url
           about {
             displayName
-            avatar {
-              ...V2FileRef
+            avatar: facets(namespace: "profile", names: ["avatar"]) {
+              namespace
+              name
+              value
             }
           }
         }
@@ -3660,8 +5831,10 @@ export const V2DashboardHostedResourcesDocument = gql`
           url
           about {
             displayName
-            avatar {
-              ...V2FileRef
+            avatar: facets(namespace: "profile", names: ["avatar"]) {
+              namespace
+              name
+              value
             }
           }
         }
@@ -3669,8 +5842,7 @@ export const V2DashboardHostedResourcesDocument = gql`
     }
   }
 }
-    ${V2DashboardSpaceCardFragmentDoc}
-${V2FileRefFragmentDoc}`;
+    ${V2DashboardSpaceCardFragmentDoc}`;
 
 /**
  * __useV2DashboardHostedResourcesQuery__
@@ -3830,60 +6002,7 @@ export const V2DashboardActivityDocument = gql`
     edges {
       cursor
       node {
-        id
-        type
-        createdAt
-        actor {
-          id
-          about {
-            displayName
-            avatar {
-              ...V2FileRef
-            }
-          }
-        }
-        space {
-          id
-          url
-          about {
-            displayName
-          }
-        }
-        subject {
-          id
-          entityType
-          ... on Post {
-            url
-            about {
-              displayName
-            }
-            parentPost {
-              id
-              url
-              about {
-                displayName
-              }
-            }
-          }
-          ... on Document {
-            url
-            documentAbout: about {
-              displayName
-            }
-          }
-          ... on Space {
-            url
-            about {
-              displayName
-            }
-          }
-          ... on Actor {
-            url
-            actorAbout: about {
-              displayName
-            }
-          }
-        }
+        ...NativeActivityFeedItem
       }
     }
     pageInfo {
@@ -3892,7 +6011,7 @@ export const V2DashboardActivityDocument = gql`
     }
   }
 }
-    ${V2FileRefFragmentDoc}`;
+    ${NativeActivityFeedItemFragmentDoc}`;
 
 /**
  * __useV2DashboardActivityQuery__
@@ -3963,6 +6082,90 @@ export type V2DashboardActivityQueryResult = Apollo.QueryResult<
 >;
 export function refetchV2DashboardActivityQuery(variables: SchemaTypes.V2DashboardActivityQueryVariables) {
   return { query: V2DashboardActivityDocument, variables: variables };
+}
+export const SpaceRecentActivityDocument = gql`
+    query SpaceRecentActivity($space: UUID!, $types: [String!], $after: String) {
+  spaceActivity(space: $space, types: $types, first: 25, after: $after) {
+    edges {
+      cursor
+      node {
+        ...NativeActivityFeedItem
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+    ${NativeActivityFeedItemFragmentDoc}`;
+
+/**
+ * __useSpaceRecentActivityQuery__
+ *
+ * To run a query within a React component, call `useSpaceRecentActivityQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSpaceRecentActivityQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSpaceRecentActivityQuery({
+ *   variables: {
+ *      space: // value for 'space'
+ *      types: // value for 'types'
+ *      after: // value for 'after'
+ *   },
+ * });
+ */
+export function useSpaceRecentActivityQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.SpaceRecentActivityQuery,
+    SchemaTypes.SpaceRecentActivityQueryVariables
+  > &
+    ({ variables: SchemaTypes.SpaceRecentActivityQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.SpaceRecentActivityQuery, SchemaTypes.SpaceRecentActivityQueryVariables>(
+    SpaceRecentActivityDocument,
+    options
+  );
+}
+export function useSpaceRecentActivityLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.SpaceRecentActivityQuery,
+    SchemaTypes.SpaceRecentActivityQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.SpaceRecentActivityQuery, SchemaTypes.SpaceRecentActivityQueryVariables>(
+    SpaceRecentActivityDocument,
+    options
+  );
+}
+export function useSpaceRecentActivitySuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.SpaceRecentActivityQuery,
+        SchemaTypes.SpaceRecentActivityQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.SpaceRecentActivityQuery, SchemaTypes.SpaceRecentActivityQueryVariables>(
+    SpaceRecentActivityDocument,
+    options
+  );
+}
+export type SpaceRecentActivityQueryHookResult = ReturnType<typeof useSpaceRecentActivityQuery>;
+export type SpaceRecentActivityLazyQueryHookResult = ReturnType<typeof useSpaceRecentActivityLazyQuery>;
+export type SpaceRecentActivitySuspenseQueryHookResult = ReturnType<typeof useSpaceRecentActivitySuspenseQuery>;
+export type SpaceRecentActivityQueryResult = Apollo.QueryResult<
+  SchemaTypes.SpaceRecentActivityQuery,
+  SchemaTypes.SpaceRecentActivityQueryVariables
+>;
+export function refetchSpaceRecentActivityQuery(variables: SchemaTypes.SpaceRecentActivityQueryVariables) {
+  return { query: SpaceRecentActivityDocument, variables: variables };
 }
 export const V2DashboardSaveUserSettingsDocument = gql`
     mutation V2DashboardSaveUserSettings($id: UUID!, $value: JSON!) {
@@ -4111,9 +6314,10 @@ export const V2HomepageDocument = gql`
         displayName
         tagline
         description
-        banner {
-          alt
-          ...V2FileRef
+        banner: facets(namespace: "profile", names: ["banner"]) {
+          namespace
+          name
+          value
         }
       }
       curated {
@@ -4130,15 +6334,19 @@ export const V2HomepageDocument = gql`
             about {
               displayName
               description
-              avatar {
-                ...V2FileRef
+              avatar: facets(namespace: "profile", names: ["avatar"]) {
+                namespace
+                name
+                value
               }
             }
             host {
               about {
                 displayName
-                avatar {
-                  ...V2FileRef
+                avatar: facets(namespace: "profile", names: ["avatar"]) {
+                  namespace
+                  name
+                  value
                 }
               }
               url
@@ -4150,8 +6358,10 @@ export const V2HomepageDocument = gql`
             about {
               displayName
               tagline
-              avatar {
-                ...V2FileRef
+              avatar: facets(namespace: "profile", names: ["avatar"]) {
+                namespace
+                name
+                value
               }
             }
           }
@@ -4160,7 +6370,7 @@ export const V2HomepageDocument = gql`
     }
   }
 }
-    ${V2FileRefFragmentDoc}`;
+    `;
 
 /**
  * __useV2HomepageQuery__
@@ -4218,6 +6428,64 @@ export type V2HomepageQueryResult = Apollo.QueryResult<
 export function refetchV2HomepageQuery(variables: SchemaTypes.V2HomepageQueryVariables) {
   return { query: V2HomepageDocument, variables: variables };
 }
+export const RequestOfficeReplacementDocument = gql`
+    mutation RequestOfficeReplacement($owner: UUID!, $mime: String!, $size: Long!, $displayName: String) {
+  requestUpload(
+    owner: $owner
+    mime: $mime
+    size: $size
+    action: "REPLACE_CONTENT"
+    displayName: $displayName
+  ) {
+    token
+    url
+  }
+}
+    `;
+export type RequestOfficeReplacementMutationFn = Apollo.MutationFunction<
+  SchemaTypes.RequestOfficeReplacementMutation,
+  SchemaTypes.RequestOfficeReplacementMutationVariables
+>;
+
+/**
+ * __useRequestOfficeReplacementMutation__
+ *
+ * To run a mutation, you first call `useRequestOfficeReplacementMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useRequestOfficeReplacementMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [requestOfficeReplacementMutation, { data, loading, error }] = useRequestOfficeReplacementMutation({
+ *   variables: {
+ *      owner: // value for 'owner'
+ *      mime: // value for 'mime'
+ *      size: // value for 'size'
+ *      displayName: // value for 'displayName'
+ *   },
+ * });
+ */
+export function useRequestOfficeReplacementMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.RequestOfficeReplacementMutation,
+    SchemaTypes.RequestOfficeReplacementMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.RequestOfficeReplacementMutation,
+    SchemaTypes.RequestOfficeReplacementMutationVariables
+  >(RequestOfficeReplacementDocument, options);
+}
+export type RequestOfficeReplacementMutationHookResult = ReturnType<typeof useRequestOfficeReplacementMutation>;
+export type RequestOfficeReplacementMutationResult =
+  Apollo.MutationResult<SchemaTypes.RequestOfficeReplacementMutation>;
+export type RequestOfficeReplacementMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.RequestOfficeReplacementMutation,
+  SchemaTypes.RequestOfficeReplacementMutationVariables
+>;
 export const ExplorerRootSpacesDocument = gql`
     query ExplorerRootSpaces($first: Int!, $after: String) {
   spaces(
@@ -4314,6 +6582,7 @@ export const ExplorerSpaceTreeDocument = gql`
     root: $platform
     maxDepth: 2
     types: ["space"]
+    stopAt: ["template"]
     first: 500
     after: $after
   ) {
@@ -4321,7 +6590,7 @@ export const ExplorerSpaceTreeDocument = gql`
       node {
         id
         ... on Space {
-          ...NativeSubspaceCard
+          ...NativeSpaceCard
           depth
           parent {
             id
@@ -4335,7 +6604,7 @@ export const ExplorerSpaceTreeDocument = gql`
     }
   }
 }
-    ${NativeSubspaceCardFragmentDoc}`;
+    ${NativeSpaceCardFragmentDoc}`;
 
 /**
  * __useExplorerSpaceTreeQuery__
@@ -4400,9 +6669,97 @@ export type ExplorerSpaceTreeQueryResult = Apollo.QueryResult<
 export function refetchExplorerSpaceTreeQuery(variables: SchemaTypes.ExplorerSpaceTreeQueryVariables) {
   return { query: ExplorerSpaceTreeDocument, variables: variables };
 }
+export const ExplorerMemberSpacesDocument = gql`
+    query ExplorerMemberSpaces($after: String) {
+  spaces(
+    filter: {membership: true, includeChildren: true}
+    first: 500
+    after: $after
+  ) {
+    edges {
+      node {
+        ...NativeSpaceCard
+        depth
+        parent {
+          id
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+    ${NativeSpaceCardFragmentDoc}`;
+
+/**
+ * __useExplorerMemberSpacesQuery__
+ *
+ * To run a query within a React component, call `useExplorerMemberSpacesQuery` and pass it any options that fit your needs.
+ * When your component renders, `useExplorerMemberSpacesQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useExplorerMemberSpacesQuery({
+ *   variables: {
+ *      after: // value for 'after'
+ *   },
+ * });
+ */
+export function useExplorerMemberSpacesQuery(
+  baseOptions?: Apollo.QueryHookOptions<
+    SchemaTypes.ExplorerMemberSpacesQuery,
+    SchemaTypes.ExplorerMemberSpacesQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.ExplorerMemberSpacesQuery, SchemaTypes.ExplorerMemberSpacesQueryVariables>(
+    ExplorerMemberSpacesDocument,
+    options
+  );
+}
+export function useExplorerMemberSpacesLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.ExplorerMemberSpacesQuery,
+    SchemaTypes.ExplorerMemberSpacesQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.ExplorerMemberSpacesQuery, SchemaTypes.ExplorerMemberSpacesQueryVariables>(
+    ExplorerMemberSpacesDocument,
+    options
+  );
+}
+export function useExplorerMemberSpacesSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.ExplorerMemberSpacesQuery,
+        SchemaTypes.ExplorerMemberSpacesQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.ExplorerMemberSpacesQuery, SchemaTypes.ExplorerMemberSpacesQueryVariables>(
+    ExplorerMemberSpacesDocument,
+    options
+  );
+}
+export type ExplorerMemberSpacesQueryHookResult = ReturnType<typeof useExplorerMemberSpacesQuery>;
+export type ExplorerMemberSpacesLazyQueryHookResult = ReturnType<typeof useExplorerMemberSpacesLazyQuery>;
+export type ExplorerMemberSpacesSuspenseQueryHookResult = ReturnType<typeof useExplorerMemberSpacesSuspenseQuery>;
+export type ExplorerMemberSpacesQueryResult = Apollo.QueryResult<
+  SchemaTypes.ExplorerMemberSpacesQuery,
+  SchemaTypes.ExplorerMemberSpacesQueryVariables
+>;
+export function refetchExplorerMemberSpacesQuery(variables?: SchemaTypes.ExplorerMemberSpacesQueryVariables) {
+  return { query: ExplorerMemberSpacesDocument, variables: variables };
+}
 export const SettingsPostTemplatesDocument = gql`
-    query SettingsPostTemplates($space: UUID!) {
-  templates(scope: $space, kind: POST) {
+    query SettingsPostTemplates($space: UUID!, $kind: TemplateKind!) {
+  templates(scope: $space, kind: $kind) {
     ...SettingsPostTemplateCard
   }
 }
@@ -4421,6 +6778,7 @@ export const SettingsPostTemplatesDocument = gql`
  * const { data, loading, error } = useSettingsPostTemplatesQuery({
  *   variables: {
  *      space: // value for 'space'
+ *      kind: // value for 'kind'
  *   },
  * });
  */
@@ -4474,9 +6832,9 @@ export function refetchSettingsPostTemplatesQuery(variables: SchemaTypes.Setting
   return { query: SettingsPostTemplatesDocument, variables: variables };
 }
 export const SettingsPostTemplateLibraryDocument = gql`
-    query SettingsPostTemplateLibrary($scope: UUID, $after: String) {
+    query SettingsPostTemplateLibrary($scope: UUID, $after: String, $kind: TemplateKind!) {
   library(
-    filter: {itemType: TEMPLATE, kinds: [POST], scope: $scope}
+    filter: {itemType: TEMPLATE, kinds: [$kind], scope: $scope}
     first: 20
     after: $after
   ) {
@@ -4523,14 +6881,16 @@ export const SettingsPostTemplateLibraryDocument = gql`
  *   variables: {
  *      scope: // value for 'scope'
  *      after: // value for 'after'
+ *      kind: // value for 'kind'
  *   },
  * });
  */
 export function useSettingsPostTemplateLibraryQuery(
-  baseOptions?: Apollo.QueryHookOptions<
+  baseOptions: Apollo.QueryHookOptions<
     SchemaTypes.SettingsPostTemplateLibraryQuery,
     SchemaTypes.SettingsPostTemplateLibraryQueryVariables
-  >
+  > &
+    ({ variables: SchemaTypes.SettingsPostTemplateLibraryQueryVariables; skip?: boolean } | { skip: boolean })
 ) {
   const options = { ...defaultOptions, ...baseOptions };
   return Apollo.useQuery<
@@ -4574,81 +6934,17 @@ export type SettingsPostTemplateLibraryQueryResult = Apollo.QueryResult<
   SchemaTypes.SettingsPostTemplateLibraryQueryVariables
 >;
 export function refetchSettingsPostTemplateLibraryQuery(
-  variables?: SchemaTypes.SettingsPostTemplateLibraryQueryVariables
+  variables: SchemaTypes.SettingsPostTemplateLibraryQueryVariables
 ) {
   return { query: SettingsPostTemplateLibraryDocument, variables: variables };
 }
 export const SettingsPostTemplateContentDocument = gql`
     query SettingsPostTemplateContent($template: UUID!, $after: String) {
-  node(id: $template) {
-    id
-    ... on Template {
-      kind
-      body {
-        id
-        ... on Post {
-          about {
-            displayName
-            description
-          }
-          contentKind
-          links {
-            id
-            uri
-            title
-            description
-            sortOrder
-          }
-          responseKind
-          responsePolicy
-          responseDefaults
-          commentsEnabled
-          content {
-            ... on DocumentContent {
-              document {
-                id
-                docType
-                about {
-                  displayName
-                }
-                textSnapshot
-                preview {
-                  url
-                }
-              }
-            }
-            ... on LinkContent {
-              link {
-                id
-                uri
-                title
-              }
-            }
-            ... on GalleryContent {
-              images {
-                alt
-                file {
-                  url
-                }
-              }
-            }
-            ... on PollContent {
-              question
-              options {
-                id
-                value
-                sortOrder
-              }
-            }
-          }
-        }
-      }
-    }
-  }
   subtree(
     root: $template
+    includeRoot: true
     maxDepth: 2
-    types: ["document"]
+    types: ["template", "post", "document"]
     first: 500
     after: $after
   ) {
@@ -4656,6 +6952,68 @@ export const SettingsPostTemplateContentDocument = gql`
       node {
         id
         entityType
+        ... on Template {
+          kind
+          body {
+            id
+            ... on Post {
+              about {
+                displayName
+                description
+              }
+              contentKind
+              links {
+                id
+                uri
+                title
+                description
+                sortOrder
+              }
+              responseKind
+              responsePolicy
+              responseDefaults
+              commentsEnabled
+              content {
+                ... on DocumentContent {
+                  document {
+                    id
+                    docType
+                    about {
+                      displayName
+                    }
+                    textSnapshot
+                    preview {
+                      url
+                    }
+                  }
+                }
+                ... on LinkContent {
+                  link {
+                    id
+                    uri
+                    title
+                  }
+                }
+                ... on GalleryContent {
+                  images {
+                    alt
+                    file {
+                      url
+                    }
+                  }
+                }
+                ... on PollContent {
+                  question
+                  options {
+                    id
+                    value
+                    sortOrder
+                  }
+                }
+              }
+            }
+          }
+        }
         ... on Document {
           role
           docType
@@ -4901,10 +7259,10 @@ export const SettingsSaveAsSourceDocument = gql`
     ... on Space {
       about {
         displayName
-        avatar {
-          file {
-            url
-          }
+        avatar: facets(namespace: "profile", names: ["avatar"]) {
+          namespace
+          name
+          value
         }
       }
       can {
@@ -4927,10 +7285,10 @@ export const SettingsSaveAsSourceDocument = gql`
         ... on Space {
           about {
             displayName
-            card {
-              file {
-                url
-              }
+            card: facets(namespace: "profile", names: ["card"]) {
+              namespace
+              name
+              value
             }
           }
           isContentPublic
@@ -5162,6 +7520,182 @@ export type SettingsUpdateSpaceTemplateMutationOptions = Apollo.BaseMutationOpti
   SchemaTypes.SettingsUpdateSpaceTemplateMutation,
   SchemaTypes.SettingsUpdateSpaceTemplateMutationVariables
 >;
+export const ResponseDefaultTemplateBodyDocument = gql`
+    query ResponseDefaultTemplateBody($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Template {
+      about {
+        response: facets(namespace: "core", names: ["response_default"]) {
+          name
+          value
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useResponseDefaultTemplateBodyQuery__
+ *
+ * To run a query within a React component, call `useResponseDefaultTemplateBodyQuery` and pass it any options that fit your needs.
+ * When your component renders, `useResponseDefaultTemplateBodyQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useResponseDefaultTemplateBodyQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useResponseDefaultTemplateBodyQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.ResponseDefaultTemplateBodyQuery,
+    SchemaTypes.ResponseDefaultTemplateBodyQueryVariables
+  > &
+    ({ variables: SchemaTypes.ResponseDefaultTemplateBodyQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    SchemaTypes.ResponseDefaultTemplateBodyQuery,
+    SchemaTypes.ResponseDefaultTemplateBodyQueryVariables
+  >(ResponseDefaultTemplateBodyDocument, options);
+}
+export function useResponseDefaultTemplateBodyLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.ResponseDefaultTemplateBodyQuery,
+    SchemaTypes.ResponseDefaultTemplateBodyQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.ResponseDefaultTemplateBodyQuery,
+    SchemaTypes.ResponseDefaultTemplateBodyQueryVariables
+  >(ResponseDefaultTemplateBodyDocument, options);
+}
+export function useResponseDefaultTemplateBodySuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.ResponseDefaultTemplateBodyQuery,
+        SchemaTypes.ResponseDefaultTemplateBodyQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.ResponseDefaultTemplateBodyQuery,
+    SchemaTypes.ResponseDefaultTemplateBodyQueryVariables
+  >(ResponseDefaultTemplateBodyDocument, options);
+}
+export type ResponseDefaultTemplateBodyQueryHookResult = ReturnType<typeof useResponseDefaultTemplateBodyQuery>;
+export type ResponseDefaultTemplateBodyLazyQueryHookResult = ReturnType<typeof useResponseDefaultTemplateBodyLazyQuery>;
+export type ResponseDefaultTemplateBodySuspenseQueryHookResult = ReturnType<
+  typeof useResponseDefaultTemplateBodySuspenseQuery
+>;
+export type ResponseDefaultTemplateBodyQueryResult = Apollo.QueryResult<
+  SchemaTypes.ResponseDefaultTemplateBodyQuery,
+  SchemaTypes.ResponseDefaultTemplateBodyQueryVariables
+>;
+export function refetchResponseDefaultTemplateBodyQuery(
+  variables: SchemaTypes.ResponseDefaultTemplateBodyQueryVariables
+) {
+  return { query: ResponseDefaultTemplateBodyDocument, variables: variables };
+}
+export const ResponseDefaultWhiteboardPreviewDocument = gql`
+    query ResponseDefaultWhiteboardPreview($id: UUID!) {
+  subtree(root: $id, maxDepth: 1, types: ["document"]) {
+    edges {
+      node {
+        id
+        ... on Document {
+          docType
+          preview {
+            url
+          }
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useResponseDefaultWhiteboardPreviewQuery__
+ *
+ * To run a query within a React component, call `useResponseDefaultWhiteboardPreviewQuery` and pass it any options that fit your needs.
+ * When your component renders, `useResponseDefaultWhiteboardPreviewQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useResponseDefaultWhiteboardPreviewQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useResponseDefaultWhiteboardPreviewQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.ResponseDefaultWhiteboardPreviewQuery,
+    SchemaTypes.ResponseDefaultWhiteboardPreviewQueryVariables
+  > &
+    ({ variables: SchemaTypes.ResponseDefaultWhiteboardPreviewQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    SchemaTypes.ResponseDefaultWhiteboardPreviewQuery,
+    SchemaTypes.ResponseDefaultWhiteboardPreviewQueryVariables
+  >(ResponseDefaultWhiteboardPreviewDocument, options);
+}
+export function useResponseDefaultWhiteboardPreviewLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.ResponseDefaultWhiteboardPreviewQuery,
+    SchemaTypes.ResponseDefaultWhiteboardPreviewQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.ResponseDefaultWhiteboardPreviewQuery,
+    SchemaTypes.ResponseDefaultWhiteboardPreviewQueryVariables
+  >(ResponseDefaultWhiteboardPreviewDocument, options);
+}
+export function useResponseDefaultWhiteboardPreviewSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.ResponseDefaultWhiteboardPreviewQuery,
+        SchemaTypes.ResponseDefaultWhiteboardPreviewQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.ResponseDefaultWhiteboardPreviewQuery,
+    SchemaTypes.ResponseDefaultWhiteboardPreviewQueryVariables
+  >(ResponseDefaultWhiteboardPreviewDocument, options);
+}
+export type ResponseDefaultWhiteboardPreviewQueryHookResult = ReturnType<
+  typeof useResponseDefaultWhiteboardPreviewQuery
+>;
+export type ResponseDefaultWhiteboardPreviewLazyQueryHookResult = ReturnType<
+  typeof useResponseDefaultWhiteboardPreviewLazyQuery
+>;
+export type ResponseDefaultWhiteboardPreviewSuspenseQueryHookResult = ReturnType<
+  typeof useResponseDefaultWhiteboardPreviewSuspenseQuery
+>;
+export type ResponseDefaultWhiteboardPreviewQueryResult = Apollo.QueryResult<
+  SchemaTypes.ResponseDefaultWhiteboardPreviewQuery,
+  SchemaTypes.ResponseDefaultWhiteboardPreviewQueryVariables
+>;
+export function refetchResponseDefaultWhiteboardPreviewQuery(
+  variables: SchemaTypes.ResponseDefaultWhiteboardPreviewQueryVariables
+) {
+  return { query: ResponseDefaultWhiteboardPreviewDocument, variables: variables };
+}
 export const CreateSubspaceTemplateDefaultDocument = gql`
     query CreateSubspaceTemplateDefault($root: UUID!) {
   templateDefaults(scope: $root) {
@@ -5431,23 +7965,11 @@ export function refetchCreateSpacePickerLibraryQuery(variables?: SchemaTypes.Cre
 }
 export const CreateSpaceTemplateContentDocument = gql`
     query CreateSpaceTemplateContent($template: UUID!, $after: String) {
-  node(id: $template) {
-    id
-    ... on Template {
-      about {
-        displayName
-        description
-      }
-      tags
-      body {
-        id
-      }
-    }
-  }
   subtree(
     root: $template
+    includeRoot: true
     maxDepth: 2
-    types: ["space", "post"]
+    types: ["template", "space", "post"]
     first: 500
     after: $after
   ) {
@@ -5455,15 +7977,25 @@ export const CreateSpaceTemplateContentDocument = gql`
       node {
         id
         entityType
+        ... on Template {
+          about {
+            displayName
+            description
+          }
+          tags
+          body {
+            id
+          }
+        }
         ... on Space {
           about {
             displayName
             tagline
             description
-            card {
-              file {
-                url
-              }
+            card: facets(namespace: "profile", names: ["card"]) {
+              namespace
+              name
+              value
             }
           }
           tags
@@ -5565,6 +8097,465 @@ export function refetchCreateSpaceTemplateContentQuery(
 ) {
   return { query: CreateSpaceTemplateContentDocument, variables: variables };
 }
+export const ForumPointersDocument = gql`
+    query ForumPointers {
+  config {
+    pointers {
+      forumSpace
+      releasesCategory
+    }
+  }
+}
+    `;
+
+/**
+ * __useForumPointersQuery__
+ *
+ * To run a query within a React component, call `useForumPointersQuery` and pass it any options that fit your needs.
+ * When your component renders, `useForumPointersQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useForumPointersQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useForumPointersQuery(
+  baseOptions?: Apollo.QueryHookOptions<SchemaTypes.ForumPointersQuery, SchemaTypes.ForumPointersQueryVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.ForumPointersQuery, SchemaTypes.ForumPointersQueryVariables>(
+    ForumPointersDocument,
+    options
+  );
+}
+export function useForumPointersLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<SchemaTypes.ForumPointersQuery, SchemaTypes.ForumPointersQueryVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.ForumPointersQuery, SchemaTypes.ForumPointersQueryVariables>(
+    ForumPointersDocument,
+    options
+  );
+}
+export function useForumPointersSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.ForumPointersQuery, SchemaTypes.ForumPointersQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.ForumPointersQuery, SchemaTypes.ForumPointersQueryVariables>(
+    ForumPointersDocument,
+    options
+  );
+}
+export type ForumPointersQueryHookResult = ReturnType<typeof useForumPointersQuery>;
+export type ForumPointersLazyQueryHookResult = ReturnType<typeof useForumPointersLazyQuery>;
+export type ForumPointersSuspenseQueryHookResult = ReturnType<typeof useForumPointersSuspenseQuery>;
+export type ForumPointersQueryResult = Apollo.QueryResult<
+  SchemaTypes.ForumPointersQuery,
+  SchemaTypes.ForumPointersQueryVariables
+>;
+export function refetchForumPointersQuery(variables?: SchemaTypes.ForumPointersQueryVariables) {
+  return { query: ForumPointersDocument, variables: variables };
+}
+export const NativeForumDocument = gql`
+    query NativeForum($forum: UUID!) {
+  node(id: $forum) {
+    id
+    entityType
+    ... on Forum {
+      can {
+        privileges
+      }
+      categories {
+        id
+        entityType
+        handle
+        archived
+        can {
+          privileges
+        }
+        posts {
+          ...ForumDiscussionCard
+        }
+      }
+    }
+  }
+}
+    ${ForumDiscussionCardFragmentDoc}`;
+
+/**
+ * __useNativeForumQuery__
+ *
+ * To run a query within a React component, call `useNativeForumQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNativeForumQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNativeForumQuery({
+ *   variables: {
+ *      forum: // value for 'forum'
+ *   },
+ * });
+ */
+export function useNativeForumQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.NativeForumQuery, SchemaTypes.NativeForumQueryVariables> &
+    ({ variables: SchemaTypes.NativeForumQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.NativeForumQuery, SchemaTypes.NativeForumQueryVariables>(
+    NativeForumDocument,
+    options
+  );
+}
+export function useNativeForumLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<SchemaTypes.NativeForumQuery, SchemaTypes.NativeForumQueryVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.NativeForumQuery, SchemaTypes.NativeForumQueryVariables>(
+    NativeForumDocument,
+    options
+  );
+}
+export function useNativeForumSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.NativeForumQuery, SchemaTypes.NativeForumQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.NativeForumQuery, SchemaTypes.NativeForumQueryVariables>(
+    NativeForumDocument,
+    options
+  );
+}
+export type NativeForumQueryHookResult = ReturnType<typeof useNativeForumQuery>;
+export type NativeForumLazyQueryHookResult = ReturnType<typeof useNativeForumLazyQuery>;
+export type NativeForumSuspenseQueryHookResult = ReturnType<typeof useNativeForumSuspenseQuery>;
+export type NativeForumQueryResult = Apollo.QueryResult<
+  SchemaTypes.NativeForumQuery,
+  SchemaTypes.NativeForumQueryVariables
+>;
+export function refetchNativeForumQuery(variables: SchemaTypes.NativeForumQueryVariables) {
+  return { query: NativeForumDocument, variables: variables };
+}
+export const NativeForumDiscussionDocument = gql`
+    query NativeForumDiscussion($url: String!) {
+  resolve(url: $url) {
+    state
+    node {
+      id
+      entityType
+      ... on Post {
+        ...ForumDiscussionCard
+        about {
+          description
+        }
+        room {
+          can {
+            createMessage
+            react
+            deleteAny
+          }
+        }
+        can {
+          update
+          delete
+          comment
+        }
+      }
+    }
+    ancestors {
+      id
+      entityType
+      ... on ForumCategory {
+        handle
+      }
+    }
+  }
+}
+    ${ForumDiscussionCardFragmentDoc}`;
+
+/**
+ * __useNativeForumDiscussionQuery__
+ *
+ * To run a query within a React component, call `useNativeForumDiscussionQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNativeForumDiscussionQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNativeForumDiscussionQuery({
+ *   variables: {
+ *      url: // value for 'url'
+ *   },
+ * });
+ */
+export function useNativeForumDiscussionQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.NativeForumDiscussionQuery,
+    SchemaTypes.NativeForumDiscussionQueryVariables
+  > &
+    ({ variables: SchemaTypes.NativeForumDiscussionQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.NativeForumDiscussionQuery, SchemaTypes.NativeForumDiscussionQueryVariables>(
+    NativeForumDiscussionDocument,
+    options
+  );
+}
+export function useNativeForumDiscussionLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.NativeForumDiscussionQuery,
+    SchemaTypes.NativeForumDiscussionQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.NativeForumDiscussionQuery, SchemaTypes.NativeForumDiscussionQueryVariables>(
+    NativeForumDiscussionDocument,
+    options
+  );
+}
+export function useNativeForumDiscussionSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeForumDiscussionQuery,
+        SchemaTypes.NativeForumDiscussionQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.NativeForumDiscussionQuery,
+    SchemaTypes.NativeForumDiscussionQueryVariables
+  >(NativeForumDiscussionDocument, options);
+}
+export type NativeForumDiscussionQueryHookResult = ReturnType<typeof useNativeForumDiscussionQuery>;
+export type NativeForumDiscussionLazyQueryHookResult = ReturnType<typeof useNativeForumDiscussionLazyQuery>;
+export type NativeForumDiscussionSuspenseQueryHookResult = ReturnType<typeof useNativeForumDiscussionSuspenseQuery>;
+export type NativeForumDiscussionQueryResult = Apollo.QueryResult<
+  SchemaTypes.NativeForumDiscussionQuery,
+  SchemaTypes.NativeForumDiscussionQueryVariables
+>;
+export function refetchNativeForumDiscussionQuery(variables: SchemaTypes.NativeForumDiscussionQueryVariables) {
+  return { query: NativeForumDiscussionDocument, variables: variables };
+}
+export const ForumCreateDiscussionDocument = gql`
+    mutation ForumCreateDiscussion($input: CreatePostInput!) {
+  createPost(input: $input) {
+    node {
+      id
+      entityType
+      ... on Post {
+        id
+        url
+      }
+    }
+  }
+}
+    `;
+export type ForumCreateDiscussionMutationFn = Apollo.MutationFunction<
+  SchemaTypes.ForumCreateDiscussionMutation,
+  SchemaTypes.ForumCreateDiscussionMutationVariables
+>;
+
+/**
+ * __useForumCreateDiscussionMutation__
+ *
+ * To run a mutation, you first call `useForumCreateDiscussionMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useForumCreateDiscussionMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [forumCreateDiscussionMutation, { data, loading, error }] = useForumCreateDiscussionMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useForumCreateDiscussionMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.ForumCreateDiscussionMutation,
+    SchemaTypes.ForumCreateDiscussionMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.ForumCreateDiscussionMutation,
+    SchemaTypes.ForumCreateDiscussionMutationVariables
+  >(ForumCreateDiscussionDocument, options);
+}
+export type ForumCreateDiscussionMutationHookResult = ReturnType<typeof useForumCreateDiscussionMutation>;
+export type ForumCreateDiscussionMutationResult = Apollo.MutationResult<SchemaTypes.ForumCreateDiscussionMutation>;
+export type ForumCreateDiscussionMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.ForumCreateDiscussionMutation,
+  SchemaTypes.ForumCreateDiscussionMutationVariables
+>;
+export const ForumUpdateDiscussionDocument = gql`
+    mutation ForumUpdateDiscussion($id: UUID!, $about: UpdateAboutInput!) {
+  updatePost(id: $id, about: $about) {
+    node {
+      id
+      entityType
+      ... on Post {
+        id
+        about {
+          displayName
+          description
+        }
+      }
+    }
+  }
+}
+    `;
+export type ForumUpdateDiscussionMutationFn = Apollo.MutationFunction<
+  SchemaTypes.ForumUpdateDiscussionMutation,
+  SchemaTypes.ForumUpdateDiscussionMutationVariables
+>;
+
+/**
+ * __useForumUpdateDiscussionMutation__
+ *
+ * To run a mutation, you first call `useForumUpdateDiscussionMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useForumUpdateDiscussionMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [forumUpdateDiscussionMutation, { data, loading, error }] = useForumUpdateDiscussionMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      about: // value for 'about'
+ *   },
+ * });
+ */
+export function useForumUpdateDiscussionMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.ForumUpdateDiscussionMutation,
+    SchemaTypes.ForumUpdateDiscussionMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.ForumUpdateDiscussionMutation,
+    SchemaTypes.ForumUpdateDiscussionMutationVariables
+  >(ForumUpdateDiscussionDocument, options);
+}
+export type ForumUpdateDiscussionMutationHookResult = ReturnType<typeof useForumUpdateDiscussionMutation>;
+export type ForumUpdateDiscussionMutationResult = Apollo.MutationResult<SchemaTypes.ForumUpdateDiscussionMutation>;
+export type ForumUpdateDiscussionMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.ForumUpdateDiscussionMutation,
+  SchemaTypes.ForumUpdateDiscussionMutationVariables
+>;
+export const ForumMoveDiscussionDocument = gql`
+    mutation ForumMoveDiscussion($id: UUID!, $parent: UUID!) {
+  movePost(id: $id, parent: $parent) {
+    post {
+      id
+      url
+    }
+  }
+}
+    `;
+export type ForumMoveDiscussionMutationFn = Apollo.MutationFunction<
+  SchemaTypes.ForumMoveDiscussionMutation,
+  SchemaTypes.ForumMoveDiscussionMutationVariables
+>;
+
+/**
+ * __useForumMoveDiscussionMutation__
+ *
+ * To run a mutation, you first call `useForumMoveDiscussionMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useForumMoveDiscussionMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [forumMoveDiscussionMutation, { data, loading, error }] = useForumMoveDiscussionMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      parent: // value for 'parent'
+ *   },
+ * });
+ */
+export function useForumMoveDiscussionMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.ForumMoveDiscussionMutation,
+    SchemaTypes.ForumMoveDiscussionMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.ForumMoveDiscussionMutation, SchemaTypes.ForumMoveDiscussionMutationVariables>(
+    ForumMoveDiscussionDocument,
+    options
+  );
+}
+export type ForumMoveDiscussionMutationHookResult = ReturnType<typeof useForumMoveDiscussionMutation>;
+export type ForumMoveDiscussionMutationResult = Apollo.MutationResult<SchemaTypes.ForumMoveDiscussionMutation>;
+export type ForumMoveDiscussionMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.ForumMoveDiscussionMutation,
+  SchemaTypes.ForumMoveDiscussionMutationVariables
+>;
+export const ForumDeleteDiscussionDocument = gql`
+    mutation ForumDeleteDiscussion($id: UUID!) {
+  deletePost(id: $id) {
+    deletedId
+  }
+}
+    `;
+export type ForumDeleteDiscussionMutationFn = Apollo.MutationFunction<
+  SchemaTypes.ForumDeleteDiscussionMutation,
+  SchemaTypes.ForumDeleteDiscussionMutationVariables
+>;
+
+/**
+ * __useForumDeleteDiscussionMutation__
+ *
+ * To run a mutation, you first call `useForumDeleteDiscussionMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useForumDeleteDiscussionMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [forumDeleteDiscussionMutation, { data, loading, error }] = useForumDeleteDiscussionMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useForumDeleteDiscussionMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.ForumDeleteDiscussionMutation,
+    SchemaTypes.ForumDeleteDiscussionMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.ForumDeleteDiscussionMutation,
+    SchemaTypes.ForumDeleteDiscussionMutationVariables
+  >(ForumDeleteDiscussionDocument, options);
+}
+export type ForumDeleteDiscussionMutationHookResult = ReturnType<typeof useForumDeleteDiscussionMutation>;
+export type ForumDeleteDiscussionMutationResult = Apollo.MutationResult<SchemaTypes.ForumDeleteDiscussionMutation>;
+export type ForumDeleteDiscussionMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.ForumDeleteDiscussionMutation,
+  SchemaTypes.ForumDeleteDiscussionMutationVariables
+>;
 export const SpaceSettingsAboutDocument = gql`
     query SpaceSettingsAbout($id: UUID!) {
   node(id: $id) {
@@ -5577,19 +8568,25 @@ export const SpaceSettingsAboutDocument = gql`
         tagline
         description
         location
-        facets {
+        avatar: facets(namespace: "profile", names: ["avatar"]) {
           namespace
           name
           value
         }
-        avatar {
-          ...SpaceSettingsAboutVisual
+        banner: facets(namespace: "profile", names: ["banner"]) {
+          namespace
+          name
+          value
         }
-        banner {
-          ...SpaceSettingsAboutVisual
+        card: facets(namespace: "profile", names: ["card"]) {
+          namespace
+          name
+          value
         }
-        card {
-          ...SpaceSettingsAboutVisual
+        facets(namespace: "core") {
+          namespace
+          name
+          value
         }
       }
       links {
@@ -5599,19 +8596,6 @@ export const SpaceSettingsAboutDocument = gql`
         title
         description
         sortOrder
-      }
-      classifications {
-        id
-        label
-        settings
-        values {
-          id
-          value
-          sortOrder
-        }
-        selected {
-          id
-        }
       }
     }
   }
@@ -5628,7 +8612,7 @@ export const SpaceSettingsAboutDocument = gql`
     }
   }
 }
-    ${SpaceSettingsAboutVisualFragmentDoc}`;
+    `;
 
 /**
  * __useSpaceSettingsAboutQuery__
@@ -6007,132 +8991,6 @@ export type SpaceSettingsRemoveClassificationMutationOptions = Apollo.BaseMutati
   SchemaTypes.SpaceSettingsRemoveClassificationMutation,
   SchemaTypes.SpaceSettingsRemoveClassificationMutationVariables
 >;
-export const SpaceSettingsRequestVisualUploadDocument = gql`
-    mutation SpaceSettingsRequestVisualUpload($owner: UUID!, $mime: String!, $size: Long!, $role: String!) {
-  requestUpload(owner: $owner, mime: $mime, size: $size, role: $role) {
-    token
-    url
-  }
-}
-    `;
-export type SpaceSettingsRequestVisualUploadMutationFn = Apollo.MutationFunction<
-  SchemaTypes.SpaceSettingsRequestVisualUploadMutation,
-  SchemaTypes.SpaceSettingsRequestVisualUploadMutationVariables
->;
-
-/**
- * __useSpaceSettingsRequestVisualUploadMutation__
- *
- * To run a mutation, you first call `useSpaceSettingsRequestVisualUploadMutation` within a React component and pass it any options that fit your needs.
- * When your component renders, `useSpaceSettingsRequestVisualUploadMutation` returns a tuple that includes:
- * - A mutate function that you can call at any time to execute the mutation
- * - An object with fields that represent the current status of the mutation's execution
- *
- * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
- *
- * @example
- * const [spaceSettingsRequestVisualUploadMutation, { data, loading, error }] = useSpaceSettingsRequestVisualUploadMutation({
- *   variables: {
- *      owner: // value for 'owner'
- *      mime: // value for 'mime'
- *      size: // value for 'size'
- *      role: // value for 'role'
- *   },
- * });
- */
-export function useSpaceSettingsRequestVisualUploadMutation(
-  baseOptions?: Apollo.MutationHookOptions<
-    SchemaTypes.SpaceSettingsRequestVisualUploadMutation,
-    SchemaTypes.SpaceSettingsRequestVisualUploadMutationVariables
-  >
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useMutation<
-    SchemaTypes.SpaceSettingsRequestVisualUploadMutation,
-    SchemaTypes.SpaceSettingsRequestVisualUploadMutationVariables
-  >(SpaceSettingsRequestVisualUploadDocument, options);
-}
-export type SpaceSettingsRequestVisualUploadMutationHookResult = ReturnType<
-  typeof useSpaceSettingsRequestVisualUploadMutation
->;
-export type SpaceSettingsRequestVisualUploadMutationResult =
-  Apollo.MutationResult<SchemaTypes.SpaceSettingsRequestVisualUploadMutation>;
-export type SpaceSettingsRequestVisualUploadMutationOptions = Apollo.BaseMutationOptions<
-  SchemaTypes.SpaceSettingsRequestVisualUploadMutation,
-  SchemaTypes.SpaceSettingsRequestVisualUploadMutationVariables
->;
-export const SpaceSettingsAttachVisualDocument = gql`
-    mutation SpaceSettingsAttachVisual($owner: UUID!, $file: UUID!, $role: String!, $displayName: String!, $alt: String) {
-  attachFile(
-    owner: $owner
-    file: $file
-    role: $role
-    displayName: $displayName
-    alt: $alt
-  ) {
-    id
-    entityType
-    ... on Space {
-      about {
-        avatar {
-          ...SpaceSettingsAboutVisual
-        }
-        banner {
-          ...SpaceSettingsAboutVisual
-        }
-        card {
-          ...SpaceSettingsAboutVisual
-        }
-      }
-    }
-  }
-}
-    ${SpaceSettingsAboutVisualFragmentDoc}`;
-export type SpaceSettingsAttachVisualMutationFn = Apollo.MutationFunction<
-  SchemaTypes.SpaceSettingsAttachVisualMutation,
-  SchemaTypes.SpaceSettingsAttachVisualMutationVariables
->;
-
-/**
- * __useSpaceSettingsAttachVisualMutation__
- *
- * To run a mutation, you first call `useSpaceSettingsAttachVisualMutation` within a React component and pass it any options that fit your needs.
- * When your component renders, `useSpaceSettingsAttachVisualMutation` returns a tuple that includes:
- * - A mutate function that you can call at any time to execute the mutation
- * - An object with fields that represent the current status of the mutation's execution
- *
- * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
- *
- * @example
- * const [spaceSettingsAttachVisualMutation, { data, loading, error }] = useSpaceSettingsAttachVisualMutation({
- *   variables: {
- *      owner: // value for 'owner'
- *      file: // value for 'file'
- *      role: // value for 'role'
- *      displayName: // value for 'displayName'
- *      alt: // value for 'alt'
- *   },
- * });
- */
-export function useSpaceSettingsAttachVisualMutation(
-  baseOptions?: Apollo.MutationHookOptions<
-    SchemaTypes.SpaceSettingsAttachVisualMutation,
-    SchemaTypes.SpaceSettingsAttachVisualMutationVariables
-  >
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useMutation<
-    SchemaTypes.SpaceSettingsAttachVisualMutation,
-    SchemaTypes.SpaceSettingsAttachVisualMutationVariables
-  >(SpaceSettingsAttachVisualDocument, options);
-}
-export type SpaceSettingsAttachVisualMutationHookResult = ReturnType<typeof useSpaceSettingsAttachVisualMutation>;
-export type SpaceSettingsAttachVisualMutationResult =
-  Apollo.MutationResult<SchemaTypes.SpaceSettingsAttachVisualMutation>;
-export type SpaceSettingsAttachVisualMutationOptions = Apollo.BaseMutationOptions<
-  SchemaTypes.SpaceSettingsAttachVisualMutation,
-  SchemaTypes.SpaceSettingsAttachVisualMutationVariables
->;
 export const SpaceSettingsAccountDocument = gql`
     query SpaceSettingsAccount($id: UUID!) {
   node(id: $id) {
@@ -6146,10 +9004,10 @@ export const SpaceSettingsAccountDocument = gql`
         actorType
         about {
           displayName
-          avatar {
-            file {
-              url
-            }
+          avatar: facets(namespace: "profile", names: ["avatar"]) {
+            namespace
+            name
+            value
           }
         }
       }
@@ -6370,6 +9228,308 @@ export type SpaceSettingsUpdateApplicationFormMutationResult =
 export type SpaceSettingsUpdateApplicationFormMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.SpaceSettingsUpdateApplicationFormMutation,
   SchemaTypes.SpaceSettingsUpdateApplicationFormMutationVariables
+>;
+export const SpaceSettingsUpdateGuidelinesDocument = gql`
+    mutation SpaceSettingsUpdateGuidelines($id: UUID!, $guidelines: JSON!) {
+  updateSpace(id: $id, guidelines: $guidelines) {
+    id
+    guidelines
+  }
+}
+    `;
+export type SpaceSettingsUpdateGuidelinesMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SpaceSettingsUpdateGuidelinesMutation,
+  SchemaTypes.SpaceSettingsUpdateGuidelinesMutationVariables
+>;
+
+/**
+ * __useSpaceSettingsUpdateGuidelinesMutation__
+ *
+ * To run a mutation, you first call `useSpaceSettingsUpdateGuidelinesMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSpaceSettingsUpdateGuidelinesMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [spaceSettingsUpdateGuidelinesMutation, { data, loading, error }] = useSpaceSettingsUpdateGuidelinesMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      guidelines: // value for 'guidelines'
+ *   },
+ * });
+ */
+export function useSpaceSettingsUpdateGuidelinesMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SpaceSettingsUpdateGuidelinesMutation,
+    SchemaTypes.SpaceSettingsUpdateGuidelinesMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.SpaceSettingsUpdateGuidelinesMutation,
+    SchemaTypes.SpaceSettingsUpdateGuidelinesMutationVariables
+  >(SpaceSettingsUpdateGuidelinesDocument, options);
+}
+export type SpaceSettingsUpdateGuidelinesMutationHookResult = ReturnType<
+  typeof useSpaceSettingsUpdateGuidelinesMutation
+>;
+export type SpaceSettingsUpdateGuidelinesMutationResult =
+  Apollo.MutationResult<SchemaTypes.SpaceSettingsUpdateGuidelinesMutation>;
+export type SpaceSettingsUpdateGuidelinesMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SpaceSettingsUpdateGuidelinesMutation,
+  SchemaTypes.SpaceSettingsUpdateGuidelinesMutationVariables
+>;
+export const SpaceSettingsGuidelinesTemplateDocument = gql`
+    query SpaceSettingsGuidelinesTemplate($template: UUID!) {
+  node(id: $template) {
+    id
+    ... on Template {
+      about {
+        facets(namespace: "core", names: ["guidelines", "link_role.guidelines"]) {
+          namespace
+          name
+          value
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useSpaceSettingsGuidelinesTemplateQuery__
+ *
+ * To run a query within a React component, call `useSpaceSettingsGuidelinesTemplateQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSpaceSettingsGuidelinesTemplateQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSpaceSettingsGuidelinesTemplateQuery({
+ *   variables: {
+ *      template: // value for 'template'
+ *   },
+ * });
+ */
+export function useSpaceSettingsGuidelinesTemplateQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.SpaceSettingsGuidelinesTemplateQuery,
+    SchemaTypes.SpaceSettingsGuidelinesTemplateQueryVariables
+  > &
+    ({ variables: SchemaTypes.SpaceSettingsGuidelinesTemplateQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    SchemaTypes.SpaceSettingsGuidelinesTemplateQuery,
+    SchemaTypes.SpaceSettingsGuidelinesTemplateQueryVariables
+  >(SpaceSettingsGuidelinesTemplateDocument, options);
+}
+export function useSpaceSettingsGuidelinesTemplateLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.SpaceSettingsGuidelinesTemplateQuery,
+    SchemaTypes.SpaceSettingsGuidelinesTemplateQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.SpaceSettingsGuidelinesTemplateQuery,
+    SchemaTypes.SpaceSettingsGuidelinesTemplateQueryVariables
+  >(SpaceSettingsGuidelinesTemplateDocument, options);
+}
+export function useSpaceSettingsGuidelinesTemplateSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.SpaceSettingsGuidelinesTemplateQuery,
+        SchemaTypes.SpaceSettingsGuidelinesTemplateQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.SpaceSettingsGuidelinesTemplateQuery,
+    SchemaTypes.SpaceSettingsGuidelinesTemplateQueryVariables
+  >(SpaceSettingsGuidelinesTemplateDocument, options);
+}
+export type SpaceSettingsGuidelinesTemplateQueryHookResult = ReturnType<typeof useSpaceSettingsGuidelinesTemplateQuery>;
+export type SpaceSettingsGuidelinesTemplateLazyQueryHookResult = ReturnType<
+  typeof useSpaceSettingsGuidelinesTemplateLazyQuery
+>;
+export type SpaceSettingsGuidelinesTemplateSuspenseQueryHookResult = ReturnType<
+  typeof useSpaceSettingsGuidelinesTemplateSuspenseQuery
+>;
+export type SpaceSettingsGuidelinesTemplateQueryResult = Apollo.QueryResult<
+  SchemaTypes.SpaceSettingsGuidelinesTemplateQuery,
+  SchemaTypes.SpaceSettingsGuidelinesTemplateQueryVariables
+>;
+export function refetchSpaceSettingsGuidelinesTemplateQuery(
+  variables: SchemaTypes.SpaceSettingsGuidelinesTemplateQueryVariables
+) {
+  return { query: SpaceSettingsGuidelinesTemplateDocument, variables: variables };
+}
+export const SpaceSettingsApplyGuidelinesTemplateDocument = gql`
+    mutation SpaceSettingsApplyGuidelinesTemplate($space: UUID!, $template: UUID!) {
+  applyTemplate(target: $space, template: $template, mode: "replace") {
+    node {
+      id
+    }
+  }
+}
+    `;
+export type SpaceSettingsApplyGuidelinesTemplateMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SpaceSettingsApplyGuidelinesTemplateMutation,
+  SchemaTypes.SpaceSettingsApplyGuidelinesTemplateMutationVariables
+>;
+
+/**
+ * __useSpaceSettingsApplyGuidelinesTemplateMutation__
+ *
+ * To run a mutation, you first call `useSpaceSettingsApplyGuidelinesTemplateMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSpaceSettingsApplyGuidelinesTemplateMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [spaceSettingsApplyGuidelinesTemplateMutation, { data, loading, error }] = useSpaceSettingsApplyGuidelinesTemplateMutation({
+ *   variables: {
+ *      space: // value for 'space'
+ *      template: // value for 'template'
+ *   },
+ * });
+ */
+export function useSpaceSettingsApplyGuidelinesTemplateMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SpaceSettingsApplyGuidelinesTemplateMutation,
+    SchemaTypes.SpaceSettingsApplyGuidelinesTemplateMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.SpaceSettingsApplyGuidelinesTemplateMutation,
+    SchemaTypes.SpaceSettingsApplyGuidelinesTemplateMutationVariables
+  >(SpaceSettingsApplyGuidelinesTemplateDocument, options);
+}
+export type SpaceSettingsApplyGuidelinesTemplateMutationHookResult = ReturnType<
+  typeof useSpaceSettingsApplyGuidelinesTemplateMutation
+>;
+export type SpaceSettingsApplyGuidelinesTemplateMutationResult =
+  Apollo.MutationResult<SchemaTypes.SpaceSettingsApplyGuidelinesTemplateMutation>;
+export type SpaceSettingsApplyGuidelinesTemplateMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SpaceSettingsApplyGuidelinesTemplateMutation,
+  SchemaTypes.SpaceSettingsApplyGuidelinesTemplateMutationVariables
+>;
+export const SpaceSettingsCreateGuidelinesTemplateDocument = gql`
+    mutation SpaceSettingsCreateGuidelinesTemplate($scope: UUID!, $about: UpdateAboutInput!, $init: TemplateInitInput!) {
+  createTemplate(scope: $scope, kind: GUIDELINES, about: $about, init: $init) {
+    node {
+      id
+    }
+  }
+}
+    `;
+export type SpaceSettingsCreateGuidelinesTemplateMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SpaceSettingsCreateGuidelinesTemplateMutation,
+  SchemaTypes.SpaceSettingsCreateGuidelinesTemplateMutationVariables
+>;
+
+/**
+ * __useSpaceSettingsCreateGuidelinesTemplateMutation__
+ *
+ * To run a mutation, you first call `useSpaceSettingsCreateGuidelinesTemplateMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSpaceSettingsCreateGuidelinesTemplateMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [spaceSettingsCreateGuidelinesTemplateMutation, { data, loading, error }] = useSpaceSettingsCreateGuidelinesTemplateMutation({
+ *   variables: {
+ *      scope: // value for 'scope'
+ *      about: // value for 'about'
+ *      init: // value for 'init'
+ *   },
+ * });
+ */
+export function useSpaceSettingsCreateGuidelinesTemplateMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SpaceSettingsCreateGuidelinesTemplateMutation,
+    SchemaTypes.SpaceSettingsCreateGuidelinesTemplateMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.SpaceSettingsCreateGuidelinesTemplateMutation,
+    SchemaTypes.SpaceSettingsCreateGuidelinesTemplateMutationVariables
+  >(SpaceSettingsCreateGuidelinesTemplateDocument, options);
+}
+export type SpaceSettingsCreateGuidelinesTemplateMutationHookResult = ReturnType<
+  typeof useSpaceSettingsCreateGuidelinesTemplateMutation
+>;
+export type SpaceSettingsCreateGuidelinesTemplateMutationResult =
+  Apollo.MutationResult<SchemaTypes.SpaceSettingsCreateGuidelinesTemplateMutation>;
+export type SpaceSettingsCreateGuidelinesTemplateMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SpaceSettingsCreateGuidelinesTemplateMutation,
+  SchemaTypes.SpaceSettingsCreateGuidelinesTemplateMutationVariables
+>;
+export const SpaceSettingsUpdateGuidelinesTemplateDocument = gql`
+    mutation SpaceSettingsUpdateGuidelinesTemplate($id: UUID!, $about: UpdateAboutInput!, $init: TemplateInitInput!, $tags: [String!]!) {
+  updateTemplate(id: $id, about: $about, init: $init, tags: $tags) {
+    node {
+      id
+    }
+  }
+}
+    `;
+export type SpaceSettingsUpdateGuidelinesTemplateMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SpaceSettingsUpdateGuidelinesTemplateMutation,
+  SchemaTypes.SpaceSettingsUpdateGuidelinesTemplateMutationVariables
+>;
+
+/**
+ * __useSpaceSettingsUpdateGuidelinesTemplateMutation__
+ *
+ * To run a mutation, you first call `useSpaceSettingsUpdateGuidelinesTemplateMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSpaceSettingsUpdateGuidelinesTemplateMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [spaceSettingsUpdateGuidelinesTemplateMutation, { data, loading, error }] = useSpaceSettingsUpdateGuidelinesTemplateMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      about: // value for 'about'
+ *      init: // value for 'init'
+ *      tags: // value for 'tags'
+ *   },
+ * });
+ */
+export function useSpaceSettingsUpdateGuidelinesTemplateMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SpaceSettingsUpdateGuidelinesTemplateMutation,
+    SchemaTypes.SpaceSettingsUpdateGuidelinesTemplateMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.SpaceSettingsUpdateGuidelinesTemplateMutation,
+    SchemaTypes.SpaceSettingsUpdateGuidelinesTemplateMutationVariables
+  >(SpaceSettingsUpdateGuidelinesTemplateDocument, options);
+}
+export type SpaceSettingsUpdateGuidelinesTemplateMutationHookResult = ReturnType<
+  typeof useSpaceSettingsUpdateGuidelinesTemplateMutation
+>;
+export type SpaceSettingsUpdateGuidelinesTemplateMutationResult =
+  Apollo.MutationResult<SchemaTypes.SpaceSettingsUpdateGuidelinesTemplateMutation>;
+export type SpaceSettingsUpdateGuidelinesTemplateMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SpaceSettingsUpdateGuidelinesTemplateMutation,
+  SchemaTypes.SpaceSettingsUpdateGuidelinesTemplateMutationVariables
 >;
 export const SpaceSettingsDeleteGateDocument = gql`
     query SpaceSettingsDeleteGate($id: UUID!) {
@@ -6752,6 +9912,177 @@ export type SpaceSettingsSetTrustedOrganizationsMutationResult =
 export type SpaceSettingsSetTrustedOrganizationsMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.SpaceSettingsSetTrustedOrganizationsMutation,
   SchemaTypes.SpaceSettingsSetTrustedOrganizationsMutationVariables
+>;
+export const SpaceStorageFilesDocument = gql`
+    query SpaceStorageFiles($space: UUID!, $after: String) {
+  files(resource: $space, first: 100, after: $after) {
+    edges {
+      node {
+        id
+        name
+        size
+        createdAt
+        uploadedBy {
+          about {
+            displayName
+          }
+          url
+        }
+        folder {
+          id
+          ... on Space {
+            about {
+              displayName
+            }
+          }
+          ... on Post {
+            about {
+              displayName
+            }
+          }
+          ... on Document {
+            optionalAbout: about {
+              displayName
+            }
+          }
+          ... on Template {
+            about {
+              displayName
+            }
+          }
+          ... on InnovationPack {
+            about {
+              displayName
+            }
+          }
+          ... on Actor {
+            optionalAbout: about {
+              displayName
+            }
+          }
+        }
+        can {
+          delete
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+    `;
+
+/**
+ * __useSpaceStorageFilesQuery__
+ *
+ * To run a query within a React component, call `useSpaceStorageFilesQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSpaceStorageFilesQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSpaceStorageFilesQuery({
+ *   variables: {
+ *      space: // value for 'space'
+ *      after: // value for 'after'
+ *   },
+ * });
+ */
+export function useSpaceStorageFilesQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.SpaceStorageFilesQuery,
+    SchemaTypes.SpaceStorageFilesQueryVariables
+  > &
+    ({ variables: SchemaTypes.SpaceStorageFilesQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.SpaceStorageFilesQuery, SchemaTypes.SpaceStorageFilesQueryVariables>(
+    SpaceStorageFilesDocument,
+    options
+  );
+}
+export function useSpaceStorageFilesLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.SpaceStorageFilesQuery,
+    SchemaTypes.SpaceStorageFilesQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.SpaceStorageFilesQuery, SchemaTypes.SpaceStorageFilesQueryVariables>(
+    SpaceStorageFilesDocument,
+    options
+  );
+}
+export function useSpaceStorageFilesSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.SpaceStorageFilesQuery, SchemaTypes.SpaceStorageFilesQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.SpaceStorageFilesQuery, SchemaTypes.SpaceStorageFilesQueryVariables>(
+    SpaceStorageFilesDocument,
+    options
+  );
+}
+export type SpaceStorageFilesQueryHookResult = ReturnType<typeof useSpaceStorageFilesQuery>;
+export type SpaceStorageFilesLazyQueryHookResult = ReturnType<typeof useSpaceStorageFilesLazyQuery>;
+export type SpaceStorageFilesSuspenseQueryHookResult = ReturnType<typeof useSpaceStorageFilesSuspenseQuery>;
+export type SpaceStorageFilesQueryResult = Apollo.QueryResult<
+  SchemaTypes.SpaceStorageFilesQuery,
+  SchemaTypes.SpaceStorageFilesQueryVariables
+>;
+export function refetchSpaceStorageFilesQuery(variables: SchemaTypes.SpaceStorageFilesQueryVariables) {
+  return { query: SpaceStorageFilesDocument, variables: variables };
+}
+export const DeleteSpaceStorageFileDocument = gql`
+    mutation DeleteSpaceStorageFile($id: UUID!) {
+  deleteFile(id: $id) {
+    deletedId
+  }
+}
+    `;
+export type DeleteSpaceStorageFileMutationFn = Apollo.MutationFunction<
+  SchemaTypes.DeleteSpaceStorageFileMutation,
+  SchemaTypes.DeleteSpaceStorageFileMutationVariables
+>;
+
+/**
+ * __useDeleteSpaceStorageFileMutation__
+ *
+ * To run a mutation, you first call `useDeleteSpaceStorageFileMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useDeleteSpaceStorageFileMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [deleteSpaceStorageFileMutation, { data, loading, error }] = useDeleteSpaceStorageFileMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useDeleteSpaceStorageFileMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.DeleteSpaceStorageFileMutation,
+    SchemaTypes.DeleteSpaceStorageFileMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.DeleteSpaceStorageFileMutation,
+    SchemaTypes.DeleteSpaceStorageFileMutationVariables
+  >(DeleteSpaceStorageFileDocument, options);
+}
+export type DeleteSpaceStorageFileMutationHookResult = ReturnType<typeof useDeleteSpaceStorageFileMutation>;
+export type DeleteSpaceStorageFileMutationResult = Apollo.MutationResult<SchemaTypes.DeleteSpaceStorageFileMutation>;
+export type DeleteSpaceStorageFileMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.DeleteSpaceStorageFileMutation,
+  SchemaTypes.DeleteSpaceStorageFileMutationVariables
 >;
 export const CreateSubspaceRootDocument = gql`
     query CreateSubspaceRoot($root: UUID!) {
@@ -7172,6 +10503,181 @@ export type SetSpaceSettingsSubspaceDefaultTemplateMutationOptions = Apollo.Base
   SchemaTypes.SetSpaceSettingsSubspaceDefaultTemplateMutation,
   SchemaTypes.SetSpaceSettingsSubspaceDefaultTemplateMutationVariables
 >;
+export const NativeUserPageFaceDocument = gql`
+    query NativeUserPageFace($id: UUID!, $details: Boolean!) {
+  node(id: $id) {
+    id
+    ... on User {
+      url
+      about {
+        displayName
+        tagline @include(if: $details)
+        description @include(if: $details)
+        location @include(if: $details)
+        avatar: facets(namespace: "profile", names: ["avatar"]) {
+          namespace
+          name
+          value
+        }
+        core: facets(namespace: "core") @include(if: $details) {
+          namespace
+          name
+          value
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useNativeUserPageFaceQuery__
+ *
+ * To run a query within a React component, call `useNativeUserPageFaceQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNativeUserPageFaceQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNativeUserPageFaceQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *      details: // value for 'details'
+ *   },
+ * });
+ */
+export function useNativeUserPageFaceQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.NativeUserPageFaceQuery,
+    SchemaTypes.NativeUserPageFaceQueryVariables
+  > &
+    ({ variables: SchemaTypes.NativeUserPageFaceQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.NativeUserPageFaceQuery, SchemaTypes.NativeUserPageFaceQueryVariables>(
+    NativeUserPageFaceDocument,
+    options
+  );
+}
+export function useNativeUserPageFaceLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.NativeUserPageFaceQuery,
+    SchemaTypes.NativeUserPageFaceQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.NativeUserPageFaceQuery, SchemaTypes.NativeUserPageFaceQueryVariables>(
+    NativeUserPageFaceDocument,
+    options
+  );
+}
+export function useNativeUserPageFaceSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.NativeUserPageFaceQuery, SchemaTypes.NativeUserPageFaceQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.NativeUserPageFaceQuery, SchemaTypes.NativeUserPageFaceQueryVariables>(
+    NativeUserPageFaceDocument,
+    options
+  );
+}
+export type NativeUserPageFaceQueryHookResult = ReturnType<typeof useNativeUserPageFaceQuery>;
+export type NativeUserPageFaceLazyQueryHookResult = ReturnType<typeof useNativeUserPageFaceLazyQuery>;
+export type NativeUserPageFaceSuspenseQueryHookResult = ReturnType<typeof useNativeUserPageFaceSuspenseQuery>;
+export type NativeUserPageFaceQueryResult = Apollo.QueryResult<
+  SchemaTypes.NativeUserPageFaceQuery,
+  SchemaTypes.NativeUserPageFaceQueryVariables
+>;
+export function refetchNativeUserPageFaceQuery(variables: SchemaTypes.NativeUserPageFaceQueryVariables) {
+  return { query: NativeUserPageFaceDocument, variables: variables };
+}
+export const UserSecurityAuthenticationMethodsDocument = gql`
+    query UserSecurityAuthenticationMethods {
+  viewer {
+    actor {
+      id
+      ... on User {
+        credentialTypes
+        oidcProviders
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useUserSecurityAuthenticationMethodsQuery__
+ *
+ * To run a query within a React component, call `useUserSecurityAuthenticationMethodsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useUserSecurityAuthenticationMethodsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useUserSecurityAuthenticationMethodsQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useUserSecurityAuthenticationMethodsQuery(
+  baseOptions?: Apollo.QueryHookOptions<
+    SchemaTypes.UserSecurityAuthenticationMethodsQuery,
+    SchemaTypes.UserSecurityAuthenticationMethodsQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    SchemaTypes.UserSecurityAuthenticationMethodsQuery,
+    SchemaTypes.UserSecurityAuthenticationMethodsQueryVariables
+  >(UserSecurityAuthenticationMethodsDocument, options);
+}
+export function useUserSecurityAuthenticationMethodsLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.UserSecurityAuthenticationMethodsQuery,
+    SchemaTypes.UserSecurityAuthenticationMethodsQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.UserSecurityAuthenticationMethodsQuery,
+    SchemaTypes.UserSecurityAuthenticationMethodsQueryVariables
+  >(UserSecurityAuthenticationMethodsDocument, options);
+}
+export function useUserSecurityAuthenticationMethodsSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.UserSecurityAuthenticationMethodsQuery,
+        SchemaTypes.UserSecurityAuthenticationMethodsQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.UserSecurityAuthenticationMethodsQuery,
+    SchemaTypes.UserSecurityAuthenticationMethodsQueryVariables
+  >(UserSecurityAuthenticationMethodsDocument, options);
+}
+export type UserSecurityAuthenticationMethodsQueryHookResult = ReturnType<
+  typeof useUserSecurityAuthenticationMethodsQuery
+>;
+export type UserSecurityAuthenticationMethodsLazyQueryHookResult = ReturnType<
+  typeof useUserSecurityAuthenticationMethodsLazyQuery
+>;
+export type UserSecurityAuthenticationMethodsSuspenseQueryHookResult = ReturnType<
+  typeof useUserSecurityAuthenticationMethodsSuspenseQuery
+>;
+export type UserSecurityAuthenticationMethodsQueryResult = Apollo.QueryResult<
+  SchemaTypes.UserSecurityAuthenticationMethodsQuery,
+  SchemaTypes.UserSecurityAuthenticationMethodsQueryVariables
+>;
+export function refetchUserSecurityAuthenticationMethodsQuery(
+  variables?: SchemaTypes.UserSecurityAuthenticationMethodsQueryVariables
+) {
+  return { query: UserSecurityAuthenticationMethodsDocument, variables: variables };
+}
 export const V2SavePersonalSettingsDocument = gql`
     mutation V2SavePersonalSettings($id: UUID!, $value: JSON!) {
   setSettings(id: $id, namespace: "core", name: "user_settings", value: $value) {
@@ -7229,10 +10735,10 @@ export const ChatRecipientDirectoryDocument = gql`
         about {
           displayName
           location
-          avatar {
-            file {
-              url
-            }
+          avatar: facets(namespace: "profile", names: ["avatar"]) {
+            namespace
+            name
+            value
           }
         }
       }
@@ -7306,6 +10812,293 @@ export type ChatRecipientDirectoryQueryResult = Apollo.QueryResult<
 export function refetchChatRecipientDirectoryQuery(variables: SchemaTypes.ChatRecipientDirectoryQueryVariables) {
   return { query: ChatRecipientDirectoryDocument, variables: variables };
 }
+export const V2InboxDocument = gql`
+    query V2Inbox($showInbox: Boolean!, $after: String, $categories: [NotificationCategory!]) {
+  viewer {
+    id
+    unread {
+      notifications
+      byCategory {
+        category
+        count
+      }
+    }
+  }
+  notifications(first: 20, after: $after, categories: $categories) @include(if: $showInbox) {
+    edges {
+      cursor
+      node {
+        id
+        type
+        category
+        state
+        createdAt
+        payload
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+    `;
+
+/**
+ * __useV2InboxQuery__
+ *
+ * To run a query within a React component, call `useV2InboxQuery` and pass it any options that fit your needs.
+ * When your component renders, `useV2InboxQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useV2InboxQuery({
+ *   variables: {
+ *      showInbox: // value for 'showInbox'
+ *      after: // value for 'after'
+ *      categories: // value for 'categories'
+ *   },
+ * });
+ */
+export function useV2InboxQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.V2InboxQuery, SchemaTypes.V2InboxQueryVariables> &
+    ({ variables: SchemaTypes.V2InboxQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.V2InboxQuery, SchemaTypes.V2InboxQueryVariables>(V2InboxDocument, options);
+}
+export function useV2InboxLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<SchemaTypes.V2InboxQuery, SchemaTypes.V2InboxQueryVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.V2InboxQuery, SchemaTypes.V2InboxQueryVariables>(V2InboxDocument, options);
+}
+export function useV2InboxSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.V2InboxQuery, SchemaTypes.V2InboxQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.V2InboxQuery, SchemaTypes.V2InboxQueryVariables>(V2InboxDocument, options);
+}
+export type V2InboxQueryHookResult = ReturnType<typeof useV2InboxQuery>;
+export type V2InboxLazyQueryHookResult = ReturnType<typeof useV2InboxLazyQuery>;
+export type V2InboxSuspenseQueryHookResult = ReturnType<typeof useV2InboxSuspenseQuery>;
+export type V2InboxQueryResult = Apollo.QueryResult<SchemaTypes.V2InboxQuery, SchemaTypes.V2InboxQueryVariables>;
+export function refetchV2InboxQuery(variables: SchemaTypes.V2InboxQueryVariables) {
+  return { query: V2InboxDocument, variables: variables };
+}
+export const V2MarkInboxDocument = gql`
+    mutation V2MarkInbox($ids: [UUID!], $categories: [NotificationCategory!], $state: NotificationState!) {
+  markNotifications(ids: $ids, categories: $categories, state: $state) {
+    id
+    unread {
+      notifications
+      byCategory {
+        category
+        count
+      }
+    }
+  }
+}
+    `;
+export type V2MarkInboxMutationFn = Apollo.MutationFunction<
+  SchemaTypes.V2MarkInboxMutation,
+  SchemaTypes.V2MarkInboxMutationVariables
+>;
+
+/**
+ * __useV2MarkInboxMutation__
+ *
+ * To run a mutation, you first call `useV2MarkInboxMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useV2MarkInboxMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [v2MarkInboxMutation, { data, loading, error }] = useV2MarkInboxMutation({
+ *   variables: {
+ *      ids: // value for 'ids'
+ *      categories: // value for 'categories'
+ *      state: // value for 'state'
+ *   },
+ * });
+ */
+export function useV2MarkInboxMutation(
+  baseOptions?: Apollo.MutationHookOptions<SchemaTypes.V2MarkInboxMutation, SchemaTypes.V2MarkInboxMutationVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.V2MarkInboxMutation, SchemaTypes.V2MarkInboxMutationVariables>(
+    V2MarkInboxDocument,
+    options
+  );
+}
+export type V2MarkInboxMutationHookResult = ReturnType<typeof useV2MarkInboxMutation>;
+export type V2MarkInboxMutationResult = Apollo.MutationResult<SchemaTypes.V2MarkInboxMutation>;
+export type V2MarkInboxMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.V2MarkInboxMutation,
+  SchemaTypes.V2MarkInboxMutationVariables
+>;
+export const V2InboxFacesDocument = gql`
+    query V2InboxFaces($ids: [UUID!]!) {
+  viewer {
+    id
+  }
+  readMeta(ids: $ids) {
+    id
+    meta {
+      displayName
+      avatar: facets(namespace: "profile", names: ["avatar"]) {
+        namespace
+        name
+        value
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useV2InboxFacesQuery__
+ *
+ * To run a query within a React component, call `useV2InboxFacesQuery` and pass it any options that fit your needs.
+ * When your component renders, `useV2InboxFacesQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useV2InboxFacesQuery({
+ *   variables: {
+ *      ids: // value for 'ids'
+ *   },
+ * });
+ */
+export function useV2InboxFacesQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.V2InboxFacesQuery, SchemaTypes.V2InboxFacesQueryVariables> &
+    ({ variables: SchemaTypes.V2InboxFacesQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.V2InboxFacesQuery, SchemaTypes.V2InboxFacesQueryVariables>(
+    V2InboxFacesDocument,
+    options
+  );
+}
+export function useV2InboxFacesLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<SchemaTypes.V2InboxFacesQuery, SchemaTypes.V2InboxFacesQueryVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.V2InboxFacesQuery, SchemaTypes.V2InboxFacesQueryVariables>(
+    V2InboxFacesDocument,
+    options
+  );
+}
+export function useV2InboxFacesSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.V2InboxFacesQuery, SchemaTypes.V2InboxFacesQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.V2InboxFacesQuery, SchemaTypes.V2InboxFacesQueryVariables>(
+    V2InboxFacesDocument,
+    options
+  );
+}
+export type V2InboxFacesQueryHookResult = ReturnType<typeof useV2InboxFacesQuery>;
+export type V2InboxFacesLazyQueryHookResult = ReturnType<typeof useV2InboxFacesLazyQuery>;
+export type V2InboxFacesSuspenseQueryHookResult = ReturnType<typeof useV2InboxFacesSuspenseQuery>;
+export type V2InboxFacesQueryResult = Apollo.QueryResult<
+  SchemaTypes.V2InboxFacesQuery,
+  SchemaTypes.V2InboxFacesQueryVariables
+>;
+export function refetchV2InboxFacesQuery(variables: SchemaTypes.V2InboxFacesQueryVariables) {
+  return { query: V2InboxFacesDocument, variables: variables };
+}
+export const V2InboxDestinationDocument = gql`
+    query V2InboxDestination($id: UUID!) {
+  viewer {
+    id
+  }
+  node(id: $id) {
+    ... on Actor {
+      url
+    }
+    ... on Space {
+      url
+    }
+    ... on Post {
+      url
+    }
+  }
+}
+    `;
+
+/**
+ * __useV2InboxDestinationQuery__
+ *
+ * To run a query within a React component, call `useV2InboxDestinationQuery` and pass it any options that fit your needs.
+ * When your component renders, `useV2InboxDestinationQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useV2InboxDestinationQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useV2InboxDestinationQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.V2InboxDestinationQuery,
+    SchemaTypes.V2InboxDestinationQueryVariables
+  > &
+    ({ variables: SchemaTypes.V2InboxDestinationQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.V2InboxDestinationQuery, SchemaTypes.V2InboxDestinationQueryVariables>(
+    V2InboxDestinationDocument,
+    options
+  );
+}
+export function useV2InboxDestinationLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.V2InboxDestinationQuery,
+    SchemaTypes.V2InboxDestinationQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.V2InboxDestinationQuery, SchemaTypes.V2InboxDestinationQueryVariables>(
+    V2InboxDestinationDocument,
+    options
+  );
+}
+export function useV2InboxDestinationSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.V2InboxDestinationQuery, SchemaTypes.V2InboxDestinationQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.V2InboxDestinationQuery, SchemaTypes.V2InboxDestinationQueryVariables>(
+    V2InboxDestinationDocument,
+    options
+  );
+}
+export type V2InboxDestinationQueryHookResult = ReturnType<typeof useV2InboxDestinationQuery>;
+export type V2InboxDestinationLazyQueryHookResult = ReturnType<typeof useV2InboxDestinationLazyQuery>;
+export type V2InboxDestinationSuspenseQueryHookResult = ReturnType<typeof useV2InboxDestinationSuspenseQuery>;
+export type V2InboxDestinationQueryResult = Apollo.QueryResult<
+  SchemaTypes.V2InboxDestinationQuery,
+  SchemaTypes.V2InboxDestinationQueryVariables
+>;
+export function refetchV2InboxDestinationQuery(variables: SchemaTypes.V2InboxDestinationQueryVariables) {
+  return { query: V2InboxDestinationDocument, variables: variables };
+}
 export const NativeRouteResolutionDocument = gql`
     query NativeRouteResolution($url: String!) {
   resolve(url: $url) {
@@ -7339,27 +11132,20 @@ export const NativeRouteResolutionDocument = gql`
         about {
           displayName
           tagline
-          avatar {
-            alt
-            file {
-              id
-              url
-            }
+          avatar: facets(namespace: "profile", names: ["avatar"]) {
+            namespace
+            name
+            value
           }
-          card {
-            alt
-            file {
-              id
-              url
-            }
+          banner: facets(namespace: "profile", names: ["banner"]) {
+            namespace
+            name
+            value
           }
-          banner {
-            alt
-            aspectRatio
-            file {
-              id
-              url
-            }
+          card: facets(namespace: "profile", names: ["card"]) {
+            namespace
+            name
+            value
           }
         }
       }
@@ -7509,4 +11295,88 @@ export type V2ResolveSuspenseQueryHookResult = ReturnType<typeof useV2ResolveSus
 export type V2ResolveQueryResult = Apollo.QueryResult<SchemaTypes.V2ResolveQuery, SchemaTypes.V2ResolveQueryVariables>;
 export function refetchV2ResolveQuery(variables: SchemaTypes.V2ResolveQueryVariables) {
   return { query: V2ResolveDocument, variables: variables };
+}
+export const MessageAuthorFacesDocument = gql`
+    query MessageAuthorFaces($ids: [UUID!]!, $withUrl: Boolean! = false) {
+  actors(filter: {ids: $ids}) {
+    edges {
+      node {
+        id
+        url @include(if: $withUrl)
+        about {
+          displayName
+          avatar: facets(namespace: "profile", names: ["avatar"]) {
+            namespace
+            name
+            value
+          }
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useMessageAuthorFacesQuery__
+ *
+ * To run a query within a React component, call `useMessageAuthorFacesQuery` and pass it any options that fit your needs.
+ * When your component renders, `useMessageAuthorFacesQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useMessageAuthorFacesQuery({
+ *   variables: {
+ *      ids: // value for 'ids'
+ *      withUrl: // value for 'withUrl'
+ *   },
+ * });
+ */
+export function useMessageAuthorFacesQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.MessageAuthorFacesQuery,
+    SchemaTypes.MessageAuthorFacesQueryVariables
+  > &
+    ({ variables: SchemaTypes.MessageAuthorFacesQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.MessageAuthorFacesQuery, SchemaTypes.MessageAuthorFacesQueryVariables>(
+    MessageAuthorFacesDocument,
+    options
+  );
+}
+export function useMessageAuthorFacesLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.MessageAuthorFacesQuery,
+    SchemaTypes.MessageAuthorFacesQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.MessageAuthorFacesQuery, SchemaTypes.MessageAuthorFacesQueryVariables>(
+    MessageAuthorFacesDocument,
+    options
+  );
+}
+export function useMessageAuthorFacesSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.MessageAuthorFacesQuery, SchemaTypes.MessageAuthorFacesQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.MessageAuthorFacesQuery, SchemaTypes.MessageAuthorFacesQueryVariables>(
+    MessageAuthorFacesDocument,
+    options
+  );
+}
+export type MessageAuthorFacesQueryHookResult = ReturnType<typeof useMessageAuthorFacesQuery>;
+export type MessageAuthorFacesLazyQueryHookResult = ReturnType<typeof useMessageAuthorFacesLazyQuery>;
+export type MessageAuthorFacesSuspenseQueryHookResult = ReturnType<typeof useMessageAuthorFacesSuspenseQuery>;
+export type MessageAuthorFacesQueryResult = Apollo.QueryResult<
+  SchemaTypes.MessageAuthorFacesQuery,
+  SchemaTypes.MessageAuthorFacesQueryVariables
+>;
+export function refetchMessageAuthorFacesQuery(variables: SchemaTypes.MessageAuthorFacesQueryVariables) {
+  return { query: MessageAuthorFacesDocument, variables: variables };
 }

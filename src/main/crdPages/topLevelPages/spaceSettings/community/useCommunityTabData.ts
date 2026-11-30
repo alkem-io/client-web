@@ -119,10 +119,14 @@ const mapActorType = (t: ActorType | undefined): PendingMembershipContributorTyp
   return 'user';
 };
 
+// A transient `approving` / `accepting` row stays listed — the admin sees the answer is
+// being processed — with no action but a (disabled) View (spec 045 FR-012a).
 const mapApplicationState = (state: string): PendingMembershipState | null => {
   switch (state) {
     case ApplicationState.NEW:
       return 'new';
+    case ApplicationState.APPROVING:
+      return 'approving';
     case ApplicationState.APPROVED:
       return 'approved';
     case ApplicationState.REJECTED:
@@ -142,12 +146,14 @@ const mapApplicationState = (state: string): PendingMembershipState | null => {
 // invitation stays listed and removable.
 const isOpenOrganizationInvitation = (invitation: { contributorType: ActorType; state: string }) =>
   invitation.contributorType === ActorType.Organization &&
-  (invitation.state === InvitationState.INVITED || invitation.state === 'accepting');
+  (invitation.state === InvitationState.INVITED || invitation.state === InvitationState.ACCEPTING);
 
 const mapInvitationState = (state: string): PendingMembershipState | null => {
   switch (state) {
     case InvitationState.INVITED:
       return 'invited';
+    case InvitationState.ACCEPTING:
+      return 'accepting';
     case InvitationState.ACCEPTED:
       return 'accepted';
     case InvitationState.REJECTED:

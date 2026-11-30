@@ -98,12 +98,12 @@ describe('CollaboraFramingConnector — preview image wiring', () => {
   it('threads collaboraDocument.previewUrl through to the preview image', () => {
     const { container } = renderConnector(
       <CollaboraFramingConnector
-        callout={makeCallout([], 'WORDPROCESSING', '/api/private/wopi/files/file-1/preview')}
+        callout={makeCallout([], 'WORDPROCESSING', '/api/files/preview-1')}
         onOpen={() => {}}
       />
     );
     const img = container.querySelector('img');
-    expect(img).toHaveAttribute('src', '/api/private/wopi/files/file-1/preview');
+    expect(img).toHaveAttribute('src', '/api/files/preview-1');
   });
 
   it('renders no <img> when collaboraDocument.previewUrl is null', () => {

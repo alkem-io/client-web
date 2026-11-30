@@ -4,12 +4,13 @@ import type { FormikProps } from 'formik/dist/types';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import type { AuthorizationPrivilege, ContentUpdatePolicy } from '@/core/apollo/generated/graphql-schema';
+import type { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
 import {
   type CommunityMembershipStatus,
   SpaceLevel,
   WhiteboardPreviewMode,
 } from '@/core/apollo/generated/graphql-schema';
+import type { UpdatePolicy } from '@/core/apollo/generated-v2/graphql-schema';
 import { useApolloCache } from '@/core/apollo/utils/evictFromCache';
 import { useAuthenticationContext } from '@/core/auth/authentication/hooks/useAuthenticationContext';
 import { error as logError, error as logPreviewError, TagCategoryValues } from '@/core/logging/sentry/log';
@@ -66,7 +67,7 @@ export interface WhiteboardDetails {
   id: string;
   nameID: string;
   guestContributionsAllowed?: boolean;
-  contentUpdatePolicy?: ContentUpdatePolicy;
+  contentUpdatePolicy?: UpdatePolicy;
   authorization?: {
     myPrivileges?: AuthorizationPrivilege[];
     credentialRules?: Array<{

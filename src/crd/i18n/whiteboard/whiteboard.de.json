@@ -18,6 +18,14 @@
       "title": "Etwas ist schiefgelaufen",
       "message": "Wir konnten dieses Whiteboard nicht laden. Bitte versuchen Sie es erneut."
     },
+    "invalidOffer": {
+      "title": "Link ungültig",
+      "message": "Dieser Whiteboard-Link ist ungültig. Bitten Sie die Person, die ihn geteilt hat, um einen neuen Link."
+    },
+    "sessionEnded": {
+      "title": "Sitzung beendet",
+      "message": "Ihre Sitzung ist beendet. Versuchen Sie es erneut, um dieses Whiteboard zu öffnen."
+    },
     "retry": "Erneut versuchen"
   },
   "editor": {

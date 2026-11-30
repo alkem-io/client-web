@@ -6,7 +6,7 @@ describe('mapApplicationsToCards (Viewer.pendingApplications)', () => {
   it('uses the card for an L0 space, which has no avatar', () => {
     const [card] = mapApplicationsToCards([pendingSpaceRequest('app', { card: 'card.png', avatar: 'avatar.png' })]);
 
-    expect(card.spaceImageUrl).toBe('card.png');
+    expect(card.spaceImageUrl).toBe('/api/files/card.png');
   });
 
   it('uses the avatar for depth 1 and 2 subspaces', () => {
@@ -17,8 +17,8 @@ describe('mapApplicationsToCards (Viewer.pendingApplications)', () => {
       pendingSpaceRequest('l2', { depth: 2, card: 'card.png', avatar: 'avatar.png' }),
     ]);
 
-    expect(l1.spaceImageUrl).toBe('avatar.png');
-    expect(l2.spaceImageUrl).toBe('avatar.png');
+    expect(l1.spaceImageUrl).toBe('/api/files/avatar.png');
+    expect(l2.spaceImageUrl).toBe('/api/files/avatar.png');
   });
 
   it('treats an empty file url as "no image"', () => {

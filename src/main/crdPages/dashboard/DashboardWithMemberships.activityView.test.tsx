@@ -2,6 +2,7 @@ import { ApolloProvider } from '@apollo/client';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { GraphQLError } from 'graphql';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { createCapturingClient, type NativeReplies } from './nativeTestClient';
 
 // ---- Mocks ----
@@ -14,6 +15,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, opts?: { returnObjects?: boolean }) => (opts?.returnObjects ? [] : key),
   }),
+  Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
 }));
 
 vi.mock('@/core/routing/useNavigate', () => ({
@@ -55,15 +57,12 @@ vi.mock('@/crd/components/dashboard/ActivityFeed', () => ({
     feedId,
     onLoadMore,
     items,
-    unavailableText,
   }: {
     feedId: string;
     onLoadMore?: () => void;
     items: Array<{ id: string; titlePlain?: string; contextName?: string; titleHref?: string }>;
-    unavailableText?: string;
   }) => (
     <div data-testid="activity-feed">
-      {unavailableText && <span data-testid={`${feedId}-unavailable`}>{unavailableText}</span>}
       {items.map(item => (
         <span key={item.id} data-testid={`${feedId}-item`}>
           {`${item.titlePlain}|${item.contextName}|${item.titleHref}`}
@@ -93,7 +92,7 @@ vi.mock('@/crd/components/dashboard/MyMemberships/MyMembershipsPanel', () => ({
   MyMembershipsPanel: () => null,
 }));
 vi.mock('@/crd/components/dashboard/RecentSpaces', () => ({
-  RecentSpaces: () => null,
+  RecentSpaces: () => <div data-testid="recent-spaces" />,
 }));
 vi.mock('@/crd/components/dashboard/TipsAndTricksDialog', () => ({
   TipsAndTricksDialog: () => null,
@@ -106,6 +105,28 @@ vi.mock('@/main/crdPages/topLevelPages/createSpace/CrdCreateSpaceDialog', () => 
 }));
 vi.mock('@/main/crdPages/topLevelPages/vcPages/creationWizard/CrdVCCreationWizardDialog', () => ({
   CrdVCCreationWizardDialog: () => null,
+}));
+
+let mockUnreadMessages = 0;
+let mockUnreadNotifications = 0;
+const setMessagingOpenMock = vi.fn();
+const openInboxMock = vi.fn();
+const trackChatOpenMock = vi.fn();
+vi.mock('@/main/userMessaging/useUnreadConversationsCount', () => ({
+  useUnreadConversationsCount: () => mockUnreadMessages,
+}));
+vi.mock('@/main/inAppNotifications/useUnreadNotificationsCount', () => ({
+  useUnreadNotificationsCount: () => mockUnreadNotifications,
+}));
+vi.mock('@/main/userMessaging/UserMessagingContext', () => ({
+  useUserMessagingContext: () => ({ setIsOpen: setMessagingOpenMock }),
+}));
+// The row opens the served native inbox, as the header bell does (the native replacement of the in-app panel).
+vi.mock('@/main/inAppNotifications/native/NativeInboxProvider', () => ({
+  useNativeInbox: () => ({ unread: mockUnreadNotifications, open: openInboxMock }),
+}));
+vi.mock('@/core/analytics/events/unifiedChat', () => ({
+  trackChatOpen: (source: string) => trackChatOpenMock(source),
 }));
 
 // Re-import after mock setup.
@@ -121,7 +142,7 @@ const dialogState = {
 };
 
 const SPACE_END_CURSOR = 'space-cursor-1';
-const about = (displayName: string) => ({ __typename: 'About', displayName });
+const about = (displayName: string) => ({ ...aboutFacetFixture(), __typename: 'About', displayName });
 const space = (id: string, depth = 0) => ({
   __typename: 'Space',
   id,
@@ -267,6 +288,21 @@ describe('DashboardWithMemberships — activity view preference wiring (corr-cli
       first: 4,
     });
   });
+
+  test('seeding the setting from the legacy device choice runs unasked, so its refusal raises no toast', async () => {
+    mockUserModel = { id: 'user-1', settings: { dashboard: {} } };
+    localStorage.setItem('dashboardView', 'SPACES');
+    const { requests } = renderDashboard(null, {
+      V2DashboardSaveUserSettings: () => {
+        throw new GraphQLError('refused', { path: ['setSettings'], extensions: { code: 'UNAVAILABLE' } });
+      },
+    });
+
+    await waitFor(() => expect(requests.some(r => r.operationName === 'V2DashboardSaveUserSettings')).toBe(true));
+    // The refused write drops the seeded override, so the page falls back to the unset setting (Activity view on).
+    await waitFor(() => expect(screen.getAllByTestId('activity-feed').length).toBeGreaterThan(0));
+    expect(notifyMock).not.toHaveBeenCalled();
+  });
 });
 
 // The feed arguments are shared by the initial query and the `fetchMore` call, which are two separate call sites. An
@@ -337,25 +373,75 @@ describe('DashboardWithMemberships — Query.activity feeds (screens-disposition
   });
 });
 
-describe('DashboardWithMemberships — Query.activity not served yet (NOT1)', () => {
-  test('each feed shows its not-available state once, with no toast, retry or fetchMore, and the page settles', async () => {
+describe('DashboardWithMemberships — an activity reader failure', () => {
+  test('reports each failed query with the shared handler and keeps the feeds mounted', async () => {
     mockUserModel = { id: 'user-1', settings: { dashboard: { activityView: true } } };
     localStorage.setItem('dashboardViewSeeded', '1');
     const { requests } = renderDashboard('my-space-activity', {
-      // the selection admission's refusal: UNAVAILABLE on no field path
       V2DashboardActivity: () => {
-        throw new GraphQLError('unavailable', { extensions: { code: 'UNAVAILABLE' } });
+        throw new GraphQLError('unavailable', { path: ['activity'], extensions: { code: 'UNAVAILABLE' } });
       },
     });
 
-    await waitFor(() => expect(screen.getByTestId('inline-spaces-unavailable')).toBeTruthy());
-    expect(screen.getByTestId('inline-personal-unavailable').textContent).toBe(
-      'apollo.errors.userMessages.operations.notAvailableYet'
-    );
-    expect(screen.getByTestId('dialog-spaces-unavailable')).toBeTruthy();
+    await waitFor(() => expect(notifyMock).toHaveBeenCalledTimes(2));
+    expect(notifyMock).toHaveBeenCalledWith('apollo.errors.userMessages.operations.notEnabled', 'error', undefined);
+    expect(screen.getAllByTestId('activity-feed')).toHaveLength(3);
     expect(screen.queryByTestId('inline-spaces-item')).toBeNull();
-    await new Promise(resolve => setTimeout(resolve, 50));
     expect(requests.filter(r => r.operationName === 'V2DashboardActivity')).toHaveLength(2);
-    expect(notifyMock).not.toHaveBeenCalled();
+  });
+});
+
+// 108: the phone-only unread rows come first on Home, whichever view is on, and open the
+// chat list / notifications panel the header badges open.
+describe('DashboardWithMemberships — phone unread rows (108)', () => {
+  const renderHome = (activityView: boolean) => {
+    mockUserModel = { id: 'user-1', settings: { dashboard: { activityView } } };
+    localStorage.setItem('dashboardViewSeeded', '1');
+    renderDashboard();
+  };
+
+  const precedes = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    mockUserModel = undefined;
+    mockUnreadMessages = 0;
+    mockUnreadNotifications = 0;
+    localStorage.clear();
+  });
+
+  test.each([
+    ['on', true, 'recent-spaces'],
+    ['off', false, 'non-activity-sections'],
+  ])('with Activity View %s, Messages then Notifications precede the existing content', (_, activityView, firstExisting) => {
+    mockUnreadMessages = 2;
+    mockUnreadNotifications = 3;
+    renderHome(activityView);
+
+    const messages = screen.getByRole('button', { name: 'unreadSummary.messages.ariaLabel' });
+    const notifications = screen.getByRole('button', { name: 'unreadSummary.notifications.ariaLabel' });
+    expect(precedes(messages, notifications)).toBe(true);
+    expect(precedes(notifications, screen.getByTestId(firstExisting))).toBe(true);
+  });
+
+  test('no row is rendered when both counts are 0', () => {
+    renderHome(true);
+
+    expect(screen.queryByRole('button', { name: /unreadSummary/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /unreadSummary/ })).toBeNull();
+  });
+
+  test('the Messages row opens the chat list and tracks the open; the Notifications row opens the native inbox (as the header bell)', () => {
+    mockUnreadMessages = 1;
+    mockUnreadNotifications = 1;
+    renderHome(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'unreadSummary.messages.ariaLabel' }));
+    expect(trackChatOpenMock).toHaveBeenCalledWith('homeUnreadRow');
+    expect(setMessagingOpenMock).toHaveBeenCalledWith(true);
+    expect(openInboxMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'unreadSummary.notifications.ariaLabel' }));
+    expect(openInboxMock).toHaveBeenCalledOnce();
   });
 });

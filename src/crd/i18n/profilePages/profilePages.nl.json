@@ -232,8 +232,7 @@
       "placeholder": "Beschrijf wat deze Virtual Contributor weet…",
       "save": "Opslaan",
       "cancel": "Annuleren",
-      "saving": "Opslaan…",
-      "saveError": "Kon de beschrijving niet opslaan — probeer het opnieuw."
+      "saving": "Opslaan…"
     },
     "empty": {
       "title": "Nog geen kennis",

@@ -8,11 +8,33 @@
     "emptyMessage": "Alles erledigt! Neue Benachrichtigungen erscheinen hier.",
     "loadMore": "Mehr laden",
     "loading": "Benachrichtigungen werden geladen",
+    "newNotifications": "Neue Benachrichtigungen",
     "actions": {
       "menu": "Aktionen",
       "read": "Als gelesen markieren",
       "unread": "Als ungelesen markieren",
       "archive": "Archivieren"
+    },
+    "all": "Alle",
+    "retry": "Erneut versuchen",
+    "purposes": {
+      "message_received": "Neue Nachricht",
+      "mention": "Du wurdest erwähnt",
+      "comment_reply": "Antwort auf deinen Kommentar",
+      "post_published": "Neuer Beitrag",
+      "response_received": "Neue Antwort",
+      "membership_requested": "Mitgliedschaft angefragt",
+      "member_joined": "Neues Community-Mitglied",
+      "invitation_received": "Einladung in einen Space",
+      "forum_discussion": "Forumsdiskussion",
+      "organization_message": "Nachricht an deine Organisation",
+      "organization_mention": "Deine Organisation wurde erwähnt",
+      "vc_invited": "Virtueller Mitwirkender in einen Space eingeladen",
+      "organization_message_sender": "Nachricht an eine Organisation gesendet",
+      "organization_invited_to_space": "Organisation in einen Space eingeladen",
+      "organization_associate_application": "Mitgliedschaft in einer Organisation angefragt",
+      "post_contribution_comment": "Kommentar zu einem Beitrag",
+      "space_communication_updates": "Neue Aktualisierung im Space"
     }
   }
 }

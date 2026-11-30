@@ -6,17 +6,17 @@ query V2Homepage($id: UUID!) {
     ... on Space {
       kind url settings subdomain
       can { update }
-      about { displayName tagline description banner { alt ...V2FileRef } }
+      about { displayName tagline description banner: facets(namespace: "profile", names: ["banner"]) { namespace name value } }
       curated {
         role sortOrder
         node {
           id entityType
           ... on Space {
             kind url tags templateCount
-            about { displayName description avatar { ...V2FileRef } }
-            host { about { displayName avatar { ...V2FileRef } } url }
+            about { displayName description avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value } }
+            host { about { displayName avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value } } url }
           }
-          ... on Agent { actorType url about { displayName tagline avatar { ...V2FileRef } } }
+          ... on Agent { actorType url about { displayName tagline avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value } } }
         }
       }
     }

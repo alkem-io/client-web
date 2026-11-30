@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ActorType } from '@/core/apollo/generated/graphql-schema';
 import type { MembershipRequestRowFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 
 const handleError = vi.fn();
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => handleError }));
@@ -36,7 +37,7 @@ const user = (id: string) => ({
   id,
   actorType: 'user',
   url: `/user/${id}`,
-  about: { __typename: 'About' as const, displayName: `User ${id}`, location: null, avatar: null },
+  about: { __typename: 'About' as const, displayName: `User ${id}`, location: null, ...aboutFacetFixture() },
 });
 
 const page = (rows: MembershipRequestRowFragment[], endCursor: string | null = null) => ({
@@ -140,6 +141,28 @@ describe('useRoleSetApplicationsAndInvitations (native requests)', () => {
       expect.objectContaining({ id: 'inv-1', state: 'invited', extraRoles: ['lead'], contributorType: ActorType.User }),
     ]);
     expect(platformInvitations).toEqual([expect.objectContaining({ id: 'pi-1', email: 'new@example.org' })]);
+  });
+
+  // Upstream #10654 (actorDetails.test.ts): an actor whose details are not available is treated like one with no
+  // details. Natively each request row carries its actor's face; an actor the viewer may not read comes without it.
+  it('treats an actor that is not available like one that returns no details', async () => {
+    const hidden = { ...user('hidden'), url: null, about: null };
+    const fixture = setup({
+      MembershipRequests: [
+        () => ({
+          data: page([
+            row({ id: 'inv-hidden', direction: 'OUTBOUND', state: 'INVITED', actor: hidden as never }),
+            row({ id: 'inv-visible', direction: 'OUTBOUND', state: 'INVITED', actor: user('visible') }),
+          ]),
+        }),
+      ],
+    });
+
+    await waitFor(() => expect(fixture.result.current.loading).toBe(false));
+    const [unavailable, visible] = fixture.result.current.invitations;
+    expect(unavailable).toMatchObject({ id: 'inv-hidden', actor: { id: 'hidden' } });
+    expect(unavailable.actor.profile).toBeUndefined();
+    expect(visible.actor.profile?.displayName).toBe('User visible');
   });
 
   it('revokes an open invitation with CANCEL and sends application events through respondToRequest', async () => {

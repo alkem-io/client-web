@@ -71,9 +71,10 @@ vi.mock('@/core/matrix/activeClient', () => ({
     createRoom: mockCreateRoom,
   }),
 }));
-const mockSendMessageToOrganization = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useSendMessageToOrganizationMutation: () => [mockSendMessageToOrganization],
+const mockSendContactMessage = vi.fn();
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useSendContactMessageMutation: () => [mockSendContactMessage],
 }));
 
 const mockToastError = vi.fn();
@@ -130,7 +131,7 @@ beforeEach(async () => {
   mockSignedIn = true;
   mockCurrentUserId = 'user-current-viewer';
   mockCreateRoom.mockReset();
-  mockSendMessageToOrganization.mockReset();
+  mockSendContactMessage.mockReset();
   mockToastError.mockReset();
   mockToastSuccess.mockReset();
   mockSetIsOpen.mockReset();
@@ -144,6 +145,7 @@ const renderConnector = (ui: ReactElement) => render(<I18nextProvider i18n={i18n
 describe('ContributorCollectionConnector — canMessage wiring (US3, D-AUTH/D-CONTACT)', () => {
   test('signed out: every card has canMessage false (no menu Message item)', async () => {
     mockSignedIn = false;
+    mockCurrentUserId = undefined;
     mockCards = [otherUserCard];
     renderConnector(<ContributorCollectionConnector calloutId="callout-1" />);
 
@@ -203,8 +205,8 @@ describe('ContributorCollectionConnector — Message wiring (US3)', () => {
     expect(mockSetIsOpen).not.toHaveBeenCalledWith(true);
   });
 
-  test('Message on an organization opens a dialog titled "Send an email" and sending calls sendMessageToOrganization', async () => {
-    mockSendMessageToOrganization.mockResolvedValue({ data: { sendMessageToOrganization: true } });
+  test('Message on an organization opens the same email dialog and sends one native contact message', async () => {
+    mockSendContactMessage.mockResolvedValue({ data: { sendContactMessage: true } });
     mockCards = [orgCard];
     renderConnector(<ContributorCollectionConnector calloutId="callout-1" />);
 
@@ -216,10 +218,31 @@ describe('ContributorCollectionConnector — Message wiring (US3)', () => {
     await userEvent.type(screen.getByLabelText('Compose message'), 'Hello there');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-    expect(mockSendMessageToOrganization).toHaveBeenCalledWith(
-      expect.objectContaining({
-        variables: { messageData: { message: 'Hello there', organizationId: 'org-green' } },
-      })
-    );
+    expect(mockSendContactMessage).toHaveBeenCalledExactlyOnceWith({
+      variables: { actor: 'org-green', message: 'Hello there', onBehalfOf: undefined },
+    });
+  });
+
+  test('keeps the draft visible when the native organization contact is refused', async () => {
+    const consoleError = vi.spyOn(console, 'error');
+    mockSendContactMessage.mockRejectedValue(new Error('Contact is unavailable'));
+    mockCards = [orgCard];
+    try {
+      renderConnector(<ContributorCollectionConnector calloutId="callout-1" />);
+      await userEvent.click(screen.getByRole('button', { name: /Actions for Green Future Labs/ }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Message' }));
+      const draft = screen.getByLabelText('Compose message');
+      await userEvent.type(draft, 'Hello there');
+      await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      // A rejection without a GraphQL reason shows the composer's own failure text (#10654).
+      expect(await screen.findByText('Could not send your message')).toBeVisible();
+      expect(draft).toHaveValue('Hello there');
+      expect(mockSendContactMessage).toHaveBeenCalledTimes(1);
+      expect(mockToastSuccess).not.toHaveBeenCalled();
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });

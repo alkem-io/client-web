@@ -34,6 +34,7 @@ import {
   LicenseEntitlementType,
   PollStatus,
 } from '@/core/apollo/generated/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
 import { LONG_MARKDOWN_TEXT_LENGTH, SMALL_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -82,7 +83,12 @@ import { loadCalloutTemplateFormValues } from '@/main/crdPages/templates/loadCal
 import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { useBeforeUnloadGuard } from '../hooks/useBeforeUnloadGuard';
-import { formQuestionErrors, referenceRowErrors, useCrdCalloutForm } from '../hooks/useCrdCalloutForm';
+import {
+  type CalloutFormValues,
+  formQuestionErrors,
+  referenceRowErrors,
+  useCrdCalloutForm,
+} from '../hooks/useCrdCalloutForm';
 import { useCrdSpaceContributors } from '../hooks/useCrdSpaceContributors';
 import {
   formDefinitionChanged,
@@ -102,7 +108,7 @@ import { type FormEditContext, FramingEditorConnector } from './FramingEditorCon
 import { ResponseDefaultsConnector } from './ResponseDefaultsConnector';
 import { TemplateImportConnector } from './TemplateImportConnector';
 import { useAccountSpaceCandidates } from './useAccountSpaceCandidates';
-import { translateFormDefinitionError, useCalloutFormDefinitionSave } from './useCalloutFormDefinitionSave';
+import { useCalloutFormDefinitionSave } from './useCalloutFormDefinitionSave';
 import { omitIneligibleIds, useSelectionCandidates } from './useSelectionCandidates';
 
 /**
@@ -230,7 +236,6 @@ function CalloutFormConnectorInner({
   // the contributors framing chip; `entitlements` gates the office-documents chip
   // (read further below). `spaceContextLoading` is the entitlements query flag.
   const { space, entitlements, permissions, loading: spaceContextLoading } = useSpace();
-  const roleSetId = space.about.membership?.roleSetID;
   const { spaceId, parentSpaceId } = useUrlResolver();
   const { subspace, permissions: subspacePermissions, loading: subspaceContextLoading } = useSubSpace();
 
@@ -271,7 +276,18 @@ function CalloutFormConnectorInner({
   const showFramingComments = mode !== 'create' || !restrictions?.disableFramingComments;
   const showContributionComments = mode !== 'create' || !restrictions?.disableContributionComments;
   const disableRichMedia = mode === 'create' && Boolean(restrictions?.disableRichMedia);
-  const { values, errors, setField, setValues, validate, reset, prefill, dirty } = form;
+  const { values, errors, setField, setValues, validate, reset: resetForm, prefill: prefillForm, dirty } = form;
+  // Keys the row editors that upload files, so replacing or resetting the form content remounts them
+  // and their unmount discards uploads still running for the replaced content.
+  const [contentGeneration, setContentGeneration] = useState(0);
+  const prefill = (data: Partial<CalloutFormValues>) => {
+    prefillForm(data);
+    setContentGeneration(generation => generation + 1);
+  };
+  const reset = () => {
+    resetForm();
+    setContentGeneration(generation => generation + 1);
+  };
 
   const framingWhiteboardDraft = useWhiteboardDraft({
     scope: { type: 'calloutsSet', id: calloutsSetId },
@@ -293,10 +309,10 @@ function CalloutFormConnectorInner({
     },
   });
 
-  // Feature 025: contributor candidates for the custom-selection picker (T005).
-  // Only fetched when the contributors chip is active AND the dialog is open.
+  // Contributor selection uses the top-level community roster at every depth (legacy feature 025).
   const isContributorsChip = values.framingChip === 'contributors';
   const isSpacesChip = values.framingChip === 'spaces';
+  const contributorSpaceId = space.levelZeroSpaceId;
   const {
     candidates: contributorCandidates,
     loading: contributorCandidatesLoading,
@@ -304,22 +320,22 @@ function CalloutFormConnectorInner({
     resolveChips: resolveContributorChips,
     refetch: refetchContributorCandidates,
   } = useSelectionCandidates({
-    roleSetId,
+    spaceId: contributorSpaceId,
     // contributorTypes governs what the PICKER displays (FR-005); eligibility
     // checking inside useSelectionCandidates uses all types (FR-011).
     contributorTypes: values.contributorCollection.types,
-    skip: !open || !isContributorsChip || !roleSetId,
+    skip: !open || !isContributorsChip,
   });
 
   // THE single definition of "the contributor candidate set cannot be trusted yet".
   // Three terms, because the query has three ways of not having answered: it is in
-  // flight, it was skipped for a missing roleSetId, or it failed. A skipped AND a
+  // flight, it was skipped for a missing top-level space, or it failed. A skipped AND a
   // failed Apollo query both report `loading: false` with no data, so neither is
   // implied by the first term — and in all three states `candidates` is empty,
   // which is indistinguishable from "this space has no members" to anyone reading
   // the set alone. The `error` term is what keeps a single failed fetch (5xx, a
   // network blip, or a Forbidden for an editor who holds UPDATE on the callout but
-  // cannot read the role set) from turning the next save into a wipe of the whole
+  // cannot read the host roster) from turning the next save into a wipe of the whole
   // curated selection; the spaces side is immune because its strip was deleted
   // outright (084 FR-014), while this one still strips and so must be guarded.
   // Both the save paths (which must not strip a selection they cannot check) and
@@ -327,22 +343,15 @@ function CalloutFormConnectorInner({
   // on the strength of an empty set) depend on exactly this fact, so it is derived
   // here once and passed down rather than restated per consumer (088).
   const contributorCandidatesUnresolved =
-    contributorCandidatesLoading || !roleSetId || Boolean(contributorCandidatesError);
+    contributorCandidatesLoading || !contributorSpaceId || Boolean(contributorCandidatesError);
 
-  // Feature 084: the space candidates for the spaces chip — every space of the
-  // host space's ACCOUNT the editor may READ, not just the host's own subspaces
-  // (T102, FR-010). `spaceId` is the one host id: it is the query variable and
-  // the row the callout lives on.
-  //
-  // `isSpaceAdmin` is the fourth skip condition and it is load-bearing:
-  // `accountSpaces` is gated UPDATE on the SPACE, while this edit dialog is
-  // reachable with UPDATE on the CALLOUT alone (a demoted creator keeps it via
-  // USER_SELF_MANAGEMENT). Issuing the query for that editor throws Forbidden,
-  // which the picker could only present as a transient load failure on a path
-  // where retrying can never work.
+  // L172 uses the canonical host and its own UPDATE verdict, including delegated subspace admins.
+  const canReadSpaceCandidates =
+    !!spaceId &&
+    (subspace.id === spaceId ? subspacePermissions.canUpdate : space.id === spaceId && permissions.canUpdate);
   const accountSpaceCandidates = useAccountSpaceCandidates({
     hostSpaceId: spaceId,
-    skip: !open || !isSpacesChip || !isSpaceAdmin,
+    skip: !open || !isSpacesChip || !canReadSpaceCandidates,
   });
 
   // Contributor map pins for the map-view capture control.
@@ -411,6 +420,7 @@ function CalloutFormConnectorInner({
   const referenceUpload = useReferenceFileUpload(ambientStorageConfig, { temporaryLocation: temporaryUpload });
 
   const { handleCreateCallout, loading: creating } = useCalloutCreation({ calloutsSetId });
+  // Edit-path failures are reported by the global error handler, with the server's reason.
   const [updateCalloutContent, { loading: updating }] = useUpdateCalloutContentMutation();
 
   // Inline-rename state for the framing Collabora document, owned here (not in the
@@ -428,6 +438,9 @@ function CalloutFormConnectorInner({
   const { uploadVisuals: uploadWhiteboardVisuals } = useUploadWhiteboardVisuals();
   const { uploadMediaGalleryVisuals, uploading: mediaGalleryUploading } = useUploadMediaGalleryVisuals();
   const notify = useNotification();
+  const handleError = useApolloErrorHandler();
+  // A failure that carries no Apollo error gets the generic message.
+  const { t: tCore } = useTranslation();
 
   // --- Edit mode: fetch + prefill ----------------------------------------
   const { data: editData, loading: loadingCallout } = useCalloutContentQuery({
@@ -577,6 +590,7 @@ function CalloutFormConnectorInner({
     creating || updating || mediaGalleryUploading || framingWhiteboardDraft.loading || defaultWhiteboardDraft.loading;
 
   const createAndUpload = async (visibility: CalloutVisibility) => {
+    if (referenceUpload.uploading) return;
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) return;
 
@@ -676,7 +690,10 @@ function CalloutFormConnectorInner({
       );
     } catch (err) {
       logError(new Error('Poll status change failed', { cause: err as Error }));
-      notify(t('pollForm.statusChange.failed'), 'error');
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native
+      // client has no global error link.
+      if (err instanceof ApolloError) handleError(err);
+      else notify(tCore('apollo.errors.generic'), 'error');
     }
   };
 
@@ -710,7 +727,7 @@ function CalloutFormConnectorInner({
   };
 
   const saveEdit = async () => {
-    if (!calloutId) return;
+    if (!calloutId || referenceUpload.uploading) return;
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) return;
 
@@ -744,7 +761,7 @@ function CalloutFormConnectorInner({
       );
       if (!outcome.ok) {
         logError(new Error('Form definition save failed', { cause: outcome.error as Error }));
-        notify(translateFormDefinitionError(outcome.code, t), 'error');
+        notify(outcome.message, 'error');
         void refetchFormResponses();
         return;
       }
@@ -786,7 +803,10 @@ function CalloutFormConnectorInner({
         }
       } catch (err) {
         logError(new Error('Callout reference creation failed', { cause: err as Error }));
-        notify(t('callout.referencesSaveFailed'), 'error');
+        // One message with the server's reason, as upstream's global error link shows it (#10654); the native
+        // client has no global error link.
+        if (err instanceof ApolloError) handleError(err);
+        else notify(tCore('apollo.errors.generic'), 'error');
         return;
       }
     }
@@ -805,7 +825,10 @@ function CalloutFormConnectorInner({
         }
       } catch (err) {
         logError(new Error('Callout reference deletion failed', { cause: err as Error }));
-        notify(t('callout.referencesSaveFailed'), 'error');
+        // One message with the server's reason, as upstream's global error link shows it (#10654); the native
+        // client has no global error link.
+        if (err instanceof ApolloError) handleError(err);
+        else notify(tCore('apollo.errors.generic'), 'error');
         return;
       }
     }
@@ -830,7 +853,7 @@ function CalloutFormConnectorInner({
     // we skip the strip and let the server be the authority (server rejects
     // foreign / non-member ids on every write anyway — FR-006).
     // The candidate set is "unresolved" while it is still loading, while its query
-    // was skipped for a missing roleSetId, OR after that query failed — in all three
+    // was skipped for a missing host space, OR after that query failed — in all three
     // states the candidate list is empty, so stripping would wrongly erase the whole
     // custom selection.
     const candidatesUnresolved =
@@ -879,9 +902,10 @@ function CalloutFormConnectorInner({
       });
     } catch (err) {
       logError(new Error('Callout update mutation failed', { cause: err as Error }));
-      // Surface the failure so the admin knows the save did not go through (T005
-      // mid-race rejection recovery / spec Edge Case 'Concurrent churn').
-      notify(t('callout.updateFailed'), 'error');
+      // Tell the admin the save did not go through, with the server's reason: one message, as upstream's global
+      // error link shows it (#10654); the native client has no global error link.
+      if (err instanceof ApolloError) handleError(err);
+      else notify(tCore('apollo.errors.generic'), 'error');
       // Reload the candidate data so any concurrent change (e.g. a member who
       // left, or a space moved out of the account, between load and save) is
       // reflected.
@@ -943,7 +967,10 @@ function CalloutFormConnectorInner({
       await runPollOptionDiff();
     } catch (err) {
       logError(new Error('Poll option save failed', { cause: err as Error }));
-      notify(t('callout.pollOptionsSaveFailed'), 'error');
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native
+      // client has no global error link.
+      if (err instanceof ApolloError) handleError(err);
+      else notify(tCore('apollo.errors.generic'), 'error');
       return;
     }
 
@@ -999,7 +1026,13 @@ function CalloutFormConnectorInner({
   const descriptionError =
     errors.description ??
     (descriptionOverLimit ? t('crd-common:components.wysiwyg-editor.validation.maxLength') : undefined);
-  const blockedReason = !canSubmit ? 'titleRequired' : descriptionOverLimit ? 'descriptionTooLong' : undefined;
+  const blockedReason = referenceUpload.uploading
+    ? 'filesUploading'
+    : !canSubmit
+      ? 'titleRequired'
+      : descriptionOverLimit
+        ? 'descriptionTooLong'
+        : undefined;
   const notifySwitch =
     mode === 'create' && canSubmit ? (
       <div className="flex items-center gap-2">
@@ -1178,7 +1211,7 @@ function CalloutFormConnectorInner({
                 contributorCandidatesLoading={contributorCandidatesLoading}
                 contributorCandidatesUnresolved={contributorCandidatesUnresolved}
                 spaceCandidates={accountSpaceCandidates}
-                canEditSpaceSelection={mode === 'create' || isSpaceAdmin}
+                canEditSpaceSelection={mode === 'create' || canReadSpaceCandidates}
                 contributorMapPins={contributorMapPins}
                 contributorMapView={values.contributorCollection.mapView}
                 onContributorMapViewChange={view =>
@@ -1227,6 +1260,7 @@ function CalloutFormConnectorInner({
               locked={mode === 'edit'}
             />
             <ResponsePanel
+              key={contentGeneration}
               type={values.responseType}
               allowedActors={values.allowedActors}
               onAllowedActorsChange={v => setField('allowedActors', v)}
@@ -1276,6 +1310,7 @@ function CalloutFormConnectorInner({
               />
             )}
             <ReferencesEditor
+              key={contentGeneration}
               rows={values.referenceRows}
               onChange={rows => setField('referenceRows', rows)}
               errors={referenceRowErrors(errors)}

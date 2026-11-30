@@ -1,42 +1,18 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  refetchInnovationFlowDetailsQuery,
-  useSpaceTemplatesManagerQuery,
-  useUpdateCollaborationFromSpaceTemplateMutation,
-} from '@/core/apollo/generated/apollo-hooks';
+import { useSpaceApplyFlowTemplateMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type { ApplyFlowOptions } from '@/crd/components/space/innovationFlow/CrdApplySpaceTemplateDialog';
 import type { TemplatePickerSelectProps } from '@/crd/components/templates/types';
-import { useTemplatePicker } from '@/main/crdPages/templates/useTemplatePicker';
+import { useSpaceTemplatePicker } from '@/main/crdPages/templates/spaceTemplates/useSpaceTemplatePicker';
 
-/**
- * Encapsulates the "Replace innovation flow" two-step flow:
- *   1. Open the CRD `TemplatePicker` → admin picks a Space template
- *   2. Open `CrdApplySpaceTemplateDialog` → admin picks the replace-options
- *      (replace-all / add-template / flow-only) → confirms
- *
- * Mirrors `useInnovationFlowSettings.importInnovationFlowFromSpaceTemplate`
- * (MUI) but stays standalone so it can be reused by multiple CRD surfaces
- * (subspace main page, settings/layout header) without pulling the whole
- * MUI settings hook — and now sources templates through the CRD-native
- * `useTemplatePicker` instead of the MUI `ImportTemplatesDialog`.
- */
 export type UseFlowReplaceFlowOptions = {
-  collaborationId: string | undefined;
-  /** Level-zero space id — sources the Space-templates section of the picker. */
+  spaceId: string | undefined;
   levelZeroSpaceId: string | undefined;
-  /** Account id — sources the Account-templates section of the picker. */
   accountId: string | undefined;
-  /**
-   * Called after the replace-flow mutation succeeds. The parent should use
-   * this to discard any local buffer derived from the old InnovationFlowSettings
-   * data so the UI re-seeds from the refetched server state. Without it, callers
-   * that buffer flow state locally would keep showing the pre-mutation phases
-   * until a page reload.
-   */
-  onApplyComplete?: () => void;
+  onApplyComplete?: () => Promise<void>;
 };
 
 export type FlowReplaceFlowState = {
@@ -55,25 +31,19 @@ export type FlowReplaceFlowState = {
 };
 
 export function useFlowReplaceFlow({
-  collaborationId,
+  spaceId,
   levelZeroSpaceId,
   accountId,
   onApplyComplete,
 }: UseFlowReplaceFlowOptions): FlowReplaceFlowState {
   const { t } = useTranslation('crd-spaceSettings');
   const notify = useNotification();
+  const serverErrorMessage = useServerErrorMessage();
   const [importing, setImporting] = useState(false);
 
-  const { data: tmData } = useSpaceTemplatesManagerQuery({
-    variables: { spaceId: levelZeroSpaceId ?? '' },
-    skip: !levelZeroSpaceId,
-  });
-  const spaceTemplatesSetId = tmData?.lookup.space?.templatesManager?.templatesSet?.id;
-
-  const picker = useTemplatePicker({ allowedTypes: ['space'], spaceTemplatesSetId, accountId });
+  const picker = useSpaceTemplatePicker({ rootSpaceId: levelZeroSpaceId, accountId });
   const { selectedTemplateId, clearSelection } = picker;
-
-  const [updateCollaborationFromSpaceTemplate] = useUpdateCollaborationFromSpaceTemplateMutation();
+  const [applyTemplate] = useSpaceApplyFlowTemplateMutation();
 
   const onApplyDialogClose = () => {
     // Cancel / X on the Apply dialog only dismisses the Apply layer; clearing
@@ -82,37 +52,22 @@ export function useFlowReplaceFlow({
   };
 
   const onApplyConfirm = async (options: ApplyFlowOptions) => {
-    if (!selectedTemplateId || !collaborationId) return;
-    const templateId = selectedTemplateId;
-    // Successful apply collapses the Apply dialog (the picker already closed on select).
+    const template = selectedTemplateId;
+    if (!template || !spaceId || importing) return;
     clearSelection();
     setImporting(true);
+    const { addCallouts, deleteExistingCallouts } = options;
+    let mode = addCallouts ? 'add' : 'flow';
+    if (deleteExistingCallouts) mode = addCallouts ? 'replace' : 'delete';
+
     try {
-      await updateCollaborationFromSpaceTemplate({
-        variables: {
-          collaborationId,
-          spaceTemplateId: templateId,
-          addCallouts: options.addCallouts,
-          deleteExistingCallouts: options.deleteExistingCallouts,
-        },
-        // `awaitRefetchQueries` keeps `importing` true until the refetched
-        // InnovationFlowSettings result has landed in Apollo's cache, so when
-        // `onApplyComplete` discards the local snapshot the seed effect picks
-        // up the new server state on its next render rather than the stale one.
-        awaitRefetchQueries: true,
-        refetchQueries: [
-          refetchInnovationFlowDetailsQuery({ collaborationId }),
-          'InnovationFlowSettings',
-          'CalloutsOnCalloutsSetUsingClassification',
-        ],
-      });
-      onApplyComplete?.();
+      await applyTemplate({ variables: { space: spaceId, template, mode } });
+      await onApplyComplete?.();
     } catch (err) {
-      logError(new Error('Replace innovation flow failed', { cause: err as Error }));
-      // The dialog chain has already collapsed at this point, so without a
-      // visible error the admin would believe the replace succeeded. Surface
-      // it; the flow is unchanged and they can retry from the button.
-      notify(t('layout.replaceFlow.error'), 'error');
+      // The flow is unchanged and the admin can retry from the button. The native client has no global error link, so
+      // the failure is reported here, with the server's reason (#10654).
+      logError(new Error('Replace innovation flow failed', { cause: err }));
+      notify(serverErrorMessage(err, t('layout.replaceFlow.error')), 'error');
     } finally {
       setImporting(false);
     }

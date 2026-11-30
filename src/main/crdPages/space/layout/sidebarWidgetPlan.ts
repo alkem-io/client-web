@@ -122,17 +122,40 @@ export function toWireSidebar(
   plan: readonly SidebarWidgetId[],
   unknownEntries?: readonly UnknownSidebarEntry[]
 ): SidebarWidget[] {
-  const wire = plan.map(widgetId => WIDGET_ID_TO_WIRE[widgetId]);
-  if (!unknownEntries || unknownEntries.length === 0) return wire;
-  // Ascending insertion keeps the unknown values' relative order intact even
-  // when several were dropped from the same stored list.
+  return mergeSidebarEntries(
+    plan.map(widgetId => WIDGET_ID_TO_WIRE[widgetId]),
+    unknownEntries
+  );
+}
+
+export function nativeSidebarValues(
+  sidebar: readonly SidebarWidgetId[],
+  unknownEntries?: readonly UnknownSidebarEntry[]
+): string[] {
+  return mergeSidebarEntries<string>([...sidebar], unknownEntries);
+}
+
+export function nativeSidebarLayout(
+  stored: readonly string[],
+  vocabulary: readonly SidebarWidgetId[] = SIDEBAR_WIDGET_IDS
+): { sidebar: SidebarWidgetId[]; sidebarUnknown: UnknownSidebarEntry[] } {
+  const sidebar = new Set<SidebarWidgetId>();
+  const sidebarUnknown: UnknownSidebarEntry[] = [];
+  stored.forEach((value, index) => {
+    const widget = vocabulary.find(id => id === value);
+    if (widget) sidebar.add(widget);
+    else sidebarUnknown.push({ index, value });
+  });
+  return { sidebar: [...sidebar], sidebarUnknown };
+}
+
+function mergeSidebarEntries<T extends string>(entries: T[], unknownEntries?: readonly UnknownSidebarEntry[]): T[] {
+  if (!unknownEntries?.length) return entries;
   for (const entry of [...unknownEntries].sort((a, b) => a.index - b.index)) {
-    const index = Math.max(0, Math.min(entry.index, wire.length));
-    // The value is outside this bundle's generated enum by definition; the
-    // server owns the vocabulary, so write it back verbatim.
-    wire.splice(index, 0, entry.value as SidebarWidget);
+    const index = Math.max(0, Math.min(entry.index, entries.length));
+    entries.splice(index, 0, entry.value as T);
   }
-  return wire;
+  return entries;
 }
 
 export type SidebarWidgetSkipFlags = Record<SidebarWidgetId, boolean>;

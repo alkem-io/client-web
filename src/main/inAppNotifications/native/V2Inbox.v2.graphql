@@ -1,0 +1,34 @@
+# The first page and bell share one query so a sync signal needs one refetch.
+query V2Inbox($showInbox: Boolean!, $after: String, $categories: [NotificationCategory!]) {
+  viewer { id unread { notifications byCategory { category count } } }
+  notifications(first: 20, after: $after, categories: $categories) @include(if: $showInbox) {
+    edges { cursor node { id type category state createdAt payload } }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+
+mutation V2MarkInbox($ids: [UUID!], $categories: [NotificationCategory!], $state: NotificationState!) {
+  markNotifications(ids: $ids, categories: $categories, state: $state) {
+    id unread { notifications byCategory { category count } }
+  }
+}
+
+query V2InboxFaces($ids: [UUID!]!) {
+  viewer { id }
+  readMeta(ids: $ids) {
+    id
+    meta {
+      displayName
+      avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+    }
+  }
+}
+
+query V2InboxDestination($id: UUID!) {
+  viewer { id }
+  node(id: $id) {
+    ... on Actor { url }
+    ... on Space { url }
+    ... on Post { url }
+  }
+}

@@ -57,8 +57,8 @@ const CONSTRAINTS = {
   minHeight: 128,
   allowedTypes: ['image/png'],
 };
-vi.mock('@/domain/space/components/CreateSpace/hooks/useSpaceVisualConstraints', () => ({
-  useSpaceVisualConstraints: () => ({ constraintsFor: () => CONSTRAINTS }),
+vi.mock('@/domain/common/visual/v2/useVisualConstraints', () => ({
+  useVisualConstraints: () => ({ constraintsFor: () => CONSTRAINTS }),
 }));
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => vi.fn() }));
 

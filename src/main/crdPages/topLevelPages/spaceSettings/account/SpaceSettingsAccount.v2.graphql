@@ -12,11 +12,7 @@ query SpaceSettingsAccount($id: UUID!) {
         actorType
         about {
           displayName
-          avatar {
-            file {
-              url
-            }
-          }
+          avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
         }
       }
       planAssignments {

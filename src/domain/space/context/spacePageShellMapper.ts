@@ -5,6 +5,7 @@ import {
   type SpacePageQuery,
   type SpacePageShellQuery,
 } from '@/core/apollo/generated-v2/graphql-schema';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import type { SpaceAboutLightModel } from '@/domain/space/about/model/spaceAboutLight.model';
 import type { RouteAncestor } from '@/main/routing/urlResolver/native/useNativeRouteSpace';
 
@@ -29,13 +30,6 @@ const MEMBERSHIP_STATUS: Record<MembershipStatus, CommunityMembershipStatus> = {
   [MembershipStatus.Applied]: CommunityMembershipStatus.ApplicationPending,
 };
 
-type ShellFileRef = { file: { url: string }; alt?: string | null; aspectRatio?: number | null };
-
-const visual = (ref: ShellFileRef | null | undefined) =>
-  ref
-    ? { uri: ref.file.url, alternativeText: ref.alt ?? undefined, aspectRatio: ref.aspectRatio ?? undefined }
-    : undefined;
-
 /**
  * The about model of a Space face. The role set, community and guidelines have no wrapper natively: each of their
  * ids is the space's own id, the resource every membership and guidelines intent targets
@@ -54,9 +48,9 @@ export const shellSpaceAbout = (space: ShellSpace | SpaceDocumentFragment | unde
     tagline: space?.about.tagline ?? undefined,
     description: space?.about.description ?? undefined,
     tagset: space ? { tags: space.tags } : undefined,
-    avatar: visual(space?.about.avatar),
-    cardBanner: visual(space?.about.card),
-    banner: visual(space?.about.banner),
+    avatar: aboutImage(space?.about, 'avatar'),
+    cardBanner: aboutImage(space?.about, 'card'),
+    banner: aboutImage(space?.about, 'banner'),
   },
   guidelines: {
     id: space?.id ?? '',
@@ -69,8 +63,8 @@ export const rootFaceAbout = (root: RouteAncestor | undefined): SpaceAboutLightM
     displayName: root?.about.displayName ?? '',
     url: root?.url ?? '',
     tagline: root?.about.tagline ?? undefined,
-    avatar: visual(root?.about.avatar),
-    cardBanner: visual(root?.about.card),
-    banner: visual(root?.about.banner),
+    avatar: aboutImage(root?.about, 'avatar'),
+    cardBanner: aboutImage(root?.about, 'card'),
+    banner: aboutImage(root?.about, 'banner'),
   },
 });

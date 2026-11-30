@@ -1,10 +1,12 @@
 {
+  "src/main/crdPages/auth": ["RecoveryCrdRoute.test.tsx"],
   "src/main/crdPages/dashboard": [
     "dashboardV2DataMapper.ts",
     "dashboardV2DataMapper.test.ts",
     "DashboardWithMemberships.sectionErrors.test.tsx",
     "DashboardWithoutMemberships.test.tsx",
     "dashboardPendingTestData.ts",
+    "DashboardUnauthenticated.test.tsx",
     "nativeActivityFeed.test.ts",
     "nativeTestClient.ts"
   ],
@@ -13,6 +15,12 @@
   "src/main/crdPages/innovationHub/v2": ["V2Homepage.v2.graphql"],
   "src/main/crdPages/spaces/v2": ["V2SpaceCards.v2.graphql"],
   "src/main/crdPages/topLevelPages/admin": ["usePlatformAdminData.ts"],
+  "src/main/crdPages/topLevelPages/forum": [
+    "NativeForum.v2.graphql",
+    "useNativeForum.ts",
+    "CrdLatestReleaseRedirect.test.tsx"
+  ],
+  "src/main/crdPages/topLevelPages/organizationPages/publicProfile/__tests__": ["OrganizationProfileContact.test.tsx"],
   "src/main/crdPages/topLevelPages/userPages/settings/v2": ["V2PersonalSettings.v2.graphql"],
   "src/main/routing/urlResolver/native": [
     "NativeRouteResolution.v2.graphql",
@@ -25,8 +33,10 @@
   ],
   "src/main/routing/v2": ["V2Resolve.v2.graphql"],
   "src/main/routing": ["TopLevelRoutes.test.tsx"],
+  "src/main/ui/layout": ["CrdLayoutWrapper.chat.test.tsx"],
   "src/main/crdPages/spaces": ["useSpaceExplorer.test.tsx"],
   "src/main/crdPages/markdown": ["useNativeMarkdownUpload.test.tsx", "useNativeMarkdownUpload.ts"],
+  "src/main/crdPages/space/innovationFlow": ["useFlowReplaceFlow.test.tsx"],
   "src/main/crdPages/space/routing": ["CrdSpaceRoutes.mount.test.tsx", "CrdSpaceRoutes.test.tsx"],
   "src/main/crdPages/templates/settingsTemplates": [
     "SettingsTemplates.v2.graphql",
@@ -46,16 +56,15 @@
     "useSpaceTemplatePicker.ts",
     "useSubspaceDefaultTemplate.ts"
   ],
-  "src/main/crdPages/topLevelPages/spaceSettings/about": [
-    "SpaceSettingsAbout.v2.graphql",
-    "useAboutTabData.test.tsx",
-    "useClassificationPicker.test.ts"
-  ],
+  "src/main/crdPages/topLevelPages/spaceSettings/about": ["SpaceSettingsAbout.v2.graphql", "useAboutTabData.test.tsx"],
   "src/main/crdPages/topLevelPages/spaceSettings/account": [
     "SpaceSettingsAccount.v2.graphql",
     "useAccountTabData.test.tsx"
   ],
-  "src/main/crdPages/topLevelPages/spaceSettings/community": ["MembershipDetailDialogConnector.test.tsx"],
+  "src/main/crdPages/topLevelPages/spaceSettings/community": [
+    "MembershipDetailDialogConnector.test.tsx",
+    "useCommunityGuidelinesData.test.tsx"
+  ],
   "src/main/crdPages/topLevelPages/spaceSettings/settings": [
     "SpaceSettingsApplicationForm.v2.graphql",
     "SpaceSettingsDeleteSpace.v2.graphql",
@@ -65,11 +74,16 @@
     "useSettingsTabData.test.tsx",
     "useSubspaceDangerZone.test.tsx"
   ],
+  "src/main/crdPages/topLevelPages/spaceSettings/storage": [
+    "SpaceStorageFiles.v2.graphql",
+    "useStorageTabData.test.tsx"
+  ],
   "src/main/crdPages/topLevelPages/spaceSettings/subspaces": [
     "CreateSubspaceRoot.v2.graphql",
     "SpaceSettingsSubspaces.v2.graphql",
     "useSubspacesTabData.test.tsx"
   ],
+  "src/main/crdPages/topLevelPages/spaceSettings/updates": ["useUpdatesTabData.test.tsx"],
   "src/main/crdPages/unifiedChat": [
     "ChatRecipientDirectory.v2.graphql",
     "useChatRecipientDirectory.test.ts",
@@ -78,9 +92,12 @@
   "src/main/crdPages/utils": ["useNativeReferenceFileUpload.ts"],
   "src/main/crdPages/space/about": ["CrdSpaceAbout.test.tsx"],
   "src/main/crdPages/space/callout": [
+    "CalloutCommentsConnector.test.tsx",
     "CalloutDetailDialogConnector.window.test.tsx",
     "CrdCalloutDialogFromUrl.test.tsx",
-    "PostIndexDialogConnector.test.tsx"
+    "PostIndexDialogConnector.test.tsx",
+    "RequestOfficeReplacement.v2.graphql",
+    "CalloutCommentsConnector.messageContributor.test.tsx"
   ],
   "src/main/crdPages/space/dataMappers": [
     "calloutDataMapper.native.test.ts",
@@ -92,10 +109,22 @@
     "CrdSpaceCommunityDialogConnector.test.tsx",
     "SubspacesDialogConnector.test.tsx"
   ],
-  "src/main/crdPages/space/hooks": ["useCrdCalloutList.test.tsx", "useCrdSpaceCommunity.test.tsx"],
+  "src/main/crdPages/space/hooks": [
+    "useCrdCalloutList.test.tsx",
+    "useCrdCommunityUpdates.test.tsx",
+    "useCrdSpaceCommunity.test.tsx",
+    "useCrdSpaceTabs.test.tsx",
+    "useContactableUsers.test.tsx",
+    "useSidebarFlowStateSearch.test.tsx"
+  ],
+  "src/main/crdPages/memo": ["memoPreview.ts", "memoPreview.test.tsx"],
   "src/main/crdPages/space": ["useSpaceApplyFlow.test.tsx"],
   "src/main/crdPages/subspace/about": ["CrdSubspaceAbout.test.tsx", "CrdSubspaceAboutPage.close.test.tsx"],
   "src/main/crdPages/subspace/dialogs": ["CrdSubspaceIndexDialogConnector.test.tsx"],
   "src/main/crdPages/subspace/layout": ["CrdSubspacePageLayout.load.test.tsx"],
-  "src/main/crdPages/subspace/routing": ["CrdSubspaceRoutes.test.tsx"]
+  "src/main/crdPages/subspace/routing": ["CrdSubspaceRoutes.test.tsx"],
+  "src/main/crdPages/space/timeline": ["CrdCalendarDialogConnector.test.tsx"],
+  "src/main/crdPages/topLevelPages/userPages/settings/security": ["CrdUserSecurityTab.twoStep.test.tsx"],
+  "src/main/topLevelPages/Home": ["homeDispatch.test.tsx"],
+  "src/main/crdPages/innovationHub/__tests__": ["hubHomeUnavailable.test.tsx", "hubSettingsUnavailable.test.tsx"]
 }

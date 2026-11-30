@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { clearGuestWhiteboardUrl, getGuestName, getGuestWhiteboardUrl } from '../utils/sessionStorage';
+import { clearGuestWhiteboardUrl, getGuestWhiteboardUrl } from '../utils/sessionStorage';
 
 interface UseGuestSessionReturnResult {
   shouldShowNotification: boolean;
@@ -12,9 +12,9 @@ interface UseGuestSessionReturnResult {
 export const useGuestSessionReturn = (): UseGuestSessionReturnResult => {
   const navigate = useNavigate();
 
-  const guestName = getGuestName();
+  // A guest is an offer-exchanged session (FC-A1), no longer a typed name: the stored board alone marks the return.
   const whiteboardUrl = getGuestWhiteboardUrl();
-  const shouldShowNotification = Boolean(guestName && whiteboardUrl);
+  const shouldShowNotification = Boolean(whiteboardUrl);
 
   const handleBackToWhiteboard = () => {
     if (whiteboardUrl) {

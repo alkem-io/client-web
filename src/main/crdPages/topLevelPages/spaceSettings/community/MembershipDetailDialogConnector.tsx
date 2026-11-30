@@ -10,6 +10,7 @@ import {
   extraRoles,
   toQuestions,
 } from '@/domain/access/ApplicationsAndInvitations/useRoleSetApplicationsAndInvitations';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { offeredRoleLabelKey } from '@/main/crdPages/topLevelPages/organizationPages/publicProfile/organizationProfileMapper';
 
 export type ViewingMembership = { id: string; type: PendingMembershipType };
@@ -53,8 +54,8 @@ export function MembershipDetailDialogConnector({
       return {
         kind: 'application',
         loading: open && !request,
-        displayName: actor?.about?.displayName,
-        avatarUrl: actor?.about?.avatar?.file.url,
+        displayName: actor?.about?.displayName ?? '',
+        avatarUrl: aboutImage(actor?.about, 'avatar')?.uri,
         avatarColor: pickColorFromId(actor?.id ?? membership.id),
         city: location?.city,
         country: location?.country,
@@ -78,8 +79,8 @@ export function MembershipDetailDialogConnector({
     return {
       kind: 'invitation',
       loading: open && !request,
-      displayName: actor?.about?.displayName,
-      avatarUrl: actor?.about?.avatar?.file.url,
+      displayName: actor?.about?.displayName ?? '',
+      avatarUrl: aboutImage(actor?.about, 'avatar')?.uri,
       avatarColor: pickColorFromId(actor?.id ?? membership?.id ?? ''),
       city: location?.city,
       country: location?.country,

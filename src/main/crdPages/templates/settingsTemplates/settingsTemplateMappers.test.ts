@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import {
   mapLiveSpaceStructure,
-  mapPostTemplateCard,
+  mapNativeTemplateCard,
   mapPostTemplateContent,
   type PostLibraryTemplate,
   type PostTemplateBody,
@@ -42,17 +43,24 @@ describe('postFramingKind', () => {
   });
 });
 
-describe('mapPostTemplateCard', () => {
+describe('mapNativeTemplateCard', () => {
   it('maps a POST template to a callout card with its own card banner', () => {
     expect(
-      mapPostTemplateCard(
+      mapNativeTemplateCard(
         {
           id: 'tpl',
           kind: 'POST',
           url: '/t/tpl',
           tags: ['a'],
-          about: { displayName: 'Tpl', description: null, card: { file: { url: '/card' } } },
+          about: {
+            ...aboutFacetFixture([
+              { __typename: 'AboutFacet', namespace: 'profile', name: 'card', value: { file_id: 'card' } },
+            ]),
+            displayName: 'Tpl',
+            description: null,
+          },
         },
+        'POST',
         'Pack'
       )
     ).toMatchObject({
@@ -61,16 +69,19 @@ describe('mapPostTemplateCard', () => {
       name: 'Tpl',
       description: '',
       tags: ['a'],
-      bannerUrl: '/card',
+      bannerUrl: '/api/files/card',
       url: '/t/tpl',
       ownerLabel: 'Pack',
     });
   });
 
   it('refuses a template of another kind', () => {
-    expect(() => mapPostTemplateCard({ id: 'x', kind: 'SPACE', tags: [], about: { displayName: 'x' } })).toThrow(
-      'Post template picker received a SPACE template'
-    );
+    expect(() =>
+      mapNativeTemplateCard(
+        { id: 'x', kind: 'SPACE', tags: [], about: { displayName: 'x', ...aboutFacetFixture() } },
+        'POST'
+      )
+    ).toThrow('Template picker expected POST, received SPACE');
   });
 
   it('labels library templates by pack, and platform ones by provider first', () => {
@@ -78,7 +89,7 @@ describe('mapPostTemplateCard', () => {
       id: 't',
       kind: 'POST',
       tags: [],
-      about: { displayName: 't' },
+      about: { displayName: 't', ...aboutFacetFixture() },
       scope: { __typename: 'InnovationPack', id: 'pack', about: { displayName: 'Pack' } },
       provider: { __typename: 'Organization', id: 'org', about: { displayName: 'Org' } },
     } as const satisfies PostLibraryTemplate;
@@ -272,7 +283,7 @@ describe('mapLiveSpaceStructure', () => {
     __typename: 'Space',
     id,
     entityType: 'space',
-    about: { __typename: 'About', displayName: id, card: null },
+    about: { __typename: 'About', displayName: id, ...aboutFacetFixture() },
     isContentPublic: true,
     stages: null,
     ...overrides,
@@ -299,7 +310,15 @@ describe('mapLiveSpaceStructure', () => {
         }),
         post('p2', 2, 'Later'),
         post('p1', 1, 'First'),
-        space('child', { isContentPublic: false, about: { displayName: 'Child', card: { file: { url: '/c' } } } }),
+        space('child', {
+          isContentPublic: false,
+          about: {
+            ...aboutFacetFixture([
+              { __typename: 'AboutFacet', namespace: 'profile', name: 'card', value: { file_id: 'c' } },
+            ]),
+            displayName: 'Child',
+          },
+        }),
       ])
     ).toEqual({
       type: 'space',
@@ -311,7 +330,7 @@ describe('mapLiveSpaceStructure', () => {
         { name: 'p1', framingKind: 'none', flowStateName: 'First', description: undefined },
         { name: 'p2', framingKind: 'none', flowStateName: 'Later', description: undefined },
       ],
-      subspaceTemplates: [{ id: 'child', name: 'Child', bannerUrl: '/c', isPrivate: true }],
+      subspaceTemplates: [{ id: 'child', name: 'Child', bannerUrl: '/api/files/c', isPrivate: true }],
     });
   });
 });

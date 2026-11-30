@@ -1,3 +1,4 @@
+import type { ApolloError } from '@apollo/client';
 import {
   useAccountStorageConfigQuery,
   useCalloutPostStorageConfigQuery,
@@ -12,6 +13,7 @@ import {
   useVirtualContributorStorageConfigQuery,
 } from '@/core/apollo/generated/apollo-hooks';
 import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+import { isNotServedYet } from '@/core/apollo/hooks/nativeErrorWording';
 
 export interface StorageConfig {
   storageBucketId: string;
@@ -19,6 +21,11 @@ export interface StorageConfig {
   maxFileSize: number;
   canUpload: boolean;
   temporaryLocation: boolean;
+  /**
+   * Native: the server refused this location's storage read as not served yet (see useStorageConfig). The refusal is
+   * the whole state: no bucket and no upload privilege are made up, and an upload shows this refusal instead of sending.
+   */
+  unavailable?: ApolloError;
 }
 
 type StorageConfigLocation =
@@ -111,16 +118,9 @@ export interface StorageConfigProvided {
   storageConfig: StorageConfig | undefined;
 }
 
-/**
- * A space's storage bucket config is not served: the native server refuses the legacy SpaceStorageConfig read (422)
- * and no v2 read carries it (uploads take their limits from requestUpload). A space's config is therefore not asked,
- * and its uploads end in the central "not available yet" notice (spaces 2026-11-26).
- */
-const SPACE_STORAGE_CONFIG_SERVED = false;
-
 const useStorageConfig = ({ locationType, skip, ...options }: StorageConfigOptions): StorageConfigProvided => {
   const spaceOptions = options as UseStorageConfigOptionsSpace;
-  const { data: spaceStorageConfigData } = useSpaceStorageConfigQuery({
+  const { data: spaceStorageConfigData, error: spaceStorageConfigError } = useSpaceStorageConfigQuery({
     variables: {
       spaceId: spaceOptions.spaceId!,
       // Only request the auth-gated SPACE bucket (`space.profile`) when we actually need it — i.e. the
@@ -128,7 +128,7 @@ const useStorageConfig = ({ locationType, skip, ...options }: StorageConfigOptio
       // for anonymous visitors / non-members on private spaces.
       includeSpaceProfile: locationType === 'space' && Boolean(spaceOptions.temporaryLocation),
     },
-    skip: skip || !SPACE_STORAGE_CONFIG_SERVED || locationType !== 'space' || !spaceOptions.spaceId,
+    skip: skip || locationType !== 'space' || !spaceOptions.spaceId,
   });
 
   const calloutOptions = options as UseStorageConfigOptionsCallout;
@@ -227,6 +227,28 @@ const useStorageConfig = ({ locationType, skip, ...options }: StorageConfigOptio
     profile?.storageBucket ??
     accountContributorStorageConfigData?.lookup.account?.storageAggregator.directStorageBucket ??
     platformStorageConfigData?.platform.storageAggregator.directStorageBucket;
+
+  // Native (S30-CLIENT-FEATURES-STAY): the native server refuses the legacy space storage read (422, not served yet).
+  // That refusal is the state: no bucket id and no upload privilege are made up. The upload controls stay and a
+  // reference file upload shows this refusal without sending anything (useReferenceFileUpload); a markdown image
+  // upload reports "not available yet" for the missing bucket (useMarkdownEditorIntegration).
+  if (
+    !storageConfig &&
+    locationType === 'space' &&
+    spaceStorageConfigError &&
+    isNotServedYet(spaceStorageConfigError)
+  ) {
+    return {
+      storageConfig: {
+        storageBucketId: '',
+        allowedMimeTypes: [],
+        maxFileSize: 0,
+        canUpload: false,
+        temporaryLocation: options.temporaryLocation ?? false,
+        unavailable: spaceStorageConfigError,
+      },
+    };
+  }
 
   return {
     storageConfig: storageConfig

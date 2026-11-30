@@ -3,18 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import {
   UserConversationsDocument,
   useAssignConversationMemberMutation,
-  useDefaultVisualTypeConstraintsQuery,
   useRemoveConversationMemberMutation,
   useUpdateConversationMutation,
   useUploadFileMutation,
 } from '@/core/apollo/generated/apollo-hooks';
-import {
-  ActorType,
-  type UserConversationsQuery,
-  type UserFilterInput,
-  VisualType,
-} from '@/core/apollo/generated/graphql-schema';
+import { ActorType, type UserConversationsQuery, type UserFilterInput } from '@/core/apollo/generated/graphql-schema';
 import type { ShareUser } from '@/crd/forms/UserSelector';
+import { useVisualConstraints } from '@/domain/common/visual/v2/useVisualConstraints';
 import { useContributors } from '@/domain/community/inviteContributors/components/FormikContributorsSelectorField/useContributors';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import useStorageConfig from '@/domain/storage/StorageBucket/useStorageConfig';
@@ -52,11 +47,8 @@ export const useGroupSettings = (
   const [updateConversation] = useUpdateConversationMutation();
   const { data: contributors = [], loading } = useContributors({ filter, onlyUsersInRole: false, pageSize: 20 });
 
-  const { data: constraintsData } = useDefaultVisualTypeConstraintsQuery({
-    variables: { visualType: VisualType.Avatar },
-    skip: !open,
-  });
-  const visualConstraints = constraintsData?.platform.configuration.defaultVisualTypeConstraints;
+  const { constraintsFor } = useVisualConstraints({ skip: !open });
+  const visualConstraints = constraintsFor('avatar') ?? undefined;
 
   const { storageConfig } = useStorageConfig({ locationType: 'platform', skip: !open });
 

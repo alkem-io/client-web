@@ -8,7 +8,7 @@ vi.mock('react-i18next', () => ({
 vi.mock('react-router-dom', () => ({
   useLocation: () => ({ pathname: '/spaces', search: '?view=all', hash: '#cards' }),
 }));
-vi.mock('@/core/i18n/config', () => ({ supportedLngs: ['en', 'nl', 'inContextTool'] }));
+vi.mock('@/core/i18n/config', () => ({ supportedLngs: ['en', 'nl'] }));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
   useUpdateUserSettingsMutation: () => {
     throw new Error('Unserved mutation');
@@ -35,8 +35,15 @@ describe('increment1 local navigation boundary', () => {
   it('uses the real same-origin BFF login with the issued return path and does not assert a viewer', () => {
     const { result } = renderHook(useCrdNavigation);
     expect(result.current.navigationHrefs.login).toBe('/api/auth/oidc/login?returnTo=%2Fspaces%3Fview%3Dall%23cards');
-    expect(result.current.platformNavigationItems.map(item => item.href)).toEqual(['/spaces']);
+    expect(result.current.platformNavigationItems.map(item => item.href)).toEqual([
+      '/innovation-library',
+      '/forum',
+      '/spaces',
+      '/docs',
+    ]);
     expect(result.current.footerLinks).toEqual({
+      thirdPartyLicenses: '/third-party-licenses.html',
+      thirdPartyLicensesInDialog: false,
       terms: 'https://platform.test/terms',
       privacy: 'https://platform.test/privacy',
       security: undefined,

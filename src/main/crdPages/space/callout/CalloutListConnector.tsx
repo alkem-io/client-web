@@ -1,4 +1,5 @@
 import { SpaceFeed } from '@/crd/components/space/SpaceFeed';
+import type { FlowStateLayout } from '@/domain/collaboration/InnovationFlow/utils/resolveFlowStateLayout';
 import type { CrdFeedCallout } from '../hooks/useCrdCalloutList';
 import { LazyCalloutItem } from './LazyCalloutItem';
 
@@ -11,6 +12,7 @@ type CalloutListConnectorProps = {
   /** Set-level Update privilege — gates the per-callout move/reorder menu items. */
   canReorder?: boolean;
   loading?: boolean;
+  layout?: FlowStateLayout;
   onCreateClick?: () => void;
 };
 
@@ -21,6 +23,7 @@ export function CalloutListConnector({
   canCreate,
   canReorder,
   loading,
+  layout,
   onCreateClick,
 }: CalloutListConnectorProps) {
   // The move-actions hook (plan D9 / T066) needs the ordered id list to
@@ -42,6 +45,7 @@ export function CalloutListConnector({
           calloutsSetId={calloutsSetId}
           orderedCalloutIds={orderedCalloutIds}
           canReorder={canReorder}
+          layout={layout}
         />
       ))}
     </SpaceFeed>

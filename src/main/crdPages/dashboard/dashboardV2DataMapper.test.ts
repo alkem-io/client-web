@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { mapDashboardMemberships } from './dashboardV2DataMapper';
 
 // One flat SpaceMembership of V2DashboardMemberships (User.memberships).
@@ -10,10 +11,12 @@ const space = (id: string, parent: string | null = null, roles = ['member'], url
     depth: parent ? 1 : 0,
     isContentPublic: true,
     about: {
+      ...aboutFacetFixture([
+        { namespace: 'profile', name: 'avatar', value: { file_id: `avatar-${id}` } },
+        { namespace: 'profile', name: 'card', value: { file_id: `card-${id}` } },
+      ]),
       displayName: id,
       tagline: `${id} tagline`,
-      avatar: { file: { id: `avatar-${id}`, url: `/avatar/${id}` } },
-      card: { file: { id: `card-${id}`, url: `/card/${id}` } },
     },
     parent: parent ? { id: parent } : null,
   },
@@ -37,9 +40,9 @@ describe('legacy dashboard membership data bridge', () => {
       space('root'),
     ]);
     expect(root.id).toBe('root');
-    expect(root.image).toBe('/card/root');
+    expect(root.image).toBe('/api/files/card-root');
     expect(root.children).toEqual([
-      expect.objectContaining({ id: 'child', image: '/avatar/child', roles: ['admin', 'lead', 'member'] }),
+      expect.objectContaining({ id: 'child', image: '/api/files/avatar-child', roles: ['admin', 'lead', 'member'] }),
     ]);
   });
 

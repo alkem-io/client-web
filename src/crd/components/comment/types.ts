@@ -1,3 +1,5 @@
+import type { ContributorPreviewData } from '@/crd/components/contributor/ContributorHoverCard';
+
 export type CommentAuthor = {
   id: string;
   name: string;
@@ -5,6 +7,8 @@ export type CommentAuthor = {
   profileUrl?: string;
   /** True when the author is a Virtual Contributor — drives the VC indicator badge. */
   isVirtualContributor?: boolean;
+  /** Set for user and VC senders; opens a hover card on the linked avatar. */
+  preview?: ContributorPreviewData;
 };
 
 export type CommentReactionSender = {
@@ -34,6 +38,8 @@ export type MessageAttachment = {
   onLoadError?: () => void;
   /** Authorized bucket/reference resource URL. */
   url?: string;
+  /** Fetch bytes for a private media locator through its authorised transport. */
+  load?: (id: string, signal: AbortSignal) => Promise<Blob>;
   /** Filename / display name. */
   displayName: string;
   mimeType?: string;
@@ -80,6 +86,7 @@ export type CommentsContainerData = {
    *  per-comment Delete (gated separately by `comment.canDelete`) remain
    *  visible. Defaults to true for backwards compatibility. */
   canComment?: boolean;
+  canReact?: boolean;
   /** A returned promise keeps the reply box open until it resolves, and open
    *  when it resolves `false`, so a failed send can be retried. */
   // biome-ignore lint/suspicious/noConfusingVoidType: existing callers return nothing, so void must stay accepted
@@ -114,6 +121,8 @@ export type CrdMentionSuggestion = {
   city?: string;
   country?: string;
   virtualContributor?: boolean;
+  /** TEMP: VCs disabled (#10398) — shown greyed out and cannot be picked. */
+  unavailable?: boolean;
 };
 
 /**

@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
 import { NotFoundError } from '@/core/40XErrorHandler/40XErrors';
 import { useNativeSubspacesQuery } from '@/core/apollo/generated-v2/apollo-hooks';
-import type { NativeSubspaceCardFragment, NativeSubspacesQuery } from '@/core/apollo/generated-v2/graphql-schema';
-import { appendPage, isSubspaceNode } from './useSpacePage';
+import type { NativeSubspacesQuery } from '@/core/apollo/generated-v2/graphql-schema';
 
 type ParentSpace = Extract<NonNullable<NativeSubspacesQuery['node']>, { __typename?: 'Space' }>;
 export const SPACES_FIRST = 500;
@@ -23,10 +22,7 @@ export function useNativeSubspaces(spaceId: string | undefined, skip = false) {
   const parent = !skip && data?.node && data.node.id === spaceId ? data.node : undefined;
   const space = parent?.entityType === 'space' ? (parent as ParentSpace) : undefined;
   const connection = space ? data?.spaces : undefined;
-  // The space tree's rows of type space (subtree, types [space]).
-  const subspaces: NativeSubspaceCardFragment[] | undefined = connection?.edges
-    .map(edge => edge.node)
-    .filter(isSubspaceNode);
+  const subspaces = connection?.edges.map(edge => edge.node);
 
   const loadMore = async () => {
     if (!spaceId || skip || loading || inFlight.current.has(spaceId) || !connection?.pageInfo.hasNextPage) return;
@@ -34,14 +30,7 @@ export function useNativeSubspaces(spaceId: string | undefined, skip = false) {
     try {
       const after = connection.pageInfo.endCursor;
       if (!after) throw new Error('Subspace continuation is missing its opaque cursor');
-      // The tree has no cache merge: the continuation is appended to the stored list (as useSpaceExplorer).
-      const result = await fetchMore({
-        variables: { root: spaceId, first: SPACES_FIRST, after },
-        updateQuery: (previous, { fetchMoreResult }) => ({
-          ...previous,
-          spaces: fetchMoreResult.spaces && appendPage(previous.spaces, fetchMoreResult.spaces),
-        }),
-      });
+      const result = await fetchMore({ variables: { root: spaceId, first: SPACES_FIRST, after } });
       const next = result.data.spaces;
       if (next?.pageInfo.hasNextPage && (!next.pageInfo.endCursor || next.pageInfo.endCursor === after)) {
         throw new Error('Subspace continuation did not advance its opaque cursor');

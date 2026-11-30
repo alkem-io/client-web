@@ -19,9 +19,9 @@ import {
   MIN_BANNER_ASPECT_RATIO,
 } from '@/crd/lib/bannerAspectRatio';
 import type { VisualConstraints } from '@/domain/common/visual/model/VisualModel';
+import { useVisualConstraints } from '@/domain/common/visual/v2/useVisualConstraints';
 import { useSpacePlans } from '@/domain/space/components/CreateSpace/hooks/spacePlans/useSpacePlans';
 import { useSpaceCreation } from '@/domain/space/components/CreateSpace/hooks/useSpaceCreation/useSpaceCreation';
-import { useSpaceVisualConstraints } from '@/domain/space/components/CreateSpace/hooks/useSpaceVisualConstraints';
 import { addSpaceWelcomeCache } from '@/domain/space/components/CreateSpace/utils';
 import { useSpaceTemplatePicker } from '@/main/crdPages/templates/spaceTemplates/useSpaceTemplatePicker';
 
@@ -144,7 +144,7 @@ export function useCreateSpace({
   const templatePicker = useSpaceTemplatePicker({ accountId });
   const handleError = useApolloErrorHandler();
 
-  const { constraintsFor } = useSpaceVisualConstraints({ skip: !open });
+  const { constraintsFor } = useVisualConstraints({ skip: !open });
   const bannerConstraints = constraintsFor('banner');
   const cardBannerConstraints = constraintsFor('card');
 

@@ -1,21 +1,47 @@
-import type { CommunityUpdate } from '@/crd/components/space/CommunityUpdatesDialog';
+import type { CommunityUpdate, UpdateAuthor } from '@/crd/components/space/CommunityUpdatesDialog';
+import { getInitials } from '@/crd/lib/getInitials';
+import { useSpaceTree } from '@/domain/space/hooks/useSpacePage';
+import { actorIdOf } from '@/main/userMessaging/matrix/matrixEvents';
+import { useActorProfiles } from '@/main/userMessaging/matrix/useActorProfiles';
+import { useNativeRoomTimeline } from '@/main/userMessaging/matrix/useNativeRoomTimeline';
 
-const NO_UPDATES: CommunityUpdate[] = [];
+type SpaceUpdate = CommunityUpdate & { author?: UpdateAuthor & { id: string } };
 
-/**
- * The sidebar `UpdatesSection` (latest) and `CommunityUpdatesDialog` (full list) on both Space and subspace pages. The
- * space's updates room is not served yet: the server answers no room node (resolver/boot.go bootNode; 021 S08) and its
- * messages wait for WP-MSG1 (DEP-021-UPDATES), so the widget says "not available yet" in place (`unavailable`).
- *
- * `spaceId` is the community id of legacy, which natively is the space's own id. `skip: true` reads nothing — the
- * sidebar connector passes this when the `updates` widget is not configured on the active tab (FR-019).
- */
-export function useCrdCommunityUpdates(spaceId: string | undefined, skip?: boolean) {
+/** Updates on the sidebar and in settings share the same Matrix room history. */
+export function useCrdCommunityUpdates(spaceId: string | undefined, skip?: boolean, fullHistory = false) {
+  const { tree, loading, notServed } = useSpaceTree(skip ? undefined : spaceId);
+  const room = tree?.edges.find(({ node }) => 'messageCount' in node && node.kind === 'UPDATES')?.node;
+  const roomId = skip ? undefined : room?.id;
+  const history = useNativeRoomTimeline(roomId, !fullHistory);
+  const authors = useActorProfiles([...new Set(history.messages.map(message => actorIdOf(message.sender)))], true);
+  if (history.error) throw history.error;
+
+  const updates: SpaceUpdate[] = [...history.messages]
+    .sort((a, b) => b.timestamp - a.timestamp)
+    .map(message => {
+      const id = actorIdOf(message.sender);
+      const author = authors.get(id);
+      return {
+        id: message.eventId,
+        body: message.body,
+        date: new Date(message.timestamp),
+        author: author && {
+          id,
+          name: author.displayName,
+          initials: getInitials(author.displayName) || '??',
+          avatarUrl: author.avatarUri,
+          href: author.url,
+        },
+      };
+    });
+
   return {
-    updates: NO_UPDATES,
-    latest: undefined as CommunityUpdate | undefined,
-    total: 0,
-    loading: false,
-    unavailable: !skip && Boolean(spaceId),
+    roomId,
+    updates,
+    acceptSentEvent: history.acceptSentEvent,
+    latest: updates[0],
+    total: room && 'messageCount' in room ? Math.max(room.messageCount, updates.length) : 0,
+    loading: loading || history.loading,
+    unavailable: !skip && !!spaceId && (notServed || (!loading && !roomId)),
   };
 }

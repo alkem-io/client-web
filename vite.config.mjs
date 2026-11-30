@@ -6,6 +6,8 @@ import svgrPlugin from 'vite-plugin-svgr';
 import viteTsconfigPaths from 'vite-tsconfig-paths';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { generateMetaJson } from './build-utils.mjs';
+import { elementCallStaticCopy } from './vite.element-call.mjs';
+import { thirdPartyLicenses } from './vite.third-party-licenses.mjs';
 
 /**
  * Vite configuration for the Alkemio client-web project.
@@ -14,6 +16,10 @@ import { generateMetaJson } from './build-utils.mjs';
  * - Integrates TypeScript path resolution and SVGR plugins.
  * - Adds a custom plugin (`no-cache-index`) to prevent caching of `index.html` and `/home` routes in the dev server by setting aggressive no-cache headers.
  * - Adds a custom plugin (`generate-meta-json`) to generate `public/meta.json` with version info from `package.json` at build time.
+ * - Serves the embedded call UI, its configuration and its licence files under `/element-call/` (shared with the
+ *   Sentry build config, see `vite.element-call.mjs`).
+ * - Writes `build/third-party-licenses.html` and fails the build on a bundled package outside the licence
+ *   allow-list (shared with the Sentry build config, see `vite.third-party-licenses.mjs`).
  * - Sets up path aliasing for `@` to `./src`.
  * - Configures the dev server to run on `localhost:3001`.
  * - Customizes build output directory, sourcemaps, and Rollup output filenames.
@@ -132,6 +138,8 @@ export default defineConfig({
         generateMetaJson();
       },
     },
+    elementCallStaticCopy(),
+    thirdPartyLicenses(),
     // Bundle analyzer - generates stats.html when ANALYZE=true
     process.env.ANALYZE === 'true' && visualizer({
       open: true,
@@ -167,31 +175,6 @@ export default defineConfig({
         entryFileNames: 'assets/[name][hash].js',
         chunkFileNames: 'assets/[name][hash].js',
         assetFileNames: 'assets/[name][hash].[ext]',
-        manualChunks(id) {
-          if (!id.includes('node_modules')) return;
-
-          // Extract the actual package name from the module path.
-          // With pnpm, paths look like: .pnpm/pkg@ver/node_modules/pkg/file.js
-          // The package name is what comes after the LAST node_modules/
-          const parts = id.split('node_modules/');
-          const segment = parts[parts.length - 1];
-          const pkg = segment.startsWith('@')
-            ? segment.split('/').slice(0, 2).join('/')
-            : segment.split('/')[0];
-
-          // DO NOT manually chunk react/react-dom/scheduler — Rollup must
-          // place them to avoid circular cross-chunk dependencies.
-
-          if (pkg === '@apollo/client' || pkg === 'apollo-upload-client') return 'vendor-apollo';
-          if (pkg.startsWith('@tiptap/')) return 'vendor-tiptap';
-          if (pkg === 'yjs' || pkg === 'y-prosemirror' || pkg === 'socket.io-client') return 'vendor-realtime';
-          if (pkg.startsWith('@sentry/') || pkg === '@elastic/apm-rum') return 'vendor-monitoring';
-          if (
-            pkg === 'lodash-es' || pkg === 'formik' || pkg === 'yup' ||
-            pkg === 'date-fns' || pkg === 'axios' || pkg === 'react-router' ||
-            pkg === 'react-i18next' || pkg === 'i18next'
-          ) return 'vendor-utils';
-        },
       },
     },
   },

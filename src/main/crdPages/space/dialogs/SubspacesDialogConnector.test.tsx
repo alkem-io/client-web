@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import type { SpaceCardData } from '@/crd/components/space/SpaceCard';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { SubspacesDialogConnector } from './SubspacesDialogConnector';
 
 vi.mock('react-i18next', () => ({
@@ -29,25 +30,24 @@ vi.mock('@/crd/components/space/SpaceSubspacesList', () => ({
   },
 }));
 
-// A child space's row of the space tree (NativeSubspaces: subtree, types [space]).
+// A child space's row in the server-ordered D8 list.
 const child = (index: number) => ({
   __typename: 'Space',
   id: `child-${index}`,
-  entityType: 'space',
   url: `/space/challenges/child-${index}`,
   status: 'ACTIVE',
   isContentPublic: true,
   pinned: false,
   tags: [],
-  about: { __typename: 'About', displayName: `Child ${index}`, tagline: null, avatar: null, card: null },
+  about: { ...aboutFacetFixture(), __typename: 'About', displayName: `Child ${index}`, tagline: null },
   membership: null,
   can: { __typename: 'SpaceCan', read: true },
   leads: [],
 });
 const connection = (from: number, to: number, hasNextPage: boolean, totalCount = 501) => ({
-  __typename: 'NodeConnection',
+  __typename: 'SpaceConnection',
   edges: Array.from({ length: to - from }, (_, offset) => ({
-    __typename: 'NodeEdge',
+    __typename: 'SpaceEdge',
     cursor: `c${from + offset + 1}`,
     node: child(from + offset + 1),
   })),

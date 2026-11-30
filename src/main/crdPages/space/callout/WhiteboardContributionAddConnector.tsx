@@ -45,6 +45,8 @@ export function WhiteboardContributionAddConnector({
   };
   const [whiteboardName, setWhiteboardName] = useState(fallbackName);
   const [editingWhiteboard, setEditingWhiteboard] = useState<CreatedWhiteboard | undefined>();
+  // A failed create is reported once, with the server's reason, as upstream's global error link shows it (#10654); the
+  // native client has no global error link. The dialog stays open.
   const [createWhiteboard] = useCreateWhiteboardOnCalloutMutation();
   const handleApolloError = useApolloErrorHandler();
 

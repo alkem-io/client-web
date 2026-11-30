@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 
 export type MediaGalleryFeedThumbnail = { id: string; url: string; alternativeText?: string };
 
@@ -37,7 +37,7 @@ export function MediaGalleryFeedGrid({ thumbnails, totalCount, onOpenAt, classNa
           aria-label={t('mediaGallery.openImage')}
         >
           <img
-            src={thumbnail.url}
+            src={fileImageSize(thumbnail.url, 'card')}
             alt={thumbnail.alternativeText ?? ''}
             className="w-full h-full object-cover transition-transform duration-500 group-hover/mg:scale-105"
           />
@@ -57,7 +57,7 @@ export function MediaGalleryFeedGrid({ thumbnails, totalCount, onOpenAt, classNa
           onClick={() => onOpenAt?.()}
           aria-label={t('mediaGallery.more', { count: moreCount })}
         >
-          <img src={overflowThumbnail.url} alt="" className="w-full h-full object-cover" />
+          <img src={fileImageSize(overflowThumbnail.url, 'card')} alt="" className="w-full h-full object-cover" />
           <div className="absolute inset-0 flex items-center justify-center bg-primary/60 backdrop-blur-[2px]">
             <span className="text-white font-bold text-subsection-title">
               {t('mediaGallery.more', { count: moreCount })}

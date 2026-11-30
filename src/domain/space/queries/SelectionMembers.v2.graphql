@@ -1,0 +1,18 @@
+query SelectionMembers($space: UUID!, $first: Int!, $after: String) {
+  members(resource: $space, first: $first, after: $after) {
+    edges {
+      node {
+        roles
+        actor {
+          id
+          actorType
+          about {
+            displayName
+            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+          }
+        }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}

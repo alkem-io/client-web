@@ -35,6 +35,7 @@ export function TemplatePicker(props: TemplatePickerProps) {
     previewId,
     previewContent,
     previewLoading,
+    previewNotice,
   } = props;
   const isImport = props.mode === 'import';
   const title = isImport ? t('picker.importTitle') : t('picker.title');
@@ -134,11 +135,14 @@ export function TemplatePicker(props: TemplatePickerProps) {
           {/* Preview pane */}
           <aside className="border rounded-md p-3 bg-muted/20 flex flex-col max-h-[60vh]">
             <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+              {previewNotice && (
+                <output className="block text-body text-muted-foreground py-8 text-center">{previewNotice}</output>
+              )}
               {previewLoading ? (
                 <TemplateContentPreview content={{ type: 'post', defaultDescription: '' }} loading={true} />
               ) : previewContent ? (
                 <TemplateContentPreview content={previewContent} />
-              ) : (
+              ) : previewNotice ? null : (
                 <p className="text-body text-muted-foreground py-8 text-center">{t('picker.selectPreviewHint')}</p>
               )}
             </div>

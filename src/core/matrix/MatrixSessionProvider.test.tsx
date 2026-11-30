@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { V2FoundationQuery } from '@/core/apollo/generated-v2/graphql-schema';
@@ -10,7 +10,7 @@ import { establishSession } from './sessionController';
 vi.mock('./sessionController', () => ({ establishSession: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
-const endpoint = '/api/matrix';
+const endpoint = '/';
 const bootstrap = vi.mocked(establishSession);
 const viewer = memberFoundationTestData().viewer;
 const matrix = {
@@ -50,4 +50,31 @@ it('starts a platform-session client only for the admitted viewer and aborts its
 it('does not start a session again when the authenticated browser is already on the logout route', () => {
   render(mount({ viewer: { ...viewer, matrix } }, '/logout'));
   expect(bootstrap).not.toHaveBeenCalled();
+});
+
+it('aborts the session on pagehide and restarts it only on a history-cache restore', () => {
+  bootstrap.mockImplementation(async (_, __, signal) => {
+    await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+  });
+  const { unmount } = render(mount({ viewer: { ...viewer, matrix } }));
+  expect(bootstrap).toHaveBeenCalledOnce();
+  const first = bootstrap.mock.calls[0][2];
+  expect(first.aborted).toBe(false);
+
+  act(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  expect(first.aborted).toBe(true);
+  act(() => window.dispatchEvent(new PageTransitionEvent('pageshow')));
+  expect(bootstrap).toHaveBeenCalledOnce();
+
+  const restore = () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  act(restore);
+  act(restore);
+  expect(bootstrap).toHaveBeenCalledTimes(2);
+  const second = bootstrap.mock.calls[1][2];
+  expect(second.aborted).toBe(false);
+
+  unmount();
+  expect(second.aborted).toBe(true);
+  act(restore);
+  expect(bootstrap).toHaveBeenCalledTimes(2);
 });

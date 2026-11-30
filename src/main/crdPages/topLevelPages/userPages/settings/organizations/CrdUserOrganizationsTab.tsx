@@ -1,3 +1,4 @@
+import type { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -6,6 +7,7 @@ import {
   useUserOrganizationIdsQuery,
 } from '@/core/apollo/generated/apollo-hooks';
 import { AuthorizationPrivilege, RoleName } from '@/core/apollo/generated/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { type OrgRowData, UserOrganizationsTabView } from '@/crd/components/user/settings/UserOrganizationsTabView';
@@ -27,6 +29,7 @@ type PendingDisassociate = { id: string; displayName: string; roleSetId: string 
  * Owns the destructive `ConfirmationDialog` for Disassociate (Rule #9).
  */
 const CrdUserOrganizationsTab = () => {
+  const handleError = useApolloErrorHandler();
   const { t } = useTranslation('crd-contributorSettings');
   const notify = useNotification();
   const { userId } = useUserPageRouteContext();
@@ -44,6 +47,7 @@ const CrdUserOrganizationsTab = () => {
 
   const [search, setSearch] = useState('');
   const [pendingDisassociate, setPendingDisassociate] = useState<PendingDisassociate | null>(null);
+  // A failed disassociate is reported by the global error handler, with the server's reason.
   const [disassociate, { loading: isDisassociating }] = useRemoveRoleFromUserMutation();
 
   const allRows: OrgRow[] = mapUserOrganizations(organizationIds, enrichment);
@@ -74,8 +78,9 @@ const CrdUserOrganizationsTab = () => {
         awaitRefetchQueries: true,
       });
       notify(t('user.organizations.disassociate.success'), 'success');
-    } catch {
-      notify(t('user.organizations.disassociate.error'), 'error');
+    } catch (error) {
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
+      handleError(error as ApolloError);
     } finally {
       setPendingDisassociate(null);
     }

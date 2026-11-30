@@ -1,38 +1,3 @@
-query memoDetails($id: UUID!) {
-  lookup {
-    memo(ID: $id) {
-      ...MemoDetails
-      signatures {
-        id
-        updatedDate
-        actor {
-          id
-          profile {
-            id
-            displayName
-            url
-          }
-        }
-        document {
-          id
-          url
-          displayName
-        }
-      }
-    }
-  }
-}
-
-mutation updateMemoDisplayName($memoId: UUID!, $displayName: String!) {
-  updateMemo(memoData: { ID: $memoId, profile: { displayName: $displayName } }) {
-    id
-    profile {
-      id
-      displayName
-    }
-  }
-}
-
 fragment MemoProfile on Profile {
   id
   displayName

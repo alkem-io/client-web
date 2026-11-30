@@ -10,12 +10,12 @@ const { createClient, quietSdkLogging } = vi.hoisted(() => ({
 vi.mock('matrix-js-sdk', () => ({
   ClientEvent: { Sync: 'sync' },
   HttpApiEvent: { SessionLoggedOut: 'logout' },
-  SyncState: { Prepared: 'PREPARED' },
+  SyncState: { Prepared: 'PREPARED', Reconnecting: 'RECONNECTING', Error: 'ERROR' },
   createClient,
 }));
 vi.mock('./sdkLogging', () => ({ quietSdkLogging }));
 
-const base = '/api/matrix';
+const base = '/';
 const access = {
   userId: '@actor:platform.example.test',
   sessionBaseUrl: base,
@@ -38,7 +38,7 @@ describe('the Matrix platform session', () => {
     sessionStorage.clear();
   });
 
-  it('publishes the one SDK client on PREPARED and stops it through the existing logout hook', async () => {
+  it.each(['RECONNECTING', 'ERROR'])('ends initial loading on %s and publishes only on PREPARED', async failure => {
     const lifetime = new AbortController();
     const callbacks = new Map<string, (state?: string) => void>();
     const discoverRtcTransports = vi.fn();
@@ -62,6 +62,9 @@ describe('the Matrix platform session', () => {
     expect(discoverRtcTransports).not.toHaveBeenCalled();
     expect(discoverHomeserver).not.toHaveBeenCalled();
     expect(isSessionEstablishing()).toBe(true);
+    expect(getActiveClient()).toBe(null);
+    callbacks.get('sync')?.(failure);
+    expect(isSessionEstablishing()).toBe(false);
     expect(getActiveClient()).toBe(null);
     callbacks.get('sync')?.('PREPARED');
     expect(getActiveClient()).toBe(sync);

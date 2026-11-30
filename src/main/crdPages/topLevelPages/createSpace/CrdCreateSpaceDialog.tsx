@@ -8,7 +8,8 @@ import { TemplatePicker } from '@/crd/components/templates/TemplatePicker';
 import { useConfig } from '@/domain/platform/config/useConfig';
 import usePlatformOrigin from '@/domain/platform/routes/usePlatformOrigin';
 import { useCreateSpaceAccount } from '@/domain/space/components/CreateSpace/hooks/spacePlans/useCreateSpaceAccount';
-import { useCreateDialogMarkdown } from '@/domain/space/components/CreateSpace/hooks/useCreateDialogMarkdown';
+import { StorageConfigContextProvider } from '@/domain/storage/StorageBucket/StorageConfigContext';
+import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
 import { type CreatedSpaceResult, useCreateSpace } from './useCreateSpace';
 
 export type CrdCreateSpaceDialogProps = {
@@ -23,10 +24,10 @@ export type CrdCreateSpaceDialogProps = {
 
 /**
  * Integration connector for the CRD Create Space dialog. Replaces the MUI
- * `<CreateSpace />` at the entry points. Reads the hosting account natively, wires the
- * terms URL from platform config, and mounts the dialog + template picker +
- * overwrite-confirm. Inline description images have no designed pre-creation path
- * (useCreateDialogMarkdown).
+ * `<CreateSpace />` at the entry points. Reads the hosting account natively, provides the
+ * account-scoped storage context the markdown editor needs (temporary-location uploads before
+ * the Space exists), wires the terms URL from platform config, and mounts the dialog +
+ * template picker + overwrite-confirm.
  */
 export function CrdCreateSpaceDialog({
   open,
@@ -37,7 +38,7 @@ export function CrdCreateSpaceDialog({
 }: CrdCreateSpaceDialogProps) {
   const { account } = useCreateSpaceAccount({ organizationId, skip: !open });
   return (
-    <Suspense fallback={null}>
+    <StorageConfigContextProvider locationType="account" accountId={account?.id ?? ''} skip={!open}>
       {/*
        * Local Suspense boundary. The connector calls useTranslation('crd-createSpace')
        * — a lazily-loaded i18n namespace — and hosts the lazy markdown editor. Without
@@ -46,14 +47,16 @@ export function CrdCreateSpaceDialog({
        * used). `null` fallback: the dialog is a modal, so nothing should show until it
        * is ready. Mirrors the self-contained pattern in MarkdownEditor.
        */}
-      <CreateSpaceDialogConnector
-        open={open}
-        onClose={onClose}
-        account={account}
-        accountName={accountName}
-        onSpaceCreated={onSpaceCreated}
-      />
-    </Suspense>
+      <Suspense fallback={null}>
+        <CreateSpaceDialogConnector
+          open={open}
+          onClose={onClose}
+          account={account}
+          accountName={accountName}
+          onSpaceCreated={onSpaceCreated}
+        />
+      </Suspense>
+    </StorageConfigContextProvider>
   );
 }
 
@@ -73,7 +76,7 @@ function CreateSpaceDialogConnector({
   const origin = usePlatformOrigin();
   const urlPrefix = origin ? `${origin.toLowerCase()}/` : undefined;
   const create = useCreateSpace({ open, account, onClose, onSpaceCreated });
-  const md = useCreateDialogMarkdown();
+  const md = useMarkdownEditorIntegration({ temporaryLocation: true });
 
   return (
     <>

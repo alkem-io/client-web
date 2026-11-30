@@ -1,7 +1,5 @@
-import { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'sonner';
 import { type ActorType, ContributorCollectionView } from '@/core/apollo/generated/graphql-schema';
 import type { PostBodyFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import useNavigate from '@/core/routing/useNavigate';
@@ -16,10 +14,12 @@ import {
   formatJoinedMonth,
   mapActorToContributorCard,
 } from '@/main/crdPages/space/dataMappers/contributorCollectionDataMapper';
+import { canMessageContributor } from '@/main/crdPages/space/dataMappers/contributorPreviewMapper';
 import { useCrdSpaceLocale } from '@/main/crdPages/space/hooks/useCrdSpaceLocale';
-import { useSendMessageToOrganizationHandler } from '@/main/crdPages/topLevelPages/common/useSendMessageHandler';
-import { useStartDirectChat } from '@/main/crdPages/unifiedChat/useStartDirectChat';
-import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
+import {
+  useOpenDirectChatHandler,
+  useSendMessageToOrganizationHandler,
+} from '@/main/crdPages/topLevelPages/common/useSendMessageHandler';
 
 /**
  * Integration layer for a contributor-collection callout (feature 008). Owns the
@@ -28,11 +28,6 @@ import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingConte
  * "…" menu's Message action — the 1:1 chat start and the organisation compose
  * dialog. The CRD `ContributorCollection` stays purely presentational.
  */
-
-// The server's refusal code when the recipient has messaging disabled — the
-// card item carries no per-user "is contactable" value (the five-value rule),
-// so this is handled on click rather than by hiding the action ahead of time.
-const CODE_MESSAGING_NOT_ENABLED = 'MESSAGING_NOT_ENABLED';
 
 type ContributorsContent = Extract<NonNullable<PostBodyFragment['content']>, { __typename: 'ContributorsContent' }>;
 /** The post's contributors settings (post_kind contributors setting). */
@@ -109,17 +104,17 @@ export function ContributorCollectionConnector({ calloutId, className }: Contrib
   // Render-time decoration only — never stored in state, so a live language
   // switch re-labels every already-loaded card without a new fetch.
   const locale = useCrdSpaceLocale();
-  const { isEnabled: signedIn } = useUserMessagingContext();
   const { userModel } = useCurrentUserContext();
-  const { startDirectChat } = useStartDirectChat(undefined);
+  // The card item carries no per-user "is contactable" value (the five-value rule), so a
+  // recipient with messaging disabled is handled on click by the shared handler.
+  const { onOpenChat } = useOpenDirectChatHandler({ recipientUserId: undefined });
   const [orgMessageTarget, setOrgMessageTarget] = useState<{ id: string; name: string } | null>(null);
   const { onSendMessage } = useSendMessageToOrganizationHandler({ recipientOrganizationId: orgMessageTarget?.id });
 
   const cards = getCards(resolvedType)?.map(({ joinedDate, ...card }) => ({
     ...card,
     joinedMonthLabel: joinedDate ? formatJoinedMonth(joinedDate, locale) : undefined,
-    // Never for a VC, never for one's own card, never for a signed-out viewer.
-    canMessage: signedIn && card.type !== 'virtualContributor' && card.id !== userModel?.id,
+    canMessage: canMessageContributor(card, userModel?.id),
   }));
 
   const handleMessage = async (contributor: ContributorCardData) => {
@@ -130,17 +125,7 @@ export function ContributorCollectionConnector({ calloutId, className }: Contrib
       setOrgMessageTarget({ id: contributor.id, name: contributor.name });
       return;
     }
-    try {
-      await startDirectChat(contributor.id);
-    } catch (err) {
-      const graphQLError = err instanceof ApolloError ? err.graphQLErrors[0] : undefined;
-      const code = graphQLError?.extensions?.code as string | undefined;
-      toast.error(
-        code === CODE_MESSAGING_NOT_ENABLED
-          ? t('common.messagePopover.cannotBeReached')
-          : t('common.messagePopover.openChatError')
-      );
-    }
+    await onOpenChat(contributor.id);
   };
 
   return (

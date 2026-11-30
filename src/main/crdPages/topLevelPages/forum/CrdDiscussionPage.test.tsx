@@ -1,7 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
-import { AuthorizationPrivilege, ForumDiscussionCategory } from '@/core/apollo/generated/graphql-schema';
+import { ForumDiscussionCategory } from '@/core/apollo/generated/graphql-schema';
+import { ResolveState } from '@/core/apollo/generated-v2/graphql-schema';
 import CrdDiscussionPage from './CrdDiscussionPage';
 
 // Radix Select opens via pointer-capture APIs jsdom doesn't implement.
@@ -24,28 +26,16 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 
-vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({
-  default: () => ({ discussionId: 'discussion-1', loading: false }),
-}));
-
-vi.mock('@/domain/community/user/hooks/useAuthorsDetails', () => ({
-  useAuthorsDetails: () => ({ getAuthor: () => undefined }),
-}));
-
-// Per-test platform privilege set. Default: none (an ordinary member).
-let heldPlatformPrivileges: AuthorizationPrivilege[] = [];
-vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
-  useCurrentUserContext: () => ({
-    platformPrivilegeWrapper: {
-      hasPlatformPrivilege: (privilege: AuthorizationPrivilege) => heldPlatformPrivileges.includes(privilege),
-    },
-  }),
-}));
-
 vi.mock('@/core/routing/useNavigate', () => ({ default: () => vi.fn() }));
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => vi.fn() }));
+vi.mock('@/main/crdPages/error/CrdNotFoundView', () => ({
+  CrdRouteStatusView: ({ status }: { status: string }) => <div>route status {status}</div>,
+}));
 
 vi.mock('@/main/crdPages/topLevelPages/forum/DiscussionCommentsConnector', () => ({
-  DiscussionCommentsConnector: () => <div data-testid="comments-stub" />,
+  DiscussionCommentsConnector: ({ discussion }: { discussion: { room?: { id: string } | null } }) => (
+    <div data-testid="comments-stub" data-room={discussion.room?.id} />
+  ),
 }));
 
 vi.mock('@/crd/forms/markdown/MarkdownEditor', () => ({
@@ -55,75 +45,86 @@ vi.mock('@/main/crdPages/markdown/useMarkdownEditorIntegration', () => ({
   useMarkdownEditorIntegration: () => ({ onImageUpload: vi.fn(), iframeAllowedUrls: [], onError: vi.fn() }),
 }));
 
-const activeCategories = [
+// The member categories grant CREATE; the editorial ones only when `editorCreates` is set.
+const memberHandles = ['help', 'other', 'tips-and-tricks'];
+const editorialHandles = ['releases', 'newsletter'];
+const memberCategories = [
   ForumDiscussionCategory.Help,
   ForumDiscussionCategory.Other,
   ForumDiscussionCategory.TipsAndTricks,
 ];
+let editorCreates = false;
 
-const discussion = {
+const forumNode = () => ({
+  id: 'forum-1',
+  entityType: 'forum',
+  can: { privileges: ['READ'] },
+  categories: [...memberHandles, ...editorialHandles].map(handle => ({
+    id: `category-${handle}`,
+    entityType: 'forum_category',
+    handle,
+    archived: false,
+    can: {
+      privileges: memberHandles.includes(handle) || editorCreates ? ['READ', 'CREATE'] : ['READ'],
+    },
+    posts: [],
+  })),
+});
+
+const postCan = { update: true, delete: true };
+
+const discussion = () => ({
   id: 'discussion-1',
-  profile: {
-    id: 'profile-1',
-    url: 'http://localhost:3000/forum/discussion/a-post',
-    displayName: 'An existing post',
-    description: 'Body',
-  },
-  createdBy: 'user-1',
-  timestamp: 1700000000,
-  category: ForumDiscussionCategory.Other,
-  comments: {
-    id: 'comments-1',
-    messagesCount: 0,
-    authorization: { myPrivileges: [] },
-    messages: [],
-  },
-  // 027-platform-role-redesign L6 (client-3): edit/delete are gated on
-  // PLATFORM_FORUM_MANAGE only (the server's PFM-only gate), not Update/Delete.
-  authorization: { myPrivileges: [AuthorizationPrivilege.Read, AuthorizationPrivilege.PlatformForumManage] },
-};
+  entityType: 'post',
+  handle: 'a-post',
+  url: 'http://localhost:3000/forum/discussion/a-post',
+  createdAt: '2023-11-14T22:13:20Z',
+  about: { displayName: 'An existing post', description: 'Body' },
+  author: { id: 'user-1', actorType: 'user', url: '/user/u', about: { displayName: 'User', avatar: [] } },
+  room: { id: 'room-1', messageCount: 0, can: { createMessage: true, react: true, deleteAny: false } },
+  can: { ...postCan, comment: true },
+});
 
-// Per-test active list (the forum's own `discussionCategories`). Default: the
-// three member categories above.
-let forumActiveCategories: ForumDiscussionCategory[] = activeCategories;
+let resolveState: string = ResolveState.Ok;
 
-const usePlatformDiscussionQuery = vi.fn(() => ({
-  loading: false,
-  data: {
-    platform: {
-      id: 'platform-1',
-      forum: {
-        id: 'forum-1',
-        discussionCategories: forumActiveCategories,
-        authorization: { id: 'forum-auth', myPrivileges: [] },
-        discussion,
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...((await importOriginal()) as object),
+  useForumPointersQuery: () => ({
+    loading: false,
+    data: { config: { pointers: { forumSpace: 'forum-1', releasesCategory: 'category-releases' } } },
+  }),
+  useNativeForumQuery: () => ({ loading: false, data: { node: forumNode() }, refetch: vi.fn() }),
+  useNativeForumDiscussionQuery: () => ({
+    loading: false,
+    data: {
+      resolve: {
+        state: resolveState,
+        node: resolveState === ResolveState.Ok ? discussion() : null,
+        ancestors: [
+          { id: 'forum-1', entityType: 'forum' },
+          { id: 'category-other', entityType: 'forum_category', handle: 'other' },
+        ],
       },
     },
-  },
+  }),
+  useForumDeleteDiscussionMutation: () => [vi.fn(), { loading: false }],
+  useForumCreateDiscussionMutation: () => [vi.fn(), { loading: false }],
+  useForumUpdateDiscussionMutation: () => [vi.fn(), { loading: false }],
+  useForumMoveDiscussionMutation: () => [vi.fn(), { loading: false }],
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  usePlatformDiscussionQuery: () => usePlatformDiscussionQuery(),
-  useDeleteDiscussionMutation: () => [vi.fn(), { loading: false }],
-  useCreateDiscussionMutation: () => [vi.fn(), { loading: false }],
-  useUpdateDiscussionMutation: () => [vi.fn(), { loading: false }],
-  refetchPlatformDiscussionsQuery: () => ({}),
-  refetchPlatformDiscussionQuery: () => ({}),
-}));
+const renderPage = () =>
+  render(
+    <MemoryRouter initialEntries={['/forum/discussion/a-post']}>
+      <CrdDiscussionPage />
+    </MemoryRouter>
+  );
 
-// Guards the CrdDiscussionPage -> availableCategoriesFor wiring (the page-level
-// call site the pure-helper and connector-level tests below it don't reach —
-// see forumDataMapper.test.tsx for the helper's own unit coverage and
-// ForumDiscussionFormConnector.test.tsx for the enabled/disabled lock).
-// A regression that hardcodes `availableCategories={[rawDiscussion.category]}`
-// again, or drops `discussionCategories` from the query so the active list
-// resolves empty, collapses the edit dialog back to a single-option selector
-// and this test catches it.
 const editorialCategories = [ForumDiscussionCategory.Releases, ForumDiscussionCategory.Newsletter];
 
 const openEditCategoryListbox = async () => {
   const user = userEvent.setup();
-  render(<CrdDiscussionPage />);
+  renderPage();
 
   const editButton = await screen.findByRole('button', { name: 'detail.edit' });
   await user.click(editButton);
@@ -134,26 +135,25 @@ const openEditCategoryListbox = async () => {
   return screen.findByRole('listbox');
 };
 
-describe('CrdDiscussionPage — edit dialog category wiring', () => {
-  afterEach(() => {
-    heldPlatformPrivileges = [];
-    forumActiveCategories = activeCategories;
-    discussion.authorization.myPrivileges = [AuthorizationPrivilege.Read, AuthorizationPrivilege.PlatformForumManage];
-  });
+const reset = () => {
+  editorCreates = false;
+  postCan.update = true;
+  postCan.delete = true;
+  resolveState = ResolveState.Ok;
+};
 
-  // 027-platform-role-redesign A15 (spec-clientweb-5): the forum is owned by
-  // `PLATFORM_FORUM_MANAGE`, the same disjunction CrdForumPage already uses.
-  // A Platform Support holder — who has that privilege and NOT the retiring
-  // `PLATFORM_ADMIN` catch-all — must be offered the editorial categories
-  // when re-categorising a post, exactly as on the forum page.
-  test('a PLATFORM_FORUM_MANAGE holder without PLATFORM_ADMIN is offered the editorial categories', async () => {
-    heldPlatformPrivileges = [AuthorizationPrivilege.PlatformForumManage];
-    forumActiveCategories = [...activeCategories, ...editorialCategories];
+// Guards the CrdDiscussionPage -> availableCategoriesFor wiring: the edit dialog offers the categories whose own
+// verdict grants CREATE, plus the post's current category.
+describe('CrdDiscussionPage — edit dialog category wiring', () => {
+  afterEach(reset);
+
+  test('a viewer whose editorial categories grant CREATE is offered them', async () => {
+    editorCreates = true;
 
     const listbox = await openEditCategoryListbox();
 
     await waitFor(() => {
-      expect(within(listbox).getAllByRole('option')).toHaveLength(activeCategories.length + editorialCategories.length);
+      expect(within(listbox).getAllByRole('option')).toHaveLength(memberCategories.length + editorialCategories.length);
     });
     const optionValues = within(listbox)
       .getAllByRole('option')
@@ -163,68 +163,55 @@ describe('CrdDiscussionPage — edit dialog category wiring', () => {
     }
   });
 
-  test('a member without any forum privilege is not offered the editorial categories, even when active', async () => {
-    forumActiveCategories = [...activeCategories, ...editorialCategories];
-
+  test('the edit dialog offers every creatable category, not the editorial ones without CREATE', async () => {
     const listbox = await openEditCategoryListbox();
 
     await waitFor(() => {
-      expect(within(listbox).getAllByRole('option')).toHaveLength(activeCategories.length);
+      expect(within(listbox).getAllByRole('option')).toHaveLength(memberCategories.length);
     });
-  });
-
-  test('the edit dialog offers every active category, not just the post’s current one', async () => {
-    const user = userEvent.setup();
-    render(<CrdDiscussionPage />);
-
-    const editButton = await screen.findByRole('button', { name: 'detail.edit' });
-    await user.click(editButton);
-
-    const categorySelect = await screen.findByRole('combobox');
-    await user.click(categorySelect);
-
-    const listbox = await screen.findByRole('listbox');
-    await waitFor(() => {
-      expect(within(listbox).getAllByRole('option')).toHaveLength(activeCategories.length);
-    });
-
     const optionValues = within(listbox)
       .getAllByRole('option')
       .map(option => option.textContent);
-    expect(optionValues).toEqual(activeCategories.map(category => `common.enums.discussion-category.${category}`));
+    expect(optionValues).toEqual(memberCategories.map(category => `common.enums.discussion-category.${category}`));
   });
 });
 
-describe('CrdDiscussionPage — edit/delete privilege gate', () => {
-  afterEach(() => {
-    heldPlatformPrivileges = [];
-    forumActiveCategories = activeCategories;
-    discussion.authorization.myPrivileges = [AuthorizationPrivilege.Read, AuthorizationPrivilege.PlatformForumManage];
-  });
+describe('CrdDiscussionPage — edit/delete verdicts', () => {
+  afterEach(reset);
 
-  // 027-platform-role-redesign L6 (client-3): the server gates discussion
-  // edit/delete on PLATFORM_FORUM_MANAGE alone — Update/Delete on the
-  // discussion itself are no longer sufficient (or necessary).
-  test('a discussion-level PLATFORM_FORUM_MANAGE holder sees the edit and delete actions', async () => {
-    discussion.authorization.myPrivileges = [AuthorizationPrivilege.Read, AuthorizationPrivilege.PlatformForumManage];
-
-    render(<CrdDiscussionPage />);
+  test('the post’s update and delete verdicts show the edit and delete actions', async () => {
+    renderPage();
 
     expect(await screen.findByRole('button', { name: 'detail.edit' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'detail.delete' })).toBeInTheDocument();
+    // The discussion's comments room goes to the shared Matrix comments connector.
+    expect(screen.getByTestId('comments-stub')).toHaveAttribute('data-room', 'room-1');
   });
 
-  test('a holder of Update/Delete without PLATFORM_FORUM_MANAGE sees neither action', async () => {
-    discussion.authorization.myPrivileges = [
-      AuthorizationPrivilege.Read,
-      AuthorizationPrivilege.Update,
-      AuthorizationPrivilege.Delete,
-    ];
+  test('without the verdicts neither action shows', async () => {
+    postCan.update = false;
+    postCan.delete = false;
 
-    render(<CrdDiscussionPage />);
+    renderPage();
 
-    await screen.findByText(discussion.profile.displayName);
+    await screen.findByText('An existing post');
     expect(screen.queryByRole('button', { name: 'detail.edit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'detail.delete' })).not.toBeInTheDocument();
+  });
+});
+
+describe('CrdDiscussionPage — resolve outcomes', () => {
+  afterEach(reset);
+
+  test('an unknown discussion URL shows not found', () => {
+    resolveState = ResolveState.NotFound;
+    renderPage();
+    expect(screen.getByText('route status notFound')).toBeInTheDocument();
+  });
+
+  test('an unreadable discussion shows forbidden', () => {
+    resolveState = ResolveState.Forbidden;
+    renderPage();
+    expect(screen.getByText('route status forbidden')).toBeInTheDocument();
   });
 });

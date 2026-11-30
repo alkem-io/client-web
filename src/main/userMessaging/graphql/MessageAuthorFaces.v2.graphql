@@ -1,0 +1,18 @@
+query MessageAuthorFaces($ids: [UUID!]!, $withUrl: Boolean! = false) {
+  actors(filter: { ids: $ids }) {
+    edges {
+      node {
+        id
+        url @include(if: $withUrl)
+        about {
+          displayName
+          avatar: facets(namespace: "profile", names: ["avatar"]) {
+            namespace
+            name
+            value
+          }
+        }
+      }
+    }
+  }
+}

@@ -4,10 +4,17 @@ import { print } from 'graphql';
 import type { PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { CommunityMembershipStatus, SpaceLevel, SpaceVisibility } from '@/core/apollo/generated/graphql-schema';
+import {
+  AuthorizationPrivilege,
+  CommunityMembershipStatus,
+  LicenseEntitlementType,
+  SpaceLevel,
+  SpaceVisibility,
+} from '@/core/apollo/generated/graphql-schema';
 import { SpacePageDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { type NativeRouteResolutionQuery, ResolveState, SpaceKind } from '@/core/apollo/generated-v2/graphql-schema';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { spacePageVariables } from '@/domain/space/hooks/useSpacePage';
 
 const resolver = vi.fn();
@@ -31,13 +38,19 @@ const space = (id: string, depth: number, overrides: Record<string, unknown> = {
   settings: { sort_mode: 'custom', permissions: { members_video_call: true } },
   videoCallUrl: 'https://meet.example/handle-root/room',
   about: {
+    ...aboutFacetFixture([
+      {
+        __typename: 'AboutFacet',
+        namespace: 'profile',
+        name: 'banner',
+        value: { file_id: 'banner', alt: 'Banner', aspect_ratio: 8 },
+      },
+      { __typename: 'AboutFacet', namespace: 'profile', name: 'card', value: { file_id: 'card', alt: null } },
+    ]),
     __typename: 'About',
     displayName: `Space ${id}`,
     tagline: 'Tagline',
     description: 'Description',
-    avatar: null,
-    banner: { __typename: 'FileRef', file: { __typename: 'File', url: '/banner' }, alt: 'Banner', aspectRatio: 8 },
-    card: { __typename: 'FileRef', file: { __typename: 'File', url: '/card' }, alt: null },
   },
   can: {
     __typename: 'SpaceCan',
@@ -53,7 +66,14 @@ const space = (id: string, depth: number, overrides: Record<string, unknown> = {
   ...overrides,
 });
 
-function setup(nodes: Record<string, ReturnType<typeof space>>, resolution?: NativeRouteResolutionQuery['resolve']) {
+// The legacy reads a subspace page makes of its level-zero space (SpaceAboutBase, SpaceEntitlements).
+const NO_LEGACY_SPACE = { lookup: { __typename: 'LookupQueryResults', space: null } };
+
+function setup(
+  nodes: Record<string, ReturnType<typeof space>>,
+  resolution?: NativeRouteResolutionQuery['resolve'],
+  legacy: Record<string, unknown> = {}
+) {
   const sent: Array<{ operationName: string; variables: Record<string, unknown>; query: string }> = [];
   const client = new ApolloClient({
     cache: createV2Cache(),
@@ -66,7 +86,12 @@ function setup(nodes: Record<string, ReturnType<typeof space>>, resolution?: Nat
             query: print(operation.query),
           });
           setTimeout(() => {
-            observer.next({ data: { node: nodes[operation.variables.id as string] ?? null } });
+            const legacyRead = ['SpaceAboutBase', 'SpaceEntitlements'].includes(operation.operationName);
+            observer.next({
+              data: legacyRead
+                ? (legacy[operation.operationName] ?? NO_LEGACY_SPACE)
+                : { node: nodes[operation.variables.id as string] ?? null },
+            });
             observer.complete();
           }, 0);
         })
@@ -88,8 +113,6 @@ function setup(nodes: Record<string, ReturnType<typeof space>>, resolution?: Nat
 // The full 021 D2 Space document of `space()`, as the page's SpacePage request writes it.
 const spaceDocument = (id: string, depth: number, overrides: Record<string, unknown> = {}) => {
   const base = space(id, depth, overrides);
-  const fileRef = (ref: { file: { url: string }; alt: string | null; aspectRatio?: number } | null) =>
-    ref && { ...ref, file: { ...ref.file, id: `file-${ref.file.url}` }, aspectRatio: ref.aspectRatio ?? null };
   return {
     ...base,
     createdAt: '2026-01-01T00:00:00Z',
@@ -97,9 +120,6 @@ const spaceDocument = (id: string, depth: number, overrides: Record<string, unkn
     about: {
       ...base.about,
       location: null,
-      facets: [],
-      banner: fileRef(base.about.banner),
-      card: fileRef(base.about.card),
     },
     links: [],
     classifications: [],
@@ -109,10 +129,11 @@ const spaceDocument = (id: string, depth: number, overrides: Record<string, unkn
       ...base.host,
       actorType: 'organization',
       url: '/org',
-      about: { __typename: 'About', displayName: 'Host', avatar: null, location: null },
+      about: { __typename: 'About', displayName: 'Host', ...aboutFacetFixture(), location: null },
     },
     leads: [],
     stages: [],
+    currentStage: null,
     membership: { ...base.membership, roles: ['member'], request: null },
     parent: null,
     can: {
@@ -158,8 +179,8 @@ describe('SpaceContext (021 D2 Space document, D1 root face)', () => {
           url: '/root',
           tagline: 'Tagline',
           tagset: { tags: ['t1'] },
-          banner: { uri: '/banner', alternativeText: 'Banner', aspectRatio: 8 },
-          cardBanner: { uri: '/card' },
+          banner: { uri: '/api/files/banner', alternativeText: 'Banner', aspectRatio: 8 },
+          cardBanner: { uri: '/api/files/card' },
         },
       },
     });
@@ -182,7 +203,7 @@ describe('SpaceContext (021 D2 Space document, D1 root face)', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('on a subspace page carries the depth-0 ancestor face from the route resolution, no request', async () => {
+  it('on a subspace page carries the depth-0 ancestor face and reads the level-zero privileges and entitlements', async () => {
     resolver.mockReturnValue({ levelZeroSpaceId: 'root', spaceId: 'child', loading: false });
     const { sent, wrapper } = setup(
       {},
@@ -203,23 +224,84 @@ describe('SpaceContext (021 D2 Space document, D1 root face)', () => {
             kind: SpaceKind.Space,
             depth: 0,
             url: '/root',
-            about: {
-              __typename: 'About',
-              displayName: 'Root face',
-              tagline: null,
-              avatar: null,
-              card: null,
-              banner: null,
-            },
+            about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Root face', tagline: null },
           },
         ],
+      },
+      {
+        SpaceAboutBase: {
+          lookup: {
+            __typename: 'LookupQueryResults',
+            space: {
+              __typename: 'Space',
+              id: 'root',
+              level: SpaceLevel.L0,
+              nameID: 'handle-root',
+              about: {
+                __typename: 'SpaceAbout',
+                id: 'root-about',
+                profile: {
+                  __typename: 'Profile',
+                  id: 'root-profile',
+                  displayName: 'Space root',
+                  url: '/root',
+                  tagline: null,
+                  description: null,
+                  tagset: null,
+                  avatar: null,
+                  cardBanner: null,
+                  banner: null,
+                },
+                isContentPublic: true,
+                membership: {
+                  __typename: 'SpaceAboutMembership',
+                  myMembershipStatus: CommunityMembershipStatus.Member,
+                  myPrivileges: [],
+                  communityID: 'community',
+                  roleSetID: 'role-set',
+                },
+                guidelines: { __typename: 'CommunityGuidelines', id: 'guidelines' },
+              },
+              authorization: {
+                __typename: 'Authorization',
+                id: 'root-authorization',
+                myPrivileges: [AuthorizationPrivilege.Read, AuthorizationPrivilege.Update],
+              },
+              visibility: SpaceVisibility.Archived,
+            },
+          },
+        },
+        SpaceEntitlements: {
+          lookup: {
+            __typename: 'LookupQueryResults',
+            space: {
+              __typename: 'Space',
+              id: 'root',
+              account: { __typename: 'Account', id: 'account-1' },
+              license: {
+                __typename: 'License',
+                id: 'license',
+                availableEntitlements: [LicenseEntitlementType.SpaceFlagSaveAsTemplate],
+              },
+            },
+          },
+        },
       }
     );
     const { result } = renderHook(() => useSpace(), { wrapper });
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(sent).toHaveLength(0);
+    expect(result.current.loading).toBe(false);
+    await waitFor(() => expect(result.current.space.accountId).toBe('account-1'));
+    expect(sent.map(operation => operation.operationName)).toEqual(['SpaceAboutBase', 'SpaceEntitlements']);
     expect(result.current.space.about.profile).toMatchObject({ displayName: 'Root face', url: '/root' });
-    expect(result.current.permissions.canRead).toBe(false);
+    expect(result.current.space).toMatchObject({ nameID: 'handle-root', accountId: 'account-1' });
+    expect(result.current.visibility).toBe(SpaceVisibility.Archived);
+    expect(result.current.permissions).toEqual({
+      canRead: true,
+      canUpdate: true,
+      canCreateSubspaces: false,
+      canCreateTemplates: false,
+    });
+    expect(result.current.entitlements).toEqual([LicenseEntitlementType.SpaceFlagSaveAsTemplate]);
   });
 });
 

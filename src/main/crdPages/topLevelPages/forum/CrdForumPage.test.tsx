@@ -1,6 +1,7 @@
+import { ApolloError } from '@apollo/client';
 import { render, screen } from '@testing-library/react';
+import { GraphQLError } from 'graphql';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { ForumDiscussionCategory } from '@/core/apollo/generated/graphql-schema';
 import CrdForumPage from './CrdForumPage';
 
 vi.mock('react-i18next', () => ({
@@ -18,63 +19,59 @@ vi.mock('react-router-dom', async importOriginal => ({
 vi.mock('@/core/routing/useNavigate', () => ({ default: () => vi.fn() }));
 vi.mock('@/core/routing/usePageTitle', () => ({ usePageTitle: () => {} }));
 
-vi.mock('@/domain/community/user/hooks/useAuthorsDetails', () => ({
-  useAuthorsDetails: () => ({ getAuthor: () => undefined }),
-}));
-
-vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
-  useCurrentUserContext: () => ({
-    loading: false,
-    platformPrivilegeWrapper: { hasPlatformPrivilege: () => false },
-  }),
-}));
-
-vi.mock('@/main/crdPages/topLevelPages/forum/useForumSubscription', () => ({
-  useForumSubscription: () => {},
-}));
-
-// The server is deployed ahead of this client build: it sends an active
-// category whose wire value the compiled enum has never seen.
-const UNKNOWN_FROM_SERVER = 'FUTURE_CATEGORY' as ForumDiscussionCategory;
-
-const discussionAt = (id: string, title: string, category: ForumDiscussionCategory) => ({
+const postAt = (id: string, title: string, url: string | null = `/forum/discussion/${id}`) => ({
   id,
-  profile: { id: `${id}-profile`, url: `/forum/discussion/${id}`, displayName: title },
-  createdBy: 'user-1',
-  timestamp: 1700000000,
-  category,
-  comments: { id: `${id}-comments`, messagesCount: 0 },
+  handle: id,
+  url,
+  createdAt: '2023-11-14T22:13:20Z',
+  about: { displayName: title },
+  author: { id: 'user-1', actorType: 'user', url: '/user/u', about: { displayName: 'User', avatar: [] } },
+  room: { id: `${id}-room`, messageCount: 0 },
 });
 
-const discussions = [
-  discussionAt('d-1', 'A help post', ForumDiscussionCategory.Help),
-  discussionAt('d-2', 'An other post', ForumDiscussionCategory.Other),
-  discussionAt('d-3', 'A future post', UNKNOWN_FROM_SERVER),
+// The forum read: `other` is archived (a category retired from the active list that posts still carry, and so must
+// still resolve), and `future-category` is a handle this client build has never seen.
+const categoryAt = (index: number, handle: string, posts: ReturnType<typeof postAt>[], extra: object = {}) => ({
+  id: `category-${index}`,
+  entityType: 'forum_category',
+  handle,
+  archived: false,
+  can: { privileges: ['READ'] },
+  posts,
+  ...extra,
+});
+
+const forumCategories = () => [
+  categoryAt(0, 'help', [postAt('d-1', 'A help post'), postAt('d-4', 'A post without a route', null)]),
+  categoryAt(1, 'other', [postAt('d-2', 'An other post')], { archived: true }),
+  categoryAt(2, 'future-category', [postAt('d-3', 'A future post')]),
 ];
 
-const usePlatformDiscussionsQuery = vi.fn(() => ({
-  loading: false,
-  subscribeToMore: vi.fn(),
-  data: {
-    platform: {
-      id: 'platform-1',
-      forum: {
-        id: 'forum-1',
-        // Deliberately omits `Other`: it models a category retired from the
-        // active list that posts still carry, and so must still resolve.
-        discussionCategories: [ForumDiscussionCategory.Help, UNKNOWN_FROM_SERVER],
-        authorization: { id: 'forum-auth', myPrivileges: [] },
-        discussions,
-      },
-    },
-  },
+const forumRead = vi.fn<() => { loading: boolean; data?: unknown; error?: unknown }>();
+
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useForumPointersQuery: () => ({
+    loading: false,
+    data: { config: { pointers: { forumSpace: 'forum-1', releasesCategory: 'category-9' } } },
+  }),
+  useNativeForumQuery: () => ({ ...forumRead(), refetch: vi.fn() }),
+  useForumCreateDiscussionMutation: () => [vi.fn(), { loading: false }],
+  useForumUpdateDiscussionMutation: () => [vi.fn(), { loading: false }],
+  useForumMoveDiscussionMutation: () => [vi.fn(), { loading: false }],
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  usePlatformDiscussionsQuery: () => usePlatformDiscussionsQuery(),
-  useCreateDiscussionMutation: () => [vi.fn(), { loading: false }],
-  refetchPlatformDiscussionsQuery: () => ({}),
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => vi.fn() }));
+vi.mock('@/crd/components/common/ContentUnavailable', () => ({
+  ContentUnavailable: () => <output>content unavailable</output>,
 }));
+
+const serveForum = (categories = forumCategories()) =>
+  forumRead.mockReturnValue({
+    loading: false,
+    data: { node: { id: 'forum-1', entityType: 'forum', can: { privileges: ['READ'] }, categories } },
+  });
+
+const discussions = ['d-1', 'd-2', 'd-3'];
 
 const renderedItemCount = () => screen.getAllByRole('listitem').length;
 const isRendered = (title: string) => screen.queryByText(title) !== null;
@@ -87,6 +84,7 @@ const isRendered = (title: string) => screen.queryByText(title) !== null;
 describe('CrdForumPage — category filtering', () => {
   beforeEach(() => {
     routeParams.mockReturnValue({});
+    serveForum();
   });
 
   test('a category page the client build knows lists only that category', () => {
@@ -107,7 +105,7 @@ describe('CrdForumPage — category filtering', () => {
     expect(isRendered('A help post')).toBe(false);
   });
 
-  test('a retired category still filters, resolving from the compiled enum once it leaves the active list', () => {
+  test('an archived category still filters its posts', () => {
     routeParams.mockReturnValue({ categorySlug: 'other' });
     render(<CrdForumPage />);
 
@@ -115,9 +113,49 @@ describe('CrdForumPage — category filtering', () => {
     expect(isRendered('An other post')).toBe(true);
   });
 
-  test('the forum landing page lists every discussion', () => {
+  test('the forum landing page lists every discussion that has a URL', () => {
     render(<CrdForumPage />);
 
     expect(renderedItemCount()).toBe(discussions.length);
+    expect(isRendered('A post without a route')).toBe(false);
+  });
+});
+
+describe('CrdForumPage — create verdict and read states', () => {
+  beforeEach(() => {
+    routeParams.mockReturnValue({});
+  });
+
+  test('Initiate shows only while some active category grants CREATE', () => {
+    serveForum();
+    const { unmount } = render(<CrdForumPage />);
+    expect(screen.queryByText('list.initiate')).toBeNull();
+    unmount();
+
+    const categories = forumCategories();
+    categories[0].can.privileges = ['READ', 'CREATE'];
+    serveForum(categories);
+    render(<CrdForumPage />);
+    expect(screen.getByText('list.initiate')).toBeInTheDocument();
+  });
+
+  test('an archived category granting CREATE does not show Initiate', () => {
+    const categories = forumCategories();
+    categories[1].can.privileges = ['READ', 'CREATE'];
+    serveForum(categories);
+    render(<CrdForumPage />);
+    expect(screen.queryByText('list.initiate')).toBeNull();
+  });
+
+  test('a forum read the server answers UNAVAILABLE shows the unavailable notice, not an empty forum', () => {
+    forumRead.mockReturnValue({
+      loading: false,
+      error: new ApolloError({
+        graphQLErrors: [new GraphQLError('unavailable', { path: ['node'], extensions: { code: 'UNAVAILABLE' } })],
+      }),
+    });
+    render(<CrdForumPage />);
+    expect(screen.getByText('content unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('list.empty.title')).toBeNull();
   });
 });

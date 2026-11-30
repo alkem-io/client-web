@@ -1,0 +1,20 @@
+# The Document an offer exchange admitted (its targetId), with the fields the editor opens a native whiteboard with
+# (src/domain/collaboration/whiteboard/nativeWhiteboard.ts, as the space page's PostBody document selection).
+query PublicWhiteboardDocument($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Document {
+      url
+      preview {
+        url
+      }
+      about {
+        displayName
+      }
+      can {
+        edit
+        share
+      }
+    }
+  }
+}

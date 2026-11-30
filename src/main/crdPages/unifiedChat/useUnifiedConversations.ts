@@ -1,19 +1,21 @@
-import type { EventType, MatrixClient } from 'matrix-js-sdk';
+import type { MatrixClient, MatrixEvent } from 'matrix-js-sdk';
 import { ActorType } from '@/core/apollo/generated/graphql-schema';
 import { useMatrixSessionEstablishing } from '@/core/matrix/activeClient';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { displayedUnreadCount, useConversationSummaries } from '@/main/userMessaging/matrix/conversationSummaryStore';
 import { nativeEntityId } from '@/main/userMessaging/matrix/matrixRooms';
 import { toConversationMessage } from '@/main/userMessaging/matrix/toConversationMessage';
+import { useMatrixPresence } from '@/main/userMessaging/matrix/useMatrixPresence';
 import type { ConversationMember } from '@/main/userMessaging/models';
 import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
 import { useNativeConversationRooms } from '@/main/userMessaging/useUnreadConversationsCount';
 import { sortUnifiedConversations, type UnifiedConversation } from './dataMapper';
 import { useUnifiedChatContext } from './UnifiedChatProvider';
 
-const directPeers = (client: MatrixClient): Map<string, string> => {
+/** The direct conversations' peers by Matrix room id, from the user's `m.direct` account data. */
+export const directPeers = (client: MatrixClient, direct: MatrixEvent | undefined): Map<string, string> => {
   const peers = new Map<string, string>();
-  const content = client.getAccountData('m.direct' as EventType.Direct)?.getContent() ?? {};
+  const content = direct?.getContent() ?? {};
   for (const [matrixPeerId, roomIds] of Object.entries(content)) {
     const peerId = nativeEntityId(matrixPeerId, '@', client);
     if (peerId && Array.isArray(roomIds)) {
@@ -31,10 +33,21 @@ export const useUnifiedConversations = () => {
   const { isEnabled, isOpen, newlyCreatedConversationId, selectedRoomId } = useUserMessagingContext();
   const { guidanceVcId } = useUnifiedChatContext();
   const { userModel: currentUser } = useCurrentUserContext();
-  const { client, rooms } = useNativeConversationRooms(isEnabled);
+  const { client, rooms, direct, isLoading: roomsLoading } = useNativeConversationRooms(isEnabled);
   const establishing = useMatrixSessionEstablishing();
   const summaries = useConversationSummaries(rooms.map(({ id }) => id));
-  const peers = client ? directPeers(client) : new Map<string, string>();
+  const peers = client ? directPeers(client, direct) : new Map<string, string>();
+  const statuses = useMatrixPresence(
+    client
+      ? [
+          ...new Set(
+            rooms.flatMap(({ room }) =>
+              room.getJoinedMembers().flatMap(member => nativeEntityId(member.userId, '@', client) ?? [])
+            )
+          ),
+        ]
+      : []
+  );
 
   const conversations = sortUnifiedConversations(
     client
@@ -58,6 +71,8 @@ export const useUnifiedConversations = () => {
                       : undefined,
                 displayName: member.rawDisplayName || member.name,
                 avatarUri: mxc ? (client.mxcUrlToHttp(mxc) ?? undefined) : undefined,
+                presence: statuses.get(memberId)?.presence ?? 'unknown',
+                statusMessage: statuses.get(memberId)?.statusMessage,
               },
             ];
           });
@@ -96,6 +111,8 @@ export const useUnifiedConversations = () => {
               members,
               isGuidance: false,
               pinned: false,
+              userPinned: summary?.pinned ?? false,
+              ringing: summary?.ringing,
             },
           ];
         })
@@ -107,7 +124,7 @@ export const useUnifiedConversations = () => {
     conversations,
     // The badge counts conversations with unread messages.
     totalUnreadCount: conversations.filter(conversation => conversation.unreadCount > 0).length,
-    isLoading: isEnabled && isOpen && establishing,
+    isLoading: isEnabled && isOpen && (establishing || roomsLoading),
     error: client?.getSyncStateData()?.error,
   };
 };

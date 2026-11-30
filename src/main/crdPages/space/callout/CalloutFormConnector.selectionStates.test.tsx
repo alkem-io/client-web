@@ -36,6 +36,8 @@ const STORED_CONTRIBUTORS = [MEMBER, DEPARTED];
 
 const harness = vi.hoisted(() => ({
   spaceCanUpdate: true,
+  subspaceId: '',
+  subspaceCanUpdate: true,
   candidateOptions: [] as { hostSpaceId: string | undefined; skip?: boolean }[],
   candidatesLoading: false,
   candidatesError: undefined as Error | undefined,
@@ -125,7 +127,7 @@ vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
 
 vi.mock('@/domain/space/context/useSpace', () => ({
   useSpace: () => ({
-    space: { about: { membership: { roleSetID: 'role-set-1' } }, levelZeroSpaceId: 'space-host' },
+    space: { id: 'space-host', about: { membership: { roleSetID: 'role-set-1' } }, levelZeroSpaceId: 'space-host' },
     entitlements: [],
     permissions: { canUpdate: harness.spaceCanUpdate },
     loading: false,
@@ -133,11 +135,18 @@ vi.mock('@/domain/space/context/useSpace', () => ({
 }));
 
 vi.mock('@/domain/space/hooks/useSubSpace', () => ({
-  useSubSpace: () => ({ subspace: { id: '' }, permissions: { canUpdate: false }, loading: false }),
+  useSubSpace: () => ({
+    subspace: { id: harness.subspaceId },
+    permissions: { canUpdate: harness.subspaceCanUpdate },
+    loading: false,
+  }),
 }));
 
 vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({
-  default: () => ({ spaceId: 'space-host' }),
+  default: () => ({
+    spaceId: harness.subspaceId || 'space-host',
+    parentSpaceId: harness.subspaceId ? 'space-host' : undefined,
+  }),
 }));
 
 vi.mock('@/domain/storage/StorageBucket/StorageConfigContext', () => ({
@@ -193,8 +202,8 @@ vi.mock('./useSelectionCandidates', async importOriginal => {
   const actual = await importOriginal<typeof import('./useSelectionCandidates')>();
   return {
     ...actual,
-    useSelectionCandidates: () => {
-      const members = harness.contributorCandidatesError ? [] : [MEMBER];
+    useSelectionCandidates: ({ spaceId }: { spaceId: string | undefined }) => {
+      const members = !harness.contributorCandidatesError && spaceId === 'space-host' ? [MEMBER] : [];
       return {
         candidates: members.map(id => ({ id, displayName: id, kind: 'user' as const })),
         loading: false,
@@ -281,13 +290,14 @@ const { CalloutFormConnector } = await import('./CalloutFormConnector');
 const MANUAL_SELECTION_SWITCH = 'forms.selection.spaces.switchLabel';
 
 const renderEdit = async (title = 'Our spaces') => {
-  render(
+  const view = render(
     <CalloutFormConnector open={true} onOpenChange={vi.fn()} mode="edit" calloutId="callout-1" calloutsSetId="set-1" />
   );
   await waitFor(() => expect(screen.getByLabelText('forms.titleLabel')).toHaveValue(title));
+  return view;
 };
 
-const renderCreate = async () => {
+const renderCreate = async (allowSpaces = false) => {
   render(
     <CalloutFormConnector
       open={true}
@@ -295,6 +305,7 @@ const renderCreate = async () => {
       mode="create"
       calloutsSetId="set-1"
       defaultTemplateId="template-1"
+      restrictions={allowSpaces ? { allowedFramingChips: ['spaces'] } : undefined}
     />
   );
   await waitFor(() => expect(screen.getByLabelText('forms.titleLabel')).toHaveValue('Our spaces'));
@@ -310,6 +321,8 @@ const publish = () => submit(/forms\.publish/i);
 
 beforeEach(() => {
   harness.spaceCanUpdate = true;
+  harness.subspaceId = '';
+  harness.subspaceCanUpdate = true;
   harness.candidateOptions = [];
   harness.candidatesLoading = false;
   harness.candidatesError = undefined;
@@ -323,6 +336,16 @@ beforeEach(() => {
 });
 
 describe('CalloutFormConnector — the spaces selection is submitted unchanged (FR-014)', () => {
+  test.each([true, false])('mounts the picker using the host subspace UPDATE verdict (%s)', async canUpdate => {
+    harness.subspaceId = 'host-subspace';
+    harness.subspaceCanUpdate = canUpdate;
+    harness.spaceCanUpdate = !canUpdate;
+    await renderEdit();
+
+    expect(harness.candidateOptions.at(-1)).toEqual({ hostSpaceId: 'host-subspace', skip: !canUpdate });
+    expect(!!screen.queryByRole('switch', { name: MANUAL_SELECTION_SWITCH })).toBe(canUpdate);
+  });
+
   test('on update, including an id with no candidate entry', async () => {
     await renderEdit();
     await save();
@@ -337,6 +360,19 @@ describe('CalloutFormConnector — the spaces selection is submitted unchanged (
 
     expect(harness.submittedCreations).toHaveLength(1);
     expect(harness.submittedCreations[0].selectedIds).toEqual(STORED);
+  });
+
+  test('keeps the Spaces controls visible for a creator without host UPDATE and skips the candidate read', async () => {
+    harness.spaceCanUpdate = false;
+    await renderCreate(true);
+
+    const selection = screen.getByRole('switch', { name: MANUAL_SELECTION_SWITCH });
+    expect(selection).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByLabelText('forms.selection.spacePicker.searchAriaLabel')).toBeInTheDocument();
+    expect(screen.getByText('forms.selection.spacePicker.accountEmpty')).toBeInTheDocument();
+    expect(screen.queryByText('forms.selection.spacePicker.loadFailed')).not.toBeInTheDocument();
+    expect(harness.candidateOptions.at(-1)).toEqual({ hostSpaceId: 'space-host', skip: true });
+    expect(harness.candidateOptions.every(options => options.skip)).toBe(true);
   });
 
   test('while the candidate query is still loading', async () => {
@@ -398,6 +434,32 @@ describe('CalloutFormConnector — the spaces selection is submitted unchanged (
  * the second proves it is skipped when the query failed.
  */
 describe('CalloutFormConnector — the contributor selection and a failed candidate query', () => {
+  test('keeps a top-level-only member selected when a subspace callout is saved and reloaded', async () => {
+    harness.subspaceId = 'host-subspace';
+    harness.editedCallout = editedContributorsCallout;
+    const { unmount } = await renderEdit('Our people');
+    await save();
+
+    const savedSelection = harness.updateCallout.mock.calls[0][0].variables.calloutData.settings.framing.selection;
+    expect(savedSelection.selectedIds).toEqual([MEMBER]);
+    unmount();
+
+    const callout = editedContributorsCallout.lookup.callout;
+    harness.editedCallout = {
+      lookup: {
+        callout: {
+          ...callout,
+          settings: { ...callout.settings, framing: { ...callout.settings.framing, selection: savedSelection } },
+        },
+      },
+    };
+    await renderEdit('Our people');
+    expect(screen.getAllByText(MEMBER).length).toBeGreaterThan(0);
+    expect(screen.queryByText('forms.selection.noLongerAvailable')).not.toBeInTheDocument();
+    await save();
+    expect(harness.submittedUpdates[1].selectedIds).toEqual([MEMBER]);
+  });
+
   test('a departed contributor IS stripped once the candidate set has resolved', async () => {
     harness.editedCallout = editedContributorsCallout;
     await renderEdit('Our people');

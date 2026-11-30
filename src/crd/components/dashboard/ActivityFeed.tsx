@@ -39,8 +39,6 @@ type ActivityFeedProps = {
   hasMore?: boolean;
   /** When true, renders a loading skeleton at the bottom while the next page is being fetched. */
   loadingMore?: boolean;
-  /** Shown in place of the filters and the list while the feed is not served. */
-  unavailableText?: string;
   className?: string;
 };
 
@@ -62,14 +60,13 @@ export function ActivityFeed({
   onLoadMore,
   hasMore,
   loadingMore,
-  unavailableText,
   className,
 }: ActivityFeedProps) {
   const { t } = useTranslation('crd-dashboard');
   const idPrefix = feedId ?? variant;
 
   const visibleItems = maxItems && maxItems > 0 ? items.slice(0, maxItems) : items;
-  const hasMoreInline = maxItems && maxItems > 0 && items.length > maxItems;
+  const hasMoreInline = hasMore || Boolean(maxItems && maxItems > 0 && items.length > maxItems);
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const lazyLoadEnabled = Boolean(onLoadMore) && Boolean(hasMore) && !loadingMore && !loading;
@@ -95,15 +92,6 @@ export function ActivityFeed({
       <h3 className="text-subsection-title">{title}</h3>
     </div>
   );
-
-  if (unavailableText) {
-    return (
-      <div className={container}>
-        {heading}
-        <p className="text-body text-muted-foreground">{unavailableText}</p>
-      </div>
-    );
-  }
 
   return (
     <div className={container}>
@@ -183,7 +171,7 @@ export function ActivityFeed({
               </div>
             ))}
           </div>
-        ) : visibleItems.length === 0 ? (
+        ) : visibleItems.length === 0 && !hasMore ? (
           <output className="block py-8 text-center text-body text-muted-foreground">{t('activity.noActivity')}</output>
         ) : (
           <div className="space-y-0.5 overflow-hidden">
@@ -204,7 +192,7 @@ export function ActivityFeed({
         )}
       </div>
 
-      {onShowMore && hasMoreInline && visibleItems.length > 0 && (
+      {onShowMore && hasMoreInline && !loading && (
         <div className="mt-auto border-t border-border pt-4 shrink-0">
           <button
             type="button"

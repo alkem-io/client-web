@@ -53,7 +53,8 @@ export function SpaceCollectionConnector({
   const isCustom = selectionMode === CalloutSelectionMode.Custom;
   const spaces = [...(content?.spaces ?? [])].sort(
     (a, b) =>
-      Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || a.about.displayName.localeCompare(b.about.displayName)
+      Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
+      (a.about.displayName ?? '').localeCompare(b.about.displayName ?? '')
   );
   const subspaces = spaces.map(space =>
     nativeSubspaceCard(

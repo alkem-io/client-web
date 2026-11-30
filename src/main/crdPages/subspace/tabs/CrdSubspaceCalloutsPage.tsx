@@ -1,13 +1,14 @@
 import { useTranslation } from 'react-i18next';
 import { useOutletContext } from 'react-router-dom';
 import { FlowStateSearchResults } from '@/crd/components/search/FlowStateSearchResults';
-import { SubspaceFlowTabs } from '@/crd/components/space/SubspaceFlowTabs';
+import { hasMobileFlowBar, SubspaceFlowTabs } from '@/crd/components/space/SubspaceFlowTabs';
 import { TabStateHeader } from '@/crd/components/space/TabStateHeader';
 import { useMediaQuery } from '@/crd/hooks/useMediaQuery';
 import { buildSettingsTabUrl } from '@/main/routing/urlBuilders';
 import { CalloutListConnector } from '../../space/callout/CalloutListConnector';
 import { LazyCalloutItem } from '../../space/callout/LazyCalloutItem';
 import { useSpaceFeed } from '../../space/hooks/useCrdCalloutList';
+import { useFlowStateLayout } from '../../space/hooks/useFlowStateLayout';
 import { useCrdSubspaceFlow } from '../hooks/useCrdSubspaceFlow';
 import type { SubspaceOutletContext } from '../layout/CrdSubspacePageLayout';
 
@@ -19,6 +20,7 @@ export default function CrdSubspaceCalloutsPage() {
   const isSmallScreen = useMediaQuery('(max-width: 639px)');
 
   const activePhase = phases.find(p => p.id === activePhaseId);
+  const feedLayout = useFlowStateLayout(subspaceId, activePhaseId);
 
   // The active phase's feed, which the layout's page request loads (021 FR-005).
   const feed = useSpaceFeed(activePhase && subspaceId, activePhase?.id);
@@ -29,9 +31,7 @@ export default function CrdSubspaceCalloutsPage() {
 
   const flowTabs = (
     <SubspaceFlowTabs
-      // Stage visibility is not served yet (021 S01): configured phases show as unavailable, never all of them.
-      phases={[]}
-      emptyMessage={phases.length > 0 ? t('tabs.unavailable') : undefined}
+      phases={phases}
       activePhaseId={activePhaseId}
       onPhaseChange={setActivePhaseId}
       canEditFlow={canEditFlow}
@@ -71,6 +71,7 @@ export default function CrdSubspaceCalloutsPage() {
               errorTitle: t('knowledge.search.errorTitle'),
               errorDescription: t('knowledge.search.errorDescription'),
               retry: t('knowledge.search.retry'),
+              notAvailable: t('knowledge.search.notAvailable'),
               loadingLabel: t('knowledge.search.loadingLabel'),
               appendingLabel: t('knowledge.search.appendingLabel'),
             }}
@@ -95,11 +96,12 @@ export default function CrdSubspaceCalloutsPage() {
             canCreate={false}
             canReorder={canUpdate}
             loading={feed.loading}
+            layout={feedLayout}
           />
         ))}
 
-      {/* Clearance for the fixed h-14 mobile bottom bar (always rendered below sm). */}
-      <div className="h-20 sm:hidden" aria-hidden="true" />
+      {/* Clearance for the fixed h-14 mobile bottom bar, only while that bar renders (below sm). */}
+      {hasMobileFlowBar(phases.length, mobileMenu.available) && <div className="h-20 sm:hidden" aria-hidden="true" />}
     </div>
   );
 }

@@ -1,13 +1,18 @@
+import { type ApolloError, useApolloClient } from '@apollo/client';
 import { type ReactNode, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { SpacePageDocument, useJoinSpaceMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import { MembershipStatus, RequestDirection, RequestState } from '@/core/apollo/generated-v2/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import useNavigate from '@/core/routing/useNavigate';
+import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ApplicationSubmittedDialog } from '@/crd/components/community/ApplicationSubmittedDialog';
 import { PreApplicationDialog } from '@/crd/components/community/PreApplicationDialog';
 import { PreJoinParentDialog } from '@/crd/components/community/PreJoinParentDialog';
 import type { SpaceAboutApplyButtonProps } from '@/crd/components/space/SpaceAboutApplyButton';
-import useApplicationButton from '@/domain/access/ApplicationsAndInvitations/useApplicationButton';
 import { pageSpace, shellSpaceLevel } from '@/domain/space/context/spacePageShellMapper';
-import { useSpacePageData } from '@/domain/space/hooks/useSpacePage';
+import { spacePageVariables, useSpacePageData } from '@/domain/space/hooks/useSpacePage';
 import { buildLoginUrl } from '@/main/routing/urlBuilders';
 import { useNativeRouteSpace } from '@/main/routing/urlResolver/native/useNativeRouteSpace';
 import { ApplyDialogConnector } from './about/ApplyDialogConnector';
@@ -50,31 +55,26 @@ export function useSpaceApplyFlow({
   skip,
 }: UseSpaceApplyFlowParams): UseSpaceApplyFlowResult {
   const navigate = useNavigate();
+  const client = useApolloClient();
+  const { t } = useTranslation();
+  const notify = useNotification();
+  const handleError = useApolloErrorHandler();
+  const { data: foundation, loading: loadingViewer } = useNativeFoundation();
+  const viewer = foundation?.viewer;
+  const actor = viewer?.actor?.id;
+  const [joinSpace, { loading: joining }] = useJoinSpaceMutation();
 
   const [isApplyDialogOpen, setIsApplyDialogOpen] = useState(false);
   const [isInvitationDialogOpen, setIsInvitationDialogOpen] = useState(false);
   const [isPreAppDialogOpen, setIsPreAppDialogOpen] = useState(false);
   const [isPreJoinDialogOpen, setIsPreJoinDialogOpen] = useState(false);
   const [isSubmittedDialogOpen, setIsSubmittedDialogOpen] = useState(false);
-  // Optimistic, session-only flag: the apply mutation returns no fresh
-  // membership state and we deliberately don't refetch on dialog open, so once
-  // the user applies we locally reflect the pending state. This keeps the button
-  // disabled until the next reload (when `useApplicationButton` reports the real
-  // pending application), preventing a duplicate apply that the server rejects.
-  const [hasApplied, setHasApplied] = useState(false);
+  // Reflect the successful application while SpacePage refreshes the pending state.
+  const [appliedHere, setAppliedHere] = useState<{ spaceId: string; actor: string | undefined }>();
 
-  // The join step stays legacy's; its queries are skipped. The button's state is the D2 Space document (021
-  // F038/F039): membership, can.join/apply and the parent's, read from the page cache; the parent's face is D1's.
-  const { applicationButtonProps: joinStep, loading: joinLoading } = useApplicationButton({
-    spaceId,
-    parentSpaceId,
-    skip: true,
-    // On success, either close the hosting dialog (About) or navigate into the space.
-    onJoin: onJoined ?? (() => navigate(spaceProfileUrl)),
-  });
   const space = pageSpace(useSpacePageData(skip ? undefined : spaceId, 'space')?.node, spaceId);
   const parent = space?.parent;
-  const parentFace = useNativeRouteSpace().ancestors.find(ancestor => ancestor.id === space?.parent?.id);
+  const parentFace = useNativeRouteSpace().ancestors.find(ancestor => ancestor.id === (parent?.id ?? parentSpaceId));
   const status = space?.membership?.status;
   const request = space?.membership?.request;
   // The viewer's own pending invitation to this space (legacy's UserPendingMemberships item), for its detail dialog.
@@ -86,7 +86,7 @@ export function useSpaceApplyFlow({
           spacePendingMembershipInfo: {
             id: space.id,
             level: shellSpaceLevel(space.depth),
-            about: { profile: { displayName: space.about.displayName, url: space.url ?? '' } },
+            about: { profile: { displayName: space.about.displayName ?? '', url: space.url ?? '' } },
           },
           invitation: {
             id: request.id,
@@ -97,16 +97,40 @@ export function useSpaceApplyFlow({
           },
         }
       : undefined;
-  const loading = joinLoading || (!skip && !space);
+  const refreshSpace = () =>
+    client
+      .query({
+        query: SpacePageDocument,
+        variables: spacePageVariables(spaceId, ['space']),
+        fetchPolicy: 'network-only',
+      })
+      .catch((error: ApolloError) => handleError(error));
+
+  const handleJoin = async () => {
+    if (!actor || !spaceId || joining) return false;
+    try {
+      await joinSpace({ variables: { actor, space: spaceId } });
+    } catch (error) {
+      handleError(error as ApolloError);
+      return false;
+    }
+    await refreshSpace();
+    if (onJoined) onJoined();
+    else navigate(spaceProfileUrl);
+    notify(t('components.application-button.dialogApplicationSuccessful.join.body'), 'success');
+    return true;
+  };
+
+  const loading = loadingViewer || joining || (!skip && !space);
   const applicationButtonProps = {
-    ...joinStep,
+    isAuthenticated: viewer?.session.authenticated ?? false,
     isMember: status === MembershipStatus.Member,
     isParentMember: parent?.membership?.status === MembershipStatus.Member,
     applyUrl: space?.url ?? undefined,
     parentUrl: space?.parent?.url ?? undefined,
-    parentCommunityName: parentFace?.about.displayName,
+    parentCommunityName: parentFace?.about.displayName ?? '',
     parentCommunitySpaceLevel: parentFace && shellSpaceLevel(parentFace.depth),
-    subspaceName: space?.about.displayName,
+    subspaceName: space?.about.displayName ?? '',
     userInvitation,
     canJoinCommunity: space?.can.join ?? false,
     canAcceptInvitation: status === MembershipStatus.Invited,
@@ -116,9 +140,8 @@ export function useSpaceApplyFlow({
     loading,
   };
 
-  // `hasApplied` is the optimistic local flag — an application just submitted is pending even though the server
-  // state hasn't been refetched yet.
-  const isPending = hasApplied || status === MembershipStatus.Applied;
+  const isPending =
+    (appliedHere?.spaceId === spaceId && appliedHere.actor === actor) || status === MembershipStatus.Applied;
   const isParentPending = parent?.membership?.status === MembershipStatus.Applied;
 
   const preAppDialogVariant = isParentPending ? 'dialog-parent-app-pending' : 'dialog-apply-parent';
@@ -143,7 +166,7 @@ export function useSpaceApplyFlow({
     // Joining is a direct, non-destructive action (the user already has join
     // rights), so skip the confirmation dialog and join immediately — the empty
     // "You're about to join" step added nothing. Apply still opens its form dialog.
-    onJoinClick: () => applicationButtonProps.onJoin(),
+    onJoinClick: () => void handleJoin(),
     onAcceptInvitationClick: () => setIsInvitationDialogOpen(true),
     onApplyParentClick: () => setIsPreAppDialogOpen(true),
     onJoinParentClick: () => setIsPreJoinDialogOpen(true),
@@ -155,11 +178,13 @@ export function useSpaceApplyFlow({
         open={isApplyDialogOpen}
         onOpenChange={setIsApplyDialogOpen}
         spaceId={spaceId}
+        actor={actor}
         canJoinCommunity={applicationButtonProps.canJoinCommunity}
-        onJoin={() => applicationButtonProps.onJoin()}
+        onJoin={handleJoin}
         onApplied={() => {
-          setHasApplied(true);
+          setAppliedHere({ spaceId, actor });
           setIsSubmittedDialogOpen(true);
+          void refreshSpace();
         }}
       />
       <ApplicationSubmittedDialog

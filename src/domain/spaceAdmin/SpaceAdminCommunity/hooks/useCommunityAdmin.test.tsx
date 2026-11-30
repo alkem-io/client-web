@@ -4,6 +4,7 @@ import { GraphQLError } from 'graphql';
 import type { PropsWithChildren } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 
 // The applications/invitations lists are not repointed (requests); they stay mocked here.
 vi.mock('@/domain/access/ApplicationsAndInvitations/useRoleSetApplicationsAndInvitations', () => ({
@@ -29,7 +30,9 @@ type Request = { operationName: string; variables: Record<string, unknown> };
 const about = (displayName: string) => ({
   __typename: 'About',
   displayName,
-  avatar: { __typename: 'FileRef', file: { __typename: 'File', url: `/avatar/${displayName}` } },
+  ...aboutFacetFixture([
+    { __typename: 'AboutFacet', namespace: 'profile', name: 'avatar', value: { file_id: displayName } },
+  ]),
 });
 const user = (id: string) => ({
   __typename: 'User',
@@ -65,20 +68,19 @@ const membersPage = (members: Array<[Record<string, unknown>, string[]]>, endCur
     pageInfo: { __typename: 'PageInfo', hasNextPage: endCursor !== null, endCursor },
   },
 });
-const adminReply = (can: { invite: boolean; manageMembers: boolean }) => ({
-  node: { __typename: 'Space', id: 'space-1', entityType: 'space', can: { __typename: 'SpaceCan', ...can } },
+const adminReply = (can: { invite: boolean; manageMembers: boolean }, privileges: string[] = ['ASSIGN']) => ({
+  node: {
+    __typename: 'Space',
+    id: 'space-1',
+    entityType: 'space',
+    can: { __typename: 'SpaceCan', ...can, privileges },
+  },
   rolePolicies: [
     { __typename: 'RolePolicy', role: 'lead', actorType: 'user', minHolders: 0, maxHolders: 2, holders: 1 },
     { __typename: 'RolePolicy', role: 'lead', actorType: 'organization', minHolders: null, maxHolders: 9, holders: 0 },
     { __typename: 'RolePolicy', role: 'member', actorType: 'user', minHolders: null, maxHolders: null, holders: 1 },
   ],
 });
-const pickerAdmitted = {
-  candidates: {
-    __typename: 'ActorConnection',
-    edges: [{ __typename: 'ActorEdge', node: { __typename: 'Agent', id: 'vc-free' } }],
-  },
-};
 const forbidden = { errors: [new GraphQLError('forbidden', { extensions: { code: 'FORBIDDEN' } })] };
 const setRolesReply = {
   setRoles: {
@@ -132,7 +134,6 @@ const standardReplies = (extra: Record<string, Reply[]> = {}) => ({
     adminReply({ invite: true, manageMembers: true }),
     adminReply({ invite: true, manageMembers: true }),
   ],
-  SpaceCommunityVirtualContributorPicker: [pickerAdmitted, pickerAdmitted],
   ...extra,
 });
 
@@ -156,7 +157,7 @@ describe('useCommunityAdmin — roster (Query.members)', () => {
       expect.objectContaining({
         id: 'u-1',
         displayName: 'u-1',
-        avatarUrl: '/avatar/u-1',
+        avatarUrl: '/api/files/u-1',
         url: '/user/u-1',
         firstName: 'First u-1',
         email: 'u-1@example.org',
@@ -193,12 +194,18 @@ describe('useCommunityAdmin — roster (Query.members)', () => {
 });
 
 describe('useCommunityAdmin — gates', () => {
-  it('reads SpaceCan.invite / SpaceCan.manageMembers and an admitted add-VC picker', async () => {
-    const fixture = setup(standardReplies());
+  it.each([
+    'ASSIGN',
+    'ASSIGN_VC_FROM_ACCOUNT',
+  ])('enables the add-VC chooser for %s without reading candidates', async privilege => {
+    const fixture = setup({
+      ...standardReplies(),
+      SpaceCommunityAdmin: [adminReply({ invite: true, manageMembers: true }, [privilege])],
+    });
     await waitFor(() => expect(fixture.result.current.gates.virtualContributorPicker).toBe(true));
 
     expect(fixture.result.current.gates).toMatchObject({ invite: true, manageMembers: true, loading: false });
-    expect(fixture.named('SpaceCommunityVirtualContributorPicker')[0].variables).toEqual({ space: 'space-1' });
+    expect(fixture.named('SpaceCommunityCandidates')).toEqual([]);
     expect(fixture.result.current.permissions).toEqual({
       canInvite: true,
       canInviteOrganizations: true,
@@ -206,18 +213,13 @@ describe('useCommunityAdmin — gates', () => {
     });
   });
 
-  it('denies the add-VC picker when the server refuses the DIRECT directory (FORBIDDEN)', async () => {
+  it('never probes candidates when no direct VC assignment privilege is served', async () => {
     const fixture = setup({
       ...standardReplies(),
-      SpaceCommunityAdmin: [adminReply({ invite: false, manageMembers: false })],
-      SpaceCommunityVirtualContributorPicker: [forbidden],
+      SpaceCommunityAdmin: [adminReply({ invite: true, manageMembers: true }, ['GRANT'])],
     });
     await waitFor(() => expect(fixture.result.current.gates.virtualContributorPicker).toBe(false));
-
-    expect(fixture.result.current.gates).toMatchObject({ invite: false, manageMembers: false });
-    expect(fixture.result.current.permissions.canAddVirtualContributors).toBe(false);
-    // A refused picker is a verdict, not a broken tab.
-    expect(fixture.result.current.errored).toBe(false);
+    expect(fixture.named('SpaceCommunityCandidates')).toEqual([]);
   });
 });
 

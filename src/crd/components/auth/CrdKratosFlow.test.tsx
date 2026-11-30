@@ -2,11 +2,15 @@ import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { FormEvent } from 'react';
 import { describe, expect, test, vi } from 'vitest';
+import { aal2LoginFlow, WEBAUTHN_LOGIN_OPTIONS } from '@/main/crdPages/auth/__fixtures__/secondFactorFlows';
+import { flowDescriptorAdapter } from '@/main/crdPages/auth/flowDescriptorAdapter';
 import { CrdKratosFlow } from './CrdKratosFlow';
-import type { KratosFlowDescriptor, KratosTextInputNode } from './flowDescriptor';
+import { emptySecondFactorGroup, type KratosFlowDescriptor, type KratosTextInputNode } from './flowDescriptor';
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, { max }: { max?: number } = {}) => (max === undefined ? key : `${key} ${max}`),
+  }),
 }));
 
 const textInput = (
@@ -41,6 +45,9 @@ const registrationDescriptor = (): KratosFlowDescriptor => ({
     submit: [{ name: 'method', value: 'profile', label: 'Next', disabled: false }],
     oidc: [{ name: 'provider', value: 'linkedin', label: 'LinkedIn', disabled: false }],
     passkey: [],
+    totp: emptySecondFactorGroup(),
+    lookupSecret: emptySecondFactorGroup(),
+    webauthn: emptySecondFactorGroup(),
     anchors: [],
   },
 });
@@ -129,5 +136,50 @@ describe('CrdKratosFlow email validation gate', () => {
     await user.click(getButton(container, 'provider'));
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+});
+
+test('shows and enforces both signup name limits without console errors', async () => {
+  const consoleError = vi.spyOn(console, 'error');
+  try {
+    const user = userEvent.setup();
+    const descriptor = registrationDescriptor();
+    const first = 'A'.repeat(63);
+    const last = 'A'.repeat(62);
+    descriptor.groups.default[1].value = first;
+    descriptor.groups.default[2].value = last;
+    const { container, getByText } = render(<CrdKratosFlow descriptor={descriptor} />);
+
+    for (const [name, initial, limit] of [
+      ['traits.name.first', first, 64],
+      ['traits.name.last', last, 63],
+    ] as const) {
+      const input = getInput(container, name);
+      const hint = `crd-common:common.field-max-length ${limit}`;
+      expect(input).toHaveAttribute('maxlength', String(limit));
+      expect(input).toHaveAccessibleDescription(hint);
+      expect(getByText(hint)).toBeVisible();
+      await user.type(input, 'BC');
+      expect(input).toHaveValue(`${initial}B`);
+    }
+    expect(consoleError).not.toHaveBeenCalled();
+  } finally {
+    consoleError.mockRestore();
+  }
+});
+
+describe('CrdKratosFlow second-factor nodes', () => {
+  test('the aal2 login form holds the security-key trigger beside the hidden result input', async () => {
+    const user = userEvent.setup();
+    const onPasskeyTrigger = vi.fn();
+    const { container } = render(
+      <CrdKratosFlow descriptor={flowDescriptorAdapter(aal2LoginFlow, 'login')} onPasskeyTrigger={onPasskeyTrigger} />
+    );
+
+    const trigger = getButton(container, 'webauthn_login_trigger');
+    expect(trigger.closest('form')?.querySelector('input[type="hidden"][name="webauthn_login"]')).not.toBeNull();
+    expect(container.querySelectorAll('[name="webauthn_login_trigger"]')).toHaveLength(1);
+    await user.click(trigger);
+    expect(onPasskeyTrigger).toHaveBeenCalledWith('oryWebAuthnLogin', WEBAUTHN_LOGIN_OPTIONS);
   });
 });

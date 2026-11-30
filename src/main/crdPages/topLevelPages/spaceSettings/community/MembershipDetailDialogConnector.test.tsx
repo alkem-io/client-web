@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MembershipRequestsDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { MembershipRequestRowFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 const dialog = vi.fn();
@@ -78,10 +79,12 @@ describe('MembershipDetailDialogConnector (the requests row, A9.25)', () => {
             actorType: 'user',
             url: '/user/u1',
             about: {
+              ...aboutFacetFixture([
+                { __typename: 'AboutFacet', namespace: 'profile', name: 'avatar', value: { file_id: 'a.png' } },
+              ]),
               __typename: 'About',
               displayName: 'Alice',
               location: { city: 'Delft', country: 'NL' },
-              avatar: { __typename: 'FileRef', file: { __typename: 'File', url: '/a.png' } },
             },
           },
         }),
@@ -95,7 +98,7 @@ describe('MembershipDetailDialogConnector (the requests row, A9.25)', () => {
       kind: 'application',
       loading: false,
       displayName: 'Alice',
-      avatarUrl: '/a.png',
+      avatarUrl: '/api/files/a.png',
       city: 'Delft',
       country: 'NL',
       createdDate: '2026-01-01T00:00:00.000Z',

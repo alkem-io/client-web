@@ -8,6 +8,8 @@ export interface MemoModel {
     myPrivileges?: AuthorizationPrivilege[];
   };
   markdown?: string;
+  /** The memo's preview file: the Markdown the collab service writes (S28-COLLAB1-MONOREPO). */
+  previewUrl?: string;
   createdBy?: {
     id: string;
     profile?: {

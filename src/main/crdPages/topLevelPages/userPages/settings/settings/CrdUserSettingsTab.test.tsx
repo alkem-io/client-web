@@ -25,17 +25,22 @@ vi.mock('@/domain/platform/config/useConfig', () => ({
 }));
 
 const updateUserSettingsMock = vi.fn();
+const useUpdateUserSettingsMutationMock = vi.fn();
 const refetchUserSettingsQueryMock = vi.fn((v: unknown) => ({ query: 'UserSettings', variables: v }));
 const useUserSettingsQueryMock = vi.fn();
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: () => [updateUserSettingsMock, { loading: false }],
+  useUpdateUserSettingsMutation: (options?: unknown) => {
+    useUpdateUserSettingsMutationMock(options);
+    return [updateUserSettingsMock, { loading: false }];
+  },
   refetchUserSettingsQuery: (v: unknown) => refetchUserSettingsQueryMock(v),
   useUserSettingsQuery: (opts: unknown) => useUserSettingsQueryMock(opts),
 }));
 
-vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
-
 vi.mock('../../useUserPageRouteContext', () => ({ default: () => ({ userId: 'user-1' }) }));
+// The native client has no global error link: the tab reports a failed write through the Apollo handler.
+const handleErrorMock = vi.fn();
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => handleErrorMock }));
 
 // Capture the onLanguageChange prop that CrdUserSettingsTab passes down so the
 // tests can invoke the real container orchestration without fighting Radix Select
@@ -149,7 +154,9 @@ describe('CrdUserSettingsTab language row (T011)', () => {
 
   test('on rejected mutation the optimistic languageOverride is reverted and i18n.changeLanguage is NOT called', async () => {
     useUserSettingsQueryMock.mockReturnValue({ data: settingsData(true, false), loading: false });
-    updateUserSettingsMock.mockRejectedValue(new Error('network error'));
+    const refusal = new Error('network error');
+    updateUserSettingsMock.mockRejectedValue(refusal);
+    handleErrorMock.mockClear();
 
     render(<CrdUserSettingsTab />);
 
@@ -166,8 +173,10 @@ describe('CrdUserSettingsTab language row (T011)', () => {
 
     // Mutation was called
     expect(updateUserSettingsMock).toHaveBeenCalledTimes(1);
+    // One message for the failed write, the Apollo handler's (the server's reason)
+    expect(handleErrorMock).toHaveBeenCalledExactlyOnceWith(refusal);
 
-    // On error the container calls notify and reverts — i18n.changeLanguage is NOT called
+    // On error the container reverts — i18n.changeLanguage is NOT called
     // (the optimistic override is rolled back, not applied)
     expect(mockI18nInstance.changeLanguage).not.toHaveBeenCalled();
 
@@ -175,5 +184,14 @@ describe('CrdUserSettingsTab language row (T011)', () => {
     // the account language (null → platform default 'en'), not 'nl'
     const trigger = screen.getByRole('combobox', { name: 'user.settings.language.label' });
     expect(trigger.textContent).toBe('en');
+  });
+
+  test("leaves a failed settings write to the global error handler, so the server's reason is the one message", () => {
+    useUserSettingsQueryMock.mockReturnValue({ data: settingsData(true, false), loading: false });
+
+    render(<CrdUserSettingsTab />);
+
+    expect(useUpdateUserSettingsMutationMock).toHaveBeenCalled();
+    expect(useUpdateUserSettingsMutationMock.mock.calls[0][0]).toBeUndefined();
   });
 });

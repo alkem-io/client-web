@@ -25,6 +25,7 @@ const roleLabelKeys = {
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
+    ready: true,
     t: (key: string, opts?: Record<string, unknown>) => (opts ? `${key}:${JSON.stringify(opts)}` : key),
   }),
 }));
@@ -37,123 +38,96 @@ vi.mock('react-router-dom', () => ({
 const navigateMock = vi.fn();
 vi.mock('@/core/routing/useNavigate', () => ({ default: () => navigateMock }));
 
-// corr-client-web-4: `usePlatformRoleSetQuery`'s own `loading` must fold into
-// the page's overall "privileges pending" gate — a cold cache (or a
-// post-mutation cache eviction re-triggering the read) must not read as "no
-// assignable privilege".
-let mockLoadingRoleSetId = false;
-let mockRoleSetData: { platform: { roleSet: { id: string } } } | undefined = {
-  platform: { roleSet: { id: 'rs1' } },
-};
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  usePlatformRoleSetQuery: () => ({ data: mockRoleSetData, loading: mockLoadingRoleSetId }),
+const bothRoleFamilies = [
+  AuthorizationPrivilege.PlatformRoleHoldersRead,
+  AuthorizationPrivilege.FeatureRoleHoldersRead,
+];
+let mockMyPrivileges: AuthorizationPrivilege[] | undefined;
+let mockLoadingPrivileges = false;
+let mockHoldersUnavailable = false;
+const write = vi.fn();
+const refetch = vi.fn();
+const rosterOptions = vi.fn();
+
+vi.mock('../../usePlatformAdminData', () => ({
+  usePlatformAdminData: () => ({ privileges: mockMyPrivileges ?? [], loading: mockLoadingPrivileges }),
 }));
 
-// FR-012: `myPrivileges` is the only signal the offered-role filter reads. Tests
-// drive it directly rather than mocking `getOfferedPlatformRoles` itself, so the
-// real filter (from useRoleSetManager.ts) is what's under test here (T008).
-// corr-client-web-8: a Platform Roles Admin holds BOTH `PLATFORM_ROLES_ASSIGN`
-// and `FEATURE_ROLE_ASSIGN` server-side — the default persona for tests that
-// don't override privileges is that combined holder, so they still see all 14
-// target roles. A bare `PLATFORM_ROLES_ASSIGN` holder is exercised explicitly
-// in the assigner-capability-filter describe block below.
-let mockMyPrivileges: AuthorizationPrivilege[] | undefined = [
-  AuthorizationPrivilege.PlatformRolesAssign,
-  AuthorizationPrivilege.FeatureRoleAssign,
-];
-// corr-client-web-3: distinguishes "still fetching myPrivileges" from "fetched,
-// offers nothing" — the phase-1 `useRoleSetManager({ relevantRoles: [] })` call.
-let mockLoadingPrivileges = false;
-// sec-client-web-2: the holder-list read was attempted but is unreachable
-// (privilege gap or query error) — distinct from a genuinely empty list.
-// spec-clientweb-2/sec-client-web-3: this is the TARGET-role read's own flag —
-// that a denial on one request never contaminates the other (FR-032, two
-// separate `useRoleSetManager` calls).
-let mockHoldersUnavailable = false;
-
-type MockUsersByRole = Record<string, Array<{ id: string; profile: { displayName: string }; email?: string }>>;
-const baseUsersByRole: MockUsersByRole = {
-  [RoleName.PlatformRolesAdmin]: [{ id: 'u1', profile: { displayName: 'Alice' }, email: 'alice@x.io' }],
-};
-const usersByRole: MockUsersByRole = baseUsersByRole;
-const organizationsByRole = {
-  [RoleName.FeatureBetaTester]: [{ id: 'o1', profile: { displayName: 'Acme Org' } }],
-};
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useNativeConfigurationQuery: () => ({ data: { config: { platformId: 'platform' } } }),
+  usePlatformRoleRosterQuery: (options: { skip: boolean }) => {
+    rosterOptions(options);
+    return {
+      loading: false,
+      error: mockHoldersUnavailable ? new Error('Roster refused') : undefined,
+      refetch,
+      data:
+        mockHoldersUnavailable || options.skip
+          ? undefined
+          : {
+              members: {
+                pageInfo: { hasNextPage: false },
+                edges: [
+                  {
+                    node: {
+                      actor: { id: 'u1', actorType: 'user', about: { displayName: 'Alice' }, email: 'alice@x.io' },
+                      roles: ['roles-admin', 'feature-vc-campaign'],
+                    },
+                  },
+                  {
+                    node: {
+                      actor: { id: 'o1', actorType: 'organization', about: { displayName: 'Acme Org' } },
+                      roles: ['feature-beta-tester', 'feature-vc-campaign'],
+                    },
+                  },
+                ],
+              },
+            },
+    };
+  },
+  useSetPlatformRolesMutation: () => [write, { loading: false }],
+  usePlatformRoleCandidatesQuery: ({ variables }: { variables: { type: string } }) => ({
+    loading: false,
+    data: {
+      actors: {
+        pageInfo: { hasNextPage: false },
+        edges: [
+          {
+            node:
+              variables.type === 'user'
+                ? { id: 'u2', actorType: 'user', about: { displayName: 'Bob' }, email: 'bob@x.io' }
+                : { id: 'o2', actorType: 'organization', about: { displayName: 'Beta Org' } },
+          },
+        ],
+      },
+    },
+  }),
+}));
 
 const assignPlatformRoleToUser = vi.fn();
 const removePlatformRoleFromUser = vi.fn();
 const assignPlatformRoleToOrganization = vi.fn();
 const removePlatformRoleFromOrganization = vi.fn();
 
-vi.mock('@/domain/access/RoleSetManager/useRoleSetManager', async importOriginal => {
-  const actual = await importOriginal<typeof import('@/domain/access/RoleSetManager/useRoleSetManager')>();
-  return {
-    ...actual,
-    // T013 (Slice B): the page now issues TWO calls, not three — phase 1 with
-    // `relevantRoles: []` (myPrivileges only) and phase 2 with the offered
-    // target-role set (holder data + mutations). Phase 3, the legacy role set's
-    // own request, went with the legacy panel. The two that remain must STILL not
-    // be combined: the server fails a holder-list read closed as a whole (T051a).
-    // `mockLoadingPrivileges` only applies to the phase-1 call.
-    default: ({ relevantRoles }: { relevantRoles: readonly unknown[] }) => {
-      if (relevantRoles.length === 0) {
-        return {
-          myPrivileges: mockMyPrivileges,
-          usersByRole: {},
-          organizationsByRole: {},
-          assignPlatformRoleToUser,
-          removePlatformRoleFromUser,
-          assignPlatformRoleToOrganization,
-          removePlatformRoleFromOrganization,
-          loading: mockLoadingPrivileges,
-          updating: false,
-          holdersUnavailable: false,
-        };
-      }
-      return {
-        myPrivileges: mockMyPrivileges,
-        usersByRole,
-        organizationsByRole,
-        assignPlatformRoleToUser,
-        removePlatformRoleFromUser,
-        assignPlatformRoleToOrganization,
-        removePlatformRoleFromOrganization,
-        loading: false,
-        updating: false,
-        holdersUnavailable: mockHoldersUnavailable,
-      };
-    },
-  };
-});
-
-const fetchMore = vi.fn();
-vi.mock('@/domain/access/AvailableContributors/useRoleSetAvailableUsers', () => ({
-  default: () => ({
-    users: [{ id: 'u2', profile: { displayName: 'Bob' }, email: 'bob@x.io' }],
-    fetchMore,
-    hasMore: false,
-    loading: false,
-  }),
-}));
-
-const fetchMoreOrganizations = vi.fn();
-vi.mock('@/domain/access/AvailableContributors/useRoleSetAvailableOrganizationsOnPlatform', () => ({
-  default: () => ({
-    organizations: [{ id: 'o2', profile: { displayName: 'Beta Org' } }],
-    fetchMore: fetchMoreOrganizations,
-    hasMore: false,
-    loading: false,
-  }),
+// The per-role mutations go out without the legacy role-set read (server-go does not serve PlatformRoleSet).
+vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
+  useAssignPlatformRoleToUserMutation: () => [assignPlatformRoleToUser, { loading: false }],
+  useRemovePlatformRoleFromUserMutation: () => [removePlatformRoleFromUser, { loading: false }],
+  useAssignPlatformRoleToOrganizationMutation: () => [assignPlatformRoleToOrganization, { loading: false }],
+  useRemovePlatformRoleFromOrganizationMutation: () => [removePlatformRoleFromOrganization, { loading: false }],
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockPathname = `/admin/authorization/roles/${RoleName.PlatformRolesAdmin}`;
-  mockMyPrivileges = [AuthorizationPrivilege.PlatformRolesAssign, AuthorizationPrivilege.FeatureRoleAssign];
+  mockMyPrivileges = [
+    AuthorizationPrivilege.Read,
+    ...bothRoleFamilies,
+    AuthorizationPrivilege.PlatformRolesAssign,
+    AuthorizationPrivilege.FeatureRoleAssign,
+  ];
   mockLoadingPrivileges = false;
   mockHoldersUnavailable = false;
-  mockLoadingRoleSetId = false;
-  mockRoleSetData = { platform: { roleSet: { id: 'rs1' } } };
 });
 
 describe('CrdAdminGlobalRolesPage', () => {
@@ -205,7 +179,7 @@ describe('CrdAdminGlobalRolesPage', () => {
   test('adding an available user assigns the selected role', async () => {
     render(<CrdAdminGlobalRolesPage />);
     await userEvent.click(screen.getByRole('button', { name: 'roleMembers.add' }));
-    expect(assignPlatformRoleToUser).toHaveBeenCalledWith('u2', RoleName.PlatformRolesAdmin);
+    expect(write).toHaveBeenCalledWith({ variables: { actor: 'u2', roles: ['roles-admin'] } });
   });
 
   test('removing a member (after confirm) revokes the selected role', async () => {
@@ -213,7 +187,7 @@ describe('CrdAdminGlobalRolesPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'roleMembers.remove' }));
     const dialog = screen.getByRole('alertdialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'roleMembers.remove' }));
-    expect(removePlatformRoleFromUser).toHaveBeenCalledWith('u1', RoleName.PlatformRolesAdmin);
+    expect(write).toHaveBeenCalledWith({ variables: { actor: 'u1', roles: ['feature-vc-campaign'] } });
   });
 
   test('filtering current members narrows the list client-side without refetching', async () => {
@@ -302,6 +276,15 @@ describe('CrdAdminGlobalRolesPage', () => {
 
   // sec-client-web-2: "read denied/unreachable" must not look like "no holders".
   describe('holder read unavailable (sec-client-web-2)', () => {
+    test('sends the roster read without the resource READ verdict and shows the server refusal', () => {
+      mockMyPrivileges = [...bothRoleFamilies, AuthorizationPrivilege.PlatformRolesAssign];
+      mockHoldersUnavailable = true;
+      render(<CrdAdminGlobalRolesPage />);
+      expect(rosterOptions).toHaveBeenCalledWith(expect.objectContaining({ skip: false }));
+      expect(screen.getByRole('alert')).toHaveTextContent('roleMembers.holdersUnavailable');
+      expect(screen.getByRole('button', { name: 'roleMembers.add' })).toHaveAttribute('aria-disabled', 'true');
+    });
+
     test('renders an explicit unavailable message instead of the misleading noMembers state', () => {
       mockHoldersUnavailable = true;
       mockPathname = `/admin/authorization/roles/${RoleName.PlatformAuditReader}`;
@@ -337,20 +320,36 @@ describe('CrdAdminGlobalRolesPage', () => {
     });
   });
 
-  // qual-clientweb-3: T007a's add/remove wiring for the organization holder
-  // kind had no coverage beyond "the names render" — pin that the two
-  // organization mutations are called with the right (id, role) pair, and
-  // that neither falls through to the user mutation.
+  // Organization holder removal uses the same exact set with all other roles preserved.
   describe('organization holder kind — mutation wiring (qual-clientweb-3)', () => {
-    test('adding an available organization calls assignPlatformRoleToOrganization, never the user mutation', async () => {
-      mockPathname = `/admin/authorization/roles/${RoleName.FeatureBetaTester}`;
-      render(<CrdAdminGlobalRolesPage />);
+    const addOrganization = async () => {
       const addOrganizationsHeading = screen.getByText('roleMembers.addOrganizations');
       const addOrganizationsSection = addOrganizationsHeading.closest('section');
       if (!addOrganizationsSection) throw new Error('organization "add" section not found');
       await userEvent.click(within(addOrganizationsSection).getByRole('button', { name: 'roleMembers.add' }));
-      expect(assignPlatformRoleToOrganization).toHaveBeenCalledWith('o2', RoleName.FeatureBetaTester);
+    };
+
+    test('adding an available organization writes its role list from the complete roster, never a user mutation', async () => {
+      mockPathname = `/admin/authorization/roles/${RoleName.FeatureBetaTester}`;
+      render(<CrdAdminGlobalRolesPage />);
+      await addOrganization();
+      expect(write).toHaveBeenCalledWith({ variables: { actor: 'o2', roles: ['feature-beta-tester'] } });
+      expect(refetch).toHaveBeenCalled();
       expect(assignPlatformRoleToUser).not.toHaveBeenCalled();
+      expect(assignPlatformRoleToOrganization).not.toHaveBeenCalled();
+    });
+
+    test('with a role-family-masked roster, adding an organization calls assignPlatformRoleToOrganization, never the user mutation', async () => {
+      mockPathname = `/admin/authorization/roles/${RoleName.FeatureBetaTester}`;
+      mockMyPrivileges = [AuthorizationPrivilege.FeatureRoleAssign, AuthorizationPrivilege.FeatureRoleHoldersRead];
+      render(<CrdAdminGlobalRolesPage />);
+      await addOrganization();
+      expect(assignPlatformRoleToOrganization).toHaveBeenCalledWith({
+        variables: { contributorId: 'o2', role: RoleName.FeatureBetaTester },
+      });
+      expect(refetch).toHaveBeenCalled();
+      expect(assignPlatformRoleToUser).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
     });
 
     test('removing an organization (after confirm) calls removePlatformRoleFromOrganization, never the user mutation', async () => {
@@ -364,8 +363,7 @@ describe('CrdAdminGlobalRolesPage', () => {
       // label (RoleMembersEditor.tsx:~254) — pinning it here also guards
       // that the confirm dialog's holder-kind discrimination stays wired.
       await userEvent.click(within(dialog).getByRole('button', { name: 'roleMembers.removeOrganization' }));
-      expect(removePlatformRoleFromOrganization).toHaveBeenCalledWith('o1', RoleName.FeatureBetaTester);
-      expect(removePlatformRoleFromUser).not.toHaveBeenCalled();
+      expect(write).toHaveBeenCalledWith({ variables: { actor: 'o1', roles: ['feature-vc-campaign'] } });
     });
   });
 
@@ -374,7 +372,7 @@ describe('CrdAdminGlobalRolesPage', () => {
   // the inline error, and `extractErrorMessage` prefers `graphQLErrors[0].message`.
   describe('assignment rejection surfacing (qual-clientweb-2)', () => {
     test('renders the exact server rejection message on a rejected grant', async () => {
-      assignPlatformRoleToUser.mockRejectedValueOnce(
+      write.mockRejectedValueOnce(
         new ApolloError({ graphQLErrors: [{ message: 'Assigner capability: you may not grant this role.' }] })
       );
       render(<CrdAdminGlobalRolesPage />);
@@ -383,7 +381,7 @@ describe('CrdAdminGlobalRolesPage', () => {
     });
 
     test('renders the exact server rejection message on a rejected revoke', async () => {
-      removePlatformRoleFromUser.mockRejectedValueOnce(
+      write.mockRejectedValueOnce(
         new ApolloError({ graphQLErrors: [{ message: 'Last Roles Admin: cannot remove the final holder.' }] })
       );
       render(<CrdAdminGlobalRolesPage />);
@@ -452,40 +450,6 @@ describe('CrdAdminGlobalRolesPage', () => {
     });
   });
 
-  // 027-platform-role-redesign (T013, Slice B): the "independent holder-list
-  // requests" suite is deleted — both its tests asserted a legacy request that no
-  // longer exists (a denied legacy read must not degrade the target list, and
-  // vice-versa).
-  //
-  // The FR-032 property they guarded still matters and is NOT dropped: the server
-  // fails a holder-list read closed AS A WHOLE (T051a), so the page must keep
-  // issuing the privilege read and the holder read as separate calls even now that
-  // only one role family remains. That is pinned by the hook mock above, which
-  // branches on `relevantRoles.length === 0` and would break loudly if the two
-  // were ever merged, and by the `holdersUnavailable` tests in the suites above.
-  // corr-client-web-4: `roleSetId` itself can still be unresolved while
-  // `useRoleSetManager`'s own authorization query is skipped for lack of an
-  // id and reports `loading: false` regardless.
-  describe('roleSetId still resolving (corr-client-web-4)', () => {
-    test('shows loading while usePlatformRoleSetQuery is in flight, even though loadingPrivileges reports false', () => {
-      mockLoadingRoleSetId = true;
-      mockRoleSetData = undefined;
-      mockLoadingPrivileges = false;
-      render(<CrdAdminGlobalRolesPage />);
-      expect(screen.getByRole('status')).toBeInTheDocument();
-      expect(screen.queryByRole('navigation')).toBeNull();
-      expect(screen.queryByText('roleMembers.noAssignablePrivilege')).toBeNull();
-    });
-
-    test('once resolved, a privileged operator sees the nav, not the loading indicator', () => {
-      mockLoadingRoleSetId = false;
-      mockRoleSetData = { platform: { roleSet: { id: 'rs1' } } };
-      render(<CrdAdminGlobalRolesPage />);
-      expect(screen.queryByRole('status')).toBeNull();
-      expect(screen.getByRole('navigation')).toBeInTheDocument();
-    });
-  });
-
   // client-15: a URL naming a role the operator isn't offered (typo, stale
   // link, or a role that doesn't exist) must show an explicit not-found
   // state instead of silently falling back to the first offered role.
@@ -525,8 +489,7 @@ describe('CrdAdminGlobalRolesPage', () => {
       expect(screen.queryByRole('button', { name: 'roleMembers.add' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'roleMembers.remove' })).toBeNull();
       expect(screen.getByText('roleMembers.noAssignablePrivilege')).toBeInTheDocument();
-      expect(assignPlatformRoleToUser).not.toHaveBeenCalled();
-      expect(removePlatformRoleFromUser).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
     });
 
     test('leaves both controls interactive for a PLATFORM_ROLES_ASSIGN holder on a Platform role', () => {
@@ -546,6 +509,27 @@ describe('CrdAdminGlobalRolesPage', () => {
 
       // Both holder kinds render on a Feature role (SC-009): the user and the
       // organization add columns, plus the organization holder's remove.
+      for (const button of [...addButtons(), ...removeButtons()]) {
+        expect(button).not.toHaveAttribute('aria-disabled');
+        expect(button).not.toBeDisabled();
+      }
+    });
+
+    test('never writes a replacement built from a role list masked by role family', async () => {
+      mockMyPrivileges = [
+        AuthorizationPrivilege.Read,
+        AuthorizationPrivilege.PlatformRolesAssign,
+        AuthorizationPrivilege.PlatformRoleHoldersRead,
+      ];
+      render(<CrdAdminGlobalRolesPage />);
+      await userEvent.click(addButtons()[0]);
+      expect(write).not.toHaveBeenCalled();
+    });
+
+    test('allows a feature edit when the viewer can read both role families', () => {
+      mockMyPrivileges = [AuthorizationPrivilege.Read, ...bothRoleFamilies, AuthorizationPrivilege.FeatureRoleAssign];
+      mockPathname = `/admin/authorization/roles/${RoleName.FeatureBetaTester}`;
+      render(<CrdAdminGlobalRolesPage />);
       for (const button of [...addButtons(), ...removeButtons()]) {
         expect(button).not.toHaveAttribute('aria-disabled');
         expect(button).not.toBeDisabled();

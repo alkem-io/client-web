@@ -1,0 +1,82 @@
+# WP-C2 forum (brief c7-forum 20aa8c72): the tree platform -> forum -> forum_category -> text Post -> comments Room.
+# config.pointers names the forum entity and the releases category (server-go public.graphql:38; precedent
+# NativeConfig.v2.graphql NativeGuidancePointer).
+query ForumPointers {
+  config {
+    pointers { forumSpace releasesCategory }
+  }
+}
+
+# One card per readable post; url is the server's (null while the post has no route rule), room the comments room.
+fragment ForumDiscussionCard on Post {
+  id
+  handle
+  url
+  createdAt
+  about { displayName }
+  author { ...ActorIdentity }
+  room { id messageCount }
+}
+
+# The forum and its categories in fixed-id order (server-go forums.graphql:4-6, RF1 forum read); a category's create
+# verdict is "CREATE" in its can.privileges.
+query NativeForum($forum: UUID!) {
+  node(id: $forum) {
+    id
+    entityType
+    ... on Forum {
+      can { privileges }
+      categories {
+        id
+        entityType
+        handle
+        archived
+        can { privileges }
+        posts { ...ForumDiscussionCard }
+      }
+    }
+  }
+}
+
+# A discussion by its legacy URL (/forum/discussion/<nameId>); the category is the post's nearest ancestor.
+query NativeForumDiscussion($url: String!) {
+  resolve(url: $url) {
+    state
+    node {
+      id
+      entityType
+      ... on Post {
+        ...ForumDiscussionCard
+        about { description }
+        room { can { createMessage react deleteAny } }
+        # comment drives comment and reply (as the space posts, commentDataMapper postCommentRoom)
+        can { update delete comment }
+      }
+    }
+    ancestors {
+      id
+      entityType
+      ... on ForumCategory { handle }
+    }
+  }
+}
+
+mutation ForumCreateDiscussion($input: CreatePostInput!) {
+  createPost(input: $input) {
+    node { id entityType ... on Post { id url } }
+  }
+}
+
+mutation ForumUpdateDiscussion($id: UUID!, $about: UpdateAboutInput!) {
+  updatePost(id: $id, about: $about) {
+    node { id entityType ... on Post { id about { displayName description } } }
+  }
+}
+
+mutation ForumMoveDiscussion($id: UUID!, $parent: UUID!) {
+  movePost(id: $id, parent: $parent) { post { id url } }
+}
+
+mutation ForumDeleteDiscussion($id: UUID!) {
+  deletePost(id: $id) { deletedId }
+}

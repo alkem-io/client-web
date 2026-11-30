@@ -1,21 +1,23 @@
 import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMatrixClient, useMatrixSessionEstablishing } from '@/core/matrix/activeClient';
-import { newestMessageLikeId, type ParsedMessage, projectMessages } from './matrixEvents';
+import { retainMatrixSyncRoom } from '@/core/matrix/matrixSyncRooms';
+import { useCallsShown } from '../calls/useCallEligibility';
+import { newestEntryId, type ParsedMessage, projectMessages, type RawEvent, ringingUntil } from './matrixEvents';
 import {
   CLIENT_ROOM,
+  fetchBackward,
+  HISTORY_DEPTH,
+  HISTORY_PAGE_SIZE,
   homeserverOf,
   liveEvents,
   nativeMatrixId,
   ROOM_LOCAL_ECHO_UPDATED,
   ROOM_REDACTION,
   ROOM_TIMELINE,
+  readRoomHistory,
 } from './matrixRooms';
 
-// The GraphQL history this replaces returned the room's last 1,000 events;
-// the open conversation is paged back to the same depth, and no further.
-const HISTORY_DEPTH = 1000;
-const PAGE_SIZE = 100;
 const ROOM_TIMELINE_RESET = 'Room.timelineReset';
 
 type TimelineState = {
@@ -24,6 +26,8 @@ type TimelineState = {
   /** Where the read marker goes once the thread is seen. */
   readonly readUpToEventId: string | null;
   readonly isLoading: boolean;
+  readonly error?: Error;
+  readonly acceptSentEvent?: (event: RawEvent) => void;
 };
 
 const backfill = async (client: MatrixClient, room: Room, isCancelled: () => boolean, onPage: () => void) => {
@@ -32,7 +36,7 @@ const backfill = async (client: MatrixClient, room: Room, isCancelled: () => boo
     if (loaded >= HISTORY_DEPTH) {
       return;
     }
-    await client.scrollback(room, Math.min(PAGE_SIZE, HISTORY_DEPTH - loaded));
+    await client.scrollback(room, Math.min(HISTORY_PAGE_SIZE, HISTORY_DEPTH - loaded));
     if (room.getLiveTimeline().getEvents().length === loaded) {
       return; // the start of the room
     }
@@ -43,18 +47,30 @@ const backfill = async (client: MatrixClient, room: Room, isCancelled: () => boo
 /**
  * The open conversation's messages, read from sync: the room is paged back
  * to today's history depth when opened, then follows the live timeline,
- * including reactions and removals.
+ * including reactions and removals. A ring is an entry only in a 1:1
+ * conversation: in a group any member could send one, unattributed.
  */
-const useConversationTimeline = (alkemioRoomId: string | null): Omit<TimelineState, 'roomKey'> => {
+const useConversationTimeline = (
+  alkemioRoomId: string | null,
+  isGroup = false,
+  onDemand = false,
+  newestOnly = false
+): Omit<TimelineState, 'roomKey'> => {
   const client = useMatrixClient();
   const establishing = useMatrixSessionEstablishing();
   const roomKey = client && alkemioRoomId ? alkemioRoomId : null;
+  const withCalls = useCallsShown();
   const [state, setState] = useState<TimelineState>({
     roomKey: null,
     messages: [],
     readUpToEventId: null,
     isLoading: false,
   });
+  // Read by the subscription's refresh, so showing calls or not re-projects the loaded events in place:
+  // loading them again would blank the thread and lose its scroll position.
+  const withCallsRef = useRef(withCalls);
+  const isGroupRef = useRef(isGroup);
+  const refreshRef = useRef<() => void>(undefined);
 
   useEffect(() => {
     if (!client || !roomKey) {
@@ -65,37 +81,88 @@ const useConversationTimeline = (alkemioRoomId: string | null): Omit<TimelineSta
       setState({ roomKey, messages: [], readUpToEventId: null, isLoading: false });
       return;
     }
+    const release = onDemand ? retainMatrixSyncRoom(matrixRoomId) : undefined;
     let cancelled = false;
     let loading = true;
     let room = client.getRoom(matrixRoomId);
+    let ringEnd: ReturnType<typeof setTimeout> | undefined;
+    let history: RawEvent[] = [];
+    const acknowledged = new Map<string, RawEvent>();
+    let pageError: Error | undefined;
+    let request = 0;
     const homeserver = homeserverOf(client);
 
     const refresh = () => {
-      if (!cancelled && room) {
-        const events = liveEvents(room);
-        setState({
-          roomKey,
-          messages: projectMessages(events, homeserver),
-          readUpToEventId: newestMessageLikeId(events),
-          isLoading: loading,
-        });
+      if (cancelled || (!room && !onDemand)) return;
+      const withCalls = withCallsRef.current;
+      const inGroup = isGroupRef.current;
+      const live = room ? liveEvents(room) : [];
+      const received = onDemand ? [...history, ...live] : live;
+      if (acknowledged.size) {
+        for (const event of received) {
+          acknowledged.delete(event.eventId);
+          if (event.type === 'm.room.redaction') {
+            const target = event.redacts ?? event.content.redacts;
+            if (typeof target === 'string') acknowledged.delete(target);
+          }
+        }
       }
+      // Writes have a server ID before the next sync. Replace them in place
+      // when history or sync delivers the canonical event with that ID.
+      const events = onDemand
+        ? [...new Map([...acknowledged.values(), ...received].map(event => [event.eventId, event])).values()].sort(
+            (a, b) => a.timestamp - b.timestamp
+          )
+        : received;
+      const now = Date.now();
+      setState({
+        roomKey,
+        messages: projectMessages(events, homeserver, { withCalls, inGroup, now }),
+        readUpToEventId: newestEntryId(
+          acknowledged.size ? events.filter(event => !acknowledged.has(event.eventId)) : events,
+          { withCalls, inGroup, now }
+        ),
+        isLoading: loading,
+        error: pageError,
+        acceptSentEvent: onDemand ? acceptSentEvent : undefined,
+      });
+      // A ring still ringing shows once it stops, with no further event to say so.
+      clearTimeout(ringEnd);
+      // Only a 1:1 ring waits to become an entry.
+      const until = withCalls && !inGroup ? ringingUntil(events, now) : undefined;
+      ringEnd = until === undefined ? undefined : setTimeout(refresh, until - now);
+    };
+    refreshRef.current = refresh;
+
+    const acceptSentEvent = (event: RawEvent) => {
+      if (cancelled) return;
+      acknowledged.set(event.eventId, event);
+      refresh();
     };
 
-    // Re-projects once per page rather than once per paginated event.
     const load = async () => {
-      if (!room) {
-        return;
-      }
+      if (!room && !onDemand) return;
+      const current = ++request;
+      const superseded = () => cancelled || current !== request;
       loading = true;
+      pageError = undefined;
       refresh();
       try {
-        await backfill(client, room, () => cancelled, refresh);
-      } catch {
-        // A failed page leaves the history at the depth already loaded.
+        if (onDemand) {
+          const events = await readRoomHistory(fetchBackward(client, matrixRoomId), superseded, newestOnly);
+          if (!superseded()) history = events;
+        } else if (room) {
+          await backfill(client, room, superseded, refresh);
+        }
+      } catch (error) {
+        if (onDemand && !superseded()) {
+          pageError = error instanceof Error ? error : new Error('Matrix history request failed');
+        }
       } finally {
-        loading = false;
-        refresh();
+        if (!superseded()) {
+          loading = false;
+          refresh();
+        }
       }
     };
 
@@ -115,27 +182,36 @@ const useConversationTimeline = (alkemioRoomId: string | null): Omit<TimelineSta
     const onRoom = (newRoom: Room) => {
       if (!room && newRoom.roomId === matrixRoomId) {
         room = newRoom;
-        void load();
+        if (onDemand) refresh();
+        else void load();
       }
     };
 
-    setState({ roomKey, messages: [], readUpToEventId: null, isLoading: Boolean(room) });
+    setState({ roomKey, messages: [], readUpToEventId: null, isLoading: Boolean(room) || onDemand });
     client.on(ROOM_TIMELINE as never, onTimeline as never);
     client.on(ROOM_REDACTION as never, onTimeline as never);
     client.on(ROOM_LOCAL_ECHO_UPDATED as never, onLocalEcho as never);
     client.on(ROOM_TIMELINE_RESET as never, onReset as never);
     client.on(CLIENT_ROOM as never, onRoom as never);
-    if (room) void load();
+    if (room || onDemand) void load();
 
     return () => {
       cancelled = true;
+      clearTimeout(ringEnd);
+      release?.();
       client.removeListener(ROOM_TIMELINE as never, onTimeline as never);
       client.removeListener(ROOM_REDACTION as never, onTimeline as never);
       client.removeListener(ROOM_LOCAL_ECHO_UPDATED as never, onLocalEcho as never);
       client.removeListener(ROOM_TIMELINE_RESET as never, onReset as never);
       client.removeListener(CLIENT_ROOM as never, onRoom as never);
     };
-  }, [client, roomKey]);
+  }, [client, roomKey, onDemand, newestOnly]);
+
+  useEffect(() => {
+    withCallsRef.current = withCalls;
+    isGroupRef.current = isGroup;
+    refreshRef.current?.();
+  }, [withCalls, isGroup]);
 
   if (!client) {
     // Without a client the thread waits only while the session is being established
@@ -145,7 +221,13 @@ const useConversationTimeline = (alkemioRoomId: string | null): Omit<TimelineSta
   if (state.roomKey !== roomKey) {
     return { messages: [], readUpToEventId: null, isLoading: Boolean(roomKey) };
   }
-  return { messages: state.messages, readUpToEventId: state.readUpToEventId, isLoading: state.isLoading };
+  return {
+    messages: state.messages,
+    readUpToEventId: state.readUpToEventId,
+    isLoading: state.isLoading,
+    error: state.error,
+    acceptSentEvent: state.acceptSentEvent,
+  };
 };
 
 export { HISTORY_DEPTH, useConversationTimeline };

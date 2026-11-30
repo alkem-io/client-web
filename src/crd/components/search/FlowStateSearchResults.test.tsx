@@ -14,6 +14,7 @@ const labels: FlowStateSearchLabels = {
   errorTitle: 'ERROR_TITLE',
   errorDescription: 'ERROR_DESC',
   retry: 'RETRY',
+  notAvailable: 'NOT_AVAILABLE',
   loadingLabel: 'LOADING',
   appendingLabel: 'APPENDING',
 };
@@ -91,5 +92,12 @@ describe('FlowStateSearchResults', () => {
     // The footer append spinner is announced distinctly from the first-page load.
     expect(screen.getByLabelText('APPENDING')).toBeInTheDocument();
     expect(screen.queryByLabelText('LOADING')).not.toBeInTheDocument();
+  });
+
+  test('notAvailable shows the specific in-place notice with no retry and no error', () => {
+    render(<FlowStateSearchResults {...baseProps} status="notAvailable" />);
+    expect(screen.getByRole('status')).toHaveTextContent('NOT_AVAILABLE');
+    expect(screen.queryByText('RETRY')).toBeNull();
+    expect(screen.queryByText('ERROR_TITLE')).toBeNull();
   });
 });

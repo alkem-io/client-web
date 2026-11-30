@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import fixture from './fixtures/legacy-routes.71f8.json';
+import fixture from './fixtures/legacy-routes.16f7.json';
 import { checkRouteCensus, preserveCensusAnnotations, retiredPageFiles } from './route-census.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -20,12 +20,12 @@ const legacy = (file: string) => {
   return legacySources.get(file)!;
 };
 
-describe('71f8 legacy routes are the page specification', () => {
+describe('16f7 legacy routes are the page specification', () => {
   it('keeps every route declaration, enclosing layout, guard and element props', () => {
     expect(checkRouteCensus(fixture, read, legacy)).toEqual([]);
     expect(Object.keys(fixture.policy.routeModules)).toHaveLength(19);
-    expect(fixture.sourceCommit).toBe('71f8ddcf7d0a97097a4de445c0ddc0c8a8ecb252');
-    expect(fixture.routes).toHaveLength(152);
+    expect(fixture.sourceCommit).toBe('16f797efe267740052628840bad2cfb9b7cf8ef0');
+    expect(fixture.routes).toHaveLength(153);
     expect(fixture.routes.some(row => row.path.includes('/*/'))).toBe(false);
     for (const legacyPath of [
       '/spaces',
@@ -76,16 +76,24 @@ describe('71f8 legacy routes are the page specification', () => {
 
   it('keeps the historical census while refusing expansion beyond issued root, Space and Kratos runtime', () => {
     const route = 'src/main/routing/TopLevelRoutes.tsx';
+    const spaceRoutes = 'src/main/crdPages/space/routing/CrdSpaceRoutes.tsx';
+    const definitions = 'src/domain/space/routing/spaceRouteDefinitions.tsx';
     expect(Object.keys(fixture.runtimeIncrement.routeModules)).toEqual([
       route,
       'src/core/auth/authentication/routing/IdentityRoute.tsx',
-      'src/main/crdPages/auth/LoginCrdRoute.tsx',
       'src/main/crdPages/auth/SignUpCrdRoute.tsx',
+      spaceRoutes,
+      'src/main/crdPages/subspace/routing/CrdSubspaceRoutes.tsx',
     ]);
-    // c2-space-pages (WP-C2, spaces 2026-11-26): CrdSpaceRoutes is the 71f8 route table again, mounted at
-    // ':spaceNameId/*' in TopLevelRoutes as at 71f8, so it carries no runtime override.
-    expect(checkRouteCensus(fixture, read, legacy)).not.toContain(
-      'Legacy route/layout changed: src/main/crdPages/space/routing/CrdSpaceRoutes.tsx'
+    expect(checkRouteCensus(fixture, read, legacy)).not.toContain(`Legacy route/layout changed: ${spaceRoutes}`);
+    expect(
+      checkRouteCensus(
+        fixture,
+        file => (file === definitions ? read(file).replace('challenges/', 'changed/') : read(file)),
+        legacy
+      )
+    ).toContain(
+      `Legacy route behaviour changed: ${definitions}`
     );
     const changed = (file: string) =>
       file === route ? read(file).replace('path={TopLevelRoutePath.Spaces}', 'path="other"') : read(file);
@@ -96,7 +104,7 @@ describe('71f8 legacy routes are the page specification', () => {
   it('rejects changing the issued login route even when the replacement uses an existing route', () => {
     const route = 'src/core/auth/authentication/routing/IdentityRoute.tsx';
     const changed = (file: string) =>
-      file === route ? read(file).replace('path={IdentityRoutes.Login}', 'path={IdentityRoutes.SignUp}') : read(file);
+      file === route ? read(file).replace('path={`${IdentityRoutes.Login}/*`}', 'path={IdentityRoutes.SignUp}') : read(file);
     expect(checkRouteCensus(fixture, changed, legacy)).toContain(`Legacy route/layout changed: ${route}`);
   });
 
@@ -115,14 +123,18 @@ describe('71f8 legacy routes are the page specification', () => {
     ).toContain(`Invalid legacy citation: ${row.id}: ${missing}:1`);
   });
 
-  it('keeps the retired hub route as history and rejects restoring its current module', () => {
+  it('keeps the restored hub route and Home dispatcher in the census (user 2026-11-30) and still refuses a retired route module', () => {
     const route = 'src/main/crdPages/innovationHub/routing/CrdHubRoute.tsx';
-    expect(fixture.policy.retiredComponents).toContain(route);
-    expect(fixture.policy.retiredComponents).toContain('src/main/crdPages/innovationHub/CrdInnovationHubHomePage.tsx');
-    expect(fixture.policy.retiredComponents).toContain('src/main/topLevelPages/Home/CrdHomePage.tsx');
-    expect(checkRouteCensus(fixture, file => (file === route ? legacy(file) : read(file)), legacy)).toContain(
-      `Retired route module still present: ${route}`
-    );
+    for (const file of [
+      route,
+      'src/main/crdPages/innovationHub/CrdInnovationHubHomePage.tsx',
+      'src/main/topLevelPages/Home/CrdHomePage.tsx',
+    ]) {
+      expect(fixture.policy.retiredComponents).not.toContain(file);
+    }
+    expect(checkRouteCensus(fixture, read, legacy)).not.toContain(`Retired route module still present: ${route}`);
+    const retired = { ...fixture, policy: { ...fixture.policy, retiredComponents: [...fixture.policy.retiredComponents, route] } };
+    expect(checkRouteCensus(retired, read, legacy)).toContain(`Retired route module still present: ${route}`);
   });
 
   it('rejects a removed legacy route', () => {

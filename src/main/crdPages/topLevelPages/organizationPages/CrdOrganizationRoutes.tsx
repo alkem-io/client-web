@@ -5,6 +5,7 @@ import Loading from '@/core/ui/loading/Loading';
 import { OrganizationProvider } from '@/domain/community/organization/context/OrganizationProvider';
 import { CrdNotFoundView } from '@/main/crdPages/error/CrdNotFoundView';
 import { nameOfUrl } from '@/main/routing/urlParams';
+import { BreadcrumbsProvider } from '@/main/ui/breadcrumbs/BreadcrumbsContext';
 import { CrdLayoutWrapper } from '@/main/ui/layout/CrdLayoutWrapper';
 import CrdOrganizationProfilePage from './publicProfile/CrdOrganizationProfilePage';
 
@@ -41,4 +42,10 @@ export const CrdOrganizationRoutes = () => (
   </Routes>
 );
 
-export default CrdOrganizationRoutes;
+export default function OrganizationRoutesWithBreadcrumbs() {
+  return (
+    <BreadcrumbsProvider>
+      <CrdOrganizationRoutes />
+    </BreadcrumbsProvider>
+  );
+}

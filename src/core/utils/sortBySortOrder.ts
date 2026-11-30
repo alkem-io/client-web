@@ -1,4 +1,4 @@
-const compareIds = (a: string | undefined, b: string | undefined): number => {
+export const compareIds = (a: string | undefined, b: string | undefined): number => {
   if (a === undefined || b === undefined) return 0;
   const left = a.toLowerCase();
   const right = b.toLowerCase();

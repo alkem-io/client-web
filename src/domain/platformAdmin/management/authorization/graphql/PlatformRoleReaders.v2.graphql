@@ -1,0 +1,20 @@
+fragment PlatformRoleActor on Actor {
+  id
+  actorType
+  about { displayName }
+  ... on User { email }
+}
+
+query PlatformRoleRoster($platform: UUID!, $after: String) {
+  members(resource: $platform, first: 500, after: $after) {
+    edges { node { roles actor { ...PlatformRoleActor } } }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+
+query PlatformRoleCandidates($type: String!, $search: String, $first: Int!, $after: String) {
+  actors(filter: { types: [$type], terms: $search }, first: $first, after: $after) {
+    edges { node { ...PlatformRoleActor } }
+    pageInfo { hasNextPage endCursor }
+  }
+}

@@ -5,8 +5,8 @@ import path from 'node:path';
 import ts from 'typescript';
 import { preserveCensusAnnotations, routeDeclarations, sourceHash } from './route-census.mjs';
 
-const sourceCommit = '71f8ddcf7d0a97097a4de445c0ddc0c8a8ecb252';
-const output = 'scripts/parity/fixtures/legacy-routes.71f8.json';
+const sourceCommit = '16f797efe267740052628840bad2cfb9b7cf8ef0';
+const output = 'scripts/parity/fixtures/legacy-routes.16f7.json';
 const previous = fs.existsSync(output) ? JSON.parse(fs.readFileSync(output, 'utf8')) : null;
 const baselineFiles = new Set(execFileSync('git', ['ls-tree', '-r', '--name-only', sourceCommit], { encoding: 'utf8' }).trim().split('\n'));
 const cache = new Map();
@@ -215,9 +215,6 @@ const fixture = {
       'src/main/crdPages/dashboard/v2/V2PendingRequests.tsx',
       'src/main/crdPages/notifications/v2/V2InboxMessage.tsx',
       'src/main/crdPages/topLevelPages/userPages/settings/v2/V2OwnSettingsShell.tsx',
-      'src/main/crdPages/innovationHub/CrdInnovationHubHomePage.tsx',
-      'src/main/crdPages/innovationHub/routing/CrdHubRoute.tsx',
-      'src/main/topLevelPages/Home/CrdHomePage.tsx',
     ],
   },
 };

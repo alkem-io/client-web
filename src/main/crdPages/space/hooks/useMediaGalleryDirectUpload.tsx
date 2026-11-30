@@ -1,11 +1,10 @@
 import { type ChangeEvent, type ReactNode, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useDefaultVisualTypeConstraintsQuery } from '@/core/apollo/generated/apollo-hooks';
-import { VisualType } from '@/core/apollo/generated/graphql-schema';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { validateMediaFile } from '@/crd/forms/mediaGallery/validateMediaFile';
 import useUploadMediaGalleryVisuals from '@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals';
+import { useVisualConstraints } from '@/domain/common/visual/v2/useVisualConstraints';
 
 type UseMediaGalleryDirectUploadParams = {
   /** Media-gallery id from the callout's framing. Uploads are no-ops when undefined. */
@@ -31,7 +30,7 @@ type UseMediaGalleryDirectUploadResult = {
  * affordance goes straight to the file picker — no edit-dialog round-trip.
  *
  * Validation reuses `validateMediaFile` against the platform's
- * `defaultVisualTypeConstraints` so the rules match the create-form path.
+ * declared visual constraints so the rules match the create-form path.
  * Rejects surface as `mediaGallery.validation.*` notifications. Accepted files
  * are uploaded via `useUploadMediaGalleryVisuals`, which already refetches
  * `CalloutDetails` so the new images appear inline.
@@ -45,20 +44,9 @@ export function useMediaGalleryDirectUpload({
   const notify = useNotification();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { data: constraintsData } = useDefaultVisualTypeConstraintsQuery({
-    variables: { visualType: VisualType.MediaGalleryImage },
-    skip: !enabled,
-  });
-  const rawConstraints = constraintsData?.platform.configuration.defaultVisualTypeConstraints;
-  const constraints = rawConstraints
-    ? {
-        allowedMimeTypes: rawConstraints.allowedTypes ?? undefined,
-        minWidth: rawConstraints.minWidth ?? undefined,
-        minHeight: rawConstraints.minHeight ?? undefined,
-        maxWidth: rawConstraints.maxWidth ?? undefined,
-        maxHeight: rawConstraints.maxHeight ?? undefined,
-      }
-    : undefined;
+  const { constraintsFor } = useVisualConstraints({ skip: !enabled });
+  const rawConstraints = constraintsFor('media_gallery_image');
+  const constraints = rawConstraints ? { ...rawConstraints, allowedMimeTypes: rawConstraints.allowedTypes } : undefined;
   const acceptAttr = constraints?.allowedMimeTypes?.length ? constraints.allowedMimeTypes.join(',') : 'image/*';
 
   const { uploadMediaGalleryVisuals, uploading } = useUploadMediaGalleryVisuals();

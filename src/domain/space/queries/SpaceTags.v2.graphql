@@ -1,0 +1,7 @@
+# WP-SRCH1's spaceTags (021 DEP-021-SEARCH): the tags of a space's callouts in one flow state, with their counts.
+query SpaceTags($space: UUID!, $stage: UUID) {
+  spaceTags(space: $space, stage: $stage) {
+    tag
+    count
+  }
+}

@@ -4,22 +4,34 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UnifiedChatPanelConnector } from './UnifiedChatPanelConnector';
 
 const notifyMock = vi.fn();
+const conversation = { id: 'c1', roomId: 'room-1', members: [], isGuidance: false, isGroup: false };
+const state = {
+  selectedRoomId: null as string | null,
+  newlyCreatedConversationId: null as string | null,
+  conversations: [conversation],
+  draft: '',
+};
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notifyMock }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 vi.mock('@/core/routing/useNavigate', () => ({ default: () => vi.fn() }));
+vi.mock('@/main/userMessaging/useChatSound', () => ({
+  useChatSound: () => ({ enabled: true, setEnabled: vi.fn() }),
+}));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({ userModel: { id: 'me' } }),
 }));
 vi.mock('@/main/userMessaging/ConversationDraftsContext', () => ({
-  useConversationDrafts: () => ({ drafts: {}, getDraft: () => '', setDraft: vi.fn(), clearDraft: vi.fn() }),
+  useConversationDrafts: () => ({ drafts: {}, getDraft: () => state.draft, setDraft: vi.fn(), clearDraft: vi.fn() }),
 }));
 vi.mock('@/main/userMessaging/UserMessagingContext', () => ({
   useUserMessagingContext: () => ({
     isOpen: true,
     setIsOpen: vi.fn(),
     selectedConversationId: 'c1',
+    selectedRoomId: state.selectedRoomId,
+    newlyCreatedConversationId: state.newlyCreatedConversationId,
     setSelectedConversationId: vi.fn(),
     setSelectedRoomId: vi.fn(),
     setNewlyCreatedConversationId: vi.fn(),
@@ -32,7 +44,7 @@ vi.mock('./useGuidanceResponseState', () => ({ useGuidanceResponseState: () => (
 vi.mock('./useNewChat', () => ({ useNewChat: () => ({}) }));
 vi.mock('./useUnifiedConversations', () => ({
   useUnifiedConversations: () => ({
-    conversations: [{ id: 'c1', members: [], isGuidance: false, isGroup: false }],
+    conversations: state.conversations,
     isLoading: false,
   }),
 }));
@@ -42,30 +54,50 @@ vi.mock('./dataMapper', () => ({
   mapMembersToGroupMembers: () => [],
   mapMemberToCommentAuthor: () => ({}),
   mapMessageToChatMessage: (m: unknown) => m,
+  sortUnifiedConversations: (c: unknown) => c,
+  withActiveCallsFirst: (items: unknown) => items,
 }));
+// The 1:1 member kinds come from the actor directory, looked up only for those who see calls.
+vi.mock('@/main/userMessaging/matrix/useActorProfiles', () => ({ useActorProfiles: () => new Map() }));
 vi.mock('@/main/userMessaging/useConversationMessages', () => ({
   useConversationMessages: () => ({
     messages: [{ id: 'm1', reactions: [{ id: 'r1', emoji: '👍', sender: { id: 'me' } }] }],
+    readUpToEventId: 'm1',
     isLoading: false,
   }),
 }));
 
 const addReaction = vi.fn();
 const removeReaction = vi.fn();
+const send = vi.fn();
+const readMarker = vi.fn();
 vi.mock('./useUnifiedConversationView', () => ({
-  useUnifiedConversationView: () => ({
-    isSending: false,
-    handleSendMessage: vi.fn(),
-    handleAddReaction: () => addReaction,
-    handleRemoveReaction: removeReaction,
-    handleLeaveGroup: vi.fn(),
-    clearGuidance: vi.fn(),
-  }),
+  useUnifiedConversationView: (current: typeof conversation | null, readUpToEventId: string | null) => {
+    readMarker(readUpToEventId);
+    return {
+      ...view,
+      handleSendMessage: (message: string) => (current ? send(current.roomId, message) : Promise.resolve(false)),
+    };
+  },
 }));
+const view = {
+  isSending: false,
+  handleSendMessage: vi.fn(),
+  handleAddReaction: () => addReaction,
+  handleRemoveReaction: removeReaction,
+  handleLeaveGroup: vi.fn(),
+  clearGuidance: vi.fn(),
+};
 
 type ThreadProps = {
+  roomId?: string;
+  messagesLoading: boolean;
+  isSending: boolean;
+  draft: string;
+  sendEvent: (message: string) => Promise<boolean>;
   onAddReaction: (id: string, emoji: string) => void;
   onRemoveReaction: (id: string, e: string) => void;
+  onFollowingChange: (following: boolean) => void;
 };
 let threadProps: ThreadProps;
 vi.mock('./ConversationThread', () => ({
@@ -83,9 +115,41 @@ vi.mock('@/crd/components/chat/NewChatDialog', () => ({ NewChatDialog: () => nul
 vi.mock('@/crd/components/common/ImageCropDialog', () => ({ ImageCropDialog: () => null }));
 vi.mock('@/crd/components/dialogs/ConfirmationDialog', () => ({ ConfirmationDialog: () => null }));
 
-describe('UnifiedChatPanelConnector reaction failures', () => {
+describe('UnifiedChatPanelConnector', () => {
   beforeEach(() => {
     notifyMock.mockClear();
+    send.mockReset().mockResolvedValue(true);
+    state.conversations = [conversation];
+    state.selectedRoomId = null;
+    state.newlyCreatedConversationId = null;
+    state.draft = '';
+  });
+
+  it('keeps a just-created room and its draft until the open thread can send', async () => {
+    state.conversations = [];
+    state.selectedRoomId = conversation.roomId;
+    state.newlyCreatedConversationId = conversation.id;
+    state.draft = 'First message';
+    const { rerender } = render(<UnifiedChatPanelConnector />);
+
+    expect(threadProps).toMatchObject({
+      roomId: conversation.roomId,
+      messagesLoading: true,
+      isSending: true,
+      draft: 'First message',
+    });
+    expect(send).not.toHaveBeenCalled();
+
+    state.conversations = [conversation];
+    rerender(<UnifiedChatPanelConnector />);
+    expect(threadProps).toMatchObject({
+      roomId: conversation.roomId,
+      messagesLoading: false,
+      isSending: false,
+      draft: 'First message',
+    });
+    await expect(threadProps.sendEvent(threadProps.draft)).resolves.toBe(true);
+    expect(send).toHaveBeenCalledExactlyOnceWith(conversation.roomId, 'First message');
   });
 
   it('shows the generic error notification when adding a reaction is rejected', async () => {
@@ -110,5 +174,18 @@ describe('UnifiedChatPanelConnector reaction failures', () => {
     await act(async () => reject(new Error('refused')));
 
     expect(notifyMock).toHaveBeenCalledWith('apollo.errors.generic', 'error');
+  });
+});
+
+describe('UnifiedChatPanelConnector read marker', () => {
+  it('holds the read marker while the reader has scrolled up, and releases it at the latest message', () => {
+    render(<UnifiedChatPanelConnector />);
+    expect(readMarker).toHaveBeenLastCalledWith('m1');
+
+    act(() => threadProps.onFollowingChange(false));
+    expect(readMarker).toHaveBeenLastCalledWith(null);
+
+    act(() => threadProps.onFollowingChange(true));
+    expect(readMarker).toHaveBeenLastCalledWith('m1');
   });
 });

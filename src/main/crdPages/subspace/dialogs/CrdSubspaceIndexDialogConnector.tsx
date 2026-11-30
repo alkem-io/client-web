@@ -9,7 +9,7 @@ type CrdSubspaceIndexDialogConnectorProps = {
   onOpenChange: (open: boolean) => void;
   /** A native space has no callouts set wrapper: this is the subspace's own id. */
   calloutsSetId: string | undefined;
-  /** Flow state names in innovation-flow order, so the index groups match the tab strip. */
+  /** Visible flow state names in innovation-flow order; the index shows only these groups, matching the tab strip. */
   phaseNames: string[];
 };
 
@@ -28,28 +28,16 @@ export function CrdSubspaceIndexDialogConnector({
   const callouts = treePosts(tree);
   const stages = pageSpace(useSpacePageData(calloutsSetId, 'space')?.node, calloutsSetId)?.stages;
 
-  // Group by stage (phase). Items without a stage fall under "—".
-  const groups = (() => {
-    const map = new Map<string, typeof callouts>();
-    (callouts ?? []).forEach(c => {
-      const state = stages?.find(stage => stage.id === c.stage?.id)?.name ?? '—';
-      const arr = map.get(state) ?? [];
-      arr.push(c);
-      map.set(state, arr);
-    });
-    // Groups follow the innovation-flow order shown in the tab strip; any state
-    // no longer in the flow (or the "—" bucket) trails behind it.
-    const orderOf = (state: string) => {
-      const index = phaseNames.indexOf(state);
-      return index === -1 ? Number.MAX_SAFE_INTEGER : index;
-    };
-    return Array.from(map.entries())
-      .map(([state, items]) => ({
-        state,
-        items: [...(items ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
-      }))
-      .sort((a, b) => orderOf(a.state) - orderOf(b.state));
-  })();
+  // One group per phase shown in the tab strip, in innovation-flow order. Callouts in a
+  // hidden phase (or any stage not in the strip) are left out, matching the tabs.
+  const groups = phaseNames
+    .map(state => ({
+      state,
+      items: (callouts ?? [])
+        .filter(c => stages?.find(stage => stage.id === c.stage?.id)?.name === state)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    }))
+    .filter(group => group.items.length > 0);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

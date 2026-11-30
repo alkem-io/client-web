@@ -1,0 +1,13 @@
+query NativeAccountSpaceCandidates($hostSpaceId: UUID!, $after: String) {
+  spaces(filter: { accountOf: $hostSpaceId }, first: 500, after: $after) {
+    edges {
+      node {
+        id
+        depth
+        parent { id }
+        about { displayName }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}

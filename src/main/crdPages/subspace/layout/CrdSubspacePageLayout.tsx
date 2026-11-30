@@ -6,6 +6,7 @@ import { SpaceLevel, TagsetReservedName } from '@/core/apollo/generated/graphql-
 import { useAuthenticationContext } from '@/core/auth/authentication/hooks/useAuthenticationContext';
 import useNavigate from '@/core/routing/useNavigate';
 import { usePageTitle } from '@/core/routing/usePageTitle';
+import { useScrollToTopOnChange } from '@/core/routing/useScrollToTopOnChange';
 import { LoadingSpinner } from '@/crd/components/common/LoadingSpinner';
 import { ShareDialog } from '@/crd/components/common/ShareDialog';
 import type { FlowStateSearchStatus } from '@/crd/components/search/FlowStateSearchResults';
@@ -25,6 +26,7 @@ import { getInitials } from '@/crd/lib/getInitials';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { IconButton } from '@/crd/primitives/icon-button';
+import { spacePageNeeds } from '@/domain/space/hooks/spacePageQueries';
 import { useSpacePageLoad } from '@/domain/space/hooks/useSpacePage';
 import { StorageConfigContextProvider } from '@/domain/storage/StorageBucket/StorageConfigContext';
 import { DirtyTabGuardContext } from '@/main/crdPages/topLevelPages/spaceSettings/DirtyTabGuardContext';
@@ -118,7 +120,9 @@ export default function CrdSubspacePageLayout() {
   const [inviteOpen, setInviteOpen] = useState(false);
   // Active flow phase (URL-driven, shared with the callouts page) — the Add Post
   // dialog pre-selects it, exactly as the old flow-tabs button did.
-  const { activePhaseId } = useCrdSubspaceFlow(routeSpace?.stages ?? [], data.currentPhaseId);
+  const { activePhaseId } = useCrdSubspaceFlow(data.phases, data.currentPhaseId);
+  // The phase lives in the query string, which ScrollToTop ignores, so a phase switch resets here.
+  useScrollToTopOnChange(activePhaseId);
   const activePhase = data.phases.find(phase => phase.id === activePhaseId);
   const { collapsed: sidebarCollapsed, toggle: toggleSidebarCollapsed } = useSubspaceSidebarCollapsed();
   const locale = useCrdSpaceLocale();
@@ -126,18 +130,21 @@ export default function CrdSubspacePageLayout() {
   // Recent Activity needs a signed-in viewer: the activity query is gated on the platform
   // read-users right, so for anonymous viewers the widget would only produce an error.
   const { isAuthenticated } = useAuthenticationContext();
-  const communityUpdates = useCrdCommunityUpdates(data.communityId, skips.updates);
+  // Updates and calendar events require READ on the subspace — a viewer without it is on
+  // the About route and must not request them.
+  const communityUpdates = useCrdCommunityUpdates(data.subspaceId, skips.updates || !data.canRead, updatesOpen);
   // Calendar deep links (/calendar, /calendar/:eventId) must keep opening the events dialog
   // even when the `events` widget is not configured.
   const { isAnyCalendarRoute } = useCrdCalendarUrlState();
 
   // Sidebar search over the ACTIVE phase. Indexed callout documents carry the ROOT space id
   // (and the globally unique flow-state id), so the scope is the level-zero space — the
-  // subspace's own id would match nothing. The tag chips wait for an active phase.
+  // subspace's own id would match nothing. The tag chips count the subspace's own callouts in the active phase.
   const hasSearchWidget = data.sidebarPlan.includes('search');
   const { section: searchSection, ...searchOutlet } = useSidebarFlowStateSearch({
     enabled: hasSearchWidget,
     spaceId: data.levelZeroSpaceId,
+    tagsSpaceId: data.subspaceId,
     flowStateId: activePhaseId,
     calloutsSetId: activePhase ? data.calloutsSetId : undefined,
     classificationTagsets: activePhase ? [{ name: TagsetReservedName.FlowState, tags: [activePhase.label] }] : [],
@@ -146,7 +153,7 @@ export default function CrdSubspacePageLayout() {
   // Wire the Create-Subspace template picker with this subspace's own templates
   // set + default subspace template (D21 / FR-031), matching the Settings flow.
   // Account stays undefined at L1/L2 — the same as the Settings scope.
-  const createSubspace = useCreateSubspace(data.subspaceId ?? '');
+  const createSubspace = useCreateSubspace(data.subspaceId ?? '', { navigateOnCreate: true });
   const { wide: fullWidth, toggle: toggleFullWidth } = useLayoutWidthPreference();
 
   // Sidebar links are portaled in via `mobileMenuContent`, so following one
@@ -160,7 +167,7 @@ export default function CrdSubspacePageLayout() {
 
   // 021 FR-005, the page's request: the Space document. Its space tree (the active phase's posts and the subspace links,
   // the rail and the 7 rows) is one read of its own, sent by the sections that show it. Settings show no sidebar.
-  useSpacePageLoad(routeSpace?.id, ['space'], (routePost?.parentPost ?? routePost)?.id);
+  useSpacePageLoad(routeSpace?.id, spacePageNeeds, (routePost?.parentPost ?? routePost)?.id);
 
   // Edge-swipe from the left opens the mobile menu drawer (the Sheet rendered by
   // SubspaceFlowTabs, whose open state lives here). Only armed while a drawer
@@ -481,7 +488,7 @@ export default function CrdSubspacePageLayout() {
         />
       )}
 
-      {(!skips.events || isAnyCalendarRoute) && (
+      {data.canRead && (!skips.events || isAnyCalendarRoute) && (
         <CrdSubspaceEventsDialogConnector
           open={activeDialog === 'events'}
           onOpenChange={open => setActiveDialog(open ? 'events' : null)}

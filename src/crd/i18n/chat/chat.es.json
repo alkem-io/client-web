@@ -7,11 +7,15 @@
   "panel": {
     "title": "Chat",
     "settings": "Configuración de notificaciones",
+    "muteSound": "Silenciar el sonido del chat",
+    "unmuteSound": "Activar el sonido del chat",
     "expand": "Ampliar chat",
-    "collapse": "Reducir chat"
+    "collapse": "Reducir chat",
+    "reconnecting": "Reconectando… Los mensajes nuevos pueden retrasarse."
   },
   "actions": {
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "close": "Cerrar"
   },
   "newChat": {
     "title": "Nuevo mensaje",
@@ -59,7 +63,12 @@
     "loading": "Cargando conversaciones",
     "draft": "Borrador:",
     "attachmentPreview_one": "{{count}} archivo adjunto",
-    "attachmentPreview_other": "{{count}} archivos adjuntos"
+    "attachmentPreview_other": "{{count}} archivos adjuntos",
+    "pin": "Fijar",
+    "unpin": "Desfijar",
+    "pinned": "Fijada",
+    "rowOptions": "Opciones de {{name}}",
+    "pinError": "No se pudo actualizar la fijación. Inténtalo de nuevo."
   },
   "guidance": {
     "beta": "Beta",
@@ -80,6 +89,7 @@
   "thread": {
     "back": "Volver a las conversaciones",
     "loading": "Cargando mensajes",
+    "jumpToLatest": "Ir a los mensajes más recientes",
     "addReaction": "Añadir reacción",
     "options": "Opciones del chat"
   },
@@ -105,5 +115,66 @@
       "messageTooLong": "El mensaje debe tener {{max}} caracteres o menos.",
       "sendFailed": "No se pudo enviar el mensaje. Inténtalo de nuevo."
     }
+  },
+  "call": {
+    "startAudio": "Iniciar llamada de audio",
+    "startVideo": "Iniciar videollamada",
+    "join": "Unirse",
+    "joinVideo": "Unirse con vídeo",
+    "joinAudio": "Unirse solo con audio",
+    "joinedOnThisDevice": "Ya te has unido desde este dispositivo",
+    "banner": {
+      "inProgress": "Llamada en curso",
+      "participantsTwo": "{{first}} y {{second}}",
+      "participantsMore_one": "{{first}}, {{second}} y {{count}} más",
+      "participantsMore_other": "{{first}}, {{second}} y {{count}} más",
+      "calling": "{{name}} te está llamando",
+      "answer": "Responder",
+      "decline": "Rechazar llamada"
+    },
+    "preparing": "Preparando la llamada… Empezará en un momento.",
+    "dropped": "No se pudo iniciar la llamada. Inténtalo de nuevo.",
+    "overlayLabel": "Llamada",
+    "close": "Cerrar llamada",
+    "license": "Licencia de código abierto",
+    "opensInNewTab": "se abre en una pestaña nueva",
+    "leaveConfirm": {
+      "title": "¿Salir de la llamada?",
+      "description": "Saldrás de la llamada. Los demás pueden continuar sin ti.",
+      "descriptionDirect": "Saldrás de la llamada y también terminará para la otra persona.",
+      "confirm": "Salir de la llamada",
+      "cancel": "Seguir en la llamada"
+    },
+    "listJoin": "Unirse a la llamada: {{name}}",
+    "callingYou": "{{name}} te está llamando",
+    "groupCall": "Llamada en {{name}}",
+    "row": {
+      "missed": "Llamada perdida",
+      "noAnswer": "Sin respuesta",
+      "declined": "Rechazada",
+      "call": "Llamada",
+      "minutes": "{{count}} min",
+      "callBack": "Devolver la llamada"
+    }
+  },
+  "presence": {
+    "online": "En línea",
+    "away": "Ausente",
+    "offline": "Desconectado",
+    "busy": "En una llamada"
+  },
+  "status": {
+    "set": "Establecer estado",
+    "change": "Editar estado",
+    "label": "Tu estado",
+    "placeholder": "¿Qué estás haciendo?",
+    "edit": "Editar tu estado: {{status}}",
+    "save": "Guardar estado",
+    "clear": "Borrar estado",
+    "saveError": "No pudimos guardar tu estado. Inténtalo de nuevo.",
+    "showOnline": "Mostrar cuando estás en línea",
+    "showOnlineOn": "Activado: las personas con las que chateas ven cuándo estás en línea y tu estado.",
+    "showOnlineOff": "Desactivado: nadie ve que estás en línea ni tu estado, y tú no ves los de los demás.",
+    "showOnlineSaveError": "No pudimos guardar tu ajuste de presencia. Inténtalo de nuevo."
   }
 }

@@ -7,14 +7,65 @@ import {
   memberContext,
   memberFoundationTestData,
 } from '@/core/foundation/foundationTestData';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 
-vi.mock('@/core/i18n/config', () => ({ supportedLngs: ['en', 'nl'] }));
+// The default instance is read by the restored language resolution (App's LanguageOfferProvider, upstream #10682 ff.).
+vi.mock('@/core/i18n/config', () => ({
+  supportedLngs: ['en', 'nl'],
+  default: { language: 'en', changeLanguage: vi.fn(async () => undefined) },
+}));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', changeLanguage: vi.fn() } }),
   Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
 }));
 
 const requests: { operationName: string; variables: unknown; credentials: RequestCredentials | undefined }[] = [];
+const refused: string[] = [];
+const NATIVE_OPERATIONS = new Set([
+  'NativeConfiguration',
+  'V2Foundation',
+  'ExplorerSpaceTree',
+  'V2Inbox',
+  'PublicWhiteboardDocument',
+]);
+/**
+ * The restored upstream providers and gates (user 2026-11-30) send their own requests: the identity session status (a
+ * GET, which a visitor without a session gets 401 for) and documents the native server refuses by schema validation
+ * (422, not retried). Each test below keeps asserting its native requests exactly.
+ */
+// The identity gateway's session status: active for a signed-in member, 401 for a visitor without a session.
+let sessionActive = false;
+const refuseRestored = (options?: RequestInit): Response | undefined => {
+  if (!options?.body)
+    return sessionActive
+      ? new Response('{}', { headers: { 'Content-Type': 'application/json' } })
+      : new Response(null, { status: 401 });
+  const { operationName } = JSON.parse(String(options.body)) as { operationName: string };
+  if (NATIVE_OPERATIONS.has(operationName)) return undefined;
+  // The restored pending-invitations badge and membership-change refresh read served native documents: nothing pending.
+  const viewer = { __typename: 'Viewer', id: memberFoundationTestData().viewer.id };
+  if (operationName === 'V2PendingMemberships' || operationName === 'V2DashboardMemberships')
+    return new Response(
+      JSON.stringify({
+        data: {
+          viewer:
+            operationName === 'V2PendingMemberships'
+              ? { ...viewer, pendingInvitations: [], pendingApplications: [] }
+              : {
+                  ...viewer,
+                  actor: { __typename: 'User', id: memberContext.effective, memberships: [] },
+                },
+        },
+        extensions: { requestContext: memberContext },
+      }),
+      { headers: { 'Content-Type': 'application/json' } }
+    );
+  refused.push(operationName);
+  return new Response(
+    JSON.stringify({ errors: [{ message: 'Unserved operation', extensions: { code: 'VALIDATION' } }] }),
+    { status: 422, headers: { 'Content-Type': 'application/json' } }
+  );
+};
 const payload = {
   data: {
     subtree: {
@@ -32,7 +83,7 @@ const payload = {
             isContentPublic: false,
             pinned: false,
             tags: [],
-            about: { __typename: 'About', displayName: 'Example root', tagline: 'Text card', avatar: null, card: null },
+            about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Example root', tagline: 'Text card' },
             membership: null,
             can: { __typename: 'SpaceCan', read: false },
             leads: null,
@@ -43,6 +94,10 @@ const payload = {
     },
   },
 };
+// Excalidraw does not load under vitest (its dist imports roughjs/bin/rough, which does not resolve here). Unstubbed, the
+// editor's lazy chunk rejected late and, through the module-level global error setter, opened the "chunkLoad" dialog in
+// the next case's root under load. The editor shell around the canvas is what the whiteboard case asserts.
+vi.mock('@excalidraw-yjs/excalidraw', () => ({ Excalidraw: () => null }));
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
 });
@@ -50,16 +105,119 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   requests.length = 0;
+  refused.length = 0;
+  sessionActive = false;
+  // A modal (the whiteboard editor's Radix dialog) leaves pointer-events on the shared jsdom body; each case starts clean.
+  document.body.removeAttribute('style');
 });
 
 import Root from './root';
 
 describe('foundation root composition', () => {
+  it("redeems the bare public-whiteboard alias through the offer exchange and shows the server's refusal", async () => {
+    window.history.replaceState({}, '', '/public/whiteboard/example');
+    const exchanges: { body: unknown; credentials: RequestCredentials | undefined }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL, options?: RequestInit) => {
+        if (String(url) === '/api/auth/offers/exchange') {
+          exchanges.push({ body: JSON.parse(String(options?.body)), credentials: options?.credentials });
+          return new Response(JSON.stringify({ error: 'offer_unavailable' }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        const refusal = refuseRestored(options);
+        if (refusal) return refusal;
+        const body = JSON.parse(String(options?.body));
+        requests.push({
+          operationName: body.operationName,
+          variables: body.variables,
+          credentials: options?.credentials,
+        });
+        const foundation = foundationTestData();
+        const data =
+          body.operationName === 'NativeConfiguration'
+            ? { config: foundation.config }
+            : body.operationName === 'V2Foundation'
+              ? foundation
+              : body.operationName === 'PublicWhiteboardDocument'
+                ? { node: null }
+                : undefined;
+        if (!data) throw new Error(`Unexpected operation: ${body.operationName}`);
+        return new Response(JSON.stringify({ data, extensions: { requestContext: anonymousContext } }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      })
+    );
+
+    render(<Root />);
+    expect(await screen.findByText('error.notFound.title', undefined, { timeout: 20_000 })).toBeVisible();
+    expect(screen.getByText('error.notFound.message')).toBeVisible();
+    expect(exchanges).toEqual([{ body: { whiteboard: 'example' }, credentials: 'same-origin' }]);
+    expect(requests.map(request => request.operationName).sort()).toEqual([
+      'NativeConfiguration',
+      'PublicWhiteboardDocument',
+      'V2Foundation',
+    ]);
+  }, 30_000);
+
+  it('opens a redeemed public whiteboard in the editor under the root providers (AssistantProvider for every editor)', async () => {
+    const board = '019a0000-0000-7000-8000-0000000000b1';
+    window.history.replaceState({}, '', `/public/whiteboard/${board}`);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL, options?: RequestInit) => {
+        if (String(url) === '/api/auth/offers/exchange') {
+          return new Response(JSON.stringify({ actorId: '019a0000-0000-7000-8000-0000000000a1', targetId: board }), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        const refusal = refuseRestored(options);
+        if (refusal) return refusal;
+        const body = JSON.parse(String(options?.body ?? '{}'));
+        requests.push({
+          operationName: body.operationName,
+          variables: body.variables,
+          credentials: options?.credentials,
+        });
+        const foundation = foundationTestData();
+        const data =
+          body.operationName === 'NativeConfiguration'
+            ? { config: foundation.config }
+            : body.operationName === 'V2Foundation'
+              ? foundation
+              : body.operationName === 'PublicWhiteboardDocument'
+                ? {
+                    node: {
+                      __typename: 'Document',
+                      id: board,
+                      url: '/space/board',
+                      preview: null,
+                      about: { __typename: 'About', displayName: 'Board' },
+                      can: { __typename: 'DocumentCan', edit: true, share: false },
+                    },
+                  }
+                : null;
+        return new Response(JSON.stringify({ data, extensions: { requestContext: anonymousContext } }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      })
+    );
+
+    render(<Root />);
+    expect(await screen.findByRole('button', { name: 'editor.closeWhiteboard' }, { timeout: 20_000 })).toBeVisible();
+    expect(screen.queryByText(/useAssistantContext must be used within an AssistantProvider/)).toBeNull();
+  }, 30_000);
+
   it('renders the admitted own Viewer in the real layout and links its profile without a second identity lookup', async () => {
+    sessionActive = true;
     window.history.replaceState({}, '', '/spaces');
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+        const refusal = refuseRestored(options);
+        if (refusal) return refusal;
         const body = JSON.parse(String(options?.body));
         requests.push({
           operationName: body.operationName,
@@ -74,7 +232,15 @@ describe('foundation root composition', () => {
               ? foundation
               : body.operationName === 'ExplorerSpaceTree'
                 ? payload.data
-                : undefined;
+                : body.operationName === 'V2Inbox'
+                  ? {
+                      viewer: {
+                        __typename: 'Viewer',
+                        id: foundation.viewer.id,
+                        unread: { __typename: 'UnreadCounts', notifications: 2, byCategory: [] },
+                      },
+                    }
+                  : undefined;
         if (!data) throw new Error(`Unserved operation: ${body.operationName}`);
         return new Response(JSON.stringify({ data, extensions: { requestContext: memberContext } }), {
           headers: { 'Content-Type': 'application/json' },
@@ -89,11 +255,22 @@ describe('foundation root composition', () => {
     expect(screen.getByRole('menuitem', { name: 'header.logout' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'header.login' })).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await screen.findByText('header.unreadNotifications');
     expect(requests.map(request => request.operationName).sort()).toEqual([
       'ExplorerSpaceTree',
       'NativeConfiguration',
       'V2Foundation',
+      'V2Inbox',
     ]);
+    // Upstream's restored pieces send their own documents, which the native server refuses: the conversation-events
+    // subscription, the second-factor reminder (#10621) and the pending-memberships dialog. The notifications are the
+    // native inbox's.
+    expect([...new Set(refused)].sort()).toEqual([
+      'ConversationEvents',
+      'SecondFactorRequirement',
+      'UserPendingMemberships',
+    ]);
+    expect(requests.find(request => request.operationName === 'V2Inbox')?.variables).toEqual({ showInbox: false });
     expect(requests.every(request => request.credentials === 'include')).toBe(true);
   });
 
@@ -108,6 +285,8 @@ describe('foundation root composition', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+        const refusal = refuseRestored(options);
+        if (refusal) return refusal;
         const body = JSON.parse(String(options?.body));
         requests.push({
           operationName: body.operationName,
@@ -154,7 +333,8 @@ describe('foundation root composition', () => {
     ]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
-    expect(screen.getByRole('button', { name: 'header.search' })).toBeDisabled();
+    // Upstream's header search is restored (user 2026-11-30); its results show the server's refusal.
+    expect(screen.getByRole('button', { name: 'header.search' })).toBeEnabled();
     expect(screen.queryByText('spaces.locked')).not.toBeInTheDocument();
     expect(screen.queryByText('crd-common:public')).not.toBeInTheDocument();
     expect(screen.getByText('crd-common:private')).toBeVisible();
@@ -172,6 +352,8 @@ describe('foundation root composition', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+        const refusal = refuseRestored(options);
+        if (refusal) return refusal;
         const body = JSON.parse(String(options?.body));
         requests.push({
           operationName: body.operationName,
@@ -219,9 +401,13 @@ describe('foundation root composition', () => {
   });
 
   it.each(['/', '/home'])('keeps %s explicit when deployed homepage resolution is unsupported', async path => {
+    let native = 0;
     window.history.replaceState({}, '', path + '?returnTo=work#cards');
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const fetch = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+      const refusal = refuseRestored(options);
+      if (refusal) return refusal;
+      native += 1;
       const body = JSON.parse(String(options?.body));
       if (body.operationName === 'NativeConfiguration')
         return new Response(
@@ -247,13 +433,47 @@ describe('foundation root composition', () => {
     expect(window.location.pathname + window.location.search + window.location.hash).toBe(
       path + '?returnTo=work#cards'
     );
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(native).toBe(2);
     expect(screen.queryByRole('link', { name: /Example root/ })).not.toBeInTheDocument();
   });
 
+  it('shows an anonymous visitor the home dashboard behind the restored NonIdentity gate, never an endless spinner', async () => {
+    window.history.replaceState({}, '', '/home');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+        const refusal = refuseRestored(options);
+        if (refusal) return refusal;
+        const body = JSON.parse(String(options?.body));
+        const foundation = foundationTestData();
+        const data =
+          body.operationName === 'NativeConfiguration'
+            ? { config: foundation.config }
+            : body.operationName === 'V2Foundation'
+              ? foundation
+              : body.operationName === 'ExplorerSpaceTree'
+                ? payload.data
+                : undefined;
+        if (!data) throw new Error(`Unexpected operation: ${body.operationName}`);
+        return new Response(JSON.stringify({ data, extensions: { requestContext: anonymousContext } }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      })
+    );
+    render(<Root />);
+    // The authentication context (Kratos whoami, OIDC status) settles under the native configuration, so NonIdentity
+    // lets the dispatcher show the guest dashboard.
+    expect(await screen.findByText('unauthenticated.signUp', undefined, { timeout: 20_000 })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'header.login' })).toBeVisible();
+  }, 30_000);
+
   it('refuses an unimplemented route without mounting its old data connector', async () => {
-    window.history.replaceState({}, '', '/admin');
+    let native = 0;
+    window.history.replaceState({}, '', '/contributors');
     const fetch = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+      const refusal = refuseRestored(options);
+      if (refusal) return refusal;
+      native += 1;
       const body = JSON.parse(String(options?.body));
       expect(['NativeConfiguration', 'V2Foundation']).toContain(body.operationName);
       return new Response(
@@ -264,6 +484,6 @@ describe('foundation root composition', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root />);
     expect(await screen.findByText('notFound.title')).toBeVisible();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(native).toBe(2);
   });
 });

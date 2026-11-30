@@ -3,6 +3,8 @@ import type { ComponentType } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { useScreenSize } from '@/crd/hooks/useMediaQuery';
+import { claimEscape } from '@/crd/lib/claimEscape';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { type SearchCategoryId, SearchCategorySidebar, type SidebarCategory } from './SearchCategorySidebar';
@@ -10,7 +12,7 @@ import type { SearchFilterOption } from './SearchResultSection';
 import { SearchResultSection } from './SearchResultSection';
 import { type SearchScopeData, SearchTagInput } from './SearchTagInput';
 
-export type SearchOverlayState = 'empty' | 'loading' | 'results' | 'no-results';
+export type SearchOverlayState = 'empty' | 'loading' | 'results' | 'no-results' | 'unavailable';
 
 export type SearchOverlayCategory = {
   id: SearchCategoryId;
@@ -42,6 +44,8 @@ export type SearchOverlayProps = {
   allSidebarCategories?: SidebarCategory[];
   disclaimer: string;
   noResultsTerms: string;
+  /** The search's refusal, shown in the 'unavailable' state (the server does not serve it, or refused it). */
+  unavailableMessage?: string;
   onSearchAll?: () => void;
 };
 
@@ -61,9 +65,11 @@ export function SearchOverlay({
   allSidebarCategories,
   disclaimer,
   noResultsTerms,
+  unavailableMessage,
   onSearchAll,
 }: SearchOverlayProps) {
   const { t } = useTranslation('crd-search');
+  const { isSmallScreen } = useScreenSize();
   const [visible, setVisible] = useState(false);
   const [activeCategoryId, setActiveCategoryId] = useState<SearchCategoryId | null>(null);
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -106,7 +112,7 @@ export function SearchOverlay({
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (claimEscape(e)) {
         onClose();
         return;
       }
@@ -147,7 +153,9 @@ export function SearchOverlay({
         ? t('search.a11y.noResultsFound')
         : state === 'results'
           ? t('search.a11y.resultsFound', { count: totalResults })
-          : '';
+          : state === 'unavailable'
+            ? (unavailableMessage ?? '')
+            : '';
 
   const sidebarCategories: SidebarCategory[] =
     allSidebarCategories ??
@@ -208,7 +216,9 @@ export function SearchOverlay({
           className={cn(
             'col-span-12 lg:col-start-2 lg:col-span-10 max-md:col-span-12',
             'flex flex-col overflow-hidden pointer-events-auto',
-            'bg-popover border border-border rounded-xl shadow-lg',
+            'bg-popover shadow-lg',
+            // Full screen on a small screen, like the chat panel: no card edges around the page.
+            isSmallScreen ? 'rounded-none' : 'border border-border rounded-xl',
             'transition-all duration-200 ease-out',
             visible ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.97] translate-y-2.5'
           )}
@@ -251,6 +261,14 @@ export function SearchOverlay({
                 <Loader2 aria-hidden="true" className="size-7 text-primary animate-spin" />
                 <p className="text-body text-muted-foreground">{t('search.loading')}</p>
               </output>
+            )}
+
+            {state === 'unavailable' && (
+              <div className="flex items-center justify-center p-8">
+                <p role="alert" className="text-body text-muted-foreground text-center">
+                  {unavailableMessage}
+                </p>
+              </div>
             )}
 
             {state === 'no-results' && (

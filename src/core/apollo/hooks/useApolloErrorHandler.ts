@@ -1,4 +1,4 @@
-import type { ApolloError } from '@apollo/client';
+import { ApolloError } from '@apollo/client';
 import type { GraphQLFormattedError } from 'graphql';
 import type { i18n, TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -93,21 +93,60 @@ export const getTranslationForCode = (error: GraphQLFormattedError, t: TFunction
 
 const NETWORK_ERROR_FALLBACK_KEY = 'apollo.errors.network.generic' as TranslationKey;
 
+// "Not available": the thing may not exist, or the caller may not access it.
+const NOT_AVAILABLE_ERROR_CODES: string[] = [
+  AlkemioGraphqlErrorCode.FORBIDDEN,
+  AlkemioGraphqlErrorCode.FORBIDDEN_POLICY,
+];
+
+export const isNotAvailableError = (error: GraphQLFormattedError) =>
+  NOT_AVAILABLE_ERROR_CODES.includes(error.extensions?.code as string);
+
+// Codes whose server message is never shown beside the translation: it adds nothing the user can act on.
+const CODES_WITHOUT_DETAIL: string[] = [AlkemioGraphqlErrorCode.UNSPECIFIED, ...NOT_AVAILABLE_ERROR_CODES];
+
+/**
+ * What the global handler shows for one GraphQL error: its translation, then the server's own
+ * message (ids removed) when that says something more.
+ */
+const getMessagesForGraphQLError = (graphqlError: GraphQLFormattedError, t: TFunction, i18n: i18n): string[] => {
+  const translation = getTranslationForCode(graphqlError, t, i18n);
+  const code = graphqlError.extensions?.code as string;
+  const detail = stripIdsFromMessage(graphqlError.message);
+  // A native code's server text is its bare classification ("forbidden", "conflict"); the translation already says
+  // it. A VALIDATION field message is the wording itself (badUserInput's {{message}}).
+  const hasDetail =
+    detail && detail !== translation && !CODES_WITHOUT_DETAIL.includes(code) && !isNativeErrorCode(code);
+  return hasDetail ? [translation, detail] : [translation];
+};
+
+/**
+ * For a caller that opts out of the global handler (OWN_ERROR_HANDLING) because it shows some
+ * failures its own way: the one message for any other failure. It is what the global handler would
+ * have shown for the first GraphQL error, preferring one that says more than "not available", so the
+ * server's reason still reaches the user. `fallback` is for a failure that carries no GraphQL error,
+ * such as a lost connection or a failure before the request was sent.
+ */
+export const useServerErrorMessage = () => {
+  const { t, i18n } = useTranslation();
+
+  return (error: unknown, fallback: string): string => {
+    const graphQLErrors = ((error as ApolloError | undefined)?.graphQLErrors ?? []).filter(
+      graphqlError => graphqlError.extensions?.code !== AlkemioGraphqlErrorCode.URL_RESOLVER_ERROR
+    );
+    const reported = graphQLErrors.find(graphqlError => !isNotAvailableError(graphqlError)) ?? graphQLErrors[0];
+    return reported ? getMessagesForGraphQLError(reported, t, i18n).join(' ') : fallback;
+  };
+};
+
 export const useApolloErrorHandler = (severity: Severity = 'error') => {
   const { t, i18n } = useTranslation();
   const notify = useNotification();
 
   const notifyGraphQLError = (graphqlError: GraphQLFormattedError) => {
-    const translation = getTranslationForCode(graphqlError, t, i18n);
     const numericCode = graphqlError.extensions?.numericCode as number | undefined;
-    notify(translation, severity, numericCode);
-
-    const code = graphqlError.extensions?.code as string | undefined;
-    const detail = stripIdsFromMessage(graphqlError.message);
-    // A native code's server text is its bare classification ("forbidden", "conflict"); the wording above already
-    // says it. A VALIDATION field message is the wording itself (badUserInput's {{message}}).
-    if (detail && detail !== translation && code !== AlkemioGraphqlErrorCode.UNSPECIFIED && !isNativeErrorCode(code)) {
-      notify(detail, severity, numericCode);
+    for (const message of getMessagesForGraphQLError(graphqlError, t, i18n)) {
+      notify(message, severity, numericCode);
     }
   };
 
@@ -142,8 +181,13 @@ export const useApolloErrorHandler = (severity: Severity = 'error') => {
     notify(t(NETWORK_ERROR_FALLBACK_KEY), severity);
   };
 
+  // A refused action gets one message however many errors carry the refusal, as upstream's error link reports it
+  // (#10654); the native client calls this handler from its call sites, so the handler keeps that rule itself.
   const handleGraphQLErrors = (error: ApolloError) => {
-    error.graphQLErrors.forEach(notifyGraphQLError);
+    const reportedNotAvailable = error.graphQLErrors.findIndex(isNotAvailableError);
+    error.graphQLErrors
+      .filter((graphqlError, index) => !isNotAvailableError(graphqlError) || index === reportedNotAvailable)
+      .forEach(notifyGraphQLError);
   };
 
   const handleClientErrors = (error: ApolloError) => {
@@ -153,6 +197,12 @@ export const useApolloErrorHandler = (severity: Severity = 'error') => {
   };
 
   return (error: ApolloError) => {
+    // The native client reports failures from its call sites (it has no global error link); a rejection that is not an
+    // Apollo error still gets one message instead of throwing out of the handler.
+    if (!(error instanceof ApolloError) && !Array.isArray((error as Partial<ApolloError> | undefined)?.graphQLErrors)) {
+      notify(t('apollo.errors.generic'), severity);
+      return;
+    }
     handleNetworkErrors(error);
     handleGraphQLErrors(error);
     handleClientErrors(error);
@@ -170,25 +220,8 @@ export const isApolloNotFoundError = (error: ApolloError | undefined) => {
   return false;
 };
 
-export const isApolloForbiddenError = (error: ApolloError | undefined) => {
-  if (error?.graphQLErrors) {
-    const extensions = error.graphQLErrors.map(graphQLError => graphQLError.extensions);
-    return extensions.some(extension => extension?.code === AlkemioGraphqlErrorCode.FORBIDDEN);
-  }
-  return false;
-};
-
-export const isApolloForbiddenPolicyError = (error: ApolloError | undefined) => {
-  if (error?.graphQLErrors) {
-    const extensions = error.graphQLErrors.map(graphQLError => graphQLError.extensions);
-    return extensions.some(extension => extension?.code === AlkemioGraphqlErrorCode.FORBIDDEN_POLICY);
-  }
-  return false;
-};
-
-export const isApolloAuthorizationError = (error: ApolloError | undefined) => {
-  return error && (isApolloForbiddenError(error) || isApolloForbiddenPolicyError(error));
-};
+export const isApolloAuthorizationError = (error: ApolloError | undefined) =>
+  Boolean(error?.graphQLErrors?.some(isNotAvailableError));
 
 export const isUrlResolverError = (error: ApolloError | undefined) => {
   if (error?.graphQLErrors) {

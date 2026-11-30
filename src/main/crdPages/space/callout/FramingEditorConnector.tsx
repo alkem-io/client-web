@@ -301,14 +301,7 @@ type FramingEditorConnectorProps = {
    * this connector stays free of Apollo hooks (CRD connector rules).
    */
   spaceCandidates?: import('./useAccountSpaceCandidates').UseAccountSpaceCandidatesResult;
-  /**
-   * Whether this editor may change the spaces chip's manual selection — i.e. is
-   * a space admin of the host space, which is the privilege the candidate query
-   * is gated on. False only in EDIT mode, for a callout creator who has since
-   * been demoted and still holds UPDATE on the callout itself; the whole
-   * manual-selection block is then not rendered (084 FR-009a), and the stored
-   * selection is still submitted unchanged on save (084 FR-014).
-   */
+  /** Show the selection block to creators and to editors with UPDATE on the host (084 FR-009a). */
   canEditSpaceSelection?: boolean;
   /**
    * Map pins for the map-view capture control.

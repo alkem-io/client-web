@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import { usePageTitle } from '@/core/routing/usePageTitle';
+import { useScrollToTopOnChange } from '@/core/routing/useScrollToTopOnChange';
 import type { BreadcrumbTrailItem } from '@/crd/components/common/BreadcrumbsTrail';
 import { LoadingSpinner } from '@/crd/components/common/LoadingSpinner';
 import { MobileSidebarDrawer } from '@/crd/components/common/MobileSidebarDrawer';
@@ -34,7 +35,9 @@ import { resolveBannerAspectRatio } from '@/crd/lib/bannerAspectRatio';
 import { getInitials } from '@/crd/lib/getInitials';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
 import { useSpace } from '@/domain/space/context/useSpace';
+import { spacePageNeeds } from '@/domain/space/hooks/spacePageQueries';
 import { useSpacePageLoad } from '@/domain/space/hooks/useSpacePage';
+import { StorageConfigContextProvider } from '@/domain/storage/StorageBucket/StorageConfigContext';
 import { DirtyTabGuardContext } from '@/main/crdPages/topLevelPages/spaceSettings/DirtyTabGuardContext';
 import { useDirtyTabGuard } from '@/main/crdPages/topLevelPages/spaceSettings/useDirtyTabGuard';
 import {
@@ -49,6 +52,7 @@ import { useEnableBannerOverlay } from '@/main/ui/layout/BannerOverlayContext';
 import { useEnableSpaceFullWidth } from '@/main/ui/layout/LayoutWidthContext';
 import { useDownNoticeBanner } from '@/main/ui/layout/useDownNoticeBanner';
 import { useLayoutWidthPreference } from '@/main/ui/layout/useLayoutWidthPreference';
+import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
 import { CalloutShareOnAlkemioForm } from '../callout/CalloutShareOnAlkemioForm';
 import { mapSpaceVisibility } from '../dataMappers/spacePageDataMapper';
 import { CrdSpaceAboutDialogConnector } from '../dialogs/CrdSpaceAboutDialogConnector';
@@ -92,6 +96,16 @@ export default function CrdSpacePageLayout() {
     setMobileMenuOpen(false);
   }, [pathname]);
 
+  // The chat covers the page, so opening it from inside the drawer (contact the
+  // leads, then open the chat) leaves the drawer just like a navigation does.
+  // Left open underneath, it would also take the next Escape before the chat.
+  const { isOpen: chatOpen } = useUserMessagingContext();
+  useEffect(() => {
+    if (chatOpen) {
+      setMobileMenuOpen(false);
+    }
+  }, [chatOpen]);
+
   const isLevelZero = spaceLevel === SpaceLevel.L0;
   usePageTitle(isLevelZero ? space.about.profile.displayName : undefined);
 
@@ -107,7 +121,7 @@ export default function CrdSpacePageLayout() {
   // them by its stage, and the sidebar's subspace links) is one read of its own, sent by the sections that show it.
   // A space the viewer may not read resolves to its face only; the protected routes send them to its About (legacy).
   const { post: routePost } = useNativeRouteSpace();
-  useSpacePageLoad(isLevelZero ? spaceId : undefined, ['space'], (routePost?.parentPost ?? routePost)?.id);
+  useSpacePageLoad(isLevelZero ? spaceId : undefined, spacePageNeeds, (routePost?.parentPost ?? routePost)?.id);
 
   // The space navigation tabs render only off settings; the settings shell shows its own tab strip.
   const {
@@ -116,7 +130,7 @@ export default function CrdSpacePageLayout() {
     sectionCount,
     showSettings,
     stateSidebars,
-    unavailable: tabsUnavailable,
+    loaded: tabsLoaded,
   } = useCrdSpaceTabs({
     spaceId,
     skip: !isLevelZero || !permissions.canRead || isOnSettings,
@@ -126,9 +140,12 @@ export default function CrdSpacePageLayout() {
 
   // Edge-swipe from the left opens the mobile sidebar drawer — same drawer the
   // hamburger triggers. Only armed while the drawer exists: below lg (the
-  // desktop sidebar takes over at lg+) and off settings (no drawer there).
+  // desktop sidebar takes over at lg+) and off settings (no drawer there), and
+  // not while the chat covers the page, which would hide the drawer behind it.
   const belowLg = useMediaQuery('(max-width: 1023px)');
-  useEdgeSwipe(() => setMobileMenuOpen(true), { enabled: belowLg && isLevelZero && !isOnSettings });
+  useEdgeSwipe(() => setMobileMenuOpen(true), {
+    enabled: belowLg && isLevelZero && !isOnSettings && !chatOpen,
+  });
 
   if (resolvingUrl || loadingSpace) {
     // Same reservation as `SpaceShell`'s content column, so the footer stays put while the
@@ -147,8 +164,6 @@ export default function CrdSpacePageLayout() {
     activeTabIndex = Number.isNaN(parsed) ? 0 : Math.max(0, Math.min(parsed - 1, maxTabIndex));
   } else if (defaultTabIndex >= 0) {
     activeTabIndex = Math.min(defaultTabIndex, maxTabIndex);
-  } else if (tabsUnavailable) {
-    activeTabIndex = -1;
   }
 
   // A tab configured with zero renderable widgets gets no sidebar column at all — the
@@ -230,11 +245,12 @@ export default function CrdSpacePageLayout() {
 
   return (
     <DirtyTabGuardContext.Provider value={settingsDirtyGuard}>
-      <>
+      <StorageConfigContextProvider locationType="space" spaceId={spaceId}>
         {visibilityData.status !== 'active' && (
           <SpaceVisibilityNotice status={visibilityData.status} contactHref={visibilityData.contactHref} />
         )}
         {enableBannerOverlay && <EnableBannerOverlay />}
+        {!isOnSettings && <ScrollToTopOnTabChange tabIndex={tabsLoaded ? activeTabIndex : undefined} />}
         <EnableSpaceFullWidth />
         <SpaceShell
           fullWidth={fullWidth}
@@ -293,7 +309,7 @@ export default function CrdSpacePageLayout() {
           }
         >
           <Suspense fallback={<LoadingSpinner />}>
-            <Outlet context={{ activeTabIndex, totalTabs: sectionCount, onOpenAbout, tabsUnavailable }} />
+            <Outlet context={{ activeTabIndex, totalTabs: sectionCount, onOpenAbout }} />
           </Suspense>
         </SpaceShell>
 
@@ -356,13 +372,19 @@ export default function CrdSpacePageLayout() {
             ) : undefined
           }
         />
-      </>
+      </StorageConfigContextProvider>
     </DirtyTabGuardContext.Provider>
   );
 }
 
 function EnableBannerOverlay() {
   useEnableBannerOverlay();
+  return null;
+}
+
+// Tabs live in the query string, which ScrollToTop ignores, so a tab switch resets here.
+function ScrollToTopOnTabChange({ tabIndex }: { tabIndex: number | undefined }) {
+  useScrollToTopOnChange(tabIndex);
   return null;
 }
 

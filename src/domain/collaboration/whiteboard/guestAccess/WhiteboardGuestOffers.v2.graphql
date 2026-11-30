@@ -1,0 +1,28 @@
+# WP-OFF1 guest links on a whiteboard (FC-OFFER-LINKS, L081): the live offers on the Document, issuing one, and
+# revoking one. The legacy guest-contributions switch issues the guest-contributor role (019 grant_rule.tsv: READ and
+# UPDATE_CONTENT on the document, M1-authz-case.md D12); offerToken is returned only by createOffer.
+query WhiteboardGuestOffers($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Document {
+      offers {
+        id
+      }
+    }
+  }
+}
+
+mutation CreateWhiteboardGuestOffer($target: UUID!) {
+  createOffer(target: $target, role: "guest-contributor") {
+    id
+    offerToken
+  }
+}
+
+mutation RevokeWhiteboardGuestOffer($id: UUID!) {
+  revokeOffer(id: $id) {
+    request {
+      id
+    }
+  }
+}

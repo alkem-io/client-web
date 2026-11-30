@@ -58,24 +58,12 @@ const CollaboraDocumentEditor = ({
     const fetchUrl = async () => {
       try {
         setLoading(true);
-        // network-only + silent (own loading/error/terminal UI, no global toast) — see the helper.
-        const { data, error } = await fetchCollaboraEditorUrl(client, collaboraDocumentId);
+        const session = await fetchCollaboraEditorUrl(client, collaboraDocumentId);
         if (cancelled) return;
-
-        if (error) {
-          setErrorMessage(error.message);
-          onFetchError?.(graphQLErrorCode(error), error.message);
-          setLoading(false);
-          return;
-        }
-
-        if (data?.collaboraEditorUrl) {
-          // Adopt the freshly-issued URL every time (no first-URL pin) so a reconnect remounts
-          // with a new token; the iframe `key={reconnectNonce}` forces the actual remount.
-          setEditorUrl(data.collaboraEditorUrl.editorUrl);
-          onAccessTokenTTL?.(data.collaboraEditorUrl.accessTokenTTL);
-          setLoading(false);
-        }
+        // The fresh URL and iframe key give each reconnect its own session.
+        setEditorUrl(session.editorUrl);
+        onAccessTokenTTL?.(session.accessTokenTTL);
+        setLoading(false);
       } catch (err) {
         if (cancelled) return;
         const message = err instanceof Error ? err.message : 'Unknown error';
@@ -123,7 +111,7 @@ const CollaboraDocumentEditor = ({
       src={editorUrl}
       title={t('collaboraDocument.editor.title')}
       style={{ width: '100%', flex: 1, border: 'none', minHeight: 0 }}
-      allow="clipboard-read; clipboard-write; microphone; camera"
+      allow="clipboard-read; clipboard-write"
       allowFullScreen={true}
     />
   );

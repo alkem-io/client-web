@@ -7,7 +7,12 @@ import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import { useApplicationFormData } from './useApplicationFormData';
 
-type Request = { operationName: string; variables: Record<string, unknown>; query: string };
+type Request = {
+  operationName: string;
+  variables: Record<string, unknown>;
+  query: string;
+  context: Record<string, unknown>;
+};
 
 const form = (questions: Array<[string, boolean, number]>) => ({
   node: {
@@ -38,6 +43,7 @@ function setup(handlers: Record<string, Array<Record<string, unknown>>>) {
             operationName: operation.operationName,
             variables: operation.variables,
             query: print(operation.query),
+            context: operation.getContext(),
           });
           const reply = handlers[operation.operationName]?.shift();
           const timer = setTimeout(() => {
@@ -124,5 +130,29 @@ describe('useApplicationFormData — native Space.applicationForm', () => {
     });
     expect(fixture.result.current.isDirty).toBe(true);
     expect(fixture.result.current.description).toBe('Changed');
+  });
+
+  // Upstream #10654: a caller that shows its own failure (the settings page's save-failed dialog) passes its context
+  // to the save, so the hook does not report the same failure a second time.
+  it('passes the caller context to the save, so a caller that shows its own failure skips the global error handler', async () => {
+    const fixture = setup({
+      SpaceSettingsApplicationForm: [form([['First', true, 1]])],
+      SpaceSettingsUpdateApplicationForm: [
+        {
+          updateSpace: {
+            __typename: 'Space',
+            id: 'space-1',
+            applicationForm: form([['First', true, 1]]).node.applicationForm,
+          },
+        },
+      ],
+    });
+    await waitFor(() => expect(fixture.result.current.questions).toHaveLength(1));
+    act(() => fixture.result.current.onDescriptionChange('Tell us about yourself'));
+
+    await act(() => fixture.result.current.onSave({ skipGlobalErrorHandler: true }));
+
+    const save = fixture.requests.find(r => r.operationName === 'SpaceSettingsUpdateApplicationForm');
+    expect(save?.context).toEqual(expect.objectContaining({ skipGlobalErrorHandler: true }));
   });
 });

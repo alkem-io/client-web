@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as yup from 'yup';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
@@ -45,6 +46,7 @@ type ApplicationFormDialogProps = {
   guidelines?: GuidelinesData;
   mode: 'apply' | 'join';
   submitting: boolean;
+  unavailable?: boolean;
   onSubmit: (answers: ApplicationAnswer[]) => void;
   copy?: ApplicationFormDialogCopy;
   className?: string;
@@ -68,6 +70,7 @@ export function ApplicationFormDialog({
   guidelines,
   mode,
   submitting,
+  unavailable,
   onSubmit,
   copy,
   className,
@@ -78,14 +81,16 @@ export function ApplicationFormDialog({
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
 
-  // Reset state when the dialog opens or the question set changes
+  // A mutation's loading state can rebuild the question array. Keep the draft
+  // unless the dialog opens or the authored form changes.
+  const questionSet = JSON.stringify(questions);
   useEffect(() => {
     if (open) {
       setAnswers({});
       setTouched({});
       setSubmitAttempted(false);
     }
-  }, [open, questions]);
+  }, [open, questionSet]);
 
   const schema = buildSchema(questions, t('apply.required'), n => t('apply.maxLength', { count: n }));
 
@@ -123,7 +128,7 @@ export function ApplicationFormDialog({
 
   const handleSubmit = () => {
     setSubmitAttempted(true);
-    if (!isValid) return;
+    if (unavailable || !isValid) return;
     const payload: ApplicationAnswer[] = questions.map(q => ({
       name: q.question,
       value: answers[q.question] ?? '',
@@ -147,6 +152,7 @@ export function ApplicationFormDialog({
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
+          {unavailable && <ContentUnavailable />}
           {!isJoinMode && formDescription && <MarkdownContent content={formDescription} />}
 
           {!isJoinMode &&
@@ -222,7 +228,7 @@ export function ApplicationFormDialog({
             type="button"
             variant="default"
             onClick={handleSubmit}
-            disabled={submitting || !isValid}
+            disabled={unavailable || submitting || !isValid}
             aria-busy={submitting}
           >
             {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}

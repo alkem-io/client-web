@@ -17,18 +17,36 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
 
   useEffect(() => {
     if (!userId || !expiresAt || !issuedEndpoint || !sessionBaseUrl) return;
-    const lifetime = new AbortController();
-    setFailed(false);
-    void establishSession(sessionBaseUrl, { userId, expiresAt, sessionBaseUrl: issuedEndpoint }, lifetime.signal)
-      .then(() => {
-        if (!lifetime.signal.aborted) setFailed(true);
-      })
-      .catch(() => {
-        if (!lifetime.signal.aborted) setFailed(true);
-      });
-    return () => {
-      lifetime.abort();
+    let active: AbortController | undefined;
+    const start = () => {
+      if (active) return;
+      const lifetime = new AbortController();
+      active = lifetime;
+      setFailed(false);
+      void establishSession(sessionBaseUrl, { userId, expiresAt, sessionBaseUrl: issuedEndpoint }, lifetime.signal)
+        .then(() => {
+          if (!lifetime.signal.aborted) setFailed(true);
+        })
+        .catch(() => {
+          if (!lifetime.signal.aborted) setFailed(true);
+        });
+    };
+    const stop = () => {
+      active?.abort();
+      active = undefined;
       setSessionEstablishing(false);
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) start();
+    };
+    // A document navigation doesn't unmount React before the browser cancels its in-flight requests.
+    window.addEventListener('pagehide', stop);
+    window.addEventListener('pageshow', restore);
+    start();
+    return () => {
+      window.removeEventListener('pagehide', stop);
+      window.removeEventListener('pageshow', restore);
+      stop();
     };
   }, [userId, expiresAt, issuedEndpoint, sessionBaseUrl]);
 

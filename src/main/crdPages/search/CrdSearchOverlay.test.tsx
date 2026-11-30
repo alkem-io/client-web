@@ -250,3 +250,42 @@ describe('CrdSearchOverlay scope-switching integration', () => {
     expect(overlayProps?.scope).toBeUndefined();
   });
 });
+
+describe('CrdSearchOverlay refused search (round-3 finding 6)', () => {
+  beforeEach(() => {
+    searchOverlayPropsLog.length = 0;
+    setOffSpace();
+    setSearchOpen({ initialQuery: 'wb' });
+  });
+
+  test('a search the native server does not serve shows its not-available state, not loading', async () => {
+    const { ApolloError } = await import('@apollo/client');
+    const notServed = new ApolloError({
+      graphQLErrors: [
+        { message: 'not served', extensions: { code: 'VALIDATION' }, locations: [{ line: 1, column: 1 }] },
+      ],
+    });
+    useSearchQueryMock.mockReturnValue({ data: undefined, loading: false, error: notServed, fetchMore: vi.fn() });
+
+    render(<CrdSearchOverlay />);
+
+    expect(lastSearchQueryArgs()).toMatchObject({ skip: false });
+    expect(lastOverlayProps()?.state).toBe('unavailable');
+    expect(lastOverlayProps()?.unavailableMessage).toBe('apollo.errors.userMessages.operations.notAvailableYet');
+  });
+
+  test('any other failed search shows its refusal instead of loading indefinitely', async () => {
+    const { ApolloError } = await import('@apollo/client');
+    useSearchQueryMock.mockReturnValue({
+      data: undefined,
+      loading: false,
+      error: new ApolloError({ networkError: new Error('offline') }),
+      fetchMore: vi.fn(),
+    });
+
+    render(<CrdSearchOverlay />);
+
+    expect(lastOverlayProps()?.state).toBe('unavailable');
+    expect(lastOverlayProps()?.unavailableMessage).toBeTruthy();
+  });
+});

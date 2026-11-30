@@ -1,12 +1,17 @@
-import { createContext, type ReactNode, useContext } from 'react';
-import { useLocation } from 'react-router-dom';
-import { NotAuthorizedError, NotFoundError } from '@/core/40XErrorHandler/40XErrors';
+import { createContext, type ReactNode, useLayoutEffect } from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
 import type { SpaceLevel, UrlType } from '@/core/apollo/generated/graphql-schema';
 import { useNativeRouteResolutionQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { type NativeRouteResolutionQuery, ResolveState } from '@/core/apollo/generated-v2/graphql-schema';
 import { AUTH_REQUIRED_PATH } from '@/core/auth/authentication/constants/authentication.constants';
-import { AuthenticationContext } from '@/core/auth/authentication/context/AuthenticationProvider';
+import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
+import { log404NotFound } from '@/core/logging/sentry/log';
+import { setNavigationHistoryError } from '@/core/routing/NavigationHistory';
+import { routeResolutionQuery, routeResolutionVariables } from '@/core/routing/routeResolutionQuery';
+import Loading from '@/core/ui/loading/Loading';
 import { ROUTE_USER_ME } from '@/domain/platform/routes/constants';
+import { AncestorRedirectDispatcher } from '@/main/crdPages/error/AncestorRedirectDispatcher';
+import { CrdRouteStatusView } from '@/main/crdPages/error/CrdNotFoundView';
 import { buildReturnUrlParam } from '../urlBuilders';
 import { nativeClosestAncestor, nativeRouteData } from './native/nativeRouteDataMapper';
 
@@ -105,15 +110,45 @@ const providerEmptyResult: UrlResolverContextValue = {
 
 const UrlResolverContext = createContext<UrlResolverContextValue>(emptyResult);
 
+function UnresolvedRoute({
+  resolution,
+  isAuthenticated,
+}: {
+  resolution: NonNullable<NativeRouteResolutionQuery['resolve']>;
+  isAuthenticated: boolean;
+}) {
+  const { pathname, search, hash } = useLocation();
+  const path = pathname + search + hash;
+  const notFound = resolution.state === ResolveState.NotFound;
+  useLayoutEffect(() => {
+    setNavigationHistoryError(path);
+    if (notFound) log404NotFound({ logToConsole: false });
+  }, [path, notFound]);
+
+  if (!isAuthenticated) return <Navigate to={`${AUTH_REQUIRED_PATH}${buildReturnUrlParam(path)}`} />;
+  const closestAncestor = nativeClosestAncestor(resolution);
+  return (
+    <>
+      <CrdRouteStatusView status={notFound ? 'notFound' : 'forbidden'} />
+      {closestAncestor && <AncestorRedirectDispatcher closestAncestor={closestAncestor} />}
+    </>
+  );
+}
+
 const UrlResolverProvider = ({ children }: { children: ReactNode }) => {
-  const { isAuthenticated } = useContext(AuthenticationContext);
+  const { data: foundation, loading: loadingViewer } = useNativeFoundation();
+  const isAuthenticated = !!foundation?.viewer.session.authenticated;
   const location = useLocation();
   const skip = location.pathname === ROUTE_USER_ME || location.pathname.startsWith(`${ROUTE_USER_ME}/`);
-  const url = new URL(location.pathname, globalThis.location.origin).href;
-  const { data, error, loading } = useNativeRouteResolutionQuery({ variables: { url }, skip });
+  const variables = routeResolutionVariables(location.pathname);
+  const prepared = routeResolutionQuery.useResult(skip ? undefined : variables);
+  const query = useNativeRouteResolutionQuery({ variables, skip: skip || !!prepared });
+  const { data, error, loading } = prepared ?? query;
   const resolution = !skip && !loading ? data?.resolve : undefined;
 
   if (!skip && error) throw error;
+  if (loadingViewer && (resolution?.state === ResolveState.NotFound || resolution?.state === ResolveState.Forbidden))
+    return <Loading />;
   // Legacy (71f8 UrlResolverProvider:170-176) resolved a space a signed-in viewer may see but not read, and its protected
   // routes sent them to its About (CrdSpaceProtectedRoutes). The native resolve answers such a space FORBIDDEN with the
   // space itself, so it resolves the same way; anything else FORBIDDEN stays not authorized.
@@ -123,13 +158,7 @@ const UrlResolverProvider = ({ children }: { children: ReactNode }) => {
     resolution.node?.entityType === 'space' &&
     Boolean(resolution.space);
   if (resolution?.state === ResolveState.NotFound || (resolution?.state === ResolveState.Forbidden && !faceOnlySpace)) {
-    const params = !isAuthenticated
-      ? {
-          redirectUrl: `${AUTH_REQUIRED_PATH}${buildReturnUrlParam(location.pathname + location.search + location.hash)}`,
-        }
-      : { closestAncestor: nativeClosestAncestor(resolution) };
-    if (resolution.state === ResolveState.NotFound) throw new NotFoundError(params);
-    throw new NotAuthorizedError(params);
+    return <UnresolvedRoute resolution={resolution} isAuthenticated={isAuthenticated} />;
   }
 
   const value: UrlResolverContextValue = {

@@ -30,13 +30,13 @@ const response = {
   sortOrder: 0,
   about: { displayName: 'Q1 Report' },
   links: [],
-  can: { update: false, delete: false, moveTask: false },
+  can: { update: false, delete: false, moveTask: false, comment: false },
   content: {
     __typename: 'DocumentContent' as const,
     document: {
       id: 'doc-1',
       docType: DocType.OfficeSheet,
-      preview: { url: '/api/private/wopi/files/doc-1/preview' },
+      preview: { url: '/api/files/preview-1' },
       about: { displayName: 'Q1 Report' },
     },
   },
@@ -63,11 +63,11 @@ describe('ContributionsPreviewConnector collabora document preview', () => {
     };
 
     const { container } = render(
-      <ContributionsPreviewConnector callout={callout as never} responses={[response]} total={1} onShowAll={vi.fn()} />
+      <ContributionsPreviewConnector callout={callout as never} responses={[response]} total={1} />
     );
 
     const image = container.querySelector('img');
     expect(image).not.toBeNull();
-    expect(image).toHaveAttribute('src', '/api/private/wopi/files/doc-1/preview');
+    expect(image).toHaveAttribute('src', '/api/files/preview-1');
   });
 });

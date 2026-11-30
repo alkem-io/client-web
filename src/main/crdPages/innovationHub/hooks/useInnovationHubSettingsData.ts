@@ -4,7 +4,7 @@ import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 export const useInnovationHubSettingsData = () => {
   const { innovationHubId } = useUrlResolver();
 
-  const { data, loading, refetch } = useInnovationHubSettingsQuery({
+  const { data, loading, error, refetch } = useInnovationHubSettingsQuery({
     variables: { innovationHubId: innovationHubId! },
     skip: !innovationHubId,
   });
@@ -12,6 +12,7 @@ export const useInnovationHubSettingsData = () => {
   return {
     hub: data?.platform.innovationHub,
     loading,
+    error,
     refetch,
   };
 };

@@ -1,58 +1,58 @@
-import { compact } from 'lodash-es';
+import { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import {
-  refetchPlatformDiscussionsQuery,
-  useDeleteDiscussionMutation,
-  usePlatformDiscussionQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege, type ForumDiscussionCategory } from '@/core/apollo/generated/graphql-schema';
+  useForumDeleteDiscussionMutation,
+  useNativeForumDiscussionQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { ResolveState } from '@/core/apollo/generated-v2/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { routeResolutionVariables } from '@/core/routing/routeResolutionQuery';
 import useNavigate from '@/core/routing/useNavigate';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { ForumDiscussionDetail } from '@/crd/components/forum/ForumDiscussionDetail';
 import { ForumDiscussionDetailSkeleton } from '@/crd/components/forum/ForumDiscussionDetailSkeleton';
 import { ForumInitiateDiscussionDialog } from '@/crd/components/forum/ForumInitiateDiscussionDialog';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
-import { useAuthorsDetails } from '@/domain/community/user/hooks/useAuthorsDetails';
-import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
+import { CrdRouteStatusView } from '@/main/crdPages/error/CrdNotFoundView';
 import { DiscussionCommentsConnector } from '@/main/crdPages/topLevelPages/forum/DiscussionCommentsConnector';
 import {
   ForumDiscussionFormConnector,
   type ForumDiscussionFormState,
 } from '@/main/crdPages/topLevelPages/forum/ForumDiscussionFormConnector';
-import { availableCategoriesFor, mapDiscussionToDetailData } from '@/main/crdPages/topLevelPages/forum/forumDataMapper';
+import {
+  availableCategoriesFor,
+  type ForumDiscussionPost,
+  mapDiscussionToDetailData,
+} from '@/main/crdPages/topLevelPages/forum/forumDataMapper';
 import { ALL_SLUG, slugFor } from '@/main/crdPages/topLevelPages/forum/useCategorySlug';
-import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
+import {
+  categoryOfHandle,
+  isUnavailableRead,
+  useNativeForum,
+} from '@/main/crdPages/topLevelPages/forum/useNativeForum';
 
 const CrdDiscussionPage = () => {
   const { t } = useTranslation('crd-forum');
   const { t: tDefault, i18n } = useTranslation();
   const navigate = useNavigate();
+  const handleError = useApolloErrorHandler();
 
-  // The URL carries the discussion's nameId, not its UUID. Resolve via the
-  // url-resolver context (the same way the legacy MUI Discussion page does in
-  // src/domain/communication/discussion/pages/Discussion.tsx) — UrlResolverProvider
-  // wraps this route in TopLevelRoutes.tsx.
-  const { discussionId, loading: loadingResolver } = useUrlResolver();
+  // The URL carries the discussion's legacy nameId: the server resolves the legacy URL to the post and its category.
+  const { pathname } = useLocation();
+  const { data, loading, error } = useNativeForumDiscussionQuery({ variables: routeResolutionVariables(pathname) });
+  const { categories } = useNativeForum();
 
-  const { data, loading: loadingDiscussion } = usePlatformDiscussionQuery({
-    variables: { discussionId: discussionId ?? '' },
-    skip: !discussionId,
-  });
-
-  const rawDiscussion = data?.platform.forum.discussion;
-  const messageSenderIds = rawDiscussion?.comments.messages?.map(m => m.sender?.id) ?? [];
-  const authorIds = compact([rawDiscussion?.createdBy, ...messageSenderIds]);
-  const { getAuthor } = useAuthorsDetails(authorIds);
-
-  const { platformPrivilegeWrapper } = useCurrentUserContext();
-  // 027-platform-role-redesign A15 (spec-clientweb-5): same check as
-  // CrdForumPage — the forum family's own `PLATFORM_FORUM_MANAGE`. Slice B
-  // (T013) retired the `PLATFORM_ADMIN` catch-all that stood alongside it.
-  const canManageForum = Boolean(
-    platformPrivilegeWrapper?.hasPlatformPrivilege(AuthorizationPrivilege.PlatformForumManage)
+  const resolution = data?.resolve;
+  const node = resolution?.node;
+  const discussion = node?.entityType === 'post' ? (node as ForumDiscussionPost) : undefined;
+  const categoryAncestor = resolution?.ancestors.find(
+    (ancestor): ancestor is Extract<typeof ancestor, { handle: string }> => 'handle' in ancestor
   );
-  const activeCategories = data?.platform.forum.discussionCategories ?? [];
+  const categoryHandle = categoryAncestor?.handle;
+  const category = categoryHandle ? categoryOfHandle(categoryHandle) : undefined;
 
   // Edit / delete dialog state. Always declared (no conditional hooks) — the
   // dialogs only render when we have a discussion and the right privileges.
@@ -64,37 +64,34 @@ const CrdDiscussionPage = () => {
     busy: false,
   });
 
-  const [deleteDiscussion, { loading: deletingDiscussion }] = useDeleteDiscussionMutation({
-    refetchQueries: [refetchPlatformDiscussionsQuery()],
+  const [deleteDiscussion, { loading: deletingDiscussion }] = useForumDeleteDiscussionMutation({
+    refetchQueries: ['NativeForum'],
   });
 
-  const loading = loadingResolver || loadingDiscussion;
+  const detailData = mapDiscussionToDetailData(discussion, category, {
+    t,
+    tDefault,
+    locale: resolveDateFnsLocale(i18n.language),
+  });
 
-  const detailData = mapDiscussionToDetailData(
-    rawDiscussion,
-    {
-      t,
-      tDefault,
-      locale: resolveDateFnsLocale(i18n.language),
-      getAuthor,
-    },
-    rawDiscussion?.createdBy
-  );
-
-  if (loading || !rawDiscussion || !detailData) {
+  if (error) {
+    if (isUnavailableRead(error)) return <ContentUnavailable />;
+    throw error;
+  }
+  if (resolution && resolution.state !== ResolveState.Ok) {
+    return <CrdRouteStatusView status={resolution.state === ResolveState.Forbidden ? 'forbidden' : 'notFound'} />;
+  }
+  if (loading || !discussion || !detailData) {
+    if (resolution && !loading) return <CrdRouteStatusView status="notFound" />;
     return <ForumDiscussionDetailSkeleton loadingLabel={t('detail.loading')} />;
   }
 
-  const activeSlug = detailData.categorySlug ?? slugFor(rawDiscussion.category);
+  const activeSlug = category ? slugFor(category) : ALL_SLUG;
   const backHref = activeSlug !== ALL_SLUG ? `/forum/${activeSlug}` : '/forum';
 
-  const privileges = rawDiscussion.authorization?.myPrivileges ?? [];
-  // 027-platform-role-redesign L6 (client-3): the server gates discussion
-  // edit/delete on PLATFORM_FORUM_MANAGE alone (the forum family's own
-  // privilege), not on the discussion's Update/Delete privileges.
-  const managesForum = privileges.includes(AuthorizationPrivilege.PlatformForumManage);
-  const canEditDiscussion = managesForum;
-  const canDeleteDiscussion = managesForum;
+  // The post's own verdicts (Post.can) decide edit and delete.
+  const canEditDiscussion = discussion.can.update;
+  const canDeleteDiscussion = discussion.can.delete;
 
   const detailDataWithActions = {
     ...detailData,
@@ -103,9 +100,13 @@ const CrdDiscussionPage = () => {
   };
 
   const handleConfirmDelete = async () => {
-    await deleteDiscussion({
-      variables: { deleteData: { ID: rawDiscussion.id } },
-    });
+    try {
+      await deleteDiscussion({ variables: { id: discussion.id } });
+    } catch (cause) {
+      if (!(cause instanceof ApolloError)) throw cause;
+      handleError(cause);
+      return;
+    }
     setPendingDeleteDiscussion(false);
     navigate(backHref);
   };
@@ -119,11 +120,11 @@ const CrdDiscussionPage = () => {
         shareLabel={t('detail.share')}
         editLabel={t('detail.edit')}
         deleteLabel={t('detail.delete')}
-        commentsSlot={<DiscussionCommentsConnector roomId={rawDiscussion.comments.id} room={rawDiscussion.comments} />}
+        commentsSlot={<DiscussionCommentsConnector discussion={discussion} />}
         onBack={() => navigate(backHref)}
       />
 
-      {canEditDiscussion ? (
+      {canEditDiscussion && category ? (
         <ForumInitiateDiscussionDialog
           open={isEditOpen}
           onOpenChange={setIsEditOpen}
@@ -138,17 +139,14 @@ const CrdDiscussionPage = () => {
         >
           <ForumDiscussionFormConnector
             mode="update"
+            categories={categories}
             discussion={{
-              id: rawDiscussion.id,
+              id: discussion.id,
               title: detailData.title,
-              description: rawDiscussion.profile.description ?? '',
-              category: rawDiscussion.category as ForumDiscussionCategory,
+              description: discussion.about.description ?? '',
+              category,
             }}
-            availableCategories={availableCategoriesFor(
-              activeCategories,
-              canManageForum,
-              rawDiscussion.category as ForumDiscussionCategory
-            )}
+            availableCategories={availableCategoriesFor(categories, category)}
             onStateChange={setEditFormState}
             onCompleted={() => setIsEditOpen(false)}
           />

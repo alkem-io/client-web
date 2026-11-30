@@ -28,6 +28,8 @@ export type SearchSectionProps = {
    * the widgets below don't get pushed down when the tags land.
    */
   tagsLoading?: boolean;
+  /** True when the tags read was refused: the tags area says so in place, and the text search stays usable. */
+  tagsUnavailable?: boolean;
   /** Currently-toggled tags, in the order they were selected. */
   selectedTags: string[];
   onToggleTag: (tag: string) => void;
@@ -53,6 +55,7 @@ export function SearchSection({
   appliedText,
   allTags,
   tagsLoading = false,
+  tagsUnavailable = false,
   selectedTags,
   onToggleTag,
   matchCount,
@@ -74,6 +77,8 @@ export function SearchSection({
       />
       {allTags.length > 0 ? (
         <CollapsibleTagList tags={allTags} selectedTags={selectedTags} onTagClick={onToggleTag} maxRows={2} />
+      ) : tagsUnavailable ? (
+        <p className="text-caption text-muted-foreground">{t('knowledge.tagsUnavailable')}</p>
       ) : (
         tagsLoading && (
           <output className="flex flex-wrap gap-1.5" aria-label={t('a11y.loadingTags')}>

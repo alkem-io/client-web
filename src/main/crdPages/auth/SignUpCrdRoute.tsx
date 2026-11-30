@@ -292,8 +292,10 @@ function CrdSignUpPage({ lockAcceptedTerms }: CrdSignUpPageProps) {
 
 /** CRD `/sign_up` route — the curated quick-registration entry point. */
 export function SignUpCrdRoute() {
-  // As legacy IdentityRoute's NotAuthenticatedRoute: a signed-in visitor goes home.
-  if (useNativeFoundation().data?.viewer.session.authenticated) return <Navigate to={ROUTE_HOME} />;
+  // As legacy IdentityRoute's NotAuthenticatedRoute: a signed-in visitor goes home. A guest session is authenticated
+  // too (server session.go:72), but a guest is invited to sign up, so only a registered actor goes home.
+  const viewer = useNativeFoundation().data?.viewer;
+  if (viewer?.session.authenticated && viewer.actor?.actorType !== 'guest') return <Navigate to={ROUTE_HOME} />;
   return (
     <AuthFlowContext>
       <CrdSignUpPage />

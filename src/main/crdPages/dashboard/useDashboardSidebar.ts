@@ -1,13 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import { useV2DashboardHostedResourcesQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { SidebarMenuItemData, SidebarResourceSection } from '@/crd/components/dashboard/DashboardSidebar';
 import { usePendingInvitationsCount } from '@/domain/community/pendingMembership/usePendingInvitationsCount';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { buildUserAccountUrl } from '@/main/routing/urlBuilders';
 import { useCreateSpaceLink } from '@/main/topLevelPages/myDashboard/useCreateSpaceLink/useCreateSpaceLink';
-import { mapResourcesToSidebarItems } from './dashboardDataMappers';
+import { type HostedResources, mapResourcesToSidebarItems } from './dashboardDataMappers';
 
 type UseDashboardSidebarOptions = {
+  hosted?: HostedResources;
   onInvitationsClick: () => void;
   onTipsAndTricksClick: () => void;
   /**
@@ -21,6 +21,7 @@ type UseDashboardSidebarOptions = {
 };
 
 export function useDashboardSidebar({
+  hosted,
   onInvitationsClick,
   onTipsAndTricksClick,
   onCreateSpaceClick,
@@ -28,16 +29,9 @@ export function useDashboardSidebar({
   onMySpaceActivityClick,
 }: UseDashboardSidebarOptions) {
   const { t } = useTranslation('crd-dashboard');
-  const { userModel, accountId } = useCurrentUserContext();
+  const { userModel } = useCurrentUserContext();
   const { count: pendingInvitationsCount } = usePendingInvitationsCount();
   const { link: createSpaceLink } = useCreateSpaceLink();
-
-  const {
-    data: accountData,
-    loading: loadingResources,
-    error: resourcesError,
-  } = useV2DashboardHostedResourcesQuery({ skip: !accountId });
-  if (resourcesError) throw resourcesError;
 
   const menuItems: SidebarMenuItemData[] = [
     {
@@ -87,7 +81,7 @@ export function useDashboardSidebar({
     },
   ];
 
-  const resources = mapResourcesToSidebarItems(accountData?.viewer.account?.hosted);
+  const resources = mapResourcesToSidebarItems(hosted);
 
   const resourceSections: SidebarResourceSection[] = [
     { title: t('sidebar.mySpaces'), items: resources.spaces, square: true },
@@ -99,6 +93,5 @@ export function useDashboardSidebar({
   return {
     menuItems,
     resourceSections,
-    loadingResources,
   };
 }

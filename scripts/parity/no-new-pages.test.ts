@@ -9,7 +9,14 @@ const source = `import {Route} from 'react-router-dom';
 import Page from '../crdPages/home/Home';
 export const Routes = () => <Route path="/" element={<Page/>}/>;`;
 const baseline = { [route]: source, [page]: 'export default function Home(){return null;}' };
-const check = (current: Record<string, string>, exceptions = {}, before = baseline, routeModules = {}, retiredModules: string[] = []) =>
+const check = (
+  current: Record<string, string>,
+  exceptions = {},
+  before = baseline,
+  routeModules = {},
+  retiredModules: string[] = [],
+  componentBindings = {}
+) =>
   checkNoNewPages({
     baselineFiles: new Set(Object.keys(before)),
     currentFiles: new Set(Object.keys(current)),
@@ -17,12 +24,45 @@ const check = (current: Record<string, string>, exceptions = {}, before = baseli
     readCurrent: (file: string) => current[file],
     exceptions,
     routeModules,
+    componentBindings,
     retiredModules,
   });
 
 describe('one legacy-page source guard', () => {
   it('accepts the unchanged route and its actual component binding', () => {
     expect(check(baseline)).toEqual([]);
+  });
+
+  it('follows a shared route loader to its exact legacy component', () => {
+    const definition = 'src/domain/home/routeDefinition.ts';
+    const helper = 'src/core/lazyLoading/lazyWithGlobalErrorHandler.ts';
+    const different = 'src/main/crdPages/home/Other.tsx';
+    const before = {
+      ...baseline,
+      [helper]: 'export const lazyWithGlobalErrorHandler = load => load;',
+      [different]: 'export default () => null;',
+    };
+    const current = {
+      ...before,
+      [route]: source.replace(
+        "import Page from '../crdPages/home/Home';",
+        "import {lazyWithGlobalErrorHandler} from '@/core/lazyLoading/lazyWithGlobalErrorHandler';\n" +
+          "import {definition} from '@/domain/home/routeDefinition';\n" +
+          'const Page = lazyWithGlobalErrorHandler(definition.load);'
+      ),
+      [definition]: "export const definition = {load: () => import('@/main/crdPages/home/Home')};",
+    };
+    expect(check(current, {}, before)).toEqual([]);
+    expect(
+      check(
+        { ...current, [definition]: current[definition].replace('/home/Home', '/home/Other') },
+        {},
+        before
+      )
+    ).toContain(`Route component rebound: ${route}: Page`);
+    expect(
+      check({ ...current, [definition]: current[definition].replace('{load:', '{...override, load:') }, {}, before)
+    ).toContain(`Route component rebound: ${route}: Page`);
   });
 
   it('rejects restoring an explicitly retired module even when it existed in the legacy tree', () => {
@@ -34,7 +74,7 @@ describe('one legacy-page source guard', () => {
     const declared = { [route]: routeDeclarations(route, cut) };
     expect(check({ ...baseline, [route]: cut }, {}, baseline, declared)).toEqual([]);
     expect(check({ ...baseline, [route]: source }, {}, baseline, declared)).toContain(
-      `Route declarations differ from 71f8: ${route}`
+      `Route declarations differ from 16f7: ${route}`
     );
     const replaced = cut.replace('../crdPages/home/Home', './mapper');
     expect(
@@ -45,6 +85,36 @@ describe('one legacy-page source guard', () => {
         declared
       )
     ).toContain(`Route component rebound: ${route}: Page`);
+  });
+
+  it('accepts only the exact binding declared for that runtime route module', () => {
+    const current = {
+      ...baseline,
+      [route]: source.replace('import Page from', 'import {Native as Page} from'),
+      [page]: `${baseline[page]} export const Native=()=>null; export const Other=()=>null;`,
+    };
+    const declarations = { [route]: routeDeclarations(route, current[route]) };
+    const bindings = { [route]: { Page: `${page}#Native` } };
+    const finding = `Route component rebound: ${route}: Page`;
+    expect(check(current, {}, baseline, declarations, [], bindings)).toEqual([]);
+    expect(check(current, {}, baseline, {}, [], bindings)).toContain(finding);
+    const rebound = { ...current, [route]: current[route].replace('Native as Page', 'Other as Page') };
+    expect(check(rebound, {}, baseline, declarations, [], bindings)).toContain(finding);
+  });
+
+  it('rejects a declared route binding to an added TypeScript file even with a data exception', () => {
+    const directory = 'src/main/crdPages/home';
+    const target = `${directory}/homeShell.ts`;
+    const current = {
+      ...baseline,
+      [route]: source.replace('../crdPages/home/Home', '../crdPages/home/homeShell'),
+      [target]: 'export default () => null;',
+    };
+    const declarations = { [route]: routeDeclarations(route, current[route]) };
+    const bindings = { [route]: { Page: `${target}#default` } };
+    expect(check(current, { [directory]: ['homeShell.ts'] }, baseline, declarations, [], bindings)).toContain(
+      `Declared route binding is outside the legacy baseline: ${route}: Page`
+    );
   });
 
   it.each([
@@ -86,7 +156,7 @@ describe('one legacy-page source guard', () => {
 
   it('rejects adding the Router Component prop while retaining the existing element', () => {
     expect(check({ ...baseline, [route]: source.replace('element=', 'Component={NewPage} element=') })).toContain(
-      `Route declarations differ from 71f8: ${route}`
+      `Route declarations differ from 16f7: ${route}`
     );
   });
 

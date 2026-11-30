@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   hostedQuery: vi.fn(),
   currentUser: vi.fn(),
   refetchQueries: vi.fn(),
+  refresh: vi.fn(),
+  hosted: undefined as unknown,
 }));
 
 vi.mock('@apollo/client', () => ({
@@ -18,7 +20,12 @@ vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
   OrganizationHostedResourcesDocument: 'OrganizationHostedResourcesDocument',
 }));
 vi.mock('@/domain/community/organization/hooks/useOrganizationContext', () => ({
-  useOrganizationContext: () => ({ organization: { id: 'org-1' }, loading: false }),
+  useOrganizationContext: () => ({
+    organization: { id: 'org-1' },
+    loading: false,
+    refresh: mocks.refresh,
+    native: { id: 'org-1', about: { references: [] }, website: 'https://example.test', hosted: mocks.hosted },
+  }),
 }));
 vi.mock('@/domain/community/organization/useOrganization/useOrganization', () => ({
   default: () => ({ loading: false }),
@@ -31,6 +38,32 @@ describe('useCrdOrganizationProfilePageData', () => {
   beforeEach(() => {
     mocks.hostedQuery.mockReset();
     mocks.hostedQuery.mockImplementation(({ skip }: { skip: boolean }) => ({ data: undefined, loading: !skip }));
+    mocks.refresh.mockReset();
+    mocks.refetchQueries.mockReset();
+    mocks.hosted = undefined;
+  });
+
+  test('maps hosted resources from the same organization face when it serves them', () => {
+    mocks.currentUser.mockReturnValue({ isAuthenticated: true, loadingMe: false });
+    mocks.hosted = {
+      agents: [{ id: 'agent', url: '/vc/agent', about: { displayName: 'Organisation helper' } }],
+      packs: [],
+      homepages: [],
+    };
+    const { result } = renderHook(() => useCrdOrganizationProfilePageData());
+    expect(result.current.accountResources?.virtualContributors[0]?.profile).toMatchObject({
+      url: '/vc/agent',
+      displayName: 'Organisation helper',
+    });
+  });
+
+  test('maps references from the native organization face and reuses its refresh', () => {
+    mocks.currentUser.mockReturnValue({ isAuthenticated: true, loadingMe: false });
+    const { result } = renderHook(() => useCrdOrganizationProfilePageData());
+
+    expect(result.current.references).toEqual([{ id: '_website', name: 'website', uri: 'https://example.test' }]);
+    result.current.refreshOrganization();
+    expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
   test('the hosted resources read opts out of the global error toast', () => {

@@ -7,6 +7,7 @@ import {
   useSpaceSettingsUpdateSettingsMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { SpaceSettingsSettingsQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import type {
   AllowedActionKey,
   AllowedActionToggle,
@@ -88,6 +89,8 @@ export function useSettingsTabData(spaceId: string): UseSettingsTabDataResult {
     .map(item => item.node.id);
   const hostOrganizationTrusted = !!hostId && trustedOrganizationIds.includes(hostId);
 
+  // Save failures show in the unsaved-changes bar, with the server's reason.
+  const serverErrorMessage = useServerErrorMessage();
   const [updateSettings] = useSpaceSettingsUpdateSettingsMutation();
   const [setAudience] = useSpaceSettingsSetAudienceMutation();
   const [setTrustedOrganizations] = useSpaceSettingsSetTrustedOrganizationsMutation();
@@ -172,7 +175,7 @@ export function useSettingsTabData(spaceId: string): UseSettingsTabDataResult {
         await write();
         onSaved();
       } catch (err) {
-        errors.push(errorMessage(err));
+        errors.push(serverErrorMessage(err, errorMessage(err)));
       }
     };
     if (Object.keys(settingsPatch).length > 0) {

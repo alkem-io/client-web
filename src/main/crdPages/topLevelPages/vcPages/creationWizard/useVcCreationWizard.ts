@@ -1,3 +1,4 @@
+import type { ApolloError } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -17,6 +18,7 @@ import {
   RoleName,
   VirtualContributorBodyOfKnowledgeType,
 } from '@/core/apollo/generated/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type {
@@ -112,6 +114,8 @@ export const useVcCreationWizard = ({ initialAccount, onExit }: UseVcCreationWiz
     setExistingSpaces(result);
   };
 
+  // A failed create or community add is reported by the global error handler, with the server's reason.
+  const handleError = useApolloErrorHandler();
   const [createVirtualContributor] = useCreateVirtualContributorOnAccountMutation({
     refetchQueries: ['MyAccount', 'AccountInformation', refetchMyResourcesQuery({ accountId: myAccountId ?? '' })],
   });
@@ -145,11 +149,11 @@ export const useVcCreationWizard = ({ initialAccount, onExit }: UseVcCreationWiz
         notify(t('wizard.createdVirtualContributor.successMessage', { name: identity.name }), 'success');
       }
       return vc;
-    } catch {
-      // Surface the failure instead of swallowing it — each caller is
-      // responsible for keeping the user on a recoverable, input-preserving
-      // step (never closing the dialog or stranding the spinner).
-      notify(t('wizard.createdVirtualContributor.errorMessage'), 'error');
+    } catch (error) {
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
+      handleError(error as ApolloError);
+      // Each caller keeps the user on a recoverable, input-preserving step
+      // (never closing the dialog or stranding the spinner).
       return undefined;
     }
   };
@@ -293,11 +297,12 @@ export const useVcCreationWizard = ({ initialAccount, onExit }: UseVcCreationWiz
       const added = await addVcToCommunity(createdVc.id, spaceId);
       if (added && createdVc.profileUrl) navigate(createdVc.profileUrl);
       else setStep('tryVcInfo');
-    } catch {
+    } catch (error) {
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
+      handleError(error as ApolloError);
       // A failed role-set lookup / assignment must not strand the user on the
-      // loading spinner — surface the error and fall back to the success step
-      // (the VC was created; only the community add failed).
-      notify(t('wizard.chooseCommunity.errorMessage'), 'error');
+      // loading spinner — fall back to the success step (the VC was created;
+      // only the community add failed).
       setStep('tryVcInfo');
     }
   };

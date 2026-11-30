@@ -38,19 +38,31 @@ const ACCOUNT = [
 ];
 
 const mocks = vi.hoisted(() => ({
-  options: [] as { variables?: { spaceId: string }; skip?: boolean }[],
+  options: [] as { variables?: { hostSpaceId: string }; skip?: boolean }[],
   accountSpaces: undefined as { id: string; displayName: string; level: string; parentSpaceID?: string }[] | undefined,
   loading: false,
   error: undefined as Error | undefined,
   refetch: vi.fn(),
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useAccountSpaceCandidatesQuery: (options: { variables?: { spaceId: string }; skip?: boolean }) => {
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useNativeAccountSpaceCandidatesQuery: (options: { variables?: { hostSpaceId: string }; skip?: boolean }) => {
     mocks.options.push(options);
     return {
       data: mocks.accountSpaces
-        ? { lookup: { space: { id: options.variables?.spaceId, accountSpaces: mocks.accountSpaces } } }
+        ? {
+            spaces: {
+              edges: mocks.accountSpaces.map(({ id, displayName, level, parentSpaceID }) => ({
+                node: {
+                  id,
+                  depth: [SpaceLevel.L0, SpaceLevel.L1, SpaceLevel.L2].indexOf(level as SpaceLevel),
+                  parent: parentSpaceID ? { id: parentSpaceID } : null,
+                  about: { displayName },
+                },
+              })),
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          }
         : undefined,
       loading: mocks.loading,
       error: mocks.error,
@@ -82,10 +94,10 @@ describe('useAccountSpaceCandidates — the fetched set', () => {
   // FR-015 / SC-008: the picker holds the query's variables stable for its whole
   // lifetime, so editing the selection cannot issue a second request. RED against
   // any `keepIDs`-style variable carrying the current selection.
-  test('keys the query on the host space alone — no selection in the variables', () => {
+  test('keys the query on the editable host space — no selection in the variables', () => {
     renderFor(HOST);
 
-    expect(mocks.options[0].variables).toEqual({ spaceId: HOST });
+    expect(mocks.options[0].variables).toEqual({ hostSpaceId: HOST });
   });
 
   test('does not issue the query when skipped, or with no host space', () => {

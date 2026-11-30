@@ -1,7 +1,8 @@
 import { defer } from 'lodash-es';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActorType, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
+import { usePendingMembershipsSpaceQuery, useSpacePrivilegesQuery } from '@/core/apollo/generated/apollo-hooks';
+import { ActorType, AuthorizationPrivilege, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import {
   refetchV2PendingMembershipsQuery,
   useV2RespondToRequestMutation,
@@ -9,6 +10,8 @@ import {
 import { RoleName } from '@/core/apollo/generated-v2/legacy-vocabulary';
 import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
+import { ReferencesAndTagsStrip } from '@/crd/components/callout/ReferencesAndTagsStrip';
+import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
 import { InvitationDetailDialog } from '@/crd/components/dashboard/InvitationDetailDialog';
 import { OrgPendingApplicationCard } from '@/crd/components/dashboard/OrgPendingApplicationCard';
 import { OrgPendingInvitationCard } from '@/crd/components/dashboard/OrgPendingInvitationCard';
@@ -18,6 +21,7 @@ import { PendingMembershipsListDialog } from '@/crd/components/dashboard/Pending
 import { PendingMembershipsSection } from '@/crd/components/dashboard/PendingMembershipsSection';
 import { OrgInvitationDetailDialog } from '@/crd/components/organization/OrgInvitationDetailDialog';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { InvitationEvent } from '@/domain/community/invitations/InvitationApplicationConstants';
 import useInvitationActions from '@/domain/community/invitations/useInvitationActions';
 import {
@@ -208,6 +212,22 @@ const InvitationDetailContainer = ({
     onReject: () => onReject(),
   });
 
+  // Upstream's community-guidelines slot (16f797efe CrdPendingMembershipsDialog.tsx:146-148,213-224): the hydrator's
+  // READ_ABOUT check and guidelines read, keyed on the native invitation's space.
+  const guidelinesSpaceId = currentInvitation?.space?.id ?? '';
+  const { data: spacePrivileges } = useSpacePrivilegesQuery({
+    variables: { spaceId: guidelinesSpaceId },
+    skip: !guidelinesSpaceId,
+  });
+  const canReadAbout = spacePrivileges?.lookup.space?.authorization?.myPrivileges?.includes(
+    AuthorizationPrivilege.ReadAbout
+  );
+  const { data: guidelinesSpace } = usePendingMembershipsSpaceQuery({
+    variables: { spaceId: guidelinesSpaceId, includeCommunityGuidelines: true },
+    skip: !guidelinesSpaceId || !canReadAbout,
+  });
+  const communityGuidelines = guidelinesSpace?.lookup.space?.about.guidelines;
+
   if (!currentInvitation) {
     return null;
   }
@@ -223,10 +243,10 @@ const InvitationDetailContainer = ({
       })
     : isVC
       ? tMain('community.pendingMembership.invitationDialog.vc.title', {
-          space: space.about.displayName,
+          space: space.about.displayName ?? '',
         })
       : tMain('community.pendingMembership.invitationDialog.title', {
-          space: space.about.displayName,
+          space: space.about.displayName ?? '',
         });
 
   const acceptLabel = isVC || isOrg ? t('pendingMemberships.detail.accept') : t('pendingMemberships.detail.join');
@@ -245,11 +265,11 @@ const InvitationDetailContainer = ({
     <div className="text-caption text-muted-foreground">
       <DetailedActivityDescription
         i18nKey="community.pendingMembership.invitationCardTitle"
-        spaceDisplayName={space.about.displayName}
+        spaceDisplayName={space.about.displayName ?? ''}
         spaceUrl={detailData.spaceHref}
         spaceLevel={LEGACY_SPACE_LEVEL[space.depth]}
         createdDate={currentInvitation.createdAt}
-        author={{ displayName: currentInvitation.createdBy?.about?.displayName }}
+        author={{ displayName: currentInvitation.createdBy?.about?.displayName ?? '' }}
         type={actorType ? LEGACY_ACTOR_TYPE[actorType] : undefined}
       />
       {isOrg && (
@@ -279,6 +299,19 @@ const InvitationDetailContainer = ({
       rejectLabel={rejectLabel}
       descriptionSlot={descriptionSlot}
       welcomeMessageSlot={welcomeMessageSlot}
+      guidelinesSlot={
+        communityGuidelines ? (
+          <>
+            <h3 className="text-card-title pt-2">{communityGuidelines.profile.displayName}</h3>
+            <div className="flex flex-col gap-2">
+              <div className="break-words">
+                <MarkdownContent content={communityGuidelines.profile.description ?? ''} />
+              </div>
+              <ReferencesAndTagsStrip references={communityGuidelines.profile.references} />
+            </div>
+          </>
+        ) : undefined
+      }
       onAccept={() => props.acceptInvitation(currentInvitation.id, detailData.spaceHref)}
       accepting={props.accepting}
       onReject={() => props.rejectInvitation(currentInvitation.id)}
@@ -458,8 +491,8 @@ const CrdPendingMembershipsDialog = () => {
               orgInvitationResponse.clearWithheldNotice();
             }
           }}
-          organizationName={viewingOrganization.about.displayName}
-          organizationAvatarUrl={viewingOrganization.about.avatar?.file.url}
+          organizationName={viewingOrganization.about.displayName ?? ''}
+          organizationAvatarUrl={aboutImage(viewingOrganization.about, 'avatar')?.uri}
           organizationColor={pickColorFromId(viewingOrganization.id)}
           offeredRoleLabel={t(
             `pendingMemberships.orgAssociateCard.role.${offeredOrganizationRoleKey(viewingOrgInvitation.roles)}`

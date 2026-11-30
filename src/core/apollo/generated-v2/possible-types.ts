@@ -4,7 +4,10 @@ export type PossibleTypesResultData = {
     Node: [
       'Agent',
       'Document',
+      'Forum',
+      'ForumCategory',
       'GenericActor',
+      'GenericNode',
       'InnovationPack',
       'Member',
       'Organization',
@@ -34,7 +37,10 @@ const result: PossibleTypesResultData = {
     Node: [
       'Agent',
       'Document',
+      'Forum',
+      'ForumCategory',
       'GenericActor',
+      'GenericNode',
       'InnovationPack',
       'Member',
       'Organization',

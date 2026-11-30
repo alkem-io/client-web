@@ -1,36 +1,70 @@
 import { useState } from 'react';
-import { AUTH_LOGOUT_PATH, OIDC_LOGOUT_PATH } from '@/core/auth/authentication/constants/authentication.constants';
+import {
+  AUTH_LOGOUT_PATH,
+  LOGOUT_SIGN_IN_AGAIN_KEY,
+  OIDC_LOGOUT_PATH,
+} from '@/core/auth/authentication/constants/authentication.constants';
+import { useIdTokenHint } from './useIdTokenHint';
 import { useKratosLogout } from './useKratosLogout';
 
-type LogoutOutcome = { kind: 'redirect'; url: string } | { kind: 'cleared' } | { kind: 'unknown' };
+type LogoutOutcome =
+  | { kind: 'redirect'; url: string }
+  | { kind: 'cleared'; signInAgain?: boolean }
+  | { kind: 'unknown' };
 
 /**
  * Completes RP/Hydra logout through the registered return, then Kratos SSO logout:
  *
- *  Leg 1 (RP / Hydra): a live BFF session redirects through its logout endpoint
- *    and Hydra `end_session` back to the registered /logout route.
+ *  Leg 1 (RP / Hydra): a live BFF session fetches the id_token_hint and redirects
+ *    through its logout endpoint and Hydra `end_session` back to the registered /logout route.
  *  Leg 2 (Kratos SSO): on the return pass the shared foundation reports no
  *    authenticated requester session. Confirm BFF cleanup before asking Kratos
  *    for its browser logout flow.
  *
  * When neither leg has anything left to end, the outcome is `cleared`.
+ *
+ * `signInAgain` asks to land on the sign-in once both legs are done. Leg 1 comes
+ * back to a bare /logout, so the request is kept in sessionStorage until leg 2,
+ * and leg 2 ends the Kratos session with a fetch rather than a navigation, whose
+ * landing page is Kratos's own. Should that fetch fail, leg 2 falls back to the
+ * navigation and the request is dropped: it never lands on a sign-in a live
+ * session would answer.
  */
 export const useLogoutUrl = () => {
-  const { getKratosLogoutUrl } = useKratosLogout();
+  const { fetchIdTokenHint } = useIdTokenHint();
+  const { getKratosLogoutUrl, endKratosSsoSession } = useKratosLogout();
   const [outcome, setOutcome] = useState<LogoutOutcome>();
   const [error, setError] = useState<Error>();
 
-  const getLogoutUrl = async (session: boolean | 'invalid-session'): Promise<LogoutOutcome | undefined> => {
+  const getLogoutUrl = async (
+    session: boolean | 'invalid-session',
+    signInAgain = false
+  ): Promise<LogoutOutcome | undefined> => {
     if (outcome?.kind === 'unknown') return outcome;
     setError(undefined);
     setOutcome(undefined);
     try {
+      const postLogoutRedirectUri = `${window.location.origin}${AUTH_LOGOUT_PATH}`;
       const params = new URLSearchParams({
-        post_logout_redirect_uri: `${window.location.origin}${AUTH_LOGOUT_PATH}`,
+        post_logout_redirect_uri: postLogoutRedirectUri,
       });
       const bffLogoutUrl = `${OIDC_LOGOUT_PATH}?${params.toString()}`;
+      if (session !== false) {
+        // A logout started without the request also clears one an abandoned logout left behind.
+        if (signInAgain) {
+          sessionStorage.setItem(LOGOUT_SIGN_IN_AGAIN_KEY, 'true');
+        } else {
+          sessionStorage.removeItem(LOGOUT_SIGN_IN_AGAIN_KEY);
+        }
+      }
       if (session === true) {
-        const next = { kind: 'redirect', url: bffLogoutUrl } as const;
+        // Leg 1 — RP-initiated logout via Hydra, then back to /logout for leg 2. As upstream, a failed hint read never
+        // stops the logout: the BFF logout runs without the hint.
+        const idToken = await fetchIdTokenHint().catch(() => undefined);
+        const hintParams = idToken
+          ? new URLSearchParams({ id_token_hint: idToken, post_logout_redirect_uri: postLogoutRedirectUri })
+          : params;
+        const next = { kind: 'redirect', url: `${OIDC_LOGOUT_PATH}?${hintParams.toString()}` } as const;
         setOutcome(next);
         return next;
       }
@@ -43,6 +77,13 @@ export const useLogoutUrl = () => {
       if (cleanup.status !== 204) throw new Error('BFF logout outcome unavailable');
       if (session === 'invalid-session') {
         const next = { kind: 'redirect', url: AUTH_LOGOUT_PATH } as const;
+        setOutcome(next);
+        return next;
+      }
+      const isSigningInAgain = signInAgain || sessionStorage.getItem(LOGOUT_SIGN_IN_AGAIN_KEY) === 'true';
+      sessionStorage.removeItem(LOGOUT_SIGN_IN_AGAIN_KEY);
+      if (isSigningInAgain && (await endKratosSsoSession()) !== 'failed') {
+        const next = { kind: 'cleared', signInAgain: true } as const;
         setOutcome(next);
         return next;
       }

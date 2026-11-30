@@ -1,9 +1,19 @@
-# 023 FR-020 "After the L0/subspace submit": the dialogs upload the chosen visuals after creation through the
-# file contract (022 FR-001/FR-002/FR-004; contracts/http.md): requestUpload, PUT token.url, attachFile.
-mutation RequestVisualUpload($owner: UUID!, $mime: String!, $size: Long!, $role: String!) {
-  requestUpload(owner: $owner, mime: $mime, size: $size, role: $role) { token url }
-}
-
-mutation AttachVisual($owner: UUID!, $file: UUID!, $role: String!, $displayName: String!, $alt: String) {
-  attachFile(owner: $owner, file: $file, role: $role, displayName: $displayName, alt: $alt) { id }
+# 023 FR-020 and S28-UPLOAD-TICKET-GRANT: the PUT publishes and attaches the file.
+mutation RequestVisualUpload(
+  $owner: UUID!
+  $mime: String!
+  $size: Long!
+  $destination: String!
+  $displayName: String
+  $alt: String
+) {
+  requestUpload(
+    owner: $owner
+    mime: $mime
+    size: $size
+    action: "CREATE_AND_ATTACH"
+    destination: $destination
+    displayName: $displayName
+    alt: $alt
+  ) { token url }
 }

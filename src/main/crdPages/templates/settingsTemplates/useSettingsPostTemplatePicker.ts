@@ -10,15 +10,15 @@ import type {
   SettingsPostTemplateContentQueryVariables,
 } from '@/core/apollo/generated-v2/graphql-schema';
 import type {
-  TemplateCardData,
   TemplateContent,
   TemplatePickerSelectProps,
   TemplatePickerSource,
 } from '@/crd/components/templates/types';
 import type { UseTemplatePickerResult } from '../useTemplatePicker';
 import {
-  mapPostTemplateCard,
+  mapNativeTemplateCard,
   mapPostTemplateContent,
+  type PickerTemplateKind,
   type PostLibraryTemplate,
   postAccountOwnerLabel,
   postPlatformOwnerLabel,
@@ -33,11 +33,16 @@ export type UseSettingsPostTemplatePickerArgs = {
   accountId?: string;
 };
 
-/** One POST `library` source, following `pageInfo.endCursor` while `hasNextPage` (the picker has no paging UI). */
-function usePostLibrarySource(scope: string | undefined, skip: boolean, report: (cause: unknown) => void) {
+/** One `library` source, following the cursor to its end because the picker has no paging UI. */
+function useTemplateLibrarySource(
+  scope: string | undefined,
+  kind: PickerTemplateKind,
+  skip: boolean,
+  report: (cause: unknown) => void
+) {
   const requestedCursor = useRef<string | null>(null);
   const [continuationError, setContinuationError] = useState<Error>();
-  const variables = scope ? { scope } : {};
+  const variables = scope ? { scope, kind } : { kind };
   const { data, loading, error, fetchMore } = useSettingsPostTemplateLibraryQuery({
     variables,
     skip,
@@ -85,16 +90,41 @@ function usePostLibrarySource(scope: string | undefined, skip: boolean, report: 
   return { templates, loading: !skip && !failed && (loading || hasNextPage) };
 }
 
-/**
- * The Layout tab's default-post-template picker (templates-screens "set / clear phase default post template"): the
- * `mode: 'select'` picker with `allowedTypes: ['callout']`, same result shape and behaviour as `useTemplatePicker`, on
- * the native reads — the top-level space's `templates(kind: POST)`, the account's and the platform's POST `library`,
- * and the template body through `node` + `subtree` for the preview.
- */
-export function useSettingsPostTemplatePicker({
-  rootSpaceId,
-  accountId,
-}: UseSettingsPostTemplatePickerArgs): UseTemplatePickerResult {
+export function useNativeTemplatePickerSources(
+  { rootSpaceId, accountId }: UseSettingsPostTemplatePickerArgs,
+  kind: PickerTemplateKind,
+  open: boolean,
+  report: (cause: unknown) => void
+): TemplatePickerSource[] {
+  const {
+    data: spaceData,
+    loading: spaceLoading,
+    error: spaceError,
+  } = useSettingsPostTemplatesQuery({
+    fetchPolicy: 'network-only',
+    variables: { space: rootSpaceId ?? '', kind },
+    skip: !open || !rootSpaceId,
+  });
+  const account = useTemplateLibrarySource(accountId, kind, !open || !accountId, report);
+  const platform = useTemplateLibrarySource(undefined, kind, !open, report);
+
+  useEffect(() => {
+    if (open && rootSpaceId && spaceError) report(spaceError);
+  }, [open, rootSpaceId, spaceError]);
+
+  const spaceTemplates = (open ? (spaceData?.templates ?? []) : []).map(t => mapNativeTemplateCard(t, kind));
+  const accountTemplates = account.templates.map(t => mapNativeTemplateCard(t, kind, postAccountOwnerLabel(t)));
+  const platformTemplates = platform.templates.map(t => mapNativeTemplateCard(t, kind, postPlatformOwnerLabel(t)));
+
+  const sources: TemplatePickerSource[] = [];
+  if (rootSpaceId) sources.push({ key: 'space', templates: spaceTemplates, loading: spaceLoading });
+  if (accountId) sources.push({ key: 'account', templates: accountTemplates, loading: account.loading });
+  sources.push({ key: 'platform', templates: platformTemplates, loading: platform.loading });
+  return sources;
+}
+
+/** The Layout tab's default-post-template picker reads the body post and its documents for preview. */
+export function useSettingsPostTemplatePicker(args: UseSettingsPostTemplatePickerArgs): UseTemplatePickerResult {
   const client = useApolloClient();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -106,55 +136,37 @@ export function useSettingsPostTemplatePicker({
   const [previewContent, setPreviewContent] = useState<TemplateContent | undefined>(undefined);
   const [previewLoading, setPreviewLoading] = useState(false);
   const report = useReportTemplateFailure();
-
-  const {
-    data: spaceData,
-    loading: spaceLoading,
-    error: spaceError,
-  } = useSettingsPostTemplatesQuery({
-    fetchPolicy: 'network-only',
-    variables: { space: rootSpaceId ?? '' },
-    skip: !open || !rootSpaceId,
-  });
-  const account = usePostLibrarySource(accountId, !open || !accountId, report);
-  const platform = usePostLibrarySource(undefined, !open, report);
-
-  useEffect(() => {
-    if (open && rootSpaceId && spaceError) report(spaceError);
-  }, [open, rootSpaceId, spaceError]);
-
-  const spaceTemplates: TemplateCardData[] = (spaceData?.templates ?? []).map(t => mapPostTemplateCard(t));
-  const accountTemplates = account.templates.map(t => mapPostTemplateCard(t, postAccountOwnerLabel(t)));
-  const platformTemplates = platform.templates.map(t => mapPostTemplateCard(t, postPlatformOwnerLabel(t)));
-
-  const sources: TemplatePickerSource[] = [];
-  if (rootSpaceId) sources.push({ key: 'space', templates: spaceTemplates, loading: spaceLoading });
-  if (accountId) sources.push({ key: 'account', templates: accountTemplates, loading: account.loading });
-  sources.push({ key: 'platform', templates: platformTemplates, loading: platform.loading });
+  const sources = useNativeTemplatePickerSources(args, 'POST', open, report);
 
   /** Reads a POST template's body post and the documents under it; undefined when the template is not readable. */
   const fetchPostTemplate = async (templateId: string): Promise<TemplateContent | undefined> => {
-    const documents: TemplateDocumentNode[] = [];
-    let after: string | undefined;
-    for (;;) {
+    const readPage = async (after?: string) => {
       const { data } = await client.query<SettingsPostTemplateContentQuery, SettingsPostTemplateContentQueryVariables>({
         query: SettingsPostTemplateContentDocument,
         variables: after ? { template: templateId, after } : { template: templateId },
       });
-      const template = data.node;
-      if (!template || !('kind' in template)) return undefined;
-      const body = template.body && 'contentKind' in template.body ? template.body : undefined;
-      if (!body) throw new Error(`Post template ${templateId} has no readable body post`);
-      if (!data.subtree) throw new Error(`Post template ${templateId} has no readable subtree`);
-      for (const edge of data.subtree.edges) {
-        if ('role' in edge.node) documents.push(edge.node);
+      return data.subtree;
+    };
+    let page = await readPage();
+    const template = page?.edges.find(({ node }) => node.id === templateId)?.node;
+    if (!page || !template || !('body' in template)) return undefined;
+    const { body } = template;
+    if (!body || !('contentKind' in body)) throw new Error(`Post template ${templateId} has no readable body post`);
+
+    const documents: TemplateDocumentNode[] = [];
+    let after: string | undefined;
+    for (;;) {
+      for (const { node } of page.edges) {
+        if ('role' in node) documents.push(node);
       }
-      const { hasNextPage, endCursor } = data.subtree.pageInfo;
+      const { hasNextPage, endCursor } = page.pageInfo;
       if (!hasNextPage) return mapPostTemplateContent({ body, documents });
       if (!endCursor || endCursor === after) {
         throw new Error(`Post template ${templateId} subtree continuation did not advance its opaque cursor`);
       }
       after = endCursor;
+      page = await readPage(after);
+      if (!page) throw new Error(`Post template ${templateId} has no readable subtree`);
     }
   };
 

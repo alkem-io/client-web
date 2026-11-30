@@ -38,13 +38,38 @@ const SpaceExplorerPage = () => {
   const navigate = useNavigate();
   usePageTitle(t('pages.titles.spaces'));
 
-  const { spaces, loading, hasMore, fetchMore } = useSpaceExplorer();
+  const {
+    spaces,
+    loading,
+    hasMore,
+    fetchMore,
+    notServed,
+    authenticated,
+    membershipFilter,
+    setMembershipFilter,
+    searchTerms,
+    setSearchTerms,
+    loadingSearchResults,
+    searchTotal,
+    searchTotalType,
+    setTypeFilter,
+  } = useSpaceExplorer();
 
   return (
     <SpaceExplorer
       spaces={spaces ?? []}
       loading={loading}
       hasMore={hasMore}
+      unavailable={notServed}
+      authenticated={authenticated}
+      searchTerms={searchTerms}
+      loadingSearchResults={loadingSearchResults}
+      searchTotal={searchTotal}
+      searchTotalType={searchTotalType}
+      onTypeFilterChange={setTypeFilter}
+      onSearchTermsChange={setSearchTerms}
+      membershipFilter={membershipFilter}
+      onMembershipFilterChange={setMembershipFilter}
       onLoadMore={fetchMore}
       onParentClick={parent => navigate(parent.href)}
     />

@@ -2,27 +2,37 @@ import { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
-import { usePlatformRoleSetQuery } from '@/core/apollo/generated/apollo-hooks';
-import { ActorType, RoleName } from '@/core/apollo/generated/graphql-schema';
+import {
+  useAssignPlatformRoleToOrganizationMutation,
+  useAssignPlatformRoleToUserMutation,
+  useRemovePlatformRoleFromOrganizationMutation,
+  useRemovePlatformRoleFromUserMutation,
+} from '@/core/apollo/generated/apollo-hooks';
+import { RoleName } from '@/core/apollo/generated/graphql-schema';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import useNavigate from '@/core/routing/useNavigate';
-import { type RoleMember, RoleMembersEditor } from '@/crd/components/admin/roles/RoleMembersEditor';
+import { RoleMembersEditor } from '@/crd/components/admin/roles/RoleMembersEditor';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { Loading } from '@/crd/components/common/Loading';
 import { Button } from '@/crd/primitives/button';
-import useRoleSetAvailableOrganizationsOnPlatform from '@/domain/access/AvailableContributors/useRoleSetAvailableOrganizationsOnPlatform';
-import useRoleSetAvailableUsers from '@/domain/access/AvailableContributors/useRoleSetAvailableUsers';
 import useActionPermission from '@/domain/access/permissions/useActionPermission';
-import useRoleSetManager, {
+import {
   getOfferedPlatformRoles,
   getViewOnlyPlatformRoles,
   isFeaturePlatformRole,
   type RELEVANT_ROLES,
 } from '@/domain/access/RoleSetManager/useRoleSetManager';
 import {
+  usePlatformRoleCandidates,
+  usePlatformRoleEditor,
+} from '@/domain/platformAdmin/management/authorization/usePlatformRoleEditor';
+import {
   FEATURE_ROLE_ASSIGN_PRIVILEGES,
   PLATFORM_ROLE_ASSIGN_PRIVILEGES,
 } from '@/main/crdPages/permissions/roleAssignmentPrivileges';
 import usePermissionReasonText from '@/main/crdPages/permissions/usePermissionReasonText';
 import { useDebouncedValue } from '@/main/crdPages/utils/useDebouncedValue';
+import { usePlatformAdminData } from '../usePlatformAdminData';
 
 type PlatformRole = (typeof RELEVANT_ROLES.Platform)[number];
 
@@ -33,29 +43,6 @@ const extractErrorMessage = (error: unknown): string => {
   return error instanceof Error ? error.message : String(error);
 };
 
-/**
- * CRD global-admin Global Authorization (Roles) section. Reuses the MUI-free
- * role-set data hooks verbatim: `usePlatformRoleSetQuery` (role set id),
- * `useRoleSetManager` (current members + assign/remove), and
- * `useRoleSetAvailableUsers` / `useRoleSetAvailableOrganizationsOnPlatform`
- * (searchable available contributors). The active role comes from the URL
- * (`/admin/authorization/roles/:roleName`).
- *
- * FR-012: the offered role set is filtered by the operator's own assignment
- * privilege (`myPrivileges` on the platform role-set) — never a second,
- * client-side copy of any assignment rule. `myPrivileges` is fetched
- * independently of `relevantRoles` first, and only the resulting offered set
- * is then used to fetch holder lists.
- *
- * spec-clientweb-2/sec-client-web-3 (FR-032): the legacy roles and the 13
- * target roles are read via two SEPARATE `useRoleSetManager` calls, never
- * folded into one `relevantRoles` array. The server fails a holder-list read
- * closed AS A WHOLE (T051a) when it spans both role families and the caller
- * lacks the privilege for even one requested role — so mixing them in one
- * request degrades every role's holder list the moment a Platform Roles
- * Admin (who lacks plain `READ`) opens the page. Two calls mean a denial on
- * one call degrades only its own panel.
- */
 const CrdAdminGlobalRolesPage = () => {
   const { t } = useTranslation('crd-admin');
   const navigate = useNavigate();
@@ -72,31 +59,10 @@ const CrdAdminGlobalRolesPage = () => {
 
   const [assignmentError, setAssignmentError] = useState<string | undefined>();
 
-  const { data, loading: loadingRoleSetId } = usePlatformRoleSetQuery();
-  const roleSetId = data?.platform.roleSet.id;
-
-  // Phase 1: myPrivileges, independent of which roles are offered (FR-032).
-  // `loadingPrivileges` distinguishes "still fetching" from "fetched, offers
-  // nothing" so the page never renders an indistinguishable blank panel for
-  // either case (corr-client-web-3).
-  const { myPrivileges, loading: loadingPrivileges } = useRoleSetManager({ roleSetId, relevantRoles: [] });
+  const { privileges: myPrivileges, loading: privilegesPending } = usePlatformAdminData();
   const manageableRoles = getOfferedPlatformRoles(myPrivileges);
-  // corr-client-web-7: no manage privilege at all (neither PLATFORM_ROLES_ASSIGN
-  // nor FEATURE_ROLE_ASSIGN) doesn't mean nothing to offer — a legacy
-  // holder-list-read privilege (GLOBAL_SUPPORT, GLOBAL_LICENSE_MANAGER) still
-  // authorizes *viewing* the same 13 roles' holders, just not managing them.
   const readOnly = manageableRoles.length === 0;
   const offeredRoles = readOnly ? getViewOnlyPlatformRoles(myPrivileges) : manageableRoles;
-
-  // corr-client-web-4: `roleSetId` itself may still be unresolved (cold cache,
-  // or a post-mutation cache eviction re-triggering the read) while
-  // `useRoleSetManager`'s own authorization query is skipped for lack of an
-  // id and reports `loading: false` regardless — that would render the "no
-  // assignable privilege" empty state for a privileged operator on every
-  // first paint and after every successful assign/remove. Fold the id
-  // query's own `loading` into the same gate so "id not resolved yet" reads
-  // as loading, never as "fetched, offers nothing".
-  const privilegesPending = loadingRoleSetId || loadingPrivileges;
 
   const segments = pathname.split('/').filter(Boolean);
   const rolesIdx = segments.indexOf('roles');
@@ -111,44 +77,30 @@ const CrdAdminGlobalRolesPage = () => {
     !privilegesPending && roleFromUrl !== undefined && !offeredRoles.includes(roleFromUrl as PlatformRole);
   const selectedRole = roleNotFound ? undefined : (offeredRoles.find(role => role === roleFromUrl) ?? offeredRoles[0]);
 
-  // Phase 2: holder lists + mutations for the 13 target roles, scoped to the
-  // offered set only.
-  const {
-    usersByRole,
-    organizationsByRole,
-    assignPlatformRoleToUser,
-    removePlatformRoleFromUser,
-    assignPlatformRoleToOrganization,
-    removePlatformRoleFromOrganization,
-    loading,
-    updating,
-    holdersUnavailable,
-  } = useRoleSetManager({
-    roleSetId,
-    relevantRoles: offeredRoles,
-    contributorTypes: [ActorType.User, ActorType.Organization],
-    fetchContributors: true,
+  const { users, organizations, edit, writable, refetchRoster, loading, updating, unavailable } = usePlatformRoleEditor(
+    selectedRole,
+    myPrivileges
+  );
+
+  // Upstream's per-role platform-role mutations (useRoleSetManagerRolesAssignment), whose rule-naming refusals the
+  // page shows inline.
+  const [assignPlatformRoleToUser, { loading: assigningUser }] = useAssignPlatformRoleToUserMutation({
+    context: OWN_ERROR_HANDLING,
   });
+  const [removePlatformRoleFromUser, { loading: removingUser }] = useRemovePlatformRoleFromUserMutation({
+    context: OWN_ERROR_HANDLING,
+  });
+  const [assignPlatformRoleToOrganization, { loading: assigningOrganization }] =
+    useAssignPlatformRoleToOrganizationMutation({
+      context: OWN_ERROR_HANDLING,
+    });
+  const [removePlatformRoleFromOrganization, { loading: removingOrganization }] =
+    useRemovePlatformRoleFromOrganizationMutation({
+      context: OWN_ERROR_HANDLING,
+    });
+  // As upstream's role manager: the controls stay busy while a per-role change is in flight.
+  const perRoleUpdating = assigningUser || removingUser || assigningOrganization || removingOrganization;
 
-  // 027-platform-role-redesign (T013, Slice B): Phase 3 — the legacy roles'
-  // SEPARATE holder-list request — is deleted with the roles.
-  //
-  // It was split out for a real reason worth keeping on record: the server fails
-  // a holder-list read closed AS A WHOLE (T051a) when one request spans both role
-  // families and the caller lacks the privilege for even one requested role, so
-  // combining them would have let a denial on the legacy list blank the target
-  // list too (FR-032, spec-clientweb-2/sec-client-web-3). Only ONE family remains,
-  // so there is nothing left to split — but do not re-merge the two remaining
-  // `useRoleSetManager` calls (privileges, then holders) for the same reason.
-
-  // Gate the add/remove controls on the privilege the backend enforces for the
-  // SELECTED role, so the action is prevented rather than silently refused
-  // (#9537). The two assigner privileges gate disjoint role families
-  // (corr-client-web-8): the 4 `Feature …` roles need `FEATURE_ROLE_ASSIGN`,
-  // the 10 `Platform …` roles need `PLATFORM_ROLES_ASSIGN` — never one flat
-  // token for all 14. The offered-set filter above already guarantees this
-  // resolves to "allowed" for every manageable role; it stays as the
-  // belt-and-braces guard `GatedAction` was introduced for.
   const reasonText = usePermissionReasonText();
   const assignPermission = useActionPermission(
     myPrivileges,
@@ -157,70 +109,54 @@ const CrdAdminGlobalRolesPage = () => {
       : PLATFORM_ROLE_ASSIGN_PRIVILEGES,
     privilegesPending
   );
-  const assignDisabledReason = reasonText(assignPermission);
-
-  const currentUsers = (selectedRole && usersByRole?.[selectedRole]) ?? [];
-  const members: RoleMember[] = currentUsers.map(user => ({
-    id: user.id,
-    displayName: user.profile?.displayName ?? '',
-    email: user.email ?? undefined,
-  }));
+  const { t: tCommon } = useTranslation('crd-common');
+  // A refused or still-loading native roster disables the controls in place (the masked-roster case goes out per role).
+  const assignDisabledReason =
+    reasonText(assignPermission) ??
+    (unavailable || loading ? tCommon('apollo.errors.userMessages.operations.notAvailableYet') : undefined);
 
   const memberFilter = memberSearch.trim().toLowerCase();
   const filteredMembers = memberFilter
-    ? members.filter(
+    ? users.filter(
         member =>
           member.displayName.toLowerCase().includes(memberFilter) ||
           (member.email?.toLowerCase().includes(memberFilter) ?? false)
       )
-    : members;
-
-  const {
-    users: availableUsers = [],
-    fetchMore,
-    hasMore,
-    loading: loadingAvailable,
-  } = useRoleSetAvailableUsers({
-    roleSetId,
-    // corr-client-web-7: a view-only holder (legacy READ-only holder-list
-    // access, no manage privilege) never gets an "add" affordance — don't
-    // fetch candidates that can never be shown. client-15: no selected role
-    // (roleNotFound) means nothing to add candidates for either.
-    skip: !roleSetId || readOnly || !selectedRole,
-    mode: 'platform',
-    filter: searchTerm,
-    usersAlreadyInRole: currentUsers,
-  });
-
-  const available: RoleMember[] = availableUsers.map(user => ({
-    id: user.id,
-    displayName: user.profile?.displayName ?? '',
-    email: user.email ?? undefined,
-  }));
+    : users;
 
   // SC-009 / FR-002: an organization may hold only a `Feature …` role.
   const showOrganizationSection = Boolean(selectedRole && isFeaturePlatformRole(selectedRole));
-  const currentOrganizations = (selectedRole && organizationsByRole?.[selectedRole]) ?? [];
-  const organizationMembers: RoleMember[] = currentOrganizations.map(organization => ({
-    id: organization.id,
-    displayName: organization.profile?.displayName ?? '',
-  }));
+  const userCandidates = usePlatformRoleCandidates('user', searchTerm, users, readOnly || !selectedRole);
 
-  const {
-    organizations: availableOrganizations = [],
-    fetchMore: fetchMoreOrganizations,
-    hasMore: hasMoreOrganizations,
-    loading: loadingAvailableOrganizations,
-  } = useRoleSetAvailableOrganizationsOnPlatform({
-    skip: !roleSetId || !showOrganizationSection || readOnly,
-    filter: orgSearchTerm,
-    organizationsAlreadyInRole: currentOrganizations,
-  });
+  const orgCandidates = usePlatformRoleCandidates(
+    'organization',
+    orgSearchTerm,
+    organizations,
+    readOnly || !showOrganizationSection
+  );
 
-  const availableOrganizationMembers: RoleMember[] = availableOrganizations.map(organization => ({
-    id: organization.id,
-    displayName: organization.profile?.displayName ?? '',
-  }));
+  // The native write replaces the actor's whole role list, so it needs the complete roster; where the masked roster
+  // cannot be that base, the change goes out as upstream's per-role action and the server answers it.
+  const perRoleAction = (type: 'user' | 'organization', held: boolean) =>
+    type === 'user'
+      ? held
+        ? assignPlatformRoleToUser
+        : removePlatformRoleFromUser
+      : held
+        ? assignPlatformRoleToOrganization
+        : removePlatformRoleFromOrganization;
+  const changeRole = async (id: string, held: boolean, type: 'user' | 'organization' = 'user') => {
+    setAssignmentError(undefined);
+    try {
+      if (writable || !selectedRole) await edit(id, held);
+      else {
+        await perRoleAction(type, held)({ variables: { contributorId: id, role: selectedRole } });
+        await refetchRoster();
+      }
+    } catch (error) {
+      setAssignmentError(extractErrorMessage(error));
+    }
+  };
 
   const roleLabels: Record<PlatformRole, string> = {
     [RoleName.PlatformRolesAdmin]: t('roles.PLATFORM_ROLES_ADMIN'),
@@ -264,9 +200,6 @@ const CrdAdminGlobalRolesPage = () => {
   return (
     <div className="flex flex-col gap-6">
       {privilegesPending ? (
-        // corr-client-web-3/4: the first paint (offeredRoles starts empty
-        // until myPrivileges resolves, and roleSetId itself may still be
-        // in flight) must not look identical to "no privilege".
         <Loading />
       ) : offeredRoles.length === 0 ? (
         // corr-client-web-3/corr-client-web-7: an operator holding none of
@@ -302,73 +235,45 @@ const CrdAdminGlobalRolesPage = () => {
 
           {roleNotFound && <p className="text-body text-muted-foreground">{t('roles.notFound')}</p>}
 
+          {selectedRole && !readOnly && unavailable && <ContentUnavailable />}
+
           {selectedRole && (
             <RoleMembersEditor
               roleLabel={roleLabels[selectedRole]}
               roleDescription={roleDescriptions[selectedRole]}
               errorMessage={assignmentError}
               members={filteredMembers}
-              availableUsers={available}
+              availableUsers={userCandidates.available}
               memberSearchTerm={memberSearch}
               onMemberSearchTermChange={setMemberSearch}
               searchTerm={searchInput}
               onSearchTermChange={setSearchInput}
-              onAdd={async userId => {
-                setAssignmentError(undefined);
-                try {
-                  await assignPlatformRoleToUser(userId, selectedRole);
-                } catch (error) {
-                  setAssignmentError(extractErrorMessage(error));
-                }
-              }}
-              onRemove={async userId => {
-                setAssignmentError(undefined);
-                try {
-                  await removePlatformRoleFromUser(userId, selectedRole);
-                } catch (error) {
-                  setAssignmentError(extractErrorMessage(error));
-                }
-              }}
+              onAdd={id => changeRole(id, true)}
+              onRemove={id => changeRole(id, false)}
               addDisabledReason={assignDisabledReason}
               removeDisabledReason={assignDisabledReason}
               loadingMembers={loading}
-              loadingAvailable={loadingAvailable}
-              updating={updating}
-              holdersUnavailable={holdersUnavailable}
-              hasMore={hasMore}
+              loadingAvailable={userCandidates.loading}
+              availableUnavailable={userCandidates.unavailable}
+              updating={updating || perRoleUpdating}
+              holdersUnavailable={unavailable}
+              hasMore={userCandidates.hasMore}
               readOnly={readOnly}
-              onLoadMore={() => {
-                void fetchMore();
-              }}
+              onLoadMore={userCandidates.loadMore}
               organizationSection={
                 showOrganizationSection
                   ? {
-                      members: organizationMembers,
-                      availableOrganizations: availableOrganizationMembers,
+                      members: organizations,
+                      availableOrganizations: orgCandidates.available,
                       searchTerm: orgSearchInput,
                       onSearchTermChange: setOrgSearchInput,
-                      onAdd: async organizationId => {
-                        setAssignmentError(undefined);
-                        try {
-                          await assignPlatformRoleToOrganization(organizationId, selectedRole);
-                        } catch (error) {
-                          setAssignmentError(extractErrorMessage(error));
-                        }
-                      },
-                      onRemove: async organizationId => {
-                        setAssignmentError(undefined);
-                        try {
-                          await removePlatformRoleFromOrganization(organizationId, selectedRole);
-                        } catch (error) {
-                          setAssignmentError(extractErrorMessage(error));
-                        }
-                      },
+                      onAdd: id => changeRole(id, true, 'organization'),
+                      onRemove: id => changeRole(id, false, 'organization'),
                       loadingMembers: loading,
-                      loadingAvailable: loadingAvailableOrganizations,
-                      hasMore: hasMoreOrganizations,
-                      onLoadMore: () => {
-                        void fetchMoreOrganizations();
-                      },
+                      loadingAvailable: orgCandidates.loading,
+                      availableUnavailable: orgCandidates.unavailable ? 'rf3' : false,
+                      hasMore: orgCandidates.hasMore,
+                      onLoadMore: orgCandidates.loadMore,
                     }
                   : undefined
               }

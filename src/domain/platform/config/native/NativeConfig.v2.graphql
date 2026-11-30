@@ -1,9 +1,10 @@
 query NativeConfiguration {
   config {
     platformId
-    matrix { sessionBaseUrl }
+    matrix { sessionBaseUrl serverName }
     languages
     defaultLanguage
+    activityKinds { type }
     features
     authProviders
     authentication { kratosPublicUrl }

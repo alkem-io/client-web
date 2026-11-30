@@ -26,6 +26,7 @@ import { CommunityGuidelinesTemplateForm } from '@/crd/components/templates/form
 import { PostTemplateForm } from '@/crd/components/templates/forms/PostTemplateForm';
 import { SpaceTemplateForm } from '@/crd/components/templates/forms/SpaceTemplateForm';
 import type {
+  CommunityGuidelinesTemplateValues,
   ReferenceRow,
   TemplateCommonValues,
   TemplateContent,
@@ -133,10 +134,13 @@ export type TemplateMarkdownUploadByIntent = {
 export type TemplateReferenceUpload = {
   onFileUpload?: (file: File) => Promise<string | null>;
   accept?: string;
+  /** Whether an upload through `onFileUpload` has not settled yet. */
+  uploading?: boolean;
 };
 
 export type UseTemplateFormsArgs = {
   templatesSetId: string | undefined;
+  createGuidelines?: (values: CommunityGuidelinesTemplateValues) => Promise<void>;
   /** Parent space id — threaded through the Callout template form's `ResponseDefaultsConnector`. */
   spaceId?: string;
   /** Called after a successful create/update so the consumer can refetch / react. */
@@ -156,6 +160,8 @@ export type UseTemplateFormsResult = {
   onCommonChange: (next: TemplateCommonValues) => void;
   perTypeFormSlot: ReactNode;
   submitting: boolean;
+  /** True while a reference file upload has not settled — the dialog withholds Save. */
+  uploading: boolean;
   isDirty: boolean;
   onSubmit: () => void;
   onCancel: () => void;
@@ -220,6 +226,7 @@ export type UseTemplateFormsResult = {
  */
 export function useTemplateForms({
   templatesSetId,
+  createGuidelines,
   spaceId,
   onSaved,
   markdownUpload,
@@ -637,6 +644,10 @@ export function useTemplateForms({
         });
         return;
       case 'communityGuidelines':
+        if (createGuidelines) {
+          await createGuidelines(current);
+          return;
+        }
         await createTemplate({
           variables: {
             templatesSetId: setId,
@@ -1029,6 +1040,7 @@ export function useTemplateForms({
           onChange={onPerTypeChange}
           onReferenceFileUpload={referenceUpload?.onFileUpload}
           referenceUploadAccept={referenceUpload?.accept}
+          disabled={submitting}
           {...markdownUploadProps}
         />
       );
@@ -1089,6 +1101,7 @@ export function useTemplateForms({
     onCommonChange,
     perTypeFormSlot,
     submitting: submitting || materializingWhiteboard || calloutFramingDraft.loading || calloutDefaultDraft.loading,
+    uploading: referenceUpload?.uploading ?? false,
     isDirty: !pristine || (values.type === 'callout' && calloutForm.dirty),
     onSubmit,
     onCancel: cancel,

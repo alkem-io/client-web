@@ -28,6 +28,8 @@ vi.mock('@/domain/space/components/CreateSpace/hooks/useSubspaceCreation/useSubs
   useSubspaceCreation: (options: SubspaceCreationOptions) => mockUseSubspaceCreation(options),
 }));
 
+vi.mock('@/core/routing/useNavigate', () => ({ default: () => vi.fn() }));
+
 const pickerArgs: unknown[] = [];
 const mockFetchSpaceTemplate = vi.fn();
 vi.mock('@/main/crdPages/templates/spaceTemplates/useSpaceTemplatePicker', () => ({
@@ -53,15 +55,12 @@ vi.mock('@/main/crdPages/templates/spaceTemplates/useSubspaceDefaultTemplate', (
 }));
 
 vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({ default: () => ({ levelZeroSpaceId: 'root-1' }) }));
-vi.mock('@/domain/space/components/CreateSpace/hooks/useCreateDialogMarkdown', () => ({
-  useCreateDialogMarkdown: () => ({ onImageUpload: vi.fn(), iframeAllowedUrls: [], onError: vi.fn() }),
-}));
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => vi.fn() }));
 vi.mock('@/core/logging/sentry/log', () => ({ error: vi.fn() }));
 
 const mockConstraintsFor = vi.fn((): Constraints | null => null);
-vi.mock('@/domain/space/components/CreateSpace/hooks/useSpaceVisualConstraints', () => ({
-  useSpaceVisualConstraints: () => ({ constraintsFor: () => mockConstraintsFor() }),
+vi.mock('@/domain/common/visual/v2/useVisualConstraints', () => ({
+  useVisualConstraints: () => ({ constraintsFor: () => mockConstraintsFor() }),
 }));
 
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({

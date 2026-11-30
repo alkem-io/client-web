@@ -18,8 +18,20 @@ vi.mock('react-i18next', () => ({
   Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
 }));
 vi.mock('@/domain/space/context/useSpace', () => ({ useSpace: () => ({ space: { levelZeroSpaceId: 'space-1' } }) }));
+vi.mock('@/domain/space/hooks/useSpacePermissionsAndEntitlements', () => ({
+  default: () => ({
+    permissions: { canSaveAsTemplate: true },
+    entitlements: { entitledToSaveAsTemplate: true },
+    loading: false,
+  }),
+}));
 vi.mock('./useCrdCalloutMoveActions', () => ({ useCrdCalloutMoveActions: () => undefined }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
+// jsdom lays out no grid: the preview fills two rows of the grid's columns (#10584), so two columns give 4 slots.
+vi.mock('@/crd/hooks/useGridColumnCount', () => ({ useGridColumnCount: () => [2, () => {}] }));
+
+// jsdom has no line boxes: ExpandableMarkdown measures the collapsed body by Range.getClientRects (#10546).
+Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] });
 
 const SPACE = 'space-1';
 const NOT_SERVED = {
@@ -70,13 +82,13 @@ function setup(rows: PostCardFragment[], hasNextPage: boolean, more: PostCardFra
 const many = (count: number, prefix: string) => Array.from({ length: count }, (_, i) => nativePost(`${prefix}${i}`));
 
 describe('useSpaceFeed (021 FR-007)', () => {
-  test('a stage with 501 posts shows all 501 after one SpaceTree continuation, in server order', async () => {
-    const posts = many(500, 'p').map((post, i) => ({ ...post, sortOrder: i }));
-    const { operations, wrapper } = setup(posts, true, [nativePost('p500', { sortOrder: 500 })]);
+  test('a stage with 501 posts orders the complete list by Post.sortOrder after one SpaceTree continuation', async () => {
+    const posts = many(500, 'p').map((post, i) => ({ ...post, sortOrder: 500 - i }));
+    const { operations, wrapper } = setup(posts, true, [nativePost('p500', { sortOrder: 0 })]);
     const { result } = renderHook(() => useSpaceFeed(SPACE, undefined), { wrapper });
 
     await waitFor(() => expect(result.current.posts).toHaveLength(501));
-    expect(result.current.posts.map(post => post.id)).toEqual(Array.from({ length: 501 }, (_, i) => `p${i}`));
+    expect(result.current.posts.map(post => post.id)).toEqual(Array.from({ length: 501 }, (_, i) => `p${500 - i}`));
     expect(result.current.hasMore).toBe(false);
     expect(operations).toEqual(['SpaceTree']);
   });
@@ -141,7 +153,7 @@ const board = (id: string, taskCount: number) =>
   });
 
 describe('the feed cards (021 FR-008, FR-009)', () => {
-  test('every card renders from the space tree: a 4-response preview with "+N more" and whole boards, no request', async () => {
+  test('every card renders from the space tree: a 4-response preview with "+N more" and whole boards, no feed request', async () => {
     const responses = Array.from({ length: 5 }, (_, i) =>
       nativeResponseRow('ordinary', `r${i}`, { sortOrder: i, room: null })
     );
@@ -161,6 +173,7 @@ describe('the feed cards (021 FR-008, FR-009)', () => {
     ]);
     expect(screen.getAllByText(/^Response board-a-task\d+$/)).toHaveLength(6);
     expect(screen.getAllByText(/^Response board-b-task\d+$/)).toHaveLength(501);
-    expect(operations).toEqual([]);
+    // The cards need no request; the only one is the callout menu's save-as-template set (upstream CalloutSettingsConnector).
+    expect(operations).toEqual(['SpaceTemplatesManager']);
   }, 60_000);
 });

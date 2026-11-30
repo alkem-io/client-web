@@ -19,9 +19,7 @@ fragment V2PendingMembershipRequest on MembershipRequest {
       url
       about {
         displayName
-        avatar {
-          ...V2FileRef
-        }
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
       }
     }
   }
@@ -33,12 +31,8 @@ fragment V2PendingMembershipRequest on MembershipRequest {
     about {
       displayName
       tagline
-      avatar {
-        ...V2FileRef
-      }
-      card {
-        ...V2FileRef
-      }
+      avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+      card: facets(namespace: "profile", names: ["card"]) { namespace name value }
     }
   }
   actor {

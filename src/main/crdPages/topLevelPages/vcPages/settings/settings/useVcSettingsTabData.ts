@@ -1,3 +1,4 @@
+import type { ApolloError } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
 import {
   useAiPersonaQuery,
@@ -10,6 +11,8 @@ import {
   useVirtualContributorQuery,
 } from '@/core/apollo/generated/apollo-hooks';
 import { AuthorizationPrivilege, type UpdateAiPersonaInput } from '@/core/apollo/generated/graphql-schema';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { SAVED_FLASH_MS } from '@/crd/components/common/FieldFooter';
 import type {
   VcPromptGraphCardProps,
@@ -62,18 +65,11 @@ type UseVcSettingsTabDataResult = {
  * of server state. Only NEW values are sent in the mutation payload (matches
  * MUI semantics in `ExternalConfig.tsx`).
  */
-/**
- * Hook arguments. `onCommitError` is invoked when an immediate-commit
- * mutation (Visibility radio, listed-in-store, BoK privacy) fails — the
- * page wires this to a toast so failures aren't silent (FR-181, parity
- * with FR-064 / FR-133).
- */
 export type UseVcSettingsTabDataArgs = {
   vcId: string | undefined;
-  onCommitError?: () => void;
 };
 
-export const useVcSettingsTabData = ({ vcId, onCommitError }: UseVcSettingsTabDataArgs): UseVcSettingsTabDataResult => {
+export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcSettingsTabDataResult => {
   const {
     data: vcData,
     loading: vcLoading,
@@ -96,9 +92,14 @@ export const useVcSettingsTabData = ({ vcId, onCommitError }: UseVcSettingsTabDa
     skip: !vcId,
   });
 
+  // A failed immediate commit (visibility, listed-in-store, BoK privacy, graph editing) is reported
+  // by the global error handler, with the server's reason. A failed section save shows in that
+  // section's own error state instead.
+  const serverErrorMessage = useServerErrorMessage();
+  const handleError = useApolloErrorHandler();
   const [updateVc] = useUpdateVirtualContributorMutation();
   const [updateVcSettings] = useUpdateVirtualContributorSettingsMutation();
-  const [updateAiPersona] = useUpdateAiPersonaMutation();
+  const [updateAiPersona] = useUpdateAiPersonaMutation({ context: OWN_ERROR_HANDLING });
   const [refreshBok] = useRefreshBodyOfKnowledgeMutation();
 
   const vc = vcData?.lookup.virtualContributor;
@@ -136,9 +137,10 @@ export const useVcSettingsTabData = ({ vcId, onCommitError }: UseVcSettingsTabDa
       });
       await refetchVc();
       setOverrideSearchVisibility(null);
-    } catch {
+    } catch (error) {
       setOverrideSearchVisibility(null); // revert
-      onCommitError?.();
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
+      handleError(error as ApolloError);
     } finally {
       setSearchVisibilitySaving(false);
     }
@@ -154,9 +156,10 @@ export const useVcSettingsTabData = ({ vcId, onCommitError }: UseVcSettingsTabDa
       });
       await refetchVc();
       setOverrideListedInStore(null);
-    } catch {
+    } catch (error) {
       setOverrideListedInStore(null); // revert
-      onCommitError?.();
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
+      handleError(error as ApolloError);
     } finally {
       setListedInStoreSaving(false);
     }
@@ -203,9 +206,10 @@ export const useVcSettingsTabData = ({ vcId, onCommitError }: UseVcSettingsTabDa
       });
       await refetchVc();
       setOverrideContentVisible(null);
-    } catch {
+    } catch (error) {
       setOverrideContentVisible(null);
-      onCommitError?.();
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
+      handleError(error as ApolloError);
     } finally {
       setContentVisibleSaving(false);
     }
@@ -259,7 +263,10 @@ export const useVcSettingsTabData = ({ vcId, onCommitError }: UseVcSettingsTabDa
       setPromptDraft(null);
       flashPromptSaved();
     } catch (err) {
-      setPromptStatus({ kind: 'error', message: err instanceof Error ? err.message : 'Save failed' });
+      setPromptStatus({
+        kind: 'error',
+        message: serverErrorMessage(err, err instanceof Error ? err.message : 'Save failed'),
+      });
     }
   };
 
@@ -315,7 +322,10 @@ export const useVcSettingsTabData = ({ vcId, onCommitError }: UseVcSettingsTabDa
       setModelDraft(null);
       flashExternalSaved();
     } catch (err) {
-      setExternalStatus({ kind: 'error', message: err instanceof Error ? err.message : 'Save failed' });
+      setExternalStatus({
+        kind: 'error',
+        message: serverErrorMessage(err, err instanceof Error ? err.message : 'Save failed'),
+      });
     }
   };
 
@@ -380,7 +390,10 @@ export const useVcSettingsTabData = ({ vcId, onCommitError }: UseVcSettingsTabDa
       setGraphDraft(null);
       flashGraphSaved();
     } catch (err) {
-      setGraphStatus({ kind: 'error', message: err instanceof Error ? err.message : 'Save failed' });
+      setGraphStatus({
+        kind: 'error',
+        message: serverErrorMessage(err, err instanceof Error ? err.message : 'Save failed'),
+      });
     }
   };
 
@@ -395,7 +408,10 @@ export const useVcSettingsTabData = ({ vcId, onCommitError }: UseVcSettingsTabDa
       setGraphDraft(null);
       flashGraphSaved();
     } catch (err) {
-      setGraphStatus({ kind: 'error', message: err instanceof Error ? err.message : 'Reset failed' });
+      setGraphStatus({
+        kind: 'error',
+        message: serverErrorMessage(err, err instanceof Error ? err.message : 'Reset failed'),
+      });
     }
   };
 
@@ -405,8 +421,9 @@ export const useVcSettingsTabData = ({ vcId, onCommitError }: UseVcSettingsTabDa
       await updatePlatformSettings({
         variables: { settingsData: { virtualContributorID: vcId, settings: { promptGraphEditingEnabled: next } } },
       });
-    } catch {
-      onCommitError?.();
+    } catch (error) {
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
+      handleError(error as ApolloError);
     }
   };
 

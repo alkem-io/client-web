@@ -1,5 +1,7 @@
+import { ApolloError } from '@apollo/client';
 import { useTranslation } from 'react-i18next';
 import { useUpdateCalloutsSortOrderMutation } from '@/core/apollo/generated/apollo-hooks';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 
@@ -23,8 +25,8 @@ type UseCrdCalloutMoveActionsParams = {
 
 /**
  * Move-actions helper (plan D9 / T065). Given the ordered callout-id list plus
- * a callout id, returns `{ isTop, isBottom, onMove* }`. On mutation failure,
- * surfaces a localized toast via `useNotification` and leaves the cache
+ * a callout id, returns `{ isTop, isBottom, onMove* }`. A mutation failure shows one
+ * message with the server's reason (the native client has no global error link), and leaves the cache
  * untouched — Apollo's normalized cache re-reads the original `sortOrder` on
  * the next list query.
  */
@@ -33,8 +35,10 @@ export function useCrdCalloutMoveActions({
   orderedCalloutIds,
   calloutId,
 }: UseCrdCalloutMoveActionsParams): CalloutMoveActions {
-  const { t } = useTranslation('crd-space');
   const notify = useNotification();
+  const handleError = useApolloErrorHandler();
+  // A failure that carries no Apollo error gets the generic message.
+  const { t: tCore } = useTranslation();
   const [updateSortOrder, { loading: submitting }] = useUpdateCalloutsSortOrderMutation();
 
   const index = orderedCalloutIds.indexOf(calloutId);
@@ -56,7 +60,10 @@ export function useCrdCalloutMoveActions({
       });
     } catch (err) {
       logError(new Error('Callout sort-order update failed', { cause: err as Error }));
-      notify(t('contextMenu.moveFailed'), 'error');
+      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has
+      // no global error link.
+      if (err instanceof ApolloError) handleError(err);
+      else notify(tCore('apollo.errors.generic'), 'error');
     }
   };
 

@@ -1,8 +1,8 @@
 import { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useReplaceCollaboraDocumentMutation } from '@/core/apollo/generated/apollo-hooks';
 import type { CollaboraDocumentType } from '@/core/apollo/generated/graphql-schema';
+import { useRequestOfficeReplacementMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type { DocumentImportError } from '@/crd/forms/callout/DocumentImportZone';
@@ -31,10 +31,14 @@ type CollaboraFramingReplaceConnectorProps = {
   currentTitle: string;
 };
 
-// Server error `extensions.code`s we map to a specific client surface, mirroring
-// the create-callout upload path (CalloutFormConnector). Anything else — including
-// the active-edit block and content/type rejections, which arrive as BAD_USER_INPUT
-// ValidationExceptions — surfaces the server's own message inline (FR-004/005/006/012/013).
+// The selected Phase-1 extension determines the declared MIME even when the OS
+// supplies application/octet-stream. File verifies the actual bytes.
+const replacementMIME: Readonly<Record<string, string>> = {
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.pdf': 'application/pdf',
+};
 const CODE_FORMAT_NOT_SUPPORTED = 'FORMAT_NOT_SUPPORTED';
 const CODE_STORAGE_UPLOAD_FAILED = 'STORAGE_UPLOAD_FAILED';
 const CODE_STORAGE_SERVICE_UNAVAILABLE = 'STORAGE_SERVICE_UNAVAILABLE';
@@ -43,7 +47,7 @@ const CODE_STORAGE_SERVICE_UNAVAILABLE = 'STORAGE_SERVICE_UNAVAILABLE';
  * Container for the Collabora framing document **replace** flow
  * (workspace#014-officedocs-replace-file). Owns the staged file, the client-side
  * validation (extension + size via `validateCollaboraImportFile`, plus the
- * same-type pre-check), the editable title, the replace mutation, and the mapping
+ * same-type pre-check), the replace grant and its byte PUT, and the mapping
  * of both client and server errors to user-readable messages. Renders the
  * purpose-built `ReplaceCollaboraDocumentDialog`.
  */
@@ -60,9 +64,10 @@ export function CollaboraFramingReplaceConnector({
   const [file, setFile] = useState<File | null>(null);
   const [importError, setImportError] = useState<DocumentImportError | null>(null);
   const [titleValue, setTitleValue] = useState('');
+  const [loading, setLoading] = useState(false);
   const [serverErrorMessage, setServerErrorMessage] = useState<string | null>(null);
 
-  const [replaceCollaboraDocument, { loading }] = useReplaceCollaboraDocumentMutation();
+  const [requestReplacement] = useRequestOfficeReplacementMutation();
 
   const formatList = COLLABORA_IMPORT_EXTENSIONS_P1.join(', ');
   const capMb = Math.round(COLLABORA_IMPORT_MAX_BYTES / (1024 * 1024));
@@ -79,7 +84,7 @@ export function CollaboraFramingReplaceConnector({
     : t('callout.documentImportMaxSize', { cap: capMb });
 
   /**
-   * Clear the staged file + its derived title. Used on cancel and on client-side
+   * Clear the staged file. Used on cancel and on client-side
    * rejections; server-side rejections intentionally keep the file staged (the
    * user retries via the always-visible `serverErrorMessage` alert).
    */
@@ -116,8 +121,6 @@ export function CollaboraFramingReplaceConnector({
       return;
     }
 
-    // Prefill the editable title with the incoming file's name (FR-015). The staged
-    // file card shows the file itself, so we don't display the name separately.
     setImportError(null);
     setFile(next);
     setTitleValue(filenameWithoutExtension(next.name));
@@ -187,26 +190,47 @@ export function CollaboraFramingReplaceConnector({
     // localized generic message rather than a raw one, and log it — these are the
     // genuine infra failures worth capturing in Sentry.
     setServerErrorMessage(t('callout.documentReplaceError'));
-    logError(err instanceof Error ? err : new Error('replaceCollaboraDocument mutation failed'));
+    logError(err instanceof Error ? err : new Error('Office replacement upload failed'));
   };
 
   const handleConfirm = async () => {
-    if (!file || importError) return;
+    if (!file || importError || !currentExtension || loading) return;
+    const mime = replacementMIME[currentExtension];
     setServerErrorMessage(null);
+    setLoading(true);
     try {
-      await replaceCollaboraDocument({
-        variables: {
-          file,
-          // The chosen title is persisted as the document's display name by the
-          // server; omit when the field is blank.
-          replaceData: { ID: collaboraDocumentId, displayName: titleValue.trim() || undefined },
-        },
+      const { data } = await requestReplacement({
+        variables: { owner: collaboraDocumentId, mime, size: file.size, displayName: titleValue.trim() || undefined },
       });
+      if (!data) throw new Error('Office replacement grant was missing');
+      const { token, url } = data.requestUpload;
+      const response = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': mime,
+          'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+        },
+        body: file,
+      });
+      if (!response.ok) {
+        const refusal = (await response.json().catch(() => null)) as { error?: string } | null;
+        if (refusal?.error === 'document_locked') {
+          setServerErrorMessage(t('callout.documentReplaceLocked'));
+        } else if (response.status === 415) {
+          setServerErrorMessage(t('callout.documentImportErrorUnsupported', { formats: formatList }));
+        } else {
+          setServerErrorMessage(t('callout.documentReplaceError'));
+        }
+        return;
+      }
       notify(t('callout.documentReplaceSuccess'), 'success');
       reset();
       onOpenChange(false);
     } catch (err) {
       handleServerError(err);
+    } finally {
+      setLoading(false);
     }
   };
 

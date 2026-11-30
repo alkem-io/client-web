@@ -1,16 +1,21 @@
-import { useApolloClient } from '@apollo/client';
+import { useApolloClient, useMutation } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useUnsubscribeFromPushNotificationsMutation } from '@/core/apollo/generated/apollo-hooks';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { isInvalidSession } from '@/core/apollo/v2/isSessionStoreUnavailable';
 import { useRetireV2ForNavigation } from '@/core/apollo/v2/V2ApolloProvider';
 import {
+  _AUTH_LOGIN_PATH,
   OIDC_RECOVERY_ATTEMPTED_KEY,
+  PARAM_NAME_LOGOUT_SIGN_IN_AGAIN,
   STORAGE_KEY_RETURN_URL,
 } from '@/core/auth/authentication/constants/authentication.constants';
 import { useLogoutUrl } from '@/core/auth/authentication/hooks/useLogoutUrl';
 import { useReturnUrl, useSignUpRoundTrip } from '@/core/auth/authentication/utils/useSignUpReturnUrl';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import { runMatrixLogoutCleanup } from '@/core/matrix/logoutCleanup';
+import { useQueryParams } from '@/core/routing/useQueryParams';
 import Loading from '@/core/ui/loading/Loading';
 import { AuthCard } from '@/crd/components/auth/AuthCard';
 import { Button } from '@/crd/primitives/button';
@@ -21,12 +26,40 @@ import {
   PUSH_SUBSCRIPTION_ID_KEY,
   PUSH_USER_DISABLED_KEY,
 } from '@/main/pushNotifications/constants';
+import {
+  UnregisterDevicePushTokenDocument,
+  type UnregisterDevicePushTokenVariables,
+} from '@/main/pushNotifications/devicePushTokenMutations';
 import { clearMessagingDrafts } from '@/main/userMessaging/messagingDrafts';
 
-async function cleanupPushSubscription(): Promise<boolean> {
+/**
+ * Upstream's logout push cleanup (16f797efe LogoutPage.tsx:25-65): the server unsubscribe and the device-token unbind
+ * go out again; a binding the server did not release stays reported, so the page says the cleanup is incomplete.
+ */
+async function cleanupPushSubscription(
+  unsubscribeMutation: ReturnType<typeof useUnsubscribeFromPushNotificationsMutation>[0],
+  unregisterDeviceToken: (options: { variables: UnregisterDevicePushTokenVariables }) => Promise<unknown>
+): Promise<boolean> {
   try {
-    const nativeBinding = localStorage.getItem(DEVICE_PUSH_TOKEN_KEY) !== null;
-    let browserBinding = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY) !== null;
+    const subscriptionId = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY);
+    if (subscriptionId) {
+      await unsubscribeMutation({ variables: { subscriptionData: { subscriptionID: subscriptionId } } }).catch(
+        () => {}
+      );
+    }
+    // The cross-user-leak control: an unbound token keeps delivering this user's notifications to the device.
+    const deviceToken = localStorage.getItem(DEVICE_PUSH_TOKEN_KEY);
+    let nativeBinding = deviceToken !== null;
+    if (deviceToken) {
+      nativeBinding = await unregisterDeviceToken({ variables: { token: deviceToken } }).then(
+        () => {
+          localStorage.removeItem(DEVICE_PUSH_TOKEN_KEY);
+          return false;
+        },
+        () => true
+      );
+    }
+    let browserBinding = subscriptionId !== null;
     if ('serviceWorker' in navigator) {
       const registration = await navigator.serviceWorker.getRegistration();
       const subscription = await registration?.pushManager.getSubscription();
@@ -50,10 +83,16 @@ const LogoutPage = () => {
   const client = useApolloClient();
   const retireForNavigation = useRetireV2ForNavigation();
   const { getLogoutUrl, outcome, error } = useLogoutUrl();
+  const signInAgain = useQueryParams().get(PARAM_NAME_LOGOUT_SIGN_IN_AGAIN) === 'true';
   const { clearReturnUrl } = useReturnUrl();
   const { clearArmed } = useSignUpRoundTrip();
   const [starting, setStarting] = useState(true);
   const [cleanup, setCleanup] = useState({ local: false, push: false });
+  const [unsubscribeMutation] = useUnsubscribeFromPushNotificationsMutation({ context: OWN_ERROR_HANDLING });
+  const [unregisterDeviceToken] = useMutation<
+    { unregisterDevicePushToken: boolean },
+    UnregisterDevicePushTokenVariables
+  >(UnregisterDevicePushTokenDocument, { context: OWN_ERROR_HANDLING });
   const started = useRef(false);
   const invalidSession = isInvalidSession(foundation.error);
   const foundationUnavailable = !invalidSession && (foundation.error || (!foundation.loading && !foundation.data));
@@ -73,16 +112,19 @@ const LogoutPage = () => {
         sessionStorage.removeItem(OIDC_RECOVERY_ATTEMPTED_KEY);
       }),
     ]);
-    const push = await cleanupPushSubscription();
+    const push = await cleanupPushSubscription(unsubscribeMutation, unregisterDeviceToken);
     const localIncomplete = local.some(result => result.status === 'rejected');
     setCleanup({ local: localIncomplete, push });
-    const next = await getLogoutUrl(session);
+    const next = await getLogoutUrl(session, signInAgain);
     setStarting(false);
     const destination =
       next?.kind === 'redirect'
         ? next.url
         : next?.kind === 'cleared' && !localIncomplete && !push
-          ? ROUTE_HOME
+          ? // Land on the sign-in when the logout was asked to (signInAgain), else on the public home page.
+            next.signInAgain
+            ? _AUTH_LOGIN_PATH
+            : ROUTE_HOME
           : undefined;
     if (destination) {
       await Promise.allSettled([retireForNavigation()]);

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { EmojiPicker } from '@/crd/components/common/EmojiPicker';
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
 import { VirtualContributorBadge } from '@/crd/components/common/VirtualContributorBadge';
+import { ContributorHoverCard, type ContributorPreviewData } from '@/crd/components/contributor/ContributorHoverCard';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
@@ -21,6 +22,7 @@ type CommentItemProps = {
    *  button and the add-reaction picker are hidden, and the reaction pills
    *  become non-interactive (still visible). */
   canComment?: boolean;
+  canReact?: boolean;
   /** True when this comment's Reply button has been toggled on. Drives the
    *  Reply button's aria-expanded state — the reply input itself is rendered
    *  by the parent CommentThread (positioned at the END of the reply group
@@ -36,6 +38,7 @@ type CommentItemProps = {
    *  thread uses the same id on the input container so the relationship is
    *  exposed to assistive tech even though the input renders elsewhere. */
   replyInputId?: string;
+  onMessageContributor?: (contributor: ContributorPreviewData) => void;
 };
 
 export function CommentItem({
@@ -45,9 +48,11 @@ export function CommentItem({
   onRemoveReaction,
   isReply,
   canComment = true,
+  canReact = canComment,
   isReplyOpen = false,
   onToggleReply,
   replyInputId,
+  onMessageContributor,
 }: CommentItemProps) {
   const { t } = useTranslation('crd-space');
 
@@ -69,21 +74,31 @@ export function CommentItem({
   // caption-less media event's filename body is not echoed above its own attachment.
   const hasText = hasRenderableText(comment.content, comment.attachments);
 
+  const avatarLink = (
+    <a
+      href={comment.author.profileUrl}
+      onClick={e => e.stopPropagation()}
+      aria-label={comment.author.name}
+      className="relative z-10 block shrink-0 self-start rounded-full -m-0.5 p-0.5 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Avatar className="h-8 w-8">
+        {comment.author.avatarUrl && <AvatarImage src={comment.author.avatarUrl} alt={comment.author.name} />}
+        <AvatarFallback className="text-caption">{comment.author.name.charAt(0)}</AvatarFallback>
+      </Avatar>
+    </a>
+  );
+
   return (
     <div className={cn('group/comment space-y-1.5', isReply && 'ml-6 md:ml-10')}>
       <div className="flex gap-3">
         {comment.author.profileUrl ? (
-          <a
-            href={comment.author.profileUrl}
-            onClick={e => e.stopPropagation()}
-            aria-label={comment.author.name}
-            className="relative z-10 block shrink-0 self-start rounded-full -m-0.5 p-0.5 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Avatar className="h-8 w-8">
-              {comment.author.avatarUrl && <AvatarImage src={comment.author.avatarUrl} alt={comment.author.name} />}
-              <AvatarFallback className="text-caption">{comment.author.name.charAt(0)}</AvatarFallback>
-            </Avatar>
-          </a>
+          comment.author.preview ? (
+            <ContributorHoverCard contributor={comment.author.preview} onMessage={onMessageContributor}>
+              {avatarLink}
+            </ContributorHoverCard>
+          ) : (
+            avatarLink
+          )
         ) : (
           <Avatar className="h-8 w-8 shrink-0">
             {comment.author.avatarUrl && <AvatarImage src={comment.author.avatarUrl} alt={comment.author.name} />}
@@ -105,6 +120,7 @@ export function CommentItem({
               ) : (
                 hasText && (
                   <MarkdownContent
+                    newTabLinks="external"
                     content={comment.content}
                     className="break-words text-body text-foreground [&_p]:mb-0 [&_p]:leading-normal [&_p]:text-foreground"
                   />
@@ -120,7 +136,7 @@ export function CommentItem({
           {!comment.isDeleted && (
             <CommentReactions
               reactions={comment.reactions}
-              canReact={canComment}
+              canReact={canReact}
               onAdd={handleAddReaction}
               onRemove={emoji => onRemoveReaction(comment.id, emoji)}
             />
@@ -128,9 +144,10 @@ export function CommentItem({
 
           {!comment.isDeleted && (
             <div className="flex items-center gap-1">
-              {canComment && (
+              {canReact && (
                 <EmojiPicker
                   onSelect={handleAddReaction}
+                  mode="reaction"
                   trigger={
                     <Button
                       type="button"

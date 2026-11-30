@@ -1,0 +1,54 @@
+fragment NativeCalendarEvent on Post {
+  id
+  handle
+  about { displayName description }
+  content {
+    ... on EventContent {
+      allDay
+      startsAt
+      endsAt
+      startsOn
+      endsOn
+      type
+      rollUp
+    }
+  }
+  room { id messageCount can { react deleteAny } }
+  can { comment }
+}
+
+query NativeSpaceEvents($space: UUID!, $includeSubspaces: Boolean!, $after: String) {
+  spaceEvents(space: $space, includeSubspaces: $includeSubspaces, first: 500, after: $after) {
+    edges {
+      cursor
+      node {
+        ...NativeCalendarEvent
+        space { id url about { displayName } }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+
+query NativeCalendarEventDetail($id: UUID!) {
+  post(id: $id) {
+    ...NativeCalendarEvent
+    about { location }
+    tags
+    links { id title uri description }
+    author {
+      id
+      url
+      about {
+        displayName
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+      }
+    }
+    createdAt
+    content {
+      ... on EventContent {
+        calendarLinks { provider url }
+      }
+    }
+  }
+}

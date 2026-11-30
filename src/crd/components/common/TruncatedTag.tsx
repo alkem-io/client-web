@@ -1,5 +1,6 @@
 import type { VariantProps } from 'class-variance-authority';
 import { useEffect, useRef, useState } from 'react';
+import { observeElementSize } from '@/crd/lib/observeElementSize';
 import { cn } from '@/crd/lib/utils';
 import { badgeVariants } from '@/crd/primitives/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
@@ -25,11 +26,7 @@ export function TruncatedTag({ text, variant = 'secondary', className }: Truncat
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const check = () => setIsTruncated(el.scrollWidth > el.clientWidth);
-    check();
-    const observer = new ResizeObserver(check);
-    observer.observe(el);
-    return () => observer.disconnect();
+    return observeElementSize(el, () => setIsTruncated(el.scrollWidth > el.clientWidth));
   }, [text]);
 
   return (

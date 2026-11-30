@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
     clearSession: vi.fn(),
   },
   noticeProps: undefined as undefined | { onBackToWhiteboard: () => void; onGoToWebsite: () => void },
+  viewer: undefined as undefined | { session: { authenticated: boolean }; actor: { actorType: string } | null },
   flow: undefined as undefined | { id: string; active?: string; ui: { nodes: unknown[]; messages: unknown[] } },
   signUpCardProps: undefined as
     | undefined
@@ -80,7 +81,9 @@ vi.mock('@/core/auth/authentication/utils/useSignUpReturnUrl', () => ({
   useSignUpRoundTrip: () => ({ armed: false, arm: vi.fn(), clearArmed: vi.fn() }),
 }));
 // An anonymous visitor: the sign-up page renders (a signed-in one is sent home, IdentityRoute.test).
-vi.mock('@/core/foundation/NativeFoundationProvider', () => ({ useNativeFoundation: () => ({ data: undefined }) }));
+vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
+  useNativeFoundation: () => ({ data: h.viewer && { viewer: h.viewer } }),
+}));
 vi.mock('@/core/analytics/SentryTransactionScopeContext', () => ({ useTransactionScope: () => {} }));
 vi.mock('@/core/routing/usePageTitle', () => ({ usePageTitle: () => {} }));
 vi.mock('@/core/routing/useQueryParams', () => ({ useQueryParams: () => new URLSearchParams('') }));
@@ -95,6 +98,7 @@ const renderRoute = () =>
       <Routes>
         <Route path="/" element={<SignUpCrdRoute />} />
         <Route path="/login" element={<div data-testid="duplicate-login" />} />
+        <Route path="/home" element={<div data-testid="home" />} />
       </Routes>
     </MemoryRouter>
   );
@@ -107,6 +111,7 @@ describe('SignUpCrdRoute — guest return notice wiring', () => {
     h.guest.handleGoToWebsite.mockReset();
     h.guest.clearSession.mockReset();
     h.noticeProps = undefined;
+    h.viewer = undefined;
     h.flow = undefined;
     h.signUpCardProps = undefined;
     sessionStorage.clear();
@@ -120,6 +125,20 @@ describe('SignUpCrdRoute — guest return notice wiring', () => {
 
     expect(screen.getByTestId('guest-return-notice')).toBeInTheDocument();
     expect(screen.getByTestId('crd-signup-card')).toBeInTheDocument();
+  });
+
+  it('keeps a guest (an authenticated offer session) on sign-up, with the return notice', () => {
+    h.viewer = { session: { authenticated: true }, actor: { actorType: 'guest' } };
+    h.guest.shouldShowNotification = true;
+    renderRoute();
+    expect(screen.getByTestId('guest-return-notice')).toBeInTheDocument();
+    expect(screen.queryByTestId('home')).toBeNull();
+  });
+
+  it('sends a registered signed-in visitor home, as legacy NotAuthenticatedRoute', () => {
+    h.viewer = { session: { authenticated: true }, actor: { actorType: 'user' } };
+    renderRoute();
+    expect(screen.getByTestId('home')).toBeInTheDocument();
   });
 
   it('[US1] does not render the notice when there is no active guest session; form unchanged (FR-008)', () => {
@@ -177,6 +196,7 @@ describe('SignUpCrdRoute / RegistrationCrdRoute — accept-terms persistence acr
     h.guest.shouldShowNotification = false;
     h.guest.whiteboardUrl = null;
     h.noticeProps = undefined;
+    h.viewer = undefined;
     h.signUpCardProps = undefined;
     sessionStorage.clear();
   });
@@ -253,6 +273,7 @@ describe('SignUpCrdRoute — provider-arrival signpost (FR-013/FR-014)', () => {
     h.guest.shouldShowNotification = false;
     h.guest.whiteboardUrl = null;
     h.noticeProps = undefined;
+    h.viewer = undefined;
     h.flow = undefined;
     h.signUpCardProps = undefined;
     sessionStorage.clear();

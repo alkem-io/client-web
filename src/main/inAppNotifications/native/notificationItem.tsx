@@ -1,0 +1,89 @@
+import type { TFunction } from 'i18next';
+import type { MatrixClient } from 'matrix-js-sdk';
+import { useEffect, useState } from 'react';
+import { validate as isUUID } from 'uuid';
+import {
+  NotificationState,
+  type V2InboxFacesQuery,
+  type V2InboxQuery,
+} from '@/core/apollo/generated-v2/graphql-schema';
+import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
+import type { CrdNotificationItemData } from '@/crd/layouts/types';
+import { getInitials } from '@/crd/lib/getInitials';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
+import { formatTimeElapsed } from '@/domain/shared/utils/formatTimeElapsed';
+import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
+
+type Notice = NonNullable<V2InboxQuery['notifications']>['edges'][number]['node'];
+type Face = V2InboxFacesQuery['readMeta'][number]['meta'];
+
+const ref = (refs: object, key: string) => {
+  const ids = (refs as Record<string, unknown>)[key];
+  return Array.isArray(ids) && ids.length === 1 && typeof ids[0] === 'string' && isUUID(ids[0]) ? ids[0] : undefined;
+};
+
+export function noticeContent(payload: unknown) {
+  const value = payload && typeof payload === 'object' ? payload : {};
+  const refs = 'refs' in value && value.refs && typeof value.refs === 'object' ? value.refs : {};
+  const actor = ref(refs, 'actors');
+  const destination = ref(refs, 'posts') ?? ref(refs, 'organizations') ?? ref(refs, 'spaces') ?? actor;
+  const contact = 'message' in value && typeof value.message === 'string' ? value.message.trim() : undefined;
+  return { face: actor ?? destination, destination, room: ref(refs, 'rooms'), message: ref(refs, 'messages'), contact };
+}
+
+export function notificationItem(
+  notice: Notice,
+  content: ReturnType<typeof noticeContent>,
+  face: Face | undefined,
+  client: MatrixClient | null,
+  t: TFunction<'crd-notifications'>,
+  tCommon: TFunction
+): CrdNotificationItemData {
+  const title = t(`notifications.purposes.${notice.type}`, { defaultValue: notice.type.replaceAll('_', ' ') });
+  const room = content.room && client ? nativeMatrixId(content.room, '!', client) : undefined;
+  return {
+    id: notice.id,
+    title: face?.displayName ? `${title} · ${face.displayName}` : title,
+    avatarUrl: aboutImage(face, 'avatar')?.uri,
+    avatarFallback: getInitials(face?.displayName ?? ''),
+    isUnread: notice.state === NotificationState.Unread,
+    timestamp: formatTimeElapsed(notice.createdAt, tCommon),
+    description: content.contact ? (
+      <InlineMarkdown content={content.contact} disableLinks={true} />
+    ) : client && room && content.message ? (
+      <RoomNoticePreview key={content.message} client={client} room={room} eventId={`$${content.message}`} />
+    ) : undefined,
+  };
+}
+
+const attachmentLabels = new Map([
+  ['m.image', 'Image'],
+  ['m.video', 'Video'],
+  ['m.audio', 'Audio'],
+  ['m.file', 'Attachment'],
+  ['m.sticker', 'Sticker'],
+]);
+
+function RoomNoticePreview({ client, room, eventId }: { client: MatrixClient; room: string; eventId: string }) {
+  const [preview, setPreview] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    void client.fetchRoomEvent(room, eventId).then(
+      event => {
+        if (!active || event.unsigned?.redacted_because) return;
+        const { body, filename, msgtype } = event.content ?? {};
+        const text = typeof body === 'string' ? body.trim() : '';
+        const kind = event.type === 'm.sticker' ? event.type : msgtype;
+        const attachment = attachmentLabels.get(kind ?? '');
+        // Matrix stores a filename in body when an attachment has no caption.
+        const hasCaption = kind !== 'm.sticker' && typeof filename === 'string' && text !== filename.trim();
+        setPreview(!attachment || (hasCaption && text) ? text : attachment);
+      },
+      () => undefined
+    );
+    return () => {
+      active = false;
+    };
+  }, [client, room, eventId]);
+  return preview ? <InlineMarkdown content={preview} disableLinks={true} /> : null;
+}

@@ -205,7 +205,7 @@ describe('isColumnTitleTooShort — Edit Details title minimum', () => {
 });
 
 describe('LayoutPoolColumn — locked while the layout is saving', () => {
-  const callout = { id: 'c-1', title: 'Post', description: '', flowStateTagsetId: 't-1', profileUrl: '' };
+  const callout = { id: 'c-1', title: 'Post', description: '', profileUrl: '' };
   const renderLocked = (locked: boolean) =>
     render(
       <DndContext>

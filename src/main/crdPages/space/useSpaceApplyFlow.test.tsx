@@ -1,17 +1,20 @@
 import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
-import { fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, test, vi } from 'vitest';
 import { SpacePageDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { memberContext, memberFoundationTestData } from '@/core/foundation/foundationTestData';
+import { NativeFoundationContext } from '@/core/foundation/NativeFoundationProvider';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { spacePageVariables } from '@/domain/space/hooks/useSpacePage';
 import { useSpaceApplyFlow } from './useSpaceApplyFlow';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
-  Trans: ({ values }: { values: Record<string, string> }) => <span>{values.user}</span>,
+  Trans: ({ values }: { values?: Record<string, string> }) => <span>{values?.user}</span>,
 }));
 vi.mock('@/main/routing/urlResolver/native/useNativeRouteSpace', () => ({
   useNativeRouteSpace: () => ({
@@ -45,10 +48,7 @@ const node = (status: string, can: string[], parentStatus: string, parentCan: st
     tagline: null,
     description: null,
     location: null,
-    facets: [],
-    avatar: null,
-    banner: null,
-    card: null,
+    ...aboutFacetFixture(),
   },
   links: [],
   classifications: [],
@@ -57,6 +57,7 @@ const node = (status: string, can: string[], parentStatus: string, parentCan: st
   host: null,
   leads: [],
   stages: [],
+  currentStage: null,
   membership: { __typename: 'Membership', roles: [], status, request: null },
   parent: {
     __typename: 'Space',
@@ -70,15 +71,35 @@ const node = (status: string, can: string[], parentStatus: string, parentCan: st
   ...extra,
 });
 
-function renderFlow(data: ReturnType<typeof node>) {
+// The legacy reads next to the D2 document (the guidelines references, the invitation hydration) find nothing here.
+const LEGACY_READS = ['ApplicationDialog', 'SpacePrivileges', 'PendingMembershipsSpace', 'PendingMembershipsUser'];
+
+function renderFlow(data: ReturnType<typeof node>, writeRefused = false) {
   const sent: string[] = [];
+  const writes: Record<string, unknown>[] = [];
   const client = new ApolloClient({
     cache: createV2Cache(),
     link: new ApolloLink(
       operation =>
         new Observable(observer => {
           sent.push(operation.operationName);
-          observer.error(new Error('unexpected'));
+          if (operation.operationName === 'SpacePage') {
+            observer.next({ data: { node: data } });
+          } else if (LEGACY_READS.includes(operation.operationName)) {
+            observer.next({ data: { lookup: { __typename: 'LookupQueryResults', space: null, user: null } } });
+          } else {
+            writes.push(operation.variables);
+            const result =
+              operation.operationName === 'JoinSpace'
+                ? { joinSpace: { node: { __typename: 'Space', id: 'space' } } }
+                : { apply: { request: { __typename: 'MembershipRequest', id: 'request', state: 'NEW' } } };
+            observer.next(
+              writeRefused
+                ? { errors: [{ message: 'forbidden', extensions: { code: 'FORBIDDEN' } }] }
+                : { data: result }
+            );
+          }
+          observer.complete();
         })
     ),
   });
@@ -90,7 +111,11 @@ function renderFlow(data: ReturnType<typeof node>) {
   const wrapper = ({ children }: PropsWithChildren) => (
     <ApolloProvider client={client}>
       <GlobalStateProvider>
-        <MemoryRouter>{children}</MemoryRouter>
+        <MemoryRouter>
+          <NativeFoundationContext value={{ data: memberFoundationTestData(), loading: false, refetch: vi.fn() }}>
+            {children}
+          </NativeFoundationContext>
+        </MemoryRouter>
       </GlobalStateProvider>
     </ApolloProvider>
   );
@@ -117,7 +142,7 @@ function renderFlow(data: ReturnType<typeof node>) {
     );
   };
   const renderDialogs = () => render(<Harness />, { wrapper });
-  return { sent, result, renderDialogs };
+  return { sent, writes, result, renderDialogs };
 }
 
 describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
@@ -144,7 +169,7 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     });
   });
 
-  test('an INBOUND INVITED request opens its detail: welcome message and inviter from D2, no request', () => {
+  test('an INBOUND INVITED request opens its detail: welcome message and inviter from D2, the guidelines hydrated', () => {
     const request = {
       __typename: 'MembershipRequest',
       id: 'request-1',
@@ -157,7 +182,7 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
         id: 'inviter',
         actorType: 'user',
         url: '/user/inviter',
-        about: { __typename: 'About', displayName: 'Inviter Name', avatar: null },
+        about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Inviter Name' },
       },
     };
     const membership = { __typename: 'Membership', roles: [], status: 'INVITED', request };
@@ -171,7 +196,7 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'accept' }));
     expect(screen.getByText('Join us!')).toBeInTheDocument();
     expect(screen.getAllByText('Inviter Name').length).toBeGreaterThan(0);
-    expect(sent).toEqual([]);
+    expect(sent).toEqual(['SpacePrivileges', 'PendingMembershipsUser']);
   });
 
   test('the apply dialog renders Space.applicationForm: description and questions', () => {
@@ -184,6 +209,47 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'apply' }));
     expect(screen.getByText('Tell us about you')).toBeInTheDocument();
     expect(screen.getByText('Why join?')).toBeInTheDocument();
-    expect(sent).toEqual([]);
+    expect(sent).toEqual(['ApplicationDialog']);
+  });
+
+  test('joins with the Viewer actor and refreshes the shared Space page once', async () => {
+    const { sent, writes, result } = renderFlow(node('NONE', ['join'], 'MEMBER', []));
+    await act(async () => result.current.buttonProps.onJoinClick?.());
+    await waitFor(() => expect(sent).toEqual(['JoinSpace', 'SpacePage']));
+    expect(writes).toEqual([{ actor: memberContext.effective, space: 'space' }]);
+  });
+
+  test.each([false, true])('submits the authored answer and handles refusal (refused=%s)', async refused => {
+    const applicationForm = {
+      description: 'Tell us about you',
+      questions: [{ question: 'Why join?', required: true, max_length: 500, sort_order: 7 }],
+    };
+    const { sent, writes, renderDialogs } = renderFlow(
+      node('NONE', ['apply'], 'MEMBER', [], { applicationForm }),
+      refused
+    );
+    renderDialogs();
+    fireEvent.click(screen.getByRole('button', { name: 'apply' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Why join?' }), { target: { value: 'To contribute' } });
+    fireEvent.click(screen.getByRole('button', { name: 'apply.apply' }));
+    await waitFor(() =>
+      expect(sent).toEqual(
+        refused
+          ? ['ApplicationDialog', 'SubmitMembershipApplication']
+          : ['ApplicationDialog', 'SubmitMembershipApplication', 'SpacePage']
+      )
+    );
+    expect(writes).toEqual([
+      {
+        actor: memberContext.effective,
+        target: 'space',
+        answers: [{ question: 'Why join?', value: 'To contribute', sort_order: 7 }],
+      },
+    ]);
+    if (refused) {
+      expect(screen.getByRole('textbox', { name: 'Why join?' })).toHaveValue('To contribute');
+    } else {
+      expect(screen.queryByRole('textbox', { name: 'Why join?' })).not.toBeInTheDocument();
+    }
   });
 });

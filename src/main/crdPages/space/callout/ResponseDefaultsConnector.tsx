@@ -1,9 +1,13 @@
 import { Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSpaceTemplatesManagerQuery } from '@/core/apollo/generated/apollo-hooks';
+import {
+  useResponseDefaultTemplateBodyLazyQuery,
+  useResponseDefaultWhiteboardPreviewLazyQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
 import { TemplatePicker } from '@/crd/components/templates/TemplatePicker';
-import type { TemplateType } from '@/crd/components/templates/types';
+import type { TemplateContent } from '@/crd/components/templates/types';
 import { ResponseDefaultsDialog } from '@/crd/forms/callout/ResponseDefaultsDialog';
 import type { MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
 import { Button } from '@/crd/primitives/button';
@@ -12,53 +16,134 @@ import type { WhiteboardDraftLifecycle } from '@/domain/collaboration/whiteboard
 import { WhiteboardDraftEditor } from '@/domain/collaboration/whiteboard/WhiteboardDraft/WhiteboardDraftEditor';
 import { useSpace } from '@/domain/space/context/useSpace';
 import type { ContributionDefaults, ResponseType } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
-import { useTemplatePicker } from '@/main/crdPages/templates/useTemplatePicker';
+import { useReportTemplateFailure } from '@/main/crdPages/templates/settingsTemplates/useReportTemplateFailure';
+import { useNativeTemplatePickerSources } from '@/main/crdPages/templates/settingsTemplates/useSettingsPostTemplatePicker';
 
 type ApplyDraft = (next: Partial<ContributionDefaults>) => void;
-type PickerHandle = ReturnType<typeof useTemplatePicker>;
-
 /**
- * D20, 2026-05-19 — small inner component rendered inside the dialog's render-prop `templateSlot`.
- * Owns the picker-apply effect: when `picker.selectedTemplateContent` resolves to a freshly-picked
- * template, it applies the matching field. The apply target is **per type**:
- *
- * - `post` → the dialog's draft via `applyDraft` (D20: the markdown editor binds to the draft, so
- *   the user sees the templated description immediately, can edit it, and Save/Cancel behave).
- * - `whiteboard` → the selected template's whiteboard id. The server copies the canonical snapshot
- *   and re-homes media when the callout is saved; no Yjs bytes cross GraphQL.
- *
- * Both callbacks are stored in refs so the effect's deps stay minimal and don't re-fire on each
- * parent render. State (`appliedFor`) resets each time the dialog re-opens — fresh apply per session.
+ * The chooser exists only inside the response-defaults dialog. D20 applies text to its draft; a whiteboard template
+ * applies the template's whiteboard id, whose snapshot the server copies when the callout is saved.
  */
-function TemplateApplyButton({ applyDraft, picker }: { applyDraft: ApplyDraft; picker: PickerHandle }) {
+function TemplateApplyButton({
+  applyDraft,
+  onWhiteboardSuperseded,
+  whiteboard,
+  rootSpaceId,
+}: {
+  applyDraft: ApplyDraft;
+  /** A chosen whiteboard template replaced the draft: the connector discards a draft made in this session. */
+  onWhiteboardSuperseded?: () => void;
+  whiteboard: boolean;
+  rootSpaceId?: string;
+}) {
   const { t } = useTranslation('crd-space');
-  const applyDraftRef = useRef(applyDraft);
-  applyDraftRef.current = applyDraft;
-  const selectedContent = picker.selectedTemplateContent;
-  const selectedId = picker.selectedTemplateId;
-  const [appliedFor, setAppliedFor] = useState<string | null>(null);
+  const { t: tCommon } = useTranslation();
+  const {
+    space: { accountId },
+  } = useSpace();
+  const report = useReportTemplateFailure();
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [preview, setPreview] = useState<{ id: string; content?: TemplateContent; unavailable?: boolean }>();
+  const [readBody] = useResponseDefaultTemplateBodyLazyQuery();
+  const [readWhiteboard] = useResponseDefaultWhiteboardPreviewLazyQuery();
+  const request = useRef(0);
+  const sources = useNativeTemplatePickerSources(
+    { rootSpaceId, accountId },
+    whiteboard ? 'DOCUMENT' : 'RESPONSE_DEFAULT',
+    open,
+    report
+  );
+  useEffect(
+    () => () => {
+      request.current += 1;
+    },
+    []
+  );
 
-  useEffect(() => {
-    if (!selectedContent || !selectedId || appliedFor === selectedId) return;
-    setAppliedFor(selectedId);
-    if (selectedContent.type === 'post') {
-      applyDraftRef.current({ postDescription: selectedContent.defaultDescription });
-    } else if (selectedContent.type === 'whiteboard' && selectedContent.sourceWhiteboardId) {
-      applyDraftRef.current({
-        sourceWhiteboardId: selectedContent.sourceWhiteboardId,
-        sourceCalloutId: undefined,
-        whiteboardContentAvailable: true,
-        clearWhiteboardContent: false,
-      });
+  const close = () => {
+    request.current += 1;
+    setOpen(false);
+  };
+
+  const read = async (id: string, apply: boolean) => {
+    const current = ++request.current;
+    setPreview({ id });
+    try {
+      const content = await readContent(id);
+      if (current !== request.current) return;
+      if (!content) {
+        setPreview({ id, unavailable: true });
+      } else if (apply && content.type === 'post') {
+        applyDraft({ postDescription: content.defaultDescription });
+        close();
+      } else if (apply && content.type === 'whiteboard' && content.sourceWhiteboardId) {
+        applyDraft({
+          // The chosen template becomes the response default, superseding a native draft made earlier; that draft
+          // follows the native lifecycle of a cleared default (discarded unless it was the accepted one).
+          whiteboardDraft: undefined,
+          sourceWhiteboardId: content.sourceWhiteboardId,
+          sourceCalloutId: undefined,
+          whiteboardContentAvailable: true,
+          clearWhiteboardContent: false,
+        });
+        onWhiteboardSuperseded?.();
+        close();
+      } else {
+        setPreview({ id, content });
+      }
+    } catch (error) {
+      if (current !== request.current) return;
+      setPreview(undefined);
+      report(error);
     }
-  }, [selectedContent, selectedId, appliedFor]);
+  };
+
+  const readContent = async (id: string): Promise<TemplateContent | undefined> => {
+    if (whiteboard) {
+      const { data, error } = await readWhiteboard({ variables: { id } });
+      if (error) throw error;
+      const document = data?.subtree?.edges[0]?.node;
+      if (!document || !('docType' in document) || document.docType !== 'EXCALIDRAW') return undefined;
+      const banner = sources.flatMap(source => source.templates).find(template => template.id === id)?.bannerUrl;
+      return { type: 'whiteboard', previewImageUrl: document.preview?.url ?? banner, sourceWhiteboardId: document.id };
+    }
+    const { data, error } = await readBody({ variables: { id } });
+    if (error) throw error;
+    const template = data?.node;
+    const description = template && 'about' in template ? template.about.response[0]?.value : undefined;
+    return typeof description === 'string' ? { type: 'post', defaultDescription: description } : undefined;
+  };
 
   return (
     <div className="space-y-1.5">
       <Label className="text-body text-foreground">{t('responseDefaults.template')}</Label>
-      <Button variant="outline" size="sm" onClick={picker.openPicker}>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setSearch('');
+          setPreview(undefined);
+          setOpen(true);
+        }}
+      >
         {t('responseDefaults.templatePlaceholder')}
       </Button>
+      <TemplatePicker
+        mode="select"
+        open={open}
+        onClose={close}
+        sources={sources}
+        search={search}
+        onSearchChange={setSearch}
+        allowedTypes={[whiteboard ? 'whiteboard' : 'post']}
+        onPreview={id => void read(id, false)}
+        onSelect={id => (id === null ? close() : void read(id, true))}
+        previewId={preview?.id}
+        previewContent={preview?.content}
+        previewLoading={Boolean(preview && !preview.unavailable && !preview.content)}
+        previewNotice={preview?.unavailable ? tCommon(NOT_AVAILABLE_YET_KEY) : undefined}
+      />
     </div>
   );
 }
@@ -67,7 +152,7 @@ type ResponseDefaultsConnectorProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   type: ResponseType;
-  /** Parent space id — drives the templates-set lookup so the picker can offer the Space source section. */
+  /** Top-level space id, the scope of the Space section of the picker. */
   spaceId?: string;
   values: ContributionDefaults;
   onSave: (next: ContributionDefaults) => void;
@@ -124,16 +209,6 @@ export function ResponseDefaultsConnector({
     }
     wasOpen.current = open;
   }, [open, values.whiteboardDraft?.whiteboardID]);
-  const {
-    space: { accountId },
-  } = useSpace();
-
-  // Resolve the space's templates set so the picker can offer the Space source section.
-  const { data: tmData } = useSpaceTemplatesManagerQuery({ variables: { spaceId: spaceId ?? '' }, skip: !spaceId });
-  const spaceTemplatesSetId = tmData?.lookup.space?.templatesManager?.templatesSet?.id;
-  const pickerType: TemplateType = type === 'whiteboard' ? 'whiteboard' : 'post';
-  const picker = useTemplatePicker({ allowedTypes: [pickerType], spaceTemplatesSetId, accountId });
-
   // D20, 2026-05-19 — template-apply target is per type. `post` writes the dialog's draft via the
   // render-prop slot's `applyDraft` helper (the markdown editor binds to the draft, so the value is
   // visible/editable and Save/Cancel behave). This replaced the old
@@ -141,9 +216,18 @@ export function ResponseDefaultsConnector({
   // populate `defaultDescription` (no sync effect for that field), (b) was overwritten by the
   // dialog's stale draft on Save, and (c) leaked to the parent on Cancel.
   const supportsTemplate = type === 'post' || type === 'memo' || type === 'whiteboard';
-  const templateSlot = supportsTemplate
-    ? ({ applyDraft }: { applyDraft: ApplyDraft }) => <TemplateApplyButton applyDraft={applyDraft} picker={picker} />
-    : undefined;
+  const templateSlot =
+    open && supportsTemplate
+      ? ({ applyDraft }: { applyDraft: ApplyDraft }) => (
+          <TemplateApplyButton
+            key={type}
+            applyDraft={applyDraft}
+            onWhiteboardSuperseded={handleWhiteboardCleared}
+            whiteboard={type === 'whiteboard'}
+            rootSpaceId={spaceId}
+          />
+        )
+      : undefined;
 
   const whiteboardSlot =
     type === 'whiteboard' && whiteboardDraft
@@ -216,23 +300,20 @@ export function ResponseDefaultsConnector({
   };
 
   return (
-    <>
-      <ResponseDefaultsDialog
-        open={open}
-        onOpenChange={handleDialogOpenChange}
-        type={type}
-        values={values}
-        onSave={onSave}
-        templateSlot={templateSlot}
-        whiteboardSlot={whiteboardSlot}
-        onCancel={type === 'whiteboard' ? cancelWhiteboardDraft : undefined}
-        onWhiteboardCleared={handleWhiteboardCleared}
-        disabled={whiteboardDraft?.loading}
-        onImageUpload={markdownUpload?.onImageUpload}
-        iframeAllowedUrls={markdownUpload?.iframeAllowedUrls}
-        onError={markdownUpload?.onError}
-      />
-      <TemplatePicker {...picker.pickerProps} />
-    </>
+    <ResponseDefaultsDialog
+      open={open}
+      onOpenChange={handleDialogOpenChange}
+      type={type}
+      values={values}
+      onSave={onSave}
+      templateSlot={templateSlot}
+      whiteboardSlot={whiteboardSlot}
+      onCancel={type === 'whiteboard' ? cancelWhiteboardDraft : undefined}
+      onWhiteboardCleared={handleWhiteboardCleared}
+      disabled={whiteboardDraft?.loading}
+      onImageUpload={markdownUpload?.onImageUpload}
+      iframeAllowedUrls={markdownUpload?.iframeAllowedUrls}
+      onError={markdownUpload?.onError}
+    />
   );
 }

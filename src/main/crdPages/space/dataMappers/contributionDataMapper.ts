@@ -4,6 +4,7 @@ import type { ResponseCardFragment } from '@/core/apollo/generated-v2/graphql-sc
 import { isFileAttachmentUrl } from '@/core/utils/links';
 import type { CollaboraDocumentPreviewType } from '@/crd/lib/collaboraDocumentPreview';
 import { formatShortDate } from '@/crd/lib/dateTimeFormat';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { toCollaboraPreviewType } from '@/main/crdPages/space/callout/collaboraDocumentTypeMap';
 import { collaboraDocumentType, documentContributionType } from './calloutDataMapper';
 
@@ -107,6 +108,8 @@ type AnyContributionItem = {
     createdBy?: ContributionAuthorBase | null;
     profile: { id?: string; url?: string; displayName: string };
     markdown?: string;
+    /** The memo's preview file: the Markdown the collab service writes. */
+    previewUrl?: string;
     signatures?: Array<{ id: string; document?: { id: string } | null }>;
   } | null;
   link?: {
@@ -183,6 +186,7 @@ export function mapAnyContributionToCardData(
       title: memo.profile.displayName,
       href: memo.profile.url,
       markdownContent: memo.markdown,
+      previewUrl: memo.previewUrl,
       memoId: memo.id,
       signedCopiesCount: memo.signatures?.filter(signature => signature.document).length ?? 0,
       author: extractAuthor(memo.createdBy),
@@ -232,10 +236,10 @@ type LinkResponse = Extract<ResponseContent, { __typename: 'LinkContent' }> | nu
 export function mapResponseToCardData(response: ResponseCardFragment, locale?: Locale): ContributionCardData {
   const base = {
     id: response.id,
-    title: response.about.displayName,
+    title: response.about.displayName ?? '',
     href: response.url ?? undefined,
     author: response.author?.about
-      ? { name: response.author.about.displayName, avatarUrl: response.author.about.avatar?.file.url }
+      ? { name: response.author.about.displayName ?? '', avatarUrl: aboutImage(response.author.about, 'avatar')?.uri }
       : undefined,
     createdDate: toDateString(response.createdAt, locale),
   };
@@ -244,7 +248,7 @@ export function mapResponseToCardData(response: ResponseCardFragment, locale?: L
     return {
       id: response.id,
       type: 'link',
-      title: link?.title ?? response.about.displayName,
+      title: link?.title ?? response.about.displayName ?? '',
       linkUrl: link?.uri,
       linkDescription: link?.description ?? undefined,
       linkId: link?.id,
@@ -272,7 +276,7 @@ export function mapResponseToCardData(response: ResponseCardFragment, locale?: L
     return {
       ...base,
       type: 'memo',
-      markdownContent: document.textSnapshot ?? undefined,
+      previewUrl: document.preview?.url,
       memoId: document.id,
       signedCopiesCount: 0,
     };

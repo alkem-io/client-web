@@ -14,8 +14,9 @@ import { DEVICE_PUSH_TOKEN_KEY, PUSH_SUBSCRIPTION_ID_KEY } from '@/main/pushNoti
 import { MESSAGING_DRAFTS_STORAGE_KEY } from '@/main/userMessaging/messagingDrafts';
 import LogoutPage from './LogoutPage';
 
-const { getFlow, foundation } = vi.hoisted(() => ({
+const { getFlow, endKratosSsoSession, foundation } = vi.hoisted(() => ({
   getFlow: vi.fn(),
+  endKratosSsoSession: vi.fn(),
   foundation: {
     data: { viewer: { session: { authenticated: false } } } as
       | { viewer: { session: { authenticated: boolean } } }
@@ -31,10 +32,26 @@ vi.mock('@/main/crdPages/auth/AuthShellWrapper', () => ({
   AuthShellWrapper: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('@/core/auth/authentication/hooks/useKratosLogout', () => ({
-  useKratosLogout: () => ({ getKratosLogoutUrl: getFlow }),
+  useKratosLogout: () => ({ getKratosLogoutUrl: getFlow, endKratosSsoSession }),
 }));
 
 const fetchLogout = vi.fn<typeof fetch>();
+// The BFF logout answers queue here, so the restored push mutations and id-token-hint read (other URLs) never take one.
+const logoutAnswers: Response[] = [];
+const queueLogout = (response: Response) => logoutAnswers.push(response);
+const PUSH_MUTATIONS = new Set(['UnsubscribeFromPushNotifications', 'UnregisterDevicePushToken']);
+const refusal = () =>
+  new Response(JSON.stringify({ errors: [{ message: 'Cannot query field', extensions: { code: 'VALIDATION' } }] }), {
+    status: 422,
+    headers: { 'Content-Type': 'application/json' },
+  });
+const nonPushCalls = () =>
+  fetchLogout.mock.calls
+    .filter(([input, init]) => {
+      if (String(input) !== '/unserved-graphql') return String(input) !== '/api/auth/oidc/id-token-hint';
+      return !PUSH_MUTATIONS.has(JSON.parse(String(init?.body ?? '{}')).operationName);
+    })
+    .map(([input]) => String(input));
 const replace = vi.fn();
 const originalLocation = window.location;
 const cacheQuery = gql`query PrivateCacheFixture { privateText }`;
@@ -60,13 +77,22 @@ const logoutPath = `/api/auth/oidc/logout?${new URLSearchParams({ post_logout_re
 
 beforeEach(() => {
   clients = [];
-  fetchLogout.mockReset().mockImplementation(async input => {
-    if (String(input) === '/unserved-graphql') return publicResponse();
+  logoutAnswers.length = 0;
+  fetchLogout.mockReset().mockImplementation(async (input, init) => {
+    if (String(input) === '/unserved-graphql') {
+      // server-go has neither push mutation: the restored upstream unbind is refused.
+      return PUSH_MUTATIONS.has(JSON.parse(String(init?.body ?? '{}')).operationName) ? refusal() : publicResponse();
+    }
+    if (String(input).startsWith('/api/auth/oidc/logout')) {
+      const answer = logoutAnswers.shift();
+      if (answer) return answer;
+    }
     throw new Error(`Unexpected request: ${String(input)}`);
   });
   window.history.replaceState({}, '', '/logout');
   replace.mockReset();
   getFlow.mockReset().mockResolvedValue({ kind: 'no-session' });
+  endKratosSsoSession.mockReset().mockResolvedValue('ended');
   localStorage.clear();
   sessionStorage.clear();
   vi.stubGlobal('fetch', fetchLogout);
@@ -139,7 +165,7 @@ describe('current logout consumer and retained notification cleanup obligation',
     renderLogout();
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith(logoutPath));
     expect(client.cache.extract()).toEqual({});
-    expect(fetchLogout).not.toHaveBeenCalled();
+    expect(nonPushCalls()).toEqual([]);
     expect(getFlow).not.toHaveBeenCalled();
     expect(document.cookie).not.toContain(`${STORAGE_KEY_RETURN_URL}=`);
     expect(document.cookie).not.toContain(`${STORAGE_KEY_SIGNUP_RETURN_ARMED}=`);
@@ -149,7 +175,7 @@ describe('current logout consumer and retained notification cleanup obligation',
   });
 
   it('shows a BFF failure and retries only after the explicit user action', async () => {
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    queueLogout(new Response(null, { status: 503 }));
     renderLogout();
     const current = client;
     expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.unavailable');
@@ -157,20 +183,29 @@ describe('current logout consumer and retained notification cleanup obligation',
     expect(clients).toHaveLength(1);
     expect((await current.query({ query: publicQuery })).data).toEqual(publicConfig);
     expect(client).toBe(current);
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    queueLogout(new Response(null, { status: 204 }));
     fireEvent.click(screen.getByRole('button', { name: 'apollo.errors.network.retry' }));
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/home'));
-    expect(fetchLogout).toHaveBeenCalledTimes(3);
+    expect(nonPushCalls()).toHaveLength(3);
     expect(clients).toHaveLength(1);
     expect(getFlow).toHaveBeenCalledTimes(1);
   });
 
+  it('lands on the sign-in instead of Home when the logout was asked to sign in again', async () => {
+    window.history.replaceState({}, '', '/logout?signInAgain=true');
+    queueLogout(new Response(null, { status: 204 }));
+    renderLogout();
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/login'));
+    expect(endKratosSsoSession).toHaveBeenCalledTimes(1);
+    expect(getFlow).not.toHaveBeenCalled();
+  });
+
   it('keeps the original full-document Home completion and retires only for that confirmed navigation', async () => {
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    queueLogout(new Response(null, { status: 204 }));
     renderLogout();
     const previous = client;
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/home'));
-    expect(fetchLogout).toHaveBeenCalledTimes(1);
+    expect(nonPushCalls()).toHaveLength(1);
     expect(getFlow).toHaveBeenCalledTimes(1);
     expect(clients).toHaveLength(1);
     expect(client).toBe(previous);
@@ -179,13 +214,13 @@ describe('current logout consumer and retained notification cleanup obligation',
     expect(client.cache.readQuery({ query: cacheQuery })).toBeNull();
     const oldResult = await previous.query({ query: publicQuery }).catch(error => error);
     expect(oldResult.message).toContain('context changed');
-    expect(fetchLogout).toHaveBeenCalledTimes(1);
+    expect(nonPushCalls()).toHaveLength(1);
     expect(getFlow).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('navigates the live provider-issued logout URL instead of replacing its configured return', async () => {
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    queueLogout(new Response(null, { status: 204 }));
     getFlow.mockResolvedValue({ kind: 'redirect', url: 'https://identity.test/actual-logout-flow' });
     renderLogout();
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('https://identity.test/actual-logout-flow'));
@@ -194,11 +229,11 @@ describe('current logout consumer and retained notification cleanup obligation',
     expect(clients).toHaveLength(1);
     const retired = await client.query({ query: publicQuery }).catch(error => error);
     expect(retired.message).toContain('context changed');
-    expect(fetchLogout).toHaveBeenCalledTimes(1);
+    expect(nonPushCalls()).toHaveLength(1);
   });
 
   it('keeps the same usable lifetime and local error state when Kratos logout is unavailable', async () => {
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    queueLogout(new Response(null, { status: 204 }));
     getFlow.mockResolvedValue({ kind: 'failed' });
     renderLogout();
     const current = client;
@@ -209,13 +244,13 @@ describe('current logout consumer and retained notification cleanup obligation',
     expect((await current.query({ query: publicQuery })).data).toEqual(publicConfig);
     expect(client).toBe(current);
     expect(getFlow).toHaveBeenCalledTimes(1);
-    expect(fetchLogout).toHaveBeenCalledTimes(2);
+    expect(nonPushCalls()).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'apollo.errors.network.retry' })).toBeVisible();
   });
 
   it('ends the provider sessions but preserves and exposes an unsupported saved native binding', async () => {
     localStorage.setItem(DEVICE_PUSH_TOKEN_KEY, 'saved-native-token');
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    queueLogout(new Response(null, { status: 204 }));
     renderLogout();
     expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.pushCleanupUnavailable');
     expect(getFlow).toHaveBeenCalledTimes(1);
@@ -223,6 +258,40 @@ describe('current logout consumer and retained notification cleanup obligation',
     expect(document.body).not.toHaveTextContent('saved-native-token');
     expect(client.cache.extract()).toEqual({});
     expect(replace).not.toHaveBeenCalled();
+    // Upstream's unbind went out; the server refused it, so the binding stays reported.
+    expect(
+      fetchLogout.mock.calls.some(
+        ([input, init]) =>
+          String(input) === '/unserved-graphql' &&
+          JSON.parse(String(init?.body ?? '{}')).operationName === 'UnregisterDevicePushToken'
+      )
+    ).toBe(true);
+  });
+
+  it('unbinds a saved native binding through the server and logs out without a notice when it is released', async () => {
+    localStorage.setItem(DEVICE_PUSH_TOKEN_KEY, 'saved-native-token');
+    fetchLogout.mockImplementation(async (input, init) => {
+      if (String(input) === '/unserved-graphql') {
+        const { operationName } = JSON.parse(String(init?.body ?? '{}'));
+        return operationName === 'UnregisterDevicePushToken'
+          ? Response.json({
+              data: { unregisterDevicePushToken: true },
+              extensions: {
+                requestContext: {
+                  requester: '10000000-0000-0000-0000-000000000001',
+                  effective: '10000000-0000-0000-0000-000000000001',
+                  anonymous: true,
+                },
+              },
+            })
+          : publicResponse();
+      }
+      if (String(input).startsWith('/api/auth/oidc/logout')) return new Response(null, { status: 204 });
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderLogout();
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/home'));
+    expect(localStorage.getItem(DEVICE_PUSH_TOKEN_KEY)).toBeNull();
   });
 
   it('waits for local browser unsubscribe before starting the provider navigation', async () => {
@@ -244,7 +313,7 @@ describe('current logout consumer and retained notification cleanup obligation',
     foundation.data = { viewer: { session: { authenticated: true } } };
     renderLogout();
     await waitFor(() => expect(unsubscribe).toHaveBeenCalledTimes(1));
-    expect(fetchLogout).not.toHaveBeenCalled();
+    expect(nonPushCalls()).toEqual([]);
     finish(true);
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith(logoutPath));
     expect(localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY)).toBeNull();
@@ -261,7 +330,7 @@ describe('current logout consumer and retained notification cleanup obligation',
         }),
       },
     });
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    queueLogout(new Response(null, { status: 204 }));
     renderLogout();
     expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.pushCleanupUnavailable');
     expect(getFlow).toHaveBeenCalledTimes(1);
@@ -273,12 +342,12 @@ describe('current logout consumer and retained notification cleanup obligation',
     foundation.data = undefined;
     foundation.loading = true;
     const view = renderLogout();
-    expect(fetchLogout).not.toHaveBeenCalled();
+    expect(nonPushCalls()).toEqual([]);
     expect(getFlow).not.toHaveBeenCalled();
     expect(client.cache.readQuery({ query: cacheQuery })).toEqual({ privateText: 'Stored private content' });
     foundation.data = { viewer: { session: { authenticated: false } } };
     foundation.loading = false;
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    queueLogout(new Response(null, { status: 204 }));
     view.rerender(
       <V2ApolloProvider uri="/unserved-graphql">
         <CacheFixture>
@@ -294,7 +363,7 @@ describe('current logout consumer and retained notification cleanup obligation',
       </V2ApolloProvider>
     );
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/home'));
-    expect(fetchLogout).toHaveBeenCalledExactlyOnceWith(logoutPath, { credentials: 'include', redirect: 'manual' });
+    expect(nonPushCalls()).toEqual([logoutPath]);
     expect(client.cache.extract()).toEqual({});
   });
 
@@ -302,12 +371,12 @@ describe('current logout consumer and retained notification cleanup obligation',
     foundation.error = new ApolloError({ networkError: new Error('Dependency unavailable') });
     const view = renderLogout();
     expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.unavailable');
-    expect(fetchLogout).not.toHaveBeenCalled();
+    expect(nonPushCalls()).toEqual([]);
     expect(getFlow).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'apollo.errors.network.retry' }));
     expect(foundation.refetch).toHaveBeenCalledTimes(1);
     foundation.error = undefined;
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    queueLogout(new Response(null, { status: 204 }));
     view.rerender(
       <V2ApolloProvider uri="/unserved-graphql">
         <CacheFixture>
@@ -323,13 +392,13 @@ describe('current logout consumer and retained notification cleanup obligation',
       </V2ApolloProvider>
     );
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/home'));
-    expect(fetchLogout).toHaveBeenCalledTimes(1);
+    expect(nonPushCalls()).toHaveLength(1);
     expect(getFlow).toHaveBeenCalledTimes(1);
   });
 
   it('does not claim local cleanup succeeded when the real cache cannot be cleared', async () => {
     const clear = vi.spyOn(ApolloClient.prototype, 'clearStore').mockRejectedValue(new Error('Cache unavailable'));
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    queueLogout(new Response(null, { status: 204 }));
     renderLogout();
     expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.cleanupUnavailable');
     expect(getFlow).toHaveBeenCalledTimes(1);
@@ -342,11 +411,11 @@ describe('current logout consumer and retained notification cleanup obligation',
     foundation.error = new ApolloError({
       networkError: Object.assign(new Error('Admission refused'), { statusCode: 401 }),
     });
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    queueLogout(new Response(null, { status: 204 }));
     const firstDocument = renderLogout();
     const previous = client;
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/logout'));
-    expect(fetchLogout).toHaveBeenCalledExactlyOnceWith(logoutPath, { credentials: 'include', redirect: 'manual' });
+    expect(nonPushCalls()).toEqual([logoutPath]);
     expect(getFlow).not.toHaveBeenCalled();
     expect(foundation.refetch).not.toHaveBeenCalled();
     expect(previous.cache.extract()).toEqual({});
@@ -355,10 +424,10 @@ describe('current logout consumer and retained notification cleanup obligation',
     firstDocument.unmount();
     foundation.error = undefined;
     foundation.data = { viewer: { session: { authenticated: false } } };
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    queueLogout(new Response(null, { status: 204 }));
     renderLogout();
     await waitFor(() => expect(replace.mock.calls).toEqual([['/logout'], ['/home']]));
-    expect(fetchLogout).toHaveBeenCalledTimes(2);
+    expect(nonPushCalls()).toHaveLength(2);
     expect(getFlow).toHaveBeenCalledTimes(1);
     expect(foundation.refetch).not.toHaveBeenCalled();
     expect(clients).toHaveLength(2);
@@ -374,7 +443,8 @@ describe('current logout consumer and retained notification cleanup obligation',
     const redirect = new Response(null, { status: 302 });
     Object.defineProperty(redirect, 'type', { value: 'opaqueredirect' });
     Object.defineProperty(redirect, 'status', { value: 0 });
-    fetchLogout.mockResolvedValueOnce(redirect).mockResolvedValue(new Response(null, { status: 204 }));
+    queueLogout(redirect);
+    for (let i = 0; i < 5; i++) queueLogout(new Response(null, { status: 204 }));
     const page = renderLogout();
     expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.unknown');
     expect(replace).not.toHaveBeenCalled();
@@ -394,7 +464,7 @@ describe('current logout consumer and retained notification cleanup obligation',
         </CacheFixture>
       </V2ApolloProvider>
     );
-    expect(fetchLogout).toHaveBeenCalledTimes(1);
+    expect(nonPushCalls()).toHaveLength(1);
     expect(foundation.refetch).not.toHaveBeenCalled();
   });
 
@@ -403,14 +473,14 @@ describe('current logout consumer and retained notification cleanup obligation',
     foundation.error = new ApolloError({
       networkError: Object.assign(new Error('Admission refused'), { statusCode: 401 }),
     });
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    queueLogout(new Response(null, { status: 503 }));
     renderLogout();
     const current = client;
     expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.unavailable');
     expect(replace).not.toHaveBeenCalled();
     expect(client).toBe(current);
     expect((await current.query({ query: publicQuery })).data).toEqual(publicConfig);
-    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    queueLogout(new Response(null, { status: 204 }));
     fireEvent.click(screen.getByRole('button', { name: 'apollo.errors.network.retry' }));
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/logout'));
     expect(getFlow).not.toHaveBeenCalled();

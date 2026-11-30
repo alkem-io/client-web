@@ -1,26 +1,30 @@
-fragment NativeSubspaceCard on Space {
+fragment NativeSpaceCard on Space {
   id
   url
   status
   isContentPublic
-  pinned
   tags
   about {
     displayName
     tagline
-    avatar { file { url } }
-    card { file { url } }
+    avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+    card: facets(namespace: "profile", names: ["card"]) { namespace name value }
   }
-  membership { roles }
-  can { read }
   leads {
     id
     actorType
     about {
       displayName
-      avatar { file { url } }
+      avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
     }
   }
+}
+
+fragment NativeSubspaceCard on Space {
+  ...NativeSpaceCard
+  pinned
+  membership { roles }
+  can { read }
 }
 
 query NativeSubspaces($root: UUID!, $first: Int!, $after: String) {
@@ -31,15 +35,11 @@ query NativeSubspaces($root: UUID!, $first: Int!, $after: String) {
       settings
     }
   }
-  # One space's children in the signed order (FC-S2), from the space tree (spaces 2026-11-26).
-  spaces: subtree(root: $root, maxDepth: 1, types: ["space"], first: $first, after: $after) {
+  # D8: the server orders direct children by the parent's sort_mode (FC-S2). The served shape requires kind: SPACE.
+  spaces(filter: { parent: $root, kind: SPACE }, first: $first, after: $after) {
     edges {
       cursor
-      node {
-        id
-        entityType
-        ...NativeSubspaceCard
-      }
+      node { ...NativeSubspaceCard }
     }
     pageInfo { hasNextPage endCursor }
     totalCount

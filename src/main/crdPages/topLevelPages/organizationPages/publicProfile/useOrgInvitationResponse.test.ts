@@ -1,6 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoleName } from '@/core/apollo/generated/graphql-schema';
 
 const runEvent = vi.fn();
 const notify = vi.fn();
@@ -11,18 +10,16 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  OrganizationInfoDocument: 'OrganizationInfoDocument',
-  OrganizationHostedResourcesDocument: 'OrganizationHostedResourcesDocument',
-  useInvitationStateEventMutation: () => [runEvent, { loading: false }],
-  refetchUserPendingMembershipsQuery: () => ({ query: 'UserPendingMemberships' }),
-  refetchPendingInvitationsCountQuery: () => ({ query: 'PendingInvitationsCount' }),
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  NativeOrganizationProfileDocument: 'NativeOrganizationProfileDocument',
+  V2PendingMembershipsDocument: 'V2PendingMembershipsDocument',
+  useV2RespondToRequestMutation: () => [runEvent, { loading: false }],
 }));
 
 import { useOrgInvitationResponse } from './useOrgInvitationResponse';
 
-const accepted = (extraRolesWithheld: RoleName[] = []) => ({
-  data: { eventOnInvitation: { id: 'x', extraRolesWithheld } },
+const accepted = (roles: string[] = []) => ({
+  data: { respondToRequest: { request: { id: 'x', withheldRoles: roles.map(role => ({ role })) } } },
 });
 
 beforeEach(() => {
@@ -35,7 +32,7 @@ describe('useOrgInvitationResponse — the withheld notice belongs to one answer
     const onSettled = vi.fn();
     const { result } = renderHook(() => useOrgInvitationResponse(onSettled));
 
-    runEvent.mockResolvedValueOnce(accepted([RoleName.Admin]));
+    runEvent.mockResolvedValueOnce(accepted(['admin']));
     await act(async () => {
       await result.current.onAccept('inv-a');
     });
@@ -57,7 +54,7 @@ describe('useOrgInvitationResponse — the withheld notice belongs to one answer
     let currentId: string | undefined = 'inv-a';
     const { result, rerender } = renderHook(() => useOrgInvitationResponse(vi.fn(), currentId));
 
-    runEvent.mockResolvedValueOnce(accepted([RoleName.Owner]));
+    runEvent.mockResolvedValueOnce(accepted(['owner']));
     await act(async () => {
       await result.current.onAccept('inv-a');
     });
@@ -71,7 +68,7 @@ describe('useOrgInvitationResponse — the withheld notice belongs to one answer
   it('clears explicitly from the dialog close as before', async () => {
     const { result } = renderHook(() => useOrgInvitationResponse(vi.fn()));
 
-    runEvent.mockResolvedValueOnce(accepted([RoleName.Admin]));
+    runEvent.mockResolvedValueOnce(accepted(['admin']));
     await act(async () => {
       await result.current.onAccept('inv-a');
     });
@@ -82,7 +79,8 @@ describe('useOrgInvitationResponse — the withheld notice belongs to one answer
 });
 
 describe('useOrgInvitationResponse — exactly one message per failure', () => {
-  it('owns its error handling and toasts once when the answer fails', async () => {
+  // The native client has no global error link: the hook itself reports a failed answer, once.
+  it('reports a failed answer exactly once', async () => {
     runEvent.mockRejectedValueOnce(new Error('nope'));
     const onSettled = vi.fn();
     const { result } = renderHook(() => useOrgInvitationResponse(onSettled));
@@ -91,7 +89,7 @@ describe('useOrgInvitationResponse — exactly one message per failure', () => {
       await result.current.onDecline('inv-a');
     });
 
-    expect(runEvent).toHaveBeenCalledWith(expect.objectContaining({ context: { skipGlobalErrorHandler: true } }));
+    expect(runEvent).toHaveBeenCalledWith(expect.objectContaining({ variables: { id: 'inv-a', event: 'REJECT' } }));
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify).toHaveBeenCalledWith('orgProfile.invitationDialog.declineError', 'error');
     expect(onSettled).not.toHaveBeenCalled();
@@ -99,7 +97,7 @@ describe('useOrgInvitationResponse — exactly one message per failure', () => {
 });
 
 describe('useOrgInvitationResponse — every surface showing the invitation is refreshed', () => {
-  it('refetches OrganizationInfo, so the profile does not keep a stale "Respond to invitation"', async () => {
+  it('refetches NativeOrganizationProfile, so the profile does not keep a stale "Respond to invitation"', async () => {
     const { result } = renderHook(() => useOrgInvitationResponse(vi.fn()));
 
     await act(async () => {
@@ -107,11 +105,11 @@ describe('useOrgInvitationResponse — every surface showing the invitation is r
     });
 
     expect(runEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ refetchQueries: expect.arrayContaining(['OrganizationInfoDocument']) })
+      expect.objectContaining({ refetchQueries: expect.arrayContaining(['NativeOrganizationProfileDocument']) })
     );
   });
 
-  it('refetches the hosted resources, so a new associate sees the resources now visible to them', async () => {
+  it('refetches the pending membership list after accepting', async () => {
     const { result } = renderHook(() => useOrgInvitationResponse(vi.fn()));
 
     await act(async () => {
@@ -119,7 +117,7 @@ describe('useOrgInvitationResponse — every surface showing the invitation is r
     });
 
     expect(runEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ refetchQueries: expect.arrayContaining(['OrganizationHostedResourcesDocument']) })
+      expect.objectContaining({ refetchQueries: expect.arrayContaining(['V2PendingMembershipsDocument']) })
     );
   });
 });

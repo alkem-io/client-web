@@ -49,8 +49,11 @@ export async function establishSession(
       });
       client.on(HttpApiEvent.SessionLoggedOut, stop);
       client.on(ClientEvent.Sync, state => {
-        if (state === SyncState.Prepared && !signal.aborted) {
+        if (signal.aborted) return;
+        if (state === SyncState.Prepared) {
           setActiveClient(client);
+        }
+        if (state === SyncState.Prepared || state === SyncState.Reconnecting || state === SyncState.Error) {
           setSessionEstablishing(false);
         }
       });

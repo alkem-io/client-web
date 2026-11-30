@@ -6,6 +6,7 @@ import {
   TagsetType,
 } from '@/core/apollo/generated/graphql-schema';
 import type { SpaceDocumentFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { facetLinks, facetPurpose } from '@/domain/space/about/aboutFacets';
 import type { ContributorModel, SpaceAboutFullModel } from '@/domain/space/about/model/spaceAboutFull.model';
 import { useSpacePageData } from '@/domain/space/hooks/useSpacePage';
@@ -84,20 +85,15 @@ interface SubspaceProviderProps extends PropsWithChildren {}
 
 type Lead = NonNullable<SpaceDocumentFragment['leads']>[number];
 type Location = { city?: string; country?: string } | null | undefined;
-type FileRef = { alt?: string | null; file: { id: string; url: string } } | null | undefined;
-
-const visual = (ref: FileRef) =>
-  ref ? { id: ref.file.id, uri: ref.file.url, alternativeText: ref.alt ?? undefined } : undefined;
-
 // A native actor face carries no profile or visual wrapper: both ids are the actor's own (wrapper-ids -> owner id).
 const contributor = (actor: Lead): ContributorModel => ({
   id: actor.id,
   profile: actor.about
     ? {
         id: actor.id,
-        displayName: actor.about.displayName,
+        displayName: actor.about.displayName ?? '',
         url: actor.url ?? '',
-        avatar: actor.about.avatar ? { id: actor.id, uri: actor.about.avatar.file.url } : undefined,
+        avatar: aboutImage(actor.about, 'avatar'),
         location: (actor.about.location as Location) ?? undefined,
       }
     : undefined,
@@ -128,7 +124,7 @@ export const subspaceAbout = (space: SpaceDocumentFragment): SpaceAboutFullModel
     profile: {
       id: space.id,
       url: space.url ?? '',
-      displayName: space.about.displayName,
+      displayName: space.about.displayName ?? '',
       tagline: space.about.tagline ?? '',
       description: space.about.description ?? undefined,
       tagset: {
@@ -138,9 +134,9 @@ export const subspaceAbout = (space: SpaceDocumentFragment): SpaceAboutFullModel
         allowedValues: [],
         type: TagsetType.Freeform,
       },
-      avatar: visual(space.about.avatar),
-      banner: visual(space.about.banner),
-      cardBanner: visual(space.about.card),
+      avatar: aboutImage(space.about, 'avatar'),
+      banner: aboutImage(space.about, 'banner'),
+      cardBanner: aboutImage(space.about, 'card'),
       references: facetLinks(space.about.facets).map(link => ({
         id: link.id ?? link.uri,
         name: link.title ?? '',

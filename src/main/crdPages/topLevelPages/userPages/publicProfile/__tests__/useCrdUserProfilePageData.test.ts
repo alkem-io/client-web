@@ -16,6 +16,10 @@ vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: mocks.currentUser,
 }));
 vi.mock('../../useCanEditSettings', () => ({ default: () => ({ canEditSettings: false }) }));
+// The profile's contact flags (useUserProvider) are not under test here.
+vi.mock('@/domain/community/user/hooks/useUserProvider', () => ({
+  useUserProvider: () => ({ isContactable: false, isContactableViaEmail: false, loading: false }),
+}));
 vi.mock('../../useUserPageRouteContext', () => ({ default: () => ({ userId: 'user-1', loading: false }) }));
 
 describe('useCrdUserProfilePageData', () => {

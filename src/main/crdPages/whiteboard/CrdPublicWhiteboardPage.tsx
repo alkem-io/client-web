@@ -1,159 +1,108 @@
-import { type FC, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useCurrentUserLightQuery } from '@/core/apollo/generated/apollo-hooks';
+import { usePublicWhiteboardDocumentQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import { useFullscreen } from '@/core/ui/fullscreen/useFullscreen';
 import { CrdFullscreenButton } from '@/crd/components/common/CrdFullscreenButton';
 import { Loading } from '@/crd/components/common/Loading';
 import { ShareButton } from '@/crd/components/common/ShareButton';
-import { JoinWhiteboardDialog } from '@/crd/components/whiteboard/JoinWhiteboardDialog';
 import { WhiteboardErrorState } from '@/crd/components/whiteboard/WhiteboardErrorState';
 import { useMediaQuery } from '@/crd/hooks/useMediaQuery';
-import { GuestSessionProvider } from '@/domain/collaboration/whiteboard/guestAccess/context/GuestSessionContext';
-import { useGuestAnalytics } from '@/domain/collaboration/whiteboard/guestAccess/hooks/useGuestAnalytics';
-import { useGuestSession } from '@/domain/collaboration/whiteboard/guestAccess/hooks/useGuestSession';
-import { useGuestWhiteboardAccess } from '@/domain/collaboration/whiteboard/guestAccess/hooks/useGuestWhiteboardAccess';
-import { validateGuestName } from '@/domain/collaboration/whiteboard/guestAccess/utils/guestNameValidator';
+import { exchangeOffer, type OfferExchange } from '@/domain/collaboration/whiteboard/guestAccess/exchangeOffer';
 import { setGuestWhiteboardUrl } from '@/domain/collaboration/whiteboard/guestAccess/utils/sessionStorage';
+import { nativeWhiteboard } from '@/domain/collaboration/whiteboard/nativeWhiteboard';
 import buildGuestShareUrl from '@/domain/collaboration/whiteboard/utils/buildGuestShareUrl';
-import { DefaultWhiteboardPreviewSettings } from '@/domain/collaboration/whiteboard/WhiteboardPreviewSettings/WhiteboardPreviewSettingsModel';
-import { buildLoginUrl, buildSignUpUrl } from '@/main/routing/urlBuilders';
+import { buildSignUpUrl } from '@/main/routing/urlBuilders';
 import CrdWhiteboardDialog from './CrdWhiteboardDialog';
 import { CrdWhiteboardSaveStatus } from './CrdWhiteboardSaveStatus';
 
-const CrdPublicWhiteboardPageContent: FC = () => {
-  const { whiteboardId } = useParams<{ whiteboardId: string }>();
+/** The exchange's public reasons that have their own wording; any other refusal reads as a server error. */
+const REFUSAL_WORDING: Record<string, 'notFound' | 'invalidOffer' | 'sessionEnded'> = {
+  offer_unavailable: 'notFound',
+  invalid_offer: 'invalidOffer',
+  session_ended: 'sessionEnded',
+};
+
+/**
+ * /public/whiteboard/:whiteboardId (legacy 71f8 TopLevelRoutes.tsx:63-67): the bare alias exchanges the whiteboard's
+ * offer, an issued link (`#offer=<token>`, kept in the fragment so no log carries it) exchanges its token; the page then
+ * opens the Document the exchange admitted, with the access the offer grants.
+ */
+export default function CrdPublicWhiteboardPage() {
+  const { whiteboardId = '' } = useParams<{ whiteboardId: string }>();
+  const { pathname, hash } = useLocation();
   const navigate = useNavigate();
-  const location = useLocation();
-  const { guestName, isDerived, setGuestName } = useGuestSession();
   const { t } = useTranslation('crd-whiteboard');
   const { t: tCommon } = useTranslation('crd-common');
-
-  const { data: currentUser, loading: userLoading } = useCurrentUserLightQuery({
-    errorPolicy: 'ignore',
-    context: { skipGlobalErrorHandler: true },
-  });
-  const isAuthenticated = !!currentUser?.me?.user;
-
-  const { whiteboard, loading, error, refetch, needsGuestName } = useGuestWhiteboardAccess(
-    whiteboardId,
-    isAuthenticated
-  );
-  const { trackWhiteboardLoadSuccess, trackWhiteboardLoadFailure, trackDerivedNameUsed } = useGuestAnalytics();
-  const [lastSuccessfulSavedDate, setLastSuccessfulSavedDate] = useState<Date | undefined>(undefined);
-  const [consecutiveSaveErrors, setConsecutiveSaveErrors] = useState(0);
-  const [previewSettingsDialogOpen, setPreviewSettingsDialogOpen] = useState(false);
-  const [guestNameInput, setGuestNameInput] = useState('');
-  const [guestNameError, setGuestNameError] = useState<string | undefined>();
-  const [guestNameTouched, setGuestNameTouched] = useState(false);
+  const { data: foundation } = useNativeFoundation();
   const isSmallScreen = useMediaQuery('(max-width: 599.95px)');
   const { fullscreen, setFullscreen } = useFullscreen();
-  const isFullscreen = fullscreen || isSmallScreen;
+  const [attempt, setAttempt] = useState(0);
+  const [admitted, setAdmitted] = useState<{ link: string; exchange: OfferExchange }>();
+  const [lastSuccessfulSavedDate, setLastSuccessfulSavedDate] = useState<Date>();
+  const [consecutiveSaveErrors, setConsecutiveSaveErrors] = useState(0);
+  // Any #offer parameter, even an empty one, makes this an issued link: it exchanges its token, never the bare alias.
+  const fragment = new URLSearchParams(hash.slice(1));
+  const token = fragment.has('offer') ? (fragment.get('offer') ?? '') : undefined;
 
-  const runGuestNameValidation = (name: string): string | undefined => {
-    const result = validateGuestName(name);
-    return result.valid ? undefined : result.error;
-  };
-
-  const handleGuestNameChange = (next: string) => {
-    setGuestNameInput(next);
-    if (guestNameTouched) {
-      setGuestNameError(runGuestNameValidation(next.trim()));
-    }
-  };
-
-  const handleGuestNameBlur = () => {
-    setGuestNameTouched(true);
-    setGuestNameError(runGuestNameValidation(guestNameInput.trim()));
-  };
-
-  const handleGuestNameSubmit = () => {
-    setGuestNameTouched(true);
-    const trimmed = guestNameInput.trim();
-    const err = runGuestNameValidation(trimmed);
-    if (err) {
-      setGuestNameError(err);
-      return;
-    }
-    if (trimmed.length > 0) {
-      setGuestName(trimmed);
-    }
-  };
-
-  const whiteboardDetails = (() => {
-    if (!whiteboard) return undefined;
-    return {
-      id: whiteboard.id,
-      nameID: whiteboard.id,
-      guestContributionsAllowed: whiteboard.guestContributionsAllowed,
-      profile: {
-        id: whiteboard.profile?.id ?? '',
-        displayName: whiteboard.profile?.displayName ?? t('editor.untitled'),
-        storageBucket: whiteboard.profile?.storageBucket ?? { id: '' },
-        url: whiteboard.profile?.url,
-      },
-      previewSettings: DefaultWhiteboardPreviewSettings,
+  // An exchange answer belongs to the link it admitted: while a changed route or fragment is admitted, nothing old shows.
+  const link = JSON.stringify([whiteboardId, token ?? null, attempt]);
+  useEffect(() => {
+    let current = true;
+    const admit = (exchange: OfferExchange) => current && setAdmitted({ link, exchange });
+    exchangeOffer(token === undefined ? { whiteboard: whiteboardId } : { token }).then(admit, () =>
+      admit({ error: 'exchange_unavailable' })
+    );
+    return () => {
+      current = false;
     };
-  })();
+  }, [link, whiteboardId, token]);
+  const exchange = admitted?.link === link ? admitted.exchange : undefined;
 
-  const computedGuestShareUrl = whiteboardDetails
-    ? buildGuestShareUrl(whiteboardDetails.id ?? whiteboardDetails.nameID)
-    : undefined;
+  // A bare alias with no live courtesy offer still opens for a viewer whose own grant reads the Document (a member, or a
+  // guest who signed up and kept the guest grant, L158); anyone else gets the refusal from the read. A refused issued
+  // link (revoked, expired) always shows its refusal.
+  const targetId =
+    exchange && 'targetId' in exchange
+      ? exchange.targetId
+      : exchange?.error === 'offer_unavailable' && token === undefined
+        ? whiteboardId
+        : undefined;
+  const { data, error, refetch } = usePublicWhiteboardDocumentQuery({
+    variables: { id: targetId ?? '' },
+    skip: !targetId,
+  });
+  const board = data?.node && 'can' in data.node ? data.node : undefined;
 
-  useEffect(() => {
-    if (whiteboard && guestName && whiteboardId) {
-      trackWhiteboardLoadSuccess(whiteboardId, guestName);
-    }
-  }, [whiteboard, guestName, whiteboardId, trackWhiteboardLoadSuccess]);
+  const failure =
+    exchange && 'error' in exchange && !targetId
+      ? (REFUSAL_WORDING[exchange.error] ?? 'serverError')
+      : error
+        ? 'serverError'
+        : data && !board
+          ? 'notFound'
+          : undefined;
+  if (failure) {
+    const retry = () => {
+      if (error) {
+        void refetch();
+        return;
+      }
+      setAttempt(count => count + 1);
+    };
+    return (
+      <div className="w-full h-screen overflow-hidden relative">
+        <WhiteboardErrorState
+          title={t(`error.${failure}.title`)}
+          message={t(`error.${failure}.message`)}
+          onRetry={failure === 'serverError' || failure === 'sessionEnded' ? retry : undefined}
+        />
+      </div>
+    );
+  }
 
-  useEffect(() => {
-    if (isDerived && guestName && whiteboardId) {
-      const derivationMethod = guestName.includes(' ')
-        ? 'full_name'
-        : guestName.endsWith('.')
-          ? 'last_only'
-          : 'first_only';
-      trackDerivedNameUsed(whiteboardId, guestName, derivationMethod);
-    }
-  }, [isDerived, guestName, whiteboardId, trackDerivedNameUsed]);
-
-  useEffect(() => {
-    if (error && whiteboardId) {
-      trackWhiteboardLoadFailure(whiteboardId, error.message || 'Unknown error');
-    }
-  }, [error, whiteboardId, trackWhiteboardLoadFailure]);
-
-  const handleSignIn = () => {
-    navigate(buildLoginUrl(location.pathname));
-  };
-
-  const handleCloseWhiteboard = () => {
-    if (fullscreen) {
-      setFullscreen(false);
-    }
-    if (!isAuthenticated) {
-      setGuestWhiteboardUrl(location.pathname);
-      navigate(buildSignUpUrl(location.pathname));
-    } else {
-      navigate('/home');
-    }
-  };
-
-  const getErrorInfo = (err: Error) => {
-    const msg = err.message.toLowerCase();
-    if (
-      msg.includes('404') ||
-      msg.includes('not found') ||
-      msg.includes('403') ||
-      msg.includes('forbidden') ||
-      msg.includes('not available')
-    ) {
-      return { title: t('error.notFound.title'), message: t('error.notFound.message') };
-    }
-    return { title: t('error.serverError.title'), message: t('error.serverError.message') };
-  };
-
-  if (loading || userLoading) {
+  if (!board) {
     return (
       <div className="w-full h-screen overflow-hidden relative">
         <Loading />
@@ -161,85 +110,49 @@ const CrdPublicWhiteboardPageContent: FC = () => {
     );
   }
 
-  if (error) {
-    const { title, message } = getErrorInfo(error);
-    return (
-      <div className="w-full h-screen overflow-hidden relative">
-        <WhiteboardErrorState title={title} message={message} onRetry={() => refetch()} />
-      </div>
-    );
-  }
+  const whiteboard = nativeWhiteboard(board, board.about?.displayName || t('editor.untitled'));
+  const handleClose = () => {
+    if (fullscreen) setFullscreen(false);
+    // A guest session is authenticated too (server session.go:72); only a registered actor goes home.
+    if (foundation?.viewer.session.authenticated && foundation.viewer.actor?.actorType !== 'guest') {
+      navigate('/home');
+      return;
+    }
+    // The issued link's token stays in local return state only, never in a URL a server would log.
+    setGuestWhiteboardUrl(pathname + hash);
+    navigate(buildSignUpUrl(pathname));
+  };
 
-  if (!isAuthenticated && needsGuestName) {
-    return (
-      <div className="w-full h-screen overflow-hidden relative">
-        <JoinWhiteboardDialog
-          open={true}
-          value={guestNameInput}
-          error={guestNameError}
-          touched={guestNameTouched}
-          onChange={handleGuestNameChange}
-          onBlur={handleGuestNameBlur}
-          onSubmit={handleGuestNameSubmit}
-          onSignIn={handleSignIn}
-        />
-      </div>
-    );
-  }
-
-  if (whiteboard && !whiteboard.guestContributionsAllowed) {
-    return (
-      <div className="w-full h-screen overflow-hidden relative">
-        <WhiteboardErrorState title={t('error.notFound.title')} message={t('error.notFound.message')} />
-      </div>
-    );
-  }
-
-  if (whiteboard && whiteboardDetails) {
-    return (
-      <Suspense fallback={<Loading />}>
-        <CrdWhiteboardDialog
-          entities={{ whiteboard: whiteboardDetails }}
-          lastSuccessfulSavedDate={lastSuccessfulSavedDate}
-          actions={{
-            onCancel: handleCloseWhiteboard,
-            onUpdate: async () => ({ success: true }),
-            onChangeDisplayName: async () => {},
-            onDelete: async () => {},
-            setLastSuccessfulSavedDate,
-            setConsecutiveSaveErrors,
-            onClosePreviewSettingsDialog: () => setPreviewSettingsDialogOpen(false),
-          }}
-          options={{
-            show: true,
-            canEdit: true,
-            canDelete: false,
-            dialogTitle: whiteboard.profile?.displayName || t('editor.untitled'),
-            fullscreen: isFullscreen,
-            previewSettingsDialogOpen,
-            readOnlyDisplayName: true,
-            headerActions: () => (
-              <>
-                <ShareButton url={computedGuestShareUrl} disabled={!computedGuestShareUrl} />
-                {!isSmallScreen && <CrdFullscreenButton label={tCommon('fullscreen')} />}
-                <CrdWhiteboardSaveStatus isSaved={consecutiveSaveErrors < 6} date={lastSuccessfulSavedDate} />
-              </>
-            ),
-          }}
-        />
-      </Suspense>
-    );
-  }
-
-  return null;
-};
-
-const CrdPublicWhiteboardPage: FC = () => {
   return (
-    <GuestSessionProvider>
-      <CrdPublicWhiteboardPageContent />
-    </GuestSessionProvider>
+    <Suspense fallback={<Loading />}>
+      <CrdWhiteboardDialog
+        entities={{ whiteboard }}
+        lastSuccessfulSavedDate={lastSuccessfulSavedDate}
+        actions={{
+          onCancel: handleClose,
+          onUpdate: async () => ({ success: true }),
+          onChangeDisplayName: async () => {},
+          onDelete: async () => {},
+          setLastSuccessfulSavedDate,
+          setConsecutiveSaveErrors,
+        }}
+        options={{
+          show: true,
+          canEdit: board.can.edit,
+          canDelete: false,
+          dialogTitle: whiteboard.profile.displayName,
+          fullscreen: fullscreen || isSmallScreen,
+          readOnlyDisplayName: true,
+          headerActions: () => (
+            <>
+              {/* The admitted link itself: an issued link keeps its token, since its offer may have no courtesy alias. */}
+              <ShareButton url={`${buildGuestShareUrl(whiteboardId)}${token === undefined ? '' : `#offer=${token}`}`} />
+              {!isSmallScreen && <CrdFullscreenButton label={tCommon('fullscreen')} />}
+              <CrdWhiteboardSaveStatus isSaved={consecutiveSaveErrors < 6} date={lastSuccessfulSavedDate} />
+            </>
+          ),
+        }}
+      />
+    </Suspense>
   );
-};
-
-export default CrdPublicWhiteboardPage;
+}

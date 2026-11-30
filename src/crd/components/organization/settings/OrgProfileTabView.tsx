@@ -1,6 +1,7 @@
 import { Bookmark, Building2, FileText, Globe, Image as ImageIcon, Link2, Mail } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CityAutocompleteInput, type CityOption } from '@/crd/components/common/CityAutocompleteInput';
 import { CountryCombobox } from '@/crd/components/common/CountryCombobox';
 import { SettingsSection } from '@/crd/components/common/SettingsSection';
 import { type OrgVerificationStatus, OrgVerifiedBadge } from '@/crd/components/contributor/settings/OrgVerifiedBadge';
@@ -14,7 +15,6 @@ import { MarkdownEditor, type MarkdownUploadProps } from '@/crd/forms/markdown/M
 import { type ReferenceRow, ReferencesEditor } from '@/crd/forms/references/ReferencesEditor';
 import { TagsInput } from '@/crd/forms/tags-input';
 import { isValidEmailOrEmpty, isValidUrlOrEmpty } from '@/crd/lib/validators';
-import { Input } from '@/crd/primitives/input';
 import { Label } from '@/crd/primitives/label';
 import { Skeleton } from '@/crd/primitives/skeleton';
 
@@ -69,12 +69,18 @@ export type OrgProfileCountryOption = { code: string; name: string };
 export type OrgProfileViewProps = {
   values: OrgProfileFormValuesData;
   countries: ReadonlyArray<OrgProfileCountryOption>;
+  /** City suggestions; `undefined` until loaded (see `onCityFocus`). */
+  cityOptions?: ReadonlyArray<CityOption>;
+  /** City input focused — the consumer lazily loads `cityOptions`. */
+  onCityFocus?: () => void;
   loading: boolean;
   /** True while a Save runs: the form is frozen, so nothing typed is lost to the post-save rebase. */
   disabled?: boolean;
   onChange: (patch: Partial<OrgProfileFormValuesData>) => void;
   /** Replace the arbitrary references list — the shared ReferencesEditor owns add/edit/remove + delete-confirm. */
   onReferencesChange: (rows: ReferenceRow[]) => void;
+  /** Keys the references editor: a new value remounts it, dropping its pending uploads. */
+  referencesKey?: React.Key;
   /** Reference file-upload (paperclip) — passed through to the shared editor. */
   onReferenceFileUpload?: (file: File) => Promise<string | null>;
   referenceUploadAccept?: string;
@@ -97,10 +103,13 @@ export function OrgProfileTabView(props: OrgProfileViewProps) {
   const {
     values,
     countries,
+    cityOptions,
+    onCityFocus,
     loading,
     disabled = false,
     onChange,
     onReferencesChange,
+    referencesKey,
     onReferenceFileUpload,
     referenceUploadAccept,
     onUpdateRecognizedReference,
@@ -182,10 +191,13 @@ export function OrgProfileTabView(props: OrgProfileViewProps) {
                   <Label htmlFor={cityId} className="mb-1 text-caption text-muted-foreground">
                     {t('org.profile.about.location.city')}
                   </Label>
-                  <Input
+                  <CityAutocompleteInput
                     id={cityId}
                     value={values.city}
-                    onChange={e => onChange({ city: e.target.value })}
+                    onChange={city => onChange({ city })}
+                    onSelect={option => onChange({ city: option.name, country: option.countryCode })}
+                    options={cityOptions}
+                    onFocus={onCityFocus}
                     placeholder={t('org.profile.about.location.city')}
                   />
                 </div>
@@ -232,19 +244,6 @@ export function OrgProfileTabView(props: OrgProfileViewProps) {
         >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <ProfileTextField
-              label={t('org.profile.contactLegal.contactEmail.label')}
-              hint={t('org.profile.contactLegal.contactEmail.hint')}
-              value={values.contactEmail}
-              icon={Mail}
-              placeholder="contact@example.org"
-              error={
-                isValidEmailOrEmpty(values.contactEmail)
-                  ? undefined
-                  : t('org.profile.contactLegal.contactEmail.invalidFormat')
-              }
-              onChange={next => onChange({ contactEmail: next })}
-            />
-            <ProfileTextField
               label={t('org.profile.contactLegal.domain.label')}
               hint={t('org.profile.contactLegal.domain.hint')}
               value={values.domain}
@@ -277,6 +276,22 @@ export function OrgProfileTabView(props: OrgProfileViewProps) {
           iconColor="blue"
           defaultOpen={false}
         >
+          {/* Spec 097 FR-091a (#10180): contact details sit with the social links. */}
+          <div className="mb-4">
+            <ProfileTextField
+              label={t('org.profile.contactLegal.contactEmail.label')}
+              hint={t('org.profile.contactLegal.contactEmail.hint')}
+              value={values.contactEmail}
+              icon={Mail}
+              placeholder="contact@example.org"
+              error={
+                isValidEmailOrEmpty(values.contactEmail)
+                  ? undefined
+                  : t('org.profile.contactLegal.contactEmail.invalidFormat')
+              }
+              onChange={next => onChange({ contactEmail: next })}
+            />
+          </div>
           <SocialLinksFields
             values={{
               linkedin: values.recognizedReferences.linkedin?.uri ?? '',
@@ -299,6 +314,7 @@ export function OrgProfileTabView(props: OrgProfileViewProps) {
           defaultOpen={false}
         >
           <ReferencesEditor
+            key={referencesKey}
             rows={values.references.map(r => ({ id: r.id, name: r.name, uri: r.uri, description: r.description }))}
             onChange={onReferencesChange}
             onFileUpload={onReferenceFileUpload}

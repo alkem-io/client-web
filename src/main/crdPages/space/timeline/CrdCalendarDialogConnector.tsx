@@ -1,15 +1,18 @@
 import { isBefore, startOfDay } from 'date-fns';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useParams } from 'react-router-dom';
 import { DeleteEventConfirmation } from '@/crd/components/space/timeline/DeleteEventConfirmation';
 import { EventForm } from '@/crd/components/space/timeline/EventForm';
 import { EventsCalendarView } from '@/crd/components/space/timeline/EventsCalendarView';
 import { TimelineDialog } from '@/crd/components/space/timeline/TimelineDialog';
 import { Button } from '@/crd/primitives/button';
+import useCalendarEventDetail from '@/domain/timeline/calendar/useCalendarEventDetail';
 import useCalendarEvents from '@/domain/timeline/calendar/useCalendarEvents';
 import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { mapCalendarEventInfoToListItem } from '../dataMappers/calendarEventDataMapper';
+import { postCommentRoom } from '../dataMappers/commentDataMapper';
 import { useCrdSpaceLocale } from '../hooks/useCrdSpaceLocale';
 import { AddToCalendarMenuConnector } from './AddToCalendarMenuConnector';
 import { EventDetailConnector } from './EventDetailConnector';
@@ -44,7 +47,8 @@ type View = 'list' | 'detail' | 'create' | 'edit';
  */
 export function CrdCalendarDialogConnector({ open, onOpenChange }: CrdCalendarDialogConnectorProps) {
   const { t } = useTranslation('crd-space');
-  const { spaceId, parentSpaceId, calendarEventId } = useUrlResolver();
+  const { spaceId, parentSpaceId, postId } = useUrlResolver();
+  const { calendarEventNameId } = useParams();
   const urlState = useCrdCalendarUrlState();
   const locale = useCrdSpaceLocale();
 
@@ -53,7 +57,12 @@ export function CrdCalendarDialogConnector({ open, onOpenChange }: CrdCalendarDi
   // (FR-033/035); inside a subspace we get that subspace's own events only.
   const { entities, actions, state } = useCalendarEvents({ spaceId, parentSpaceId });
   const { events, privileges } = entities;
-  const { loading, creatingCalendarEvent, updatingCalendarEvent } = state;
+  const { loading, readError, creatingCalendarEvent, updatingCalendarEvent } = state;
+  const selectedEvent = events.find(
+    event => event.spaceId === spaceId && (event.handle === calendarEventNameId || event.id === calendarEventNameId)
+  );
+  const calendarEventId = calendarEventNameId ? (postId ?? selectedEvent?.id) : undefined;
+  const eventDetail = useCalendarEventDetail(calendarEventId);
 
   const listItems = events.map(mapCalendarEventInfoToListItem);
 
@@ -83,7 +92,7 @@ export function CrdCalendarDialogConnector({ open, onOpenChange }: CrdCalendarDi
     // <EventFormDialogBody>), not a separate view.
     if (editingEventId) return 'edit';
     if (urlState.isCreatingFromUrl) return 'create';
-    if (calendarEventId) return 'detail';
+    if (calendarEventNameId) return 'detail';
     return 'list';
   })();
 
@@ -110,11 +119,15 @@ export function CrdCalendarDialogConnector({ open, onOpenChange }: CrdCalendarDi
   })();
 
   const headerActions = (() => {
-    if (view === 'detail' && calendarEventId) {
+    if (view === 'detail') {
       return (
         <>
-          <AddToCalendarMenuConnector eventId={calendarEventId} />
-          {privileges.canEditEvents && (
+          <AddToCalendarMenuConnector
+            event={eventDetail.event}
+            links={eventDetail.calendarLinks}
+            loading={loading || eventDetail.loading}
+          />
+          {privileges.canEditEvents && calendarEventId && (
             <Button variant="outline" size="sm" onClick={() => setEditingEventId(calendarEventId)}>
               {t('calendar.edit')}
             </Button>
@@ -138,7 +151,8 @@ export function CrdCalendarDialogConnector({ open, onOpenChange }: CrdCalendarDi
       headerActions={headerActions}
       wide={view === 'list' || view === 'detail'}
     >
-      {view === 'list' && (
+      {readError && (view === 'list' || (view === 'detail' && !calendarEventId)) && <output>{readError}</output>}
+      {view === 'list' && (!readError || listItems.length > 0) && (
         <EventsCalendarView
           events={listItems}
           highlightedDay={urlState.highlightedDay}
@@ -150,8 +164,13 @@ export function CrdCalendarDialogConnector({ open, onOpenChange }: CrdCalendarDi
           locale={locale}
         />
       )}
-      {view === 'detail' && calendarEventId && (
-        <EventDetailConnector eventId={calendarEventId} onBack={urlState.navigateToList} />
+      {view === 'detail' && (!readError || calendarEventId) && (
+        <EventDetailConnector
+          detail={eventDetail}
+          pending={loading && !calendarEventId}
+          initialRoom={postCommentRoom(selectedEvent?.commentsPost)}
+          onBack={urlState.navigateToList}
+        />
       )}
       {showFormBody && (
         <EventFormDialogBody

@@ -13,6 +13,7 @@ const sendEventMock = vi.fn((..._args: unknown[]) => Promise.resolve({ event_id:
 const redactEventMock = vi.fn((..._args: unknown[]) => Promise.resolve({ event_id: '$redaction' }));
 const cancelPendingEventMock = vi.fn();
 const pendingEvents: { getTxnId: () => string; status: string }[] = [];
+const roomState = { encrypted: false };
 const matrixClient = {
   setRoomReadMarkersHttpRequest: readMarkersMock,
   sendEvent: sendEventMock,
@@ -21,7 +22,10 @@ const matrixClient = {
   makeTxnId: () => 'txn-1',
   getUserId: () => '@me:hs',
   getDeviceId: () => 'device-1',
-  getRoom: () => ({ getLiveTimeline: () => ({ getEvents: () => pendingEvents }) }),
+  getRoom: () => ({
+    getLiveTimeline: () => ({ getEvents: () => pendingEvents }),
+    hasEncryptionStateEvent: () => roomState.encrypted,
+  }),
 };
 const session = vi.hoisted(() => ({ client: null as unknown }));
 const sendMessageMutationMock = vi.fn((..._args: unknown[]) => Promise.resolve({}));
@@ -89,6 +93,7 @@ beforeEach(() => {
   actorDetailsMock.mockResolvedValue({ data: { actor: null } });
   notifyMock.mockClear();
   pendingEvents.length = 0;
+  roomState.encrypted = false;
   session.client = matrixClient;
 
   Object.defineProperty(document, 'visibilityState', {
@@ -215,8 +220,10 @@ describe('useConversationView — read receipts are gated on real presence (FR-0
 const dm = (counterpartType: ActorType | null): UserConversation => ({
   ...conversation,
   members: [
-    { id: 'me', type: ActorType.User, displayName: 'Me' },
-    ...(counterpartType ? [{ id: 'other', type: counterpartType, displayName: 'Other' }] : []),
+    { id: 'me', type: ActorType.User, displayName: 'Me', presence: 'unknown' },
+    ...(counterpartType
+      ? [{ id: 'other', type: counterpartType, displayName: 'Other', presence: 'unknown' as const }]
+      : []),
   ],
 });
 describe('useConversationView — plain Matrix replies', () => {
@@ -275,24 +282,41 @@ describe('useConversationView — writes go straight to Synapse', () => {
     expect(sendMessageMutationMock).not.toHaveBeenCalled();
   });
 
-  it('an uploaded reference goes to the existing destination-checked send without another byte upload', async () => {
+  it('a text send into an end-to-end encrypted room goes through sendMessageToRoom, not Synapse', async () => {
+    // This client has no crypto, so matrix-js-sdk would refuse the direct send outright.
+    roomState.encrypted = true;
     const { result } = renderHook(() => useConversationView(conversation, null));
 
+    let sent: boolean | undefined;
     await act(async () => {
-      await result.current.handleSendMessage('', { externalReference: 'media-1', displayName: 'photo.png' });
+      sent = await result.current.handleSendMessage('  hello  ');
     });
 
-    expect(sendMessageMutationMock).toHaveBeenCalledTimes(1);
-    expect(sendMessageMutationMock).toHaveBeenCalledWith({
-      variables: {
-        messageData: {
-          roomID: 'room-1',
-          message: '',
-          attachmentUpload: { externalReference: 'media-1', displayName: 'photo.png' },
-        },
-      },
+    expect(sent).toBe(true);
+    expect(sendMessageMutationMock).toHaveBeenCalledExactlyOnceWith({
+      variables: { messageData: { roomID: 'room-1', message: 'hello' } },
     });
     expect(sendEventMock).not.toHaveBeenCalled();
+  });
+
+  it('sends an uploaded image reference over Matrix without uploading again', async () => {
+    const { result } = renderHook(() => useConversationView(conversation, null));
+    await act(async () => {
+      expect(
+        await result.current.handleSendMessage('', {
+          externalReference: 'mxc://hs/media-1',
+          displayName: 'photo.png',
+          mimeType: 'image/png',
+        })
+      ).toBe(true);
+    });
+    expect(sendEventMock).toHaveBeenCalledExactlyOnceWith(
+      '!matrix-room-1',
+      'm.room.message',
+      { msgtype: 'm.image', body: '', url: 'mxc://hs/media-1', filename: 'photo.png' },
+      'txn-1'
+    );
+    expect(sendMessageMutationMock).not.toHaveBeenCalled();
   });
 
   it('resolves only after Synapse accepts the event, and keeps isSending true meanwhile', async () => {

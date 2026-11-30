@@ -1,5 +1,5 @@
 import { act, render } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '@/crd/components/chat/types';
 import { ConversationThread } from './ConversationThread';
 
@@ -9,6 +9,7 @@ type View = {
   messages: ChatMessage[];
   onReply?: (eventId: string) => void;
   replyPreview?: string;
+  newTabLinks?: string;
 };
 const harness = vi.hoisted(() => ({ view: null as View | null }));
 vi.mock('@/crd/components/chat/ChatThreadView', () => ({
@@ -36,11 +37,39 @@ const renderedView = () => {
 };
 
 const upload = vi.fn();
+vi.mock('@/core/matrix/activeClient', () => ({
+  useMatrixClient: () => ({ getUserId: () => '@me:matrix.test', http: { authedRequest: upload } }),
+}));
 beforeEach(() => {
-  upload.mockReset().mockResolvedValue({ ok: true, json: async () => ({ mediaId: 'media-1' }) });
-  vi.stubGlobal('fetch', upload);
+  upload.mockReset().mockResolvedValue({ content_uri: 'mxc://matrix.test/media-1' });
 });
-afterEach(() => vi.unstubAllGlobals());
+
+describe('links in messages', () => {
+  const renderThread = () =>
+    render(
+      <ConversationThread
+        conversationId="conversation"
+        roomId="room"
+        attachmentsAllowed={true}
+        messages={[]}
+        messagesLoading={false}
+        sendEvent={vi.fn()}
+        onClearDraft={vi.fn()}
+        onRestoreDraft={vi.fn()}
+      />
+    );
+
+  it('opens every web link in a new tab in a browser', () => {
+    renderThread();
+    expect(renderedView().newTabLinks).toBe('all');
+  });
+
+  it('keeps links to the platform in place inside the native app', () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    renderThread();
+    expect(renderedView().newTabLinks).toBe('external');
+  });
+});
 
 describe('native conversation composer', () => {
   it('keeps the chosen target through a failed send and clears it on acknowledgement', async () => {
@@ -121,10 +150,17 @@ describe('native conversation composer', () => {
     if (confirmed) {
       expect(restore).not.toHaveBeenCalled();
       expect(upload).toHaveBeenCalledExactlyOnceWith(
-        '/api/private/rest/messaging/media/upload?filename=r%C3%A9sum%C3%A9.png',
-        expect.objectContaining({ body: selected, method: 'POST' })
+        'POST',
+        '/upload',
+        { filename: 'résumé.png' },
+        selected,
+        expect.objectContaining({ prefix: '/_matrix/media/v3' })
       );
-      expect(send).toHaveBeenLastCalledWith('', { externalReference: 'media-1', displayName: 'résumé.png' });
+      expect(send).toHaveBeenLastCalledWith('', {
+        externalReference: 'mxc://matrix.test/media-1',
+        displayName: 'résumé.png',
+        mimeType: 'image/png',
+      });
     } else {
       expect(restore).toHaveBeenCalledExactlyOnceWith('draft text');
       expect(upload).not.toHaveBeenCalled();
@@ -158,7 +194,11 @@ describe('native conversation composer', () => {
       expect(await renderedView().onSendMessage('')).toBe(true);
     });
     expect(upload).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenLastCalledWith('', { externalReference: 'media-1', displayName: 'photo.png' });
+    expect(send).toHaveBeenLastCalledWith('', {
+      externalReference: 'mxc://matrix.test/media-1',
+      displayName: 'photo.png',
+      mimeType: 'image/png',
+    });
     expect(clear).toHaveBeenCalledTimes(1);
   });
 });

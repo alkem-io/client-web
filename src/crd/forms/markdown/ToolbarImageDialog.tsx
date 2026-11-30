@@ -6,11 +6,12 @@ import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/crd/primitives/dialog';
 import { Input } from '@/crd/primitives/input';
 import { Label } from '@/crd/primitives/label';
+import { fileImageSource } from './fileImageSource';
 import { isEditorReady } from './isEditorReady';
 
 type ToolbarImageDialogProps = {
   editor: Editor;
-  /** When provided, the dialog shows an upload button. Should return a public URL. */
+  /** When provided, the dialog shows an upload button. Returns the source to store. */
   onImageUpload?: (file: File) => Promise<string>;
   onError?: (message: string) => void;
 };
@@ -19,6 +20,7 @@ export function ToolbarImageDialog({ editor, onImageUpload, onError }: ToolbarIm
   const { t } = useTranslation('crd-markdown');
   const [open, setOpen] = useState(false);
   const [src, setSrc] = useState('');
+  const [uploadedFileId, setUploadedFileId] = useState<string>();
   const [alt, setAlt] = useState('');
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -29,6 +31,7 @@ export function ToolbarImageDialog({ editor, onImageUpload, onError }: ToolbarIm
 
   const reset = () => {
     setSrc('');
+    setUploadedFileId(undefined);
     setAlt('');
     setUploading(false);
   };
@@ -41,11 +44,15 @@ export function ToolbarImageDialog({ editor, onImageUpload, onError }: ToolbarIm
   const handleInsert = () => {
     const trimmed = src.trim();
     if (!trimmed) return;
-    if (!/^https?:\/\//i.test(trimmed)) {
+    if (!uploadedFileId && !/^https?:\/\//i.test(trimmed)) {
       onError?.(t('editor.image.invalidUrl'));
       return;
     }
-    editor.chain().focus().setImage({ src: trimmed, alt: alt.trim() }).run();
+    editor
+      .chain()
+      .focus()
+      .setImage({ src: uploadedFileId ?? trimmed, alt: alt.trim() })
+      .run();
     setOpen(false);
     reset();
   };
@@ -55,8 +62,10 @@ export function ToolbarImageDialog({ editor, onImageUpload, onError }: ToolbarIm
     if (!file || !onImageUpload) return;
     setUploading(true);
     try {
-      const url = await onImageUpload(file);
-      setSrc(url);
+      const source = await onImageUpload(file);
+      const displaySource = fileImageSource(source);
+      setUploadedFileId(displaySource === source ? undefined : source);
+      setSrc(displaySource);
     } catch (err) {
       onError?.(err instanceof Error ? err.message : t('editor.image.uploadError'));
     } finally {
@@ -93,7 +102,10 @@ export function ToolbarImageDialog({ editor, onImageUpload, onError }: ToolbarIm
               id={srcInputId}
               type="url"
               value={src}
-              onChange={e => setSrc(e.target.value)}
+              onChange={event => {
+                setUploadedFileId(undefined);
+                setSrc(event.target.value);
+              }}
               placeholder={t('editor.link.placeholder')}
               disabled={uploading}
             />

@@ -1,5 +1,5 @@
 import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import { PostCardFragmentDoc } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { PostCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
@@ -8,15 +8,26 @@ import type { TaskBoardColumnModel } from '@/crd/components/callout/task-board/T
 import { nativePost, nativeResponse } from '../dataMappers/nativePostFixtures.test-utils';
 import { TaskBoardConnector } from './TaskBoardConnector';
 
+type ViewProps = { columns: TaskBoardColumnModel[]; canMove: boolean; onAddTask?: (column: string) => void };
 const view = vi.hoisted(() => ({
-  props: undefined as { columns: TaskBoardColumnModel[]; canMove: boolean } | undefined,
+  props: undefined as ViewProps | undefined,
+  addProps: undefined as Record<string, unknown> | undefined,
 }));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+// A failed move reports through the Apollo error handler (the native client has no global error link).
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => vi.fn() }));
 vi.mock('@/crd/components/callout/task-board/TaskBoardView', () => ({
-  TaskBoardView: (props: { columns: TaskBoardColumnModel[]; canMove: boolean }) => {
+  TaskBoardView: (props: ViewProps) => {
     view.props = props;
     return <div>board</div>;
+  },
+}));
+// Capture the props the creation connector is opened with (calloutId + taskColumn).
+vi.mock('./PostContributionAddConnector', () => ({
+  PostContributionAddConnector: (props: Record<string, unknown>) => {
+    view.addProps = props;
+    return <div data-testid="add-dialog" data-column={String(props.taskColumn)} />;
   },
 }));
 
@@ -64,5 +75,27 @@ describe('TaskBoardConnector (021 FR-009, H19)', () => {
   test('a post that is not a board renders the fallback', () => {
     expect(renderBoard(nativePost('plain'))).toEqual([]);
     expect(screen.getByText('plain preview')).toBeInTheDocument();
+  });
+
+  test('opens the creation dialog pre-targeted at the picked column, seeded with the board defaults', () => {
+    const board = nativePost('board', {
+      contentKind: 'task_board',
+      can: { ...nativePost('x').can, respond: true },
+      responseDefaults: { display_name: 'New task', description: 'Task template' },
+      content: { __typename: 'TaskBoardContent', columns: [column('done', 'Done', 0)], tasks: [] },
+    });
+    renderBoard(board);
+    expect(screen.queryByTestId('add-dialog')).not.toBeInTheDocument();
+
+    act(() => view.props?.onAddTask?.('Done'));
+
+    expect(screen.getByTestId('add-dialog').getAttribute('data-column')).toBe('Done');
+    expect(view.addProps).toMatchObject({
+      calloutId: 'board',
+      taskColumn: 'Done',
+      isTaskBoard: true,
+      defaultDisplayName: 'New task',
+      defaultDescription: 'Task template',
+    });
   });
 });

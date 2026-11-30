@@ -1,3 +1,4 @@
+import { ApolloError } from '@apollo/client';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -6,10 +7,12 @@ import {
   useUpdateContributionsSortOrderMutation,
 } from '@/core/apollo/generated/apollo-hooks';
 import type { PostBodyFragment, ResponseCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { TaskBoardView } from '@/crd/components/callout/task-board/TaskBoardView';
 import { TASK_TAGSET_NAME } from '@/crd/components/callout/task-board/taskBoard';
 import { cn } from '@/crd/lib/utils';
 import { useCachedPost } from '@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails';
+import { mapPostToCallout } from '../dataMappers/calloutDataMapper';
 import { PostContributionAddConnector } from './PostContributionAddConnector';
 import { applyMoveToCounts } from './taskBoardMapper';
 
@@ -39,7 +42,7 @@ export function TaskBoardConnector({ calloutId, fill, fallback, onOpenTask }: Ta
 
 const taskCard = (task: ResponseCardFragment) => ({
   id: task.id,
-  title: task.about.displayName,
+  title: task.about.displayName ?? '',
   description: task.about.description || undefined,
   tags: task.tags,
   commentCount: task.room?.messageCount,
@@ -57,6 +60,15 @@ function TaskBoardBody({
   onOpenTask?: (contributionId: string) => void;
 }) {
   const { t } = useTranslation('crd-taskBoard');
+  // A failed move or reorder reports one message with the server's reason, as upstream's global error link shows it
+  // (#10654; the native client has no global error link), and its optimistic change rolls back.
+  const handleError = useApolloErrorHandler();
+  // A failure that carries no Apollo error gets the generic message.
+  const { t: tCore } = useTranslation();
+  const reportMoveFailure = (error: unknown) => {
+    if (error instanceof ApolloError) handleError(error);
+    else toast.error(tCore('apollo.errors.generic'));
+  };
   const [moveTask] = useMoveTaskToColumnMutation();
   const [reorderTasks] = useUpdateContributionsSortOrderMutation();
   // Creation dialog state: closed when undefined. When open, `column` is the
@@ -66,6 +78,7 @@ function TaskBoardBody({
 
   const canMove = board.can.moveTask;
   const canAdd = board.can.respond;
+  const { contributionDefaults } = mapPostToCallout(board, []);
   const tasks = [...content.tasks].sort((a, b) => a.sortOrder - b.sortOrder);
   const columns = [...content.columns]
     .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -82,7 +95,7 @@ function TaskBoardBody({
   // position half of a cross-column move.
   const persistOrder = (orderedCardIds: string[]) => {
     if (orderedCardIds.length === 0) return;
-    void reorderTasks({
+    reorderTasks({
       variables: { calloutID: board.id, contributionIds: orderedCardIds },
       optimisticResponse: {
         updateContributionsSortOrder: orderedCardIds.map((id, index) => ({
@@ -91,10 +104,7 @@ function TaskBoardBody({
           sortOrder: index,
         })),
       },
-      onError: () => {
-        toast.error(t('moveError'));
-      },
-    });
+    }).catch(reportMoveFailure);
   };
 
   const handleMoveTask = (contributionId: string, toColumn: string, orderedCardIds: string[]) => {
@@ -139,9 +149,6 @@ function TaskBoardBody({
           },
         });
       },
-      onError: () => {
-        toast.error(t('moveError'));
-      },
     })
       // Persist the dropped position within the destination column, but only
       // AFTER the column move has settled on the server. moveTaskToColumn assigns
@@ -153,9 +160,8 @@ function TaskBoardBody({
       // the destination column instantly; the reorder settles its exact slot a
       // moment later.
       .then(() => persistOrder(orderedCardIds))
-      .catch(() => {
-        // A failed move already surfaced its toast; do not reorder on top of it.
-      });
+      // A failed move reports its one message and is not reordered on top of.
+      .catch(reportMoveFailure);
   };
 
   return (
@@ -184,6 +190,8 @@ function TaskBoardBody({
           // task template" set at creation) — title + description — instead of the
           // generic "New Post" fallback. Mirrors the non-board add flow in
           // CalloutDetailDialogConnector.
+          defaultDisplayName={contributionDefaults?.defaultDisplayName ?? undefined}
+          defaultDescription={contributionDefaults?.postDescription ?? undefined}
           inlineTrigger={true}
           // The board is a Radix dialog (z-50, fullscreen via the DOM Fullscreen
           // API — not a z-[100] portal), so the creation dialog only needs to sit

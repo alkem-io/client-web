@@ -6,8 +6,6 @@ const h = vi.hoisted(() => ({
   selectedTemplateContent: null as { type: 'whiteboard'; sourceWhiteboardId: string } | null,
   clearSelection: vi.fn(),
   onImport: vi.fn(async () => {}),
-  // The space's templates set: not served yet (undefined) unless a test serves it.
-  spaceTemplatesSetId: undefined as string | undefined,
   // The space the button sits in (undefined: outside a space, e.g. the public whiteboard route).
   levelZeroSpaceId: undefined as string | undefined,
   openPicker: vi.fn(),
@@ -21,7 +19,6 @@ vi.mock('@/domain/space/context/useSpace', () => ({
   useSpace: () => ({ space: { accountId: undefined, levelZeroSpaceId: h.levelZeroSpaceId } }),
 }));
 vi.mock('@/main/crdPages/templates/useTemplatePicker', () => ({
-  servedSpaceTemplatesSetId: () => h.spaceTemplatesSetId,
   useTemplatePicker: () => ({
     selectedTemplateId: h.selectedTemplateId,
     selectedTemplateContent: h.selectedTemplateContent,
@@ -47,7 +44,6 @@ describe('WhiteboardTemplatePickerButton', () => {
     vi.clearAllMocks();
     h.selectedTemplateId = null;
     h.selectedTemplateContent = null;
-    h.spaceTemplatesSetId = 'templates-set';
     h.levelZeroSpaceId = 'space';
   });
 
@@ -73,7 +69,7 @@ describe('WhiteboardTemplatePickerButton', () => {
     expect(h.clearSelection).toHaveBeenCalledTimes(2);
   });
 
-  it('with the space templates served the button opens the picker', () => {
+  it('in a space the button opens the picker with the space templates as a source', () => {
     render(<WhiteboardTemplatePickerButton onImport={h.onImport} />);
     fireEvent.click(screen.getByRole('button', { name: 'buttons.find-template' }));
     expect(h.openPicker).toHaveBeenCalledTimes(1);
@@ -81,19 +77,10 @@ describe('WhiteboardTemplatePickerButton', () => {
   });
 
   it('outside a space the picker opens as legacy, with its other sources', () => {
-    h.spaceTemplatesSetId = undefined;
     h.levelZeroSpaceId = undefined;
     render(<WhiteboardTemplatePickerButton onImport={h.onImport} />);
     fireEvent.click(screen.getByRole('button', { name: 'buttons.find-template' }));
     expect(h.openPicker).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('tabs.unavailable')).not.toBeInTheDocument();
-  });
-
-  it('in a space whose templates are not served yet the button says so in a dialog instead of the picker', () => {
-    h.spaceTemplatesSetId = undefined;
-    render(<WhiteboardTemplatePickerButton onImport={h.onImport} />);
-    fireEvent.click(screen.getByRole('button', { name: 'buttons.find-template' }));
-    expect(screen.getByText('tabs.unavailable')).toBeInTheDocument();
-    expect(h.openPicker).not.toHaveBeenCalled();
   });
 });

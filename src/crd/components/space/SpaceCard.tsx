@@ -21,6 +21,7 @@ export type SpaceCardVisibility = 'active' | 'demo' | 'inactive' | 'archived';
 
 export type SpaceCardData = {
   id: string;
+  depth?: number;
   name: string;
   description: string;
   bannerImageUrl?: string;

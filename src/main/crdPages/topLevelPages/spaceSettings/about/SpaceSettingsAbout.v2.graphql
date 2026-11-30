@@ -1,14 +1,5 @@
-fragment SpaceSettingsAboutVisual on FileRef {
-  alt
-  aspectRatio
-  file {
-    id
-    url
-  }
-}
-
 # About tab read (screens-dispositions.tsv:3496): Space.about (text, location, the core.purpose why/who facet,
-# H-about-meta-8), the visuals by role, tags, links (references) and classifications (H-about-meta-1: entry
+# H-about-meta-8), image and classification facets, tags and links (references) (H-about-meta-1: entry
 # visible/order in the instance settings); the per-role image limits come from Config.visualConstraints
 # (screens-dispositions.tsv:3156).
 query SpaceSettingsAbout($id: UUID!) {
@@ -22,20 +13,10 @@ query SpaceSettingsAbout($id: UUID!) {
         tagline
         description
         location
-        facets {
-          namespace
-          name
-          value
-        }
-        avatar {
-          ...SpaceSettingsAboutVisual
-        }
-        banner {
-          ...SpaceSettingsAboutVisual
-        }
-        card {
-          ...SpaceSettingsAboutVisual
-        }
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+        banner: facets(namespace: "profile", names: ["banner"]) { namespace name value }
+        card: facets(namespace: "profile", names: ["card"]) { namespace name value }
+        facets(namespace: "core") { namespace name value }
       }
       links {
         id
@@ -44,19 +25,6 @@ query SpaceSettingsAbout($id: UUID!) {
         title
         description
         sortOrder
-      }
-      classifications {
-        id
-        label
-        settings
-        values {
-          id
-          value
-          sortOrder
-        }
-        selected {
-          id
-        }
       }
     }
   }
@@ -122,46 +90,5 @@ mutation SpaceSettingsUpdateClassification($id: UUID!, $settings: JSON, $selecte
 mutation SpaceSettingsRemoveClassification($id: UUID!) {
   removeClassification(id: $id) {
     id
-  }
-}
-
-# Visual replacement through the file contract (requestUpload, PUT token.url, attachFile under the role), as
-# useUploadVisualsOnCreate; without an aspectRatio argument attachFile takes the ratio from the image (surface.graphql:581).
-mutation SpaceSettingsRequestVisualUpload($owner: UUID!, $mime: String!, $size: Long!, $role: String!) {
-  requestUpload(owner: $owner, mime: $mime, size: $size, role: $role) {
-    token
-    url
-  }
-}
-
-mutation SpaceSettingsAttachVisual(
-  $owner: UUID!
-  $file: UUID!
-  $role: String!
-  $displayName: String!
-  $alt: String
-) {
-  attachFile(
-    owner: $owner
-    file: $file
-    role: $role
-    displayName: $displayName
-    alt: $alt
-  ) {
-    id
-    entityType
-    ... on Space {
-      about {
-        avatar {
-          ...SpaceSettingsAboutVisual
-        }
-        banner {
-          ...SpaceSettingsAboutVisual
-        }
-        card {
-          ...SpaceSettingsAboutVisual
-        }
-      }
-    }
   }
 }

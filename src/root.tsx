@@ -1,37 +1,109 @@
 import '@/core/i18n/config';
+import { Suspense } from 'react';
 import { CookiesProvider } from 'react-cookie';
 import { BrowserRouter, createRoutesFromElements, matchRoutes, useLocation } from 'react-router-dom';
 import { Error40XBoundary } from '@/core/40XErrorHandler/ErrorBoundary';
+import { ApmProvider, ApmUserSetter } from '@/core/analytics/apm/context';
+import SentryErrorBoundaryProvider from '@/core/analytics/SentryErrorBoundaryProvider';
 import { SentryTransactionScopeContextProvider } from '@/core/analytics/SentryTransactionScopeContext';
+import { useRefreshOnMembershipChange } from '@/core/apollo/useRefreshOnMembershipChange';
 import { isSessionStoreUnavailable } from '@/core/apollo/v2/isSessionStoreUnavailable';
 import { V2ApolloProvider } from '@/core/apollo/v2/V2ApolloProvider';
+import { useAppDownloadInterception } from '@/core/appMode/useAppDownloadInterception';
+import { AuthenticationProvider } from '@/core/auth/authentication/context/AuthenticationProvider';
 import { IdentityRoute } from '@/core/auth/authentication/routing/IdentityRoute';
 import { NativeFoundationContext, NativeFoundationProvider } from '@/core/foundation/NativeFoundationProvider';
 import { GlobalErrorProvider } from '@/core/lazyLoading/GlobalErrorContext';
+import { lazyWithGlobalErrorHandler } from '@/core/lazyLoading/lazyWithGlobalErrorHandler';
+import sentryBootstrap from '@/core/logging/sentry/bootstrap';
 import { MatrixSession } from '@/core/matrix/MatrixSessionProvider';
 import { NavigationHistoryTracker } from '@/core/routing/NavigationHistory';
+import { RouteWorkProviders } from '@/core/routing/RouteWorkProviders';
 import ScrollToTop from '@/core/routing/ScrollToTop';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import { FullscreenEditorProvider, useIsFullscreenEditorOpen } from '@/core/ui/fullscreen/FullscreenEditorContext';
-import { CrdNotificationHandler } from '@/core/ui/notifications/CrdNotificationHandler';
+import { useFullscreen } from '@/core/ui/fullscreen/useFullscreen';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
+import { PendingMembershipsDialogProvider } from '@/domain/community/pendingMembership/PendingMembershipsDialogContext';
 import { NativeCurrentUserProvider } from '@/domain/community/userCurrent/native/NativeCurrentUserProvider';
 import { NativeConfigProvider } from '@/domain/platform/config/native/NativeConfigProvider';
+import { useConfig } from '@/domain/platform/config/useConfig';
 import { privateGraphQLEndpoint } from '@/main/constants/endpoints';
+import { CookieSettingsProvider } from '@/main/cookies/CookieSettingsProvider';
 import { CrdAwareErrorComponent } from '@/main/crdPages/error/CrdAwareErrorComponent';
-import CrdGlobalErrorDialog from '@/main/crdPages/error/CrdGlobalErrorDialog';
 import { UnifiedChatLauncher } from '@/main/crdPages/unifiedChat/UnifiedChatLauncher';
 import { UnifiedChatProvider } from '@/main/crdPages/unifiedChat/UnifiedChatProvider';
+import { NativeInboxProvider } from '@/main/inAppNotifications/native/NativeInboxProvider';
 import { OnlineStatusNotification } from '@/main/onlineStatus/OnlineStatusNotification';
-import { TopLevelRoutes } from '@/main/routing/TopLevelRoutes';
+import { TopLevelRoutes, topLevelRoutes } from '@/main/routing/TopLevelRoutes';
+import { UnreadTabBadge } from '@/main/tabBadge/UnreadTabBadge';
+import { AppPullToRefresh } from '@/main/ui/layout/AppPullToRefresh';
+import { ConversationEventsSubscriber } from '@/main/userMessaging/ConversationEventsSubscriber';
+import { CallOverlayHost } from '@/main/userMessaging/calls/CallOverlayHost';
 import { VersionHandling } from '@/main/versionHandling';
+import { AssistantProvider } from './main/assistant/AssistantContext';
+import { CrdAssistantButtonGate } from './main/assistant/CrdAssistantButtonGate';
+import { PushNotificationProvider } from './main/pushNotifications/PushNotificationProvider';
+import { useNativePushTapRouting } from './main/pushNotifications/useNativePushTapRouting';
+
+const CrdGlobalErrorDialog = lazyWithGlobalErrorHandler(() => import('./main/crdPages/error/CrdGlobalErrorDialog'));
+const AssistantDialog = lazyWithGlobalErrorHandler(() => import('./main/assistant/AssistantDialog'));
+
+/** Renders the CRD global (chunk-load) error dialog. */
+function GlobalErrorDialogGate() {
+  return (
+    <Suspense fallback={null}>
+      <CrdGlobalErrorDialog />
+    </Suspense>
+  );
+}
+
+/**
+ * Mounted inside `BrowserRouter` and above `PushNotificationProvider` (which
+ * short-circuits while unauthenticated) because the tap listener must be live on
+ * every app start, signed in or not — see the hook for why.
+ */
+function NativePushTapRouter() {
+  useNativePushTapRouting();
+  return null;
+}
 
 /** The unified chat's floating launcher beside every page but the identity pages, hidden while a fullscreen editor is open. */
+/** Mounted inside the current-user provider: the hook needs the Apollo client and the signed-in state (#10611). */
+function RefreshOnMembershipChange() {
+  useRefreshOnMembershipChange();
+  return null;
+}
+
 function UnifiedChatGate() {
   const location = useLocation();
-  const fullscreen = useIsFullscreenEditorOpen();
-  // IdentityRoute is called during render, as TopLevelRoutes calls it: compiled, it uses hooks.
+  // As upstream (16f797efe root.tsx:104-107): browser fullscreen hides the launchers too, not only the fullscreen editor.
+  const { fullscreen: browserFullscreen } = useFullscreen();
+  const editorFullscreen = useIsFullscreenEditorOpen();
+  const fullscreen = browserFullscreen || editorFullscreen;
   const identityPage = matchRoutes(createRoutesFromElements(IdentityRoute()), location);
-  return identityPage ? null : <UnifiedChatLauncher hidden={fullscreen} />;
+  return (
+    <>
+      {/* Before the chat, so the dimmed page behind the expanded chat (same z-50)
+          also covers this launcher. */}
+      {identityPage || fullscreen ? null : <CrdAssistantButtonGate />}
+      {identityPage ? null : <UnifiedChatLauncher hidden={fullscreen} />}
+      {/* Not subject to the identity-page or fullscreen hiding: a running call outlives every route and editor. */}
+      <CallOverlayHost />
+    </>
+  );
+}
+
+function AppDownloadInterceptor() {
+  useAppDownloadInterception();
+  return null;
+}
+
+/** Starts Sentry with the served settings (SentryErrorBoundaryProvider, mounted above the configuration, sees none). */
+function SentryBootstrap() {
+  const { sentry } = useConfig();
+  sentryBootstrap(sentry?.enabled, sentry?.endpoint, sentry?.environment);
+  return null;
 }
 
 export default function Root() {
@@ -40,41 +112,82 @@ export default function Root() {
       <V2ApolloProvider uri={privateGraphQLEndpoint}>
         {/* As legacy root.tsx: every route's useTransactionScope (e.g. /required) finds its provider. */}
         <SentryTransactionScopeContextProvider>
-          <GlobalStateProvider>
-            <GlobalErrorProvider>
-              <BrowserRouter>
-                <NativeFoundationProvider>
-                  <FullscreenEditorProvider>
-                    <NavigationHistoryTracker />
-                    <ScrollToTop />
-                    <VersionHandling />
-                    <OnlineStatusNotification />
-                    <Error40XBoundary errorComponent={errorState => <CrdAwareErrorComponent {...errorState} />}>
-                      <NativeConfigProvider
-                        matrixSession={sessionBaseUrl => <MatrixSession sessionBaseUrl={sessionBaseUrl} />}
-                      >
-                        <NativeFoundationContext.Consumer>
-                          {foundation =>
-                            foundation?.error && !isSessionStoreUnavailable(foundation.error) ? (
-                              <p role="alert">{foundation.error.message}</p>
-                            ) : null
-                          }
-                        </NativeFoundationContext.Consumer>
-                        <NativeCurrentUserProvider>
-                          <UnifiedChatProvider>
-                            <TopLevelRoutes />
-                            <UnifiedChatGate />
-                          </UnifiedChatProvider>
-                        </NativeCurrentUserProvider>
-                      </NativeConfigProvider>
-                      <CrdGlobalErrorDialog />
-                    </Error40XBoundary>
-                    <CrdNotificationHandler />
-                  </FullscreenEditorProvider>
-                </NativeFoundationProvider>
-              </BrowserRouter>
-            </GlobalErrorProvider>
-          </GlobalStateProvider>
+          <SentryErrorBoundaryProvider>
+            <GlobalStateProvider>
+              <GlobalErrorProvider>
+                <BrowserRouter>
+                  <NativePushTapRouter />
+                  <AppDownloadInterceptor />
+                  <RouteWorkProviders routes={topLevelRoutes}>
+                    <NativeFoundationProvider>
+                      <FullscreenEditorProvider>
+                        <NavigationHistoryTracker />
+                        <ScrollToTop />
+                        <VersionHandling />
+                        <OnlineStatusNotification />
+                        <AppPullToRefresh />
+                        <NativeConfigProvider
+                          matrixSession={sessionBaseUrl => <MatrixSession sessionBaseUrl={sessionBaseUrl} />}
+                        >
+                          {/* Upstream mounts Sentry, the authentication context and APM under its configuration provider;
+                                  here that is the native configuration, which carries the telemetry settings and the Kratos
+                                  public URL (useKratosClient), so they read it as upstream's do. */}
+                          <SentryBootstrap />
+                          <AuthenticationProvider>
+                            <ApmProvider>
+                              <NativeFoundationContext.Consumer>
+                                {foundation =>
+                                  foundation?.notServed ? (
+                                    <ContentUnavailable />
+                                  ) : foundation?.error && !isSessionStoreUnavailable(foundation.error) ? (
+                                    <p role="alert">{foundation.error.message}</p>
+                                  ) : null
+                                }
+                              </NativeFoundationContext.Consumer>
+                              <NativeCurrentUserProvider>
+                                <PendingMembershipsDialogProvider>
+                                  <PushNotificationProvider>
+                                    <AssistantProvider>
+                                      <RefreshOnMembershipChange />
+                                      <ApmUserSetter />
+                                      <Suspense fallback={null}>
+                                        <AssistantDialog />
+                                      </Suspense>
+                                      {/* Inside the config, which carries the privacy link of the Cookie settings sheet. */}
+                                      <CookieSettingsProvider>
+                                        <NativeInboxProvider>
+                                          <UnifiedChatProvider>
+                                            {/* Always mounted, as upstream mounts it: conversation events, the chat sound, calls
+                                      and the online setting follow with the chat panel closed too. */}
+                                            <ConversationEventsSubscriber />
+                                            {/* Inside the chat and inbox providers, whose unread counts it shows. */}
+                                            <UnreadTabBadge />
+                                            {/* Inside the Cookie settings provider, so the footer's Cookie settings entry
+                                                    also opens the one sheet on the 403, 404 and error pages. */}
+                                            <Error40XBoundary
+                                              errorComponent={errorState => <CrdAwareErrorComponent {...errorState} />}
+                                            >
+                                              <TopLevelRoutes />
+                                              <GlobalErrorDialogGate />
+                                            </Error40XBoundary>
+                                            <UnifiedChatGate />
+                                          </UnifiedChatProvider>
+                                        </NativeInboxProvider>
+                                      </CookieSettingsProvider>
+                                    </AssistantProvider>
+                                  </PushNotificationProvider>
+                                </PendingMembershipsDialogProvider>
+                              </NativeCurrentUserProvider>
+                            </ApmProvider>
+                          </AuthenticationProvider>
+                        </NativeConfigProvider>
+                      </FullscreenEditorProvider>
+                    </NativeFoundationProvider>
+                  </RouteWorkProviders>
+                </BrowserRouter>
+              </GlobalErrorProvider>
+            </GlobalStateProvider>
+          </SentryErrorBoundaryProvider>
         </SentryTransactionScopeContextProvider>
       </V2ApolloProvider>
     </CookiesProvider>

@@ -18,6 +18,14 @@
       "title": "Something Went Wrong",
       "message": "We couldn't load this whiteboard. Please try again."
     },
+    "invalidOffer": {
+      "title": "Link Not Valid",
+      "message": "This whiteboard link is not valid. Ask the person who shared it for a new link."
+    },
+    "sessionEnded": {
+      "title": "Session Ended",
+      "message": "Your session has ended. Try again to open this whiteboard."
+    },
     "retry": "Try Again"
   },
   "editor": {

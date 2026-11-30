@@ -1,35 +1,56 @@
 import type { MatrixEvent, Room } from 'matrix-js-sdk';
 import { useEffect, useRef } from 'react';
-import type { UserDetailsFragment } from '@/core/apollo/generated/graphql-schema';
 import { useMatrixClient } from '@/core/matrix/activeClient';
-import { playSound } from '@/core/sound/soundPlayer';
+import { playSound, stopSound } from '@/core/sound/soundPlayer';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
+import { isCallsConfigured } from '../calls/callConfig';
+import { useCallOverlay } from '../calls/callOverlayStore';
+import { useIncomingCallRooms } from '../calls/incomingCallStore';
+import { isBetaTester } from '../calls/useCallEligibility';
 import { shouldPlayChatSound } from '../shouldPlayChatSound';
 import { useUserMessagingContext } from '../UserMessagingContext';
+import { useChatSoundEnabled } from '../useChatSound';
 import { storeFor } from './conversationSummaryStore';
 import { isMessageLike } from './matrixEvents';
 import { CLIENT_SYNC, ROOM_TIMELINE } from './matrixRooms';
+
+// Sent once by whoever joins an empty call: `ring` for a 1:1 call, `notification` for a group call.
+const CALL_STARTED_EVENT_TYPES = new Set(['org.matrix.msc4075.rtc.notification', 'org.matrix.msc4075.call.notify']);
 
 /**
  * Plays the chat sound for a new message arriving by sync in one of the
  * user's conversations, with the same rules as before: not for own messages,
  * not for the conversation being viewed in a focused tab, and only when the
  * user's chat-sound setting is on. The initial sync backlog never sounds.
+ * A call starting follows the same rules with its own, longer sound, for those who
+ * see the call controls; that sound is cut short once the call needs no more attention.
  */
 export const useSyncChatSound = () => {
   const client = useMatrixClient();
   const { selectedRoomId } = useUserMessagingContext();
-  const { userModel } = useCurrentUserContext();
-  const chatSoundEnabled =
-    (userModel as UserDetailsFragment | undefined)?.settings?.notification?.sound?.chatMessage ?? true;
+  const { platformRoles } = useCurrentUserContext();
+  const callsShown = isBetaTester(platformRoles) && isCallsConfigured();
+  const chatSoundEnabled = useChatSoundEnabled();
 
   // Read inside client callbacks; synced post-commit.
   const selectedRoomIdRef = useRef(selectedRoomId);
   const chatSoundEnabledRef = useRef(chatSoundEnabled);
+  const callsShownRef = useRef(callsShown);
   useEffect(() => {
     selectedRoomIdRef.current = selectedRoomId;
     chatSoundEnabledRef.current = chatSoundEnabled;
-  }, [selectedRoomId, chatSoundEnabled]);
+    callsShownRef.current = callsShown;
+  }, [selectedRoomId, chatSoundEnabled, callsShown]);
+
+  // The call sound stops when a call opens in this tab (answered, joined), and when no call is left
+  // to deal with: declined, answered elsewhere, seen, or over.
+  const callOpenHere = useCallOverlay() !== null;
+  const callsWaiting = useIncomingCallRooms().size > 0;
+  useEffect(() => {
+    if (callOpenHere || !callsWaiting) {
+      stopSound('call');
+    }
+  }, [callOpenHere, callsWaiting]);
 
   useEffect(() => {
     if (!client) {
@@ -50,7 +71,9 @@ export const useSyncChatSound = () => {
       _removed: boolean,
       data: { liveEvent?: boolean } | undefined
     ) => {
-      if (!live || toStartOfTimeline || !room || !data?.liveEvent || !isMessageLike(event.getType())) {
+      const type = event.getType();
+      const isCallStarted = CALL_STARTED_EVENT_TYPES.has(type) && callsShownRef.current;
+      if (!live || toStartOfTimeline || !room || !data?.liveEvent || !(isMessageLike(type) || isCallStarted)) {
         return;
       }
       const alkemioRoomId = store.alkemioRoomIdFor(room.roomId);
@@ -65,7 +88,7 @@ export const useSyncChatSound = () => {
           enabled: chatSoundEnabledRef.current,
         })
       ) {
-        playSound('chat');
+        playSound(isCallStarted ? 'call' : 'chat');
       }
     };
 

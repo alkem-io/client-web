@@ -1,10 +1,10 @@
 import { formatDuration } from 'date-fns';
-import type { TFunction } from 'i18next';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useTransactionScope } from '@/core/analytics/SentryTransactionScopeContext';
 import {
+  AUTH_LOGOUT_PATH,
   AUTH_REMINDER_PATH,
   AUTH_RESET_PASSWORD_PATH,
   AUTH_SIGN_UP_PATH,
@@ -15,18 +15,25 @@ import {
 import useKratosFlow, { FlowTypeName } from '@/core/auth/authentication/hooks/useKratosFlow';
 import usePasskeyScript from '@/core/auth/authentication/hooks/usePasskeyScript';
 import type { LocationStateWithKratosErrors } from '@/core/auth/authentication/pages/LocationStateWithKratosErrors';
+import LoginSuccessPage from '@/core/auth/authentication/pages/LoginSuccessPage';
 import { useReturnUrl } from '@/core/auth/authentication/utils/useSignUpReturnUrl';
+import { NotAuthenticatedRoute } from '@/core/routing/NotAuthenticatedRoute';
 import { usePageTitle } from '@/core/routing/usePageTitle';
 import { useQueryParams } from '@/core/routing/useQueryParams';
 import { resolveInternalReturnPath } from '@/core/utils/links';
-import type { KratosFlowDescriptor, KratosMessage } from '@/crd/components/auth/flowDescriptor';
+import { AppSignInWelcome } from '@/crd/components/auth/AppSignInWelcome';
+import {
+  emptySecondFactorGroup,
+  type KratosFlowDescriptor,
+  type KratosMessage,
+} from '@/crd/components/auth/flowDescriptor';
 import { LoginCard, type LoginCardNotice } from '@/crd/components/auth/LoginCard';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
 import usePlatformOrigin from '@/domain/platform/routes/usePlatformOrigin';
-import { buildSignUpUrl } from '@/main/routing/urlBuilders';
+import { buildSignUpUrl, URL_SPACE_EXPLORER } from '@/main/routing/urlBuilders';
 import { AuthFlowContext, AuthShellWrapper } from './AuthShellWrapper';
 import { flowDescriptorAdapter } from './flowDescriptorAdapter';
-import { invokePasskeyTrigger, PasskeyTriggerError } from './passkeyTrigger';
+import { invokePasskeyTrigger, translatePasskeyError } from './passkeyTrigger';
 import { useKratosMessageCopy, useTranslateDescriptor } from './useKratosMessageCopy';
 
 const EMAIL_NOT_VERIFIED_MESSAGE_ID = 4000010;
@@ -83,6 +90,7 @@ function CrdLoginPage({ flow }: { flow?: string }) {
   const { kratosErrors } = (useLocation().state as LocationStateWithKratosErrors | null) ?? {};
   const params = useQueryParams();
   const [passkeyError, setPasskeyError] = useState<string>();
+  const [recoveryCodeChoice, setRecoveryCodeChoice] = useState<boolean>();
   const translateDescriptor = useTranslateDescriptor();
   const translateMessages = useKratosMessageCopy();
   const forwardedMessages = kratosErrors
@@ -182,26 +190,72 @@ function CrdLoginPage({ flow }: { flow?: string }) {
     return { ...base, messages };
   })();
 
+  // The sign-in's second step: Kratos asks for a second factor (`requested_aal: aal2`). The code
+  // and the recovery code are separate submits with a required field each, so only one of the two
+  // is in the form at a time; the security key, when enrolled, is always offered beside it.
+  const isSecondFactorStep = loginFlow?.requested_aal === 'aal2';
+  const hasAuthenticatorCode = (descriptor?.groups.totp.inputs.length ?? 0) > 0;
+  const hasRecoveryCode = (descriptor?.groups.lookupSecret.inputs.length ?? 0) > 0;
+  // A submitted recovery code comes back with the flow on its method, so the page reopens on it.
+  const showRecoveryCode = recoveryCodeChoice ?? loginFlow?.active === 'lookup_secret';
+  const showingRecoveryCode = hasRecoveryCode && (showRecoveryCode || !hasAuthenticatorCode);
+  const stepDescriptor =
+    descriptor && isSecondFactorStep
+      ? {
+          ...descriptor,
+          groups: {
+            ...descriptor.groups,
+            totp: showingRecoveryCode ? emptySecondFactorGroup() : descriptor.groups.totp,
+            lookupSecret: showingRecoveryCode ? descriptor.groups.lookupSecret : emptySecondFactorGroup(),
+          },
+        }
+      : descriptor;
+
+  // The two arrivals that carry their reason in the query string: the backoff
+  // proxy's lockout bounce, and the shell / server hand-off bounce. Neither may
+  // render a Kratos form — the auto-provisioned flow is deliberately ignored,
+  // both because a Kratos-native login would bypass Hydra and because the
+  // backoff proxy would refuse the POST anyway — so each offers a manual
+  // re-entry into the OIDC sign-in. Lockout wins when both are present: the
+  // account is blocked either way. Nothing here knows or asks whether it is
+  // running in the app; both screens are correct in a plain browser too.
   const arrivalNotice: LoginCardNotice | undefined = isLockedOutArrival
     ? {
         text: t('authentication.lockout', { duration: lockoutDuration }),
         actionLabel: t('authentication.lockoutRetry'),
         actionHref: buildOidcRestartHref(returnUrlFromParam ?? storedReturnUrl ?? '/', platformOrigin),
       }
-    : appSignIn
+    : forwardedMessages?.length
       ? {
-          text: tAuth(`appSignIn.${appSignIn}`),
-          actionLabel: tAuth('appSignIn.action'),
+          text: forwardedMessages.map(message => message.text).join(' '),
+          actionLabel: tAuth('signUp.signIn'),
           actionHref: buildOidcRestartHref(returnUrlFromParam ?? storedReturnUrl ?? '/', platformOrigin),
-          tone: appSignIn === 'failed' ? 'destructive' : 'info',
         }
-      : forwardedMessages?.length
-        ? {
-            text: forwardedMessages.map(message => message.text).join(' '),
-            actionLabel: tAuth('signUp.signIn'),
-            actionHref: buildOidcRestartHref(returnUrlFromParam ?? storedReturnUrl ?? '/', platformOrigin),
+      : undefined;
+
+  // The app hand-off arrival is the app's sign-in screen: a welcome with room
+  // for the brand, sign-in and a way to browse public spaces. It offers no
+  // sign-up: inside the app the shell turns /sign_up into the OIDC sign-in, so
+  // that button would open the sign-in screen. `required` comes before any
+  // attempt and needs no message; after a cancelled or failed attempt the
+  // reason sits above the buttons on the same screen.
+  if (!flow && !isLockedOutArrival && appSignIn) {
+    return (
+      <AuthShellWrapper plain={true}>
+        <AppSignInWelcome
+          signInHref={buildOidcRestartHref(returnUrlFromParam ?? storedReturnUrl ?? '/', platformOrigin)}
+          // Absolute against the apex, like the OIDC hand-off, because this page
+          // also renders on the identity subdomain where the explorer does not live.
+          browseSpacesHref={`${platformOrigin ?? ''}${URL_SPACE_EXPLORER}`}
+          message={
+            appSignIn === 'required'
+              ? undefined
+              : { text: tAuth(`appSignIn.${appSignIn}`), tone: appSignIn === 'failed' ? 'destructive' : 'info' }
           }
-        : undefined;
+        />
+      </AuthShellWrapper>
+    );
+  }
 
   if (!flow && arrivalNotice) {
     return (
@@ -266,7 +320,7 @@ function CrdLoginPage({ flow }: { flow?: string }) {
   return (
     <AuthShellWrapper>
       <LoginCard
-        descriptor={descriptor}
+        descriptor={stepDescriptor}
         isLoading={loading}
         signUpHref={
           // Forward the pending returnUrl so a first-time visitor who came
@@ -275,32 +329,51 @@ function CrdLoginPage({ flow }: { flow?: string }) {
           signUpReturnUrl ? buildSignUpUrl(signUpReturnUrl) : AUTH_SIGN_UP_PATH
         }
         forgotPasswordHref={AUTH_RESET_PASSWORD_PATH}
-        onPasskeyTrigger={trigger => {
+        onPasskeyTrigger={(trigger, value) => {
           setPasskeyError(undefined);
-          invokePasskeyTrigger(trigger).catch(error => {
+          invokePasskeyTrigger(trigger, value).catch(error => {
             setPasskeyError(translatePasskeyError(t, error));
           });
         }}
+        secondFactorStep={
+          isSecondFactorStep
+            ? {
+                showingRecoveryCode,
+                onToggleRecoveryCode:
+                  hasAuthenticatorCode && hasRecoveryCode ? () => setRecoveryCodeChoice(!showRecoveryCode) : undefined,
+                signOutHref: AUTH_LOGOUT_PATH,
+              }
+            : undefined
+        }
       />
     </AuthShellWrapper>
   );
 }
 
-/** Maps a passkey-trigger failure to its localised user-facing message. Falls
- *  back to the existing `authentication.passkey.unknown-error` copy for any
- *  shape we don't recognise (e.g. a non-PasskeyTriggerError thrown). */
-function translatePasskeyError(t: TFunction, error: unknown): string {
-  if (error instanceof PasskeyTriggerError) {
-    if (error.reason === 'not-supported') return t('authentication.passkey.not-supported');
-    if (error.reason === 'script-not-loaded') return t('authentication.passkey.script-loading');
-  }
-  return t('authentication.passkey.unknown-error');
-}
-
-// The provider's flow owns login authorization; flow-less entry restarts at the BFF.
+/**
+ * CRD login route — the replacement for the MUI `LoginRoute`.
+ * Mirrors its structure: the login screen at `/` and the post-login
+ * success handler at `/success`.
+ *
+ * A Kratos-initiated login arrives here with a `flow` id in the URL. This
+ * includes *refresh* (re-authentication) logins, which Kratos demands before
+ * privileged Settings changes — adding a passkey, changing the password —
+ * once the session is older than `privileged_session_max_age`. In that case
+ * the user already holds a (non-privileged) session, so the usual
+ * `NotAuthenticatedRoute` guard would bounce them to the dashboard and the
+ * re-auth form would never render, silently aborting the Settings change.
+ * Whenever a flow id is present we render the login page regardless of
+ * authentication state so the flow (incl. refresh / step-up) can complete.
+ */
 export function LoginCrdRoute() {
   const params = useQueryParams();
   const flow = params.get('flow') || undefined;
+  // A hand-off arrival carries no flow id but, like a Kratos refresh login, can
+  // legitimately reach this page while the user still holds an `alkemio_session`
+  // (Settings > Security re-auth is exactly that case). Exempt it from the guard
+  // alongside `flow`, or `NotAuthenticatedRoute` bounces it to the dashboard and
+  // the notice never renders.
+  const appSignIn = readAppSignIn(params);
   const returnUrl = params.get(PARAM_NAME_RETURN_URL);
   const { setReturnUrl } = useReturnUrl();
 
@@ -313,9 +386,17 @@ export function LoginCrdRoute() {
     }
   }, [returnUrl]);
 
+  const loginPage = <CrdLoginPage flow={flow} />;
+
   return (
     <AuthFlowContext>
-      <CrdLoginPage flow={flow} />
+      <Routes>
+        <Route
+          path="/"
+          element={flow || appSignIn ? loginPage : <NotAuthenticatedRoute>{loginPage}</NotAuthenticatedRoute>}
+        />
+        <Route path="success" element={<LoginSuccessPage />} />
+      </Routes>
     </AuthFlowContext>
   );
 }

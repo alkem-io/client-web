@@ -29,7 +29,7 @@ const t = ((key: string, options?: { count?: number }) =>
 
 const person = (id: string, displayName: string) => ({
   id,
-  profile: { displayName, url: `/user/${id}`, avatar: { id, uri: `/avatar/${id}` } },
+  profile: { displayName, url: `/user/${id}`, avatar: { id, uri: `/api/files/${id}` } },
 });
 
 // The callout the legacy CalloutDetails query delivered for the same post (the legacy mapper's input).
@@ -57,7 +57,12 @@ const legacyCallout = (framing: Partial<CalloutDetailsModelExtended['framing']>,
 
 const post = (overrides: Partial<PostCardFragment>) =>
   nativePost('p1', {
-    room: { __typename: 'Room', id: 'room-1', messageCount: 3 },
+    room: {
+      __typename: 'Room',
+      can: { react: false, deleteAny: false },
+      id: 'room-1',
+      messageCount: 3,
+    },
     links: [
       {
         __typename: 'Link',
@@ -79,10 +84,9 @@ const document = (docType: DocType, extra: object = {}) => ({
     id: 'd1',
     docType,
     url: '/doc/d1',
-    textSnapshot: null,
     preview: null,
     about: { __typename: 'About' as const, displayName: 'Doc' },
-    can: { __typename: 'DocumentCan' as const, read: true, edit: false },
+    can: { __typename: 'DocumentCan' as const, read: true, edit: false, share: false },
     ...extra,
   },
 });
@@ -132,18 +136,27 @@ const kinds: [string, Partial<PostCardFragment>, Partial<CalloutDetailsModelExte
   ],
   [
     'memo',
-    { contentKind: 'document', content: document(DocType.Richtext, { textSnapshot: '# Notes' }) },
-    { type: CalloutFramingType.Memo, memo: { id: 'd1', markdown: '# Notes' } },
+    {
+      contentKind: 'document',
+      content: document(DocType.Richtext, { preview: { __typename: 'File', url: '/api/files/memo-preview' } }),
+    },
+    { type: CalloutFramingType.Memo, memo: { id: 'd1', previewUrl: '/api/files/memo-preview' } },
   ],
   [
     'office',
     {
       contentKind: 'document',
-      content: document(DocType.OfficeSheet, { preview: { __typename: 'File', url: '/sheet.png' } }),
+      content: document(DocType.OfficeSheet, {
+        preview: { __typename: 'File', url: '/api/files/office-sheet-preview' },
+      }),
     },
     {
       type: CalloutFramingType.CollaboraDocument,
-      collaboraDocument: { id: 'd1', documentType: CollaboraDocumentType.Spreadsheet, previewUrl: '/sheet.png' },
+      collaboraDocument: {
+        id: 'd1',
+        documentType: CollaboraDocumentType.Spreadsheet,
+        previewUrl: '/api/files/office-sheet-preview',
+      },
     },
   ],
   [
@@ -286,7 +299,7 @@ describe('native post card mapper parity (021 FR-008)', () => {
   });
 });
 
-const legacyAuthor = { profile: { displayName: 'Ada', avatar: { uri: '/avatar/user-1' } } };
+const legacyAuthor = { profile: { displayName: 'Ada', avatar: { uri: '/api/files/user-1' } } };
 
 // One row per response kind (021 FR-009): a native response → the same card as the legacy contribution.
 const responses: [string, ReturnType<typeof nativeResponse>, Parameters<typeof mapAnyContributionToCardData>[0]][] = [
@@ -322,7 +335,10 @@ const responses: [string, ReturnType<typeof nativeResponse>, Parameters<typeof m
   ],
   [
     'memo',
-    nativeResponse('r3', { contentKind: 'document', content: document(DocType.Richtext, { textSnapshot: 'Hi' }) }),
+    nativeResponse('r3', {
+      contentKind: 'document',
+      content: document(DocType.Richtext, { preview: { __typename: 'File', url: '/api/files/memo-r3' } }),
+    }),
     {
       id: 'r3',
       memo: {
@@ -330,7 +346,7 @@ const responses: [string, ReturnType<typeof nativeResponse>, Parameters<typeof m
         createdDate: '2026-01-02T00:00:00.000Z',
         createdBy: legacyAuthor,
         profile: { displayName: 'Response r3', url: '/response/r3' },
-        markdown: 'Hi',
+        previewUrl: '/api/files/memo-r3',
       },
     },
   ],
@@ -338,14 +354,14 @@ const responses: [string, ReturnType<typeof nativeResponse>, Parameters<typeof m
     'document',
     nativeResponse('r4', {
       contentKind: 'document',
-      content: document(DocType.OfficeText, { preview: { url: '/t.png' } }),
+      content: document(DocType.OfficeText, { preview: { url: '/api/files/office-text-preview' } }),
     }),
     {
       id: 'r4',
       collaboraDocument: {
         id: 'd1',
         documentType: CollaboraDocumentType.Wordprocessing,
-        previewUrl: '/t.png',
+        previewUrl: '/api/files/office-text-preview',
         createdDate: '2026-01-02T00:00:00.000Z',
         createdBy: legacyAuthor,
         profile: { displayName: 'Response r4', url: '/response/r4' },
@@ -356,7 +372,7 @@ const responses: [string, ReturnType<typeof nativeResponse>, Parameters<typeof m
     'link',
     nativeResponse('r5', {
       contentKind: 'link',
-      can: { update: true, delete: false, moveTask: false },
+      can: { update: true, delete: false, moveTask: false, comment: false },
       content: {
         __typename: 'LinkContent',
         link: { id: 'k5', uri: 'https://example.org/x', title: 'X', description: 'About x', file: null },

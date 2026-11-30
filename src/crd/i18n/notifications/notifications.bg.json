@@ -8,11 +8,33 @@
     "emptyMessage": "Всичко е наред! Новите известия ще се появят тук.",
     "loadMore": "Зареди още",
     "loading": "Зареждане на известия",
+    "newNotifications": "Нови известия",
     "actions": {
       "menu": "Действия",
       "read": "Маркирай като прочетено",
       "unread": "Маркирай като непрочетено",
       "archive": "Архивирай"
+    },
+    "all": "Всички",
+    "retry": "Опитайте отново",
+    "purposes": {
+      "message_received": "Ново съобщение",
+      "mention": "Споменаха ви",
+      "comment_reply": "Отговор на ваш коментар",
+      "post_published": "Нова публикация",
+      "response_received": "Нов отговор",
+      "membership_requested": "Заявка за членство",
+      "member_joined": "Нов член на общността",
+      "invitation_received": "Покана за пространство",
+      "forum_discussion": "Дискусия във форума",
+      "organization_message": "Съобщение до вашата организация",
+      "organization_mention": "Споменаха вашата организация",
+      "vc_invited": "Виртуален сътрудник е поканен в пространство",
+      "organization_message_sender": "Изпратено съобщение до организация",
+      "organization_invited_to_space": "Организация е поканена в пространство",
+      "organization_associate_application": "Заявка за членство в организация",
+      "post_contribution_comment": "Коментар към принос",
+      "space_communication_updates": "Нова актуализация в пространство"
     }
   }
 }

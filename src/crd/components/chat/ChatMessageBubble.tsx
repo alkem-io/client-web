@@ -1,16 +1,18 @@
 import { Reply, Smile } from 'lucide-react';
+import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentReactions } from '@/crd/components/comment/CommentReactions';
 import { MessageAttachments } from '@/crd/components/comment/MessageAttachments';
 import { hasRenderableText } from '@/crd/components/comment/messageText';
 import { EmojiPicker } from '@/crd/components/common/EmojiPicker';
-import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
+import { MarkdownContent, type NewTabLinks } from '@/crd/components/common/MarkdownContent';
 import { VirtualContributorBadge } from '@/crd/components/common/VirtualContributorBadge';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { initials } from './initials';
 import type { GroupPosition } from './messageRuns';
 import type { ChatMessage } from './types';
+import { UserPresencePopover } from './UserPresencePopover';
 
 /**
  * Bubble corners per position in a group. The tail corner (small, on the
@@ -34,6 +36,8 @@ const GROUP_CORNERS: Record<'own' | 'other', Record<GroupPosition, string>> = {
 };
 
 type ChatMessageBubbleProps = {
+  /** Which links open in a new tab. Every web link unless the host says otherwise. */
+  newTabLinks?: NewTabLinks;
   message: ChatMessage;
   /** Show the author name above the bubble — true only for the first message of a run. */
   showAuthor?: boolean;
@@ -52,6 +56,12 @@ type ChatMessageBubbleProps = {
   onAddReaction?: (emoji: string) => void;
   onRemoveReaction?: (emoji: string) => void;
   onReply?: () => void;
+  /**
+   * Wraps the message's visible box — the text bubble, or the attachments when
+   * there is no text — so the host can attach behaviour (the time tooltip) to
+   * exactly that box rather than to the full-width row around it.
+   */
+  wrapBubble?: (box: ReactElement) => ReactNode;
 };
 
 /**
@@ -70,9 +80,11 @@ export function ChatMessageBubble({
   groupPosition = 'single',
   revealed = false,
   canReact = false,
+  newTabLinks = 'all',
   onAddReaction,
   onRemoveReaction,
   onReply,
+  wrapBubble = box => box,
 }: ChatMessageBubbleProps) {
   const { t } = useTranslation(['crd-chat', 'crd-space']);
   const { isOwn, author } = message;
@@ -95,6 +107,7 @@ export function ChatMessageBubble({
   const addReactionTrigger = effectiveCanReact && onAddReaction && (
     <EmojiPicker
       onSelect={handlePick}
+      mode="reaction"
       trigger={
         <button
           type="button"
@@ -154,38 +167,50 @@ export function ChatMessageBubble({
               attachments renders no bubble at all — the previous condition
               (`hasText || !hasAttachments`) painted an empty bubble around an
               empty MarkdownContent in that case. */}
-          {hasText && (
-            <div
-              className={cn(
-                // `overflow-wrap:anywhere` lets an unbroken token (a long URL) wrap
-                // and, unlike `break-words`, also shrinks the bubble's minimum
-                // width, so the token cannot push the bubble past its cap.
-                'min-w-0 max-w-[85%] rounded-2xl px-3 py-2 [overflow-wrap:anywhere]',
-                isOwn ? 'bg-primary/15' : 'bg-muted',
-                GROUP_CORNERS[isOwn ? 'own' : 'other'][groupPosition],
-                message.isPending && 'opacity-60'
-              )}
-            >
-              {/* Markdown joins a single line break into a space; a chat line break
-                  (Shift+Enter) should stay one, so paragraphs keep their newlines. */}
-              <MarkdownContent
-                allowHtml={false}
-                content={message.content}
-                className="text-body [&_p]:mb-1 [&_p]:whitespace-pre-line [&_p]:text-foreground [&_p:last-child]:mb-0"
-              />
-            </div>
-          )}
+          {hasText &&
+            wrapBubble(
+              <div
+                className={cn(
+                  // `overflow-wrap:anywhere` lets an unbroken token (a long URL) wrap
+                  // and, unlike `break-words`, also shrinks the bubble's minimum
+                  // width, so the token cannot push the bubble past its cap.
+                  'min-w-0 max-w-[85%] rounded-2xl px-3 py-2 [overflow-wrap:anywhere]',
+                  isOwn ? 'bg-primary/15' : 'bg-muted',
+                  GROUP_CORNERS[isOwn ? 'own' : 'other'][groupPosition],
+                  message.isPending && 'opacity-60'
+                )}
+              >
+                {/* Markdown joins a single line break into a space; a chat line break
+                  (Shift+Enter) should stay one, so paragraphs keep their newlines.
+                  Chat floats over the page the user is on, so every web link opens
+                  in a new tab rather than navigating that page away. */}
+                <MarkdownContent
+                  allowHtml={false}
+                  newTabLinks={newTabLinks}
+                  content={message.content}
+                  className="text-body [&_p]:mb-1 [&_p]:whitespace-pre-line [&_p]:text-foreground [&_p:last-child]:mb-0"
+                />
+              </div>
+            )}
           {!hasAttachments && addReactionTrigger}
           {!hasAttachments && replyTrigger}
         </div>
       )}
-      {hasAttachments && (
-        <MessageAttachments
-          attachments={message.attachments ?? []}
-          align={isOwn ? 'end' : 'start'}
-          className="mt-0.5"
-        />
-      )}
+      {hasAttachments &&
+        (hasText ? (
+          <MessageAttachments
+            attachments={message.attachments ?? []}
+            align={isOwn ? 'end' : 'start'}
+            className="mt-0.5"
+          />
+        ) : (
+          // Without text the attachments are the message's visible box.
+          wrapBubble(
+            <div className="mt-0.5 rounded-lg">
+              <MessageAttachments attachments={message.attachments ?? []} align={isOwn ? 'end' : 'start'} />
+            </div>
+          )
+        ))}
       {message.reactions.length > 0 && (
         <CommentReactions
           reactions={message.reactions}
@@ -212,10 +237,16 @@ export function ChatMessageBubble({
     <div className="flex items-start gap-2">
       <div className="flex w-8 shrink-0 justify-center">
         {showAvatar && author ? (
-          <Avatar className="size-8" aria-hidden="true">
-            {author.avatarUrl && <AvatarImage src={author.avatarUrl} alt="" />}
-            <AvatarFallback className="text-caption">{initials(author.name)}</AvatarFallback>
-          </Avatar>
+          <UserPresencePopover
+            displayName={author.name}
+            statusMessage={author.statusMessage}
+            presence={author.presence}
+          >
+            <Avatar className="size-8" aria-hidden="true">
+              {author.avatarUrl && <AvatarImage src={author.avatarUrl} alt="" />}
+              <AvatarFallback className="text-caption">{initials(author.name)}</AvatarFallback>
+            </Avatar>
+          </UserPresencePopover>
         ) : null}
       </div>
       {bubbleColumn}

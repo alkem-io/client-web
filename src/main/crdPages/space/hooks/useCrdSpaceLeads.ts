@@ -1,7 +1,9 @@
 import type { LeadItem } from '@/crd/components/space/sidebar/InfoBlock';
+import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { pageSpace } from '@/domain/space/context/spacePageShellMapper';
 import { useSpacePageData } from '@/domain/space/hooks/useSpacePage';
 import { actorsOfType, mapSidebarLeads } from '../dataMappers/spacePageDataMapper';
+import { useContactableUsers } from './useContactableUsers';
 
 /**
  * Lead users + lead organizations for the L0 sidebar info block, read from the page's D2 Space document
@@ -13,6 +15,18 @@ import { actorsOfType, mapSidebarLeads } from '../dataMappers/spacePageDataMappe
 export function useCrdSpaceLeads(spaceId: string | undefined, skip?: boolean): { leads: LeadItem[]; loading: boolean } {
   const id = skip ? undefined : spaceId;
   const space = pageSpace(useSpacePageData(id, 'space')?.node, id);
-  const leads = mapSidebarLeads(actorsOfType(space?.leads, 'user'), actorsOfType(space?.leads, 'organization'));
-  return { leads, loading: Boolean(id) && !space };
+  const { userModel } = useCurrentUserContext();
+  const leads = mapSidebarLeads(
+    actorsOfType(space?.leads, 'user'),
+    actorsOfType(space?.leads, 'organization'),
+    userModel?.id
+  );
+  const withContactability = useContactableUsers(
+    leads.map(lead => lead.preview),
+    !userModel
+  );
+  return {
+    leads: leads.map(lead => ({ ...lead, preview: withContactability(lead.preview) })),
+    loading: Boolean(id) && !space,
+  };
 }

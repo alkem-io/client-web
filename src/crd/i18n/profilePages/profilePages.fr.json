@@ -232,8 +232,7 @@
       "placeholder": "Décrivez ce que sait ce Virtual Contributor…",
       "save": "Enregistrer",
       "cancel": "Annuler",
-      "saving": "Enregistrement…",
-      "saveError": "Impossible d’enregistrer la description — réessayez."
+      "saving": "Enregistrement…"
     },
     "empty": {
       "title": "Pas encore de connaissances",

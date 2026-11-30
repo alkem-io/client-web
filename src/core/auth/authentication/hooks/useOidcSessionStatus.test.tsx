@@ -1,9 +1,12 @@
 import { ApolloError } from '@apollo/client';
+import { MockedProvider } from '@apollo/client/testing';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { GraphQLError } from 'graphql';
+import { CookiesProvider } from 'react-cookie';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import { CrdLayoutWrapper } from '@/main/ui/layout/CrdLayoutWrapper';
 
 const { foundation } = vi.hoisted(() => ({
@@ -23,6 +26,18 @@ const { foundation } = vi.hoisted(() => ({
   },
 }));
 vi.mock('@/core/foundation/NativeFoundationProvider', () => ({ useNativeFoundation: () => foundation }));
+// The layout's second-factor reminder (#10621) reads its requirement through Apollo; it is not under test here.
+vi.mock('@/main/ui/layout/useSecondFactorReminder', () => ({
+  useSecondFactorReminder: () => ({ visible: false, secondWayNeeded: false, securityHref: '', dismiss: () => {} }),
+}));
+// The header's pending-invitations badge and dialog (root.tsx mounts their provider) are not under test here.
+vi.mock('@/domain/community/pendingMembership/PendingMembershipsDialogContext', () => ({
+  PendingMembershipsDialogType: { PendingMembershipsList: 'list' },
+  usePendingMembershipsDialog: () => ({ setOpenDialog: vi.fn() }),
+}));
+vi.mock('@/domain/community/pendingMembership/usePendingInvitationsCount', () => ({
+  usePendingInvitationsCount: () => ({ count: 0 }),
+}));
 vi.mock('react-i18next', async importOriginal => ({
   ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', changeLanguage: vi.fn() } }),
@@ -34,11 +49,19 @@ const anonymous = () => ({
 const fetchBoundary = vi.fn<typeof fetch>();
 const renderShell = () =>
   render(
-    <MemoryRouter initialEntries={['/spaces']}>
-      <CrdLayoutWrapper>
-        <p>Page content</p>
-      </CrdLayoutWrapper>
-    </MemoryRouter>
+    // As root.tsx: the wrapper's other header pieces (search, the memo-signing return and its notifications, cookie
+    // settings) read through Apollo, the global state and the cookies provider.
+    <CookiesProvider>
+      <MockedProvider>
+        <GlobalStateProvider>
+          <MemoryRouter initialEntries={['/spaces']}>
+            <CrdLayoutWrapper>
+              <p>Page content</p>
+            </CrdLayoutWrapper>
+          </MemoryRouter>
+        </GlobalStateProvider>
+      </MockedProvider>
+    </CookiesProvider>
   );
 
 beforeEach(() => {
@@ -81,7 +104,10 @@ describe('the shell consumes the admitted foundation identity once', () => {
     expect(await screen.findByText('Actual Subject')).toBeVisible();
     expect(screen.getByRole('menuitem', { name: 'header.profile' })).toHaveAttribute('href', actor.url);
     expect(screen.getByRole('menuitem', { name: 'header.logout' })).toBeVisible();
-    expect(screen.queryByText('header.myAccount')).not.toBeInTheDocument();
+    // Upstream's My account entry is restored for a user (S30-CLIENT-FEATURES-STAY; e38912d10 had dropped it); it is the
+    // user-account route, so a guest or an organization actor has none (as 9e9bee8c0 asserted for them).
+    if (actorType === 'user') expect(screen.getByText('header.myAccount')).toBeInTheDocument();
+    else expect(screen.queryByText('header.myAccount')).not.toBeInTheDocument();
     expect(screen.queryByText('header.administration')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'header.notifications' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'header.messages' })).not.toBeInTheDocument();

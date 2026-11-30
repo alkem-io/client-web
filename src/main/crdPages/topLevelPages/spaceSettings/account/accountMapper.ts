@@ -1,5 +1,11 @@
-import { PlanScope, type SpaceSettingsAccountQuery } from '@/core/apollo/generated-v2/graphql-schema';
-import type { AccountHost, AccountPlan } from '@/crd/components/space/settings/SpaceSettingsAccountView';
+import { PlanScope, type SpaceSettingsAccountQuery, SpaceStatus } from '@/core/apollo/generated-v2/graphql-schema';
+import type {
+  AccountHost,
+  AccountHostType,
+  AccountPlan,
+  AccountVisibility,
+} from '@/crd/components/space/settings/SpaceSettingsAccountView';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
 export type AccountSpace = Extract<NonNullable<SpaceSettingsAccountQuery['node']>, { __typename?: 'Space' }>;
 
@@ -27,14 +33,33 @@ export function mapAccountPlan(space: AccountSpace, now = Date.now()): AccountPl
   };
 }
 
+// Spec 045 FR-024b: the view translates plain values, never the raw enum. Space.status carries the legacy
+// visibility values.
+const VISIBILITY: Record<SpaceStatus, AccountVisibility> = {
+  [SpaceStatus.Active]: 'active',
+  [SpaceStatus.Archived]: 'archived',
+  [SpaceStatus.Demo]: 'demo',
+  [SpaceStatus.Inactive]: 'inactive',
+};
+
+export function mapAccountVisibility(status: string | undefined): AccountVisibility | null {
+  return (status && VISIBILITY[status as SpaceStatus]) || null;
+}
+
+const HOST_TYPE: Partial<Record<string, AccountHostType>> = {
+  organization: 'organization',
+  user: 'user',
+  virtual_contributor: 'virtualContributor',
+};
+
 /** The host card (screens-dispositions.tsv:5165): Space.host's About and its actorType. */
 export function mapAccountHost(space: AccountSpace): AccountHost | null {
   const host = space.host;
   if (!host?.about) return null;
 
   return {
-    displayName: host.about.displayName,
-    avatarUrl: host.about.avatar?.file.url ?? null,
-    type: host.actorType,
+    displayName: host.about.displayName ?? '',
+    avatarUrl: aboutImage(host.about, 'avatar')?.uri ?? null,
+    type: HOST_TYPE[host.actorType] ?? null,
   };
 }

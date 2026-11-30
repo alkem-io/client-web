@@ -13,14 +13,16 @@ import { GraphQLError } from 'graphql';
 import i18next from 'i18next';
 import type { ReactElement } from 'react';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { ReplaceCollaboraDocumentDocument } from '@/core/apollo/generated/apollo-hooks';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CollaboraDocumentType } from '@/core/apollo/generated/graphql-schema';
+import { RequestOfficeReplacementDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import enJson from '@/crd/i18n/space/space.en.json';
 import { CollaboraFramingReplaceConnector } from './CollaboraFramingReplaceConnector';
 
 const DOC_ID = 'doc-123';
+const uploadToken = { __typename: 'UploadToken', token: 'signed-office', url: '/api/storage/doc-bucket/files' };
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const CURRENT_TITLE = 'Quarterly plan';
 
 const i18n = i18next.createInstance();
@@ -62,7 +64,9 @@ const stage = (file: File) => {
 };
 
 describe('CollaboraFramingReplaceConnector', () => {
-  it('shows the current title and, after staging a valid file, an editable title field prefilled with the file name', async () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows the current title and pre-fills the editable title from the staged filename', async () => {
     renderConnector(
       <CollaboraFramingReplaceConnector
         open={true}
@@ -78,12 +82,9 @@ describe('CollaboraFramingReplaceConnector', () => {
 
     stage(makeFile('Revised-plan.docx'));
 
-    // Once staged, the editable title field appears prefilled with the file name
-    // (the staged-file card shows the file itself, so its name isn't repeated).
-    const titleField = (await screen.findByLabelText(
-      enJson.callout.documentReplaceTitleFieldLabel
-    )) as HTMLInputElement;
-    expect(titleField.value).toBe('Revised-plan');
+    expect(await screen.findByText('Revised-plan.docx')).toBeInTheDocument();
+    expect(screen.getByText(CURRENT_TITLE)).toBeInTheDocument();
+    expect(screen.getByLabelText(enJson.callout.documentReplaceTitleFieldLabel)).toHaveValue('Revised-plan');
   });
 
   it('names the current document type and narrows the picker + hint to that type only (FR-006)', () => {
@@ -126,9 +127,9 @@ describe('CollaboraFramingReplaceConnector', () => {
     const variableMatcher = vi.fn().mockReturnValue(true);
     const mocks: MockedResponse[] = [
       {
-        request: { query: ReplaceCollaboraDocumentDocument },
+        request: { query: RequestOfficeReplacementDocument },
         variableMatcher,
-        result: { data: { replaceCollaboraDocument: { __typename: 'CollaboraDocument', id: DOC_ID } } },
+        result: { data: { requestUpload: uploadToken } },
       },
     ];
 
@@ -160,9 +161,9 @@ describe('CollaboraFramingReplaceConnector', () => {
     const variableMatcher = vi.fn().mockReturnValue(true);
     const mocks: MockedResponse[] = [
       {
-        request: { query: ReplaceCollaboraDocumentDocument },
+        request: { query: RequestOfficeReplacementDocument },
         variableMatcher,
-        result: { data: { replaceCollaboraDocument: { __typename: 'CollaboraDocument', id: DOC_ID } } },
+        result: { data: { requestUpload: uploadToken } },
       },
     ];
 
@@ -178,7 +179,7 @@ describe('CollaboraFramingReplaceConnector', () => {
     );
 
     stage(makeFile('Revised-plan.docx'));
-    await screen.findByLabelText(enJson.callout.documentReplaceTitleFieldLabel);
+    await screen.findByText('Revised-plan.docx');
 
     fireEvent.click(screen.getByRole('button', { name: enJson.dialogs.cancel }));
 
@@ -186,17 +187,19 @@ describe('CollaboraFramingReplaceConnector', () => {
     expect(variableMatcher).not.toHaveBeenCalled();
   });
 
-  it('confirm fires the mutation with the edited title sent as displayName', async () => {
+  it('requests one stable-ID replacement grant with the edited title and PUTs the raw file', async () => {
     let captured: Record<string, unknown> | undefined;
     const onOpenChange = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
     const mocks: MockedResponse[] = [
       {
-        request: { query: ReplaceCollaboraDocumentDocument },
+        request: { query: RequestOfficeReplacementDocument },
         variableMatcher: variables => {
           captured = variables;
           return true;
         },
-        result: { data: { replaceCollaboraDocument: { __typename: 'CollaboraDocument', id: DOC_ID } } },
+        result: { data: { requestUpload: uploadToken } },
       },
     ];
 
@@ -211,19 +214,23 @@ describe('CollaboraFramingReplaceConnector', () => {
       mocks
     );
 
-    stage(makeFile('Revised-plan.docx'));
-    const titleField = (await screen.findByLabelText(
-      enJson.callout.documentReplaceTitleFieldLabel
-    )) as HTMLInputElement;
-    fireEvent.change(titleField, { target: { value: 'My renamed plan' } });
-
+    const file = makeFile('Revised-plan.docx');
+    stage(file);
+    const title = await screen.findByLabelText(enJson.callout.documentReplaceTitleFieldLabel);
+    fireEvent.change(title, { target: { value: 'New Office title' } });
     fireEvent.click(screen.getByRole('button', { name: enJson.callout.documentReplaceConfirm }));
 
     await waitFor(() => expect(captured).toBeDefined());
-    const replaceData = captured?.replaceData as { ID: string; displayName?: string };
-    expect(replaceData.ID).toBe(DOC_ID);
-    expect(replaceData.displayName).toBe('My renamed plan');
-    expect(captured?.file).toBeInstanceOf(File);
+    expect(captured).toEqual({ owner: DOC_ID, mime: DOCX, size: 1024, displayName: 'New Office title' });
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(uploadToken.url, {
+      method: 'PUT',
+      body: file,
+      headers: {
+        Authorization: 'Bearer signed-office',
+        'Content-Type': DOCX,
+        'Content-Disposition': "attachment; filename*=UTF-8''Revised-plan.docx",
+      },
+    });
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
@@ -231,7 +238,7 @@ describe('CollaboraFramingReplaceConnector', () => {
     const lockMessage = 'This document is currently being edited. Please try again once no one is editing.';
     const mocks: MockedResponse[] = [
       {
-        request: { query: ReplaceCollaboraDocumentDocument },
+        request: { query: RequestOfficeReplacementDocument },
         variableMatcher: () => true,
         result: { errors: [new GraphQLError(lockMessage, { extensions: { code: 'BAD_USER_INPUT' } })] },
       },
@@ -249,10 +256,41 @@ describe('CollaboraFramingReplaceConnector', () => {
     );
 
     stage(makeFile('Revised-plan.docx'));
-    await screen.findByLabelText(enJson.callout.documentReplaceTitleFieldLabel);
+    await screen.findByText('Revised-plan.docx');
     fireEvent.click(screen.getByRole('button', { name: enJson.callout.documentReplaceConfirm }));
 
-    expect(await screen.findByText(lockMessage)).toBeInTheDocument();
+    // The server's reason is carried in the message, after its translated code.
+    expect(await screen.findByText(lockMessage, { exact: false })).toBeInTheDocument();
+  });
+
+  it('shows the active-edit message if the Office lock appears after the grant', async () => {
+    const onOpenChange = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'document_locked' }), { status: 409 }))
+    );
+    renderConnector(
+      <CollaboraFramingReplaceConnector
+        open={true}
+        onOpenChange={onOpenChange}
+        collaboraDocumentId={DOC_ID}
+        currentDocumentType={CollaboraDocumentType.Wordprocessing}
+        currentTitle={CURRENT_TITLE}
+      />,
+      [
+        {
+          request: { query: RequestOfficeReplacementDocument },
+          variableMatcher: () => true,
+          result: { data: { requestUpload: uploadToken } },
+        },
+      ]
+    );
+
+    stage(makeFile('Revised-plan.docx'));
+    fireEvent.click(screen.getByRole('button', { name: enJson.callout.documentReplaceConfirm }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(enJson.callout.documentReplaceLocked);
+    expect(screen.getByText('Revised-plan.docx')).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it('names PDF as the current document type and narrows the picker + hint to .pdf only', () => {
@@ -275,14 +313,15 @@ describe('CollaboraFramingReplaceConnector', () => {
   it('replacing an existing PDF document with another PDF succeeds', async () => {
     let captured: Record<string, unknown> | undefined;
     const onOpenChange = vi.fn();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
     const mocks: MockedResponse[] = [
       {
-        request: { query: ReplaceCollaboraDocumentDocument },
+        request: { query: RequestOfficeReplacementDocument },
         variableMatcher: variables => {
           captured = variables;
           return true;
         },
-        result: { data: { replaceCollaboraDocument: { __typename: 'CollaboraDocument', id: DOC_ID } } },
+        result: { data: { requestUpload: uploadToken } },
       },
     ];
 
@@ -301,7 +340,7 @@ describe('CollaboraFramingReplaceConnector', () => {
     fireEvent.click(screen.getByRole('button', { name: enJson.callout.documentReplaceConfirm }));
 
     await waitFor(() => expect(captured).toBeDefined());
-    expect(captured?.file).toBeInstanceOf(File);
+    expect(captured).toEqual({ owner: DOC_ID, mime: 'application/pdf', size: 1024, displayName: 'revised-report' });
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
@@ -309,9 +348,9 @@ describe('CollaboraFramingReplaceConnector', () => {
     const variableMatcher = vi.fn().mockReturnValue(true);
     const mocks: MockedResponse[] = [
       {
-        request: { query: ReplaceCollaboraDocumentDocument },
+        request: { query: RequestOfficeReplacementDocument },
         variableMatcher,
-        result: { data: { replaceCollaboraDocument: { __typename: 'CollaboraDocument', id: DOC_ID } } },
+        result: { data: { requestUpload: uploadToken } },
       },
     ];
 
@@ -343,7 +382,7 @@ describe('CollaboraFramingReplaceConnector', () => {
   it('surfaces a coded server rejection (FORMAT_NOT_SUPPORTED) while a file is staged, without dead-ending', async () => {
     const mocks: MockedResponse[] = [
       {
-        request: { query: ReplaceCollaboraDocumentDocument },
+        request: { query: RequestOfficeReplacementDocument },
         variableMatcher: () => true,
         result: {
           errors: [
@@ -367,7 +406,7 @@ describe('CollaboraFramingReplaceConnector', () => {
     );
 
     stage(makeFile('Revised-plan.docx'));
-    await screen.findByLabelText(enJson.callout.documentReplaceTitleFieldLabel);
+    await screen.findByText('Revised-plan.docx');
     fireEvent.click(screen.getByRole('button', { name: enJson.callout.documentReplaceConfirm }));
 
     // The mapped message renders in the dialog's always-visible alert — it must

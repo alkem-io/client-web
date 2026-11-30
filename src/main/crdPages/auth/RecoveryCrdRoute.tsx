@@ -2,7 +2,10 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTransactionScope } from '@/core/analytics/SentryTransactionScopeContext';
 import { isInputNode } from '@/core/auth/authentication/components/Kratos/helpers';
-import { AUTH_SIGN_UP_PATH } from '@/core/auth/authentication/constants/authentication.constants';
+import {
+  AUTH_RESET_PASSWORD_REQUEST,
+  AUTH_SIGN_UP_PATH,
+} from '@/core/auth/authentication/constants/authentication.constants';
 import useKratosFlow, { FlowTypeName } from '@/core/auth/authentication/hooks/useKratosFlow';
 import { usePageTitle } from '@/core/routing/usePageTitle';
 import { useQueryParams } from '@/core/routing/useQueryParams';
@@ -37,20 +40,29 @@ const readRemainingCooldown = (): number => {
  * recovery code, or set-new-password), so a single card serves the whole flow.
  */
 export function RecoveryCrdRoute() {
+  const flowId = useQueryParams().get('flow');
+
+  useEffect(() => {
+    if (!flowId) {
+      // A document request lets Kratos redirect browsers that already have a session.
+      window.location.replace(AUTH_RESET_PASSWORD_REQUEST);
+    }
+  }, [flowId]);
+
+  if (!flowId) return null;
+
   return (
     <AuthFlowContext>
-      <CrdRecoveryPage />
+      <CrdRecoveryPage flowId={flowId} />
     </AuthFlowContext>
   );
 }
 
-function CrdRecoveryPage() {
+function CrdRecoveryPage({ flowId }: { flowId: string }) {
   useTransactionScope({ type: 'authentication' });
   const { t } = useTranslation();
   usePageTitle(t('pages.recovery.header'));
 
-  const params = useQueryParams();
-  const flowId = params.get('flow') || undefined;
   const { flow: recoveryFlow, loading } = useKratosFlow(FlowTypeName.Recovery, flowId);
   const translateDescriptor = useTranslateDescriptor();
 

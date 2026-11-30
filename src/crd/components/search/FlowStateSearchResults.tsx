@@ -9,7 +9,7 @@ import { Button } from '@/crd/primitives/button';
  * `loading` (skeleton, FR-023) and `empty` (FR-015) and `error` (FR-021) are
  * distinct; `appending` (footer spinner, FR-023) keeps prior results visible.
  */
-export type FlowStateSearchStatus = 'loading' | 'results' | 'empty' | 'error';
+export type FlowStateSearchStatus = 'loading' | 'results' | 'empty' | 'error' | 'notAvailable';
 
 export type FlowStateSearchLabels = {
   /** Empty-result message — distinct from the error message (FR-015). */
@@ -19,6 +19,8 @@ export type FlowStateSearchLabels = {
   errorTitle: string;
   errorDescription: string;
   retry: string;
+  /** The search is not served yet (WP-SRCH1): a specific in-place notice, no retry. */
+  notAvailable: string;
   /** Accessible label for the first-page skeleton (FR-023). */
   loadingLabel: string;
   /** Accessible label for the footer append spinner (FR-023). */
@@ -75,6 +77,19 @@ export function FlowStateSearchResults({
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length static placeholder list
           <PostCardSkeleton key={index} />
         ))}
+      </output>
+    );
+  }
+
+  if (status === 'notAvailable') {
+    return (
+      <output
+        className={cn(
+          'block rounded-xl border border-border bg-card p-8 text-center text-body text-muted-foreground',
+          className
+        )}
+      >
+        {labels.notAvailable}
       </output>
     );
   }

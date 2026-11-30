@@ -1,6 +1,6 @@
 import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SubspaceSidebarProps } from '@/crd/components/space/SubspaceSidebar';
 import type { SidebarWidgetId } from '@/crd/components/space/settings/SpaceSettingsLayoutView.types';
 import CrdSubspacePageLayout, { type SubspaceOutletContext } from './CrdSubspacePageLayout';
@@ -8,9 +8,10 @@ import CrdSubspacePageLayout, { type SubspaceOutletContext } from './CrdSubspace
 // ---- controllable state -----------------------------------------------------
 
 let sidebarPlan: SidebarWidgetId[] = [];
-let activePhaseId = 'phase-a';
+let activePhaseId: string | undefined = 'phase-a';
 let isAuthenticated = true;
 let canUpdate = true;
+let canRead = true;
 let lastSidebarProps: SubspaceSidebarProps | undefined;
 let lastOutletContext: SubspaceOutletContext | undefined;
 
@@ -25,6 +26,11 @@ const useFlowStateSearch = vi.fn(
   })
 );
 const notify = vi.fn();
+const useSpaceTagsQuery = vi.fn((_options: { variables: { space: string; stage?: string }; skip?: boolean }) => ({
+  data: { spaceTags: [{ tag: 'climate', count: 3 }] },
+  loading: false,
+  error: undefined,
+}));
 const useCrdCommunityUpdates = vi.fn((_communityId: string | undefined, _skip?: boolean) => ({
   latest: undefined,
   total: 0,
@@ -32,6 +38,7 @@ const useCrdCommunityUpdates = vi.fn((_communityId: string | undefined, _skip?: 
   loading: false,
 }));
 const inviteDialogMounts = vi.fn();
+const eventsDialogMounts = vi.fn();
 
 const deriveSkips = (plan: SidebarWidgetId[]) =>
   new Proxy({} as Record<SidebarWidgetId, boolean>, {
@@ -63,7 +70,7 @@ const subspaceData = () => ({
   ],
   currentPhaseId: 'phase-a',
   canEditFlow: false,
-  canRead: true,
+  canRead,
   canUpdate,
   canCreateSubspace: false,
   canCreateCallout: false,
@@ -85,6 +92,11 @@ vi.mock('react-router-dom', () => ({
   useLocation: () => ({ pathname: '/l0/l1' }),
 }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  useSpaceTagsQuery: (options: { variables: { space: string; stage?: string }; skip?: boolean }) =>
+    useSpaceTagsQuery(options),
+}));
 vi.mock('@/core/auth/authentication/hooks/useAuthenticationContext', () => ({
   useAuthenticationContext: () => ({ isAuthenticated }),
 }));
@@ -168,7 +180,12 @@ vi.mock('../../space/timeline/useCrdCalendarUrlState', () => ({
 }));
 vi.mock('../about/CrdSubspaceAbout', () => ({ CrdSubspaceAbout: () => null }));
 vi.mock('../dialogs/CrdSubspaceActivityDialogConnector', () => ({ CrdSubspaceActivityDialogConnector: () => null }));
-vi.mock('../dialogs/CrdSubspaceEventsDialogConnector', () => ({ CrdSubspaceEventsDialogConnector: () => null }));
+vi.mock('../dialogs/CrdSubspaceEventsDialogConnector', () => ({
+  CrdSubspaceEventsDialogConnector: () => {
+    eventsDialogMounts();
+    return null;
+  },
+}));
 vi.mock('../dialogs/CrdSubspaceIndexDialogConnector', () => ({ CrdSubspaceIndexDialogConnector: () => null }));
 vi.mock('../hooks/useCrdSubspace', () => ({ useCrdSubspace: () => subspaceData() }));
 vi.mock('../hooks/useCrdSubspaceFlow', () => ({
@@ -194,6 +211,8 @@ describe('CrdSubspacePageLayout sidebar search', () => {
     notify.mockClear();
     useCrdCommunityUpdates.mockClear();
     inviteDialogMounts.mockClear();
+    // Switching phase scrolls to the top; jsdom does not implement scrollTo.
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   });
 
   test('scopes the search to the level-zero space and the active phase, never the subspace id', () => {
@@ -206,10 +225,14 @@ describe('CrdSubspacePageLayout sidebar search', () => {
     expect(lastOutletContext?.search?.isSearching).toBe(true);
   });
 
-  test('the tag chips read is not served: no chips and the failed-read notification for the active phase', () => {
+  test("the tag chips are the subspace's own spaceTags for the active phase, with no toast", () => {
     render(<CrdSubspacePageLayout />);
-    expect(lastSidebarProps?.search?.allTags).toEqual([]);
-    expect(notify).toHaveBeenCalledTimes(1);
+    expect(useSpaceTagsQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({ variables: { space: 'L1-ID', stage: 'phase-a' }, skip: false })
+    );
+    expect(lastSidebarProps?.search?.allTags).toEqual(['climate']);
+    expect(lastSidebarProps?.search?.tagsUnavailable).toBe(false);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   test('switching phase clears the field and re-scopes to the new phase', () => {
@@ -265,13 +288,13 @@ describe('CrdSubspacePageLayout widget gates', () => {
   test('skips the latest-updates query when updates is not configured', () => {
     sidebarPlan = ['intent'];
     render(<CrdSubspacePageLayout />);
-    expect(useCrdCommunityUpdates).toHaveBeenLastCalledWith('community-1', true);
+    expect(useCrdCommunityUpdates).toHaveBeenLastCalledWith('L1-ID', true);
   });
 
   test('fetches latest updates when updates is configured', () => {
     sidebarPlan = ['updates'];
     render(<CrdSubspacePageLayout />);
-    expect(useCrdCommunityUpdates).toHaveBeenLastCalledWith('community-1', false);
+    expect(useCrdCommunityUpdates).toHaveBeenLastCalledWith('L1-ID', false);
   });
 
   test('addUser configured but no invite right: no Invite handler and no invite dialog', () => {
@@ -287,5 +310,68 @@ describe('CrdSubspacePageLayout widget gates', () => {
     render(<CrdSubspacePageLayout />);
     expect(lastSidebarProps?.onInviteClick).toBeTypeOf('function');
     expect(inviteDialogMounts).toHaveBeenCalledWith(expect.objectContaining({ spaceId: 'L1-ID' }));
+  });
+});
+
+describe('CrdSubspacePageLayout read gate', () => {
+  beforeEach(() => {
+    sidebarPlan = ['updates', 'events'];
+    canRead = false;
+    useCrdCommunityUpdates.mockClear();
+    eventsDialogMounts.mockClear();
+  });
+
+  afterEach(() => {
+    canRead = true;
+  });
+
+  test('a viewer without READ on the subspace never fetches its community updates', () => {
+    render(<CrdSubspacePageLayout />);
+    expect(useCrdCommunityUpdates).toHaveBeenLastCalledWith('L1-ID', true);
+  });
+
+  test('a viewer without READ on the subspace never mounts the calendar events dialog', () => {
+    render(<CrdSubspacePageLayout />);
+    expect(eventsDialogMounts).not.toHaveBeenCalled();
+  });
+
+  test('a viewer with READ gets updates and the events dialog', () => {
+    canRead = true;
+    render(<CrdSubspacePageLayout />);
+    expect(useCrdCommunityUpdates).toHaveBeenLastCalledWith('L1-ID', false);
+    expect(eventsDialogMounts).toHaveBeenCalled();
+  });
+});
+
+describe('CrdSubspacePageLayout scroll on phase change', () => {
+  let scrollTo: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    sidebarPlan = [];
+    activePhaseId = 'phase-a';
+    scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    scrollTo.mockClear();
+  });
+
+  afterEach(() => {
+    scrollTo.mockRestore();
+  });
+
+  test('switching phase scrolls to the top', () => {
+    const { rerender } = render(<CrdSubspacePageLayout />);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    activePhaseId = 'phase-b';
+    rerender(<CrdSubspacePageLayout />);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  test('the first phase resolving does not scroll', () => {
+    activePhaseId = undefined;
+    const { rerender } = render(<CrdSubspacePageLayout />);
+    activePhaseId = 'phase-a';
+    rerender(<CrdSubspacePageLayout />);
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 });

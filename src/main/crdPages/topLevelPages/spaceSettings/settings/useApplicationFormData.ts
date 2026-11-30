@@ -1,4 +1,4 @@
-import { ApolloError } from '@apollo/client';
+import { ApolloError, type DefaultContext } from '@apollo/client';
 import { useState } from 'react';
 import { NotFoundError } from '@/core/40XErrorHandler/40XErrors';
 import {
@@ -38,8 +38,11 @@ export type UseApplicationFormDataResult = {
   onQuestionDelete: (index: number) => void;
   onQuestionMoveUp: (index: number) => void;
   onQuestionMoveDown: (index: number) => void;
-  /** Resolves once the form is saved (the mutation returns the stored form); rejects on failure. */
-  onSave: () => Promise<void>;
+  /**
+   * Resolves once the form is saved (the mutation returns the stored form); rejects on failure. A caller that
+   * shows its own failure passes `OWN_ERROR_HANDLING` as the context and gets no toast.
+   */
+  onSave: (context?: DefaultContext) => Promise<void>;
   onReset: () => void;
 };
 
@@ -120,7 +123,7 @@ export function useApplicationFormData(spaceId: string | undefined): UseApplicat
     onQuestionMoveUp(index + 1);
   };
 
-  const onSave = async () => {
+  const onSave = async (context?: DefaultContext) => {
     if (!spaceId) return;
     // The editor keeps the fields it always wrote: an empty explanation and a 500-character answer limit.
     const applicationForm: NativeApplicationForm = {
@@ -135,9 +138,9 @@ export function useApplicationFormData(spaceId: string | undefined): UseApplicat
     };
     try {
       // updateSpace returns the stored form, which replaces the cached one.
-      await updateForm({ variables: { id: spaceId, applicationForm } });
+      await updateForm({ variables: { id: spaceId, applicationForm }, context });
     } catch (err) {
-      if (err instanceof ApolloError) handleError(err);
+      if (err instanceof ApolloError && !context?.skipGlobalErrorHandler) handleError(err);
       throw err;
     }
     setLocalDescription(null);

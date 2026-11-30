@@ -1,4 +1,8 @@
+import { ApolloError } from '@apollo/client';
 import { useEffect, useState } from 'react';
+import { NativeErrorCode } from '@/core/apollo/hooks/nativeErrorWording';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { error as logError } from '@/core/logging/sentry/log';
 import type { AddCommunityMemberCandidate } from '@/crd/components/space/settings/AddCommunityMemberDialog';
 import type useCommunityAdmin from '@/domain/spaceAdmin/SpaceAdminCommunity/hooks/useCommunityAdmin';
 import useVirtualContributorsAdmin from '@/domain/spaceAdmin/SpaceAdminCommunity/hooks/useVirtualContributorsAdmin';
@@ -9,6 +13,7 @@ export type AddCommunityMemberDialogState = {
   search: string;
   candidates: AddCommunityMemberCandidate[];
   loading: boolean;
+  unavailable: boolean;
   addedIds: ReadonlySet<string>;
   addingId: string | null;
   openDialog: () => void;
@@ -38,19 +43,34 @@ export function useAddVirtualContributorDialog({
   spaceId: string;
 }): AddCommunityMemberDialogState {
   const vcAdmin = useVirtualContributorsAdmin({ spaceId });
+  const report = useApolloErrorHandler();
 
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [candidates, setCandidates] = useState<AddCommunityMemberCandidate[]>([]);
   const [loading, setLoading] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
   const [addedIds, setAddedIds] = useState<Set<string>>(new Set());
   const [addingId, setAddingId] = useState<string | null>(null);
 
   const loadCandidates = async (filter: string | undefined) => {
     setLoading(true);
+    setUnavailable(false);
     try {
       const available = await vcAdmin.virtualContributorAdmin.getAvailable(filter);
       setCandidates(available.map(toCandidate));
+    } catch (cause) {
+      setCandidates([]);
+      setUnavailable(true);
+      if (cause instanceof ApolloError) {
+        const refused =
+          !cause.networkError &&
+          cause.graphQLErrors.length > 0 &&
+          cause.graphQLErrors.every(error => error.extensions?.code === NativeErrorCode.FORBIDDEN);
+        if (!refused) report(cause);
+      } else {
+        logError(cause instanceof Error ? cause : String(cause));
+      }
     } finally {
       setLoading(false);
     }
@@ -84,7 +104,19 @@ export function useAddVirtualContributorDialog({
     }
   };
 
-  return { open, search, candidates, loading, addedIds, addingId, openDialog, closeDialog, onSearchChange, onAdd };
+  return {
+    open,
+    search,
+    candidates,
+    loading,
+    unavailable,
+    addedIds,
+    addingId,
+    openDialog,
+    closeDialog,
+    onSearchChange,
+    onAdd,
+  };
 }
 
 // `useAddVirtualContributorExternalDialog` was removed: the settings "Invite

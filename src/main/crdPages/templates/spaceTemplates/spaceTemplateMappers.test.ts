@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CreateSpacePickerCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import {
   accountOwnerLabel,
   type LibraryTemplate,
@@ -11,7 +12,7 @@ import {
   spaceTemplatePrefill,
 } from './spaceTemplateMappers';
 
-const file = (url: string) => ({ __typename: 'FileRef' as const, file: { __typename: 'File' as const, url } });
+const cardFacet = (url: string) => ({ namespace: 'profile', name: 'card', value: { file_id: url.slice(1) } });
 
 const card = (overrides: Partial<CreateSpacePickerCardFragment> = {}): CreateSpacePickerCardFragment => ({
   __typename: 'Template',
@@ -19,8 +20,17 @@ const card = (overrides: Partial<CreateSpacePickerCardFragment> = {}): CreateSpa
   kind: 'SPACE',
   url: '/templates/tpl-1',
   tags: ['a', 'b'],
-  about: { __typename: 'About', displayName: 'Template', description: 'Desc', card: file('/template-card') },
-  body: { __typename: 'Space', id: 'body', about: { __typename: 'About', card: file('/body-card') } },
+  about: {
+    __typename: 'About',
+    displayName: 'Template',
+    description: 'Desc',
+    ...aboutFacetFixture([cardFacet('/template-card')]),
+  },
+  body: {
+    __typename: 'Space',
+    id: 'body',
+    about: { __typename: 'About', ...aboutFacetFixture([cardFacet('/body-card')]) },
+  },
   ...overrides,
 });
 
@@ -37,7 +47,7 @@ describe('mapSpaceTemplateCard', () => {
       name: 'Template',
       description: 'Desc',
       tags: ['a', 'b'],
-      bannerUrl: '/body-card',
+      bannerUrl: '/api/files/body-card',
       color: pickColorFromId('tpl-1'),
       url: '/templates/tpl-1',
       ownerLabel: 'Pack',
@@ -47,12 +57,14 @@ describe('mapSpaceTemplateCard', () => {
 
   it('falls back to the template card, then to no banner', () => {
     const bodyWithoutCard = card({
-      body: { __typename: 'Space', id: 'body', about: { __typename: 'About', card: null } },
+      body: { __typename: 'Space', id: 'body', about: { __typename: 'About', ...aboutFacetFixture() } },
     });
-    expect(mapSpaceTemplateCard(bodyWithoutCard).bannerUrl).toBe('/template-card');
-    expect(mapSpaceTemplateCard(card({ body: null })).bannerUrl).toBe('/template-card');
+    expect(mapSpaceTemplateCard(bodyWithoutCard).bannerUrl).toBe('/api/files/template-card');
+    expect(mapSpaceTemplateCard(card({ body: null })).bannerUrl).toBe('/api/files/template-card');
     expect(
-      mapSpaceTemplateCard(card({ body: null, about: { __typename: 'About', displayName: 'T', card: null } }))
+      mapSpaceTemplateCard(
+        card({ body: null, about: { __typename: 'About', displayName: 'T', ...aboutFacetFixture() } })
+      )
     ).toMatchObject({ bannerUrl: undefined, description: '', ownerLabel: undefined });
   });
 
@@ -94,7 +106,7 @@ const space = (id: string, overrides: Record<string, unknown> = {}): Node => ({
   entityType: 'space',
   tags: [],
   isContentPublic: true,
-  about: { __typename: 'About', displayName: id, tagline: null, description: null, card: null },
+  about: { __typename: 'About', displayName: id, tagline: null, description: null, ...aboutFacetFixture() },
   stages: [],
   ...overrides,
 });
@@ -110,6 +122,7 @@ const post = (id: string, sortOrder: number, contentKind: string, stage: string 
 const template = (overrides: Partial<NativeSpaceTemplate['template']> = {}): NativeSpaceTemplate['template'] => ({
   __typename: 'Template',
   id: 'tpl',
+  entityType: 'template',
   tags: ['template-tag'],
   about: { __typename: 'About', displayName: 'Template name', description: 'Template description' },
   body: { __typename: 'Space', id: 'body' },
@@ -123,7 +136,7 @@ describe('mapSpaceTemplateContent', () => {
       nodes: [
         space('child-a', {
           isContentPublic: false,
-          about: { __typename: 'About', displayName: 'A', card: file('/a') },
+          about: { __typename: 'About', displayName: 'A', ...aboutFacetFixture([cardFacet('/a')]) },
         }),
         post('second', 2, 'gallery', 'Explore'),
         space('body', {
@@ -149,7 +162,7 @@ describe('mapSpaceTemplateContent', () => {
         { name: 'third', framingKind: 'document', flowStateName: undefined, description: 'third text' },
       ],
       subspaceTemplates: [
-        { id: 'child-a', name: 'A', bannerUrl: '/a', isPrivate: true },
+        { id: 'child-a', name: 'A', bannerUrl: '/api/files/a', isPrivate: true },
         { id: 'child-b', name: 'child-b', bannerUrl: undefined, isPrivate: false },
       ],
     });
@@ -204,7 +217,9 @@ describe('spaceTemplatePrefill', () => {
     const native: NativeSpaceTemplate = {
       template: template(),
       nodes: [
-        space('body', { about: { __typename: 'About', displayName: '', tagline: '', description: '', card: null } }),
+        space('body', {
+          about: { __typename: 'About', displayName: '', tagline: '', description: '', ...aboutFacetFixture() },
+        }),
       ],
     };
     expect(spaceTemplatePrefill(native)).toEqual({

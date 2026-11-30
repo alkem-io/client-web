@@ -70,6 +70,22 @@ test('reply and cancel controls use the selected event on the existing timeline'
   fireEvent.click(screen.getByRole('button', { name: 'actions.cancel' }));
   expect(onCancelReply).toHaveBeenCalledOnce();
 });
+// Hovering the row's empty space opens nothing; hovering the box opens the time.
+// The tooltip's open delay runs on fake timers, so no real time is spent waiting.
+const expectTooltipOnlyOver = (box: HTMLElement, row: HTMLElement, exactTime: string) => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
+  fireEvent.pointerMove(row, { pointerType: 'mouse' });
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+  fireEvent.pointerMove(box, { pointerType: 'mouse' });
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  expect(screen.getByRole('tooltip')).toHaveTextContent(exactTime);
+};
 
 // jsdom has no PointerEvent, so `pointerType` would never reach the handler.
 class TestPointerEvent extends MouseEvent {
@@ -136,12 +152,32 @@ describe('ChatThreadView — date separators and times', () => {
 describe('ChatThreadView — exact time on demand', () => {
   test('keyboard focus on a message shows its exact time in a tooltip', async () => {
     renderThread([msg(at(14, 9, 12))]);
-    const row = rowFor('message 1');
-    expect(row).toHaveAttribute('tabIndex', '0');
+    const bubble = screen.getByText('message 1').closest('[tabindex]') as HTMLElement;
+    expect(bubble).toHaveAttribute('tabIndex', '0');
+    expect(bubble).not.toBe(rowFor('message 1'));
     await act(async () => {
-      row.focus();
+      bubble.focus();
     });
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Today, 09:12');
+  });
+
+  test('hovering the bubble opens its exact time; hovering beside it does not', async () => {
+    renderThread([msg(at(14, 9, 12), { author: alice }), msg(at(14, 9, 13), { author: bob })], group);
+    const row = rowFor('message 2');
+    const bubble = screen.getByText('message 2').closest('.rounded-2xl') as HTMLElement;
+    expect(row).not.toBe(bubble);
+
+    expectTooltipOnlyOver(bubble, row, 'Today, 09:13');
+  });
+
+  test('a message with only attachments opens its time over the attachments, not beside them', () => {
+    const photo = { displayName: 'photo.png', mimeType: 'image/png', url: 'https://example.test/photo.png' };
+    renderThread([msg(at(14, 9, 12), { content: '', attachments: [photo] })]);
+    const row = screen.getByRole('list').closest('[data-chat-message]') as HTMLElement;
+    const box = screen.getByRole('list').closest('[tabindex="0"]') as HTMLElement;
+    expect(box).not.toBe(row);
+    expect(row.contains(box)).toBe(true);
+    expectTooltipOnlyOver(box, row, 'Today, 09:12');
   });
 
   test('tapping a message opens its time underneath and shows the reaction trigger; tapping again closes', () => {
@@ -158,6 +194,14 @@ describe('ChatThreadView — exact time on demand', () => {
     expect(trigger()).not.toHaveClass('[@media(hover:none)]:hidden');
 
     fireEvent.pointerUp(row, { pointerType: 'touch' });
+    expect(revealedTime()).toBeNull();
+
+    // A real tap lands on the bubble (the tooltip trigger), not the row around it.
+    const bubble = screen.getByText('message 1').closest('[tabindex="0"]') as HTMLElement;
+    expect(bubble).not.toBe(row);
+    fireEvent.pointerUp(bubble, { pointerType: 'touch' });
+    expect(revealedTime()).toHaveTextContent('Today, 09:12');
+    fireEvent.pointerUp(bubble, { pointerType: 'touch' });
     expect(revealedTime()).toBeNull();
   });
 
@@ -212,5 +256,88 @@ describe('ChatThreadView — grouping', () => {
     expect(bubble('message 2')).toHaveClass('rounded-tl-sm', 'rounded-bl-sm');
     expect(bubble('message 3')).toHaveClass('rounded-tl-sm');
     expect(bubble('message 3')).not.toHaveClass('rounded-bl-sm');
+  });
+});
+
+describe('ChatThreadView — links in messages', () => {
+  test('applies the host-chosen new-tab mode to every bubble', () => {
+    const { container } = render(
+      <ChatThreadView
+        conversation={direct}
+        messages={[msg(at(14, 10, 0), { content: `[a](${window.location.origin}/space/a)` })]}
+        messagesLoading={false}
+        newTabLinks="external"
+      />
+    );
+    expect(container.querySelector('[data-chat-message] a')).not.toHaveAttribute('target');
+  });
+});
+
+describe('ChatThreadView — loading bar', () => {
+  const renderLoading = (messages: ChatMessage[], messagesLoading: boolean) =>
+    render(<ChatThreadView conversation={direct} messages={messages} messagesLoading={messagesLoading} />);
+
+  test.each([
+    ['an empty thread', () => []],
+    ['a thread with messages', () => [msg(at(14, 10, 0))]],
+  ])('shows in the same place for %s: above the scroller, so it cannot move the messages', (_name, messages) => {
+    const { container } = renderLoading(messages(), true);
+    const bar = screen.getByRole('status', { name: 'thread.loading' });
+    const scroller = container.querySelector('.overflow-y-auto');
+    expect(scroller?.contains(bar)).toBe(false);
+    expect(bar.nextElementSibling).toBe(scroller);
+  });
+
+  test('is absent when nothing is loading', () => {
+    renderLoading([msg(at(14, 10, 0))], false);
+    expect(screen.queryByRole('status', { name: 'thread.loading' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ChatThreadView — calls', () => {
+  const call = (kind: NonNullable<ChatMessage['call']>['kind'], minutes?: number) =>
+    msg(at(14, 14, 2), { author: undefined, content: '', call: { kind, minutes } });
+  const renderCalls = (messages: ChatMessage[], onCallBack?: () => void) =>
+    render(
+      <ChatThreadView
+        conversation={direct}
+        messages={messages}
+        messagesLoading={false}
+        locale="en-GB"
+        onCallBack={onCallBack}
+      />
+    );
+
+  test('a missed call is a row with its time and a Call back action', () => {
+    const onCallBack = vi.fn();
+    renderCalls([call('missed')], onCallBack);
+    const row = screen.getByTestId('chat-call-row');
+    expect(row).toHaveTextContent('call.row.missed · 14:02');
+    fireEvent.click(within(row).getByRole('button', { name: 'call.row.callBack' }));
+    expect(onCallBack).toHaveBeenCalledOnce();
+  });
+
+  test('a missed call offers no Call back when no call can be started', () => {
+    renderCalls([call('missed')]);
+    expect(within(screen.getByTestId('chat-call-row')).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  test('the other calls read as no answer, declined, or a call with its length when known', () => {
+    renderCalls([call('noAnswer'), call('declined'), call('call', 12), call('call')], vi.fn());
+    expect(screen.getAllByTestId('chat-call-row').map(row => row.textContent)).toEqual([
+      'call.row.noAnswer · 14:02',
+      'call.row.declined · 14:02',
+      'call.row.call · call.row.minutes · 14:02',
+      'call.row.call · 14:02',
+    ]);
+    expect(screen.queryByRole('button', { name: 'call.row.callBack' })).not.toBeInTheDocument();
+  });
+
+  test('a call sits between the messages at its time, not in a bubble', () => {
+    renderCalls([msg(at(14, 14, 0), { content: 'before' }), call('missed'), msg(at(14, 14, 5), { content: 'after' })]);
+    const rows = document.querySelectorAll('[data-chat-message]');
+    expect(rows[0]).toHaveTextContent('before');
+    expect(rows[1]).toBe(screen.getByTestId('chat-call-row'));
+    expect(rows[2]).toHaveTextContent('after');
   });
 });

@@ -1,3 +1,4 @@
+import { ApolloError } from '@apollo/client';
 import { renderHook } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
@@ -82,6 +83,13 @@ describe('useHubAccessGuard', () => {
     });
     const { result } = renderHook(() => useHubAccessGuard('hub-1'));
     expect(result.current).toEqual({ state: 'denied', redirectTo: '/hub/demo-name-id' });
+  });
+
+  test('returns refused with the read error, never a redirect, when the privilege read is refused', () => {
+    const refusal = new ApolloError({ graphQLErrors: [{ message: 'not served', extensions: { code: 'VALIDATION' } }] });
+    useInnovationHubByIdQueryMock.mockReturnValue({ data: undefined, loading: false, error: refusal });
+    const { result } = renderHook(() => useHubAccessGuard('hub-1'));
+    expect(result.current).toEqual({ state: 'refused', error: refusal });
   });
 
   test('returns denied with platform-home redirect when hub data is missing after loading', () => {

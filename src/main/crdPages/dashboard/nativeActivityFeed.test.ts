@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import type { V2DashboardActivityQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { mapNativeActivityToFeedItems } from './dashboardDataMappers';
 
 type NativeActivity = V2DashboardActivityQuery['activity']['edges'][number]['node'];
@@ -12,7 +13,7 @@ const activity = (type: string, subject: NativeActivity['subject']): NativeActiv
   id: `activity-${type}`,
   type,
   createdAt: '2026-11-20T10:00:00Z',
-  actor: { __typename: 'User', id: 'author', about: { displayName: 'Ann Author', avatar: null } },
+  actor: { __typename: 'User', id: 'author', about: { displayName: 'Ann Author', ...aboutFacetFixture() } },
   space: { id: 'space-1', url: '/space-1', about: { displayName: 'Space one' } },
   subject,
 });

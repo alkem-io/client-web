@@ -24,6 +24,7 @@ import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { useSetBreadcrumbs } from '@/main/ui/breadcrumbs/BreadcrumbsContext';
 import { useEnableSpaceFullWidth } from '@/main/ui/layout/LayoutWidthContext';
 import { useLayoutWidthPreference } from '@/main/ui/layout/useLayoutWidthPreference';
+import { CrdHubUnavailable } from './CrdInnovationHubHomePage';
 import type { HubAboutSectionKey, HubSettingsTabKey } from './CrdInnovationHubSettingsPage.types';
 import { mapInnovationHubToSettingsHeader } from './dataMappers/mapInnovationHubToSettingsHeader';
 import { CrdAddHubResourceDialog } from './dialogs/CrdAddHubResourceDialog';
@@ -87,9 +88,9 @@ type PendingRemove = { type: HubResourceType; id: string; name: string };
 
 const CrdInnovationHubSettingsPage = ({ tab }: CrdInnovationHubSettingsPageProps) => {
   const { t } = useTranslation('crd-innovationHub');
-  const { innovationHubId } = useUrlResolver();
+  const { innovationHubId, loading: resolverLoading } = useUrlResolver();
   const guard = useHubAccessGuard(innovationHubId);
-  const { hub, loading: hubLoading, refetch } = useInnovationHubSettingsData();
+  const { hub, loading: hubLoading, error: hubError, refetch } = useInnovationHubSettingsData();
   useEnableSpaceFullWidth();
   const { wide: fullWidth, toggle: toggleFullWidth } = useLayoutWidthPreference();
 
@@ -121,9 +122,16 @@ const CrdInnovationHubSettingsPage = ({ tab }: CrdInnovationHubSettingsPageProps
     : [];
   useSetBreadcrumbs(breadcrumbItems);
 
+  // A refused privilege read shows its refusal; a served privilege decision keeps upstream's redirect (FR-009), before
+  // anything else; a refused settings-details read shows its refusal once the guard allows the settings.
+  if (guard.state === 'refused') return <CrdHubUnavailable error={guard.error} />;
+  if (!resolverLoading && !innovationHubId) return <CrdHubUnavailable />;
+
   if (guard.state === 'denied') {
     return <Navigate to={guard.redirectTo} replace={true} />;
   }
+
+  if (guard.state === 'allowed' && !hubLoading && !hub && hubError) return <CrdHubUnavailable error={hubError} />;
 
   if (guard.state === 'loading' || hubLoading || !hub) {
     return <Loading />;

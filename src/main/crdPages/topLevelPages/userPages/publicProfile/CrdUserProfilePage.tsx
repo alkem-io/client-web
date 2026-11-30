@@ -34,6 +34,7 @@ export const CrdUserProfilePage = () => {
     userModel,
     currentUserId,
     isContactable,
+    contactLoading,
     // Email-to-user contact route temporarily disabled client-side (chat-only).
     // isContactableViaEmail,
     accountResources,
@@ -112,7 +113,8 @@ export const CrdUserProfilePage = () => {
   const viewerCanContact = Boolean(currentUserId) && !isOwnProfile;
   const showChat = viewerCanContact && isContactable;
   // const showEmail = viewerCanContact && isContactableViaEmail;
-  const showCannotBeReached = viewerCanContact && !isContactable;
+  // While the contact flags load, neither the Message action nor "cannot be reached" shows (upstream :112-115).
+  const showCannotBeReached = viewerCanContact && !contactLoading && !isContactable;
 
   const settingsHref = profile?.url ? buildSettingsTabUrl(profile.url, 'profile') : undefined;
 
