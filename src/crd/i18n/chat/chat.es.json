@@ -93,6 +93,15 @@
     "addReaction": "Añadir reacción",
     "options": "Opciones del chat"
   },
+  "reply": {
+    "action": "Responder",
+    "replyingTo": "Respondiendo a {{name}}",
+    "you": "Tú",
+    "cancel": "Cancelar respuesta",
+    "inReplyTo": "En respuesta a",
+    "missing": "Mensaje original no disponible",
+    "attachment": "Archivo adjunto"
+  },
   "sendConfirmation": {
     "title": "Mensaje enviado",
     "description": "Tu mensaje se ha enviado como un chat privado.",

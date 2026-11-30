@@ -318,3 +318,95 @@ describe('ChatThreadView — calls', () => {
     expect(rows[2]).toHaveTextContent('after');
   });
 });
+
+describe('ChatThreadView — replies', () => {
+  const renderReplyThread = (messages: ChatMessage[], props: Partial<Parameters<typeof ChatThreadView>[0]> = {}) => {
+    const onSendMessage = vi.fn();
+    render(
+      <ChatThreadView
+        conversation={direct}
+        messages={messages}
+        messagesLoading={false}
+        locale="en-GB"
+        canReply={true}
+        onSendMessage={onSendMessage}
+        draft="my answer"
+        onDraftChange={vi.fn()}
+        {...props}
+      />
+    );
+    const replyTo = (content: string) =>
+      fireEvent.click(within(rowFor(content)).getByRole('button', { name: 'reply.action' }));
+    const send = () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    return { onSendMessage, replyTo, send };
+  };
+
+  test('Reply shows what is being replied to above the composer and sends the reply with its target', () => {
+    const { onSendMessage, replyTo, send } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })]);
+    replyTo('the question');
+    const banner = screen.getByTestId('chat-reply-banner');
+    expect(banner).toHaveTextContent('reply.replyingTo');
+    expect(banner).toHaveTextContent('the question');
+    expect(screen.getByRole('textbox')).toHaveFocus();
+
+    send();
+    expect(onSendMessage).toHaveBeenCalledWith('my answer', 'm1');
+    expect(screen.queryByTestId('chat-reply-banner')).not.toBeInTheDocument();
+  });
+
+  test('cancelling the reply sends the next message without one', () => {
+    const { onSendMessage, replyTo, send } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })]);
+    replyTo('the question');
+    fireEvent.click(screen.getByRole('button', { name: 'reply.cancel' }));
+    expect(screen.queryByTestId('chat-reply-banner')).not.toBeInTheDocument();
+
+    send();
+    expect(onSendMessage).toHaveBeenCalledWith('my answer', undefined);
+  });
+
+  test('Escape in the composer cancels the reply, and is claimed so the panel does not act on it too', () => {
+    const { replyTo } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })]);
+    replyTo('the question');
+    const escapeKey = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => {
+      screen.getByRole('textbox').dispatchEvent(escapeKey);
+    });
+    expect(screen.queryByTestId('chat-reply-banner')).not.toBeInTheDocument();
+    expect(escapeKey.defaultPrevented).toBe(true);
+  });
+
+  test('no Reply without canReply, nor while attachments are staged', () => {
+    const messages = [msg(at(14, 9, 0), { content: 'the question' })];
+    const { unmount } = render(<ChatThreadView messages={messages} messagesLoading={false} onSendMessage={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'reply.action' })).not.toBeInTheDocument();
+    unmount();
+
+    renderReplyThread(messages, {
+      attachmentsEnabled: true,
+      attachments: [{ id: 'a1', name: 'photo.png', status: 'ready' }],
+    });
+    expect(screen.queryByRole('button', { name: 'reply.action' })).not.toBeInTheDocument();
+  });
+
+  test('a pending message cannot be replied to', () => {
+    renderReplyThread([msg(at(14, 9, 0), { content: 'on its way', isPending: true })]);
+    expect(screen.queryByRole('button', { name: 'reply.action' })).not.toBeInTheDocument();
+  });
+
+  test('clicking a quote highlights its parent for a moment', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
+    renderReplyThread([
+      msg(at(14, 9, 0), { content: 'the question in full' }),
+      msg(at(14, 9, 1), {
+        content: 'the answer',
+        replyTo: { id: 'm1', authorName: 'Alice Smith', excerpt: 'the question' },
+      }),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /reply\.inReplyTo/ }));
+    expect(rowFor('the question in full')).toHaveClass('bg-primary/10');
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(rowFor('the question in full')).not.toHaveClass('bg-primary/10');
+  });
+});

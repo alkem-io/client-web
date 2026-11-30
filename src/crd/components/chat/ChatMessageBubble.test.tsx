@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ChatMessage } from './types';
 
 vi.mock('react-i18next', () => ({
@@ -394,5 +394,117 @@ describe('ChatMessageBubble links', () => {
     expect(link).toHaveAttribute('href');
     expect(link).not.toHaveAttribute('target');
     expect(link).not.toHaveAttribute('rel');
+  });
+});
+
+describe('ChatMessageBubble — replies', () => {
+  test('a reply quotes the author and an excerpt of its parent; clicking the quote jumps to it', () => {
+    const onJumpToMessage = vi.fn();
+    const { getByRole } = render(
+      <ChatMessageBubble
+        message={{ ...baseMessage, replyTo: { id: 'p1', authorName: 'Bob Jones', excerpt: 'the original' } }}
+        onJumpToMessage={onJumpToMessage}
+      />
+    );
+    const quote = getByRole('button', { name: /reply\.inReplyTo.*Bob Jones.*the original/ });
+    fireEvent.click(quote);
+    expect(onJumpToMessage).toHaveBeenCalledWith('p1');
+  });
+
+  test('a parent that is not loaded or was removed is said to be unavailable, with nothing to click', () => {
+    const { getByText, queryByRole } = render(
+      <ChatMessageBubble message={{ ...baseMessage, replyTo: { id: 'p1', isMissing: true } }} />
+    );
+    expect(getByText('reply.missing')).toBeInTheDocument();
+    expect(queryByRole('button', { name: /reply\.inReplyTo/ })).not.toBeInTheDocument();
+  });
+
+  test('the Reply action is offered only with onReply, and starts the reply', () => {
+    const { queryByRole, rerender, getByRole } = render(<ChatMessageBubble message={baseMessage} />);
+    expect(queryByRole('button', { name: 'reply.action' })).not.toBeInTheDocument();
+
+    const onReply = vi.fn();
+    rerender(<ChatMessageBubble message={baseMessage} onReply={onReply} />);
+    fireEvent.click(getByRole('button', { name: 'reply.action' }));
+    expect(onReply).toHaveBeenCalledTimes(1);
+  });
+
+  describe('swipe to reply', () => {
+    // jsdom has no PointerEvent, so `pointerType` and `pointerId` would never reach the handler.
+    class TestPointerEvent extends MouseEvent {
+      pointerType: string;
+      pointerId: number;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? '';
+        this.pointerId = init.pointerId ?? 0;
+      }
+    }
+
+    beforeEach(() => {
+      vi.stubGlobal('PointerEvent', TestPointerEvent);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const drag = (element: HTMLElement, dx: number, dy: number, pointerType = 'touch') => {
+      const at = (step: number) => ({
+        pointerType,
+        pointerId: 1,
+        clientX: 100 + dx * step,
+        clientY: 100 + dy * step,
+      });
+      fireEvent.pointerDown(element, at(0));
+      fireEvent.pointerMove(element, at(0.5));
+      fireEvent.pointerMove(element, at(1));
+      fireEvent.pointerUp(element, at(1));
+    };
+
+    const renderSwipeable = () => {
+      const onReply = vi.fn();
+      const view = render(<ChatMessageBubble message={baseMessage} onReply={onReply} />);
+      return { onReply, text: view.getByText('hello') };
+    };
+
+    test('a swipe to the right past the threshold starts the reply', () => {
+      const { onReply, text } = renderSwipeable();
+      drag(text, 80, 4);
+      expect(onReply).toHaveBeenCalledTimes(1);
+    });
+
+    test('the message follows the finger and snaps back on release', () => {
+      const { text } = renderSwipeable();
+      fireEvent.pointerDown(text, { pointerType: 'touch', pointerId: 1, clientX: 100, clientY: 100 });
+      fireEvent.pointerMove(text, { pointerType: 'touch', pointerId: 1, clientX: 140, clientY: 102 });
+      expect(text.closest('[style*="translateX(40px)"]')).toBeInTheDocument();
+      fireEvent.pointerUp(text, { pointerType: 'touch', pointerId: 1, clientX: 140, clientY: 102 });
+      expect(text.closest('[style*="translateX"]')).not.toBeInTheDocument();
+    });
+
+    test.each([
+      ['a short swipe', 40, 2, 'touch'],
+      ['a mostly vertical drag', 70, 90, 'touch'],
+      ['a swipe to the left', -80, 2, 'touch'],
+      ['a mouse drag', 80, 2, 'mouse'],
+    ])('%s does not', (_name, dx, dy, pointerType) => {
+      const { onReply, text } = renderSwipeable();
+      drag(text, dx, dy, pointerType);
+      expect(onReply).not.toHaveBeenCalled();
+    });
+
+    test('a swipe is not a tap: it does not reach the row around the message', () => {
+      const onReply = vi.fn();
+      const onRowPointerUp = vi.fn();
+      const { getByText } = render(
+        <div onPointerUp={onRowPointerUp}>
+          <ChatMessageBubble message={baseMessage} onReply={onReply} />
+        </div>
+      );
+      drag(getByText('hello'), 80, 2);
+      expect(onReply).toHaveBeenCalledTimes(1);
+      expect(onRowPointerUp).not.toHaveBeenCalled();
+    });
   });
 });

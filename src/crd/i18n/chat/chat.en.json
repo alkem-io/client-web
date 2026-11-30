@@ -93,6 +93,15 @@
     "addReaction": "Add reaction",
     "options": "Chat options"
   },
+  "reply": {
+    "action": "Reply",
+    "replyingTo": "Replying to {{name}}",
+    "you": "You",
+    "cancel": "Cancel reply",
+    "inReplyTo": "In reply to",
+    "missing": "Original message not available",
+    "attachment": "Attachment"
+  },
   "sendConfirmation": {
     "title": "Message sent",
     "description": "Your message has been sent as a private chat.",
