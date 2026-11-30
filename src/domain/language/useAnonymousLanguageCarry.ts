@@ -5,9 +5,9 @@
  *  - If marker `alkemio.signupInitiated` is present in sessionStorage AND
  *  - account has {language: null, languageOfferAnswered: false} AND
  *  - an anonymous answer exists in the context (accept OR decline):
- *    → one updateUserSettings call:
- *       accept (language != null) → {language}
- *       decline (language == null) → {languageOfferAnswered: true}
+ *    → one core/user_settings write (natively, through setSettings: useNativeLanguageSettings):
+ *       accept (language != null) → {language, language_offer_answered: true}
+ *       decline (language == null) → {language_offer_answered: true}
  *    → then clear the marker and the stored anonymous choice
  *
  *  - No marker (plain sign-in, kiosk) → discard the anonymous store untouched
@@ -20,9 +20,8 @@
  * Runs AFTER legacy reconciliation (T006) and BEFORE the banner gate (T007).
  */
 import { useEffect, useRef, useState } from 'react';
-import { useUpdateUserSettingsMutation } from '@/core/apollo/generated/apollo-hooks';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import type { AnonymousLanguageChoice } from './LanguageOfferContext';
+import { type NativeLanguageSettingsPatch, useNativeLanguageSettings } from './useNativeLanguageSettings';
 
 /** sessionStorage marker that proves this tab came from a signup flow. */
 export const SIGNUP_INITIATED_MARKER = 'alkemio.signupInitiated';
@@ -91,7 +90,8 @@ export function useAnonymousLanguageCarry({
   anonymousChoice,
   discardAnonymousChoice,
 }: AnonymousLanguageCarryOpts): AnonymousLanguageCarryResult {
-  const [updateUserSettings] = useUpdateUserSettingsMutation({ context: OWN_ERROR_HANDLING });
+  // Native write of the carried answer (merged into the current core/user_settings; runs unasked, no message).
+  const saveLanguageSettings = useNativeLanguageSettings();
   const didRunRef = useRef(false);
   const [carryComplete, setCarryComplete] = useState(false);
 
@@ -134,23 +134,18 @@ export function useAnonymousLanguageCarry({
     }
 
     // Carry: accept or decline.
-    const settings =
+    const settings: NativeLanguageSettingsPatch =
       anonymousChoice.language != null
-        ? { language: anonymousChoice.language }
-        : { languageOfferAnswered: true as const };
+        ? { language: anonymousChoice.language, language_offer_answered: true }
+        : { language_offer_answered: true };
 
-    void updateUserSettings({
-      variables: {
-        settingsData: {
-          userID: userId,
-          settings,
-        },
-      },
-    }).finally(() => {
-      // Clear the anonymous store after carry regardless of mutation result.
-      discardAnonymousChoice();
-      setCarryComplete(true);
-    });
+    void saveLanguageSettings(userId, settings)
+      .catch(() => undefined)
+      .finally(() => {
+        // Clear the anonymous store after carry regardless of mutation result.
+        discardAnonymousChoice();
+        setCarryComplete(true);
+      });
   }, [
     isAuthenticated,
     authLoading,
@@ -159,7 +154,7 @@ export function useAnonymousLanguageCarry({
     languageOfferAnswered,
     anonymousChoice,
     discardAnonymousChoice,
-    updateUserSettings,
+    saveLanguageSettings,
   ]);
 
   return { carryComplete };

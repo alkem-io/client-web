@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { SpaceTreeDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { PostCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { spaceTreeLink } from '@/core/apollo/v2/spaceTreeLink';
 import { spaceTreeVariables } from '@/domain/space/hooks/useSpacePage';
 import { CalloutListConnector } from '../callout/CalloutListConnector';
 import { nativePost, nativeResponse, nativeResponseRow, treeOf } from '../dataMappers/nativePostFixtures.test-utils';
@@ -49,30 +50,36 @@ function setup(rows: PostCardFragment[], hasNextPage: boolean, more: PostCardFra
   const served = rows.length > 0;
   const client = new ApolloClient({
     cache: createV2Cache(),
-    link: new ApolloLink(
-      operation =>
-        new Observable(observer => {
-          operations.push(operation.operationName);
-          if (operation.operationName !== 'SpaceTree') {
-            observer.error(new Error(`unexpected ${operation.operationName}`));
-          } else if (!served) {
-            observer.next(NOT_SERVED);
-          } else {
-            expect(operation.variables).toEqual({
-              ...spaceTreeVariables(space),
-              after: `cursor-${rows[rows.length - 1].id}`,
-            });
-            observer.next({ data: { tree: treeOf(more) } });
-          }
-          observer.complete();
-        })
-    ),
+    link: ApolloLink.from([
+      spaceTreeLink,
+      new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            operations.push(operation.operationName);
+            if (operation.operationName !== 'SpaceTree') {
+              observer.error(new Error(`unexpected ${operation.operationName}`));
+            } else if (!served) {
+              observer.next(NOT_SERVED);
+            } else if (!operation.variables.after) {
+              observer.next({ data: { tree: treeOf(rows, true, `cursor-${rows[rows.length - 1].id}`) } });
+            } else {
+              expect(operation.variables).toEqual({
+                ...spaceTreeVariables(space),
+                after: `cursor-${rows[rows.length - 1].id}`,
+              });
+              observer.next({ data: { tree: treeOf(more) } });
+            }
+            observer.complete();
+          })
+      ),
+    ]),
   });
-  if (served) {
+  // A tree with a next page is read whole by the one read (page one and its continuation); a whole tree is cached.
+  if (served && !hasNextPage) {
     client.writeQuery({
       query: SpaceTreeDocument,
       variables: spaceTreeVariables(space),
-      data: { tree: treeOf(rows, hasNextPage, hasNextPage ? `cursor-${rows[rows.length - 1].id}` : null) },
+      data: { tree: treeOf(rows) },
     });
   }
   const wrapper = ({ children }: PropsWithChildren) => <ApolloProvider client={client}>{children}</ApolloProvider>;
@@ -90,7 +97,7 @@ describe('useSpaceFeed (021 FR-007)', () => {
     await waitFor(() => expect(result.current.posts).toHaveLength(501));
     expect(result.current.posts.map(post => post.id)).toEqual(Array.from({ length: 501 }, (_, i) => `p${500 - i}`));
     expect(result.current.hasMore).toBe(false);
-    expect(operations).toEqual(['SpaceTree']);
+    expect(operations).toEqual(['SpaceTree', 'SpaceTree']);
   });
 
   test("a stage's feed is the tree's own posts of that stage in their order, never its response rows", () => {

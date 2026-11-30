@@ -111,6 +111,7 @@ export default function DashboardWithMemberships({
     saveUserSettings({
       variables: {
         id: userId,
+        // The face's settings go back whole; the server splits the fact-backed keys it folds in to their own facts.
         value: { ...settings, dashboard: { ...settings.dashboard, activity_view: enabled } },
       },
     }).catch((error: ApolloError) => {

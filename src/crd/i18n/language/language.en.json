@@ -1,10 +1,40 @@
 {
   "offer": {
+    "en": {
+      "title": "Alkemio is also available in English.",
+      "accept": "Yes, use English",
+      "decline": "No thanks, keep the current language",
+      "dismiss": "Dismiss language offer"
+    },
     "nl": {
       "title": "Alkemio is ook beschikbaar in het Nederlands.",
       "accept": "Ja, gebruik Nederlands",
       "decline": "Nee bedankt, blijf in het Engels",
       "dismiss": "Taalaanbod negeren"
+    },
+    "es": {
+      "title": "Alkemio también está disponible en español.",
+      "accept": "Sí, usar español",
+      "decline": "No gracias, mantener el idioma actual",
+      "dismiss": "Descartar oferta de idioma"
+    },
+    "bg": {
+      "title": "Alkemio е налично и на български.",
+      "accept": "Да, използвай български",
+      "decline": "Не, благодаря, запази текущия език",
+      "dismiss": "Отхвърляне на езиковото предложение"
+    },
+    "de": {
+      "title": "Alkemio ist auch auf Deutsch verfügbar.",
+      "accept": "Ja, Deutsch verwenden",
+      "decline": "Nein danke, aktuelle Sprache beibehalten",
+      "dismiss": "Sprachangebot ablehnen"
+    },
+    "fr": {
+      "title": "Alkemio est également disponible en français.",
+      "accept": "Oui, utiliser le français",
+      "decline": "Non merci, garder la langue actuelle",
+      "dismiss": "Ignorer la proposition de langue"
     }
   },
   "settings": {

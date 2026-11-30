@@ -2,9 +2,12 @@ import { useState } from 'react';
 import {
   useRemoveRoleFromUserMutation,
   useSpaceContributionDetailsLazyQuery,
-  useUpdateUserSettingsMutation,
 } from '@/core/apollo/generated/apollo-hooks';
 import { RoleName } from '@/core/apollo/generated/graphql-schema';
+import {
+  asSettingsValue,
+  useNativeUserSettingsWriter,
+} from '@/domain/community/userCurrent/native/useNativeUserSettings';
 
 export type MembershipFilter = 'all' | 'spaces' | 'subspaces';
 
@@ -49,7 +52,9 @@ export const useUserMembershipTabData = (
   const [homeSpaceSaving, setHomeSpaceSaving] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
 
-  const [updateUserSettings] = useUpdateUserSettingsMutation();
+  // The home space is core/user_settings home_space {id, auto_redirect}, written natively through setSettings and
+  // merged into the current settings (it replaces the whole value); upstream's updateUserSettings is not served.
+  const { updateUserSettings } = useNativeUserSettingsWriter();
   const [fetchSpaceDetails] = useSpaceContributionDetailsLazyQuery();
   // A failed leave is reported by the global error handler, with the server's reason.
   const [removeRoleFromUser, { loading: isLeaving }] = useRemoveRoleFromUserMutation();
@@ -65,21 +70,16 @@ export const useUserMembershipTabData = (
     if (!userId) return;
     setHomeSpaceSaving(true);
     try {
-      await updateUserSettings({
-        variables: {
-          settingsData: {
-            userID: userId,
-            settings: {
-              homeSpace: {
-                spaceID: spaceId as string | undefined,
-                // Clearing the home space auto-disables redirect (parity
-                // with the existing MUI page behaviour).
-                autoRedirect: spaceId ? currentAutoRedirect : false,
-              },
-            },
-          },
+      await updateUserSettings(userId, current => ({
+        ...current,
+        home_space: {
+          ...asSettingsValue(current.home_space),
+          id: spaceId,
+          // Clearing the home space auto-disables redirect (parity
+          // with the existing MUI page behaviour).
+          auto_redirect: spaceId ? currentAutoRedirect : false,
         },
-      });
+      }));
     } finally {
       setHomeSpaceSaving(false);
     }
@@ -89,14 +89,10 @@ export const useUserMembershipTabData = (
     if (!userId) return;
     setHomeSpaceSaving(true);
     try {
-      await updateUserSettings({
-        variables: {
-          settingsData: {
-            userID: userId,
-            settings: { homeSpace: { autoRedirect: next } },
-          },
-        },
-      });
+      await updateUserSettings(userId, current => ({
+        ...current,
+        home_space: { ...asSettingsValue(current.home_space), auto_redirect: next },
+      }));
     } finally {
       setHomeSpaceSaving(false);
     }

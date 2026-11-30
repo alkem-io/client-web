@@ -1,9 +1,39 @@
 {
   "offer": {
+    "en": {
+      "title": "Alkemio est également disponible en anglais.",
+      "accept": "Oui, utiliser l'anglais",
+      "decline": "Non merci, garder la langue actuelle",
+      "dismiss": "Ignorer la proposition de langue"
+    },
     "nl": {
       "title": "Alkemio est également disponible en néerlandais.",
       "accept": "Oui, utiliser le néerlandais",
       "decline": "Non merci, rester en anglais",
+      "dismiss": "Ignorer la proposition de langue"
+    },
+    "es": {
+      "title": "Alkemio est également disponible en espagnol.",
+      "accept": "Oui, utiliser l'espagnol",
+      "decline": "Non merci, garder la langue actuelle",
+      "dismiss": "Ignorer la proposition de langue"
+    },
+    "bg": {
+      "title": "Alkemio est également disponible en bulgare.",
+      "accept": "Oui, utiliser le bulgare",
+      "decline": "Non merci, garder la langue actuelle",
+      "dismiss": "Ignorer la proposition de langue"
+    },
+    "de": {
+      "title": "Alkemio est également disponible en allemand.",
+      "accept": "Oui, utiliser l'allemand",
+      "decline": "Non merci, garder la langue actuelle",
+      "dismiss": "Ignorer la proposition de langue"
+    },
+    "fr": {
+      "title": "Alkemio est également disponible en français.",
+      "accept": "Oui, utiliser le français",
+      "decline": "Non merci, garder la langue actuelle",
       "dismiss": "Ignorer la proposition de langue"
     }
   },

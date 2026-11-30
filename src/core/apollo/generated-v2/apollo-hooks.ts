@@ -2444,6 +2444,216 @@ export type V2PendingMembershipsQueryResult = Apollo.QueryResult<
 export function refetchV2PendingMembershipsQuery(variables?: SchemaTypes.V2PendingMembershipsQueryVariables) {
   return { query: V2PendingMembershipsDocument, variables: variables };
 }
+export const V2UserSettingsFaceDocument = gql`
+    query V2UserSettingsFace($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on User {
+      settings
+      notificationPrefs
+    }
+  }
+}
+    `;
+
+/**
+ * __useV2UserSettingsFaceQuery__
+ *
+ * To run a query within a React component, call `useV2UserSettingsFaceQuery` and pass it any options that fit your needs.
+ * When your component renders, `useV2UserSettingsFaceQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useV2UserSettingsFaceQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useV2UserSettingsFaceQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.V2UserSettingsFaceQuery,
+    SchemaTypes.V2UserSettingsFaceQueryVariables
+  > &
+    ({ variables: SchemaTypes.V2UserSettingsFaceQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.V2UserSettingsFaceQuery, SchemaTypes.V2UserSettingsFaceQueryVariables>(
+    V2UserSettingsFaceDocument,
+    options
+  );
+}
+export function useV2UserSettingsFaceLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.V2UserSettingsFaceQuery,
+    SchemaTypes.V2UserSettingsFaceQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.V2UserSettingsFaceQuery, SchemaTypes.V2UserSettingsFaceQueryVariables>(
+    V2UserSettingsFaceDocument,
+    options
+  );
+}
+export function useV2UserSettingsFaceSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.V2UserSettingsFaceQuery, SchemaTypes.V2UserSettingsFaceQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.V2UserSettingsFaceQuery, SchemaTypes.V2UserSettingsFaceQueryVariables>(
+    V2UserSettingsFaceDocument,
+    options
+  );
+}
+export type V2UserSettingsFaceQueryHookResult = ReturnType<typeof useV2UserSettingsFaceQuery>;
+export type V2UserSettingsFaceLazyQueryHookResult = ReturnType<typeof useV2UserSettingsFaceLazyQuery>;
+export type V2UserSettingsFaceSuspenseQueryHookResult = ReturnType<typeof useV2UserSettingsFaceSuspenseQuery>;
+export type V2UserSettingsFaceQueryResult = Apollo.QueryResult<
+  SchemaTypes.V2UserSettingsFaceQuery,
+  SchemaTypes.V2UserSettingsFaceQueryVariables
+>;
+export function refetchV2UserSettingsFaceQuery(variables: SchemaTypes.V2UserSettingsFaceQueryVariables) {
+  return { query: V2UserSettingsFaceDocument, variables: variables };
+}
+export const V2SaveNotificationPrefsDocument = gql`
+    mutation V2SaveNotificationPrefs($id: UUID!, $value: JSON!) {
+  setSettings(
+    id: $id
+    namespace: "core"
+    name: "notification_prefs"
+    value: $value
+  ) {
+    id
+    notificationPrefs
+  }
+}
+    `;
+export type V2SaveNotificationPrefsMutationFn = Apollo.MutationFunction<
+  SchemaTypes.V2SaveNotificationPrefsMutation,
+  SchemaTypes.V2SaveNotificationPrefsMutationVariables
+>;
+
+/**
+ * __useV2SaveNotificationPrefsMutation__
+ *
+ * To run a mutation, you first call `useV2SaveNotificationPrefsMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useV2SaveNotificationPrefsMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [v2SaveNotificationPrefsMutation, { data, loading, error }] = useV2SaveNotificationPrefsMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      value: // value for 'value'
+ *   },
+ * });
+ */
+export function useV2SaveNotificationPrefsMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.V2SaveNotificationPrefsMutation,
+    SchemaTypes.V2SaveNotificationPrefsMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.V2SaveNotificationPrefsMutation,
+    SchemaTypes.V2SaveNotificationPrefsMutationVariables
+  >(V2SaveNotificationPrefsDocument, options);
+}
+export type V2SaveNotificationPrefsMutationHookResult = ReturnType<typeof useV2SaveNotificationPrefsMutation>;
+export type V2SaveNotificationPrefsMutationResult = Apollo.MutationResult<SchemaTypes.V2SaveNotificationPrefsMutation>;
+export type V2SaveNotificationPrefsMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.V2SaveNotificationPrefsMutation,
+  SchemaTypes.V2SaveNotificationPrefsMutationVariables
+>;
+export const V2InvitationSuggestedLanguageDocument = gql`
+    query V2InvitationSuggestedLanguage {
+  viewer {
+    id
+    pendingInvitations {
+      id
+      createdAt
+      language
+    }
+  }
+}
+    `;
+
+/**
+ * __useV2InvitationSuggestedLanguageQuery__
+ *
+ * To run a query within a React component, call `useV2InvitationSuggestedLanguageQuery` and pass it any options that fit your needs.
+ * When your component renders, `useV2InvitationSuggestedLanguageQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useV2InvitationSuggestedLanguageQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useV2InvitationSuggestedLanguageQuery(
+  baseOptions?: Apollo.QueryHookOptions<
+    SchemaTypes.V2InvitationSuggestedLanguageQuery,
+    SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    SchemaTypes.V2InvitationSuggestedLanguageQuery,
+    SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
+  >(V2InvitationSuggestedLanguageDocument, options);
+}
+export function useV2InvitationSuggestedLanguageLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.V2InvitationSuggestedLanguageQuery,
+    SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.V2InvitationSuggestedLanguageQuery,
+    SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
+  >(V2InvitationSuggestedLanguageDocument, options);
+}
+export function useV2InvitationSuggestedLanguageSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.V2InvitationSuggestedLanguageQuery,
+        SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.V2InvitationSuggestedLanguageQuery,
+    SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
+  >(V2InvitationSuggestedLanguageDocument, options);
+}
+export type V2InvitationSuggestedLanguageQueryHookResult = ReturnType<typeof useV2InvitationSuggestedLanguageQuery>;
+export type V2InvitationSuggestedLanguageLazyQueryHookResult = ReturnType<
+  typeof useV2InvitationSuggestedLanguageLazyQuery
+>;
+export type V2InvitationSuggestedLanguageSuspenseQueryHookResult = ReturnType<
+  typeof useV2InvitationSuggestedLanguageSuspenseQuery
+>;
+export type V2InvitationSuggestedLanguageQueryResult = Apollo.QueryResult<
+  SchemaTypes.V2InvitationSuggestedLanguageQuery,
+  SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
+>;
+export function refetchV2InvitationSuggestedLanguageQuery(
+  variables?: SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
+) {
+  return { query: V2InvitationSuggestedLanguageDocument, variables: variables };
+}
 export const NativeConfigurationDocument = gql`
     query NativeConfiguration {
   config {

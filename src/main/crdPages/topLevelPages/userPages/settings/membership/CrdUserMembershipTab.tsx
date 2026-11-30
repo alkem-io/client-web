@@ -1,14 +1,14 @@
 import type { ApolloError } from '@apollo/client';
 import { useTranslation } from 'react-i18next';
-import {
-  useUserContributionsQuery,
-  useUserPendingMembershipsQuery,
-  useUserSettingsQuery,
-} from '@/core/apollo/generated/apollo-hooks';
+import { useUserContributionsQuery, useUserPendingMembershipsQuery } from '@/core/apollo/generated/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { UserMembershipTabView } from '@/crd/components/user/settings/UserMembershipTabView';
+import {
+  asSettingsValue,
+  useNativeUserSettingsFace,
+} from '@/domain/community/userCurrent/native/useNativeUserSettings';
 import useUserPageRouteContext from '../../useUserPageRouteContext';
 import useMembershipEnrichment from './useMembershipEnrichment';
 import { collectMembershipSpaceIds, filterMemberships, mapUserMembershipData } from './userMembershipMapper';
@@ -34,10 +34,9 @@ const CrdUserMembershipTab = () => {
     skip: !userId,
   });
 
-  const { data: settingsData, loading: settingsLoading } = useUserSettingsQuery({
-    variables: { userID: userId ?? '' },
-    skip: !userId,
-  });
+  // The home space from the native core/user_settings (the viewer's own from the foundation, another user's read).
+  const settingsFace = useNativeUserSettingsFace(userId);
+  const homeSpace = asSettingsValue(settingsFace.settings?.home_space);
 
   const { data: pendingData, loading: pendingLoading } = useUserPendingMembershipsQuery();
 
@@ -51,7 +50,13 @@ const CrdUserMembershipTab = () => {
     await refetchContributions();
   });
 
-  const mapped = mapUserMembershipData(contributionsData, settingsData, pendingData, enrichment, t);
+  const mapped = mapUserMembershipData(contributionsData, homeSpace, pendingData, enrichment, t);
+
+  // The native client has no global error link: a failed home-space save is reported here, with the server's reason.
+  const reportFailure = (save: Promise<void>) =>
+    save.catch(error => {
+      handleError(error as ApolloError);
+    });
   const visible = filterMemberships(mapped.rows, state.search, state.filter);
 
   const handleConfirmLeave = async () => {
@@ -67,13 +72,13 @@ const CrdUserMembershipTab = () => {
   return (
     <>
       <UserMembershipTabView
-        loading={contributionsLoading || settingsLoading || pendingLoading}
+        loading={contributionsLoading || settingsFace.loading || pendingLoading}
         homeSpaceOptions={mapped.homeSpace.options}
         selectedHomeSpaceId={mapped.homeSpace.selectedSpaceId}
         autoRedirect={mapped.homeSpace.autoRedirect}
         homeSpaceSaving={state.homeSpaceSaving}
-        onSelectHomeSpace={spaceId => state.onSelectHomeSpace(spaceId, mapped.homeSpace.autoRedirect)}
-        onToggleAutoRedirect={state.onToggleAutoRedirect}
+        onSelectHomeSpace={spaceId => reportFailure(state.onSelectHomeSpace(spaceId, mapped.homeSpace.autoRedirect))}
+        onToggleAutoRedirect={next => reportFailure(state.onToggleAutoRedirect(next))}
         memberships={visible}
         totalMemberships={visible.length}
         totalUnfiltered={mapped.rows.length}

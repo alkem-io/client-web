@@ -1,80 +1,58 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NotificationSettings } from '@/domain/community/userAdmin/tabs/model/NotificationSettings.model';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { overrideKey, soundOverrideKey } from '../userNotificationsMapper';
 
-// ─── Apollo hook mocks ────────────────────────────────────────────────────
+// ─── Native writer mock ───────────────────────────────────────────────────
+// setSettings(core/notification_prefs) and setSettings(core/user_settings) replace the whole value, so each write is an
+// update of the values just read (useNativeUserSettingsWriter); the test applies the update to a current snapshot.
 
+const mockUpdateNotificationPrefs = vi.fn();
 const mockUpdateUserSettings = vi.fn();
-const mockUseUpdateUserSettingsMutation = vi.fn();
-const mockRefetchUserSettings = vi.fn();
-
+vi.mock('@/domain/community/userCurrent/native/useNativeUserSettings', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/domain/community/userCurrent/native/useNativeUserSettings')>()),
+  useNativeUserSettingsWriter: () => ({
+    updateNotificationPrefs: mockUpdateNotificationPrefs,
+    updateUserSettings: mockUpdateUserSettings,
+  }),
+}));
+// The legacy client is never used for the notification settings.
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: (options?: unknown) => {
-    mockUseUpdateUserSettingsMutation(options);
-    return [mockUpdateUserSettings, { loading: false }];
+  useUpdateUserSettingsMutation: () => {
+    throw new Error('Unserved mutation');
   },
-  refetchUserSettingsQuery: (vars: unknown) => mockRefetchUserSettings(vars),
 }));
 
 import useUserNotificationsTabData from '../useUserNotificationsTabData';
 
-// ─── Lifecycle ────────────────────────────────────────────────────────────
-
-const baseServer: NotificationSettings = {
-  space: {
-    communicationUpdates: { inApp: false, email: false, push: false },
-    collaborationCalloutPublished: { inApp: true, email: false, push: false },
-    collaborationCalloutPostContributionComment: { inApp: false, email: false, push: false },
-    collaborationCalloutContributionCreated: { inApp: false, email: false, push: false },
-    collaborationCalloutComment: { inApp: false, email: false, push: false },
-    communityCalendarEvents: { inApp: false, email: false, push: false },
-    collaborationPollVoteCastOnOwnPoll: { inApp: false, email: false, push: false },
-    collaborationPollVoteCastOnPollIVotedOn: { inApp: false, email: false, push: false },
-    collaborationPollModifiedOnPollIVotedOn: { inApp: false, email: false, push: false },
-    collaborationPollVoteAffectedByOptionChange: { inApp: false, email: false, push: false },
-  },
-  user: {
-    commentReply: { inApp: false, email: false, push: false },
-    mentioned: { inApp: false, email: false, push: false },
-    messageReceived: { inApp: false, email: false, push: false },
-  },
+// The user's effective channels per purpose (Actor.notificationPrefs), as the server reports them.
+const currentPrefs = {
+  space_communication_updates: { inapp: false, email: false, push: false },
+  post_published: { inapp: true, email: false, push: false },
+  comment_reply: { inapp: true, email: true, push: false },
 };
+const currentSettings = { language: 'nl', notification_sounds: { chat_message: true, in_app: true } };
 
 beforeEach(() => {
-  mockUpdateUserSettings.mockReset().mockResolvedValue({ data: {} });
-  mockRefetchUserSettings.mockReset().mockReturnValue('refetch-token');
-});
-
-afterEach(() => vi.useRealTimers());
-
-// ─── Tests ────────────────────────────────────────────────────────────────
-
-describe('useUserNotificationsTabData — error reporting', () => {
-  it("leaves a failed write to the global error handler, so the server's reason is the one message", () => {
-    renderHook(() => useUserNotificationsTabData({ userId: 'user-1', serverSettings: baseServer }));
-
-    expect(mockUseUpdateUserSettingsMutation).toHaveBeenCalled();
-    expect(mockUseUpdateUserSettingsMutation.mock.calls[0][0]).toBeUndefined();
-  });
+  mockUpdateNotificationPrefs.mockReset().mockResolvedValue(undefined);
+  mockUpdateUserSettings.mockReset().mockResolvedValue(undefined);
 });
 
 describe('useUserNotificationsTabData — optimistic flip', () => {
-  it('writes the override immediately so the UI flips before the mutation resolves', () => {
-    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1', serverSettings: baseServer }));
+  it('writes the override immediately so the UI flips before the write resolves', () => {
+    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1' }));
     expect(result.current.overrides.size).toBe(0);
 
     let savePromise: Promise<void> = Promise.resolve();
     act(() => {
       savePromise = result.current.onToggle('space', 'communicationUpdates', 'inApp', true);
     });
-    // Synchronously the override is set even though the mutation hasn't resolved.
+    // Synchronously the override is set even though the write hasn't resolved.
     expect(result.current.overrides.get(overrideKey('space', 'communicationUpdates', 'inApp'))).toBe(true);
     return savePromise; // let the promise settle so the test cleans up
   });
 
-  it('clears the specific override after a successful mutation + refetch', async () => {
-    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1', serverSettings: baseServer }));
+  it('clears the specific override after a successful write', async () => {
+    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1' }));
 
     await act(async () => {
       await result.current.onToggle('space', 'communicationUpdates', 'inApp', true);
@@ -83,15 +61,14 @@ describe('useUserNotificationsTabData — optimistic flip', () => {
     await waitFor(() => {
       expect(result.current.overrides.has(overrideKey('space', 'communicationUpdates', 'inApp'))).toBe(false);
     });
-    expect(mockUpdateUserSettings).toHaveBeenCalledTimes(1);
-    expect(mockRefetchUserSettings).toHaveBeenCalledWith({ userID: 'user-1' });
+    expect(mockUpdateNotificationPrefs).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('useUserNotificationsTabData — hard-failure revert (FR-064 / Q5)', () => {
   it('rolls back the override AND re-throws', async () => {
-    mockUpdateUserSettings.mockRejectedValueOnce(new Error('Network down'));
-    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1', serverSettings: baseServer }));
+    mockUpdateNotificationPrefs.mockRejectedValueOnce(new Error('Network down'));
+    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1' }));
 
     let caughtError: unknown = null;
     await act(async () => {
@@ -104,46 +81,46 @@ describe('useUserNotificationsTabData — hard-failure revert (FR-064 / Q5)', ()
 
     // Override removed → next render snaps back to the server value (false).
     expect(result.current.overrides.has(overrideKey('space', 'communicationUpdates', 'inApp'))).toBe(false);
-    // Bubbled to the caller for toast.
+    // Bubbled to the caller, which reports it once.
     expect(caughtError).toBeInstanceOf(Error);
     expect((caughtError as Error).message).toBe('Network down');
   });
 });
 
-describe('useUserNotificationsTabData — payload preservation', () => {
-  it('sends the FULL group payload, preserving other properties channel state from the server snapshot', async () => {
-    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1', serverSettings: baseServer }));
+describe('useUserNotificationsTabData — whole-value preservation', () => {
+  it('writes core/notification_prefs with the row changed and every other purpose kept as it is', async () => {
+    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1' }));
 
     await act(async () => {
       await result.current.onToggle('space', 'communicationUpdates', 'inApp', true);
     });
 
-    const call = mockUpdateUserSettings.mock.calls[0][0];
-    expect(call.variables.settingsData.userID).toBe('user-1');
-    const space = call.variables.settingsData.settings.notification.space;
-    // The toggled property reflects the new value.
-    expect(space.communicationUpdates).toEqual({ inApp: true, email: false, push: false });
-    // Other properties keep their existing channel state (e.g., collaborationCalloutPublished.inApp was true on the server).
-    expect(space.collaborationCalloutPublished).toEqual({ inApp: true, email: false, push: false });
-    // And channels NOT toggled keep their server value (no leakage from the override).
-    expect(space.communicationUpdates.email).toBe(false);
-    expect(space.communicationUpdates.push).toBe(false);
-  });
-});
-
-describe('useUserNotificationsTabData — guard clauses', () => {
-  it('does not fire the mutation when userId is undefined', async () => {
-    const { result } = renderHook(() => useUserNotificationsTabData({ userId: undefined, serverSettings: baseServer }));
-    await act(async () => {
-      await result.current.onToggle('space', 'communicationUpdates', 'inApp', true);
+    const [userId, update] = mockUpdateNotificationPrefs.mock.calls[0];
+    expect(userId).toBe('user-1');
+    expect(update(currentPrefs)).toEqual({
+      // The toggled channel takes the new value; its other channels stay.
+      space_communication_updates: { inapp: true, email: false, push: false },
+      // Other purposes keep their current channels (post_published.inapp was on).
+      post_published: { inapp: true, email: false, push: false },
+      comment_reply: { inapp: true, email: true, push: false },
     });
     expect(mockUpdateUserSettings).not.toHaveBeenCalled();
   });
 });
 
+describe('useUserNotificationsTabData — guard clauses', () => {
+  it('does not write when userId is undefined', async () => {
+    const { result } = renderHook(() => useUserNotificationsTabData({ userId: undefined }));
+    await act(async () => {
+      await result.current.onToggle('space', 'communicationUpdates', 'inApp', true);
+    });
+    expect(mockUpdateNotificationPrefs).not.toHaveBeenCalled();
+  });
+});
+
 describe('useUserNotificationsTabData — sound toggles (US3)', () => {
-  it('flips optimistically, then clears the override after mutate + refetch', async () => {
-    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1', serverSettings: baseServer }));
+  it('flips optimistically, then clears the override after the write', async () => {
+    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1' }));
 
     let savePromise: Promise<void> = Promise.resolve();
     act(() => {
@@ -159,24 +136,28 @@ describe('useUserNotificationsTabData — sound toggles (US3)', () => {
     await waitFor(() => {
       expect(result.current.overrides.has(soundOverrideKey('chatMessage'))).toBe(false);
     });
-    expect(mockRefetchUserSettings).toHaveBeenCalledWith({ userID: 'user-1' });
+    expect(mockUpdateUserSettings).toHaveBeenCalledTimes(1);
   });
 
-  it('emits ONLY the changed sound key (server merges the sibling)', async () => {
-    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1', serverSettings: baseServer }));
+  it('writes core/user_settings with the one sound changed, the sibling sound and other keys kept', async () => {
+    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1' }));
 
     await act(async () => {
       await result.current.onToggleSound('chatMessage', false);
     });
 
-    const call = mockUpdateUserSettings.mock.calls[0][0];
-    expect(call.variables.settingsData.userID).toBe('user-1');
-    expect(call.variables.settingsData.settings).toEqual({ notification: { sound: { chatMessage: false } } });
+    const [userId, update] = mockUpdateUserSettings.mock.calls[0];
+    expect(userId).toBe('user-1');
+    expect(update(currentSettings)).toEqual({
+      language: 'nl',
+      notification_sounds: { chat_message: false, in_app: true },
+    });
+    expect(mockUpdateNotificationPrefs).not.toHaveBeenCalled();
   });
 
   it('rolls back AND re-throws on hard failure', async () => {
     mockUpdateUserSettings.mockRejectedValueOnce(new Error('Network down'));
-    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1', serverSettings: baseServer }));
+    const { result } = renderHook(() => useUserNotificationsTabData({ userId: 'user-1' }));
 
     let caughtError: unknown = null;
     await act(async () => {
@@ -191,8 +172,8 @@ describe('useUserNotificationsTabData — sound toggles (US3)', () => {
     expect((caughtError as Error).message).toBe('Network down');
   });
 
-  it('does not fire the mutation when userId is undefined', async () => {
-    const { result } = renderHook(() => useUserNotificationsTabData({ userId: undefined, serverSettings: baseServer }));
+  it('does not write when userId is undefined', async () => {
+    const { result } = renderHook(() => useUserNotificationsTabData({ userId: undefined }));
     await act(async () => {
       await result.current.onToggleSound('chatMessage', false);
     });

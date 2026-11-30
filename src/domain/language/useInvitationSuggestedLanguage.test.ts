@@ -9,6 +9,9 @@
  *  - single eligible suggestion returned
  *  - two eligible suggestions: latest createdDate wins (DL-7)
  *  - latest invitation ineligible (null suggestedLanguage) → next-latest eligible wins
+ *
+ * Native read: Viewer.pendingInvitations[].language (V2InvitationSuggestedLanguage); the legacy UserPendingMemberships
+ * operation is not served and is never called.
  */
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -20,9 +23,15 @@ vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => mockUseCurrentUserContext(),
 }));
 
-const mockUseUserPendingMembershipsQuery = vi.fn();
+const mockUseInvitationLanguageQuery = vi.fn();
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2InvitationSuggestedLanguageQuery: (opts: unknown) => mockUseInvitationLanguageQuery(opts),
+}));
+// The legacy client is never used in the language flow.
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUserPendingMembershipsQuery: (opts: unknown) => mockUseUserPendingMembershipsQuery(opts),
+  useUserPendingMembershipsQuery: () => {
+    throw new Error('Unserved legacy query');
+  },
 }));
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -39,13 +48,15 @@ const makeUserCtx = (overrides: { isAuthenticated?: boolean; user?: MinimalUser 
   userModel: overrides.user ?? { settings: { language: null, languageOfferAnswered: false } },
 });
 
-const makeInvitation = (suggestedLanguage: string | null, createdDate: string) => ({
-  id: `inv-${createdDate}`,
-  invitation: {
-    id: `inv-${createdDate}`,
-    suggestedLanguage,
-    createdDate,
-  },
+// A native MembershipRequest of Viewer.pendingInvitations.
+const makeInvitation = (language: string | null, createdAt: string) => ({
+  __typename: 'MembershipRequest',
+  id: `inv-${createdAt}`,
+  createdAt,
+  language,
+});
+const pending = (pendingInvitations: ReturnType<typeof makeInvitation>[]) => ({
+  data: { viewer: { __typename: 'Viewer', id: 'viewer-1', pendingInvitations } },
 });
 
 // ── tests ────────────────────────────────────────────────────────────────────
@@ -53,34 +64,34 @@ const makeInvitation = (suggestedLanguage: string | null, createdDate: string) =
 describe('useInvitationSuggestedLanguage', () => {
   it('returns null for unauthenticated users (skip=true)', async () => {
     mockUseCurrentUserContext.mockReturnValue(makeUserCtx({ isAuthenticated: false }));
-    mockUseUserPendingMembershipsQuery.mockReturnValue({ data: undefined });
+    mockUseInvitationLanguageQuery.mockReturnValue({ data: undefined });
 
     const { useInvitationSuggestedLanguage } = await import('./useInvitationSuggestedLanguage');
     const { result } = renderHook(() => useInvitationSuggestedLanguage());
 
     expect(result.current).toBeNull();
     // Query must have been called with skip=true
-    expect(mockUseUserPendingMembershipsQuery).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
+    expect(mockUseInvitationLanguageQuery).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
   });
 
   it('returns null when account already has language set (skip=true)', async () => {
     mockUseCurrentUserContext.mockReturnValue(
       makeUserCtx({ user: { settings: { language: 'nl', languageOfferAnswered: false } } })
     );
-    mockUseUserPendingMembershipsQuery.mockReturnValue({ data: undefined });
+    mockUseInvitationLanguageQuery.mockReturnValue({ data: undefined });
 
     const { useInvitationSuggestedLanguage } = await import('./useInvitationSuggestedLanguage');
     const { result } = renderHook(() => useInvitationSuggestedLanguage());
 
     expect(result.current).toBeNull();
-    expect(mockUseUserPendingMembershipsQuery).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
+    expect(mockUseInvitationLanguageQuery).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
   });
 
   it('returns null when languageOfferAnswered=true (skip=true)', async () => {
     mockUseCurrentUserContext.mockReturnValue(
       makeUserCtx({ user: { settings: { language: null, languageOfferAnswered: true } } })
     );
-    mockUseUserPendingMembershipsQuery.mockReturnValue({ data: undefined });
+    mockUseInvitationLanguageQuery.mockReturnValue({ data: undefined });
 
     const { useInvitationSuggestedLanguage } = await import('./useInvitationSuggestedLanguage');
     const { result } = renderHook(() => useInvitationSuggestedLanguage());
@@ -90,9 +101,7 @@ describe('useInvitationSuggestedLanguage', () => {
 
   it('returns null when no pending invitations', async () => {
     mockUseCurrentUserContext.mockReturnValue(makeUserCtx());
-    mockUseUserPendingMembershipsQuery.mockReturnValue({
-      data: { me: { communityInvitations: [] } },
-    });
+    mockUseInvitationLanguageQuery.mockReturnValue(pending([]));
 
     const { useInvitationSuggestedLanguage } = await import('./useInvitationSuggestedLanguage');
     const { result } = renderHook(() => useInvitationSuggestedLanguage());
@@ -102,13 +111,7 @@ describe('useInvitationSuggestedLanguage', () => {
 
   it('returns the single eligible suggestion', async () => {
     mockUseCurrentUserContext.mockReturnValue(makeUserCtx());
-    mockUseUserPendingMembershipsQuery.mockReturnValue({
-      data: {
-        me: {
-          communityInvitations: [makeInvitation('nl', '2024-01-10T10:00:00Z')],
-        },
-      },
-    });
+    mockUseInvitationLanguageQuery.mockReturnValue(pending([makeInvitation('nl', '2024-01-10T10:00:00Z')]));
 
     const { useInvitationSuggestedLanguage } = await import('./useInvitationSuggestedLanguage');
     const { result } = renderHook(() => useInvitationSuggestedLanguage());
@@ -118,17 +121,13 @@ describe('useInvitationSuggestedLanguage', () => {
 
   it('returns latest-created suggestion when two eligible invitations exist (DL-7 determinism)', async () => {
     mockUseCurrentUserContext.mockReturnValue(makeUserCtx());
-    mockUseUserPendingMembershipsQuery.mockReturnValue({
-      data: {
-        me: {
-          communityInvitations: [
-            // Older invitation comes FIRST in array — but latest must win.
-            makeInvitation('nl', '2024-01-05T08:00:00Z'),
-            makeInvitation('de', '2024-01-10T15:00:00Z'),
-          ],
-        },
-      },
-    });
+    mockUseInvitationLanguageQuery.mockReturnValue(
+      pending([
+        // Older invitation comes FIRST in array — but latest must win.
+        makeInvitation('nl', '2024-01-05T08:00:00Z'),
+        makeInvitation('de', '2024-01-10T15:00:00Z'),
+      ])
+    );
 
     const { useInvitationSuggestedLanguage } = await import('./useInvitationSuggestedLanguage');
     const { result } = renderHook(() => useInvitationSuggestedLanguage());
@@ -139,23 +138,30 @@ describe('useInvitationSuggestedLanguage', () => {
 
   it('skips ineligible (null suggestedLanguage) invitations and returns next-latest eligible', async () => {
     mockUseCurrentUserContext.mockReturnValue(makeUserCtx());
-    mockUseUserPendingMembershipsQuery.mockReturnValue({
-      data: {
-        me: {
-          communityInvitations: [
-            // Latest has no suggestion — should be skipped.
-            makeInvitation(null, '2024-02-01T12:00:00Z'),
-            makeInvitation('es', '2024-01-15T09:00:00Z'),
-            makeInvitation('nl', '2024-01-01T00:00:00Z'),
-          ],
-        },
-      },
-    });
+    mockUseInvitationLanguageQuery.mockReturnValue(
+      pending([
+        // Latest has no suggestion — should be skipped.
+        makeInvitation(null, '2024-02-01T12:00:00Z'),
+        makeInvitation('es', '2024-01-15T09:00:00Z'),
+        makeInvitation('nl', '2024-01-01T00:00:00Z'),
+      ])
+    );
 
     const { useInvitationSuggestedLanguage } = await import('./useInvitationSuggestedLanguage');
     const { result } = renderHook(() => useInvitationSuggestedLanguage());
 
     // null invitation skipped; 'es' has the later eligible createdDate.
     expect(result.current).toBe('es');
+  });
+
+  it('reads the native pending invitations, cache-first, for a never-chose user', async () => {
+    mockUseCurrentUserContext.mockReturnValue(makeUserCtx());
+    mockUseInvitationLanguageQuery.mockReturnValue(pending([makeInvitation('fr', '2024-03-01T00:00:00Z')]));
+
+    const { useInvitationSuggestedLanguage } = await import('./useInvitationSuggestedLanguage');
+    const { result } = renderHook(() => useInvitationSuggestedLanguage());
+
+    expect(mockUseInvitationLanguageQuery).toHaveBeenCalledWith({ skip: false, fetchPolicy: 'cache-first' });
+    expect(result.current).toBe('fr');
   });
 });

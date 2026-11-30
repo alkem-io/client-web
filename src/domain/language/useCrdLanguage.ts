@@ -13,7 +13,6 @@
  * Cookie-consent resolved: `useAlkemioCookies().consent.decided`, the same reading that hides
  * the cookie banner, so the two banners never show together (FR-013b-ii).
  */
-import type { CurrentUserLightQuery } from '@/core/apollo/generated/graphql-schema';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { useConfig } from '@/domain/platform/config/useConfig';
 import { useAlkemioCookies } from '@/main/cookies/useAlkemioCookies';
@@ -38,12 +37,10 @@ export function useCrdLanguage(): CrdLanguageResult {
   const { isAuthenticated, loading: authLoading, userModel } = useCurrentUserContext();
   const { language: languageConfig } = useConfig();
 
-  // Cast to the CurrentUserLightQuery user shape which includes language settings fields (T001).
-  type CurrentUser = NonNullable<CurrentUserLightQuery['me']['user']>;
-  const userDetails = userModel as CurrentUser | undefined;
-  const userId = userDetails?.id;
-  const accountLanguage = userDetails?.settings?.language ?? null;
-  const accountLanguageOfferAnswered = userDetails?.settings?.languageOfferAnswered;
+  // The native current user (NativeCurrentUserProvider) carries the core/user_settings language keys (T001).
+  const userId = userModel?.id;
+  const accountLanguage = userModel?.settings?.language ?? null;
+  const accountLanguageOfferAnswered = userModel?.settings?.languageOfferAnswered;
 
   const { anonymousChoice, setAnonymousChoice, clearAnonymousChoice } = useLanguageOfferContext();
 
@@ -65,7 +62,7 @@ export function useCrdLanguage(): CrdLanguageResult {
   // is removed on BOTH branches — carry-consumed and kiosk-discard (corr-client-1 fix).
   // carryComplete gates the banner so it does not show while the carry write is in flight
   // (qual-client-2 fix: a fresh-signup user who already answered anonymously must not see
-  // the banner before their carry updateUserSettings settles — FR-013c / DL-11 / R-4).
+  // the banner before their carry write settles — FR-013c / DL-11 / R-4).
   const { carryComplete } = useAnonymousLanguageCarry({
     isAuthenticated,
     authLoading,

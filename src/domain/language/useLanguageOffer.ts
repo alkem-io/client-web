@@ -6,12 +6,14 @@
  *  2. Offer not yet answered:
  *     - Authenticated: me.user.settings.languageOfferAnswered === false
  *     - Anonymous: context.answered === false
- *  3. An offer language exists (resolveOfferLanguage returns a value)
+ *  3. An offer language exists (resolveOfferLanguage returns a value) and is not the language already displayed
+ *     (the native configuration lists every public language as eligible, the displayed one included)
  *  4. Landing-order: reconcile (T006) → carry (T010) → banner gate
  *
  * Actions:
- *  - Authenticated accept: updateUserSettings({language})
- *  - Authenticated decline/dismiss: updateUserSettings({languageOfferAnswered: true})
+ *  - Authenticated accept: core/user_settings {language, language_offer_answered: true}
+ *  - Authenticated decline/dismiss: core/user_settings {language_offer_answered: true}
+ *    (written natively through setSettings, merged into the current settings: useNativeLanguageSettings)
  *  - Anonymous accept: setAnonymousChoice({language, answered: true}) + i18n.changeLanguage
  *  - Anonymous decline/dismiss: setAnonymousChoice({language: null, answered: true})
  *
@@ -24,13 +26,15 @@ import {
   trackLanguageOfferDeclined,
   trackLanguageOfferShown,
 } from '@/core/analytics/events/languageOffer';
-import { useUpdateUserSettingsMutation } from '@/core/apollo/generated/apollo-hooks';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import i18n from '@/core/i18n/config';
 import type { LanguageConfig } from '@/domain/platform/config/configuration';
 import type { AnonymousLanguageChoice } from './LanguageOfferContext';
 import { resolveOfferLanguage } from './useLanguageResolution';
+import { useNativeLanguageSettings } from './useNativeLanguageSettings';
+
+/** The base language subtag, so 'en-GB' and 'en' are the same offer. */
+const baseLanguage = (language: string | undefined) => language?.toLowerCase().split('-')[0];
 
 type UseLanguageOfferOpts = {
   /** Set to true once cookie-consent banner has been resolved (any answer). */
@@ -65,8 +69,8 @@ export function useLanguageOffer({
   invitationSuggestedLanguage,
   preBannerActionsComplete,
 }: UseLanguageOfferOpts): UseLanguageOfferResult {
-  // A failed accept/decline is reported by the global error handler, with the server's reason.
-  const [updateUserSettings] = useUpdateUserSettingsMutation();
+  // A failed accept/decline is reported by the Apollo handler, with the server's reason.
+  const saveLanguageSettings = useNativeLanguageSettings();
   const handleError = useApolloErrorHandler();
   // Local dismissed state so the banner hides immediately after action without waiting for refetch.
   const [dismissed, setDismissed] = useState(false);
@@ -79,6 +83,8 @@ export function useLanguageOffer({
     if (!preBannerActionsComplete) return false;
     if (dismissed) return false;
     if (!offerLanguage) return false;
+    // Never offer the language the page is already in.
+    if (baseLanguage(offerLanguage) === baseLanguage(i18n.language)) return false;
     if (isAuthenticated) {
       // For authenticated users, show only when languageOfferAnswered is explicitly false.
       if (accountLanguageOfferAnswered == null) return false; // still loading
@@ -125,15 +131,7 @@ export function useLanguageOffer({
       // Only fire for authenticated users who saw the offer but never clicked.
       if (!wasAuth || !uid || !lang || wasDismissed) return;
       // Runs unasked, so a failure shows no message.
-      void updateUserSettings({
-        variables: {
-          settingsData: {
-            userID: uid,
-            settings: { languageOfferAnswered: true },
-          },
-        },
-        context: OWN_ERROR_HANDLING,
-      });
+      void saveLanguageSettings(uid, { language_offer_answered: true }).catch(() => undefined);
     };
   }, []);
 
@@ -144,14 +142,7 @@ export function useLanguageOffer({
     if (isAuthenticated && userId) {
       // Optimistically switch language; revert on mutation failure.
       void i18n.changeLanguage(offerLanguage);
-      void updateUserSettings({
-        variables: {
-          settingsData: {
-            userID: userId,
-            settings: { language: offerLanguage },
-          },
-        },
-      }).catch(error => {
+      void saveLanguageSettings(userId, { language: offerLanguage, language_offer_answered: true }).catch(error => {
         // Revert optimistic language change and un-dismiss so the banner can retry.
         void i18n.changeLanguage((i18n.options.fallbackLng as string) ?? 'en');
         setDismissed(false);
@@ -170,14 +161,7 @@ export function useLanguageOffer({
       trackLanguageOfferDeclined(offerLanguage);
     }
     if (isAuthenticated && userId) {
-      void updateUserSettings({
-        variables: {
-          settingsData: {
-            userID: userId,
-            settings: { languageOfferAnswered: true },
-          },
-        },
-      }).catch(error => {
+      void saveLanguageSettings(userId, { language_offer_answered: true }).catch(error => {
         // Revert: un-dismiss so the banner can retry.
         setDismissed(false);
         // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.

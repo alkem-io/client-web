@@ -16,12 +16,20 @@ import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ── shared mocks ────────────────────────────────────────────────────────────
-const mockUpdateUserSettings = vi.fn().mockResolvedValue({ data: {} });
+// The native core/user_settings write (useNativeLanguageSettings).
+const mockSaveUserSettings = vi.fn().mockResolvedValue({ data: {} });
 const mockChangeLanguage = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: () => [mockUpdateUserSettings],
   useUserPendingMembershipsQuery: () => ({ data: undefined }),
+}));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
+  useV2UserSettingsFaceLazyQuery: () => [vi.fn()],
+  useV2SaveNotificationPrefsMutation: () => [vi.fn()],
+}));
+vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
+  useNativeFoundation: () => ({ data: { viewer: { actor: { id: 'user-1', settings: {} } } } }),
 }));
 
 vi.mock('@/core/i18n/config', () => ({
@@ -43,13 +51,20 @@ vi.mock('react-i18next', () => ({
 
 beforeEach(() => {
   window.localStorage.clear();
-  mockUpdateUserSettings.mockClear();
+  mockSaveUserSettings.mockClear();
   mockChangeLanguage.mockClear();
   vi.resetModules();
   // Re-apply mocks after resetModules
   vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-    useUpdateUserSettingsMutation: () => [mockUpdateUserSettings],
     useUserPendingMembershipsQuery: () => ({ data: undefined }),
+  }));
+  vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+    useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
+    useV2UserSettingsFaceLazyQuery: () => [vi.fn()],
+    useV2SaveNotificationPrefsMutation: () => [vi.fn()],
+  }));
+  vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
+    useNativeFoundation: () => ({ data: { viewer: { actor: { id: 'user-1', settings: {} } } } }),
   }));
   vi.mock('@/core/i18n/config', () => ({
     default: { changeLanguage: mockChangeLanguage, language: 'en', options: { fallbackLng: 'en' } },
@@ -90,7 +105,7 @@ describe('Landing order: reconcile → apply → banner', () => {
     // banner gate (preBannerActionsComplete) is not permanently blocked.
     expect(result.current.reconcileComplete).toBe(true);
     // No mutation must have fired (anonymous = nothing to reconcile)
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
   });
 
   it('reconcileComplete stays false while auth is still loading (guards against showing banner before auth resolves)', async () => {
@@ -112,7 +127,7 @@ describe('Landing order: reconcile → apply → banner', () => {
 
     // Auth still loading → reconcileComplete must stay false (do not pre-empt reconciliation)
     expect(result.current.reconcileComplete).toBe(false);
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
   });
 
   it('reconcileComplete is immediately true when account already has language set', async () => {
@@ -150,7 +165,7 @@ describe('Landing order: reconcile → apply → banner', () => {
 
     expect(result.current.reconcileComplete).toBe(true);
     // No mutation should have fired
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
   });
 
   it('useLanguageOffer does not offer when preBannerActionsComplete=false', async () => {

@@ -4,7 +4,8 @@
  * On authenticated landing where account settings are {language: null, languageOfferAnswered: false}:
  *  1. Read raw localStorage.i18nextLng.
  *  2. If it is a valid supported language ≠ Config.language.default AND ≠ 'inContextTool':
- *     → call updateUserSettings({language: value}) once (server latches the flag).
+ *     → write core/user_settings {language: value, language_offer_answered: true} once (natively, through
+ *       setSettings: useNativeLanguageSettings; the native settings document latches nothing itself).
  *     → apply the language to the current i18next instance.
  *  3. Otherwise (equals default / 'inContextTool' / invalid):
  *     → NO write (keeps the US4 offer available for stale-default users).
@@ -19,10 +20,9 @@
  * Mitigates R-1 (repos.yaml).
  */
 import { useEffect, useRef, useState } from 'react';
-import { useUpdateUserSettingsMutation } from '@/core/apollo/generated/apollo-hooks';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import i18n, { supportedLngs } from '@/core/i18n/config';
 import type { LanguageConfig } from '@/domain/platform/config/configuration';
+import { useNativeLanguageSettings } from './useNativeLanguageSettings';
 
 type ReconciliationOpts = {
   userId: string | undefined;
@@ -57,7 +57,7 @@ export function useLegacyLanguageReconciliation({
   authLoading = false,
   languageConfig,
 }: ReconciliationOpts): ReconciliationResult {
-  const [updateUserSettings] = useUpdateUserSettingsMutation({ context: OWN_ERROR_HANDLING });
+  const saveLanguageSettings = useNativeLanguageSettings();
   const didRunRef = useRef(false);
   const [reconcileComplete, setReconcileComplete] = useState(false);
 
@@ -114,15 +114,8 @@ export function useLegacyLanguageReconciliation({
     // Mark as run before the async call to prevent concurrent fires.
     didRunRef.current = true;
 
-    // Write to account (server latches languageOfferAnswered = true per FR-023 invariant).
-    void updateUserSettings({
-      variables: {
-        settingsData: {
-          userID: userId,
-          settings: { language: legacy },
-        },
-      },
-    })
+    // Write to account, latching the answered flag with it (FR-023 invariant).
+    void saveLanguageSettings(userId, { language: legacy, language_offer_answered: true })
       .then(() => {
         // Apply to display immediately.
         void i18n.changeLanguage(legacy);
@@ -141,7 +134,7 @@ export function useLegacyLanguageReconciliation({
     accountLanguage,
     languageOfferAnswered,
     platformDefault,
-    updateUserSettings,
+    saveLanguageSettings,
   ]);
 
   return { reconcileComplete };

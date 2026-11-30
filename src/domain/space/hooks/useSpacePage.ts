@@ -1,5 +1,5 @@
-import { type ApolloClient, type ApolloError, useApolloClient } from '@apollo/client';
-import { useEffect, useState } from 'react';
+import { type ApolloClient, useApolloClient } from '@apollo/client';
+import { useEffect } from 'react';
 import {
   PostDetailDocument,
   SpacePageDocument,
@@ -10,7 +10,7 @@ import {
   useSpaceVirtualContributorsQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { SpaceTreeQuery } from '@/core/apollo/generated-v2/graphql-schema';
-import { isNotServedYet, useNotServed, useWasNotServed } from '@/core/apollo/v2/readAvailability';
+import { useNotServed, useWasNotServed } from '@/core/apollo/v2/readAvailability';
 import { compareIds } from '@/core/utils/sortBySortOrder';
 import type { SidebarWidgetId } from '@/crd/components/space/settings/SpaceSettingsLayoutView.types';
 import {
@@ -39,85 +39,72 @@ const claimContinuation = (client: object, read: string, subject: string, cursor
   return () => fetched.delete(key);
 };
 
-/** Each reload of a space's tree starts a new generation: a continuation page asked for before it is dropped. */
-const treeGenerations = new WeakMap<object, Map<string, number>>();
-const treeGeneration = (client: object, space: string) => treeGenerations.get(client)?.get(space) ?? 0;
+type ReloadWaiter = { resolve: () => void; reject: (error: unknown) => void };
+
+/** Each space's tree reload: whether a pass runs, and the callers waiting for the next one. */
+const treeReloads = new WeakMap<object, Map<string, { running: boolean; waiting: ReloadWaiter[] }>>();
 
 /**
- * Reload a space's tree after a write changed it, and resolve once the whole tree is back in the cache: page one is
- * read again and continued to its end here (S23-LIST-PAGE-500); a continuation a reader asked for before the reload
- * is dropped when it lands.
+ * One pass of the post-write reload: one read of the whole tree into the cache, with a request of its own (never
+ * joined with one asked for before the write, and cancelled by no reader's refresh). The tree's one writer
+ * (spaceTreeLink) answers every older read still in flight with it, so each reader shows it once it lands.
  */
-export const reloadSpaceTree = async (client: ApolloClient<object>, space: string | undefined) => {
-  if (!space) return;
-  const generations = treeGenerations.get(client) ?? new Map<string, number>();
-  const generation = treeGeneration(client, space) + 1;
-  generations.set(space, generation);
-  treeGenerations.set(client, generations);
-  const fetched = continuations.get(client);
-  if (fetched) for (const key of [...fetched]) if (key.startsWith(`tree ${space} `)) fetched.delete(key);
-  const variables = spaceTreeVariables(space);
-  // Assembled outside the cache and written once, whole: the readers never see page one alone, so none of them
-  // continues it a second time.
-  // Never joined with a reader's request still in flight: that one was asked for before the write.
-  const fresh = { fetchPolicy: 'no-cache', context: { queryDeduplication: false } } as const;
-  const first = await client.query({ query: SpaceTreeDocument, variables, ...fresh });
-  let whole = first.data.tree;
-  let after = whole?.pageInfo.hasNextPage ? whole.pageInfo.endCursor : undefined;
-  while (whole && after) {
-    const next = await client.query({
-      query: SpaceTreeDocument,
-      variables: { ...variables, after },
-      ...fresh,
-    });
-    if (!next.data.tree || treeGeneration(client, space) !== generation) return;
-    whole = appendPage(whole, next.data.tree);
-    after = next.data.tree.pageInfo.hasNextPage ? next.data.tree.pageInfo.endCursor : undefined;
+const reloadPass = (client: ApolloClient<object>, space: string) =>
+  client.query({
+    query: SpaceTreeDocument,
+    variables: spaceTreeVariables(space),
+    fetchPolicy: 'network-only',
+    context: { queryDeduplication: false },
+  });
+
+/**
+ * Reload a space's tree after a write changed it, and resolve once a pass that started after the call has read it
+ * whole into the cache: upstream's `await refetch()` of its own read (16f797efe CalloutFramingFormConnector
+ * :148-153). One pass runs per space at a time, so the newest pass is the last to read; a call during it waits for one
+ * more pass, which runs even when the earlier one failed. A failed pass rejects only its own callers.
+ */
+export const reloadSpaceTree = (client: ApolloClient<object>, space: string | undefined): Promise<void> => {
+  if (!space) return Promise.resolve();
+  const reloads = treeReloads.get(client) ?? new Map<string, { running: boolean; waiting: ReloadWaiter[] }>();
+  treeReloads.set(client, reloads);
+  const reload = reloads.get(space) ?? { running: false, waiting: [] };
+  reloads.set(space, reload);
+  const done = new Promise<void>((resolve, reject) => {
+    reload.waiting.push({ resolve, reject });
+  });
+  if (!reload.running) {
+    reload.running = true;
+    void (async () => {
+      while (reload.waiting.length) {
+        const callers = reload.waiting.splice(0);
+        try {
+          await reloadPass(client, space);
+          for (const caller of callers) caller.resolve();
+        } catch (error) {
+          for (const caller of callers) caller.reject(error);
+        }
+      }
+      reload.running = false;
+    })();
   }
-  if (treeGeneration(client, space) !== generation) return;
-  client.writeQuery<SpaceTreeQuery>({ query: SpaceTreeDocument, variables, data: { ...first.data, tree: whole } });
+  return done;
 };
 
 /**
  * The page's SPACE TREE (spaces 2026-11-26): one read of the space's subtree that stops at child spaces and templates,
- * shared by every section that shows it (its readers share the one request and its
- * cache). It is continued with the same read and `after`, appended to the stored list while the server has more, with
- * no control (S23-LIST-PAGE-500), so every reader sees the whole tree. Until the server serves the read, `notServed`
- * and the tree's sections say "not available yet" in place.
+ * shared by every section that shows it (its readers share the one request and its cache). The read answers the whole
+ * tree, continued with the same read and `after` while the server has more (spaceTreeLink, S23-LIST-PAGE-500), so every
+ * reader sees the whole tree. Until the server serves the read, `notServed` and the tree's sections say "not available
+ * yet" in place.
  */
 export function useSpaceTree(space: string | undefined) {
-  const client = useApolloClient();
-  const [failedPage, setFailedPage] = useState<{ client: object; space: string; error: ApolloError }>();
   const alreadyRefused = useWasNotServed('tree', space);
   const variables = spaceTreeVariables(space ?? '');
   const prepared = spaceTreeQuery.useResult(space ? variables : undefined);
   const query = useSpaceTreeQuery({ variables, skip: !space || alreadyRefused || !!prepared });
-  const { data, error: firstPageError, loading, fetchMore } = prepared ?? query;
-  const error =
-    firstPageError ?? (failedPage?.client === client && failedPage.space === space ? failedPage.error : undefined);
+  const { data, error, loading } = prepared ?? query;
   const notServed = useNotServed('tree', space, error);
   const tree = data?.tree ?? undefined;
-  const endCursor = tree?.pageInfo.hasNextPage ? tree.pageInfo.endCursor : undefined;
-  useEffect(() => {
-    if (!space || !endCursor || error || notServed) return;
-    const release = claimContinuation(client, 'tree', space, endCursor);
-    if (!release) return;
-    const generation = treeGeneration(client, space);
-    void fetchMore({
-      variables: { ...spaceTreeVariables(space), after: endCursor },
-      // A page asked for before a reload (reloadSpaceTree) belongs to the old tree: it is dropped.
-      updateQuery: (previous, { fetchMoreResult }) =>
-        treeGeneration(client, space) !== generation
-          ? previous
-          : {
-              ...previous,
-              tree: fetchMoreResult.tree && appendPage(previous.tree, fetchMoreResult.tree),
-            },
-    }).catch((error: ApolloError) => {
-      if (!isNotServedYet(error)) release();
-      setFailedPage({ client, space, error });
-    });
-  }, [client, space, endCursor, error, notServed, fetchMore]);
   if (error && !notServed) throw error;
   return { tree, error, notServed, loading: loading && !notServed };
 }

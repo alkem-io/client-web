@@ -2,15 +2,20 @@ import { ApolloClient, ApolloLink, HttpLink, InMemoryCache, Observable } from '@
 import fragmentMatcher from '@/core/apollo/generated-v2/possible-types';
 import { retryLink } from '@/core/apollo/graphqlLinks/retryLink';
 import { createRequestContextLink } from './requestContextLink';
+import { spaceTreeLink } from './spaceTreeLink';
 import { v2TypePolicies } from './v2TypePolicies';
 
 export const createV2Cache = () =>
   new InMemoryCache({ possibleTypes: fragmentMatcher.possibleTypes, typePolicies: v2TypePolicies });
 
+/** The v2 chain. The space tree's reads come first, so each of their pages passes the request context link on its own. */
+export const v2Link = (contextLink: ApolloLink, terminating: ApolloLink) =>
+  ApolloLink.from([spaceTreeLink, contextLink, retryLink, terminating]);
+
 // server-go has no Subscription type and no Upload scalar: a plain HttpLink, no ws or multipart link.
 export const createV2ApolloClient = (uri: string, contextLink: ApolloLink) =>
   new ApolloClient({
-    link: ApolloLink.from([contextLink, retryLink, new HttpLink({ uri, credentials: 'include' })]),
+    link: v2Link(contextLink, new HttpLink({ uri, credentials: 'include' })),
     cache: createV2Cache(),
   });
 

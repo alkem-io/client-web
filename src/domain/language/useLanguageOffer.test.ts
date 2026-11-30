@@ -10,17 +10,26 @@
  *  5b. Anonymous: anonymousChoice.answered === false
  *
  * FR-020a: authenticated user that saw the offer but never clicked → decline on unmount.
+ * Answers are written natively to core/user_settings (setSettings replaces the whole value, so the write carries the
+ * user's other settings), and the language the page is already in is never offered.
  */
 import { ApolloError } from '@apollo/client';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ── shared mocks ─────────────────────────────────────────────────────────────
-const mockUpdateUserSettings = vi.fn().mockResolvedValue({ data: {} });
-const mockUseUpdateUserSettingsMutation = vi.fn((_options?: unknown) => [mockUpdateUserSettings]);
+// The native setSettings write (useNativeLanguageSettings); upstream's updateUserSettings is not served.
+const mockSaveUserSettings = vi.fn().mockResolvedValue({ data: {} });
+// The user's other settings, which the whole-value write must carry.
+const mockCurrentSettings = { dashboard: { activity_view: true }, profile_visibility: 'members' };
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: (options?: unknown) => mockUseUpdateUserSettingsMutation(options),
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
+  useV2UserSettingsFaceLazyQuery: () => [vi.fn()],
+  useV2SaveNotificationPrefsMutation: () => [vi.fn()],
+}));
+vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
+  useNativeFoundation: () => ({ data: { viewer: { actor: { id: 'user-1', settings: mockCurrentSettings } } } }),
 }));
 
 const mockChangeLanguage = vi.fn().mockResolvedValue(undefined);
@@ -54,16 +63,20 @@ const EMPTY_CHOICE = { language: null, answered: false };
 
 beforeEach(() => {
   vi.stubGlobal('navigator', { languages: ['nl-NL', 'en'] });
-  mockUpdateUserSettings.mockClear();
+  mockSaveUserSettings.mockClear();
   mockTrackShown.mockClear();
   mockTrackAccepted.mockClear();
   mockTrackDeclined.mockClear();
   mockNotify.mockClear();
   mockHandleError.mockClear();
-  mockUseUpdateUserSettingsMutation.mockClear();
   vi.resetModules();
-  vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-    useUpdateUserSettingsMutation: (options?: unknown) => mockUseUpdateUserSettingsMutation(options),
+  vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+    useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
+    useV2UserSettingsFaceLazyQuery: () => [vi.fn()],
+    useV2SaveNotificationPrefsMutation: () => [vi.fn()],
+  }));
+  vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
+    useNativeFoundation: () => ({ data: { viewer: { actor: { id: 'user-1', settings: mockCurrentSettings } } } }),
   }));
   vi.mock('@/core/i18n/config', () => ({
     default: { changeLanguage: mockChangeLanguage, language: 'en', options: { fallbackLng: 'en' } },
@@ -253,22 +266,15 @@ describe('useLanguageOffer FR-020a: ignored banner recorded as decline on unmoun
     // Banner was shown
     expect(result.current.offeredLanguage).toBe('nl');
     // No mutation yet
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
 
     // Unmount without clicking accept or decline
     unmount();
 
     // A decline must have been persisted (FR-020a)
-    expect(mockUpdateUserSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        variables: expect.objectContaining({
-          settingsData: expect.objectContaining({
-            userID: 'user-1',
-            settings: { languageOfferAnswered: true },
-          }),
-        }),
-      })
-    );
+    expect(mockSaveUserSettings).toHaveBeenCalledExactlyOnceWith({
+      variables: { id: 'user-1', value: { ...mockCurrentSettings, language_offer_answered: true } },
+    });
   });
 
   it('anonymous user sees offer but does not interact → no mutation on unmount (anonymous path)', async () => {
@@ -291,14 +297,14 @@ describe('useLanguageOffer FR-020a: ignored banner recorded as decline on unmoun
     unmount();
 
     // Anonymous users: no server mutation fires (session-only — anonymous state is in-memory only)
-    expect(mockUpdateUserSettings).not.toHaveBeenCalled();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
   });
 });
 
 describe('useLanguageOffer — authenticated onAccept/onDecline error handling (item-3 fix)', () => {
   it('onAccept: mutation failure reverts optimistic language change and un-dismisses banner, leaving the message to the global error handler', async () => {
     const refusal = new ApolloError({ errorMessage: 'refused' });
-    mockUpdateUserSettings.mockRejectedValueOnce(refusal);
+    mockSaveUserSettings.mockRejectedValueOnce(refusal);
     const { useLanguageOffer } = await import('./useLanguageOffer');
 
     const { result } = renderHook(() =>
@@ -333,7 +339,7 @@ describe('useLanguageOffer — authenticated onAccept/onDecline error handling (
 
   it('onDecline: mutation failure un-dismisses banner, leaving the message to the global error handler', async () => {
     const refusal = new ApolloError({ errorMessage: 'refused' });
-    mockUpdateUserSettings.mockRejectedValueOnce(refusal);
+    mockSaveUserSettings.mockRejectedValueOnce(refusal);
     const { useLanguageOffer } = await import('./useLanguageOffer');
 
     const { result } = renderHook(() =>
@@ -362,7 +368,8 @@ describe('useLanguageOffer — authenticated onAccept/onDecline error handling (
     expect(result.current.offeredLanguage).toBe('nl');
   });
 
-  it('leaves accept/decline failures to the global error handler, and records an ignored offer without any message', async () => {
+  it('records an ignored offer without any message, even when the write fails', async () => {
+    mockSaveUserSettings.mockRejectedValueOnce(new ApolloError({ errorMessage: 'refused' }));
     const { useLanguageOffer } = await import('./useLanguageOffer');
 
     const { unmount } = renderHook(() =>
@@ -379,10 +386,126 @@ describe('useLanguageOffer — authenticated onAccept/onDecline error handling (
       })
     );
     unmount();
+    await act(async () => {});
 
-    expect(mockUseUpdateUserSettingsMutation).toHaveBeenCalledWith(undefined);
-    expect(mockUpdateUserSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ context: { skipGlobalErrorHandler: true } })
+    expect(mockSaveUserSettings).toHaveBeenCalledOnce();
+    expect(mockHandleError).not.toHaveBeenCalled();
+    expect(mockNotify).not.toHaveBeenCalled();
+  });
+});
+
+describe('useLanguageOffer — the answer is kept natively (core/user_settings through setSettings)', () => {
+  const authenticatedOffer = {
+    consentResolved: true,
+    isAuthenticated: true,
+    userId: 'user-1',
+    accountLanguageOfferAnswered: false,
+    languageConfig: NL_CONFIG,
+    anonymousChoice: EMPTY_CHOICE,
+    setAnonymousChoice: vi.fn(),
+    invitationSuggestedLanguage: null,
+    preBannerActionsComplete: true,
+  };
+
+  it('accept writes the language and the answered flag, carrying the other settings', async () => {
+    const { useLanguageOffer } = await import('./useLanguageOffer');
+    const { result } = renderHook(() => useLanguageOffer(authenticatedOffer));
+
+    await act(async () => {
+      result.current.onAccept();
+    });
+
+    expect(mockSaveUserSettings).toHaveBeenCalledExactlyOnceWith({
+      variables: { id: 'user-1', value: { ...mockCurrentSettings, language: 'nl', language_offer_answered: true } },
+    });
+    expect(mockHandleError).not.toHaveBeenCalled();
+    expect(result.current.offeredLanguage).toBeNull();
+  });
+
+  it('decline writes the answered flag only, carrying the other settings', async () => {
+    const { useLanguageOffer } = await import('./useLanguageOffer');
+    const { result, unmount } = renderHook(() => useLanguageOffer(authenticatedOffer));
+
+    await act(async () => {
+      result.current.onDecline();
+    });
+    // An answered offer is not written again as an ignored one.
+    unmount();
+
+    expect(mockSaveUserSettings).toHaveBeenCalledExactlyOnceWith({
+      variables: { id: 'user-1', value: { ...mockCurrentSettings, language_offer_answered: true } },
+    });
+    expect(result.current.offeredLanguage).toBeNull();
+  });
+});
+
+describe('useLanguageOffer — the language already displayed is never offered', () => {
+  // The native configuration lists every public language as eligible, the displayed one ('en' here) included.
+  const NATIVE_CONFIG = { eligible: ['en', 'nl', 'es', 'bg', 'de', 'fr'], default: 'en' };
+
+  it.each([
+    ['en', 'anonymous', false],
+    ['en-GB', 'anonymous', false],
+    ['en-US', 'authenticated', true],
+  ])('browser %s, %s, page in en → no offer and nothing written', async (browserLanguage, _who, isAuthenticated) => {
+    vi.stubGlobal('navigator', { languages: [browserLanguage, 'nl'] });
+    const { useLanguageOffer } = await import('./useLanguageOffer');
+    const { result, unmount } = renderHook(() =>
+      useLanguageOffer({
+        consentResolved: true,
+        isAuthenticated,
+        userId: isAuthenticated ? 'user-1' : undefined,
+        accountLanguageOfferAnswered: isAuthenticated ? false : undefined,
+        languageConfig: NATIVE_CONFIG,
+        anonymousChoice: EMPTY_CHOICE,
+        setAnonymousChoice: vi.fn(),
+        invitationSuggestedLanguage: null,
+        preBannerActionsComplete: true,
+      })
     );
+
+    expect(result.current.offeredLanguage).toBeNull();
+    unmount();
+    expect(mockSaveUserSettings).not.toHaveBeenCalled();
+    expect(mockTrackShown).not.toHaveBeenCalled();
+  });
+
+  it('an invitation suggesting the displayed language offers nothing', async () => {
+    const { useLanguageOffer } = await import('./useLanguageOffer');
+    const { result } = renderHook(() =>
+      useLanguageOffer({
+        consentResolved: true,
+        isAuthenticated: true,
+        userId: 'user-1',
+        accountLanguageOfferAnswered: false,
+        languageConfig: NATIVE_CONFIG,
+        anonymousChoice: EMPTY_CHOICE,
+        setAnonymousChoice: vi.fn(),
+        invitationSuggestedLanguage: 'en',
+        preBannerActionsComplete: true,
+      })
+    );
+
+    expect(result.current.offeredLanguage).toBeNull();
+  });
+
+  it('another eligible language is still offered on an English page', async () => {
+    const { useLanguageOffer } = await import('./useLanguageOffer');
+    const { result } = renderHook(() =>
+      useLanguageOffer({
+        consentResolved: true,
+        isAuthenticated: false,
+        userId: undefined,
+        accountLanguageOfferAnswered: undefined,
+        languageConfig: NATIVE_CONFIG,
+        anonymousChoice: EMPTY_CHOICE,
+        setAnonymousChoice: vi.fn(),
+        invitationSuggestedLanguage: null,
+        preBannerActionsComplete: true,
+      })
+    );
+
+    // beforeEach's browser is nl-NL.
+    expect(result.current.offeredLanguage).toBe('nl');
   });
 });

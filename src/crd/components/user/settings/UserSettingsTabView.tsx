@@ -1,5 +1,6 @@
 import { Globe, MessageSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { SettingsSection } from '@/crd/components/common/SettingsSection';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/crd/primitives/select';
 import { Skeleton } from '@/crd/primitives/skeleton';
@@ -14,7 +15,8 @@ export type LanguageOption = {
 
 export type UserSettingsTabViewProps = {
   loading: boolean;
-  allowOtherUsersToSendMessages: boolean;
+  /** Undefined when the stored value cannot be read: the row shows as unavailable, never as a default. */
+  allowOtherUsersToSendMessages: boolean | undefined;
   // Email-contact toggle temporarily disabled client-side (chat-only).
   // allowOtherUsersToContactViaEmail: boolean;
   communicationSaving: boolean;
@@ -60,12 +62,16 @@ export function UserSettingsTabView(props: UserSettingsTabViewProps) {
                 {t('user.settings.communication.allowMessagesDescription')}
               </p>
             </div>
-            <Switch
-              checked={props.allowOtherUsersToSendMessages}
-              disabled={props.communicationSaving}
-              onCheckedChange={props.onToggleAllowMessages}
-              aria-label={t('user.settings.communication.allowMessagesLabel')}
-            />
+            {props.allowOtherUsersToSendMessages === undefined ? (
+              <ContentUnavailable />
+            ) : (
+              <Switch
+                checked={props.allowOtherUsersToSendMessages}
+                disabled={props.communicationSaving}
+                onCheckedChange={props.onToggleAllowMessages}
+                aria-label={t('user.settings.communication.allowMessagesLabel')}
+              />
+            )}
           </div>
 
           {/*

@@ -2,7 +2,6 @@ import { useApolloClient } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  SpaceTreeDocument,
   useSpaceDeleteStageMutation,
   useSpaceLayoutSettingsQuery,
   useSpaceMoveLayoutPostMutation,
@@ -11,7 +10,6 @@ import {
   useSpaceSetCurrentStageMutation,
   useSpaceUpsertStageMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import type { SpaceTreeQuery, SpaceTreeQueryVariables } from '@/core/apollo/generated-v2/graphql-schema';
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type {
@@ -23,9 +21,8 @@ import type {
 } from '@/crd/components/space/settings/SpaceSettingsLayoutView.types';
 import { pageSpace } from '@/domain/space/context/spacePageShellMapper';
 import {
-  appendPage,
   orderedStages,
-  spaceTreeVariables,
+  reloadSpaceTree,
   treePosts,
   useSpacePageData,
   useSpaceTree,
@@ -214,24 +211,7 @@ export function useLayoutTabData(spaceId: string): UseLayoutTabDataResult {
     setColumns(seeded);
   }, [space, tree, complete, layoutSettings, reseedToken]);
 
-  const reloadTree = async () => {
-    const variables = spaceTreeVariables(spaceId);
-    let result: SpaceTreeQuery['tree'];
-    let after: string | undefined;
-    do {
-      const { data } = await client.query<SpaceTreeQuery, SpaceTreeQueryVariables>({
-        query: SpaceTreeDocument,
-        variables: { ...variables, after },
-        fetchPolicy: 'no-cache',
-      });
-      if (!data.tree) throw new Error('Space posts are unavailable');
-      result = appendPage(result, data.tree);
-      const { endCursor, hasNextPage } = data.tree.pageInfo;
-      if (hasNextPage && (!endCursor || endCursor === after)) throw new Error('Space tree cursor did not advance');
-      after = hasNextPage ? (endCursor ?? undefined) : undefined;
-    } while (after);
-    client.writeQuery({ query: SpaceTreeDocument, variables, data: { tree: result } });
-  };
+  const reloadTree = () => reloadSpaceTree(client, spaceId);
 
   // Dirty flag — tracks whether the buffer differs from the snapshot.
   // Using state (not useMemo on a ref) so it updates when onSave/onReset clear it.

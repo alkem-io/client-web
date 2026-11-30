@@ -10,8 +10,16 @@ const mockFetchSpaceDetails = vi.fn();
 const mockRemoveRoleFromUser = vi.fn();
 const mockUseRemoveRoleFromUserMutation = vi.fn();
 
+// The home space is written natively (core/user_settings home_space, merged into the current settings).
+vi.mock('@/domain/community/userCurrent/native/useNativeUserSettings', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/domain/community/userCurrent/native/useNativeUserSettings')>()),
+  useNativeUserSettingsWriter: () => ({ updateUserSettings: mockUpdateUserSettings }),
+}));
+
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: () => [mockUpdateUserSettings, { loading: false }],
+  useUpdateUserSettingsMutation: () => {
+    throw new Error('Unserved mutation');
+  },
   useSpaceContributionDetailsLazyQuery: () => [mockFetchSpaceDetails],
   useRemoveRoleFromUserMutation: (options?: unknown) => {
     mockUseRemoveRoleFromUserMutation(options);
@@ -24,7 +32,7 @@ import useUserMembershipTabData from '../useUserMembershipTabData';
 // ─── Lifecycle ────────────────────────────────────────────────────────────
 
 beforeEach(() => {
-  mockUpdateUserSettings.mockReset().mockResolvedValue({ data: {} });
+  mockUpdateUserSettings.mockReset().mockResolvedValue(undefined);
   mockFetchSpaceDetails
     .mockReset()
     .mockResolvedValue({ data: { lookup: { space: { about: { membership: { roleSetID: 'role-set-1' } } } } } });
@@ -60,17 +68,10 @@ const buildContributions = () => ({
   },
 });
 
+// The native core/user_settings home_space.
 const buildSettings = (overrides: Partial<{ spaceID: string; autoRedirect: boolean }> = {}) => ({
-  lookup: {
-    user: {
-      settings: {
-        homeSpace: {
-          spaceID: overrides.spaceID,
-          autoRedirect: overrides.autoRedirect ?? false,
-        },
-      },
-    },
-  },
+  id: overrides.spaceID,
+  auto_redirect: overrides.autoRedirect ?? false,
 });
 
 describe('mapUserMembershipData', () => {
@@ -244,18 +245,28 @@ describe('useUserMembershipTabData — search / filter / clear', () => {
 });
 
 describe('useUserMembershipTabData — Home Space mutations', () => {
-  it('selecting a Home Space patches via updateUserSettings and preserves autoRedirect', async () => {
+  // The user's current core/user_settings, which every write carries.
+  const current = {
+    language: 'nl',
+    home_space: { id: 'space-b', auto_redirect: false },
+    dashboard: { activity_view: true },
+  };
+  const written = () => {
+    expect(mockUpdateUserSettings).toHaveBeenCalledOnce();
+    const [userId, update] = mockUpdateUserSettings.mock.calls[0];
+    expect(userId).toBe('user-1');
+    return update(current);
+  };
+
+  it('selecting a Home Space writes it natively and preserves autoRedirect and every other setting', async () => {
     const { result } = renderHook(() => useUserMembershipTabData('user-1'));
     await act(async () => {
       await result.current.onSelectHomeSpace('space-a', true);
     });
-    expect(mockUpdateUserSettings).toHaveBeenCalledWith({
-      variables: {
-        settingsData: {
-          userID: 'user-1',
-          settings: { homeSpace: { spaceID: 'space-a', autoRedirect: true } },
-        },
-      },
+    expect(written()).toEqual({
+      language: 'nl',
+      home_space: { id: 'space-a', auto_redirect: true },
+      dashboard: { activity_view: true },
     });
   });
 
@@ -264,26 +275,32 @@ describe('useUserMembershipTabData — Home Space mutations', () => {
     await act(async () => {
       await result.current.onSelectHomeSpace(null, true);
     });
-    expect(mockUpdateUserSettings).toHaveBeenCalledWith({
-      variables: {
-        settingsData: {
-          userID: 'user-1',
-          settings: { homeSpace: { spaceID: null, autoRedirect: false } },
-        },
-      },
+    expect(written()).toEqual({
+      language: 'nl',
+      home_space: { id: null, auto_redirect: false },
+      dashboard: { activity_view: true },
     });
   });
 
-  it('toggling autoRedirect patches only that field', async () => {
+  it('toggling autoRedirect changes only that field, keeping the home space and every other setting', async () => {
     const { result } = renderHook(() => useUserMembershipTabData('user-1'));
     await act(async () => {
       await result.current.onToggleAutoRedirect(true);
     });
-    expect(mockUpdateUserSettings).toHaveBeenCalledWith({
-      variables: {
-        settingsData: { userID: 'user-1', settings: { homeSpace: { autoRedirect: true } } },
-      },
+    expect(written()).toEqual({
+      language: 'nl',
+      home_space: { id: 'space-b', auto_redirect: true },
+      dashboard: { activity_view: true },
     });
+  });
+
+  it('a failed save rejects to the tab, which reports it, and clears the saving state', async () => {
+    mockUpdateUserSettings.mockRejectedValueOnce(new Error('refused'));
+    const { result } = renderHook(() => useUserMembershipTabData('user-1'));
+    await act(async () => {
+      await expect(result.current.onToggleAutoRedirect(true)).rejects.toThrow('refused');
+    });
+    expect(result.current.homeSpaceSaving).toBe(false);
   });
 });
 

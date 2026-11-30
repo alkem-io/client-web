@@ -1,18 +1,11 @@
 import { useCallback, useState } from 'react';
-import { refetchUserSettingsQuery, useUpdateUserSettingsMutation } from '@/core/apollo/generated/apollo-hooks';
-import type { NotificationSettings } from '@/domain/community/userAdmin/tabs/model/NotificationSettings.model';
-import {
-  buildNotificationUpdate,
-  buildSoundUpdate,
-  type ChannelType,
-  type NotificationGroupId,
-  type SoundKey,
-} from './notificationPayloadBuilders';
+import { useNativeUserSettingsWriter } from '@/domain/community/userCurrent/native/useNativeUserSettings';
+import { withNotificationChoice, withSound } from './nativeNotificationPrefs';
+import type { ChannelType, NotificationGroupId, SoundKey } from './notificationPayloadBuilders';
 import { overrideKey, soundOverrideKey } from './userNotificationsMapper';
 
 export type UseUserNotificationsTabDataParams = {
   userId: string | undefined;
-  serverSettings: NotificationSettings;
 };
 
 export type UseUserNotificationsTabDataResult = {
@@ -28,14 +21,14 @@ export type UseUserNotificationsTabDataResult = {
  *
  * Optimistic-overrides pattern (research §4 / Q5 / FR-064):
  * 1. `onToggle` writes the override into local state immediately → UI flips.
- * 2. Fires `updateUserSettings` with the FULL group payload (preserves
- *    other properties' channels) using the un-overridden server snapshot
- *    as the source of truth.
- * 3. **On success**: refetches `useUserSettingsQuery` and clears that
- *    specific override after the cache resolves.
+ * 2. Writes natively: a channel through setSettings(core/notification_prefs), a sound through
+ *    setSettings(core/user_settings). Both replace the whole value, so each write merges the change into the
+ *    user's current values, read just before (useNativeUserSettingsWriter: every other purpose's channels and
+ *    every other setting are kept; upstream's updateUserSettings is not served).
+ * 3. **On success**: the returned values update the cache (the tab's read), and the specific override is cleared.
  * 4. **On hard failure**: rolls back the override (UI snaps back to the
- *    server value) and rejects the returned promise. The global error
- *    handler reports the failure, with the server's reason.
+ *    server value) and rejects the returned promise; the tab reports it once,
+ *    with the server's reason (the native client has no global error link).
  *
  * Push subscription state lives in `usePushNotificationContext` and is
  * wired separately by the integration page; this hook deals only with
@@ -43,10 +36,9 @@ export type UseUserNotificationsTabDataResult = {
  */
 export const useUserNotificationsTabData = ({
   userId,
-  serverSettings,
 }: UseUserNotificationsTabDataParams): UseUserNotificationsTabDataResult => {
   const [overrides, setOverrides] = useState<Map<string, boolean>>(() => new Map());
-  const [updateUserSettings] = useUpdateUserSettingsMutation();
+  const { updateNotificationPrefs, updateUserSettings } = useNativeUserSettingsWriter();
 
   const setOverride = useCallback((key: string, value: boolean) => {
     setOverrides(prev => {
@@ -72,14 +64,7 @@ export const useUserNotificationsTabData = ({
       // 1) Optimistic flip.
       setOverride(key, next);
       try {
-        const notification = buildNotificationUpdate(serverSettings, group, property, type, next);
-        await updateUserSettings({
-          variables: {
-            settingsData: { userID: userId, settings: { notification } },
-          },
-          refetchQueries: [refetchUserSettingsQuery({ userID: userId })],
-          awaitRefetchQueries: true,
-        });
+        await updateNotificationPrefs(userId, current => withNotificationChoice(current, group, property, type, next));
         // 2) Success → drop the override (server now matches what the user wanted).
         clearOverride(key);
       } catch (err) {
@@ -88,7 +73,7 @@ export const useUserNotificationsTabData = ({
         throw err;
       }
     },
-    [userId, serverSettings, updateUserSettings, setOverride, clearOverride]
+    [userId, updateNotificationPrefs, setOverride, clearOverride]
   );
 
   const onToggleSound = useCallback(
@@ -98,16 +83,8 @@ export const useUserNotificationsTabData = ({
       // 1) Optimistic flip.
       setOverride(overrideK, next);
       try {
-        // Emit only the changed key — the server merges field-by-field, so the
-        // sibling sound preference is left untouched.
-        const settings = buildSoundUpdate(key, next);
-        await updateUserSettings({
-          variables: {
-            settingsData: { userID: userId, settings },
-          },
-          refetchQueries: [refetchUserSettingsQuery({ userID: userId })],
-          awaitRefetchQueries: true,
-        });
+        // Merged into the current settings: the sibling sound and every other key are kept.
+        await updateUserSettings(userId, current => withSound(current, key, next));
         // 2) Success → drop the override.
         clearOverride(overrideK);
       } catch (err) {

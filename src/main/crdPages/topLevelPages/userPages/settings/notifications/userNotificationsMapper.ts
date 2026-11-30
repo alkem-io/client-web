@@ -1,5 +1,4 @@
 import type { TFunction } from 'i18next';
-import type { UserSettingsQuery } from '@/core/apollo/generated/graphql-schema';
 import type {
   NotificationChannels,
   NotificationSettings,
@@ -49,21 +48,6 @@ export type NotificationPrivileges = {
   isOrganizationAdmin: boolean;
   isSpaceAdmin: boolean;
   isSpaceLead: boolean;
-};
-
-/** Pull settings out of the GraphQL query payload into the local model shape. */
-export const extractServerSettings = (data: UserSettingsQuery | undefined): NotificationSettings => {
-  const notification = data?.lookup.user?.settings?.notification;
-  return {
-    space: notification?.space,
-    spaceAdmin: notification?.space?.admin,
-    organization: notification?.organization,
-    platform: notification?.platform,
-    platformAdmin: notification?.platform?.admin,
-    user: notification?.user,
-    virtualContributor: notification?.virtualContributor,
-    sound: notification?.sound,
-  } as NotificationSettings;
 };
 
 /** Compose `(group, property, channel)` into a single key for the override map. */

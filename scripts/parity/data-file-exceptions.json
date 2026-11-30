@@ -21,6 +21,11 @@
     "CrdLatestReleaseRedirect.test.tsx"
   ],
   "src/main/crdPages/topLevelPages/organizationPages/publicProfile/__tests__": ["OrganizationProfileContact.test.tsx"],
+  "src/main/crdPages/topLevelPages/userPages/settings/notifications": ["nativeNotificationPrefs.ts"],
+  "src/main/crdPages/topLevelPages/userPages/settings/notifications/__tests__": [
+    "CrdUserNotificationsTab.test.tsx",
+    "nativeNotificationPrefs.test.ts"
+  ],
   "src/main/crdPages/topLevelPages/userPages/settings/v2": ["V2PersonalSettings.v2.graphql"],
   "src/main/routing/urlResolver/native": [
     "NativeRouteResolution.v2.graphql",
