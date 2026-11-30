@@ -1,4 +1,4 @@
-import { Download, ImagePlus, Maximize2, Minimize2, Play } from 'lucide-react';
+import { Download, ImagePlus, Maximize2, Minimize2, Play, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/crd/lib/utils';
@@ -12,7 +12,7 @@ import {
   CarouselPrevious,
   isMediaControlTarget,
 } from '@/crd/primitives/carousel';
-import { ZoomableImage } from './ZoomableImage';
+import { MAX_ZOOM, ZoomableImage, type ZoomableImageHandle } from './ZoomableImage';
 
 export type CalloutMediaGalleryCarouselItem = {
   id: string;
@@ -59,6 +59,9 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  // The image on show, for the zoom buttons and the arrow keys; its scale, for what they can still do.
+  const imageRef = useRef<ZoomableImageHandle>(null);
+  const [imageScale, setImageScale] = useState(1);
   const tweenFactor = useRef(0);
 
   useEffect(() => {
@@ -70,6 +73,7 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
     const handleSelect = () => {
       const selected = api.selectedScrollSnap();
       setCurrentIndex(selected);
+      setImageScale(1);
       api.slideNodes().forEach((slide, index) => {
         if (index === selected) return;
         for (const video of slide.querySelectorAll('video')) video.pause();
@@ -222,7 +226,17 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
     ) {
       return;
     }
-    if (event.key === 'ArrowLeft') {
+    // On a zoomed image the arrow keys move around it; the slide changes once it is zoomed out.
+    const panSteps: Record<string, [number, number]> = {
+      ArrowLeft: [1, 0],
+      ArrowRight: [-1, 0],
+      ArrowUp: [0, 1],
+      ArrowDown: [0, -1],
+    };
+    if (imageScale > 1 && event.key in panSteps) {
+      event.preventDefault();
+      imageRef.current?.pan(...panSteps[event.key]);
+    } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
       api.scrollPrev();
     } else if (event.key === 'ArrowRight') {
@@ -303,6 +317,30 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
               <Download className="size-4" aria-hidden="true" />
             </Button>
           )}
+          {currentItem && currentItem.kind !== 'video' && (
+            <>
+              <Button
+                variant="secondary"
+                size="icon"
+                className="h-8 w-8 shadow-sm opacity-90 hover:opacity-100"
+                aria-label={t('mediaGallery.zoomOut')}
+                disabled={imageScale <= 1}
+                onClick={() => imageRef.current?.zoomOut()}
+              >
+                <ZoomOut className="size-4" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="secondary"
+                size="icon"
+                className="h-8 w-8 shadow-sm opacity-90 hover:opacity-100"
+                aria-label={t('mediaGallery.zoomIn')}
+                disabled={imageScale >= MAX_ZOOM}
+                onClick={() => imageRef.current?.zoomIn()}
+              >
+                <ZoomIn className="size-4" aria-hidden="true" />
+              </Button>
+            </>
+          )}
           {fullscreenSupported && (
             <Button
               variant="secondary"
@@ -353,6 +391,8 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
                     src={item.uri}
                     alt={item.alternativeText ?? ''}
                     active={index === currentIndex}
+                    ref={index === currentIndex ? imageRef : undefined}
+                    onScaleChange={index === currentIndex ? setImageScale : undefined}
                     className={cn(
                       'block mx-auto object-contain rounded-md',
                       isFullscreen ? 'max-h-[calc(100vh-8rem)] max-w-full' : 'max-h-[60vh] max-w-full'

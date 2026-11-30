@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
+import { createRef } from 'react';
 import { describe, expect, test } from 'vitest';
-import { clampZoom, MAX_ZOOM, ZoomableImage } from './ZoomableImage';
+import { clampZoom, MAX_ZOOM, ZoomableImage, type ZoomableImageHandle } from './ZoomableImage';
 
 const IMAGE = { width: 300, height: 200 };
 const FRAME = { width: 300, height: 200 };
@@ -131,5 +132,59 @@ describe('ZoomableImage', () => {
 
     rerender(<ZoomableImage src="https://alkem.io/i.png" alt="picture" active={false} />);
     expect(frame).not.toHaveAttribute('data-zoomed');
+  });
+  test('a pointer still down when the slide changes no longer zooms or moves the image', () => {
+    const { image, frame, rerender } = setup();
+    tap(frame, 1000);
+    tap(frame, 1200);
+    fire(frame, 'pointerdown', 1, 150, 100);
+
+    rerender(<ZoomableImage src="https://alkem.io/i.png" alt="picture" active={false} />);
+    fire(frame, 'pointermove', 1, 190, 80);
+    expect(image.style.transform).toBe('translate(0px, 0px) scale(1)');
+
+    // Nor does a new touch, until the image is on show again.
+    fire(frame, 'pointerdown', 2, 100, 100);
+    fire(frame, 'pointerdown', 3, 200, 100);
+    fire(frame, 'pointermove', 3, 300, 100);
+    expect(frame).not.toHaveAttribute('data-zoomed');
+  });
+
+  test('a host can zoom in and out in steps, move a zoomed image, and is told the scale', () => {
+    const handle = createRef<ZoomableImageHandle>();
+    const scales: number[] = [];
+    render(
+      <ZoomableImage
+        src="https://alkem.io/i.png"
+        alt="picture"
+        active={true}
+        ref={handle}
+        onScaleChange={scale => scales.push(scale)}
+      />
+    );
+    const image = screen.getByRole('img', { name: 'picture' });
+    const frame = image.parentElement as HTMLElement;
+    Object.defineProperty(image, 'offsetWidth', { configurable: true, value: 300 });
+    Object.defineProperty(image, 'offsetHeight', { configurable: true, value: 200 });
+    Object.defineProperty(frame, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(frame, 'clientHeight', { configurable: true, value: 200 });
+
+    act(() => handle.current?.zoomIn());
+    expect(image.style.transform).toBe('translate(0px, 0px) scale(1.5)');
+
+    act(() => handle.current?.pan(1, -1));
+    expect(image.style.transform).toBe('translate(48px, -48px) scale(1.5)');
+    act(() => handle.current?.pan(1, 0));
+    // 1.5x of 300 overflows a 300 frame by 75 on each side.
+    expect(image.style.transform).toBe('translate(75px, -48px) scale(1.5)');
+
+    act(() => handle.current?.zoomOut());
+    expect(image.style.transform).toBe('translate(0px, 0px) scale(1)');
+    act(() => handle.current?.zoomOut());
+    expect(image.style.transform).toBe('translate(0px, 0px) scale(1)');
+
+    for (let step = 0; step < 6; step++) act(() => handle.current?.zoomIn());
+    expect(image.style.transform).toBe(`translate(0px, 0px) scale(${MAX_ZOOM})`);
+    expect(scales).toEqual([1, 1.5, 1, 1.5, 2.25, 3.375, MAX_ZOOM]);
   });
 });

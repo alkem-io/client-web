@@ -123,6 +123,42 @@ describe('CalloutMediaGalleryCarousel', () => {
     expect(shouldDragCarousel(undefined, swipe)).toBe(false);
   });
 
+  test('zoom buttons zoom the image on show, and a video slide has none', async () => {
+    render(<CalloutMediaGalleryCarousel items={mixed} onDownload={vi.fn()} />);
+    await act(async () => {});
+    const image = screen.getByRole('img', { name: 'picture' });
+    const zoomOut = screen.getByRole('button', { name: 'mediaGallery.zoomOut' });
+    expect(zoomOut).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'mediaGallery.zoomIn' }));
+    expect(image.style.transform).toContain('scale(1.5)');
+    expect(zoomOut).toBeEnabled();
+
+    await userEvent.click(zoomOut);
+    expect(image.style.transform).toContain('scale(1)');
+    expect(zoomOut).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'mediaGallery.goToVideo:2' }));
+    expect(screen.queryByRole('button', { name: 'mediaGallery.zoomIn' })).not.toBeInTheDocument();
+  });
+
+  test('arrow keys move around a zoomed image instead of changing the slide', async () => {
+    render(<CalloutMediaGalleryCarousel items={mixed} onDownload={vi.fn()} />);
+    await act(async () => {});
+    const zoomIn = screen.getByRole('button', { name: 'mediaGallery.zoomIn' });
+    await userEvent.click(zoomIn);
+
+    const event = fireEvent.keyDown(zoomIn, { key: 'ArrowRight' });
+    await act(async () => {});
+    expect(event).toBe(false); // default-prevented: the key was taken for the image
+    expect(screen.getByRole('tab', { name: 'mediaGallery.goToImage:1' })).toHaveAttribute('aria-selected', 'true');
+
+    await userEvent.click(screen.getByRole('button', { name: 'mediaGallery.zoomOut' }));
+    fireEvent.keyDown(zoomIn, { key: 'ArrowRight' });
+    await act(async () => {});
+    expect(screen.getByRole('tab', { name: 'mediaGallery.goToVideo:2' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   test('video slides use video wording for their download and thumbnail labels', async () => {
     const onDownload = vi.fn();
     render(<CalloutMediaGalleryCarousel items={mixed} onDownload={onDownload} />);

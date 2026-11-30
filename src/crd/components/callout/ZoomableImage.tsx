@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { cn } from '@/crd/lib/utils';
 
 export const MAX_ZOOM = 4;
 const DOUBLE_TAP_ZOOM = 2.5;
+const ZOOM_STEP = 1.5;
+const PAN_STEP_PX = 48;
 const DOUBLE_TAP_MS = 300;
 const TAP_SLOP_PX = 10;
 
@@ -27,11 +29,22 @@ export const clampZoom = (zoom: Zoom, image: { width: number; height: number }, 
   };
 };
 
+/** What a host's own controls (buttons, keys) can ask of the image. */
+export type ZoomableImageHandle = {
+  zoomIn: () => void;
+  zoomOut: () => void;
+  /** Moves a zoomed image by whole steps: -1, 0 or 1 on each axis. */
+  pan: (stepsX: number, stepsY: number) => void;
+};
+
 type ZoomableImageProps = {
   src: string;
   alt: string;
   /** Zoom is dropped when the image stops being the one on show. */
   active: boolean;
+  ref?: Ref<ZoomableImageHandle>;
+  /** Told the scale whenever it changes, so a host can show what its controls can still do. */
+  onScaleChange?: (scale: number) => void;
   className?: string;
 };
 
@@ -40,7 +53,7 @@ type ZoomableImageProps = {
  * and back out, drag to move around while zoomed. While zoomed the frame carries `data-zoomed`,
  * which a host that has its own drag gesture (a carousel) can read to stand down.
  */
-export function ZoomableImage({ src, alt, active, className }: ZoomableImageProps) {
+export function ZoomableImage({ src, alt, active, ref, onScaleChange, className }: ZoomableImageProps) {
   const [zoom, setZoom] = useState<Zoom>(UNZOOMED);
   const [gesturing, setGesturing] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -51,9 +64,20 @@ export function ZoomableImage({ src, alt, active, className }: ZoomableImageProp
   const lastTap = useRef<{ time: number; at: Point } | null>(null);
   const moved = useRef(false);
 
+  // A pointer still down when the slide changes is captured, so its moves keep arriving here:
+  // drop the gesture with the zoom, and take no pointer input until the image is on show again.
   useEffect(() => {
-    if (!active) setZoom(UNZOOMED);
+    if (active) return;
+    pointers.current.clear();
+    start.current = null;
+    lastTap.current = null;
+    setGesturing(false);
+    setZoom(UNZOOMED);
   }, [active]);
+
+  useEffect(() => {
+    onScaleChange?.(zoom.scale);
+  }, [zoom.scale, onScaleChange]);
 
   const clamp = (next: Zoom): Zoom => {
     const image = imageRef.current;
@@ -65,6 +89,15 @@ export function ZoomableImage({ src, alt, active, className }: ZoomableImageProp
       { width: frame.clientWidth, height: frame.clientHeight }
     );
   };
+
+  useImperativeHandle(ref, () => ({
+    zoomIn: () => setZoom(current => clamp({ ...current, scale: current.scale * ZOOM_STEP })),
+    zoomOut: () => setZoom(current => clamp({ ...current, scale: current.scale / ZOOM_STEP })),
+    pan: (stepsX, stepsY) =>
+      setZoom(current =>
+        clamp({ ...current, x: current.x + stepsX * PAN_STEP_PX, y: current.y + stepsY * PAN_STEP_PX })
+      ),
+  }));
 
   const beginGesture = () => {
     const points = [...pointers.current.values()];
@@ -81,7 +114,7 @@ export function ZoomableImage({ src, alt, active, className }: ZoomableImageProp
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (!active || (event.pointerType === 'mouse' && event.button !== 0)) return;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     moved.current = pointers.current.size > 1;
     beginGesture();

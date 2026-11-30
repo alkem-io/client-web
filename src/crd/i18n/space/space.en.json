@@ -944,6 +944,8 @@
     "downloadVideo": "Download video",
     "fullscreen": "Enter fullscreen",
     "exitFullscreen": "Exit fullscreen",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
     "emptyState": {
       "title": "No images yet",
       "action": "Add images"
