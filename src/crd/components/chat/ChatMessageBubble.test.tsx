@@ -419,6 +419,13 @@ describe('ChatMessageBubble — replies', () => {
     expect(queryByRole('button', { name: /reply\.inReplyTo/ })).not.toBeInTheDocument();
   });
 
+  test('a message keeps its DOM when it stops being repliable (an attachment is staged)', () => {
+    const view = render(<ChatMessageBubble message={baseMessage} onReply={vi.fn()} />);
+    const text = view.getByText('hello');
+    view.rerender(<ChatMessageBubble message={baseMessage} />);
+    expect(view.getByText('hello')).toBe(text);
+  });
+
   test('the Reply action is offered only with onReply, and starts the reply', () => {
     const { queryByRole, rerender, getByRole } = render(<ChatMessageBubble message={baseMessage} />);
     expect(queryByRole('button', { name: 'reply.action' })).not.toBeInTheDocument();
