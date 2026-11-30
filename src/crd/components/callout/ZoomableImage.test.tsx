@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { clampZoom, MAX_ZOOM, ZoomableImage, type ZoomableImageHandle } from './ZoomableImage';
 
 const IMAGE = { width: 300, height: 200 };
@@ -186,5 +186,34 @@ describe('ZoomableImage', () => {
     for (let step = 0; step < 6; step++) act(() => handle.current?.zoomIn());
     expect(image.style.transform).toBe(`translate(0px, 0px) scale(${MAX_ZOOM})`);
     expect(scales).toEqual([1, 1.5, 1, 1.5, 2.25, 3.375, MAX_ZOOM]);
+  });
+  test('fits a zoomed image again when it and its frame change size', () => {
+    const resized: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    const { image, frame } = setup();
+    tap(frame, 1000);
+    tap(frame, 1200);
+    fire(frame, 'pointerdown', 1, 150, 100);
+    fire(frame, 'pointermove', 1, 2000, 100);
+    expect(image.style.transform).toBe('translate(225px, 0px) scale(2.5)');
+
+    // Half the size: 2.5x of 150 overflows a 150 frame by 112.5 on each side.
+    Object.defineProperty(image, 'offsetWidth', { configurable: true, value: 150 });
+    Object.defineProperty(frame, 'clientWidth', { configurable: true, value: 150 });
+    act(() => {
+      for (const notify of resized) notify();
+    });
+
+    expect(image.style.transform).toBe('translate(112.5px, 0px) scale(2.5)');
+    vi.unstubAllGlobals();
   });
 });

@@ -73,16 +73,20 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
     const handleSelect = () => {
       const selected = api.selectedScrollSnap();
       setCurrentIndex(selected);
-      setImageScale(1);
       api.slideNodes().forEach((slide, index) => {
         if (index === selected) return;
         for (const video of slide.querySelectorAll('video')) video.pause();
       });
     };
+    // Only a change of slide, not a re-layout of the same one: the image on show keeps its zoom
+    // across a resize, and a slide that is not an image reports no scale of its own.
+    const resetImageScale = () => setImageScale(1);
     api.on('select', handleSelect);
+    api.on('select', resetImageScale);
     api.on('reInit', handleSelect);
     return () => {
       api.off('select', handleSelect);
+      api.off('select', resetImageScale);
       api.off('reInit', handleSelect);
     };
   }, [api, initialIndex]);
@@ -226,17 +230,7 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
     ) {
       return;
     }
-    // On a zoomed image the arrow keys move around it; the slide changes once it is zoomed out.
-    const panSteps: Record<string, [number, number]> = {
-      ArrowLeft: [1, 0],
-      ArrowRight: [-1, 0],
-      ArrowUp: [0, 1],
-      ArrowDown: [0, -1],
-    };
-    if (imageScale > 1 && event.key in panSteps) {
-      event.preventDefault();
-      imageRef.current?.pan(...panSteps[event.key]);
-    } else if (event.key === 'ArrowLeft') {
+    if (event.key === 'ArrowLeft') {
       event.preventDefault();
       api.scrollPrev();
     } else if (event.key === 'ArrowRight') {
@@ -252,6 +246,21 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
       event.preventDefault();
       handleToggleFullscreen();
     }
+  };
+
+  // On a zoomed image the arrow keys move around it; the slide changes once it is zoomed out.
+  // In the capture phase, ahead of the carousel's own arrow handling on its buttons.
+  const handleRootKeyDownCapture = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const panSteps: Record<string, [number, number]> = {
+      ArrowLeft: [1, 0],
+      ArrowRight: [-1, 0],
+      ArrowUp: [0, 1],
+      ArrowDown: [0, -1],
+    };
+    if (imageScale <= 1 || !(event.key in panSteps) || isMediaControlTarget(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    imageRef.current?.pan(...panSteps[event.key]);
   };
 
   if (items.length === 0) {
@@ -284,6 +293,7 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
           isFullscreen && 'bg-black border-none rounded-none flex flex-col'
         )}
         tabIndex={-1}
+        onKeyDownCapture={handleRootKeyDownCapture}
         onKeyDown={handleRootKeyDown}
       >
         {/* Top-right action bar — download + fullscreen only. The "Add images"

@@ -90,6 +90,27 @@ export function ZoomableImage({ src, alt, active, ref, onScaleChange, className 
     );
   };
 
+  // A resize or a turn of the phone changes how far the image overflows its frame, so what was
+  // a valid position can leave a blank strip at an edge: fit it again.
+  useEffect(() => {
+    const image = imageRef.current;
+    const frame = frameRef.current;
+    if (!image || !frame) return;
+    const observer = new ResizeObserver(() =>
+      setZoom(current => {
+        const fitted = clampZoom(
+          current,
+          { width: image.offsetWidth, height: image.offsetHeight },
+          { width: frame.clientWidth, height: frame.clientHeight }
+        );
+        return fitted.x === current.x && fitted.y === current.y ? current : fitted;
+      })
+    );
+    observer.observe(image);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, []);
+
   useImperativeHandle(ref, () => ({
     zoomIn: () => setZoom(current => clamp({ ...current, scale: current.scale * ZOOM_STEP })),
     zoomOut: () => setZoom(current => clamp({ ...current, scale: current.scale / ZOOM_STEP })),

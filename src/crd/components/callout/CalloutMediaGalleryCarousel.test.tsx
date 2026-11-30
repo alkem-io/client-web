@@ -3,14 +3,19 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { CalloutMediaGalleryCarousel, shouldDragCarousel } from './CalloutMediaGalleryCarousel';
 
-const emblaOptions = vi.hoisted(() => ({ last: undefined as unknown }));
+const emblaOptions = vi.hoisted(() => ({
+  last: undefined as unknown,
+  api: undefined as { reInit: () => void } | undefined,
+}));
 vi.mock('embla-carousel-react', async importOriginal => {
   const actual = await importOriginal<typeof import('embla-carousel-react')>();
   return {
     ...actual,
     default: (options: unknown, plugins: unknown) => {
       emblaOptions.last = options;
-      return actual.default(options as never, plugins as never);
+      const result = actual.default(options as never, plugins as never);
+      emblaOptions.api = result[1];
+      return result;
     },
   };
 });
@@ -157,6 +162,30 @@ describe('CalloutMediaGalleryCarousel', () => {
     fireEvent.keyDown(zoomIn, { key: 'ArrowRight' });
     await act(async () => {});
     expect(screen.getByRole('tab', { name: 'mediaGallery.goToVideo:2' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('arrow keys move around a zoomed image even with focus on the carousel’s own buttons', async () => {
+    render(<CalloutMediaGalleryCarousel items={mixed} onDownload={vi.fn()} />);
+    await act(async () => {});
+    await userEvent.click(screen.getByRole('button', { name: 'mediaGallery.zoomIn' }));
+
+    const next = screen.getByRole('button', { name: 'mediaGallery.next' });
+    next.focus();
+    fireEvent.keyDown(next, { key: 'ArrowRight' });
+    await act(async () => {});
+
+    expect(screen.getByRole('tab', { name: 'mediaGallery.goToImage:1' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('a re-layout of the same slide keeps its zoom controls in step with the image', async () => {
+    render(<CalloutMediaGalleryCarousel items={mixed} onDownload={vi.fn()} />);
+    await act(async () => {});
+    await userEvent.click(screen.getByRole('button', { name: 'mediaGallery.zoomIn' }));
+
+    await act(async () => emblaOptions.api?.reInit());
+
+    expect(screen.getByRole('img', { name: 'picture' }).style.transform).toContain('scale(1.5)');
+    expect(screen.getByRole('button', { name: 'mediaGallery.zoomOut' })).toBeEnabled();
   });
 
   test('video slides use video wording for their download and thumbnail labels', async () => {
