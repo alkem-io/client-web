@@ -130,7 +130,13 @@ export const useConversationView = (
     return Boolean(matrixRoomId && matrixClient.getRoom(matrixRoomId)?.hasEncryptionStateEvent());
   };
 
-  const handleSendMessage = async (message: string, attachmentUpload?: RoomMessageAttachmentInput) => {
+  // A reply relation rides only on the direct text send: the server's
+  // sendMessageToRoom (attachments, encrypted rooms) has no field for it.
+  const handleSendMessage = async (
+    message: string,
+    attachmentUpload?: RoomMessageAttachmentInput,
+    replyToEventId?: string
+  ) => {
     const text = message.trim();
     if (!conversation?.roomId || (!text && !attachmentUpload)) return;
     const roomId = conversation.roomId;
@@ -177,7 +183,16 @@ export const useConversationView = (
           await sendMessage({ variables: { messageData: { roomID: roomId, message: text } } });
         } else {
           await sendDirect(roomId, (client, matrixRoomId, txnId) =>
-            client.sendEvent(matrixRoomId, ROOM_MESSAGE, { msgtype: TEXT, body: text }, txnId)
+            client.sendEvent(
+              matrixRoomId,
+              ROOM_MESSAGE,
+              {
+                msgtype: TEXT,
+                body: text,
+                ...(replyToEventId ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyToEventId } } } : {}),
+              },
+              txnId
+            )
           );
         }
       }

@@ -157,6 +157,34 @@ describe('projectMessages', () => {
     );
     expect(projected.reactions).toEqual([expect.objectContaining({ emoji: '👍', sender: BOB })]);
   });
+
+  it('reads the replied-to event id and ignores a malformed relation', () => {
+    const [reply, malformed, plain] = projectMessages(
+      [
+        event('m.room.message', { body: 'yes', 'm.relates_to': { 'm.in_reply_to': { event_id: '$parent' } } }),
+        event('m.room.message', { body: 'odd', 'm.relates_to': { 'm.in_reply_to': { event_id: 42 } } }),
+        event('m.room.message', { body: 'hi', 'm.relates_to': 'nope' }),
+      ],
+      HS
+    );
+    expect(reply.replyToEventId).toBe('$parent');
+    expect(reply.body).toBe('yes');
+    expect(malformed.replyToEventId).toBeUndefined();
+    expect(plain.replyToEventId).toBeUndefined();
+  });
+
+  it('strips the legacy quoted fallback from a reply, and only from a reply', () => {
+    const fallback = '> <@bob-id:matrix.alkem.io> the question\n> second line\n\nthe answer\n> kept';
+    const [reply, notReply] = projectMessages(
+      [
+        event('m.room.message', { body: fallback, 'm.relates_to': { 'm.in_reply_to': { event_id: '$parent' } } }),
+        event('m.room.message', { body: '> a quote\n\ntext' }),
+      ],
+      HS
+    );
+    expect(reply.body).toBe('the answer\n> kept');
+    expect(notReply.body).toBe('> a quote\n\ntext');
+  });
 });
 
 describe('lastMessageOf', () => {
