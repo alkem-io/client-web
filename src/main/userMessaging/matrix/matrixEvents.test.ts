@@ -185,6 +185,20 @@ describe('projectMessages', () => {
     expect(reply.body).toBe('the answer\n> kept');
     expect(notReply.body).toBe('> a quote\n\ntext');
   });
+
+  it('keeps a quote the author typed in a reply, and a reply that is nothing but its fallback', () => {
+    const inReplyTo = { 'm.relates_to': { 'm.in_reply_to': { event_id: '$parent' } } };
+    const typed = '> you said X\n\nI disagree';
+    const onlyFallback = '> <@bob-id:matrix.alkem.io> the question\n\n';
+    const messages = projectMessages(
+      [
+        event('m.room.message', { body: typed, ...inReplyTo }),
+        event('m.room.message', { body: onlyFallback, ...inReplyTo }),
+      ],
+      HS
+    );
+    expect(messages.map(message => message.body)).toEqual([typed, onlyFallback]);
+  });
 });
 
 describe('lastMessageOf', () => {

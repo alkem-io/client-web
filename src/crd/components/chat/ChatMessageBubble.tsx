@@ -170,7 +170,7 @@ export function ChatMessageBubble({
   // along; anything else is left to the thread's scrolling (`touch-pan-y`).
   // Presses on the message's own controls — reaction pills, links — pass.
   const handleSwipeStart = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'mouse' || !event.currentTarget.contains(event.target as Node)) return;
+    if (!onReply || event.pointerType === 'mouse' || !event.currentTarget.contains(event.target as Node)) return;
     if ((event.target as HTMLElement).closest('button, a')) return;
     swipeRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
   };
@@ -320,14 +320,11 @@ export function ChatMessageBubble({
       </div>
     );
 
-  if (!onReply) {
-    return row;
-  }
-
+  // The same tree whether or not the message can be replied to, so a change of that never remounts it.
   const armed = swipeX >= SWIPE_REPLY_PX;
   return (
     <div
-      className="relative touch-pan-y"
+      className={cn('relative', onReply && 'touch-pan-y')}
       onPointerDown={handleSwipeStart}
       onPointerMove={handleSwipeMove}
       onPointerUp={handleSwipeEnd}

@@ -39,14 +39,14 @@ describe('ChatMessageBubble', () => {
     // No w-8 gutter/spacer column and no sr-only attribution.
     expect(container.querySelector('.w-8')).not.toBeInTheDocument();
     expect(container.querySelector('.sr-only')).not.toBeInTheDocument();
-    // Root is the bubble column itself (items-end for own messages).
-    expect(container.firstElementChild).toHaveClass('items-end');
+    // Inside the swipe wrapper (two plain divs) sits the bubble column itself (items-end for own messages).
+    expect(container.firstElementChild?.firstElementChild?.firstElementChild).toHaveClass('items-end');
   });
 
   test('no-gutter render (incoming, non-group): no gutter wrapper, structure unchanged', () => {
     const { container } = render(<ChatMessageBubble message={baseMessage} showAuthor={false} />);
     expect(container.querySelector('.w-8')).not.toBeInTheDocument();
-    expect(container.firstElementChild).toHaveClass('items-start');
+    expect(container.firstElementChild?.firstElementChild?.firstElementChild).toHaveClass('items-start');
   });
 
   test('avatarGutter + showAvatar renders the size-8 avatar with empty alt and aria-hidden', () => {

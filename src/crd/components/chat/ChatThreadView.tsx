@@ -40,8 +40,11 @@ type ChatThreadViewProps = {
    */
   draft?: string;
   onDraftChange?: (value: string) => void;
-  /** `replyToId` is the message being replied to, when there is one. */
-  onSendMessage?: (content: string, replyToId?: string) => void;
+  /**
+   * `replyToId` is the message being replied to, when there is one. Resolving
+   * `false` says the send failed; the reply it was for is then offered again.
+   */
+  onSendMessage?: (content: string, replyToId?: string) => void | Promise<boolean | undefined>;
   /** Whether the reader is at the latest message; false once they scroll up to read older ones. */
   onFollowingChange?: (following: boolean) => void;
   onAddReaction?: (messageId: string, emoji: string) => void;
@@ -423,8 +426,12 @@ export function ChatThreadView({
             // Sending takes the reader to their message, wherever they were reading.
             onSubmit={content => {
               jumpToLatest();
-              onSendMessage(content, replyTarget?.id);
+              const sentReplyId = replyTarget?.id;
               setReplyToId(undefined);
+              // The consumer restores the draft of a failed send; its reply target comes back with it.
+              void Promise.resolve(onSendMessage(content, sentReplyId)).then(sent => {
+                if (sent === false) setReplyToId(current => current ?? sentReplyId);
+              });
             }}
             disabled={isSending || isAwaitingGuidanceResponse}
             refocusAfterSubmit={true}

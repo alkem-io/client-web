@@ -315,18 +315,26 @@ const replyToEventIdOf = (content: Record<string, unknown>): string | undefined 
   return typeof eventId === 'string' && eventId !== '' ? eventId : undefined;
 };
 
+/** How a reply fallback opens: `> <@user:server> …`, or `> * <@user:server> …` for an emote. */
+const REPLY_FALLBACK_START = /^> (\* )?<@[^>]+>/;
+
 /**
  * Older clients (Element among them) quote the parent at the top of a reply's
- * body: lines starting with `>`, then a blank line. The parent is shown from
- * the relation instead, so the quote is dropped.
+ * body: lines starting with `>`, the first naming the parent's sender, then a
+ * blank line. The parent is shown from the relation instead, so the quote is
+ * dropped. A quote the author typed themselves has no sender and stays, and so
+ * does a body that would be left with nothing.
  */
 const stripReplyFallback = (body: string): string => {
-  const lines = body.split('\n');
-  const quoted = lines.findIndex(line => !line.startsWith('>'));
-  if (quoted <= 0) {
+  if (!REPLY_FALLBACK_START.test(body)) {
     return body;
   }
-  return lines.slice(lines[quoted] === '' ? quoted + 1 : quoted).join('\n');
+  const lines = body.split('\n');
+  const quoted = lines.findIndex(line => !line.startsWith('>'));
+  if (quoted === -1) {
+    return body;
+  }
+  return lines.slice(lines[quoted] === '' ? quoted + 1 : quoted).join('\n') || body;
 };
 
 const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | undefined => {

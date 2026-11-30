@@ -364,6 +364,17 @@ describe('ChatThreadView — replies', () => {
     expect(onSendMessage).toHaveBeenCalledWith('my answer', undefined);
   });
 
+  test('a send that fails offers its reply again', async () => {
+    const { replyTo, send } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })], {
+      onSendMessage: vi.fn().mockResolvedValue(false),
+    });
+    replyTo('the question');
+    await act(async () => {
+      send();
+    });
+    expect(screen.getByTestId('chat-reply-banner')).toHaveTextContent('the question');
+  });
+
   test('Escape in the composer cancels the reply, and is claimed so the panel does not act on it too', () => {
     const { replyTo } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })]);
     replyTo('the question');
