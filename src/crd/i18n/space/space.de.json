@@ -944,6 +944,8 @@
     "downloadVideo": "Video herunterladen",
     "fullscreen": "Vollbild aktivieren",
     "exitFullscreen": "Vollbild verlassen",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
     "emptyState": {
       "title": "Noch keine Bilder",
       "action": "Bilder hinzufügen"
