@@ -26,7 +26,11 @@ const makeClient = (total: number, live: number) => {
     getOriginalContent: () => ({ msgtype: 'm.text', body: `m${index}` }),
   }));
   let loadedFrom = total - live;
-  const room = { roomId: '!r', getLiveTimeline: () => ({ getEvents: () => all.slice(loadedFrom) }) };
+  const room = {
+    roomId: '!r',
+    hasEncryptionStateEvent: () => false,
+    getLiveTimeline: () => ({ getEvents: () => all.slice(loadedFrom) }),
+  };
   const scrollback = vi.fn(async (_room: unknown, limit: number) => {
     loadedFrom = Math.max(0, loadedFrom - limit);
   });
@@ -51,6 +55,31 @@ describe('useConversationTimeline', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.messages).toHaveLength(1000);
     expect(scrollback.mock.calls.reduce((sum, call) => sum + call[1], 0)).toBe(980);
+  });
+
+  it('says whether the room is encrypted once the room is found, and not before', async () => {
+    const { client } = makeClient(3, 3);
+    harness.client = client;
+    const clear = renderHook(() => useConversationTimeline('alk-room', false));
+    expect(clear.result.current.isEncrypted).toBeNull();
+    await waitFor(() => expect(clear.result.current.isEncrypted).toBe(false));
+
+    harness.client = {
+      ...client,
+      getRoom: () => ({
+        roomId: '!r',
+        hasEncryptionStateEvent: () => true,
+        getLiveTimeline: () => ({ getEvents: () => [] }),
+      }),
+    };
+    const encrypted = renderHook(() => useConversationTimeline('alk-encrypted', false));
+    await waitFor(() => expect(encrypted.result.current.isEncrypted).toBe(true));
+
+    // Synced rooms do not hold this one yet: nothing is known about it.
+    harness.client = { ...client, getRoom: () => null };
+    const unknown = renderHook(() => useConversationTimeline('alk-unknown', false));
+    await waitFor(() => expect(client.getRoomIdForAlias).toHaveBeenCalledTimes(3));
+    expect(unknown.result.current.isEncrypted).toBeNull();
   });
 
   it('stops at the start of a shorter room', async () => {
@@ -119,7 +148,11 @@ describe('useConversationTimeline', () => {
     const { client } = makeClient(0, 0);
     harness.client = {
       ...client,
-      getRoom: () => ({ roomId: '!r', getLiveTimeline: () => ({ getEvents: () => events }) }),
+      getRoom: () => ({
+        roomId: '!r',
+        hasEncryptionStateEvent: () => false,
+        getLiveTimeline: () => ({ getEvents: () => events }),
+      }),
     };
 
     const { result } = renderHook(() => useConversationTimeline('alk-room', false));
@@ -158,7 +191,11 @@ describe('useConversationTimeline', () => {
     const { client } = makeClient(0, 0);
     harness.client = {
       ...client,
-      getRoom: () => ({ roomId: '!r', getLiveTimeline: () => ({ getEvents: () => [ring] }) }),
+      getRoom: () => ({
+        roomId: '!r',
+        hasEncryptionStateEvent: () => false,
+        getLiveTimeline: () => ({ getEvents: () => [ring] }),
+      }),
     };
     harness.callsShown = true;
 
@@ -190,7 +227,11 @@ describe('useConversationTimeline', () => {
     const { client } = makeClient(0, 0);
     harness.client = {
       ...client,
-      getRoom: () => ({ roomId: '!r', getLiveTimeline: () => ({ getEvents: () => [ring] }) }),
+      getRoom: () => ({
+        roomId: '!r',
+        hasEncryptionStateEvent: () => false,
+        getLiveTimeline: () => ({ getEvents: () => [ring] }),
+      }),
     };
     harness.callsShown = true;
 
@@ -217,7 +258,11 @@ describe('useConversationTimeline', () => {
     const { client } = makeClient(0, 0);
     harness.client = {
       ...client,
-      getRoom: () => ({ roomId: '!r', getLiveTimeline: () => ({ getEvents: () => [ring] }) }),
+      getRoom: () => ({
+        roomId: '!r',
+        hasEncryptionStateEvent: () => false,
+        getLiveTimeline: () => ({ getEvents: () => [ring] }),
+      }),
     };
 
     const { result, rerender } = renderHook(() => useConversationTimeline('alk-room', false));
@@ -237,13 +282,13 @@ describe('useConversationTimeline', () => {
     const { client, scrollback } = makeClient(10, 10);
     harness.client = client;
     const { result } = renderHook(() => useConversationTimeline(null, false));
-    expect(result.current).toEqual({ messages: [], readUpToEventId: null, isLoading: false });
+    expect(result.current).toEqual({ messages: [], readUpToEventId: null, isLoading: false, isEncrypted: null });
     expect(client.getRoomIdForAlias).not.toHaveBeenCalled();
 
     harness.client = null;
     harness.establishing = false;
     const { result: noSession } = renderHook(() => useConversationTimeline('alk-room', false));
-    expect(noSession.current).toEqual({ messages: [], readUpToEventId: null, isLoading: false });
+    expect(noSession.current).toEqual({ messages: [], readUpToEventId: null, isLoading: false, isEncrypted: null });
     expect(scrollback).not.toHaveBeenCalled();
   });
 
@@ -251,18 +296,18 @@ describe('useConversationTimeline', () => {
     harness.client = null;
     harness.establishing = true;
     const { result, rerender } = renderHook(() => useConversationTimeline('alk-room', false));
-    expect(result.current).toEqual({ messages: [], readUpToEventId: null, isLoading: true });
+    expect(result.current).toEqual({ messages: [], readUpToEventId: null, isLoading: true, isEncrypted: null });
 
     harness.establishing = false;
     rerender();
-    expect(result.current).toEqual({ messages: [], readUpToEventId: null, isLoading: false });
+    expect(result.current).toEqual({ messages: [], readUpToEventId: null, isLoading: false, isEncrypted: null });
   });
 
   it('shows no loading without an opened conversation even while establishing', () => {
     harness.client = null;
     harness.establishing = true;
     const { result } = renderHook(() => useConversationTimeline(null, false));
-    expect(result.current).toEqual({ messages: [], readUpToEventId: null, isLoading: false });
+    expect(result.current).toEqual({ messages: [], readUpToEventId: null, isLoading: false, isEncrypted: null });
     harness.establishing = false;
   });
 });

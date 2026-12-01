@@ -24,6 +24,12 @@ const ANNOTATION = 'm.annotation' as RelationType.Annotation;
 // Synapse's answer to a second identical reaction from the same user.
 const DUPLICATE_ANNOTATION = 'M_DUPLICATE_ANNOTATION';
 
+const isEncryptedRoom = async (client: MatrixClient | null | undefined, roomId: string) => {
+  if (!client) return false;
+  const matrixRoomId = await resolveMatrixRoomId(client, roomId);
+  return Boolean(matrixRoomId && client.getRoom(matrixRoomId)?.hasEncryptionStateEvent());
+};
+
 export const useConversationView = (
   conversation: UserConversation | null,
   /** The newest message-like event of the open thread, rendered or not. */
@@ -124,13 +130,13 @@ export const useConversationView = (
     }
   };
 
-  const isEncryptedRoom = async (roomId: string) => {
-    if (!matrixClient) return false;
-    const matrixRoomId = await resolveMatrixRoomId(matrixClient, roomId);
-    return Boolean(matrixRoomId && matrixClient.getRoom(matrixRoomId)?.hasEncryptionStateEvent());
-  };
-
-  const handleSendMessage = async (message: string, attachmentUpload?: RoomMessageAttachmentInput) => {
+  // A reply relation rides only on the direct text send: the server's
+  // sendMessageToRoom (attachments, encrypted rooms) has no field for it.
+  const handleSendMessage = async (
+    message: string,
+    attachmentUpload?: RoomMessageAttachmentInput,
+    replyToEventId?: string
+  ) => {
     const text = message.trim();
     if (!conversation?.roomId || (!text && !attachmentUpload)) return;
     const roomId = conversation.roomId;
@@ -169,7 +175,7 @@ export const useConversationView = (
             return false;
           }
         }
-        if (await isEncryptedRoom(roomId)) {
+        if (await isEncryptedRoom(matrixClient, roomId)) {
           // This client runs without crypto, so matrix-js-sdk refuses to send
           // into an end-to-end encrypted room before any request is made. Such
           // rooms predate Alkemio's own (unencrypted) rooms; the server's send
@@ -177,7 +183,16 @@ export const useConversationView = (
           await sendMessage({ variables: { messageData: { roomID: roomId, message: text } } });
         } else {
           await sendDirect(roomId, (client, matrixRoomId, txnId) =>
-            client.sendEvent(matrixRoomId, ROOM_MESSAGE, { msgtype: TEXT, body: text }, txnId)
+            client.sendEvent(
+              matrixRoomId,
+              ROOM_MESSAGE,
+              {
+                msgtype: TEXT,
+                body: text,
+                ...(replyToEventId ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyToEventId } } } : {}),
+              },
+              txnId
+            )
           );
         }
       }
