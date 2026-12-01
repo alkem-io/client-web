@@ -26,6 +26,8 @@ type TimelineState = {
   /** Where the read marker goes once the thread is seen. */
   readonly readUpToEventId: string | null;
   readonly isLoading: boolean;
+  /** Whether the room is end-to-end encrypted; null until the room is found. */
+  readonly isEncrypted: boolean | null;
 };
 
 const backfill = async (client: MatrixClient, room: Room, isCancelled: () => boolean, onPage: () => void) => {
@@ -58,6 +60,7 @@ const useConversationTimeline = (alkemioRoomId: string | null, isGroup: boolean)
     messages: [],
     readUpToEventId: null,
     isLoading: false,
+    isEncrypted: null,
   });
   // Read by the subscription's refresh, so showing calls or not re-projects the loaded events in place:
   // loading them again would blank the thread and lose its scroll position.
@@ -86,6 +89,7 @@ const useConversationTimeline = (alkemioRoomId: string | null, isGroup: boolean)
           messages: projectMessages(events, homeserver, { withCalls, inGroup, now }),
           readUpToEventId: newestEntryId(events, { withCalls, inGroup, now }),
           isLoading: loading,
+          isEncrypted: room.hasEncryptionStateEvent(),
         });
         // A ring still ringing shows once it stops, with no further event to say so.
         clearTimeout(ringEnd);
@@ -146,7 +150,7 @@ const useConversationTimeline = (alkemioRoomId: string | null, isGroup: boolean)
         if (room) {
           void load();
         } else if (!resolved) {
-          setState({ roomKey, messages: [], readUpToEventId: null, isLoading: false });
+          setState({ roomKey, messages: [], readUpToEventId: null, isLoading: false, isEncrypted: null });
         }
       });
     // A lookup that failed before the first sync (homeserver not yet reachable)
@@ -155,12 +159,12 @@ const useConversationTimeline = (alkemioRoomId: string | null, isGroup: boolean)
       if (syncState === 'PREPARED' && lookupFailed) {
         lookupFailed = false;
         // Loading again, so the thread does not sit empty and idle while the retry runs.
-        setState({ roomKey, messages: [], readUpToEventId: null, isLoading: true });
+        setState({ roomKey, messages: [], readUpToEventId: null, isLoading: true, isEncrypted: null });
         void lookUp();
       }
     };
 
-    setState({ roomKey, messages: [], readUpToEventId: null, isLoading: true });
+    setState({ roomKey, messages: [], readUpToEventId: null, isLoading: true, isEncrypted: null });
     client.on(ROOM_TIMELINE as never, onTimeline as never);
     client.on(ROOM_REDACTION as never, onTimeline as never);
     client.on(ROOM_LOCAL_ECHO_UPDATED as never, onLocalEcho as never);
@@ -191,12 +195,22 @@ const useConversationTimeline = (alkemioRoomId: string | null, isGroup: boolean)
   if (!client) {
     // Without a client the thread waits only while the session is being established
     // (silent sign-in can take a while); not configured or failed shows the empty state.
-    return { messages: [], readUpToEventId: null, isLoading: Boolean(alkemioRoomId) && establishing };
+    return {
+      messages: [],
+      readUpToEventId: null,
+      isLoading: Boolean(alkemioRoomId) && establishing,
+      isEncrypted: null,
+    };
   }
   if (state.roomKey !== roomKey) {
-    return { messages: [], readUpToEventId: null, isLoading: Boolean(roomKey) };
+    return { messages: [], readUpToEventId: null, isLoading: Boolean(roomKey), isEncrypted: null };
   }
-  return { messages: state.messages, readUpToEventId: state.readUpToEventId, isLoading: state.isLoading };
+  return {
+    messages: state.messages,
+    readUpToEventId: state.readUpToEventId,
+    isLoading: state.isLoading,
+    isEncrypted: state.isEncrypted,
+  };
 };
 
 export { HISTORY_DEPTH, useConversationTimeline };

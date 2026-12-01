@@ -201,11 +201,33 @@ export const mapConversationToListItem = (
 
 type MessageOptions = {
   currentUserId: string | undefined;
+  /** The thread's loaded messages by id, where a reply finds the message it quotes. */
+  loadedMessages: ReadonlyMap<string, ConversationMessage>;
+};
+
+/** A reply quotes its parent when that is loaded; a parent not loaded, or removed, is missing. */
+const replyToOf = (
+  message: ConversationMessage,
+  loadedMessages: ReadonlyMap<string, ConversationMessage>
+): ChatMessage['replyTo'] => {
+  if (!message.replyTo) {
+    return undefined;
+  }
+  const parent = loadedMessages.get(message.replyTo.eventId);
+  if (!parent) {
+    return { id: message.replyTo.eventId, isMissing: true };
+  }
+  return {
+    id: parent.id,
+    authorName: parent.sender?.displayName,
+    // A file sent without text is quoted by its name.
+    excerpt: parent.message || parent.attachments[0]?.displayName,
+  };
 };
 
 export const mapMessageToChatMessage = (
   message: ConversationMessage,
-  { currentUserId }: MessageOptions
+  { currentUserId, loadedMessages }: MessageOptions
 ): ChatMessage => ({
   id: message.id,
   // A call has no author: it stands alone between the messages around it.
@@ -225,6 +247,7 @@ export const mapMessageToChatMessage = (
   attachments: message.attachments,
   isOwn: Boolean(currentUserId && message.sender?.id === currentUserId),
   call: chatCallOf(message, currentUserId),
+  replyTo: replyToOf(message, loadedMessages),
 });
 
 /** Sentinel id for the synthetic Guidance introduction message. */

@@ -5,6 +5,9 @@ import { ConversationThread } from './ConversationThread';
 type View = {
   onSendMessage: (text: string) => Promise<boolean>;
   onAttachFiles: (files: File[]) => void;
+  onReply?: (messageId: string) => void;
+  onCancelReply: () => void;
+  replyTarget?: { id: string };
   newTabLinks?: string;
 };
 const harness = vi.hoisted(() => ({ view: null as View | null }));
@@ -94,7 +97,7 @@ describe('native conversation composer', () => {
       sending = renderedView().onSendMessage('draft text');
     });
     expect(clear).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledExactlyOnceWith('draft text');
+    expect(send).toHaveBeenCalledExactlyOnceWith('draft text', undefined, undefined);
     expect(upload).not.toHaveBeenCalled();
     await act(async () => {
       acknowledge(confirmed);
@@ -142,5 +145,124 @@ describe('native conversation composer', () => {
     expect(upload).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenLastCalledWith('', { externalReference: 'media-1', displayName: 'photo.png' });
     expect(clear).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('replies', () => {
+  const message = (id: string) => ({ id, content: id, timestampMs: 0, reactions: [], isOwn: false });
+  const renderThread = (props: Partial<Parameters<typeof ConversationThread>[0]> = {}) => {
+    const send = vi.fn().mockResolvedValue(true);
+    const restore = vi.fn();
+    render(
+      <ConversationThread
+        conversationId="conversation"
+        roomId="room"
+        attachmentsAllowed={true}
+        canReply={true}
+        messages={[message('$parent'), message('$other')]}
+        messagesLoading={false}
+        sendEvent={send}
+        onClearDraft={vi.fn()}
+        onRestoreDraft={restore}
+        {...props}
+      />
+    );
+    return { send, restore };
+  };
+
+  it('a text send carries the message being replied to, which is then no longer replied to', async () => {
+    const { send } = renderThread();
+    act(() => renderedView().onReply?.('$parent'));
+    expect(renderedView().replyTarget?.id).toBe('$parent');
+
+    await act(async () => {
+      await renderedView().onSendMessage('yes');
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith('yes', undefined, '$parent');
+    expect(renderedView().replyTarget).toBeUndefined();
+
+    await act(async () => {
+      await renderedView().onSendMessage('and also');
+    });
+    expect(send).toHaveBeenLastCalledWith('and also', undefined, undefined);
+  });
+
+  it('a cancelled reply is not sent', async () => {
+    const { send } = renderThread();
+    act(() => renderedView().onReply?.('$parent'));
+    act(() => renderedView().onCancelReply());
+    expect(renderedView().replyTarget).toBeUndefined();
+
+    await act(async () => {
+      await renderedView().onSendMessage('plain');
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith('plain', undefined, undefined);
+  });
+
+  it.each([false, undefined])('a send that is not confirmed (%s) gets its reply back with its draft', async result => {
+    const { restore } = renderThread({ sendEvent: vi.fn().mockResolvedValue(result) });
+    act(() => renderedView().onReply?.('$parent'));
+    await act(async () => {
+      await renderedView().onSendMessage('yes');
+    });
+    expect(restore).toHaveBeenCalledExactlyOnceWith('yes');
+    expect(renderedView().replyTarget?.id).toBe('$parent');
+  });
+
+  // What the reader did about replies while the send was under way stands when that send fails.
+  it.each([
+    ['another reply chosen', () => renderedView().onReply?.('$other'), '$other'],
+    [
+      'another reply chosen and cancelled',
+      () => {
+        renderedView().onReply?.('$other');
+        renderedView().onCancelReply();
+      },
+      undefined,
+    ],
+  ])('a failed send does not undo %s meanwhile', async (_name, meanwhile, expected) => {
+    let fail!: () => void;
+    const pending = new Promise<boolean>(resolve => {
+      fail = () => resolve(false);
+    });
+    renderThread({ sendEvent: vi.fn().mockReturnValue(pending) });
+    act(() => renderedView().onReply?.('$parent'));
+    let sending!: Promise<boolean>;
+    act(() => {
+      sending = renderedView().onSendMessage('yes');
+    });
+    act(() => meanwhile());
+    await act(async () => {
+      fail();
+      await sending;
+    });
+    expect(renderedView().replyTarget?.id).toBe(expected);
+  });
+
+  it('a message that has gone from the thread is no longer replied to', async () => {
+    const { send } = renderThread();
+    act(() => renderedView().onReply?.('$gone'));
+    expect(renderedView().replyTarget).toBeUndefined();
+    await act(async () => {
+      await renderedView().onSendMessage('yes');
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith('yes', undefined, undefined);
+  });
+
+  it('takes no replies without canReply', () => {
+    renderThread({ canReply: false });
+    expect(renderedView().onReply).toBeUndefined();
+  });
+
+  it('a staged file ends the reply: its send carries none', async () => {
+    const { send } = renderThread();
+    act(() => renderedView().onReply?.('$parent'));
+    act(() => renderedView().onAttachFiles([new File(['original'], 'photo.png', { type: 'image/png' })]));
+    expect(renderedView().onReply).toBeUndefined();
+    expect(renderedView().replyTarget).toBeUndefined();
+    await act(async () => {
+      await renderedView().onSendMessage('caption');
+    });
+    for (const call of send.mock.calls) expect(call[2]).toBeUndefined();
   });
 });

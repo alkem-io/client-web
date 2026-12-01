@@ -66,6 +66,8 @@ type ParsedMessage = {
   readonly reactions: ParsedReaction[];
   /** Set only on the entry a call makes in the timeline: a 1:1 ring once it has stopped ringing, a group call from its start. */
   readonly call?: ParsedCall;
+  /** The event this message replies to (`m.in_reply_to`). */
+  readonly replyToEventId?: string;
 };
 
 /**
@@ -307,15 +309,53 @@ const projectMessages = (
   return messages;
 };
 
+const replyToEventIdOf = (content: Record<string, unknown>): string | undefined => {
+  const relation = content['m.relates_to'] as Record<string, unknown> | undefined;
+  const eventId = (relation?.['m.in_reply_to'] as Record<string, unknown> | undefined)?.event_id;
+  return typeof eventId === 'string' && eventId !== '' ? eventId : undefined;
+};
+
+/** How a reply fallback opens: `> <@user:server> …`, or `> * <@user:server> …` for an emote. */
+const REPLY_FALLBACK_START = /^> (\* )?<@[^>]+>/;
+
+/**
+ * Older clients (Element among them) quote the parent at the top of a reply's
+ * body: lines starting with `>`, the first naming the parent's sender, then a
+ * blank line. The parent is shown from the relation instead, so the quote is
+ * dropped. A quote the author typed themselves stays: it has no sender, or no
+ * blank line after it. So does a body that would be left with nothing.
+ */
+const stripReplyFallback = (body: string): string => {
+  if (!REPLY_FALLBACK_START.test(body)) {
+    return body;
+  }
+  const lines = body.split('\n');
+  const quoted = lines.findIndex(line => !line.startsWith('>'));
+  if (quoted === -1 || lines[quoted] !== '') {
+    return body;
+  }
+  return lines.slice(quoted + 1).join('\n') || body;
+};
+
 const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | undefined => {
   const media = extractMedia(event, homeserver);
   // A sticker's body is alt-text for its image, never message text.
   const isSticker = event.type === EVENT_STICKER;
-  const body = !isSticker && typeof event.content.body === 'string' ? event.content.body : '';
+  const replyToEventId = replyToEventIdOf(event.content);
+  const rawBody = !isSticker && typeof event.content.body === 'string' ? event.content.body : '';
+  const body = replyToEventId ? stripReplyFallback(rawBody) : rawBody;
   if (body === '' && !media) {
     return undefined;
   }
-  return { eventId: event.eventId, body, timestamp: event.timestamp, sender: event.sender, media, reactions: [] };
+  return {
+    eventId: event.eventId,
+    body,
+    timestamp: event.timestamp,
+    sender: event.sender,
+    media,
+    reactions: [],
+    replyToEventId,
+  };
 };
 
 /** The newest non-blank message or call entry among `events` (oldest first), if any. */

@@ -20,6 +20,7 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
     messages: parsed,
     readUpToEventId,
     isLoading,
+    isEncrypted,
   } = useConversationTimeline(conversation?.roomId ?? null, conversation?.isGroup ?? false);
   const members = conversation?.members ?? [];
   const otherProfiles = useActorProfiles(nonMemberActorIds(parsed, members));
@@ -36,5 +37,6 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
     readUpToEventId,
     roomId: conversation?.roomId ?? null,
     isLoading,
+    isEncrypted,
   };
 };

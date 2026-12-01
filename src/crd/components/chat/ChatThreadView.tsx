@@ -1,9 +1,12 @@
-import { ChevronDown, Loader2, Phone, PhoneMissed } from 'lucide-react';
+import { ChevronDown, Loader2, Phone, PhoneMissed, Reply, X } from 'lucide-react';
 import { type PointerEvent, type ReactElement, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentInput } from '@/crd/components/comment/CommentInput';
+import { hasRenderableText } from '@/crd/components/comment/messageText';
 import type { CommentAuthor, ComposerAttachment } from '@/crd/components/comment/types';
+import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import type { NewTabLinks } from '@/crd/components/common/MarkdownContent';
+import { claimEscape } from '@/crd/lib/claimEscape';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
@@ -22,6 +25,15 @@ type ChatThreadViewProps = {
   currentUser?: CommentAuthor;
   isSending?: boolean;
   canReact?: boolean;
+  /**
+   * Messages can be replied to: each offers a Reply action (and a swipe right on
+   * touch) that calls this with the message's id. The consumer owns which message
+   * is being replied to, since that decides what is sent.
+   */
+  onReply?: (messageId: string) => void;
+  /** The message being replied to, shown above the composer with a cancel control. */
+  replyTarget?: ChatMessage;
+  onCancelReply?: () => void;
   /** Which links in messages open in a new tab; see `ChatMessageBubble`. */
   newTabLinks?: NewTabLinks;
   /** Guidance only: the assistant is generating a reply — show a loader, disable input. */
@@ -51,6 +63,8 @@ type ChatThreadViewProps = {
 
 /** How close to the bottom still counts as reading the latest message. */
 const FOLLOW_THRESHOLD_PX = 80;
+/** How long a message brought into view from a quote stays highlighted. */
+const HIGHLIGHT_MS = 1500;
 
 /**
  * The message thread for a selected conversation. The back affordance and the
@@ -72,6 +86,9 @@ export function ChatThreadView({
   currentUser,
   isSending,
   canReact,
+  onReply,
+  replyTarget,
+  onCancelReply,
   newTabLinks,
   isAwaitingGuidanceResponse,
   draft,
@@ -96,6 +113,8 @@ export function ChatThreadView({
   const followingRef = useRef(true);
   const [following, setFollowingState] = useState(true);
   const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const composerRef = useRef<HTMLDivElement>(null);
+  const [highlightedId, setHighlightedId] = useState<string>();
 
   const lastMessageId = messages.length > 0 ? messages[messages.length - 1].id : null;
   const runFlags = computeMessageRunFlags(messages, conversation?.isGroup ?? false);
@@ -130,6 +149,36 @@ export function ChatThreadView({
     const scroller = scrollerRef.current;
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
   };
+
+  const focusComposer = () => composerRef.current?.querySelector('textarea')?.focus();
+
+  const startReply = (id: string) => {
+    onReply?.(id);
+    focusComposer();
+  };
+
+  const cancelReply = () => {
+    onCancelReply?.();
+    focusComposer();
+  };
+
+  // Confined to the thread's own scroller, like `jumpToLatest`.
+  const jumpToMessage = (id: string) => {
+    const scroller = scrollerRef.current;
+    const row = Array.from(scroller?.querySelectorAll<HTMLElement>('[data-message-id]') ?? []).find(
+      element => element.dataset.messageId === id
+    );
+    if (!scroller || !row) return;
+    const offset = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    scroller.scrollTop += offset - scroller.clientHeight / 3;
+    setHighlightedId(id);
+  };
+
+  useEffect(() => {
+    if (!highlightedId) return;
+    const timer = setTimeout(() => setHighlightedId(undefined), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlightedId]);
 
   // A new latest message is brought into view for a reader who is at the bottom.
   // A reader who scrolled up keeps their place.
@@ -174,7 +223,8 @@ export function ChatThreadView({
             const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
             setFollowing(scrollHeight - scrollTop - clientHeight <= FOLLOW_THRESHOLD_PX);
           }}
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3 pt-1 pb-3"
+          // `overflow-x-hidden`: a message swiped to the right moves past the edge without a scrollbar.
+          className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-1 pb-3"
         >
           <div ref={contentRef} className="flex flex-1 flex-col">
             {messages.map((message, index) => {
@@ -213,6 +263,8 @@ export function ChatThreadView({
                   newTabLinks={newTabLinks}
                   onAddReaction={onAddReaction ? emoji => onAddReaction(message.id, emoji) : undefined}
                   onRemoveReaction={onRemoveReaction ? emoji => onRemoveReaction(message.id, emoji) : undefined}
+                  onReply={onReply && hasTime && !message.isPending ? () => startReply(message.id) : undefined}
+                  onJumpToMessage={jumpToMessage}
                   wrapBubble={hasTime ? withTimeTooltip : undefined}
                 />
               );
@@ -272,8 +324,13 @@ export function ChatThreadView({
                   ) : hasTime ? (
                     <div
                       data-chat-message={true}
+                      data-message-id={message.id}
                       onPointerUp={toggleRevealedOnTap(message.id)}
-                      className={cn('flex flex-col', isFirstOfGroup ? 'mt-3' : 'mt-0.5')}
+                      className={cn(
+                        'flex flex-col rounded-lg transition-colors duration-700',
+                        isFirstOfGroup ? 'mt-3' : 'mt-0.5',
+                        highlightedId === message.id && 'bg-primary/10'
+                      )}
                     >
                       <span className="sr-only">{time.exact(ms)}</span>
                       {bubble}
@@ -324,7 +381,48 @@ export function ChatThreadView({
         )}
       </div>
       {onSendMessage && (
-        <div className="shrink-0 border-t border-border p-2">
+        // biome-ignore lint/a11y/noStaticElementInteractions: catches Escape from the textarea inside; the cancel button is the keyboard path
+        <div
+          ref={composerRef}
+          className="shrink-0 border-t border-border p-2"
+          // Escape drops the reply before it reaches the panel, which would otherwise step back or close.
+          onKeyDown={event => {
+            if (replyTarget && claimEscape(event.nativeEvent)) onCancelReply?.();
+          }}
+        >
+          {replyTarget && (
+            <div
+              data-testid="chat-reply-banner"
+              className="mb-2 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted px-2 py-1"
+            >
+              <Reply aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-caption font-medium">
+                  {t('reply.replyingTo', {
+                    name: replyTarget.isOwn ? t('reply.you') : (replyTarget.author?.name ?? ''),
+                  })}
+                </span>
+                {hasRenderableText(replyTarget.content, replyTarget.attachments) ? (
+                  <InlineMarkdown
+                    content={replyTarget.content}
+                    clampLines={1}
+                    rawHtml="skip"
+                    className="text-caption text-muted-foreground"
+                  />
+                ) : (
+                  <span className="truncate text-caption text-muted-foreground">{t('reply.attachment')}</span>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label={t('reply.cancel')}
+                onClick={cancelReply}
+                className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X aria-hidden="true" className="size-4" />
+              </button>
+            </div>
+          )}
           <CommentInput
             currentUser={currentUser}
             // Sending takes the reader to their message, wherever they were reading.
