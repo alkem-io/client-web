@@ -322,8 +322,8 @@ const REPLY_FALLBACK_START = /^> (\* )?<@[^>]+>/;
  * Older clients (Element among them) quote the parent at the top of a reply's
  * body: lines starting with `>`, the first naming the parent's sender, then a
  * blank line. The parent is shown from the relation instead, so the quote is
- * dropped. A quote the author typed themselves has no sender and stays, and so
- * does a body that would be left with nothing.
+ * dropped. A quote the author typed themselves stays: it has no sender, or no
+ * blank line after it. So does a body that would be left with nothing.
  */
 const stripReplyFallback = (body: string): string => {
   if (!REPLY_FALLBACK_START.test(body)) {
@@ -331,10 +331,10 @@ const stripReplyFallback = (body: string): string => {
   }
   const lines = body.split('\n');
   const quoted = lines.findIndex(line => !line.startsWith('>'));
-  if (quoted === -1) {
+  if (quoted === -1 || lines[quoted] !== '') {
     return body;
   }
-  return lines.slice(lines[quoted] === '' ? quoted + 1 : quoted).join('\n') || body;
+  return lines.slice(quoted + 1).join('\n') || body;
 };
 
 const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | undefined => {

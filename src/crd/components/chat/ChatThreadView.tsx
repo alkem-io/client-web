@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { CommentInput } from '@/crd/components/comment/CommentInput';
 import { hasRenderableText } from '@/crd/components/comment/messageText';
 import type { CommentAuthor, ComposerAttachment } from '@/crd/components/comment/types';
+import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import type { NewTabLinks } from '@/crd/components/common/MarkdownContent';
 import { claimEscape } from '@/crd/lib/claimEscape';
 import { cn } from '@/crd/lib/utils';
@@ -405,11 +406,16 @@ export function ChatThreadView({
                     name: replyTarget.isOwn ? t('reply.you') : (replyTarget.author?.name ?? ''),
                   })}
                 </span>
-                <span className="truncate text-caption text-muted-foreground">
-                  {hasRenderableText(replyTarget.content, replyTarget.attachments)
-                    ? replyTarget.content
-                    : t('reply.attachment')}
-                </span>
+                {hasRenderableText(replyTarget.content, replyTarget.attachments) ? (
+                  <InlineMarkdown
+                    content={replyTarget.content}
+                    clampLines={1}
+                    rawHtml="skip"
+                    className="text-caption text-muted-foreground"
+                  />
+                ) : (
+                  <span className="truncate text-caption text-muted-foreground">{t('reply.attachment')}</span>
+                )}
               </div>
               <button
                 type="button"

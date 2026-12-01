@@ -215,8 +215,15 @@ export const UnifiedChatPanelConnector = ({
   // screen, so the read marker waits until the reader is back at the latest message.
   const [scrolledUpIn, setScrolledUpIn] = useState<string | null>(null);
   const isReadingOlder = scrolledUpIn !== null && scrolledUpIn === selectedConversationId;
-  const { isSending, handleSendMessage, handleAddReaction, handleRemoveReaction, handleLeaveGroup, clearGuidance } =
-    useUnifiedConversationView(selectedConversation ?? null, isReadingOlder ? null : readUpToEventId);
+  const {
+    isSending,
+    isEncrypted,
+    handleSendMessage,
+    handleAddReaction,
+    handleRemoveReaction,
+    handleLeaveGroup,
+    clearGuidance,
+  } = useUnifiedConversationView(selectedConversation ?? null, isReadingOlder ? null : readUpToEventId);
 
   const groupSettings = useGroupSettings(selectedConversation?.id, selectedConversation?.members ?? [], {
     displayName: selectedConversation?.roomDisplayName ?? '',
@@ -653,8 +660,9 @@ export const UnifiedChatPanelConnector = ({
             isSending={isSending}
             // No reactions on the AI assistant thread (incl. the synthetic intro) — FR-016a.
             canReact={Boolean(selectedConversation) && !isGuidanceThread}
-            // Nor replies: the assistant reads only the text of a message.
-            canReply={Boolean(selectedConversation) && !isGuidanceThread}
+            // Nor replies: the assistant reads only the text of a message. An encrypted
+            // room takes its sends through the server, which has no field for one.
+            canReply={Boolean(selectedConversation) && !isGuidanceThread && !isEncrypted}
             // Background-tracked, but only shown while the guidance thread is open.
             isAwaitingGuidanceResponse={isGuidanceThread && guidanceResponse.awaiting}
             // Keyed by conversation, so re-pointing the open thread (guidance

@@ -411,6 +411,18 @@ describe('ChatMessageBubble — replies', () => {
     expect(onJumpToMessage).toHaveBeenCalledWith('p1');
   });
 
+  test('the excerpt is rendered as markdown, never as its source, and its links are not links', () => {
+    const { getByRole } = render(
+      <ChatMessageBubble
+        message={{ ...baseMessage, replyTo: { id: 'p1', excerpt: '**important** see [the doc](https://example.org)' } }}
+      />
+    );
+    const quote = getByRole('button', { name: /reply\.inReplyTo/ });
+    expect(quote).toHaveTextContent('important see the doc');
+    expect(quote.querySelector('strong')).toHaveTextContent('important');
+    expect(quote.querySelector('a')).not.toBeInTheDocument();
+  });
+
   test('a parent that is not loaded or was removed is said to be unavailable, with nothing to click', () => {
     const { getByText, queryByRole } = render(
       <ChatMessageBubble message={{ ...baseMessage, replyTo: { id: 'p1', isMissing: true } }} />
@@ -499,6 +511,45 @@ describe('ChatMessageBubble — replies', () => {
       const { onReply, text } = renderSwipeable();
       drag(text, dx, dy, pointerType);
       expect(onReply).not.toHaveBeenCalled();
+    });
+
+    test('lifting one finger does not finish the swipe of another', () => {
+      const { onReply, text } = renderSwipeable();
+      const touch = (pointerId: number, clientX: number) => ({
+        pointerType: 'touch',
+        pointerId,
+        clientX,
+        clientY: 100,
+      });
+      fireEvent.pointerDown(text, touch(1, 100));
+      fireEvent.pointerDown(text, touch(2, 20));
+      fireEvent.pointerMove(text, touch(2, 40));
+      // The first finger lifts 80px right of where the second one started; neither has swiped that far.
+      fireEvent.pointerUp(text, touch(1, 100));
+      expect(onReply).not.toHaveBeenCalled();
+      expect(text.closest('[style*="translateX(20px)"]')).toBeInTheDocument();
+      fireEvent.pointerMove(text, touch(2, 100));
+      fireEvent.pointerUp(text, touch(2, 100));
+      expect(onReply).toHaveBeenCalledTimes(1);
+    });
+
+    test('a second finger does not take over a swipe under way', () => {
+      const { onReply, text } = renderSwipeable();
+      const touch = (pointerId: number, clientX: number) => ({
+        pointerType: 'touch',
+        pointerId,
+        clientX,
+        clientY: 100,
+      });
+      fireEvent.pointerDown(text, touch(1, 100));
+      fireEvent.pointerMove(text, touch(1, 140));
+      fireEvent.pointerDown(text, touch(2, 130));
+      fireEvent.pointerUp(text, touch(2, 130));
+      expect(text.closest('[style*="translateX(40px)"]')).toBeInTheDocument();
+      fireEvent.pointerMove(text, touch(1, 180));
+      fireEvent.pointerUp(text, touch(1, 180));
+      expect(onReply).toHaveBeenCalledTimes(1);
+      expect(text.closest('[style*="translateX"]')).not.toBeInTheDocument();
     });
 
     test('a swipe is not a tap: it does not reach the row around the message', () => {

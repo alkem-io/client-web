@@ -5,6 +5,7 @@ import { CommentReactions } from '@/crd/components/comment/CommentReactions';
 import { MessageAttachments } from '@/crd/components/comment/MessageAttachments';
 import { hasRenderableText } from '@/crd/components/comment/messageText';
 import { EmojiPicker } from '@/crd/components/common/EmojiPicker';
+import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import { MarkdownContent, type NewTabLinks } from '@/crd/components/common/MarkdownContent';
 import { VirtualContributorBadge } from '@/crd/components/common/VirtualContributorBadge';
 import { cn } from '@/crd/lib/utils';
@@ -162,7 +163,15 @@ export function ChatMessageBubble({
         {replyTo.authorName && (
           <span className="truncate text-caption font-medium text-primary">{replyTo.authorName}</span>
         )}
-        <span className="truncate text-caption text-muted-foreground">{replyTo.excerpt}</span>
+        {/* The parent is markdown like any message; its links stay text, the quote being the one control. */}
+        {replyTo.excerpt && (
+          <InlineMarkdown
+            content={replyTo.excerpt}
+            clampLines={1}
+            rawHtml="skip"
+            className="text-caption text-muted-foreground"
+          />
+        )}
       </button>
     ));
 
@@ -172,6 +181,8 @@ export function ChatMessageBubble({
   const handleSwipeStart = (event: PointerEvent<HTMLDivElement>) => {
     if (!onReply || event.pointerType === 'mouse' || !event.currentTarget.contains(event.target as Node)) return;
     if ((event.target as HTMLElement).closest('button, a')) return;
+    // A second finger does not take over a drag already under way.
+    if (swipeRef.current?.dragging) return;
     swipeRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
   };
 
@@ -193,15 +204,17 @@ export function ChatMessageBubble({
 
   const handleSwipeEnd = (event: PointerEvent<HTMLDivElement>) => {
     const swipe = swipeRef.current;
+    if (!swipe || swipe.pointerId !== event.pointerId) return;
     swipeRef.current = null;
-    if (!swipe?.dragging) return;
+    if (!swipe.dragging) return;
     // A swipe is not a tap: the message's time stays as it was.
     event.stopPropagation();
     setSwipeX(0);
     if (event.clientX - swipe.x >= SWIPE_REPLY_PX) onReply?.();
   };
 
-  const handleSwipeCancel = () => {
+  const handleSwipeCancel = (event: PointerEvent<HTMLDivElement>) => {
+    if (swipeRef.current?.pointerId !== event.pointerId) return;
     swipeRef.current = null;
     setSwipeX(0);
   };

@@ -364,6 +364,14 @@ describe('ChatThreadView — replies', () => {
     expect(onSendMessage).toHaveBeenCalledWith('my answer', undefined);
   });
 
+  test('the banner shows the message as markdown, never as its source', () => {
+    const { replyTo } = renderReplyThread([msg(at(14, 9, 0), { content: 'the **question**' })]);
+    replyTo('question');
+    const banner = screen.getByTestId('chat-reply-banner');
+    expect(banner).toHaveTextContent('the question');
+    expect(banner).not.toHaveTextContent('**');
+  });
+
   test('a send that fails offers its reply again', async () => {
     const { replyTo, send } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })], {
       onSendMessage: vi.fn().mockResolvedValue(false),

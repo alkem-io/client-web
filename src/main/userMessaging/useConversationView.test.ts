@@ -401,6 +401,21 @@ describe('useConversationView — writes go straight to Synapse', () => {
     expect(sendEventMock).not.toHaveBeenCalled();
   });
 
+  it('says a room is encrypted once that is known, and only for that room', async () => {
+    roomState.encrypted = true;
+    const { result, rerender } = renderHook(({ open }) => useConversationView(open, null), {
+      initialProps: { open: conversation },
+    });
+    expect(result.current.isEncrypted).toBe(false);
+    await flush();
+    expect(result.current.isEncrypted).toBe(true);
+
+    roomState.encrypted = false;
+    rerender({ open: { ...conversation, id: 'conv-2', roomId: 'room-2' } });
+    await flush();
+    expect(result.current.isEncrypted).toBe(false);
+  });
+
   it('a text send into an end-to-end encrypted room goes through sendMessageToRoom, not Synapse', async () => {
     // This client has no crypto, so matrix-js-sdk would refuse the direct send outright.
     roomState.encrypted = true;
