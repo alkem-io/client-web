@@ -11,7 +11,6 @@ vi.mock('@/core/matrix/activeClient', () => ({
 
 vi.mock('../calls/useCallEligibility', () => ({ useCallsShown: () => harness.callsShown }));
 
-import { computeUnreadCount } from './unreadCount';
 import { useConversationTimeline } from './useConversationTimeline';
 
 const HS = 'hs.test';
@@ -194,24 +193,6 @@ describe('useConversationTimeline', () => {
 
     expect(result.current.messages.map(message => message.eventId)).toEqual(['$text']);
     expect(result.current.readUpToEventId).toBe('$blank');
-
-    const unreadFrom = (markerEventId: string) =>
-      computeUnreadCount({
-        markerEventId,
-        ownUserId: `@me:${HS}`,
-        loadedNewestFirst: [...events].reverse().map(e => ({
-          eventId: e.getId(),
-          type: e.getType(),
-          sender: e.getSender(),
-          timestamp: e.getTs(),
-          content: e.getOriginalContent(),
-        })),
-        fetchBatch: async () => ({ events: [] }),
-        notificationCount: () => 99,
-      });
-    expect(await unreadFrom(result.current.readUpToEventId as string)).toBe(0);
-    // Marking only the last rendered message would leave the blank one unread for good.
-    expect(await unreadFrom('$text')).toBe(1);
   });
 
   it('makes a ring an entry in a 1:1 conversation only, never in a group where any member could send one', async () => {

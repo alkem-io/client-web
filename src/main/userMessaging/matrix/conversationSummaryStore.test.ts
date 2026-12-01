@@ -137,25 +137,20 @@ describe('ConversationSummaryStore', () => {
   });
 
   it('a change during a slow computation is recomputed afterwards, so the newest state wins', async () => {
-    // The marker lies in history only the server holds, so every walk fetches.
-    const room: FakeRoom = {
-      roomId: matrixRoom(roomAId),
-      events: [text('$1', 'first')],
-      older: [text('$0', 'read')],
-      marker: '$0',
-      notifications: 0,
-    };
-    // The first walk is slow, the second fast: unguarded, the stale first result would land last.
+    // Nothing in memory, so every computation fetches the latest message.
+    const room: FakeRoom = { roomId: matrixRoom(roomAId), events: [], older: [text('$1', 'first')], notifications: 1 };
+    // The first fetch is slow, the second fast: unguarded, the stale first result would land last.
     const { client, emit, createMessagesRequest } = makeClient([room], [60, 1]);
     const store = new ConversationSummaryStore(client);
     store.watch([roomAId]);
-    // Let the first walk start, but not finish (vi.waitFor polls too slowly for this).
+    // Let the first fetch start, but not finish (vi.waitFor polls too slowly for this).
     await new Promise(resolve => setTimeout(resolve, 5));
     expect(createMessagesRequest).toHaveBeenCalledTimes(1);
     expect(store.getSnapshot().get(roomAId)).toBeUndefined();
 
-    // Arrives while the first walk is still in flight.
-    room.events.push(text('$2', 'second'));
+    // Arrives while the first fetch is still in flight.
+    room.older?.push(text('$2', 'second'));
+    room.notifications = 2;
     emit('Room.timeline', {}, { roomId: matrixRoom(roomAId) }, false);
 
     await vi.waitFor(() => expect(store.getSnapshot().get(roomAId)?.unreadCount).toBe(2));
@@ -168,20 +163,30 @@ describe('ConversationSummaryStore', () => {
     expect(createMessagesRequest).toHaveBeenCalledTimes(2);
   });
 
-  it('ignores rooms nobody watches, and a read-marker change recomputes the count', async () => {
+  it('shows the homeserver count, never a count walked back to the read marker', async () => {
+    // 210 unread messages: more than one /messages page, which the old walk-back undercounted.
+    const events = Array.from({ length: 210 }, (_, i) => text(`$${i}`, `m${i}`));
+    const room: FakeRoom = { roomId: matrixRoom(roomAId), events, marker: '$none', notifications: 210 };
+    const { client, createMessagesRequest } = makeClient([room]);
+    const store = new ConversationSummaryStore(client);
+    store.watch([roomAId]);
+    await vi.waitFor(() => expect(store.getSnapshot().get(roomAId)?.unreadCount).toBe(210));
+    expect(createMessagesRequest).not.toHaveBeenCalled();
+  });
+
+  it('ignores rooms nobody watches, and a new homeserver count recomputes the badge', async () => {
     const room: FakeRoom = {
       roomId: matrixRoom(roomAId),
       events: [text('$1', 'x'), text('$2', 'y')],
-      marker: '$1',
-      notifications: 0,
+      notifications: 1,
     };
     const { client, emit } = makeClient([room]);
     const store = new ConversationSummaryStore(client);
     const unwatch = store.watch([roomAId]);
     await vi.waitFor(() => expect(store.getSnapshot().get(roomAId)?.unreadCount).toBe(1));
 
-    room.marker = '$2';
-    emit('Room.accountData', { getType: () => 'm.fully_read' }, { roomId: matrixRoom(roomAId) });
+    room.notifications = 0;
+    emit('Room.UnreadNotifications', {}, { roomId: matrixRoom(roomAId) });
     await vi.waitFor(() => expect(store.getSnapshot().get(roomAId)?.unreadCount).toBe(0));
 
     unwatch();
@@ -330,7 +335,7 @@ describe('ConversationSummaryStore', () => {
     expect(setRoomTag).not.toHaveBeenCalled();
   });
 
-  it('makes a missed call the preview and counts it unread only in a room where a ring is an entry', async () => {
+  it('makes a missed call the preview only in a room where a ring is an entry', async () => {
     const ring = {
       eventId: '$ring',
       type: 'org.matrix.msc4075.rtc.notification',
@@ -355,7 +360,7 @@ describe('ConversationSummaryStore', () => {
     await vi.waitFor(() =>
       expect(store.getSnapshot().get(roomBId)).toMatchObject({
         lastMessage: { eventId: '$ring', call: { outcome: 'unanswered' } },
-        unreadCount: 1,
+        unreadCount: 0,
       })
     );
   });
@@ -430,7 +435,7 @@ describe('ConversationSummaryStore', () => {
     await vi.waitFor(() =>
       expect(store.getSnapshot().get(roomBId)).toMatchObject({
         lastMessage: { eventId: '$ring', call: { outcome: 'unanswered' } },
-        unreadCount: 1,
+        unreadCount: 0,
       })
     );
     expect(store.getSnapshot().get(roomBId)?.ringing).toBeUndefined();
