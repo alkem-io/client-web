@@ -59,7 +59,7 @@ export function useCrdRoomComments({
   const viewer = data?.viewer;
   const isAuthenticated = viewer?.session.authenticated;
   const user = viewer?.actor ?? undefined;
-  const mentionSearch = useMentionableContributors();
+  const { search: mentionSearch, mentionedUserIds } = useMentionableContributors();
   const client = useMatrixClient();
   const matrixRoomId = client && open ? nativeMatrixId(roomId, '!', client) : undefined;
   const timeline = useNativeRoomTimeline(open ? roomId : undefined);
@@ -149,12 +149,14 @@ export function useCrdRoomComments({
   const [send, sending] = useLoadingState(async (body: string, parentId?: string, upload?: UploadedRoomAttachment) => {
     if (!client || !matrixRoomId || !(parentId ? canReply : canComment)) return false;
     const root = parentId && (timeline.messages.find(message => message.eventId === parentId)?.threadRoot ?? parentId);
+    const mentioned = mentionedUserIds(body).flatMap(id => nativeMatrixId(id, '@', client) ?? []);
     try {
       const content = {
         ...(upload?.externalReference
           ? { msgtype: 'm.image' as MsgType.Image, url: upload.externalReference, filename: upload.displayName }
           : { msgtype: 'm.text' as MsgType.Text }),
         body,
+        ...(mentioned.length > 0 && { 'm.mentions': { user_ids: mentioned } }),
         ...(parentId &&
           root && {
             'm.relates_to': {

@@ -13,9 +13,13 @@ export const MENTION_MARKUP = '[@__display__](__id__)';
 
 const buildMentionPattern = () => /\[@([^\]]+?)\]\(([^)]+?)\)/g;
 
+/** The id of every `[@name](id)` mention token in `value`, in order. */
+export const mentionIds = (value: string): string[] =>
+  Array.from(value.matchAll(buildMentionPattern()), match => match[2]);
+
 /** TEMP: VCs disabled (#10398) — number of `[@name](id)` mention tokens in `value` that point at `id`. */
 export const countMentionsOf = (value: string, id: string): number =>
-  Array.from(value.matchAll(buildMentionPattern())).filter(match => match[2] === id).length;
+  mentionIds(value).filter(mentionId => mentionId === id).length;
 
 export type MappedIndex = {
   /** Index into the markup value — safe to splice at. */

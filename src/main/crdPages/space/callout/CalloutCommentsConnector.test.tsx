@@ -51,7 +51,7 @@ vi.mock('@/main/userMessaging/matrix/useNativeRoomTimeline', () => ({ useNativeR
 vi.mock('@/main/userMessaging/matrix/useActorProfiles', () => ({ useActorProfiles: () => new Map() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
-  useMentionableContributors: () => async () => [],
+  useMentionableContributors: () => ({ search: async () => [], mentionedUserIds: () => [] }),
 }));
 
 const room = {

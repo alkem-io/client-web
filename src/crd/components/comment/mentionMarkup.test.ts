@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countMentionsOf, mapPlainIndexToMarkupIndex } from './mentionMarkup';
+import { countMentionsOf, mapPlainIndexToMarkupIndex, mentionIds } from './mentionMarkup';
 
 // Markup `[@John](abc-123) hello` renders as plain `@John hello`.
 const VALUE = '[@John](abc-123) hello';
@@ -46,5 +46,16 @@ describe('countMentionsOf', () => {
     const value = '[@Bot](/vc/bot) and [@Bot](/vc/bot), see [profile](/vc/bot) or [@Ann](/user/ann)';
     expect(countMentionsOf(value, '/vc/bot')).toBe(2);
     expect(countMentionsOf('[profile](/vc/bot)', '/vc/bot')).toBe(0);
+  });
+});
+
+describe('mentionIds', () => {
+  it('returns the id of every mention token in order', () => {
+    expect(mentionIds('[@Ann](https://x/user/ann) hi [@Bo](https://x/user/bo) [@Ann](https://x/user/ann)')).toEqual([
+      'https://x/user/ann',
+      'https://x/user/bo',
+      'https://x/user/ann',
+    ]);
+    expect(mentionIds('no mentions, [link](https://x)')).toEqual([]);
   });
 });
