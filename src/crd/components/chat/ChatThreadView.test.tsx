@@ -318,3 +318,117 @@ describe('ChatThreadView — calls', () => {
     expect(rows[2]).toHaveTextContent('after');
   });
 });
+
+describe('ChatThreadView — replies', () => {
+  const renderReplyThread = (messages: ChatMessage[], props: Partial<Parameters<typeof ChatThreadView>[0]> = {}) => {
+    const onSendMessage = vi.fn();
+    const onReply = vi.fn();
+    const onCancelReply = vi.fn();
+    render(
+      <ChatThreadView
+        conversation={direct}
+        messages={messages}
+        messagesLoading={false}
+        locale="en-GB"
+        onReply={onReply}
+        onCancelReply={onCancelReply}
+        onSendMessage={onSendMessage}
+        draft="my answer"
+        onDraftChange={vi.fn()}
+        {...props}
+      />
+    );
+    const send = () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    return { onSendMessage, onReply, onCancelReply, send };
+  };
+
+  test('Reply names the message to the consumer and moves to the composer', () => {
+    const { onReply } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })]);
+    fireEvent.click(within(rowFor('the question')).getByRole('button', { name: 'reply.action' }));
+    expect(onReply).toHaveBeenCalledExactlyOnceWith('m1');
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    // Which message is replied to is the consumer's to hold: nothing shows until it says so.
+    expect(screen.queryByTestId('chat-reply-banner')).not.toBeInTheDocument();
+  });
+
+  test('the message being replied to shows above the composer, and sending passes the text alone', () => {
+    const question = msg(at(14, 9, 0), { content: 'the question' });
+    const { onSendMessage, send } = renderReplyThread([question], { replyTarget: question });
+    const banner = screen.getByTestId('chat-reply-banner');
+    expect(banner).toHaveTextContent('reply.replyingTo');
+    expect(banner).toHaveTextContent('the question');
+
+    send();
+    expect(onSendMessage).toHaveBeenCalledExactlyOnceWith('my answer');
+  });
+
+  test('the cancel control asks the consumer to drop the reply', () => {
+    const question = msg(at(14, 9, 0), { content: 'the question' });
+    const { onCancelReply } = renderReplyThread([question], { replyTarget: question });
+    fireEvent.click(screen.getByRole('button', { name: 'reply.cancel' }));
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  test('the banner shows the message as markdown, never as its source', () => {
+    const question = msg(at(14, 9, 0), { content: 'the **question**' });
+    renderReplyThread([question], { replyTarget: question });
+    const banner = screen.getByTestId('chat-reply-banner');
+    expect(banner).toHaveTextContent('the question');
+    expect(banner).not.toHaveTextContent('**');
+  });
+
+  test('Escape in the composer cancels the reply, and is claimed so the panel does not act on it too', () => {
+    const question = msg(at(14, 9, 0), { content: 'the question' });
+    const { onCancelReply } = renderReplyThread([question], { replyTarget: question });
+    const escapeKey = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => {
+      screen.getByRole('textbox').dispatchEvent(escapeKey);
+    });
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+    expect(escapeKey.defaultPrevented).toBe(true);
+  });
+
+  test('Escape with no reply under way is left for the panel', () => {
+    const { onCancelReply } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })]);
+    const escapeKey = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => {
+      screen.getByRole('textbox').dispatchEvent(escapeKey);
+    });
+    expect(onCancelReply).not.toHaveBeenCalled();
+    expect(escapeKey.defaultPrevented).toBe(false);
+  });
+
+  test('no Reply unless the consumer takes replies', () => {
+    render(
+      <ChatThreadView
+        messages={[msg(at(14, 9, 0), { content: 'the question' })]}
+        messagesLoading={false}
+        onSendMessage={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'reply.action' })).not.toBeInTheDocument();
+  });
+
+  test('a pending message cannot be replied to', () => {
+    renderReplyThread([msg(at(14, 9, 0), { content: 'on its way', isPending: true })]);
+    expect(screen.queryByRole('button', { name: 'reply.action' })).not.toBeInTheDocument();
+  });
+
+  test('clicking a quote highlights its parent for a moment', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
+    renderReplyThread([
+      msg(at(14, 9, 0), { content: 'the question in full' }),
+      msg(at(14, 9, 1), {
+        content: 'the answer',
+        replyTo: { id: 'm1', authorName: 'Alice Smith', excerpt: 'the question' },
+      }),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /reply\.inReplyTo/ }));
+    expect(rowFor('the question in full')).toHaveClass('bg-primary/10');
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(rowFor('the question in full')).not.toHaveClass('bg-primary/10');
+  });
+});

@@ -1,10 +1,11 @@
-import { Smile } from 'lucide-react';
-import type { ReactElement, ReactNode } from 'react';
+import { Reply, Smile } from 'lucide-react';
+import { type PointerEvent, type ReactElement, type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentReactions } from '@/crd/components/comment/CommentReactions';
 import { MessageAttachments } from '@/crd/components/comment/MessageAttachments';
 import { hasRenderableText } from '@/crd/components/comment/messageText';
 import { EmojiPicker } from '@/crd/components/common/EmojiPicker';
+import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import { MarkdownContent, type NewTabLinks } from '@/crd/components/common/MarkdownContent';
 import { VirtualContributorBadge } from '@/crd/components/common/VirtualContributorBadge';
 import { cn } from '@/crd/lib/utils';
@@ -35,6 +36,13 @@ const GROUP_CORNERS: Record<'own' | 'other', Record<GroupPosition, string>> = {
   },
 };
 
+/** How far a touch must travel before it counts as a drag, and which way. */
+const SWIPE_SLOP_PX = 10;
+/** Released this far to the right, a swipe replies; short of it, the message snaps back. */
+const SWIPE_REPLY_PX = 64;
+/** The message follows the finger no further than this. */
+const SWIPE_MAX_PX = 88;
+
 type ChatMessageBubbleProps = {
   /** Which links open in a new tab. Every web link unless the host says otherwise. */
   newTabLinks?: NewTabLinks;
@@ -55,6 +63,13 @@ type ChatMessageBubbleProps = {
   canReact?: boolean;
   onAddReaction?: (emoji: string) => void;
   onRemoveReaction?: (emoji: string) => void;
+  /**
+   * Starts a reply to this message: offered as a Reply action beside the reaction
+   * trigger, and on touch by swiping the message to the right.
+   */
+  onReply?: () => void;
+  /** Brings the quoted message into view; called with its id when the quote is clicked. */
+  onJumpToMessage?: (id: string) => void;
   /**
    * Wraps the message's visible box — the text bubble, or the attachments when
    * there is no text — so the host can attach behaviour (the time tooltip) to
@@ -82,10 +97,15 @@ export function ChatMessageBubble({
   newTabLinks = 'all',
   onAddReaction,
   onRemoveReaction,
+  onReply,
+  onJumpToMessage,
   wrapBubble = box => box,
 }: ChatMessageBubbleProps) {
   const { t } = useTranslation('crd-chat');
-  const { isOwn, author } = message;
+  const { isOwn, author, replyTo } = message;
+  // The touch being tracked; it becomes a drag once it has moved past the slop to the right.
+  const swipeRef = useRef<{ pointerId: number; x: number; y: number; dragging: boolean } | null>(null);
+  const [swipeX, setSwipeX] = useState(0);
   // No reactions on optimistic/pending messages or the synthetic guidance intro (FR-016a).
   const effectiveCanReact = canReact && !message.isPending;
   const hasAttachments = Boolean(message.attachments && message.attachments.length > 0);
@@ -102,26 +122,102 @@ export function ChatMessageBubble({
     }
   };
 
+  const actionButtonClass = cn(
+    'flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+    // `group-hover` only applies where the device can hover, so without
+    // hover the trigger is hidden outright until the message is tapped open.
+    revealed ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:hidden'
+  );
+
+  const replyAction = onReply && (
+    <button type="button" aria-label={t('reply.action')} onClick={onReply} className={actionButtonClass}>
+      <Reply aria-hidden="true" className="size-4" />
+    </button>
+  );
+
   const addReactionTrigger = effectiveCanReact && onAddReaction && (
     <EmojiPicker
       onSelect={handlePick}
       mode="reaction"
       trigger={
-        <button
-          type="button"
-          aria-label={t('thread.addReaction')}
-          className={cn(
-            'flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            // `group-hover` only applies where the device can hover, so without
-            // hover the trigger is hidden outright until the message is tapped open.
-            revealed ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:hidden'
-          )}
-        >
+        <button type="button" aria-label={t('thread.addReaction')} className={actionButtonClass}>
           <Smile aria-hidden="true" className="size-4" />
         </button>
       }
     />
   );
+
+  const quote =
+    replyTo &&
+    (replyTo.isMissing ? (
+      <p className="mb-1 rounded-md border-l-2 border-muted-foreground/40 bg-background/60 px-2 py-1 text-caption text-muted-foreground italic">
+        {t('reply.missing')}
+      </p>
+    ) : (
+      <button
+        type="button"
+        onClick={() => onJumpToMessage?.(replyTo.id)}
+        className="mb-1 flex w-full min-w-0 flex-col rounded-md border-l-2 border-primary bg-background/60 px-2 py-1 text-left hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="sr-only">{t('reply.inReplyTo')}</span>
+        {replyTo.authorName && (
+          <span className="truncate text-caption font-medium text-primary">{replyTo.authorName}</span>
+        )}
+        {/* The parent is markdown like any message; its links stay text, the quote being the one control. */}
+        {replyTo.excerpt && (
+          <InlineMarkdown
+            content={replyTo.excerpt}
+            clampLines={1}
+            rawHtml="skip"
+            className="text-caption text-muted-foreground"
+          />
+        )}
+      </button>
+    ));
+
+  // A touch that moves right more than it moves up or down drags the message
+  // along; anything else is left to the thread's scrolling (`touch-pan-y`).
+  // Presses on the message's own controls — reaction pills, links — pass.
+  const handleSwipeStart = (event: PointerEvent<HTMLDivElement>) => {
+    if (!onReply || event.pointerType === 'mouse' || !event.currentTarget.contains(event.target as Node)) return;
+    if ((event.target as HTMLElement).closest('button, a')) return;
+    // A second finger does not take over a drag already under way.
+    if (swipeRef.current?.dragging) return;
+    swipeRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
+  };
+
+  const handleSwipeMove = (event: PointerEvent<HTMLDivElement>) => {
+    const swipe = swipeRef.current;
+    if (!swipe || swipe.pointerId !== event.pointerId) return;
+    const dx = event.clientX - swipe.x;
+    const dy = event.clientY - swipe.y;
+    if (!swipe.dragging) {
+      if (Math.abs(dx) < SWIPE_SLOP_PX && Math.abs(dy) < SWIPE_SLOP_PX) return;
+      if (dx <= Math.abs(dy)) {
+        swipeRef.current = null;
+        return;
+      }
+      swipe.dragging = true;
+    }
+    setSwipeX(Math.min(Math.max(dx, 0), SWIPE_MAX_PX));
+  };
+
+  const handleSwipeEnd = (event: PointerEvent<HTMLDivElement>) => {
+    const swipe = swipeRef.current;
+    if (!swipe || swipe.pointerId !== event.pointerId) return;
+    swipeRef.current = null;
+    if (!swipe.dragging) return;
+    // A swipe is not a tap: the message's time stays as it was.
+    event.stopPropagation();
+    setSwipeX(0);
+    if (event.clientX - swipe.x >= SWIPE_REPLY_PX) onReply?.();
+  };
+
+  const handleSwipeCancel = (event: PointerEvent<HTMLDivElement>) => {
+    if (swipeRef.current?.pointerId !== event.pointerId) return;
+    swipeRef.current = null;
+    setSwipeX(0);
+  };
 
   const bubbleColumn = (
     <div
@@ -163,6 +259,7 @@ export function ChatMessageBubble({
                   message.isPending && 'opacity-60'
                 )}
               >
+                {quote}
                 {/* Markdown joins a single line break into a space; a chat line break
                   (Shift+Enter) should stay one, so paragraphs keep their newlines.
                   Chat floats over the page the user is on, so every web link opens
@@ -175,9 +272,11 @@ export function ChatMessageBubble({
                 />
               </div>
             )}
+          {!hasAttachments && replyAction}
           {!hasAttachments && addReactionTrigger}
         </div>
       )}
+      {!hasText && quote}
       {hasAttachments &&
         (hasText ? (
           <MessageAttachments
@@ -201,32 +300,69 @@ export function ChatMessageBubble({
           onRemove={emoji => onRemoveReaction?.(emoji)}
         />
       )}
-      {/* With media the trigger sits below the attachments and their reactions. */}
-      {hasAttachments && addReactionTrigger}
+      {/* With media the actions sit below the attachments and their reactions. */}
+      {hasAttachments && (replyAction || addReactionTrigger) && (
+        <div className={cn('flex items-center gap-1', isOwn && 'flex-row-reverse')}>
+          {replyAction}
+          {addReactionTrigger}
+        </div>
+      )}
     </div>
   );
 
-  if (!avatarGutter || isOwn) {
-    return bubbleColumn;
-  }
-
-  return (
-    <div className="flex items-start gap-2">
-      <div className="flex w-8 shrink-0 justify-center">
-        {showAvatar && author ? (
-          <UserPresencePopover
-            displayName={author.name}
-            statusMessage={author.statusMessage}
-            presence={author.presence}
-          >
-            <Avatar className="size-8" aria-hidden="true">
-              {author.avatarUrl && <AvatarImage src={author.avatarUrl} alt="" />}
-              <AvatarFallback className="text-caption">{initials(author.name)}</AvatarFallback>
-            </Avatar>
-          </UserPresencePopover>
-        ) : null}
+  const row =
+    !avatarGutter || isOwn ? (
+      bubbleColumn
+    ) : (
+      <div className="flex items-start gap-2">
+        <div className="flex w-8 shrink-0 justify-center">
+          {showAvatar && author ? (
+            <UserPresencePopover
+              displayName={author.name}
+              statusMessage={author.statusMessage}
+              presence={author.presence}
+            >
+              <Avatar className="size-8" aria-hidden="true">
+                {author.avatarUrl && <AvatarImage src={author.avatarUrl} alt="" />}
+                <AvatarFallback className="text-caption">{initials(author.name)}</AvatarFallback>
+              </Avatar>
+            </UserPresencePopover>
+          ) : null}
+        </div>
+        {bubbleColumn}
       </div>
-      {bubbleColumn}
+    );
+
+  // The same tree whether or not the message can be replied to, so a change of that never remounts it.
+  const armed = swipeX >= SWIPE_REPLY_PX;
+  return (
+    <div
+      className={cn('relative', onReply && 'touch-pan-y')}
+      onPointerDown={handleSwipeStart}
+      onPointerMove={handleSwipeMove}
+      onPointerUp={handleSwipeEnd}
+      onPointerCancel={handleSwipeCancel}
+    >
+      {/* Revealed under the message as it is dragged; turns to the accent once a release would reply. */}
+      {swipeX > 0 && (
+        <span
+          aria-hidden="true"
+          style={{ opacity: Math.min(swipeX / SWIPE_REPLY_PX, 1) }}
+          className={cn(
+            'absolute top-1/2 left-0 flex size-8 -translate-y-1/2 items-center justify-center rounded-full',
+            armed ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+          )}
+        >
+          <Reply className="size-4" />
+        </span>
+      )}
+      <div
+        style={swipeX > 0 ? { transform: `translateX(${swipeX}px)` } : undefined}
+        // Follows the finger while dragged; a release short of the threshold snaps back.
+        className={cn(swipeX === 0 && 'motion-safe:transition-transform motion-safe:duration-200')}
+      >
+        {row}
+      </div>
     </div>
   );
 }

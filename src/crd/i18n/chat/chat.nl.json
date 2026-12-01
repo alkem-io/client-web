@@ -93,6 +93,15 @@
     "addReaction": "Reactie toevoegen",
     "options": "Chatopties"
   },
+  "reply": {
+    "action": "Beantwoorden",
+    "replyingTo": "Antwoord aan {{name}}",
+    "you": "Jij",
+    "cancel": "Antwoord annuleren",
+    "inReplyTo": "Als antwoord op",
+    "missing": "Oorspronkelijk bericht niet beschikbaar",
+    "attachment": "Bijlage"
+  },
   "sendConfirmation": {
     "title": "Bericht verzonden",
     "description": "Je bericht is verzonden als een privéchat.",

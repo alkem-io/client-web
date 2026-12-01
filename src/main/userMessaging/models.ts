@@ -72,6 +72,8 @@ export interface ConversationMessage {
   attachments: MessageAttachmentModel[];
   /** Set when this entry is a 1:1 ring rather than a message. */
   call?: ParsedCall;
+  /** The message this one replies to. */
+  replyTo?: { eventId: string };
 }
 
 // GraphQL sender type (from generated types)
