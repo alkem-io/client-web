@@ -395,4 +395,12 @@ describe('ChatMessageBubble links', () => {
     expect(link).not.toHaveAttribute('target');
     expect(link).not.toHaveAttribute('rel');
   });
+
+  test('a remote markdown image renders as a link, never an <img> the reader fetches', () => {
+    const src = 'https://attacker.example/p.png';
+    const { container } = render(<ChatMessageBubble message={{ ...baseMessage, content: `![pixel](${src})` }} />);
+    expect(container.querySelector(`img[src="${src}"]`)).not.toBeInTheDocument();
+    const link = container.querySelector(`a[href="${src}"]`);
+    expect(link).toHaveTextContent('pixel');
+  });
 });
