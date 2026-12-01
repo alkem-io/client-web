@@ -944,6 +944,8 @@
     "downloadVideo": "Télécharger la vidéo",
     "fullscreen": "Passer en plein écran",
     "exitFullscreen": "Quitter le plein écran",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
     "emptyState": {
       "title": "Aucune image pour l'instant",
       "action": "Ajouter des images"
