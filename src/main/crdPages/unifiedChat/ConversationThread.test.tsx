@@ -209,7 +209,18 @@ describe('replies', () => {
     expect(renderedView().replyTarget?.id).toBe('$parent');
   });
 
-  it('a reply chosen while a send is under way is kept when that send fails', async () => {
+  // What the reader did about replies while the send was under way stands when that send fails.
+  it.each([
+    ['another reply chosen', () => renderedView().onReply?.('$other'), '$other'],
+    [
+      'another reply chosen and cancelled',
+      () => {
+        renderedView().onReply?.('$other');
+        renderedView().onCancelReply();
+      },
+      undefined,
+    ],
+  ])('a failed send does not undo %s meanwhile', async (_name, meanwhile, expected) => {
     let fail!: () => void;
     const pending = new Promise<boolean>(resolve => {
       fail = () => resolve(false);
@@ -220,12 +231,12 @@ describe('replies', () => {
     act(() => {
       sending = renderedView().onSendMessage('yes');
     });
-    act(() => renderedView().onReply?.('$other'));
+    act(() => meanwhile());
     await act(async () => {
       fail();
       await sending;
     });
-    expect(renderedView().replyTarget?.id).toBe('$other');
+    expect(renderedView().replyTarget?.id).toBe(expected);
   });
 
   it('a message that has gone from the thread is no longer replied to', async () => {

@@ -1,4 +1,4 @@
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, useRef, useState } from 'react';
 import type { RoomMessageAttachmentInput } from '@/core/apollo/generated/graphql-schema';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { ChatThreadView } from '@/crd/components/chat/ChatThreadView';
@@ -41,15 +41,23 @@ export function ConversationThread({
     roomId ? { roomID: roomId } : undefined
   );
   const [replyToId, setReplyToId] = useState<string>();
+  // Counts the reader's own choices of what to reply to, cancelling included.
+  const replyChoices = useRef(0);
+  const chooseReply = (messageId: string | undefined) => {
+    replyChoices.current += 1;
+    setReplyToId(messageId);
+  };
   const replyEnabled = Boolean(canReply) && files.attachments.length === 0;
   // A message that has gone from the thread is no longer replied to.
   const replyTarget = replyEnabled ? view.messages.find(message => message.id === replyToId) : undefined;
 
-  // The draft and the reply leave the composer together and, when the send is not confirmed, come back together.
+  // The draft and the reply leave the composer together and, when the send is not confirmed, come back
+  // together, unless the reader has chosen or cancelled a reply since: that later choice stands.
   const sendWithDraft = async (text: string, attachmentUpload?: RoomMessageAttachmentInput, sentReplyId?: string) => {
     if (attachmentUpload) return sendEvent(text, attachmentUpload);
     onClearDraft();
     setReplyToId(undefined);
+    const choicesAtSend = replyChoices.current;
     let confirmed: boolean | undefined;
     try {
       confirmed = await sendEvent(text, undefined, sentReplyId);
@@ -57,7 +65,7 @@ export function ConversationThread({
     } finally {
       if (!confirmed) {
         onRestoreDraft(text);
-        setReplyToId(current => current ?? sentReplyId);
+        if (replyChoices.current === choicesAtSend) setReplyToId(sentReplyId);
       }
     }
   };
@@ -68,9 +76,9 @@ export function ConversationThread({
       // a link back to the platform signed out, so in the app those stay in the WebView.
       newTabLinks={isAppMode() ? 'external' : 'all'}
       isSending={view.isSending || files.isSending}
-      onReply={replyEnabled ? setReplyToId : undefined}
+      onReply={replyEnabled ? chooseReply : undefined}
       replyTarget={replyTarget}
-      onCancelReply={() => setReplyToId(undefined)}
+      onCancelReply={() => chooseReply(undefined)}
       onSendMessage={text =>
         files.send(
           text,
