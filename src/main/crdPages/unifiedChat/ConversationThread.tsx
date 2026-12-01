@@ -1,14 +1,19 @@
-import type { ComponentProps } from 'react';
+import { type ComponentProps, useState } from 'react';
 import type { RoomMessageAttachmentInput } from '@/core/apollo/generated/graphql-schema';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { ChatThreadView } from '@/crd/components/chat/ChatThreadView';
 import { useConversationAttachments } from './attachments/useConversationAttachments';
 import { useConversationStorageConfig } from './attachments/useConversationStorageConfig';
 
-type Props = Omit<ComponentProps<typeof ChatThreadView>, 'onSendMessage'> & {
+type Props = Omit<
+  ComponentProps<typeof ChatThreadView>,
+  'onSendMessage' | 'onReply' | 'replyTarget' | 'onCancelReply'
+> & {
   conversationId: string;
   roomId: string | undefined;
   attachmentsAllowed: boolean;
+  /** Messages can be replied to. Not while attachments are staged, since an attachment send carries no reply. */
+  canReply?: boolean;
   /** `replyToId` rides only on a text send; an attachment send carries no reply. */
   sendEvent: (
     text: string,
@@ -19,11 +24,12 @@ type Props = Omit<ComponentProps<typeof ChatThreadView>, 'onSendMessage'> & {
   onRestoreDraft: (text: string) => void;
 };
 
-/** The connector keys this component by conversation, giving each draft its own lifetime. */
+/** The connector keys this component by conversation, giving each draft and reply its own lifetime. */
 export function ConversationThread({
   conversationId,
   roomId,
   attachmentsAllowed,
+  canReply,
   sendEvent,
   onClearDraft,
   onRestoreDraft,
@@ -34,15 +40,25 @@ export function ConversationThread({
     attachmentsAllowed ? storageConfig : undefined,
     roomId ? { roomID: roomId } : undefined
   );
-  const sendWithDraft = async (text: string, attachmentUpload?: RoomMessageAttachmentInput, replyToId?: string) => {
+  const [replyToId, setReplyToId] = useState<string>();
+  const replyEnabled = Boolean(canReply) && files.attachments.length === 0;
+  // A message that has gone from the thread is no longer replied to.
+  const replyTarget = replyEnabled ? view.messages.find(message => message.id === replyToId) : undefined;
+
+  // The draft and the reply leave the composer together and, when the send is not confirmed, come back together.
+  const sendWithDraft = async (text: string, attachmentUpload?: RoomMessageAttachmentInput, sentReplyId?: string) => {
     if (attachmentUpload) return sendEvent(text, attachmentUpload);
     onClearDraft();
+    setReplyToId(undefined);
     let confirmed: boolean | undefined;
     try {
-      confirmed = await sendEvent(text, undefined, replyToId);
+      confirmed = await sendEvent(text, undefined, sentReplyId);
       return confirmed;
     } finally {
-      if (!confirmed) onRestoreDraft(text);
+      if (!confirmed) {
+        onRestoreDraft(text);
+        setReplyToId(current => current ?? sentReplyId);
+      }
     }
   };
   return (
@@ -52,10 +68,13 @@ export function ConversationThread({
       // a link back to the platform signed out, so in the app those stay in the WebView.
       newTabLinks={isAppMode() ? 'external' : 'all'}
       isSending={view.isSending || files.isSending}
-      onSendMessage={(text, replyToId) =>
+      onReply={replyEnabled ? setReplyToId : undefined}
+      replyTarget={replyTarget}
+      onCancelReply={() => setReplyToId(undefined)}
+      onSendMessage={text =>
         files.send(
           text,
-          (body, attachmentUpload) => sendWithDraft(body, attachmentUpload, replyToId),
+          (body, attachmentUpload) => sendWithDraft(body, attachmentUpload, replyTarget?.id),
           () => {}
         )
       }

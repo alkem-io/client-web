@@ -99,7 +99,7 @@ describe('ChatThreadView scrolling', () => {
     });
     scrollTo(300);
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
-    expect(onSendMessage).toHaveBeenCalledWith('hello', undefined);
+    expect(onSendMessage).toHaveBeenCalledWith('hello');
     expect(scroller.scrollTop).toBe(BOTTOM);
   });
 

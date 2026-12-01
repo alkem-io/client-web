@@ -1,6 +1,6 @@
 import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UnifiedChatPanelConnector } from './UnifiedChatPanelConnector';
 
 const notifyMock = vi.fn();
@@ -48,11 +48,13 @@ vi.mock('./dataMapper', () => ({
   sortUnifiedConversations: (c: unknown) => c,
   withActiveCallsFirst: (items: unknown) => items,
 }));
+const room = vi.hoisted(() => ({ isEncrypted: false as boolean | null }));
 vi.mock('@/main/userMessaging/useConversationMessages', () => ({
   useConversationMessages: () => ({
     messages: [{ id: 'm1', reactions: [{ id: 'r1', emoji: '👍', sender: { id: 'me' } }] }],
     readUpToEventId: 'm1',
     isLoading: false,
+    isEncrypted: room.isEncrypted,
   }),
 }));
 
@@ -141,6 +143,17 @@ describe('UnifiedChatPanelConnector read marker', () => {
 });
 
 describe('UnifiedChatPanelConnector replies', () => {
+  afterEach(() => {
+    room.isEncrypted = false;
+  });
+
+  // An encrypted room's sends cannot carry a reply, so none is offered until the room is known not to be one.
+  it.each([true, null])('offers no replies while the room is encrypted or not yet known (%s)', isEncrypted => {
+    room.isEncrypted = isEncrypted;
+    render(<UnifiedChatPanelConnector />);
+    expect(threadProps.canReply).toBe(false);
+  });
+
   it('offers replies and sends the replied-to message with the text, and none once the reply is dropped', async () => {
     render(<UnifiedChatPanelConnector />);
     expect(threadProps.canReply).toBe(true);

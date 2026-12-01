@@ -47,20 +47,6 @@ export const useConversationView = (
   const matrixClient = useMatrixClient();
   const lastMarkedRef = useRef<string | null>(null);
   const isDocumentActive = useIsDocumentActive();
-  // Held by room, so it never speaks for the conversation opened after it.
-  const [encryptedRoomId, setEncryptedRoomId] = useState<string>();
-
-  useEffect(() => {
-    const roomId = conversation?.roomId;
-    if (!roomId) return;
-    let current = true;
-    void isEncryptedRoom(matrixClient, roomId).then(encrypted => {
-      if (current && encrypted) setEncryptedRoomId(roomId);
-    });
-    return () => {
-      current = false;
-    };
-  }, [conversation?.roomId, matrixClient]);
 
   // Read receipts are gated on the user being genuinely present — the document
   // both visible and focused (FR-018b). This is not cosmetic: the server cancels
@@ -248,8 +234,6 @@ export const useConversationView = (
 
   return {
     isSending: isSendingAttachments || isSendingDirect,
-    /** A send into this room goes through the server, which cannot carry a reply. */
-    isEncrypted: Boolean(conversation?.roomId) && encryptedRoomId === conversation?.roomId,
     handleLeaveGroup,
     handleSendMessage,
     handleAddReaction,

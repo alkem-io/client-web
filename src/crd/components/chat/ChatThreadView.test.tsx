@@ -322,88 +322,91 @@ describe('ChatThreadView — calls', () => {
 describe('ChatThreadView — replies', () => {
   const renderReplyThread = (messages: ChatMessage[], props: Partial<Parameters<typeof ChatThreadView>[0]> = {}) => {
     const onSendMessage = vi.fn();
+    const onReply = vi.fn();
+    const onCancelReply = vi.fn();
     render(
       <ChatThreadView
         conversation={direct}
         messages={messages}
         messagesLoading={false}
         locale="en-GB"
-        canReply={true}
+        onReply={onReply}
+        onCancelReply={onCancelReply}
         onSendMessage={onSendMessage}
         draft="my answer"
         onDraftChange={vi.fn()}
         {...props}
       />
     );
-    const replyTo = (content: string) =>
-      fireEvent.click(within(rowFor(content)).getByRole('button', { name: 'reply.action' }));
     const send = () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
-    return { onSendMessage, replyTo, send };
+    return { onSendMessage, onReply, onCancelReply, send };
   };
 
-  test('Reply shows what is being replied to above the composer and sends the reply with its target', () => {
-    const { onSendMessage, replyTo, send } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })]);
-    replyTo('the question');
+  test('Reply names the message to the consumer and moves to the composer', () => {
+    const { onReply } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })]);
+    fireEvent.click(within(rowFor('the question')).getByRole('button', { name: 'reply.action' }));
+    expect(onReply).toHaveBeenCalledExactlyOnceWith('m1');
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    // Which message is replied to is the consumer's to hold: nothing shows until it says so.
+    expect(screen.queryByTestId('chat-reply-banner')).not.toBeInTheDocument();
+  });
+
+  test('the message being replied to shows above the composer, and sending passes the text alone', () => {
+    const question = msg(at(14, 9, 0), { content: 'the question' });
+    const { onSendMessage, send } = renderReplyThread([question], { replyTarget: question });
     const banner = screen.getByTestId('chat-reply-banner');
     expect(banner).toHaveTextContent('reply.replyingTo');
     expect(banner).toHaveTextContent('the question');
-    expect(screen.getByRole('textbox')).toHaveFocus();
 
     send();
-    expect(onSendMessage).toHaveBeenCalledWith('my answer', 'm1');
-    expect(screen.queryByTestId('chat-reply-banner')).not.toBeInTheDocument();
+    expect(onSendMessage).toHaveBeenCalledExactlyOnceWith('my answer');
   });
 
-  test('cancelling the reply sends the next message without one', () => {
-    const { onSendMessage, replyTo, send } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })]);
-    replyTo('the question');
+  test('the cancel control asks the consumer to drop the reply', () => {
+    const question = msg(at(14, 9, 0), { content: 'the question' });
+    const { onCancelReply } = renderReplyThread([question], { replyTarget: question });
     fireEvent.click(screen.getByRole('button', { name: 'reply.cancel' }));
-    expect(screen.queryByTestId('chat-reply-banner')).not.toBeInTheDocument();
-
-    send();
-    expect(onSendMessage).toHaveBeenCalledWith('my answer', undefined);
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('textbox')).toHaveFocus();
   });
 
   test('the banner shows the message as markdown, never as its source', () => {
-    const { replyTo } = renderReplyThread([msg(at(14, 9, 0), { content: 'the **question**' })]);
-    replyTo('question');
+    const question = msg(at(14, 9, 0), { content: 'the **question**' });
+    renderReplyThread([question], { replyTarget: question });
     const banner = screen.getByTestId('chat-reply-banner');
     expect(banner).toHaveTextContent('the question');
     expect(banner).not.toHaveTextContent('**');
   });
 
-  test('a send that fails offers its reply again', async () => {
-    const { replyTo, send } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })], {
-      onSendMessage: vi.fn().mockResolvedValue(false),
-    });
-    replyTo('the question');
-    await act(async () => {
-      send();
-    });
-    expect(screen.getByTestId('chat-reply-banner')).toHaveTextContent('the question');
-  });
-
   test('Escape in the composer cancels the reply, and is claimed so the panel does not act on it too', () => {
-    const { replyTo } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })]);
-    replyTo('the question');
+    const question = msg(at(14, 9, 0), { content: 'the question' });
+    const { onCancelReply } = renderReplyThread([question], { replyTarget: question });
     const escapeKey = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     act(() => {
       screen.getByRole('textbox').dispatchEvent(escapeKey);
     });
-    expect(screen.queryByTestId('chat-reply-banner')).not.toBeInTheDocument();
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
     expect(escapeKey.defaultPrevented).toBe(true);
   });
 
-  test('no Reply without canReply, nor while attachments are staged', () => {
-    const messages = [msg(at(14, 9, 0), { content: 'the question' })];
-    const { unmount } = render(<ChatThreadView messages={messages} messagesLoading={false} onSendMessage={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: 'reply.action' })).not.toBeInTheDocument();
-    unmount();
-
-    renderReplyThread(messages, {
-      attachmentsEnabled: true,
-      attachments: [{ id: 'a1', name: 'photo.png', status: 'ready' }],
+  test('Escape with no reply under way is left for the panel', () => {
+    const { onCancelReply } = renderReplyThread([msg(at(14, 9, 0), { content: 'the question' })]);
+    const escapeKey = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => {
+      screen.getByRole('textbox').dispatchEvent(escapeKey);
     });
+    expect(onCancelReply).not.toHaveBeenCalled();
+    expect(escapeKey.defaultPrevented).toBe(false);
+  });
+
+  test('no Reply unless the consumer takes replies', () => {
+    render(
+      <ChatThreadView
+        messages={[msg(at(14, 9, 0), { content: 'the question' })]}
+        messagesLoading={false}
+        onSendMessage={vi.fn()}
+      />
+    );
     expect(screen.queryByRole('button', { name: 'reply.action' })).not.toBeInTheDocument();
   });
 

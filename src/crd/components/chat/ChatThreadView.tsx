@@ -27,10 +27,13 @@ type ChatThreadViewProps = {
   canReact?: boolean;
   /**
    * Messages can be replied to: each offers a Reply action (and a swipe right on
-   * touch), and the composer shows what is being replied to. Not while attachments
-   * are staged, since an attachment send carries no reply.
+   * touch) that calls this with the message's id. The consumer owns which message
+   * is being replied to, since that decides what is sent.
    */
-  canReply?: boolean;
+  onReply?: (messageId: string) => void;
+  /** The message being replied to, shown above the composer with a cancel control. */
+  replyTarget?: ChatMessage;
+  onCancelReply?: () => void;
   /** Which links in messages open in a new tab; see `ChatMessageBubble`. */
   newTabLinks?: NewTabLinks;
   /** Guidance only: the assistant is generating a reply — show a loader, disable input. */
@@ -41,11 +44,7 @@ type ChatThreadViewProps = {
    */
   draft?: string;
   onDraftChange?: (value: string) => void;
-  /**
-   * `replyToId` is the message being replied to, when there is one. Resolving
-   * `false` says the send failed; the reply it was for is then offered again.
-   */
-  onSendMessage?: (content: string, replyToId?: string) => void | Promise<boolean | undefined>;
+  onSendMessage?: (content: string) => void;
   /** Whether the reader is at the latest message; false once they scroll up to read older ones. */
   onFollowingChange?: (following: boolean) => void;
   onAddReaction?: (messageId: string, emoji: string) => void;
@@ -87,7 +86,9 @@ export function ChatThreadView({
   currentUser,
   isSending,
   canReact,
-  canReply,
+  onReply,
+  replyTarget,
+  onCancelReply,
   newTabLinks,
   isAwaitingGuidanceResponse,
   draft,
@@ -113,12 +114,7 @@ export function ChatThreadView({
   const [following, setFollowingState] = useState(true);
   const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(() => new Set());
   const composerRef = useRef<HTMLDivElement>(null);
-  // The consumer keys this view by conversation, so the reply target never outlives its thread.
-  const [replyToId, setReplyToId] = useState<string>();
   const [highlightedId, setHighlightedId] = useState<string>();
-
-  const replyEnabled = Boolean(canReply && onSendMessage) && !attachments?.length;
-  const replyTarget = replyEnabled ? messages.find(message => message.id === replyToId) : undefined;
 
   const lastMessageId = messages.length > 0 ? messages[messages.length - 1].id : null;
   const runFlags = computeMessageRunFlags(messages, conversation?.isGroup ?? false);
@@ -157,12 +153,12 @@ export function ChatThreadView({
   const focusComposer = () => composerRef.current?.querySelector('textarea')?.focus();
 
   const startReply = (id: string) => {
-    setReplyToId(id);
+    onReply?.(id);
     focusComposer();
   };
 
   const cancelReply = () => {
-    setReplyToId(undefined);
+    onCancelReply?.();
     focusComposer();
   };
 
@@ -267,7 +263,7 @@ export function ChatThreadView({
                   newTabLinks={newTabLinks}
                   onAddReaction={onAddReaction ? emoji => onAddReaction(message.id, emoji) : undefined}
                   onRemoveReaction={onRemoveReaction ? emoji => onRemoveReaction(message.id, emoji) : undefined}
-                  onReply={replyEnabled && hasTime && !message.isPending ? () => startReply(message.id) : undefined}
+                  onReply={onReply && hasTime && !message.isPending ? () => startReply(message.id) : undefined}
                   onJumpToMessage={jumpToMessage}
                   wrapBubble={hasTime ? withTimeTooltip : undefined}
                 />
@@ -391,7 +387,7 @@ export function ChatThreadView({
           className="shrink-0 border-t border-border p-2"
           // Escape drops the reply before it reaches the panel, which would otherwise step back or close.
           onKeyDown={event => {
-            if (replyTarget && claimEscape(event.nativeEvent)) setReplyToId(undefined);
+            if (replyTarget && claimEscape(event.nativeEvent)) onCancelReply?.();
           }}
         >
           {replyTarget && (
@@ -432,12 +428,7 @@ export function ChatThreadView({
             // Sending takes the reader to their message, wherever they were reading.
             onSubmit={content => {
               jumpToLatest();
-              const sentReplyId = replyTarget?.id;
-              setReplyToId(undefined);
-              // The consumer restores the draft of a failed send; its reply target comes back with it.
-              void Promise.resolve(onSendMessage(content, sentReplyId)).then(sent => {
-                if (sent === false) setReplyToId(current => current ?? sentReplyId);
-              });
+              onSendMessage(content);
             }}
             disabled={isSending || isAwaitingGuidanceResponse}
             refocusAfterSubmit={true}
