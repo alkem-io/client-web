@@ -328,3 +328,25 @@ it('a host without the Message action never asks for the Message verdict', () =>
   expect(harness.profileArgs).not.toHaveBeenCalledWith(expect.anything(), true, true);
   expect(harness.profileArgs).toHaveBeenCalledWith(expect.anything(), true, false);
 });
+
+it('shows your own reaction as soon as Matrix acknowledges it, before the next sync (PX-GAP-19)', async () => {
+  harness.events = [
+    ...seeded,
+    {
+      eventId: '$peer-reaction',
+      type: 'm.reaction',
+      sender: `@peer:${host}`,
+      timestamp: 2,
+      content: { 'm.relates_to': { rel_type: 'm.annotation', event_id: '$root', key: '👍' } },
+    },
+  ];
+  client.sendEvent.mockResolvedValueOnce({ event_id: '$my-reaction' });
+  render(<Harness privileges={[...writer, AuthorizationPrivilege.CreateMessageReaction]} />);
+
+  await act(async () => fireEvent.click(within(card('First comment')).getByRole('button', { name: /👍\s*1/ })));
+
+  expect(client.sendEvent).toHaveBeenCalledExactlyOnceWith(matrixRoomId, 'm.reaction', {
+    'm.relates_to': { rel_type: 'm.annotation', event_id: '$root', key: '👍' },
+  });
+  await waitFor(() => expect(within(card('First comment')).getByRole('button', { name: /👍\s*2/ })).toBeTruthy());
+});
