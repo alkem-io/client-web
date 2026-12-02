@@ -159,6 +159,37 @@ describe('useUnifiedConversations', () => {
     expect(result.current.badge).toBe(1);
   });
 
+  it('shows a group avatar through the authenticated v1 media request (PX-GAP-18)', async () => {
+    const client = makeClient();
+    const room = storeRoom(client, groupId, 'join', 'Project group');
+    room.currentState.setStateEvents([
+      new MatrixEvent({
+        type: EventType.RoomAvatar,
+        room_id: room.roomId,
+        state_key: '',
+        sender: me,
+        content: { url: 'mxc://test.example/group-photo' },
+      }),
+    ]);
+    const request = vi.spyOn(client.http, 'authedRequest').mockResolvedValue(new Blob(['png']) as never);
+    URL.createObjectURL ??= () => '';
+    URL.revokeObjectURL ??= () => undefined;
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:group-photo');
+    setActiveClient(client);
+
+    const { result } = renderHook(useUnifiedConversations);
+
+    await vi.waitFor(() => expect(result.current.conversations[0]?.avatarUri).toBe('blob:group-photo'));
+    expect(request).toHaveBeenCalledWith(
+      'GET',
+      '/media/download/test.example/group-photo',
+      undefined,
+      undefined,
+      expect.objectContaining({ prefix: '/_matrix/client/v1', rawResponseBody: true })
+    );
+    vi.restoreAllMocks();
+  });
+
   it("flags a conversation the user pinned, from its room's summary", () => {
     const client = makeClient();
     storeRoom(client, groupId, 'join', 'Pinned group');

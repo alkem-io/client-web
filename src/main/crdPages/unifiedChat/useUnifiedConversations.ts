@@ -4,6 +4,7 @@ import { useMatrixSessionEstablishing } from '@/core/matrix/activeClient';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { displayedUnreadCount, useConversationSummaries } from '@/main/userMessaging/matrix/conversationSummaryStore';
 import { nativeEntityId } from '@/main/userMessaging/matrix/matrixRooms';
+import { useNativeAvatarUrls } from '@/main/userMessaging/matrix/nativeRoomMedia';
 import { toConversationMessage } from '@/main/userMessaging/matrix/toConversationMessage';
 import { useMatrixPresence } from '@/main/userMessaging/matrix/useMatrixPresence';
 import type { ConversationMember } from '@/main/userMessaging/models';
@@ -37,6 +38,15 @@ export const useUnifiedConversations = () => {
   const establishing = useMatrixSessionEstablishing();
   const summaries = useConversationSummaries(rooms.map(({ id }) => id));
   const peers = client ? directPeers(client, direct) : new Map<string, string>();
+  const avatars = useNativeAvatarUrls(
+    client,
+    rooms
+      .flatMap(({ room }) => [
+        room.getMxcAvatarUrl() ?? [],
+        ...room.getJoinedMembers().map(member => member.getMxcAvatarUrl() ?? []),
+      ])
+      .flat()
+  );
   const statuses = useMatrixPresence(
     client
       ? [
@@ -70,7 +80,7 @@ export const useUnifiedConversations = () => {
                       ? ActorType.VirtualContributor
                       : undefined,
                 displayName: member.rawDisplayName || member.name,
-                avatarUri: mxc ? (client.mxcUrlToHttp(mxc) ?? undefined) : undefined,
+                avatarUri: mxc ? avatars.get(mxc) : undefined,
                 presence: statuses.get(memberId)?.presence ?? 'unknown',
                 statusMessage: statuses.get(memberId)?.statusMessage,
               },
@@ -82,11 +92,7 @@ export const useUnifiedConversations = () => {
           const name = room.currentState.getStateEvents('m.room.name', '')?.getContent().name;
           const roomDisplayName = isGroup && typeof name === 'string' && name ? name : undefined;
           const roomAvatar = room.getMxcAvatarUrl();
-          const avatarUri = isGroup
-            ? roomAvatar
-              ? (client.mxcUrlToHttp(roomAvatar) ?? undefined)
-              : undefined
-            : peer?.avatarUri;
+          const avatarUri = isGroup ? (roomAvatar ? avatars.get(roomAvatar) : undefined) : peer?.avatarUri;
           const summary = summaries?.get(id);
           const self = client.getUserId();
           const createdAt =
