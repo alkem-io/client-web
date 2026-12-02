@@ -132,7 +132,10 @@ export default defineConfig({
     {
       name: 'generate-meta-json',
       config() {
-        generateMetaJson();
+        // The app's own version comes from the same read of package.json as meta.json. `.env` takes it
+        // from the launcher's environment, which a dev server restarted by a version bump still holds
+        // stale: the two then differ and the "new version" banner shows until a manual restart.
+        return { define: { 'import.meta.env.VITE_VERSION': JSON.stringify(generateMetaJson()) } };
       },
       buildStart() {
         generateMetaJson();
