@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getActiveClient, isSessionEstablishing } from './activeClient';
+import { getActiveClient, getSyncState, isSessionEstablishing } from './activeClient';
 import { stopActiveSession } from './activeSession';
 import { establishSession } from './sessionController';
 
@@ -70,6 +70,10 @@ describe('the Matrix platform session', () => {
     callbacks.get('sync')?.('PREPARED');
     expect(getActiveClient()).toBe(sync);
     expect(isSessionEstablishing()).toBe(false);
+    // PX-GAP-17: the connection-lost notice reads the active client's sync state.
+    expect(getSyncState()).toBe('PREPARED');
+    callbacks.get('sync')?.(failure);
+    expect(getSyncState()).toBe(failure);
     expect(createClient.mock.calls[1][0]).toMatchObject({ userId: access.userId, deviceId: 'TAB' });
     expect(createClient.mock.calls[1][0]).not.toHaveProperty('accessToken');
     const first = sync.makeTxnId();

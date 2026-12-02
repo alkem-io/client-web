@@ -1,5 +1,5 @@
 import { v4 as uuid } from 'uuid';
-import { getActiveClient, setActiveClient, setSessionEstablishing } from './activeClient';
+import { getActiveClient, setActiveClient, setSessionEstablishing, setSyncState } from './activeClient';
 import { registerActiveSession, unregisterActiveSession } from './activeSession';
 import { matrixSessionFetch, sessionEndpoint, withTabInstance } from './nativeMatrixSessionFetch';
 import { quietSdkLogging } from './sdkLogging';
@@ -55,6 +55,9 @@ export async function establishSession(
         if (signal.aborted) return;
         if (state === SyncState.Prepared) {
           setActiveClient(client);
+        }
+        if (getActiveClient() === client) {
+          setSyncState(state ?? null);
         }
         if (state === SyncState.Prepared || state === SyncState.Reconnecting || state === SyncState.Error) {
           setSessionEstablishing(false);
