@@ -28,6 +28,8 @@ type TimelineState = {
   readonly isLoading: boolean;
   readonly error?: Error;
   readonly acceptSentEvent?: (event: RawEvent) => void;
+  /** Whether the room is end-to-end encrypted; null until the room is found. */
+  readonly isEncrypted: boolean | null;
 };
 
 const backfill = async (client: MatrixClient, room: Room, isCancelled: () => boolean, onPage: () => void) => {
@@ -65,6 +67,7 @@ const useConversationTimeline = (
     messages: [],
     readUpToEventId: null,
     isLoading: false,
+    isEncrypted: null,
   });
   // Read by the subscription's refresh, so showing calls or not re-projects the loaded events in place:
   // loading them again would blank the thread and lose its scroll position.
@@ -78,7 +81,7 @@ const useConversationTimeline = (
     }
     const matrixRoomId = nativeMatrixId(roomKey, '!', client);
     if (!matrixRoomId) {
-      setState({ roomKey, messages: [], readUpToEventId: null, isLoading: false });
+      setState({ roomKey, messages: [], readUpToEventId: null, isLoading: false, isEncrypted: null });
       return;
     }
     const release = onDemand ? retainMatrixSyncRoom(matrixRoomId) : undefined;
@@ -123,6 +126,8 @@ const useConversationTimeline = (
           { withCalls, inGroup, now }
         ),
         isLoading: loading,
+        // An on-demand timeline can show history before sync has the room.
+        isEncrypted: room ? room.hasEncryptionStateEvent() : null,
         error: pageError,
         acceptSentEvent: onDemand ? acceptSentEvent : undefined,
       });
@@ -187,7 +192,13 @@ const useConversationTimeline = (
       }
     };
 
-    setState({ roomKey, messages: [], readUpToEventId: null, isLoading: Boolean(room) || onDemand });
+    setState({
+      roomKey,
+      messages: [],
+      readUpToEventId: null,
+      isLoading: Boolean(room) || onDemand,
+      isEncrypted: null,
+    });
     client.on(ROOM_TIMELINE as never, onTimeline as never);
     client.on(ROOM_REDACTION as never, onTimeline as never);
     client.on(ROOM_LOCAL_ECHO_UPDATED as never, onLocalEcho as never);
@@ -216,15 +227,21 @@ const useConversationTimeline = (
   if (!client) {
     // Without a client the thread waits only while the session is being established
     // (silent sign-in can take a while); not configured or failed shows the empty state.
-    return { messages: [], readUpToEventId: null, isLoading: Boolean(alkemioRoomId) && establishing };
+    return {
+      messages: [],
+      readUpToEventId: null,
+      isLoading: Boolean(alkemioRoomId) && establishing,
+      isEncrypted: null,
+    };
   }
   if (state.roomKey !== roomKey) {
-    return { messages: [], readUpToEventId: null, isLoading: Boolean(roomKey) };
+    return { messages: [], readUpToEventId: null, isLoading: Boolean(roomKey), isEncrypted: null };
   }
   return {
     messages: state.messages,
     readUpToEventId: state.readUpToEventId,
     isLoading: state.isLoading,
+    isEncrypted: state.isEncrypted,
     error: state.error,
     acceptSentEvent: state.acceptSentEvent,
   };

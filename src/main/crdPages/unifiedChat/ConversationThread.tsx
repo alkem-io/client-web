@@ -1,65 +1,86 @@
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, useRef, useState } from 'react';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { ChatThreadView } from '@/crd/components/chat/ChatThreadView';
-import type { ChatMessage } from '@/crd/components/chat/types';
 import { type SendEvent, useConversationAttachments } from './attachments/useConversationAttachments';
 import { useConversationStorageConfig } from './attachments/useConversationStorageConfig';
 
-type Props = Omit<ComponentProps<typeof ChatThreadView>, 'onSendMessage'> & {
+type Props = Omit<
+  ComponentProps<typeof ChatThreadView>,
+  'onSendMessage' | 'onReply' | 'replyTarget' | 'onCancelReply'
+> & {
   conversationId: string;
   roomId: string | undefined;
   attachmentsAllowed: boolean;
-  sendEvent: (...args: [...Parameters<SendEvent>, replyTo?: string]) => ReturnType<SendEvent>;
+  /** Messages can be replied to. Not while attachments are staged, since an attachment send carries no reply. */
+  canReply?: boolean;
+  /** `replyToId` rides only on a text send; an attachment send carries no reply. */
+  sendEvent: (...args: [...Parameters<SendEvent>, replyToId?: string]) => ReturnType<SendEvent>;
   onClearDraft: () => void;
   onRestoreDraft: (text: string) => void;
 };
 
-const preview = (message: ChatMessage | undefined): string | undefined =>
-  message ? message.content || message.attachments?.[0]?.displayName || '' : undefined;
-
-/** The connector keys this component by conversation, giving each draft its own lifetime. */
+/** The connector keys this component by conversation, giving each draft and reply its own lifetime. */
 export function ConversationThread({
   conversationId,
   roomId,
   attachmentsAllowed,
+  canReply,
   sendEvent,
   onClearDraft,
   onRestoreDraft,
   ...view
 }: Props) {
-  const [replyTo, setReplyTo] = useState<string>();
-  const loadedMessages = new Map(view.messages.map(message => [message.id, message]));
   const { storageConfig } = useConversationStorageConfig(attachmentsAllowed ? conversationId : undefined);
   const files = useConversationAttachments(
     attachmentsAllowed ? storageConfig : undefined,
     roomId ? { roomID: roomId } : undefined
   );
-  const sendWithDraft: SendEvent = async (text, attachmentUpload) => {
+  const [replyToId, setReplyToId] = useState<string>();
+  // Counts the reader's own choices of what to reply to, cancelling included.
+  const replyChoices = useRef(0);
+  const chooseReply = (messageId: string | undefined) => {
+    replyChoices.current += 1;
+    setReplyToId(messageId);
+  };
+  const replyEnabled = Boolean(canReply) && files.attachments.length === 0;
+  // A message that has gone from the thread is no longer replied to.
+  const replyTarget = replyEnabled ? view.messages.find(message => message.id === replyToId) : undefined;
+
+  // The draft and the reply leave the composer together and, when the send is not confirmed, come back
+  // together, unless the reader has chosen or cancelled a reply since: that later choice stands.
+  const sendWithDraft = async (...[text, attachmentUpload, sentReplyId]: Parameters<Props['sendEvent']>) => {
     if (attachmentUpload) return sendEvent(text, attachmentUpload);
     onClearDraft();
+    setReplyToId(undefined);
+    const choicesAtSend = replyChoices.current;
     let confirmed: boolean | undefined;
     try {
-      confirmed = await (replyTo ? sendEvent(text, undefined, replyTo) : sendEvent(text));
-      if (confirmed) setReplyTo(undefined);
+      confirmed = await sendEvent(text, undefined, sentReplyId);
       return confirmed;
     } finally {
-      if (!confirmed) onRestoreDraft(text);
+      if (!confirmed) {
+        onRestoreDraft(text);
+        if (replyChoices.current === choicesAtSend) setReplyToId(sentReplyId);
+      }
     }
   };
   return (
     <ChatThreadView
       {...view}
-      messages={view.messages.map(message =>
-        message.replyTo ? { ...message, replyPreview: preview(loadedMessages.get(message.replyTo)) } : message
-      )}
-      onReply={view.conversation && !view.conversation.isGuidance ? setReplyTo : undefined}
-      replyPreview={replyTo ? (preview(loadedMessages.get(replyTo)) ?? '') : undefined}
-      onCancelReply={() => setReplyTo(undefined)}
       // The iOS shell opens every `_blank` link in Safari, whose separate cookie jar would leave
       // a link back to the platform signed out, so in the app those stay in the WebView.
       newTabLinks={isAppMode() ? 'external' : 'all'}
       isSending={view.isSending || files.isSending}
-      onSendMessage={text => files.send(text, sendWithDraft, () => {})}
+      onReply={replyEnabled ? chooseReply : undefined}
+      replyTarget={replyTarget}
+      onCancelReply={() => chooseReply(undefined)}
+      onSendMessage={text =>
+        files.send(
+          text,
+          (body, attachmentUpload) => sendWithDraft(body, attachmentUpload, replyTarget?.id),
+          () => {}
+        )
+      }
       attachmentsEnabled={files.enabled}
       attachments={files.attachments}
       onAttachFiles={files.attachFiles}

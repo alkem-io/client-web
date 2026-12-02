@@ -282,6 +282,35 @@ describe('useConversationView — writes go straight to Synapse', () => {
     expect(sendMessageMutationMock).not.toHaveBeenCalled();
   });
 
+  it('a text reply carries m.in_reply_to and only the user text in the body', async () => {
+    const { result } = renderHook(() => useConversationView(conversation, null));
+
+    await act(async () => {
+      await result.current.handleSendMessage(' yes ', undefined, '$parent');
+    });
+
+    expect(sendEventMock).toHaveBeenCalledExactlyOnceWith(
+      '!matrix-room-1',
+      'm.room.message',
+      { msgtype: 'm.text', body: 'yes', 'm.relates_to': { 'm.in_reply_to': { event_id: '$parent' } } },
+      'txn-1'
+    );
+  });
+
+  it('a reply into an encrypted room goes through sendMessageToRoom without a relation', async () => {
+    const { result } = renderHook(() => useConversationView(conversation, null));
+
+    roomState.encrypted = true;
+    await act(async () => {
+      await result.current.handleSendMessage('yes', undefined, '$parent');
+    });
+
+    expect(sendMessageMutationMock.mock.calls).toEqual([
+      [{ variables: { messageData: { roomID: 'room-1', message: 'yes' } } }],
+    ]);
+    expect(sendEventMock).not.toHaveBeenCalled();
+  });
+
   it('a text send into an end-to-end encrypted room goes through sendMessageToRoom, not Synapse', async () => {
     // This client has no crypto, so matrix-js-sdk would refuse the direct send outright.
     roomState.encrypted = true;

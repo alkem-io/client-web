@@ -135,7 +135,11 @@ export const useConversationView = (
     return Boolean(matrixRoomId && matrixClient.getRoom(matrixRoomId)?.hasEncryptionStateEvent());
   };
 
-  const handleSendMessage = async (message: string, attachmentUpload?: UploadedRoomAttachment, replyTo?: string) => {
+  const handleSendMessage = async (
+    message: string,
+    attachmentUpload?: UploadedRoomAttachment,
+    replyToEventId?: string
+  ) => {
     const text = message.trim();
     if (!conversation?.roomId || (!text && !attachmentUpload)) return;
     const roomId = conversation.roomId;
@@ -146,7 +150,7 @@ export const useConversationView = (
       matrixClient.getDeviceId(),
       roomId,
       text,
-      replyTo,
+      replyToEventId,
       attachmentUpload?.externalReference,
     ]);
     let attempt = pendingText.current;
@@ -175,7 +179,7 @@ export const useConversationView = (
       const content = {
         ...(media ?? { msgtype: TEXT }),
         body: text,
-        ...(replyTo ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyTo } } } : {}),
+        ...(replyToEventId ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyToEventId } } } : {}),
       };
       await sendDirect(
         roomId,

@@ -148,9 +148,9 @@ export const UnifiedChatPanelConnector = ({
     !selectedConversation && selectedConversationId === newlyCreatedConversationId ? selectedRoomId : null;
   const {
     messages: rawMessages,
-    replyTargets,
     readUpToEventId,
     isLoading: messagesLoading,
+    isEncrypted,
   } = useConversationMessages(selectedConversation ?? null);
   const isGuidanceThread = selectedConversation?.isGuidance ?? false;
 
@@ -371,11 +371,8 @@ export const UnifiedChatPanelConnector = ({
       }
     : undefined;
 
-  let chatMessages = rawMessages.map(message => {
-    const mapped = mapMessageToChatMessage(message, { currentUserId });
-    const replyTo = replyTargets?.get(message.id);
-    return replyTo ? { ...mapped, replyTo } : mapped;
-  });
+  const loadedMessages = new Map(rawMessages.map(message => [message.id, message]));
+  let chatMessages = rawMessages.map(message => mapMessageToChatMessage(message, { currentUserId, loadedMessages }));
   if (isGuidanceThread && selectedConversation) {
     const vcMember = selectedConversation.members.find(member => member.id === guidanceVcId);
     const author: CommentAuthor = vcMember
@@ -672,6 +669,10 @@ export const UnifiedChatPanelConnector = ({
             isSending={Boolean(pendingRoomId) || isSending}
             // No reactions on the AI assistant thread (incl. the synthetic intro) — FR-016a.
             canReact={Boolean(selectedConversation) && !isGuidanceThread}
+            // Nor replies: the assistant reads only the text of a message. Elsewhere only once
+            // the room is known not to be encrypted: an encrypted room takes its sends through
+            // the server, which has no field for a reply.
+            canReply={Boolean(selectedConversation) && !isGuidanceThread && isEncrypted === false}
             // Background-tracked, but only shown while the guidance thread is open.
             isAwaitingGuidanceResponse={isGuidanceThread && guidanceResponse.awaiting}
             // Keyed by conversation, so re-pointing the open thread (guidance
@@ -682,9 +683,9 @@ export const UnifiedChatPanelConnector = ({
                 setDraft(selectedConversationId, value);
               }
             }}
-            sendEvent={async (message, attachmentUpload, replyTo) => {
+            sendEvent={async (message, attachmentUpload, replyToId) => {
               if (isGuidanceThread) guidanceResponse.markSent();
-              return handleSendMessage(message, attachmentUpload, replyTo);
+              return handleSendMessage(message, attachmentUpload, replyToId);
             }}
             onClearDraft={() => clearDraft(selectedConversationId)}
             onRestoreDraft={text => setDraft(selectedConversationId, text)}

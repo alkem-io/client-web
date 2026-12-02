@@ -952,6 +952,8 @@
     "downloadVideo": "Descargar vídeo",
     "fullscreen": "Entrar en pantalla completa",
     "exitFullscreen": "Salir de pantalla completa",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
     "emptyState": {
       "title": "Aún no hay imágenes",
       "action": "Añadir imágenes"

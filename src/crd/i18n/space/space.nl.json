@@ -952,6 +952,8 @@
     "downloadVideo": "Video downloaden",
     "fullscreen": "Volledig scherm",
     "exitFullscreen": "Volledig scherm verlaten",
+    "zoomIn": "Inzoomen",
+    "zoomOut": "Uitzoomen",
     "emptyState": {
       "title": "Nog geen afbeeldingen",
       "action": "Afbeeldingen toevoegen"

@@ -20,6 +20,7 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
     messages: parsed,
     readUpToEventId,
     isLoading,
+    isEncrypted,
   } = useConversationTimeline(conversation?.roomId ?? null, conversation?.isGroup ?? false);
   const client = useMatrixClient();
   const members = conversation?.members ?? [];
@@ -46,12 +47,10 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
 
   return {
     messages: useAttachmentReadiness(messages, conversation?.roomId),
-    replyTargets: new Map<string, string>(
-      parsed.flatMap(message => (message.replyTo ? [[message.eventId, message.replyTo]] : []))
-    ),
     readUpToEventId,
     roomId: conversation?.roomId ?? null,
     isLoading,
+    isEncrypted,
   };
 };
 

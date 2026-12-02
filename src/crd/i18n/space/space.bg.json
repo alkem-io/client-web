@@ -952,6 +952,8 @@
     "downloadVideo": "Изтегли видео",
     "fullscreen": "Цял екран",
     "exitFullscreen": "Изход от цял екран",
+    "zoomIn": "Увеличаване",
+    "zoomOut": "Намаляване",
     "emptyState": {
       "title": "Все още няма изображения",
       "action": "Добави изображения"

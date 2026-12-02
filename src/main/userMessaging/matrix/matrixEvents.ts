@@ -62,7 +62,7 @@ type ParsedCall = {
 type ParsedMessage = {
   readonly eventId: string;
   readonly body: string;
-  readonly replyTo?: string;
+  /** The root of the thread this message belongs to (`m.thread`). */
   readonly threadRoot?: string;
   readonly timestamp: number;
   readonly sender: string;
@@ -70,6 +70,8 @@ type ParsedMessage = {
   readonly reactions: ParsedReaction[];
   /** Set only on the entry a call makes in the timeline: a 1:1 ring once it has stopped ringing, a group call from its start. */
   readonly call?: ParsedCall;
+  /** The event this message replies to (`m.in_reply_to`). */
+  readonly replyToEventId?: string;
 };
 
 /**
@@ -331,30 +333,57 @@ const projectMessages = (
   return order.flatMap(entry => (typeof entry === 'string' ? (byId.get(entry) ?? []) : entry));
 };
 
+const replyToEventIdOf = (content: Record<string, unknown>): string | undefined => {
+  const relation = content['m.relates_to'] as Record<string, unknown> | undefined;
+  const eventId = (relation?.['m.in_reply_to'] as Record<string, unknown> | undefined)?.event_id;
+  return typeof eventId === 'string' && eventId !== '' ? eventId : undefined;
+};
+
+/** How a reply fallback opens: `> <@user:server> …`, or `> * <@user:server> …` for an emote. */
+const REPLY_FALLBACK_START = /^> (\* )?<@[^>]+>/;
+
+/**
+ * Older clients (Element among them) quote the parent at the top of a reply's
+ * body: lines starting with `>`, the first naming the parent's sender, then a
+ * blank line. The parent is shown from the relation instead, so the quote is
+ * dropped. A quote the author typed themselves stays: it has no sender, or no
+ * blank line after it. So does a body that would be left with nothing.
+ */
+const stripReplyFallback = (body: string): string => {
+  if (!REPLY_FALLBACK_START.test(body)) {
+    return body;
+  }
+  const lines = body.split('\n');
+  const quoted = lines.findIndex(line => !line.startsWith('>'));
+  if (quoted === -1 || lines[quoted] !== '') {
+    return body;
+  }
+  return lines.slice(quoted + 1).join('\n') || body;
+};
+
 const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | undefined => {
   const media = extractMedia(event, homeserver);
   // A sticker's body is alt-text for its image, never message text.
   const isSticker = event.type === EVENT_STICKER;
-  const body = !isSticker && typeof event.content.body === 'string' ? event.content.body : '';
+  const relation = event.content['m.relates_to'] as { rel_type?: unknown; event_id?: unknown } | undefined;
+  const threadRoot =
+    relation?.rel_type === 'm.thread' && typeof relation.event_id === 'string' ? relation.event_id : undefined;
+  // A reply is a plain message or one in a thread; any other relation (an edit, a reaction) is not one.
+  const replyToEventId = relation?.rel_type === undefined || threadRoot ? replyToEventIdOf(event.content) : undefined;
+  const rawBody = !isSticker && typeof event.content.body === 'string' ? event.content.body : '';
+  const body = replyToEventId ? stripReplyFallback(rawBody) : rawBody;
   if (body === '' && !media) {
     return undefined;
   }
-  const relation = event.content['m.relates_to'] as
-    | { rel_type?: unknown; event_id?: unknown; 'm.in_reply_to'?: { event_id?: unknown } }
-    | undefined;
-  const threadRoot =
-    relation?.rel_type === 'm.thread' && typeof relation.event_id === 'string' ? relation.event_id : undefined;
-  const target = relation?.rel_type === undefined || threadRoot ? relation?.['m.in_reply_to']?.event_id : undefined;
-  const replyTo = typeof target === 'string' ? target : undefined;
   return {
     eventId: event.eventId,
     body,
-    ...(replyTo ? { replyTo } : {}),
-    ...(threadRoot ? { threadRoot } : {}),
     timestamp: event.timestamp,
     sender: event.sender,
     media,
     reactions: [],
+    replyToEventId,
+    ...(threadRoot ? { threadRoot } : {}),
   };
 };
 

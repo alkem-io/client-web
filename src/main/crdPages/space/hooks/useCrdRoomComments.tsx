@@ -86,7 +86,7 @@ export function useCrdRoomComments({
       id: message.eventId,
       message: message.body,
       timestamp: message.timestamp,
-      threadID: message.threadRoot ?? message.replyTo,
+      threadID: message.threadRoot ?? message.replyToEventId,
       sender: {
         id,
         type: author?.kind,
