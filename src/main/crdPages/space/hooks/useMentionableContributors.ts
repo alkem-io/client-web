@@ -4,6 +4,7 @@ import {
   useMentionableContributorsLazyQuery,
 } from '@/core/apollo/generated/apollo-hooks';
 import { ActorType } from '@/core/apollo/generated/graphql-schema';
+import { mentionIds } from '@/crd/components/comment/mentionMarkup';
 import type { CrdMentionSearch, CrdMentionSuggestion } from '@/crd/components/comment/types';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
@@ -38,8 +39,17 @@ const hasExcessiveSpaces = (searchTerm: string) => searchTerm.trim().split(' ').
  * Outside any Space (e.g. the platform Forum), no Space ID is available; the
  * hook falls back to the Forum-level `mentionableContributors` field, which is
  * platform-wide and returns all platform Contributors of the default types.
+ *
+ * `mentionedUserIds(body)` returns the actor ids of the users mentioned in a
+ * composed body: the markup carries each suggestion's profile URL, so the ids
+ * come from the suggestions this composer was offered. The sender puts them in
+ * `m.mentions.user_ids` (decision A9.10), the only place the server reads
+ * mentions from.
  */
-export function useMentionableContributors(): CrdMentionSearch {
+export function useMentionableContributors(): {
+  search: CrdMentionSearch;
+  mentionedUserIds: (body: string) => string[];
+} {
   const [querySpaceUsers] = useMentionableContributorsLazyQuery();
   const [queryForumUsers] = useForumMentionableContributorsLazyQuery();
   const { space } = useSpace();
@@ -48,6 +58,7 @@ export function useMentionableContributors(): CrdMentionSearch {
   const emptyQueriesRef = useRef<string[]>([]);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingResolversRef = useRef<Array<(suggestions: CrdMentionSuggestion[]) => void>>([]);
+  const userIdsByUrlRef = useRef(new Map<string, string>());
 
   const spaceID = subspace.id || space.id;
 
@@ -64,7 +75,10 @@ export function useMentionableContributors(): CrdMentionSearch {
     []
   );
 
-  return (search: string): Promise<CrdMentionSuggestion[]> => {
+  const mentionedUserIds = (body: string) =>
+    Array.from(new Set(mentionIds(body).flatMap(url => userIdsByUrlRef.current.get(url) ?? [])));
+
+  const searchContributors = (search: string): Promise<CrdMentionSuggestion[]> => {
     const emptyQueries = emptyQueriesRef.current;
 
     if (
@@ -117,6 +131,8 @@ export function useMentionableContributors(): CrdMentionSearch {
           contributors?.forEach(contributor => {
             if (!contributor.profile?.url) return;
             const isVc = contributor.type === ActorType.VirtualContributor;
+            if (contributor.type === ActorType.User)
+              userIdsByUrlRef.current.set(contributor.profile.url, contributor.id);
             suggestions.push({
               id: contributor.profile.url,
               displayName: contributor.profile.displayName,
@@ -146,4 +162,6 @@ export function useMentionableContributors(): CrdMentionSearch {
       }, MENTION_DEBOUNCE_MS);
     });
   };
+
+  return { search: searchContributors, mentionedUserIds };
 }

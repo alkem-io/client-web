@@ -8,6 +8,7 @@ const ROOM_REDACTION = 'Room.redaction';
 const ROOM_ACCOUNT_DATA = 'Room.accountData';
 const ROOM_LOCAL_ECHO_UPDATED = 'Room.localEchoUpdated';
 const ROOM_TAGS = 'Room.tags';
+const ROOM_UNREAD_NOTIFICATIONS = 'Room.UnreadNotifications';
 const CLIENT_ROOM = 'Room';
 const CLIENT_SYNC = 'sync';
 const DIRECTION_BACKWARD = 'b';
@@ -57,11 +58,6 @@ const resolveMatrixRoomId = (client: MatrixClient, alkemioRoomId: string): Promi
 const nativeEntityId = (matrixId: string, sigil: '@' | '!', client: MatrixClient): string | undefined => {
   const id = matrixId.slice(1, 37);
   return nativeMatrixId(id, sigil, client) === matrixId ? id : undefined;
-};
-
-const fullyReadEventId = (room: Room): string | undefined => {
-  const eventId = room.getAccountData(FULLY_READ)?.getContent()?.event_id;
-  return typeof eventId === 'string' ? eventId : undefined;
 };
 
 const isFavourite = (room: Room): boolean => FAVOURITE_TAG in room.tags;
@@ -118,8 +114,8 @@ export {
   ROOM_REDACTION,
   ROOM_TAGS,
   ROOM_TIMELINE,
+  ROOM_UNREAD_NOTIFICATIONS,
   fetchBackward,
-  fullyReadEventId,
   historyPage,
   homeserverOf,
   isFavourite,

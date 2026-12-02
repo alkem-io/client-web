@@ -16,7 +16,6 @@ import {
   FAVOURITE_TAG,
   FULLY_READ,
   fetchBackward,
-  fullyReadEventId,
   homeserverOf,
   isFavourite,
   liveEvents,
@@ -29,8 +28,8 @@ import {
   ROOM_REDACTION,
   ROOM_TAGS,
   ROOM_TIMELINE,
+  ROOM_UNREAD_NOTIFICATIONS,
 } from './matrixRooms';
-import { BATCH_SIZES, computeUnreadCount } from './unreadCount';
 
 type RoomSummary = {
   readonly lastMessage?: ParsedMessage;
@@ -45,8 +44,10 @@ type RoomSummary = {
 
 type Summaries = ReadonlyMap<string, RoomSummary>;
 
-// matrix-adapter's batch unread lookup runs at most this many rooms at once.
+// At most this many rooms compute at once.
 const MAX_CONCURRENT_ROOMS = 10;
+// Progressive backward batches when the latest message is not in memory.
+const BATCH_SIZES = [5, 10, 20, 50, 200];
 
 /**
  * Per-conversation latest message, unread count and pin, computed from sync
@@ -99,6 +100,13 @@ class ConversationSummaryStore {
         if (event.getType() === FULLY_READ) {
           this.touchMatrixRoom(room.roomId);
         }
+      }) as never
+    );
+    // The homeserver's unread count for a room changed on sync.
+    client.on(
+      ROOM_UNREAD_NOTIFICATIONS as never,
+      ((_counts: unknown, room: Room) => {
+        this.touchMatrixRoom(room.roomId);
       }) as never
     );
     // A pin made on any of the user's devices arrives as a tags change on sync.
@@ -300,17 +308,12 @@ class ConversationSummaryStore {
       const inGroup = this.groupCallRooms.has(alkemioRoomId);
       // Read before the history is fetched: a ring that stops ringing meanwhile still gets its timer below.
       const now = Date.now();
-      const [lastMessage, unreadCount] = await Promise.all([
-        this.findLastMessage(loaded, fetchBatch, homeserver, { withCalls: withRings || inGroup, inGroup }),
-        computeUnreadCount({
-          markerEventId: fullyReadEventId(room),
-          ownUserId: ownUserId(this.client),
-          loadedNewestFirst: [...loaded].reverse(),
-          fetchBatch,
-          notificationCount: () => notificationCount(room),
-          withCalls: withRings,
-        }),
-      ]);
+      const lastMessage = await this.findLastMessage(loaded, fetchBatch, homeserver, {
+        withCalls: withRings || inGroup,
+        inGroup,
+      });
+      // The homeserver's own count, delivered by sync: the single source of truth.
+      const unreadCount = notificationCount(room);
       // An existing pin is kept: tags changes and the user's own toggle own it.
       const pinned = this.summaries.get(alkemioRoomId)?.pinned ?? isFavourite(room);
       const ringing = withRings ? ringingRingOf(loaded, ownUserId(this.client), now) : undefined;

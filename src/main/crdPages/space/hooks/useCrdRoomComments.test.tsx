@@ -29,6 +29,7 @@ const harness = vi.hoisted(() => ({
   events: undefined as RawEvent[] | undefined,
   profiles: new Map<string, { displayName: string; url?: string; kind?: string }>(),
   contactability: vi.fn(),
+  mentionedUserIds: vi.fn((_body: string): string[] => []),
 }));
 
 vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => client }));
@@ -54,7 +55,9 @@ vi.mock('@/main/userMessaging/matrix/useNativeRoomTimeline', () => ({
   },
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('./useMentionableContributors', () => ({ useMentionableContributors: () => undefined }));
+vi.mock('./useMentionableContributors', () => ({
+  useMentionableContributors: () => ({ search: undefined, mentionedUserIds: harness.mentionedUserIds }),
+}));
 vi.mock('@/crd/primitives/avatar');
 
 const writer = [
@@ -124,6 +127,7 @@ beforeEach(() => {
   harness.events = undefined;
   harness.profiles = new Map();
   harness.contactability.mockReset();
+  harness.mentionedUserIds.mockReset().mockReturnValue([]);
 });
 
 it('renders two acknowledged Matrix replies under their original comment', async () => {
@@ -203,6 +207,22 @@ it('sends a comment caption and its one image in one confirmed Matrix event', as
   await act(async () => send.resolve(acknowledged));
   expect(box.getByRole('textbox')).toHaveValue('');
   expect(box.queryByText(file.name)).not.toBeInTheDocument();
+});
+
+it('sends the users mentioned in the body as m.mentions.user_ids (A9.10)', async () => {
+  const mentioned = 'b6f1b2a4-4c3e-4f7e-9d7a-2b3c4d5e6f70';
+  const body = 'Hi [@Ann](https://alkem.io/user/ann) and [@Ann](https://alkem.io/user/ann)';
+  harness.mentionedUserIds.mockReturnValue([mentioned]);
+  render(<Harness />);
+  const box = topLevel();
+  typeText(box, body);
+  await clickSend(box);
+  expect(harness.mentionedUserIds).toHaveBeenCalledWith(body);
+  expect(client.sendEvent).toHaveBeenCalledExactlyOnceWith(matrixRoomId, null, 'm.room.message', {
+    msgtype: 'm.text',
+    body,
+    'm.mentions': { user_ids: [`@${mentioned}:${host}`] },
+  });
 });
 
 it('isolates reply attachments, keeps the draft on failed upload, and sends a single threaded retry', async () => {

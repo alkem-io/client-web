@@ -55,6 +55,12 @@ export type MarkdownContentProps = {
    * are never affected.
    */
   newTabLinks?: NewTabLinks;
+  /**
+   * Render markdown images as links (alt text, else the URL) instead of `<img>`, so opening
+   * the content never makes the reader's browser fetch from an author-chosen host. For chat,
+   * where images arrive as uploaded media, never as markdown.
+   */
+  imagesAsLinks?: boolean;
 };
 
 /**
@@ -72,7 +78,13 @@ export type MarkdownContentProps = {
  * Does NOT depend on @tailwindcss/typography (prose classes). Typography is applied
  * via Tailwind's `[&_element]` descendant selector pattern.
  */
-export function MarkdownContent({ content, className, allowHtml = true, newTabLinks }: MarkdownContentProps) {
+export function MarkdownContent({
+  content,
+  className,
+  allowHtml = true,
+  newTabLinks,
+  imagesAsLinks,
+}: MarkdownContentProps) {
   const { iframeAllowedUrls } = useMarkdownConfig();
 
   return (
@@ -128,7 +140,7 @@ export function MarkdownContent({ content, className, allowHtml = true, newTabLi
             ? [[rehypeRaw, { passThrough: ['iframe'] }], [rehypeSanitize, sanitizeSchema], rehypeSanitizeStyles]
             : [[rehypeSanitize, sanitizeSchema], rehypeSanitizeStyles]
         }
-        components={newTabLinks ? NEW_TAB_COMPONENTS[newTabLinks] : DEFAULT_COMPONENTS}
+        components={COMPONENTS[newTabLinks ?? 'none'][imagesAsLinks ? 'imagesAsLinks' : 'images']}
       >
         {content}
       </Markdown>
@@ -151,20 +163,25 @@ function opensInNewTab(href: string | undefined, newTabLinks: NewTabLinks): bool
 
 // Built once per mode: react-markdown uses these as component types, so a new function
 // on each render would remount every link whenever the content re-parses.
-const DEFAULT_COMPONENTS: Components = { iframe: IframeRenderer };
-const newTabComponents = (mode: NewTabLinks): Components => ({
-  ...DEFAULT_COMPONENTS,
+const buildComponents = (mode: NewTabLinks | undefined, imagesAsLinks: boolean): Components => {
   // `node` is the hast node react-markdown passes alongside DOM props; pluck it off so it never
   // reaches the DOM. The sanitize schema has already stripped any authored `target`, so the
   // decision here is the only one.
-  a: ({ node: _node, ...props }) => (
-    <a {...props} {...(opensInNewTab(props.href, mode) && { target: '_blank', rel: 'noopener noreferrer' })} />
-  ),
-});
-const NEW_TAB_COMPONENTS: Record<NewTabLinks, Components> = {
-  all: newTabComponents('all'),
-  external: newTabComponents('external'),
+  const Link: Components['a'] = ({ node: _node, ...props }) => (
+    <a {...props} {...(mode && opensInNewTab(props.href, mode) && { target: '_blank', rel: 'noopener noreferrer' })} />
+  );
+  return {
+    iframe: IframeRenderer,
+    ...(mode && { a: Link }),
+    // The sanitized `src` (http/https only) becomes the href; nothing is fetched on render.
+    ...(imagesAsLinks && { img: ({ src, alt }) => <Link href={src}>{alt || src}</Link> }),
+  };
 };
+const buildPair = (mode: NewTabLinks | undefined) => ({
+  images: buildComponents(mode, false),
+  imagesAsLinks: buildComponents(mode, true),
+});
+const COMPONENTS = { none: buildPair(undefined), all: buildPair('all'), external: buildPair('external') };
 
 // Iframe rendering branches on the authored width/height attributes:
 //   1. Both pixel (e.g. pasted Figma `width="800" height="450"`) — passthrough so the iframe

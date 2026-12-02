@@ -183,10 +183,13 @@ export function ChatMessageBubble({
                 {/* Markdown joins a single line break into a space; a chat line break
                   (Shift+Enter) should stay one, so paragraphs keep their newlines.
                   Chat floats over the page the user is on, so every web link opens
-                  in a new tab rather than navigating that page away. */}
+                  in a new tab rather than navigating that page away. A markdown image
+                  renders as a link: chat images are uploaded media, and a remote src would
+                  leak the reader's IP and read time to the author's host. */}
                 <MarkdownContent
                   allowHtml={false}
                   newTabLinks={newTabLinks}
+                  imagesAsLinks={true}
                   content={message.content}
                   className="text-body [&_p]:mb-1 [&_p]:whitespace-pre-line [&_p]:text-foreground [&_p:last-child]:mb-0"
                 />
