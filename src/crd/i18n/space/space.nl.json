@@ -783,7 +783,6 @@
       "confirm": "Verwijderen"
     },
     "signing": {
-      "signedCopiesNotAvailable": "Ondertekende kopieën: nog niet beschikbaar",
       "title": "Memo ondertekenen",
       "description": "Controleer de pdf die voor deze ondertekeningspoging wordt gebruikt.",
       "previewTitle": "Voorbeeld van memo-ondertekening",
@@ -846,6 +845,18 @@
         "prepare-error": "De exacte memokopie kon niet worden voorbereid",
         "continue-error": "De ondertekeningssessie kon niet worden gestart. Bereid een nieuwe kopie voor en probeer het opnieuw.",
         "return-error": "Het ondertekeningsresultaat kon niet worden geladen"
+      },
+      "document": {
+        "title": "Document ondertekenen",
+        "previewTitle": "Voorbeeld van documentondertekening",
+        "editableTitle": "Het document blijft bewerkbaar",
+        "editableDescription": "Ondertekenen maakt een aparte pdf-kopie en verandert niet wie het document kan bewerken.",
+        "historyDescription": "Elke rij is een ondertekende pdf-kopie. Het document blijft bewerkbaar.",
+        "stage": {
+          "preparing": "De exacte documentkopie wordt voorbereid voor ondertekening",
+          "pending": "De ondertekening is nog bezig. Sluit dit resultaat en open later de ondertekende kopieën van het betreffende document om te controleren of er een voltooid exemplaar is.",
+          "prepare-error": "De exacte documentkopie kon niet worden voorbereid"
+        }
       }
     },
     "downloadPdf": {
@@ -952,6 +963,8 @@
     "downloadVideo": "Video downloaden",
     "fullscreen": "Volledig scherm",
     "exitFullscreen": "Volledig scherm verlaten",
+    "zoomIn": "Inzoomen",
+    "zoomOut": "Uitzoomen",
     "emptyState": {
       "title": "Nog geen afbeeldingen",
       "action": "Afbeeldingen toevoegen"

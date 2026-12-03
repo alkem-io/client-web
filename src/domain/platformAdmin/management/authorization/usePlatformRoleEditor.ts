@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { AuthorizationPrivilege, type RoleName } from '@/core/apollo/generated/graphql-schema';
+import type { RoleName } from '@/core/apollo/generated/graphql-schema';
 import {
   useNativeConfigurationQuery,
   usePlatformRoleCandidatesQuery,
   usePlatformRoleRosterQuery,
-  useSetPlatformRolesMutation,
+  useSetPlatformRoleMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { PlatformRoleActorFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { AVAILABLE_USERS_PAGE_SIZE } from '@/domain/access/AvailableContributors/common';
-import { withRole } from '@/domain/spaceAdmin/SpaceAdminCommunity/native/spaceCommunityNative';
 
 // The canonical role values correspond to the legacy UI labels in rules-vocab/correspondence.tsv.
 const nativeRole = (role: RoleName) =>
@@ -25,58 +25,54 @@ function toRoleMember(actor: PlatformRoleActorFragment) {
   };
 }
 
-export function usePlatformRoleEditor(role: RoleName | undefined, privileges: readonly AuthorizationPrivilege[]) {
+export function usePlatformRoleEditor(role: RoleName | undefined) {
   const { data: configuration } = useNativeConfigurationQuery();
   const platform = configuration?.config.platformId;
+  const selected = role && nativeRole(role);
   const roster = usePlatformRoleRosterQuery({
-    variables: { platform: platform ?? '' },
-    skip: !platform || !role,
+    variables: { platform: platform ?? '', role: selected ?? '' },
+    skip: !platform || !selected,
     fetchPolicy: 'network-only',
     notifyOnNetworkStatusChange: true,
   });
-  const [write, { loading: writing }] = useSetPlatformRolesMutation();
-  const [continuationError, setContinuationError] = useState<unknown>();
+  const [write, { loading: writing }] = useSetPlatformRoleMutation({ context: OWN_ERROR_HANDLING });
+  const [failedRole, setFailedRole] = useState<string>();
   const page = roster.data?.members;
   const endCursor = page?.pageInfo.hasNextPage ? (page.pageInfo.endCursor ?? undefined) : undefined;
   const cursorAttempt = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    if (!endCursor || cursorAttempt.current === endCursor) return;
-    cursorAttempt.current = endCursor;
+    if (!selected || !endCursor) return;
+    const attempt = `${selected}:${endCursor}`;
+    if (cursorAttempt.current === attempt) return;
+    cursorAttempt.current = attempt;
     let active = true;
     void roster
       .fetchMore({ variables: { after: endCursor } })
       .then(({ data }) => {
         const next = data.members.pageInfo;
         if (active && next.hasNextPage && (!next.endCursor || next.endCursor === endCursor)) {
-          setContinuationError(new Error('Platform role roster continuation did not advance'));
+          setFailedRole(selected);
         }
       })
-      .catch((error: unknown) => {
-        if (active) setContinuationError(error);
+      .catch(() => {
+        if (active) setFailedRole(selected);
       });
     return () => {
       active = false;
     };
-  }, [endCursor]);
+  }, [selected, endCursor]);
 
-  const unavailable = Boolean(roster.error || continuationError || (page?.pageInfo.hasNextPage && !endCursor));
+  const unavailable = Boolean(
+    roster.error || (failedRole && failedRole === selected) || (page?.pageInfo.hasNextPage && !endCursor)
+  );
   const complete = !!page && !page.pageInfo.hasNextPage && !unavailable;
-  // Member.roles is masked by role family. A partial list cannot be used as the replacement's base.
-  const canReplace =
-    privileges.includes(AuthorizationPrivilege.PlatformRoleHoldersRead) &&
-    privileges.includes(AuthorizationPrivilege.FeatureRoleHoldersRead);
-  const selected = role && nativeRole(role);
-  const rosterRows = page?.edges.map(edge => edge.node) ?? [];
-  const holders = selected ? rosterRows.filter(row => row.roles.includes(selected)).map(row => row.actor) : [];
-
-  const writable = Boolean(selected && complete && !roster.loading && canReplace);
+  const holders = page?.edges.map(edge => edge.node.actor) ?? [];
   const edit = async (actor: string, held: boolean) => {
-    if (!selected || !writable || writing) return;
-    const roles = rosterRows.find(row => row.actor.id === actor)?.roles ?? [];
-    await write({ variables: { actor, roles: withRole(roles, selected, held) } });
-    // The receipt identifies the actor. Fetch the published role list after the change.
+    if (!selected || !complete || roster.loading || writing) return;
+    await write({ variables: { actor, role: selected, held } });
     cursorAttempt.current = undefined;
+    setFailedRole(undefined);
     await roster.refetch({ after: null });
   };
 
@@ -86,12 +82,7 @@ export function usePlatformRoleEditor(role: RoleName | undefined, privileges: re
     loading: roster.loading || Boolean(role && !complete && !unavailable),
     updating: writing,
     unavailable,
-    writable,
     edit,
-    refetchRoster: () => {
-      cursorAttempt.current = undefined;
-      return roster.refetch({ after: null });
-    },
   };
 }
 

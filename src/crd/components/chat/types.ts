@@ -65,8 +65,6 @@ export type ChatMessage = {
   /** Undefined for synthetic/system messages. */
   author?: ChatAuthor;
   content: string;
-  replyTo?: string;
-  replyPreview?: string;
   /** Epoch milliseconds; sort key and the source of every time shown in the
    *  thread. Synthetic intro uses 0 to sort first and carries no time. */
   timestampMs: number;
@@ -80,6 +78,9 @@ export type ChatMessage = {
   isPending?: boolean;
   /** A call rather than a message: rendered as a centred row, without author or bubble. */
   call?: ChatCall;
+  /** The message this one replies to, quoted above its content. `isMissing` when that
+   *  message is not loaded or was removed: the quote then says it is not available. */
+  replyTo?: { id: string; authorName?: string; excerpt?: string; isMissing?: boolean };
 };
 
 /** A member shown in group settings / used by the group composite avatar. */

@@ -1,82 +1,45 @@
 import { ApolloError } from '@apollo/client';
 import { renderHook } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
 
-const useInnovationHubByIdQueryMock = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useInnovationHubByIdQuery: (opts: unknown) => useInnovationHubByIdQueryMock(opts),
+const useNativeHubByIdQueryMock = vi.fn();
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useNativeHubByIdQuery: (opts: unknown) => useNativeHubByIdQueryMock(opts),
 }));
 
 const { useHubAccessGuard } = await import('../hooks/useHubAccessGuard');
 
 describe('useHubAccessGuard', () => {
   test('returns loading while the privilege query is in flight', () => {
-    useInnovationHubByIdQueryMock.mockReturnValue({ data: undefined, loading: true });
+    useNativeHubByIdQueryMock.mockReturnValue({ data: undefined, loading: true });
     const { result } = renderHook(() => useHubAccessGuard('hub-1'));
     expect(result.current).toEqual({ state: 'loading' });
   });
 
   test('returns loading when no hub id provided', () => {
-    useInnovationHubByIdQueryMock.mockReturnValue({ data: undefined, loading: false });
+    useNativeHubByIdQueryMock.mockReturnValue({ data: undefined, loading: false });
     const { result } = renderHook(() => useHubAccessGuard(undefined));
     expect(result.current).toEqual({ state: 'loading' });
   });
 
-  test('returns allowed when Update privilege present', () => {
-    useInnovationHubByIdQueryMock.mockReturnValue({
-      data: {
-        platform: {
-          innovationHub: {
-            id: 'hub-1',
-            nameID: 'demo-name-id',
-            subdomain: 'demo',
-            authorization: { myPrivileges: [AuthorizationPrivilege.Update] },
-          },
-        },
-      },
+  test('returns allowed when the server admits update', () => {
+    useNativeHubByIdQueryMock.mockReturnValue({
+      data: { node: { __typename: 'InnovationHub', id: 'hub-1', can: { update: true } } },
       loading: false,
     });
     const { result } = renderHook(() => useHubAccessGuard('hub-1'));
     expect(result.current).toEqual({ state: 'allowed' });
   });
 
-  // 027 R-F.2 (2026-09-16): Platform Support edits org-owned hubs through its
-  // own privilege (A7, PLATFORM_SUPPORT_ORG_RESOURCES cascading from the account)
-  // and never holds Update on them — the server accepted it all along; the
-  // guard was the only thing turning Support away.
-  test('returns allowed when PlatformSupportOrgResources is present without Update (A7)', () => {
-    useInnovationHubByIdQueryMock.mockReturnValue({
+  test('returns denied with the canonical hub path when the server refuses update', () => {
+    useNativeHubByIdQueryMock.mockReturnValue({
       data: {
-        platform: {
-          innovationHub: {
-            id: 'hub-1',
-            nameID: 'demo-name-id',
-            subdomain: 'demo',
-            authorization: { myPrivileges: [AuthorizationPrivilege.PlatformSupportOrgResources] },
-          },
-        },
-      },
-      loading: false,
-    });
-    const { result } = renderHook(() => useHubAccessGuard('hub-1'));
-    expect(result.current).toEqual({ state: 'allowed' });
-  });
-
-  test('returns denied with hub home redirect using nameID (NOT subdomain)', () => {
-    useInnovationHubByIdQueryMock.mockReturnValue({
-      data: {
-        platform: {
-          innovationHub: {
-            id: 'hub-1',
-            // Intentional mismatch: `nameID` and `subdomain` can diverge for
-            // hubs whose display-name slug differs from the chosen subdomain.
-            // The path-based redirect URL must use `nameID` — the route is
-            // `/hub/:innovationHubNameId`, resolved server-side by nameID.
-            nameID: 'demo-name-id',
-            subdomain: 'demo',
-            authorization: { myPrivileges: [] },
-          },
+        node: {
+          __typename: 'InnovationHub',
+          id: 'hub-1',
+          url: '/hub/demo-name-id',
+          subdomain: 'demo',
+          can: { update: false },
         },
       },
       loading: false,
@@ -87,7 +50,7 @@ describe('useHubAccessGuard', () => {
 
   test('returns refused with the read error, never a redirect, when the privilege read is refused', () => {
     const refusal = new ApolloError({ graphQLErrors: [{ message: 'not served', extensions: { code: 'VALIDATION' } }] });
-    useInnovationHubByIdQueryMock.mockReturnValue({ data: undefined, loading: false, error: refusal });
+    useNativeHubByIdQueryMock.mockReturnValue({ data: undefined, loading: false, error: refusal });
     const { result } = renderHook(() => useHubAccessGuard('hub-1'));
     expect(result.current).toEqual({ state: 'refused', error: refusal });
   });
@@ -97,8 +60,8 @@ describe('useHubAccessGuard', () => {
     // hub is gone, the id is wrong, or the viewer can't see it exists. We have
     // no hub slug to redirect to, so the guard must terminate at `/` rather
     // than report `loading` forever.
-    useInnovationHubByIdQueryMock.mockReturnValue({
-      data: { platform: { innovationHub: undefined } },
+    useNativeHubByIdQueryMock.mockReturnValue({
+      data: { node: null },
       loading: false,
     });
     const { result } = renderHook(() => useHubAccessGuard('hub-1'));

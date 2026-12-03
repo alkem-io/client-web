@@ -42,7 +42,6 @@ export type MemoSigningStage =
 export type MemoSignatureDocument = {
   id: string;
   url: string;
-  displayName?: string | null;
 };
 
 export type MemoSignatureView = {
@@ -54,8 +53,25 @@ export type MemoSignatureView = {
   verification?: 'checking' | 'verified' | 'invalid' | 'unavailable';
 };
 
+/** What is signed: a memo keeps its own texts (spec 027 FR-040); a whiteboard or an Office or PDF document reads neutral ones (FR-045). */
+export type SigningSubject = 'memo' | 'document';
+
+type SubjectText =
+  | 'title'
+  | 'previewTitle'
+  | 'editableTitle'
+  | 'editableDescription'
+  | 'historyDescription'
+  | 'stage.preparing'
+  | 'stage.pending'
+  | 'stage.prepare-error';
+
+export const subjectKey = (subject: SigningSubject, key: SubjectText) =>
+  subject === 'document' ? (`memo.signing.document.${key}` as const) : (`memo.signing.${key}` as const);
+
 type CommonProps = {
   open: boolean;
+  subject?: SigningSubject;
   onOpenChange: (open: boolean) => void;
   onClose: () => void;
   overlayClassName?: string;
@@ -189,7 +205,7 @@ function SignedCopy({ signature, onVerify, onDownload, downloadingDocumentIds, v
   );
 }
 
-function SigningJourney() {
+function SigningJourney({ subject }: { subject: SigningSubject }) {
   const { t } = useTranslation('crd-space');
   const steps = [
     { icon: SquareArrowOutUpRight, key: 'provider' },
@@ -222,9 +238,9 @@ function SigningJourney() {
       <div className="rounded-xl border bg-card p-4">
         <div className="flex items-center gap-2">
           <PenLine aria-hidden="true" className="size-4 text-muted-foreground" />
-          <p className="text-body-emphasis">{t('memo.signing.editableTitle')}</p>
+          <p className="text-body-emphasis">{t(subjectKey(subject, 'editableTitle'))}</p>
         </div>
-        <p className="mt-1.5 text-caption text-muted-foreground">{t('memo.signing.editableDescription')}</p>
+        <p className="mt-1.5 text-caption text-muted-foreground">{t(subjectKey(subject, 'editableDescription'))}</p>
       </div>
     </aside>
   );
@@ -252,6 +268,7 @@ function SuccessHeader() {
 
 export function MemoSigningDialog(props: MemoSigningDialogProps) {
   const { t } = useTranslation('crd-space');
+  const subject = props.subject ?? 'memo';
 
   if (props.mode === 'history') {
     const signatures = props.signatures.filter(signature => signature.document);
@@ -272,7 +289,7 @@ export function MemoSigningDialog(props: MemoSigningDialogProps) {
             </span>
             <DialogHeader className="min-w-0 flex-1">
               <DialogTitle>{t('memo.signing.signedCopies')}</DialogTitle>
-              <DialogDescription>{t('memo.signing.historyDescription')}</DialogDescription>
+              <DialogDescription>{t(subjectKey(subject, 'historyDescription'))}</DialogDescription>
             </DialogHeader>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
@@ -325,7 +342,10 @@ export function MemoSigningDialog(props: MemoSigningDialogProps) {
   }
 
   const { stage } = props;
-  const message = t(`memo.signing.stage.${stage}` as const);
+  const message =
+    stage === 'preparing' || stage === 'pending' || stage === 'prepare-error'
+      ? t(subjectKey(subject, `stage.${stage}`))
+      : t(`memo.signing.stage.${stage}` as const);
   const busy = stage === 'preparing' || stage === 'continuing';
   const isPreview = stage === 'preview' || stage === 'continuing';
   const isActiveWorkflow = stage === 'idle' || stage === 'preparing' || isPreview;
@@ -367,7 +387,7 @@ export function MemoSigningDialog(props: MemoSigningDialogProps) {
           <>
             <div className="shrink-0 border-b px-6 py-5 pr-14">
               <DialogHeader>
-                <DialogTitle>{t('memo.signing.title')}</DialogTitle>
+                <DialogTitle>{t(subjectKey(subject, 'title'))}</DialogTitle>
                 <DialogDescription>{t('memo.signing.description')}</DialogDescription>
               </DialogHeader>
             </div>
@@ -382,7 +402,7 @@ export function MemoSigningDialog(props: MemoSigningDialogProps) {
                 {isPreview && props.previewUrl && (
                   <>
                     <iframe
-                      title={t('memo.signing.previewTitle')}
+                      title={t(subjectKey(subject, 'previewTitle'))}
                       src={props.previewUrl}
                       className="min-h-72 flex-1 rounded-xl border bg-muted shadow-sm"
                     />
@@ -398,7 +418,7 @@ export function MemoSigningDialog(props: MemoSigningDialogProps) {
                   </>
                 )}
               </div>
-              <SigningJourney />
+              <SigningJourney subject={subject} />
             </div>
           </>
         ) : (

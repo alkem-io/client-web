@@ -1,5 +1,0 @@
-mutation UpdateOrganization($input: UpdateOrganizationInput!) {
-  updateOrganization(organizationData: $input) {
-    ...OrganizationProfileInfo
-  }
-}

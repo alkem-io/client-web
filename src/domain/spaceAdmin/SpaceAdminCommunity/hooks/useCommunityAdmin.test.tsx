@@ -194,24 +194,24 @@ describe('useCommunityAdmin — roster (Query.members)', () => {
 });
 
 describe('useCommunityAdmin — gates', () => {
-  it.each([
-    'ASSIGN',
-    'ASSIGN_VC_FROM_ACCOUNT',
-  ])('enables the add-VC chooser for %s without reading candidates', async privilege => {
-    const fixture = setup({
-      ...standardReplies(),
-      SpaceCommunityAdmin: [adminReply({ invite: true, manageMembers: true }, [privilege])],
-    });
-    await waitFor(() => expect(fixture.result.current.gates.virtualContributorPicker).toBe(true));
+  it.each(['ASSIGN', 'ASSIGN_VC_FROM_ACCOUNT'])(
+    'enables the add-VC chooser for %s without reading candidates',
+    async privilege => {
+      const fixture = setup({
+        ...standardReplies(),
+        SpaceCommunityAdmin: [adminReply({ invite: true, manageMembers: true }, [privilege])],
+      });
+      await waitFor(() => expect(fixture.result.current.gates.virtualContributorPicker).toBe(true));
 
-    expect(fixture.result.current.gates).toMatchObject({ invite: true, manageMembers: true, loading: false });
-    expect(fixture.named('SpaceCommunityCandidates')).toEqual([]);
-    expect(fixture.result.current.permissions).toEqual({
-      canInvite: true,
-      canInviteOrganizations: true,
-      canAddVirtualContributors: true,
-    });
-  });
+      expect(fixture.result.current.gates).toMatchObject({ invite: true, manageMembers: true, loading: false });
+      expect(fixture.named('SpaceCommunityCandidates')).toEqual([]);
+      expect(fixture.result.current.permissions).toEqual({
+        canInvite: true,
+        canInviteOrganizations: true,
+        canAddVirtualContributors: true,
+      });
+    }
+  );
 
   it('never probes candidates when no direct VC assignment privilege is served', async () => {
     const fixture = setup({

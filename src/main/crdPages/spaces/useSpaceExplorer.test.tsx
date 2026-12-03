@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Error40XBoundary } from '@/core/40XErrorHandler/ErrorBoundary';
 import type {
   ExplorerMemberSpacesQuery,
+  ExplorerRootSpacesQuery,
   ExplorerSpaceTreeQuery,
   NativeSpaceCardFragment,
 } from '@/core/apollo/generated-v2/graphql-schema';
@@ -16,6 +17,7 @@ import {
   NativeFoundationProvider,
   useNativeFoundation,
 } from '@/core/foundation/NativeFoundationProvider';
+import type { SpaceTypeFilter } from '@/crd/components/space/SpaceExplorer';
 import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import SpaceExplorerPage from './SpaceExplorerPage';
 import useSpaceExplorer from './useSpaceExplorer';
@@ -70,7 +72,7 @@ it('keeps terminal validation refusals local and sends each read once', async ()
     await screen.findByText('tabs.unavailable');
     expect(screen.getByText('Foundation unavailable')).toBeVisible();
     expect(requests.filter(name => name !== 'NativeConfiguration').sort()).toEqual([
-      'ExplorerSpaceTree',
+      'ExplorerRootSpaces',
       'V2Foundation',
     ]);
     expect(screen.queryByText('Unexpected failure')).not.toBeInTheDocument();
@@ -134,13 +136,33 @@ const memberSpaces = (spaces: TreeSpace[], endCursor: string | null = null): Exp
   },
 });
 
-function explorerFixture(pages: (ExplorerSpaceTreeQuery | ExplorerMemberSpacesQuery | ApolloError)[], member = true) {
+const rootSpaces = (spaces: TreeSpace[], endCursor: string | null = null): ExplorerRootSpacesQuery =>
+  memberSpaces(spaces, endCursor);
+
+// Browsing opens on Spaces only; a test of another view answers that first roots read empty and does not count it.
+function unseenDefaultRead(
+  name: string,
+  roots: boolean,
+  observer: { next: (r: object) => void; complete: () => void }
+) {
+  if (name !== 'ExplorerRootSpaces' || roots) return false;
+  observer.next({ data: rootSpaces([]) });
+  observer.complete();
+  return true;
+}
+
+function explorerFixture(
+  pages: (ExplorerSpaceTreeQuery | ExplorerMemberSpacesQuery | ExplorerRootSpacesQuery | ApolloError)[],
+  member = true,
+  roots = false
+) {
   const requests: { name: string; variables: Record<string, unknown> }[] = [];
   const client = new ApolloClient({
     cache: createV2Cache(),
     link: new ApolloLink(
       operation =>
         new Observable(observer => {
+          if (unseenDefaultRead(operation.operationName, roots, observer)) return;
           requests.push({ name: operation.operationName, variables: operation.variables });
           const data =
             operation.operationName === 'NativeConfiguration' ? { config: foundationTestData().config } : pages.shift();
@@ -164,9 +186,16 @@ function explorerFixture(pages: (ExplorerSpaceTreeQuery | ExplorerMemberSpacesQu
   return { wrapper, requests };
 }
 
-function setup(pages: (ExplorerSpaceTreeQuery | ExplorerMemberSpacesQuery | ApolloError)[], member = true) {
-  const { wrapper, requests } = explorerFixture(pages, member);
-  return { ...renderHook(useSpaceExplorer, { wrapper }), requests };
+// The tree tests read All; Spaces only is the browsing default and reads the active roots.
+function setup(
+  pages: (ExplorerSpaceTreeQuery | ExplorerMemberSpacesQuery | ExplorerRootSpacesQuery | ApolloError)[],
+  member = true,
+  type: SpaceTypeFilter = 'all'
+) {
+  const { wrapper, requests } = explorerFixture(pages, member, type === 'spaces');
+  const view = renderHook(useSpaceExplorer, { wrapper });
+  if (type !== 'spaces') act(() => view.result.current.setTypeFilter(type));
+  return { ...view, requests };
 }
 
 describe('the explorer as one subtree read under the platform', () => {
@@ -251,7 +280,9 @@ describe('the explorer as one subtree read under the platform', () => {
     const cards = [space('root', 0), space('child', 1, 'root')];
     const memberView = view === 'My Spaces';
     const { wrapper, requests } = explorerFixture(
-      memberView ? [tree([space('initial', 0)]), memberSpaces(cards)] : [tree(cards)]
+      memberView ? [rootSpaces([space('initial', 0)]), memberSpaces(cards)] : [rootSpaces([cards[0]]), tree(cards)],
+      true,
+      true
     );
     function Location() {
       return <output data-testid="location">{useLocation().pathname}</output>;
@@ -274,9 +305,9 @@ describe('the explorer as one subtree read under the platform', () => {
     }
     await screen.findByRole('heading', { name: 'Name root' });
     await pickFilter('spaces.filterAllTypes');
-    const root = screen.getByRole('heading', { name: 'Name root' }).closest('a')!;
     act(enter);
-    const child = screen.getByRole('heading', { name: 'Name child' }).closest('a')!;
+    const child = (await screen.findByRole('heading', { name: 'Name child' })).closest('a')!;
+    const root = screen.getByRole('heading', { name: 'Name root' }).closest('a')!;
     expect(root).toHaveAttribute('href', '/spaces/root');
     expect(child).toHaveAttribute('href', '/spaces/child');
     expect(within(root).getByText('Tagline')).toBeVisible();
@@ -291,11 +322,22 @@ describe('the explorer as one subtree read under the platform', () => {
     expect(lead.querySelector('img')).toHaveAttribute('src', '/api/files/lead-avatar-child');
     fireEvent.click(within(child).getByRole('button', { name: 'Name root' }));
     expect(screen.getByTestId('location')).toHaveTextContent('/spaces/root');
-    expect(requests.filter(request => request.name === 'ExplorerSpaceTree')).toHaveLength(1);
+    expect(requests.filter(request => request.name === 'ExplorerRootSpaces')).toHaveLength(1);
+    expect(requests.filter(request => request.name === 'ExplorerSpaceTree')).toHaveLength(memberView ? 0 : 1);
     expect(requests.filter(request => request.name === 'ExplorerMemberSpaces')).toHaveLength(memberView ? 1 : 0);
   });
 
-  it('continues with 500 more on the next cursor, keeping subspaces under their root across pages', async () => {
+  it('opens Spaces only on the server-side active roots, whole rows of the grid columns (24 at the default 4) at a time', async () => {
+    const roots = Array.from({ length: 10 }, (_, i) => space(`r${i}`, 0, undefined, i % 2 ? 'ARCHIVED' : 'ACTIVE'));
+    const { result, requests } = setup([rootSpaces(roots, 'next')], true, 'spaces');
+    await waitFor(() => expect(result.current.spaces).toHaveLength(10));
+    expect(result.current.hasMore).toBe(true);
+    expect(requests.filter(request => request.name !== 'NativeConfiguration')).toEqual([
+      { name: 'ExplorerRootSpaces', variables: { first: 24 } },
+    ]);
+  });
+
+  it('continues with the next page on the next cursor, keeping subspaces under their root across pages', async () => {
     const { result, requests } = setup([
       tree([space('one', 0)], 'next/cursor=='),
       tree([space('one-a', 1, 'one'), space('two', 0)]),
@@ -376,33 +418,25 @@ describe('the explorer as one subtree read under the platform', () => {
   });
 });
 
-// Upstream useSpaceExplorer.test.tsx search cases (#10515/#10547) on the native explorer: browsing stays native, a
-// search sends upstream's SpaceExplorerSearch, and Type and Privacy filter its cards in SpaceExplorer (so the search
-// asks for every type, and the server-side Type case does not apply here).
-describe('the explorer search', () => {
-  const searchSpace = (id: string, level: 'L0' | 'L1', myMembershipStatus = 'NOT_MEMBER') => ({
-    id,
-    level,
-    about: {
-      isContentPublic: true,
-      membership: { myMembershipStatus, leadUsers: [], leadOrganizations: [] },
-      profile: { id: `p-${id}`, displayName: `Space ${id}`, tagline: '', url: `/${id}`, tagset: { tags: [] } },
-    },
+describe('the native explorer search', () => {
+  const searchSpace = (id: string, level: 'L0' | 'L1', membershipStatus = 'NONE') => ({
+    ...space(id, level === 'L0' ? 0 : 1),
+    membership: { __typename: 'Membership', status: membershipStatus },
   });
-  const searchPage = (spaces: ReturnType<typeof searchSpace>[], cursor: string | null, total = spaces.length) => ({
-    search: {
-      spaceResults: {
+  const searchPage = (
+    spaces: ReturnType<typeof searchSpace>[],
+    cursor: string | null,
+    total: number | null = spaces.length
+  ) => ({
+    search: [
+      {
+        __typename: 'SearchBucket',
+        category: 'SPACES',
         cursor,
         total,
-        results: spaces.map(space => ({
-          id: `r-${space.id}`,
-          score: 1,
-          terms: ['energie'],
-          type: space.level === 'L0' ? 'SPACE' : 'SUBSPACE',
-          space,
-        })),
+        hits: spaces.map(node => ({ __typename: 'SearchHit', matched: ['energie'], node })),
       },
-    },
+    ],
   });
   type Answer = object | ApolloError | Promise<object>;
 
@@ -413,6 +447,7 @@ describe('the explorer search', () => {
       link: new ApolloLink(
         operation =>
           new Observable(observer => {
+            if (unseenDefaultRead(operation.operationName, false, observer)) return;
             requests.push({ name: operation.operationName, variables: operation.variables });
             const answer: Answer | undefined =
               operation.operationName === 'NativeConfiguration'
@@ -441,8 +476,10 @@ describe('the explorer search', () => {
         </NativeFoundationContext>
       </ApolloProvider>
     );
-    const searches = () => requests.filter(request => request.name === 'SpaceExplorerSearch');
-    return { ...renderHook(useSpaceExplorer, { wrapper }), searches, requests };
+    const searches = () => requests.filter(request => request.name === 'NativeSpaceExplorerSearch');
+    const view = renderHook(useSpaceExplorer, { wrapper });
+    act(() => view.result.current.setTypeFilter('all'));
+    return { ...view, searches, requests };
   }
 
   it('searches spaces and subspaces for the terms and asks the server to count', async () => {
@@ -456,9 +493,10 @@ describe('the explorer search', () => {
 
     await waitFor(() => expect(result.current.spaces.map(card => card.id)).toEqual(['a', 'a-1']));
     expect(result.current.spaces.map(card => card.depth)).toEqual([0, 1]);
-    expect(searches()[0].variables.searchData).toMatchObject({
+    expect(searches()[0].variables.input).toMatchObject({
       terms: ['energie'],
-      filters: [{ category: 'SPACES', size: 24, countTotal: true }],
+      categories: ['SPACES'],
+      size: 10,
     });
     expect(result.current.searchTotal).toBe(2);
   });
@@ -495,7 +533,7 @@ describe('the explorer search', () => {
     await act(async () => result.current.fetchMore());
 
     await waitFor(() => expect(result.current.spaces).toHaveLength(4));
-    expect(searches()[1].variables.searchData).toMatchObject({ filters: [{ cursor: 'c1', countTotal: true }] });
+    expect(searches()[1].variables.input).toMatchObject({ cursors: { SPACES: 'c1' } });
     expect(result.current.hasMore).toBe(false);
   });
 
@@ -534,7 +572,7 @@ describe('the explorer search', () => {
       searchPage([searchSpace('a', 'L0', 'MEMBER'), searchSpace('b', 'L0')], null, 42),
       // My Spaces filters the same search here; only the membership browse read is sent.
       memberSpaces([]),
-      searchPage([searchSpace('c', 'L0')], null, -1),
+      searchPage([searchSpace('c', 'L0')], null, null),
     ]);
     expect(result.current.searchTotal).toBeUndefined();
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -562,18 +600,30 @@ describe('the explorer search', () => {
 
     act(() => result.current.setSearchTerms(['energie']));
     await waitFor(() => expect(result.current.searchTotal).toBe(2));
-    expect(searches()[0].variables.searchData).toMatchObject({ filters: [{ types: undefined }] });
+    expect(searches()[0].variables.input).toMatchObject({ types: undefined });
     expect(result.current.searchTotalType).toBe('all');
 
     act(() => result.current.setTypeFilter('spaces'));
     await waitFor(() => expect(result.current.searchTotal).toBe(1));
-    expect(searches()[1].variables.searchData).toMatchObject({ filters: [{ types: ['SPACE'], countTotal: true }] });
+    expect(searches()[1].variables.input).toMatchObject({ types: ['SPACE'] });
     expect(result.current.searchTotalType).toBe('spaces');
 
     act(() => result.current.setTypeFilter('subspaces'));
     await waitFor(() => expect(result.current.spaces.map(card => card.id)).toEqual(['a-1']));
-    expect(searches()[2].variables.searchData).toMatchObject({ filters: [{ types: ['SUBSPACE'] }] });
+    expect(searches()[2].variables.input).toMatchObject({ types: ['SUBSPACE'] });
     expect(result.current.searchTotalType).toBe('subspaces');
+  });
+
+  it('shows an empty result from an empty index as a served search', async () => {
+    const { result } = searchSetup([tree([space('one', 0)]), searchPage([], null, 0)]);
+    await waitFor(() => expect(result.current.spaces).toHaveLength(1));
+
+    act(() => result.current.setSearchTerms(['energie']));
+
+    await waitFor(() => expect(result.current.searchTotal).toBe(0));
+    expect(result.current.spaces).toEqual([]);
+    expect(result.current.notServed).toBe(false);
+    expect(result.current.hasMore).toBe(false);
   });
 
   it('shows the not-available state when the server refuses the search, without failing the page', async () => {

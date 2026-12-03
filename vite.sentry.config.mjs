@@ -1,8 +1,8 @@
 import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
 import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-import viteTsconfigPaths from 'vite-tsconfig-paths';
+import babel from '@rolldown/plugin-babel';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import svgrPlugin from 'vite-plugin-svgr';
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import { visualizer } from 'rollup-plugin-visualizer';
@@ -13,6 +13,7 @@ import { thirdPartyLicenses } from './vite.third-party-licenses.mjs';
 
 export default defineConfig({
   resolve: {
+    tsconfigPaths: true,
     alias: {
       // These aliases ensure that all parts of the app use the same React instance,
       // preventing issues with multiple React versions in node_modules. (Excalidraw)
@@ -31,10 +32,8 @@ export default defineConfig({
     emptyOutDir: true,
     outDir: 'build',
     rollupOptions: {
-      // The Matrix SSO callback is its own page so it never loads the app bundle.
       input: {
         main: path.resolve(__dirname, 'index.html'),
-        matrixCallback: path.resolve(__dirname, 'matrix-callback.html'),
       },
       output: {
         entryFileNames: 'assets/[name][hash].js',
@@ -45,12 +44,8 @@ export default defineConfig({
   },
   plugins: [
     tailwindcss(),
-    react({
-      babel: {
-        plugins: ['babel-plugin-react-compiler'],
-      },
-    }),
-    viteTsconfigPaths(),
+    react(),
+    babel({ presets: [reactCompilerPreset()] }),
     svgrPlugin(),
     sentryVitePlugin({
       org: 'alkemio',

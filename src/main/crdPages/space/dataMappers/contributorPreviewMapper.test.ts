@@ -15,7 +15,8 @@ describe('mapContributorPreview', () => {
       'bob',
       'user',
       { ...profile, location: { city: 'Utrecht', country: 'NL' } },
-      'me'
+      'me',
+      true
     );
     expect(preview).toEqual({
       id: 'bob',
@@ -53,9 +54,15 @@ describe('mapContributorPreview', () => {
   });
 
   it('marks only users as messageable; an organisation never gets the card Message action', () => {
-    expect(mapContributorPreview('bob', 'user', {}, 'me').canMessage).toBe(true);
-    expect(mapContributorPreview('org', 'organization', {}, 'me').canMessage).toBe(false);
-    expect(mapContributorPreview('vc', 'virtualContributor', {}, 'me').canMessage).toBe(false);
+    expect(mapContributorPreview('bob', 'user', {}, 'me', true).canMessage).toBe(true);
+    expect(mapContributorPreview('org', 'organization', {}, 'me', true).canMessage).toBe(false);
+    expect(mapContributorPreview('vc', 'virtualContributor', {}, 'me', true).canMessage).toBe(false);
+  });
+
+  it("offers Message only when the face's can.message is true", () => {
+    expect(mapContributorPreview('bob', 'user', {}, 'me', false).canMessage).toBe(false);
+    expect(mapContributorPreview('bob', 'user', {}, 'me').canMessage).toBe(false);
+    expect(mapContributorPreview('me', 'user', {}, 'me', true).canMessage).toBe(false);
   });
 
   it('marks the viewer as self, and nobody when signed out', () => {

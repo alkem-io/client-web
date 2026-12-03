@@ -8,8 +8,8 @@ import { normalizePushTargetUrl } from '@/main/pushNotifications/normalizePushTa
  * Opens the notification's target when a native push is tapped.
  *
  * **Why this is not in `useNativePushRegistration`.** That hook is mounted from
- * `PushNotificationProviderInner`, which only exists while `isAuthenticated`
- * (`PushNotificationProvider.tsx:137-139`), and mounting it *is* the sign-in
+ * `PushNotificationSession`, which only exists while `isAuthenticated`
+ * (`PushNotificationProvider.tsx:158`), and mounting it *is* the sign-in
  * transition. The tap listener has to be live on **every** app start, because a
  * cold-start tap is retained by the platform until JS consumes it — and a tap
  * arriving with no session must still route. So this is a separate consumer,

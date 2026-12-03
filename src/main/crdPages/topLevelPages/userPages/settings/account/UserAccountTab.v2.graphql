@@ -1,0 +1,143 @@
+# Account tab read: the user's account (actors.graphql User.account, viewer.graphql AccountSummary). canCreate per
+# creation kind (space, vc, pack, homepage: the entity types' options.entitlement maps) carries the privilege and the
+# entitlement verdicts; entitlements (null without READ_LICENSE) the capacities; hosted the four resource groups, each
+# resource with its own DELETE verdict.
+query V2UserAccountTab($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on User {
+      account { ...AccountTabSummary }
+    }
+  }
+}
+
+query V2OrganizationAccountTab($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Organization {
+      about { displayName }
+      account { ...AccountTabSummary }
+    }
+  }
+}
+
+fragment AccountTabSummary on AccountSummary {
+  id
+  canCreate {
+    kind
+    allowed
+    reason
+  }
+  entitlements {
+    name
+    limit
+    usage
+  }
+  hosted {
+    spaces {
+      id
+      can {
+        delete
+      }
+      url
+      about {
+        displayName
+        tagline
+        card: facets(namespace: "profile", names: ["card"]) { namespace name value }
+      }
+    }
+    agents {
+      id
+      can {
+        delete
+      }
+      url
+      about {
+        displayName
+        tagline
+        description
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+      }
+    }
+    packs {
+      id
+      can {
+        delete
+      }
+      url
+      about {
+        displayName
+        description
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+      }
+    }
+    homepages {
+      id
+      can {
+        delete
+      }
+      url
+      about {
+        displayName
+        description
+        banner: facets(namespace: "profile", names: ["banner"]) { namespace name value }
+      }
+    }
+  }
+}
+
+# Deleting a hosted space, pack or homepage (all spaces natively): the client's held write (WP-W2), refused as not
+# available yet until the server serves it.
+mutation V2DeleteHostedSpace($id: UUID!) {
+  deleteSpace(id: $id) {
+    deletedId
+  }
+}
+
+# The account-deletion pre-flight (admin.graphql deletePreflight on the user: the parking authority, the blocker groups
+# with samples, the session's freshness).
+query V2DeleteAccountPreflight($id: UUID!) {
+  deletePreflight(id: $id) {
+    allowed
+    sessionFresh
+    externalSubscriptionLinked
+    truncated
+    blockers {
+      kind
+      resourceKind
+      count
+      samples {
+        url
+        selfResolvable
+        node {
+          id
+          ... on Space {
+            about {
+              displayName
+            }
+          }
+          ... on Agent {
+            about {
+              displayName
+            }
+          }
+          ... on Organization {
+            about {
+              displayName
+            }
+          }
+          ... on InnovationPack {
+            about {
+              displayName
+            }
+          }
+          ... on GenericNode {
+            genericAbout: about {
+              displayName
+            }
+          }
+        }
+      }
+    }
+  }
+}

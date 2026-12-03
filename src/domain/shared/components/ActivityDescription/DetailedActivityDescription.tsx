@@ -87,7 +87,9 @@ const DetailedActivityDescription = ({
   mergedComponents.parentlink = spaceUrl ? <RouterLink to={spaceUrl} /> : <span />;
 
   const props = {
-    values: mergedValues,
+    values: Object.fromEntries(
+      Object.entries(mergedValues).filter((entry): entry is [string, string] => entry[1] !== undefined)
+    ),
     components: mergedComponents,
   };
 

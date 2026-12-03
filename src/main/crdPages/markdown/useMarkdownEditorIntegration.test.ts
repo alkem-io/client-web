@@ -1,37 +1,36 @@
-import { ApolloError } from '@apollo/client';
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { exists: () => false } }),
+const storage = vi.hoisted(() => ({
+  config: undefined as { storageBucketId: string; nativeOwner?: string } | undefined,
 }));
-vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
-vi.mock('@/domain/platform/config/useConfig', () => ({ useConfig: () => ({ integration: {} }) }));
 vi.mock('@/domain/storage/StorageBucket/StorageConfigContext', () => ({
-  useStorageConfigContext: () => ({ storageBucketId: 'sb-1' }),
+  useStorageConfigContext: () => storage.config,
 }));
-
-const uploadFile = vi.fn();
-const useUploadFileMutationMock = vi.fn((_options?: { context?: unknown }) => [uploadFile]);
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUploadFileMutation: (options?: { context?: unknown }) => useUploadFileMutationMock(options),
+const nativeUpload = vi.hoisted(() => vi.fn());
+const nativeOwner = vi.hoisted(() => vi.fn());
+vi.mock('./useNativeMarkdownUpload', () => ({
+  useNativeMarkdownUpload: (owner: string | undefined) => {
+    nativeOwner(owner);
+    return { onImageUpload: nativeUpload, iframeAllowedUrls: [], onError: vi.fn() };
+  },
 }));
 
 import { useMarkdownEditorIntegration } from './useMarkdownEditorIntegration';
 
 describe('useMarkdownEditorIntegration', () => {
-  it('uploads images without the global error handler, since the editor reports a failed upload through onError', () => {
-    renderHook(() => useMarkdownEditorIntegration());
-
-    expect(useUploadFileMutationMock).toHaveBeenCalledWith({ context: { skipGlobalErrorHandler: true } });
-  });
-
-  it("throws the server's reason for a refused upload, so the editor's one message carries it", async () => {
-    uploadFile.mockRejectedValueOnce(
-      new ApolloError({ graphQLErrors: [{ message: 'File too large', extensions: { code: 'BAD_USER_INPUT' } }] })
-    );
+  it('uploads to the owner of the ambient storage', async () => {
+    nativeUpload.mockResolvedValueOnce('/api/files/file-1');
+    storage.config = { storageBucketId: '', nativeOwner: 'space-1' };
     const { result } = renderHook(() => useMarkdownEditorIntegration());
 
-    await expect(result.current.onImageUpload(new File(['x'], 'a.png'))).rejects.toThrow('File too large');
+    await expect(result.current.onImageUpload(new File(['x'], 'a.png'))).resolves.toBe('/api/files/file-1');
+    expect(nativeOwner).toHaveBeenLastCalledWith('space-1');
+  });
+
+  it('names no owner while the storage is unresolved or refused', () => {
+    storage.config = undefined;
+    renderHook(() => useMarkdownEditorIntegration());
+    expect(nativeOwner).toHaveBeenLastCalledWith(undefined);
   });
 });

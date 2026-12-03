@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from 'react';
-import { useSpacePrivilegesQuery } from '@/core/apollo/generated/apollo-hooks';
 import { AuthorizationPrivilege, UrlType } from '@/core/apollo/generated/graphql-schema';
+import { useSpacePageShellQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { shellSpace } from '@/domain/space/context/spacePageShellMapper';
 import NonAdminRedirect from '@/main/admin/NonAdminRedirect';
 
 interface NonSpaceAdminRedirectProps {
@@ -8,25 +9,26 @@ interface NonSpaceAdminRedirectProps {
 }
 
 const NonSpaceAdminRedirect = ({ spaceId, children }: PropsWithChildren<NonSpaceAdminRedirectProps>) => {
-  const { data, loading: isLoadingPrivileges } = useSpacePrivilegesQuery({
-    variables: {
-      spaceId: spaceId!,
-    },
+  const { data, loading: isLoadingPrivileges } = useSpacePageShellQuery({
+    variables: { id: spaceId ?? '' },
     skip: !spaceId,
   });
 
+  const space = shellSpace(data?.node, spaceId);
+
   return (
     <NonAdminRedirect
-      privileges={data?.lookup.space?.authorization?.myPrivileges}
+      privileges={undefined}
+      admitted={space?.can.update}
       adminPrivilege={AuthorizationPrivilege.Update} // Space admins don't have ADMIN privilege for the space for now
       loading={isLoadingPrivileges || !spaceId}
       ancestorFallback={
-        data?.lookup.space?.about.profile.url
+        space?.url
           ? {
               type: UrlType.Space,
-              url: data.lookup.space.about.profile.url,
+              url: space.url,
               space: {
-                id: data.lookup.space.id,
+                id: space.id,
               },
             }
           : undefined

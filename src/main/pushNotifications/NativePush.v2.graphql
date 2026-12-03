@@ -1,0 +1,41 @@
+# The viewer's push registrations (GAP-017; server notifications.graphql:15-22, app/notification_device.go). Replaces
+# upstream's myPushSubscriptions / subscribeToPushNotifications / unsubscribeFromPushNotifications and the native-app
+# register/unregisterDevicePushToken, which the native server does not serve.
+query V2PushSubscriptions {
+  viewer {
+    id
+    pushSubscriptions {
+      id
+      transport
+      status
+      userAgent
+    }
+  }
+}
+
+# Register this device: transport webpush (with its keys) or the native app's apns / fcm (token as endpoint). An upsert
+# by endpoint, returning this device's id; a browser registration the user disabled stays disabled until enablePush.
+mutation V2SubscribePush($transport: String!, $endpoint: String!, $keys: JSON, $userAgent: String) {
+  subscribePush(transport: $transport, endpoint: $endpoint, keys: $keys, userAgent: $userAgent) {
+    id
+    status
+  }
+}
+
+# Disable this browser's registration (kept, status disabled) or remove a native-app one.
+mutation V2UnsubscribePush($id: UUID!) {
+  unsubscribePush(id: $id)
+}
+
+# Re-enable a browser registration the user disabled.
+mutation V2EnablePush($id: UUID!) {
+  enablePush(id: $id)
+}
+
+# The platform's VAPID public key (server public.graphql Config.vapidPublicKey); null means push is off on the server.
+# Its own read, as the startup config stays lean (NativeConfiguration).
+query V2VapidPublicKey {
+  config {
+    vapidPublicKey
+  }
+}

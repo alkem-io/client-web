@@ -1,17 +1,11 @@
 import type { ApolloError } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
+import { AuthorizationPrivilege, type PromptGraph } from '@/core/apollo/generated/graphql-schema';
 import {
-  useAiPersonaQuery,
-  useRefreshBodyOfKnowledgeMutation,
-  useUpdateAiPersonaMutation,
-  useUpdateVirtualContributorMutation,
-  useUpdateVirtualContributorPlatformSettingsMutation,
-  useUpdateVirtualContributorSettingsMutation,
-  useVirtualContributorKnowledgeBaseLastUpdatedQuery,
-  useVirtualContributorQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege, type UpdateAiPersonaInput } from '@/core/apollo/generated/graphql-schema';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+  useV2VcDiscoverySettingsQuery,
+  useV2VcSavePromptGraphPolicyMutation,
+  useV2VcUpdateAgentMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { SAVED_FLASH_MS } from '@/crd/components/common/FieldFooter';
 import type {
@@ -28,6 +22,7 @@ import type {
   VcVisibilityCardProps,
 } from '@/crd/components/virtualContributor/settings/VCSettingsTabView.types';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
+import { useKnowledgeUnavailable } from '@/domain/community/virtualContributor/knowledgeBase/useKnowledgeUnavailable';
 import {
   computeEngineCardVisibility,
   mapBokTypeToView,
@@ -47,6 +42,7 @@ import {
  */
 type UseVcSettingsTabDataResult = {
   loading: boolean;
+  discoveryUnavailable: boolean;
   visibility: VcVisibilityCardProps;
   bodyOfKnowledge?: Omit<VcBodyOfKnowledgeCardProps, 'refreshLabel'>;
   prompt?: Omit<VcPromptCardProps, 'helpText'>;
@@ -71,41 +67,32 @@ export type UseVcSettingsTabDataArgs = {
 
 export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcSettingsTabDataResult => {
   const {
-    data: vcData,
-    loading: vcLoading,
-    refetch: refetchVc,
-  } = useVirtualContributorQuery({
-    // biome-ignore lint/style/noNonNullAssertion: ensured by skip
-    variables: { id: vcId! },
-    skip: !vcId,
-  });
-
-  const { data: aiPersonaData, loading: aiPersonaLoading } = useAiPersonaQuery({
-    // biome-ignore lint/style/noNonNullAssertion: ensured by skip
-    variables: { id: vcId! },
-    skip: !vcId,
-  });
-
-  const { data: bokData, refetch: refetchBokTimestamp } = useVirtualContributorKnowledgeBaseLastUpdatedQuery({
-    // biome-ignore lint/style/noNonNullAssertion: ensured by skip
-    variables: { id: vcId! },
-    skip: !vcId,
-  });
+    data: discoveryData,
+    error: discoveryError,
+    loading: discoveryLoading,
+    refetch: refetchDiscovery,
+  } = useV2VcDiscoverySettingsQuery({ variables: { id: vcId ?? '' }, skip: !vcId });
+  const node = discoveryData?.node;
+  const discovery = node?.entityType === 'virtual_contributor' && 'listed' in node ? node : undefined;
 
   // A failed immediate commit (visibility, listed-in-store, BoK privacy, graph editing) is reported
   // by the global error handler, with the server's reason. A failed section save shows in that
   // section's own error state instead.
   const serverErrorMessage = useServerErrorMessage();
   const handleError = useApolloErrorHandler();
-  const [updateVc] = useUpdateVirtualContributorMutation();
-  const [updateVcSettings] = useUpdateVirtualContributorSettingsMutation();
-  const [updateAiPersona] = useUpdateAiPersonaMutation({ context: OWN_ERROR_HANDLING });
-  const [refreshBok] = useRefreshBodyOfKnowledgeMutation();
+  const [updateAgent] = useV2VcUpdateAgentMutation();
+  const onRefresh = useKnowledgeUnavailable();
 
-  const vc = vcData?.lookup.virtualContributor;
-  const aiPersona = aiPersonaData?.virtualContributor?.aiPersona;
-  const engine = mapEngineToView(aiPersona?.engine ?? vc?.aiPersona?.engine);
-  const bokType = mapBokTypeToView(vc?.bodyOfKnowledgeType);
+  const config = discovery?.config as
+    | {
+        prompts?: string[];
+        model?: string;
+        external?: { assistant_id?: string };
+        prompt_graph?: PromptGraph;
+      }
+    | undefined;
+  const engine = mapEngineToView(discovery?.engine?.name);
+  const bokType = mapBokTypeToView(discovery?.knowledgeKind);
 
   const cards = computeEngineCardVisibility({
     engine,
@@ -120,8 +107,8 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   const [searchVisibilitySaving, setSearchVisibilitySaving] = useState(false);
   const [listedInStoreSaving, setListedInStoreSaving] = useState(false);
 
-  const serverSearchVisibility = mapSearchVisibilityToView(vc?.searchVisibility);
-  const serverListedInStore = vc?.listedInStore ?? false;
+  const serverSearchVisibility = mapSearchVisibilityToView(discovery?.searchVisibility);
+  const serverListedInStore = discovery?.listed ?? false;
   const searchVisibility = overrideSearchVisibility ?? serverSearchVisibility;
   const listedInStore = overrideListedInStore ?? serverListedInStore;
 
@@ -130,12 +117,8 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     setOverrideSearchVisibility(next);
     setSearchVisibilitySaving(true);
     try {
-      await updateVc({
-        variables: {
-          virtualContributorData: { ID: vcId, searchVisibility: mapSearchVisibilityToServer(next) },
-        },
-      });
-      await refetchVc();
+      await updateAgent({ variables: { id: vcId, searchVisibility: mapSearchVisibilityToServer(next) } });
+      await refetchDiscovery();
       setOverrideSearchVisibility(null);
     } catch (error) {
       setOverrideSearchVisibility(null); // revert
@@ -151,10 +134,8 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     setOverrideListedInStore(next);
     setListedInStoreSaving(true);
     try {
-      await updateVc({
-        variables: { virtualContributorData: { ID: vcId, listedInStore: next } },
-      });
-      await refetchVc();
+      await updateAgent({ variables: { id: vcId, listed: next } });
+      await refetchDiscovery();
       setOverrideListedInStore(null);
     } catch (error) {
       setOverrideListedInStore(null); // revert
@@ -166,72 +147,12 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   };
 
   // ────────────────── BoK ──────────────────
-  const serverContentVisible = vc?.settings?.privacy?.knowledgeBaseContentVisible ?? false;
-  const [overrideContentVisible, setOverrideContentVisible] = useState<boolean | null>(null);
-  const [contentVisibleSaving, setContentVisibleSaving] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [lastRefreshedAt, setLastRefreshedAt] = useState<string | undefined>(undefined);
-
-  const contentVisible = overrideContentVisible ?? serverContentVisible;
-  const lastUpdatedFromServer = bokData?.virtualContributor?.aiPersona?.bodyOfKnowledgeLastUpdated;
-  const serverLastUpdatedIso = lastUpdatedFromServer
-    ? new Date(lastUpdatedFromServer as unknown as string | number).toISOString()
-    : undefined;
-
-  // The local timestamp is only a transient optimistic value. As soon as the
-  // server returns a fresher (or any) timestamp we clear it so the card
-  // reflects the backend value going forward.
-  useEffect(() => {
-    if (!lastRefreshedAt) return;
-    if (!serverLastUpdatedIso) return;
-    if (serverLastUpdatedIso >= lastRefreshedAt) {
-      setLastRefreshedAt(undefined);
-    }
-  }, [lastRefreshedAt, serverLastUpdatedIso]);
-
-  const lastUpdatedIso: string | undefined = lastRefreshedAt ?? serverLastUpdatedIso;
-
-  const onToggleContentVisible = async (next: boolean) => {
-    if (!vcId) return;
-    setOverrideContentVisible(next);
-    setContentVisibleSaving(true);
-    try {
-      await updateVcSettings({
-        variables: {
-          settingsData: {
-            virtualContributorID: vcId,
-            settings: { privacy: { knowledgeBaseContentVisible: next } },
-          },
-        },
-      });
-      await refetchVc();
-      setOverrideContentVisible(null);
-    } catch (error) {
-      setOverrideContentVisible(null);
-      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
-      handleError(error as ApolloError);
-    } finally {
-      setContentVisibleSaving(false);
-    }
-  };
-
-  const onRefresh = async () => {
-    if (!vcId) return;
-    setRefreshing(true);
-    try {
-      await refreshBok({ variables: { refreshData: { virtualContributorID: vcId } } });
-      setLastRefreshedAt(new Date().toISOString());
-      await refetchBokTimestamp();
-    } finally {
-      setRefreshing(false);
-    }
-  };
 
   // ────────────────── Prompt (per-section save) ──────────────────
   const [promptDraft, setPromptDraft] = useState<string | null>(null);
   const [promptStatus, setPromptStatus] = useState<SectionSaveStatus>({ kind: 'idle' });
   const promptFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const serverPrompt = aiPersona?.prompt?.[0] ?? '';
+  const serverPrompt = config?.prompts?.[0] ?? '';
   const promptValue = promptDraft ?? serverPrompt;
   const promptDirty = promptDraft !== null && promptDraft !== serverPrompt;
 
@@ -254,12 +175,11 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   };
 
   const onSavePrompt = async () => {
-    if (!aiPersona?.id || promptDraft === null) return;
+    if (!vcId || promptDraft === null) return;
     setPromptStatus({ kind: 'saving' });
     try {
-      await updateAiPersona({
-        variables: { aiPersonaData: { ID: aiPersona.id, prompt: [promptDraft] } },
-      });
+      await updateAgent({ variables: { id: vcId, config: { prompts: [promptDraft] } } });
+      await refetchDiscovery();
       setPromptDraft(null);
       flashPromptSaved();
     } catch (err) {
@@ -284,8 +204,8 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     []
   );
 
-  const serverAssistantId = aiPersona?.externalConfig?.assistantId ?? '';
-  const serverModel = aiPersona?.externalConfig?.model ?? OPENAI_MODEL_OPTIONS[0]?.value ?? '';
+  const serverAssistantId = config?.external?.assistant_id ?? '';
+  const serverModel = config?.model ?? OPENAI_MODEL_OPTIONS[0]?.value ?? '';
   const assistantIdValue = assistantIdDraft ?? serverAssistantId;
   const modelValue = modelDraft ?? serverModel;
 
@@ -301,22 +221,15 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   };
 
   const onSaveExternal = async () => {
-    if (!aiPersona?.id) return;
+    if (!vcId) return;
     setExternalStatus({ kind: 'saving' });
-    const payload: { apiKey?: string; assistantId?: string; model?: string } = {};
-    if (apiKeyDraft.trim() !== '') {
-      payload.apiKey = apiKeyDraft;
-    }
-    if (engine === 'openaiAssistant') {
-      payload.assistantId = assistantIdValue;
-    }
-    payload.model = modelValue as typeof payload.model;
+    const external = {
+      ...(apiKeyDraft.trim() !== '' && { api_key: apiKeyDraft }),
+      ...(engine === 'openaiAssistant' && { assistant_id: assistantIdValue }),
+    };
     try {
-      await updateAiPersona({
-        variables: {
-          aiPersonaData: { ID: aiPersona.id, externalConfig: payload as Record<string, unknown> },
-        },
-      });
+      await updateAgent({ variables: { id: vcId, config: { external, model: modelValue } } });
+      await refetchDiscovery();
       setApiKeyDraft('');
       setAssistantIdDraft(null);
       setModelDraft(null);
@@ -343,15 +256,20 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   const isPlatformAdmin = [AuthorizationPrivilege.PlatformOperationsAdmin].some(privilege =>
     Boolean(platformPrivilegeWrapper?.hasPlatformPrivilege(privilege))
   );
-  const editingEnabled = vc?.platformSettings?.promptGraphEditingEnabled ?? false;
+  const settings = discovery?.settings;
+  const editingEnabled = Boolean(
+    settings &&
+      typeof settings === 'object' &&
+      'prompt_graph_editing_enabled' in settings &&
+      settings.prompt_graph_editing_enabled === true
+  );
 
-  const [updatePlatformSettings, { loading: togglingPlatformSetting }] =
-    useUpdateVirtualContributorPlatformSettingsMutation();
+  const [updatePlatformSettings, { loading: togglingPlatformSetting }] = useV2VcSavePromptGraphPolicyMutation();
 
   const [graphDraft, setGraphDraft] = useState<VcPromptGraphNode[] | null>(null);
   const [graphStatus, setGraphStatus] = useState<SectionSaveStatus>({ kind: 'idle' });
   const graphFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const serverGraphNodes = mapPromptGraphToNodes(aiPersona?.promptGraph);
+  const serverGraphNodes = mapPromptGraphToNodes(config?.prompt_graph);
   const graphNodes = graphDraft ?? serverGraphNodes;
   const graphDirty = graphDraft !== null && JSON.stringify(graphDraft) !== JSON.stringify(serverGraphNodes);
 
@@ -379,14 +297,13 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   };
 
   const onSaveGraph = async () => {
-    if (!aiPersona?.id || graphDraft === null) return;
+    if (!vcId || graphDraft === null) return;
     setGraphStatus({ kind: 'saving' });
     try {
-      await updateAiPersona({
-        variables: {
-          aiPersonaData: { ID: aiPersona.id, promptGraph: mapNodesToPromptGraph(graphDraft, aiPersona.promptGraph) },
-        },
+      await updateAgent({
+        variables: { id: vcId, config: { prompt_graph: mapNodesToPromptGraph(graphDraft, config?.prompt_graph) } },
       });
+      await refetchDiscovery();
       setGraphDraft(null);
       flashGraphSaved();
     } catch (err) {
@@ -398,13 +315,11 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   };
 
   const onResetGraph = async () => {
-    if (!aiPersona?.id) return;
+    if (!vcId) return;
     setGraphStatus({ kind: 'saving' });
     try {
-      // The server accepts `null` to reset the graph; codegen only types it as
-      // `T | undefined`, so the local cast is required (matches the legacy editor).
-      const resetData = { ID: aiPersona.id, promptGraph: null } as unknown as UpdateAiPersonaInput;
-      await updateAiPersona({ variables: { aiPersonaData: resetData } });
+      await updateAgent({ variables: { id: vcId, config: { prompt_graph: null } } });
+      await refetchDiscovery();
       setGraphDraft(null);
       flashGraphSaved();
     } catch (err) {
@@ -419,8 +334,9 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     if (!vcId) return;
     try {
       await updatePlatformSettings({
-        variables: { settingsData: { virtualContributorID: vcId, settings: { promptGraphEditingEnabled: next } } },
+        variables: { id: vcId, value: { prompt_graph_editing_enabled: next } },
       });
+      await refetchDiscovery();
     } catch (error) {
       // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
       handleError(error as ApolloError);
@@ -428,7 +344,8 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   };
 
   return {
-    loading: vcLoading || aiPersonaLoading,
+    loading: discoveryLoading,
+    discoveryUnavailable: Boolean(discoveryError),
     visibility: {
       searchVisibility,
       onChangeSearchVisibility,
@@ -440,12 +357,12 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     bodyOfKnowledge: cards.showBodyOfKnowledge
       ? {
           bodyOfKnowledgeType: bokType ?? 'alkemioSpace',
-          contentVisible,
-          onToggleContentVisible,
-          contentVisibleSaving,
-          lastUpdatedIso,
+          contentVisible: undefined,
+          onToggleContentVisible: onRefresh,
+          contentVisibleSaving: false,
+          lastUpdatedUnavailable: true,
           onRefresh,
-          refreshing,
+          refreshing: false,
         }
       : undefined,
     prompt: cards.showPrompt

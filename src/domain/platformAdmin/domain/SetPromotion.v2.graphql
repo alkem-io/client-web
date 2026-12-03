@@ -1,0 +1,6 @@
+mutation SetPromotion($id: UUID!, $promote: Boolean!) {
+  setPromotion(id: $id, promote: $promote) {
+    id
+    promote
+  }
+}

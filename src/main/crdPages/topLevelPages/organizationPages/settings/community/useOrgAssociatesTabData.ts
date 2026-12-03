@@ -1,8 +1,11 @@
 import { ApolloError } from '@apollo/client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useOrgAssociatesTabQuery } from '@/core/apollo/generated/apollo-hooks';
-import { ActorType, RoleName } from '@/core/apollo/generated/graphql-schema';
+import { ActorType, AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+import {
+  useSetSpaceCommunityRolesMutation,
+  useV2OrganizationMembersQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -11,24 +14,23 @@ import type {
   PendingMembershipContributorType,
   PendingMembershipState,
 } from '@/crd/components/space/settings/PendingMembershipsTable';
+import { pickColorFromId } from '@/crd/lib/pickColorFromId';
 import { useResendPlatformInvitationAction } from '@/domain/access/ApplicationsAndInvitations/useResendPlatformInvitationAction';
-import useRoleSetApplicationsAndInvitations from '@/domain/access/ApplicationsAndInvitations/useRoleSetApplicationsAndInvitations';
+import useRoleSetApplicationsAndInvitations, {
+  REQUEST_CANCEL_EVENT,
+} from '@/domain/access/ApplicationsAndInvitations/useRoleSetApplicationsAndInvitations';
 import useActionPermission from '@/domain/access/permissions/useActionPermission';
-import useRoleSetManagerRolesAssignment from '@/domain/access/RoleSetManager/RolesAssignment/useRoleSetManagerRolesAssignment';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import {
   ApplicationEvent,
   ApplicationState,
+  InvitationEvent,
   InvitationState,
 } from '@/domain/community/invitations/InvitationApplicationConstants';
-import { AlkemioGraphqlErrorCode } from '@/main/constants/errors';
-import {
-  ORG_ROLE_SET_MANAGE_PRIVILEGES,
-  ORG_ROLE_SET_SUPPORT_MANAGE_PRIVILEGES,
-  ROLE_SET_INVITE_PRIVILEGES,
-} from '@/main/crdPages/permissions/roleAssignmentPrivileges';
+import { useOrganizationContext } from '@/domain/community/organization/hooks/useOrganizationContext';
 import usePermissionReasonText from '@/main/crdPages/permissions/usePermissionReasonText';
 import { offeredRoleLabelKey } from '@/main/crdPages/topLevelPages/organizationPages/publicProfile/organizationProfileMapper';
-import { mapRoleLimitError, mapUsersInRolesToAssociateRows, type OrgAssociateRow } from './orgAssociatesMapper';
+import { mapRoleLimitError, type OrgAssociateRow } from './orgAssociatesMapper';
 import { isSelfTargetRefusal, SELF_TARGET_REFUSAL_MESSAGE_KEY } from './selfTargetRefusal';
 
 export type PendingRoleRemoval = { contributorId: string; displayName: string };
@@ -45,11 +47,7 @@ export type OrgPendingConfirmation =
   | { kind: 'revokeInvitation'; id: string; displayName: string }
   | { kind: 'revokePlatformInvitation'; id: string; displayName: string };
 
-const graphQLErrorInfo = (error: unknown): { code?: string; message?: string } => {
-  if (!(error instanceof ApolloError)) return {};
-  const first = error.graphQLErrors[0];
-  return { code: first?.extensions?.code as string | undefined, message: first?.message };
-};
+const graphQLMessage = (error: unknown) => (error instanceof ApolloError ? error.graphQLErrors[0]?.message : undefined);
 
 /**
  * A transient `approving` / `accepting` row stays listed — the admin can see that the
@@ -91,12 +89,13 @@ const mapContributorType = (t: ActorType | undefined): PendingMembershipContribu
 export type UseOrgAssociatesTabDataResult = {
   associates: OrgAssociateRow[];
   loading: boolean;
+  unavailable: boolean;
 
   canManage: boolean;
   canInvite: boolean;
   inviteDisabledReason?: string;
   updating: boolean;
-  onToggleRole: (contributorId: string, role: 'Associate' | 'Admin' | 'Owner', on: boolean) => Promise<void>;
+  onSaveRoles: (id: string, next: { isAssociate: boolean; isAdmin: boolean; isOwner: boolean }) => Promise<void>;
   roleLimitError?: 'limitAdmin' | 'limitOwner' | 'minOwner';
   clearRoleLimitError: () => void;
   pendingConfirmation: OrgPendingConfirmation | null;
@@ -118,101 +117,123 @@ export type UseOrgAssociatesTabDataResult = {
   closeInvite: () => void;
 };
 
-export const useOrgAssociatesTabData = (roleSetId: string | undefined): UseOrgAssociatesTabDataResult => {
+export const useOrgAssociatesTabData = (organizationId: string): UseOrgAssociatesTabDataResult => {
   const { t } = useTranslation('crd-contributorSettings');
   const { t: tCommon } = useTranslation('crd-common');
   const notifySelfTargetRefusal = () => notify(tCommon(SELF_TARGET_REFUSAL_MESSAGE_KEY), 'error');
   const notify = useNotification();
   const serverErrorMessage = useServerErrorMessage();
 
-  const { data, loading, refetch } = useOrgAssociatesTabQuery({
-    variables: { roleSetId: roleSetId ?? '' },
-    skip: !roleSetId,
+  const { native } = useOrganizationContext();
+  const members = useV2OrganizationMembersQuery({
+    variables: { id: organizationId, first: 100 },
+    skip: !organizationId,
   });
-  const usersInRoles = data?.lookup.roleSet?.usersInRoles ?? [];
-  const myPrivileges = data?.lookup.roleSet?.authorization?.myPrivileges;
-  const associates = mapUsersInRolesToAssociateRows(usersInRoles, RoleName.Associate, RoleName.Admin, RoleName.Owner);
+  const page = members.data?.members;
+  const cursor = page?.pageInfo.endCursor;
+  const hasNext = page?.pageInfo.hasNextPage ?? false;
+  const [failedCursor, setFailedCursor] = useState<{ id: string; cursor: string | null | undefined }>();
+  useEffect(() => {
+    if (!organizationId || !hasNext) return;
+    if (!cursor) {
+      setFailedCursor({ id: organizationId, cursor });
+      return;
+    }
+    void members
+      .fetchMore({ variables: { after: cursor } })
+      .then(({ data }) => {
+        if (
+          data.members.pageInfo.hasNextPage &&
+          (!data.members.pageInfo.endCursor || data.members.pageInfo.endCursor === cursor)
+        ) {
+          setFailedCursor({ id: organizationId, cursor });
+        }
+      })
+      .catch(() => setFailedCursor({ id: organizationId, cursor }));
+  }, [organizationId, hasNext, cursor]);
+  const rosterUnavailable = Boolean(
+    members.error || (failedCursor?.id === organizationId && failedCursor.cursor === cursor)
+  );
+  const subjects = (page?.edges ?? []).map(edge => edge.node).filter(({ actor }) => actor.actorType === 'user');
+  const associates: OrgAssociateRow[] = subjects.map(({ actor, roles }) => {
+    const location = actor.about?.location as { city?: string; country?: string } | null | undefined;
+    return {
+      id: actor.id,
+      displayName: actor.about?.displayName ?? actor.id,
+      avatarUrl: aboutImage(actor.about, 'avatar')?.uri,
+      subtitle:
+        [location?.city, location?.country].filter(Boolean).join(', ') ||
+        ('email' in actor ? (actor.email ?? undefined) : undefined),
+      color: pickColorFromId(actor.id),
+      isAssociate: roles.includes('associate'),
+      isAdmin: roles.includes('admin'),
+      isOwner: roles.includes('owner'),
+    };
+  });
 
   const reasonText = usePermissionReasonText();
-  // An organization admin manages through GRANT; Platform Support through its own
-  // org-membership privilege. Either one is enough, so the two are evaluated apart and ORed.
-  const grantPermission = useActionPermission(myPrivileges, ORG_ROLE_SET_MANAGE_PRIVILEGES, loading);
-  const supportPermission = useActionPermission(myPrivileges, ORG_ROLE_SET_SUPPORT_MANAGE_PRIVILEGES, loading);
-  const canManage = grantPermission.allowed || supportPermission.allowed;
-  // Inviting needs only the invite privilege, so it is gated separately from the role editor.
-  const invitePermission = useActionPermission(myPrivileges, ROLE_SET_INVITE_PRIVILEGES, loading);
-  const inviteDisabledReason = reasonText(invitePermission);
-  const canInvite = invitePermission.allowed;
-
-  const {
-    assignRoleToUser,
-    removeRoleFromUser,
-    loading: updating,
-  } = useRoleSetManagerRolesAssignment({
-    roleSetId,
-    refetchRoleSetOnMutation: false,
-    // Every mutation of this tab shows its own message (inline copy or one toast) for a failure.
-    context: OWN_ERROR_HANDLING,
-  });
-
+  const privileges = native?.can.privileges;
+  const canManage = Boolean(
+    privileges?.includes(AuthorizationPrivilege.Grant) ||
+      privileges?.includes(AuthorizationPrivilege.PlatformSupportOrgMembership)
+  );
+  const canInvite = native?.can.invite === true;
+  const inviteDisabledReason = reasonText(
+    useActionPermission(
+      canInvite ? [AuthorizationPrivilege.RolesetEntryRoleInvite] : [],
+      [AuthorizationPrivilege.RolesetEntryRoleInvite],
+      members.loading
+    )
+  );
+  const [setRoles, { loading: updating }] = useSetSpaceCommunityRolesMutation();
   const [roleLimitError, setRoleLimitError] = useState<'limitAdmin' | 'limitOwner' | 'minOwner' | undefined>(undefined);
   const [pendingConfirmation, setPendingConfirmation] = useState<OrgPendingConfirmation | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
 
-  const ROLE_TO_NAME: Record<'Associate' | 'Admin' | 'Owner', RoleName> = {
-    Associate: RoleName.Associate,
-    Admin: RoleName.Admin,
-    Owner: RoleName.Owner,
-  };
-
-  const onToggleRole = async (contributorId: string, role: 'Associate' | 'Admin' | 'Owner', on: boolean) => {
+  const saveRoles = async (id: string, roles: string[], removing = false) => {
     try {
-      if (on) {
-        await assignRoleToUser(contributorId, ROLE_TO_NAME[role]);
-      } else {
-        await removeRoleFromUser(contributorId, ROLE_TO_NAME[role]);
-      }
-      await refetch();
+      await setRoles({ variables: { space: organizationId, actor: id, roles } });
+      await members.refetch().catch(() => undefined);
     } catch (error) {
-      const { code, message } = graphQLErrorInfo(error);
-      const limit = code === AlkemioGraphqlErrorCode.ROLESET_POLICY_ROLE_LIMITS_VIOLATED && mapRoleLimitError(message);
+      const limit = mapRoleLimitError(graphQLMessage(error));
       if (limit) {
-        setRoleLimitError(limit);
+        if (removing) notify(t(`org.associates.errors.${limit}`), 'error');
+        else setRoleLimitError(limit);
       } else if (isSelfTargetRefusal(error)) {
         notifySelfTargetRefusal();
       } else {
-        notify(serverErrorMessage(error, t('org.associates.errors.generic')), 'error');
+        notify(
+          serverErrorMessage(
+            error,
+            t(removing ? 'org.associates.editor.removeError' : 'org.associates.errors.generic')
+          ),
+          'error'
+        );
       }
       throw error;
     }
+  };
+
+  const onSaveRoles = async (id: string, next: { isAssociate: boolean; isAdmin: boolean; isOwner: boolean }) => {
+    const held = subjects.find(({ actor }) => actor.id === id)?.roles;
+    if (!held) return;
+    const roles = held.filter(role => !['associate', 'admin', 'owner'].includes(role));
+    if (next.isAssociate) roles.push('associate');
+    if (next.isAdmin) roles.push('admin');
+    if (next.isOwner) roles.push('owner');
+    await saveRoles(id, roles);
   };
 
   const onRequestRemoveAll = (contributorId: string, displayName: string) =>
     setPendingConfirmation({ kind: 'removeAll', id: contributorId, displayName });
   const onCancelConfirmation = () => setPendingConfirmation(null);
 
-  const confirmRemoveAll = async (contributorId: string) => {
-    const row = associates.find(a => a.id === contributorId);
-    if (!row) return;
+  const confirmRemoveAll = async (id: string) => {
     try {
-      // Owner → Admin → Associate: cascade so a demoted-then-removed row never
-      // transiently violates the min-owner / requires-entry-role invariants.
-      if (row.isOwner) await removeRoleFromUser(row.id, RoleName.Owner);
-      if (row.isAdmin) await removeRoleFromUser(row.id, RoleName.Admin);
-      if (row.isAssociate) await removeRoleFromUser(row.id, RoleName.Associate);
-      await refetch();
-      notify(t('org.associates.editor.removeSuccess', { name: row.displayName }), 'success');
-    } catch (error) {
-      const { code, message } = graphQLErrorInfo(error);
-      const limit = code === AlkemioGraphqlErrorCode.ROLESET_POLICY_ROLE_LIMITS_VIOLATED && mapRoleLimitError(message);
-      if (limit) {
-        // Removing the last owner is refused by the role policy: say which limit, not "couldn't remove".
-        notify(t(`org.associates.errors.${limit}`), 'error');
-      } else if (isSelfTargetRefusal(error)) {
-        notifySelfTargetRefusal();
-      } else {
-        notify(serverErrorMessage(error, t('org.associates.editor.removeError', { name: row.displayName })), 'error');
-      }
+      await saveRoles(id, [], true);
+      notify(t('org.associates.editor.removeSuccess'), 'success');
+    } catch {
+      // The exact-role write already reported the server refusal.
     }
   };
 
@@ -224,14 +245,13 @@ export const useOrgAssociatesTabData = (roleSetId: string | undefined): UseOrgAs
     applicationStateChange,
     deleteInvitation,
     deletePlatformInvitation,
+    invitationStateChange,
     resendPlatformInvitation,
     refetch: refetchApplicationsAndInvitations,
+    loading: requestsLoading,
+    errored: requestsUnavailable,
   } = useRoleSetApplicationsAndInvitations({
-    // Wait for the privileges, then select `applications` only for a viewer who manages the tab
-    // (GRANT, or Platform Support's org-membership privilege): the server gates that field on the
-    // same pair, and for an inviter without either the error would null the whole role set —
-    // emptying the invitations list too.
-    roleSetId: myPrivileges ? roleSetId : undefined,
+    roleSetId: organizationId,
     includeApplications: canManage,
     mutationContext: OWN_ERROR_HANDLING,
   });
@@ -250,8 +270,8 @@ export const useOrgAssociatesTabData = (roleSetId: string | undefined): UseOrgAs
         email: app.actor.profile?.email,
         url: app.actor.profile?.url,
         createdDate: app.createdDate ? new Date(app.createdDate).toISOString() : '',
-        canApprove: state === 'new',
-        canReject: state === 'new',
+        canApprove: app.nextEvents.includes(ApplicationEvent.APPROVE),
+        canReject: app.nextEvents.includes(ApplicationEvent.REJECT),
         // Revoke deletes an INVITATION. An application is dismissed by rejecting
         // it, which is the adjacent control; offering the trash here only fired
         // the invitation mutation with an application id.
@@ -277,15 +297,7 @@ export const useOrgAssociatesTabData = (roleSetId: string | undefined): UseOrgAs
         createdDate: inv.createdDate ? new Date(inv.createdDate).toISOString() : '',
         canApprove: false,
         canReject: false,
-        // Every invitation row is removable, matching the Space side
-        // (`useCommunityTabData`). This is not cosmetic: 061 deliberately removed the
-        // lifecycle's REINVITE transition, so the ONLY sanctioned way to re-invite
-        // someone who declined is to remove the declined invitation and invite again —
-        // which re-runs the opt-out, the role-cap check and the notification. Gating
-        // removal on `INVITED` alone left a declined user permanently un-invitable,
-        // with no action anywhere in the product to clear the row. The one
-        // exception is the transient 'accepting' row, whose answer is in flight.
-        canDelete: state !== 'accepting',
+        canDelete: inv.nextEvents.includes(REQUEST_CANCEL_EVENT) || inv.nextEvents.includes(InvitationEvent.ARCHIVE),
         canResend: false,
         offeredRoleLabel: t(`org.associates.pending.offeredRole.${offeredRoleLabelKey(inv.extraRoles)}`),
       };
@@ -306,8 +318,8 @@ export const useOrgAssociatesTabData = (roleSetId: string | undefined): UseOrgAs
     createdDate: inv.createdDate ? new Date(inv.createdDate).toISOString() : '',
     canApprove: false,
     canReject: false,
-    canDelete: true,
-    canResend: true,
+    canDelete: inv.nextEvents?.includes(REQUEST_CANCEL_EVENT) === true,
+    canResend: canInvite,
     offeredRoleLabel: t(`org.associates.pending.offeredRole.${offeredRoleLabelKey(inv.roleSetExtraRoles)}`),
   }));
 
@@ -315,7 +327,7 @@ export const useOrgAssociatesTabData = (roleSetId: string | undefined): UseOrgAs
 
   const onPendingApprove = (id: string) => {
     void applicationStateChange(id, ApplicationEvent.APPROVE)
-      .then(() => refetchApplicationsAndInvitations())
+      .then(() => Promise.all([refetchApplicationsAndInvitations(), members.refetch()]))
       .catch(error =>
         isSelfTargetRefusal(error)
           ? notifySelfTargetRefusal()
@@ -333,7 +345,9 @@ export const useOrgAssociatesTabData = (roleSetId: string | undefined): UseOrgAs
       pendingMemberships.find(m => m.id === id)?.type === 'platformInvitation'
         ? 'revokePlatformInvitation'
         : 'revokeInvitation';
-    setPendingConfirmation({ kind, id, displayName: nameOfPendingRow(id) });
+    if (pendingMemberships.find(row => row.id === id)?.canDelete) {
+      setPendingConfirmation({ kind, id, displayName: nameOfPendingRow(id) });
+    }
   };
 
   const { onResend: onPendingResend, resendingIds } = useResendPlatformInvitationAction(resendPlatformInvitation);
@@ -355,7 +369,11 @@ export const useOrgAssociatesTabData = (roleSetId: string | undefined): UseOrgAs
       } else if (confirmation.kind === 'revokePlatformInvitation') {
         await deletePlatformInvitation(confirmation.id);
       } else {
-        await deleteInvitation(confirmation.id);
+        const invitation = invitations.find(item => item.id === confirmation.id);
+        if (invitation?.nextEvents.includes(REQUEST_CANCEL_EVENT)) await deleteInvitation(confirmation.id);
+        else if (invitation?.nextEvents.includes(InvitationEvent.ARCHIVE)) {
+          await invitationStateChange(confirmation.id, InvitationEvent.ARCHIVE);
+        }
       }
       await refetchApplicationsAndInvitations();
     } catch (error) {
@@ -366,12 +384,13 @@ export const useOrgAssociatesTabData = (roleSetId: string | undefined): UseOrgAs
 
   return {
     associates,
-    loading,
+    loading: members.loading || (hasNext && !rosterUnavailable) || requestsLoading,
+    unavailable: rosterUnavailable || requestsUnavailable,
     canManage,
     canInvite,
     inviteDisabledReason,
     updating,
-    onToggleRole,
+    onSaveRoles,
     roleLimitError,
     clearRoleLimitError: () => setRoleLimitError(undefined),
     pendingConfirmation,
@@ -384,7 +403,10 @@ export const useOrgAssociatesTabData = (roleSetId: string | undefined): UseOrgAs
     onPendingRevoke,
     onPendingResend,
     resendingIds,
-    refetchPending: () => void refetchApplicationsAndInvitations(),
+    refetchPending: () =>
+      void refetchApplicationsAndInvitations().catch(error =>
+        notify(serverErrorMessage(error, t('org.associates.pending.actionError')), 'error')
+      ),
     inviteOpen,
     openInvite: () => setInviteOpen(true),
     closeInvite: () => setInviteOpen(false),

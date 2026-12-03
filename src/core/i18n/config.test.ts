@@ -45,23 +45,15 @@ describe('i18n config — DL-10 detector retrofit (caches: [], order: [querystri
   });
 
   it('still resolves from querystring lng param via the detector', async () => {
-    // Simulate a URL querystring ?lng=nl by stubbing the global location
-    const originalLocation = window.location;
-    Object.defineProperty(window, 'location', {
-      value: { ...originalLocation, search: '?lng=nl', href: 'http://localhost/?lng=nl' },
-      writable: true,
-      configurable: true,
-    });
-
-    // Re-import to trigger detector with the new search string
-    vi.resetModules();
-    vi.mock('@/main/env', () => ({ env: {} }));
-    const i18nFresh = (await import('./config')).default;
-
-    // Querystring detector must have detected 'nl' and set the active language accordingly.
-    expect(i18nFresh.language).toBe('nl');
-
-    Object.defineProperty(window, 'location', { value: originalLocation, writable: true, configurable: true });
+    const originalURL = window.location.href;
+    try {
+      window.history.replaceState(null, '', '?lng=nl');
+      vi.resetModules();
+      const i18nFresh = (await import('./config')).default;
+      expect(i18nFresh.language).toBe('nl');
+    } finally {
+      window.history.replaceState(null, '', originalURL);
+    }
   });
 
   it('does not use navigator to set the active display language at boot (FR-004 / SC-005 / DL-6)', async () => {
@@ -73,7 +65,6 @@ describe('i18n config — DL-10 detector retrofit (caches: [], order: [querystri
     });
 
     vi.resetModules();
-    vi.mock('@/main/env', () => ({ env: {} }));
     const i18nFresh = (await import('./config')).default;
 
     // After boot with a Dutch browser, the display language must be the fallback

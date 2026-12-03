@@ -1,5 +1,8 @@
+import { ApolloError } from '@apollo/client';
 import { Library, Package } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { isNotServedYet, NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { usePageTitle } from '@/core/routing/usePageTitle';
 import type { BreadcrumbTrailItem } from '@/crd/components/common/BreadcrumbsTrail';
 import { InnovationPackProfileView } from '@/crd/components/innovationPack/InnovationPackProfileView';
@@ -9,22 +12,16 @@ import { TopLevelRoutePath } from '@/main/routing/TopLevelRoutePath';
 import { useSetBreadcrumbs } from '@/main/ui/breadcrumbs/BreadcrumbsContext';
 import { useInnovationPackProfile } from './useInnovationPackProfile';
 
-/**
- * Innovation Pack public profile (`<pack.profile.url>`), CRD-native — anonymous-accessible (FR-050).
- *
- * Renders the pack hero (name / tagline / banner / description), a sidebar with the provider
- * card + tags + references, and a read-only listing of the pack's templates by type. A
- * "Manage this pack" entry to `<pack.url>/settings` is shown only when the viewer has the
- * `Update` privilege on the pack.
- *
- * The pack admin (`<pack.url>/settings`) lives in {@link CrdInnovationPackAdminPage}, routed
- * from the same `InnovationPackRoute.tsx` (US2 already toggle-gates the admin half; T080
- * extends the same gate to wrap this public profile route).
- */
 export const CrdInnovationPackProfilePage = () => {
   const { t } = useTranslation();
   const { t: tTemplates } = useTranslation('crd-templates');
-  const { loading, notFound, pack, tm, canManage, adminHref, shareUrl } = useInnovationPackProfile();
+  const profile = useInnovationPackProfile();
+  const { pack, preview } = profile;
+  const serverErrorMessage = useServerErrorMessage();
+  const message = (error: unknown) =>
+    isNotServedYet(error instanceof ApolloError ? error : undefined)
+      ? t(NOT_AVAILABLE_YET_KEY)
+      : serverErrorMessage(error, t('apollo.errors.generic'));
   // "[Pack Name] | Template Library | Alkemio" — mirrors the MUI InnovationPackProfileLayout.
   const pageTitle = pack?.name
     ? `${pack.name}${t('pages.titles.separator')}${t('pages.titles.templateLibrary')}`
@@ -39,7 +36,14 @@ export const CrdInnovationPackProfilePage = () => {
     : [];
   useSetBreadcrumbs(breadcrumbItems);
 
-  if (notFound) {
+  if (profile.error) {
+    return (
+      <p role="alert" className="crd-root container mx-auto px-4 py-6 text-destructive">
+        {message(profile.error)}
+      </p>
+    );
+  }
+  if (profile.notFound) {
     return <CrdNotFoundView />;
   }
 
@@ -53,24 +57,37 @@ export const CrdInnovationPackProfilePage = () => {
     <>
       <div className="crd-root container mx-auto px-4 md:px-8 py-6">
         <InnovationPackProfileView
-          pack={pack}
-          templates={tm.categories}
-          templatesLoading={loading || tm.loading}
-          canManage={canManage}
-          adminHref={adminHref}
-          onTemplatePreview={id => tm.onTemplateAction(id, 'preview')}
-          shareUrl={shareUrl}
+          pack={{
+            ...pack,
+            url: pack.url ?? '',
+            references: profile.references,
+          }}
+          referencesUnavailable={!profile.references}
+          templates={profile.categories}
+          templatesLoading={profile.templatesLoading}
+          templatesError={profile.templatesError ? message(profile.templatesError) : undefined}
+          canManage={profile.canManage}
+          manageError={profile.manageError ? message(profile.manageError) : undefined}
+          adminHref={profile.adminHref}
+          onTemplatePreview={profile.onTemplatePreview}
+          shareUrl={pack.url ?? ''}
         />
       </div>
 
-      {tm.preview.header && (
+      {preview && (
         <TemplatePreviewDialog
-          open={tm.preview.open}
-          onClose={tm.preview.onClose}
-          header={tm.preview.header}
-          content={tm.preview.content}
-          contentLoading={tm.preview.contentLoading}
-          // Public profile is read-only — the Preview's Edit affordance is hidden regardless of `canEdit`.
+          open={true}
+          onClose={profile.closePreview}
+          header={preview.template}
+          content={preview.content}
+          contentLoading={preview.loading}
+          contentError={
+            preview.error
+              ? message(preview.error)
+              : !preview.loading && !preview.content
+                ? t(NOT_AVAILABLE_YET_KEY)
+                : undefined
+          }
         />
       )}
     </>

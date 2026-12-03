@@ -150,7 +150,6 @@ describe('mapPostTemplateContent', () => {
             id: 'doc',
             docType: 'EXCALIDRAW',
             about: { displayName: 'Board' },
-            textSnapshot: null,
             preview: { url: '/preview.png' },
           },
         },
@@ -177,7 +176,7 @@ describe('mapPostTemplateContent', () => {
   it('maps memo, office document, link, gallery and poll framings', () => {
     const doc = (docType: 'RICHTEXT' | 'OFFICE_TEXT') => ({
       __typename: 'DocumentContent' as const,
-      document: { id: 'd', docType, about: { displayName: 'Doc' }, textSnapshot: '# Memo', preview: null },
+      document: { id: 'd', docType, about: { displayName: 'Doc' }, preview: null },
     });
     expect(
       mapPostTemplateContent({
@@ -188,6 +187,7 @@ describe('mapPostTemplateContent', () => {
           responsePolicy: { allowed_document_types: ['richtext'] },
         }),
         documents: [],
+        memoMarkdown: '# Memo',
       })
     ).toMatchObject({ framingKind: 'memo', framingMemoContent: '# Memo', allowedContributionTypes: ['memo'] });
     expect(

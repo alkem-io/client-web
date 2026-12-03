@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
-import type { UserContributionsQuery, UserPendingMembershipsQuery } from '@/core/apollo/generated/graphql-schema';
-import { RoleName, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
+import type { V2PendingMembershipsQuery, V2UserMembershipsTabQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import type { LeadUser, MembershipEnrichment } from './useMembershipEnrichment';
 
 /** Translator scoped to the contributor-settings namespace. */
@@ -20,7 +20,7 @@ export type MembershipRow = {
   role: 'Admin' | 'Lead' | 'Member';
   /** Public space URL — the row's name links to it. */
   spaceUrl: string;
-  /** Users who lead this space's community — rendered as the row's "Led by:" avatars. Empty when the enrichment query hasn't resolved yet or the space has no leads. */
+  /** Users who lead this space's community — rendered as the row's "Led by:" avatars; empty when the space has none. */
   leadUsers: LeadUser[];
 };
 
@@ -43,52 +43,44 @@ export type UserMembershipMappedData = {
   pendingApplications: PendingApplicationRow[];
 };
 
+type NativeMembership = NonNullable<
+  Extract<NonNullable<V2UserMembershipsTabQuery['node']>, { memberships: unknown }>['memberships']
+>[number];
+
+/** The top-level space a membership's space sits under (itself at depth 0); spaces nest at most two levels. */
+const rootOf = (space: NativeMembership['space']): string =>
+  space.depth === 0 ? space.id : (space.parent?.parent?.id ?? space.parent?.id ?? space.id);
+
 /**
- * Pure mapper: GraphQL data + i18n → view data. Used by both the per-tab
- * data hook (for filtering / leave dialog state) and the integration page.
- *
- * Mirrors the existing MUI `UserAdminMembershipPage` reading pattern:
- * - `useUserContributionsQuery().rolesUser.spaces[]` provides L0 spaces +
- *   their subspaces with `roles[]` per row.
- * - the native core/user_settings `home_space` provides `{id, auto_redirect}`
- *   (useNativeUserSettingsFace; upstream's UserSettings read is not served).
- * - `useUserPendingMembershipsQuery().me.communityApplications[]` provides
- *   pending applications.
+ * Pure mapper: the native memberships + home space + pending applications → view data. The page user's memberships
+ * come as one flat list (User.memberships) with each space's card, ancestors and leads; each top-level space yields a
+ * Space row followed by its subspaces' rows. Leave acts on each row's own space.
  *
  * Role resolution: pick the highest-precedence role from `roles[]`
  * (Admin > Lead > Member). Falls back to `'Member'` if none match.
  */
 export const mapUserMembershipData = (
-  contributions: UserContributionsQuery | undefined,
+  memberships: ReadonlyArray<NativeMembership> | undefined,
   /** core/user_settings home_space; undefined while unread. */
   homeSpace: { id?: unknown; auto_redirect?: unknown } | undefined,
-  pending: UserPendingMembershipsQuery | undefined,
-  /**
-   * Per-row profile enrichment from `useMembershipEnrichment` (which fans
-   * out `useSpaceContributionDetailsQuery({spaceId})` calls — same source
-   * MUI's `ContributionCard` reads). Pass an empty map while the queries
-   * are still in flight.
-   */
-  enrichment: Map<string, MembershipEnrichment>,
-  t: ContributorSettingsTranslator
+  pending: V2PendingMembershipsQuery | undefined
 ): UserMembershipMappedData => {
-  const l0Spaces = contributions?.rolesUser.spaces ?? [];
+  const all = memberships ?? [];
+  const roots = all.filter(membership => membership.space.depth === 0);
 
-  const options: HomeSpaceOption[] = l0Spaces.map(space => ({
+  const options: HomeSpaceOption[] = roots.map(({ space }) => ({
     value: space.id,
-    label: space.displayName,
+    label: space.about.displayName ?? '',
   }));
 
   const selectedSpaceId = typeof homeSpace?.id === 'string' ? homeSpace.id : null;
   const autoRedirect = homeSpace?.auto_redirect === true;
 
-  const rows = mapMembershipRows(l0Spaces, enrichment, subspace => subspaceLabel(t, subspace.level, subspace.id));
-
   const pendingApplications: PendingApplicationRow[] =
-    pending?.me.communityApplications.map(app => ({
-      id: app.id,
-      displayName: app.spacePendingMembershipInfo.about.profile.displayName,
-      spaceUrl: app.spacePendingMembershipInfo.about.profile.url,
+    pending?.viewer.pendingApplications.map(application => ({
+      id: application.id,
+      displayName: application.space?.about.displayName ?? '',
+      spaceUrl: application.space?.url ?? '',
     })) ?? [];
 
   return {
@@ -98,11 +90,48 @@ export const mapUserMembershipData = (
       autoRedirect,
       canEnableAutoRedirect: Boolean(selectedSpaceId),
     },
-    rows,
+    rows: mapNativeMembershipRows(all),
     pendingApplications,
   };
 };
 
+export function mapNativeMembershipRows(all: readonly NativeMembership[]): MembershipRow[] {
+  const roots = all.filter(membership => membership.space.depth === 0);
+  const rootOrder = new Map(roots.map(({ space }, index) => [space.id, index]));
+  return [...all]
+    .sort((a, b) => {
+      const byRoot =
+        (rootOrder.get(rootOf(a.space)) ?? roots.length) - (rootOrder.get(rootOf(b.space)) ?? roots.length);
+      return byRoot || a.space.depth - b.space.depth;
+    })
+    .map(toRow);
+}
+
+const toRow = ({ space, roles }: NativeMembership): MembershipRow => ({
+  id: space.id,
+  spaceId: space.id,
+  displayName: space.about.displayName ?? '',
+  avatarUrl: aboutImage(space.about, 'avatar')?.uri,
+  color: pickColorFromId(space.id),
+  type: space.depth === 0 ? 'Space' : 'Subspace',
+  role: resolveRole(roles),
+  spaceUrl: space.url ?? '',
+  leadUsers: (space.leads ?? []).map(lead => ({
+    id: lead.id,
+    displayName: lead.about?.displayName ?? '',
+    avatarUrl: aboutImage(lead.about, 'avatar')?.uri,
+    profileUrl: lead.url ?? '',
+  })),
+});
+
+export const resolveRole = (roles: ReadonlyArray<string>): MembershipRow['role'] => {
+  const lower = roles.map(r => r.toLowerCase());
+  if (lower.includes('admin')) return 'Admin';
+  if (lower.includes('lead')) return 'Lead';
+  return 'Member';
+};
+
+// The organization and VC membership tabs (organizationPages, vcPages) still map their upstream reads through these.
 type MembershipSpace<TSubspace> = {
   id: string;
   displayName: string;
@@ -123,9 +152,9 @@ export const mapMembershipRows = <TSubspace extends { id: string; roles: Readonl
 ): MembershipRow[] => {
   const rows: MembershipRow[] = [];
   for (const space of spaces) {
-    rows.push(toRow(space.id, space.displayName, space.roles, 'Space', enrichment));
+    rows.push(toEnrichedRow(space.id, space.displayName, space.roles, 'Space', enrichment));
     for (const subspace of space.subspaces) {
-      rows.push(toRow(subspace.id, subspaceName(subspace), subspace.roles, 'Subspace', enrichment));
+      rows.push(toEnrichedRow(subspace.id, subspaceName(subspace), subspace.roles, 'Subspace', enrichment));
     }
   }
   return rows;
@@ -135,10 +164,7 @@ export const mapMembershipRows = <TSubspace extends { id: string; roles: Readonl
 export const collectSpaceIds = (spaces: ReadonlyArray<MembershipSpace<{ id: string }>>): string[] =>
   spaces.flatMap(space => [space.id, ...space.subspaces.map(subspace => subspace.id)]);
 
-export const collectMembershipSpaceIds = (contributions: UserContributionsQuery | undefined): string[] =>
-  collectSpaceIds(contributions?.rolesUser.spaces ?? []);
-
-const toRow = (
+const toEnrichedRow = (
   id: string,
   fallbackName: string,
   roles: ReadonlyArray<string>,
@@ -157,22 +183,6 @@ const toRow = (
     spaceUrl: enrich?.spaceUrl ?? '',
     leadUsers: enrich?.leadUsers ?? [],
   };
-};
-
-export const resolveRole = (roles: ReadonlyArray<string>): MembershipRow['role'] => {
-  const lower = roles.map(r => r.toLowerCase());
-  if (lower.includes(RoleName.Admin.toLowerCase())) return 'Admin';
-  if (lower.includes(RoleName.Lead.toLowerCase())) return 'Lead';
-  return 'Member';
-};
-
-const subspaceLabel = (t: ContributorSettingsTranslator, level: SpaceLevel, id: string): string => {
-  // Only the id is available without a follow-up query; use an i18n-driven
-  // placeholder that includes a short id slice to keep rows distinguishable.
-  const shortId = id.slice(0, 8);
-  return level === SpaceLevel.L1
-    ? t('user.membership.subspaceFallbackL1', { id: shortId })
-    : t('user.membership.subspaceFallbackL2', { id: shortId });
 };
 
 /**

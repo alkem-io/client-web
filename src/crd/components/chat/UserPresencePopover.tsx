@@ -22,7 +22,8 @@ export function UserPresencePopover({ displayName, statusMessage, presence, chil
   const [open, setOpen] = useState(false);
 
   const known = presence && presence !== 'unknown' ? presence : undefined;
-  const text = statusMessage || (known && t(`presence.${known}` as 'presence.online'));
+  const availability = known && t(`presence.${known}` as 'presence.online');
+  const text = statusMessage || availability;
 
   if (!text) {
     return (
@@ -33,18 +34,17 @@ export function UserPresencePopover({ displayName, statusMessage, presence, chil
     );
   }
 
+  const name = statusMessage ? `${displayName}, ${statusMessage}` : displayName;
   return (
     <HoverCard open={open} onOpenChange={setOpen} openDelay={300} closeDelay={150}>
       <HoverCardTrigger asChild={true}>
         <button
           type="button"
+          aria-label={availability ? `${name} ${availability}` : name}
           onClick={() => setOpen(true)}
           className="relative flex shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {children}
-          {/* The card is a hover card, which a keyboard or screen-reader user cannot
-              enter, so the button itself carries everything the card says. */}
-          <span className="sr-only">{statusMessage ? `${displayName}, ${statusMessage}` : displayName}</span>
           <PresenceIndicator presence={presence} />
         </button>
       </HoverCardTrigger>

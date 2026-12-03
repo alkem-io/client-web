@@ -1,13 +1,4 @@
-import {
-  usePendingMembershipsSpaceQuery,
-  usePendingMembershipsUserQuery,
-  useSpacePrivilegesQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import {
-  AuthorizationPrivilege,
-  type CommunityGuidelinesSummaryFragment,
-  type SpaceLevel,
-} from '@/core/apollo/generated/graphql-schema';
+import type { SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import { useV2PendingMembershipsQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { V2PendingMembershipRequestFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { useReportedQueryError } from '@/core/apollo/hooks/useReportedQueryError';
@@ -67,66 +58,4 @@ export const usePendingMemberships = ({ skip = false }: PendingMembershipsProps)
     loading,
     refetch,
   };
-};
-
-interface UseInvitationHydratorResult {
-  invitation: InvitationWithMeta | undefined;
-  communityGuidelines?: CommunityGuidelinesSummaryFragment;
-}
-
-export const useInvitationHydrator = (
-  invitation: PendingInvitationItem | undefined,
-  { withCommunityGuidelines = false } = {}
-): UseInvitationHydratorResult => {
-  const spaceId = invitation?.spacePendingMembershipInfo.id ?? '';
-
-  const { data: spacePrivileges } = useSpacePrivilegesQuery({
-    variables: { spaceId },
-    skip: !invitation,
-  });
-  const hasReadAboutPrivilege = spacePrivileges?.lookup.space?.authorization?.myPrivileges?.includes(
-    AuthorizationPrivilege.ReadAbout
-  );
-  const { data: spaceData } = usePendingMembershipsSpaceQuery({
-    variables: {
-      spaceId,
-      includeCommunityGuidelines: withCommunityGuidelines,
-    },
-    skip: !invitation || !hasReadAboutPrivilege,
-  });
-
-  const space = spaceData?.lookup.space;
-
-  const userId = invitation?.invitation.createdBy?.id;
-
-  const { data: userData } = usePendingMembershipsUserQuery({
-    variables: { userId: userId! },
-    skip: !userId,
-  });
-
-  const userDisplayName = userData?.lookup.user?.profile?.displayName ?? 'This user no longer exists on the platform!';
-
-  const hydratedInvitation = (() => {
-    if (!invitation) {
-      return undefined;
-    }
-
-    return {
-      ...invitation,
-      userDisplayName,
-      space: {
-        ...invitation.spacePendingMembershipInfo,
-        ...space,
-        level: invitation.spacePendingMembershipInfo.level,
-        about: {
-          ...invitation.spacePendingMembershipInfo.about,
-          ...space?.about,
-        },
-      },
-    };
-  })();
-
-  const communityGuidelines = space?.about.guidelines;
-
-  return { invitation: hydratedInvitation, communityGuidelines };
 };

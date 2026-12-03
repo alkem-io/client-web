@@ -1,7 +1,8 @@
+import type { ApolloError } from '@apollo/client';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCreateOrganizationMutation } from '@/core/apollo/generated/apollo-hooks';
-import clearCacheForQuery from '@/core/apollo/utils/clearCacheForQuery';
+import { useNativeCreateOrganizationMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { OrganizationForm } from '@/crd/components/admin/organizations/OrganizationForm';
@@ -10,7 +11,7 @@ import type { ReferenceRow } from '@/crd/forms/references/ReferencesEditor';
 import { toRoutePath } from '@/crd/lib/toRoutePath';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
 import { COUNTRIES } from '@/domain/common/location/countries.constants';
-import { EMPTY_ORG_FORM, toCreateInput } from './orgFormMapper';
+import { EMPTY_ORG_FORM, toCreateOrganizationVariables } from './orgFormMapper';
 
 type CreateOrganizationDialogProps = {
   open: boolean;
@@ -29,6 +30,7 @@ const CreateOrganizationDialog = ({ open, onOpenChange }: CreateOrganizationDial
   const { t } = useTranslation('crd-admin');
   const navigate = useNavigate();
   const notify = useNotification();
+  const reportError = useApolloErrorHandler();
 
   const [values, setValues] = useState(EMPTY_ORG_FORM);
   // Start each open from a clean slate.
@@ -38,8 +40,8 @@ const CreateOrganizationDialog = ({ open, onOpenChange }: CreateOrganizationDial
 
   const isDirty = JSON.stringify(values) !== JSON.stringify(EMPTY_ORG_FORM);
 
-  const [createOrg, { loading: submitting }] = useCreateOrganizationMutation({
-    update: cache => clearCacheForQuery(cache, 'organizationsPaginated'),
+  const [createOrg, { loading: submitting }] = useNativeCreateOrganizationMutation({
+    refetchQueries: ['V2UserOrganizationsTab'],
   });
 
   const { handleOpenChange, requestClose, guardElement } = useDialogCloseGuard({
@@ -49,22 +51,16 @@ const CreateOrganizationDialog = ({ open, onOpenChange }: CreateOrganizationDial
   });
 
   const handleSubmit = () => {
-    // Navigate/notify only on success; the global Apollo error handler surfaces
-    // failures. The empty catch keeps a rejected mutation from becoming an
-    // unhandled promise rejection.
-    void createOrg({ variables: { input: toCreateInput(values) } })
+    void createOrg({ variables: toCreateOrganizationVariables(values) })
       .then(({ data: created }) => {
         notify(t('orgForm.created'), 'success');
         onOpenChange(false);
-        // Land on the organization that was just created. `profile.url` is a full
-        // URL server-side, so it has to go through `toRoutePath` before
-        // react-router sees it.
-        const createdUrl = created?.createOrganization.profile?.url;
-        if (createdUrl) {
-          navigate(toRoutePath(createdUrl));
+        const node = created?.createOrganization.node;
+        if (node?.__typename === 'Organization' && node.url) {
+          navigate(toRoutePath(node.url));
         }
       })
-      .catch(() => undefined);
+      .catch((error: ApolloError) => reportError(error));
   };
 
   return (

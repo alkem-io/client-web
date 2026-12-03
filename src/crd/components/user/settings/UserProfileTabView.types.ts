@@ -58,7 +58,8 @@ export type UserProfileFormValues = {
   firstName: string;
   lastName: string;
   email: string;
-  phone: string;
+  /** null when the server offers no phone read: the field shows unavailable. */
+  phone: string | null;
   tagline: string;
   city: string;
   /** ISO code, never the localized country name. */

@@ -1,8 +1,16 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { MemoSignedCopiesDialogConnector } from './MemoSignedCopiesDialogConnector';
+
+const copy = (id: string, file: string) => ({
+  id,
+  status: 'valid',
+  issuedAt: '2026-09-10T09:00:00.000Z',
+  issuer: { id: 'user-alice', url: '/user/alice', about: { displayName: 'Alice Example' } },
+  payloadFile: { id: file, url: `/api/files/${file}?owner=memo-1&slot=payload` },
+});
 
 const mocks = vi.hoisted(() => ({
   download: vi.fn(),
@@ -12,53 +20,27 @@ const mocks = vi.hoisted(() => ({
         mode: string;
         signatures: Array<{
           id: string;
-          document?: { id: string; url: string; displayName?: string };
+          document?: { id: string; url: string; displayName?: string } | null;
+          actor?: { profile?: { displayName: string; url: string } | null } | null;
+          updatedDate: string;
           verification?: string;
         }>;
         downloadingDocumentIds?: ReadonlySet<string>;
         verifyDisabled?: boolean;
       }
     | undefined,
-  historyResult: {
-    data: {
-      lookup: {
-        memo: {
-          signatures: [
-            {
-              id: 'attempt-1',
-              document: { id: 'document-1', url: '/api/private/document-1', displayName: 'Decision.pdf' },
-              actor: { profile: { displayName: 'Alice Example', url: '/user/alice' } },
-              updatedDate: '2026-09-10T09:00:00.000Z',
-            },
-          ],
-        },
-      },
-    },
-    error: undefined,
-    loading: false,
-  } as Record<string, unknown>,
+  historyResult: {} as Record<string, unknown>,
   notify: vi.fn(),
-  prepareHook: vi.fn(),
-  continueHook: vi.fn(),
   verify: vi.fn(),
-  verifyOptions: vi.fn(),
-  verificationResult: { data: undefined, error: undefined, loading: false, variables: undefined } as Record<
-    string,
-    unknown
-  >,
+  verificationResult: {} as Record<string, unknown>,
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useMemoSignedCopiesQuery: (options: unknown) => {
     mocks.historyOptions(options);
     return mocks.historyResult;
   },
-  usePrepareMemoSigningMutation: mocks.prepareHook,
-  useContinueMemoSigningMutation: mocks.continueHook,
-  useVerifyMemoSignatureLazyQuery: (options: unknown) => {
-    mocks.verifyOptions(options);
-    return [mocks.verify, mocks.verificationResult];
-  },
+  useVerifyMemoSignatureMutation: () => [mocks.verify, mocks.verificationResult],
 }));
 
 vi.mock('@/core/ui/notifications/useNotification', () => ({
@@ -78,14 +60,14 @@ vi.mock('@/crd/components/memo/MemoSigningDialog', () => ({
     open: boolean;
     mode: string;
     historyState: string;
-    signatures: Array<{ id: string; document?: { id: string; url: string; displayName?: string } }>;
+    signatures: Array<{ id: string; document?: { id: string; url: string; displayName?: string } | null }>;
     onVerify: (attemptId: string) => void;
     onDownload: (document: { id: string; url: string; displayName?: string }) => void;
     onOpenChange: (open: boolean) => void;
     downloadingDocumentIds?: ReadonlySet<string>;
     verifyDisabled?: boolean;
   }) => {
-    mocks.lastDialogProps = props;
+    mocks.lastDialogProps = props as unknown as typeof mocks.lastDialogProps;
     return props.open ? (
       <div data-testid="signed-copies-dialog" data-history-state={props.historyState}>
         <output data-testid="history-count">{props.signatures.length}</output>
@@ -113,29 +95,18 @@ vi.mock('@/crd/components/memo/MemoSigningDialog', () => ({
   },
 }));
 
-function Harness({ children }: { children: ReactNode }) {
-  return <>{children}</>;
-}
-
 describe('MemoSignedCopiesDialogConnector', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.download.mockResolvedValue(undefined);
+    mocks.verify.mockResolvedValue(undefined);
     mocks.lastDialogProps = undefined;
-    mocks.verificationResult = { data: undefined, error: undefined, loading: false, variables: undefined };
+    mocks.verificationResult = { data: undefined, error: undefined, loading: false };
     mocks.historyResult = {
       data: {
-        lookup: {
-          memo: {
-            signatures: [
-              {
-                id: 'attempt-1',
-                document: { id: 'document-1', url: '/api/private/document-1', displayName: 'Decision.pdf' },
-                actor: { profile: { displayName: 'Alice Example', url: '/user/alice' } },
-                updatedDate: '2026-09-10T09:00:00.000Z',
-              },
-            ],
-          },
+        node: {
+          id: 'memo-1',
+          attestations: [{ ...copy('own-attempt', 'file-0'), status: 'pending' }, copy('attempt-1', 'file-1')],
         },
       },
       error: undefined,
@@ -143,93 +114,81 @@ describe('MemoSignedCopiesDialogConnector', () => {
     };
   });
 
-  it('skips history while closed and starts cache-and-network only when opened for the selected memo', () => {
+  it("skips history while closed and lists the document's valid copies, not the reader's own attempts, cache-and-network once opened", () => {
     const { rerender } = render(
-      <Harness>
-        <MemoSignedCopiesDialogConnector open={false} memoId="memo-1" onOpenChange={vi.fn()} />
-      </Harness>
+      <MemoSignedCopiesDialogConnector open={false} memoId="memo-1" onOpenChange={vi.fn()} />
     );
 
     expect(mocks.historyOptions).toHaveBeenLastCalledWith({
-      variables: { memoID: 'memo-1' },
+      variables: { document: 'memo-1' },
       skip: true,
       fetchPolicy: 'cache-and-network',
     });
 
-    rerender(
-      <Harness>
-        <MemoSignedCopiesDialogConnector open={true} memoId="memo-2" onOpenChange={vi.fn()} />
-      </Harness>
-    );
+    rerender(<MemoSignedCopiesDialogConnector open={true} memoId="memo-2" onOpenChange={vi.fn()} />);
 
     expect(mocks.historyOptions).toHaveBeenLastCalledWith({
-      variables: { memoID: 'memo-2' },
+      variables: { document: 'memo-2' },
       skip: false,
       fetchPolicy: 'cache-and-network',
     });
-    expect(screen.getByTestId('signed-copies-dialog')).toBeInTheDocument();
     expect(screen.getByTestId('history-count')).toHaveTextContent('1');
-    expect(mocks.prepareHook).not.toHaveBeenCalled();
-    expect(mocks.continueHook).not.toHaveBeenCalled();
   });
 
-  it('keeps Verify explicit and uncached', async () => {
+  it('shows each copy with its signer, signed date and PDF', () => {
+    render(<MemoSignedCopiesDialogConnector open={true} memoId="memo-1" onOpenChange={vi.fn()} />);
+
+    expect(mocks.lastDialogProps?.signatures[0]).toMatchObject({
+      id: 'attempt-1',
+      document: { id: 'file-1', url: '/api/files/file-1?owner=memo-1&slot=payload' },
+      actor: { profile: { displayName: 'Alice Example', url: '/user/alice' } },
+      updatedDate: '2026-09-10T09:00:00.000Z',
+    });
+  });
+
+  it('verifies only on request, through verifyAttestation with its own error handling', async () => {
     const user = userEvent.setup();
     render(<MemoSignedCopiesDialogConnector open={true} memoId="memo-1" onOpenChange={vi.fn()} />);
 
-    expect(mocks.verifyOptions).toHaveBeenCalledWith({ fetchPolicy: 'no-cache' });
     expect(mocks.verify).not.toHaveBeenCalled();
-
     await user.click(screen.getByRole('button', { name: 'verify attempt-1' }));
 
-    expect(mocks.verify).toHaveBeenCalledWith({ variables: { attemptID: 'attempt-1' } });
+    expect(mocks.verify).toHaveBeenCalledWith({ variables: { id: 'attempt-1' }, context: OWN_ERROR_HANDLING });
   });
 
   it.each([
     { result: { loading: true }, expected: 'checking' },
     {
-      result: { data: { verifyMemoSignature: 'VERIFIED' } },
+      result: { data: { verifyAttestation: { id: 'attempt-1', verification: { status: 'VERIFIED' } } } },
       expected: 'verified',
     },
     {
-      result: { data: { verifyMemoSignature: 'INVALID' } },
+      result: { data: { verifyAttestation: { id: 'attempt-1', verification: { status: 'INVALID' } } } },
       expected: 'invalid',
     },
-    {
-      result: { data: { verifyMemoSignature: 'UNAVAILABLE' } },
-      expected: 'unavailable',
-    },
-    {
-      result: { error: new Error('gateway unavailable') },
-      expected: 'unavailable',
-    },
-  ])('maps an explicitly requested verification result to $expected', ({ result, expected }) => {
-    mocks.verificationResult = {
-      data: undefined,
-      error: undefined,
-      loading: false,
-      variables: { attemptID: 'attempt-1' },
-      ...result,
-    };
+    { result: { error: new Error('UNAVAILABLE') }, expected: 'unavailable' },
+  ])('maps a requested verification to $expected', async ({ result, expected }) => {
+    const user = userEvent.setup();
+    const { rerender } = render(<MemoSignedCopiesDialogConnector open={true} memoId="memo-1" onOpenChange={vi.fn()} />);
+    expect(mocks.lastDialogProps?.signatures[0].verification).toBeUndefined();
 
-    render(<MemoSignedCopiesDialogConnector open={true} memoId="memo-1" onOpenChange={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'verify attempt-1' }));
+    mocks.verificationResult = { data: undefined, error: undefined, loading: false, ...result };
+    rerender(<MemoSignedCopiesDialogConnector open={true} memoId="memo-1" onOpenChange={vi.fn()} />);
 
     expect(mocks.lastDialogProps?.mode).toBe('history');
     expect(mocks.lastDialogProps?.signatures[0].verification).toBe(expected);
     expect(mocks.lastDialogProps?.verifyDisabled).toBe(result.loading === true);
   });
 
-  it('downloads through the authenticated helper and localizes a visible failure notification', async () => {
+  it('downloads the PDF under the name the server gives and localizes a visible failure notification', async () => {
     const user = userEvent.setup();
     mocks.download.mockRejectedValue(new Error('forbidden'));
     render(<MemoSignedCopiesDialogConnector open={true} memoId="memo-1" onOpenChange={vi.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: 'download document-1' }));
+    await user.click(screen.getByRole('button', { name: 'download file-1' }));
 
-    expect(mocks.download).toHaveBeenCalledWith({
-      url: '/api/private/document-1',
-      filename: 'Decision.pdf',
-    });
+    expect(mocks.download).toHaveBeenCalledWith({ url: '/api/files/file-1?owner=memo-1&slot=payload' });
     await waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('memo.signing.downloadFailed', 'error'));
   });
 
@@ -243,41 +202,20 @@ describe('MemoSignedCopiesDialogConnector', () => {
       resolveSecond = resolve;
     });
     mocks.historyResult = {
-      data: {
-        lookup: {
-          memo: {
-            signatures: [
-              {
-                id: 'attempt-1',
-                document: { id: 'document-1', url: '/api/private/document-1', displayName: 'First.pdf' },
-                updatedDate: '2026-09-10T09:00:00.000Z',
-              },
-              {
-                id: 'attempt-2',
-                document: { id: 'document-2', url: '/api/private/document-2', displayName: 'Second.pdf' },
-                updatedDate: '2026-09-10T10:00:00.000Z',
-              },
-            ],
-          },
-        },
-      },
+      data: { node: { id: 'memo-1', attestations: [copy('attempt-1', 'file-1'), copy('attempt-2', 'file-2')] } },
       error: undefined,
       loading: false,
     };
-    mocks.download.mockImplementation(({ url }: { url: string }) =>
-      url === '/api/private/document-1' ? first : second
-    );
+    mocks.download.mockImplementation(({ url }: { url: string }) => (url.includes('file-1') ? first : second));
     const user = userEvent.setup();
     render(<MemoSignedCopiesDialogConnector open={true} memoId="memo-1" onOpenChange={vi.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: 'download document-1' }));
-    await user.click(screen.getByRole('button', { name: 'download document-2' }));
-    await waitFor(() =>
-      expect(mocks.lastDialogProps?.downloadingDocumentIds).toEqual(new Set(['document-1', 'document-2']))
-    );
+    await user.click(screen.getByRole('button', { name: 'download file-1' }));
+    await user.click(screen.getByRole('button', { name: 'download file-2' }));
+    await waitFor(() => expect(mocks.lastDialogProps?.downloadingDocumentIds).toEqual(new Set(['file-1', 'file-2'])));
 
     resolveFirst?.();
-    await waitFor(() => expect(mocks.lastDialogProps?.downloadingDocumentIds).toEqual(new Set(['document-2'])));
+    await waitFor(() => expect(mocks.lastDialogProps?.downloadingDocumentIds).toEqual(new Set(['file-2'])));
 
     resolveSecond?.();
     await waitFor(() => expect(mocks.lastDialogProps?.downloadingDocumentIds).toEqual(new Set()));

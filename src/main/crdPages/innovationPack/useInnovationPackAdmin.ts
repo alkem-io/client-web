@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  useAdminInnovationPackQuery,
-  useCreateReferenceOnProfileMutation,
-  useDeleteReferenceMutation,
-  useUpdateInnovationPackMutation,
-  useUploadVisualMutation,
-} from '@/core/apollo/generated/apollo-hooks';
+  useNativePackAdminQuery,
+  useNativePackDeleteReferenceMutation,
+  useNativePackUpsertReferenceMutation,
+  useNativeUpdatePackMutation,
+  useRequestVisualUploadMutation,
+  useV2UserProfileSetLabelsMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import type { ImageCropConfig } from '@/crd/components/common/ImageCropDialog';
 import type {
   InnovationPackFormErrors,
@@ -14,18 +15,19 @@ import type {
   InnovationPackFormValues,
 } from '@/crd/components/innovationPack/types';
 import type { MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
-import useStorageConfig from '@/domain/storage/StorageBucket/useStorageConfig';
+import { fileIdFromUrl } from '@/crd/lib/utils';
+import { useReportTemplateFailure } from '@/main/crdPages/templates/settingsTemplates/useReportTemplateFailure';
 import type { TemplateMarkdownUploadByIntent } from '@/main/crdPages/templates/useTemplateForms';
 import { useTemplatesManager } from '@/main/crdPages/templates/useTemplatesManager';
-import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
+import { uploadNativeAvatar } from '@/main/crdPages/utils/uploadNativeFile';
+import { useNativeReferenceFileUpload } from '@/main/crdPages/utils/useNativeReferenceFileUpload';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
-import { canEditOrgResource, toRouterPath } from './innovationPackAccess';
+import { toRouterPath } from './innovationPackAccess';
 import {
-  formValuesToUpdateInnovationPackInput,
   type InnovationPackBasics,
   type InnovationPackDetail,
-  mapInnovationPackToBasics,
-  mapInnovationPackToDetail,
+  mapNativePackToAdmin,
+  toPackUpdate,
 } from './innovationPackMapper';
 
 /**
@@ -101,31 +103,39 @@ export function useInnovationPackAdmin({
   const {
     data,
     loading: loadingPack,
+    error: packError,
     refetch,
-  } = useAdminInnovationPackQuery({
-    variables: { innovationPackId: innovationPackId ?? '' },
+  } = useNativePackAdminQuery({
+    variables: { id: innovationPackId ?? '' },
     skip: !innovationPackId,
   });
-  const gqlPack = data?.lookup.innovationPack;
-  const pack = gqlPack ? mapInnovationPackToBasics(gqlPack) : undefined;
-  const detail = gqlPack ? mapInnovationPackToDetail(gqlPack) : undefined;
-  const templatesSetId = pack?.templatesSetId;
-
-  // Reference file upload (paperclip) — uploads land in the pack's own storage bucket. Shared by the
-  // pack-details form AND the CG template form (via `useTemplatesManager` → `useTemplateForms`).
-  // The pack already exists, so `useStorageConfig` resolves `temporaryLocation: false` and
-  // `useReferenceFileUpload` uploads permanently into the pack bucket — required so the file is
-  // propagated to `file_backup_outbox` (issue #10126).
-  const { storageConfig } = useStorageConfig({ locationType: 'innovationPack', innovationPackId });
+  const report = useReportTemplateFailure();
+  const nativePack = data?.node?.__typename === 'InnovationPack' ? data.node : undefined;
+  const { basics: pack, detail } = nativePack ? mapNativePackToAdmin(nativePack) : {};
+  const limits = data?.config.storage;
+  const referenceUpload = useNativeReferenceFileUpload(
+    innovationPackId,
+    limits
+      ? {
+          maxFileSize: limits.maxFileSize,
+          allowedMimeTypes: limits.allowedMime,
+          canUpload: Boolean(nativePack?.can.update),
+        }
+      : undefined
+  );
   const {
     onFileUpload: onReferenceFileUpload,
     accept: referenceUploadAccept,
     uploading: referenceUploading,
-  } = useReferenceFileUpload(storageConfig);
+  } = referenceUpload;
 
+  useEffect(() => {
+    if (packError) report(packError);
+  }, [packError]);
   const tm = useTemplatesManager({
     holderKind: 'innovationPack',
-    templatesSetId,
+    templatesSetId: undefined,
+    scopeId: innovationPackId,
     markdownUpload: templatesMarkdownUpload,
     referenceUpload: {
       onFileUpload: onReferenceFileUpload,
@@ -137,16 +147,17 @@ export function useInnovationPackAdmin({
   // Open the deep-linked template's Preview dialog once it (and the templates set) resolve.
   const [deepLinkedTemplateId, setDeepLinkedTemplateId] = useState<string | null>(null);
   useEffect(() => {
-    if (!templateId || templateId === deepLinkedTemplateId || tm.loading || !templatesSetId) return;
+    if (!templateId || templateId === deepLinkedTemplateId || tm.loading) return;
+    if (!tm.categories.some(category => category.templates.some(template => template.id === templateId))) return;
     setDeepLinkedTemplateId(templateId);
     tm.onTemplateAction(templateId, 'preview');
-  }, [templateId, deepLinkedTemplateId, templatesSetId, tm]);
+  }, [templateId, deepLinkedTemplateId, tm]);
 
   // ────────────────── Form state ──────────────────
 
   const [values, setValues] = useState<InnovationPackFormValues | null>(null);
   const valuesRef = useRef<InnovationPackFormValues | null>(null);
-  const seededRef = useRef(false);
+  const seededPack = useRef<string | undefined>(undefined);
   const [submitting, startSubmitting] = useTransition();
   const [pendingSubmit, setPendingSubmit] = useState(false);
   // Raw picked avatar awaiting crop; the cropped result is staged into `value.avatarFile`.
@@ -155,17 +166,18 @@ export function useInnovationPackAdmin({
   // Seed once when the query first resolves. After that, the local buffer wins
   // (the user can edit freely; saves go straight to the mutations).
   useEffect(() => {
-    if (detail && !seededRef.current) {
-      seededRef.current = true;
+    if (detail && seededPack.current !== detail.id) {
+      seededPack.current = detail.id;
       valuesRef.current = detail.formValues;
       setValues(detail.formValues);
     }
   }, [detail]);
 
-  const [updateInnovationPack] = useUpdateInnovationPackMutation();
-  const [uploadVisual] = useUploadVisualMutation();
-  const [createReferenceOnProfile] = useCreateReferenceOnProfileMutation();
-  const [deleteReference] = useDeleteReferenceMutation();
+  const [updatePack] = useNativeUpdatePackMutation();
+  const [setLabels] = useV2UserProfileSetLabelsMutation();
+  const [requestUpload] = useRequestVisualUploadMutation();
+  const [upsertLink] = useNativePackUpsertReferenceMutation();
+  const [deleteLink] = useNativePackDeleteReferenceMutation();
 
   const errors: InnovationPackFormErrors = (() => {
     if (!values) return {};
@@ -190,47 +202,64 @@ export function useInnovationPackAdmin({
     startSubmitting(() => {
       void (async () => {
         try {
-          // 1. The pack update (profile basics + tags + existing refs + flags).
-          await updateInnovationPack({
-            variables: { packData: formValuesToUpdateInnovationPackInput(detail, v) },
-          });
+          await updatePack({ variables: { input: toPackUpdate(detail.id, v) } });
 
-          // 2. New references — those without an `id`.
-          const newRefs = v.references.filter(r => !r.id);
-          for (const ref of newRefs) {
-            await createReferenceOnProfile({
+          if (JSON.stringify(v.tags) !== JSON.stringify(detail.formValues.tags)) {
+            await setLabels({ variables: { entity: detail.id, name: 'tags', values: v.tags } });
+          }
+          if (v.avatarFile) {
+            await uploadNativeAvatar(requestUpload, detail.id, v.avatarFile, v.avatarAltText ?? '');
+            onChange({ ...v, avatarFile: undefined });
+          }
+
+          const existing = new Map(detail.formValues.references.map(reference => [reference.id, reference]));
+          const draft = [...v.references];
+          for (const [index, reference] of draft.entries()) {
+            const previous = existing.get(reference.id);
+            if (previous && JSON.stringify(previous) === JSON.stringify(reference)) continue;
+            const uri = reference.uri.trim();
+            const title = reference.name.trim();
+            const { data: written } = await upsertLink({
               variables: {
-                input: {
-                  profileID: detail.profileId,
-                  name: ref.name,
-                  uri: ref.uri,
-                  description: ref.description ?? '',
-                },
+                owner: detail.id,
+                id: reference.id,
+                uri,
+                title,
+                description: reference.description,
+                file: fileIdFromUrl(uri),
               },
             });
+            if (!reference.id) {
+              const owner = written?.upsertLink;
+              const added =
+                owner?.__typename === 'InnovationPack'
+                  ? owner.links?.find(
+                      link => link.role === 'reference' && link.title === title && !existing.has(link.id)
+                    )
+                  : undefined;
+              if (!added) throw new Error('The saved pack reference was not returned');
+              draft[index] = {
+                id: added.id,
+                name: added.title ?? title,
+                uri: added.uri,
+                description: added.description ?? '',
+              };
+              existing.set(added.id, draft[index]);
+              const current = valuesRef.current;
+              if (current) onChange({ ...current, references: [...draft] });
+            }
+          }
+          const remainingIds = new Set(draft.map(reference => reference.id));
+          for (const id of existing.keys()) {
+            if (id && !remainingIds.has(id)) await deleteLink({ variables: { id } });
           }
 
-          // 3. Removed references — those present in the seed but no longer in `v`.
-          const seedRefs = detail.formValues.references;
-          const remainingIds = new Set(v.references.map(r => r.id).filter(Boolean));
-          const removed = seedRefs.filter(s => s.id && !remainingIds.has(s.id));
-          for (const ref of removed) {
-            await deleteReference({ variables: { input: { ID: ref.id ?? '' } } });
+          const { data: saved } = await refetch();
+          if (saved?.node?.__typename === 'InnovationPack') {
+            onChange(mapNativePackToAdmin(saved.node).detail.formValues);
           }
-
-          // 4. Queued avatar upload (the file is already cropped; alt text comes from the crop dialog).
-          if (v.avatarFile && detail.avatarVisualId) {
-            await uploadVisual({
-              variables: {
-                file: v.avatarFile,
-                uploadData: { visualID: detail.avatarVisualId, alternativeText: v.avatarAltText || undefined },
-              },
-            });
-          }
-
-          // 5. Pull a fresh snapshot so the form re-seeds with the canonical server state.
-          await refetch();
-          seededRef.current = false;
+        } catch (cause) {
+          report(cause);
         } finally {
           setPendingSubmit(false);
         }
@@ -252,14 +281,15 @@ export function useInnovationPackAdmin({
   // Avatar pick → open the crop dialog (config from the avatar visual's server constraints).
   // The cropped result is staged into `value.avatarFile`; the actual upload happens on Save.
   const onAvatarFileSelected = (file: File) => {
+    const constraints = data?.config.visualConstraints.find(constraint => constraint.name === 'avatar');
     setPendingAvatarCrop({
       file,
       config: {
-        aspectRatio: detail?.avatarVisual?.aspectRatio ?? 1,
-        minWidth: detail?.avatarVisual?.minWidth,
-        maxWidth: detail?.avatarVisual?.maxWidth,
-        minHeight: detail?.avatarVisual?.minHeight,
-        maxHeight: detail?.avatarVisual?.maxHeight,
+        aspectRatio: constraints?.aspectRatio ?? 1,
+        minWidth: constraints?.minWidth ?? undefined,
+        maxWidth: constraints?.maxWidth ?? undefined,
+        minHeight: constraints?.minHeight ?? undefined,
+        maxHeight: constraints?.maxHeight ?? undefined,
       },
     });
   };
@@ -284,7 +314,7 @@ export function useInnovationPackAdmin({
     uploading: referenceUploading,
     isDirty,
     providerName: detail?.providerName ?? '',
-    avatarUrl: detail ? undefined : undefined,
+    avatarUrl: pack?.avatarUrl,
     onAvatarFileSelected,
     onReferenceFileUpload,
     referenceUploadAccept,
@@ -296,14 +326,11 @@ export function useInnovationPackAdmin({
     // mapping (which already strips empty strings) so the form preview stays in sync
     // when the user uploads a new image and the query refetches.
   };
-  if (pack?.avatarUrl) {
-    form.avatarUrl = pack.avatarUrl;
-  }
 
   const loading = resolvingUrl || (Boolean(innovationPackId) && loadingPack);
-  const notFound = !loading && Boolean(innovationPackId) && !gqlPack;
-  const denied = !loading && Boolean(gqlPack) && !canEditOrgResource(gqlPack?.authorization?.myPrivileges);
-  const deniedRedirectTo = gqlPack?.profile.url ? toRouterPath(gqlPack.profile.url) : undefined;
+  const notFound = !loading && Boolean(innovationPackId) && !nativePack;
+  const denied = !loading && Boolean(nativePack) && !nativePack?.can.update;
+  const deniedRedirectTo = nativePack?.url ? toRouterPath(nativePack.url) : undefined;
 
   return {
     loading,

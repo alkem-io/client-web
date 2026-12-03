@@ -9,7 +9,7 @@ import { useKratosLogout } from './useKratosLogout';
 
 type LogoutOutcome =
   | { kind: 'redirect'; url: string }
-  | { kind: 'cleared'; signInAgain?: boolean }
+  | { kind: 'cleared'; signInAgain?: boolean; returnTo?: string }
   | { kind: 'unknown' };
 
 /**
@@ -38,7 +38,8 @@ export const useLogoutUrl = () => {
 
   const getLogoutUrl = async (
     session: boolean | 'invalid-session',
-    signInAgain = false
+    signInAgain = false,
+    returnTo?: string
   ): Promise<LogoutOutcome | undefined> => {
     if (outcome?.kind === 'unknown') return outcome;
     setError(undefined);
@@ -52,7 +53,7 @@ export const useLogoutUrl = () => {
       if (session !== false) {
         // A logout started without the request also clears one an abandoned logout left behind.
         if (signInAgain) {
-          sessionStorage.setItem(LOGOUT_SIGN_IN_AGAIN_KEY, 'true');
+          sessionStorage.setItem(LOGOUT_SIGN_IN_AGAIN_KEY, returnTo ?? 'true');
         } else {
           sessionStorage.removeItem(LOGOUT_SIGN_IN_AGAIN_KEY);
         }
@@ -80,10 +81,11 @@ export const useLogoutUrl = () => {
         setOutcome(next);
         return next;
       }
-      const isSigningInAgain = signInAgain || sessionStorage.getItem(LOGOUT_SIGN_IN_AGAIN_KEY) === 'true';
+      const saved = sessionStorage.getItem(LOGOUT_SIGN_IN_AGAIN_KEY);
       sessionStorage.removeItem(LOGOUT_SIGN_IN_AGAIN_KEY);
-      if (isSigningInAgain && (await endKratosSsoSession()) !== 'failed') {
-        const next = { kind: 'cleared', signInAgain: true } as const;
+      if ((signInAgain || saved) && (await endKratosSsoSession()) !== 'failed') {
+        const destination = returnTo ?? (saved === 'true' ? null : saved);
+        const next = { kind: 'cleared', signInAgain: true, ...(destination && { returnTo: destination }) } as const;
         setOutcome(next);
         return next;
       }

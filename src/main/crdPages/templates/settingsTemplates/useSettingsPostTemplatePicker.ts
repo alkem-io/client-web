@@ -14,10 +14,12 @@ import type {
   TemplatePickerSelectProps,
   TemplatePickerSource,
 } from '@/crd/components/templates/types';
+import { fetchMemoPreviewMarkdown } from '@/main/crdPages/memo/memoPreview';
 import type { UseTemplatePickerResult } from '../useTemplatePicker';
 import {
   mapNativeTemplateCard,
   mapPostTemplateContent,
+  type NativePostTemplate,
   type PickerTemplateKind,
   type PostLibraryTemplate,
   postAccountOwnerLabel,
@@ -123,6 +125,53 @@ export function useNativeTemplatePickerSources(
   return sources;
 }
 
+/** A POST template's body post, its documents and its framing memo's Markdown (Template.body → Post). */
+export async function readPostTemplate(
+  client: ReturnType<typeof useApolloClient>,
+  templateId: string
+): Promise<NativePostTemplate | undefined> {
+  const readPage = async (after?: string) => {
+    const { data } = await client.query<SettingsPostTemplateContentQuery, SettingsPostTemplateContentQueryVariables>({
+      query: SettingsPostTemplateContentDocument,
+      variables: after ? { template: templateId, after } : { template: templateId },
+    });
+    return data.subtree;
+  };
+  let page = await readPage();
+  const template = page?.edges.find(({ node }) => node.id === templateId)?.node;
+  if (!page || !template || !('body' in template)) return undefined;
+  const { body } = template;
+  if (!body || !('contentKind' in body)) throw new Error(`Post template ${templateId} has no readable body post`);
+
+  const documents: TemplateDocumentNode[] = [];
+  let after: string | undefined;
+  for (;;) {
+    for (const { node } of page.edges) {
+      if ('role' in node) documents.push(node);
+    }
+    const { hasNextPage, endCursor } = page.pageInfo;
+    if (!hasNextPage) break;
+    if (!endCursor || endCursor === after) {
+      throw new Error(`Post template ${templateId} subtree continuation did not advance its opaque cursor`);
+    }
+    after = endCursor;
+    page = await readPage(after);
+    if (!page) throw new Error(`Post template ${templateId} has no readable subtree`);
+  }
+  const document = body.content && 'document' in body.content ? body.content.document : undefined;
+  const previewUrl = document?.docType === 'RICHTEXT' ? document.preview?.url : undefined;
+  const memoMarkdown = previewUrl ? await fetchMemoPreviewMarkdown(previewUrl) : undefined;
+  return { body, documents, memoMarkdown };
+}
+
+export async function fetchPostTemplate(
+  client: ReturnType<typeof useApolloClient>,
+  templateId: string
+): Promise<TemplateContent | undefined> {
+  const template = await readPostTemplate(client, templateId);
+  return template && mapPostTemplateContent(template);
+}
+
 /** The Layout tab's default-post-template picker reads the body post and its documents for preview. */
 export function useSettingsPostTemplatePicker(args: UseSettingsPostTemplatePickerArgs): UseTemplatePickerResult {
   const client = useApolloClient();
@@ -138,38 +187,6 @@ export function useSettingsPostTemplatePicker(args: UseSettingsPostTemplatePicke
   const report = useReportTemplateFailure();
   const sources = useNativeTemplatePickerSources(args, 'POST', open, report);
 
-  /** Reads a POST template's body post and the documents under it; undefined when the template is not readable. */
-  const fetchPostTemplate = async (templateId: string): Promise<TemplateContent | undefined> => {
-    const readPage = async (after?: string) => {
-      const { data } = await client.query<SettingsPostTemplateContentQuery, SettingsPostTemplateContentQueryVariables>({
-        query: SettingsPostTemplateContentDocument,
-        variables: after ? { template: templateId, after } : { template: templateId },
-      });
-      return data.subtree;
-    };
-    let page = await readPage();
-    const template = page?.edges.find(({ node }) => node.id === templateId)?.node;
-    if (!page || !template || !('body' in template)) return undefined;
-    const { body } = template;
-    if (!body || !('contentKind' in body)) throw new Error(`Post template ${templateId} has no readable body post`);
-
-    const documents: TemplateDocumentNode[] = [];
-    let after: string | undefined;
-    for (;;) {
-      for (const { node } of page.edges) {
-        if ('role' in node) documents.push(node);
-      }
-      const { hasNextPage, endCursor } = page.pageInfo;
-      if (!hasNextPage) return mapPostTemplateContent({ body, documents });
-      if (!endCursor || endCursor === after) {
-        throw new Error(`Post template ${templateId} subtree continuation did not advance its opaque cursor`);
-      }
-      after = endCursor;
-      page = await readPage(after);
-      if (!page) throw new Error(`Post template ${templateId} has no readable subtree`);
-    }
-  };
-
   // Tracks the latest preview request so a slow response for template A doesn't overwrite the
   // content shown for template B if the user previewed another card mid-fetch.
   const activePreviewIdRef = useRef<string | null>(null);
@@ -180,7 +197,7 @@ export function useSettingsPostTemplatePicker(args: UseSettingsPostTemplatePicke
     setPreviewId(templateId);
     setPreviewContent(undefined);
     setPreviewLoading(true);
-    void fetchPostTemplate(templateId)
+    void fetchPostTemplate(client, templateId)
       .then(content => {
         if (activePreviewIdRef.current !== templateId) return;
         setPreviewContent(content);
@@ -204,7 +221,7 @@ export function useSettingsPostTemplatePicker(args: UseSettingsPostTemplatePicke
     }
     setSelectedTemplate({ id: templateId, content: null });
     setOpen(false);
-    void fetchPostTemplate(templateId)
+    void fetchPostTemplate(client, templateId)
       .then(content => {
         if (selectionRequestRef.current !== request) return;
         setSelectedTemplate(content ? { id: templateId, content } : null);

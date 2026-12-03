@@ -4,7 +4,7 @@ import { toLegacyConfiguration } from './legacyConfigDataMapper';
 const input = {
   languages: ['en', 'nl'],
   defaultLanguage: 'nl',
-  features: { chat: true, assistant: false, malformed: 'true' },
+  features: { subscriptions: true, 'landing-page': false, malformed: 'true' },
   links: [
     { key: 'domain', url: 'http://localhost:18081' },
     { key: 'support', url: 'https://support.example' },
@@ -20,8 +20,8 @@ describe('legacy config props from declared native data', () => {
     expect(result.locations.support).toBe('https://support.example');
     expect(result.language).toEqual({ eligible: ['en', 'nl'], default: 'nl' });
     expect(result.featureFlags).toEqual([
-      { name: 'chat', enabled: true },
-      { name: 'assistant', enabled: false },
+      { name: 'SUBSCRIPTIONS', enabled: true },
+      { name: 'LANDING_PAGE', enabled: false },
     ]);
   });
 

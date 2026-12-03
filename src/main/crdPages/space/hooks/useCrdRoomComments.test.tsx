@@ -27,9 +27,9 @@ const seeded = [baseEvent('$root', 'First comment'), baseEvent('$other', 'Other 
 const notify = vi.fn();
 const harness = vi.hoisted(() => ({
   events: undefined as RawEvent[] | undefined,
-  profiles: new Map<string, { displayName: string; url?: string; kind?: string }>(),
-  contactability: vi.fn(),
-  mentionedUserIds: vi.fn((_body: string): string[] => []),
+  profiles: new Map<string, { displayName: string; url?: string; kind?: string; canMessage?: boolean }>(),
+  profileArgs: vi.fn(),
+  mentionedUsers: vi.fn(),
 }));
 
 vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => client }));
@@ -39,10 +39,14 @@ vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
   }),
 }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
-vi.mock('@/main/userMessaging/matrix/useActorProfiles', () => ({ useActorProfiles: () => harness.profiles }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUsersContactabilityQuery: (options: unknown) => harness.contactability(options) ?? { data: undefined },
+// The author faces, with their Message verdict (ActorCan.message) when the host offers the action; no legacy request.
+vi.mock('@/main/userMessaging/matrix/useActorProfiles', () => ({
+  useActorProfiles: (...args: unknown[]) => {
+    harness.profileArgs(...args);
+    return harness.profiles;
+  },
 }));
+vi.mock('@/core/apollo/generated/apollo-hooks', () => ({}));
 vi.mock('@/main/userMessaging/matrix/useNativeRoomTimeline', () => ({
   useNativeRoomTimeline: () => {
     const [events, setEvents] = useState(harness.events ?? seeded);
@@ -56,7 +60,7 @@ vi.mock('@/main/userMessaging/matrix/useNativeRoomTimeline', () => ({
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('./useMentionableContributors', () => ({
-  useMentionableContributors: () => ({ search: undefined, mentionedUserIds: harness.mentionedUserIds }),
+  useMentionableContributors: () => ({ mentionedUsers: harness.mentionedUsers }),
 }));
 vi.mock('@/crd/primitives/avatar');
 
@@ -126,8 +130,8 @@ beforeEach(() => {
   notify.mockClear();
   harness.events = undefined;
   harness.profiles = new Map();
-  harness.contactability.mockReset();
-  harness.mentionedUserIds.mockReset().mockReturnValue([]);
+  harness.profileArgs.mockReset();
+  harness.mentionedUsers.mockReset().mockReturnValue([]);
 });
 
 it('renders two acknowledged Matrix replies under their original comment', async () => {
@@ -156,6 +160,22 @@ it('renders two acknowledged Matrix replies under their original comment', async
   } finally {
     error.mockRestore();
   }
+});
+
+it('sends the selected actor as a Matrix mention and keeps the linked text', async () => {
+  const target = `@91ea202f-a0de-46ab-b0c6-7b6f152f7b50:${host}`;
+  harness.mentionedUsers.mockReturnValue([target]);
+  const body = 'Hello [@Guest](https://matrix.to/#/guest)';
+  render(<Harness />);
+  typeText(topLevel(), body);
+  await clickSend(topLevel());
+
+  expect(harness.mentionedUsers).toHaveBeenCalledWith(body);
+  expect(client.sendEvent).toHaveBeenCalledExactlyOnceWith(matrixRoomId, null, 'm.room.message', {
+    msgtype: 'm.text',
+    body,
+    'm.mentions': { user_ids: [target] },
+  });
 });
 
 it('keeps the reply and shows a send error when Matrix refuses it, then clears it on retry', async () => {
@@ -207,22 +227,6 @@ it('sends a comment caption and its one image in one confirmed Matrix event', as
   await act(async () => send.resolve(acknowledged));
   expect(box.getByRole('textbox')).toHaveValue('');
   expect(box.queryByText(file.name)).not.toBeInTheDocument();
-});
-
-it('sends the users mentioned in the body as m.mentions.user_ids (A9.10)', async () => {
-  const mentioned = 'b6f1b2a4-4c3e-4f7e-9d7a-2b3c4d5e6f70';
-  const body = 'Hi [@Ann](https://alkem.io/user/ann) and [@Ann](https://alkem.io/user/ann)';
-  harness.mentionedUserIds.mockReturnValue([mentioned]);
-  render(<Harness />);
-  const box = topLevel();
-  typeText(box, body);
-  await clickSend(box);
-  expect(harness.mentionedUserIds).toHaveBeenCalledWith(body);
-  expect(client.sendEvent).toHaveBeenCalledExactlyOnceWith(matrixRoomId, null, 'm.room.message', {
-    msgtype: 'm.text',
-    body,
-    'm.mentions': { user_ids: [`@${mentioned}:${host}`] },
-  });
 });
 
 it('isolates reply attachments, keeps the draft on failed upload, and sends a single threaded retry', async () => {
@@ -282,14 +286,15 @@ it('keeps the top-level composer with a create-message verdict alone', async () 
 
 // Upstream #10570 hover cards on comment authors, on native comments: the author's kind comes from the actor directory.
 const otherAuthor = '7a1e1e44-4b3c-4f63-9bd2-5d0c7a8a2f01';
-const otherAuthorThread = () => {
+const otherAuthorThread = (canMessage?: boolean) => {
   harness.events = [{ ...baseEvent('$c1', 'first comment'), sender: `@${otherAuthor}:${host}` }];
-  harness.profiles = new Map([[otherAuthor, { displayName: 'Other', url: '/u/other', kind: ActorType.User }]]);
+  harness.profiles = new Map([
+    [otherAuthor, { displayName: 'Other', url: '/u/other', kind: ActorType.User, canMessage }],
+  ]);
 };
 
 it('the Message button on a comment author hover card reaches onMessageContributor', async () => {
-  otherAuthorThread();
-  harness.contactability.mockReturnValue({ data: { users: [{ id: otherAuthor, isContactable: true }] } });
+  otherAuthorThread(true);
   const onMessageContributor = vi.fn();
   render(<Harness onMessageContributor={onMessageContributor} />);
   await userEvent.hover(screen.getAllByRole('link', { name: 'Other' })[0]);
@@ -299,20 +304,27 @@ it('the Message button on a comment author hover card reaches onMessageContribut
 });
 
 it('an author who turned messaging off gets a card without the Message button', async () => {
-  otherAuthorThread();
-  harness.contactability.mockReturnValue({ data: { users: [{ id: otherAuthor, isContactable: false }] } });
+  otherAuthorThread(false);
   render(<Harness onMessageContributor={vi.fn()} />);
   await userEvent.hover(screen.getAllByRole('link', { name: 'Other' })[0]);
   await screen.findByRole('link', { name: 'Other', hidden: false });
   await new Promise(resolve => setTimeout(resolve, 400));
   expect(document.querySelector('[data-slot="hover-card-content"]')).not.toBeNull();
   expect(screen.queryByRole('button', { name: 'contributors.card.message' })).not.toBeInTheDocument();
-  expect(harness.contactability).toHaveBeenCalledWith({ variables: { ids: [otherAuthor] }, skip: false });
+  expect(harness.profileArgs).toHaveBeenCalledWith(expect.anything(), true, true);
 });
 
-it('a host without the Message action never asks who can be contacted', () => {
+it('an author whose verdict is unanswered gets no Message button', async () => {
   otherAuthorThread();
-  harness.contactability.mockReturnValue({ data: undefined });
+  render(<Harness onMessageContributor={vi.fn()} />);
+  await userEvent.hover(screen.getAllByRole('link', { name: 'Other' })[0]);
+  await new Promise(resolve => setTimeout(resolve, 400));
+  expect(screen.queryByRole('button', { name: 'contributors.card.message' })).not.toBeInTheDocument();
+});
+
+it('a host without the Message action never asks for the Message verdict', () => {
+  otherAuthorThread(true);
   render(<Harness />);
-  expect(harness.contactability).not.toHaveBeenCalledWith(expect.objectContaining({ skip: false }));
+  expect(harness.profileArgs).not.toHaveBeenCalledWith(expect.anything(), true, true);
+  expect(harness.profileArgs).toHaveBeenCalledWith(expect.anything(), true, false);
 });

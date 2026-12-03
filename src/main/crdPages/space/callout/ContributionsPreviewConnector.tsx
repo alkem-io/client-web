@@ -133,6 +133,7 @@ export function ContributionsPreviewConnector({
           open={addOpen}
           onOpenChange={setAddOpen}
           calloutId={callout.id}
+          spaceId={callout.calloutsSetId}
           defaultDisplayName={defaults?.defaultDisplayName}
         />
       ) : contributionType === CalloutContributionType.Memo ? (
@@ -141,12 +142,8 @@ export function ContributionsPreviewConnector({
           open={addOpen}
           onOpenChange={setAddOpen}
           calloutId={callout.id}
-          // Posts and Memos share `contributionDefaults.defaultDisplayName` + `postDescription`
-          // (FR-33 / FR-42 / FR-43). Mirror the Post branch below — without these the create-memo
-          // dialog opens with the i18n fallback title and an empty body. T157, 2026-05-19; same
-          // bug present here on the feed-level preview surface as in `CalloutDetailDialogConnector`.
+          spaceId={callout.calloutsSetId}
           defaultDisplayName={defaults?.defaultDisplayName}
-          defaultMarkdown={defaults?.postDescription}
         />
       ) : contributionType === CalloutContributionType.Post ? (
         <PostContributionAddConnector
@@ -171,7 +168,7 @@ export function ContributionsPreviewConnector({
           open={addOpen}
           onOpenChange={setAddOpen}
           calloutId={callout.id}
-          calloutPrivileges={callout.authorization?.myPrivileges}
+          spaceId={callout.calloutsSetId}
         />
       ) : null
     ) : null;
@@ -198,7 +195,6 @@ export function ContributionsPreviewConnector({
   const [linkEditTarget, setLinkEditTarget] = useState<
     | {
         contributionId: string;
-        linkId: string;
         url: string;
         displayName: string;
         description?: string;
@@ -267,7 +263,6 @@ export function ContributionsPreviewConnector({
       if (!c || !c.linkId) return;
       setLinkEditTarget({
         contributionId: c.id,
-        linkId: c.linkId,
         url: c.linkUrl ?? '',
         displayName: c.title,
         description: c.linkDescription,

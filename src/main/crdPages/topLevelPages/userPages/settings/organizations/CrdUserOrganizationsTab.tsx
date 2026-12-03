@@ -1,30 +1,25 @@
 import type { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  refetchUserOrganizationIdsQuery,
-  useRemoveRoleFromUserMutation,
-  useUserOrganizationIdsQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege, RoleName } from '@/core/apollo/generated/graphql-schema';
+import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+import { useV2DisassociateMutation, useV2UserOrganizationsTabQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { type OrgRowData, UserOrganizationsTabView } from '@/crd/components/user/settings/UserOrganizationsTabView';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import CreateOrganizationDialog from '@/main/crdPages/topLevelPages/organizationPages/form/CreateOrganizationDialog';
 import useUserPageRouteContext from '../../useUserPageRouteContext';
-import useOrganizationEnrichment from './useOrganizationEnrichment';
 import { filterOrganizations, mapUserOrganizations, type OrgRow } from './userOrganizationsMapper';
 
-type PendingDisassociate = { id: string; displayName: string; roleSetId: string };
+type PendingDisassociate = { id: string; displayName: string };
 
 /**
- * Integration page for the User Organizations tab. Wires:
- * - `useUserOrganizationIdsQuery` (org id list)
- * - `useOrganizationEnrichment` (per-row banner / verification / role / metrics
- *   via `useAssociatedOrganizationQuery`, mirroring MUI's `useAssociatedOrganization`)
- * - `useRemoveRoleFromUserMutation` (Disassociate, role=Associate)
+ * Integration page for the User Organizations tab. Wires the native reads and write:
+ * - V2UserOrganizationsTab: the page user's organizations with roles, card, verification and associate count
+ *   (User.organizations); a refused read shows as unavailable
+ * - V2Disassociate removes the Associate role for the viewer or the named page user.
  *
  * Owns the destructive `ConfirmationDialog` for Disassociate (Rule #9).
  */
@@ -33,50 +28,38 @@ const CrdUserOrganizationsTab = () => {
   const { t } = useTranslation('crd-contributorSettings');
   const notify = useNotification();
   const { userId } = useUserPageRouteContext();
-  const { platformPrivilegeWrapper } = useCurrentUserContext();
+  const { platformPrivilegeWrapper, userModel: viewer } = useCurrentUserContext();
   const showCreateButton =
     platformPrivilegeWrapper?.hasPlatformPrivilege(AuthorizationPrivilege.CreateOrganization) ?? false;
   const [createOpen, setCreateOpen] = useState(false);
 
-  const { data, loading } = useUserOrganizationIdsQuery({
-    variables: { userId: userId ?? '' },
+  const { data, loading, error, refetch } = useV2UserOrganizationsTabQuery({
+    variables: { id: userId ?? '' },
     skip: !userId,
   });
-  const organizationIds = data?.rolesUser.organizations.map(o => o.id) ?? [];
-  const enrichment = useOrganizationEnrichment(organizationIds);
+  const user = data?.node && 'organizations' in data.node ? data.node : undefined;
 
   const [search, setSearch] = useState('');
   const [pendingDisassociate, setPendingDisassociate] = useState<PendingDisassociate | null>(null);
-  // A failed disassociate is reported by the global error handler, with the server's reason.
-  const [disassociate, { loading: isDisassociating }] = useRemoveRoleFromUserMutation();
+  const [disassociate, { loading: isDisassociating }] = useV2DisassociateMutation();
 
-  const allRows: OrgRow[] = mapUserOrganizations(organizationIds, enrichment);
+  const allRows: OrgRow[] = mapUserOrganizations(user?.organizations);
   const visible = filterOrganizations(allRows, search);
 
   const onClearFilters = () => setSearch('');
 
   const onDisassociate = (row: OrgRowData) => {
-    const enriched = allRows.find(r => r.id === row.id);
-    if (!enriched || !enriched.roleSetId) return;
-    setPendingDisassociate({
-      id: row.id,
-      displayName: row.displayName,
-      roleSetId: enriched.roleSetId,
-    });
+    setPendingDisassociate({ id: row.id, displayName: row.displayName });
   };
 
   const handleConfirmDisassociate = async () => {
     if (!pendingDisassociate || !userId) return;
     try {
+      // Leaving as an Associate keeps the other organization roles.
       await disassociate({
-        variables: {
-          contributorId: userId,
-          roleSetId: pendingDisassociate.roleSetId,
-          role: RoleName.Associate,
-        },
-        refetchQueries: [refetchUserOrganizationIdsQuery({ userId })],
-        awaitRefetchQueries: true,
+        variables: { resource: pendingDisassociate.id, actor: userId === viewer?.id ? undefined : userId },
       });
+      await refetch();
       notify(t('user.organizations.disassociate.success'), 'success');
     } catch (error) {
       // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
@@ -86,10 +69,12 @@ const CrdUserOrganizationsTab = () => {
     }
   };
 
+  if (error || (userId && !loading && !user)) return <ContentUnavailable />;
+
   return (
     <>
       <UserOrganizationsTabView
-        loading={loading && organizationIds.length === 0}
+        loading={loading && !user}
         rows={visible}
         totalShown={visible.length}
         totalUnfiltered={allRows.length}

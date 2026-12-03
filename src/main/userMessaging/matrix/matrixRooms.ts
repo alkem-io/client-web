@@ -1,19 +1,19 @@
-import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk';
+import type { IEvent, MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk';
+import type { IContextResponse } from 'matrix-js-sdk/lib/@types/requests';
+import { Method } from 'matrix-js-sdk/lib/http-api/method';
 import type { RawEvent } from './matrixEvents';
 import { serverNameOf } from './matrixEvents';
 
 // matrix-js-sdk enum values, as strings so the SDK stays a lazily loaded chunk.
 const ROOM_TIMELINE = 'Room.timeline';
+const ROOM_TIMELINE_RESET = 'Room.timelineReset';
 const ROOM_REDACTION = 'Room.redaction';
-const ROOM_ACCOUNT_DATA = 'Room.accountData';
 const ROOM_LOCAL_ECHO_UPDATED = 'Room.localEchoUpdated';
 const ROOM_TAGS = 'Room.tags';
-const ROOM_UNREAD_NOTIFICATIONS = 'Room.UnreadNotifications';
 const CLIENT_ROOM = 'Room';
 const CLIENT_SYNC = 'sync';
 const DIRECTION_BACKWARD = 'b';
 const NOTIFICATION_TOTAL = 'total';
-const FULLY_READ = 'm.fully_read';
 // A pin is the user's own favourite tag on the room, so every client of the
 // account sees it; other members of the room do not.
 const FAVOURITE_TAG = 'm.favourite';
@@ -64,17 +64,35 @@ const isFavourite = (room: Room): boolean => FAVOURITE_TAG in room.tags;
 
 type MatrixHistoryResponse = Awaited<ReturnType<MatrixClient['createMessagesRequest']>>;
 
+const fromRoomEvent = (event: MatrixHistoryResponse['chunk'][number]): RawEvent => ({
+  eventId: event.event_id,
+  type: event.type,
+  sender: event.sender,
+  timestamp: event.origin_server_ts,
+  content: event.content as Record<string, unknown>,
+  redacts: (event as { redacts?: string }).redacts,
+});
+
 const historyPage = (response: MatrixHistoryResponse): { events: RawEvent[]; end?: string } => ({
-  events: response.chunk.map(event => ({
-    eventId: event.event_id,
-    type: event.type,
-    sender: event.sender,
-    timestamp: event.origin_server_ts,
-    content: event.content as Record<string, unknown>,
-    redacts: (event as { redacts?: string }).redacts,
-  })),
+  events: response.chunk.map(fromRoomEvent),
   end: response.end,
 });
+
+async function readReplyContext(client: MatrixClient, roomId: string, eventId: string, signal: AbortSignal) {
+  const { event } = await client.http.authedRequest<IContextResponse>(
+    Method.Get,
+    `/rooms/${encodeURIComponent(roomId)}/context/${encodeURIComponent(eventId)}`,
+    { limit: '0' },
+    undefined,
+    { abortSignal: signal }
+  );
+  if (event?.event_id !== eventId || event.room_id !== roomId || event.unsigned?.redacted_because) return [];
+  const replacement: IEvent | undefined = event.unsigned?.['m.relations']?.['m.replace'];
+  const original = fromRoomEvent(event);
+  return replacement?.room_id === roomId && !replacement.unsigned?.redacted_because
+    ? [original, fromRoomEvent(replacement)]
+    : [original];
+}
 
 const fetchBackward = (client: MatrixClient, roomId: string) => async (from: string | undefined, limit: number) =>
   historyPage(
@@ -106,27 +124,26 @@ export {
   CLIENT_ROOM,
   CLIENT_SYNC,
   FAVOURITE_TAG,
-  FULLY_READ,
+  fetchBackward,
   HISTORY_DEPTH,
   HISTORY_PAGE_SIZE,
-  ROOM_ACCOUNT_DATA,
-  ROOM_LOCAL_ECHO_UPDATED,
-  ROOM_REDACTION,
-  ROOM_TAGS,
-  ROOM_TIMELINE,
-  ROOM_UNREAD_NOTIFICATIONS,
-  fetchBackward,
   historyPage,
   homeserverOf,
   isFavourite,
   liveEvents,
+  type MatrixHistoryResponse,
   nativeEntityId,
   nativeMatrixId,
-  resolveMatrixRoomId,
   nativeMatrixIdForServer,
   notificationCount,
   ownUserId,
+  ROOM_LOCAL_ECHO_UPDATED,
+  ROOM_REDACTION,
+  ROOM_TAGS,
+  ROOM_TIMELINE,
+  ROOM_TIMELINE_RESET,
+  readReplyContext,
   readRoomHistory,
+  resolveMatrixRoomId,
   toRawEvent,
-  type MatrixHistoryResponse,
 };

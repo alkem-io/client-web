@@ -1,29 +1,27 @@
-import { useState } from 'react';
+import { type ApolloError, NetworkStatus } from '@apollo/client';
+import { useEffect, useRef, useState } from 'react';
 import {
-  useClassificationTemplatesForSpaceQuery,
-  useClassificationTemplatesPlatformWideQuery,
-} from '@/core/apollo/generated/apollo-hooks';
+  useNativeLibraryClassificationTemplatesQuery,
+  useNativeSpaceClassificationTemplatesQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import type { ClassificationPickerTemplateFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { useReportedQueryError } from '@/core/apollo/hooks/useReportedQueryError';
 import type { ClassificationPickerSource } from '@/crd/components/classification/ClassificationPickerDialog';
 import type { ClassificationTemplateOptionData } from '@/crd/components/classification/types';
-import { mapGqlClassificationCardinality } from '@/domain/space/about/model/classificationCardinality';
 
-type GqlTemplateOption = {
-  id: string;
-  profile: { displayName: string; description?: string | null };
-  classification?: {
-    cardinality: Parameters<typeof mapGqlClassificationCardinality>[0];
-    values: ReadonlyArray<{ id: string; label: string }>;
-  } | null;
-};
-
-function toOption(t: GqlTemplateOption): ClassificationTemplateOptionData {
-  return {
-    id: t.id,
-    displayLabel: t.profile.displayName,
-    description: t.profile.description ?? '',
-    cardinality: t.classification ? mapGqlClassificationCardinality(t.classification.cardinality) : 'MULTI_SELECT',
-    values: t.classification?.values.map(v => ({ id: v.id, label: v.label })) ?? [],
-  };
+function toOption(template: ClassificationPickerTemplateFragment): ClassificationTemplateOptionData[] {
+  const body = template.body;
+  if (body?.__typename !== 'Classification') return [];
+  const settings = body.settings as { selection?: string } | null;
+  return [
+    {
+      id: template.id,
+      displayLabel: template.about.displayName ?? '',
+      description: template.about.description ?? '',
+      cardinality: settings?.selection === 'one' ? 'SINGLE_SELECT' : 'MULTI_SELECT',
+      values: body.values.map(choice => ({ id: choice.id, label: choice.value })),
+    },
+  ];
 }
 
 export type UseClassificationPickerResult = {
@@ -33,36 +31,46 @@ export type UseClassificationPickerResult = {
   sources: ClassificationPickerSource[];
 };
 
-/**
- * Step A picker sources (FR-007) — every publicly-listed platform Template
- * Pack (FR-005b) plus the acting Space's TOP-LEVEL (root) Template Library
- * (FR-007a). Fetched only while the picker is open.
- */
+/** FR-007: the root Space library and the publicly listed catalogue, loaded on open. */
 export function useClassificationPicker(levelZeroSpaceId: string | undefined): UseClassificationPickerResult {
   const [open, setOpen] = useState(false);
-
-  const { data: platformData, loading: platformLoading } = useClassificationTemplatesPlatformWideQuery({
+  const [pageError, setPageError] = useState<ApolloError>();
+  const requestedCursor = useRef<string>(undefined);
+  const platform = useNativeLibraryClassificationTemplatesQuery({
     skip: !open,
+    notifyOnNetworkStatusChange: true,
   });
-  const { data: spaceData, loading: spaceLoading } = useClassificationTemplatesForSpaceQuery({
-    variables: { levelZeroSpaceId: levelZeroSpaceId ?? '' },
+  const space = useNativeSpaceClassificationTemplatesQuery({
+    variables: { space: levelZeroSpaceId ?? '' },
     skip: !open || !levelZeroSpaceId,
   });
+  useReportedQueryError(platform.error ?? pageError);
+  useReportedQueryError(space.error);
 
-  const platformTemplates = (platformData?.platform.library.templates ?? []).map(r => toOption(r.template));
-  const spaceTemplates = (spaceData?.lookup.space?.templatesManager?.templatesSet?.classificationTemplates ?? []).map(
-    toOption
-  );
-
-  const sources: ClassificationPickerSource[] = [
-    { key: 'platform', templates: platformTemplates, loading: platformLoading },
-    { key: 'space', templates: spaceTemplates, loading: spaceLoading },
-  ];
+  const page = platform.data?.library;
+  const after = page?.pageInfo.hasNextPage ? page.pageInfo.endCursor : undefined;
+  const { fetchMore } = platform;
+  useEffect(() => {
+    if (!open || !after || requestedCursor.current === after) return;
+    requestedCursor.current = after;
+    void fetchMore({ variables: { after } }).catch((error: ApolloError) => setPageError(error));
+  }, [open, after, fetchMore]);
 
   return {
     open,
-    openPicker: () => setOpen(true),
+    openPicker: () => {
+      requestedCursor.current = undefined;
+      setPageError(undefined);
+      setOpen(true);
+    },
     closePicker: () => setOpen(false),
-    sources,
+    sources: [
+      {
+        key: 'platform',
+        templates: (page?.edges ?? []).flatMap(({ node }) => (node.__typename === 'Template' ? toOption(node) : [])),
+        loading: platform.loading || (Boolean(after) && !pageError && platform.networkStatus !== NetworkStatus.error),
+      },
+      { key: 'space', templates: (space.data?.templates ?? []).flatMap(toOption), loading: space.loading },
+    ],
   };
 }

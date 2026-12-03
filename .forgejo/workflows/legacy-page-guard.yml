@@ -5,22 +5,24 @@ on:
 jobs:
   guard:
     runs-on: docker
-    container: node:24.14.0-bookworm
+    container: node:26.13.1-bookworm@sha256:893ea48106e988a5f91e69629d6472600daa9d0494adf7db87eb0b886ce82255
     steps:
       - name: Checkout exact Forgejo source
-        uses: https://data.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           github-server-url: ${{ forgejo.server_url }}
           repository: ${{ forgejo.repository }}
           ref: ${{ forgejo.sha }}
+      - name: Install the pinned package manager
+        run: npm install --global pnpm@12.23.0
       - name: Install locked dependencies without lifecycle scripts
-        run: corepack pnpm install --frozen-lockfile --ignore-scripts --store-dir /tmp/alkemio-client-pnpm-store
+        run: pnpm install --frozen-lockfile --ignore-scripts --store-dir /tmp/alkemio-client-pnpm-store
       - name: Check legacy UI tree and mounted route bindings
-        run: corepack pnpm check:legacy-pages
+        run: pnpm check:legacy-pages
       - name: Exercise focused refusal controls
-        run: corepack pnpm test:legacy-pages
+        run: pnpm test:legacy-pages
       - name: Exercise spaces boot through the actual root providers
-        run: corepack pnpm exec vitest run src/root.test.tsx
+        run: pnpm exec vitest run src/root.test.tsx
       - name: Check native client types
-        run: corepack pnpm typecheck:native
+        run: pnpm typecheck:native

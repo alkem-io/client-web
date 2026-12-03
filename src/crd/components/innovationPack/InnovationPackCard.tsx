@@ -49,9 +49,11 @@ export function InnovationPackCard({ pack, className }: InnovationPackCardProps)
             <Package aria-hidden="true" className="size-10 text-white/80" />
           </div>
         )}
-        <span className="absolute bottom-2 left-2 rounded bg-background/90 px-2 py-0.5 text-caption font-semibold shadow-sm backdrop-blur">
-          {t('packCard.templateCount', { count: pack.templateCount })}
-        </span>
+        {pack.templateCount !== undefined && (
+          <span className="absolute bottom-2 left-2 rounded bg-background/90 px-2 py-0.5 text-caption font-semibold shadow-sm backdrop-blur">
+            {t('packCard.templateCount', { count: pack.templateCount })}
+          </span>
+        )}
       </div>
 
       <div className="flex flex-col gap-3 p-4">

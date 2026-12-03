@@ -1,18 +1,16 @@
 import type { ApolloError } from '@apollo/client';
 import { useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDeleteVirtualContributorOnAccountMutation } from '@/core/apollo/generated/apollo-hooks';
 import {
-  useAccountInformationQuery,
-  useDeleteInnovationHubMutation,
-  useDeleteInnovationPackMutation,
-  useDeleteSpaceMutation,
-  useDeleteVirtualContributorOnAccountMutation,
-  useOrganizationAccountQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { LicenseEntitlementType } from '@/core/apollo/generated/graphql-schema';
+  useV2DeleteHostedCatalogueMutation,
+  useV2DeleteHostedSpaceMutation,
+  useV2OrganizationAccountTabQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { ContributorAccountView } from '@/crd/components/contributor/settings/ContributorAccountView';
 import type { AccountResourceGroupId } from '@/crd/components/contributor/settings/ContributorAccountView.types';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
@@ -24,20 +22,12 @@ import { CrdCreateInnovationPackDialog } from '@/main/crdPages/innovationPack/Cr
 // Innovation Hub are migrated to CRD dialogs (specs 105 + 109).
 import { CrdCreateSpaceDialog } from '@/main/crdPages/topLevelPages/createSpace/CrdCreateSpaceDialog';
 import { CrdVCCreationWizardDialog } from '@/main/crdPages/topLevelPages/vcPages/creationWizard/CrdVCCreationWizardDialog';
-import type { UserAccountProps } from '@/main/topLevelPages/myDashboard/newVirtualContributorWizard/virtualContributorProps';
 import { type AccountResourceKind, mapOrgAccountToViewProps, type OrgAccountMapperCallbacks } from './orgAccountMapper';
 
 type PendingDelete = { kind: AccountResourceKind; id: string; name: string };
 
 const CONTACT_URL = 'https://welcome.alkem.io/contact/';
 
-/**
- * Integration page for the Org Account tab (US9). Mirrors
- * `CrdUserAccountTab` (US2) but reads from `useOrganizationAccountQuery`
- * → `account.id` → `useAccountInformationQuery`. The rest of the flow —
- * delete mutations, ConfirmationDialog, kebab actions, create dialogs —
- * is identical to the User side.
- */
 const CrdOrgAccountTab = () => {
   const { t } = useTranslation('crd-contributorSettings');
   const navigate = useNavigate();
@@ -51,28 +41,22 @@ const CrdOrgAccountTab = () => {
   const [createHubOpen, setCreateHubOpen] = useState(false);
   const [createVcOpen, setCreateVcOpen] = useState(false);
 
-  const { data: orgData, loading: loadingOrg } = useOrganizationAccountQuery({
-    variables: { organizationId: organizationId ?? '' },
+  const { data, loading, error } = useV2OrganizationAccountTabQuery({
+    variables: { id: organizationId ?? '' },
     skip: !organizationId,
   });
-
-  const accountId = orgData?.lookup.organization?.account?.id;
-  const { data: accountData, loading: loadingAccount } = useAccountInformationQuery({
-    variables: { accountId: accountId ?? '' },
-    skip: !accountId,
-  });
-
-  const account = accountData?.lookup.account ?? undefined;
-  const accountHostName = orgData?.lookup.organization?.profile?.displayName;
-
-  const refetchAccount = ['AccountInformation'];
+  const organization = data?.node && 'account' in data.node ? data.node : undefined;
+  const account = organization?.account ?? undefined;
+  const accountHostName = organization?.about?.displayName ?? undefined;
+  const refetchAccount = ['V2OrganizationAccountTab'];
   // A failed delete is reported by the global error handler, with the server's reason (such as a
   // Space that still has subspaces). One message with the server's reason, as upstream's global error link
   // shows it (#10654); the native client has no global error link.
   const handleError = useApolloErrorHandler();
   const reportedByGlobalHandler = (error: ApolloError) => handleError(error);
 
-  const [deleteSpace, { loading: deletingSpace }] = useDeleteSpaceMutation({
+  // This held native write returns unavailable until WP-W2 serves it.
+  const [deleteSpace, { loading: deletingSpace }] = useV2DeleteHostedSpaceMutation({
     refetchQueries: refetchAccount,
     onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
     onError: reportedByGlobalHandler,
@@ -82,36 +66,16 @@ const CrdOrgAccountTab = () => {
     onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
     onError: reportedByGlobalHandler,
   });
-  const [deletePack, { loading: deletingPack }] = useDeleteInnovationPackMutation({
+  const [deleteCatalogue, { loading: deletingCatalogue }] = useV2DeleteHostedCatalogueMutation({
     refetchQueries: refetchAccount,
+    awaitRefetchQueries: true,
     onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
     onError: reportedByGlobalHandler,
   });
-  const [deleteHub, { loading: deletingHub }] = useDeleteInnovationHubMutation({
-    refetchQueries: refetchAccount,
-    onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
-    onError: reportedByGlobalHandler,
-  });
-  const deletingAny = deletingSpace || deletingVc || deletingPack || deletingHub;
+  const deletingAny = deletingSpace || deletingVc || deletingCatalogue;
 
-  // Per-group entitlement flags — mirror the MUI page's `isEntitledToCreate*`
-  // checks. When the relevant entitlement is absent, the Create button opens
-  // a CRD dialog explaining the capacity is reached and offering to contact
-  // the Alkemio team.
-  const availableEntitlements = account?.license?.availableEntitlements ?? [];
-  const entitled = {
-    spaces: [
-      LicenseEntitlementType.AccountSpaceFree,
-      LicenseEntitlementType.AccountSpacePlus,
-      LicenseEntitlementType.AccountSpacePremium,
-    ].some(type => availableEntitlements.includes(type)),
-    virtualContributors: availableEntitlements.includes(LicenseEntitlementType.AccountVirtualContributor),
-    innovationPacks: availableEntitlements.includes(LicenseEntitlementType.AccountInnovationPack),
-    innovationHubs: availableEntitlements.includes(LicenseEntitlementType.AccountInnovationHub),
-  };
-
-  const tryCreate = (resourceKey: AccountResourceGroupId, isEntitled: boolean, openDialog: () => void) => {
-    if (!isEntitled) {
+  const tryCreate = (resourceKey: AccountResourceGroupId, openDialog: () => void) => () => {
+    if (!props.groups.find(group => group.groupId === resourceKey)?.isEntitled) {
       setNoEntitlementResource(resourceKey);
       return;
     }
@@ -119,10 +83,10 @@ const CrdOrgAccountTab = () => {
   };
 
   const callbacks: OrgAccountMapperCallbacks = {
-    onCreateSpace: () => tryCreate('spaces', entitled.spaces, () => setCreateSpaceOpen(true)),
-    onCreateVc: () => tryCreate('virtualContributors', entitled.virtualContributors, () => setCreateVcOpen(true)),
-    onCreateInnovationPack: () => tryCreate('innovationPacks', entitled.innovationPacks, () => setCreatePackOpen(true)),
-    onCreateInnovationHub: () => tryCreate('innovationHubs', entitled.innovationHubs, () => setCreateHubOpen(true)),
+    onCreateSpace: tryCreate('spaces', () => setCreateSpaceOpen(true)),
+    onCreateVc: tryCreate('virtualContributors', () => setCreateVcOpen(true)),
+    onCreateInnovationPack: tryCreate('innovationPacks', () => setCreatePackOpen(true)),
+    onCreateInnovationHub: tryCreate('innovationHubs', () => setCreateHubOpen(true)),
     onManage: (_kind, _id, href) => {
       if (href) navigate(href);
     },
@@ -135,16 +99,14 @@ const CrdOrgAccountTab = () => {
     startTransition(() => {
       switch (kind) {
         case 'space':
-          void deleteSpace({ variables: { spaceId: id } }).finally(() => setPendingDelete(null));
+          void deleteSpace({ variables: { id } }).finally(() => setPendingDelete(null));
           return;
         case 'virtualContributor':
           void deleteVc({ variables: { virtualContributorData: { ID: id } } }).finally(() => setPendingDelete(null));
           return;
         case 'innovationPack':
-          void deletePack({ variables: { innovationPackId: id } }).finally(() => setPendingDelete(null));
-          return;
         case 'innovationHub':
-          void deleteHub({ variables: { innovationHubId: id } }).finally(() => setPendingDelete(null));
+          void deleteCatalogue({ variables: { id } }).finally(() => setPendingDelete(null));
           return;
       }
     });
@@ -167,7 +129,8 @@ const CrdOrgAccountTab = () => {
     }
   })();
 
-  const props = mapOrgAccountToViewProps(account, loadingOrg || loadingAccount, t, callbacks);
+  const props = mapOrgAccountToViewProps(account, loading, t, callbacks);
+  if (error || (organizationId && !loading && !account)) return <ContentUnavailable />;
 
   return (
     <>
@@ -200,7 +163,6 @@ const CrdOrgAccountTab = () => {
         }}
         onCancel={() => setNoEntitlementResource(null)}
       />
-      {/* Reads the organisation's own Actor.account (023 FR-020), not this tab's legacy account read. */}
       {organizationId && (
         <CrdCreateSpaceDialog
           organizationId={organizationId}
@@ -223,16 +185,14 @@ const CrdOrgAccountTab = () => {
             open={createHubOpen}
             onClose={() => setCreateHubOpen(false)}
           />
-          {/* Cast: `AccountInformation` returns `about.membership.myPrivileges`, but
-            `UserAccountProps` expects the full `SpaceAboutLightModel` membership
-            shape. The wizard only reads `id`, `host`, `spaces[].id`, and
-            `spaces[].authorization?.myPrivileges` at runtime — all present. */}
-          <CrdVCCreationWizardDialog
-            open={createVcOpen}
-            onClose={() => setCreateVcOpen(false)}
-            account={account as UserAccountProps | undefined}
-            accountName={accountHostName}
-          />
+          {createVcOpen && (
+            <CrdVCCreationWizardDialog
+              open={createVcOpen}
+              onClose={() => setCreateVcOpen(false)}
+              accountId={account.id}
+              accountName={accountHostName}
+            />
+          )}
         </>
       )}
     </>

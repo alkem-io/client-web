@@ -5,7 +5,7 @@ import useNavigate from '@/core/routing/useNavigate';
 import { AdminSearchableTable } from '@/crd/components/admin/AdminSearchableTable';
 import { AccountLicensePlansDialog } from '@/crd/components/admin/licensePlans/AccountLicensePlansDialog';
 import { Button } from '@/crd/primitives/button';
-import useCanManageLicensePlans from '@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans';
+import { useLicensePlanAuthority } from '@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans';
 import useAdminGlobalUserList from '@/domain/platformAdmin/domain/users/useAdminGlobalUserList';
 import { useAdminAccessGuard } from '../useAdminAccessGuard';
 import { UserChangeEmailDialog } from './UserChangeEmailDialog';
@@ -13,23 +13,20 @@ import { UserEmailHistoryDialog } from './UserEmailHistoryDialog';
 import { type AdminUserRow, mapUserToRow } from './userListMapper';
 
 /**
- * CRD global-admin Users list. Reuses the existing `useAdminGlobalUserList`
- * data hook verbatim (search, server pagination, delete, license-plan
- * assign/revoke) and renders it through the shared `AdminSearchableTable`.
- * The Name column mirrors MUI (`"<displayName> (<email>)"`). Row actions:
- * change-email (global-admin only) and license-plan management. The detail/edit
- * + email-history sub-pages are migrated in a follow-up.
+ * The native user list keeps the server's search and pagination and the existing row actions.
  */
 const CrdAdminUsersPage = () => {
   const { t } = useTranslation('crd-admin');
+  const { t: tApp } = useTranslation();
   const navigate = useNavigate();
   // The email-change capability, not admin-area access: `adminUserEmailChange`
   // is gated on PLATFORM_USERS_ADMIN at its own resolver (F8's defect shape).
   const { canChangeUserEmail, canReadEmailChangeHistory } = useAdminAccessGuard();
-  const canManageLicensePlans = useCanManageLicensePlans();
+  const { allowed: canManageLicensePlans, unavailable: plansUnavailable } = useLicensePlanAuthority();
   const {
     userList,
     loading,
+    error,
     onDelete,
     fetchMore,
     hasMore,
@@ -59,6 +56,7 @@ const CrdAdminUsersPage = () => {
 
   return (
     <>
+      {error && <p role="alert">{tApp('apollo.errors.userMessages.operations.notAvailableYet')}</p>}
       <AdminSearchableTable<AdminUserRow>
         rows={rows}
         columns={[]}
@@ -106,17 +104,22 @@ const CrdAdminUsersPage = () => {
                 <Mail aria-hidden="true" className="size-4" />
               </Button>
             )}
-            {canManageLicensePlans && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={t('licensePlans.manage')}
-                disabled={!row.accountId}
-                onClick={() => setLicenseRowId(row.id)}
-              >
-                <SlidersHorizontal aria-hidden="true" className="size-4" />
-              </Button>
+            {(canManageLicensePlans || plansUnavailable) && (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('licensePlans.manage')}
+                  disabled={!canManageLicensePlans || !row.accountId}
+                  onClick={() => setLicenseRowId(row.id)}
+                >
+                  <SlidersHorizontal aria-hidden="true" className="size-4" />
+                </Button>
+                {(plansUnavailable || !row.accountId) && (
+                  <span>{tApp('apollo.errors.userMessages.operations.notAvailableYet')}</span>
+                )}
+              </>
             )}
           </>
         )}

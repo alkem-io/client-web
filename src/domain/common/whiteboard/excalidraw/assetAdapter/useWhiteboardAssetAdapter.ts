@@ -1,11 +1,8 @@
 import type { FileId } from '@excalidraw-yjs/excalidraw/element/types';
 import type { AssetAdapter, BinaryFileData } from '@excalidraw-yjs/excalidraw/types';
 import { useEffect, useRef, useState } from 'react';
-import { useUploadFileMutation, useWhiteboardAssetDocumentLazyQuery } from '@/core/apollo/generated/apollo-hooks';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
-import { encodeToBase64 } from '@/core/utils/encodeToBase64';
-import { resolveWhiteboardGuestIdentity } from '@/domain/collaboration/whiteboard/guestAccess/utils/resolveWhiteboardGuestIdentity';
-import { dataUrlToFile, fetchFileToDataURL } from '../fileStore/fileConverters';
+import { validate as isFileId } from 'uuid';
+import { blobToDataURL, dataUrlToFile } from '../fileStore/fileConverters';
 
 /**
  * Upload host timeout. A `store` whose upload has not settled within this window
@@ -18,8 +15,8 @@ export const UPLOAD_TIMEOUT_MS = 60_000;
 export const UPLOAD_TIMEOUT_MESSAGE = 'Image upload timed out';
 
 type UseWhiteboardAssetAdapterParams = {
-  /** The whiteboard's storage bucket — where image bytes are persisted. */
-  storageBucketId: string;
+  /** Uploads an image of the board and answers its file id (the board's inline upload, useNativeMarkdownUpload). */
+  upload: (file: File, signal: AbortSignal) => Promise<string>;
 };
 
 /**
@@ -44,10 +41,8 @@ export type WhiteboardAssetAdapter = {
  * The single asset boundary for whiteboard images. The editor's shared Yjs doc
  * holds only `fileId -> opaque locator` (never bytes, never a URL); this hook
  * moves the bytes:
- *   - `store` uploads a file's bytes to the whiteboard's storage bucket and
- *     returns the storage **document id** as the locator. The URL never enters Yjs.
- *   - `resolve` turns a locator back into bytes by looking up the document's
- *     current URL and fetching it (guest-name-aware for public whiteboards).
+ *   - `store` uploads bytes for this board and returns its file UUID as the locator.
+ *   - `resolve` fetches those bytes from File (`/api/files/<id>`, the URL the server gives every File).
  *
  * A failed `store` throws so the editor's publish flow can never treat an
  * unpersisted image as saved; a failed `resolve` throws so a missing image is
@@ -58,19 +53,15 @@ export type WhiteboardAssetAdapter = {
  * `useMemo`/`useCallback` (React Compiler), so a ref-held adapter reads its latest
  * dependencies from `depsRef` instead of being rebuilt.
  */
-export function useWhiteboardAssetAdapter({
-  storageBucketId,
-}: UseWhiteboardAssetAdapterParams): WhiteboardAssetAdapter {
-  const [uploadFile] = useUploadFileMutation();
-  const [fetchDocument] = useWhiteboardAssetDocumentLazyQuery();
+export function useWhiteboardAssetAdapter({ upload }: UseWhiteboardAssetAdapterParams): WhiteboardAssetAdapter {
   const [uploadError, setUploadError] = useState<AssetOperationError | undefined>(undefined);
   const [resolveError, setResolveError] = useState<AssetOperationError | undefined>(undefined);
 
   // Latest committed dependencies, read by the stable operations below.
-  const depsRef = useRef({ storageBucketId, uploadFile, fetchDocument });
+  const depsRef = useRef({ upload });
   useEffect(() => {
-    depsRef.current = { storageBucketId, uploadFile, fetchDocument };
-  }, [storageBucketId, uploadFile, fetchDocument]);
+    depsRef.current = { upload };
+  }, [upload]);
 
   const adapterRef = useRef<AssetAdapter | null>(null);
   if (!adapterRef.current) {
@@ -93,22 +84,14 @@ export function useWhiteboardAssetAdapter({
           }
         };
         try {
-          const upload = await dataUrlToFile(file.dataURL, file.id, file.mimeType);
+          const image = await dataUrlToFile(file.dataURL, file.id, file.mimeType);
           const deadline = new Promise<never>((_, reject) => {
             timer = setTimeout(() => {
               controller.abort();
               reject(new Error(UPLOAD_TIMEOUT_MESSAGE));
             }, UPLOAD_TIMEOUT_MS);
           });
-          const { data } = await Promise.race([
-            deps.uploadFile({
-              variables: { file: upload, uploadData: { storageBucketId: deps.storageBucketId } },
-              // The host reports `uploadError` itself.
-              context: { fetchOptions: { signal: controller.signal }, ...OWN_ERROR_HANDLING },
-            }),
-            deadline,
-          ]);
-          const documentId = data?.uploadFileOnStorageBucket?.id;
+          const documentId = await Promise.race([deps.upload(image, controller.signal), deadline]);
           if (!documentId) {
             throw new Error('Upload returned no document id');
           }
@@ -123,28 +106,15 @@ export function useWhiteboardAssetAdapter({
         }
       },
       resolve: async (fileId: FileId, locator: string): Promise<BinaryFileData> => {
-        const deps = depsRef.current;
         try {
-          const { data } = await deps.fetchDocument({ variables: { documentId: locator } });
-          const document = data?.lookup.document;
-          if (!document?.url) {
-            throw new Error(`No stored document for locator ${locator}`);
-          }
-          const headers: Record<string, string> = {};
-          // Attribute the image fetch with the SAME single guest identity the WS handshake
-          // and awareness label use (route-gated + validated) — never the raw context value.
-          const guestName = resolveWhiteboardGuestIdentity().guestName;
-          if (guestName) {
-            headers['x-guest-name'] = encodeToBase64(guestName);
-          }
-          const dataURL = await fetchFileToDataURL(document.url, headers);
+          if (!isFileId(locator)) throw new Error('Invalid whiteboard image file id');
+          // A stored image is a File: its bytes and type are served at the File's URL (server resolver/files.go).
+          const response = await fetch(`/api/files/${locator}`, { credentials: 'include' });
+          if (!response.ok) throw new Error(`Failed to fetch whiteboard image ${locator}`);
+          const blob = await response.blob();
+          const dataURL = await blobToDataURL(blob);
           setResolveError(undefined);
-          return {
-            id: fileId,
-            dataURL,
-            mimeType: document.mimeType as unknown as BinaryFileData['mimeType'],
-            created: Date.now(),
-          };
+          return { id: fileId, dataURL, mimeType: blob.type as BinaryFileData['mimeType'], created: Date.now() };
         } catch (e) {
           setResolveError({ message: e instanceof Error ? e.message : 'Image load failed' });
           throw e;

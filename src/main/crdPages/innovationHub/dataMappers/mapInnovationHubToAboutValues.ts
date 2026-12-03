@@ -1,4 +1,5 @@
-import type { InnovationHubSettingsFragment } from '@/core/apollo/generated/graphql-schema';
+import type { NativeHubDetailsFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
 export type HubAboutFormValues = {
   subdomain: string;
@@ -9,11 +10,11 @@ export type HubAboutFormValues = {
   bannerImageUrl?: string;
 };
 
-export const mapInnovationHubToAboutValues = (hub: InnovationHubSettingsFragment): HubAboutFormValues => ({
-  subdomain: hub.subdomain,
-  name: hub.profile.displayName,
-  tagline: hub.profile.tagline ?? '',
-  description: hub.profile.description ?? '',
-  tags: hub.profile.tagset?.tags ?? [],
-  bannerImageUrl: hub.profile.visual?.uri || undefined,
+export const mapInnovationHubToAboutValues = (hub: NativeHubDetailsFragment): HubAboutFormValues => ({
+  subdomain: hub.subdomain ?? '',
+  name: hub.about.displayName ?? '',
+  tagline: hub.about.tagline ?? '',
+  description: hub.about.description ?? '',
+  tags: hub.tags,
+  bannerImageUrl: aboutImage(hub.about, 'banner')?.uri || undefined,
 });

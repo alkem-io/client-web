@@ -38,15 +38,23 @@ vi.mock('@/crd/forms/markdown/MarkdownEditor', () => ({
   },
 }));
 
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useCalloutFormSummaryQuery: () => ({ data: undefined, refetch: vi.fn() }),
+  // the callout edit saves through the callout post's native writes
+  useSettingsUpdateTemplatePostMutation: () => [vi.fn(async () => ({ data: {} })), { loading: false }],
+  useSpaceSettingsUpsertLinkMutation: () => [vi.fn(async () => ({ data: {} }))],
+  useSpaceSettingsDeleteLinkMutation: () => [vi.fn(async () => ({ data: {} }))],
+  useCalloutSetReferencesMutation: () => [vi.fn(async () => ({ data: {} }))],
+  // the poll is the callout's post: its close/reopen is the native setPollStatus
+  useCalloutSetPollStatusMutation: () => [vi.fn()],
+}));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCalloutFormResponsesQuery: () => ({ data: undefined, refetch: vi.fn() }),
-  useCalloutContentQuery: () => ({ data: undefined, loading: false }),
   useCreateReferenceOnProfileMutation: () => [vi.fn()],
   useDeleteReferenceMutation: () => [vi.fn()],
-  useTemplateContentLazyQuery: () => [vi.fn()],
-  useUpdateCalloutContentMutation: () => [vi.fn(), { loading: false }],
-  useUpdateCalloutFormMutation: () => [vi.fn()],
-  useUpdatePollStatusMutation: () => [vi.fn()],
+}));
+vi.mock('@/main/crdPages/templates/loadCalloutTemplateFormValues', () => ({
+  useLoadCalloutTemplateFormValues: () => async () => null,
 }));
 
 vi.mock('@/domain/space/context/useSpace', () => ({
@@ -87,10 +95,6 @@ vi.mock('@/domain/collaboration/calloutsSet/useCalloutCreation/useCalloutCreatio
 
 vi.mock('@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft', () => ({
   useWhiteboardDraft: () => ({ loading: false, discard: vi.fn(), handle: undefined }),
-}));
-
-vi.mock('@/domain/collaboration/whiteboard/WhiteboardVisuals/useUploadWhiteboardVisuals', () => ({
-  default: () => ({ uploadVisuals: vi.fn() }),
 }));
 
 vi.mock('@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals', () => ({

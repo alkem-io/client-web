@@ -1,0 +1,10 @@
+# Admin → Spaces (legacy platformAdmin.spaces): the top-level spaces of these statuses, newest first as legacy's
+# getAllSpaces. The page follows endCursor to the last page, so search and Show more cover every space, as legacy.
+query platformAdminSpacesList($after: String) {
+  spaces(filter: { depths: [0], status: [ACTIVE, DEMO, INACTIVE] }, order: NEWEST, first: 500, after: $after) {
+    edges {
+      node { id handle url status promote about { displayName } host { id about { displayName } } can { delete privileges } }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}

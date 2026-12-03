@@ -78,12 +78,6 @@
       }
     }
   },
-  "disconnected": {
-    "reconnect": "Reconectar",
-    "reloadPage": "Recargar página",
-    "countdown": "({{seconds}}s)",
-    "close": "Cerrar"
-  },
   "preview": {
     "editButton": "Editar los ajustes de vista previa de la pizarra",
     "settings": {

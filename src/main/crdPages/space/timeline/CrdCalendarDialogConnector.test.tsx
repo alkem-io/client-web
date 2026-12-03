@@ -65,18 +65,38 @@ type CalendarReadFailure = {
   response: Pick<MockedResponse, 'error' | 'result'>;
 };
 
-function renderCalendar(path: string, admitted: boolean, failure?: CalendarReadFailure) {
+type CalendarVerdicts = { createEvent: boolean; update: boolean; delete: boolean };
+const NO_VERDICTS: CalendarVerdicts = { createEvent: false, update: false, delete: false };
+
+function renderCalendar(
+  path: string,
+  admitted: boolean,
+  failure?: CalendarReadFailure,
+  verdicts: CalendarVerdicts = NO_VERDICTS
+) {
   const visible = {
     __typename: 'Post',
     id: eventId,
     handle: 'office-hours',
-    about: { __typename: 'About', displayName: 'Office Hours', description: null },
+    about: { __typename: 'About', displayName: 'Office Hours', description: null, location: null },
+    tags: [],
     can: { __typename: 'PostCan', comment: admitted },
     content,
     room: admitted ? room : null,
   };
   const result = (edges: unknown[], hasNextPage: boolean, endCursor: string) => ({
     data: {
+      calendarSpace: {
+        __typename: 'Space',
+        id: spaceId,
+        entityType: 'space',
+        can: {
+          __typename: 'SpaceCan',
+          createEvent: verdicts.createEvent,
+          update: verdicts.update,
+          delete: verdicts.delete,
+        },
+      },
       spaceEvents: {
         __typename: 'PostConnection',
         edges,
@@ -115,12 +135,10 @@ function renderCalendar(path: string, admitted: boolean, failure?: CalendarReadF
         data: {
           post: {
             ...visible,
-            about: { ...visible.about, location: null },
             author: null,
             createdAt: '2026-11-30T08:00:00Z',
             content: { ...content, calendarLinks: [] },
             links: [],
-            tags: [],
           },
         },
       },
@@ -230,4 +248,23 @@ it.each([
   } finally {
     consoleError.mockRestore();
   }
+});
+
+it.each([
+  { verdicts: NO_VERDICTS, shown: false },
+  { verdicts: { createEvent: true, update: false, delete: false }, shown: true },
+])('offers creating an event when the space grants createEvent: $shown', async ({ verdicts, shown }) => {
+  renderCalendar('/example/calendar', true, undefined, verdicts);
+  expect(await screen.findByRole('button', { name: /Office Hours/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'calendar.addEvent' }) !== null).toBe(shown);
+});
+
+it.each([
+  { verdicts: NO_VERDICTS, shown: false },
+  { verdicts: { createEvent: false, update: true, delete: false }, shown: true },
+])('offers editing an opened event when its space grants update: $shown', async ({ verdicts, shown }) => {
+  renderCalendar('/example/calendar', true, undefined, verdicts);
+  fireEvent.click(await screen.findByRole('button', { name: /Office Hours/ }));
+  expect(await screen.findByText('Office Hours', { selector: 'h3' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'calendar.edit' }) !== null).toBe(shown);
 });

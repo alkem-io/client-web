@@ -8,11 +8,14 @@ import { Table } from '@tiptap/extension-table';
 import { TableCell } from '@tiptap/extension-table-cell';
 import { TableHeader } from '@tiptap/extension-table-header';
 import { TableRow } from '@tiptap/extension-table-row';
+import { Fragment, type Node as ProseMirrorNode, Slice } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import StarterKit from '@tiptap/starter-kit';
 import type { CollabProviderLike, YDocLike } from './collabProviderTypes';
 import { Iframe } from './extensions/iframe/Iframe';
 import { fileImageSource } from './fileImageSource';
+
+export type AttachImageSource = (source: string) => Promise<string> | undefined;
 
 type SharedConfig = {
   disabled?: boolean;
@@ -34,6 +37,7 @@ type NonCollabConfig = SharedConfig & {
 
 type CollabConfig = SharedConfig & {
   collaborative: true;
+  attachImageSource?: AttachImageSource;
   ydoc: YDocLike;
   provider: CollabProviderLike;
   user: { name: string; color: string };
@@ -55,8 +59,13 @@ const CollaborativeImage = Image.extend({
 
 const isImageFile = (item: DataTransferItem) => item.kind === 'file' && item.type.startsWith('image/');
 
-function createImagePasteHandler(onImageUpload: (file: File) => Promise<string>, onError?: (message: string) => void) {
+function createImagePasteHandler(
+  onImageUpload?: (file: File) => Promise<string>,
+  attachImageSource?: AttachImageSource,
+  onError?: (message: string) => void
+) {
   const insertAt = async (view: EditorView, files: File[], startPos: number) => {
+    if (!onImageUpload) return;
     let pos = startPos;
     for (const file of files) {
       try {
@@ -74,25 +83,55 @@ function createImagePasteHandler(onImageUpload: (file: File) => Promise<string>,
     }
   };
 
-  const handlePaste = (view: EditorView, event: ClipboardEvent): boolean => {
-    const items = event.clipboardData?.items;
-    if (!items) return false;
-    const files: File[] = [];
-    for (const item of Array.from(items)) {
-      if (isImageFile(item)) {
-        const file = item.getAsFile();
-        if (file) files.push(file);
+  const handlePaste = (view: EditorView, event: ClipboardEvent, slice: Slice): boolean => {
+    if (onImageUpload) {
+      const files = Array.from(event.clipboardData?.items ?? [])
+        .filter(isImageFile)
+        .flatMap(item => item.getAsFile() ?? []);
+      if (files.length > 0) {
+        event.preventDefault();
+        void insertAt(view, files, view.state.selection.from);
+        return true;
       }
     }
-    if (files.length === 0) return false;
+    if (!attachImageSource) return false;
+
+    const attachments: Promise<readonly [ProseMirrorNode, string]>[] = [];
+    slice.content.descendants(node => {
+      if (node.type.name !== 'image' || typeof node.attrs.src !== 'string') return;
+      const attachment = attachImageSource(node.attrs.src);
+      if (attachment) attachments.push(attachment.then(src => [node, src] as const));
+    });
+    if (attachments.length === 0) return false;
     event.preventDefault();
-    void insertAt(view, files, view.state.selection.from);
+    void Promise.all(attachments)
+      .then(entries => {
+        if (view.isDestroyed || !view.editable) return;
+        const sources = new Map(entries);
+        const replaceImages = (fragment: Fragment): Fragment => {
+          const nodes: ProseMirrorNode[] = [];
+          fragment.forEach(node => {
+            const src = sources.get(node);
+            nodes.push(
+              src
+                ? node.type.create({ ...node.attrs, src }, node.content, node.marks)
+                : node.isLeaf
+                  ? node
+                  : node.copy(replaceImages(node.content))
+            );
+          });
+          return Fragment.fromArray(nodes);
+        };
+        const attached = new Slice(replaceImages(slice.content), slice.openStart, slice.openEnd);
+        view.dispatch(view.state.tr.replaceSelection(attached).scrollIntoView());
+      })
+      .catch(err => onError?.(err instanceof Error ? err.message : 'Image upload failed'));
     return true;
   };
 
   const handleDrop = (view: EditorView, event: DragEvent): boolean => {
     const files = event.dataTransfer?.files;
-    if (!files || files.length === 0) return false;
+    if (!onImageUpload || !files || files.length === 0) return false;
     const imageFiles = Array.from(files).filter(f => f.type.startsWith('image/'));
     if (imageFiles.length === 0) return false;
     event.preventDefault();
@@ -144,7 +183,9 @@ export function buildCrdMarkdownExtensions(config: BuildConfig): Partial<EditorO
     );
   }
 
-  const pasteHandlers = onImageUpload ? createImagePasteHandler(onImageUpload, onError) : undefined;
+  const attachImageSource = collaborative ? config.attachImageSource : undefined;
+  const pasteHandlers =
+    onImageUpload || attachImageSource ? createImagePasteHandler(onImageUpload, attachImageSource, onError) : undefined;
 
   return {
     extensions,

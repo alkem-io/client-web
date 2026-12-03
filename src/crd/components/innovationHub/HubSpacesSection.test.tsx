@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { SpaceCardData } from '@/crd/components/space/SpaceCard';
 import { snapToFullRows } from '@/crd/hooks/useGridColumnCount';
+import { hasSentinel, revealSentinels } from '@/test/sentinels';
 import { HubSpacesSection } from './HubSpacesSection';
 
 // Force a specific grid column count for tests that exercise full-row snapping.
@@ -66,34 +67,32 @@ const countCards = () => {
 };
 
 describe('HubSpacesSection — smaller cards + lazy load (US1)', () => {
-  test('renders only the first batch (12) and a Load more control for a 25-Space hub', () => {
+  test('renders only the first batch (12) and a scroll sentinel for a 25-Space hub', () => {
     render(<HubSpacesSection spaces={makeSpaces(25)} hubName="VNG" />);
     expect(countCards()).toBe(12);
-    expect(screen.getByRole('button', { name: /loadMore/i })).toBeInTheDocument();
+    expect(hasSentinel()).toBe(true);
   });
 
-  test('Load more appends the next batch, then hides when exhausted', async () => {
-    const user = userEvent.setup();
+  test('Scrolling to the end appends the next batch, then hides when exhausted', async () => {
     render(<HubSpacesSection spaces={makeSpaces(25)} hubName="VNG" />);
 
-    await user.click(screen.getByRole('button', { name: /loadMore/i }));
+    await revealSentinels();
     expect(countCards()).toBe(24);
 
-    await user.click(screen.getByRole('button', { name: /loadMore/i }));
+    await revealSentinels();
     expect(countCards()).toBe(25);
-    expect(screen.queryByRole('button', { name: /loadMore/i })).not.toBeInTheDocument();
+    expect(hasSentinel()).toBe(false);
   });
 
-  test('Load more reveals a new full row even when the grid is wider than a batch', async () => {
+  test('Scrolling to the end reveals a new full row even when the grid is wider than a batch', async () => {
     // columnCount (13) > BATCH_SIZE (12): the first batch snaps to one full row
     // (13). A naive `+ BATCH_SIZE` would snap back to 13, revealing nothing — the
     // fix advances past the current row, so each click must grow the visible set.
     gridMock.columnCount = 13;
-    const user = userEvent.setup();
     render(<HubSpacesSection spaces={makeSpaces(40)} hubName="VNG" />);
 
     expect(countCards()).toBe(13);
-    await user.click(screen.getByRole('button', { name: /loadMore/i }));
+    await revealSentinels();
     expect(countCards()).toBeGreaterThan(13);
   });
 
@@ -105,21 +104,20 @@ describe('HubSpacesSection — smaller cards + lazy load (US1)', () => {
   });
 
   test('after loading everything the counter shows total of total', async () => {
-    const user = userEvent.setup();
     render(<HubSpacesSection spaces={makeSpaces(25)} hubName="VNG" />);
     expect(showingCount()).toEqual([12, 25]);
 
-    await user.click(screen.getByRole('button', { name: /loadMore/i }));
-    await user.click(screen.getByRole('button', { name: /loadMore/i }));
+    await revealSentinels();
+    await revealSentinels();
 
     expect(countCards()).toBe(25);
     expect(showingCount()).toEqual([25, 25]);
   });
 
-  test('a hub with exactly the batch size shows all cards and no Load more', () => {
+  test('a hub with exactly the batch size shows all cards and no scroll sentinel', () => {
     render(<HubSpacesSection spaces={makeSpaces(12)} hubName="VNG" />);
     expect(countCards()).toBe(12);
-    expect(screen.queryByRole('button', { name: /loadMore/i })).not.toBeInTheDocument();
+    expect(hasSentinel()).toBe(false);
   });
 
   test('shows skeletons while loading with no spaces yet, and no search box', () => {
@@ -172,12 +170,12 @@ describe('HubSpacesSection — search (US2)', () => {
     const user = userEvent.setup();
     // 20 spaces all match "space"; after loading more then searching, the count resets to 12.
     render(<HubSpacesSection spaces={makeSpaces(20)} hubName="VNG" />);
-    await user.click(screen.getByRole('button', { name: /loadMore/i }));
+    await revealSentinels();
     expect(countCards()).toBe(20);
 
     await user.type(screen.getByRole('searchbox'), 'space');
     expect(countCards()).toBe(12);
-    expect(screen.getByRole('button', { name: /loadMore/i })).toBeInTheDocument();
+    expect(hasSentinel()).toBe(true);
   });
 
   test('no-match search shows the no-results state with a Clear search button', async () => {
@@ -296,13 +294,13 @@ describe('HubSpacesSection — privacy filter (Public / Private)', () => {
     const user = userEvent.setup();
     // 20 public spaces; load more then apply a (matching) public filter → resets to 12.
     render(<HubSpacesSection spaces={makeSpaces(20)} hubName="VNG" />);
-    await user.click(screen.getByRole('button', { name: /loadMore/i }));
+    await revealSentinels();
     expect(countCards()).toBe(20);
 
     await openFilters(user);
     await selectOption(user, 'home.spacesSection.filterPublicOnly');
     expect(countCards()).toBe(12);
-    expect(screen.getByRole('button', { name: /loadMore/i })).toBeInTheDocument();
+    expect(hasSentinel()).toBe(true);
   });
 
   test('no-match privacy filter shows the no-results state, and Clear resets it', async () => {

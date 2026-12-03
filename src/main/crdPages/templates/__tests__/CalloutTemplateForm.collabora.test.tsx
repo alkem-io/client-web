@@ -6,8 +6,9 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useWhiteboardDetailsByIdQuery: () => ({ data: undefined }),
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  usePublicWhiteboardDocumentQuery: () => ({ data: undefined }),
 }));
 
 // Everything outside the framing editor is irrelevant here, and pulls Apollo in.

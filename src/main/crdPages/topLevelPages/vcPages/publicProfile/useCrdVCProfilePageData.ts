@@ -1,102 +1,57 @@
-import {
-  useSpaceBodyOfKnowledgeAboutQuery,
-  useSpaceBodyOfKnowledgeAuthorizationPrivilegesQuery,
-  useVirtualContributorProfileWithModelCardQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege, VirtualContributorBodyOfKnowledgeType } from '@/core/apollo/generated/graphql-schema';
+import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+import { useV2VcProfileQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { isApolloNotFoundError } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useAuthenticationContext } from '@/core/auth/authentication/hooks/useAuthenticationContext';
 import useRestrictedRedirect from '@/core/routing/useRestrictedRedirect';
 import useKnowledgeBase from '@/domain/community/virtualContributor/knowledgeBase/useKnowledgeBase';
-import { createVirtualContributorModelFull } from '@/domain/community/virtualContributor/utils/createVirtualContributorModelFull';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
+import { vcProfileOf } from '../settings/profile/vcProfileMapper';
+import { nativeVcProfileModel } from './vcProfileMapper';
 
 export const useCrdVCProfilePageData = () => {
   const { vcId, loading: urlResolverLoading } = useUrlResolver();
   const { loading: authLoading } = useAuthenticationContext();
-
-  const {
-    data,
-    loading: vcLoading,
-    error,
-  } = useVirtualContributorProfileWithModelCardQuery({
-    // biome-ignore lint/style/noNonNullAssertion: ensured by skip
-    variables: { id: vcId! },
-    skip: !vcId,
-  });
-
-  const virtualContributor = data?.lookup.virtualContributor;
-  const bokId = virtualContributor?.bodyOfKnowledgeID;
-  const isBokSpace = virtualContributor?.bodyOfKnowledgeType === VirtualContributorBodyOfKnowledgeType.AlkemioSpace;
-  const isBokKb =
-    virtualContributor?.bodyOfKnowledgeType === VirtualContributorBodyOfKnowledgeType.AlkemioKnowledgeBase;
-
-  const { data: vcSpaceBokAuthPrivileges, loading: loadingBokAuth } =
-    useSpaceBodyOfKnowledgeAuthorizationPrivilegesQuery({
-      // biome-ignore lint/style/noNonNullAssertion: ensured by skip
-      variables: { spaceId: bokId! },
-      skip: !bokId || !isBokSpace,
-    });
-  const hasSpaceProfileReadAccess =
-    vcSpaceBokAuthPrivileges?.lookup.myPrivileges?.space?.includes(AuthorizationPrivilege.ReadAbout) ?? false;
-
-  const { data: bokProfileData, loading: loadingBokProfile } = useSpaceBodyOfKnowledgeAboutQuery({
-    // biome-ignore lint/style/noNonNullAssertion: ensured by skip
-    variables: { spaceId: bokId! },
-    skip: !bokId || !isBokSpace || !hasSpaceProfileReadAccess,
-  });
-
+  const { data, loading: vcLoading, error } = useV2VcProfileQuery({ variables: { id: vcId ?? '' }, skip: !vcId });
+  const native = vcProfileOf(data);
+  const knowledge = native?.knowledge;
+  const isBokKb = native?.knowledgeKind === 'knowledge_base';
   const {
     knowledgeBaseDescription,
     hasReadAccess: kbHasReadAccess,
     loading: kbLoading,
-  } = useKnowledgeBase({ id: vcId });
+  } = useKnowledgeBase({ id: isBokKb ? vcId : undefined });
 
-  useRestrictedRedirect(
-    { data, error, skip: urlResolverLoading || vcLoading },
-    d => d.lookup.virtualContributor?.authorization?.myPrivileges,
-    { requiredPrivilege: AuthorizationPrivilege.Read }
-  );
+  const myPrivileges = [
+    ...(native?.can.privileges.includes('READ') ? [AuthorizationPrivilege.Read] : []),
+    ...(native?.can.privileges.includes('UPDATE') ? [AuthorizationPrivilege.Update] : []),
+  ];
+  const isNotFoundError = isApolloNotFoundError(error) || (!error && !!data && !native);
+  useRestrictedRedirect({ data: native, error, skip: urlResolverLoading || vcLoading }, () => myPrivileges, {});
 
-  const vc = createVirtualContributorModelFull(virtualContributor);
-  const myPrivileges = virtualContributor?.authorization?.myPrivileges;
-
-  const bokSpaceProfile =
-    isBokSpace && bokProfileData?.lookup.space?.about.profile
-      ? {
-          id: bokProfileData.lookup.space.about.profile.id,
-          displayName: bokProfileData.lookup.space.about.profile.displayName,
-          url: bokProfileData.lookup.space.about.profile.url,
-        }
-      : undefined;
-
-  // Per-region loading flags (FR-009): each region renders a Skeleton while its
-  // underlying queries are in flight, then swaps to real content as data lands.
+  const vc = nativeVcProfileModel(native);
   const heroLoading = authLoading || urlResolverLoading || vcLoading || !vcId;
-  const sidebarLoading = heroLoading;
-  const contentViewLoading = heroLoading;
-  const bokLoading =
-    heroLoading ||
-    (isBokSpace && (loadingBokAuth || (hasSpaceProfileReadAccess && loadingBokProfile))) ||
-    (isBokKb && kbLoading);
-
   return {
     vcId,
-    virtualContributor,
     vc,
     myPrivileges,
     error,
-    // A profile that is not available (FORBIDDEN_POLICY) is handled by the restricted redirect above.
-    isNotFoundError: error ? isApolloNotFoundError(error) : false,
-    bokSpaceProfile,
-    hasSpaceProfileReadAccess,
+    isNotFoundError,
+    keywords: native?.keywords ?? [],
+    bokSpaceProfile: knowledge
+      ? {
+          id: knowledge.id,
+          displayName: knowledge.about.displayName ?? undefined,
+          url: knowledge.url ?? undefined,
+        }
+      : undefined,
+    hasSpaceProfileReadAccess: Boolean(knowledge),
     knowledgeBaseDescription: knowledgeBaseDescription ?? undefined,
     kbHasReadAccess,
     loading: {
       hero: heroLoading,
-      sidebar: sidebarLoading,
-      contentView: contentViewLoading,
-      bodyOfKnowledge: bokLoading,
+      sidebar: heroLoading,
+      contentView: heroLoading,
+      bodyOfKnowledge: heroLoading || (isBokKb && kbLoading),
     },
   };
 };

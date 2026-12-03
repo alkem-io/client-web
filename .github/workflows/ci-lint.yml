@@ -7,7 +7,7 @@ on:
     branches: [develop, main]
 
 env:
-  NODE_VERSION: '24.14.0'
+  NODE_VERSION: '26.13.1'
 
 permissions:
   contents: read

@@ -12,5 +12,5 @@ const getCallConfig = (): CallConfig => ({
 /** Calls exist only where the environment names a call-token service; an empty value switches every call surface off. */
 const isCallsConfigured = (): boolean => getCallConfig().livekitServiceUrl !== '';
 
-export { getCallConfig, isCallsConfigured };
 export type { CallConfig };
+export { getCallConfig, isCallsConfigured };

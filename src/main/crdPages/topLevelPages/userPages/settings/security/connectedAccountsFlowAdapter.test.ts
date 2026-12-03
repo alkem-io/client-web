@@ -62,15 +62,15 @@ describe('adaptConnectedAccountsFlow', () => {
       expect(result.credentials).toEqual([]);
     });
 
-    it.each([
-      undefined,
-      { credentialTypes: null, oidcProviders: null },
-    ])('returns unavailable when the Viewer has no credential metadata (%j)', credentials => {
-      const flow = buildFlow([hiddenNode('csrf_token', 'x'), oidcSubmitNode('link', 'cleverbase')]);
-      const result = adaptConnectedAccountsFlow(flow, credentials);
-      expect(result.status).toBe('unavailable');
-      expect(result.providers).toEqual([]);
-    });
+    it.each([undefined, { credentialTypes: null, oidcProviders: null }])(
+      'returns unavailable when the Viewer has no credential metadata (%j)',
+      credentials => {
+        const flow = buildFlow([hiddenNode('csrf_token', 'x'), oidcSubmitNode('link', 'cleverbase')]);
+        const result = adaptConnectedAccountsFlow(flow, credentials);
+        expect(result.status).toBe('unavailable');
+        expect(result.providers).toEqual([]);
+      }
+    );
 
     it('returns unavailable when the flow carries no CSRF node', () => {
       // Without the flow's token every action we render would POST a request Kratos

@@ -1,0 +1,25 @@
+mutation CalloutCreatePost($input: CreatePostInput!) {
+  createPost(input: $input) {
+    node {
+      id
+      ... on Post {
+        id
+        content {
+          ... on DocumentContent {
+            document {
+              id
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation CalloutCopyDocumentDraft($input: CreateDocumentInput!) {
+  createDocument(input: $input) {
+    node {
+      id
+    }
+  }
+}

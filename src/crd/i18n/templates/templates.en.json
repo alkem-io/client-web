@@ -289,7 +289,9 @@
     "fromSubspaceTitle": "Save subspace as a template",
     "unsavedSourceTitle": "Save your changes first",
     "unsavedSourceBody": "Save or discard the unsaved changes before creating a template from this.",
-    "unsavedSourceConfirm": "OK"
+    "unsavedSourceConfirm": "OK",
+    "omitted": "Items you cannot view were left out of the template: {{count}}.",
+    "calloutEditsNotSaved": "The template keeps your text, settings and response options. Some edits can't be saved here yet: a changed framing or response type, poll options, the form, the whiteboard or memo content, the gallery and references stay as captured; make them in the template."
   },
   "breadcrumbs": {
     "settings": "Settings"

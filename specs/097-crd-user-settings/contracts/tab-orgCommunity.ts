@@ -11,7 +11,18 @@
  * the underlying GraphQL surface.
  */
 
-import type { RoleAssignmentPerson } from '@/crd/components/contributor/settings/RoleAssignmentView';
+/**
+ * Row shape of the role-assignment view. The production component this
+ * contract described (`RoleAssignmentView`) was removed as unused; the row
+ * shape is kept here so the contract stays self-contained.
+ */
+export type RoleAssignmentPerson = {
+  id: string;
+  displayName: string;
+  avatarUrl?: string;
+  subtitle?: string;
+  color: string;
+};
 
 export type RoleMember = {
   id: string;
@@ -21,7 +32,7 @@ export type RoleMember = {
 
 /**
  * Slot of props the view passes down to the shared `RoleAssignmentView`.
- * Uses the production `RoleAssignmentPerson` row shape.
+ * Uses the `RoleAssignmentPerson` row shape above.
  *
  * - `onAdd(id)` fires the role-assignment mutation immediately.
  * - `onRequestRemove(id)` opens the parent's destructive

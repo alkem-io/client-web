@@ -105,32 +105,6 @@ query VirtualContributor($id: UUID!) {
   }
 }
 
-query VirtualContributorProfile($id: UUID!) {
-  lookup {
-    virtualContributor(ID: $id) {
-      id
-      profile {
-        id
-        displayName
-        tagline
-        tagsets {
-          ...TagsetDetails
-        }
-        url
-        avatar: visual(type: AVATAR) {
-          ...VisualModel
-        }
-        references {
-          id
-          name
-          uri
-          description
-        }
-      }
-    }
-  }
-}
-
 query VirtualContributorProvider($id: UUID!) {
   lookup {
     virtualContributor(ID: $id) {

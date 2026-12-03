@@ -5,6 +5,8 @@ type ProgressiveGridProps = {
   className: string;
   label: string;
   onEndVisible?: () => void;
+  /** Receives the grid element, so a consumer can measure its columns the way the explorer's plain grid does. */
+  onGrid?: (element: HTMLUListElement | null) => void;
 };
 
 function columnCount(grid: HTMLUListElement | null) {
@@ -13,9 +15,13 @@ function columnCount(grid: HTMLUListElement | null) {
 }
 
 /** Mount whole rows at the fold and keep the rows already visited available to scroll and keyboard focus. */
-export function ProgressiveGrid({ children, className, label, onEndVisible }: ProgressiveGridProps) {
+export function ProgressiveGrid({ children, className, label, onEndVisible, onGrid }: ProgressiveGridProps) {
   const grid = useRef<HTMLUListElement>(null);
   const end = useRef<HTMLDivElement>(null);
+  const setGrid = (element: HTMLUListElement | null) => {
+    grid.current = element;
+    onGrid?.(element);
+  };
   const [shown, setShown] = useState(0);
   const itemCount = children.length;
   const hasItems = itemCount > 0;
@@ -45,8 +51,7 @@ export function ProgressiveGrid({ children, className, label, onEndVisible }: Pr
     <>
       {hasItems && (
         // biome-ignore lint/a11y/noRedundantRoles: CSS resets list styles
-        // biome-ignore lint/a11y/useSemanticElements: restore list semantics after the CSS reset
-        <ul ref={grid} role="list" className={className} aria-label={label}>
+        <ul ref={setGrid} role="list" className={className} aria-label={label}>
           {children.slice(0, shown).map(child => (
             <li key={child.key}>{child}</li>
           ))}

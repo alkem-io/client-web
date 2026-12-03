@@ -1,39 +1,23 @@
 import { useTranslation } from 'react-i18next';
-import { SpaceGridCard, type SpaceGridCardData } from '@/crd/components/user/SpaceGridCard';
+import type { OrganizationProfileSpaceFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { SpaceGridCard } from '@/crd/components/user/SpaceGridCard';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
-import { Skeleton } from '@/crd/primitives/skeleton';
-import useContributionProvider from '@/domain/community/profile/useContributionProvider/useContributionProvider';
-import type { SpaceHostedItem } from '@/domain/space/models/SpaceHostedItem.model';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
-export type MembershipCardConnectorProps = {
-  contribution: SpaceHostedItem;
-};
-
-export function MembershipCardConnector({ contribution }: MembershipCardConnectorProps) {
+export function MembershipCardConnector({ space }: { space: OrganizationProfileSpaceFragment }) {
   const { t } = useTranslation('crd-profilePages');
-  const { details, loading } = useContributionProvider({ spaceHostedItem: contribution });
-
-  if (loading) {
-    return <Skeleton className="h-48 w-full rounded-xl" />;
-  }
-  if (!details) {
-    return null;
-  }
-
-  const profile = details.about.profile;
-  const space: SpaceGridCardData = {
-    id: contribution.id,
-    title: profile.displayName,
-    description: profile.tagline ?? null,
-    href: profile.url,
-    imageUrl: profile.cardBanner?.uri || undefined,
-    color: pickColorFromId(contribution.id),
-    isPrivate: details.about.isContentPublic === false,
-  };
-
+  if (!space.url) return null;
   return (
     <SpaceGridCard
-      space={space}
+      space={{
+        id: space.id,
+        title: space.about.displayName ?? '',
+        description: space.about.tagline ?? null,
+        href: space.url,
+        imageUrl: aboutImage(space.about, 'card')?.uri,
+        color: pickColorFromId(space.id),
+        isPrivate: !space.isContentPublic,
+      }}
       labels={{
         privacyPrivate: t('common.spacePrivacy.private'),
         privacyPublic: t('common.spacePrivacy.public'),

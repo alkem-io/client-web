@@ -1,11 +1,18 @@
+import { useApolloClient } from '@apollo/client';
 import { StickyNote } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCreateMemoOnCalloutMutation } from '@/core/apollo/generated/apollo-hooks';
+import { useCalloutCreateResponseMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import { DocType } from '@/core/apollo/generated-v2/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { ContributionAddCard } from '@/crd/components/contribution/ContributionAddCard';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
 import { Input } from '@/crd/primitives/input';
+import {
+  createdResponseDocument,
+  documentResponseBlueprint,
+} from '@/domain/collaboration/calloutContributions/documentResponseBlueprint';
 import useLoadingState from '@/domain/shared/utils/useLoadingState';
 import { CrdMemoDialog } from '@/main/crdPages/memo/CrdMemoDialog';
 
@@ -16,8 +23,9 @@ type UncontrolledOpen = { open?: undefined; onOpenChange?: undefined };
 
 type MemoContributionAddConnectorProps = {
   calloutId: string;
+  /** The space whose tree holds the callout (its calloutsSetId), reloaded after a create. */
+  spaceId: string | undefined;
   defaultDisplayName?: string;
-  defaultMarkdown?: string;
   onCreated?: () => void;
   /** When true, suppresses the in-grid trigger card; a parent renders its own trigger and controls `open`. */
   inlineTrigger?: boolean;
@@ -26,7 +34,6 @@ type MemoContributionAddConnectorProps = {
 export function MemoContributionAddConnector({
   calloutId,
   defaultDisplayName,
-  defaultMarkdown,
   onCreated,
   inlineTrigger,
   open: controlledOpen,
@@ -43,7 +50,10 @@ export function MemoContributionAddConnector({
   };
   const [memoName, setMemoName] = useState(fallbackName);
   const [editingMemo, setEditingMemo] = useState<{ contributionId: string; memoId: string }>();
-  const [createMemo] = useCreateMemoOnCalloutMutation();
+  const [createResponse] = useCalloutCreateResponseMutation();
+  const client = useApolloClient();
+  // The native client has no global error link: a failed create is reported here, and the dialog stays open.
+  const handleApolloError = useApolloErrorHandler();
 
   const handleOpenCreate = () => {
     setMemoName(fallbackName);
@@ -63,23 +73,15 @@ export function MemoContributionAddConnector({
   const [handleCreate, creating] = useLoadingState(async () => {
     const trimmed = memoName.trim();
     if (!trimmed) return;
-    const { data } = await createMemo({
-      variables: {
-        calloutId,
-        memo: {
-          profile: { displayName: trimmed },
-          markdown: defaultMarkdown ?? '',
-        },
-      },
-      refetchQueries: ['CalloutDetails', 'CalloutContributions'],
-      awaitRefetchQueries: true,
+    const { data } = await createResponse({
+      variables: { input: { parent: calloutId, blueprint: documentResponseBlueprint(trimmed, DocType.Richtext) } },
     });
+    // The memo exists; a failed tree reload only delays seeing it.
+    await client.refetchQueries({ include: ['SpacePostResponses', 'SpaceTree'] }).catch(() => undefined);
     onCreated?.();
     handleCloseCreate();
-    const createdContribution = data?.createContributionOnCallout;
-    if (createdContribution?.id && createdContribution.memo?.id) {
-      setEditingMemo({ contributionId: createdContribution.id, memoId: createdContribution.memo.id });
-    }
+    const memo = createdResponseDocument(data);
+    if (data && memo) setEditingMemo({ contributionId: data.createPost.node.id, memoId: memo.id });
   });
 
   return (
@@ -113,7 +115,11 @@ export function MemoContributionAddConnector({
             <Button variant="outline" onClick={handleCloseCreate} disabled={creating}>
               {t('dialogs.cancel')}
             </Button>
-            <Button onClick={handleCreate} disabled={!memoName.trim() || creating} aria-busy={creating}>
+            <Button
+              onClick={() => void handleCreate().catch(handleApolloError)}
+              disabled={!memoName.trim() || creating}
+              aria-busy={creating}
+            >
               {t('dialogs.create')}
             </Button>
           </DialogFooter>

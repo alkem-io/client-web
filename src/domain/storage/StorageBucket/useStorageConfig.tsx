@@ -1,18 +1,9 @@
 import type { ApolloError } from '@apollo/client';
 import {
-  useAccountStorageConfigQuery,
-  useCalloutPostStorageConfigQuery,
-  useCalloutStorageConfigQuery,
-  useInnovationHubStorageConfigQuery,
-  useInnovationPackStorageConfigQuery,
-  useOrganizationStorageConfigQuery,
-  usePlatformStorageConfigQuery,
-  useSpaceStorageConfigQuery,
-  useTemplateStorageConfigQuery,
-  useUserStorageConfigQuery,
-  useVirtualContributorStorageConfigQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+  useNativePlatformStorageQuery,
+  useNativeStorageOwnerQuery,
+  useSpaceStorageQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { isNotServedYet } from '@/core/apollo/hooks/nativeErrorWording';
 
 export interface StorageConfig {
@@ -20,7 +11,11 @@ export interface StorageConfig {
   allowedMimeTypes: string[];
   maxFileSize: number;
   canUpload: boolean;
-  temporaryLocation: boolean;
+  /**
+   * Native: the entity that owns the storage (hard rule 14: no bucket id is served). Uploads name it through
+   * `requestUpload` instead of sending `storageBucketId`, which is empty then.
+   */
+  nativeOwner?: string;
   /**
    * Native: the server refused this location's storage read as not served yet (see useStorageConfig). The refusal is
    * the whole state: no bucket and no upload privilege are made up, and an upload shows this refusal instead of sending.
@@ -43,7 +38,6 @@ type StorageConfigLocation =
 
 interface UseStorageConfigOptionsBase {
   locationType: StorageConfigLocation;
-  temporaryLocation?: boolean;
   skip?: boolean;
 }
 
@@ -118,149 +112,125 @@ export interface StorageConfigProvided {
   storageConfig: StorageConfig | undefined;
 }
 
+/** The privilege a native face carries when the viewer may upload to the owner (legacy storage.bucket FILE_UPLOAD). */
+const FILE_UPLOAD = 'FILE_UPLOAD';
+
+/** The owner a non-space location uploads to, natively (requestUpload names it; no bucket id is served). */
+const ownerOf = (
+  locationType: StorageConfigLocation,
+  options: Partial<Record<string, unknown>>
+): string | undefined => {
+  const id = {
+    callout: options.calloutId,
+    post: options.postId,
+    template: options.templateId,
+    user: options.userId,
+    virtualContributor: options.virtualContributorId,
+    organization: options.organizationId,
+    innovationPack: options.innovationPackId,
+    innovationHub: options.innovationHubId,
+    account: options.accountId,
+    space: undefined,
+    platform: undefined,
+  }[locationType];
+  return typeof id === 'string' && id ? id : undefined;
+};
+
+/** Locations whose face serves the viewer's privileges (PostCan, TemplateCan, ActorCan): the upload verdict is FILE_UPLOAD. */
+const WITH_VERDICT: ReadonlySet<StorageConfigLocation> = new Set([
+  'callout',
+  'post',
+  'template',
+  'user',
+  'virtualContributor',
+  'organization',
+]);
+
+const refused = (error: ApolloError): StorageConfigProvided => ({
+  storageConfig: {
+    storageBucketId: '',
+    allowedMimeTypes: [],
+    maxFileSize: 0,
+    canUpload: false,
+    unavailable: error,
+  },
+});
+
+/**
+ * The storage of an upload location on server-go. A space reads its own storage (Space.storage: limits and the
+ * viewer's upload verdict). Every other location names its owner for requestUpload (nativeOwner; the platform's id for
+ * the platform) with the platform's limits (Config.storage; the upload ticket carries the bucket's own). The upload
+ * verdict is the owner's FILE_UPLOAD privilege where its face serves one; packs, hubs, the platform and an account serve
+ * none (H-platform-d1), so the upload is offered and the server's requestUpload refusal shows. A read the server does
+ * not serve yet stays visible as its refusal (S30-CLIENT-FEATURES-STAY): no limit and no upload privilege are made up.
+ */
 const useStorageConfig = ({ locationType, skip, ...options }: StorageConfigOptions): StorageConfigProvided => {
   const spaceOptions = options as UseStorageConfigOptionsSpace;
-  const { data: spaceStorageConfigData, error: spaceStorageConfigError } = useSpaceStorageConfigQuery({
-    variables: {
-      spaceId: spaceOptions.spaceId!,
-      // Only request the auth-gated SPACE bucket (`space.profile`) when we actually need it — i.e. the
-      // temporary-upload (callout-create) flow. Leaving it false keeps the shared space-page query safe
-      // for anonymous visitors / non-members on private spaces.
-      includeSpaceProfile: locationType === 'space' && Boolean(spaceOptions.temporaryLocation),
-    },
+  const { data: spaceStorageData, error: spaceStorageError } = useSpaceStorageQuery({
+    variables: { space: spaceOptions.spaceId ?? '' },
     skip: skip || locationType !== 'space' || !spaceOptions.spaceId,
   });
 
-  const calloutOptions = options as UseStorageConfigOptionsCallout;
-  const { data: calloutStorageConfigData } = useCalloutStorageConfigQuery({
-    variables: {
-      calloutId: calloutOptions.calloutId!,
-    },
-    skip: skip || locationType !== 'callout' || !calloutOptions.calloutId,
+  const owner = ownerOf(locationType, options as Partial<Record<string, unknown>>);
+  const withVerdict = WITH_VERDICT.has(locationType);
+  const { data: ownerData, error: ownerError } = useNativeStorageOwnerQuery({
+    variables: { id: owner ?? '' },
+    skip: skip || !withVerdict || !owner,
+  });
+  const { data: platformData, error: platformError } = useNativePlatformStorageQuery({
+    skip: skip || locationType === 'space' || withVerdict || (locationType !== 'platform' && !owner),
   });
 
-  const postOptions = options as UseStorageConfigOptionsPost;
-  const { data: postStorageConfigData } = useCalloutPostStorageConfigQuery({
-    variables: {
-      postId: postOptions.postId!, // ensured by skip
-    },
-    skip: skip || locationType !== 'post' || !postOptions.postId,
-  });
+  if (locationType === 'space') {
+    const storage = spaceStorageData?.node?.__typename === 'Space' ? spaceStorageData.node.storage : undefined;
+    if (storage) {
+      return {
+        storageConfig: {
+          storageBucketId: '',
+          nativeOwner: spaceOptions.spaceId,
+          allowedMimeTypes: storage.allowedMimeTypes,
+          maxFileSize: storage.maxFileSize,
+          canUpload: storage.can.upload,
+        },
+      };
+    }
+    if (spaceStorageError && isNotServedYet(spaceStorageError)) return refused(spaceStorageError);
+    return { storageConfig: undefined };
+  }
 
-  const templateOptions = options as UseStorageConfigOptionsTemplate;
-  const { data: templateStorageConfigData } = useTemplateStorageConfigQuery({
-    variables: {
-      templateId: templateOptions.templateId!,
-    },
-    skip: skip || locationType !== 'template' || !templateOptions.templateId,
-  });
+  if (withVerdict) {
+    const node = ownerData?.node;
+    const can = node && 'can' in node ? node.can : undefined;
+    if (owner && ownerData && can) {
+      return {
+        storageConfig: {
+          storageBucketId: '',
+          nativeOwner: owner,
+          allowedMimeTypes: ownerData.config.storage.allowedMime,
+          maxFileSize: ownerData.config.storage.maxFileSize,
+          canUpload: can.privileges.includes(FILE_UPLOAD),
+        },
+      };
+    }
+    if (ownerError && isNotServedYet(ownerError)) return refused(ownerError);
+    return { storageConfig: undefined };
+  }
 
-  const userOptions = options as UseStorageConfigOptionsUser;
-  const { data: userStorageConfigData } = useUserStorageConfigQuery({
-    variables: userOptions,
-    skip: skip || locationType !== 'user' || !userOptions.userId,
-  });
-
-  const virtualContributorOptions = options as UseStorageConfigOptionsVirtualContributor;
-  const { data: virtualContributorStorageConfigData } = useVirtualContributorStorageConfigQuery({
-    variables: virtualContributorOptions,
-    skip: skip || locationType !== 'virtualContributor' || !virtualContributorOptions.virtualContributorId,
-  });
-
-  const organizationOptions = options as UseStorageConfigOptionsOrganization;
-  const { data: organizationStorageConfigData } = useOrganizationStorageConfigQuery({
-    variables: {
-      organizationId: organizationOptions.organizationId!, // presence ensured by skip
-    },
-    skip: skip || locationType !== 'organization' || !organizationOptions.organizationId,
-  });
-
-  const innovationPackOptions = options as UseStorageConfigOptionsInnovationPack;
-  const { data: innovationPackStorageConfigData } = useInnovationPackStorageConfigQuery({
-    variables: {
-      innovationPackId: innovationPackOptions.innovationPackId!, // presence ensured by skip
-    },
-    skip: skip || locationType !== 'innovationPack' || !innovationPackOptions.innovationPackId,
-  });
-
-  const innovationHubOptions = options as UseStorageConfigOptionsInnovationHub;
-  const { data: innovationHubStorageConfigData } = useInnovationHubStorageConfigQuery({
-    variables: {
-      innovationHubId: innovationHubOptions.innovationHubId!, // presence ensured by skip
-    },
-    skip: skip || locationType !== 'innovationHub' || !innovationHubOptions.innovationHubId,
-  });
-
-  const { data: platformStorageConfigData } = usePlatformStorageConfigQuery({
-    skip: skip || locationType !== 'platform',
-  });
-
-  const accountOptions = options as UseStorageConfigOptionsAccount;
-  const { data: accountContributorStorageConfigData } = useAccountStorageConfigQuery({
-    variables: accountOptions,
-    skip: skip || locationType !== 'account' || !accountOptions.accountId,
-  });
-
-  const space =
-    locationType === 'space'
-      ? options.temporaryLocation
-        ? spaceStorageConfigData?.lookup.space
-        : // Non-temporary location: use the ABOUT bucket (`space.about.profile.storageBucket`).
-          spaceStorageConfigData?.lookup.space?.about
-      : undefined;
-
-  const callout = calloutStorageConfigData?.lookup.callout;
-
-  const { profile } =
-    space ??
-    callout?.framing ??
-    postStorageConfigData?.lookup.post ??
-    templateStorageConfigData?.lookup.template ??
-    userStorageConfigData?.lookup.user ??
-    virtualContributorStorageConfigData?.lookup.virtualContributor ??
-    organizationStorageConfigData?.lookup.organization ??
-    innovationPackStorageConfigData?.lookup.innovationPack ??
-    innovationHubStorageConfigData?.platform.innovationHub ??
-    {};
-
-  const storageConfig =
-    profile?.storageBucket ??
-    accountContributorStorageConfigData?.lookup.account?.storageAggregator.directStorageBucket ??
-    platformStorageConfigData?.platform.storageAggregator.directStorageBucket;
-
-  // Native (S30-CLIENT-FEATURES-STAY): the native server refuses the legacy space storage read (422, not served yet).
-  // That refusal is the state: no bucket id and no upload privilege are made up. The upload controls stay and a
-  // reference file upload shows this refusal without sending anything (useReferenceFileUpload); a markdown image
-  // upload reports "not available yet" for the missing bucket (useMarkdownEditorIntegration).
-  if (
-    !storageConfig &&
-    locationType === 'space' &&
-    spaceStorageConfigError &&
-    isNotServedYet(spaceStorageConfigError)
-  ) {
+  const config = platformData?.config;
+  const nativeOwner = locationType === 'platform' ? config?.platformId : owner;
+  if (config && nativeOwner) {
     return {
       storageConfig: {
         storageBucketId: '',
-        allowedMimeTypes: [],
-        maxFileSize: 0,
-        canUpload: false,
-        temporaryLocation: options.temporaryLocation ?? false,
-        unavailable: spaceStorageConfigError,
+        nativeOwner,
+        allowedMimeTypes: config.storage.allowedMime,
+        maxFileSize: config.storage.maxFileSize,
+        canUpload: true,
       },
     };
   }
-
-  return {
-    storageConfig: storageConfig
-      ? {
-          storageBucketId: storageConfig.id,
-          allowedMimeTypes: storageConfig.allowedMimeTypes,
-          maxFileSize: storageConfig.maxFileSize,
-          canUpload: (storageConfig?.authorization?.myPrivileges ?? []).includes(AuthorizationPrivilege.FileUpload),
-          temporaryLocation: options.temporaryLocation ?? false, // Here should be false by default. Change it to true only on the components that need it.
-        }
-      : undefined,
-  };
+  if (platformError && isNotServedYet(platformError)) return refused(platformError);
+  return { storageConfig: undefined };
 };
 
 export default useStorageConfig;

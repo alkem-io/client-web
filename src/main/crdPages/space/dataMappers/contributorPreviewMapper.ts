@@ -28,7 +28,9 @@ export function mapContributorPreview(
   id: string,
   type: ContributorKind,
   profile: PreviewProfileLike,
-  currentUserId: string | undefined
+  currentUserId: string | undefined,
+  /** The actor face's can.message; unanswered or false hides the action. */
+  message?: boolean
 ): ContributorPreviewData {
   return {
     id,
@@ -40,8 +42,9 @@ export function mapContributorPreview(
     tagline: profile.tagline?.trim() || undefined,
     tags: profile.keywords ?? [],
     // The card's Message action is a direct chat, which only users have; an organisation
-    // is messaged through its own dialog elsewhere, never from the card.
-    canMessage: type === 'user' && canMessageContributor({ type, id }, currentUserId),
+    // is messaged through its own dialog elsewhere, never from the card. The server's verdict on
+    // the face decides whether this user accepts it.
+    canMessage: type === 'user' && message === true && canMessageContributor({ type, id }, currentUserId),
     self: Boolean(currentUserId) && id === currentUserId,
   };
 }

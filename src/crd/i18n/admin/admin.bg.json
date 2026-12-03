@@ -149,21 +149,18 @@
     "legacyRolesNoHolders": "В момента никой не притежава остаряла роля."
   },
   "authPolicies": {
-    "idLabel": "ID на политика за оторизация",
-    "lookup": "Извличане на политика за оторизация",
-    "notFound": "Не е намерена политика за този ID.",
-    "type": "Тип",
-    "credentialRules": "Правила за идентификация",
-    "privilegeRules": "Правила за привилегии",
-    "cascade": "Каскада",
-    "grantedPrivileges": "Предоставени привилегии",
-    "criteria": "Критерии",
-    "sourcePrivilege": "Привилегия източник",
-    "true": "Вярно",
-    "false": "Невярно",
-    "userLookup": "Привилегии на потребител",
-    "userSearchPlaceholder": "Търсете потребител или поставете потребителски ID",
-    "privilegesForUser": "Привилегии за {{name}}"
+    "targetId": "Идентификатор на целевия обект",
+    "actorId": "Идентификатор на участника",
+    "lookup": "Проверка на достъпа",
+    "grantedPrivileges": "Предоставени права",
+    "noPrivileges": "Този участник няма права върху целевия обект.",
+    "inspectionUnavailable": "Проверката на достъпа не е налична.",
+    "proofs": "Произход на правата",
+    "proofsUnavailable": "Произходът на правата не е наличен.",
+    "provenance": "Предоставяне {{grantId}}, критерий {{criterion}}, основно право {{basePrivilege}}",
+    "implication": "Импликация {{id}}",
+    "userLookup": "Намиране на потребител",
+    "userSearchPlaceholder": "Търсене по име"
   },
   "transfer": {
     "warning": "Внимание: тези операции са необратими.",

@@ -1,0 +1,48 @@
+# A whiteboard draft is a draft Document under its container: a callout form's under the callouts set's space, a template
+# form's under the template owner (S20-WHITEBOARD-DRAFT-CONTEXTS). sourceDocument copies the saved checkpoint.
+mutation WhiteboardCreateDraft($parent: UUID!, $displayName: String!, $sourceDocument: UUID, $draftPurpose: DocDraftPurpose!) {
+  createDocument(
+    input: { parent: $parent, displayName: $displayName, docType: EXCALIDRAW, draft: true, draftPurpose: $draftPurpose, sourceDocument: $sourceDocument }
+  ) {
+    node {
+      id
+    }
+  }
+}
+
+# A source callout's whiteboard default is its post's RESPONSE_DEFAULT EXCALIDRAW child document (card
+# callout-post.md:116); the draft copies it through sourceDocument. subtree is null when the viewer cannot read the post.
+query WhiteboardDraftSourceDefault($post: UUID!) {
+  subtree(root: $post, maxDepth: 1, types: ["document"]) {
+    edges {
+      node {
+        id
+        ... on Document {
+          role
+          docType
+        }
+      }
+    }
+  }
+}
+
+# The draft the editor opens, with the fields nativeWhiteboard builds the editor's whiteboard from; rename is UPDATE.
+query WhiteboardDraftDocument($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Document {
+      url
+      preview {
+        url
+      }
+      about {
+        displayName
+      }
+      can {
+        edit
+        share
+        rename
+      }
+    }
+  }
+}

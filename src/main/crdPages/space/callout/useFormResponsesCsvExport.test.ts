@@ -6,8 +6,8 @@ import { useFormResponsesCsvExport } from './useFormResponsesCsvExport';
 const query = vi.fn();
 const notify = vi.fn();
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCalloutFormResponsesLazyQuery: () => [query],
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useCalloutFormResponsePageLazyQuery: () => [query],
 }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
 vi.mock('@/core/logging/sentry/log', () => ({ error: vi.fn() }));
@@ -18,15 +18,24 @@ import { downloadCsv } from '@/core/utils/csv/downloadCsv';
 
 const questions: FormQuestionView[] = [{ id: 'q1', prompt: 'Name', type: 'SHORT_TEXT', required: false, options: [] }];
 
+// A form response: a child post of the form, its answers the FormResponseContent snapshot.
 const response = (id: string, name: string) => ({
   id,
-  createdDate: new Date('2026-10-01T09:30:00Z'),
-  createdBy: { id: `u-${id}`, profile: { id: `p-${id}`, displayName: name, url: '' } },
-  answers: [{ questionID: 'q1', prompt: 'Name', type: 'SHORT_TEXT', text: name, selectedOptions: [] }],
+  createdAt: '2026-10-01T09:30:00Z',
+  author: { id: `u-${id}`, actorType: 'user', url: '', about: { displayName: name, avatar: [] } },
+  content: {
+    __typename: 'FormResponseContent',
+    answers: [{ questionID: 'q1', prompt: 'Name', type: 'short_text', text: name, selectedOptions: [] }],
+  },
 });
 
 const page = (responses: unknown[], hasNextPage: boolean, endCursor: string | null) => ({
-  data: { lookup: { calloutFormResponses: { all: { total: 3, pageInfo: { hasNextPage, endCursor }, responses } } } },
+  data: {
+    post: {
+      id: 'f1',
+      responses: { edges: responses.map(node => ({ node })), pageInfo: { hasNextPage, endCursor }, totalCount: 3 },
+    },
+  },
 });
 
 describe('useFormResponsesCsvExport', () => {
@@ -43,8 +52,8 @@ describe('useFormResponsesCsvExport', () => {
     await act(() => result.current.exportCsv());
 
     expect(query).toHaveBeenCalledTimes(2);
-    expect(query.mock.calls[0][0]).toMatchObject({ variables: { formID: 'f1', first: 50 }, fetchPolicy: 'no-cache' });
-    expect(query.mock.calls[1][0]).toMatchObject({ variables: { formID: 'f1', first: 50, after: 'r2' } });
+    expect(query.mock.calls[0][0]).toMatchObject({ variables: { id: 'f1', first: 50 }, fetchPolicy: 'no-cache' });
+    expect(query.mock.calls[1][0]).toMatchObject({ variables: { id: 'f1', first: 50, after: 'r2' } });
     const [csv, filename] = vi.mocked(downloadCsv).mock.calls[0];
     expect(csv.split('\r\n').filter(Boolean)).toHaveLength(4);
     expect(csv).toContain('Cy');

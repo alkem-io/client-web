@@ -18,7 +18,7 @@ const harness = vi.hoisted(() => ({
   uploading: true,
   modal: undefined as CapturedModalProps | undefined,
   handleCreateCallout: vi.fn(),
-  updateCallout: vi.fn(),
+  updatePost: vi.fn(),
   renderSlots: false,
   onFileUpload: vi.fn(),
   onTemplateSelected: undefined as ((values: Partial<CalloutFormValues>) => void) | undefined,
@@ -50,18 +50,23 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useCalloutFormSummaryQuery: () => ({ data: undefined, refetch: vi.fn() }),
+  // the callout edit saves through the callout post's native writes
+  useSettingsUpdateTemplatePostMutation: () => [harness.updatePost, { loading: false }],
+  useSpaceSettingsUpsertLinkMutation: () => [vi.fn(async () => ({ data: {} }))],
+  useSpaceSettingsDeleteLinkMutation: () => [vi.fn(async () => ({ data: {} }))],
+  useCalloutSetReferencesMutation: () => [vi.fn(async () => ({ data: {} }))],
+  // the poll is the callout's post: its close/reopen is the native setPollStatus
+  useCalloutSetPollStatusMutation: () => [vi.fn()],
+}));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCalloutFormResponsesQuery: () => ({ data: undefined, refetch: vi.fn() }),
-  useCalloutContentQuery: ({ skip }: { skip?: boolean }) => ({
-    data: skip ? undefined : editedCallout,
-    loading: false,
-  }),
   useCreateReferenceOnProfileMutation: () => [vi.fn()],
   useDeleteReferenceMutation: () => [vi.fn()],
-  useTemplateContentLazyQuery: () => [vi.fn()],
-  useUpdateCalloutContentMutation: () => [harness.updateCallout, { loading: false }],
-  useUpdateCalloutFormMutation: () => [vi.fn()],
-  useUpdatePollStatusMutation: () => [vi.fn()],
+}));
+vi.mock('@/main/crdPages/templates/loadCalloutTemplateFormValues', () => ({
+  useLoadCalloutTemplateFormValues: () => async () => null,
 }));
 
 vi.mock('@/domain/space/context/useSpace', () => ({
@@ -108,16 +113,12 @@ vi.mock('@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft', 
   }),
 }));
 
-vi.mock('@/domain/collaboration/whiteboard/WhiteboardVisuals/useUploadWhiteboardVisuals', () => ({
-  default: () => ({ uploadVisuals: vi.fn() }),
-}));
-
 vi.mock('@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals', () => ({
   default: () => ({ uploadMediaGalleryVisuals: vi.fn(), uploading: false }),
 }));
 
 vi.mock('@/domain/collaboration/poll/hooks/usePollOptionManagement', () => ({
-  usePollOptionManagement: () => ({ runDiff: vi.fn() }),
+  usePollOptionManagement: () => ({}),
 }));
 
 vi.mock('@/domain/collaboration/calloutContributions/collaboraDocument/useRenameCollaboraDocument', () => ({
@@ -169,9 +170,18 @@ const renderCreate = async () => {
 
 const renderEdit = async () => {
   render(
-    <CalloutFormConnector open={true} onOpenChange={vi.fn()} mode="edit" calloutId="callout-1" calloutsSetId="set-1" />
+    <CalloutFormConnector
+      open={true}
+      onOpenChange={vi.fn()}
+      mode="edit"
+      calloutId="callout-1"
+      calloutsSetId="set-1"
+      editCallout={editedCallout.lookup.callout as never}
+    />
   );
   await waitFor(() => expect(harness.modal).toBeDefined());
+  // an edit, so the save has something to write
+  await act(async () => harness.modal?.title.onChange('A renamed post'));
 };
 
 describe('CalloutFormConnector — no save while reference files upload', () => {
@@ -182,7 +192,7 @@ describe('CalloutFormConnector — no save while reference files upload', () => 
     harness.renderSlots = false;
     harness.onFileUpload = vi.fn();
     harness.onTemplateSelected = undefined;
-    harness.updateCallout = vi.fn().mockResolvedValue({ data: { updateCallout: { id: 'callout-1', framing: {} } } });
+    harness.updatePost = vi.fn().mockResolvedValue({ data: {} });
   });
 
   test('blocks the footer with the files-uploading reason', async () => {
@@ -205,7 +215,7 @@ describe('CalloutFormConnector — no save while reference files upload', () => 
   test('Save updates nothing while files upload', async () => {
     await renderEdit();
     await act(async () => harness.modal?.onSubmit());
-    expect(harness.updateCallout).not.toHaveBeenCalled();
+    expect(harness.updatePost).not.toHaveBeenCalled();
   });
 
   test('once uploads settle, Publish creates and Save updates', async () => {
@@ -218,7 +228,7 @@ describe('CalloutFormConnector — no save while reference files upload', () => 
     harness.modal = undefined;
     await renderEdit();
     await act(async () => harness.modal?.onSubmit());
-    await waitFor(() => expect(harness.updateCallout).toHaveBeenCalled());
+    await waitFor(() => expect(harness.updatePost).toHaveBeenCalled());
   });
 });
 

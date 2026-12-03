@@ -1,11 +1,9 @@
 import {
-  refetchSpaceSubscriptionsQuery,
-  useAssignLicensePlanToSpaceMutation,
-  usePlatformLicensePlansQuery,
-  useRevokeLicensePlanFromSpaceMutation,
-  useSpaceSubscriptionsQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { LicensingCredentialBasedPlanType } from '@/core/apollo/generated/graphql-schema';
+  useNativeAdminAssignAccountPlanMutation,
+  useNativeAdminRevokeAccountPlanMutation,
+  useNativeAdminSpacePlanAssignmentsQuery,
+  useNativeAdminSpacePlansQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { AccountLicensePlansDialog } from '@/crd/components/admin/licensePlans/AccountLicensePlansDialog';
 
 type SpaceLicensePlansDialogProps = {
@@ -16,41 +14,27 @@ type SpaceLicensePlansDialogProps = {
 };
 
 /**
- * Space-scoped license-plan manager. Wires the space-specific subscription
- * queries/mutations to the shared presentational `AccountLicensePlansDialog`.
- * Mirrors MUI's `ManageLicensePlansDialog` (space plans + feature flags;
- * active plans matched by `licenseCredential` against the space subscriptions).
+ * Space-scoped license-plan manager on server-go. The available plans are the platform's space-scope plans and the
+ * active ones the space's own plan assignments; assigning and revoking use the generic assignPlan/revokePlan writes
+ * (revoke by the assignment's id). Mirrors MUI's `ManageLicensePlansDialog`.
  */
 export function SpaceLicensePlansDialog({ open, onOpenChange, spaceId, title }: SpaceLicensePlansDialogProps) {
-  const { data: licensePlansData } = usePlatformLicensePlansQuery({ fetchPolicy: 'cache-first' });
-  const { data: subscriptionsData, loading } = useSpaceSubscriptionsQuery({
-    variables: { spaceId },
-    skip: !open || !spaceId,
+  const skip = !open || !spaceId;
+  const { data: plansData } = useNativeAdminSpacePlansQuery({ skip: !open, fetchPolicy: 'cache-first' });
+  const { data: assignmentsData, loading } = useNativeAdminSpacePlanAssignmentsQuery({
+    variables: { id: spaceId },
+    skip,
     fetchPolicy: 'cache-and-network',
   });
 
-  const [assignLicensePlan] = useAssignLicensePlanToSpaceMutation({
-    refetchQueries: [refetchSpaceSubscriptionsQuery({ spaceId })],
-    awaitRefetchQueries: true,
-  });
-  const [revokeLicensePlan] = useRevokeLicensePlanFromSpaceMutation({
-    refetchQueries: [refetchSpaceSubscriptionsQuery({ spaceId })],
-    awaitRefetchQueries: true,
-  });
+  const mutationOptions = { refetchQueries: ['NativeAdminSpacePlanAssignments'], awaitRefetchQueries: true };
+  const [assignPlan] = useNativeAdminAssignAccountPlanMutation(mutationOptions);
+  const [revokePlan] = useNativeAdminRevokeAccountPlanMutation(mutationOptions);
 
-  const allPlans = licensePlansData?.platform.licensingFramework.plans ?? [];
-  const available = allPlans
-    .filter(
-      plan =>
-        plan.type === LicensingCredentialBasedPlanType.SpacePlan ||
-        plan.type === LicensingCredentialBasedPlanType.SpaceFeatureFlag
-    )
-    .map(plan => ({ id: plan.id, name: plan.name }));
-
-  const activeSubscriptionNames = subscriptionsData?.lookup.space?.subscriptions.map(sub => sub.name) ?? [];
-  const activePlanIds = allPlans
-    .filter(plan => activeSubscriptionNames.includes(plan.licenseCredential))
-    .map(plan => plan.id);
+  const available = (plansData?.plans ?? []).map(plan => ({ id: plan.id, name: plan.name }));
+  const space = assignmentsData?.node?.__typename === 'Space' ? assignmentsData.node : undefined;
+  const assignments = space?.planAssignments ?? [];
+  const activePlanIds = assignments.map(({ plan }) => plan.id);
 
   return (
     <AccountLicensePlansDialog
@@ -61,10 +45,11 @@ export function SpaceLicensePlansDialog({ open, onOpenChange, spaceId, title }: 
       activePlanIds={activePlanIds}
       loading={loading}
       onAssign={licensePlanId => {
-        void assignLicensePlan({ variables: { spaceId, licensePlanId } });
+        void assignPlan({ variables: { target: spaceId, plan: licensePlanId } });
       }}
       onRevoke={licensePlanId => {
-        void revokeLicensePlan({ variables: { spaceId, licensePlanId } });
+        const assignment = assignments.find(({ plan }) => plan.id === licensePlanId);
+        if (assignment) void revokePlan({ variables: { id: assignment.id } });
       }}
     />
   );

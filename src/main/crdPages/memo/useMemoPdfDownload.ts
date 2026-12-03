@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { downloadPdf, PdfDownloadError } from './downloadPdf';
 
-export const memoPdfDownloadPath = (memoId: string) => `/api/private/rest/memo/${encodeURIComponent(memoId)}/pdf`;
+export const memoPdfDownloadPath = (memoId: string) => `/api/private/rest/document/${encodeURIComponent(memoId)}/pdf`;
 
 const BUSY_STATUSES = [429, 503];
 const NOT_EXPORTABLE_STATUS = 422;

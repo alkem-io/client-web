@@ -20,6 +20,8 @@ import type { Identifiable } from '@/core/utils/Identifiable';
 import { toBlobPromise } from '@/core/utils/images/toBlobPromise';
 import { Loading } from '@/crd/components/common/Loading';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
+import { DocumentSigningActions } from '@/crd/components/memo/DocumentSigningActions';
+import { MemoSigningDialog } from '@/crd/components/memo/MemoSigningDialog';
 import { PreviewCropDialog } from '@/crd/components/whiteboard/PreviewCropDialog';
 import { PreviewSettingsDialog } from '@/crd/components/whiteboard/PreviewSettingsDialog';
 import { WhiteboardCollabFooter } from '@/crd/components/whiteboard/WhiteboardCollabFooter';
@@ -38,14 +40,8 @@ import {
   type WhiteboardPreviewSettings,
 } from '@/domain/collaboration/whiteboard/WhiteboardPreviewSettings/WhiteboardPreviewSettingsModel';
 import createFallbackWhiteboardPreview from '@/domain/collaboration/whiteboard/WhiteboardVisuals/createFallbackWhiteboardPreview';
-import { decidePreviewWork } from '@/domain/collaboration/whiteboard/WhiteboardVisuals/decidePreviewWork';
-import generateCardFromPreview from '@/domain/collaboration/whiteboard/WhiteboardVisuals/generateCardFromPreview';
 import getWhiteboardPreviewImage from '@/domain/collaboration/whiteboard/WhiteboardVisuals/getWhiteboardPreviewImage';
-import useGenerateWhiteboardVisuals from '@/domain/collaboration/whiteboard/WhiteboardVisuals/useGenerateWhiteboardVisuals';
-import type {
-  PreviewImageDimensions,
-  WhiteboardPreviewImage,
-} from '@/domain/collaboration/whiteboard/WhiteboardVisuals/WhiteboardPreviewImagesModels';
+import type { PreviewImageDimensions } from '@/domain/collaboration/whiteboard/WhiteboardVisuals/WhiteboardPreviewImagesModels';
 import { WhiteboardPreviewVisualDimensions } from '@/domain/collaboration/whiteboard/WhiteboardVisuals/WhiteboardVisualsDimensions';
 import { useWhiteboardAssetAdapter } from '@/domain/common/whiteboard/excalidraw/assetAdapter/useWhiteboardAssetAdapter';
 import CollaborativeExcalidrawWrapper, {
@@ -57,14 +53,19 @@ import useLoadingState from '@/domain/shared/utils/useLoadingState';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
 import { withCloseFinalizing } from '@/main/crdPages/closeFinalizing';
+import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
+import { MemoSignedCopiesDialogConnector } from '@/main/crdPages/memo/MemoSignedCopiesDialogConnector';
+import { useDocumentSigning } from '@/main/crdPages/memo/useDocumentSigning';
 import { buildLoginUrl } from '@/main/routing/urlBuilders';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
+import type { MemoSigningOrigin } from '@/main/ui/layout/memoSigningReturnStorage';
 import { WhiteboardAssistantRailConnector } from './WhiteboardAssistantRailConnector';
 import { WhiteboardTemplatePickerButton } from './WhiteboardTemplatePickerButton';
 import { mapWhiteboardFooterProps } from './whiteboardFooterMapper';
 
 export interface WhiteboardDetails {
   id: string;
+  nativeDocument?: true;
   nameID: string;
   guestContributionsAllowed?: boolean;
   contentUpdatePolicy?: UpdatePolicy;
@@ -105,10 +106,6 @@ interface CrdWhiteboardDialogProps {
   lastSuccessfulSavedDate: Date | undefined;
   actions: {
     onCancel: () => void;
-    onUpdate: (
-      whiteboard: WhiteboardDetails,
-      previewImages?: WhiteboardPreviewImage[]
-    ) => Promise<{ success: boolean; errors?: string[] }>;
     onChangeDisplayName: (whiteboardId: string | undefined, newDisplayName: string) => Promise<void>;
     onDelete: (whiteboard: Identifiable) => Promise<void>;
     setLastSuccessfulSavedDate: (date: Date) => void;
@@ -128,6 +125,12 @@ interface CrdWhiteboardDialogProps {
     previewSettingsDialogOpen?: boolean;
     /** Draft editors may close only after the collaboration service confirms persistence. */
     requireDurableClose?: boolean;
+    /** A post's whiteboard signs as the memo does (spec 027 FR-045): where its signing returns, and the return to refresh after. */
+    signing?: {
+      origin: Pick<MemoSigningOrigin, 'kind' | 'calloutId' | 'contributionId'>;
+      refreshAfterSigningAttemptId?: string;
+      onEditorMounted?: (focusTarget: HTMLElement) => void;
+    };
   };
   state?: {
     loadingWhiteboardValue?: boolean;
@@ -136,17 +139,10 @@ interface CrdWhiteboardDialogProps {
 }
 
 type CollaborativeCloseParams = {
-  /**
-   * Renders the preview images while the editor is still mounted, after content is durable.
-   * Resolves to the upload, which runs in the background once the dialog has closed — except
-   * for a durable (draft) close, which waits for it.
-   */
-  capturePreview?: () => Promise<(() => Promise<boolean | undefined>) | undefined>;
   /** Join the provider's one save owner. It publishes assets before its barrier. */
   requestDurability?: () => Promise<void>;
   requireDurability?: boolean;
   onDurabilityFailed?: () => void;
-  onMetadataFailed?: () => void;
   teardown: () => void;
 };
 
@@ -164,13 +160,11 @@ export const acceptWhiteboardCloseIntent = ({
   return true;
 };
 
-/** Close after durable content, treating derived metadata as best-effort. */
+/** Close after durable content. The collaboration service renders the previews; the client uploads none. */
 export async function closeCollaborativeWhiteboard({
-  capturePreview,
   requestDurability,
   requireDurability,
   onDurabilityFailed,
-  onMetadataFailed,
   teardown,
 }: CollaborativeCloseParams): Promise<boolean> {
   if (!requestDurability && requireDurability) {
@@ -185,26 +179,7 @@ export async function closeCollaborativeWhiteboard({
       return false;
     }
   }
-  let upload: (() => Promise<boolean | undefined>) | undefined;
-  if (capturePreview) {
-    try {
-      upload = await capturePreview();
-    } catch {
-      onMetadataFailed?.();
-    }
-  }
-  const settle = (pending: Promise<boolean | undefined>) =>
-    pending.then(
-      succeeded => {
-        if (succeeded === false) onMetadataFailed?.();
-      },
-      () => onMetadataFailed?.()
-    );
-  // A draft is consumed by the next create, which copies its visuals: upload before closing so an
-  // immediate publish cannot copy missing or stale ones.
-  if (upload && requireDurability) await settle(upload());
   teardown();
-  if (upload && !requireDurability) void settle(upload());
   return true;
 }
 
@@ -240,6 +215,16 @@ const CrdWhiteboardDialog = ({
   const [closeFinalizing, setCloseFinalizing] = useState(false);
   const collabApiRef = useRef<CollabAPI>(null);
   const editModeEnabled = options.canEdit;
+  const signing = useDocumentSigning({
+    documentId: options.signing && whiteboard?.nativeDocument ? whiteboard.id : undefined,
+    documentKind: 'whiteboard',
+    open: options.show,
+    ready: true,
+    requestDurability: () =>
+      collabApiRef.current?.requestDurability() ?? Promise.reject(new Error('Whiteboard is not connected')),
+    signingOrigin: options.signing?.origin,
+    refreshAfterSigningAttemptId: options.signing?.refreshAfterSigningAttemptId,
+  });
 
   useEffect(() => () => importAbortRef.current?.abort(), [whiteboard?.id]);
 
@@ -254,9 +239,9 @@ const CrdWhiteboardDialog = ({
   const [cropDialogOpen, setCropDialogOpen] = useState(false);
   const [previewImageBlob, setPreviewImageBlob] = useState<Blob | undefined>();
 
-  const { assetAdapter, uploadError, resolveError } = useWhiteboardAssetAdapter({
-    storageBucketId: whiteboard?.profile?.storageBucket.id ?? '',
-  });
+  const nativeOwner = whiteboard?.nativeDocument ? whiteboard.id : undefined;
+  const { uploadImage } = useNativeMarkdownUpload(nativeOwner);
+  const { assetAdapter, uploadError, resolveError } = useWhiteboardAssetAdapter({ upload: uploadImage });
   const notifiedUploadError = useRef(uploadError);
   const notifiedResolveError = useRef(resolveError);
 
@@ -276,35 +261,13 @@ const CrdWhiteboardDialog = ({
     }
   }, [resolveError, t, notify]);
 
-  const { generateWhiteboardVisuals } = useGenerateWhiteboardVisuals(excalidrawAPI);
-  const { updateWhiteboardPreviewSettings } = useUpdateWhiteboardPreviewSettings({ whiteboard, excalidrawAPI });
-
-  const capturePreview = async (wb: WhiteboardDetails, hadLocalEdits: boolean) => {
-    const previewUri = wb.profile.preview?.uri;
-    const work = decidePreviewWork({
-      hadLocalEdits,
-      sceneIsEmpty: !excalidrawAPI || excalidrawAPI.getSceneElements().length === 0,
-      mode: wb.previewSettings.mode,
-      hasPreview: !!previewUri,
-      hasCard: !!wb.profile.visual?.uri,
-      canUpload: !!(wb.profile.visual?.id || wb.profile.preview?.id),
-    });
-    if (work === 'none') return undefined;
-    // An unreadable stored preview would otherwise leave the CARD missing on every close; re-render both instead.
-    const previewImages =
-      (work === 'card-from-preview' && previewUri ? await generateCardFromPreview(previewUri) : undefined) ??
-      (await generateWhiteboardVisuals(wb, true));
-    if (!previewImages?.length) return undefined;
-    const upload = async () => (await actions.onUpdate(wb, previewImages)).success;
-    return options.requireDurableClose ? () => withCloseFinalizing(setCloseFinalizing, upload) : upload;
-  };
+  const { updateWhiteboardPreviewSettings } = useUpdateWhiteboardPreviewSettings();
 
   const onClose = async () => {
     if (closeInFlightRef.current) return;
     closeInFlightRef.current = true;
     const collabApi = collabApiRef.current;
     const lifecycle = collabApi?.getState();
-    const hasLocalEdits = !!collabApi?.hasLocalEdits();
     const hasUnsaved = !!collabApi?.hasUnsavedChanges();
     const canPersist = !!(lifecycle?.kind === 'active' && lifecycle.access === 'write' && lifecycle.save !== 'offline');
     if (
@@ -331,11 +294,6 @@ const CrdWhiteboardDialog = ({
             ? () => withCloseFinalizing(setCloseFinalizing, () => collabApi.requestDurability())
             : undefined,
         requireDurability: options.requireDurableClose,
-        capturePreview:
-          canRequestDurability && whiteboard ? () => capturePreview(whiteboard, hasLocalEdits) : undefined,
-        onMetadataFailed: () => {
-          notify(t('callout.whiteboard.saveFailed'), 'error');
-        },
         onDurabilityFailed: () => {
           setCloseBlocked(true);
           notify(t('callout.whiteboard.saveFailed'), 'error');
@@ -462,10 +420,12 @@ const CrdWhiteboardDialog = ({
         entities={{
           whiteboard,
           assetAdapter,
-          imageValidation: {
-            allowedMimeTypes: whiteboard.profile.storageBucket.allowedMimeTypes,
-            maxFileSize: whiteboard.profile.storageBucket.maxFileSize,
-          },
+          imageValidation: whiteboard.nativeDocument
+            ? undefined
+            : {
+                allowedMimeTypes: whiteboard.profile.storageBucket.allowedMimeTypes,
+                maxFileSize: whiteboard.profile.storageBucket.maxFileSize,
+              },
           lastSuccessfulSavedDate,
         }}
         collabApiRef={collabApiRef}
@@ -577,6 +537,7 @@ const CrdWhiteboardDialog = ({
               {({ values, setFieldValue }) => (
                 <WhiteboardEditorShell
                   open={options.show}
+                  onMounted={options.signing?.onEditorMounted}
                   fullscreen={options.fullscreen}
                   onClose={onClose}
                   // Escape first deselects/cancels in Excalidraw; only closes the dialog when there's nothing to clear.
@@ -604,7 +565,12 @@ const CrdWhiteboardDialog = ({
                       <WhiteboardTemplatePickerButton disabled={!isSceneInitialized} onImport={handleImportTemplate} />
                     ) : undefined
                   }
-                  headerActions={options.headerActions?.(lifecycle)}
+                  headerActions={
+                    <>
+                      <DocumentSigningActions {...signing.actions} />
+                      {options.headerActions?.(lifecycle)}
+                    </>
+                  }
                   rail={<WhiteboardAssistantRailConnector whiteboardId={whiteboard.id} />}
                   footer={
                     <WhiteboardCollabFooter
@@ -631,6 +597,8 @@ const CrdWhiteboardDialog = ({
           );
         }}
       </CollaborativeExcalidrawWrapper>
+      <MemoSigningDialog {...signing.signingDialog} />
+      {signing.signedCopiesDialog && <MemoSignedCopiesDialogConnector {...signing.signedCopiesDialog} />}
 
       <ConfirmationDialog
         open={closeBlocked}

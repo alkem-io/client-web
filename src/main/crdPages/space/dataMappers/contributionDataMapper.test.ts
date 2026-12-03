@@ -83,16 +83,13 @@ describe('mapAnyContributionToCardData', () => {
     expect(result?.previewUrl).toBeUndefined();
   });
 
-  it('maps only document-backed memo signatures into the actionable copies count', () => {
+  it("maps the memo's served count of valid signed copies onto the card", () => {
     const result = mapAnyContributionToCardData({
       id: 'contribution-3',
       memo: {
         id: 'memo-3',
         profile: { displayName: 'Pilot memo' },
-        signatures: [
-          { id: 'signed-1', document: { id: 'document-1' } },
-          { id: 'incomplete-1', document: null },
-        ],
+        signedCopiesCount: 1,
       },
     } as never);
 

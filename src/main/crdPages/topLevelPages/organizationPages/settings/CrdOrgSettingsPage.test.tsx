@@ -63,18 +63,14 @@ describe('CrdOrgSettingsPage — tab strip', () => {
 });
 
 describe('CrdOrgSettingsPage — browser title', () => {
-  it.each([
-    'profile',
-    'account',
-    'associates',
-    'membership',
-    'invitations',
-    'settings',
-  ])('titles the page after the active %s tab', tab => {
-    activeTabId = tab;
-    renderPage();
-    expect(document.title).toBe(`shell.tabs.org.${tab} | Alkemio`);
-  });
+  it.each(['profile', 'account', 'associates', 'membership', 'invitations', 'settings'])(
+    'titles the page after the active %s tab',
+    tab => {
+      activeTabId = tab;
+      renderPage();
+      expect(document.title).toBe(`shell.tabs.org.${tab} | Alkemio`);
+    }
+  );
 
   it('retitles the page when the active tab changes', () => {
     activeTabId = 'invitations';

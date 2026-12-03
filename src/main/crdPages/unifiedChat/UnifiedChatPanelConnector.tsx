@@ -148,7 +148,7 @@ export const UnifiedChatPanelConnector = ({
     !selectedConversation && selectedConversationId === newlyCreatedConversationId ? selectedRoomId : null;
   const {
     messages: rawMessages,
-    replyTargets,
+    replyPreviews,
     readUpToEventId,
     isLoading: messagesLoading,
   } = useConversationMessages(selectedConversation ?? null);
@@ -244,19 +244,8 @@ export const UnifiedChatPanelConnector = ({
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
-  const justClearedRef = useRef(false);
-
-  // The guidance conversation id can change after a clear; re-point the open
-  // thread to the (possibly new) guidance conversation once the refetch lands.
   const guidanceConversation = conversations.find(conversation => conversation.isGuidance);
   const guidanceResponse = useGuidanceResponseState(guidanceConversation, currentUserId);
-  useEffect(() => {
-    if (justClearedRef.current && guidanceConversation && guidanceConversation.id !== selectedConversationId) {
-      justClearedRef.current = false;
-      setSelectedConversationId(guidanceConversation.id);
-      setSelectedRoomId(guidanceConversation.roomId);
-    }
-  }, [guidanceConversation, selectedConversationId, setSelectedConversationId, setSelectedRoomId]);
 
   const locale = resolveDateFnsLocale(i18n.language);
   const formatTimestamp = (timestampMs: number) =>
@@ -371,11 +360,10 @@ export const UnifiedChatPanelConnector = ({
       }
     : undefined;
 
-  let chatMessages = rawMessages.map(message => {
-    const mapped = mapMessageToChatMessage(message, { currentUserId });
-    const replyTo = replyTargets?.get(message.id);
-    return replyTo ? { ...mapped, replyTo } : mapped;
-  });
+  const loadedMessages = new Map(rawMessages.map(message => [message.id, message]));
+  let chatMessages = rawMessages.map(message =>
+    mapMessageToChatMessage(message, { currentUserId, loadedMessages, replyPreviews })
+  );
   if (isGuidanceThread && selectedConversation) {
     const vcMember = selectedConversation.members.find(member => member.id === guidanceVcId);
     const author: CommentAuthor = vcMember
@@ -418,13 +406,15 @@ export const UnifiedChatPanelConnector = ({
   };
 
   const handleClearGuidance = async () => {
-    if (!selectedConversationId) {
+    if (!selectedConversation?.roomId) {
       return;
     }
     setClearing(true);
     try {
-      await clearGuidance(selectedConversationId);
-      justClearedRef.current = true;
+      await clearGuidance(selectedConversation.roomId);
+      guidanceResponse.stop();
+    } catch {
+      notifyMatrixFailed();
     } finally {
       setClearing(false);
       setClearConfirmOpen(false);
@@ -541,9 +531,13 @@ export const UnifiedChatPanelConnector = ({
     : [];
 
   const handleLeaveGroupConfirmed = async () => {
-    await handleLeaveGroup();
-    groupSettings.onOpenChange(false);
-    handleBack();
+    try {
+      await handleLeaveGroup();
+      groupSettings.onOpenChange(false);
+      handleBack();
+    } catch {
+      notifyMatrixFailed();
+    }
   };
 
   const groupAvatarSlot = (
@@ -672,6 +666,7 @@ export const UnifiedChatPanelConnector = ({
             isSending={Boolean(pendingRoomId) || isSending}
             // No reactions on the AI assistant thread (incl. the synthetic intro) — FR-016a.
             canReact={Boolean(selectedConversation) && !isGuidanceThread}
+            canReply={Boolean(selectedConversation) && !isGuidanceThread}
             // Background-tracked, but only shown while the guidance thread is open.
             isAwaitingGuidanceResponse={isGuidanceThread && guidanceResponse.awaiting}
             // Keyed by conversation, so re-pointing the open thread (guidance
@@ -682,9 +677,9 @@ export const UnifiedChatPanelConnector = ({
                 setDraft(selectedConversationId, value);
               }
             }}
-            sendEvent={async (message, attachmentUpload, replyTo) => {
+            sendEvent={async (message, attachmentUpload, replyToEventId) => {
               if (isGuidanceThread) guidanceResponse.markSent();
-              return handleSendMessage(message, attachmentUpload, replyTo);
+              return handleSendMessage(message, attachmentUpload, replyToEventId);
             }}
             onClearDraft={() => clearDraft(selectedConversationId)}
             onRestoreDraft={text => setDraft(selectedConversationId, text)}
@@ -736,17 +731,17 @@ export const UnifiedChatPanelConnector = ({
         onSearchChange={groupSettings.onSearchChange}
         searchResults={groupSettings.searchResults}
         loadingSearch={groupSettings.loading}
-        onAddMember={groupSettings.onAddMember}
-        onRemoveMember={groupSettings.onRemoveMember}
+        onAddMember={id => groupSettings.onAddMember(id).catch(notifyMatrixFailed)}
+        onRemoveMember={id => groupSettings.onRemoveMember(id).catch(notifyMatrixFailed)}
         onLeaveGroup={handleLeaveGroupConfirmed}
-        onSave={groupSettings.onSave}
+        onSave={name => groupSettings.onSave(name).catch(notifyMatrixFailed)}
         saving={groupSettings.saving}
       />
       <ImageCropDialog
         open={groupSettings.cropOpen}
         file={groupSettings.cropFile}
         config={groupSettings.visualConstraints ?? {}}
-        onSave={({ file }) => groupSettings.onCropSave(file)}
+        onSave={({ file }) => groupSettings.onCropSave(file).catch(notifyMatrixFailed)}
         onCancel={groupSettings.onCropCancel}
         title={t('group.avatar.cropTitle')}
         saveLabel={t('group.save')}

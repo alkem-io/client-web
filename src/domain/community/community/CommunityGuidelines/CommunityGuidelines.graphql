@@ -1,11 +1,3 @@
-query CommunityGuidelines($communityGuidelinesId: UUID!) {
-  lookup {
-    communityGuidelines(ID: $communityGuidelinesId) {
-      ...CommunityGuidelinesDetails
-    }
-  }
-}
-
 fragment CommunityGuidelinesDetails on CommunityGuidelines {
   id
   profile {
@@ -27,12 +19,6 @@ fragment CommunityGuidelinesDetails on CommunityGuidelines {
 
 mutation UpdateCommunityGuidelines($communityGuidelinesData: UpdateCommunityGuidelinesEntityInput!) {
   updateCommunityGuidelines(communityGuidelinesData: $communityGuidelinesData) {
-    ...CommunityGuidelinesDetails
-  }
-}
-
-mutation RemoveCommunityGuidelinesContent($communityGuidelinesData: RemoveCommunityGuidelinesContentInput!) {
-  removeCommunityGuidelinesContent(communityGuidelinesData: $communityGuidelinesData) {
     ...CommunityGuidelinesDetails
   }
 }

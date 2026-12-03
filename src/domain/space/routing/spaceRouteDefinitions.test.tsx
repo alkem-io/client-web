@@ -55,7 +55,7 @@ const resolution = {
   homepage: null,
 };
 
-test('starts both page reads before the consumer mounts and hands off a refusal without a retry', async () => {
+test('prepares the Space shell and leaves the tree to the consumer', async () => {
   const requests: Array<[string, object]> = [];
   let finishPage = () => {};
   let refuseTree = () => {};
@@ -99,22 +99,20 @@ test('starts both page reads before the consumer mounts and hands off a refusal 
     </ApolloProvider>
   );
   const { rerender } = render(view(false));
-  await waitFor(() => expect(requests).toHaveLength(3));
+  await waitFor(() => expect(requests).toHaveLength(2));
   expect(requests).toEqual([
     ['NativeRouteResolution', { url: new URL('/space', location.origin).href }],
     ['SpacePage', { space: 'space', withSpace: true }],
-    ['SpaceTree', { space: 'space', treeFirst: 500 }],
   ]);
-  await act(() => {
-    finishPage();
-    refuseTree();
-  });
+  await act(() => finishPage());
   rerender(view(true));
+  await waitFor(() => expect(requests).toHaveLength(3));
+  await act(() => refuseTree());
   expect(await screen.findByText('refused')).toBeVisible();
   expect(requests).toHaveLength(3);
 });
 
-test('cancels resolution, SpacePage and SpaceTree on leave and restarts the missing reads on return', async () => {
+test('cancels resolution and SpacePage on leave and restarts the shell on return', async () => {
   const requests: string[] = [];
   const cancelled: string[] = [];
   let finishResolution = () => {};
@@ -164,11 +162,11 @@ test('cancels resolution, SpacePage and SpaceTree on leave and restarts the miss
   await enter();
   await waitFor(() => expect(requests).toHaveLength(2));
   await act(() => finishResolution());
-  await waitFor(() => expect(requests.slice(2).sort()).toEqual(['SpacePage', 'SpaceTree']));
+  await waitFor(() => expect(requests.slice(2)).toEqual(['SpacePage']));
   await leave();
-  await waitFor(() => expect(cancelled.slice(1).sort()).toEqual(['SpacePage', 'SpaceTree']));
+  await waitFor(() => expect(cancelled.slice(1)).toEqual(['SpacePage']));
 
   await enter();
-  await waitFor(() => expect(requests.slice(4).sort()).toEqual(['SpacePage', 'SpaceTree']));
+  await waitFor(() => expect(requests.slice(3)).toEqual(['SpacePage']));
   expect(screen.getByRole('main')).toBe(main);
 });

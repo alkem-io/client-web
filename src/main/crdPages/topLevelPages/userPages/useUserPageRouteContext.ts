@@ -57,6 +57,7 @@ const useUserPageRouteContext = (details = false) => {
   return {
     userId,
     userModel,
+    nativeUser: user,
     profileUrl: getProfileUrl(profileUrl),
     currentUserId: currentUser?.id ?? null,
     loading: routeLoading || loading || currentUserLoading,

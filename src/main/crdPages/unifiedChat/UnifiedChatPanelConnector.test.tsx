@@ -76,7 +76,10 @@ vi.mock('./useUnifiedConversationView', () => ({
     readMarker(readUpToEventId);
     return {
       ...view,
-      handleSendMessage: (message: string) => (current ? send(current.roomId, message) : Promise.resolve(false)),
+      handleSendMessage: (message: string, ...rest: unknown[]) => {
+        view.handleSendMessage(message, ...rest);
+        return current ? send(current.roomId, message) : Promise.resolve(false);
+      },
     };
   },
 }));
@@ -94,7 +97,8 @@ type ThreadProps = {
   messagesLoading: boolean;
   isSending: boolean;
   draft: string;
-  sendEvent: (message: string) => Promise<boolean>;
+  canReply?: boolean;
+  sendEvent: (text: string, attachmentUpload?: unknown, replyToEventId?: string) => Promise<boolean | undefined>;
   onAddReaction: (id: string, emoji: string) => void;
   onRemoveReaction: (id: string, e: string) => void;
   onFollowingChange: (following: boolean) => void;
@@ -164,6 +168,14 @@ describe('UnifiedChatPanelConnector', () => {
     expect(notifyMock).toHaveBeenCalledWith('apollo.errors.generic', 'error');
   });
 
+  it('enables native replies in a conversation and omits the action in guidance', () => {
+    const { rerender } = render(<UnifiedChatPanelConnector />);
+    expect(threadProps.canReply).toBe(true);
+    state.conversations = [{ ...conversation, isGuidance: true }];
+    rerender(<UnifiedChatPanelConnector />);
+    expect(threadProps.canReply).toBe(false);
+  });
+
   it('shows the generic error notification when removing a reaction is rejected', async () => {
     let reject: (reason: Error) => void = () => {};
     removeReaction.mockReturnValue(new Promise<void>((_, rej) => (reject = rej)));
@@ -187,5 +199,22 @@ describe('UnifiedChatPanelConnector read marker', () => {
 
     act(() => threadProps.onFollowingChange(true));
     expect(readMarker).toHaveBeenLastCalledWith('m1');
+  });
+});
+
+describe('UnifiedChatPanelConnector replies', () => {
+  it('sends the replied-to message with the text, and none once the reply is dropped', async () => {
+    view.handleSendMessage.mockClear();
+    render(<UnifiedChatPanelConnector />);
+
+    await act(async () => {
+      await threadProps.sendEvent('yes', undefined, 'm1');
+      await threadProps.sendEvent('and also');
+    });
+
+    expect(view.handleSendMessage.mock.calls).toEqual([
+      ['yes', undefined, 'm1'],
+      ['and also', undefined, undefined],
+    ]);
   });
 });

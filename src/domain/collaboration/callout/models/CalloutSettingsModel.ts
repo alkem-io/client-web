@@ -1,6 +1,7 @@
 import type {
   CalloutAllowedActors,
   CalloutContributionType,
+  CalloutContributorsSettings,
   CalloutSelectionMode,
   CalloutVisibility,
   SpaceCollectionCardVariant,
@@ -21,6 +22,11 @@ export interface CalloutSettingsModelFull {
      * unrecognised future value falls back safely instead of leaking through unchecked.
      */
     spaces?: { cardVariant: SpaceCollectionCardVariant } | null;
+    /** Present only on CONTRIBUTORS callouts; absent/null ⇒ the default collection (all types). */
+    contributors?: Pick<
+      CalloutContributorsSettings,
+      'contributorTypes' | 'defaultContributorType' | 'defaultView' | 'mapView'
+    > | null;
     /**
      * Manual-vs-automatic selection (features 025/084). Absent/null ⇒ AUTO.
      * Declared here because the Spaces-collection connector reads the mode off
@@ -28,7 +34,7 @@ export interface CalloutSettingsModelFull {
      * own query — a partial `settings` write would replace the complete cached
      * copy this callout came from.
      */
-    selection?: { mode: CalloutSelectionMode } | null;
+    selection?: { mode: CalloutSelectionMode; selectedIds?: string[] } | null;
   };
   visibility: CalloutVisibility;
 }

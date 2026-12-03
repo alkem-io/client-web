@@ -1,14 +1,14 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { InnovationHubType } from '@/core/apollo/generated/graphql-schema';
+import { CatalogueType, HubSelectionMode } from '@/core/apollo/generated-v2/graphql-schema';
 import { MARKDOWN_TEXT_LENGTH, MID_TEXT_LENGTH, SMALL_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
 import type { CreateInnovationHubValues } from '@/crd/components/innovationHub/createInnovationHub.types';
 import { validateCreateInnovationHub } from '../createInnovationHubSchema';
 
 // ---- Mock the generated mutation hook (repo convention — no MockedProvider) ----
 const createMutationMock = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCreateInnovationHubMutation: (options: unknown) => {
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2CreateHostedCatalogueMutation: (options: unknown) => {
     lastOptions = options;
     return [createMutationMock, { loading: false }];
   },
@@ -61,12 +61,14 @@ describe('validateCreateInnovationHub', () => {
 describe('useCreateInnovationHub', () => {
   beforeEach(() => {
     createMutationMock.mockReset();
-    createMutationMock.mockResolvedValue({ data: { createInnovationHub: { id: 'hub-1' } } });
+    createMutationMock.mockResolvedValue({ data: { createCatalogue: { id: 'hub-1' } } });
   });
 
   test('refetches the account + admin hub list queries', () => {
     renderHook(() => useCreateInnovationHub({ accountId: 'acc-1' }));
-    expect(lastOptions).toMatchObject({ refetchQueries: ['AdminInnovationHubsList', 'AccountInformation'] });
+    expect(lastOptions).toMatchObject({
+      refetchQueries: ['V2UserAccountTab', 'V2OrganizationAccountTab', 'AdminInnovationHubsList'],
+    });
   });
 
   test("leaves a failed create to the global error handler, so the server's reason is the one message", () => {
@@ -74,7 +76,7 @@ describe('useCreateInnovationHub', () => {
     expect(lastOptions).not.toHaveProperty('context');
   });
 
-  test('sends List-type hub with empty space-list filter and trimmed profile, calls onCreated', async () => {
+  test('sends a native List hub with a trimmed profile and no filter, calls onCreated', async () => {
     const onCreated = vi.fn();
     const { result } = renderHook(() => useCreateInnovationHub({ accountId: 'acc-1', onCreated }));
 
@@ -90,12 +92,22 @@ describe('useCreateInnovationHub', () => {
 
     expect(createMutationMock).toHaveBeenCalledWith({
       variables: {
-        hubData: {
-          accountID: 'acc-1',
+        input: {
+          account: 'acc-1',
           subdomain: 'my-hub',
-          profileData: { displayName: 'My Hub', tagline: 'Tagline', description: 'Body' },
-          type: InnovationHubType.List,
-          spaceListFilter: [],
+          type: CatalogueType.InnovationHub,
+          selection: { mode: HubSelectionMode.List },
+          blueprint: {
+            v: 1,
+            root: 'catalogue',
+            nodes: [
+              {
+                key: 'catalogue',
+                type: 'innovation_hub',
+                profile: { display_name: 'My Hub', tagline: 'Tagline', description: 'Body' },
+              },
+            ],
+          },
         },
       },
     });

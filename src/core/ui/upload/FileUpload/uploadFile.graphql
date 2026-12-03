@@ -1,6 +1,0 @@
-mutation UploadFile($file: Upload!, $uploadData: StorageBucketUploadFileInput!) {
-  uploadFileOnStorageBucket(uploadData: $uploadData, file: $file) {
-    id
-    url
-  }
-}

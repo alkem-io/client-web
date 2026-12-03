@@ -198,16 +198,16 @@ describe('useErrorHandlerLink', () => {
 
     const handledErrors = () => handled.mock.calls.flatMap(([apolloError]) => apolloError.graphQLErrors);
 
-    it.each([
-      'FORBIDDEN_POLICY',
-      'FORBIDDEN',
-    ])('passes a mutation the one %s error it was answered with', async code => {
-      const refusal = error(code);
+    it.each(['FORBIDDEN_POLICY', 'FORBIDDEN'])(
+      'passes a mutation the one %s error it was answered with',
+      async code => {
+        const refusal = error(code);
 
-      await run(MUTATION, [refusal]);
+        await run(MUTATION, [refusal]);
 
-      expect(handledErrors()).toEqual([refusal]);
-    });
+        expect(handledErrors()).toEqual([refusal]);
+      }
+    );
 
     it.each([
       ['two FORBIDDEN_POLICY errors', ['FORBIDDEN_POLICY', 'FORBIDDEN_POLICY']],

@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runMatrixLogoutCleanup } from '@/core/matrix/logoutCleanup';
 import { useOidcSessionStatus } from './useOidcSessionStatus';
@@ -69,6 +69,18 @@ describe('useOidcSessionStatus', () => {
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.active).toBe(active);
+    expect(result.current.unavailable).toBe(!active);
+    expect(runMatrixLogoutCleanup).not.toHaveBeenCalled();
+  });
+
+  it('retries an unavailable probe without logging out the Matrix session', async () => {
+    const fetch = probeAnswers(() => Promise.resolve(new Response(null, { status: 503 })));
+    const { result } = renderHook(() => useOidcSessionStatus());
+    await waitFor(() => expect(result.current.unavailable).toBe(true));
+    fetch.mockResolvedValue(new Response('{}', { status: 200 }));
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current).toMatchObject({ active: true, loading: false, unavailable: false }));
+    expect(fetch).toHaveBeenCalledTimes(2);
     expect(runMatrixLogoutCleanup).not.toHaveBeenCalled();
   });
 
@@ -78,7 +90,12 @@ describe('useOidcSessionStatus', () => {
     const { result } = renderHook(() => useOidcSessionStatus());
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current).toEqual({ active: true, loading: false, secondFactorRequired: true });
+    expect(result.current).toMatchObject({
+      active: true,
+      loading: false,
+      secondFactorRequired: true,
+      unavailable: false,
+    });
   });
 
   it('is not refused when the flag is false or absent', async () => {
@@ -96,6 +113,11 @@ describe('useOidcSessionStatus', () => {
     const { result } = renderHook(() => useOidcSessionStatus());
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current).toEqual({ active: false, loading: false, secondFactorRequired: false });
+    expect(result.current).toMatchObject({
+      active: false,
+      loading: false,
+      secondFactorRequired: false,
+      unavailable: false,
+    });
   });
 });

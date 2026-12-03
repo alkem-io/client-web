@@ -189,6 +189,7 @@ const useRoleSetApplicationsAndInvitations = ({
       id: request.id,
       createdDate: new Date(request.createdAt),
       email: request.email ?? '',
+      nextEvents: request.availableEvents,
       roleSetExtraRoles: extraRoles(request.roles),
     }));
 

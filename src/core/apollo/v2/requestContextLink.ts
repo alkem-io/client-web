@@ -1,4 +1,6 @@
 import { ApolloLink, type FetchResult, Observable } from '@apollo/client';
+import { routeToSecondFactor } from '@/core/auth/authentication/routeToSecondFactor';
+import { isSecondFactorRequired } from './isSessionStoreUnavailable';
 
 type RequestContext = {
   requester: string;
@@ -23,14 +25,20 @@ export const createRequestContextLink = (onRetire: (error?: Error) => void) => {
           observer.error(obsolete());
           return;
         }
+        const anonymousRequest = operation.getContext().credentials === 'omit';
         const receive = (result: FetchResult) => {
           if (observer.closed) return;
           if (!active) return observer.error(obsolete());
           const context = result.extensions?.requestContext as RequestContext | undefined;
-          if (!context) {
+          if (!context || (anonymousRequest && !context.anonymous)) {
             const error = new Error('The response did not include its admitted authorization context');
             retire(error);
             observer.error(error);
+            return;
+          }
+          // Public configuration carries no user session and cannot establish the protected cache's actor.
+          if (anonymousRequest) {
+            observer.next(result);
             return;
           }
           if (
@@ -51,6 +59,7 @@ export const createRequestContextLink = (onRetire: (error?: Error) => void) => {
           error: error => {
             if (!active) return observer.error(obsolete());
             if (error.statusCode === 401) retire(error);
+            if (isSecondFactorRequired(error)) routeToSecondFactor();
             observer.error(error);
           },
           complete: () => observer.complete(),

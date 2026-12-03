@@ -1,9 +1,5 @@
 import { useState } from 'react';
-import {
-  useRemoveRoleFromUserMutation,
-  useSpaceContributionDetailsLazyQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { RoleName } from '@/core/apollo/generated/graphql-schema';
+import { useV2LeaveMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import {
   asSettingsValue,
   useNativeUserSettingsWriter,
@@ -13,7 +9,7 @@ export type MembershipFilter = 'all' | 'spaces' | 'subspaces';
 
 export type PendingLeave = {
   membershipId: string;
-  /** L0 space id used to look up the role-set. */
+  /** The space (or subspace) the user leaves. */
   spaceId: string;
   displayName: string;
 };
@@ -45,6 +41,8 @@ export type UseUserMembershipTabDataResult = {
  */
 export const useUserMembershipTabData = (
   userId: string | undefined,
+  /** The page user is the viewer: they leave themselves; otherwise an admin removes them. */
+  own: boolean,
   refetchOnSettingsChange?: () => Promise<unknown>
 ): UseUserMembershipTabDataResult => {
   const [search, setSearch] = useState('');
@@ -55,9 +53,9 @@ export const useUserMembershipTabData = (
   // The home space is core/user_settings home_space {id, auto_redirect}, written natively through setSettings and
   // merged into the current settings (it replaces the whole value); upstream's updateUserSettings is not served.
   const { updateUserSettings } = useNativeUserSettingsWriter();
-  const [fetchSpaceDetails] = useSpaceContributionDetailsLazyQuery();
-  // A failed leave is reported by the global error handler, with the server's reason.
-  const [removeRoleFromUser, { loading: isLeaving }] = useRemoveRoleFromUserMutation();
+  // Native leave (server membership.graphql:34): the viewer leaves (actor omitted, SELF_LEAVE) or an admin removes the
+  // page user (actor named, GRANT on it). A failure rejects to the tab, which reports it once.
+  const [leave, { loading: isLeaving }] = useV2LeaveMutation();
 
   const onSearchChange = (term: string) => setSearch(term);
   const onFilterChange = (next: MembershipFilter) => setFilter(next);
@@ -103,19 +101,7 @@ export const useUserMembershipTabData = (
 
   const onConfirmLeave = async () => {
     if (!pendingLeave || !userId) return;
-    // The role-set lives on the space's `about.membership.roleSetID`.
-    // Lazy-fetched at confirm time so the table doesn't pre-fetch N
-    // role-set ids on initial render.
-    const result = await fetchSpaceDetails({ variables: { spaceId: pendingLeave.spaceId } });
-    const roleSetId = result.data?.lookup.space?.about.membership.roleSetID;
-    if (!roleSetId) {
-      setPendingLeave(null);
-      return;
-    }
-    await removeRoleFromUser({
-      variables: { contributorId: userId, roleSetId, role: RoleName.Member },
-      awaitRefetchQueries: true,
-    });
+    await leave({ variables: { resource: pendingLeave.spaceId, actor: own ? undefined : userId } });
     setPendingLeave(null);
     await refetchOnSettingsChange?.();
   };

@@ -1,27 +1,45 @@
+import { useApolloClient } from '@apollo/client';
 import { useState } from 'react';
-import { CalloutFragmentDoc, useCreateCalloutMutation } from '@/core/apollo/generated/apollo-hooks';
+import { useTranslation } from 'react-i18next';
 import type {
   CalloutAllowedActors,
-  CalloutContributionType,
-  CalloutFramingType,
   CalloutVisibility,
-  CollaboraDocumentType,
   CreateCalloutContributionInput,
   CreateCalloutContributorsSettingsInput,
   CreateCalloutFormInput,
-  CreateCalloutMutation,
-  CreateCalloutOnCalloutsSetInput,
   CreateCalloutSelectionSettingsInput,
   CreateCalloutSpacesSettingsInput,
+  CreateCalloutTaskBoardInput,
   CreateReferenceInput,
   CreateTagsetInput,
   VisualType,
 } from '@/core/apollo/generated/graphql-schema';
+import {
+  CalloutContributionType,
+  CalloutFramingType,
+  CollaboraDocumentType,
+  TagsetReservedName,
+  CalloutVisibility as Visibility,
+} from '@/core/apollo/generated/graphql-schema';
+import {
+  useCalloutCopyDocumentDraftMutation,
+  useCalloutCreatePostMutation,
+  useSettingsUpdateTemplatePostMutation,
+  useSpaceSettingsUpsertLinkMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { DocDraftPurpose, DocType } from '@/core/apollo/generated-v2/graphql-schema';
+import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
+import { useNotification } from '@/core/ui/notifications/useNotification';
+import type { MemoFieldSubmittedValues } from '@/domain/collaboration/memo/model/MemoFieldSubmittedValues';
+import { useSpacePageData } from '@/domain/space/hooks/useSpacePage';
+import { useOfficeDocumentImport } from '@/main/crdPages/space/callout/useOfficeDocumentImport';
 import type { LinkFramingFieldSubmittedValues } from '../../callout/CalloutFramings/LinkFramingFieldSubmittedValues';
 import type { ContributionDefaultsModel } from '../../callout/models/ContributionDefaultsModel';
+import { linkResponseBlueprint } from '../../calloutContributions/documentResponseBlueprint';
 import type { PollFormFieldSubmittedValues } from '../../poll/models/PollModels';
 import type { WhiteboardFieldSubmittedValues } from '../../whiteboard/WhiteboardPreview/WhiteboardField';
 import { useCalloutsSetAuthorization } from '../authorization/useCalloutsSetAuthorization';
+import { calloutBlueprint, OFFICE_DOC_TYPE } from './calloutBlueprint';
 
 export interface CalloutCreationType {
   classification?: {
@@ -65,6 +83,7 @@ export interface CalloutCreationType {
     };
     poll?: PollFormFieldSubmittedValues;
     form?: CreateCalloutFormInput;
+    memo?: MemoFieldSubmittedValues;
   };
   settings?: {
     framing?: {
@@ -86,6 +105,8 @@ export interface CalloutCreationType {
   };
   contributions?: CreateCalloutContributionInput[];
   contributionDefaults?: ContributionDefaultsModel;
+  /** Creates the callout as a Tasks board, with these columns or the server's default ones. */
+  taskBoard?: CreateCalloutTaskBoardInput;
   sendNotification?: boolean;
 }
 
@@ -95,70 +116,136 @@ export interface CalloutCreationParams {
 }
 
 export interface CalloutCreationUtils {
-  handleCreateCallout: (
-    callout: CalloutCreationType,
-    file?: File
-  ) => Promise<CreateCalloutMutation['createCalloutOnCalloutsSet'] | undefined>;
+  handleCreateCallout: (callout: CalloutCreationType, file?: File) => Promise<{ id: string } | undefined>;
   loading: boolean;
   canCreateCallout: boolean;
 }
 
+/**
+ * Natively the callouts set is its space (021 F029): a callout is a post the native createPost creates there, in the
+ * stage of the callout's flow-state classification. An uploaded office file or PDF is imported as a draft of the space
+ * the post adopts (useOfficeDocumentImport). Tags and references follow on the created post (updatePost, upsertLink),
+ * then its pre-populated link responses (legacy's create contributions), one createPost each.
+ */
 export const useCalloutCreation = ({ calloutsSetId }: CalloutCreationParams): CalloutCreationUtils => {
   const [isCreating, setIsCreating] = useState(false);
-
+  const { t } = useTranslation();
+  const notify = useNotification();
   const { canCreateCallout, loading } = useCalloutsSetAuthorization({ calloutsSetId });
+  const node = useSpacePageData(calloutsSetId, 'space')?.node;
+  const stages = (node && 'stages' in node && node.stages) || [];
 
-  const [createCallout] = useCreateCalloutMutation({
-    update: (cache, { data }) => {
-      if (!data || !calloutsSetId) {
-        return;
-      }
-      const { createCalloutOnCalloutsSet } = data;
-
-      const calloutsSetRefId = cache.identify({
-        __typename: 'CalloutsSet',
-        id: calloutsSetId,
-      });
-
-      if (!calloutsSetRefId) {
-        return;
-      }
-
-      cache.modify({
-        id: calloutsSetRefId,
-        fields: {
-          callouts(existing = []) {
-            const newCalloutRef = cache.writeFragment({
-              data: createCalloutOnCalloutsSet,
-              fragment: CalloutFragmentDoc,
-              fragmentName: 'Callout',
-            });
-            return [...existing, newCalloutRef];
-          },
-        },
-      });
-    },
-    refetchQueries: ['CalloutsSetTags'],
-  });
+  const client = useApolloClient();
+  const [createPost] = useCalloutCreatePostMutation();
+  const [createDocument] = useCalloutCopyDocumentDraftMutation();
+  const [updatePost] = useSettingsUpdateTemplatePostMutation();
+  const [upsertLink] = useSpaceSettingsUpsertLinkMutation();
+  const importDocument = useOfficeDocumentImport();
 
   const handleCreateCallout = async (callout: CalloutCreationType, file?: File) => {
     if (!calloutsSetId) {
       return;
     }
+    const flowState = callout.classification?.tagsets.find(tagset => tagset.name === TagsetReservedName.FlowState);
+    const stage = stages.find(candidate => candidate.name === flowState?.tags?.[0])?.id;
 
     setIsCreating(true);
-
-    const calloutData: CreateCalloutOnCalloutsSetInput = {
-      calloutsSetID: calloutsSetId,
-      ...callout,
-    };
-
     try {
-      const result = await createCallout({
-        variables: file ? { calloutData, file } : { calloutData },
+      const createDraft = async (
+        source: { sourceDocument: string } | { initialMarkdown: string },
+        docType: DocType,
+        displayName: string
+      ) => {
+        const { data } = await createDocument({
+          variables: {
+            input: {
+              parent: calloutsSetId,
+              docType,
+              displayName,
+              ...source,
+              draft: true,
+              draftPurpose: DocDraftPurpose.CalloutDraft,
+            },
+          },
+        });
+        if (!data) throw new Error('The document draft could not be created.');
+        return data.createDocument.node.id;
+      };
+      const { framing, contributionDefaults: defaults } = callout;
+      let content: string | undefined;
+      let responseDefault: string | undefined;
+      if (framing.type === CalloutFramingType.Whiteboard && !framing.whiteboard?.draftWhiteboardID) {
+        const source = framing.whiteboard?.sourceWhiteboardID;
+        if (source)
+          content = await createDraft(
+            { sourceDocument: source },
+            DocType.Excalidraw,
+            framing.whiteboard?.profile?.displayName ?? framing.profile.displayName
+          );
+      }
+      if (framing.type === CalloutFramingType.Memo && framing.memo?.markdown) {
+        content = await createDraft(
+          { initialMarkdown: framing.memo.markdown },
+          DocType.Richtext,
+          framing.memo.profile.displayName ?? framing.profile.displayName
+        );
+      }
+      const office = framing.collaboraDocument;
+      const officeSource = office?.sourceCollaboraDocumentID;
+      if (framing.type === CalloutFramingType.CollaboraDocument && file) {
+        content = await importDocument(calloutsSetId, file);
+      } else if (framing.type === CalloutFramingType.CollaboraDocument && officeSource) {
+        const type = OFFICE_DOC_TYPE[office?.documentType ?? CollaboraDocumentType.Wordprocessing];
+        content = await createDraft(
+          { sourceDocument: officeSource },
+          type,
+          office?.displayName ?? framing.profile.displayName
+        );
+      }
+      if (
+        callout.settings?.contribution?.allowedTypes?.[0] === CalloutContributionType.Whiteboard &&
+        framing.type !== CalloutFramingType.Form &&
+        !callout.taskBoard &&
+        !defaults?.draftWhiteboardID &&
+        defaults?.sourceWhiteboardID
+      ) {
+        responseDefault = await createDraft(
+          { sourceDocument: defaults.sourceWhiteboardID },
+          DocType.Excalidraw,
+          defaults.defaultDisplayName ?? framing.profile.displayName
+        );
+      }
+      const { blueprint, unsupported } = calloutBlueprint(callout, { content, responseDefault });
+      if (unsupported.length > 0) notify(t(NOT_AVAILABLE_YET_KEY), 'warning');
+      if (unsupported.includes('contributionDefaults.sourceWhiteboardID')) return;
+      const { data } = await createPost({
+        variables: {
+          input: {
+            parent: calloutsSetId,
+            stage,
+            blueprint,
+            publish: callout.settings?.visibility === Visibility.Published,
+            notify: callout.sendNotification,
+          },
+        },
       });
-
-      return result.data?.createCalloutOnCalloutsSet;
+      const created = data?.createPost.node;
+      if (!created) return;
+      const tags = callout.framing.tags ?? [];
+      if (tags.length > 0) await updatePost({ variables: { id: created.id, tags } });
+      for (const { name, uri = '', description } of callout.framing.profile.referencesData ?? []) {
+        await upsertLink({
+          variables: { owner: created.id, role: 'reference', uri, title: name, description: description ?? undefined },
+        });
+      }
+      for (const { link } of callout.contributions ?? []) {
+        if (!link) continue;
+        const { uri = '', profile } = link;
+        const blueprint = linkResponseBlueprint({ uri, title: profile.displayName, description: profile.description });
+        await createPost({ variables: { input: { parent: created.id, blueprint } } });
+      }
+      await client.refetchQueries({ include: ['SpaceTree', 'SpaceStageFeed', 'PostDetail', 'SpacePostResponses'] });
+      return created;
     } finally {
       setIsCreating(false);
     }

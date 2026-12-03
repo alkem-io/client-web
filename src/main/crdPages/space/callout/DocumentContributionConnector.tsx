@@ -1,61 +1,75 @@
-import { useCalloutContributionQuery } from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
-import { canRenameCollaboraDocument } from '@/domain/collaboration/calloutContributions/collaboraDocument/canRenameCollaboraDocument';
+import { useEffect } from 'react';
+import { useCalloutResponseDocumentQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { CalloutResponseEditorState } from '@/crd/components/contribution/CalloutResponseEditorState';
+import { collaboraDocumentType } from '../dataMappers/calloutDataMapper';
 import { CollaboraContributionEditorOverlay } from './CollaboraContributionEditorOverlay';
 import { toCollaboraPreviewType } from './collaboraDocumentTypeMap';
 
 type DocumentContributionConnectorProps = {
   open: boolean;
   contributionId: string;
-  /**
-   * Threaded from the parent's `callout.authorization?.myPrivileges` — required for
-   * `canRenameCollaboraDocument`'s document-OR-callout OR-rule to evaluate correctly
-   * (research R10): an admin with UPDATE on the callout but no direct privilege on this
-   * one response's document must still be able to rename it, matching the framing case.
-   */
-  calloutPrivileges: AuthorizationPrivilege[] | undefined;
   onClose: () => void;
   /** Omit to hide the delete affordance regardless of privileges — used by the "just created,
    *  open immediately" call site, which has no confirm-delete dialog to stage into (R5). */
   onDelete?: (contributionId: string, title: string) => void;
+  /** The response's post: its document signs and returns here (spec 027 FR-045). */
+  calloutId?: string;
+  refreshAfterSigningAttemptId?: string;
+  /** Called once the response's read has settled (its editor or its failure state shows), so a signing return's result
+   *  dialog opens above it (spec 027 FR-045). */
+  onSettled?: (focusTarget?: HTMLElement) => void;
 };
 
 export function DocumentContributionConnector({
   open,
   contributionId,
-  calloutPrivileges,
   onClose,
   onDelete,
+  calloutId,
+  refreshAfterSigningAttemptId,
+  onSettled,
 }: DocumentContributionConnectorProps) {
-  const { data } = useCalloutContributionQuery({
-    variables: { contributionId, includeCollaboraDocument: true },
+  const { data, error, loading } = useCalloutResponseDocumentQuery({
+    variables: { id: contributionId },
     skip: !open || !contributionId,
+    context: OWN_ERROR_HANDLING,
   });
+  const errorMessage = useServerErrorMessage();
+  const response = data?.post && 'content' in data.post ? data.post : undefined;
+  const document = response?.content && 'document' in response.content ? response.content.document : undefined;
+  const documentType = document && collaboraDocumentType(document.docType);
+  const failed =
+    !!error ||
+    !response?.parentPost ||
+    (!!calloutId && response.parentPost.id !== calloutId) ||
+    !document ||
+    !documentType;
+  // The editor reports its own mount (onEditorMounted); only the failure state settles here.
+  useEffect(() => {
+    if (open && !loading && failed) onSettled?.();
+  }, [open, loading, failed, onSettled]);
 
-  const contribution = data?.lookup.contribution;
-  const document = contribution?.collaboraDocument;
-
-  const canRename = canRenameCollaboraDocument({
-    documentPrivileges: document?.authorization?.myPrivileges,
-    calloutPrivileges,
-    includeContentEditors: true,
-  });
-  // canDelete comes from the CONTRIBUTION wrapper's own privileges — matching the existing
-  // canDeleteSelectedWhiteboard precedent — not the nested document's privileges.
-  const canDelete = contribution?.authorization?.myPrivileges?.includes(AuthorizationPrivilege.Delete) ?? false;
-
-  if (!open || !document) return null;
+  if (!open) return null;
+  if (failed) {
+    return <CalloutResponseEditorState loading={loading} message={errorMessage(error, '')} onClose={onClose} />;
+  }
+  const title = response.about.displayName ?? '';
 
   return (
     <CollaboraContributionEditorOverlay
       open={open}
       collaboraDocumentId={document.id}
-      title={document.profile.displayName}
-      documentType={toCollaboraPreviewType(document.documentType)}
-      canRename={canRename}
-      canDelete={canDelete}
-      onDelete={onDelete ? () => onDelete(contributionId, document.profile.displayName) : undefined}
+      title={title}
+      documentType={toCollaboraPreviewType(documentType)}
+      canRename={document.can.rename}
+      canDelete={response.can.delete}
+      onDelete={onDelete ? () => onDelete(contributionId, title) : undefined}
       onClose={onClose}
+      signingOrigin={calloutId ? { kind: 'contribution', calloutId, contributionId } : undefined}
+      refreshAfterSigningAttemptId={refreshAfterSigningAttemptId}
+      onEditorMounted={onSettled}
     />
   );
 }

@@ -1,16 +1,12 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  useConvertVcToKnowledgeBaseMutation,
-  useVcConversionLookupQuery,
-  useVcConversionSourceSpaceCalloutsQuery,
-  useVcConversionUrlResolveQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import {
-  UrlResolverResultState,
-  UrlType,
-  VirtualContributorBodyOfKnowledgeType,
-} from '@/core/apollo/generated/graphql-schema';
+  useV2ConvertAgentKnowledgeMutation,
+  useV2VcConversionLookupQuery,
+  useV2VcConversionSourceSpaceCalloutsQuery,
+  useV2VcConversionUrlResolveQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { ResolveState } from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -30,53 +26,73 @@ const useVcConversion = () => {
   const [mutationCompleted, setMutationCompleted] = useState(false);
 
   // Step 1: Resolve URL
-  const { data: resolveData, loading: resolveLoading } = useVcConversionUrlResolveQuery({
+  const {
+    data: resolveData,
+    loading: resolveLoading,
+    error: resolveError,
+  } = useV2VcConversionUrlResolveQuery({
     variables: { url: vcUrl },
     skip: !vcUrl,
+    fetchPolicy: 'no-cache',
   });
 
-  const resolved = resolveData?.urlResolver;
-  const resolvedVcId = resolved?.virtualContributor?.id;
+  const resolved = resolveData?.resolve;
+  const resolvedVcId =
+    resolved?.state === ResolveState.Ok &&
+    !resolved.remainder.length &&
+    resolved.node?.entityType === 'virtual_contributor'
+      ? resolved.node.id
+      : undefined;
 
   // Step 2: Fetch VC details
-  const { data: vcData, loading: vcLoading } = useVcConversionLookupQuery({
-    variables: { vcId: resolvedVcId! },
+  const {
+    data: vcData,
+    loading: vcLoading,
+    error: vcError,
+  } = useV2VcConversionLookupQuery({
+    variables: { agent: resolvedVcId ?? '' },
     skip: !resolvedVcId,
     fetchPolicy: 'network-only',
   });
 
-  const vc = vcData?.lookup.virtualContributor;
-  const bodyOfKnowledgeType = vc?.bodyOfKnowledgeType;
-  const bodyOfKnowledgeId = vc?.bodyOfKnowledgeID;
-  const isSpaceBased = bodyOfKnowledgeType === VirtualContributorBodyOfKnowledgeType.AlkemioSpace;
-  const isAlreadyConverted = bodyOfKnowledgeType === VirtualContributorBodyOfKnowledgeType.AlkemioKnowledgeBase;
+  const node = vcData?.node;
+  const vc = node && 'knowledgeKind' in node ? node : undefined;
+  const bodyOfKnowledgeId = vc?.knowledge?.id;
+  const isSpaceBased = vc?.knowledgeKind === 'space';
+  const isAlreadyConverted = vc?.knowledgeKind === 'knowledge_base';
 
-  const accountOwnerName = vc?.account?.host?.profile?.displayName;
+  const accountOwnerName = vc?.account?.host?.about?.displayName;
 
   // Step 3: Fetch source space callout count (only for space-based VCs)
-  const { data: spaceData, loading: spaceLoading } = useVcConversionSourceSpaceCalloutsQuery({
-    variables: { spaceId: bodyOfKnowledgeId! },
+  const {
+    data: spaceData,
+    loading: spaceLoading,
+    error: spaceError,
+  } = useV2VcConversionSourceSpaceCalloutsQuery({
+    variables: { space: bodyOfKnowledgeId ?? '' },
     skip: !isSpaceBased || !bodyOfKnowledgeId,
   });
 
-  const sourceSpace = spaceData?.lookup.space;
-  const sourceSpaceName = sourceSpace?.about.profile.displayName;
-  const calloutCount = sourceSpace?.collaboration?.calloutsSet?.callouts?.length ?? 0;
+  const sourceSpaceName = vc?.knowledge?.about.displayName;
+  const calloutCount = spaceData?.spacePosts.totalCount ?? undefined;
 
   // Mutation
-  const [convertMutation, { loading: convertLoading }] = useConvertVcToKnowledgeBaseMutation();
+  const [convertMutation, { loading: convertLoading }] = useV2ConvertAgentKnowledgeMutation();
 
   // Error derivation
   const isLoading = resolveLoading || vcLoading || (isSpaceBased && spaceLoading);
+  const readError = resolveError ?? vcError ?? spaceError;
   const error = isLoading
     ? undefined
-    : resolved?.state === UrlResolverResultState.NotFound
-      ? (`${T_PREFIX}.urlNotFound` as const)
-      : resolved?.state === UrlResolverResultState.Forbidden
-        ? (`${T_PREFIX}.urlForbidden` as const)
-        : resolved && resolved.type !== UrlType.VirtualContributor
-          ? (`${T_PREFIX}.urlNotVc` as const)
-          : undefined;
+    : readError
+      ? serverErrorMessage(readError, t(`${T_PREFIX}.errorMessage`))
+      : resolved?.state === ResolveState.NotFound
+        ? t(`${T_PREFIX}.urlNotFound`)
+        : resolved?.state === ResolveState.Forbidden
+          ? t(`${T_PREFIX}.urlForbidden`)
+          : resolved && !resolvedVcId
+            ? t(`${T_PREFIX}.urlNotVc`)
+            : undefined;
 
   const handleResolve = (url: string) => {
     setMutationCompleted(false);
@@ -87,7 +103,7 @@ const useVcConversion = () => {
     if (!vc?.id) return;
     try {
       await convertMutation({
-        variables: { virtualContributorID: vc.id },
+        variables: { agent: vc.id },
         // Handled below, so a Form rejection gets its own message instead of the generic one.
         context: OWN_ERROR_HANDLING,
       });
@@ -106,7 +122,6 @@ const useVcConversion = () => {
 
   return {
     vc: mutationCompleted ? undefined : vc,
-    bodyOfKnowledgeType,
     isSpaceBased,
     isAlreadyConverted,
     accountOwnerName,

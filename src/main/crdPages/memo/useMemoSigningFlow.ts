@@ -2,29 +2,27 @@ import { useRef, useState } from 'react';
 import type { MemoSigningStage } from '@/crd/components/memo/MemoSigningDialog';
 import { type MemoSigningOrigin, writeMemoSigningReturnRecord } from '@/main/ui/layout/memoSigningReturnStorage';
 
-type PreparedAttempt = { attemptId: string; previewUrl: string };
+type RequestedSignature = { attemptId: string; previewUrl: string; redirectUrl?: string | null };
 
 type UseMemoSigningFlowOptions = {
-  memoId: string;
-  requestDurability: () => Promise<void>;
-  prepare: (memoId: string) => Promise<PreparedAttempt>;
-  continueSigning: (attemptId: string) => Promise<string>;
+  documentId: string;
+  /** A collaborative document's live content is saved before its PDF is rendered; Office and PDF sign what is saved. */
+  requestDurability?: () => Promise<void>;
+  requestSignature: (documentId: string) => Promise<RequestedSignature>;
   navigate: (url: string) => void;
   returnContext?: MemoSigningOrigin;
 };
 
 export function useMemoSigningFlow({
-  memoId,
+  documentId,
   requestDurability,
-  prepare: prepareMutation,
-  continueSigning: continueMutation,
+  requestSignature,
   navigate,
   returnContext,
 }: UseMemoSigningFlowOptions) {
   const [stage, setStage] = useState<MemoSigningStage>('idle');
-  const [attempt, setAttempt] = useState<PreparedAttempt>();
+  const [attempt, setAttempt] = useState<RequestedSignature>();
   const preparing = useRef(false);
-  const continuing = useRef(false);
 
   const prepare = async () => {
     if (preparing.current) return;
@@ -32,9 +30,8 @@ export function useMemoSigningFlow({
     setStage('preparing');
     setAttempt(undefined);
     try {
-      await requestDurability();
-      const prepared = await prepareMutation(memoId);
-      setAttempt(prepared);
+      await requestDurability?.();
+      setAttempt(await requestSignature(documentId));
       setStage('preview');
     } catch {
       setStage('prepare-error');
@@ -43,20 +40,17 @@ export function useMemoSigningFlow({
     }
   };
 
-  const continueSigning = async () => {
-    if (!attempt || continuing.current) return;
-    continuing.current = true;
-    setStage('continuing');
-    try {
-      const authorizeUrl = await continueMutation(attempt.attemptId);
-      if (returnContext) {
-        writeMemoSigningReturnRecord(attempt.attemptId, returnContext);
-      }
-      navigate(authorizeUrl);
-    } catch {
+  const continueSigning = () => {
+    if (!attempt) return;
+    if (!attempt.redirectUrl) {
       setStage('continue-error');
-      continuing.current = false;
+      return;
     }
+    setStage('continuing');
+    if (returnContext) {
+      writeMemoSigningReturnRecord(attempt.attemptId, returnContext);
+    }
+    navigate(attempt.redirectUrl);
   };
 
   return { stage, attempt, prepare, continueSigning };

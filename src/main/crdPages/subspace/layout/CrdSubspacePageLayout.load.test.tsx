@@ -1,8 +1,8 @@
 import { ApolloClient, ApolloLink, ApolloProvider, Observable, type Operation } from '@apollo/client';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Link, MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import type { SubspaceSidebar as SubspaceSidebarComponent } from '@/crd/components/space/SubspaceSidebar';
 import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
@@ -208,7 +208,7 @@ function setup(initialPath = PATH) {
           const reply =
             operation.operationName === 'NativeRouteResolution'
               ? { data: { resolve: resolution() } }
-              : operation.operationName === 'SpaceTree'
+              : operation.operationName === 'SpaceNavigation'
                 ? treeServed
                   ? { data: { tree } }
                   : NOT_SERVED
@@ -242,12 +242,17 @@ const shape = (operation: Operation) => [
     .map(([name]) => name),
 ];
 const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 20)));
-const renderRealSidebar = async () => {
+let RealSubspaceSidebar: typeof SubspaceSidebarComponent;
+beforeAll(async () => {
   const { SubspaceSidebar } = await vi.importActual<typeof import('@/crd/components/space/SubspaceSidebar')>(
     '@/crd/components/space/SubspaceSidebar'
   );
+  RealSubspaceSidebar = SubspaceSidebar;
+}, 30_000);
+
+const renderRealSidebar = () => {
   // biome-ignore lint/style/noNonNullAssertion: the caller waited for the layout's sidebar
-  render(<SubspaceSidebar {...desktopSidebar!} collapsed={false} />);
+  return within(render(<RealSubspaceSidebar {...desktopSidebar!} collapsed={false} />).container);
 };
 
 describe('CrdSubspacePageLayout page request (021 FR-003/FR-005, T020)', () => {
@@ -261,11 +266,11 @@ describe('CrdSubspacePageLayout page request (021 FR-003/FR-005, T020)', () => {
   });
   afterEach(() => window.localStorage.clear());
 
-  test('cold = [NativeRouteResolution, SpacePage, SpaceTree]: the links read the space tree, a toggle sends nothing', async () => {
+  test('cold = [NativeRouteResolution, SpacePage, SpaceNavigation]: the links read the space tree, a toggle sends nothing', async () => {
     window.localStorage.setItem('menuState', 'collapsed');
     const sent = setup();
     await waitFor(() => expect(desktopSidebar?.subspaces).toHaveLength(1));
-    expect(sent.map(shape)).toEqual([['NativeRouteResolution'], ['SpacePage', 'withSpace'], ['SpaceTree']]);
+    expect(sent.map(shape)).toEqual([['NativeRouteResolution'], ['SpacePage', 'withSpace'], ['SpaceNavigation']]);
     expect(sent[2].variables).toEqual({ space: 'l1', treeFirst: 500 });
 
     // expand, collapse again: the tree is cached
@@ -275,22 +280,22 @@ describe('CrdSubspacePageLayout page request (021 FR-003/FR-005, T020)', () => {
     expect(sent).toHaveLength(3);
   });
 
-  test('a phase switch sends nothing: a stage feed filters the cached space tree', async () => {
+  test('the phase switch leaves shell and unconfigured navigation reads alone', async () => {
     sidebar = ['intent', 'updates'];
     const sent = setup();
-    await waitFor(() => expect(sent).toHaveLength(3));
-    expect(sent.map(shape)).toEqual([['NativeRouteResolution'], ['SpacePage', 'withSpace'], ['SpaceTree']]);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent.map(shape)).toEqual([['NativeRouteResolution'], ['SpacePage', 'withSpace']]);
 
     fireEvent.click(screen.getByText('phase b'));
     await settle();
-    expect(sent).toHaveLength(3);
+    expect(sent).toHaveLength(2);
   });
 
-  test('a cold ?phase URL is the same one SpacePage and one space tree', async () => {
+  test('a cold phase URL with no navigation widget fetches only the shell in the layout', async () => {
     sidebar = [];
     const sent = setup(`${PATH}?phase=stage-a`);
-    await waitFor(() => expect(sent).toHaveLength(3));
-    expect(sent.map(shape)).toEqual([['NativeRouteResolution'], ['SpacePage', 'withSpace'], ['SpaceTree']]);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent.map(shape)).toEqual([['NativeRouteResolution'], ['SpacePage', 'withSpace']]);
   });
 
   test('without the create verdict one readable child shows the links widget without Create', async () => {
@@ -300,10 +305,10 @@ describe('CrdSubspacePageLayout page request (021 FR-003/FR-005, T020)', () => {
     expect(desktopSidebar?.widgets).toContain('subspaceLinks');
     expect(desktopSidebar?.onCreateSubspace).toBeUndefined();
 
-    await renderRealSidebar();
-    expect(screen.getByText('Child one')).toBeInTheDocument();
-    expect(screen.getByText('sidebar.showAll')).toBeInTheDocument();
-    expect(screen.queryByText('subspaces.createSubspace')).not.toBeInTheDocument();
+    const renderedSidebar = renderRealSidebar();
+    expect(renderedSidebar.getByText('Child one')).toBeInTheDocument();
+    expect(renderedSidebar.getByText('sidebar.showAll')).toBeInTheDocument();
+    expect(renderedSidebar.queryByText('subspaces.createSubspace')).not.toBeInTheDocument();
     expect(sent).toHaveLength(3);
   });
 
@@ -312,9 +317,9 @@ describe('CrdSubspacePageLayout page request (021 FR-003/FR-005, T020)', () => {
     createSubspace = true;
     setup();
     await waitFor(() => expect(desktopSidebar?.onCreateSubspace).toBeTypeOf('function'));
-    await renderRealSidebar();
-    expect(screen.getByText('Child one')).toBeInTheDocument();
-    expect(screen.getByText('subspaces.createSubspace')).toBeInTheDocument();
+    const renderedSidebar = renderRealSidebar();
+    expect(renderedSidebar.getByText('Child one')).toBeInTheDocument();
+    expect(renderedSidebar.getByText('subspaces.createSubspace')).toBeInTheDocument();
   });
 
   test('a space tree the server does not serve yet: the links widget says so in place, asked once', async () => {
@@ -323,9 +328,9 @@ describe('CrdSubspacePageLayout page request (021 FR-003/FR-005, T020)', () => {
     const sent = setup();
     await waitFor(() => expect(desktopSidebar?.subspacesUnavailableMessage).toBe('tabs.unavailable'));
     expect(desktopSidebar?.subspaces).toEqual([]);
-    await renderRealSidebar();
-    expect(screen.getByText('tabs.unavailable')).toBeInTheDocument();
+    const renderedSidebar = renderRealSidebar();
+    expect(renderedSidebar.getByText('tabs.unavailable')).toBeInTheDocument();
     await settle();
-    expect(sent.map(shape)).toEqual([['NativeRouteResolution'], ['SpacePage', 'withSpace'], ['SpaceTree']]);
+    expect(sent.map(shape)).toEqual([['NativeRouteResolution'], ['SpacePage', 'withSpace'], ['SpaceNavigation']]);
   });
 });

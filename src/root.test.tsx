@@ -24,8 +24,9 @@ const refused: string[] = [];
 const NATIVE_OPERATIONS = new Set([
   'NativeConfiguration',
   'V2Foundation',
-  'ExplorerSpaceTree',
+  'ExplorerRootSpaces',
   'V2Inbox',
+  'V2SecondFactorRequirement',
   'PublicWhiteboardDocument',
 ]);
 /**
@@ -75,11 +76,11 @@ const refuseRestored = (options?: RequestInit): Response | undefined => {
 };
 const payload = {
   data: {
-    subtree: {
-      __typename: 'NodeConnection',
+    spaces: {
+      __typename: 'SpaceConnection',
       edges: [
         {
-          __typename: 'NodeEdge',
+          __typename: 'SpaceEdge',
           node: {
             __typename: 'Space',
             id: '019a0000-0000-7000-8000-000000000001',
@@ -237,7 +238,7 @@ describe('foundation root composition', () => {
             ? { config: foundation.config }
             : body.operationName === 'V2Foundation'
               ? foundation
-              : body.operationName === 'ExplorerSpaceTree'
+              : body.operationName === 'ExplorerRootSpaces'
                 ? payload.data
                 : body.operationName === 'V2Inbox'
                   ? {
@@ -247,9 +248,23 @@ describe('foundation root composition', () => {
                         unread: { __typename: 'UnreadCounts', notifications: 2, byCategory: [] },
                       },
                     }
-                  : undefined;
+                  : body.operationName === 'V2SecondFactorRequirement'
+                    ? {
+                        viewer: {
+                          __typename: 'Viewer',
+                          id: foundation.viewer.id,
+                          secondFactorRequirement: {
+                            covered: false,
+                            deadline: null,
+                            satisfied: false,
+                            secondWayNeeded: false,
+                          },
+                        },
+                      }
+                    : undefined;
         if (!data) throw new Error(`Unserved operation: ${body.operationName}`);
-        return new Response(JSON.stringify({ data, extensions: { requestContext: memberContext } }), {
+        const requestContext = body.operationName === 'NativeConfiguration' ? anonymousContext : memberContext;
+        return new Response(JSON.stringify({ data, extensions: { requestContext } }), {
           headers: { 'Content-Type': 'application/json' },
         });
       })
@@ -264,18 +279,19 @@ describe('foundation root composition', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await screen.findByText('header.unreadNotifications');
     expect(requests.map(request => request.operationName).sort()).toEqual([
-      'ExplorerSpaceTree',
+      'ExplorerRootSpaces',
       'NativeConfiguration',
       'V2Foundation',
       'V2Inbox',
+      'V2SecondFactorRequirement',
     ]);
-    // Upstream's restored pieces send their own documents, which the native server refuses: the conversation-events
-    // subscription and the second-factor reminder (#10621). The notifications are the native inbox's; the language
-    // offer's invitation tier reads natively (V2InvitationSuggestedLanguage), so upstream's UserPendingMemberships is
-    // no longer sent.
-    expect([...new Set(refused)].sort()).toEqual(['ConversationEvents', 'SecondFactorRequirement']);
+    expect(refused).toEqual([]);
     expect(requests.find(request => request.operationName === 'V2Inbox')?.variables).toEqual({ showInbox: false });
-    expect(requests.every(request => request.credentials === 'include')).toBe(true);
+    expect(
+      requests.every(
+        request => request.credentials === (request.operationName === 'NativeConfiguration' ? 'omit' : 'include')
+      )
+    ).toBe(true);
   });
 
   it('loads independent configuration and foundation with the actual layout and cached explorer', async () => {
@@ -297,7 +313,7 @@ describe('foundation root composition', () => {
           variables: body.variables,
           credentials: options?.credentials,
         });
-        if (!['NativeConfiguration', 'V2Foundation', 'ExplorerSpaceTree'].includes(body.operationName))
+        if (!['NativeConfiguration', 'V2Foundation', 'ExplorerRootSpaces'].includes(body.operationName))
           throw new Error(`Unserved operation: ${body.operationName}`);
         const data =
           body.operationName === 'NativeConfiguration'
@@ -317,9 +333,9 @@ describe('foundation root composition', () => {
       origin: new URL('/', window.location.origin).href,
       resolveHomepage: false,
     });
-    expect(requests.find(request => request.operationName === 'ExplorerSpaceTree')).toEqual({
-      operationName: 'ExplorerSpaceTree',
-      variables: { platform: foundationTestData().config.platformId },
+    expect(requests.find(request => request.operationName === 'ExplorerRootSpaces')).toEqual({
+      operationName: 'ExplorerRootSpaces',
+      variables: { first: 24 },
       credentials: 'include',
     });
     expect(screen.getByRole('banner')).toBeVisible();
@@ -380,22 +396,23 @@ describe('foundation root composition', () => {
         const data =
           body.operationName === 'NativeConfiguration'
             ? { config: foundationTestData().config }
-            : body.operationName === 'ExplorerSpaceTree'
+            : body.operationName === 'ExplorerRootSpaces'
               ? payload.data
               : undefined;
         if (!data) throw new Error(`Unserved operation: ${body.operationName}`);
-        return new Response(JSON.stringify({ data, extensions: { requestContext: memberContext } }), {
+        const requestContext = body.operationName === 'NativeConfiguration' ? anonymousContext : memberContext;
+        return new Response(JSON.stringify({ data, extensions: { requestContext } }), {
           headers: { 'Content-Type': 'application/json' },
         });
       })
     );
     render(<Root />);
     await waitFor(() =>
-      expect(requests.filter(request => request.operationName === 'ExplorerSpaceTree')).toHaveLength(1)
+      expect(requests.filter(request => request.operationName === 'ExplorerRootSpaces')).toHaveLength(1)
     );
-    expect(requests.find(request => request.operationName === 'ExplorerSpaceTree')).toEqual({
-      operationName: 'ExplorerSpaceTree',
-      variables: { platform: foundationTestData().config.platformId },
+    expect(requests.find(request => request.operationName === 'ExplorerRootSpaces')).toEqual({
+      operationName: 'ExplorerRootSpaces',
+      variables: { first: 24 },
       credentials: 'include',
     });
     expect(await screen.findByRole('link', { name: /Example root/ })).toBeVisible();
@@ -455,7 +472,7 @@ describe('foundation root composition', () => {
             ? { config: foundation.config }
             : body.operationName === 'V2Foundation'
               ? foundation
-              : body.operationName === 'ExplorerSpaceTree'
+              : body.operationName === 'ExplorerRootSpaces'
                 ? payload.data
                 : undefined;
         if (!data) throw new Error(`Unexpected operation: ${body.operationName}`);

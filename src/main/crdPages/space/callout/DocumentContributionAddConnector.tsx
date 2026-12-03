@@ -2,12 +2,9 @@ import { ApolloError, useApolloClient } from '@apollo/client';
 import { FileText } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  useCreateCollaboraDocumentOnCalloutMutation,
-  useImportCollaboraDocumentMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import type { AuthorizationPrivilege, CollaboraDocumentType } from '@/core/apollo/generated/graphql-schema';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import { useCalloutCreateResponseMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import type { DocType } from '@/core/apollo/generated-v2/graphql-schema';
+import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { promiseAllSettledThrottled } from '@/core/utils/promiseAllSettledThrottled';
@@ -30,9 +27,13 @@ import {
   COLLABORA_IMPORT_MAX_BYTES,
 } from '@/domain/collaboration/calloutContributions/collaboraDocument/collaboraImportFormats';
 import { deriveCollaboraImportErrorMessage } from '@/domain/collaboration/calloutContributions/collaboraDocument/deriveCollaboraImportErrorMessage';
+import { filenameWithoutExtension } from '@/domain/collaboration/calloutContributions/collaboraDocument/filenameWithoutExtension';
 import { validateCollaboraImportFile } from '@/domain/collaboration/calloutContributions/collaboraDocument/validateCollaboraImportFile';
+import { documentResponseBlueprint } from '@/domain/collaboration/calloutContributions/documentResponseBlueprint';
 import useLoadingState from '@/domain/shared/utils/useLoadingState';
+import { COLLABORA_TYPE } from '@/main/crdPages/space/dataMappers/calloutDataMapper';
 import { DocumentContributionConnector } from './DocumentContributionConnector';
+import { useOfficeDocumentImport } from './useOfficeDocumentImport';
 
 // `open` + `onOpenChange` form a discriminated pair: pass both (controlled) or neither
 // (uncontrolled). Passing only one would compile but leave the dialog inert in one direction.
@@ -41,8 +42,8 @@ type UncontrolledOpen = { open?: undefined; onOpenChange?: undefined };
 
 type DocumentContributionAddConnectorProps = {
   calloutId: string;
-  /** Threaded to the "just created" editor's rename-permission check (research R10). */
-  calloutPrivileges?: AuthorizationPrivilege[];
+  /** The space whose tree holds the callout (its calloutsSetId), reloaded after a create. */
+  spaceId: string | undefined;
   onCreated?: () => void;
   /** When true, suppresses the in-grid trigger card; a parent renders its own trigger and controls `open`. */
   inlineTrigger?: boolean;
@@ -50,15 +51,12 @@ type DocumentContributionAddConnectorProps = {
 
 const DEFAULT_DOCUMENT_TYPE: CollaboraDocumentTypeValue = 'WORDPROCESSING';
 
-const HANDLED_IMPORT_CODES = ['FORMAT_NOT_SUPPORTED', 'STORAGE_UPLOAD_FAILED', 'STORAGE_SERVICE_UNAVAILABLE'] as const;
+// A blank response document's DocType from the picked Collabora type (a PDF is import-only, so the picker offers none).
+const docTypeOf = (collaboraType: string | undefined) =>
+  (Object.keys(COLLABORA_TYPE) as DocType[]).find(docType => COLLABORA_TYPE[docType] === collaboraType);
 
-// Decisions are driven by the structured `extensions.code`, never the error's message.
-const importFailureCode = (err: unknown) =>
-  err instanceof ApolloError
-    ? (err.graphQLErrors.find(gqlErr =>
-        HANDLED_IMPORT_CODES.includes(gqlErr.extensions?.code as (typeof HANDLED_IMPORT_CODES)[number])
-      )?.extensions?.code as (typeof HANDLED_IMPORT_CODES)[number] | undefined)
-    : undefined;
+/** The status of an import's refused upload, carried as the error's cause. */
+const failureCause = (err: unknown) => (err instanceof Error ? err.cause : undefined);
 
 type BatchItem = StagedDocumentItem & { file: File };
 
@@ -93,7 +91,7 @@ const checkImportFile = (file: File): LeftOutReason | null => {
  */
 export function DocumentContributionAddConnector({
   calloutId,
-  calloutPrivileges,
+  spaceId,
   onCreated,
   inlineTrigger,
   open: controlledOpen,
@@ -114,8 +112,10 @@ export function DocumentContributionAddConnector({
   const [documentType, setDocumentType] = useState<CollaboraDocumentTypeValue>(DEFAULT_DOCUMENT_TYPE);
   const [file, setFile] = useState<File | null>(null);
   const [importError, setImportError] = useState<DocumentImportError | null>(null);
-  const [importDocument] = useImportCollaboraDocumentMutation();
-  const [createDocument] = useCreateCollaboraDocumentOnCalloutMutation();
+  const [createResponse] = useCalloutCreateResponseMutation();
+  const importDocument = useOfficeDocumentImport();
+  const serverErrorMessage = useServerErrorMessage();
+  const handleApolloError = useApolloErrorHandler();
   const [editingContributionId, setEditingContributionId] = useState<string | undefined>();
   // A multi-file selection: one document per file, imported together, no editor afterwards.
   const [batch, setBatch] = useState<BatchItem[]>([]);
@@ -184,16 +184,31 @@ export function DocumentContributionAddConnector({
     setBatch(selection.kept.map(toBatchItem));
   };
 
-  // Every batch file already passed the local size check, so STORAGE_UPLOAD_FAILED gets the
-  // generic retry message rather than a size one.
+  // The documents exist; a failed tree reload only delays seeing them.
+  const reloadTree = () =>
+    client.refetchQueries({ include: ['SpacePostResponses', 'SpaceTree'] }).catch(() => undefined);
+
+  const createResponseDocument = async (displayName: string, document: DocType | { adopt: string }) => {
+    const { data } = await createResponse({
+      variables: { input: { parent: calloutId, blueprint: documentResponseBlueprint(displayName, document) } },
+    });
+    return data?.createPost.node.id;
+  };
+
+  // An import (an office file or a PDF) is a draft of the callout's space made from the file, which the new response
+  // adopts as its document (useOfficeDocumentImport).
+  const importFile = async (importedFile: File, displayName: string) => {
+    if (!spaceId) throw new Error('The callout has no space to import the document into');
+    const draft = await importDocument(spaceId, importedFile, displayName);
+    return createResponseDocument(displayName, { adopt: draft });
+  };
+
   const importErrorMessage = (err: unknown) => {
-    const code = importFailureCode(err);
-    if (code === 'FORMAT_NOT_SUPPORTED') {
-      return t('callout.documentImportErrorUnsupported', { formats: formatList });
-    }
-    if (code === 'STORAGE_SERVICE_UNAVAILABLE') return t('callout.documentImportErrorServiceUnavailable');
-    if (!code) logError(new Error('Document contribution import failed', { cause: err as Error }));
-    return t('callout.documentImportFailed');
+    const cause = failureCause(err);
+    if (cause === 415) return t('callout.documentImportErrorUnsupported', { formats: formatList });
+    if (!(err instanceof ApolloError))
+      logError(new Error('Document contribution import failed', { cause: err as Error }));
+    return serverErrorMessage(err, t('callout.documentImportFailed'));
   };
 
   const importBatch = async () => {
@@ -201,10 +216,7 @@ export function DocumentContributionAddConnector({
     const results = await promiseAllSettledThrottled(
       batch.map(item => async () => {
         try {
-          await importDocument({
-            variables: { file: item.file, uploadData: { calloutID: calloutId } },
-            context: OWN_ERROR_HANDLING,
-          });
+          await importFile(item.file, filenameWithoutExtension(item.file.name));
           setBatch(prev => prev.filter(staged => staged.key !== item.key));
         } catch (err) {
           const error = importErrorMessage(err);
@@ -217,12 +229,8 @@ export function DocumentContributionAddConnector({
       MAX_CONCURRENT_UPLOADS
     );
     if (results.some(result => result.status === 'fulfilled')) {
+      await reloadTree();
       onCreated?.();
-      try {
-        await client.refetchQueries({ include: ['CalloutDetails', 'CalloutContributions'] });
-      } catch {
-        // The documents exist; a failed list refresh only delays seeing them.
-      }
     }
     if (results.every(result => result.status === 'fulfilled')) closeDialog();
   };
@@ -235,72 +243,36 @@ export function DocumentContributionAddConnector({
       return;
     }
     if (file) {
-      // Upload path — the document type is derived server-side from the file's sniffed MIME, so it
-      // is NOT sent. The title is sent only when the user typed something other than the default;
-      // otherwise the server derives it from the uploaded filename.
-      const displayNameOverride = trimmedName && trimmedName !== fallbackName ? trimmedName : undefined;
+      // Upload path — the document type follows the file. The title is the one the user typed, or else the
+      // uploaded filename without its extension.
+      const displayName =
+        trimmedName && trimmedName !== fallbackName ? trimmedName : filenameWithoutExtension(file.name);
       try {
-        const { data } = await importDocument({
-          variables: {
-            file,
-            uploadData: { calloutID: calloutId, ...(displayNameOverride ? { displayName: displayNameOverride } : {}) },
-          },
-          refetchQueries: ['CalloutDetails', 'CalloutContributions'],
-          awaitRefetchQueries: true,
-        });
+        const createdPostId = await importFile(file, displayName);
+        await reloadTree();
         onCreated?.();
         closeDialog();
-        const createdContributionId = data?.importCollaboraDocument.id;
-        if (createdContributionId) setEditingContributionId(createdContributionId);
+        if (createdPostId) setEditingContributionId(createdPostId);
       } catch (err) {
-        // Maps server errors the same way the framing-upload flow does.
-        const code = importFailureCode(err);
-        if (code === 'FORMAT_NOT_SUPPORTED') {
-          setImportError({ kind: 'extension', received: '' });
-          return;
-        }
-        if (code === 'STORAGE_UPLOAD_FAILED') {
-          setImportError({ kind: 'size', bytes: file.size, maxBytes: COLLABORA_IMPORT_MAX_BYTES });
-          return;
-        }
-        if (code === 'STORAGE_SERVICE_UNAVAILABLE') {
-          notify(t('callout.documentImportErrorServiceUnavailable'), 'error');
-          return;
-        }
-        logError(new Error('Document contribution import failed', { cause: err as Error }));
+        // A staged file hides the inline import error, so every failure is a notification.
+        notify(importErrorMessage(err), 'error');
       }
       return;
     }
 
     // Blank-create path — an empty document with the chosen title and type.
-    if (!trimmedName) return;
+    const docType = docTypeOf(documentType);
+    if (!trimmedName || !docType) return;
     try {
-      const { data } = await createDocument({
-        variables: {
-          calloutId,
-          collaboraDocument: {
-            displayName: trimmedName,
-            documentType: documentType as CollaboraDocumentType,
-          },
-        },
-        refetchQueries: ['CalloutDetails', 'CalloutContributions'],
-        awaitRefetchQueries: true,
-      });
+      const postId = await createResponseDocument(trimmedName, docType);
+      await reloadTree();
       onCreated?.();
       closeDialog();
-      const createdContributionId = data?.createContributionOnCallout.id;
-      if (createdContributionId) setEditingContributionId(createdContributionId);
+      if (postId) setEditingContributionId(postId);
     } catch (err) {
-      const code =
-        err instanceof ApolloError
-          ? err.graphQLErrors.find(gqlErr => gqlErr.extensions?.code === 'STORAGE_SERVICE_UNAVAILABLE')?.extensions
-              ?.code
-          : undefined;
-      if (code === 'STORAGE_SERVICE_UNAVAILABLE') {
-        notify(t('callout.documentImportErrorServiceUnavailable'), 'error');
-        return;
-      }
-      logError(new Error('Document contribution create failed', { cause: err as Error }));
+      // The native client has no global error link: the server's reason is shown here, and the dialog stays open.
+      if (!(err instanceof ApolloError)) throw err;
+      handleApolloError(err);
     }
   });
 
@@ -384,7 +356,6 @@ export function DocumentContributionAddConnector({
         <DocumentContributionConnector
           open={true}
           contributionId={editingContributionId}
-          calloutPrivileges={calloutPrivileges}
           onClose={() => setEditingContributionId(undefined)}
         />
       )}

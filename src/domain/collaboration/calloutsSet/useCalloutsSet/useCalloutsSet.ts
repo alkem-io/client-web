@@ -1,149 +1,31 @@
-import { cloneDeep } from 'lodash-es';
-import {
-  useCalloutDetailsLazyQuery,
-  useCalloutsOnCalloutsSetUsingClassificationQuery,
-  useUpdateCalloutsSortOrderMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import {
-  AuthorizationPrivilege,
-  type CalloutsOnCalloutsSetUsingClassificationQueryVariables,
-  CalloutVisibility,
-} from '@/core/apollo/generated/graphql-schema';
-import useSpacePermissionsAndEntitlements from '@/domain/space/hooks/useSpacePermissionsAndEntitlements';
-import type { CalloutModelLightExtended } from '../../callout/models/CalloutModelLight';
+import { treePosts, useSpaceTree } from '@/domain/space/hooks/useSpacePage';
 import { useCalloutsSetAuthorization } from '../authorization/useCalloutsSetAuthorization';
-import type { ClassificationTagsetModel } from '../Classification/ClassificationTagset.model';
-import { classificationTagsetModelToTagsetArgs } from '../Classification/ClassificationTagset.utils';
 
 interface UseCalloutsSetParams {
   calloutsSetId: string | undefined;
-  classificationTagsets: ClassificationTagsetModel[];
-  includeClassification?: boolean | undefined;
-  tagsFilter?: string[] | undefined;
   skip?: boolean;
 }
 
-export type OrderUpdate = (relatedCalloutIds: string[]) => string[];
-
 export interface UseCalloutsSetProvided {
   calloutsSetId: string | undefined;
-  calloutsSetAuthorization: { myPrivileges?: AuthorizationPrivilege[] } | undefined;
-  callouts: CalloutModelLightExtended[] | undefined;
+  callouts: ReturnType<typeof treePosts> | undefined;
   canCreateCallout: boolean;
   loading: boolean;
-  refetchCallouts: (variables?: Partial<CalloutsOnCalloutsSetUsingClassificationQueryVariables>) => void;
-  refetchCallout: (calloutId: string) => void;
-  onCalloutsSortOrderUpdate: (movedCalloutId: string) => (update: OrderUpdate) => Promise<unknown>;
 }
 
-const useCalloutsSet = ({
-  calloutsSetId,
-  classificationTagsets,
-  includeClassification,
-  tagsFilter,
-  skip,
-}: UseCalloutsSetParams): UseCalloutsSetProvided => {
-  const { canCreateCallout, loading: authorizationLoading } = useCalloutsSetAuthorization({ calloutsSetId });
-
-  const withClassificationDetails =
-    includeClassification === undefined ? classificationTagsets.length > 0 : includeClassification;
-
-  const variables: CalloutsOnCalloutsSetUsingClassificationQueryVariables = {
-    calloutsSetId: calloutsSetId!,
-    classificationTagsets: classificationTagsetModelToTagsetArgs(classificationTagsets),
-    withClassification: withClassificationDetails,
-    tagsFilter,
-  } as const;
-
-  const {
-    data: calloutsData,
-    loading: calloutsLoading,
-    refetch: refetchCallouts,
-  } = useCalloutsOnCalloutsSetUsingClassificationQuery({
-    variables,
-    fetchPolicy: 'cache-and-network',
-    skip: skip || !calloutsSetId,
-  });
-
-  const [getCalloutDetails] = useCalloutDetailsLazyQuery({
-    fetchPolicy: 'cache-and-network',
-  });
-
-  const refetchCallout = (calloutId: string) => {
-    getCalloutDetails({
-      variables: {
-        calloutId,
-        withClassification: withClassificationDetails,
-      },
-    });
-  };
-
-  // If we are not in a space, these will be just empty arrays
-  const { permissions, entitlements } = useSpacePermissionsAndEntitlements();
-  const canBeSavedAsTemplate = permissions.canSaveAsTemplate && entitlements.entitledToSaveAsTemplate;
-
-  const calloutsSet = calloutsData?.lookup.calloutsSet;
-
-  const callouts = calloutsSet?.callouts
-    ?.map(cloneDeep) // Clone to be able to modify the callouts
-    .map(({ authorization, ...callout }) => {
-      const draft = callout?.settings.visibility === CalloutVisibility.Draft;
-      const editable = authorization?.myPrivileges?.includes(AuthorizationPrivilege.Update) ?? false;
-      const movable = calloutsSet.authorization?.myPrivileges?.includes(AuthorizationPrivilege.Update) ?? false;
-
-      const classification = callout.classification;
-
-      const result: CalloutModelLightExtended = {
-        ...callout,
-        calloutsSetId: calloutsSet.id,
-        classification,
-        framing: {
-          profile: callout.framing.profile,
-          type: callout.framing.type,
-        },
-        authorization,
-        draft,
-        editable,
-        movable,
-        canBeSavedAsTemplate,
-        classificationTagsets,
-      };
-      return result;
-    });
-
-  const submitCalloutsSortOrder = (calloutIds: string[]) => {
-    if (!calloutsSet) {
-      throw new Error('CalloutsSet is not loaded yet.');
-    }
-    return updateCalloutsSortOrderMutation({
-      variables: {
-        calloutsSetID: calloutsSet.id,
-        calloutIds,
-      },
-    });
-  };
-
-  const sortedCallouts = callouts?.sort((a, b) => a.sortOrder - b.sortOrder);
-
-  const onCalloutsSortOrderUpdate = () => {
-    const relatedCalloutIds = sortedCallouts?.map(callout => callout.id) ?? [];
-    return (update: OrderUpdate) => {
-      const nextIds = update(relatedCalloutIds);
-      return submitCalloutsSortOrder(nextIds);
-    };
-  };
-
-  const [updateCalloutsSortOrderMutation] = useUpdateCalloutsSortOrderMutation();
+/**
+ * Natively the set is its space (021 F029): its callouts are the space's own posts in its space tree, in their designed
+ * order, as the space feed reads them (useSpaceFeed); the feed connector reorders them itself.
+ */
+const useCalloutsSet = ({ calloutsSetId, skip }: UseCalloutsSetParams): UseCalloutsSetProvided => {
+  const { canCreateCallout, loading: authorizationLoading } = useCalloutsSetAuthorization({ calloutsSetId, skip });
+  const { tree, notServed } = useSpaceTree(skip ? undefined : calloutsSetId);
 
   return {
     calloutsSetId,
-    calloutsSetAuthorization: calloutsSet?.authorization,
-    callouts,
+    callouts: tree && treePosts(tree),
     canCreateCallout,
-    loading: calloutsLoading || authorizationLoading,
-    refetchCallouts,
-    refetchCallout,
-    onCalloutsSortOrderUpdate,
+    loading: (Boolean(calloutsSetId) && !skip && !tree && !notServed) || authorizationLoading,
   };
 };
 

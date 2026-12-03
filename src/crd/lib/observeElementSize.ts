@@ -1,8 +1,13 @@
 const listeners = new Map<Element, Set<() => void>>();
 let observer: ResizeObserver | undefined;
 
-/** Read measured sizes after layout, using one observation batch for the whole list. */
-export function observeElementSize(element: Element, onResize: () => void) {
+/** Read measured sizes after layout; `batched` shares one observation batch across the whole list. */
+export function observeElementSize(element: Element, onResize: () => void, batched = false) {
+  if (!batched) {
+    const own = new ResizeObserver(onResize);
+    own.observe(element);
+    return () => own.disconnect();
+  }
   observer ??= new ResizeObserver(entries => {
     for (const { target } of entries) {
       for (const listener of listeners.get(target) ?? []) listener();

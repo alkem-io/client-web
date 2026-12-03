@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useUpdateCollaboraDocumentMutation } from '@/core/apollo/generated/apollo-hooks';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import { useRenameMemoDocumentMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { SMALL_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
 import { displayNameValidator } from '@/core/ui/forms/validator/displayNameValidator';
@@ -25,7 +24,7 @@ export type UseRenameCollaboraDocumentArgs = {
 /**
  * Rename mechanics for a Collabora (OfficeDocs) document — draft/editing/saving
  * state, validation with the shared display-name rules, an unchanged no-op, and
- * persistence via the existing `updateCollaboraDocument` mutation. Backs the inline
+ * persistence via the native `updateDocument` (RenameMemoDocument, any document's name). Backs the inline
  * `CollaboraDocumentDisplayName` control on the editor header and the callout edit
  * dialog's document box, and is reusable for future contribution surfaces.
  */
@@ -37,9 +36,7 @@ export function useRenameCollaboraDocument({
   const { t } = useTranslation('crd-space');
   const serverErrorMessage = useServerErrorMessage();
   // A failed save is shown inline through `error`, beside the validation messages.
-  const [updateCollaboraDocument, { loading: saving }] = useUpdateCollaboraDocumentMutation({
-    context: OWN_ERROR_HANDLING,
-  });
+  const [renameDocument, { loading: saving }] = useRenameMemoDocumentMutation();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -100,9 +97,7 @@ export function useRenameCollaboraDocument({
     }
     savingRef.current = true;
     try {
-      await updateCollaboraDocument({
-        variables: { updateData: { ID: collaboraDocumentId, displayName: trimmed } },
-      });
+      await renameDocument({ variables: { id: collaboraDocumentId, displayName: trimmed } });
       setEditing(false);
       setError(null);
       return true;

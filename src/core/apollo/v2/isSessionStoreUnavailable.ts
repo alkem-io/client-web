@@ -1,5 +1,17 @@
 import type { ApolloError } from '@apollo/client';
 
+export const isSecondFactorRequired = (network: unknown): boolean => {
+  if (!network || typeof network !== 'object' || !('statusCode' in network) || network.statusCode !== 403) return false;
+  const result = 'result' in network ? network.result : undefined;
+  return Boolean(
+    result &&
+      typeof result === 'object' &&
+      'errors' in result &&
+      Array.isArray(result.errors) &&
+      result.errors.some(error => error?.extensions?.code === 'SECOND_FACTOR_REQUIRED')
+  );
+};
+
 export const isInvalidSession = (error: ApolloError | undefined): boolean => {
   const network = error?.networkError;
   return !!network && 'statusCode' in network && network.statusCode === 401;

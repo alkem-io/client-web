@@ -11,7 +11,7 @@ type SpacesContent = Extract<NonNullable<PostBodyFragment['content']>, { __typen
 
 /**
  * Integration layer for a Spaces-collection callout (feature 013). Fetches the
- * host space's subspaces via `useCrdSpaceSubspaces(calloutId)` and wires them to
+ * host space's subspaces from the cached post (`useCachedPost(calloutId)`) and wires them to
  * the presentational `SpaceCollection` (a thin wrapper over `SpaceSubspacesList`),
  * plus subspace-card navigation. The CRD renderer stays purely presentational.
  */

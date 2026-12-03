@@ -328,17 +328,17 @@ describe('MessageAttachments', () => {
     expect(screen.queryByText('messageAttachments.videoUnavailableHint')).not.toBeInTheDocument();
   });
 
-  test.each([
-    undefined,
-    'javascript:alert(1)',
-  ])('does not offer playback or download for unavailable video URL %s', url => {
-    render(<MessageAttachments attachments={[{ ...video, url }]} />);
-    expect(screen.queryByLabelText(`messageAttachments.videoLabel:${video.displayName}`)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
-    expect(screen.getByText(video.displayName)).toBeInTheDocument();
-    expect(screen.getByText('messageAttachments.unavailableNoDownload')).toBeInTheDocument();
-    expect(screen.queryByText('messageAttachments.videoUnavailableHint')).not.toBeInTheDocument();
-  });
+  test.each([undefined, 'javascript:alert(1)'])(
+    'does not offer playback or download for unavailable video URL %s',
+    url => {
+      render(<MessageAttachments attachments={[{ ...video, url }]} />);
+      expect(screen.queryByLabelText(`messageAttachments.videoLabel:${video.displayName}`)).not.toBeInTheDocument();
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      expect(screen.getByText(video.displayName)).toBeInTheDocument();
+      expect(screen.getByText('messageAttachments.unavailableNoDownload')).toBeInTheDocument();
+      expect(screen.queryByText('messageAttachments.videoUnavailableHint')).not.toBeInTheDocument();
+    }
+  );
 
   test('renders a non-http(s) URL as a non-interactive unavailable chip', () => {
     const unsafe: MessageAttachment = { ...file, id: 'att-unsafe', url: 'javascript:alert(1)' };

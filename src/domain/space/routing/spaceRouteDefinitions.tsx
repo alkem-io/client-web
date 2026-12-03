@@ -1,15 +1,8 @@
 import type { PropsWithChildren } from 'react';
 import { ResolveState, SpaceKind } from '@/core/apollo/generated-v2/graphql-schema';
-import { useWasNotServed } from '@/core/apollo/v2/readAvailability';
 import type { PreparedRoute } from '@/core/routing/RouteWorkProviders';
 import { routeResolutionQuery, routeResolutionVariables } from '@/core/routing/routeResolutionQuery';
-import {
-  spacePageNeeds,
-  spacePageQuery,
-  spacePageVariables,
-  spaceTreeQuery,
-  spaceTreeVariables,
-} from '@/domain/space/hooks/spacePageQueries';
+import { spacePageNeeds, spacePageQuery, spacePageVariables } from '@/domain/space/hooks/spacePageQueries';
 import { nameOfUrl } from '@/main/routing/urlParams';
 
 type ReadProps = PropsWithChildren<{ pathname?: string }>;
@@ -41,20 +34,7 @@ function SpacePageRead({ children, pathname }: ReadProps) {
   );
 }
 
-function SpaceTreeRead({ children, pathname }: ReadProps) {
-  const id = useResolvedSpaceId(pathname);
-  const treeRefused = useWasNotServed('tree', id);
-  return (
-    <spaceTreeQuery.Provider
-      variables={id ? spaceTreeVariables(id) : undefined}
-      fetchPolicy={treeRefused ? 'cache-only' : undefined}
-    >
-      {children}
-    </spaceTreeQuery.Provider>
-  );
-}
-
-const landingReads = [SpacePageRead, SpaceTreeRead];
+const landingReads = [SpacePageRead];
 export const spaceIndexRoute = {
   index: true,
   load: () => import('@/main/crdPages/space/tabs/CrdSpaceTabbedPages'),

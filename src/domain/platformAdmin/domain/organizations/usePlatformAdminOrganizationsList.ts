@@ -1,210 +1,110 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  refetchPlatformAdminOrganizationsListQuery,
-  useAdminOrganizationVerifyMutation,
-  useAssignLicensePlanToAccountMutation,
-  useDeleteOrganizationMutation,
-  usePlatformAdminOrganizationsListQuery,
-  usePlatformLicensingPlansQuery,
-  useRevokeLicensePlanFromAccountMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import { LicensingCredentialBasedPlanType } from '@/core/apollo/generated/graphql-schema';
+  useNativeAdminAccountPlansQuery,
+  useNativeAdminAssignAccountPlanMutation,
+  useNativeAdminOrganizationsQuery,
+  useNativeAdminParkOrganizationMutation,
+  useNativeAdminRevokeAccountPlanMutation,
+  useNativeAdminVerifyOrganizationMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { VerificationState } from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useNotification } from '@/core/ui/notifications/useNotification';
-import {
-  OrgVerificationLifecycleEvents,
-  OrgVerificationLifecycleStates,
-} from '@/domain/community/organization/model/OrganizationVerification';
 import type { SearchableListItem } from '@/domain/shared/components/SearchableList/SearchableListTypes';
 import { buildSettingsUrl } from '@/main/routing/urlBuilders';
 
 const PAGE_SIZE = 10;
 
 export const usePlatformAdminOrganizationsList = () => {
-  const [searchTerm, setSearchTerm] = useState('');
-
-  // Call the query hook directly instead of passing it to usePaginatedQuery
+  const [searchTerm, onSearchTermChange] = useState('');
+  const { t } = useTranslation();
+  const notify = useNotification();
+  const unavailable = () => notify(t('apollo.errors.userMessages.operations.notAvailableYet'), 'error');
   const {
     data,
     loading,
-    fetchMore: fetchMoreRaw,
     error,
-  } = usePlatformAdminOrganizationsListQuery({
-    variables: {
-      first: PAGE_SIZE,
-      filter: { displayName: searchTerm },
-    },
+    fetchMore: fetchMoreRaw,
+  } = useNativeAdminOrganizationsQuery({
+    variables: { first: PAGE_SIZE, search: searchTerm || undefined },
+    notifyOnNetworkStatusChange: true,
+    context: OWN_ERROR_HANDLING,
   });
-
-  const pageInfo = data?.platformAdmin.organizations.pageInfo;
+  const pageInfo = data?.actors.pageInfo;
   const hasMore = pageInfo?.hasNextPage ?? false;
-  const total = data?.platformAdmin.organizations.total;
-
-  const fetchMore = async (itemsNumber = PAGE_SIZE) => {
-    if (!data) {
-      return;
-    }
-
+  const fetchMore = async (first = PAGE_SIZE) => {
+    if (!pageInfo?.endCursor || !hasMore || loading) return;
     await fetchMoreRaw({
-      variables: {
-        first: itemsNumber,
-        after: pageInfo?.endCursor,
-        filter: { displayName: searchTerm },
-      },
-    });
+      variables: { first, after: pageInfo.endCursor },
+      updateQuery: (previous, { fetchMoreResult }) => ({
+        actors: { ...fetchMoreResult.actors, edges: [...previous.actors.edges, ...fetchMoreResult.actors.edges] },
+      }),
+    }).catch(unavailable);
   };
 
-  const { t } = useTranslation();
-  const notify = useNotification();
-
-  const [deleteOrganization] = useDeleteOrganizationMutation({
-    // The admin list reads `platformAdmin.organizations`, not the root
-    // `organizationsPaginated` the previous cache eviction targeted — so a
-    // deleted row stayed on screen until a reload (027 R-F.2 sandbox walk,
-    // 2026-09-16). Refetch the list the way the license handlers below do.
-    refetchQueries: [
-      refetchPlatformAdminOrganizationsListQuery({
-        first: PAGE_SIZE,
-        filter: { displayName: searchTerm },
-      }),
-    ],
-    awaitRefetchQueries: true,
+  const nodes = (data?.actors.edges ?? []).flatMap(({ node }) => (node.__typename === 'Organization' ? [node] : []));
+  const organizations = nodes.map<SearchableListItem>(({ id, url, about, can, verification, account }) => ({
+    id,
+    value: about?.displayName ?? '',
+    url: buildSettingsUrl(url ?? ''),
+    verified: verification == null ? undefined : verification === VerificationState.Verified,
+    accountId: account?.id,
+    activeLicensePlanIds: account?.planAssignments.map(({ plan }) => plan.id),
+    orgPrivileges: can.privileges,
+    verificationPrivileges: can.privileges,
+  }));
+  const mutationOptions = { refetchQueries: ['NativeAdminOrganizations'], awaitRefetchQueries: true };
+  const [park] = useNativeAdminParkOrganizationMutation({
+    ...mutationOptions,
     onCompleted: () => notify(t('pages.admin.organization.notifications.organization-removed'), 'success'),
   });
-
-  const handleDelete = (item: SearchableListItem) =>
-    deleteOrganization({
-      variables: {
-        input: {
-          ID: item.id,
-        },
-      },
-    });
-
-  const [verifyOrg] = useAdminOrganizationVerifyMutation();
-  const platformLicensePlans = usePlatformLicensingPlansQuery();
-
+  const [verify] = useNativeAdminVerifyOrganizationMutation({ ...mutationOptions, context: OWN_ERROR_HANDLING });
   const handleVerification = async (item: SearchableListItem) => {
-    const orgFullData = data?.platformAdmin.organizations?.organization?.find(org => org.id === item.id);
-
-    if (!orgFullData) {
+    const state = nodes.find(({ id }) => id === item.id)?.verification;
+    if (state == null) {
+      unavailable();
       return;
     }
-
-    if (orgFullData.verification.state === OrgVerificationLifecycleStates.manuallyVerified) {
-      await verifyOrg({
-        variables: {
-          input: {
-            eventName: OrgVerificationLifecycleEvents.RESET,
-            organizationVerificationID: orgFullData.verification.id,
-          },
-        },
-      });
-    } else {
-      // in case the VERIFICATION_REQUEST is not available, try to complete with MANUALLY_VERIFY.
-      // A failure here falls through to MANUALLY_VERIFY below, so it must not surface its own toast.
-      try {
-        await verifyOrg({
-          variables: {
-            input: {
-              eventName: OrgVerificationLifecycleEvents.VERIFICATION_REQUEST,
-              organizationVerificationID: orgFullData.verification.id,
-            },
-          },
-          context: OWN_ERROR_HANDLING,
-        });
-      } catch (_error) {
-        // ignore errors if the verification_request fails we still try to manually verify
+    try {
+      if (state === VerificationState.NotVerified) {
+        await verify({ variables: { id: item.id, event: 'verification_request' } });
       }
-
-      await verifyOrg({
-        variables: {
-          input: {
-            eventName: OrgVerificationLifecycleEvents.MANUALLY_VERIFY,
-            organizationVerificationID: orgFullData.verification.id,
-          },
-        },
+      await verify({
+        variables: { id: item.id, event: state === VerificationState.Verified ? 'reset' : 'manually_verify' },
       });
+    } catch {
+      unavailable();
     }
   };
 
-  const [assignLicense] = useAssignLicensePlanToAccountMutation();
-  const assignLicensePlan = async (accountId: string, licensePlanId: string) => {
-    await assignLicense({
-      variables: {
-        accountId,
-        licensePlanId,
-        licensingId: platformLicensePlans?.data?.platform.licensingFramework.id ?? '',
-      },
-      refetchQueries: [
-        refetchPlatformAdminOrganizationsListQuery({
-          first: PAGE_SIZE,
-          filter: { displayName: searchTerm },
-        }),
-      ],
-      onCompleted: () => notify(t('pages.admin.generic.sections.account.licenseUpdated'), 'success'),
-    });
+  const planOptions = {
+    ...mutationOptions,
+    onCompleted: () => notify(t('pages.admin.generic.sections.account.licenseUpdated'), 'success'),
   };
-
-  const [revokeLicense] = useRevokeLicensePlanFromAccountMutation();
-  const revokeLicensePlan = async (accountId: string, licensePlanId: string) => {
-    await revokeLicense({
-      variables: {
-        accountId,
-        licensePlanId,
-        licensingId: platformLicensePlans.data?.platform.licensingFramework.id ?? '',
-      },
-      refetchQueries: [
-        refetchPlatformAdminOrganizationsListQuery({
-          first: PAGE_SIZE,
-          filter: { displayName: searchTerm },
-        }),
-      ],
-      onCompleted: () => notify(t('pages.admin.generic.sections.account.licenseUpdated'), 'success'),
-    });
-  };
-
-  const organizations =
-    data?.platformAdmin.organizations?.organization.map(org => ({
-      id: org.id,
-      accountId: org.account?.id,
-      value: org.profile?.displayName ?? '',
-      url: buildSettingsUrl(org.profile?.url ?? ''),
-      verified: org.verification.state === OrgVerificationLifecycleStates.manuallyVerified,
-      avatar: org.profile?.visual,
-      orgPrivileges: org.authorization?.myPrivileges ?? [],
-      verificationPrivileges: org.verification.authorization?.myPrivileges ?? [],
-      activeLicensePlanIds: platformLicensePlans.data?.platform.licensingFramework.plans
-        .filter(({ licenseCredential }) =>
-          org.account?.subscriptions.map(subscription => subscription.name).includes(licenseCredential)
-        )
-        .map(({ id }) => id),
-    })) || [];
-
-  const licensePlans =
-    platformLicensePlans.data?.platform.licensingFramework.plans
-      .filter(plan => plan.type === LicensingCredentialBasedPlanType.AccountPlan)
-      .map(licensePlan => ({
-        id: licensePlan.id,
-        name: licensePlan.name,
-        sortOrder: licensePlan.sortOrder,
-      })) || [];
+  const [assign] = useNativeAdminAssignAccountPlanMutation(planOptions);
+  const [revoke] = useNativeAdminRevokeAccountPlanMutation(planOptions);
+  const plans = useNativeAdminAccountPlansQuery({ context: OWN_ERROR_HANDLING });
 
   return {
     organizations,
     searchTerm,
-    onSearchTermChange: setSearchTerm,
-    onDelete: handleDelete,
+    onSearchTermChange,
+    onDelete: ({ id }: SearchableListItem) => park({ variables: { id } }),
     handleVerification,
-    licensePlans,
-    assignLicensePlan,
-    revokeLicensePlan,
+    licensePlans: plans.data?.plans ?? [],
+    assignLicensePlan: (target: string, plan: string) => assign({ variables: { target, plan } }),
+    revokeLicensePlan: async (accountId: string, planId: string) => {
+      const assignment = nodes
+        .find(({ account }) => account?.id === accountId)
+        ?.account?.planAssignments.find(({ plan }) => plan.id === planId);
+      if (assignment) await revoke({ variables: { id: assignment.id } });
+    },
     loading,
     error,
     fetchMore,
     hasMore,
-    total,
+    total: data?.actors.totalCount ?? undefined,
     pageSize: PAGE_SIZE,
     firstPageSize: PAGE_SIZE,
   };

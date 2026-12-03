@@ -92,3 +92,24 @@ mutation SpaceSettingsRemoveClassification($id: UUID!) {
     id
   }
 }
+
+fragment ClassificationPickerTemplate on Template {
+  id
+  about { displayName description }
+  body {
+    __typename
+    id
+    ... on Classification { settings values { id value } }
+  }
+}
+
+query NativeSpaceClassificationTemplates($space: UUID!) {
+  templates(scope: $space, kind: CLASSIFICATION) { ...ClassificationPickerTemplate }
+}
+
+query NativeLibraryClassificationTemplates($after: String) {
+  library(filter: { itemType: TEMPLATE, kinds: [CLASSIFICATION] }, first: 500, after: $after) {
+    edges { cursor node { __typename ... on Template { ...ClassificationPickerTemplate } } }
+    pageInfo { endCursor hasNextPage }
+  }
+}

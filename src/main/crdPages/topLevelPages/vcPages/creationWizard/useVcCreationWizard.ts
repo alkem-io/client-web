@@ -2,59 +2,40 @@ import type { ApolloError } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  refetchMyResourcesQuery,
-  useAllSpaceSubspacesLazyQuery,
-  useAssignRoleToVirtualContributorMutation,
-  useCreateLinkOnCalloutMutation,
-  useCreateVirtualContributorOnAccountMutation,
-  useNewVirtualContributorMySpacesQuery,
-  useRefreshBodyOfKnowledgeMutation,
-  useSubspaceCommunityAndRoleSetIdLazyQuery,
-  useUploadVisualMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import {
-  AiPersonaEngine,
-  type CreateCalloutInput,
-  RoleName,
-  VirtualContributorBodyOfKnowledgeType,
-} from '@/core/apollo/generated/graphql-schema';
+  useRequestVisualUploadMutation,
+  useSetSpaceCommunityRolesMutation,
+  useV2VcCreateAgentMutation,
+  useV2VcWizardSpacesQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type {
   VcWizardCreatedVc,
   VcWizardDocument,
   VcWizardEngine,
-  VcWizardSelectableSpace,
   VcWizardStep,
 } from '@/crd/components/virtualContributor/creationWizard/VCCreationWizardView.types';
-import {
-  getDocumentCalloutRequestData,
-  getPostCalloutRequestData,
-} from '@/main/topLevelPages/myDashboard/newVirtualContributorWizard/AddContentUtils';
-import type { UserAccountProps } from '@/main/topLevelPages/myDashboard/newVirtualContributorWizard/virtualContributorProps';
-import { hasReadPrivilege, type MappableSpace, mapSpaceToSelectable } from './vcCreationWizardMapper';
+import { useKnowledgeUnavailable } from '@/domain/community/virtualContributor/knowledgeBase/useKnowledgeUnavailable';
+import { uploadNativeAvatar } from '@/main/crdPages/utils/uploadNativeFile';
+import { mapNativeWizardSpaces } from './vcCreationWizardMapper';
 
-type LegacySpace = NonNullable<UserAccountProps['spaces']>[number] & { subspaces?: LegacySpace[] };
-
-const ENGINE_MAP: Record<VcWizardEngine, AiPersonaEngine> = {
-  expert: AiPersonaEngine.Expert,
-  genericOpenai: AiPersonaEngine.GenericOpenai,
-  openaiAssistant: AiPersonaEngine.OpenaiAssistant,
+const ENGINE_MAP: Record<VcWizardEngine, string> = {
+  expert: 'expert',
+  genericOpenai: 'generic',
+  openaiAssistant: 'openai-assistant',
 };
 
-const toSelectable = (space: LegacySpace, level: 'space' | 'subspace') =>
-  mapSpaceToSelectable(space as MappableSpace, level);
-
 export type UseVcCreationWizardArgs = {
-  initialAccount?: UserAccountProps;
+  accountId?: string;
   accountName?: string;
   /** Close the wizard dialog (used as the external-path fallback when the
    *  created VC has no profile URL to navigate to). */
   onExit: () => void;
 };
 
-export const useVcCreationWizard = ({ initialAccount, onExit }: UseVcCreationWizardArgs) => {
+export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardArgs) => {
   const { t } = useTranslation('crd-contributorSettings');
   const notify = useNotification();
   const navigate = useNavigate();
@@ -77,104 +58,105 @@ export const useVcCreationWizard = ({ initialAccount, onExit }: UseVcCreationWiz
     assistantId: string;
   }>({ engine: 'genericOpenai', apiKey: '', assistantId: '' });
   const [createdVc, setCreatedVc] = useState<VcWizardCreatedVc>();
-  const [existingSpaces, setExistingSpaces] = useState<VcWizardSelectableSpace[]>([]);
-  const [subspacesLoading, setSubspacesLoading] = useState(false);
-
-  const { data, loading } = useNewVirtualContributorMySpacesQuery({
-    skip: Boolean(initialAccount),
-    fetchPolicy: 'cache-and-network',
+  const viewerAccount = useNativeFoundation().data?.viewer.account;
+  const myAccountId = accountId ?? viewerAccount?.id;
+  const { data, loading, error, fetchMore } = useV2VcWizardSpacesQuery({
+    variables: { account: myAccountId ?? '' },
+    skip: !myAccountId,
   });
-
-  const account = (initialAccount ?? data?.me.user?.account) as UserAccountProps | undefined;
-  const myAccountId = account?.id;
-  const allAccountSpaces = (account?.spaces ?? []) as LegacySpace[];
-  const availableSpaces = allAccountSpaces.filter(hasReadPrivilege);
-  const availableCommunities = availableSpaces.map(s => toSelectable(s, 'space'));
-
-  const [uploadVisual] = useUploadVisualMutation();
-  const uploadAvatar = async (visualID: string | undefined) => {
-    if (avatarFile && visualID) {
-      await uploadVisual({ variables: { file: avatarFile, uploadData: { visualID } } });
+  const page = data?.spaces;
+  const nextCursor = page?.pageInfo.hasNextPage ? (page.pageInfo.endCursor ?? '') : undefined;
+  const [pagingError, setPagingError] = useState<{ account: string; cursor: string }>();
+  useEffect(() => {
+    if (!myAccountId || nextCursor === undefined) return;
+    if (!nextCursor) {
+      setPagingError({ account: myAccountId, cursor: nextCursor });
+      return;
     }
-  };
-
-  const [allSpaceSubspaces] = useAllSpaceSubspacesLazyQuery();
-  const loadExistingSpaces = async () => {
-    setSubspacesLoading(true);
-    // Fetch each space's subspaces in parallel — sequential awaits would make this
-    // O(n) round-trips back-to-back for accounts with many spaces.
-    const result = await Promise.all(
-      availableSpaces.map(async space => {
-        const sub = await allSpaceSubspaces({ variables: { spaceId: space.id } });
-        const subspaces = (sub?.data?.lookup.space?.subspaces ?? []).filter(hasReadPrivilege) as LegacySpace[];
-        return toSelectable({ ...space, subspaces }, 'space');
+    void fetchMore({ variables: { after: nextCursor } })
+      .then(({ data: next }) => {
+        if (
+          next.spaces.pageInfo.hasNextPage &&
+          (!next.spaces.pageInfo.endCursor || next.spaces.pageInfo.endCursor === nextCursor)
+        ) {
+          setPagingError({ account: myAccountId, cursor: nextCursor });
+        }
       })
-    );
-    setSubspacesLoading(false);
-    setExistingSpaces(result);
-  };
+      .catch(() => setPagingError({ account: myAccountId, cursor: nextCursor }));
+  }, [myAccountId, nextCursor, fetchMore]);
+  const spacesUnavailable = Boolean(
+    error || (pagingError?.account === myAccountId && pagingError?.cursor === nextCursor)
+  );
+  const spaces = (page?.edges ?? []).map(edge => edge.node);
+  const existingSpaces = mapNativeWizardSpaces(spaces);
+  const availableCommunities = existingSpaces.map(({ subspaces: _subspaces, ...space }) => space);
 
-  // A failed create or community add is reported by the global error handler, with the server's reason.
+  const [requestUpload] = useRequestVisualUploadMutation();
   const handleError = useApolloErrorHandler();
-  const [createVirtualContributor] = useCreateVirtualContributorOnAccountMutation({
-    refetchQueries: ['MyAccount', 'AccountInformation', refetchMyResourcesQuery({ accountId: myAccountId ?? '' })],
+  const [createAgent] = useV2VcCreateAgentMutation({
+    refetchQueries: ['V2DashboardHostedResources', 'V2OrganizationAccountTab', 'V2UserAccountTab'],
   });
-
-  const executeVcCreation = async (opts: {
-    engine: AiPersonaEngine;
-    bodyOfKnowledgeType: VirtualContributorBodyOfKnowledgeType;
-    vcBoKId?: string;
-    callouts?: CreateCalloutInput[];
-    externalConfig?: { apiKey?: string; assistantId?: string };
+  const executeVcCreation = async (data: {
+    engine: string;
+    knowledge_source: 'owned' | 'space' | 'none';
+    knowledge?: string;
+    config?: { external: { api_key: string; assistant_id?: string } };
+    posts?: object[];
+    link_collection?: { title: string; links: { title: string; uri: string }[] };
   }) => {
     if (!myAccountId) return undefined;
     try {
-      const { data: created } = await createVirtualContributor({
+      const { data: created } = await createAgent({
         variables: {
-          virtualContributorData: {
-            accountID: myAccountId,
-            bodyOfKnowledgeType: opts.bodyOfKnowledgeType,
-            bodyOfKnowledgeID: opts.vcBoKId,
-            profileData: { displayName: identity.name, tagline: identity.tagline, description: identity.description },
-            aiPersona: { engine: opts.engine, ...(opts.externalConfig ? { externalConfig: opts.externalConfig } : {}) },
-            knowledgeBaseData: {
-              calloutsSetData: { calloutsData: opts.callouts },
-              profile: { displayName: identity.name },
-            },
+          account: myAccountId,
+          blueprint: {
+            v: 1,
+            root: 'agent',
+            nodes: [
+              {
+                key: 'agent',
+                type: 'virtual_contributor',
+                parent: null,
+                data,
+                attributes: [],
+                profile: { display_name: identity.name, tagline: identity.tagline, description: identity.description },
+              },
+            ],
           },
         },
       });
-      const vc = created?.createVirtualContributor;
-      if (vc?.id) {
-        notify(t('wizard.createdVirtualContributor.successMessage', { name: identity.name }), 'success');
+      const vc = created?.createAgent.node;
+      if (vc?.entityType !== 'virtual_contributor' || !('url' in vc)) return undefined;
+      notify(t('wizard.createdVirtualContributor.successMessage', { name: identity.name }), 'success');
+      if (avatarFile) {
+        try {
+          await uploadNativeAvatar(requestUpload, vc.id, avatarFile, '');
+        } catch (error) {
+          handleError(error as ApolloError);
+        }
       }
       return vc;
     } catch (error) {
-      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
       handleError(error as ApolloError);
-      // Each caller keeps the user on a recoverable, input-preserving step
-      // (never closing the dialog or stranding the spinner).
       return undefined;
     }
   };
 
-  const [refreshBoK] = useRefreshBodyOfKnowledgeMutation();
-  const refreshIngestion = (vcId: string) => refreshBoK({ variables: { refreshData: { virtualContributorID: vcId } } });
-
-  const [createLinkOnCallout] = useCreateLinkOnCalloutMutation();
-  const [getSpaceCommunity] = useSubspaceCommunityAndRoleSetIdLazyQuery();
-  const [assignRole] = useAssignRoleToVirtualContributorMutation();
-
+  const showRefreshUnavailable = useKnowledgeUnavailable();
+  const [assignRole] = useSetSpaceCommunityRolesMutation();
   const addVcToCommunity = async (vcId: string, spaceId: string) => {
-    const community = await getSpaceCommunity({ variables: { spaceId } });
-    const roleSetId = community.data?.lookup.space?.community.roleSet.id;
-    if (!roleSetId) return false;
-    const result = await assignRole({ variables: { roleSetId, contributorId: vcId, role: RoleName.Member } });
-    return Boolean(result.data?.assignRoleToVirtualContributor?.id);
+    try {
+      // The wizard adds the newly created VC as a member of its first community.
+      const result = await assignRole({ variables: { space: spaceId, actor: vcId, roles: ['member'] } });
+      return Boolean(result.data?.setRoles.node?.id);
+    } catch (error) {
+      handleError(error as ApolloError);
+      return false;
+    }
   };
 
   const advanceAfterCreate = () => {
-    if (allAccountSpaces.length > 0 && availableSpaces.length === 0) setStep('tryVcInfo');
+    if (spaces.some(space => space.depth === 0) && existingSpaces.length === 0) setStep('tryVcInfo');
     else setStep('chooseCommunity');
   };
 
@@ -201,63 +183,68 @@ export const useVcCreationWizard = ({ initialAccount, onExit }: UseVcCreationWiz
 
   const onSubmitInitial = () => {
     if (selectedPath === 'writtenKnowledge') setStep('addKnowledge');
-    else if (selectedPath === 'existingSpace') {
-      void loadExistingSpaces();
-      setStep('existingKnowledge');
-    } else if (selectedPath === 'external') setStep('externalProvider');
+    else if (selectedPath === 'existingSpace') setStep('existingKnowledge');
+    else if (selectedPath === 'external') setStep('externalProvider');
   };
 
   const onSubmitKnowledge = async () => {
-    const callouts: CreateCalloutInput[] = [];
-    const validPosts = posts.filter(p => p.title.trim().length >= 3);
-    for (const post of validPosts) callouts.push(getPostCalloutRequestData(post.title, post.description));
-
-    const docCollectionName = t('wizard.addKnowledge.initialDocuments');
-    const validDocs = documents.filter(d => d.name.trim() && d.url.trim());
-    if (validDocs.length > 0) callouts.push(getDocumentCalloutRequestData(docCollectionName));
-
+    const initialPosts = posts
+      .filter(post => post.title.trim().length >= 3)
+      .map(post => ({
+        v: 1,
+        root: 'post',
+        nodes: [
+          {
+            key: 'post',
+            type: 'post',
+            parent: null,
+            attributes: [],
+            profile: { display_name: post.title, description: post.description },
+            data: { content_kind: 'text', comments_enabled: false, settings: {}, response_policy: {} },
+          },
+        ],
+        choiceSets: [],
+        labels: [],
+        references: [],
+        links: [],
+        defaults: [],
+        files: [],
+        assets: {},
+        artifacts: {},
+        bindings: { assets: {}, documents: {} },
+      }));
+    const links = documents
+      .filter(doc => doc.name.trim() && doc.url.trim())
+      .map(doc => ({ title: doc.name, uri: doc.url }));
     setStep('loadingStep');
     const vc = await executeVcCreation({
-      engine: AiPersonaEngine.Expert,
-      bodyOfKnowledgeType: VirtualContributorBodyOfKnowledgeType.AlkemioKnowledgeBase,
-      callouts,
+      engine: 'expert',
+      knowledge_source: 'owned',
+      posts: initialPosts,
+      link_collection: links.length ? { title: t('wizard.addKnowledge.initialDocuments'), links } : undefined,
     });
     if (!vc?.id) {
       setStep('addKnowledge');
       return;
     }
-    setCreatedVc({ id: vc.id, name: identity.name, profileUrl: vc.profile?.url });
-    await uploadAvatar(vc.profile?.avatar?.id);
-    if (validDocs.length > 0) {
-      const linkCollection = vc.knowledgeBase?.calloutsSet?.callouts?.find(
-        c => c.framing.profile.displayName === docCollectionName
-      );
-      if (linkCollection?.id) {
-        for (const doc of validDocs) {
-          await createLinkOnCallout({
-            variables: { calloutId: linkCollection.id, link: { uri: doc.url, profile: { displayName: doc.name } } },
-          });
-        }
-      }
-    }
-    refreshIngestion(vc.id);
+    setCreatedVc({ id: vc.id, name: identity.name, profileUrl: vc.url ?? undefined });
+    showRefreshUnavailable();
     advanceAfterCreate();
   };
 
   const onSubmitExistingSpace = async (spaceId: string) => {
     setStep('loadingStep');
     const vc = await executeVcCreation({
-      engine: AiPersonaEngine.Expert,
-      bodyOfKnowledgeType: VirtualContributorBodyOfKnowledgeType.AlkemioSpace,
-      vcBoKId: spaceId,
+      engine: 'expert',
+      knowledge_source: 'space',
+      knowledge: spaceId,
     });
     if (!vc?.id) {
       setStep('existingKnowledge');
       return;
     }
-    setCreatedVc({ id: vc.id, name: identity.name, profileUrl: vc.profile?.url });
-    await uploadAvatar(vc.profile?.avatar?.id);
-    refreshIngestion(vc.id);
+    setCreatedVc({ id: vc.id, name: identity.name, profileUrl: vc.url ?? undefined });
+    showRefreshUnavailable();
     advanceAfterCreate();
   };
 
@@ -269,10 +256,12 @@ export const useVcCreationWizard = ({ initialAccount, onExit }: UseVcCreationWiz
     setStep('loadingStep');
     const vc = await executeVcCreation({
       engine: ENGINE_MAP[externalConfig.engine],
-      bodyOfKnowledgeType: VirtualContributorBodyOfKnowledgeType.None,
-      externalConfig: {
-        apiKey: externalConfig.apiKey,
-        ...(externalConfig.assistantId ? { assistantId: externalConfig.assistantId } : {}),
+      knowledge_source: 'none',
+      config: {
+        external: {
+          api_key: externalConfig.apiKey,
+          assistant_id: externalConfig.assistantId || undefined,
+        },
       },
     });
     if (!vc?.id) {
@@ -281,8 +270,7 @@ export const useVcCreationWizard = ({ initialAccount, onExit }: UseVcCreationWiz
       setStep('externalProvider');
       return;
     }
-    await uploadAvatar(vc.profile?.avatar?.id);
-    if (vc.profile?.url) navigate(vc.profile.url);
+    if (vc.url) navigate(vc.url);
     else onExit();
   };
 
@@ -312,7 +300,7 @@ export const useVcCreationWizard = ({ initialAccount, onExit }: UseVcCreationWiz
   return {
     loading,
     /** Owning account id — used to scope Body-of-Knowledge image uploads to the
-     *  account storage bucket (temporary location, relocated to the VC on save). */
+     *  account's storage. */
     accountId: myAccountId,
     step,
     identity,
@@ -339,6 +327,7 @@ export const useVcCreationWizard = ({ initialAccount, onExit }: UseVcCreationWiz
     onChooseCommunity,
     createdVc,
     onBack,
-    subspacesLoading,
+    spacesUnavailable,
+    subspacesLoading: nextCursor !== undefined && !spacesUnavailable,
   };
 };

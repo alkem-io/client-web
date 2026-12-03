@@ -783,7 +783,6 @@
       "confirm": "Delete"
     },
     "signing": {
-      "signedCopiesNotAvailable": "Signed copies: not available yet",
       "title": "Sign memo",
       "description": "Review the PDF that will be used for this signing attempt.",
       "previewTitle": "Memo signing preview",
@@ -846,6 +845,18 @@
         "prepare-error": "The exact memo copy could not be prepared",
         "continue-error": "The signing session could not be started. Prepare a fresh copy and try again.",
         "return-error": "The signing result could not be loaded"
+      },
+      "document": {
+        "title": "Sign document",
+        "previewTitle": "Document signing preview",
+        "editableTitle": "The document remains editable",
+        "editableDescription": "Signing creates a separate PDF copy and does not change who can edit the document.",
+        "historyDescription": "Each row is a signed PDF copy. The document remains editable.",
+        "stage": {
+          "preparing": "Preparing the exact document copy for signing",
+          "pending": "Signing is still in progress. Close this result, then open the relevant document's signed copies later to check for a completed copy.",
+          "prepare-error": "The exact document copy could not be prepared"
+        }
       }
     },
     "downloadPdf": {
@@ -952,6 +963,8 @@
     "downloadVideo": "Download video",
     "fullscreen": "Enter fullscreen",
     "exitFullscreen": "Exit fullscreen",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
     "emptyState": {
       "title": "No images yet",
       "action": "Add images"

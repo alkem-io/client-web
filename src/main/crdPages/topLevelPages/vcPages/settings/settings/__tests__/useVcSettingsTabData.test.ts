@@ -1,18 +1,16 @@
 import { ApolloError } from '@apollo/client';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { AiPersonaEngine } from '@/core/apollo/generated/graphql-schema';
 
-const { mutationOptions, recordMutation, updateAiPersona, updateVc, notify } = vi.hoisted(() => {
+const { mutationOptions, recordMutation, updateAgent, notify } = vi.hoisted(() => {
   const mutationOptions: Record<string, unknown> = {};
-  const updateAiPersona = vi.fn(() => Promise.resolve({}));
-  const updateVc = vi.fn((): Promise<unknown> => Promise.resolve({}));
+  const updateAgent = vi.fn((): Promise<unknown> => Promise.resolve({}));
   const notify = vi.fn();
   const recordMutation = (name: string, run?: () => Promise<unknown>) => (options: unknown) => {
     mutationOptions[name] = options;
     return [run ?? (() => Promise.resolve({})), { loading: false }];
   };
-  return { mutationOptions, recordMutation, updateAiPersona, updateVc, notify };
+  return { mutationOptions, recordMutation, updateAgent, notify };
 });
 
 vi.mock('react-i18next', () => ({
@@ -22,18 +20,21 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useVirtualContributorQuery: () => ({ data: undefined, loading: false, refetch: () => Promise.resolve({}) }),
-  useAiPersonaQuery: () => ({
-    data: { virtualContributor: { aiPersona: { id: 'ap-1', engine: AiPersonaEngine.GenericOpenai, prompt: ['old'] } } },
-    loading: false,
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2VcUpdateAgentMutation: recordMutation('updateAgent', updateAgent),
+  useV2VcSavePromptGraphPolicyMutation: recordMutation('updatePlatformSettings'),
+  useV2VcDiscoverySettingsQuery: () => ({
+    data: {
+      node: {
+        entityType: 'virtual_contributor',
+        listed: true,
+        searchVisibility: 'HIDDEN',
+        engine: { name: 'generic' },
+        config: { prompts: ['old'] },
+      },
+    },
+    refetch: () => Promise.resolve({}),
   }),
-  useVirtualContributorKnowledgeBaseLastUpdatedQuery: () => ({ data: undefined, refetch: () => Promise.resolve({}) }),
-  useUpdateVirtualContributorMutation: recordMutation('updateVc', updateVc),
-  useUpdateVirtualContributorSettingsMutation: recordMutation('updateVcSettings'),
-  useUpdateAiPersonaMutation: recordMutation('updateAiPersona', updateAiPersona),
-  useRefreshBodyOfKnowledgeMutation: recordMutation('refreshBok'),
-  useUpdateVirtualContributorPlatformSettingsMutation: recordMutation('updatePlatformSettings'),
 }));
 
 // The native client has no global error link: a failed immediate commit is reported through the Apollo handler's toast.
@@ -46,20 +47,23 @@ vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
 import { useVcSettingsTabData } from '../useVcSettingsTabData';
 
 describe('useVcSettingsTabData', () => {
+  it('uses the native discovery settings for the current contributor', () => {
+    const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+    expect(result.current.visibility.listedInStore).toBe(true);
+    expect(result.current.visibility.searchVisibility).toBe('hidden');
+  });
+
   it('leaves a failed immediate commit to the global error handler; a section save shows its own failure', () => {
     renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
     expect(mutationOptions).toEqual({
-      updateVc: undefined,
-      updateVcSettings: undefined,
-      updateAiPersona: { context: { skipGlobalErrorHandler: true } },
-      refreshBok: undefined,
+      updateAgent: undefined,
       updatePlatformSettings: undefined,
     });
   });
 
   it("reports a failed immediate commit as upstream's global handler does (its wording and the server's reason), and reverts the switch", async () => {
     notify.mockClear();
-    updateVc.mockRejectedValueOnce(
+    updateAgent.mockRejectedValueOnce(
       new ApolloError({
         graphQLErrors: [
           {
@@ -84,7 +88,7 @@ describe('useVcSettingsTabData', () => {
   });
 
   it("shows the server's reason in the section when a prompt save is refused", async () => {
-    updateAiPersona.mockRejectedValueOnce(
+    updateAgent.mockRejectedValueOnce(
       new ApolloError({
         graphQLErrors: [
           {

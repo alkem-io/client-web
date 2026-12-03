@@ -1,46 +1,28 @@
 import { useTranslation } from 'react-i18next';
+import type { NativeUserPageFaceQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { CompactContributorCard } from '@/crd/components/common/CompactContributorCard';
-import { Skeleton } from '@/crd/primitives/skeleton';
-import useAssociatedOrganization from '@/domain/community/organization/AssociatedOrganizations/useAssociatedOrganization';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
-export type AssociatedOrganizationCardConnectorProps = {
-  organizationId: string;
-};
+type UserFace = Extract<NonNullable<NativeUserPageFaceQuery['node']>, { __typename?: 'User' }>;
+type OrganizationCardFace = NonNullable<UserFace['organizations']>[number]['organization'];
 
-/**
- * Integration-layer connector: lazily fetches one associated organisation
- * (via the existing MUI hook) and renders a CRD `CompactContributorCard`.
- *
- * Used by the User profile sidebar (FR-010).
- */
-export function AssociatedOrganizationCardConnector({ organizationId }: AssociatedOrganizationCardConnectorProps) {
+export function AssociatedOrganizationCardConnector({ organization }: { organization: OrganizationCardFace }) {
   const { t } = useTranslation('crd-profilePages');
-  const data = useAssociatedOrganization({ organizationId });
+  if (!organization.url) return null;
 
-  // Loading and "resolved but no profile" are different terminal states.
-  // Show the skeleton only while the hook is in flight; if it resolves with
-  // no profile (404, deleted org, lacking permission), render nothing rather
-  // than a permanent skeleton.
-  if (data.loading) {
-    return <Skeleton className="h-16 w-full rounded-xl" />;
-  }
-  if (!data.profile) {
-    return null;
-  }
-
-  const memberCount = data.associatesCount ?? 0;
-  const memberCountLabel = t('userProfile.sidebar.memberCountLine', { count: memberCount });
-
+  const name = organization.about.displayName ?? '';
+  const count = organization.associateCount;
+  const countLabel = count == null ? null : t('userProfile.sidebar.memberCountLine', { count });
   return (
     <CompactContributorCard
-      id={organizationId}
-      displayName={data.profile.displayName}
-      avatarImageUrl={data.profile.avatar?.uri ?? null}
+      id={organization.id}
+      displayName={name}
+      avatarImageUrl={aboutImage(organization.about, 'avatar')?.uri ?? null}
       caption={null}
       secondaryCaption={null}
-      href={data.profile.url}
-      badge={{ label: String(memberCount), icon: 'users' }}
-      ariaLabel={`${data.profile.displayName} — ${memberCountLabel}`}
+      href={organization.url}
+      badge={count == null ? undefined : { label: String(count), icon: 'users' }}
+      ariaLabel={countLabel ? `${name} — ${countLabel}` : name}
     />
   );
 }

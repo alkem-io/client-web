@@ -37,4 +37,4 @@ function AvatarFallback({ className, color, style, ...props }: React.ComponentPr
   );
 }
 
-export { Avatar, AvatarImage, AvatarFallback };
+export { Avatar, AvatarFallback, AvatarImage };

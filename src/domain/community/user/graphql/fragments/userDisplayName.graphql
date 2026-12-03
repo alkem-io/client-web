@@ -1,7 +1,0 @@
-fragment UserDisplayName on User {
-  id
-  profile {
-    id
-    displayName
-  }
-}

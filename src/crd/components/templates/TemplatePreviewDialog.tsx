@@ -15,6 +15,7 @@ export function TemplatePreviewDialog({
   header,
   content,
   contentLoading,
+  contentError,
   onEdit,
 }: TemplatePreviewDialogProps) {
   const { t } = useTranslation('crd-templates');
@@ -47,7 +48,11 @@ export function TemplatePreviewDialog({
               {header.description && (
                 <MarkdownContent content={header.description} className="text-body text-muted-foreground" />
               )}
-              {content ? (
+              {contentError ? (
+                <p role="alert" className="text-destructive">
+                  {contentError}
+                </p>
+              ) : content ? (
                 <TemplateContentPreview content={content} loading={contentLoading} className="max-h-none pr-0" />
               ) : (
                 <TemplateContentPreview
@@ -79,7 +84,11 @@ export function TemplatePreviewDialog({
               </div>
 
               <div className="min-w-0">
-                {content ? (
+                {contentError ? (
+                  <p role="alert" className="text-destructive">
+                    {contentError}
+                  </p>
+                ) : content ? (
                   <TemplateContentPreview content={content} loading={contentLoading} className="max-h-none pr-0" />
                 ) : (
                   <TemplateContentPreview

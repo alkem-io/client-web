@@ -12,8 +12,6 @@ type MarkdownUploadScopeProps = {
    * matching the pre-upload behaviour instead of throwing.
    */
   storage: StorageConfigOptions | undefined;
-  /** `true` for create flows (entity has no bucket yet → temporary location). */
-  temporaryLocation?: boolean;
   /** Receives the upload wiring when available, `undefined` otherwise. */
   children: (markdownUpload?: MarkdownUploadProps) => ReactNode;
 };
@@ -30,24 +28,18 @@ type MarkdownUploadScopeProps = {
  * integration layer — it touches Apollo via the storage provider, so it must
  * not move into `src/crd/`.
  */
-export function MarkdownUploadScope({ storage, temporaryLocation, children }: MarkdownUploadScopeProps) {
+export function MarkdownUploadScope({ storage, children }: MarkdownUploadScopeProps) {
   if (!storage) {
     return <>{children()}</>;
   }
   return (
     <StorageConfigContextProvider {...storage}>
-      <MarkdownUploadScopeInner temporaryLocation={temporaryLocation}>{children}</MarkdownUploadScopeInner>
+      <MarkdownUploadScopeInner>{children}</MarkdownUploadScopeInner>
     </StorageConfigContextProvider>
   );
 }
 
-function MarkdownUploadScopeInner({
-  temporaryLocation,
-  children,
-}: {
-  temporaryLocation?: boolean;
-  children: (markdownUpload?: MarkdownUploadProps) => ReactNode;
-}) {
-  const markdownUpload = useMarkdownEditorIntegration({ temporaryLocation });
+function MarkdownUploadScopeInner({ children }: { children: (markdownUpload?: MarkdownUploadProps) => ReactNode }) {
+  const markdownUpload = useMarkdownEditorIntegration();
   return <>{children(markdownUpload)}</>;
 }

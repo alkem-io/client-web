@@ -19,8 +19,13 @@ export const retryIf = (error: any, operation: Operation) => {
   // 422: the native server's schema validation refused the operation (a field or argument it does not declare yet);
   // the same request is refused again, so a read it does not serve yet is asked once (spaces 2026-11-26, no retries).
   const doNotRetryCodes = [500, 400, 401, 403, 422];
+  // A request that ran out of its own time limit (fetchOptions.timeoutMs) is its caller's to retry.
   return (
-    !!error && error.name !== 'AbortError' && !doNotRetryCodes.includes(error.statusCode) && !error.response?.redirected
+    !!error &&
+    error.name !== 'AbortError' &&
+    error.name !== 'TimeoutError' &&
+    !doNotRetryCodes.includes(error.statusCode) &&
+    !error.response?.redirected
   );
 };
 

@@ -160,7 +160,7 @@ query V2DashboardActivity(
 
 # 021 D7. Request the shared activity window only when a space or subspace opens its dialog.
 query SpaceRecentActivity($space: UUID!, $types: [String!], $after: String) {
-  spaceActivity(space: $space, types: $types, first: 25, after: $after) {
+  spaceActivity(space: $space, types: $types, first: 15, after: $after) {
     edges { cursor node { ...NativeActivityFeedItem } }
     pageInfo { hasNextPage endCursor }
   }

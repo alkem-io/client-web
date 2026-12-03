@@ -1,141 +1,102 @@
 import type { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import {
-  useConvertSpaceL1ToL0Mutation,
-  useConvertSpaceL1ToL2Mutation,
-  useConvertSpaceL2ToL1Mutation,
-  useMoveSpaceL1ToL0Mutation,
-  useMoveSpaceL1ToL2Mutation,
-  useMoveSpaceL2ToL1Mutation,
-  useSpaceConversionLookupQuery,
-  useSpaceConversionSiblingSubspacesQuery,
-  useSpaceConversionUrlResolveQuery,
-  useSpaceMoveTargetL0SpacesQuery,
-  useSpaceMoveTargetL1SubspacesQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { SpaceLevel, UrlResolverResultState } from '@/core/apollo/generated/graphql-schema';
+  useNativeConfigurationQuery,
+  useV2MoveSpaceMutation,
+  useV2SpaceConversionLookupQuery,
+  useV2SpaceConversionSiblingSubspacesQuery,
+  useV2SpaceConversionUrlResolveQuery,
+  useV2SpaceMoveTargetL0SpacesQuery,
+  useV2SpaceMoveTargetL1SubspacesQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { ResolveState } from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
-import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import toFullUrl from '../toFullUrl';
 
 const T_PREFIX = 'pages.admin.spaceConversion';
+const levels = [SpaceLevel.L0, SpaceLevel.L1, SpaceLevel.L2];
 
 const useSpaceConversion = () => {
   const { t } = useTranslation();
   const notify = useNotification();
   const handleError = useApolloErrorHandler();
+  const serverErrorMessage = useServerErrorMessage();
   const [spaceUrl, setSpaceUrl] = useState('');
   const [mutationCompleted, setMutationCompleted] = useState(false);
-  const [movedSpaceUrl, setMovedSpaceUrl] = useState<string | undefined>(undefined);
+  const [movedSpaceUrl, setMovedSpaceUrl] = useState<string>();
   const [selectedTargetL0Id, setSelectedTargetL0Id] = useState('');
 
-  // Step 1: Resolve URL
-  const { data: resolveData, loading: resolveLoading } = useSpaceConversionUrlResolveQuery({
+  const { data: config, error: configError } = useNativeConfigurationQuery();
+  const resolvedQuery = useV2SpaceConversionUrlResolveQuery({
     variables: { url: spaceUrl },
     skip: !spaceUrl,
+    fetchPolicy: 'no-cache',
   });
-
-  const resolved = resolveData?.urlResolver;
-  const resolvedSpaceId = resolved?.space?.id;
-  const resolvedLevel = resolved?.space?.level;
-  const levelZeroSpaceId = resolved?.space?.levelZeroSpaceID;
-
-  // Step 2: Fetch space details
-  const { data: spaceData, loading: spaceLoading } = useSpaceConversionLookupQuery({
-    variables: { spaceId: resolvedSpaceId! },
-    skip: !resolvedSpaceId,
-  });
-
-  const space = spaceData?.lookup.space;
-
-  // Step 3: Fetch sibling L1 subspaces (only needed for L1→L2 demotion)
+  const resolved = resolvedQuery.data?.resolve;
+  const node = resolved?.node;
+  const subject =
+    resolved?.state === ResolveState.Ok && !resolved.remainder.length && node && 'depth' in node ? node : undefined;
+  const resolvedSpaceId = subject?.id;
+  const resolvedLevel = levels[subject?.depth ?? -1];
+  const levelZeroSpaceId =
+    subject?.depth === 0
+      ? subject.id
+      : resolved?.ancestors.find(ancestor => 'depth' in ancestor && ancestor.depth === 0)?.id;
   const isL1 = resolvedLevel === SpaceLevel.L1;
-  const { data: siblingsData, loading: siblingsLoading } = useSpaceConversionSiblingSubspacesQuery({
-    variables: { levelZeroSpaceId: levelZeroSpaceId! },
+
+  const lookup = useV2SpaceConversionLookupQuery({
+    variables: { space: resolvedSpaceId ?? '', root: levelZeroSpaceId ?? '', withCounts: isL1 },
+    skip: !resolvedSpaceId || !levelZeroSpaceId,
+    fetchPolicy: 'network-only',
+  });
+  const siblings = useV2SpaceConversionSiblingSubspacesQuery({
+    variables: { root: levelZeroSpaceId ?? '' },
     skip: !isL1 || !levelZeroSpaceId,
+    fetchPolicy: 'network-only',
   });
-
-  const siblingSubspaces =
-    siblingsData?.lookup.space?.subspaces
-      ?.filter(s => s.id !== resolvedSpaceId)
-      .map(s => ({ id: s.id, name: s.about.profile.displayName })) ?? [];
-
-  // Move target pickers (bounded page, FR-010)
-  // targetL0Spaces: for L1→L0 move — excludes current parent (levelZeroSpaceId for L1)
-  // for L2→L1 and L1→L2 moves — excludes own L0 (cross-L0 only, R-4)
-  const { data: targetL0Data, loading: targetL0Loading } = useSpaceMoveTargetL0SpacesQuery({
-    variables: { first: 100 },
-    skip: !resolvedSpaceId,
-  });
-
-  const targetL0Spaces =
-    targetL0Data?.spacesPaginated.spaces.map(s => ({
-      id: s.id,
-      displayName: s.about.profile.displayName,
-    })) ?? [];
-
-  // L0 IDs to exclude from target picker — always exclude the source's own L0 (cross-L0 only)
-  // For L1: own L0 = levelZeroSpaceId (which IS the current parent); for L2: levelZeroSpaceId
-  const targetL0ExcludeIds = levelZeroSpaceId ? [levelZeroSpaceId] : [];
-
-  // L1 subspaces of a chosen L0 (for two-stage picks: L2→L1 and L1→L2)
-  const { data: targetL1Data, loading: targetL1Loading } = useSpaceMoveTargetL1SubspacesQuery({
-    variables: { targetL0SpaceId: selectedTargetL0Id },
+  const targets = useV2SpaceMoveTargetL0SpacesQuery({ skip: !resolvedSpaceId, fetchPolicy: 'network-only' });
+  const children = useV2SpaceMoveTargetL1SubspacesQuery({
+    variables: { root: selectedTargetL0Id },
     skip: !selectedTargetL0Id,
+    fetchPolicy: 'network-only',
   });
+  const [move, { loading: mutationLoading }] = useV2MoveSpaceMutation({ context: OWN_ERROR_HANDLING });
 
-  const targetL1Subspaces =
-    targetL1Data?.lookup.space?.subspaces?.map(s => ({
-      id: s.id,
-      displayName: s.about.profile.displayName,
-    })) ?? [];
-
-  // Conversion mutations
-  const [promoteL1ToL0, { loading: promoteL1Loading }] = useConvertSpaceL1ToL0Mutation();
-  const [demoteL1ToL2, { loading: demoteL1Loading }] = useConvertSpaceL1ToL2Mutation();
-  const [promoteL2ToL1, { loading: promoteL2Loading }] = useConvertSpaceL2ToL1Mutation();
-
-  // Move mutations: a failed move rejects, and the panel shows why beside the move controls.
-  const [moveL1ToL0Mut, { loading: moveL1ToL0Loading }] = useMoveSpaceL1ToL0Mutation({ context: OWN_ERROR_HANDLING });
-  const [moveL1ToL2Mut, { loading: moveL1ToL2Loading }] = useMoveSpaceL1ToL2Mutation({ context: OWN_ERROR_HANDLING });
-  const [moveL2ToL1Mut, { loading: moveL2ToL1Loading }] = useMoveSpaceL2ToL1Mutation({ context: OWN_ERROR_HANDLING });
-
-  const mutationLoading =
-    promoteL1Loading ||
-    demoteL1Loading ||
-    promoteL2Loading ||
-    moveL1ToL0Loading ||
-    moveL1ToL2Loading ||
-    moveL2ToL1Loading;
-
-  // Error derivation
-  const isLoading = resolveLoading || spaceLoading;
-  const error = isLoading
+  const root = lookup.data?.root;
+  const host = root && 'host' in root ? root.host : undefined;
+  const { memberUsers, leadUsers, memberOrganizations, leadOrganizations, virtualContributors } = lookup.data ?? {};
+  const communityCounts =
+    memberUsers?.totalCount != null &&
+    leadUsers?.totalCount != null &&
+    memberOrganizations?.totalCount != null &&
+    leadOrganizations?.totalCount != null &&
+    virtualContributors?.totalCount != null
+      ? {
+          memberUsers: memberUsers.totalCount,
+          leadUsers: leadUsers.totalCount,
+          memberOrganizations: memberOrganizations.totalCount,
+          leadOrganizations: leadOrganizations.totalCount,
+          virtualContributors: virtualContributors.totalCount,
+        }
+      : undefined;
+  const loading = resolvedQuery.loading || lookup.loading;
+  const readError =
+    resolvedQuery.error ?? lookup.error ?? siblings.error ?? targets.error ?? children.error ?? configError;
+  const error = loading
     ? undefined
-    : resolved?.state === UrlResolverResultState.NotFound
-      ? (`${T_PREFIX}.urlNotFound` as const)
-      : resolved?.state === UrlResolverResultState.Forbidden
-        ? (`${T_PREFIX}.urlForbidden` as const)
-        : resolved && !resolvedSpaceId
-          ? (`${T_PREFIX}.urlNotSpace` as const)
-          : undefined;
-
-  // Community counts for L1→L2 warning
-  const roleSet = space?.community?.roleSet;
-  const communityCounts = roleSet
-    ? {
-        memberUsers: roleSet.memberUsers?.length ?? 0,
-        leadUsers: roleSet.leadUsers?.length ?? 0,
-        memberOrganizations: roleSet.memberOrganizations?.length ?? 0,
-        leadOrganizations: roleSet.leadOrganizations?.length ?? 0,
-        virtualContributors: roleSet.virtualContributorsInRole?.length ?? 0,
-      }
-    : undefined;
-
-  // Account owner display name
-  const accountOwnerName = space?.account?.host?.profile?.displayName;
+    : readError
+      ? serverErrorMessage(readError, readError.message)
+      : resolved?.state === ResolveState.NotFound
+        ? t(`${T_PREFIX}.urlNotFound`)
+        : resolved?.state === ResolveState.Forbidden
+          ? t(`${T_PREFIX}.urlForbidden`)
+          : resolved && !resolvedSpaceId
+            ? t(`${T_PREFIX}.urlNotSpace`)
+            : undefined;
 
   const handleResolve = (url: string) => {
     setMutationCompleted(false);
@@ -144,109 +105,62 @@ const useSpaceConversion = () => {
     setSpaceUrl(toFullUrl(url));
   };
 
-  const handlePromoteL1ToL0 = async () => {
+  const reparent = async (parent: string, autoInvite?: boolean, message?: string, account?: string) => {
     if (!resolvedSpaceId) return;
-    try {
-      await promoteL1ToL0({ variables: { spaceL1ID: resolvedSpaceId } });
-      notify(t(`${T_PREFIX}.successMessage`), 'success');
-      setMutationCompleted(true);
-    } catch (error) {
-      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has
-      // no global error link.
-      handleError(error as ApolloError);
-    }
-  };
-
-  const handleDemoteL1ToL2 = async (parentSpaceL1ID: string) => {
-    if (!resolvedSpaceId) return;
-    try {
-      await demoteL1ToL2({ variables: { spaceL1ID: resolvedSpaceId, parentSpaceL1ID } });
-      notify(t(`${T_PREFIX}.successMessage`), 'success');
-      setMutationCompleted(true);
-    } catch (error) {
-      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has
-      // no global error link.
-      handleError(error as ApolloError);
-    }
-  };
-
-  const handlePromoteL2ToL1 = async () => {
-    if (!resolvedSpaceId) return;
-    try {
-      await promoteL2ToL1({ variables: { spaceL2ID: resolvedSpaceId } });
-      notify(t(`${T_PREFIX}.successMessage`), 'success');
-      setMutationCompleted(true);
-    } catch (error) {
-      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has
-      // no global error link.
-      handleError(error as ApolloError);
-    }
-  };
-
-  // Move handlers. A failure is reported by the global error handler, with the server's reason, and
-  // rejects, so the caller knows the move did not happen.
-  const moveL1ToL0 = async (targetSpaceL0ID: string, autoInvite?: boolean, invitationMessage?: string) => {
-    if (!resolvedSpaceId) return;
-    const result = await moveL1ToL0Mut({
-      variables: { spaceL1ID: resolvedSpaceId, targetSpaceL0ID, autoInvite, invitationMessage },
-    });
-    const url = result.data?.moveSpaceL1ToSpaceL0?.about?.profile?.url;
-    setMovedSpaceUrl(url);
+    const result = await move({ variables: { id: resolvedSpaceId, parent, account, autoInvite, message } });
+    setMovedSpaceUrl(result.data?.moveSpace.url ?? undefined);
     notify(t(`${T_PREFIX}.successMessage`), 'success');
     setMutationCompleted(true);
   };
 
-  const moveL1ToL2 = async (targetSpaceL1ID: string, autoInvite?: boolean, invitationMessage?: string) => {
-    if (!resolvedSpaceId) return;
-    const result = await moveL1ToL2Mut({
-      variables: { spaceL1ID: resolvedSpaceId, targetSpaceL1ID, autoInvite, invitationMessage },
-    });
-    const url = result.data?.moveSpaceL1ToSpaceL2?.about?.profile?.url;
-    setMovedSpaceUrl(url);
-    notify(t(`${T_PREFIX}.successMessage`), 'success');
-    setMutationCompleted(true);
-  };
-
-  const moveL2ToL1 = async (targetSpaceL1ID: string, autoInvite?: boolean, invitationMessage?: string) => {
-    if (!resolvedSpaceId) return;
-    const result = await moveL2ToL1Mut({
-      variables: { spaceL2ID: resolvedSpaceId, targetSpaceL1ID, autoInvite, invitationMessage },
-    });
-    const url = result.data?.moveSpaceL2ToSpaceL1?.about?.profile?.url;
-    setMovedSpaceUrl(url);
-    notify(t(`${T_PREFIX}.successMessage`), 'success');
-    setMutationCompleted(true);
+  const convert = async (parent?: string, account?: string) => {
+    if (!parent) return;
+    try {
+      await reparent(parent, undefined, undefined, account);
+    } catch (error) {
+      handleError(error as ApolloError);
+    }
   };
 
   return {
-    space: mutationCompleted ? undefined : space,
+    space: mutationCompleted ? undefined : lookup.data?.node,
     resolvedLevel: mutationCompleted ? undefined : resolvedLevel,
     resolvedSpaceId: mutationCompleted ? undefined : resolvedSpaceId,
     levelZeroSpaceId: mutationCompleted ? undefined : levelZeroSpaceId,
-    accountOwnerName,
+    accountOwnerName: host?.about?.displayName,
     communityCounts,
-    siblingSubspaces,
-    siblingsLoading,
-    loading: isLoading,
+    siblingSubspaces:
+      siblings.data?.spaces.edges
+        .map(({ node }) => node)
+        .filter(node => node.id !== resolvedSpaceId)
+        .map(node => ({ id: node.id, name: node.about.displayName ?? node.handle })) ?? [],
+    siblingsLoading: siblings.loading,
+    loading,
     mutationLoading,
     error,
     movedSpaceUrl,
-    // Move picker data
-    targetL0Spaces,
-    targetL0Loading,
-    targetL0ExcludeIds,
-    targetL1Subspaces,
-    targetL1Loading,
+    targetL0Spaces:
+      targets.data?.spaces.edges.map(({ node }) => ({
+        id: node.id,
+        displayName: node.about.displayName ?? node.handle,
+      })) ?? [],
+    targetL0Loading: targets.loading,
+    targetL0ExcludeIds: levelZeroSpaceId ? [levelZeroSpaceId] : [],
+    targetL1Subspaces:
+      children.data?.spaces.edges.map(({ node }) => ({
+        id: node.id,
+        displayName: node.about.displayName ?? node.handle,
+      })) ?? [],
+    targetL1Loading: children.loading,
     selectedTargetL0Id,
     setSelectedTargetL0Id,
-    // Handlers
     handleResolve,
-    handlePromoteL1ToL0,
-    handleDemoteL1ToL2,
-    handlePromoteL2ToL1,
-    moveL1ToL0,
-    moveL1ToL2,
-    moveL2ToL1,
+    handlePromoteL1ToL0: () => convert(config?.config.platformId, host?.account?.id),
+    handleDemoteL1ToL2: (parent: string) => convert(parent),
+    handlePromoteL2ToL1: () => convert(levelZeroSpaceId),
+    moveL1ToL0: reparent,
+    moveL1ToL2: reparent,
+    moveL2ToL1: reparent,
   };
 };
 

@@ -3,6 +3,7 @@ import type { ForumDiscussionCategory } from '@/core/apollo/generated/graphql-sc
 import { useForumPointersQuery, useNativeForumQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { ForumDiscussionCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { isNotServedYet, NativeErrorCode } from '@/core/apollo/hooks/nativeErrorWording';
+import { useForumSubscription } from './useForumSubscription';
 
 /** A category's create verdict (setroles forum read: "CREATE" in can.privileges). */
 export const CREATE_PRIVILEGE = 'CREATE';
@@ -24,7 +25,8 @@ export type NativeForumDiscussion = ForumDiscussionCardFragment & { category: Fo
 export const isUnavailableRead = (error: ApolloError | undefined) =>
   isNotServedYet(error) || Boolean(error?.graphQLErrors.some(e => e.extensions?.code === NativeErrorCode.UNAVAILABLE));
 
-// The server has no forum tick or subscription: the list polls, paused while the tab is hidden.
+// A new discussion is pushed (useForumSubscription); edits, removals and anonymous readers follow this poll, paused while
+// the tab is hidden.
 const REFRESH_INTERVAL_MS = 30_000;
 
 export const useForumPointers = () => {
@@ -40,12 +42,13 @@ export const useForumPointers = () => {
 /** `refresh`: this reader polls the forum (the list page); the other readers share its cache. */
 export const useNativeForum = ({ refresh = false }: { refresh?: boolean } = {}) => {
   const pointers = useForumPointers();
-  const { data, loading, error, refetch } = useNativeForumQuery({
+  const { data, loading, error, refetch, subscribeToMore } = useNativeForumQuery({
     variables: { forum: pointers.forumId ?? '' },
     skip: !pointers.forumId,
     pollInterval: refresh ? REFRESH_INTERVAL_MS : undefined,
     skipPollAttempt: () => document.hidden,
   });
+  useForumSubscription(refetch)(data, query => query?.node, subscribeToMore, { skip: !refresh });
   const forum = data?.node?.entityType === 'forum' && 'categories' in data.node ? data.node : undefined;
   const served = forum?.categories ?? [];
   const categories = served.map<NativeForumCategory>(category => ({

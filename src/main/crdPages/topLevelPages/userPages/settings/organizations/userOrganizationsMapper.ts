@@ -1,6 +1,10 @@
-import { RoleName } from '@/core/apollo/generated/graphql-schema';
+import type { V2UserOrganizationsTabQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
-import type { OrgEnrichment } from './useOrganizationEnrichment';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
+
+type NativeOrganizationMembership = NonNullable<
+  Extract<NonNullable<V2UserOrganizationsTabQuery['node']>, { organizations: unknown }>['organizations']
+>[number];
 
 export type OrgRowRole = 'Admin' | 'Associate';
 
@@ -14,41 +18,33 @@ export type OrgRow = {
   /** Deterministic accent colour — the avatar fallback background. */
   color: string;
   role: OrgRowRole;
+  canDisassociate: boolean;
   verified: boolean;
   /** Public organization profile URL. */
   profileUrl: string;
-  /** Associates (members) count. `undefined` when not yet enriched. */
+  /** Associates (members) count; `undefined` when not readable. */
   associatesCount?: number;
-  /** RoleSet id — consumed by the Disassociate flow. */
-  roleSetId: string;
 };
 
-/**
- * Map a list of organization ids + their enrichment payloads to view rows.
- * Ids missing from the enrichment map (queries still resolving) render a
- * lean placeholder row that still has a stable `id` + `color` so the grid
- * layout doesn't shift when data arrives.
- */
-export const mapUserOrganizations = (
-  organizationIds: ReadonlyArray<string>,
-  enrichment: Map<string, OrgEnrichment>
-): OrgRow[] =>
-  organizationIds.map(id => {
-    const enrich = enrichment.get(id);
-    const role: OrgRowRole = enrich?.myRoles.includes(RoleName.Admin) ? 'Admin' : 'Associate';
-    return {
-      id,
-      displayName: enrich?.displayName ?? '',
-      avatarUrl: enrich?.avatarUrl,
-      location: enrich?.location,
-      color: pickColorFromId(id),
-      role,
-      verified: enrich?.verified ?? false,
-      profileUrl: enrich?.profileUrl ?? '',
-      associatesCount: enrich?.associatesCount,
-      roleSetId: enrich?.roleSetId ?? '',
-    };
-  });
+const locationOf = (location: unknown): string | undefined => {
+  const { city, country } = (location ?? {}) as { city?: unknown; country?: unknown };
+  return [city, country].filter(part => typeof part === 'string' && part).join(', ') || undefined;
+};
+
+/** Map the page user's native organization memberships (User.organizations) to view rows. */
+export const mapUserOrganizations = (memberships: ReadonlyArray<NativeOrganizationMembership> | undefined): OrgRow[] =>
+  (memberships ?? []).map(({ organization, roles }) => ({
+    id: organization.id,
+    displayName: organization.about.displayName ?? '',
+    avatarUrl: aboutImage(organization.about, 'avatar')?.uri,
+    location: locationOf(organization.about.location),
+    color: pickColorFromId(organization.id),
+    role: roles.some(role => ['admin', 'owner'].includes(role.toLowerCase())) ? 'Admin' : 'Associate',
+    canDisassociate: roles.some(role => role.toLowerCase() === 'associate'),
+    verified: organization.verification === 'VERIFIED',
+    profileUrl: organization.url ?? '',
+    associatesCount: organization.associateCount ?? undefined,
+  }));
 
 /** Filter rows by case-insensitive substring on displayName + location. */
 export const filterOrganizations = (rows: OrgRow[], search: string): OrgRow[] => {

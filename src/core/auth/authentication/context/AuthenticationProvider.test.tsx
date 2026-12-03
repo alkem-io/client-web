@@ -9,7 +9,12 @@ const whoami = vi.hoisted(() => ({
   loading: false,
   verified: false,
 }));
-const oidcStatus = vi.hoisted(() => ({ active: false, loading: false, secondFactorRequired: false }));
+const oidcStatus = vi.hoisted(() => ({
+  active: false,
+  loading: false,
+  secondFactorRequired: false,
+  unavailable: false,
+}));
 const recoverySpy = vi.hoisted(() => vi.fn());
 
 vi.mock('@/core/auth/authentication/hooks/useWhoami', () => ({
@@ -41,6 +46,7 @@ describe('AuthenticationProvider isAuthenticated gate', () => {
     oidcStatus.active = false;
     oidcStatus.loading = false;
     oidcStatus.secondFactorRequired = false;
+    oidcStatus.unavailable = false;
     recoverySpy.mockClear();
   });
 
@@ -85,6 +91,17 @@ describe('AuthenticationProvider isAuthenticated gate', () => {
     renderProbe();
     expect(recoverySpy).toHaveBeenCalledWith({
       loading: false,
+      kratosAuthenticated: true,
+      oidcActive: false,
+    });
+  });
+
+  it('suppresses automatic recovery while the BFF probe is unavailable', () => {
+    whoami.isAuthenticated = true;
+    oidcStatus.unavailable = true;
+    renderProbe();
+    expect(recoverySpy).toHaveBeenLastCalledWith({
+      loading: true,
       kratosAuthenticated: true,
       oidcActive: false,
     });

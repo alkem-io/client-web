@@ -66,5 +66,5 @@ function PendingMembershipsListDialog({
   );
 }
 
-export { PendingMembershipsListDialog };
 export type { PendingMembershipsListDialogProps };
+export { PendingMembershipsListDialog };

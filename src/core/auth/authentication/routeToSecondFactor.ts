@@ -1,3 +1,4 @@
+import { PARAM_NAME_RETURN_URL } from './constants/authentication.constants';
 import { isAuthRoutePathname } from './utils/isAuthRoutePathname';
 
 export const SECOND_FACTOR_PATH = '/second-factor';
@@ -20,5 +21,8 @@ export const routeToSecondFactor = () => {
     return;
   }
   navigationPending = true;
-  window.location.replace(SECOND_FACTOR_PATH);
+  const { pathname, search, hash } = window.location;
+  window.location.replace(
+    `${SECOND_FACTOR_PATH}?${new URLSearchParams({ [PARAM_NAME_RETURN_URL]: pathname + search + hash })}`
+  );
 };

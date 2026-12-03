@@ -1,7 +1,0 @@
-query organizationInfo($organizationId: UUID!) {
-  lookup {
-    organization(ID: $organizationId) {
-      ...OrganizationInfo
-    }
-  }
-}

@@ -1,7 +1,9 @@
 import { ApolloError } from '@apollo/client';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useAccountDeletionPreflightLazyQuery, useDeleteUserMutation } from '@/core/apollo/generated/apollo-hooks';
+import { useDeleteUserMutation } from '@/core/apollo/generated/apollo-hooks';
+import { useV2DeleteAccountPreflightLazyQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import type { V2DeleteAccountPreflightQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import {
   AUTH_LOGOUT_PATH,
@@ -65,6 +67,56 @@ const mapTotals = (totals: PreflightTotal[]): DeleteAccountBlockerTotal[] =>
     .filter(total => isKnownBlockerKind(total.kind))
     .map(total => ({ kind: total.kind as AccountDeletionBlockerKindOption, total: total.total }));
 
+/** The native blocker groups (kind, blocking target type; delete_blocker_kind) as the dialog's blocker kinds. */
+const BLOCKER_KIND_OF: Record<string, AccountDeletionBlockerKindOption> = {
+  'HOSTED:space': 'ACCOUNT_SPACE',
+  'HOSTED:virtual_contributor': 'ACCOUNT_VIRTUAL_CONTRIBUTOR',
+  'HOSTED:innovation_pack': 'ACCOUNT_INNOVATION_PACK',
+  'HOSTED:innovation_hub': 'ACCOUNT_INNOVATION_HUB',
+  'LAST_HOLDER:organization': 'SOLE_ORGANIZATION_OWNER',
+};
+
+type DeletionStatus = {
+  canDelete: boolean;
+  sessionFresh: boolean;
+  externalSubscriptionLinked: boolean;
+  truncated: boolean;
+  blockers: PreflightBlocker[];
+  totals: PreflightTotal[];
+};
+
+/**
+ * The native deletePreflight on the user (admin.graphql; specs/024 FR-028-FR-031) in the dialog's terms: each group's
+ * samples are its blockers and its count the kind's total. A group of an unknown kind keeps its raw name, which the
+ * mapping below drops as legacy dropped an unknown enum member, while the decision still blocks. The freshness is the
+ * viewer's own; anything but a fresh answer re-authenticates.
+ */
+const toDeletionStatus = (preflight: V2DeleteAccountPreflightQuery['deletePreflight']): DeletionStatus => {
+  const groups = preflight.blockers.map(group => ({
+    group,
+    kind: BLOCKER_KIND_OF[`${group.kind}:${group.resourceKind}`] ?? `${group.kind}:${group.resourceKind}`,
+  }));
+  return {
+    canDelete: preflight.allowed,
+    sessionFresh: preflight.sessionFresh === true,
+    externalSubscriptionLinked: preflight.externalSubscriptionLinked === true,
+    truncated: preflight.truncated,
+    blockers: groups.flatMap(({ group, kind }) =>
+      group.samples.map(sample => ({
+        kind,
+        resourceID: sample.node.id,
+        displayName:
+          ('about' in sample.node ? sample.node.about?.displayName : undefined) ??
+          ('genericAbout' in sample.node ? sample.node.genericAbout?.displayName : undefined) ??
+          '',
+        url: sample.url,
+        selfResolvable: sample.selfResolvable,
+      }))
+    ),
+    totals: groups.map(({ group, kind }) => ({ kind, total: group.count })),
+  };
+};
+
 const graphQLErrorCode = (error: unknown): string | undefined =>
   error instanceof ApolloError ? (error.graphQLErrors[0]?.extensions?.code as string | undefined) : undefined;
 
@@ -78,9 +130,9 @@ export type UseDeleteAccountResult = {
 };
 
 /**
- * Connector for the Delete-account card (US1-US4). Owns the pre-flight read,
- * the reused `deleteUser` mutation, and the re-authentication round trip for
- * a stale session.
+ * Connector for the Delete-account card (US1-US4). Owns the pre-flight read (the native deletePreflight on the user),
+ * the reused `deleteUser` mutation (no native account deletion yet, WP-W7: its refusal shows in the confirm dialog), and
+ * the re-authentication round trip for a stale session.
  *
  * Freshness routing happens BEFORE either dialog ever opens (data-model.md
  * §9): the pre-flight's `sessionFresh` flag, evaluated on every open, sends a
@@ -130,7 +182,7 @@ const useDeleteAccount = (userId: string | undefined, returnTabUrl: string): Use
   const [searchParams, setSearchParams] = useSearchParams();
   const [dialog, setDialog] = useState<DeleteAccountDialogState>({ kind: 'closed' });
 
-  const [runPreflight] = useAccountDeletionPreflightLazyQuery({ fetchPolicy: 'network-only' });
+  const [runPreflight] = useV2DeleteAccountPreflightLazyQuery({ fetchPolicy: 'network-only' });
   const [deleteUserMutation] = useDeleteUserMutation({ context: OWN_ERROR_HANDLING });
   const { endKratosSsoSession } = useKratosLogout();
 
@@ -155,8 +207,12 @@ const useDeleteAccount = (userId: string | undefined, returnTabUrl: string): Use
   const openFromPreflight = async () => {
     setDialog({ kind: 'preflight-loading' });
     try {
-      const { data } = await runPreflight();
-      const status = data?.me.accountDeletion;
+      if (!userId) {
+        setDialog({ kind: 'preflight-error' });
+        return;
+      }
+      const { data } = await runPreflight({ variables: { id: userId } });
+      const status = data?.deletePreflight ? toDeletionStatus(data.deletePreflight) : undefined;
       if (!status) {
         setDialog({ kind: 'preflight-error' });
         return;

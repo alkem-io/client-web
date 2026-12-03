@@ -1,0 +1,53 @@
+# The storage of an upload owner that is not a space, on server-go (map dispositions about-meta-screens and
+# actor-credential-screens: requestUpload names the owner, whose bucket is its nearest ancestor-or-self with one; no
+# bucket id is served, hard rule 14). The limits are the platform's (Config.storage, the ticket carries the bucket's
+# own); the upload verdict is the owner's FILE_UPLOAD privilege where its face serves one (PostCan, TemplateCan,
+# ActorCan.privileges). Packs, hubs, the platform and an account serve no upload verdict (H-platform-d1), so the
+# server's requestUpload decides and its refusal shows.
+query NativeStorageOwner($id: UUID!) {
+  config {
+    storage {
+      maxFileSize
+      allowedMime
+    }
+  }
+  node(id: $id) {
+    id
+    ... on Post {
+      can {
+        privileges
+      }
+    }
+    ... on Template {
+      can {
+        privileges
+      }
+    }
+    ... on User {
+      can {
+        privileges
+      }
+    }
+    ... on Organization {
+      can {
+        privileges
+      }
+    }
+    ... on Agent {
+      can {
+        privileges
+      }
+    }
+  }
+}
+
+# The platform's own storage (the forum, hub pages, chat groups): its id names the upload owner.
+query NativePlatformStorage {
+  config {
+    platformId
+    storage {
+      maxFileSize
+      allowedMime
+    }
+  }
+}

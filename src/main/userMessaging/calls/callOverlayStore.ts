@@ -53,5 +53,5 @@ const subscribeCallOverlay = (listener: Listener): (() => void) => {
 const useCallOverlay = (): CallOverlaySession | null =>
   useSyncExternalStore(subscribeCallOverlay, getCallOverlay, () => null);
 
-export { closeCall, getCallOverlay, openCall, subscribeCallOverlay, useCallOverlay };
 export type { CallOverlaySession, OpenCallInput };
+export { closeCall, getCallOverlay, openCall, subscribeCallOverlay, useCallOverlay };

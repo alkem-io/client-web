@@ -1,5 +1,5 @@
 import { ApolloClient, ApolloLink, ApolloProvider, Observable, type Operation } from '@apollo/client';
-import { render, renderHook, screen, within } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Editor } from '@tiptap/react';
 import type { PropsWithChildren } from 'react';
@@ -11,7 +11,9 @@ import type { CollabProviderLike, YDocLike } from '@/crd/forms/markdown/collabPr
 import { htmlToMarkdown } from '@/crd/forms/markdown/markdownConverter';
 import { CroppedMarkdown } from '@/crd/primitives/croppedMarkdown';
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { exists: () => false } }),
+}));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
 vi.mock('@/domain/platform/config/useConfig', () => ({
   useConfig: () => ({ integration: { iframeAllowedUrls: [] } }),
@@ -20,16 +22,30 @@ vi.mock('@/domain/platform/config/useConfig', () => ({
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { useNativeMarkdownUpload } from './useNativeMarkdownUpload';
 
-const setup = () => {
+const copiedFile = '4c305178-2dea-44b2-8268-2e410203fd78';
+
+const setup = (refusal?: string) => {
   const operations: Operation[] = [];
   const link = new ApolloLink(
     operation =>
       new Observable(observer => {
         operations.push(operation);
+        if (refusal) {
+          observer.next({ errors: [{ message: refusal, extensions: { code: 'BAD_USER_INPUT' } }] });
+          observer.complete();
+          return;
+        }
         observer.next({
-          data: {
-            requestUpload: { __typename: 'UploadToken', token: 'tok', url: 'https://files.test/api/storage/b/files' },
-          },
+          data:
+            operation.operationName === 'AttachInlineImage'
+              ? { attachInlineImage: copiedFile }
+              : {
+                  requestUpload: {
+                    __typename: 'UploadToken',
+                    token: 'tok',
+                    url: 'https://files.test/api/storage/b/files',
+                  },
+                },
         });
         observer.complete();
       })
@@ -52,7 +68,13 @@ describe('useNativeMarkdownUpload', () => {
 
     const url = await result.current.onImageUpload(new File(['ab'], 'pic.png', { type: 'image/png' }));
 
-    expect(operations[0].variables).toEqual({ owner: 'space-1', mime: 'image/png', size: 2, destination: 'inline' });
+    expect(operations[0].variables).toEqual({
+      owner: 'space-1',
+      mime: 'image/png',
+      size: 2,
+      destination: 'inline',
+      displayName: 'pic.png',
+    });
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer tok');
     expect(url).toBe('/api/files/file-9');
   });
@@ -63,6 +85,15 @@ describe('useNativeMarkdownUpload', () => {
     const { result } = renderHook(() => useNativeMarkdownUpload('space-1'), { wrapper });
     await expect(result.current.onImageUpload(new File(['x'], 'p.png', { type: 'image/png' }))).rejects.toThrow(
       'components.file-upload.file-upload-error'
+    );
+  });
+
+  it("rejects with the server's reason for a refused upload grant, so the editor's one message carries it", async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    const { wrapper } = setup('File too large');
+    const { result } = renderHook(() => useNativeMarkdownUpload('space-1'), { wrapper });
+    await expect(result.current.onImageUpload(new File(['x'], 'p.png', { type: 'image/png' }))).rejects.toThrow(
+      'File too large'
     );
   });
 
@@ -97,7 +128,7 @@ describe('useNativeMarkdownUpload', () => {
     const { operations, wrapper } = setup();
 
     function MemoEditor() {
-      const { uploadImage } = useNativeMarkdownUpload(memoId);
+      const { uploadImage, attachImageSource } = useNativeMarkdownUpload(memoId);
       return (
         <CollaborativeMarkdownEditor
           ydoc={doc as unknown as YDocLike}
@@ -105,6 +136,7 @@ describe('useNativeMarkdownUpload', () => {
           user={{ name: 'Memo author', color: '#0284c7' }}
           onReady={ready}
           onImageUpload={uploadImage}
+          attachImageSource={attachImageSource}
         />
       );
     }
@@ -119,7 +151,7 @@ describe('useNativeMarkdownUpload', () => {
     const file = new File(['png'], 'memo.png', { type: 'image/png' });
     await user.upload(upload, file);
     expect(await within(dialog).findByDisplayValue(uploadedUrl)).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText('editor.image.alt'), 'Uploaded memo image');
+    fireEvent.change(within(dialog).getByLabelText('editor.image.alt'), { target: { value: 'Uploaded memo image' } });
     await user.click(within(dialog).getByRole('button', { name: 'editor.insert' }));
 
     expect(operations[0].variables).toEqual({
@@ -127,11 +159,51 @@ describe('useNativeMarkdownUpload', () => {
       mime: 'image/png',
       size: file.size,
       destination: 'inline',
+      displayName: 'memo.png',
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole('img', { name: 'Uploaded memo image' })).toHaveAttribute('src', uploadedUrl);
+
+    const foreignFile = 'eedf13e4-ed57-4a4a-9bfe-3e3527b9db4e';
+    await user.click(screen.getByRole('button', { name: 'editor.image.insert' }));
+    const insertDialog = await screen.findByRole('dialog');
+    fireEvent.change(within(insertDialog).getByLabelText('editor.image.url'), {
+      target: { value: `${window.location.origin}/api/files/${foreignFile}` },
+    });
+    fireEvent.change(within(insertDialog).getByLabelText('editor.image.alt'), {
+      target: { value: 'Inserted memo image' },
+    });
+    await user.click(within(insertDialog).getByRole('button', { name: 'editor.insert' }));
+    expect(await screen.findByRole('img', { name: 'Inserted memo image' })).toHaveAttribute(
+      'src',
+      `/api/files/${copiedFile}`
+    );
+
+    const tiptap = ready.mock.lastCall?.[0];
+    if (!tiptap) throw new Error('Missing memo editor');
+    fireEvent.paste(tiptap.view.dom, {
+      clipboardData: {
+        items: [],
+        getData: (type: string) =>
+          type === 'text/html'
+            ? `<strong>Keep formatting</strong><img alt="Pasted memo image" src="/api/files/${foreignFile}">`
+            : '',
+      },
+    });
+    expect(await screen.findByRole('img', { name: 'Pasted memo image' })).toHaveAttribute(
+      'src',
+      `/api/files/${copiedFile}`
+    );
+    expect(screen.getByText('Keep formatting').tagName).toBe('STRONG');
+    expect(operations.filter(op => op.operationName === 'AttachInlineImage').map(op => op.variables)).toEqual([
+      { owner: memoId, file: foreignFile },
+      { owner: memoId, file: foreignFile },
+    ]);
+
     const saved = doc.getXmlFragment('default').toJSON();
     expect(saved).toContain(`src="${fileId}"`);
+    expect(saved).toContain(`src="${copiedFile}"`);
+    expect(saved).not.toContain(foreignFile);
     expect(saved).toContain(`src="${externalUrl}"`);
     expect(saved).not.toContain(uploadedUrl);
 

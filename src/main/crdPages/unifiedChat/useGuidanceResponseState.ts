@@ -60,5 +60,5 @@ export const useGuidanceResponseState = (
     []
   );
 
-  return { awaiting, markSent };
+  return { awaiting, markSent, stop };
 };

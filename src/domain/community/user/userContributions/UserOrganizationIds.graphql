@@ -1,8 +1,0 @@
-query UserOrganizationIds($userId: UUID!) {
-  rolesUser(rolesData: { actorID: $userId }) {
-    id
-    organizations {
-      id
-    }
-  }
-}

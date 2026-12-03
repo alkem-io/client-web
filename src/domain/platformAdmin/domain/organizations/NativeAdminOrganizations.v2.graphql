@@ -1,0 +1,46 @@
+query NativeAdminOrganizations($first: Int!, $after: String, $search: String) {
+  actors(filter: { admin: true, types: ["organization"], terms: $search }, first: $first, after: $after) {
+    edges {
+      node {
+        id
+        url
+        about {
+          displayName
+        }
+        can {
+          privileges
+        }
+        ... on Organization {
+          verification
+          account {
+            id
+            planAssignments {
+              id
+              plan {
+                id
+              }
+            }
+          }
+        }
+      }
+    }
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+    totalCount
+  }
+}
+
+mutation NativeAdminParkOrganization($id: UUID!) {
+  parkActor(id: $id, mode: SCRUB) {
+    id
+  }
+}
+
+mutation NativeAdminVerifyOrganization($id: UUID!, $event: String!) {
+  setOrganizationVerification(id: $id, event: $event) {
+    id
+    verification
+  }
+}

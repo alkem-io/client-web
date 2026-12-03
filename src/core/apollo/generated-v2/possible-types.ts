@@ -3,11 +3,13 @@ export type PossibleTypesResultData = {
     Actor: ['Agent', 'GenericActor', 'Organization', 'User'];
     Node: [
       'Agent',
+      'Classification',
       'Document',
       'Forum',
       'ForumCategory',
       'GenericActor',
       'GenericNode',
+      'InnovationHub',
       'InnovationPack',
       'Member',
       'Organization',
@@ -36,11 +38,13 @@ const result: PossibleTypesResultData = {
     Actor: ['Agent', 'GenericActor', 'Organization', 'User'],
     Node: [
       'Agent',
+      'Classification',
       'Document',
       'Forum',
       'ForumCategory',
       'GenericActor',
       'GenericNode',
+      'InnovationHub',
       'InnovationPack',
       'Member',
       'Organization',

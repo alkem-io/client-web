@@ -88,6 +88,7 @@ type Location = { city?: string; country?: string } | null | undefined;
 // A native actor face carries no profile or visual wrapper: both ids are the actor's own (wrapper-ids -> owner id).
 const contributor = (actor: Lead): ContributorModel => ({
   id: actor.id,
+  canMessage: actor.can.message,
   profile: actor.about
     ? {
         id: actor.id,

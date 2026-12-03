@@ -1,7 +1,9 @@
 import { Boxes, Building2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { usePlatformLicensingPlansQuery } from '@/core/apollo/generated/apollo-hooks';
+import { useNativeAdminPlansQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { SettingsTabStrip } from '@/crd/components/contributor/settings/SettingsTabStrip';
 import { LicensingAccountsList } from './LicensingAccountsList';
 import { LicensingSpacesList } from './LicensingSpacesList';
@@ -18,10 +20,11 @@ type LicensingTab = 'spaces' | 'organizations' | 'users';
  */
 const CrdAdminLicensingPage = () => {
   const { t } = useTranslation('crd-admin');
+  const { t: tApp } = useTranslation();
+  const errorMessage = useServerErrorMessage();
   const [tab, setTab] = useState<LicensingTab>('spaces');
-  const { data: plansData } = usePlatformLicensingPlansQuery({ fetchPolicy: 'cache-first' });
-  const plans = plansData?.platform.licensingFramework.plans ?? [];
-  const licensingId = plansData?.platform.licensingFramework.id ?? '';
+  const { data, error } = useNativeAdminPlansQuery({ fetchPolicy: 'cache-first', context: OWN_ERROR_HANDLING });
+  const plans = data?.plans ?? [];
 
   const tabs = [
     { id: 'spaces' as const, label: t('licensing.tabs.spaces'), icon: Boxes },
@@ -37,11 +40,16 @@ const CrdAdminLicensingPage = () => {
         onTabChange={setTab}
         className="border-b border-border"
       />
-      {tab === 'spaces' && <LicensingSpacesList plans={plans} />}
-      {tab === 'organizations' && (
-        <LicensingAccountsList kind="organizations" plans={plans} licensingId={licensingId} />
+      {error && (
+        <p role="alert" className="text-body text-destructive">
+          {errorMessage(error, tApp('apollo.errors.userMessages.operations.notAvailableYet'))}
+        </p>
       )}
-      {tab === 'users' && <LicensingAccountsList kind="users" plans={plans} licensingId={licensingId} />}
+      {tab === 'spaces' ? (
+        <LicensingSpacesList plans={plans} />
+      ) : (
+        <LicensingAccountsList key={tab} type={tab === 'users' ? 'user' : 'organization'} plans={plans} />
+      )}
     </div>
   );
 };

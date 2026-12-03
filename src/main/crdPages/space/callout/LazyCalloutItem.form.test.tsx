@@ -5,6 +5,17 @@ import { CalloutContributionType, CalloutFramingType } from '@/core/apollo/gener
 import { rememberEditedMemoMarkdown } from '@/main/crdPages/memo/memoPreview';
 import { LazyCalloutItem } from './LazyCalloutItem';
 
+// The card subscribes to its new responses once on screen (WP-LIVE1); these tests do not exercise the push.
+vi.mock('@/domain/collaboration/calloutContributions/post/useCalloutPostCreatedSubscription', () => ({
+  useResponseCreatedSubscription: () => undefined,
+}));
+// Assigned, not stubbed: the memo tests unstub their own globals.
+globalThis.IntersectionObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof IntersectionObserver;
+
 const mocks = vi.hoisted(() => ({
   hasCommentsRoom: true,
   commentsEnabled: true,
@@ -24,6 +35,11 @@ vi.mock('@apollo/client', async importOriginal => ({
   }),
 }));
 // The card's response preview reads the page's space tree; this card's form framing needs none of it.
+vi.mock('react-intersection-observer', () => ({ useInView: () => ({ ref: vi.fn(), inView: true }) }));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  usePostDetailQuery: () => ({}),
+}));
 vi.mock('@/domain/space/hooks/useSpacePage', async importOriginal => ({
   ...(await importOriginal<typeof import('@/domain/space/hooks/useSpacePage')>()),
   usePostResponses: () => ({ responses: [], complete: true, notServed: false }),
@@ -45,6 +61,7 @@ const legacyCallout = () => ({
 
 vi.mock('../dataMappers/calloutDataMapper', () => ({
   getCalloutContributionType: () => CalloutContributionType.Post,
+  responseContributionType: () => CalloutContributionType.Post,
   mapPostToCallout: () => legacyCallout(),
   mapCalloutDetailsToPostCard: () => ({ id: 'callout-1', type: 'post', title: 'Survey' }),
 }));

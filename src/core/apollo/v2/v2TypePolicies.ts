@@ -7,6 +7,7 @@ import type { StrictTypedTypePolicies } from '@/core/apollo/generated-v2/apollo-
 const V2_MERGED_VALUE_TYPES = [
   'About',
   'Config',
+  'ContributorsContent',
   'DocumentCan',
   'EventContent',
   'FileRef',

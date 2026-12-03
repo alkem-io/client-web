@@ -71,9 +71,6 @@ const node = (status: string, can: string[], parentStatus: string, parentCan: st
   ...extra,
 });
 
-// The legacy reads next to the D2 document (the guidelines references, the invitation hydration) find nothing here.
-const LEGACY_READS = ['ApplicationDialog', 'SpacePrivileges', 'PendingMembershipsSpace', 'PendingMembershipsUser'];
-
 function renderFlow(data: ReturnType<typeof node>, writeRefused = false) {
   const sent: string[] = [];
   const writes: Record<string, unknown>[] = [];
@@ -85,8 +82,6 @@ function renderFlow(data: ReturnType<typeof node>, writeRefused = false) {
           sent.push(operation.operationName);
           if (operation.operationName === 'SpacePage') {
             observer.next({ data: { node: data } });
-          } else if (LEGACY_READS.includes(operation.operationName)) {
-            observer.next({ data: { lookup: { __typename: 'LookupQueryResults', space: null, user: null } } });
           } else {
             writes.push(operation.variables);
             const result =
@@ -169,7 +164,7 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     });
   });
 
-  test('an INBOUND INVITED request opens its detail: welcome message and inviter from D2, the guidelines hydrated', () => {
+  test('an INBOUND INVITED request opens its detail: welcome message and inviter from D2', () => {
     const request = {
       __typename: 'MembershipRequest',
       id: 'request-1',
@@ -196,7 +191,7 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'accept' }));
     expect(screen.getByText('Join us!')).toBeInTheDocument();
     expect(screen.getAllByText('Inviter Name').length).toBeGreaterThan(0);
-    expect(sent).toEqual(['SpacePrivileges', 'PendingMembershipsUser']);
+    expect(sent).toEqual([]);
   });
 
   test('the apply dialog renders Space.applicationForm: description and questions', () => {
@@ -209,7 +204,7 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'apply' }));
     expect(screen.getByText('Tell us about you')).toBeInTheDocument();
     expect(screen.getByText('Why join?')).toBeInTheDocument();
-    expect(sent).toEqual(['ApplicationDialog']);
+    expect(sent).toEqual([]);
   });
 
   test('joins with the Viewer actor and refreshes the shared Space page once', async () => {
@@ -233,11 +228,7 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Why join?' }), { target: { value: 'To contribute' } });
     fireEvent.click(screen.getByRole('button', { name: 'apply.apply' }));
     await waitFor(() =>
-      expect(sent).toEqual(
-        refused
-          ? ['ApplicationDialog', 'SubmitMembershipApplication']
-          : ['ApplicationDialog', 'SubmitMembershipApplication', 'SpacePage']
-      )
+      expect(sent).toEqual(refused ? ['SubmitMembershipApplication'] : ['SubmitMembershipApplication', 'SpacePage'])
     );
     expect(writes).toEqual([
       {

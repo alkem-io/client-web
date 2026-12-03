@@ -4,19 +4,34 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
   createTemplate: vi.fn(),
+  notify: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => harness.notify }));
+vi.mock('@apollo/client', async importOriginal => ({
+  ...(await importOriginal<typeof import('@apollo/client')>()),
+  useApolloClient: () => ({ query: vi.fn(async () => ({ data: { node: null } })) }),
+}));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useWhiteboardCreateDraftMutation: () => [vi.fn()],
+  useWhiteboardDeleteDocumentMutation: () => [vi.fn()],
+  useWhiteboardDraftSourceDefaultLazyQuery: () => [vi.fn()],
+  useNativeCreateManagedTemplateMutation: () => [harness.createTemplate],
+  useNativeUpdateManagedTemplateMutation: () => [vi.fn()],
+  useSettingsSaveAsResolveSourceLazyQuery: () => [vi.fn(), {}],
+  useSettingsCaptureTemplateMutation: () => [vi.fn()],
+  useSettingsUpdateSpaceTemplateMutation: () => [vi.fn()],
+  useSettingsUpdateTemplatePostMutation: () => [vi.fn()],
+}));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
   useCreateReferenceOnProfileMutation: () => [vi.fn()],
   useCreateTemplateFromSpaceMutation: () => [vi.fn()],
   useCreateTemplateMutation: () => [harness.createTemplate],
-  useCreateWhiteboardDraftOnCalloutsSetMutation: () => [vi.fn()],
-  useCreateWhiteboardDraftOnTemplatesSetMutation: () => [vi.fn()],
-  useDeleteWhiteboardDraftMutation: () => [vi.fn()],
   useDeleteTemplateMutation: () => [vi.fn()],
   useDeleteReferenceMutation: () => [vi.fn()],
   useSpaceTemplateContentLazyQuery: () => [vi.fn()],
@@ -29,10 +44,6 @@ vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
 
 vi.mock('@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals', () => ({
   default: () => ({ uploadMediaGalleryVisuals: vi.fn() }),
-}));
-
-vi.mock('@/domain/collaboration/whiteboard/WhiteboardVisuals/useUploadWhiteboardVisuals', () => ({
-  default: () => ({ uploadVisuals: vi.fn() }),
 }));
 
 // The Poll/Form side-saves are covered by their own tests.
@@ -52,7 +63,7 @@ const stagedFile = new File([new Uint8Array(4)], 'plan.docx', {
 });
 
 function Harness({ body }: { body: Partial<CalloutFormValues> }) {
-  const forms = useTemplateForms({ templatesSetId: 'templates-set-1' });
+  const forms = useTemplateForms({ templatesSetId: 'templates-set-1', scopeId: 'catalogue-1' });
   return (
     <>
       <button
@@ -73,34 +84,16 @@ function Harness({ body }: { body: Partial<CalloutFormValues> }) {
   );
 }
 
-const createAndSubmit = async (body: Partial<CalloutFormValues>) => {
-  render(<Harness body={body} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Open create' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
-  await waitFor(() => expect(harness.createTemplate).toHaveBeenCalledOnce());
-  return harness.createTemplate.mock.calls[0]?.[0]?.variables;
-};
+describe('useTemplateForms — Collabora on a new template', () => {
+  beforeEach(() => vi.clearAllMocks());
 
-describe('useTemplateForms — staged Collabora file on callout-template create', () => {
-  beforeEach(() => {
-    harness.createTemplate.mockReset();
-    harness.createTemplate.mockResolvedValue({
-      data: { createTemplate: { id: 'template-1', callout: { framing: {} } } },
-    });
-  });
-
-  it('sends the staged file with the create mutation', async () => {
-    const variables = await createAndSubmit({ framingChip: 'document', collaboraUploadFile: stagedFile });
-    expect(variables.file).toBe(stagedFile);
-  });
-
-  it('sends no file once the framing chip has been switched away from Document (FR-019 gate)', async () => {
-    const variables = await createAndSubmit({ framingChip: 'none', collaboraUploadFile: stagedFile });
-    expect(variables.file).toBeUndefined();
-  });
-
-  it('sends no file when nothing is staged', async () => {
-    const variables = await createAndSubmit({ framingChip: 'document' });
-    expect(variables.file).toBeUndefined();
+  it('explains that creating the template with a staged document is unavailable', async () => {
+    render(<Harness body={{ framingChip: 'document', collaboraUploadFile: stagedFile }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open create' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() =>
+      expect(harness.notify).toHaveBeenCalledWith('apollo.errors.userMessages.operations.notAvailableYet', 'error')
+    );
+    expect(harness.createTemplate).not.toHaveBeenCalled();
   });
 });

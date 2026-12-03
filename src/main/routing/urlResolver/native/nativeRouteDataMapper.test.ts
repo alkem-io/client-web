@@ -108,6 +108,21 @@ describe('legacy route context from native resolution', () => {
       } as NativeRouteResolutionQuery['resolve'])
     ).toMatchObject({ type: UrlType.InnovationHub, innovationHubId: 'hub-1', spaceId: undefined });
   });
+  test('carries the pack identity for both its own profile and a resolved template deep link', () => {
+    const pack = { __typename: 'InnovationPack' as const, id: 'pack', entityType: 'innovation_pack' };
+    const base = { ...resolution(), space: null, ancestors: [] };
+    expect(nativeRouteData({ ...base, node: pack })).toMatchObject({
+      type: UrlType.InnovationPacks,
+      innovationPackId: 'pack',
+    });
+    expect(
+      nativeRouteData({
+        ...base,
+        node: { __typename: 'Template', id: 'template', entityType: 'template' },
+        ancestors: [pack],
+      })
+    ).toMatchObject({ type: UrlType.InnovationPacks, innovationPackId: 'pack', templateId: 'template' });
+  });
   test('closest-ancestor navigation requires its actual returned URL', () => {
     expect(
       nativeClosestAncestor({

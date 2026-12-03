@@ -1,0 +1,11 @@
+# A gallery is its post and an image its file (server files.graphql): removing an image detaches the file from the
+# post's gallery, as legacy deleteVisualFromMediaGallery removed the visual and left the stored file.
+mutation GalleryDetachFile($owner: UUID!, $file: UUID!) {
+  detachFile(owner: $owner, file: $file, destination: "gallery") { id }
+}
+
+# Re-attaching an image already in the gallery updates its sortOrder and alt in place and keeps its name (server
+# files.graphql attachFile): a reordered gallery is every image re-attached at its new position.
+mutation GalleryReorderFile($owner: UUID!, $file: UUID!, $displayName: String!, $sortOrder: Int!, $alt: String) {
+  attachFile(owner: $owner, file: $file, destination: "gallery", displayName: $displayName, sortOrder: $sortOrder, alt: $alt) { id }
+}

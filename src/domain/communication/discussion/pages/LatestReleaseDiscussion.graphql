@@ -1,8 +1,0 @@
-query latestReleaseDiscussion {
-  platform {
-    id
-    latestReleaseDiscussion {
-      id
-    }
-  }
-}

@@ -104,9 +104,13 @@ function InvitationRow({
     <li className="flex items-start gap-3 rounded-lg border bg-card p-3">
       <Building2 aria-hidden="true" className="mt-1 size-5 shrink-0 text-primary" />
       <div className="flex-1 min-w-0">
-        <a href={row.spaceUrl} className="text-card-title hover:underline">
-          {row.spaceDisplayName}
-        </a>
+        {row.spaceUrl ? (
+          <a href={row.spaceUrl} className="text-card-title hover:underline">
+            {row.spaceDisplayName}
+          </a>
+        ) : (
+          <span className="text-card-title">{row.spaceDisplayName}</span>
+        )}
         <p className="mt-1 text-caption text-muted-foreground">
           {row.invitedByText} · {row.dateText} · {row.roleLabel}
         </p>

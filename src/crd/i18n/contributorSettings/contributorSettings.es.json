@@ -131,7 +131,8 @@
         "phone": {
           "label": "Teléfono",
           "hint": "Opcional. Nunca lo compartiremos.",
-          "invalidFormat": "Formato de teléfono no admitido"
+          "invalidFormat": "Formato de teléfono no admitido",
+          "unavailable": "Tu número de teléfono aún no está disponible."
         }
       },
       "aboutYou": {

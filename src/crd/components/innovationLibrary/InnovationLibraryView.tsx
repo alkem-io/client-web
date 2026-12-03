@@ -1,10 +1,9 @@
-import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { InnovationPackCard } from '@/crd/components/innovationPack/InnovationPackCard';
 import type { InnovationPackCardData } from '@/crd/components/innovationPack/types';
 import type { TemplateCardData } from '@/crd/components/templates/types';
 import { SearchField } from '@/crd/forms/SearchField';
-import { Button } from '@/crd/primitives/button';
 import { Skeleton } from '@/crd/primitives/skeleton';
 import { TemplateGallery } from './TemplateGallery';
 import { TemplateTypeFilter, type TemplateTypeFilterValue } from './TemplateTypeFilter';
@@ -13,6 +12,7 @@ export type InnovationLibraryViewProps = {
   /** Store-listed Innovation Packs — cards link to each pack's public profile via `pack.url`. */
   packs: InnovationPackCardData[];
   packsLoading?: boolean;
+  packsError?: string;
   /** Total listed packs in the collection (FR-003). */
   packsTotal: number;
   /** Whether a further page of packs exists — gates the Load-More control (FR-008). */
@@ -26,6 +26,7 @@ export type InnovationLibraryViewProps = {
   /** Templates for the current (server-side) type filter, in server order (newest-first). */
   templates: TemplateCardData[];
   templatesLoading?: boolean;
+  templatesError?: string;
   /** Total templates in the (optionally filtered) collection (FR-003). */
   templatesTotal: number;
   hasMoreTemplates: boolean;
@@ -68,19 +69,13 @@ function LoadMoreFooter({
       <p className="text-caption text-muted-foreground" aria-live="polite">
         {t('crd-templates:library.loadedOfTotal', { loaded, total })}
       </p>
-      {hasMore && (
-        <Button variant="outline" onClick={onLoadMore} disabled={loadingMore} aria-busy={loadingMore} className="gap-2">
-          {loadingMore ? (
-            <div
-              aria-hidden="true"
-              className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-            />
-          ) : (
-            <ChevronDown aria-hidden="true" className="size-4" />
-          )}
-          {t('crd-common:loadMore')}
-        </Button>
+      {loadingMore && (
+        <div
+          aria-hidden="true"
+          className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+        />
       )}
+      <EndSentinel onVisible={hasMore && !loadingMore ? onLoadMore : undefined} />
     </div>
   );
 }
@@ -93,6 +88,7 @@ function LoadMoreFooter({
 export function InnovationLibraryView({
   packs,
   packsLoading,
+  packsError,
   packsTotal,
   hasMorePacks,
   loadingMorePacks,
@@ -101,6 +97,7 @@ export function InnovationLibraryView({
   onChangePacksSearch,
   templates,
   templatesLoading,
+  templatesError,
   templatesTotal,
   hasMoreTemplates,
   loadingMoreTemplates,
@@ -130,6 +127,11 @@ export function InnovationLibraryView({
             className="w-full sm:w-64"
           />
         </div>
+        {packsError && (
+          <p role="alert" className="text-destructive">
+            {packsError}
+          </p>
+        )}
         {packsLoading ? (
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {PACK_SKELETON_KEYS.map(key => (
@@ -139,7 +141,7 @@ export function InnovationLibraryView({
             ))}
           </ul>
         ) : packs.length === 0 ? (
-          <p className="py-6 text-body text-muted-foreground">{t('library.packs.empty')}</p>
+          !packsError && <p className="py-6 text-body text-muted-foreground">{t('library.packs.empty')}</p>
         ) : (
           <>
             <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
@@ -175,13 +177,20 @@ export function InnovationLibraryView({
             />
           </div>
         </div>
-        <TemplateGallery
-          templates={templates}
-          loading={templatesLoading}
-          onPreview={onTemplatePreview}
-          emptyLabel={t('library.templates.empty')}
-          loadingLabel={t('library.templates.loading')}
-        />
+        {templatesError && (
+          <p role="alert" className="text-destructive">
+            {templatesError}
+          </p>
+        )}
+        {(!templatesError || templates.length > 0) && (
+          <TemplateGallery
+            templates={templates}
+            loading={templatesLoading}
+            onPreview={onTemplatePreview}
+            emptyLabel={t('library.templates.empty')}
+            loadingLabel={t('library.templates.loading')}
+          />
+        )}
         {!templatesLoading && (
           <LoadMoreFooter
             loaded={templates.length}

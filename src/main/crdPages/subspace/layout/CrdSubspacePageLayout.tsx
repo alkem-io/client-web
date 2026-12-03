@@ -2,14 +2,13 @@ import { Layout as LayoutIcon, Plus } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation } from 'react-router-dom';
-import { SpaceLevel, TagsetReservedName } from '@/core/apollo/generated/graphql-schema';
+import { SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import { useAuthenticationContext } from '@/core/auth/authentication/hooks/useAuthenticationContext';
 import useNavigate from '@/core/routing/useNavigate';
 import { usePageTitle } from '@/core/routing/usePageTitle';
 import { useScrollToTopOnChange } from '@/core/routing/useScrollToTopOnChange';
 import { LoadingSpinner } from '@/crd/components/common/LoadingSpinner';
 import { ShareDialog } from '@/crd/components/common/ShareDialog';
-import type { FlowStateSearchStatus } from '@/crd/components/search/FlowStateSearchResults';
 import { CommunityUpdatesDialog } from '@/crd/components/space/CommunityUpdatesDialog';
 import { HeaderActionIcons } from '@/crd/components/space/HeaderActionIcons';
 import { SpaceVisibilityNotice } from '@/crd/components/space/SpaceVisibilityNotice';
@@ -76,26 +75,13 @@ export type SubspaceMobileMenu = {
   available: boolean;
 };
 
-/** The sidebar search of the active phase — state and fetching live in the layout (the
- *  sidebar renders twice: desktop column and mobile drawer); the callouts page renders the
- *  results in place of the feed while `isSearching`. */
-export type SubspaceSearchOutlet = {
-  isSearching: boolean;
-  status: FlowStateSearchStatus;
-  appending: boolean;
-  hasMore: boolean;
-  sentinelRef: (node?: Element | null) => void;
-  retry: () => void;
-  calloutIds: string[];
-};
-
 export type SubspaceOutletContext = {
   data: ReturnType<typeof useCrdSubspace>;
   mobileMenu: SubspaceMobileMenu;
   /** The gray header action icons — the page renders them on the sticky
    *  flow-tabs row (desktop) so they stay visible on scroll. */
   headerActionIcons?: ReactNode;
-  search?: SubspaceSearchOutlet;
+  search?: { isSearching: boolean };
 };
 
 export default function CrdSubspacePageLayout() {
@@ -137,17 +123,12 @@ export default function CrdSubspacePageLayout() {
   // even when the `events` widget is not configured.
   const { isAnyCalendarRoute } = useCrdCalendarUrlState();
 
-  // Sidebar search over the ACTIVE phase. Indexed callout documents carry the ROOT space id
-  // (and the globally unique flow-state id), so the scope is the level-zero space — the
-  // subspace's own id would match nothing. The tag chips count the subspace's own callouts in the active phase.
+  // The desktop and mobile sidebars share search controls and the active phase's tags.
   const hasSearchWidget = data.sidebarPlan.includes('search');
   const { section: searchSection, ...searchOutlet } = useSidebarFlowStateSearch({
     enabled: hasSearchWidget,
-    spaceId: data.levelZeroSpaceId,
     tagsSpaceId: data.subspaceId,
     flowStateId: activePhaseId,
-    calloutsSetId: activePhase ? data.calloutsSetId : undefined,
-    classificationTagsets: activePhase ? [{ name: TagsetReservedName.FlowState, tags: [activePhase.label] }] : [],
   });
   const searchProps: SearchSectionProps | undefined = hasSearchWidget ? searchSection : undefined;
   // Wire the Create-Subspace template picker with this subspace's own templates

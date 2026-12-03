@@ -1,0 +1,28 @@
+query NativeAdminCatalogues($filter: LibraryFilter!, $first: Int!, $after: String) {
+  library(filter: $filter, first: $first, after: $after) {
+    edges {
+      node {
+        __typename
+        id
+        ... on InnovationPack {
+          url
+          about { displayName }
+          host { about { displayName } }
+          listed
+          searchVisibility
+          can { delete }
+          promote
+        }
+        ... on InnovationHub {
+          url
+          about { displayName }
+          host { about { displayName } }
+          listed
+          searchVisibility
+          can { delete }
+        }
+      }
+    }
+    pageInfo { endCursor hasNextPage }
+  }
+}

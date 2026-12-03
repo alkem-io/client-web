@@ -1,10 +1,10 @@
 import { defer } from 'lodash-es';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { usePendingMembershipsSpaceQuery, useSpacePrivilegesQuery } from '@/core/apollo/generated/apollo-hooks';
-import { ActorType, AuthorizationPrivilege, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
+import { ActorType, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import {
   refetchV2PendingMembershipsQuery,
+  useSpaceGuidelinesQuery,
   useV2RespondToRequestMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { RoleName } from '@/core/apollo/generated-v2/legacy-vocabulary';
@@ -33,6 +33,7 @@ import {
   usePendingMembershipsDialog,
 } from '@/domain/community/pendingMembership/PendingMembershipsDialogContext';
 import DetailedActivityDescription from '@/domain/shared/components/ActivityDescription/DetailedActivityDescription';
+import { nativeGuidelines } from '@/main/crdPages/space/dataMappers/spacePageDataMapper';
 import {
   mapOrgApplicationToCardData,
   mapOrgInvitationToCardData,
@@ -212,21 +213,15 @@ const InvitationDetailContainer = ({
     onReject: () => onReject(),
   });
 
-  // Upstream's community-guidelines slot (16f797efe CrdPendingMembershipsDialog.tsx:146-148,213-224): the hydrator's
-  // READ_ABOUT check and guidelines read, keyed on the native invitation's space.
   const guidelinesSpaceId = currentInvitation?.space?.id ?? '';
-  const { data: spacePrivileges } = useSpacePrivilegesQuery({
-    variables: { spaceId: guidelinesSpaceId },
-    skip: !guidelinesSpaceId,
+  const { data: guidelinesSpace } = useSpaceGuidelinesQuery({
+    variables: { id: guidelinesSpaceId },
+    skip: !guidelinesSpaceId || !open,
   });
-  const canReadAbout = spacePrivileges?.lookup.space?.authorization?.myPrivileges?.includes(
-    AuthorizationPrivilege.ReadAbout
+  const node = guidelinesSpace?.node;
+  const communityGuidelines = nativeGuidelines(
+    node && node.id === guidelinesSpaceId && 'guidelines' in node ? node : undefined
   );
-  const { data: guidelinesSpace } = usePendingMembershipsSpaceQuery({
-    variables: { spaceId: guidelinesSpaceId, includeCommunityGuidelines: true },
-    skip: !guidelinesSpaceId || !canReadAbout,
-  });
-  const communityGuidelines = guidelinesSpace?.lookup.space?.about.guidelines;
 
   if (!currentInvitation) {
     return null;
@@ -302,12 +297,12 @@ const InvitationDetailContainer = ({
       guidelinesSlot={
         communityGuidelines ? (
           <>
-            <h3 className="text-card-title pt-2">{communityGuidelines.profile.displayName}</h3>
+            <h3 className="text-card-title pt-2">{communityGuidelines.displayName}</h3>
             <div className="flex flex-col gap-2">
               <div className="break-words">
-                <MarkdownContent content={communityGuidelines.profile.description ?? ''} />
+                <MarkdownContent content={communityGuidelines.description ?? ''} />
               </div>
-              <ReferencesAndTagsStrip references={communityGuidelines.profile.references} />
+              <ReferencesAndTagsStrip references={communityGuidelines.references} />
             </div>
           </>
         ) : undefined
@@ -326,15 +321,8 @@ const InvitationDetailContainer = ({
 const CrdPendingMembershipsDialog = () => {
   const { t } = useTranslation('crd-dashboard');
   const navigate = useNavigate();
-  // `TFunction<'crd-dashboard'>`'s literal-key overload set (grown further by this
-  // feature's own new keys) pushes TypeScript's generic instantiation past its depth
-  // limit when passed into a plainly-typed helper parameter; widen once here rather
-  // than fight the compiler at every call site below.
-  const orgCardTranslator = t as (key: string, options?: Record<string, unknown>) => string;
-  // The org cards' relative-time label comes from `common.time.short.*`, which lives in
-  // `crd-common` only, so it needs the default-namespace translator rather than `t`.
+  // The organization cards format relative time with the default namespace.
   const { t: tCommon } = useTranslation();
-  const commonTranslator = tCommon as (key: string, options?: Record<string, unknown>) => string;
   const { openDialog, setOpenDialog } = usePendingMembershipsDialog();
 
   const closeDialog = () => setOpenDialog(undefined);
@@ -450,7 +438,7 @@ const CrdPendingMembershipsDialog = () => {
             {orgInvitations.map(inv => (
               <OrgPendingInvitationCard
                 key={inv.id}
-                invitation={mapOrgInvitationToCardData(inv, orgCardTranslator, commonTranslator)}
+                invitation={mapOrgInvitationToCardData(inv, key => t(key), tCommon)}
                 onClick={() => setViewingOrgInvitationId(inv.id)}
               />
             ))}

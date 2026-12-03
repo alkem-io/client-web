@@ -7,17 +7,17 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useWhiteboardDetailsByIdQuery: ({ variables, skip }: { variables: { whiteboardId: string }; skip: boolean }) => ({
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  usePublicWhiteboardDocumentQuery: ({ variables, skip }: { variables: { id: string }; skip: boolean }) => ({
     data: skip
       ? undefined
       : {
-          lookup: {
-            whiteboard: {
-              id: variables.whiteboardId,
-              profile: { displayName: 'Template drawing', url: '/whiteboard/template' },
-              authorization: { myPrivileges: [] },
-            },
+          node: {
+            __typename: 'Document',
+            id: variables.id,
+            url: '/whiteboard/template',
+            about: { displayName: 'Template drawing' },
+            can: { edit: true, share: false },
           },
         },
     loading: false,

@@ -1,14 +1,8 @@
-import type { ApolloError } from '@apollo/client';
-import { format } from 'date-fns';
 import { useTranslation } from 'react-i18next';
-import {
-  useVirtualContributorKnowledgeBaseLastUpdatedQuery,
-  useVirtualContributorProfileWithModelCardQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
-import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
-import type { CalloutModelLightExtended } from '@/domain/collaboration/callout/models/CalloutModelLight';
+import { useV2VcIdentityQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import useKnowledgeBase from '@/domain/community/virtualContributor/knowledgeBase/useKnowledgeBase';
+import { useSpaceFeed } from '@/main/crdPages/space/hooks/useCrdCalloutList';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { mapVcKnowledgeBaseToViewProps } from './vcKnowledgeBaseMapper';
 
@@ -19,67 +13,42 @@ import { mapVcKnowledgeBaseToViewProps } from './vcKnowledgeBaseMapper';
  * callouts list is returned raw for the page to feed into the CRD callouts feed.
  */
 export const useVcKnowledgeBaseData = () => {
-  const { i18n } = useTranslation('crd-profilePages');
+  const { t } = useTranslation('crd-space');
   const { vcId } = useUrlResolver();
 
   const kb = useKnowledgeBase({ id: vcId });
-  const handleError = useApolloErrorHandler();
-
-  const onSaveDescription = async (next: string): Promise<boolean> => {
-    try {
-      await kb.updateDescription({ description: next });
-      return true;
-    } catch (error) {
-      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
-      handleError(error as ApolloError);
-      return false;
-    }
-  };
-
-  const { data: identityData } = useVirtualContributorProfileWithModelCardQuery({
-    // biome-ignore lint/style/noNonNullAssertion: ensured by skip
-    variables: { id: vcId! },
-    skip: !vcId,
-  });
-  const profile = identityData?.lookup.virtualContributor?.profile;
-
-  const { data: lastUpdatedData } = useVirtualContributorKnowledgeBaseLastUpdatedQuery({
-    // biome-ignore lint/style/noNonNullAssertion: ensured by skip
-    variables: { id: vcId! },
-    skip: !vcId || !kb.hasReadAccess,
-  });
-  const lastUpdated = lastUpdatedData?.virtualContributor?.aiPersona?.bodyOfKnowledgeLastUpdated;
-  const lastUpdatedValue = lastUpdated
-    ? format(new Date(lastUpdated), 'PPp', { locale: resolveDateFnsLocale(i18n.language) })
-    : undefined;
+  const feed = useSpaceFeed(kb.hasReadAccess ? kb.id : undefined, undefined);
+  const canEditDescription = kb.privileges.includes('UPDATE');
+  const canCreateCallout = kb.privileges.includes('CREATE_CALLOUT');
+  const { data: identityData } = useV2VcIdentityQuery({ variables: { id: vcId ?? '' }, skip: !vcId });
+  const identity = identityData?.node;
+  const vc = identity?.entityType === 'virtual_contributor' && 'can' in identity ? identity : undefined;
 
   const viewProps = mapVcKnowledgeBaseToViewProps({
-    loading: kb.loadingPrivileges || kb.loading,
-    noAccess: !kb.hasReadAccess && !kb.loadingPrivileges,
+    loading: kb.loading,
+    noAccess: !kb.hasReadAccess && !kb.loading,
     vcId,
-    displayName: profile?.displayName,
-    avatarUrl: profile?.avatar?.uri,
+    displayName: vc?.about.displayName ?? undefined,
+    avatarUrl: aboutImage(vc?.about, 'avatar')?.uri,
     description: kb.knowledgeBaseDescription,
-    canRefresh: kb.canCreateCallout,
-    lastUpdatedValue,
-    onRefresh: () => {
-      void kb.ingestKnowledge();
-    },
+    canRefresh: canCreateCallout,
+    lastUpdatedValue: t('tabs.unavailable'),
+    onRefresh: kb.ingestKnowledge,
     refreshing: kb.ingestLoading,
-    calloutsCount: kb.callouts?.length ?? 0,
+    calloutsCount: feed.posts.length,
   });
 
   return {
     vcId,
-    displayName: profile?.displayName,
-    profileUrl: profile?.url,
+    displayName: vc?.about.displayName ?? undefined,
+    profileUrl: vc?.url ?? undefined,
     viewProps,
-    canEditDescription: kb.canCreateCallout,
-    onSaveDescription,
-    callouts: (kb.callouts ?? []) as CalloutModelLightExtended[],
-    calloutsSetId: kb.calloutsSetId,
-    canCreateCallout: kb.canCreateCallout,
-    canReorder: kb.canCreateCallout,
-    calloutsLoading: kb.calloutsSetLoading,
+    canEditDescription,
+    onSaveDescription: kb.updateDescription,
+    callouts: feed.posts,
+    calloutsSetId: kb.id,
+    canCreateCallout,
+    canReorder: canEditDescription,
+    calloutsLoading: Boolean(kb.id && feed.loading),
   };
 };

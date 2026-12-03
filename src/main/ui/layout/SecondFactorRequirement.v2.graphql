@@ -1,0 +1,11 @@
+query V2SecondFactorRequirement {
+  viewer {
+    id
+    secondFactorRequirement {
+      covered
+      deadline
+      satisfied
+      secondWayNeeded
+    }
+  }
+}

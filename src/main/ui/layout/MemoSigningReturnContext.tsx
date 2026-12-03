@@ -1,9 +1,11 @@
 import { createContext, type Dispatch, type ReactNode, type SetStateAction, useContext, useState } from 'react';
+import type { SignedDocumentKind } from './memoSigningReturnStorage';
 
 export type MemoSigningRestoreIntent = {
   attemptId: string;
   calloutId: string;
-  memoId: string;
+  documentId: string;
+  documentKind: SignedDocumentKind;
   kind: 'framing' | 'contribution';
   contributionId?: string;
   refreshMemo: boolean;

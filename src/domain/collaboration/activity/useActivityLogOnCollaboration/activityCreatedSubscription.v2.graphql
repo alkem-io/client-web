@@ -1,0 +1,6 @@
+# WP-LIVE1: an activity of the space or subspace and its children (upstream activityCreated with includeChild).
+subscription ActivityCreated($scope: UUID!, $types: [String!]) {
+  activityCreated(scope: $scope, types: $types) {
+    ...NativeActivityFeedItem
+  }
+}

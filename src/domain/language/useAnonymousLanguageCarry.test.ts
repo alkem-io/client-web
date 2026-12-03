@@ -37,14 +37,6 @@ beforeEach(() => {
     // ignore in jsdom
   }
   vi.resetModules();
-  vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
-    useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
-    useV2UserSettingsFaceLazyQuery: () => [vi.fn()],
-    useV2SaveNotificationPrefsMutation: () => [vi.fn()],
-  }));
-  vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
-    useNativeFoundation: () => ({ data: { viewer: { actor: { id: 'user-1', settings: mockCurrentSettings } } } }),
-  }));
 });
 
 afterEach(() => {

@@ -35,7 +35,7 @@ const licenseOf = dependency =>
 
 const isAllowed = dependency => {
   try {
-    return satisfies(licenseOf(dependency), `(${ALLOWED_LICENSES.join(' OR ')})`);
+    return satisfies(licenseOf(dependency), ALLOWED_LICENSES);
   } catch {
     // no licence, or not an SPDX expression: rejected, and the plugin names the package
     return false;

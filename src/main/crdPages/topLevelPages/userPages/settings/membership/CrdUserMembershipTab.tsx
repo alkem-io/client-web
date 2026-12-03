@@ -1,23 +1,24 @@
 import type { ApolloError } from '@apollo/client';
 import { useTranslation } from 'react-i18next';
-import { useUserContributionsQuery, useUserPendingMembershipsQuery } from '@/core/apollo/generated/apollo-hooks';
+import { useV2PendingMembershipsQuery, useV2UserMembershipsTabQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { UserMembershipTabView } from '@/crd/components/user/settings/UserMembershipTabView';
 import {
   asSettingsValue,
   useNativeUserSettingsFace,
 } from '@/domain/community/userCurrent/native/useNativeUserSettings';
+import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import useUserPageRouteContext from '../../useUserPageRouteContext';
-import useMembershipEnrichment from './useMembershipEnrichment';
-import { collectMembershipSpaceIds, filterMemberships, mapUserMembershipData } from './userMembershipMapper';
+import { filterMemberships, mapUserMembershipData } from './userMembershipMapper';
 import useUserMembershipTabData from './useUserMembershipTabData';
 
 /**
- * Integration page for the User Membership tab. Wires three Apollo queries
- * (contributions / settings / pending applications) → mapper → state hook
- * → presentational view. Owns the Leave `ConfirmationDialog` (Rule #9).
+ * Integration page for the User Membership tab. Wires the native reads (the page user's memberships with each space's
+ * card and leads, the home space of core/user_settings, the viewer's pending applications) → mapper → state hook →
+ * presentational view. Owns the Leave `ConfirmationDialog` (Rule #9). A refused memberships read shows as unavailable.
  */
 const CrdUserMembershipTab = () => {
   const handleError = useApolloErrorHandler();
@@ -26,31 +27,30 @@ const CrdUserMembershipTab = () => {
   const { userId } = useUserPageRouteContext();
 
   const {
-    data: contributionsData,
-    loading: contributionsLoading,
-    refetch: refetchContributions,
-  } = useUserContributionsQuery({
-    variables: { userId: userId ?? '' },
+    data: membershipsData,
+    loading: membershipsLoading,
+    error: membershipsError,
+    refetch: refetchMemberships,
+  } = useV2UserMembershipsTabQuery({
+    variables: { id: userId ?? '' },
     skip: !userId,
   });
+  const user = membershipsData?.node && 'memberships' in membershipsData.node ? membershipsData.node : undefined;
 
   // The home space from the native core/user_settings (the viewer's own from the foundation, another user's read).
   const settingsFace = useNativeUserSettingsFace(userId);
   const homeSpace = asSettingsValue(settingsFace.settings?.home_space);
 
-  const { data: pendingData, loading: pendingLoading } = useUserPendingMembershipsQuery();
+  // Pending applications are the viewer's own (Viewer.pendingApplications), shown on their own page.
+  const { userModel: viewer } = useCurrentUserContext();
+  const own = Boolean(userId) && viewer?.id === userId;
+  const { data: pendingData, loading: pendingLoading } = useV2PendingMembershipsQuery({ skip: !own });
 
-  // Enrich each row (banner / tagline / url / role-set) by fanning out
-  // `useSpaceContributionDetailsQuery` per space id — same source the MUI
-  // `ContributionCard` reads.
-  const spaceIds = collectMembershipSpaceIds(contributionsData);
-  const enrichment = useMembershipEnrichment(spaceIds);
-
-  const state = useUserMembershipTabData(userId, async () => {
-    await refetchContributions();
+  const state = useUserMembershipTabData(userId, own, async () => {
+    await refetchMemberships();
   });
 
-  const mapped = mapUserMembershipData(contributionsData, homeSpace, pendingData, enrichment, t);
+  const mapped = mapUserMembershipData(user?.memberships, homeSpace, own ? pendingData : undefined);
 
   // The native client has no global error link: a failed home-space save is reported here, with the server's reason.
   const reportFailure = (save: Promise<void>) =>
@@ -69,10 +69,12 @@ const CrdUserMembershipTab = () => {
     }
   };
 
+  if (membershipsError || (userId && !membershipsLoading && !user)) return <ContentUnavailable />;
+
   return (
     <>
       <UserMembershipTabView
-        loading={contributionsLoading || settingsFace.loading || pendingLoading}
+        loading={membershipsLoading || settingsFace.loading || pendingLoading}
         homeSpaceOptions={mapped.homeSpace.options}
         selectedHomeSpaceId={mapped.homeSpace.selectedSpaceId}
         autoRedirect={mapped.homeSpace.autoRedirect}

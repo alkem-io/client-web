@@ -1,6 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEVICE_PUSH_TOKEN_KEY } from './constants';
+import { DEVICE_PUSH_SUBSCRIPTION_ID_KEY, DEVICE_PUSH_TOKEN_KEY } from './constants';
 import type { NativePushPlugin } from './nativePushPlugin';
 
 /**
@@ -14,7 +14,7 @@ import type { NativePushPlugin } from './nativePushPlugin';
 
 const isAppMode = vi.hoisted(() => vi.fn<() => boolean>());
 const getNativePushPlugin = vi.hoisted(() => vi.fn<() => NativePushPlugin | undefined>());
-const registerDevicePushToken = vi.hoisted(() => vi.fn());
+const subscribePush = vi.hoisted(() => vi.fn());
 const resetPushBadgeCount = vi.hoisted(() => vi.fn());
 const useMutationSpy = vi.hoisted(() => vi.fn());
 
@@ -24,9 +24,11 @@ vi.mock('@apollo/client', () => ({
   gql: (strings: TemplateStringsArray) => strings.join(''),
   useMutation: (document: string, options?: unknown) => {
     useMutationSpy(document, options);
-    return [document.includes('ResetPushBadgeCount') ? resetPushBadgeCount : registerDevicePushToken];
+    return [resetPushBadgeCount];
   },
 }));
+// The bind is the native subscribePush write (endpoint = the device token, transport apns or fcm).
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({ useV2SubscribePushMutation: () => [subscribePush] }));
 
 import { useNativePushRegistration } from './useNativePushRegistration';
 
@@ -67,7 +69,7 @@ describe('useNativePushRegistration (SC-020)', () => {
     calls = [];
     listeners = {};
     plugin = makePlugin('granted');
-    registerDevicePushToken.mockResolvedValue({ data: { registerDevicePushToken: true } });
+    subscribePush.mockResolvedValue({ data: { subscribePush: { id: 'device-reg-1', status: 'active' } } });
     resetPushBadgeCount.mockResolvedValue({ data: { resetPushBadgeCount: true } });
     setVisibility('visible');
     localStorage.clear();
@@ -87,7 +89,7 @@ describe('useNativePushRegistration (SC-020)', () => {
     renderHook(() => useNativePushRegistration());
 
     expect(getNativePushPlugin).not.toHaveBeenCalled();
-    expect(registerDevicePushToken).not.toHaveBeenCalled();
+    expect(subscribePush).not.toHaveBeenCalled();
     expect(logged).not.toHaveBeenCalled();
 
     // In the app, but the bridge exposed no PushNotifications proxy — the
@@ -97,7 +99,7 @@ describe('useNativePushRegistration (SC-020)', () => {
     expect(() => renderHook(() => useNativePushRegistration())).not.toThrow();
 
     expect(logged).toHaveBeenCalledTimes(1);
-    expect(registerDevicePushToken).not.toHaveBeenCalled();
+    expect(subscribePush).not.toHaveBeenCalled();
   });
 
   it('adds the registration listener before calling register()', async () => {
@@ -110,7 +112,7 @@ describe('useNativePushRegistration (SC-020)', () => {
     expect(calls.indexOf('addListener:registration')).toBeLessThan(calls.indexOf('register'));
   });
 
-  it('binds the token with the platform string exactly as the bridge returns it', async () => {
+  it('binds the token as the endpoint of the platform transport and keeps the registration id', async () => {
     isAppMode.mockReturnValue(true);
     getNativePushPlugin.mockReturnValue(plugin);
     window.Capacitor = { getPlatform: () => 'ios' };
@@ -119,9 +121,36 @@ describe('useNativePushRegistration (SC-020)', () => {
     await waitFor(() => expect(listeners.registration).toBeDefined());
     listeners.registration({ value: 'apns-token-1' } as never);
 
-    expect(registerDevicePushToken).toHaveBeenCalledWith({
-      variables: { token: 'apns-token-1', platform: 'ios' },
+    expect(subscribePush).toHaveBeenCalledWith({
+      variables: { transport: 'apns', endpoint: 'apns-token-1' },
     });
+    await waitFor(() => expect(localStorage.getItem(DEVICE_PUSH_SUBSCRIPTION_ID_KEY)).toBe('device-reg-1'));
+  });
+
+  it('binds an Android token on the fcm transport', async () => {
+    isAppMode.mockReturnValue(true);
+    getNativePushPlugin.mockReturnValue(plugin);
+
+    renderHook(() => useNativePushRegistration());
+    await waitFor(() => expect(listeners.registration).toBeDefined());
+    listeners.registration({ value: 'fcm-token-1' } as never);
+
+    expect(subscribePush).toHaveBeenCalledWith({ variables: { transport: 'fcm', endpoint: 'fcm-token-1' } });
+  });
+
+  it('keeps no registration id when the bind is refused', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    subscribePush.mockRejectedValue(new Error('refused'));
+    isAppMode.mockReturnValue(true);
+    getNativePushPlugin.mockReturnValue(plugin);
+
+    renderHook(() => useNativePushRegistration());
+    await waitFor(() => expect(listeners.registration).toBeDefined());
+    listeners.registration({ value: 'fcm-token-1' } as never);
+
+    await waitFor(() => expect(logged).toHaveBeenCalled());
+    expect(localStorage.getItem(DEVICE_PUSH_SUBSCRIPTION_ID_KEY)).toBeNull();
+    expect(localStorage.getItem(DEVICE_PUSH_TOKEN_KEY)).toBe('fcm-token-1');
   });
 
   it('never registers or binds when OS permission is denied', async () => {
@@ -134,7 +163,7 @@ describe('useNativePushRegistration (SC-020)', () => {
     await waitFor(() => expect(denied.requestPermissions).toHaveBeenCalled());
     expect(denied.register).not.toHaveBeenCalled();
     expect(calls).not.toContain('addListener:registration');
-    expect(registerDevicePushToken).not.toHaveBeenCalled();
+    expect(subscribePush).not.toHaveBeenCalled();
   });
 
   it('persists the token under DEVICE_PUSH_TOKEN_KEY — the handover to the sign-out unbind', async () => {
@@ -174,7 +203,7 @@ describe('useNativePushRegistration (SC-020)', () => {
 
     expect(calls).not.toContain('addListener:registration');
     expect(late.register).not.toHaveBeenCalled();
-    expect(registerDevicePushToken).not.toHaveBeenCalled();
+    expect(subscribePush).not.toHaveBeenCalled();
   });
 
   it('returns nothing and exposes no imperative API', async () => {
@@ -200,7 +229,7 @@ describe('useNativePushRegistration (SC-020)', () => {
       await mountOn('ios');
       listeners.registration({ value: 'apns-token-1' } as never);
 
-      expect(registerDevicePushToken).toHaveBeenCalledTimes(1);
+      expect(subscribePush).toHaveBeenCalledTimes(1);
       expect(resetPushBadgeCount).toHaveBeenCalledTimes(1);
       expect(plugin.removeAllDeliveredNotifications).toHaveBeenCalledTimes(1);
     });
@@ -228,7 +257,7 @@ describe('useNativePushRegistration (SC-020)', () => {
       returnToVisible();
       listeners.registration({ value: 'fcm-token-1' } as never);
 
-      expect(registerDevicePushToken).toHaveBeenCalledTimes(1);
+      expect(subscribePush).toHaveBeenCalledTimes(1);
       expect(resetPushBadgeCount).not.toHaveBeenCalled();
       expect(plugin.removeAllDeliveredNotifications).not.toHaveBeenCalled();
     });
@@ -253,15 +282,12 @@ describe('useNativePushRegistration (SC-020)', () => {
       await waitFor(() => expect(logged).toHaveBeenCalledTimes(2));
     });
 
-    it('runs the bind and the reset unasked, so both opt out of the global error handler', async () => {
+    it('runs the badge reset unasked, so it opts out of the global error handler', async () => {
       await mountOn('ios');
 
       const optionsFor = (name: string) =>
         useMutationSpy.mock.calls.find(([document]) => String(document).includes(name))?.[1];
       expect(optionsFor('ResetPushBadgeCount')).toEqual(
-        expect.objectContaining({ context: { skipGlobalErrorHandler: true } })
-      );
-      expect(optionsFor('RegisterDevicePushToken')).toEqual(
         expect.objectContaining({ context: { skipGlobalErrorHandler: true } })
       );
     });

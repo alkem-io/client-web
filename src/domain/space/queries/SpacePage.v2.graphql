@@ -21,6 +21,73 @@ query SpacePageWithPost($space: UUID!, $withSpace: Boolean!, $post: UUID!) {
   post: node(id: $post) { id entityType ...PostDetail }
 }
 
+# Legacy loads the active tab's ordered list before observing the cards.
+query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, $phaseMetadata: Boolean! = false) {
+  spacePosts(space: $space, stage: $stage, order: MANUAL, first: $first, after: $after) {
+    edges {
+      cursor
+      node {
+        id
+        sortOrder
+        ... @include(if: $phaseMetadata) {
+          url status contentKind responseKind responsePolicy responseCount commentsEnabled tags
+          about { displayName description }
+          can { update }
+          stage { id }
+        }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+
+# Sidebar navigation and Updates need direct child spaces and rooms only.
+query SpaceNavigation($space: UUID!, $treeFirst: Int!, $after: String) {
+  tree: subtree(
+    root: $space
+    maxDepth: 1
+    types: ["space", "room"]
+    kinds: ["updates"]
+    kindTypes: ["room"]
+    first: $treeFirst
+    after: $after
+  ) {
+    edges {
+      cursor
+      node {
+        id entityType
+        ...NativeSubspaceCard
+        ... on Space { subspaceSortOrder: sortOrder }
+        ... on Room { kind messageCount }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+    totalCount
+  }
+}
+
+query SpacePostResponses($post: UUID!, $first: Int!, $after: String, $mine: Boolean! = false, $order: PostOrder! = MANUAL) {
+  post(id: $post) {
+    id
+    responses(first: $first, after: $after, mine: $mine, order: $order) {
+      edges { cursor node { ...PostCard } }
+      pageInfo { hasNextPage endCursor }
+      totalCount
+    }
+  }
+}
+
+query SpaceContributorCards($post: UUID!, $actorType: String!) {
+  post(id: $post) {
+    id
+    content {
+      ... on ContributorsContent {
+        contributorDetails(actorType: $actorType) { actor { ...ContributorCard } roleLabel joinedDate }
+      }
+    }
+  }
+}
+
 # The space page's ONE tree read; its continuation is the same read with `after`.
 query SpaceTree($space: UUID!, $treeFirst: Int!, $after: String) {
   tree: subtree(
@@ -72,6 +139,7 @@ fragment ActorIdentity on Actor {
 fragment LeadFace on Actor {
   ...ActorIdentity
   about { location }
+  can { message }
 }
 
 fragment ContributorCard on Actor {
@@ -147,7 +215,7 @@ fragment ResponseCard on Post {
   can { update delete moveTask comment }
   content {
     __typename
-    ... on DocumentContent { document { id docType preview { url } about { displayName } } }
+    ... on DocumentContent { document { id docType preview { url } about { displayName } attestations { id status } } }
     ... on LinkContent { link { id uri title description file { id url } } }
   }
 }
@@ -175,11 +243,12 @@ fragment PostBody on Post {
   publishedBy { ...ActorIdentity }
   # The post carries the comment verdict, and the room carries the reaction and redaction verdicts.
   room { id messageCount can { react deleteAny } }
+  reactions { total emojis myReactionEmoji allowed }
   can { read update delete respond comment move moveTask manageColumns }
   content {
     __typename
     ... on DocumentContent {
-      document { id docType url preview { url } about { displayName } can { read edit share } }
+      document { id docType url preview { url } about { displayName } can { read edit share } attestations { id status } }
     }
     ... on LinkContent { link { id uri title description file { id url } } }
     ... on GalleryContent { images { alt file { id url mime } } }
@@ -204,7 +273,11 @@ fragment PostBody on Post {
       rollUp
       calendarLinks { provider url }
     }
-    ... on ContributorsContent { settings counts { type count } contributors { ...ContributorCard } }
+    ... on ContributorsContent {
+      settings
+      counts { type count }
+      contributors { id }
+    }
     ... on SpacesContent {
       settings
       hasHiddenSpaces
@@ -237,4 +310,11 @@ fragment PostCard on Post {
 fragment PostDetail on Post {
   ...PostBody
   parentPost { id url }
+}
+
+# A9.11 / FC-D19: both comment composers use the current room's eligible readers.
+query RoomMentionCandidates($room: UUID!, $prefix: String!, $first: Int!) {
+  mentionCandidates(room: $room, prefix: $prefix, first: $first) {
+    edges { node { ...ActorIdentity about { location } } }
+  }
 }

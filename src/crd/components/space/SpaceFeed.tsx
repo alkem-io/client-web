@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react';
 import { Children, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import type { PostCardData } from './PostCard';
@@ -80,14 +81,7 @@ export function SpaceFeed({
           />
         ))}
 
-      {/* Show More */}
-      {hasMore && (
-        <div className="flex justify-center pt-2">
-          <Button variant="outline" onClick={onShowMore}>
-            {t('feed.showMore')}
-          </Button>
-        </div>
-      )}
+      <EndSentinel onVisible={hasMore ? onShowMore : undefined} />
     </section>
   );
 }

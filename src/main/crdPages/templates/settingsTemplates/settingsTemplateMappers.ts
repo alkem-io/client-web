@@ -26,10 +26,11 @@ type SourceSubtreeNode = NonNullable<SettingsSaveAsSourceQuery['subtree']>['edge
 export type SourceSpaceNode = Extract<SourceSubtreeNode, { isContentPublic: unknown }>;
 export type SourcePostNode = Extract<SourceSubtreeNode, { contentKind: unknown }>;
 
-/** A POST template's content as read by `SettingsPostTemplateContent`: the body post and the documents under it. */
+/** A POST template's body, its documents and the Markdown from its framing memo's preview. */
 export type NativePostTemplate = {
   body: PostTemplateBody;
   documents: TemplateDocumentNode[];
+  memoMarkdown?: string;
 };
 
 type CalloutTemplateContent = Extract<TemplateContent, { type: 'callout' }>;
@@ -69,13 +70,14 @@ const pickerTypes = {
   RESPONSE_DEFAULT: 'post',
   DOCUMENT: 'whiteboard',
   GUIDELINES: 'communityGuidelines',
+  CLASSIFICATION: 'classification',
 } as const;
 
-export type PickerTemplateKind = keyof typeof pickerTypes;
+export type PickerTemplateKind = Exclude<keyof typeof pickerTypes, 'CLASSIFICATION'>;
 
 export function mapNativeTemplateCard(
   template: SettingsPostTemplateCardFragment,
-  kind: PickerTemplateKind,
+  kind: keyof typeof pickerTypes,
   ownerLabel?: string
 ): TemplateCardData {
   if (template.kind !== kind) throw new Error(`Template picker expected ${kind}, received ${template.kind}`);
@@ -178,7 +180,7 @@ function allowedContributionTypes(body: PostTemplateBody): ContributionType[] {
  * `display_name` and `description` (008 data-model "Response defaults"); the starting board is the body post's
  * RESPONSE_DEFAULT whiteboard document.
  */
-export function mapPostTemplateContent({ body, documents }: NativePostTemplate): CalloutTemplateContent {
+export function mapPostTemplateContent({ body, documents, memoMarkdown }: NativePostTemplate): CalloutTemplateContent {
   const content = body.content;
   const document = content && 'document' in content ? content.document : undefined;
   const framingKind = postFramingKind(body.contentKind, document?.docType);
@@ -193,7 +195,7 @@ export function mapPostTemplateContent({ body, documents }: NativePostTemplate):
     framingTitle: body.about.displayName ?? '',
     framingDescription: body.about.description ?? '',
     framingWhiteboardPreviewImageUrl: framingKind === 'whiteboard' ? document?.preview?.url || undefined : undefined,
-    framingMemoContent: framingKind === 'memo' ? (document?.textSnapshot ?? undefined) : undefined,
+    framingMemoContent: framingKind === 'memo' ? memoMarkdown : undefined,
     framingCollaboraDoc:
       framingKind === 'document' && document
         ? { displayName: document.about?.displayName ?? '', documentType: document.docType }

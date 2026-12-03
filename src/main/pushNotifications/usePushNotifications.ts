@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  useSubscribeToPushNotificationsMutation,
-  useUnsubscribeFromPushNotificationsMutation,
-  useVapidPublicKeyQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+  useV2EnablePushMutation,
+  useV2SubscribePushMutation,
+  useV2UnsubscribePushMutation,
+  useV2VapidPublicKeyQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { PUSH_SUBSCRIPTION_ID_KEY, PUSH_USER_DISABLED_KEY } from '@/main/pushNotifications/constants';
 import { urlBase64ToUint8Array } from '@/main/pushNotifications/urlBase64ToUint8Array';
@@ -33,16 +33,16 @@ export function usePushNotifications(): PushNotificationState {
   const isSupported =
     !isAppMode() && 'PushManager' in window && 'serviceWorker' in navigator && 'Notification' in window;
 
-  const { data: vapidData, loading: vapidLoading } = useVapidPublicKeyQuery({ skip: !isSupported });
-  const vapidPublicKey = vapidData?.vapidPublicKey ?? null;
+  // Config.vapidPublicKey (server public.graphql:18); none means push is off on the server.
+  const { data: vapidData, loading: vapidLoading } = useV2VapidPublicKeyQuery({ skip: !isSupported });
+  const vapidPublicKey = vapidData?.config.vapidPublicKey ?? null;
   const isServerEnabled = vapidPublicKey !== null;
 
-  // subscribe() also runs unasked on mount, which must stay silent; when the settings toggle calls
-  // them, the toggle reports the failure.
-  const [subscribeMutation] = useSubscribeToPushNotificationsMutation({ context: OWN_ERROR_HANDLING });
-  const [unsubscribeMutation] = useUnsubscribeFromPushNotificationsMutation({
-    context: OWN_ERROR_HANDLING,
-  });
+  // Native registrations (V2SubscribePush / V2UnsubscribePush / V2EnablePush). subscribe() also runs unasked on mount,
+  // which stays silent; when the settings toggle calls them, the toggle reports the failure (no global error link).
+  const [subscribeMutation] = useV2SubscribePushMutation();
+  const [unsubscribeMutation] = useV2UnsubscribePushMutation();
+  const [enableMutation] = useV2EnablePushMutation();
 
   const [permissionState, setPermissionState] = useState<NotificationPermission>(
     isSupported ? Notification.permission : 'default'
@@ -111,16 +111,18 @@ export function usePushNotifications(): PushNotificationState {
       }
       const result = await subscribeMutation({
         variables: {
-          subscriptionData: {
-            endpoint: subscriptionJSON.endpoint,
-            p256dh: subscriptionJSON.keys?.p256dh ?? '',
-            auth: subscriptionJSON.keys?.auth ?? '',
-            userAgent: navigator.userAgent,
-          },
+          transport: 'webpush',
+          endpoint: subscriptionJSON.endpoint,
+          keys: { p256dh: subscriptionJSON.keys?.p256dh ?? '', auth: subscriptionJSON.keys?.auth ?? '' },
+          userAgent: navigator.userAgent,
         },
       });
 
-      const serverSubscriptionId = result.data?.subscribeToPushNotifications?.id;
+      const serverSubscriptionId = result.data?.subscribePush.id;
+      // A browser registration the user disabled stays disabled on re-registration: turning push on re-enables it.
+      if (serverSubscriptionId && result.data?.subscribePush.status === 'disabled') {
+        await enableMutation({ variables: { id: serverSubscriptionId } });
+      }
       if (serverSubscriptionId) {
         localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, serverSubscriptionId);
         setCurrentSubscriptionId(serverSubscriptionId);
@@ -140,7 +142,7 @@ export function usePushNotifications(): PushNotificationState {
     } finally {
       setLoading(false);
     }
-  }, [isSupported, vapidPublicKey, subscribeMutation]);
+  }, [isSupported, vapidPublicKey, subscribeMutation, enableMutation]);
 
   const unsubscribe = useCallback(async () => {
     setLoading(true);
@@ -153,11 +155,7 @@ export function usePushNotifications(): PushNotificationState {
       // will be cleaned up when the server detects delivery failure.
 
       if (subscriptionId) {
-        await unsubscribeMutation({
-          variables: {
-            subscriptionData: { subscriptionID: subscriptionId },
-          },
-        });
+        await unsubscribeMutation({ variables: { id: subscriptionId } });
       }
 
       const registration = await navigator.serviceWorker.ready;

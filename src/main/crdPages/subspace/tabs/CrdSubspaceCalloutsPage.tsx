@@ -6,7 +6,6 @@ import { TabStateHeader } from '@/crd/components/space/TabStateHeader';
 import { useMediaQuery } from '@/crd/hooks/useMediaQuery';
 import { buildSettingsTabUrl } from '@/main/routing/urlBuilders';
 import { CalloutListConnector } from '../../space/callout/CalloutListConnector';
-import { LazyCalloutItem } from '../../space/callout/LazyCalloutItem';
 import { useSpaceFeed } from '../../space/hooks/useCrdCalloutList';
 import { useFlowStateLayout } from '../../space/hooks/useFlowStateLayout';
 import { useCrdSubspaceFlow } from '../hooks/useCrdSubspaceFlow';
@@ -23,7 +22,7 @@ export default function CrdSubspaceCalloutsPage() {
   const feedLayout = useFlowStateLayout(subspaceId, activePhaseId);
 
   // The active phase's feed, which the layout's page request loads (021 FR-005).
-  const feed = useSpaceFeed(activePhase && subspaceId, activePhase?.id);
+  const feed = useSpaceFeed(activePhase && subspaceId, activePhase?.id, true);
   // Add Post moved to the sidebar — the layout owns the button and its dialog
   // (gated on the calloutsSet's CreateCallout privilege, same as the L0 tabs).
 
@@ -56,36 +55,9 @@ export default function CrdSubspaceCalloutsPage() {
           flow-state description. */}
       {activePhase?.description && <TabStateHeader description={activePhase.description} />}
 
-      {/* While the sidebar search is active, its matches (active phase only) replace the feed. */}
       {activePhase &&
         (search?.isSearching ? (
-          <FlowStateSearchResults
-            status={search.status}
-            appending={search.appending}
-            hasMore={search.hasMore}
-            sentinelRef={search.sentinelRef}
-            onRetry={search.retry}
-            labels={{
-              emptyTitle: t('knowledge.search.emptyTitle'),
-              emptyDescription: t('knowledge.search.emptyDescription'),
-              errorTitle: t('knowledge.search.errorTitle'),
-              errorDescription: t('knowledge.search.errorDescription'),
-              retry: t('knowledge.search.retry'),
-              notAvailable: t('knowledge.search.notAvailable'),
-              loadingLabel: t('knowledge.search.loadingLabel'),
-              appendingLabel: t('knowledge.search.appendingLabel'),
-            }}
-          >
-            {search.calloutIds.map(id => (
-              <LazyCalloutItem
-                key={id}
-                calloutId={id}
-                calloutsSetId={calloutsSetId}
-                canReorder={false}
-                forceDescriptionCollapsed={true}
-              />
-            ))}
-          </FlowStateSearchResults>
+          <FlowStateSearchResults status="notAvailable" labels={{ notAvailable: t('knowledge.search.notAvailable') }} />
         ) : feed.notServed ? (
           // The space tree is not served yet: the feed says so in place.
           <p className="text-body text-muted-foreground py-6 text-center">{t('tabs.unavailable')}</p>

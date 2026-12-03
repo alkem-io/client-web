@@ -12,7 +12,3 @@ mutation sendMessageToRoom($messageData: RoomSendMessageInput!) {
     }
   }
 }
-
-mutation removeMessageOnRoom($messageData: RoomRemoveMessageInput!) {
-  removeMessageOnRoom(messageData: $messageData)
-}

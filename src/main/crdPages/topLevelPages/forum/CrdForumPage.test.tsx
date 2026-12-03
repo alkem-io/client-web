@@ -49,6 +49,8 @@ const forumCategories = () => [
 
 const forumRead = vi.fn<() => { loading: boolean; data?: unknown; error?: unknown }>();
 
+// The forum push (WP-LIVE1) is not what these tests exercise.
+vi.mock('./useForumSubscription', () => ({ useForumSubscription: () => () => undefined }));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useForumPointersQuery: () => ({
     loading: false,

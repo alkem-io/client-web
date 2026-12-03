@@ -11,14 +11,18 @@ import {
 /**
  * The source entity a "save X as a template" flow is launched from.
  * - `communityGuidelines` — the current community guidelines (a new flow vs. legacy, which only *applies* a guidelines template)
- * - `subspace` — a subspace, captured as a Space template (`createTemplateFromSpace` with the subspace as the source)
- * - `callout` — an existing callout, captured as a Callout template (the caller maps it to CRD callout-form values)
+ * - `subspace` — a subspace, captured as a Space template (`createTemplate(kind: SPACE, source: <subspace>)`)
+ * - `callout` — an existing callout, captured as a Post template (`createTemplate(kind: POST, source: <callout>)`); the
+ *   caller maps it to CRD callout-form values; the dialog stays editable and its changed fields are applied to the
+ *   captured body by updatePost (user decision 2026-12-03, "Keep it editable")
  */
 export type SaveAsTemplateSource =
   | { kind: 'communityGuidelines'; title: string; bodyMarkdown: string; references: ReferenceRow[] }
   | { kind: 'subspace'; subspaceId: string; name: string; description?: string; tags?: string[] }
   | {
       kind: 'callout';
+      /** The live callout captured as the template's source. */
+      calloutId: string;
       /** CRD callout-form values pre-filled from the source callout (built by the caller). */
       calloutBody: Partial<CalloutFormValues>;
     };
@@ -68,6 +72,8 @@ export function toSaveAsValues(source: Exclude<SaveAsTemplateSource, { kind: 'ca
  */
 export function useSaveAsTemplate(args: {
   templatesSetId: string | undefined;
+  /** The native template library (the top-level space) a subspace or callout is captured into. */
+  scopeId?: string;
   /** Parent space id — threaded into the Callout template form. */
   spaceId?: string;
   onSaved?: () => void;
@@ -79,6 +85,7 @@ export function useSaveAsTemplate(args: {
 }): UseSaveAsTemplateResult {
   const form = useTemplateForms({
     templatesSetId: args.templatesSetId,
+    scopeId: args.scopeId,
     spaceId: args.spaceId,
     onSaved: args.onSaved,
     markdownUpload: args.markdownUpload,
@@ -91,7 +98,7 @@ export function useSaveAsTemplate(args: {
       if (source.kind === 'callout') {
         // The template's own name/description/tags start empty — the user names the template.
         // Only the callout's content is carried over, via the pre-filled callout-form body.
-        form.openCreateCallout({ body: source.calloutBody });
+        form.openCreateCallout({ body: source.calloutBody, sourceId: source.calloutId });
         return;
       }
       form.openCreatePrefilled(toSaveAsValues(source));

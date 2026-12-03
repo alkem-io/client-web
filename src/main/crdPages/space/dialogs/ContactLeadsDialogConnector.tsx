@@ -1,14 +1,13 @@
+import type { EventType, MsgType } from 'matrix-js-sdk';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSendDirectMessageToUsersMutation } from '@/core/apollo/generated/apollo-hooks';
-import { DirectMessageDeliveryStatus } from '@/core/apollo/generated/graphql-schema';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
-import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useMatrixClient } from '@/core/matrix/activeClient';
 import { LONG_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { type ContactLeadRecipient, ContactLeadsDialog } from '@/crd/components/chat/ContactLeadsDialog';
 import { SendConfirmationDialog } from '@/crd/components/chat/SendConfirmationDialog';
-import { getMessageSendLimitMessage } from '@/main/constants/messageSendLimit';
+import { openNativeConversation } from '@/main/crdPages/unifiedChat/useStartDirectChat';
+import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
 import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
 
 export type ContactLeadsDialogConnectorProps = {
@@ -19,41 +18,46 @@ export type ContactLeadsDialogConnectorProps = {
 
 /**
  * Integration glue for the CRD "Contact the leads" flow (US3): fans the message
- * out to each lead individually via `sendDirectMessageToUsers`, then shows the
+ * out to each lead's direct chat, then shows the
  * shared confirmation — surfacing any not-reached leads (FR-013).
  */
 export const ContactLeadsDialogConnector = ({ open, onOpenChange, recipients }: ContactLeadsDialogConnectorProps) => {
   const { t } = useTranslation('crd-chat');
   const notify = useNotification();
-  const serverErrorMessage = useServerErrorMessage();
   const { setIsOpen, setSelectedConversationId } = useUserMessagingContext();
 
-  const [sendDirectMessage, { loading: sending }] = useSendDirectMessageToUsersMutation();
+  const matrix = useMatrixClient();
+  const [sending, setSending] = useState(false);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [notReached, setNotReached] = useState<string[]>([]);
   const [sentConversationIds, setSentConversationIds] = useState<string[]>([]);
 
   const handleSend = async (message: string) => {
-    const { data } = await sendDirectMessage({
-      variables: {
-        messageData: {
-          receiverIDs: recipients.map(r => r.id),
-          message,
-        },
-      },
-      context: OWN_ERROR_HANDLING,
-    });
+    if (!matrix) throw new Error('Messaging is not connected.');
+    if (sending) return;
 
-    const results = data?.sendDirectMessageToUsers ?? [];
-    const byReceiver = new Map(results.map(result => [result.receiverID, result]));
-
-    const failedNames = recipients
-      .filter(r => byReceiver.get(r.id)?.status !== DirectMessageDeliveryStatus.Sent)
-      .map(r => r.displayName);
-
-    const sentIds = results
-      .filter(result => result.status === DirectMessageDeliveryStatus.Sent && result.conversationID)
-      .map(result => result.conversationID as string);
+    const failedNames: string[] = [];
+    const sentIds: string[] = [];
+    setSending(true);
+    try {
+      for (const recipient of recipients) {
+        try {
+          const room = await openNativeConversation(matrix, [recipient.id]);
+          const roomId = nativeMatrixId(room, '!', matrix);
+          if (!roomId) throw new Error('Conversation could not be opened.');
+          await matrix.sendEvent(roomId, 'm.room.message' as EventType.RoomMessage, {
+            msgtype: 'm.text' as MsgType.Text,
+            body: message,
+          });
+          sentIds.push(room);
+        } catch {
+          failedNames.push(recipient.displayName);
+        }
+      }
+    } finally {
+      setSending(false);
+    }
+    if (!sentIds.length && failedNames.length) throw new Error('No message reached a lead.');
 
     setNotReached(failedNames);
     setSentConversationIds(sentIds);
@@ -64,11 +68,8 @@ export const ContactLeadsDialogConnector = ({ open, onOpenChange, recipients }: 
   const handleSendWithErrorBoundary = async (message: string) => {
     try {
       await handleSend(message);
-    } catch (error) {
-      notify(
-        getMessageSendLimitMessage(error) ?? serverErrorMessage(error, t('contactLeads.errors.sendFailed')),
-        'error'
-      );
+    } catch {
+      notify(t('contactLeads.errors.sendFailed'), 'error');
       // Re-throw so the dialog keeps the draft (does not close on failure).
       throw new Error('send-failed');
     }

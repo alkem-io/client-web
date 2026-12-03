@@ -1,6 +1,7 @@
 import { BookOpen, Bot, CloudDownload, Library, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { type ImageCropConfig, ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
 import { MarkdownEditor } from '@/crd/forms/markdown/MarkdownEditor';
 import { RowAttachFileButton } from '@/crd/forms/references/RowAttachFileButton';
@@ -406,13 +407,9 @@ function SpaceList({ spaces, onSelect }: { spaces: VcWizardSelectableSpace[]; on
         <li key={space.id} className="flex flex-col gap-2">
           <SpaceRow space={space} onSelect={onSelect} />
           {space.subspaces && space.subspaces.length > 0 && (
-            <ul className="ml-6 flex flex-col gap-2">
-              {space.subspaces.map(sub => (
-                <li key={sub.id}>
-                  <SpaceRow space={sub} onSelect={onSelect} />
-                </li>
-              ))}
-            </ul>
+            <div className="ml-6">
+              <SpaceList spaces={space.subspaces} onSelect={onSelect} />
+            </div>
           )}
         </li>
       ))}
@@ -443,7 +440,9 @@ function ExistingSpaceStep(props: VCCreationWizardViewProps) {
   return (
     <div className="flex flex-col gap-6">
       <p className="text-body text-muted-foreground">{t('wizard.existingSpace.intro')}</p>
-      {props.availableSpaces.length === 0 ? (
+      {props.spacesUnavailable ? (
+        <ContentUnavailable />
+      ) : props.availableSpaces.length === 0 ? (
         <p className="text-body text-muted-foreground">{t('wizard.existingSpace.empty')}</p>
       ) : (
         <SpaceList spaces={props.availableSpaces} onSelect={props.onSubmitExistingSpace} />
@@ -503,6 +502,7 @@ function ChooseCommunityStep(props: VCCreationWizardViewProps) {
   return (
     <div className="flex flex-col gap-6">
       <p className="text-body text-muted-foreground">{t('wizard.chooseCommunity.intro')}</p>
+      {props.spacesUnavailable && <ContentUnavailable />}
       {props.availableCommunities.length > 0 && (
         <SpaceList spaces={props.availableCommunities} onSelect={id => props.onChooseCommunity(id)} />
       )}

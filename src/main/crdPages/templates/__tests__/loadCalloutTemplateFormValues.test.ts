@@ -1,94 +1,88 @@
+import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  CalloutAllowedActors,
-  CalloutContributionType,
-  CalloutFramingType,
-  type CalloutTemplateContentFragment,
-  CalloutVisibility,
-  CollaboraDocumentType,
-  TagsetType,
-} from '@/core/apollo/generated/graphql-schema';
-import { loadCalloutTemplateFormValues } from '../loadCalloutTemplateFormValues';
+import { PostDetailDocument } from '@/core/apollo/generated-v2/apollo-hooks';
+import { DocType, type PostCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { nativePost } from '@/main/crdPages/space/dataMappers/nativePostFixtures.test-utils';
 
-const fragment = (
-  overrides: Partial<CalloutTemplateContentFragment['framing']> = {}
-): CalloutTemplateContentFragment => ({
-  __typename: 'Callout',
-  id: 'callout-1',
-  classification: undefined,
-  framing: {
-    __typename: 'CalloutFraming',
-    id: 'framing-1',
-    type: CalloutFramingType.None,
-    profile: {
-      __typename: 'Profile',
-      id: 'profile-1',
-      displayName: 'Framed thing',
-      description: 'desc',
-      tagsets: [
-        { __typename: 'Tagset', id: 'ts-1', name: 'default', tags: [], allowedValues: [], type: TagsetType.Freeform },
-      ],
-      defaultTagset: undefined,
-      references: [],
-      storageBucket: { __typename: 'StorageBucket', id: 'sb-1' },
+const report = vi.hoisted(() => vi.fn());
+const apollo = vi.hoisted(() => ({ client: undefined as unknown }));
+vi.mock('@apollo/client', async importOriginal => ({
+  ...(await importOriginal<typeof import('@apollo/client')>()),
+  useApolloClient: () => apollo.client,
+}));
+vi.mock('../settingsTemplates/useReportTemplateFailure', () => ({ useReportTemplateFailure: () => report }));
+vi.mock('@/domain/collaboration/whiteboard/WhiteboardVisuals/fetchPreviewImageBlob', () => ({
+  fetchPreviewImageBlob: vi.fn(async () => new Blob(['png'], { type: 'image/png' })),
+}));
+
+import { loadCalloutTemplateFormValues, useLoadCalloutTemplateFormValues } from '../loadCalloutTemplateFormValues';
+
+const documentContent = (id: string, docType: DocType, preview?: string) =>
+  ({
+    __typename: 'DocumentContent',
+    document: {
+      __typename: 'Document',
+      id,
+      docType,
+      url: null,
+      preview: preview ? { url: preview } : null,
+      about: { displayName: 'Doc' },
+      can: { read: true, edit: true, share: false },
+      attestations: [],
     },
-    whiteboard: undefined,
-    link: undefined,
-    memo: undefined,
-    mediaGallery: undefined,
-    poll: undefined,
-    collaboraDocument: undefined,
-    ...overrides,
-  },
-  settings: {
-    __typename: 'CalloutSettings',
-    visibility: CalloutVisibility.Draft,
-    contribution: {
-      __typename: 'CalloutSettingsContribution',
-      enabled: true,
-      allowedTypes: [CalloutContributionType.Post],
-      canAddContributions: CalloutAllowedActors.Members,
-      commentsEnabled: true,
-    },
-    framing: { __typename: 'CalloutSettingsFraming', commentsEnabled: false },
-  },
-  contributionDefaults: {
-    __typename: 'CalloutContributionDefaults',
-    id: 'cd-1',
-    defaultDisplayName: 'Item',
-    postDescription: 'A post',
-    whiteboardContentAvailable: false,
-  },
-});
+  }) as unknown as NonNullable<PostCardFragment['content']>;
 
-const getTemplateContent = (callout: CalloutTemplateContentFragment) =>
-  vi.fn().mockResolvedValue({ data: { lookup: { template: { callout } } } }) as never;
+/** A client answering the template's subtree (its body post) and then the body's PostDetail. */
+const clientFor = (post: PostCardFragment | undefined) => {
+  const template = post && {
+    __typename: 'Template',
+    id: 'template-1',
+    entityType: 'template',
+    kind: 'POST',
+    body: { __typename: 'Post', id: post.id, contentKind: post.contentKind, content: post.content },
+  };
+  return {
+    query: vi.fn(async ({ query }: { query: unknown }) =>
+      query === PostDetailDocument
+        ? { data: { post } }
+        : { data: { subtree: { edges: template ? [{ node: template }] : [], pageInfo: { hasNextPage: false } } } }
+    ),
+  };
+};
 
-/**
- * This wrapper is the feature's ONLY producer of `editMeta.collaboraDocumentId` (085 §6 D15), and
- * these cases are the only automated evidence that applying a Collabora-document template carries
- * the copy source through to `mapFormToCalloutCreationInput` (residual R-12).
- */
-describe('loadCalloutTemplateFormValues — Collabora copy source', () => {
-  it('carries the template document id into editMeta so the create mapper can copy it', async () => {
-    const callout = fragment({
-      type: CalloutFramingType.CollaboraDocument,
-      collaboraDocument: {
-        __typename: 'CollaboraDocument',
-        id: 'doc-1',
-        documentType: CollaboraDocumentType.Presentation,
-        profile: { __typename: 'Profile', id: 'dp-1', displayName: 'Slides' },
-      },
-    });
+describe('loadCalloutTemplateFormValues', () => {
+  it("reads the template's body post and carries its office document as the new callout's copy source", async () => {
+    const client = clientFor(
+      nativePost('body-1', { contentKind: 'document', content: documentContent('doc-1', DocType.OfficeText) })
+    );
 
-    const values = await loadCalloutTemplateFormValues(getTemplateContent(callout), 'template-1');
+    const values = await loadCalloutTemplateFormValues(client as never, 'template-1');
 
+    expect(client.query).toHaveBeenCalledWith({ query: PostDetailDocument, variables: { id: 'body-1' } });
+    expect(values?.framingChip).toBe('document');
     expect(values?.editMeta?.collaboraDocumentId).toBe('doc-1');
   });
 
-  it('leaves the copy source unset for a template with another framing kind', async () => {
-    const values = await loadCalloutTemplateFormValues(getTemplateContent(fragment()), 'template-1');
+  it("seeds the form's whiteboard preview with the template's server-rendered preview image", async () => {
+    const whiteboard = documentContent('wb-1', DocType.Excalidraw, 'https://files.test/wb.png');
+    const client = clientFor(nativePost('body-1', { contentKind: 'document', content: whiteboard }));
 
-    expect(values?.editMeta?.collaboraDocumentId).toBeUndefined();
+    const values = await loadCalloutTemplateFormValues(client as never, 'template-1');
+
+    expect(values?.whiteboardPreviewServerUrl).toBe('https://files.test/wb.png');
+    expect(values?.whiteboardPreviewImages).toHaveLength(1);
+  });
+
+  it('loads nothing for a template the viewer cannot read', async () => {
+    await expect(loadCalloutTemplateFormValues(clientFor(undefined) as never, 'template-1')).resolves.toBeNull();
+  });
+
+  it('reports a failed read, as the global error link did, and loads nothing', async () => {
+    const failure = new Error('read failed');
+    apollo.client = { query: vi.fn(async () => Promise.reject(failure)) };
+    const { result } = renderHook(() => useLoadCalloutTemplateFormValues());
+
+    await expect(result.current('template-1')).resolves.toBeNull();
+    expect(report).toHaveBeenCalledWith(failure);
   });
 });

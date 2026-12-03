@@ -1,0 +1,41 @@
+# The admin spaces list on server-go (WP-C8, S30-ADMIN-PAGES-WIRING). The space's alias is its handle
+# (space_writes.graphql updateSpace handle); legacy adminUpdateSpaceNameId at 29f3090c8 renamed the same nameID.
+mutation NativeAdminUpdateSpaceHandle($id: UUID!, $handle: String!) {
+  updateSpace(id: $id, handle: $handle) {
+    id
+  }
+}
+
+# The space's licence plans: the platform's space-scope plans (licensing.graphql plans) and the space's own
+# assignments (Space.planAssignments). Assign and revoke use the generic assignPlan/revokePlan writes
+# (NativeAdminAssignAccountPlan, NativeAdminRevokeAccountPlan), whose target is any licensable entity.
+query NativeAdminSpacePlans {
+  plans(scope: SPACE) {
+    id
+    name
+    sortOrder
+  }
+}
+
+query NativeAdminSpacePlanAssignments($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Space {
+      planAssignments {
+        id
+        plan {
+          id
+        }
+      }
+    }
+  }
+}
+
+# A root space's status (space_writes.graphql setSpaceStatus, L046): the declared lifecycle event from the row's
+# status to the chosen one, under ACCOUNT_LICENSE_MANAGE; legacy adminUpdateSpaceVisibility set the same value.
+mutation V2SetSpaceStatus($id: UUID!, $event: String!) {
+  setSpaceStatus(id: $id, event: $event) {
+    id
+    status
+  }
+}

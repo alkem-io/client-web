@@ -48,7 +48,7 @@ query SettingsPostTemplateContent($template: UUID!, $after: String) {
               responseDefaults
               commentsEnabled
               content {
-                ... on DocumentContent { document { id docType about { displayName } textSnapshot preview { url } } }
+                ... on DocumentContent { document { id docType about { displayName } preview { url } } }
                 ... on LinkContent { link { id uri title } }
                 ... on GalleryContent { images { alt file { url } } }
                 ... on PollContent { question options { id value sortOrder } }
@@ -110,21 +110,51 @@ query SettingsSaveAsSource($space: UUID!, $after: String) {
   }
 }
 
-mutation SettingsCreateSpaceTemplate($scope: UUID!, $source: UUID!, $recursive: Boolean!, $about: UpdateAboutInput!) {
-  createTemplate(scope: $scope, kind: SPACE, source: $source, recursive: $recursive, about: $about) {
-    node { id }
+# Save as template (WP-W5A): captures a live space or subspace (SPACE) or a callout (POST) into the scope's library.
+mutation SettingsCaptureTemplate(
+  $scope: UUID!
+  $kind: TemplateKind!
+  $source: UUID!
+  $recursive: Boolean!
+  $about: UpdateAboutInput!
+) {
+  createTemplate(scope: $scope, kind: $kind, source: $source, recursive: $recursive, about: $about) {
+    node { id ... on Template { body { id } } }
     omissions { path code }
+  }
+}
+
+# A callout saved as a template keeps the edits made in the save dialog: its body post takes them (posts.graphql:81).
+mutation SettingsUpdateTemplatePost(
+  $id: UUID!
+  $about: UpdateAboutInput
+  $tags: [String!]
+  $commentsEnabled: Boolean
+  $settings: JSON
+  $content: JSON
+  $responsePolicy: JSON
+  $responseDefaults: JSON
+) {
+  updatePost(
+    id: $id
+    about: $about
+    tags: $tags
+    commentsEnabled: $commentsEnabled
+    settings: $settings
+    content: $content
+    responsePolicy: $responsePolicy
+    responseDefaults: $responseDefaults
+  ) {
+    node { id }
   }
 }
 
 mutation SettingsUpdateSpaceTemplate(
   $id: UUID!
-  $source: UUID
-  $recursive: Boolean
   $about: UpdateAboutInput
   $tags: [String!]
 ) {
-  updateTemplate(id: $id, source: $source, recursive: $recursive, about: $about, tags: $tags) {
+  updateTemplate(id: $id, about: $about, tags: $tags) {
     node { id }
     omissions { path code }
   }

@@ -7,13 +7,10 @@ import {
   type CreateCalloutTaskBoardInput,
   PollResultsDetail,
   PollResultsVisibility,
-  type UpdateCalloutEntityInput,
-  type UpdateReferenceInput,
 } from '@/core/apollo/generated/graphql-schema';
 import { ensureHttps } from '@/crd/lib/ensureHttps';
 import type { CalloutCreationType } from '@/domain/collaboration/calloutsSet/useCalloutCreation/useCalloutCreation';
 import type { MemoFieldSubmittedValues } from '@/domain/collaboration/memo/model/MemoFieldSubmittedValues';
-import type { WhiteboardPreviewImage } from '@/domain/collaboration/whiteboard/WhiteboardVisuals/WhiteboardPreviewImagesModels';
 import { mapFormValuesToCreateInput } from '@/main/crdPages/space/callout/calloutFormDefinitionMapper';
 import { contributorCollectionToServer } from '@/main/crdPages/space/callout/contributorCollectionMapper';
 import { cardVariantToServer } from '@/main/crdPages/space/callout/spaceCollectionCardVariant';
@@ -21,7 +18,6 @@ import type {
   AllowedActors,
   CalloutFormValues,
   FramingChip,
-  ReferenceRow,
   ResponseType,
 } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
 
@@ -382,175 +378,3 @@ export const mapFormToCalloutCreationInput = (values: CalloutFormValues, options
 
 /** Re-exported for the connector's type-only usage. */
 export type { CalloutCreationType };
-
-export type MapUpdateOptions = {
-  calloutId: string;
-};
-
-export type MapUpdateResult = {
-  input: UpdateCalloutEntityInput;
-  /** Preview blobs carried out-of-band for the whiteboard upload after the mutation. */
-  whiteboardPreviewImages?: WhiteboardPreviewImage[];
-};
-
-/**
- * Pure mapper: form values → `UpdateCalloutEntityInput` (edit mode). Mirrors
- * the MUI `EditCalloutDialog` mapping at lines 236-268 (spec plan T044):
- *
- * - Omits `settings.contribution.allowedTypes` — read-only on edit.
- * - Sends framing profile via `UpdateProfileInput`, reusing tagset + reference
- *   IDs captured in `values.editMeta`.
- * - Whiteboard content is edited through the collaborative dialog and never travels here.
- * - Memo content travels on `framing.memoContent` (same scalar, separate
- *   from the create-time `framing.memo.markdown`). On edit, the memo body
- *   is edited through `CrdMemoDialog` so `memoMarkdown` is normally empty —
- *   we only include `memoContent` when it was explicitly edited in the form.
- * - Link framing uses `UpdateLinkInput` (requires `ID`).
- * - Poll framing is title-only on update; options flow through the
- *   dedicated poll-option mutations.
- * - Pre-populate links are never sent on update (spec D19).
- */
-export const mapFormToCalloutUpdateInput = (values: CalloutFormValues, options: MapUpdateOptions): MapUpdateResult => {
-  const framingType = framingChipToServer(values.framingChip);
-  const responseType = responseTypeToServer(values.responseType);
-  // `values.tags` is already `string[]` from `TagsInput`. Dedup defensively.
-  const tagsArray = Array.from(new Set(values.tags.map(t => t.trim()).filter(Boolean)));
-  const hasResponseType = responseType !== undefined;
-
-  const references: UpdateReferenceInput[] = values.referenceRows
-    .filter(
-      (row): row is ReferenceRow & { id: string } =>
-        Boolean(row.id) && row.name.trim().length > 0 && row.uri.trim().length > 0
-    )
-    .map(row => ({
-      ID: row.id,
-      name: row.name.trim(),
-      uri: ensureHttps(row.uri),
-      description: row.description?.trim() ?? '',
-    }));
-
-  const tagsetId = values.editMeta?.framingProfileTagsetId;
-  const tagsets = tagsetId
-    ? [
-        {
-          ID: tagsetId,
-          name: 'default',
-          tags: tagsArray,
-        },
-      ]
-    : undefined;
-
-  const framing: UpdateCalloutEntityInput['framing'] = {
-    type: framingType,
-    profile: {
-      displayName: values.title.trim(),
-      description: values.description || undefined,
-      ...(references.length > 0 ? { references } : {}),
-      ...(tagsets ? { tagsets } : {}),
-    },
-  };
-
-  // Whiteboard and memo content are NOT sent on update (T048 / T048a). Both
-  // framings are edited through their dedicated collaborative dialogs
-  // (`CrdWhiteboardView` / `CrdMemoDialog`), which persist via their own
-  // mutations. Re-sending content from this form would either be rejected by
-  // the server or overwrite live edits made in the collaborative dialog.
-  // Preview settings are handled by the whiteboard dialog's preview-settings
-  // flow (`useUpdateWhiteboardPreviewSettings`), not by this update payload.
-
-  if (framingType === CalloutFramingType.Link) {
-    const linkId = values.editMeta?.framingLinkId;
-    if (linkId) {
-      const linkUri = ensureHttps(values.linkUrl);
-      framing.link = {
-        ID: linkId,
-        uri: linkUri,
-        profile: {
-          displayName: values.linkDisplayName.trim() || linkUri,
-        },
-      };
-    }
-  }
-
-  if (framingType === CalloutFramingType.Poll) {
-    framing.poll = { title: values.pollQuestion };
-  }
-
-  // Contribution settings: omit `allowedTypes` on update (server-enforced
-  // read-only) and skip the whole sub-object when none apply.
-  const canAddContributions = hasResponseType ? allowedActorsToServer(values.allowedActors) : undefined;
-  const contributionSettings = hasResponseType
-    ? {
-        enabled: canAddContributions !== CalloutAllowedActors.None,
-        canAddContributions,
-        commentsEnabled: values.responseType === 'post' ? values.contributionCommentsEnabled : true,
-      }
-    : undefined;
-
-  const settings: UpdateCalloutEntityInput['settings'] = {
-    framing: {
-      commentsEnabled: values.framingCommentsEnabled,
-      // Editable any time (FR-004d): re-send the contributor-collection config on
-      // update for the CONTRIBUTORS framing, healed to the server invariants.
-      ...(framingType === CalloutFramingType.Contributors
-        ? { contributors: contributorCollectionToServer(values.contributorCollection) }
-        : {}),
-      // Selection settings (feature 025) — sent for both collection kinds on update.
-      // Non-collection framing types never send selection (server rejects, FR-013 / S8).
-      ...(framingType === CalloutFramingType.Contributors || framingType === CalloutFramingType.Spaces
-        ? {
-            selection: {
-              mode: values.selectionMode === 'custom' ? CalloutSelectionMode.Custom : CalloutSelectionMode.Auto,
-              selectedIds: values.selectedIds,
-            },
-          }
-        : {}),
-      // Card variant — SPACES only, same rule as create.
-      ...(framingType === CalloutFramingType.Spaces
-        ? { spaces: { cardVariant: cardVariantToServer(values.cardVariant) } }
-        : {}),
-    },
-  };
-  if (contributionSettings) settings.contribution = contributionSettings;
-
-  const defaultWhiteboardDraftID =
-    values.responseType === 'whiteboard' ? values.contributionDefaults.whiteboardDraft?.whiteboardID : undefined;
-
-  const contributionDefaultsInput: UpdateCalloutEntityInput['contributionDefaults'] | undefined = hasResponseType
-    ? {
-        defaultDisplayName: values.contributionDefaults.defaultDisplayName.trim() || undefined,
-        postDescription:
-          values.responseType === 'post' || values.responseType === 'memo'
-            ? values.contributionDefaults.postDescription.trim() || undefined
-            : undefined,
-        draftWhiteboardID: defaultWhiteboardDraftID,
-        sourceWhiteboardID:
-          values.responseType === 'whiteboard' && !defaultWhiteboardDraftID
-            ? values.contributionDefaults.sourceWhiteboardId
-            : undefined,
-        sourceCalloutID:
-          values.responseType === 'whiteboard' && !defaultWhiteboardDraftID
-            ? values.contributionDefaults.sourceCalloutId
-            : undefined,
-        clearWhiteboardContent:
-          values.responseType === 'whiteboard' && !defaultWhiteboardDraftID
-            ? values.contributionDefaults.clearWhiteboardContent || undefined
-            : undefined,
-      }
-    : undefined;
-
-  const input: UpdateCalloutEntityInput = {
-    ID: options.calloutId,
-    framing,
-    settings,
-  };
-  if (contributionDefaultsInput) input.contributionDefaults = contributionDefaultsInput;
-
-  return {
-    input,
-    whiteboardPreviewImages:
-      framingType === CalloutFramingType.Whiteboard && values.whiteboardPreviewImages.length > 0
-        ? values.whiteboardPreviewImages
-        : undefined,
-  };
-};

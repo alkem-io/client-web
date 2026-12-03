@@ -20,8 +20,8 @@ export type InnovationPackCardData = {
   bannerUrl?: string;
   /** pickColorFromId(pack.id) — deterministic accent for banner/avatar fallback. */
   color: string;
-  /** sum of templatesSet.*Count — shown as a "{N} templates" badge. */
-  templateCount: number;
+  /** The readable template count, when disclosed by the server. */
+  templateCount?: number;
   /** profile.url — the card links here. */
   url?: string;
   providerName?: string;

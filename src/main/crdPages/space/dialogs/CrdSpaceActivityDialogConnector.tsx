@@ -4,6 +4,7 @@ import { useReportedQueryError } from '@/core/apollo/hooks/useReportedQueryError
 import { ActivityDialog } from '@/crd/components/dashboard/ActivityDialog';
 import { ActivityFeed } from '@/crd/components/dashboard/ActivityFeed';
 import { useActivityContinuation } from '@/domain/collaboration/activity/useActivityContinuation';
+import { useActivityOnCollaborationSubscription } from '@/domain/collaboration/activity/useActivityLogOnCollaboration/useActivityOnCollaboration';
 import {
   mapNativeActivityToFeedItems,
   WHITEBOARD_CONTENT_MODIFIED_ACTIVITY,
@@ -23,11 +24,17 @@ export function CrdSpaceActivityDialogConnector({ open, onOpenChange, spaceId }:
   const types = config?.activityKinds
     .map(kind => kind.type)
     .filter(type => type !== WHITEBOARD_CONTENT_MODIFIED_ACTIVITY);
-  const { data, error, loading, fetchMore } = useSpaceRecentActivityQuery({
+  const { data, error, loading, fetchMore, subscribeToMore } = useSpaceRecentActivityQuery({
     variables: { space: spaceId ?? '', types },
     skip: skip || !types,
     notifyOnNetworkStatusChange: true,
   });
+  useActivityOnCollaborationSubscription(spaceId ?? '', { types })(
+    data,
+    activity => activity?.spaceActivity.edges,
+    // @ts-expect-error react-18 (upstream useActivityOnCollaboration)
+    subscribeToMore
+  );
   useReportedQueryError(error);
 
   const items = mapNativeActivityToFeedItems(data?.spaceActivity.edges.map(edge => edge.node) ?? [], tMain);

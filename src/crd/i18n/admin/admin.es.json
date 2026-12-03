@@ -149,21 +149,18 @@
     "legacyRolesNoHolders": "Actualmente nadie tiene un rol heredado."
   },
   "authPolicies": {
-    "idLabel": "ID de política de autorización",
-    "lookup": "Obtener política de autorización",
-    "notFound": "No se encontró ninguna política para ese ID.",
-    "type": "Tipo",
-    "credentialRules": "Reglas de credencial",
-    "privilegeRules": "Reglas de privilegio",
-    "cascade": "Cascada",
+    "targetId": "ID de la entidad de destino",
+    "actorId": "ID del actor",
+    "lookup": "Inspeccionar el acceso",
     "grantedPrivileges": "Privilegios concedidos",
-    "criteria": "Criterios",
-    "sourcePrivilege": "Privilegio de origen",
-    "true": "Verdadero",
-    "false": "Falso",
-    "userLookup": "Privilegios de usuario",
-    "userSearchPlaceholder": "Busca un usuario o pega un ID de usuario",
-    "privilegesForUser": "Privilegios de {{name}}"
+    "noPrivileges": "Este actor no tiene privilegios sobre el destino.",
+    "inspectionUnavailable": "La inspección de acceso no está disponible.",
+    "proofs": "Origen de los privilegios",
+    "proofsUnavailable": "El origen de los privilegios no está disponible.",
+    "provenance": "Concesión {{grantId}}, criterio {{criterion}}, privilegio base {{basePrivilege}}",
+    "implication": "Implicación {{id}}",
+    "userLookup": "Buscar un usuario",
+    "userSearchPlaceholder": "Buscar por nombre"
   },
   "transfer": {
     "warning": "Peligro: estas operaciones son irreversibles.",

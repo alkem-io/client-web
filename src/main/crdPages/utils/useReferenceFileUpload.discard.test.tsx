@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { type ReferenceRow, ReferencesEditor } from '@/crd/forms/references/ReferencesEditor';
 import type { StorageConfig } from '@/domain/storage/StorageBucket/useStorageConfig';
 import { useReferenceFileUpload } from './useReferenceFileUpload';
@@ -10,32 +10,31 @@ vi.mock('react-i18next', () => {
   return { useTranslation: () => ({ t }) };
 });
 
-type Request = { name: string; resolve: (url: string) => void };
+type Request = { name: string; resolve: () => void };
 const requests: Request[] = [];
+// Each settled grant's PUT answers the published file, named here after the uploaded file.
 const uploadFileMock = vi.fn(
-  ({ variables }: { variables: { file: File } }) =>
+  ({ variables }: { variables: { displayName: string } }) =>
     new Promise(resolve => {
       requests.push({
-        name: variables.file.name,
-        resolve: url => resolve({ data: { uploadFileOnStorageBucket: { url } } }),
+        name: variables.displayName,
+        resolve: () => resolve({ data: { requestUpload: { token: 'tok', url: '/api/storage/bucket/files' } } }),
       });
     })
 );
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUploadFileMutation: () => [uploadFileMock, { loading: false }],
-}));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({ useRequestVisualUploadMutation: () => [uploadFileMock] }));
 
 vi.mock('@/core/ui/notifications/useNotification', () => ({
   useNotification: () => vi.fn(),
 }));
 
 const storageConfig: StorageConfig = {
-  storageBucketId: 'bucket-1',
+  storageBucketId: '',
+  nativeOwner: 'owner-1',
   allowedMimeTypes: [],
   maxFileSize: 1024,
   canUpload: true,
-  temporaryLocation: false,
 };
 
 const emptyRow: ReferenceRow = { name: '', uri: '', description: '' };
@@ -75,14 +74,22 @@ const uris = () => (screen.getAllByLabelText('references.uriLabel') as HTMLInput
 const settle = async (names: string[]) => {
   for (const name of names) {
     const request = requests.find(r => r.name === name);
-    await act(async () => request?.resolve(`https://cdn/${name}`));
+    await act(async () => {
+      request?.resolve();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
   }
 };
 
 beforeEach(() => {
   requests.length = 0;
   uploadFileMock.mockClear();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init: { body: File }) => ({ ok: true, json: async () => ({ id: init.body.name }) }))
+  );
 });
+afterEach(() => vi.unstubAllGlobals());
 
 describe('Discard while a multi-file pick uploads, then a new pick', () => {
   test('the old pick writes nothing and starts no queued file; Save waits for both picks', async () => {
@@ -106,7 +113,7 @@ describe('Discard while a multi-file pick uploads, then a new pick', () => {
     expect(save()).toBeDisabled();
 
     await settle(['x.pdf', 'y.pdf']);
-    expect(uris()).toEqual(['https://cdn/x.pdf', 'https://cdn/y.pdf']);
+    expect(uris()).toEqual(['/api/files/x.pdf', '/api/files/y.pdf']);
     expect(save()).toBeEnabled();
   });
 
@@ -118,11 +125,11 @@ describe('Discard while a multi-file pick uploads, then a new pick', () => {
     pick(['x.pdf']);
     await settle(['x.pdf']);
 
-    expect(uris()).toEqual(['https://cdn/x.pdf']);
+    expect(uris()).toEqual(['/api/files/x.pdf']);
     expect(save()).toBeDisabled();
 
     await settle(['a.pdf', 'b.pdf']);
-    expect(uris()).toEqual(['https://cdn/x.pdf']);
+    expect(uris()).toEqual(['/api/files/x.pdf']);
     expect(save()).toBeEnabled();
   });
 });

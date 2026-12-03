@@ -23,11 +23,11 @@ vi.mock('react-i18next', () => ({
 
 describe('memoPdfDownloadPath', () => {
   it('matches the server contract path', () => {
-    expect(memoPdfDownloadPath('abc')).toBe('/api/private/rest/memo/abc/pdf');
+    expect(memoPdfDownloadPath('abc')).toBe('/api/private/rest/document/abc/pdf');
   });
 
   it('encodes the memo id', () => {
-    expect(memoPdfDownloadPath('a/b c')).toBe('/api/private/rest/memo/a%2Fb%20c/pdf');
+    expect(memoPdfDownloadPath('a/b c')).toBe('/api/private/rest/document/a%2Fb%20c/pdf');
   });
 });
 
@@ -45,7 +45,7 @@ describe('useMemoPdfDownload', () => {
 
     expect(mocks.downloadPdf).toHaveBeenCalledOnce();
     expect(mocks.downloadPdf).toHaveBeenCalledWith({
-      url: '/api/private/rest/memo/memo-1/pdf',
+      url: '/api/private/rest/document/memo-1/pdf',
       signal: expect.any(AbortSignal),
     });
     expect(mocks.notify).not.toHaveBeenCalled();

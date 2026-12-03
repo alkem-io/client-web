@@ -1,6 +1,14 @@
 name: Build & Deploy to Dev on Hetzner
 
 on:
+  # By hand: builds the given branch, tag or commit and deploys it to dev. Run it from develop; the code
+  # that is built comes from the input, so the other branch does not need this trigger in its own copy.
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build and deploy to dev
+        required: true
+        default: develop
   push:
     branches: [develop]
 
@@ -10,6 +18,12 @@ jobs:
     steps:
       - name: 'Checkout github Action'
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      # The image is tagged with the commit that was built, which on a manual run is not github.sha.
+      - id: rev
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: 'Build and push image'
         uses: azure/docker-login@v2
@@ -18,8 +32,8 @@ jobs:
           username: ${{ secrets.REGISTRY_USERNAME }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
       - run: |
-          docker build -f Dockerfile . -t ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ github.sha }} -t ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:latest
-          docker push ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ github.sha }}
+          docker build -f Dockerfile . -t ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ steps.rev.outputs.sha }} -t ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:latest
+          docker push ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ steps.rev.outputs.sha }}
 
       - name: Install Kubectl
         uses: azure/setup-kubectl@v5.1.0
@@ -46,6 +60,6 @@ jobs:
             manifests/26-web-deployment-test.yaml
             manifests/30-web-service.yaml
           images: |
-            ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ github.sha }}
+            ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ steps.rev.outputs.sha }}
           imagepullsecrets: |
             alkemio-web-secret

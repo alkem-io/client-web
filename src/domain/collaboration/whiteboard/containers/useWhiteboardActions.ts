@@ -1,92 +1,18 @@
 import {
-  useCreateWhiteboardOnCalloutMutation,
-  useDeleteWhiteboardMutation,
-  useUpdateWhiteboardMutation,
-  WhiteboardDetailsFragmentDoc,
-} from '@/core/apollo/generated/apollo-hooks';
-import type { CreateWhiteboardInput } from '@/core/apollo/generated/graphql-schema';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+  useWhiteboardDeleteDocumentMutation,
+  useWhiteboardRenameDocumentMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { evictFromCache } from '@/core/apollo/utils/evictFromCache';
 import type { Identifiable } from '@/core/utils/Identifiable';
-import useUploadWhiteboardVisuals from '../WhiteboardVisuals/useUploadWhiteboardVisuals';
-import type { WhiteboardPreviewImage } from '../WhiteboardVisuals/WhiteboardPreviewImagesModels';
-
-interface WhiteboardWithPreviewVisuals {
-  nameID: string;
-  profile: {
-    visual?: {
-      id: string;
-    };
-    preview?: {
-      id: string;
-    };
-  };
-}
 
 export interface WhiteboardActionsContainerState {
-  creatingWhiteboard?: boolean;
   deletingWhiteboard?: boolean;
   changingWhiteboardLockState?: boolean;
   updatingWhiteboard?: boolean;
-  uploadingVisuals?: boolean;
 }
 
 const useWhiteboardActions = () => {
-  const [createWhiteboard, { loading: creatingWhiteboard }] = useCreateWhiteboardOnCalloutMutation({});
-  const { uploadVisuals, loading: uploadingVisuals } = useUploadWhiteboardVisuals();
-
-  const handleCreateWhiteboard = async (
-    calloutId: string,
-    whiteboard: CreateWhiteboardInput,
-    previewImages?: WhiteboardPreviewImage[]
-  ) => {
-    if (!calloutId) {
-      throw new Error('[whiteboard:onCreate]: Missing contextID');
-    }
-
-    const result = await createWhiteboard({
-      update(cache, { data }) {
-        cache.modify({
-          id: cache.identify({
-            id: calloutId,
-            __typename: 'Callout',
-          }),
-          fields: {
-            whiteboards(existingWhiteboards = []) {
-              if (data) {
-                const newWhiteboard = cache.writeFragment({
-                  data: data?.createContributionOnCallout.whiteboard,
-                  fragment: WhiteboardDetailsFragmentDoc,
-                  fragmentName: 'WhiteboardDetails',
-                });
-                return [...existingWhiteboards, newWhiteboard];
-              }
-              return existingWhiteboards;
-            },
-          },
-        });
-      },
-      variables: {
-        calloutId,
-        whiteboard,
-      },
-    });
-
-    uploadVisuals(
-      previewImages,
-      {
-        cardVisualId: result.data?.createContributionOnCallout.whiteboard?.profile.visual?.id,
-        previewVisualId: result.data?.createContributionOnCallout.whiteboard?.profile.preview?.id,
-      },
-      result.data?.createContributionOnCallout.whiteboard?.nameID
-    );
-    return {
-      success: !result.errors || result.errors.length === 0,
-      errors: result.errors?.map(({ message }) => message),
-    };
-  };
-
-  const [deleteWhiteboard, { loading: deletingWhiteboard }] = useDeleteWhiteboardMutation({});
+  const [deleteWhiteboard, { loading: deletingWhiteboard }] = useWhiteboardDeleteDocumentMutation({});
 
   const handleDeleteWhiteboard = async (whiteboard: Identifiable) => {
     if (!whiteboard.id) {
@@ -95,67 +21,39 @@ const useWhiteboardActions = () => {
 
     await deleteWhiteboard({
       update: (cache, { data }) => {
-        const output = data?.deleteWhiteboard;
+        const output = data?.deleteDocument;
         if (output) {
-          evictFromCache(cache, String(output.id), 'Whiteboard');
+          evictFromCache(cache, output.deletedId, 'Document');
         }
       },
       variables: {
-        input: {
-          ID: whiteboard.id,
-        },
+        id: whiteboard.id,
       },
     });
   };
 
-  const handleUploadWhiteboardVisuals = async (
-    whiteboard: WhiteboardWithPreviewVisuals,
-    previewImages?: WhiteboardPreviewImage[]
-  ) => {
-    if ((whiteboard.profile.visual || whiteboard.profile.preview) && previewImages) {
-      // The whiteboard dialog reports a failed preview upload itself.
-      await uploadVisuals(
-        previewImages,
-        { cardVisualId: whiteboard.profile.visual?.id, previewVisualId: whiteboard.profile.preview?.id },
-        whiteboard.nameID,
-        OWN_ERROR_HANDLING
-      );
-    }
-    return {
-      success: true,
-      errors: undefined,
-    };
-  };
-
-  const [updateWhiteboard, { loading: updatingWhiteboard }] = useUpdateWhiteboardMutation({});
+  // The name is the document's About; its content is saved by the collaboration service, not through GraphQL.
+  const [updateWhiteboard, { loading: updatingWhiteboard }] = useWhiteboardRenameDocumentMutation({});
   const handleChangeDisplayName = async (whiteboardId: string | undefined, displayName: string) => {
     if (!whiteboardId) {
       return;
     }
     await updateWhiteboard({
       variables: {
-        input: {
-          ID: whiteboardId,
-          profile: {
-            displayName,
-          },
-        },
+        id: whiteboardId,
+        displayName,
       },
     });
   };
 
   const actions = {
-    onCreate: handleCreateWhiteboard,
     onDelete: handleDeleteWhiteboard,
-    onUpdate: handleUploadWhiteboardVisuals,
     onChangeDisplayName: handleChangeDisplayName,
   };
 
   const state: WhiteboardActionsContainerState = {
-    creatingWhiteboard,
     deletingWhiteboard,
     updatingWhiteboard,
-    uploadingVisuals,
   };
 
   return { state, actions };

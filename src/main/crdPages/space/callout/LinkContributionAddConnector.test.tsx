@@ -1,33 +1,31 @@
+import { ApolloError } from '@apollo/client';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { LinkContributionDialog as LinkContributionDialogType } from '@/crd/components/contribution/LinkContributionDialog';
+import { linkResponseBlueprint } from '@/domain/collaboration/calloutContributions/documentResponseBlueprint';
 import { LinkContributionAddConnector } from './LinkContributionAddConnector';
 
+const uploadFileMock = vi.hoisted(() => vi.fn());
+const createLinkMock = vi.hoisted(() => vi.fn());
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useRequestVisualUploadMutation: () => [uploadFileMock],
+  // A link response is a createPost under the callout (legacy createLinkOnCallout).
+  useCalloutCreateResponseMutation: () => [createLinkMock],
+}));
 vi.mock('react-i18next', () => {
   const t = (key: string) => key;
   return { useTranslation: () => ({ t }), Trans: () => null };
 });
 
-const createLinkMock = vi.fn();
 const deleteDocumentMock = vi.fn();
-const uploadFileMock = vi.fn();
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCreateLinkOnCalloutMutation: () => [createLinkMock],
   useDeleteDocumentMutation: () => [deleteDocumentMock],
-  // Honour `onCompleted` the way Apollo does, so either upload path sees its result.
-  useUploadFileMutation: (options?: { onCompleted?: (data: unknown) => void }) => [
-    async (args: unknown) => {
-      const result = await uploadFileMock(args);
-      options?.onCompleted?.(result.data);
-      return result;
-    },
-    { loading: false },
-  ],
 }));
 
-const refetchQueriesMock = vi.fn();
+const refetchQueriesMock = vi.hoisted(() => vi.fn());
 vi.mock('@apollo/client', async importOriginal => ({
   ...(await importOriginal<typeof import('@apollo/client')>()),
   useApolloClient: () => ({ refetchQueries: refetchQueriesMock }),
@@ -47,11 +45,11 @@ vi.mock('@/core/ui/notifications/useNotification', () => ({
 vi.mock('@/domain/storage/StorageBucket/StorageConfigContext', () => ({
   StorageConfigContextProvider: ({ children }: { children: React.ReactNode }) => children,
   useStorageConfigContext: () => ({
-    storageBucketId: 'bucket-1',
+    storageBucketId: '',
+    nativeOwner: 'callout-1',
     allowedMimeTypes: [],
     maxFileSize: 0,
     canUpload: true,
-    temporaryLocation: false,
   }),
 }));
 
@@ -70,12 +68,14 @@ vi.mock('@/crd/components/contribution/LinkContributionDialog', async importOrig
   };
 });
 
+// Each upload grant's PUT answers a new published file (server cmd/file/upload.go).
 let uploadCount = 0;
-const uploadSucceeds = () =>
-  uploadFileMock.mockImplementation(async () => {
-    uploadCount += 1;
-    return { data: { uploadFileOnStorageBucket: { id: `doc-${uploadCount}`, url: `https://cdn/${uploadCount}` } } };
-  });
+const uploadGrant = { data: { requestUpload: { token: 'tok', url: '/api/storage/bucket/files' } } };
+const fetchMock = vi.fn(async () => {
+  uploadCount += 1;
+  return { ok: true, json: async () => ({ id: `doc-${uploadCount}` }) };
+});
+const uploadSucceeds = () => uploadFileMock.mockResolvedValue(uploadGrant);
 
 const fileInputs = () => Array.from(document.querySelectorAll('input[type="file"]')) as HTMLInputElement[];
 const pickOne = async (input: HTMLInputElement, name: string) => {
@@ -105,11 +105,13 @@ const rows = (count: number) =>
 // "Add another" scrolls the new row into view; jsdom has no layout.
 Element.prototype.scrollIntoView = vi.fn();
 
+beforeEach(() => vi.stubGlobal('fetch', fetchMock));
 afterEach(() => {
   vi.clearAllMocks();
   uploadFileMock.mockReset();
   createLinkMock.mockReset();
   refetchQueriesMock.mockReset();
+  vi.unstubAllGlobals();
   dialogProps = undefined;
 });
 
@@ -121,7 +123,7 @@ describe('LinkContributionAddConnector — the client deletes no upload', () => 
 
     await user.click(screen.getByRole('button', { name: 'callout.linkAddAnother' }));
     await pickOne(fileInputs()[1], 'second.pdf');
-    await waitFor(() => expect(urlInputs()[1].value).toMatch(/^https:\/\/cdn\//));
+    await waitFor(() => expect(urlInputs()[1].value).toMatch(/^\/api\/files\//));
     await user.click(screen.getAllByRole('button', { name: 'callout.linkRemoveRow' })[1]);
 
     expect(urlInputs()).toHaveLength(1);
@@ -133,7 +135,7 @@ describe('LinkContributionAddConnector — the client deletes no upload', () => 
     renderConnector();
 
     await pickOne(fileInputs()[0], 'first.pdf');
-    await waitFor(() => expect(urlInputs()[0].value).toMatch(/^https:\/\/cdn\//));
+    await waitFor(() => expect(urlInputs()[0].value).toMatch(/^\/api\/files\//));
     const firstUrl = urlInputs()[0].value;
     await pickOne(fileInputs()[0], 'second.pdf');
     await waitFor(() => expect(urlInputs()[0].value).not.toBe(firstUrl));
@@ -147,7 +149,7 @@ describe('LinkContributionAddConnector — the client deletes no upload', () => 
     const { onOpenChange } = renderConnector();
 
     await pickOne(fileInputs()[0], 'first.pdf');
-    await waitFor(() => expect(urlInputs()[0].value).toMatch(/^https:\/\/cdn\//));
+    await waitFor(() => expect(urlInputs()[0].value).toMatch(/^\/api\/files\//));
     await discard(user);
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -161,7 +163,7 @@ describe('LinkContributionAddConnector — the client deletes no upload', () => 
 
     await user.click(screen.getByRole('button', { name: 'callout.linkAddAnother' }));
     await pickOne(fileInputs()[1], 'shared.pdf');
-    await waitFor(() => expect(urlInputs()[1].value).toMatch(/^https:\/\/cdn\//));
+    await waitFor(() => expect(urlInputs()[1].value).toMatch(/^\/api\/files\//));
     const uploadedUrl = urlInputs()[1].value;
     await user.clear(urlInputs()[0]);
     await user.type(urlInputs()[0], `${uploadedUrl}#page=2`);
@@ -171,8 +173,8 @@ describe('LinkContributionAddConnector — the client deletes no upload', () => 
     expect(deleteDocumentMock).not.toHaveBeenCalled();
   });
 
-  test('a failed one-file upload raises no error notification of its own', async () => {
-    const failure = new Error('network');
+  test("a refused one-file upload shows the server's reason once", async () => {
+    const failure = new ApolloError({ graphQLErrors: [{ message: 'refused' }] });
     handleErrorMock.mockClear();
     uploadFileMock.mockRejectedValue(failure);
     renderConnector();
@@ -184,22 +186,13 @@ describe('LinkContributionAddConnector — the client deletes no upload', () => 
     expect(handleErrorMock).toHaveBeenCalledExactlyOnceWith(failure);
     expect(urlInputs()[0]).toHaveValue('');
   });
-
-  test('uploads go to the temporary location', async () => {
-    uploadSucceeds();
-    renderConnector();
-
-    await pickOne(fileInputs()[0], 'first.pdf');
-    await waitFor(() => expect(uploadFileMock).toHaveBeenCalledTimes(1));
-    expect(uploadFileMock.mock.calls[0][0].variables.uploadData).toEqual({
-      storageBucketId: 'bucket-1',
-      temporaryLocation: true,
-    });
-  });
 });
 
 describe('LinkContributionAddConnector — creating the links', () => {
-  test('one create per row with today’s variables, no refetch options and no global error toast', async () => {
+  const linkUri = (options: { variables: { input: { blueprint: { links: { uri: string }[] } } } }) =>
+    options.variables.input.blueprint.links[0].uri;
+
+  test('one link response per row under the callout, with the link’s uri, title and description', async () => {
     createLinkMock.mockResolvedValue({});
     refetchQueriesMock.mockResolvedValue([]);
     renderConnector();
@@ -211,21 +204,28 @@ describe('LinkContributionAddConnector — creating the links', () => {
       ]);
     });
 
-    expect(createLinkMock).toHaveBeenCalledTimes(2);
-    expect(createLinkMock.mock.calls[0][0]).toEqual({
-      variables: {
-        calloutId: 'callout-1',
-        link: { uri: 'https://a', profile: { displayName: 'A', description: 'about a' } },
-      },
-      context: { skipGlobalErrorHandler: true },
-    });
-    expect(createLinkMock.mock.calls[1][0]).toEqual({
-      variables: {
-        calloutId: 'callout-1',
-        link: { uri: 'https://b', profile: { displayName: 'B', description: undefined } },
-      },
-      context: { skipGlobalErrorHandler: true },
-    });
+    expect(createLinkMock.mock.calls).toEqual([
+      [
+        {
+          variables: {
+            input: {
+              parent: 'callout-1',
+              blueprint: linkResponseBlueprint({ uri: 'https://a', title: 'A', description: 'about a' }),
+            },
+          },
+        },
+      ],
+      [
+        {
+          variables: {
+            input: { parent: 'callout-1', blueprint: linkResponseBlueprint({ uri: 'https://b', title: 'B' }) },
+          },
+        },
+      ],
+    ]);
+    expect(createLinkMock.mock.calls[0][0].variables.input.blueprint.links).toEqual([
+      { owner: 'p', role: 'item', uri: 'https://a', title: 'A', description: 'about a' },
+    ]);
   });
 
   test('the list refreshes once, after every row settled, then the dialog closes', async () => {
@@ -265,13 +265,13 @@ describe('LinkContributionAddConnector — creating the links', () => {
     });
 
     expect(refetchQueriesMock).toHaveBeenCalledTimes(1);
-    expect(refetchQueriesMock).toHaveBeenCalledWith({ include: ['CalloutDetails', 'CalloutContributions'] });
+    expect(refetchQueriesMock).toHaveBeenCalledWith({ include: ['SpaceTree'] });
     expect(order).toEqual(['created', 'created', 'created', 'created', 'refresh', 'close', 'created-callback']);
   });
 
   test('a failed row still refreshes once, reports its index, keeps the dialog open and skips onCreated', async () => {
-    createLinkMock.mockImplementation(({ variables }: { variables: { link: { uri: string } } }) =>
-      variables.link.uri === 'https://l/1' ? Promise.reject(new Error('row 2 failed')) : Promise.resolve({})
+    createLinkMock.mockImplementation(options =>
+      linkUri(options) === 'https://l/1' ? Promise.reject(new Error('row 2 failed')) : Promise.resolve({})
     );
     refetchQueriesMock.mockRejectedValue(new Error('refresh failed'));
     const { onOpenChange, onCreated } = renderConnector();
@@ -286,9 +286,9 @@ describe('LinkContributionAddConnector — creating the links', () => {
     expect(onCreated).not.toHaveBeenCalled();
   });
 
-  test('several failed rows raise one notification and no global error toast', async () => {
-    createLinkMock.mockImplementation(({ variables }: { variables: { link: { uri: string } } }) =>
-      variables.link.uri === 'https://l/0' ? Promise.resolve({}) : Promise.reject(new Error('failed'))
+  test('several failed rows raise one notification and no per-row error', async () => {
+    createLinkMock.mockImplementation(options =>
+      linkUri(options) === 'https://l/0' ? Promise.resolve({}) : Promise.reject(new Error('failed'))
     );
     refetchQueriesMock.mockResolvedValue([]);
     renderConnector();
@@ -297,30 +297,29 @@ describe('LinkContributionAddConnector — creating the links', () => {
       await expect(dialogProps?.onSubmit(rows(3))).resolves.toEqual([1, 2]);
     });
 
-    for (const [options] of createLinkMock.mock.calls) {
-      expect(options.context).toEqual({ skipGlobalErrorHandler: true });
-    }
     expect(notifyMock).toHaveBeenCalledTimes(1);
     expect(notifyMock).toHaveBeenCalledWith('callout.linksCreateFailed', 'error');
+    expect(handleErrorMock).not.toHaveBeenCalled();
   });
 
-  test('one failed row keeps the global error handler and raises no notification of its own', async () => {
-    createLinkMock.mockRejectedValue(new Error('failed'));
+  test("one failed row shows the server's reason once and raises no notification of its own", async () => {
+    const failure = new ApolloError({ graphQLErrors: [{ message: 'refused' }] });
+    createLinkMock.mockRejectedValue(failure);
     renderConnector();
 
     await act(async () => {
       await expect(dialogProps?.onSubmit(rows(1))).resolves.toEqual([0]);
     });
 
-    expect(createLinkMock.mock.calls[0][0].context).toBeUndefined();
+    expect(handleErrorMock).toHaveBeenCalledExactlyOnceWith(failure);
     expect(notifyMock).not.toHaveBeenCalled();
   });
 
   test('after a partial failure only the failed rows stay, so a retry creates no link twice', async () => {
     const user = userEvent.setup();
     let secondRowFails = true;
-    createLinkMock.mockImplementation(({ variables }: { variables: { link: { uri: string } } }) =>
-      variables.link.uri === 'https://b' && secondRowFails ? Promise.reject(new Error('failed')) : Promise.resolve({})
+    createLinkMock.mockImplementation(options =>
+      linkUri(options) === 'https://b' && secondRowFails ? Promise.reject(new Error('failed')) : Promise.resolve({})
     );
     refetchQueriesMock.mockResolvedValue([]);
     const { onOpenChange, onCreated } = renderConnector();
@@ -339,8 +338,11 @@ describe('LinkContributionAddConnector — creating the links', () => {
     await user.click(screen.getByRole('button', { name: 'callout.linkCreate' }));
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-    const createdUris = createLinkMock.mock.calls.map(([options]) => options.variables.link.uri);
-    expect(createdUris).toEqual(['https://a', 'https://b', 'https://b']);
+    expect(createLinkMock.mock.calls.map(([options]) => linkUri(options))).toEqual([
+      'https://a',
+      'https://b',
+      'https://b',
+    ]);
     expect(onCreated).toHaveBeenCalledTimes(1);
   });
 });

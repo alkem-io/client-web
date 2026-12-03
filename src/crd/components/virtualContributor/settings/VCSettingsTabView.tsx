@@ -133,18 +133,21 @@ function RadioOption({ value, label, description }: { value: string; label: stri
 function VCBodyOfKnowledgeCard(p: VcBodyOfKnowledgeCardProps) {
   const { t, i18n } = useTranslation('crd-contributorSettings');
   const locale = resolveDateFnsLocale(i18n.language);
-  const lastUpdatedDisplay = p.lastUpdatedIso
-    ? format(new Date(p.lastUpdatedIso), 'PPpp', { locale })
-    : t('vc.bodyOfKnowledge.never');
+  const { t: tSpace } = useTranslation('crd-space');
+  let lastUpdatedDisplay = t('vc.bodyOfKnowledge.never');
+  if (p.lastUpdatedUnavailable) lastUpdatedDisplay = tSpace('tabs.unavailable');
+  else if (p.lastUpdatedIso) lastUpdatedDisplay = format(new Date(p.lastUpdatedIso), 'PPpp', { locale });
   return (
     <SettingsCard icon={Info} title={t('vc.bodyOfKnowledge.title')} description={t('vc.bodyOfKnowledge.helper')}>
       <div className="flex items-start justify-between gap-4">
         <div>
           <Label className="text-card-title">{t('vc.bodyOfKnowledge.privacyToggleLabel')}</Label>
-          <p className="mt-1 text-caption text-muted-foreground">{t('vc.bodyOfKnowledge.privacyToggleHelper')}</p>
+          <p className="mt-1 text-caption text-muted-foreground">
+            {p.contentVisible === undefined ? tSpace('tabs.unavailable') : t('vc.bodyOfKnowledge.privacyToggleHelper')}
+          </p>
         </div>
         <Switch
-          checked={p.contentVisible}
+          checked={p.contentVisible ?? false}
           disabled={p.contentVisibleSaving}
           aria-busy={p.contentVisibleSaving}
           onCheckedChange={p.onToggleContentVisible}

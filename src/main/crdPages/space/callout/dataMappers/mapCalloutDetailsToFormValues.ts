@@ -1,4 +1,3 @@
-import type { CalloutContentQuery } from '@/core/apollo/generated/graphql-schema';
 import {
   CalloutContributionType,
   CalloutFramingType,
@@ -6,7 +5,7 @@ import {
   PollResultsDetail,
   PollResultsVisibility,
 } from '@/core/apollo/generated/graphql-schema';
-import { TASK_TAGSET_NAME } from '@/crd/components/callout/task-board/taskBoard';
+import type { CalloutDetailsModel } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
 import { DefaultWhiteboardPreviewSettings } from '@/domain/collaboration/whiteboard/WhiteboardPreviewSettings/WhiteboardPreviewSettingsModel';
 import {
   formHeaderFromServer,
@@ -17,8 +16,6 @@ import { allowedActorsFromServer } from '@/main/crdPages/space/callout/calloutFo
 import { contributorCollectionFromServer } from '@/main/crdPages/space/callout/contributorCollectionMapper';
 import { cardVariantFromServer } from '@/main/crdPages/space/callout/spaceCollectionCardVariant';
 import type { CalloutFormValues, FramingChip, ResponseType } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
-
-type CalloutData = NonNullable<CalloutContentQuery['lookup']['callout']>;
 
 const FRAMING_TYPE_TO_CHIP: Record<CalloutFramingType, FramingChip> = {
   [CalloutFramingType.None]: 'none',
@@ -45,121 +42,35 @@ const CONTRIBUTION_TYPE_TO_RESPONSE: Record<CalloutContributionType, ResponseTyp
   [CalloutContributionType.CollaboraDocument]: 'none',
 };
 
-const findDefaultTagset = (tagsets: CalloutData['framing']['profile']['tagsets']) => {
-  if (!tagsets || tagsets.length === 0) return undefined;
-  return tagsets.find(ts => ts.name === 'default') ?? tagsets[0];
-};
-
-const findTags = (tagsets: CalloutData['framing']['profile']['tagsets']): string[] => {
-  const defaultTagset = findDefaultTagset(tagsets);
-  return defaultTagset?.tags ?? [];
-};
-
 /**
- * Pure mapper: `useCalloutContentQuery` data → CRD form values. Mirrors the
- * MUI `EditCalloutDialog` prefill at lines 56-122. Reset IDs are not copied
- * across — the edit form owns its own transient state and server IDs flow
- * through `calloutId` passed to the connector.
- *
- * Decisions baked in:
- * - On edit, `memoMarkdown` stays empty (plan T048a / FR-21a — memo content is
- *   edited through `CrdMemoDialog`, not the form). `mapFormToCalloutUpdateInput`
- *   never sends `memoContent` on update.
- * - On edit, `whiteboardContent` is omitted from the prefill (T048 — whiteboard
- *   content is edited through `CrdWhiteboardView`, not the form).
- *   `mapFormToCalloutUpdateInput` never sends `whiteboardContent` on update.
- *   The whiteboard preview settings are still copied so the launched dialog
- *   re-opens with the same crop.
- * - On edit, `prePopulateLinkRows` is always empty — existing link
- *   contributions are managed via the detail dialog (plan D19).
- * - `notifyMembers` is always `false` on edit; notifications are offered only
- *   through the visibility-change dialog (plan D10 / FR-72).
+ * The same prefill from the page's native callout model, for "Save as template": the native server serves no
+ * CalloutContent (it answers 422), so the save-as dialog fills from the callout the page already holds, through this
+ * mapper's tables and helpers. Every field calloutEditsToPostUpdate compares is filled, so an untouched field sends
+ * nothing and an edited one carries over; the memo body comes along when the page holds it, a whiteboard does not.
  */
-export const mapCalloutDetailsToFormValues = (data: CalloutContentQuery | undefined): Partial<CalloutFormValues> => {
-  const callout = data?.lookup.callout;
-  if (!callout) return {};
-
+export const mapCalloutModelToFormValues = (callout: CalloutDetailsModel): Partial<CalloutFormValues> => {
   const { framing, settings, contributionDefaults } = callout;
-  const framingChip = FRAMING_TYPE_TO_CHIP[framing.type];
-
-  // `responseType` is the user's chosen contribution type — it must come from
-  // `allowedTypes` ALONE. `enabled` is a separate "is anyone currently allowed
-  // to add?" flag that flips to false when the user turns both Members/Admins
-  // toggles off, but the callout is still a contribution-collecting callout.
-  // AND-ing `responseType` on `enabled` here would silently reset the chip to
-  // "None" on every edit-dialog open whenever the toggles are off, and the
-  // update mapper would then commit that loss back to the server.
   const firstAllowedType = settings.contribution.allowedTypes[0];
-  const responseType: ResponseType = firstAllowedType
-    ? (CONTRIBUTION_TYPE_TO_RESPONSE[firstAllowedType] ?? 'none')
-    : 'none';
-
-  // Board-ness lives on the callout's classification: a Tasks board carries the
-  // reserved TASK tagset, whose `allowedValues` are the ordered columns. Restore
-  // the create-form toggle and its columns so saving this callout as a template
-  // captures board-ness (the template-create input emits `taskBoard.columns`) —
-  // otherwise the saved template is a plain posts callout and the round-trip is
-  // lost. Mirrors `calloutTemplateContentToFormValues`. A callout without the
-  // marker leaves `taskBoard` at the form default (off).
-  const taskTagset = callout.classification?.tagsets?.find(tagset => tagset.name === TASK_TAGSET_NAME);
-
-  const values: Partial<CalloutFormValues> = {
+  return {
     title: framing.profile.displayName,
     description: framing.profile.description ?? '',
-    tags: findTags(framing.profile.tagsets),
-    framingChip,
+    tags: framing.profile.tagset?.tags ?? [],
+    framingChip: FRAMING_TYPE_TO_CHIP[framing.type],
     framingCommentsEnabled: settings.framing.commentsEnabled,
-    // Contributor-collection config prefill (feature 008). Falls back to the
-    // default (all types) when the callout is not a contributors framing.
+    // Contributor-collection config prefill (feature 008); the default (all types) when not a contributors framing.
     contributorCollection: contributorCollectionFromServer(settings.framing.contributors),
-    // Selection settings prefill (feature 025). Absent selection ⇒ AUTO (FR-016).
-    selectionMode: settings.framing.selection?.mode === CalloutSelectionMode.Custom ? 'custom' : 'auto',
-    selectedIds: settings.framing.selection?.selectedIds ?? [],
-    // Card variant prefill. Absent `spaces` block ⇒ compact.
     cardVariant: cardVariantFromServer(settings.framing.spaces?.cardVariant),
-    memoMarkdown: '',
     linkUrl: framing.link?.uri ?? '',
     linkDisplayName: framing.link?.profile.displayName ?? '',
     pollQuestion: framing.poll?.title ?? '',
-    pollOptions: framing.poll
-      ? [...framing.poll.options].sort((a, b) => a.sortOrder - b.sortOrder).map(o => ({ id: o.id, text: o.text }))
-      : [],
-    pollAllowMultiple: framing.poll ? framing.poll.settings.maxResponses !== 1 : false,
-    pollAllowCustomOptions: framing.poll?.settings.allowContributorsAddOptions ?? false,
-    pollHideResultsUntilVoted: framing.poll?.settings.resultsVisibility === PollResultsVisibility.Hidden,
-    pollShowVoterAvatars: framing.poll?.settings.resultsDetail !== PollResultsDetail.Count,
-    // The Form definition is edited through `updateCalloutForm`; the callout save never sends it.
-    ...(framing.form
-      ? {
-          ...formHeaderFromServer(framing.form),
-          formQuestions: formQuestionsFromServer(framing.form),
-          formSettings: formSettingsFromServer(framing.form.settings),
-        }
-      : {}),
-    whiteboardPreviewImages: [],
-    whiteboardPreviewSettings: framing.whiteboard?.previewSettings ?? DefaultWhiteboardPreviewSettings,
-    // Server-rendered preview image (D16, 2026-05-18) — the inline framing preview's read-time
-    // fallback when no fresh in-form blob exists. `CalloutContent.graphql` exposes
-    // `framing.whiteboard.profile.preview` as `visual(type: WHITEBOARD_PREVIEW)`. Mirrors
-    // `calloutTemplateContentToFormValues` (the Callout-template prefill mapper).
-    whiteboardPreviewServerUrl: framing.whiteboard?.profile.preview?.uri || undefined,
-    whiteboardConfigured: framing.type === CalloutFramingType.Whiteboard,
-    mediaGalleryVisuals:
-      framing.mediaGallery?.visuals.map(v => ({
-        id: v.id,
-        uri: v.uri,
-        altText: v.alternativeText,
-        sortOrder: v.sortOrder,
-      })) ?? [],
-    taskBoard: Boolean(taskTagset),
-    taskBoardColumns: taskTagset?.allowedValues ?? [],
-    responseType,
+    memoMarkdown: framing.memo?.markdown ?? '',
+    responseType: firstAllowedType ? (CONTRIBUTION_TYPE_TO_RESPONSE[firstAllowedType] ?? 'none') : 'none',
     allowedActors: allowedActorsFromServer(settings.contribution.canAddContributions),
     contributionCommentsEnabled: settings.contribution.commentsEnabled,
     contributionDefaults: {
       defaultDisplayName: contributionDefaults.defaultDisplayName ?? '',
       postDescription: contributionDefaults.postDescription ?? '',
-      whiteboardContentAvailable: contributionDefaults.whiteboardContentAvailable,
+      whiteboardContentAvailable: contributionDefaults.whiteboardContentAvailable ?? false,
     },
     prePopulateLinkRows: [],
     referenceRows:
@@ -170,8 +81,47 @@ export const mapCalloutDetailsToFormValues = (data: CalloutContentQuery | undefi
         description: r.description ?? '',
       })) ?? [],
     notifyMembers: false,
+  };
+};
+
+/**
+ * The edit dialog's prefill from the page's native callout model: the native server serves no CalloutContent (it
+ * answers 422). The save-as fields above, plus what the edit form reads beside them: poll options and settings,
+ * the form definition, the gallery, the whiteboard preview crop and the editMeta ids; memo and whiteboard content stay in their own editors, as on the legacy edit prefill.
+ */
+export const mapCalloutModelToEditFormValues = (callout: CalloutDetailsModel): Partial<CalloutFormValues> => {
+  const { framing } = callout;
+  return {
+    ...mapCalloutModelToFormValues(callout),
+    memoMarkdown: '',
+    pollOptions: framing.poll
+      ? [...framing.poll.options].sort((a, b) => a.sortOrder - b.sortOrder).map(o => ({ id: o.id, text: o.text }))
+      : [],
+    pollAllowMultiple: framing.poll ? framing.poll.settings.maxResponses !== 1 : false,
+    pollAllowCustomOptions: framing.poll?.settings.allowContributorsAddOptions ?? false,
+    pollHideResultsUntilVoted: framing.poll?.settings.resultsVisibility === PollResultsVisibility.Hidden,
+    pollShowVoterAvatars: framing.poll?.settings.resultsDetail !== PollResultsDetail.Count,
+    // A custom selection opens with its stored items (legacy prefill, feature 025); absent selection ⇒ AUTO.
+    selectionMode: callout.settings.framing.selection?.mode === CalloutSelectionMode.Custom ? 'custom' : 'auto',
+    selectedIds: callout.settings.framing.selection?.selectedIds ?? [],
+    ...(framing.form
+      ? {
+          ...formHeaderFromServer(framing.form),
+          formQuestions: formQuestionsFromServer(framing.form),
+          formSettings: formSettingsFromServer(framing.form.settings),
+        }
+      : {}),
+    whiteboardPreviewImages: [],
+    whiteboardPreviewSettings: framing.whiteboard?.previewSettings ?? DefaultWhiteboardPreviewSettings,
+    whiteboardConfigured: framing.type === CalloutFramingType.Whiteboard,
+    mediaGalleryVisuals:
+      framing.mediaGallery?.visuals?.map(v => ({
+        id: v.id,
+        uri: v.uri,
+        altText: v.alternativeText,
+        sortOrder: v.sortOrder,
+      })) ?? [],
     editMeta: {
-      framingProfileTagsetId: findDefaultTagset(framing.profile.tagsets)?.id,
       framingLinkId: framing.link?.id,
       pollId: framing.poll?.id,
       formId: framing.form?.id,
@@ -181,6 +131,4 @@ export const mapCalloutDetailsToFormValues = (data: CalloutContentQuery | undefi
       originalReferenceIds: framing.profile.references?.map(r => r.id) ?? [],
     },
   };
-
-  return values;
 };

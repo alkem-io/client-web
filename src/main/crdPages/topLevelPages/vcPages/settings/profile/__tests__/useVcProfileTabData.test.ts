@@ -1,72 +1,55 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import type { VcProfileFormValues } from '@/crd/components/virtualContributor/settings/VCProfileTabView.types';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const savedValues: VcProfileFormValues = {
-  profileId: 'profile-1',
-  displayName: 'Helper',
-  tagline: 'Answers questions',
-  description: '',
-  keywords: { id: 'tagset-keywords', tags: [] },
-  avatar: { id: 'visual-avatar', uri: null, altText: null },
-  references: [],
+const setLabels = vi.fn();
+const refetch = vi.fn();
+const original = {
+  node: {
+    entityType: 'virtual_contributor',
+    id: 'vc-1',
+    about: { displayName: 'Helper', tagline: 'Answers questions' },
+    knowledgeDescription: null,
+    keywords: [],
+    links: [],
+  },
+  config: { storage: {}, visualConstraints: [] },
 };
 
-const mutationOptions: Record<string, unknown> = {};
-
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useVirtualContributorQuery: () => ({
-    data: { lookup: { virtualContributor: { id: 'vc-1' } } },
-    loading: false,
-    error: undefined,
-    refetch: vi.fn(),
-  }),
-  useUpdateVirtualContributorMutation: (options: unknown) => {
-    mutationOptions.updateVc = options;
-    return [vi.fn(), { loading: false }];
-  },
-  useCreateReferenceOnProfileMutation: (options: unknown) => {
-    mutationOptions.createReference = options;
-    return [vi.fn(), { loading: false }];
-  },
-  useDeleteReferenceMutation: (options: unknown) => {
-    mutationOptions.deleteReference = options;
-    return [vi.fn(), { loading: false }];
-  },
-  useCreateTagsetOnProfileMutation: (options: unknown) => {
-    mutationOptions.createTagset = options;
-    return [vi.fn(), { loading: false }];
-  },
-  useUploadVisualMutation: () => [vi.fn(), { loading: false }],
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2VcProfileQuery: () => ({ data: original, loading: false, refetch }),
+  useV2UpdateUserProfileMutation: () => [vi.fn()],
+  useV2UserProfileUpsertLinkMutation: () => [vi.fn()],
+  useV2UserProfileDeleteLinkMutation: () => [vi.fn()],
+  useV2UserProfileSetLabelsMutation: () => [setLabels],
+  useRequestVisualUploadMutation: () => [vi.fn()],
 }));
 
-vi.mock('../vcProfileMapper', () => ({
-  mapVirtualContributorToProfileFormValues: () => savedValues,
-}));
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
 
 import { useVcProfileTabData } from '../useVcProfileTabData';
 
 describe('useVcProfileTabData', () => {
-  it('shows its own save failure, so its save mutations opt out of the global error handler', () => {
-    renderHook(() => useVcProfileTabData('vc-1'));
-    const ownErrorHandling = { context: { skipGlobalErrorHandler: true } };
-    expect(mutationOptions).toEqual({
-      updateVc: ownErrorHandling,
-      createReference: ownErrorHandling,
-      deleteReference: ownErrorHandling,
-      createTagset: ownErrorHandling,
-    });
+  beforeEach(() => {
+    setLabels.mockReset();
+    refetch.mockReset();
   });
-});
 
-describe('useVcProfileTabData — reset', () => {
+  it('saves the complete keywords label set on the VC and refreshes the form', async () => {
+    refetch.mockResolvedValue({ data: { ...original, node: { ...original.node, keywords: ['research'] } } });
+    const { result } = renderHook(() => useVcProfileTabData('vc-1'));
+    act(() => result.current.onChange({ keywords: { tags: ['research'] } }));
+    await act(async () => {
+      expect(await result.current.unsaved.saveAll()).toBe(true);
+    });
+    expect(setLabels).toHaveBeenCalledWith({ variables: { entity: 'vc-1', name: 'keywords', values: ['research'] } });
+    expect(result.current.values?.keywords.tags).toEqual(['research']);
+  });
+
   it('puts the buffer back to the saved values and increments resetGeneration', () => {
     const { result } = renderHook(() => useVcProfileTabData('vc-1'));
     const before = result.current.resetGeneration;
-
     act(() => result.current.onChange({ tagline: 'Changed' }));
     act(() => result.current.unsaved.reset());
-
     expect(result.current.values?.tagline).toBe('Answers questions');
     expect(result.current.resetGeneration).toBe(before + 1);
   });

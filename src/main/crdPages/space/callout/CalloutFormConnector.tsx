@@ -3,8 +3,8 @@
  *
  * Owns the data + side-effect glue between the presentational `AddPostModal` (CRD) and
  * the GraphQL mutations. In `mode="create"` it wires `useCalloutCreation`; in `mode="edit"`
- * it fetches via `useCalloutContentQuery`, prefills the form through `mapCalloutDetailsToFormValues`,
- * and dispatches `useUpdateCalloutContentMutation` with poll-option diffing + media-gallery diff.
+ * it prefills the form from the page's native callout (`mapCalloutModelToEditFormValues`) and saves through the
+ * callout post's native writes (updatePost, links, selection references, poll options, gallery files).
  *
  * Composes these sibling connectors:
  *   - `FramingEditorConnector`    — framing-specific editors (text/whiteboard/link/poll/memo/media)
@@ -15,25 +15,25 @@
  * payloads. Dirty tracking drives the `DiscardChangesDialog` + `useBeforeUnloadGuard`.
  */
 import { ApolloError } from '@apollo/client';
+import { isEqual } from 'lodash-es';
 import { Columns3, Hash } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  SpaceCollectionSubspacesDocument,
-  useCalloutContentQuery,
-  useCalloutFormResponsesQuery,
-  useCreateReferenceOnProfileMutation,
-  useDeleteReferenceMutation,
-  useTemplateContentLazyQuery,
-  useUpdateCalloutContentMutation,
-  useUpdatePollStatusMutation,
-} from '@/core/apollo/generated/apollo-hooks';
 import {
   CalloutFramingType,
   CalloutVisibility,
   LicenseEntitlementType,
   PollStatus,
 } from '@/core/apollo/generated/graphql-schema';
+import {
+  useCalloutFormSummaryQuery,
+  useCalloutSetPollStatusMutation,
+  useCalloutSetReferencesMutation,
+  useSettingsUpdateTemplatePostMutation,
+  useSpaceSettingsDeleteLinkMutation,
+  useSpaceSettingsUpsertLinkMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
 import { LONG_MARKDOWN_TEXT_LENGTH, SMALL_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
@@ -70,7 +70,6 @@ import { useCalloutCreation } from '@/domain/collaboration/calloutsSet/useCallou
 import useUploadMediaGalleryVisuals from '@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals';
 import { usePollOptionManagement } from '@/domain/collaboration/poll/hooks/usePollOptionManagement';
 import { useWhiteboardDraft } from '@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft';
-import useUploadWhiteboardVisuals from '@/domain/collaboration/whiteboard/WhiteboardVisuals/useUploadWhiteboardVisuals';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
 import {
@@ -78,8 +77,9 @@ import {
   useStorageConfigContext,
 } from '@/domain/storage/StorageBucket/StorageConfigContext';
 import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
-import { applyPollOptionDiff, type PollOptionBefore } from '@/main/crdPages/space/hooks/useCrdCalloutPollOptionDiff';
-import { loadCalloutTemplateFormValues } from '@/main/crdPages/templates/loadCalloutTemplateFormValues';
+import { applyPollOptionDiff } from '@/main/crdPages/space/hooks/useCrdCalloutPollOptionDiff';
+import { calloutEditsToPostUpdate } from '@/main/crdPages/templates/calloutTemplateEdits';
+import { useLoadCalloutTemplateFormValues } from '@/main/crdPages/templates/loadCalloutTemplateFormValues';
 import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { useBeforeUnloadGuard } from '../hooks/useBeforeUnloadGuard';
@@ -96,14 +96,15 @@ import {
   formQuestionsFromServer,
   formSettingsFromServer,
 } from './calloutFormDefinitionMapper';
-import { mapFormToCalloutCreationInput, mapFormToCalloutUpdateInput } from './calloutFormMapper';
+import { mapFormToCalloutCreationInput } from './calloutFormMapper';
 import {
   type CrdCalloutRestrictions,
   clampFormValuesToRestrictions,
   restrictionsForPickedTemplate,
 } from './calloutRestrictions';
+import { calloutSelectionWrites } from './calloutSelectionWrites';
 import { healContributorCollection } from './contributorCollectionMapper';
-import { mapCalloutDetailsToFormValues } from './dataMappers/mapCalloutDetailsToFormValues';
+import { mapCalloutModelToEditFormValues } from './dataMappers/mapCalloutDetailsToFormValues';
 import { type FormEditContext, FramingEditorConnector } from './FramingEditorConnector';
 import { ResponseDefaultsConnector } from './ResponseDefaultsConnector';
 import { TemplateImportConnector } from './TemplateImportConnector';
@@ -142,6 +143,23 @@ const FIXED_KIND_FRAMING_CHIPS: FramingChipId[] = ['form'];
 /** The title counter stays hidden until the value gets this close to `SMALL_TEXT_LENGTH`. */
 const TITLE_COUNTER_THRESHOLD = SMALL_TEXT_LENGTH - 10;
 
+// The queries that render a saved callout: the space tree and the space page post.
+const EDIT_REFETCH = ['SpaceTree', 'SpaceStageFeed', 'SpacePageWithPost', 'PostDetail', 'SpaceContributorCards'];
+
+// Edited fields saveEdit writes beside the updatePost edit (poll options, gallery, selection, form definition, links).
+const WRITTEN_BESIDE_POST = new Set<keyof CalloutFormValues>([
+  'pollOptions',
+  'mediaGalleryVisuals',
+  'selectionMode',
+  'selectedIds',
+  'formTitle',
+  'formDescription',
+  'formQuestions',
+  'formSettings',
+  'referenceRows',
+  'editMeta',
+]);
+
 type CalloutFormConnectorProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -151,9 +169,8 @@ type CalloutFormConnectorProps = {
   /**
    * Edit-mode only: the rich callout from the parent. Threaded through to
    * `FramingEditorConnector` so the whiteboard "Open" button (T048) can launch
-   * the collaborative `CrdWhiteboardView` against the actual server whiteboard.
-   * `useCalloutContentQuery` doesn't return the full `WhiteboardDetails` shape,
-   * so we rely on the callout the list/detail layer already loaded.
+   * the collaborative `CrdWhiteboardView` against the actual server whiteboard;
+   * the edit form also prefills from it.
    */
   editCallout?: CalloutDetailsModelExtended;
   /**
@@ -182,10 +199,8 @@ type CalloutFormConnectorProps = {
 /**
  * Outer wrapper: scopes CREATE-mode uploads to the SPACE bucket.
  *
- * In create mode the callout has no bucket yet, so markdown-image + reference uploads go to
- * `space.profile.storageBucket` with `temporaryLocation: true` (the server relocates them onto the new
- * callout on save). We mount the space-scoped `StorageConfigContextProvider` here — once — so the five
- * callout-list call sites don't each repeat it. `skip={!open}` means the auth-gated `space.profile` query
+ * In create mode the callout has no storage yet, so markdown-image + reference uploads go to the space. We mount the
+ * space-scoped `StorageConfigContextProvider` here — once — so the five callout-list call sites don't each repeat it. `skip={!open}` means the auth-gated `space.profile` query
  * only fires when a create-capable member actually opens the dialog: it is never requested on a plain space
  * page load (anonymous visitors / non-members on private spaces would fail that field — see
  * `SpaceStorageConfig`'s `@include(if: $includeSpaceProfile)`).
@@ -198,7 +213,7 @@ export function CalloutFormConnector(props: CalloutFormConnectorProps) {
   const { spaceId } = useUrlResolver();
   if (props.mode !== 'edit' && spaceId) {
     return (
-      <StorageConfigContextProvider locationType="space" spaceId={spaceId} temporaryLocation={true} skip={!props.open}>
+      <StorageConfigContextProvider locationType="space" spaceId={spaceId} skip={!props.open}>
         <CalloutFormConnectorInner {...props} />
       </StorageConfigContextProvider>
     );
@@ -358,7 +373,7 @@ function CalloutFormConnectorInner({
   // Edit mode only: derive from the default-type contributor cards. In create mode
   // calloutId is undefined so the hook skips cleanly (the no-op path).
   const { defaultType: mapPinsDefaultType, getCards: getMapPinCards } = useCrdSpaceContributors(
-    mode === 'edit' && isContributorsChip ? calloutId : undefined
+    open && mode === 'edit' && isContributorsChip ? calloutId : undefined
   );
   const contributorMapPins: ContributorMapPin[] = (getMapPinCards(mapPinsDefaultType) ?? [])
     .filter(card => card.latitude !== undefined && card.longitude !== undefined)
@@ -401,27 +416,25 @@ function CalloutFormConnectorInner({
     ? undefined
     : { document: { tooltip: t('framing.officeDocumentsNotEnabled') } };
 
-  // Image (markdown toolbar + paste/drop) and reference-file upload both read the ambient storage bucket,
-  // which differs by mode:
-  //   • CREATE → the SPACE bucket (`space.profile.storageBucket`), scoped by the outer wrapper above, with
-  //     `temporaryLocation: true`. The callout doesn't exist yet, so the server relocates the files onto its
-  //     bucket on save. A regular member has `FILE_UPLOAD` on the SPACE bucket (but not on ABOUT).
-  //   • EDIT → the callout's own bucket, scoped by `CalloutEditConnector` (`locationType="callout"`), with
-  //     `temporaryLocation: false` — the editor writes to it directly.
+  // Image (markdown toolbar + paste/drop) and reference-file upload both read the ambient storage, which differs by
+  // mode:
+  //   • CREATE → the SPACE, scoped by the outer wrapper above: the callout doesn't exist yet. A regular member has
+  //     `FILE_UPLOAD` on the SPACE bucket (but not on ABOUT).
+  //   • EDIT → the callout, scoped by `CalloutEditConnector` (`locationType="callout"`).
   // satisfies spec 042 callout-dialog FR-31 / FR-50.
-  const temporaryUpload = mode === 'create';
   const ambientStorageConfig = useStorageConfigContext();
-  const markdownIntegration = useMarkdownEditorIntegration({ temporaryLocation: temporaryUpload });
+  const markdownIntegration = useMarkdownEditorIntegration();
   const editorMarkdownUpload = {
     onImageUpload: markdownIntegration.onImageUpload,
     iframeAllowedUrls: markdownIntegration.iframeAllowedUrls,
     onError: markdownIntegration.onError,
   };
-  const referenceUpload = useReferenceFileUpload(ambientStorageConfig, { temporaryLocation: temporaryUpload });
+  const referenceUpload = useReferenceFileUpload(ambientStorageConfig);
 
   const { handleCreateCallout, loading: creating } = useCalloutCreation({ calloutsSetId });
   // Edit-path failures are reported by the global error handler, with the server's reason.
-  const [updateCalloutContent, { loading: updating }] = useUpdateCalloutContentMutation();
+  // The native server serves no updateCallout: an edit goes to the callout post's own native writes.
+  const [updatePost, { loading: updating }] = useSettingsUpdateTemplatePostMutation();
 
   // Inline-rename state for the framing Collabora document, owned here (not in the
   // edit box) so the form's Save button commits any pending rename alongside the
@@ -433,55 +446,35 @@ function CalloutFormConnectorInner({
     displayName: editCollaboraDocument?.profile?.displayName ?? '',
     canRename: true,
   });
-  const [createReferenceOnProfile] = useCreateReferenceOnProfileMutation();
-  const [deleteReference] = useDeleteReferenceMutation();
-  const { uploadVisuals: uploadWhiteboardVisuals } = useUploadWhiteboardVisuals();
+  const [upsertLink] = useSpaceSettingsUpsertLinkMutation();
+  const [deleteLink] = useSpaceSettingsDeleteLinkMutation();
+  const [setReferences] = useCalloutSetReferencesMutation();
   const { uploadMediaGalleryVisuals, uploading: mediaGalleryUploading } = useUploadMediaGalleryVisuals();
   const notify = useNotification();
   const handleError = useApolloErrorHandler();
   // A failure that carries no Apollo error gets the generic message.
   const { t: tCore } = useTranslation();
 
-  // --- Edit mode: fetch + prefill ----------------------------------------
-  const { data: editData, loading: loadingCallout } = useCalloutContentQuery({
-    // biome-ignore lint/style/noNonNullAssertion: skip guards the nullable id
-    variables: { calloutId: calloutId! },
-    skip: mode !== 'edit' || !calloutId || !open,
-    fetchPolicy: 'network-only',
-  });
-
-  // Track original poll options + media-gallery snapshot for diffing on save.
-  const originalPollOptions: PollOptionBefore[] =
-    editData?.lookup.callout?.framing.poll?.options
-      .slice()
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map(o => ({ id: o.id, text: o.text })) ?? [];
-  const originalVisualIds = editData?.lookup.callout?.framing.mediaGallery?.visuals.map(v => v.id) ?? [];
-  const originalSortOrders = Object.fromEntries(
-    editData?.lookup.callout?.framing.mediaGallery?.visuals.map(v => [v.id, v.sortOrder ?? 0]) ?? []
-  );
-
-  // Prefill guard: only run once per data payload per open dialog session.
-  // The same effect resets the guard whenever the dialog closes or leaves edit
-  // mode, so reopening picks up fresh data.
+  // --- Edit mode: prefill ----------------------------------------------
+  // The native server serves no CalloutContent (it answers 422): the form fills from the native callout the page
+  // already holds. Prefill once per callout per open dialog session; closing or leaving edit mode resets the guard.
   const prefilledCalloutIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (mode !== 'edit' || !open) {
       prefilledCalloutIdRef.current = null;
       return;
     }
-    const callout = editData?.lookup.callout;
-    if (callout && prefilledCalloutIdRef.current !== callout.id) {
-      prefill(mapCalloutDetailsToFormValues(editData));
-      prefilledCalloutIdRef.current = callout.id;
+    if (editCallout && prefilledCalloutIdRef.current !== editCallout.id) {
+      prefill(mapCalloutModelToEditFormValues(editCallout));
+      prefilledCalloutIdRef.current = editCallout.id;
     }
-  }, [mode, open, editData, prefill]);
+  }, [mode, open, editCallout, prefill]);
 
   // Create-mode auto-prefill from the active flow state's default callout template (FR-086).
   // Runs once per dialog-open (guarded by the ref, reset on close), reusing the same
   // template-content→form-values path the manual "Find Template" picker uses. A manual pick
   // or user edit afterwards is preserved — the guard prevents re-applying within a session.
-  const [getTemplateContent] = useTemplateContentLazyQuery();
+  const loadTemplate = useLoadCalloutTemplateFormValues();
   const prefilledDefaultTemplateIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!open) {
@@ -495,14 +488,14 @@ function CalloutFormConnectorInner({
     if (!permissionsLoaded) return;
     if (prefilledDefaultTemplateIdRef.current === defaultTemplateId) return;
     prefilledDefaultTemplateIdRef.current = defaultTemplateId;
-    void loadCalloutTemplateFormValues(getTemplateContent, defaultTemplateId).then(values => {
+    void loadTemplate(defaultTemplateId).then(values => {
       // Bail if the dialog closed or the default changed while the content was loading.
       if (!values || prefilledDefaultTemplateIdRef.current !== defaultTemplateId) return;
       // Clamp the template to the active restrictions so a default template can't
       // reintroduce a disallowed framing / response type or re-enable comments.
       prefill(clampFormValuesToRestrictions(values, pickedTemplateRestrictions));
     });
-  }, [open, mode, defaultTemplateId, permissionsLoaded, getTemplateContent, prefill, pickedTemplateRestrictions]);
+  }, [open, mode, defaultTemplateId, permissionsLoaded, loadTemplate, prefill, pickedTemplateRestrictions]);
 
   // --- Collabora import staging -----------------------------------------
   // A Collabora source carried in by an applied Callout template
@@ -632,12 +625,20 @@ function CalloutFormConnectorInner({
       input.classification = { tagsets: flowStateTagsets };
     }
 
+    // A source callout's default whiteboard (legacy createCallout copied it from contributionDefaults.sourceCalloutID)
+    // becomes the form's draft first, which the new callout adopts. A refused copy has been reported by the draft
+    // hook's request; the form stays open.
+    const defaults = input.contributionDefaults;
+    if (defaults?.sourceCalloutID) {
+      const draft = await defaultWhiteboardDraft.materialize();
+      if (!draft) return;
+      input.contributionDefaults = { ...defaults, draftWhiteboardID: draft.whiteboardID };
+    }
+
     let result: Awaited<ReturnType<typeof handleCreateCallout>>;
     try {
-      // Collabora-document framing's upload path attaches the file as the second
-      // arg; blank-create path passes nothing extra. The `apollo-upload-client`
-      // link auto-promotes the request to multipart when a `file` variable is
-      // present (`apollo-require-preflight: true` is set globally on the link).
+      // Collabora-document framing's upload path passes the file as the second arg; the
+      // hook imports it as the created document.
       result = await handleCreateCallout(input, collaboraUploadFile);
     } catch (err) {
       handleSubmitError(err);
@@ -647,10 +648,10 @@ function CalloutFormConnectorInner({
 
     try {
       if (input.framing.type === CalloutFramingType.MediaGallery) {
-        const mediaGalleryId = result.framing.mediaGallery?.id;
-        if (mediaGalleryId && values.mediaGalleryVisuals.length > 0) {
+        // Natively the gallery is the created post itself.
+        if (values.mediaGalleryVisuals.length > 0) {
           await uploadMediaGalleryVisuals({
-            mediaGalleryId,
+            mediaGalleryId: result.id,
             visuals: values.mediaGalleryVisuals,
             reuploadVisuals: true,
           });
@@ -668,22 +669,22 @@ function CalloutFormConnectorInner({
   };
 
   // --- Edit path ---------------------------------------------------------
-  const pollId = editData?.lookup.callout?.framing.poll?.id ?? values.editMeta?.pollId;
-  const pollMgmt = usePollOptionManagement({ pollId: pollId ?? '' });
+  const pollId = editCallout?.framing.poll?.id ?? values.editMeta?.pollId;
+  const pollMgmt = usePollOptionManagement({ pollId: calloutId ?? '' });
 
   // Poll open/closed status. Unlike the option edits (which are diffed and flushed
   // on save), the status toggle applies immediately on confirm — matching the
   // pre-CRD MUI behaviour. The mutation returns `...PollDetails`, so the Apollo
   // cache updates `framing.poll.status` and the form re-renders from it; there is
   // no local status field to keep in sync.
-  const pollStatus = editData?.lookup.callout?.framing.poll?.status;
-  const [updatePollStatus] = useUpdatePollStatusMutation();
+  const pollStatus = editCallout?.framing.poll?.status;
+  const [setPollStatus] = useCalloutSetPollStatusMutation();
 
   const handlePollStatusChange = async (status: 'open' | 'closed') => {
-    if (!pollId) return;
-    const nextStatus = status === 'closed' ? PollStatus.Closed : PollStatus.Open;
+    if (!pollId || !calloutId) return;
     try {
-      await updatePollStatus({ variables: { statusData: { pollID: pollId, status: nextStatus } } });
+      // the poll is the callout's own post: close or reopen it there
+      await setPollStatus({ variables: { post: calloutId, event: status === 'closed' ? 'close' : 'reopen' } });
       notify(
         status === 'closed' ? t('pollForm.statusChange.closeSuccess') : t('pollForm.statusChange.reopenSuccess'),
         'success'
@@ -700,13 +701,13 @@ function CalloutFormConnectorInner({
   // Form (edit mode only): whether the persisted Form has — or, for an editor who cannot read every response,
   // may have — responses. Nothing is locked by them; they drive the widening confirmation and the type-change
   // hint. The persisted form comes from the server payload, never from the editable form values.
-  const persistedForm = editData?.lookup.callout?.framing.form;
-  const { data: formResponsesData, refetch: refetchFormResponses } = useCalloutFormResponsesQuery({
-    variables: { formID: persistedForm?.id ?? '', first: 1 },
+  const persistedForm = mode === 'edit' ? editCallout?.framing.form : undefined;
+  const { data: formResponsesData, refetch: refetchFormResponses } = useCalloutFormSummaryQuery({
+    variables: { id: persistedForm?.id ?? '' },
     skip: mode !== 'edit' || !open || values.framingChip !== 'form' || !persistedForm,
     fetchPolicy: 'network-only',
   });
-  const formResponsesScope = formResponsesData?.lookup.calloutFormResponses;
+  const formResponsesScope = formResponsesData?.post;
   const formEditContext: FormEditContext | undefined =
     mode === 'edit' && persistedForm
       ? {
@@ -714,17 +715,13 @@ function CalloutFormConnectorInner({
           // The (sub)space whose members the visibility setting refers to, as the fill-in notice names it.
           spaceName: subspace?.about.profile.displayName || space?.about.profile.displayName || '',
           // Until the lookup answers, the count is unknown: treat it like an editor who cannot read it.
-          canReadAll: formResponsesScope?.canReadAll ?? false,
-          responseCount: formResponsesScope?.all.total ?? 0,
+          canReadAll: formResponsesScope?.can.readAllResponses ?? false,
+          responseCount:
+            formResponsesScope?.content?.__typename === 'FormContent' ? formResponsesScope.content.responseCount : 0,
         }
       : undefined;
   const { save: saveFormDefinition } = useCalloutFormDefinitionSave();
   const formDefinitionDirty = formDefinitionChanged(values, form.initialValues);
-
-  const runPollOptionDiff = async () => {
-    if (!pollId) return;
-    await applyPollOptionDiff(pollMgmt, originalPollOptions, values.pollOptions);
-  };
 
   const saveEdit = async () => {
     if (!calloutId || referenceUpload.uploading) return;
@@ -745,20 +742,12 @@ function CalloutFormConnectorInner({
     // leaving the Post half-saved.
     const formId = values.editMeta?.formId;
     if (values.framingChip === 'form' && formId && formDefinitionDirty) {
-      const outcome = await saveFormDefinition(
-        formId,
-        {
-          title: values.formTitle,
-          description: values.formDescription,
-          questions: values.formQuestions,
-          settings: values.formSettings,
-        },
-        {
-          title: form.initialValues.formTitle,
-          description: form.initialValues.formDescription,
-          questions: form.initialValues.formQuestions,
-        }
-      );
+      const outcome = await saveFormDefinition(formId, {
+        title: values.formTitle,
+        description: values.formDescription,
+        questions: values.formQuestions,
+        settings: values.formSettings,
+      });
       if (!outcome.ok) {
         logError(new Error('Form definition save failed', { cause: outcome.error as Error }));
         notify(outcome.message, 'error');
@@ -778,60 +767,10 @@ function CalloutFormConnectorInner({
       }
     }
 
-    // New references added in edit mode have no server id yet, so they can't
-    // travel through `UpdateReferenceInput` (which requires `ID`). Persist them
-    // via the dedicated `createReferenceOnProfile` mutation against the framing
-    // profile before the bulk update; existing rows still flow through the
-    // update payload below.
-    const framingProfileId = editData?.lookup.callout?.framing.profile.id;
-    const newReferenceRows = values.referenceRows.filter(
-      row => !row.id && row.name.trim().length > 0 && row.uri.trim().length > 0
-    );
-    if (framingProfileId && newReferenceRows.length > 0) {
-      try {
-        for (const row of newReferenceRows) {
-          await createReferenceOnProfile({
-            variables: {
-              input: {
-                profileID: framingProfileId,
-                name: row.name.trim(),
-                uri: ensureHttps(row.uri),
-                description: row.description?.trim() || undefined,
-              },
-            },
-          });
-        }
-      } catch (err) {
-        logError(new Error('Callout reference creation failed', { cause: err as Error }));
-        // One message with the server's reason, as upstream's global error link shows it (#10654); the native
-        // client has no global error link.
-        if (err instanceof ApolloError) handleError(err);
-        else notify(tCore('apollo.errors.generic'), 'error');
-        return;
-      }
-    }
-
-    // Removed references — rows present at edit-open but no longer in the form. The bulk
-    // `updateCallout` only upserts existing references by `ID` (it can't delete), so removed rows
-    // need an explicit `deleteReference`. Diff the open-time snapshot (`editMeta.originalReferenceIds`)
-    // against the current rows — mirrors the callout-template + CG branches in `useTemplateForms`.
-    const originalReferenceIds = values.editMeta?.originalReferenceIds ?? [];
-    const currentReferenceIds = new Set(values.referenceRows.flatMap(row => (row.id ? [row.id] : [])));
-    const removedReferenceIds = originalReferenceIds.filter(id => !currentReferenceIds.has(id));
-    if (removedReferenceIds.length > 0) {
-      try {
-        for (const id of removedReferenceIds) {
-          await deleteReference({ variables: { input: { ID: id } } });
-        }
-      } catch (err) {
-        logError(new Error('Callout reference deletion failed', { cause: err as Error }));
-        // One message with the server's reason, as upstream's global error link shows it (#10654); the native
-        // client has no global error link.
-        if (err instanceof ApolloError) handleError(err);
-        else notify(tCore('apollo.errors.generic'), 'error');
-        return;
-      }
-    }
+    // The native save (the server serves no updateCallout): the edits a post update carries go to updatePost on the
+    // callout post (calloutEditsToPostUpdate, the mapper the template save-as uses), its references to its links
+    // (role reference); an edit no native write carries yet is reported, never dropped silently.
+    const { edit, unsaved } = calloutEditsToPostUpdate(values, form.initialValues);
 
     // Strip ineligible (stale) selectedIds before serialising — CONTRIBUTORS only
     // (025 T005): resolve chips against the live candidate set so ids whose member
@@ -839,114 +778,80 @@ function CalloutFormConnectorInner({
     // rejects out-of-scope contributor ids (025 FR-006/SC-005).
     //
     // The SPACES chip has no strip. It submits `values.selectedIds` unchanged and
-    // the server decides what survives — rejecting newly added out-of-account ids
-    // and silently dropping carried-over ids that have left the account (084
-    // FR-014, spec A11). That is what closes 084 R-C: a space the editor cannot
-    // READ is not a candidate, so a client-side strip would delete it from the
-    // stored selection on any save, and a still-loading or errored candidate set
-    // would delete all of them.
+    // the server decides what survives (084 FR-014, spec A11): a space the editor
+    // cannot READ is not a candidate, so a client-side strip would delete it from the
+    // stored selection on any save (084 R-C).
     //
-    // SAFETY GUARD (corr-client-3 / qual-client-1): if the contributor candidate
-    // query is still in flight (cache miss, slow network) the candidate set is
-    // empty and stripping against it would wipe every stored id — silently
-    // destroying the admin's curated list.  When candidates are not yet loaded
-    // we skip the strip and let the server be the authority (server rejects
-    // foreign / non-member ids on every write anyway — FR-006).
-    // The candidate set is "unresolved" while it is still loading, while its query
-    // was skipped for a missing host space, OR after that query failed — in all three
-    // states the candidate list is empty, so stripping would wrongly erase the whole
-    // custom selection.
+    // SAFETY GUARD (corr-client-3 / qual-client-1): while the contributor candidate set
+    // is unresolved (loading, skipped for a missing host space, or failed) it is empty,
+    // and stripping against it would wipe the whole custom selection: skip the strip.
     const candidatesUnresolved =
       values.framingChip === 'contributors' && values.selectionMode === 'custom' && contributorCandidatesUnresolved;
+    const eligibleSelectedIds =
+      values.selectionMode === 'custom' && !candidatesUnresolved && values.framingChip === 'contributors'
+        ? omitIneligibleIds(values.selectedIds, resolveContributorChips(values.selectedIds))
+        : values.selectedIds;
+    const selection = calloutSelectionWrites(
+      calloutId,
+      { ...values, selectedIds: eligibleSelectedIds },
+      form.initialValues
+    );
+    if (selection) edit.settings = { ...edit.settings, ...selection.settings };
 
-    const eligibleSelectedIds = (() => {
-      if (values.selectionMode !== 'custom') return values.selectedIds;
-      // Skip the strip while the candidate set is unresolved.
-      if (candidatesUnresolved) return values.selectedIds;
-      if (values.framingChip === 'contributors') {
-        const chips = resolveContributorChips(values.selectedIds);
-        return omitIneligibleIds(values.selectedIds, chips);
-      }
-      return values.selectedIds;
-    })();
-    const valuesForUpdate =
-      eligibleSelectedIds !== values.selectedIds ? { ...values, selectedIds: eligibleSelectedIds } : values;
-
-    const { input, whiteboardPreviewImages } = mapFormToCalloutUpdateInput(valuesForUpdate, { calloutId });
-
-    let result: Awaited<ReturnType<typeof updateCalloutContent>>;
+    const refetchQueries = EDIT_REFETCH;
     try {
-      // A selection/framing change alters the rendered callout view + its collection,
-      // whose data comes from separate queries; refetch the callout details and the
-      // collection queries (and wait) so the view reflects the save in-session instead
-      // of only after a reload.
-      // The subspaces collection is refetched by document with the variables the
-      // saved variant will read, not by name: a by-name refetch re-runs the mounted
-      // query with its CURRENT `expanded`, so a variant flip would await a useless
-      // result and then fetch again — cards blank to a spinner in between.
-      const collectionRefetch: Array<string | { query: typeof SpaceCollectionSubspacesDocument; variables: object }> =
-        input.framing?.type === CalloutFramingType.Contributors
-          ? ['ContributorCollectionConfig', 'ContributorCollectionByType']
-          : input.framing?.type === CalloutFramingType.Spaces
-            ? [
-                {
-                  query: SpaceCollectionSubspacesDocument,
-                  variables: { calloutId, expanded: values.cardVariant === 'expanded' },
-                },
-              ]
-            : [];
-      result = await updateCalloutContent({
-        variables: { calloutData: input },
-        refetchQueries: ['CalloutsSetTags', 'CalloutDetails', ...collectionRefetch],
-        awaitRefetchQueries: collectionRefetch.length > 0,
-      });
+      if (Object.keys(edit).length > 0) {
+        await updatePost({ variables: { id: calloutId, ...edit }, refetchQueries, awaitRefetchQueries: true });
+      }
+      if (selection?.references) await setReferences({ variables: selection.references, refetchQueries });
+      for (const row of values.referenceRows) {
+        if (row.name.trim().length === 0 || row.uri.trim().length === 0) continue;
+        const before = row.id ? form.initialValues.referenceRows.find(reference => reference.id === row.id) : undefined;
+        if (before && isEqual(before, row)) continue;
+        await upsertLink({
+          variables: {
+            owner: calloutId,
+            id: row.id || undefined,
+            role: 'reference',
+            uri: ensureHttps(row.uri),
+            title: row.name.trim(),
+            description: row.description?.trim() || undefined,
+          },
+          refetchQueries,
+        });
+      }
+      const kept = new Set(values.referenceRows.flatMap(row => (row.id ? [row.id] : [])));
+      for (const id of values.editMeta?.originalReferenceIds ?? []) {
+        if (!kept.has(id)) await deleteLink({ variables: { id }, refetchQueries });
+      }
     } catch (err) {
-      logError(new Error('Callout update mutation failed', { cause: err as Error }));
+      logError(new Error('Callout update failed', { cause: err as Error }));
       // Tell the admin the save did not go through, with the server's reason: one message, as upstream's global
       // error link shows it (#10654); the native client has no global error link.
       if (err instanceof ApolloError) handleError(err);
       else notify(tCore('apollo.errors.generic'), 'error');
-      // Reload the candidate data so any concurrent change (e.g. a member who
-      // left, or a space moved out of the account, between load and save) is
-      // reflected.
-      //
-      // For CONTRIBUTORS this is 025's automatic recovery: the updated candidate
-      // set strips the now-departed entry and the re-save can succeed
-      // (corr-client-2 / 025 T005 concurrent-churn recovery).
-      //
-      // For SPACES it is NOT automatic — 084 T103 deletes that strip. What the
-      // refetch buys is that the rejected id loses its candidate entry and so
-      // renders as the unnamed "no longer available" chip, which the admin removes
-      // with one explicit act before re-saving (084 FR-014/FR-022, residual R-I).
-      // Dropping it for them would re-introduce the strip whose deletion closed
-      // R-C (rejected alternative A24) — do not add it.
+      // Reload the candidate data so a concurrent change (a member who left, a space moved out of the account)
+      // is reflected: for CONTRIBUTORS the refreshed set strips the departed entry and the re-save can succeed
+      // (025 T005); for SPACES the rejected id renders as the "no longer available" chip the admin removes
+      // (084 FR-014/FR-022) — do not strip it for them (rejected alternative A24).
       if (values.selectionMode === 'custom') {
-        if (values.framingChip === 'contributors') {
-          refetchContributorCandidates();
-        } else if (values.framingChip === 'spaces') {
-          accountSpaceCandidates.refetch();
-        }
+        if (values.framingChip === 'contributors') refetchContributorCandidates();
+        else if (values.framingChip === 'spaces') accountSpaceCandidates.refetch();
       }
       return;
     }
-    const updated = result.data?.updateCallout;
-    if (!updated) return;
-
-    // The callout is durable, so the server has consumed any response-default draft this
-    // save carried. Drop the local handle here rather than at the end: the steps below can
-    // still fail, and retrying them must not resubmit a draft id the server already
-    // deleted. Framing whiteboards are edited directly in edit mode and hold no draft.
     defaultWhiteboardDraft.consumed();
 
-    // Media gallery diff — mirrors MUI EditCalloutDialog lines 305-316.
-    const mediaGalleryId = updated.framing.mediaGallery?.id;
-    if (mediaGalleryId && values.mediaGalleryVisuals.length > 0) {
+    // Media gallery diff — mirrors MUI EditCalloutDialog lines 305-316; natively the gallery is the post itself.
+    if (unsaved.includes('mediaGalleryVisuals')) {
       try {
         await uploadMediaGalleryVisuals({
-          mediaGalleryId,
+          mediaGalleryId: calloutId,
           visuals: values.mediaGalleryVisuals,
-          existingVisualIds: originalVisualIds,
-          originalSortOrders,
+          existingVisualIds: form.initialValues.mediaGalleryVisuals.flatMap(v => (v.id ? [v.id] : [])),
+          originalSortOrders: Object.fromEntries(
+            form.initialValues.mediaGalleryVisuals.flatMap(v => (v.id ? [[v.id, v.sortOrder ?? 0]] : []))
+          ),
         });
       } catch (err) {
         logError(new Error('Callout media-gallery upload failed', { cause: err as Error }));
@@ -954,26 +859,26 @@ function CalloutFormConnectorInner({
       }
     }
 
-    // Whiteboard preview upload if the content was edited inline.
-    if (whiteboardPreviewImages && updated.framing.whiteboard?.profile) {
-      await uploadWhiteboardVisuals(whiteboardPreviewImages, {
-        previewVisualId: updated.framing.whiteboard.profile.preview?.id,
-      });
-    }
-
     // Poll option diff — leave the dialog open on failure so the user can
     // retry; everything else has already been persisted.
-    try {
-      await runPollOptionDiff();
-    } catch (err) {
-      logError(new Error('Poll option save failed', { cause: err as Error }));
-      // One message with the server's reason, as upstream's global error link shows it (#10654); the native
-      // client has no global error link.
-      if (err instanceof ApolloError) handleError(err);
-      else notify(tCore('apollo.errors.generic'), 'error');
-      return;
+    if (pollId) {
+      try {
+        await applyPollOptionDiff(
+          pollMgmt,
+          form.initialValues.pollOptions.map(o => ({ id: o.id ?? '', text: o.text })),
+          values.pollOptions
+        );
+      } catch (err) {
+        logError(new Error('Poll option save failed', { cause: err as Error }));
+        // One message with the server's reason, as upstream's global error link shows it (#10654); the native
+        // client has no global error link.
+        if (err instanceof ApolloError) handleError(err);
+        else notify(tCore('apollo.errors.generic'), 'error');
+        return;
+      }
     }
 
+    if (unsaved.some(key => !WRITTEN_BESIDE_POST.has(key))) notify(tCore(NOT_AVAILABLE_YET_KEY), 'warning');
     reset();
     onOpenChange(false);
   };
@@ -1058,7 +963,7 @@ function CalloutFormConnectorInner({
         onOpenChange={requestClose}
         mode={mode}
         dirty={dirty}
-        submitting={submitting || loadingCallout}
+        submitting={submitting}
         blockedReason={blockedReason}
         title={{
           value: values.title,

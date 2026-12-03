@@ -50,29 +50,6 @@ If the Whiteboard's real dimensions are smaller than the minimum Whiteboard's vi
 
 The React-Crop component occupies as much screen as it can, but sometimes (most of the times) it resizes the whiteboard screenshot. In these cases the coordinates (3) it gives are relative to the image printed in screen, not the real image coordinates. There's a translation function in the cropping dialog `WhiteboardPreviewCustomSelectionDialog`, that performs the translation between real coordinates (2) of the whiteboard screenshot and screen-visible coordinates for the React-Crop component (3).
 
-If for whatever reason, (for example many elements of the whiteboard are removed), the cropping coordinates are not valid anymore (`validateCropConfig` is used for validation)for an existing whiteboard, the default cropping (`getDefaultCropConfigForWhiteboardPreview`) is applied.
-
-If when editing the whiteboard preview settings the user selects "Fixed" mode, the coordinates are saved and also the new previews are generated in that moment and uploaded.
-
-### When the user closes the whiteboard dialog
-
-- Preview settings are coming with the WhiteboardDetails for simplicity. May be a waste of space but that query was already quite big and saved some headaches to just add the previewSettings to the WhiteboardDetails Model instead of adding another query.
-- If the `previewSettings.mode` is `Fixed`, no screenshot is generated and nothing happens.
-- If the `previewSettings.mode` is `Auto`, or `Custom`, we call `getWhiteboardPreviewImage(excalidrawAPI)`. A screenshot is generated full size, or if very small twice the size (see previous point).
-- If `mode` is custom and the cropConfiguration saved in `previewSettings.coordinates` is valid against the generated screenshot the crop config will be used, if not, the image will be automatically cropped to the maximum area of the same aspectRatio that fits in the screenshot, centered.
-- We crop the image with `cropImage`
-- Then we resize it with `resizeImage` (see the comments, it does smartly crop if the aspectRatio doesn't match)
-- Then we resize (crop+resize) to generate the cardVisual from the whiteboardVisual
-- Then we upload the visuals in `useUploadWhiteboardVisuals`
-
-### `useGenerateWhiteboardVisuals`
-
-This is the hook that prepares the visuals of a whiteboard.
-
-- Generates a single image using `getWhiteboardPreviewImage`
-- Crops and resizes as needed
-- Puts the visuals ready to be sent by `useUploadWhiteboardVisuals`
-
-### `useUploadWhiteboardVisuals`
-
-This hook uploads the visuals to the whiteboard profile
+The collaboration service renders the whiteboard previews on the backend (the document's preview file); the client
+generates and uploads none. The preview viewport (`previewSettings`) has no server write yet: choosing a preview mode or
+crop shows the not-available-yet notice and sends nothing (deferred to the next wave).

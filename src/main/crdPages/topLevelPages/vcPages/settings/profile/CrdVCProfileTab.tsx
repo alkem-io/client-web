@@ -1,89 +1,46 @@
 import { useTranslation } from 'react-i18next';
-import { useVirtualContributorProviderQuery, useVirtualContributorQuery } from '@/core/apollo/generated/apollo-hooks';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
 import { VCProfileTabView } from '@/crd/components/virtualContributor/settings/VCProfileTabView';
 import type {
   VcProfileFormValues,
   VcReadOnlyMetadataRow,
 } from '@/crd/components/virtualContributor/settings/VCProfileTabView.types';
-import type { MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
-import useStorageConfig from '@/domain/storage/StorageBucket/useStorageConfig';
-import { MarkdownUploadScope } from '@/main/crdPages/markdown/MarkdownUploadScope';
+import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
 import { useUploadGate } from '@/main/crdPages/utils/tabUnsavedChanges';
-import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
+import { useNativeReferenceFileUpload } from '@/main/crdPages/utils/useNativeReferenceFileUpload';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { useSettingsTabUnsavedChanges } from '../../../common/settingsUnsavedChanges';
 import useVcProfileTabData from './useVcProfileTabData';
 
-/**
- * Integration page for the VC Profile tab. Wires `useUrlResolver().vcId` →
- * `useVcProfileTabData` (buffered edits, saved through the settings page's
- * unsaved-changes bar) → `VCProfileTabView` (presentational).
- *
- * The settings shell mounts no ambient `StorageConfigContextProvider`, so
- * `MarkdownUploadScope` mounts a `virtualContributor`-scoped one (description
- * editing is always EDIT mode → `temporaryLocation: false`) and yields the
- * upload wiring; before the id resolves it yields `undefined`.
- *
- * Mounts `ImageCropDialog` driven by `pendingAvatarCrop` (Decision #10 /
- * FR-163); reference deletion is confirmed inside the shared ReferencesEditor.
- */
 const CrdVCProfileTab = () => {
-  const { vcId } = useUrlResolver();
-  return (
-    <MarkdownUploadScope
-      storage={vcId ? { locationType: 'virtualContributor', virtualContributorId: vcId } : undefined}
-    >
-      {markdownUpload => <CrdVCProfileTabBody markdownUpload={markdownUpload} />}
-    </MarkdownUploadScope>
-  );
-};
-
-const CrdVCProfileTabBody = ({ markdownUpload }: { markdownUpload?: MarkdownUploadProps }) => {
   const { t } = useTranslation('crd-contributorSettings');
   const { vcId } = useUrlResolver();
   const data = useVcProfileTabData(vcId);
-
-  // Reference file upload (paperclip) — uploads to the VC's storage bucket.
-  const { storageConfig } = useStorageConfig({
-    locationType: 'virtualContributor',
-    virtualContributorId: vcId ?? '',
-    skip: !vcId,
-  });
-  const referenceUpload = useReferenceFileUpload(storageConfig);
+  const { onImageUpload, iframeAllowedUrls, onError } = useNativeMarkdownUpload(vcId);
+  const markdownUpload = vcId ? { onImageUpload, iframeAllowedUrls, onError } : undefined;
+  const referenceUpload = useNativeReferenceFileUpload(vcId, data.uploadLimits);
   const withUploadGate = useUploadGate();
   useSettingsTabUnsavedChanges(withUploadGate(data.unsaved, referenceUpload.uploading));
 
-  // Read-only metadata rows: host + body-of-knowledge description. The host
-  // comes from the separate `useVirtualContributorProviderQuery`; the BoK
-  // description is already on the main VirtualContributor query.
-  const { data: providerData } = useVirtualContributorProviderQuery({
-    // biome-ignore lint/style/noNonNullAssertion: ensured by skip
-    variables: { id: vcId! },
-    skip: !vcId,
-  });
-  const { data: vcData } = useVirtualContributorQuery({
-    // biome-ignore lint/style/noNonNullAssertion: ensured by skip
-    variables: { id: vcId! },
-    skip: !vcId,
-  });
-
-  const providerProfile = providerData?.lookup.virtualContributor?.provider?.profile;
-  const host: VcReadOnlyMetadataRow | undefined = providerProfile
+  const provider = data.vc?.account?.host;
+  const host: VcReadOnlyMetadataRow | undefined = provider?.about?.displayName
     ? {
         label: t('vc.profile.metadata.hostLabel'),
-        value: providerProfile.displayName,
-        href: providerProfile.url,
+        value: provider.about.displayName,
+        href: provider.url ?? undefined,
       }
     : undefined;
 
-  const bokDescription = vcData?.lookup.virtualContributor?.bodyOfKnowledgeDescription;
+  const bokDescription = data.vc?.knowledgeDescription;
   const bodyOfKnowledge: VcReadOnlyMetadataRow | undefined = bokDescription
     ? {
         label: t('vc.profile.metadata.bodyOfKnowledgeLabel'),
         value: bokDescription,
       }
     : undefined;
+
+  if (data.error) return <ContentUnavailable />;
 
   return (
     <>

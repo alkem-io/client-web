@@ -5,8 +5,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, test, vi } from 'vitest';
 import {
   NativeRouteResolutionDocument,
+  SpaceNavigationDocument,
   SpacePageDocument,
-  SpaceTreeDocument,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { getInitials } from '@/crd/lib/getInitials';
@@ -100,6 +100,7 @@ const actor = (typename: string, id: string, actorType: string) => ({
     ...aboutFacetFixture([image('avatar', `a-${id}`)]),
     location: { city: 'Delft', country: 'NL' },
   },
+  can: { __typename: 'ActorCan', message: actorType === 'user' },
 });
 
 const can = (flags: Record<string, boolean>) => ({
@@ -201,7 +202,7 @@ function renderSubspace({ id, depth, ancestors, settings = {}, document = {}, ch
       operation =>
         new Observable(observer => {
           sent.push(operation.operationName);
-          if (operation.operationName === 'SpaceTree' && children === 'not served') {
+          if (operation.operationName === 'SpaceNavigation' && children === 'not served') {
             observer.next(NOT_SERVED);
             observer.complete();
           }
@@ -222,7 +223,7 @@ function renderSubspace({ id, depth, ancestors, settings = {}, document = {}, ch
   // The page's space tree, cached by its sections (served by default).
   if (children !== 'not served') {
     client.writeQuery({
-      query: SpaceTreeDocument,
+      query: SpaceNavigationDocument,
       variables: spaceTreeVariables(id),
       data: {
         tree: {
@@ -441,6 +442,6 @@ describe('useCrdSubspace (021 T019, from D1 and D2 only)', () => {
     });
     await waitFor(() => expect(result.current.subspacesUnavailable).toBe(true));
     expect(result.current.subspaces).toEqual([]);
-    expect(sent).toEqual(['SpaceTree']);
+    expect(sent).toEqual(['SpaceNavigation']);
   });
 });

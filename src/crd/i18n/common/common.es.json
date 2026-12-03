@@ -219,11 +219,6 @@
         "editsNotSaved": "Tus cambios recientes no se pudieron guardar y se han perdido. La colaboración se ha detenido.",
         "serverShutdown": "El servidor de colaboración se está reiniciando: reconectando…",
         "updateRejected": "No se pudo guardar tu último cambio. Inténtalo de nuevo."
-      },
-      "export": {
-        "title": "Guardar en Alkemio",
-        "description": "Guarda la escena en Alkemio y compártela con otros.",
-        "save": "Guardar en Alkemio"
       }
     },
     "memo": {
@@ -1081,13 +1076,10 @@
       "alphaNumeric": "{{field}} solo puede contener caracteres latinos en minúsculas, números y guiones",
       "field": "Campo",
       "fieldNotPresent": "{{fieldName}} no está presente",
-      "invalidEmail": "Dirección de correo electrónico no válida",
-      "invalidUrl": "URL no válida",
       "maxLength": "Se superó el límite de {{max}} caracteres",
       "minLength": "{{field}} debe tener al menos {{min}} caracteres",
       "nonBlank": "{{field}} no debe consistir solo en espacios",
-      "required": "¡Este campo es obligatorio!",
-      "reservedTopLevelRoute": "Esta URL está reservada para la plataforma. Por favor, elige otra."
+      "required": "¡Este campo es obligatorio!"
     }
   },
   "fullscreen": "Pantalla completa",
@@ -1367,6 +1359,9 @@
             "committed": "Committed",
             "driftDetected": "Drift detected",
             "driftResolutionFailed": "Drift resolution failed",
+            "requested": "Solicitado",
+            "pending": "Pendiente",
+            "failed": "Fallido",
             "driftResolved": "Drift resolved",
             "globalAdminNotificationFailed": "Committed — admin notification not sent",
             "newAddressNotificationFailed": "Committed — new-address notification not sent",
@@ -1378,7 +1373,8 @@
             "spaceAdminNotificationFailed": "Committed — space admin notification not sent",
             "unknown": "Unknown outcome"
           },
-          "success": "Login email changed to {{email}}. The user has been notified by email."
+          "success": "Login email changed to {{email}}. The user has been notified by email.",
+          "pending": "El cambio está pendiente hasta que el proveedor de identidad lo confirme."
         },
         "notifications": {
           "user-removed": "Usuario eliminado correctamente."

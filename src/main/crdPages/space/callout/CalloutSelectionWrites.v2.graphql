@@ -1,0 +1,5 @@
+mutation CalloutSetReferences($owner: UUID!, $role: String!, $targets: [UUID!]!) {
+  setReferences(owner: $owner, role: $role, targets: $targets) {
+    id
+  }
+}

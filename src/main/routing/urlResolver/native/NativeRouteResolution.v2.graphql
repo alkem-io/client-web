@@ -16,6 +16,8 @@ query NativeRouteResolution($url: String!) {
       id
       entityType
       __typename
+      # a document's own post: the signing return lands on a document URL and reopens its post (spec 027 FR-045)
+      ... on Post { url contentKind parentPost { id } }
       ... on Space {
         kind
         depth

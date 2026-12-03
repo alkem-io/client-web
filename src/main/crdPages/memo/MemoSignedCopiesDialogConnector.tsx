@@ -1,13 +1,12 @@
-import { useTranslation } from 'react-i18next';
-import { useMemoSignedCopiesQuery } from '@/core/apollo/generated/apollo-hooks';
-import { type MemoSignatureView, MemoSigningDialog } from '@/crd/components/memo/MemoSigningDialog';
-import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
-import { formatAbsoluteDateTime, formatMachineDateTime } from '@/crd/lib/dateTimeFormat';
+import { useMemoSignedCopiesQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { MemoSigningDialog, type SigningSubject } from '@/crd/components/memo/MemoSigningDialog';
+import { signedCopies } from '@/domain/collaboration/memo/model/MemoModel';
 import { useMemoSignatureActions } from './useMemoSignatureActions';
 
 type MemoSignedCopiesDialogConnectorProps = {
   open: boolean;
   memoId: string;
+  subject?: SigningSubject;
   onOpenChange: (open: boolean) => void;
   overlayClassName?: string;
   contentClassName?: string;
@@ -16,31 +15,25 @@ type MemoSignedCopiesDialogConnectorProps = {
 export function MemoSignedCopiesDialogConnector({
   open,
   memoId,
+  subject,
   onOpenChange,
   overlayClassName,
   contentClassName,
 }: MemoSignedCopiesDialogConnectorProps) {
-  const { i18n } = useTranslation('crd-space');
   const signatureActions = useMemoSignatureActions();
   const history = useMemoSignedCopiesQuery({
-    variables: { memoID: memoId },
+    variables: { document: memoId },
     skip: !open,
     fetchPolicy: 'cache-and-network',
   });
-
-  const signatures: MemoSignatureView[] = (history.data?.lookup.memo?.signatures ?? []).map(signature => ({
-    ...signature,
-    recordedAt:
-      formatAbsoluteDateTime(signature.updatedDate, resolveDateFnsLocale(i18n.language)) ??
-      formatMachineDateTime(signature.updatedDate) ??
-      '—',
-    verification: signatureActions.verificationFor(signature.id),
-  }));
+  const node = history.data?.node;
+  const signatures = signedCopies(node && 'attestations' in node ? node.attestations : []).map(signatureActions.view);
 
   return (
     <MemoSigningDialog
       open={open}
       onOpenChange={onOpenChange}
+      subject={subject}
       overlayClassName={overlayClassName}
       contentClassName={contentClassName}
       onClose={() => onOpenChange(false)}

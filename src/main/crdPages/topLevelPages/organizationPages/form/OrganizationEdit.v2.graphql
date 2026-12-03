@@ -1,0 +1,28 @@
+query NativeOrganizationEdit($id: UUID!) {
+  node(id: $id) {
+    __typename
+    ... on Organization {
+      id
+      handle
+      legalName
+      domain
+      website
+      contactEmail
+      about {
+        displayName
+        tagline
+        description
+        location
+      }
+      links {
+        id
+        role
+        uri
+        title
+        description
+        file { id }
+      }
+      can { privileges }
+    }
+  }
+}

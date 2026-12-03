@@ -1,25 +1,30 @@
+import { ApolloError } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  useCreateReferenceOnProfileMutation,
-  useCreateTagsetOnProfileMutation,
-  useDeleteReferenceMutation,
-  useUpdateUserMutation,
-  useUploadVisualMutation,
-  useUserQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import type { UpdateProfileInput, UpdateUserInput } from '@/core/apollo/generated/graphql-schema';
-import { TagsetReservedName } from '@/core/apollo/generated/graphql-schema';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
-import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+  useRequestVisualUploadMutation,
+  useV2UpdateUserProfileMutation,
+  useV2UserProfileDeleteLinkMutation,
+  useV2UserProfileSetLabelsMutation,
+  useV2UserProfileTabQuery,
+  useV2UserProfileUpsertLinkMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import type { UpdateAboutInput, V2UserProfileTabQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { error as logError } from '@/core/logging/sentry/log';
+import { useNotification } from '@/core/ui/notifications/useNotification';
 import { SOCIAL_LINK_KINDS } from '@/crd/components/contributor/settings/ProfileFormFields';
 import type {
   UserProfileFormValues,
   UserProfileReference,
 } from '@/crd/components/user/settings/UserProfileTabView.types';
 import type { ReferenceRow } from '@/crd/forms/references/ReferencesEditor';
+import { fileIdFromUrl } from '@/crd/lib/utils';
 import { isValidPhoneOrEmpty } from '@/crd/lib/validators';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { errorMessage, type TabUnsavedChanges } from '@/main/crdPages/utils/tabUnsavedChanges';
+import { uploadNativeAvatar } from '@/main/crdPages/utils/uploadNativeFile';
+import type { NativeUploadLimits } from '@/main/crdPages/utils/useNativeReferenceFileUpload';
 import {
   countReferenceChanges,
   diffProfileReferences,
@@ -27,7 +32,7 @@ import {
   rebaseReferences,
   saveProfileChanges,
 } from '../../../common/profileChanges';
-import { mapUserToProfileFormValues } from './userProfileMapper';
+import { mapUserToProfileFormValues, REFERENCE_ROLE, type UserProfileQueryUser } from './userProfileMapper';
 
 export type AvatarCropConfig = {
   aspectRatio?: number;
@@ -60,10 +65,16 @@ export type UseUserProfileTabDataResult = {
   unsaved: TabUnsavedChanges;
   /** Increments on every `unsaved.reset()`; keys the references editor so a Discard drops its pending uploads. */
   resetGeneration: number;
+  /** The platform's file limits (Config.storage) for the reference files; undefined until read. */
+  uploadLimits: NativeUploadLimits | undefined;
 };
 
-const SCALAR_FIELDS = ['displayName', 'firstName', 'lastName', 'phone', 'tagline', 'city', 'country', 'bio'] as const;
+// The phone is not among them: this schema has no phone read, so the tab never writes one (it shows unavailable).
+const SCALAR_FIELDS = ['displayName', 'firstName', 'lastName', 'tagline', 'city', 'country', 'bio'] as const;
 const TAGSET_FIELDS = ['skills', 'keywords'] as const;
+
+const userOf = (data: V2UserProfileTabQuery | undefined): UserProfileQueryUser | undefined =>
+  data?.node && 'firstName' in data.node ? data.node : undefined;
 
 const allReferences = (values: UserProfileFormValues) => [
   ...values.references,
@@ -80,14 +91,15 @@ const allReferences = (values: UserProfileFormValues) => [
  */
 export const useUserProfileTabData = (userId: string | undefined): UseUserProfileTabDataResult => {
   const { t } = useTranslation('crd-contributorSettings');
+  const { t: tCommon } = useTranslation();
   const {
     data,
     loading: queryLoading,
     error: queryError,
     refetch,
-  } = useUserQuery({ variables: { id: userId ?? '' }, skip: !userId });
+  } = useV2UserProfileTabQuery({ variables: { id: userId ?? '' }, skip: !userId });
 
-  const user = data?.lookup.user;
+  const user = userOf(data);
   const saved: UserProfileFormValues | null = user ? mapUserToProfileFormValues(user) : null;
 
   const [values, setValues] = useState<UserProfileFormValues | null>(null);
@@ -99,13 +111,15 @@ export const useUserProfileTabData = (userId: string | undefined): UseUserProfil
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [pendingAvatarCrop, setPendingAvatarCrop] = useState<PendingAvatarCrop | null>(null);
 
-  // Save failures show in the unsaved-changes bar, with the server's reason.
+  // Save failures show in the unsaved-changes bar, with the server's reason; the native client has no global error link.
   const serverErrorMessage = useServerErrorMessage();
-  const [updateUser] = useUpdateUserMutation({ context: OWN_ERROR_HANDLING });
-  const [createReference] = useCreateReferenceOnProfileMutation({ context: OWN_ERROR_HANDLING });
-  const [deleteReference] = useDeleteReferenceMutation({ context: OWN_ERROR_HANDLING });
-  const [createTagset] = useCreateTagsetOnProfileMutation({ context: OWN_ERROR_HANDLING });
-  const [uploadVisual] = useUploadVisualMutation();
+  const handleError = useApolloErrorHandler();
+  const notify = useNotification();
+  const [updateProfile] = useV2UpdateUserProfileMutation();
+  const [upsertLink] = useV2UserProfileUpsertLinkMutation();
+  const [deleteLink] = useV2UserProfileDeleteLinkMutation();
+  const [setLabels] = useV2UserProfileSetLabelsMutation();
+  const [requestUpload] = useRequestVisualUploadMutation();
 
   // Seed the local buffer once when the query first resolves. Subsequent
   // cache updates flow through `saved` for change detection, but never
@@ -156,57 +170,57 @@ export const useUserProfileTabData = (userId: string | undefined): UseUserProfil
     });
 
   // ────────────────── Avatar (FR-024 — crop + commit) ──────────────────
-  // Picking a file opens the CRD `ImageCropDialog` first. Only the dialog's
-  // onSave (cropped/resized file + alt text) triggers `uploadImageOnVisual`.
-  // Constraints (aspect ratio + min/max dimensions) come from the raw
-  // `VisualModelFull` selection on `user.profile.avatar`.
+  // Picking a file opens the CRD `ImageCropDialog` first. Only the dialog's onSave (cropped file + alt text) uploads:
+  // requestUpload on the user for the avatar slot, then the PUT publishes and attaches it (S28-UPLOAD-TICKET-GRANT).
+  // The crop limits are the avatar slot's Config.visualConstraints.
 
   const onUploadAvatar = (file: File) => {
-    const current = valuesRef.current;
-    if (!current?.avatar.id) return; // No avatar slot yet — backend hasn't seeded one.
-    const visualRaw = user?.profile?.avatar;
+    if (!userId || !valuesRef.current) return;
+    const limits = data?.config.visualConstraints.find(constraint => constraint.name === 'avatar');
     setPendingAvatarCrop({
       file,
       config: {
-        aspectRatio: visualRaw?.aspectRatio ?? 1,
-        maxWidth: visualRaw?.maxWidth,
-        minWidth: visualRaw?.minWidth,
-        maxHeight: visualRaw?.maxHeight,
-        minHeight: visualRaw?.minHeight,
+        aspectRatio: limits?.aspectRatio ?? 1,
+        maxWidth: limits?.maxWidth ?? undefined,
+        minWidth: limits?.minWidth ?? undefined,
+        maxHeight: limits?.maxHeight ?? undefined,
+        minHeight: limits?.minHeight ?? undefined,
       },
     });
   };
 
   const onAvatarCropCancel = () => setPendingAvatarCrop(null);
 
+  const uploadAvatar = async (owner: string, file: File, altText: string) => {
+    await uploadNativeAvatar(requestUpload, owner, file, altText);
+    // Read the slot back: the form and the cache show the server's file.
+    const { data: fresh } = await refetch();
+    return aboutImage(userOf(fresh)?.about, 'avatar');
+  };
+
   const onAvatarCropComplete = (croppedFile: File, altText: string) => {
-    const current = valuesRef.current;
-    if (!current?.avatar.id) {
-      setPendingAvatarCrop(null);
-      return;
-    }
-    const visualId = current.avatar.id;
     setPendingAvatarCrop(null);
+    if (!userId || !valuesRef.current) return;
     // Optimistically reflect the user-provided alt text in the local buffer.
     update(base => ({ ...base, avatar: { ...base.avatar, altText } }));
     setUploadingAvatar(true);
-    void uploadVisual({
-      variables: {
-        file: croppedFile,
-        uploadData: {
-          visualID: visualId,
-          alternativeText: altText || undefined,
-        },
-      },
-    })
-      .then(result => {
-        const uploaded = result.data?.uploadImageOnVisual;
+    void uploadAvatar(userId, croppedFile, altText)
+      .then(uploaded => {
         if (uploaded) {
           update(base => ({
             ...base,
-            avatar: { ...base.avatar, uri: uploaded.uri ?? null, altText: uploaded.alternativeText ?? null },
+            avatar: { id: uploaded.id, uri: uploaded.uri, altText: uploaded.alternativeText ?? null },
           }));
         }
+      })
+      .catch(err => {
+        if (err instanceof ApolloError) {
+          handleError(err);
+          return;
+        }
+        // The byte PUT to the file service failed: shown with the transport wording, and logged.
+        notify(tCommon('apollo.errors.network.generic'), 'error');
+        logError(err instanceof Error ? err : new Error(String(err)));
       })
       .finally(() => setUploadingAvatar(false));
   };
@@ -228,10 +242,18 @@ export const useUserProfileTabData = (userId: string | undefined): UseUserProfil
     if (!values.displayName.trim()) return t('user.profile.identity.displayName.required');
     if (!values.firstName.trim()) return t('user.profile.identity.firstName.required');
     if (!values.lastName.trim()) return t('user.profile.identity.lastName.required');
-    if (!isValidPhoneOrEmpty(values.phone)) return t('user.profile.socialLinks.phoneInvalidSaveBlocked');
+    if (values.phone !== null && !isValidPhoneOrEmpty(values.phone))
+      return t('user.profile.socialLinks.phoneInvalidSaveBlocked');
     return undefined;
   })();
   const canSave = values !== null && saveBlockedReason === undefined;
+
+  // The stored role and title of each saved link: an edit keeps them (a tile's title is not shown in the form).
+  const savedLinks = new Map((user?.links ?? []).map(link => [link.id, link] as const));
+  const linkRole = (ref: UserProfileReference) =>
+    savedLinks.get(ref.id)?.role ?? (ref.recognized ? ref.name : REFERENCE_ROLE);
+  const linkTitle = (ref: UserProfileReference) =>
+    ref.recognized ? (savedLinks.get(ref.id)?.title ?? ref.name) : ref.name || REFERENCE_ROLE;
 
   const saveAll = async (): Promise<boolean> => {
     const current = valuesRef.current;
@@ -239,62 +261,63 @@ export const useUserProfileTabData = (userId: string | undefined): UseUserProfil
     setSaving(true);
     setSaveError(null);
 
-    // One updateUser for every changed field, existing tagset and edited reference.
-    const input: UpdateUserInput = { ID: userId };
-    const profileData: UpdateProfileInput = {};
-    if (current.firstName !== saved.firstName) input.firstName = current.firstName;
-    if (current.lastName !== saved.lastName) input.lastName = current.lastName;
-    if (current.phone !== saved.phone) input.phone = current.phone;
-    if (current.displayName !== saved.displayName) profileData.displayName = current.displayName;
-    if (current.tagline !== saved.tagline) profileData.tagline = current.tagline;
-    if (current.bio !== saved.bio) profileData.description = current.bio;
+    // One updateActor for every changed name and about field; the names are the user's identity fields.
+    const about: UpdateAboutInput = {};
+    const fields: Record<string, string> = {};
+    if (current.firstName !== saved.firstName) fields.firstName = current.firstName;
+    if (current.lastName !== saved.lastName) fields.lastName = current.lastName;
+    if (current.displayName !== saved.displayName) about.displayName = current.displayName;
+    if (current.tagline !== saved.tagline) about.tagline = current.tagline;
+    if (current.bio !== saved.bio) about.description = current.bio;
     if (current.city !== saved.city || current.country !== saved.country) {
-      profileData.location = { city: current.city, country: current.country };
+      // location replaces the whole stored object: keep its other parts (address lines, postal code, geo).
+      about.location = { ...(user?.about.location ?? {}), city: current.city, country: current.country };
     }
-    const existingTagsets = changedTagsets.filter(f => current[f].id);
-    if (existingTagsets.length) {
-      profileData.tagsets = existingTagsets.map(f => ({ ID: current[f].id ?? '', tags: current[f].tags }));
-    }
-    if (referenceChanges.edited.length) {
-      profileData.references = referenceChanges.edited.map(r => ({
-        ID: r.id,
-        name: r.name,
-        uri: r.uri,
-        description: r.description,
-      }));
-    }
-    if (Object.keys(profileData).length) input.profileData = profileData;
+    const hasProfile = Object.keys(about).length > 0 || Object.keys(fields).length > 0;
+    // id undefined creates the link; a saved link's id patches it.
+    const writeLink = (ref: UserProfileReference, id: string | undefined) =>
+      upsertLink({
+        variables: {
+          owner: userId,
+          id,
+          role: linkRole(ref),
+          uri: ref.uri,
+          title: linkTitle(ref),
+          description: ref.description,
+          file: fileIdFromUrl(ref.uri),
+        },
+      });
 
     const result = await saveProfileChanges({
-      updateCore: Object.keys(input).length > 1 ? () => updateUser({ variables: { input } }) : null,
-      tagsetsToCreate: changedTagsets
-        .filter(f => !current[f].id)
-        .map(field => ({
-          field,
-          create: () =>
-            createTagset({
-              variables: {
-                input: {
-                  profileID: current.profileId,
-                  name: field === 'skills' ? TagsetReservedName.Skills : TagsetReservedName.Keywords,
-                  tags: current[field].tags,
-                },
-              },
-            }),
-        })),
+      // The edited links ride with the core update, so a failure keeps them buffered with it.
+      updateCore:
+        hasProfile || referenceChanges.edited.length
+          ? async () => {
+              if (hasProfile) {
+                await updateProfile({
+                  variables: {
+                    id: userId,
+                    about: Object.keys(about).length ? about : undefined,
+                    fields: Object.keys(fields).length ? fields : undefined,
+                  },
+                });
+              }
+              for (const ref of referenceChanges.edited) {
+                // An emptied social tile removes its link: the server keeps no tile without a URL (about/source.sql:24).
+                await (ref.recognized && ref.uri.trim() === ''
+                  ? deleteLink({ variables: { id: ref.id } })
+                  : writeLink(ref, ref.id));
+              }
+            }
+          : null,
+      // Skills and keywords are whole label sets (core.skills, core.keywords): each changed one is replaced.
+      tagsetsToCreate: changedTagsets.map(field => ({
+        field,
+        create: () => setLabels({ variables: { entity: userId, name: field, values: current[field].tags } }),
+      })),
       references: referenceChanges,
-      createReference: ref =>
-        createReference({
-          variables: {
-            input: {
-              profileID: current.profileId,
-              name: ref.name || 'reference',
-              uri: ref.uri,
-              description: ref.description,
-            },
-          },
-        }),
-      deleteReference: ref => deleteReference({ variables: { input: { ID: ref.id } } }),
+      createReference: ref => writeLink(ref, undefined),
+      deleteReference: ref => deleteLink({ variables: { id: ref.id } }),
       describeError: error => serverErrorMessage(error, errorMessage(error)),
     });
 
@@ -303,12 +326,14 @@ export const useUserProfileTabData = (userId: string | undefined): UseUserProfil
     // A failed refresh leaves the buffer out of step with the server (references just created would
     // be created again on retry), so it fails the Save and the page offers a reload.
     let refreshError: string | null = null;
-    const freshUser = (
-      await refetch().catch(err => {
-        refreshError = err instanceof Error ? err.message : String(err);
-        return null;
-      })
-    )?.data?.lookup.user;
+    const freshUser = userOf(
+      (
+        await refetch().catch(err => {
+          refreshError = err instanceof Error ? err.message : String(err);
+          return null;
+        })
+      )?.data
+    );
     if (freshUser) {
       const fresh = mapUserToProfileFormValues(freshUser);
       const next: UserProfileFormValues = { ...fresh, avatar: current.avatar };
@@ -316,7 +341,7 @@ export const useUserProfileTabData = (userId: string | undefined): UseUserProfil
         for (const f of SCALAR_FIELDS) next[f] = current[f];
       }
       for (const f of TAGSET_FIELDS) {
-        if ((result.coreFailed && current[f].id) || result.failedTagsets.includes(f)) next[f] = current[f];
+        if (result.failedTagsets.includes(f)) next[f] = current[f];
       }
       const rows = rebaseReferences(
         allReferences(fresh).filter((r): r is UserProfileReference => Boolean(r?.id)),
@@ -363,6 +388,14 @@ export const useUserProfileTabData = (userId: string | undefined): UseUserProfil
     onAvatarCropCancel,
     unsaved: { count: unsavedCount, canSave, saveBlockedReason, saving, error: saveError, saveAll, reset },
     resetGeneration,
+    // The server decides each upload (FILE_UPLOAD on the user); the platform limits are the pre-checks.
+    uploadLimits: data?.config.storage
+      ? {
+          maxFileSize: data.config.storage.maxFileSize,
+          allowedMimeTypes: data.config.storage.allowedMime,
+          canUpload: true,
+        }
+      : undefined,
   };
 };
 

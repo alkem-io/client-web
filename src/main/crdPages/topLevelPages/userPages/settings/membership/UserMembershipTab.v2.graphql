@@ -1,0 +1,72 @@
+# The settings membership tab: the page user's space memberships, each with the space's card, its ancestors (to group a
+# subspace under its top-level space) and its leads, in one read (User.memberships, server actors.graphql:37,72;
+# Space.parent/leads, boot.graphql:37,53). Replaces upstream's UserContributions plus the per-space
+# SpaceContributionDetails fan-out, which the native server does not serve.
+query V2UserMembershipsTab($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on User {
+      memberships {
+        roles
+        space { ...SettingsMembershipSpace }
+      }
+    }
+  }
+}
+
+fragment SettingsMembershipSpace on Space {
+  ...V2DashboardSpaceCard
+  parent {
+    id
+    parent { id }
+  }
+  leads {
+    id
+    url
+    about {
+      displayName
+      avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+    }
+  }
+}
+
+# Leave a space or an organization: the page user leaves (actor omitted, SELF_LEAVE) or an admin removes them (actor
+# named, GRANT on it) (server membership.graphql:34); upstream's removeRoleFromUser on a role set is not served.
+mutation V2Leave($resource: UUID!, $actor: UUID) {
+  leave(resource: $resource, actor: $actor) {
+    node {
+      id
+    }
+  }
+}
+
+# The settings organizations tab: the page user's organizations with their roles and each organization's card,
+# verification and associate count, in one read (User.organizations, server actors.graphql:36,71). Replaces upstream's
+# UserOrganizationIds plus the per-organization AssociatedOrganization fan-out, which the native server does not serve.
+query V2UserOrganizationsTab($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on User {
+      organizations {
+        roles
+        organization {
+          id
+          url
+          verification
+          associateCount
+          about {
+            displayName
+            location
+            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation V2Disassociate($resource: UUID!, $actor: UUID) {
+  leave(resource: $resource, actor: $actor, role: "associate") {
+    viewer { id }
+  }
+}

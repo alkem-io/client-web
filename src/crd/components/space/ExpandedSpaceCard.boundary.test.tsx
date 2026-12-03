@@ -37,10 +37,15 @@ const fixture: SpaceCardData = {
 };
 
 describe('ExpandedSpaceCard — a failing excerpt is contained to its own section', () => {
+  const reportError = vi.fn();
+
   beforeEach(() => {
+    reportError.mockClear();
+    vi.stubGlobal('reportError', reportError);
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -58,5 +63,6 @@ describe('ExpandedSpaceCard — a failing excerpt is contained to its own sectio
     // The failed section is gone entirely — label included — never a label over nothing.
     expect(container.querySelector('[data-testid="excerpt-why"]')).toBeNull();
     expect(container.textContent).not.toContain('subspaces.expandedCard.why');
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'renderer failure' }));
   });
 });

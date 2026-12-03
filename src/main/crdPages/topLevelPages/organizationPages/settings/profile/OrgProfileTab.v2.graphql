@@ -1,0 +1,28 @@
+query V2OrganizationProfileTab($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Organization {
+      handle
+      legalName
+      domain
+      website
+      contactEmail
+      tags
+      capabilities
+      verification
+      can { privileges }
+      about {
+        displayName
+        tagline
+        description
+        location
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+      }
+      links { id role uri title description file { id } }
+    }
+  }
+  config {
+    storage { maxFileSize allowedMime }
+    visualConstraints { name aspectRatio minWidth maxWidth minHeight maxHeight }
+  }
+}

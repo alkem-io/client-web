@@ -60,32 +60,72 @@ const renderDialog = (props: DialogOverrides = {}) =>
   );
 
 describe('MemoSigningDialog', () => {
-  it.each([
-    'signing',
-    'history',
-  ] as const)('separates readable signed-copy metadata from the action toolbar in %s', mode => {
-    const signature = {
-      id: 'signature-layout',
-      document: { id: 'document-layout', url: '/signed.pdf' },
-      actor: {
-        profile: { displayName: 'Alexandra van der Meer — International Collaboration Coordinator', url: '/user' },
-      },
-      updatedDate: '2026-09-14T21:21:22Z',
-      recordedAt: '09/14/2026, 23:21:22',
-    };
-    renderDialog(
-      mode === 'history' ? { mode, signatures: [signature] } : { stage: 'signed', completedSignature: signature }
-    );
+  it.each(['signing', 'history'] as const)(
+    'separates readable signed-copy metadata from the action toolbar in %s',
+    mode => {
+      const signature = {
+        id: 'signature-layout',
+        document: { id: 'document-layout', url: '/signed.pdf' },
+        actor: {
+          profile: { displayName: 'Alexandra van der Meer — International Collaboration Coordinator', url: '/user' },
+        },
+        updatedDate: '2026-09-14T21:21:22Z',
+        recordedAt: '09/14/2026, 23:21:22',
+      };
+      renderDialog(
+        mode === 'history' ? { mode, signatures: [signature] } : { stage: 'signed', completedSignature: signature }
+      );
 
-    const card = screen.getByRole('listitem');
-    expect(card).toHaveClass('flex-col');
-    expect(card).not.toHaveClass('sm:flex-row');
-    const signer = screen.getByRole('link', { name: signature.actor.profile.displayName });
-    expect(signer).toHaveClass('break-words');
-    expect(signer).not.toHaveClass('truncate');
-    const actions = screen.getByRole('link', { name: 'Open signed PDF' }).parentElement;
-    expect(actions).toHaveClass('flex-wrap', 'gap-2');
-    expect(actions).not.toContainElement(signer);
+      const card = screen.getByRole('listitem');
+      expect(card).toHaveClass('flex-col');
+      expect(card).not.toHaveClass('sm:flex-row');
+      const signer = screen.getByRole('link', { name: signature.actor.profile.displayName });
+      expect(signer).toHaveClass('break-words');
+      expect(signer).not.toHaveClass('truncate');
+      const actions = screen.getByRole('link', { name: 'Open signed PDF' }).parentElement;
+      expect(actions).toHaveClass('flex-wrap', 'gap-2');
+      expect(actions).not.toContainElement(signer);
+    }
+  );
+
+  it('names a document, not a memo, when the signed subject is a whiteboard or an Office or PDF document (spec 027 FR-045)', () => {
+    const { rerender } = renderDialog({ subject: 'document' });
+    expect(screen.getByRole('heading', { name: 'Sign document' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Preparing the exact document copy for signing' })).toBeInTheDocument();
+    expect(screen.getByText('The document remains editable')).toBeInTheDocument();
+    for (const [stage, text] of [
+      ['prepare-error', 'The exact document copy could not be prepared'],
+      ['pending', /open the relevant document's signed copies later/],
+    ] as const) {
+      rerender(
+        <I18nextProvider i18n={i18n}>
+          <MemoSigningDialog {...dialogProps({ subject: 'document', stage })} />
+        </I18nextProvider>
+      );
+      expect(screen.getByText(text)).toBeInTheDocument();
+    }
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <MemoSigningDialog
+          {...dialogProps({ subject: 'document', stage: 'preview', previewUrl: '/api/files/preview-1' })}
+        />
+      </I18nextProvider>
+    );
+    expect(screen.getByTitle('Document signing preview')).toBeInTheDocument();
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <MemoSigningDialog {...dialogProps({ subject: 'document', mode: 'history' })} />
+      </I18nextProvider>
+    );
+    expect(screen.getByText('Each row is a signed PDF copy. The document remains editable.')).toBeInTheDocument();
+    expect(screen.queryByText(/memo/i)).not.toBeInTheDocument();
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <MemoSigningDialog {...dialogProps()} />
+      </I18nextProvider>
+    );
+    expect(screen.getByRole('heading', { name: 'Sign memo' })).toBeInTheDocument();
   });
 
   it('announces preparation before a preview has resolved', () => {
@@ -188,7 +228,7 @@ describe('MemoSigningDialog', () => {
       stage: 'signed',
       completedSignature: {
         id: 'returned-attempt',
-        document: { id: 'returned-document', url: '/api/private/returned.pdf', displayName: 'returned.pdf' },
+        document: { id: 'returned-document', url: '/api/private/returned.pdf' },
         updatedDate: '2026-09-10T09:00:00.000Z',
         recordedAt: '09/10/2026, 09:00:00',
       },
@@ -214,7 +254,7 @@ describe('MemoSigningDialog', () => {
       signatures: [
         {
           id: 'attempt-1',
-          document: { id: 'document-1', url: '/api/private/file-1', displayName: 'signed-copy.pdf' },
+          document: { id: 'document-1', url: '/api/private/file-1' },
           updatedDate: '2026-09-05T10:30:00.000Z',
           recordedAt: '09/05/2026, 10:30:00',
         },
@@ -226,7 +266,6 @@ describe('MemoSigningDialog', () => {
     expect(onDownload).toHaveBeenCalledWith({
       id: 'document-1',
       url: '/api/private/file-1',
-      displayName: 'signed-copy.pdf',
     });
   });
 
@@ -240,7 +279,7 @@ describe('MemoSigningDialog', () => {
       signatures: [
         {
           id: 'attempt-1',
-          document: { id: 'document-1', url: '/api/private/file-1', displayName: 'signed-copy.pdf' },
+          document: { id: 'document-1', url: '/api/private/file-1' },
           updatedDate,
           recordedAt: '',
         },
@@ -250,27 +289,27 @@ describe('MemoSigningDialog', () => {
     expect(screen.getByText(machineDateTime)).toHaveAttribute('datetime', machineDateTime);
   });
 
-  it.each([
-    'history',
-    'signing',
-  ] as const)('renders an honest visible fallback without a time element for an invalid %s timestamp', mode => {
-    const signature = {
-      id: 'attempt-invalid-date',
-      document: { id: 'document-invalid-date', url: '/api/private/invalid-date.pdf' },
-      updatedDate: 'not-a-date',
-      recordedAt: '',
-    };
+  it.each(['history', 'signing'] as const)(
+    'renders an honest visible fallback without a time element for an invalid %s timestamp',
+    mode => {
+      const signature = {
+        id: 'attempt-invalid-date',
+        document: { id: 'document-invalid-date', url: '/api/private/invalid-date.pdf' },
+        updatedDate: 'not-a-date',
+        recordedAt: '',
+      };
 
-    renderDialog(
-      mode === 'history'
-        ? { mode: 'history', historyState: 'ready', signatures: [signature] }
-        : { mode: 'signing', stage: 'signed', completedSignature: signature }
-    );
+      renderDialog(
+        mode === 'history'
+          ? { mode: 'history', historyState: 'ready', signatures: [signature] }
+          : { mode: 'signing', stage: 'signed', completedSignature: signature }
+      );
 
-    const metadata = screen.getByText('—').closest('p');
-    expect(metadata).toHaveTextContent('Signed: —');
-    expect(metadata?.querySelector('time')).toBeNull();
-  });
+      const metadata = screen.getByText('—').closest('p');
+      expect(metadata).toHaveTextContent('Signed: —');
+      expect(metadata?.querySelector('time')).toBeNull();
+    }
+  );
 
   it('keeps a signed-success result within a scrollable dialog body', () => {
     renderDialog({
@@ -300,13 +339,13 @@ describe('MemoSigningDialog', () => {
       signatures: [
         {
           id: 'attempt-1',
-          document: { id: 'document-1', url: '/api/private/file-1', displayName: 'signed-copy.pdf' },
+          document: { id: 'document-1', url: '/api/private/file-1' },
           updatedDate: '2026-09-05T10:30:00.000Z',
           recordedAt: '09/05/2026, 10:30:00',
         },
         {
           id: 'attempt-2',
-          document: { id: 'document-2', url: '/api/private/file-2', displayName: 'another-copy.pdf' },
+          document: { id: 'document-2', url: '/api/private/file-2' },
           updatedDate: '2026-09-05T11:30:00.000Z',
           recordedAt: '09/05/2026, 11:30:00',
         },
@@ -326,7 +365,6 @@ describe('MemoSigningDialog', () => {
     expect(onDownload).toHaveBeenCalledWith({
       id: 'document-2',
       url: '/api/private/file-2',
-      displayName: 'another-copy.pdf',
     });
   });
 
@@ -409,21 +447,21 @@ describe('MemoSigningDialog', () => {
       signatures: [
         {
           id: 'attempt-1',
-          document: { id: 'document-1', url: '/api/private/file-1', displayName: 'Signed decision 1.pdf' },
+          document: { id: 'document-1', url: '/api/private/file-1' },
           actor: { profile: { displayName: 'Alice Example', url: '/user/alice' } },
           updatedDate: '2026-09-05T10:30:00.000Z',
           recordedAt: '09/05/2026, 10:30:00',
         },
         {
           id: 'attempt-2',
-          document: { id: 'document-2', url: '/api/private/file-2', displayName: 'Signed decision 2.pdf' },
+          document: { id: 'document-2', url: '/api/private/file-2' },
           actor: { profile: { displayName: 'Former member', url: '' } },
           updatedDate: '2026-09-05T11:30:00.000Z',
           recordedAt: '09/05/2026, 11:30:00',
         },
         {
           id: 'attempt-3',
-          document: { id: 'document-3', url: '/api/private/file-3', displayName: 'Signed decision 3.pdf' },
+          document: { id: 'document-3', url: '/api/private/file-3' },
           actor: null,
           updatedDate: '2026-09-05T12:30:00.000Z',
           recordedAt: '09/05/2026, 12:30:00',

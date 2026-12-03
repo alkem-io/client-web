@@ -1,7 +1,7 @@
 import { ApolloError } from '@apollo/client';
 import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { RoleSetInvitationResultType } from '@/core/apollo/generated/graphql-schema';
+import { InviteOutcomeKind } from '@/core/apollo/generated-v2/graphql-schema';
 import type { InvitationResult } from '@/crd/components/community/InviteMembersDialog';
 import { AlkemioGraphqlErrorCode } from '@/main/constants/errors';
 import { OrgInviteAssociatesDialogConnector } from './OrgInviteAssociatesDialogConnector';
@@ -21,17 +21,21 @@ vi.mock('@/domain/platform/config/useConfig', () => ({
 }));
 
 const runInviteMock = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useInviteForEntryRoleOnRoleSetMutation: () => [runInviteMock],
-}));
-
-vi.mock('@/domain/access/AvailableContributors/useRoleSetAvailableUsers', () => ({
-  default: () => ({
-    users: [{ id: 'user-p', profile: { displayName: 'Pat' } }],
-    hasMore: false,
+const candidates = vi.hoisted(() =>
+  vi.fn(() => ({
     loading: false,
-    fetchMore: vi.fn(),
-  }),
+    data: {
+      candidates: {
+        edges: [{ node: { id: 'user-p', actorType: 'user', about: { displayName: 'Pat' } } }],
+        pageInfo: { hasNextPage: false },
+      },
+    },
+  }))
+);
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useInviteToSpaceCommunityMutation: () => [runInviteMock],
+  useSpaceCommunityCandidatesQuery: candidates,
 }));
 
 type DialogProps = {
@@ -57,9 +61,8 @@ const renderConnector = () =>
     <OrgInviteAssociatesDialogConnector
       open={true}
       onClose={vi.fn()}
-      roleSetId="rs-org"
+      organizationId="org-1"
       organizationName="Acme"
-      existingAssociateIds={[]}
       onSent={vi.fn()}
     />
   );
@@ -84,22 +87,10 @@ describe('OrgInviteAssociatesDialogConnector', () => {
   test('sends picked users and typed addresses together and matches results by identity', async () => {
     runInviteMock.mockResolvedValue({
       data: {
-        inviteForEntryRoleOnRoleSet: [
-          {
-            type: RoleSetInvitationResultType.ExtraRoleLimitReached,
-            invitedActorID: 'user-p',
-          },
-          {
-            type: RoleSetInvitationResultType.InvitedToRoleSet,
-            invitedActorID: 'user-r',
-            invitedEmail: 'registered@example.com',
-            invitation: { id: 'inv-r', actor: { id: 'user-r' } },
-          },
-          {
-            type: RoleSetInvitationResultType.InvitedToPlatformAndRoleSet,
-            invitedEmail: 'new@example.com',
-            platformInvitation: { id: 'pi-1', email: 'new@example.com' },
-          },
+        invite: [
+          { outcome: InviteOutcomeKind.ExtraRoleLimitReached, actor: 'user-p' },
+          { outcome: InviteOutcomeKind.Sent, email: 'registered@example.com' },
+          { outcome: InviteOutcomeKind.Sent, email: 'new@example.com' },
         ],
       },
     });
@@ -118,10 +109,11 @@ describe('OrgInviteAssociatesDialogConnector', () => {
 
     expect(runInviteMock).toHaveBeenCalledTimes(1);
     const { variables } = runInviteMock.mock.calls[0][0];
-    expect(variables.roleSetId).toBe('rs-org');
-    expect(variables.invitedActorIds).toEqual(['user-p']);
-    expect(variables.invitedUserEmails).toEqual(['new@example.com', 'registered@example.com']);
-    expect(variables.suggestedLanguage).toBeUndefined();
+    expect(variables.space).toBe('org-1');
+    expect(variables.input.roles).toEqual(['associate']);
+    expect(variables.input.actors).toEqual(['user-p']);
+    expect(variables.input.emails).toEqual(['new@example.com', 'registered@example.com']);
+    expect(variables.input.language).toBeUndefined();
     // The picked person's result comes back first and is a typed failure; positional matching would
     // hand it to the first chip regardless of who that is, so assert each invitee's own outcome.
     const outcomeOf = (predicate: (invitee: NonNullable<typeof dialogProps.results>[number]['invitee']) => boolean) =>
@@ -133,7 +125,7 @@ describe('OrgInviteAssociatesDialogConnector', () => {
   });
 
   test('includes the suggested language only when one was chosen', async () => {
-    runInviteMock.mockResolvedValue({ data: { inviteForEntryRoleOnRoleSet: [] } });
+    runInviteMock.mockResolvedValue({ data: { invite: [] } });
     await act(async () => {
       renderConnector();
     });
@@ -144,8 +136,8 @@ describe('OrgInviteAssociatesDialogConnector', () => {
     await act(async () => {
       dialogProps.onSend();
     });
-    expect(runInviteMock.mock.calls[0][0].variables.suggestedLanguage).toBe('nl');
-    expect(runInviteMock.mock.calls[0][0].variables.invitedUserEmails).toEqual(['new@example.com']);
+    expect(runInviteMock.mock.calls[0][0].variables.input.language).toBe('nl');
+    expect(runInviteMock.mock.calls[0][0].variables.input.emails).toEqual(['new@example.com']);
   });
 
   test('never sends an invalid address', async () => {
@@ -162,7 +154,7 @@ describe('OrgInviteAssociatesDialogConnector', () => {
   });
 
   test('flags addresses the server would reject as invalid and still sends the valid ones', async () => {
-    runInviteMock.mockResolvedValue({ data: { inviteForEntryRoleOnRoleSet: [] } });
+    runInviteMock.mockResolvedValue({ data: { invite: [] } });
     await act(async () => {
       renderConnector();
     });
@@ -173,7 +165,7 @@ describe('OrgInviteAssociatesDialogConnector', () => {
       dialogProps.onSend();
     });
     expect(runInviteMock).toHaveBeenCalledTimes(1);
-    expect(runInviteMock.mock.calls[0][0].variables.invitedUserEmails).toEqual(['new@example.com']);
+    expect(runInviteMock.mock.calls[0][0].variables.input.emails).toEqual(['new@example.com']);
   });
 
   const sendFailingWith = async (error: Error) => {

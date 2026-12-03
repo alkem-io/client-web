@@ -70,6 +70,28 @@ describe('UserProfileTabView — contact fields (spec 097 FR-021a)', () => {
     expect(within(sectionOf('Identity')).queryByDisplayValue('+31 6 12345678')).not.toBeInTheDocument();
     expect(within(sectionOf('Identity')).getByDisplayValue('ada@example.com')).toHaveAttribute('readonly');
   });
+
+  it('shows the phone unavailable, read-only and empty, when the server offers no phone read', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <UserProfileTabView
+          values={{ ...values, phone: null }}
+          countries={[]}
+          loading={false}
+          onChange={vi.fn()}
+          onReferencesChange={vi.fn()}
+          onUpdateRecognizedReference={vi.fn()}
+          onUploadAvatar={vi.fn()}
+          uploadingAvatar={false}
+        />
+      </I18nextProvider>
+    );
+
+    const phone = within(sectionOf('Social Links')).getByLabelText('Phone');
+    expect(phone).toHaveAttribute('readonly');
+    expect(phone).toHaveValue('');
+    expect(within(sectionOf('Social Links')).getByText("Your phone number isn't available yet.")).toBeInTheDocument();
+  });
 });
 
 type Deferred = { file: File; resolve: (url: string) => void };

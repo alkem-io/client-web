@@ -2,42 +2,19 @@ import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const parseUrlMock = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUrlResolverLazyQuery: () => [parseUrlMock],
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useNativeHubResourceUrlLazyQuery: () => [parseUrlMock],
 }));
 
-import { SpaceLevel, UrlResolverResultState, UrlType } from '@/core/apollo/generated/graphql-schema';
 import useResolveHubResourceUrl from './useResolveHubResourceUrl';
 
-const spaceResponse = {
-  data: {
-    urlResolver: {
-      state: UrlResolverResultState.Resolved,
-      type: UrlType.Space,
-      space: { id: 'space-xyz', level: SpaceLevel.L0 },
-    },
-  },
-};
+const resource = (id: string, entityType: string, depth?: number) => ({
+  data: { resolve: { state: 'OK', remainder: [], node: { id, entityType, depth } } },
+});
 
-const packResponse = {
-  data: {
-    urlResolver: {
-      state: UrlResolverResultState.Resolved,
-      type: UrlType.InnovationPacks,
-      innovationPack: { id: 'pack-xyz' },
-    },
-  },
-};
-
-const virtualContributorResponse = {
-  data: {
-    urlResolver: {
-      state: UrlResolverResultState.Resolved,
-      type: UrlType.VirtualContributor,
-      virtualContributor: { id: 'vc-xyz' },
-    },
-  },
-};
+const spaceResponse = resource('space-xyz', 'space', 0);
+const packResponse = resource('pack-xyz', 'innovation_pack');
+const virtualContributorResponse = resource('vc-xyz', 'virtual_contributor');
 
 describe('useResolveHubResourceUrl', () => {
   beforeEach(() => {
@@ -105,30 +82,14 @@ describe('useResolveHubResourceUrl', () => {
   });
 
   test('returns invalid on state=NotFound', async () => {
-    parseUrlMock.mockResolvedValue({
-      data: {
-        urlResolver: {
-          state: UrlResolverResultState.NotFound,
-          type: UrlType.Unknown,
-          space: null,
-        },
-      },
-    });
+    parseUrlMock.mockResolvedValue({ data: { resolve: { state: 'NOT_FOUND', remainder: [], node: null } } });
 
     const { result } = renderHook(() => useResolveHubResourceUrl());
     expect(await result.current.resolve('https://alkem.io/missing', 'space')).toEqual({ kind: 'invalid' });
   });
 
   test('returns invalid on state=Forbidden', async () => {
-    parseUrlMock.mockResolvedValue({
-      data: {
-        urlResolver: {
-          state: UrlResolverResultState.Forbidden,
-          type: UrlType.Space,
-          space: { id: 'space-xyz', level: SpaceLevel.L0 },
-        },
-      },
-    });
+    parseUrlMock.mockResolvedValue({ data: { resolve: { ...spaceResponse.data.resolve, state: 'FORBIDDEN' } } });
 
     const { result } = renderHook(() => useResolveHubResourceUrl());
     expect(await result.current.resolve('https://alkem.io/private-space', 'space')).toEqual({ kind: 'invalid' });
@@ -154,33 +115,27 @@ describe('useResolveHubResourceUrl', () => {
   });
 
   test('returns invalid when space.level is not 0 (subspace)', async () => {
-    parseUrlMock.mockResolvedValue({
-      data: {
-        urlResolver: {
-          state: UrlResolverResultState.Resolved,
-          type: UrlType.Space,
-          space: { id: 'subspace-1', level: SpaceLevel.L1 },
-        },
-      },
-    });
+    parseUrlMock.mockResolvedValue(resource('subspace-1', 'space', 1));
 
     const { result } = renderHook(() => useResolveHubResourceUrl());
     expect(await result.current.resolve('https://alkem.io/parent/child', 'space')).toEqual({ kind: 'invalid' });
   });
 
   test('returns invalid when the resolved entity id is missing', async () => {
-    parseUrlMock.mockResolvedValue({
-      data: {
-        urlResolver: {
-          state: UrlResolverResultState.Resolved,
-          type: UrlType.InnovationPacks,
-          innovationPack: { id: '' },
-        },
-      },
-    });
+    parseUrlMock.mockResolvedValue(resource('', 'innovation_pack'));
 
     const { result } = renderHook(() => useResolveHubResourceUrl());
     expect(await result.current.resolve('https://alkem.io/innovation-packs/foo', 'pack')).toEqual({
+      kind: 'invalid',
+    });
+  });
+
+  test('returns invalid when only a route prefix matches', async () => {
+    parseUrlMock.mockResolvedValue({
+      data: { resolve: { ...spaceResponse.data.resolve, remainder: ['no-such-child'] } },
+    });
+    const { result } = renderHook(() => useResolveHubResourceUrl());
+    expect(await result.current.resolve('https://alkem.io/welcome-space/no-such-child', 'space')).toEqual({
       kind: 'invalid',
     });
   });

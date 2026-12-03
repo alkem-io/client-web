@@ -11,14 +11,13 @@
  * See `data-model.md` "User Story 11" for the underlying GraphQL surface.
  */
 
-import type { RoleAssignmentPerson } from '@/crd/components/contributor/settings/RoleAssignmentView';
+import type { RoleAssignmentPerson } from './tab-orgCommunity';
 
 export type AuthorizationSubTab = 'admin' | 'owner';
 
 /**
  * The slot of props each `RoleAssignmentView` instance receives. Uses the
- * production `RoleAssignmentPerson` row shape (defined in
- * `@/crd/components/contributor/settings/RoleAssignmentView`).
+ * `RoleAssignmentPerson` row shape (defined in `tab-orgCommunity.ts`).
  *
  * Per Q2 / Rule #9, the view is destructive-action-free:
  *

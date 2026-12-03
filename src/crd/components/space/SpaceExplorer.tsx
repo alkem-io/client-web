@@ -2,6 +2,7 @@ import { FolderOpen, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
+import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { ProgressiveGrid } from '@/crd/components/common/ProgressiveGrid';
 import type { SpaceCardData, SpaceCardParent } from '@/crd/components/space/SpaceCard';
 import { SpaceCard, SpaceCardSkeleton } from '@/crd/components/space/SpaceCard';
@@ -43,9 +44,13 @@ export type SpaceExplorerProps = {
   onMembershipFilterChange?: (filter: SpacesFilterValue) => void;
   onLoadMore: () => Promise<void>;
   onParentClick?: (parent: SpaceCardParent) => void;
+  /** Reports how many cards the grid fits per row, whenever that changes, so the consumer sizes batches in whole rows. */
+  onColumnsChange?: (columns: number) => void;
   /** Override the card grid column classes. Default: auto-fill responsive grid. */
   gridClassName?: string;
   className?: string;
+  /** Config feature lazy-loading (S30-LAZY-LOAD-FLAG): rows mount at the fold and images load in view. */
+  lazyLoading?: boolean;
 };
 
 const SKELETON_COUNT = 6;
@@ -69,11 +74,30 @@ export function SpaceExplorer({
   onMembershipFilterChange,
   onLoadMore,
   onParentClick,
+  onColumnsChange,
   gridClassName,
   className,
+  lazyLoading,
 }: SpaceExplorerProps) {
   const { t } = useTranslation(['crd-exploreSpaces', 'crd-common']);
   const [loadingMore, setLoadingMore] = useState(false);
+  // The skeleton grid and the card grid share the column template; measure whichever is on screen.
+  const [gridElement, setGridElement] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!gridElement || !onColumnsChange || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    let reported = 0;
+    const observer = new ResizeObserver(() => {
+      const columns = getComputedStyle(gridElement).gridTemplateColumns.split(' ').filter(Boolean).length;
+      if (columns > 0 && columns !== reported) {
+        reported = columns;
+        onColumnsChange(columns);
+      }
+    });
+    observer.observe(gridElement);
+    return () => observer.disconnect();
+  }, [gridElement, onColumnsChange]);
   const [continuationError, setContinuationError] = useState<Error>();
   const inFlight = useRef(false);
 
@@ -316,21 +340,41 @@ export function SpaceExplorer({
 
           {/* Cards grid */}
           {showSkeletons ? (
-            <output className={cn('grid gap-6', gridCols)} aria-label={t('spaces.loading')}>
+            <output ref={setGridElement} className={cn('grid gap-6', gridCols)} aria-label={t('spaces.loading')}>
               {Array.from({ length: SKELETON_COUNT }).map((_, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders have no stable key
                 <SpaceCardSkeleton key={i} />
               ))}
             </output>
+          ) : !lazyLoading ? (
+            <>
+              {displayedSpaces.length > 0 && (
+                <ul
+                  ref={setGridElement}
+                  // biome-ignore lint/a11y/noRedundantRoles: CSS resets list styles
+                  role="list"
+                  className={cardsListClassName}
+                  aria-label={t('spaces.spacesLabel')}
+                >
+                  {displayedSpaces.map(space => (
+                    <li key={space.id}>
+                      <SpaceCard space={space} onParentClick={onParentClick} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <EndSentinel onVisible={hasMore && !loading && !loadingMore ? loadNextPage : undefined} />
+            </>
           ) : (
             <ProgressiveGrid
               key={JSON.stringify([displayedSpaces[0]?.id, searchTerms, membershipFilter, privacyFilter, typeFilter])}
               className={cardsListClassName}
               label={t('spaces.spacesLabel')}
+              onGrid={setGridElement}
               onEndVisible={hasMore && !loading && !loadingMore ? loadNextPage : undefined}
             >
               {displayedSpaces.map(space => (
-                <SpaceCard key={space.id} space={space} onParentClick={onParentClick} />
+                <SpaceCard key={space.id} space={space} onParentClick={onParentClick} lazyLoading={true} />
               ))}
             </ProgressiveGrid>
           )}

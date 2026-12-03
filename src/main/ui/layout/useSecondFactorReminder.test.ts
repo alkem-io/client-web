@@ -18,10 +18,10 @@ vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
     userModel: { id: currentUser.id, profile: { url: '/user/jane' } },
   }),
 }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useSecondFactorRequirementQuery: (options: { skip: boolean }) => {
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2SecondFactorRequirementQuery: (options: { skip: boolean }) => {
     querySpy(options);
-    return { data: options.skip ? undefined : { me: { secondFactorRequirement: requirement.current } } };
+    return { data: options.skip ? undefined : { viewer: { secondFactorRequirement: requirement.current } } };
   },
 }));
 
@@ -44,7 +44,7 @@ describe('useSecondFactorReminder', () => {
   });
 
   it('is shown, saying a second way is needed, when the sign-in used a second factor the account holds alone', () => {
-    requirement.current = { covered: true, satisfied: false, secondWayNeeded: true, deadline: inDays(10) };
+    requirement.current = { covered: true, satisfied: true, secondWayNeeded: true, deadline: inDays(10) };
     const { result } = renderHook(() => useSecondFactorReminder());
 
     expect(result.current.visible).toBe(true);

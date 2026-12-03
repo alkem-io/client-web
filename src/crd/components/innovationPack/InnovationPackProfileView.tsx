@@ -20,6 +20,9 @@ export type InnovationPackProfileViewProps = {
   };
   templates: TemplateCategorySection[];
   templatesLoading?: boolean;
+  templatesError?: string;
+  manageError?: string;
+  referencesUnavailable?: boolean;
   /**
    * Show the manage entry point. Rendered as the SAME settings cogwheel used by the User / Org / VC profile
    * heroes: an icon-only `Button variant="secondary" size="icon"` linking to `adminHref`, `title` + `aria-label`
@@ -57,6 +60,9 @@ export function InnovationPackProfileView({
   pack,
   templates,
   templatesLoading,
+  templatesError,
+  manageError,
+  referencesUnavailable,
   canManage,
   adminHref,
   onTemplatePreview,
@@ -64,20 +70,22 @@ export function InnovationPackProfileView({
   className,
 }: InnovationPackProfileViewProps) {
   const { t } = useTranslation('crd-templates');
+  const { t: tCommon } = useTranslation();
+  const unavailable = tCommon('apollo.errors.userMessages.operations.notAvailableYet');
 
   const handleTemplateAction = (id: string, action: 'preview' | 'edit' | 'duplicate' | 'delete') => {
     if (action === 'preview') onTemplatePreview(id);
     // Read-only: the manager never emits edit/duplicate/delete here.
   };
 
-  const templateCount = templates.reduce((sum, section) => sum + section.templates.length, 0);
+  const { templateCount } = pack;
 
   const providerLabel = pack.providerName ? t('packCard.byProvider', { name: pack.providerName }) : null;
 
   // Meta segments are interleaved with vertical separators; building them as a list avoids a dangling
   // leading separator when the count is still loading or the provider is unknown.
   const metaSegments: { key: string; node: ReactNode }[] = [];
-  if (!templatesLoading && templateCount > 0) {
+  if (templateCount !== undefined) {
     metaSegments.push({
       key: 'count',
       node: (
@@ -153,6 +161,11 @@ export function InnovationPackProfileView({
 
         <div className="flex shrink-0 items-center gap-2">
           <ShareButton url={shareUrl} tooltip={t('packProfile.shareTooltip')} />
+          {manageError && (
+            <Button disabled={true} variant="secondary" size="icon" aria-label={t('packProfile.manage')}>
+              <Settings aria-hidden="true" className="size-4" />
+            </Button>
+          )}
           {canManage && adminHref && (
             <Button
               asChild={true}
@@ -169,9 +182,36 @@ export function InnovationPackProfileView({
         </div>
       </header>
 
+      {manageError && (
+        <p role="alert" className="text-destructive">
+          {manageError}
+        </p>
+      )}
+      {(referencesUnavailable || Boolean(pack.references?.length)) && (
+        <section className="mt-4">
+          <h2 className="text-label">{t('packForm.references')}</h2>
+          {referencesUnavailable ? (
+            <p className="text-body text-muted-foreground">{unavailable}</p>
+          ) : (
+            <ul>
+              {pack.references?.map(reference => (
+                <li key={reference.id}>
+                  <a className="underline" href={reference.uri}>
+                    {reference.name || reference.uri}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       <Separator className="my-6" />
 
-      {/* Body — full-width read-only templates manager. */}
+      {templatesError && (
+        <p role="alert" className="text-destructive">
+          {templatesError}
+        </p>
+      )}
       <TemplatesManagerView
         holderKind="innovationPack"
         categories={templates}

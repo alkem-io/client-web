@@ -71,6 +71,22 @@ describe('SecondFactorCrdRoute', () => {
     expect(useKratosFlowSpy).toHaveBeenCalledWith('Settings', 'settings-1', expect.anything());
   });
 
+  it('keeps the original destination on the settings re-entry and sign-in-again link', () => {
+    const returnUrl = '/user/me/settings/security?probe=preserved#codes';
+    const encoded = encodeURIComponent(returnUrl);
+    mockSearch = `flow=settings-1&returnUrl=${encoded}`;
+
+    renderRoute();
+
+    expect(useKratosFlowSpy).toHaveBeenCalledWith('Settings', 'settings-1', {
+      returnTo: `https://alkem.io/second-factor?returnUrl=${encoded}`,
+    });
+    expect(screen.getByRole('link', { name: 'secondFactorPage.signInAgain' })).toHaveAttribute(
+      'href',
+      `/logout?signInAgain=true&returnUrl=${encoded}`
+    );
+  });
+
   it("hands the flow's nodes to the Ory script hook", () => {
     renderRoute();
 

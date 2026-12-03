@@ -22,10 +22,10 @@ const matrixRoomId = `!${roomId}:${HS}`;
 const makeClient = (total: number, live: number) => {
   const all = Array.from({ length: total }, (_, index) => ({
     getId: () => `$${index}`,
-    getType: () => 'm.room.message',
-    getSender: () => `@a:${HS}`,
+    getType: (): string => 'm.room.message',
+    getSender: (): string => `@a:${HS}`,
     getTs: () => index,
-    getOriginalContent: () => ({ msgtype: 'm.text', body: `m${index}` }),
+    getOriginalContent: (): Record<string, unknown> => ({ msgtype: 'm.text', body: `m${index}` }),
   }));
   let loadedFrom = total - live;
   const room = { roomId: matrixRoomId, getLiveTimeline: () => ({ getEvents: () => all.slice(loadedFrom) }) };
@@ -43,6 +43,110 @@ const makeClient = (total: number, live: number) => {
 };
 
 describe('useConversationTimeline', () => {
+  it('resolves one unloaded quote through room context, applies its edit and removes it on live redaction', async () => {
+    const { client, room } = makeClient(0, 0);
+    const makeEvent = (id: string, type: string, content: Record<string, unknown>) => ({
+      getId: () => id,
+      getType: () => type,
+      getSender: () => `@a:${HS}`,
+      getTs: () => 1,
+      getOriginalContent: () => content,
+    });
+    const reply = (id: string, target: string) =>
+      makeEvent(id, 'm.room.message', { body: 'reply', 'm.relates_to': { 'm.in_reply_to': { event_id: target } } });
+    const events = [
+      makeEvent('$loaded', 'm.room.message', { body: 'loaded' }),
+      reply('$localReply', '$loaded'),
+      makeEvent('$olderEdit', 'm.room.message', {
+        'm.new_content': { body: 'superseded' },
+        'm.relates_to': { rel_type: 'm.replace', event_id: '$old' },
+      }),
+      reply('$first', '$old'),
+      reply('$second', '$old'),
+    ];
+    room.getLiveTimeline = () => ({ getEvents: () => events });
+    const old = {
+      room_id: matrixRoomId,
+      event_id: '$old',
+      type: 'm.room.message',
+      sender: `@a:${HS}`,
+      origin_server_ts: 0,
+      content: { body: 'original' },
+    };
+    const authedRequest = vi.fn().mockResolvedValue({
+      event: {
+        ...old,
+        unsigned: {
+          'm.relations': {
+            'm.replace': {
+              ...old,
+              event_id: '$edit',
+              origin_server_ts: 2,
+              content: {
+                'm.new_content': { body: 'edited' },
+                'm.relates_to': { rel_type: 'm.replace', event_id: '$old' },
+              },
+            },
+          },
+        },
+      },
+    });
+    harness.client = { ...client, http: { authedRequest } };
+    const { result } = renderHook(() => useConversationTimeline(roomId));
+
+    await waitFor(() => expect(result.current.replyPreviews?.get('$old')).toBe('edited'));
+    expect(authedRequest).toHaveBeenCalledExactlyOnceWith(
+      'GET',
+      `/rooms/${encodeURIComponent(matrixRoomId)}/context/%24old`,
+      { limit: '0' },
+      undefined,
+      { abortSignal: expect.any(AbortSignal) }
+    );
+    expect(result.current.messages.map(message => message.eventId)).toEqual([
+      '$loaded',
+      '$localReply',
+      '$first',
+      '$second',
+    ]);
+    expect(result.current.readUpToEventId).toBe('$second');
+
+    const onRedaction = client.on.mock.calls.find(([event]) => event === 'Room.redaction')?.[1];
+    const redact = makeEvent('$redaction', 'm.room.redaction', { redacts: '$old' });
+    act(() => {
+      events.push(redact);
+      onRedaction?.(redact, room);
+    });
+    expect(result.current.replyPreviews?.has('$old')).toBe(false);
+    expect(authedRequest).toHaveBeenCalledOnce();
+  });
+
+  it.each(['foreign room', 'redacted', 'denied'])('omits a quote when context is %s', async reason => {
+    const { client, room } = makeClient(1, 1);
+    room.getLiveTimeline().getEvents()[0].getOriginalContent = () => ({
+      msgtype: 'm.text',
+      body: 'reply',
+      'm.relates_to': { 'm.in_reply_to': { event_id: '$old' } },
+    });
+    const authedRequest =
+      reason === 'denied'
+        ? vi.fn().mockRejectedValue(new Error('refused'))
+        : vi.fn().mockResolvedValue({
+            event: {
+              room_id: reason === 'foreign room' ? '!foreign:hs.test' : matrixRoomId,
+              event_id: '$old',
+              type: 'm.room.message',
+              sender: `@a:${HS}`,
+              origin_server_ts: 0,
+              content: { body: 'hidden' },
+              unsigned: reason === 'redacted' ? { redacted_because: {} } : {},
+            },
+          });
+    harness.client = { ...client, http: { authedRequest } };
+    const { result } = renderHook(() => useConversationTimeline(roomId));
+    await waitFor(() => expect(authedRequest).toHaveBeenCalledOnce());
+    expect(result.current.replyPreviews?.size).toBe(0);
+  });
+
   it('shows an acknowledged send before sync and replaces it with one canonical event', async () => {
     const consoleError = vi.spyOn(console, 'error');
     const { client } = makeClient(0, 0);

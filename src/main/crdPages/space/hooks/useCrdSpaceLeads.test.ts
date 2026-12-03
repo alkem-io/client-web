@@ -2,13 +2,12 @@ import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { LeadItem } from '@/crd/components/space/sidebar/InfoBlock';
 
-const mockContactability = vi.fn();
+const mockLegacy = vi.fn();
 let mockUserId: string | undefined = 'me';
 
-// The leads come from the page's native Space document; contactability is still the legacy query, which the
-// new server refuses (usersContactability is not served), so at runtime no lead offers Message yet.
+// The leads and their Message verdict (ActorCan.message) come from the page's native Space document; no other request.
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUsersContactabilityQuery: (options: unknown) => mockContactability(options),
+  useUsersContactabilityQuery: (options: unknown) => mockLegacy(options),
 }));
 vi.mock('@/domain/space/hooks/useSpacePage', () => ({
   useSpacePageData: (id: string | undefined) =>
@@ -18,8 +17,16 @@ vi.mock('@/domain/space/hooks/useSpacePage', () => ({
             id,
             handle: 'space',
             leads: [
-              { id: 'u-on', actorType: 'user', url: '/u/open', about: { displayName: 'Open' } },
-              { id: 'u-off', actorType: 'user', url: '/u/closed', about: { displayName: 'Closed' } },
+              { id: 'u-on', actorType: 'user', url: '/u/open', about: { displayName: 'Open' }, can: { message: true } },
+              {
+                id: 'u-off',
+                actorType: 'user',
+                url: '/u/closed',
+                about: { displayName: 'Closed' },
+                can: { message: false },
+              },
+              { id: 'u-none', actorType: 'user', url: '/u/none', about: { displayName: 'Unanswered' } },
+              { id: 'me', actorType: 'user', url: '/u/me', about: { displayName: 'Me' }, can: { message: true } },
             ],
           },
         }
@@ -33,37 +40,30 @@ const { useCrdSpaceLeads } = await import('./useCrdSpaceLeads');
 
 const canMessage = (leads: LeadItem[], id: string) => leads.find(lead => lead.id === id)?.preview?.canMessage;
 
-describe('useCrdSpaceLeads contactability', () => {
+describe('useCrdSpaceLeads Message verdict', () => {
   beforeEach(() => {
     mockUserId = 'me';
-    mockContactability.mockReset();
+    mockLegacy.mockReset();
   });
 
-  test('only a lead who accepts messages keeps the Message action', () => {
-    mockContactability.mockReturnValue({
-      data: {
-        users: [
-          { id: 'u-on', isContactable: true },
-          { id: 'u-off', isContactable: false },
-        ],
-      },
-    });
+  test('a lead offers Message exactly when its face says can.message', () => {
     const { result } = renderHook(() => useCrdSpaceLeads('space-1'));
     expect(canMessage(result.current.leads, 'u-on')).toBe(true);
     expect(canMessage(result.current.leads, 'u-off')).toBe(false);
-    expect(mockContactability).toHaveBeenCalledWith({ variables: { ids: ['u-off', 'u-on'] }, skip: false });
+    expect(canMessage(result.current.leads, 'u-none')).toBe(false);
+    expect(canMessage(result.current.leads, 'me')).toBe(false);
   });
 
-  test('no lead offers Message until the answer arrives', () => {
-    mockContactability.mockReturnValue({ data: undefined });
+  test('no legacy contactability request is made', () => {
+    renderHook(() => useCrdSpaceLeads('space-1'));
+    mockUserId = undefined;
+    renderHook(() => useCrdSpaceLeads('space-1'));
+    expect(mockLegacy).not.toHaveBeenCalled();
+  });
+
+  test('a signed-out viewer gets no Message action', () => {
+    mockUserId = undefined;
     const { result } = renderHook(() => useCrdSpaceLeads('space-1'));
     expect(canMessage(result.current.leads, 'u-on')).toBe(false);
-  });
-
-  test('a signed-out viewer never sends the query', () => {
-    mockUserId = undefined;
-    mockContactability.mockReturnValue({ data: undefined });
-    renderHook(() => useCrdSpaceLeads('space-1'));
-    expect(mockContactability).not.toHaveBeenCalledWith(expect.objectContaining({ skip: false }));
   });
 });

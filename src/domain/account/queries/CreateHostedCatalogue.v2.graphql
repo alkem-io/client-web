@@ -1,0 +1,6 @@
+mutation V2CreateHostedCatalogue($input: CreateCatalogueInput!) {
+  createCatalogue(input: $input) {
+    id
+    ... on InnovationPack { url }
+  }
+}

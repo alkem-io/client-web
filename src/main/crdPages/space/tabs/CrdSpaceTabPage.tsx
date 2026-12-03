@@ -2,14 +2,12 @@ import { Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlowStateSearchResults } from '@/crd/components/search/FlowStateSearchResults';
 import { TabStateHeader } from '@/crd/components/space/TabStateHeader';
-import { classificationTagsetModelToTagsetArgs } from '@/domain/collaboration/calloutsSet/Classification/ClassificationTagset.utils';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { CreateSubspaceDialogs } from '@/main/crdPages/topLevelPages/spaceSettings/subspaces/CreateSubspaceDialogs';
 import { useCreateSubspace } from '@/main/crdPages/topLevelPages/spaceSettings/subspaces/useCreateSubspace';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { CalloutFormConnector } from '../callout/CalloutFormConnector';
 import { CalloutListConnector } from '../callout/CalloutListConnector';
-import { LazyCalloutItem } from '../callout/LazyCalloutItem';
 import { useCrdCalloutList } from '../hooks/useCrdCalloutList';
 import { useFlowStateLayout } from '../hooks/useFlowStateLayout';
 import { useSidebarFlowStateSearch } from '../hooks/useSidebarFlowStateSearch';
@@ -56,29 +54,12 @@ export default function CrdSpaceTabPage({ tabPosition, onOpenAbout }: CrdSpaceTa
   const canCreateSubspace = hasCreateSubspaceEntry && permissions.canCreateSubspaces;
   const createSubspace = useCreateSubspace(spaceId ?? '', { navigateOnCreate: true });
 
-  // Search widget (the sidebar `search` widget — every tab it's configured
-  // on, not position-keyed). The page owns all of the search state and data
-  // fetching because the sidebar subtree is portalled into two hosts
-  // (desktop column, mobile drawer); the widget itself is a pure controlled
-  // component.
+  // The desktop and mobile sidebars share the configured search widget's state.
   const search = useSidebarFlowStateSearch({
     enabled: sidebarPlan.includes('search'),
-    spaceId: space.id,
     tagsSpaceId: space.id,
     flowStateId: flowStateForNewCallouts?.id,
-    calloutsSetId,
-    classificationTagsets: classificationTagsetModelToTagsetArgs(classificationTagsets),
   });
-  const searchLabels = {
-    emptyTitle: t('crd-space:knowledge.search.emptyTitle'),
-    emptyDescription: t('crd-space:knowledge.search.emptyDescription'),
-    errorTitle: t('crd-space:knowledge.search.errorTitle'),
-    errorDescription: t('crd-space:knowledge.search.errorDescription'),
-    retry: t('crd-space:knowledge.search.retry'),
-    notAvailable: t('crd-space:knowledge.search.notAvailable'),
-    loadingLabel: t('crd-space:knowledge.search.loadingLabel'),
-    appendingLabel: t('crd-space:knowledge.search.appendingLabel'),
-  };
 
   return (
     <>
@@ -101,23 +82,9 @@ export default function CrdSpaceTabPage({ tabPosition, onOpenAbout }: CrdSpaceTa
 
         {search.isSearching ? (
           <FlowStateSearchResults
-            status={search.status}
-            appending={search.appending}
-            hasMore={search.hasMore}
-            sentinelRef={search.sentinelRef}
-            onRetry={search.retry}
-            labels={searchLabels}
-          >
-            {search.calloutIds.map(id => (
-              <LazyCalloutItem
-                key={id}
-                calloutId={id}
-                calloutsSetId={calloutsSetId}
-                canReorder={false}
-                forceDescriptionCollapsed={true}
-              />
-            ))}
-          </FlowStateSearchResults>
+            status="notAvailable"
+            labels={{ notAvailable: t('crd-space:knowledge.search.notAvailable') }}
+          />
         ) : unavailable ? (
           // The space tree is not served yet: the feed says so in place.
           <p className="text-body text-muted-foreground py-6 text-center">{t('crd-space:tabs.unavailable')}</p>

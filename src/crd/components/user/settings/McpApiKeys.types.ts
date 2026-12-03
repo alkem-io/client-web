@@ -2,10 +2,8 @@
  * Plain TypeScript types shared by the MCP API key CRD components
  * (McpApiKeysCard, McpApiKeyCreateDialog, McpApiKeyRevealPanel).
  *
- * Deliberately mirrors, but does not import, the GraphQL-generated
- * McpApiKeyOperation / McpApiKeyStatus enums (CRD components must not import
- * generated types — see src/crd/CLAUDE.md). The integration container in
- * src/main/crdPages/ maps the generated enums to these string literal unions.
+ * The native integration container maps the issued key metadata into these
+ * string literal unions and dates.
  */
 
 export type McpApiKeyOperationOption = 'read' | 'tools';
@@ -15,6 +13,7 @@ export type McpApiKeyStatusOption = 'active' | 'expired' | 'revoked';
 export type McpApiKeyRowData = {
   id: string;
   name: string;
+  description?: string;
   operations: McpApiKeyOperationOption[];
   createdDate: Date;
   expiresAt: Date | undefined;

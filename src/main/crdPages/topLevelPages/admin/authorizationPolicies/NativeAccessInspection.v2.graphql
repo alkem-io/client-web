@@ -1,0 +1,27 @@
+query NativeAccessInspectionUsers($terms: String!) {
+  actors(filter: { types: ["user"], terms: $terms }, first: 20) {
+    edges {
+      node {
+        id
+        about {
+          displayName
+        }
+      }
+    }
+  }
+}
+
+mutation NativeAccessInspection($actor: UUID!, $target: UUID!) {
+  inspectAccess(actor: $actor, target: $target) {
+    privileges
+    proofs {
+      grantId
+      criterion
+      origin
+      privilege
+      path
+      basePrivilege
+      implicationId
+    }
+  }
+}

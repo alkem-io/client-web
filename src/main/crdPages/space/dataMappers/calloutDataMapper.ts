@@ -8,11 +8,13 @@ import {
   CalloutFormResponseVisibility,
   CalloutFormState,
   CalloutFramingType,
+  CalloutSelectionMode,
   CalloutVisibility,
   CollaboraDocumentType,
   type PollResultsDetail,
   type PollResultsVisibility,
   PollStatus,
+  SpaceCollectionCardVariant,
   TagsetType,
   VisualType,
 } from '@/core/apollo/generated/graphql-schema';
@@ -32,11 +34,13 @@ import type {
   CalloutDetailsModel,
   CalloutDetailsModelExtended,
 } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
+import { signedCopies } from '@/domain/collaboration/memo/model/MemoModel';
 import type { PollDetailsModel } from '@/domain/collaboration/poll/models/PollModels';
 import { nativeWhiteboard } from '@/domain/collaboration/whiteboard/nativeWhiteboard';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { mapLinkToCallToActionProps } from './callToActionDataMapper';
 import { postCommentRoom } from './commentDataMapper';
+import { contributorsSettingsFromPost } from './contributorCollectionDataMapper';
 import { mapMediaGalleryToViewProps } from './mediaGalleryDataMapper';
 
 /**
@@ -171,9 +175,7 @@ export function mapCalloutDetailsToPostCard(callout: CalloutDetailsModelExtended
         : undefined,
     framingMemoMarkdown: callout.framing.type === CalloutFramingType.Memo ? callout.framing.memo?.markdown : undefined,
     memoSignedCopiesCount:
-      callout.framing.type === CalloutFramingType.Memo
-        ? callout.framing.memo?.signatures?.filter(signature => signature.document).length
-        : undefined,
+      callout.framing.type === CalloutFramingType.Memo ? callout.framing.memo?.signedCopiesCount : undefined,
     framingMediaGallery:
       callout.framing.type === CalloutFramingType.MediaGallery
         ? (() => {
@@ -284,7 +286,7 @@ type PollSettings = {
 // Storage buckets are not served (021 tasks.md): upload controls of these surfaces have no bucket.
 const NO_BUCKET = { id: '', allowedMimeTypes: [], maxFileSize: 0 };
 
-const COLLABORA_TYPE: Partial<Record<DocType, CollaboraDocumentType>> = {
+export const COLLABORA_TYPE: Partial<Record<DocType, CollaboraDocumentType>> = {
   [DocType.OfficeText]: CollaboraDocumentType.Wordprocessing,
   [DocType.OfficeSheet]: CollaboraDocumentType.Spreadsheet,
   [DocType.OfficeSlides]: CollaboraDocumentType.Presentation,
@@ -343,7 +345,14 @@ function documentFraming(post: PostBodyFragment): NativeFraming {
     return { type: CalloutFramingType.Whiteboard, whiteboard: nativeWhiteboard(document, displayName) };
   }
   if (type === CalloutContributionType.Memo) {
-    return { type: CalloutFramingType.Memo, memo: { id: document.id, previewUrl: document.preview?.url } };
+    return {
+      type: CalloutFramingType.Memo,
+      memo: {
+        id: document.id,
+        previewUrl: document.preview?.url,
+        signedCopiesCount: signedCopies(document.attestations).length,
+      },
+    };
   }
   return {
     type: CalloutFramingType.CollaboraDocument,
@@ -463,6 +472,40 @@ const FRAMING_BY_KIND: Record<string, (post: PostBodyFragment) => NativeFraming>
   },
 };
 
+/**
+ * A contributors or spaces post's framing settings (legacy settings.framing.selection and .spaces): its selection mode
+ * from the post settings (post_kind contributors/spaces selection.mode), a custom selection's items being the ones its
+ * content serves the viewer, a contributors post's collection settings and a spaces post's card variant.
+ */
+function collectionFramingSettings(post: PostBodyFragment): Partial<CalloutDetailsModel['settings']['framing']> {
+  if (post.contentKind !== 'contributors' && post.contentKind !== 'spaces') return {};
+  const spaces = post.contentKind === 'spaces' ? (post.content as ContentOf<'SpacesContent'>) : undefined;
+  const contributors =
+    post.contentKind === 'contributors' ? (post.content as ContentOf<'ContributorsContent'>) : undefined;
+  const settings = ((spaces ?? contributors)?.settings ?? {}) as {
+    selection?: { mode?: string };
+    card_variant?: string;
+  };
+  const custom = settings.selection?.mode === 'custom';
+  return {
+    selection: {
+      mode: custom ? CalloutSelectionMode.Custom : CalloutSelectionMode.Auto,
+      selectedIds: !custom
+        ? []
+        : (spaces?.spaces.map(space => space.id) ?? contributors?.contributors?.map(actor => actor.id) ?? []),
+    },
+    ...(contributors !== undefined && { contributors: contributorsSettingsFromPost(contributors?.settings) }),
+    ...(spaces !== undefined && {
+      spaces: {
+        cardVariant:
+          settings.card_variant === 'expanded'
+            ? SpaceCollectionCardVariant.Expanded
+            : SpaceCollectionCardVariant.Compact,
+      },
+    }),
+  };
+}
+
 /** The legacy contribution type a post collects, from its response kind (and allowed document types). */
 export function responseContributionType(
   responseKind: string | null | undefined,
@@ -530,12 +573,19 @@ export function mapPostToCallout(
             : CalloutAllowedActors.Members,
         commentsEnabled: policy.comments_on_responses ?? true,
       },
-      framing: { commentsEnabled: post.commentsEnabled },
+      framing: { commentsEnabled: post.commentsEnabled, ...collectionFramingSettings(post) },
       visibility,
     },
     contributionDefaults: { defaultDisplayName: defaults.display_name, postDescription: defaults.description },
     comments: postCommentRoom(post),
     contributions: responses.map(({ id, sortOrder }) => ({ id, sortOrder })),
-    reactionsSummary: null,
+    reactionsSummary: post.reactions
+      ? {
+          total: post.reactions.total,
+          emojis: post.reactions.emojis,
+          myReactionEmoji: post.reactions.myReactionEmoji,
+          allowedEmojis: post.reactions.allowed,
+        }
+      : null,
   };
 }

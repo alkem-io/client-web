@@ -1,5 +1,5 @@
 import { useApolloClient } from '@apollo/client';
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useContext, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useV2InboxFacesQuery,
@@ -17,16 +17,12 @@ import {
 } from '@/core/apollo/generated-v2/graphql-schema';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import { useMatrixClient } from '@/core/matrix/activeClient';
-import { watchInboxVersion } from '@/core/matrix/inboxVersion';
 import useNavigate from '@/core/routing/useNavigate';
-import { playSound } from '@/core/sound/soundPlayer';
 import { NotificationsPanel } from '@/crd/components/notifications/NotificationsPanel';
-import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
-import { shouldPlayNotificationSound } from '@/main/inAppNotifications/shouldPlayNotificationSound';
 import { buildUserNotificationSettingsUrl } from '@/main/routing/urlBuilders';
 import { noticeContent, notificationItem } from './notificationItem';
 
-const NativeInbox = createContext<{ unread: number; open: () => void } | undefined>(undefined);
+const NativeInbox = createContext<{ unread: number; open: () => void; refresh: () => void } | undefined>(undefined);
 
 export const useNativeInbox = () => useContext(NativeInbox);
 
@@ -52,60 +48,44 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
   });
   const [mark, { loading: marking }] = useV2MarkInboxMutation();
 
-  // #10524: while the panel is open, a new inbox version leaves the list as the person reads it. The bell and the tab
+  // #10524: while the panel is open, a pushed unread count leaves the list as the person reads it. The bell and the tab
   // dots update at once, and a first page read beside the list tells whether anything newer than the list arrived for
   // the selected tab: the panel then offers to show it. A closed panel just refreshes, as before.
   const panelKey = actorPanel?.open ? `${actorId}:${category ?? ''}` : undefined;
   const [probe, setProbe] = useState<{ key: string; newest?: { id: string; createdAt: string } }>();
   const shown = useRef({ panelKey, categories });
   shown.current = { panelKey, categories };
-  useEffect(() => {
-    if (!client || !actorId) return;
-    return watchInboxVersion(client, actorId, () => {
-      const { panelKey: key, categories: selected } = shown.current;
-      if (!key) {
-        void refetch().catch(() => undefined);
-        return;
-      }
-      void apollo
-        .query<V2InboxQuery, V2InboxQueryVariables>({
-          query: V2InboxDocument,
-          variables: { showInbox: true, categories: selected },
-          fetchPolicy: 'no-cache',
-        })
-        .then(
-          ({ data: latest }) => {
-            if (latest?.viewer.id !== actorId) return;
-            updateQuery(previous =>
-              previous.viewer.id !== actorId
-                ? previous
-                : { ...previous, viewer: { ...previous.viewer, unread: latest.viewer.unread } }
-            );
-            const node = latest.notifications?.edges[0]?.node;
-            setProbe({ key, newest: node && { id: node.id, createdAt: node.createdAt } });
-          },
-          () => undefined
-        );
-    });
-  }, [actorId, apollo, client, refetch, updateQuery]);
+  // A pushed unread count (InAppNotificationCountSubscriber) refreshes the inbox.
+  const refresh = () => {
+    const { panelKey: key, categories: selected } = shown.current;
+    if (!key) {
+      void refetch().catch(() => undefined);
+      return;
+    }
+    void apollo
+      .query<V2InboxQuery, V2InboxQueryVariables>({
+        query: V2InboxDocument,
+        variables: { showInbox: true, categories: selected },
+        fetchPolicy: 'no-cache',
+      })
+      .then(
+        ({ data: latest }) => {
+          if (latest?.viewer.id !== actorId) return;
+          updateQuery(previous =>
+            previous.viewer.id !== actorId
+              ? previous
+              : { ...previous, viewer: { ...previous.viewer, unread: latest.viewer.unread } }
+          );
+          const node = latest.notifications?.edges[0]?.node;
+          setProbe({ key, newest: node && { id: node.id, createdAt: node.createdAt } });
+        },
+        () => undefined
+      );
+  };
 
   const inbox = data?.viewer.id === actorId ? data : undefined;
   const unread = inbox?.viewer.unread;
 
-  // Upstream's new-notification sound (16f797efe inAppNotificationCountSubscriber.ts): a strict increase of the
-  // unread count, never the first observed value, when the user's in-app notification sound is on.
-  const { userModel } = useCurrentUserContext();
-  const soundEnabled = userModel?.settings?.notification?.sound?.inAppNotification ?? true;
-  const previousUnread = useRef<number | null>(null);
-  const unreadCount = unread?.notifications;
-  useEffect(() => {
-    if (unreadCount === undefined) {
-      previousUnread.current = null;
-      return;
-    }
-    if (shouldPlayNotificationSound(previousUnread.current, unreadCount, soundEnabled)) playSound('notification');
-    previousUnread.current = unreadCount;
-  }, [unreadCount, soundEnabled]);
   const page = inbox?.notifications;
   const notices = page?.edges.map(({ node }) => ({ node, content: noticeContent(node.payload) })) ?? [];
   const newest = probe?.key === panelKey ? probe?.newest : undefined;
@@ -180,6 +160,7 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
           ? {
               unread: unread?.notifications ?? 0,
               open: () => setPanel({ actorId, open: true, category }),
+              refresh,
             }
           : undefined
       }

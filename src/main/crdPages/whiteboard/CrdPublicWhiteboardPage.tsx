@@ -130,7 +130,6 @@ export default function CrdPublicWhiteboardPage() {
         lastSuccessfulSavedDate={lastSuccessfulSavedDate}
         actions={{
           onCancel: handleClose,
-          onUpdate: async () => ({ success: true }),
           onChangeDisplayName: async () => {},
           onDelete: async () => {},
           setLastSuccessfulSavedDate,

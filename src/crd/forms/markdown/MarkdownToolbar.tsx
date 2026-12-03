@@ -19,6 +19,7 @@ import { EmojiPicker } from '@/crd/components/common/EmojiPicker';
 import { cn } from '@/crd/lib/utils';
 import { Separator } from '@/crd/primitives/separator';
 import { isEditorReady } from './isEditorReady';
+import type { AttachImageSource } from './sharedExtensions';
 import { ToolbarButton } from './ToolbarButton';
 import { ToolbarEmbedDialog } from './ToolbarEmbedDialog';
 import { ToolbarImageDialog } from './ToolbarImageDialog';
@@ -31,6 +32,7 @@ type MarkdownToolbarProps = {
   className?: string;
   collaborative?: boolean;
   onImageUpload?: (file: File) => Promise<string>;
+  attachImageSource?: AttachImageSource;
   iframeAllowedUrls?: string[];
   onError?: (message: string) => void;
   hideImageOptions?: boolean;
@@ -43,6 +45,7 @@ export function MarkdownToolbar({
   className,
   collaborative = false,
   onImageUpload,
+  attachImageSource,
   iframeAllowedUrls,
   onError,
   hideImageOptions = false,
@@ -176,7 +179,14 @@ export function MarkdownToolbar({
       <ToolbarLinkDialog editor={editor} />
 
       {/* Image */}
-      {!hideImageOptions && <ToolbarImageDialog editor={editor} onImageUpload={onImageUpload} onError={onError} />}
+      {!hideImageOptions && (
+        <ToolbarImageDialog
+          editor={editor}
+          onImageUpload={onImageUpload}
+          attachImageSource={attachImageSource}
+          onError={onError}
+        />
+      )}
 
       {/* Embed */}
       {!hideImageOptions && !hideEmbedOption && (

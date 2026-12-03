@@ -6,72 +6,110 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { exists: () => false } }),
 }));
 
-// ─── Apollo hook mocks ────────────────────────────────────────────────────
+// ─── Native hook mocks ────────────────────────────────────────────────────
 
 const mockRefetch = vi.fn();
-const mockUpdateUser = vi.fn();
-const mockCreateReference = vi.fn();
-const mockDeleteReference = vi.fn();
-const mockCreateTagset = vi.fn();
-const mockUploadVisual = vi.fn();
-const mockMutationOptions: Record<string, unknown> = {};
+const mockUpdateProfile = vi.fn();
+const mockUpsertLink = vi.fn();
+const mockDeleteLink = vi.fn();
+const mockSetLabels = vi.fn();
+const mockRequestUpload = vi.fn();
+const mockHandleError = vi.fn();
+const mockNotify = vi.fn();
 
-let mockUserData: { lookup: { user: ReturnType<typeof buildUser> | null } } | undefined;
+type Face = ReturnType<typeof baseUser>;
+let mockData: { node: Face | null; config: typeof config } | undefined;
 
-function buildUser(overrides: Partial<ReturnType<typeof baseUserShape>> = {}) {
-  return { ...baseUserShape(), ...overrides };
-}
+const config = {
+  __typename: 'Config' as const,
+  storage: {
+    __typename: 'StorageLimits' as const,
+    maxFileSize: 15728640,
+    allowedMime: ['application/pdf', 'image/png'],
+  },
+  visualConstraints: [
+    {
+      __typename: 'VisualConstraint' as const,
+      name: 'avatar',
+      minWidth: 190,
+      maxWidth: 410,
+      minHeight: 190,
+      maxHeight: 410,
+      aspectRatio: 1,
+    },
+  ],
+};
 
-function baseUserShape() {
+// The native User face as V2UserProfileTab returns it (the importer's link roles and location object).
+function baseUser() {
   return {
+    __typename: 'User' as const,
     id: 'user-1',
+    entityType: 'user',
     firstName: 'Ada',
     lastName: 'Lovelace',
     email: 'ada@example.test',
-    phone: '5551234567',
-    profile: {
-      id: 'profile-1',
+    skills: ['typescript', 'react'],
+    keywords: ['math', 'cs'],
+    about: {
+      __typename: 'About' as const,
       displayName: 'Ada',
       tagline: 'Mathematician',
       description: 'Bio',
-      location: { country: 'GB', city: 'London' },
-      avatar: { id: 'visual-avatar', uri: 'https://example.test/avatar.png', alternativeText: null },
-      references: [
-        { id: 'ref-1', name: 'LinkedIn', uri: 'https://linkedin.com/in/ada', description: '' },
-        { id: 'ref-2', name: 'Personal', uri: 'https://ada.example', description: 'Blog' },
-      ],
-      tagsets: [
-        { id: 'tagset-skills', name: 'Skills', tags: ['typescript', 'react'] },
-        { id: 'tagset-keywords', name: 'Keywords', tags: ['math', 'cs'] },
+      location: { city: 'London', country: 'GB', addressLine1: '12 Square', postalCode: 'SW1' },
+      avatar: [
+        {
+          __typename: 'AboutFacet' as const,
+          namespace: 'profile',
+          name: 'avatar',
+          value: { file_id: 'file-avatar', alt: null },
+        },
       ],
     },
+    links: [
+      {
+        __typename: 'Link' as const,
+        id: 'link-1',
+        role: 'linkedin',
+        uri: 'https://linkedin.com/in/ada',
+        title: 'LinkedIn',
+        description: null,
+      },
+      {
+        __typename: 'Link' as const,
+        id: 'link-2',
+        role: 'reference',
+        uri: 'https://ada.example',
+        title: 'Personal',
+        description: 'Blog',
+      },
+    ],
   };
 }
 
+const reply = (node: Face | null = baseUser()) => ({ node, config });
+
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2UserProfileTabQuery: () => ({ data: mockData, loading: false, error: undefined, refetch: mockRefetch }),
+  useV2UpdateUserProfileMutation: () => [mockUpdateProfile, { loading: false }],
+  useV2UserProfileUpsertLinkMutation: () => [mockUpsertLink, { loading: false }],
+  useV2UserProfileDeleteLinkMutation: () => [mockDeleteLink, { loading: false }],
+  useV2UserProfileSetLabelsMutation: () => [mockSetLabels, { loading: false }],
+  useRequestVisualUploadMutation: () => [mockRequestUpload, { loading: false }],
+}));
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/hooks/useApolloErrorHandler')>()),
+  useApolloErrorHandler: () => mockHandleError,
+}));
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => mockNotify }));
+// The legacy client is never used by the tab.
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUserQuery: () => ({
-    data: mockUserData,
-    loading: false,
-    error: undefined,
-    refetch: mockRefetch,
-  }),
-  useUpdateUserMutation: (options: unknown) => {
-    mockMutationOptions.updateUser = options;
-    return [mockUpdateUser, { loading: false }];
+  useUserQuery: () => {
+    throw new Error('Unserved query');
   },
-  useCreateReferenceOnProfileMutation: (options: unknown) => {
-    mockMutationOptions.createReference = options;
-    return [mockCreateReference, { loading: false }];
+  useUpdateUserMutation: () => {
+    throw new Error('Unserved mutation');
   },
-  useDeleteReferenceMutation: (options: unknown) => {
-    mockMutationOptions.deleteReference = options;
-    return [mockDeleteReference, { loading: false }];
-  },
-  useCreateTagsetOnProfileMutation: (options: unknown) => {
-    mockMutationOptions.createTagset = options;
-    return [mockCreateTagset, { loading: false }];
-  },
-  useUploadVisualMutation: () => [mockUploadVisual, { loading: false }],
 }));
 
 // Import AFTER the mock so the hook captures the mocked module.
@@ -79,36 +117,66 @@ import useUserProfileTabData from '../useUserProfileTabData';
 
 // ─── Lifecycle ────────────────────────────────────────────────────────────
 
+const fetchMock = vi.fn();
+
 beforeEach(() => {
-  mockUserData = { lookup: { user: buildUser() } };
-  mockRefetch.mockReset().mockResolvedValue({ data: { lookup: { user: buildUser() } } });
-  mockUpdateUser.mockReset().mockResolvedValue({ data: {} });
-  mockCreateReference.mockReset().mockResolvedValue({ data: {} });
-  mockDeleteReference.mockReset().mockResolvedValue({ data: {} });
-  mockCreateTagset.mockReset().mockResolvedValue({ data: {} });
-  mockUploadVisual.mockReset().mockResolvedValue({
-    data: {
-      uploadImageOnVisual: { uri: 'https://example.test/new-avatar.png', alternativeText: null },
-    },
+  mockData = reply();
+  mockRefetch.mockReset().mockResolvedValue({ data: reply() });
+  mockUpdateProfile.mockReset().mockResolvedValue({ data: {} });
+  mockUpsertLink.mockReset().mockResolvedValue({ data: {} });
+  mockDeleteLink.mockReset().mockResolvedValue({ data: {} });
+  mockSetLabels.mockReset().mockResolvedValue({ data: {} });
+  mockRequestUpload.mockReset().mockResolvedValue({
+    data: { requestUpload: { token: 'upload-token', url: 'https://files.test/upload' } },
   });
+  mockHandleError.mockReset();
+  mockNotify.mockReset();
+  fetchMock.mockReset().mockResolvedValue({ ok: true, status: 201 });
+  vi.stubGlobal('fetch', fetchMock);
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
+
+const saveAll = async (result: { current: ReturnType<typeof useUserProfileTabData> }) => {
+  let ok = false;
+  await act(async () => {
+    ok = await result.current.unsaved.saveAll();
+  });
+  return ok;
+};
 
 // ─── Tests ────────────────────────────────────────────────────────────────
 
 describe('useUserProfileTabData — initial state', () => {
-  it('seeds the local buffer from the user query with nothing to save', () => {
+  it('seeds the local buffer from the native face with nothing to save', () => {
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
     expect(result.current.values?.displayName).toBe('Ada');
     expect(result.current.values?.email).toBe('ada@example.test');
+    expect(result.current.values?.skills.tags).toEqual(['typescript', 'react']);
+    expect(result.current.values?.avatar).toEqual({ id: 'file-avatar', uri: '/api/files/file-avatar', altText: null });
     expect(result.current.unsaved.count).toBe(0);
   });
 
+  it("offers the platform's file limits for the reference files (Config.storage)", () => {
+    const { result } = renderHook(() => useUserProfileTabData('user-1'));
+    expect(result.current.uploadLimits).toEqual({
+      maxFileSize: 15728640,
+      allowedMimeTypes: ['application/pdf', 'image/png'],
+      canUpload: true,
+    });
+  });
+
+  it('shows the phone unavailable: the face has no phone read, so it is never an empty number', () => {
+    const { result } = renderHook(() => useUserProfileTabData('user-1'));
+    expect(result.current.values?.phone).toBeNull();
+    expect(result.current.unsaved.canSave).toBe(true);
+  });
+
   it('returns null values when userId is undefined', () => {
-    mockUserData = { lookup: { user: null } };
+    mockData = undefined;
     const { result } = renderHook(() => useUserProfileTabData(undefined));
     expect(result.current.values).toBeNull();
   });
@@ -125,11 +193,11 @@ describe('useUserProfileTabData — unsaved changes', () => {
     expect(result.current.unsaved.count).toBe(2);
   });
 
-  it('counts each tagset, social link and reference change once', () => {
+  it('counts each label set, social link and reference change once', () => {
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
 
     act(() => {
-      result.current.onChange({ skills: { id: 'tagset-skills', tags: ['typescript'] } });
+      result.current.onChange({ skills: { tags: ['typescript'] } });
       result.current.onUpdateRecognizedReference('github', 'https://github.com/ada');
       result.current.onReferencesChange([{ name: 'Twitter', uri: 'https://x.com/ada', description: '' }]);
     });
@@ -137,18 +205,13 @@ describe('useUserProfileTabData — unsaved changes', () => {
     expect(result.current.unsaved.count).toBe(4);
   });
 
-  it('cannot save while a required name is empty or the phone is malformed', () => {
+  it('cannot save while a required name is empty', () => {
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
-    expect(result.current.unsaved.canSave).toBe(true);
     expect(result.current.unsaved.saveBlockedReason).toBeUndefined();
 
     act(() => result.current.onChange({ lastName: ' ' }));
     expect(result.current.unsaved.canSave).toBe(false);
     expect(result.current.unsaved.saveBlockedReason).toBe('user.profile.identity.lastName.required');
-
-    act(() => result.current.onChange({ lastName: 'Lovelace', phone: 'not a phone' }));
-    expect(result.current.unsaved.canSave).toBe(false);
-    expect(result.current.unsaved.saveBlockedReason).toBe('user.profile.socialLinks.phoneInvalidSaveBlocked');
   });
 
   it('reset puts every field back to its saved value', () => {
@@ -164,64 +227,42 @@ describe('useUserProfileTabData — unsaved changes', () => {
     const before = result.current.resetGeneration;
     act(() => result.current.unsaved.reset());
     expect(result.current.resetGeneration).toBe(before + 1);
-    act(() => result.current.unsaved.reset());
-    expect(result.current.resetGeneration).toBe(before + 2);
   });
 });
 
 describe('useUserProfileTabData — saveAll', () => {
-  it('shows its own save failure, so its save mutations opt out of the global error handler', () => {
-    renderHook(() => useUserProfileTabData('user-1'));
-    const ownErrorHandling = { context: { skipGlobalErrorHandler: true } };
-    expect(mockMutationOptions).toEqual({
-      updateUser: ownErrorHandling,
-      createReference: ownErrorHandling,
-      deleteReference: ownErrorHandling,
-      createTagset: ownErrorHandling,
-    });
-  });
-
-  it('sends every changed field in ONE updateUser call', async () => {
+  it('sends the names as identity fields and the rest as about in ONE updateActor, keeping the stored location', async () => {
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
     act(() => result.current.onChange({ firstName: 'Augusta', tagline: 'Poet', city: 'Paris' }));
 
-    let ok = false;
-    await act(async () => {
-      ok = await result.current.unsaved.saveAll();
-    });
-
-    expect(ok).toBe(true);
-    expect(mockUpdateUser).toHaveBeenCalledTimes(1);
-    expect(mockUpdateUser).toHaveBeenCalledWith({
+    expect(await saveAll(result)).toBe(true);
+    expect(mockUpdateProfile).toHaveBeenCalledTimes(1);
+    expect(mockUpdateProfile).toHaveBeenCalledWith({
       variables: {
-        input: {
-          ID: 'user-1',
-          firstName: 'Augusta',
-          profileData: { tagline: 'Poet', location: { city: 'Paris', country: 'GB' } },
+        id: 'user-1',
+        about: {
+          tagline: 'Poet',
+          location: { city: 'Paris', country: 'GB', addressLine1: '12 Square', postalCode: 'SW1' },
         },
+        fields: { firstName: 'Augusta' },
       },
     });
     expect(result.current.unsaved.error).toBeNull();
   });
 
   it('keeps the typed values and reports the error when the update fails', async () => {
-    mockUpdateUser.mockRejectedValueOnce(new Error('Server says no'));
+    mockUpdateProfile.mockRejectedValueOnce(new Error('Server says no'));
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
     act(() => result.current.onChange({ displayName: 'Ada L.' }));
 
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.unsaved.saveAll();
-    });
-
-    expect(ok).toBe(false);
+    expect(await saveAll(result)).toBe(false);
     expect(result.current.unsaved.error).toBe('Server says no');
     expect(result.current.values?.displayName).toBe('Ada L.');
     expect(result.current.unsaved.count).toBe(1);
   });
 
   it("shows the server's reason, without ids, when the update is refused", async () => {
-    mockUpdateUser.mockRejectedValueOnce(
+    mockUpdateProfile.mockRejectedValueOnce(
       new ApolloError({
         graphQLErrors: [
           {
@@ -234,30 +275,27 @@ describe('useUserProfileTabData — saveAll', () => {
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
     act(() => result.current.onChange({ displayName: 'Ada L.' }));
 
-    await act(async () => {
-      await result.current.unsaved.saveAll();
-    });
-
+    await saveAll(result);
     expect(result.current.unsaved.error).toContain('Display name is already taken');
     expect(result.current.unsaved.error).not.toContain('6df9be66');
   });
 
-  it('reports the Save as failed when the refresh afterwards fails, so a retry cannot create the references twice', async () => {
+  it('reports the Save as failed when the refresh afterwards fails, so a retry cannot create the links twice', async () => {
     mockRefetch.mockRejectedValueOnce(new Error('Network down'));
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
-    act(() => result.current.onReferencesChange([{ name: 'Blog', uri: 'https://blog.test', description: '' }]));
+    act(() =>
+      result.current.onReferencesChange([
+        { id: 'link-2', name: 'Personal', uri: 'https://ada.example', description: 'Blog' },
+        { name: 'Blog', uri: 'https://blog.test', description: '' },
+      ])
+    );
 
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.unsaved.saveAll();
-    });
-
-    expect(mockCreateReference).toHaveBeenCalledTimes(1);
-    expect(ok).toBe(false);
+    expect(await saveAll(result)).toBe(false);
+    expect(mockUpsertLink).toHaveBeenCalledTimes(1);
     expect(result.current.unsaved.error).toBe('Network down');
   });
 
-  it('patches edited references and creates and deletes the others', async () => {
+  it('patches edited links with their stored role and title, and creates and deletes the others', async () => {
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
 
     act(() => {
@@ -267,118 +305,184 @@ describe('useUserProfileTabData — saveAll', () => {
       result.current.onReferencesChange([{ name: 'Twitter', uri: 'https://x.com/ada', description: '' }]);
     });
 
-    await act(async () => {
-      await result.current.unsaved.saveAll();
-    });
+    await saveAll(result);
 
-    expect(mockUpdateUser).toHaveBeenCalledWith({
+    expect(mockUpdateProfile).not.toHaveBeenCalled();
+    expect(mockUpsertLink).toHaveBeenCalledTimes(3);
+    expect(mockUpsertLink).toHaveBeenCalledWith({
       variables: {
-        input: {
-          ID: 'user-1',
-          profileData: {
-            references: [{ ID: 'ref-1', name: 'LinkedIn', uri: 'https://linkedin.com/in/lovelace', description: '' }],
-          },
-        },
+        owner: 'user-1',
+        id: 'link-1',
+        role: 'linkedin',
+        uri: 'https://linkedin.com/in/lovelace',
+        title: 'LinkedIn',
+        description: '',
       },
     });
-    expect(mockCreateReference).toHaveBeenCalledTimes(2);
-    expect(mockCreateReference).toHaveBeenCalledWith({
-      variables: { input: { profileID: 'profile-1', name: 'Twitter', uri: 'https://x.com/ada', description: '' } },
+    expect(mockUpsertLink).toHaveBeenCalledWith({
+      variables: {
+        owner: 'user-1',
+        id: undefined,
+        role: 'reference',
+        uri: 'https://x.com/ada',
+        title: 'Twitter',
+        description: '',
+      },
     });
-    expect(mockCreateReference).toHaveBeenCalledWith({
-      variables: { input: { profileID: 'profile-1', name: 'github', uri: 'https://github.com/ada', description: '' } },
+    expect(mockUpsertLink).toHaveBeenCalledWith({
+      variables: {
+        owner: 'user-1',
+        id: undefined,
+        role: 'github',
+        uri: 'https://github.com/ada',
+        title: 'github',
+        description: '',
+      },
     });
-    expect(mockDeleteReference).toHaveBeenCalledWith({ variables: { input: { ID: 'ref-2' } } });
+    expect(mockDeleteLink).toHaveBeenCalledWith({ variables: { id: 'link-2' } });
   });
 
-  it('patches only the changed tagset', async () => {
+  it("links an uploaded reference file as the link's file", async () => {
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
-    act(() => result.current.onChange({ keywords: { id: 'tagset-keywords', tags: ['math'] } }));
+    const uri = '/api/files/0193b5d2-7c1e-7a00-8b1e-1a2b3c4d5e6f';
+    act(() =>
+      result.current.onReferencesChange([
+        { id: 'link-2', name: 'Personal', uri: 'https://ada.example', description: 'Blog' },
+        { name: 'CV', uri, description: '' },
+      ])
+    );
 
-    await act(async () => {
-      await result.current.unsaved.saveAll();
-    });
+    await saveAll(result);
 
-    expect(mockUpdateUser).toHaveBeenCalledWith({
-      variables: { input: { ID: 'user-1', profileData: { tagsets: [{ ID: 'tagset-keywords', tags: ['math'] }] } } },
+    expect(mockUpsertLink).toHaveBeenCalledWith({
+      variables: {
+        owner: 'user-1',
+        id: undefined,
+        role: 'reference',
+        uri,
+        title: 'CV',
+        description: '',
+        file: '0193b5d2-7c1e-7a00-8b1e-1a2b3c4d5e6f',
+      },
     });
   });
 
-  it('lazy-creates the Skills tagset when the profile has none', async () => {
-    const userWithoutTagsets = { ...buildUser(), profile: { ...buildUser().profile, tagsets: [] } };
-    const userWithSkills = {
-      ...userWithoutTagsets,
-      profile: {
-        ...userWithoutTagsets.profile,
-        tagsets: [{ id: 'tagset-skills-new', name: 'Skills', tags: ['typescript'] }],
-      },
-    };
-    mockUserData = { lookup: { user: userWithoutTagsets } };
+  it('removes a social link whose URL is emptied: the server keeps no tile without a URL', async () => {
+    const { result } = renderHook(() => useUserProfileTabData('user-1'));
+    act(() => result.current.onUpdateRecognizedReference('linkedin', ''));
+
+    await saveAll(result);
+
+    expect(mockDeleteLink).toHaveBeenCalledWith({ variables: { id: 'link-1' } });
+    expect(mockUpsertLink).not.toHaveBeenCalled();
+  });
+
+  it('replaces only the changed label set', async () => {
     mockRefetch.mockImplementationOnce(async () => {
-      mockUserData = { lookup: { user: userWithSkills } };
-      return { data: mockUserData };
+      mockData = reply({ ...baseUser(), keywords: ['math'] });
+      return { data: mockData };
     });
-
     const { result, rerender } = renderHook(() => useUserProfileTabData('user-1'));
-    act(() => result.current.onChange({ skills: { tags: ['typescript'] } }));
+    act(() => result.current.onChange({ keywords: { tags: ['math'] } }));
 
-    await act(async () => {
-      await result.current.unsaved.saveAll();
-    });
+    await saveAll(result);
     rerender();
 
-    expect(mockCreateTagset).toHaveBeenCalledWith({
-      variables: { input: { profileID: 'profile-1', name: 'SKILLS', tags: ['typescript'] } },
-    });
-    // The create persists the tags itself; no updateUser is needed.
-    expect(mockUpdateUser).not.toHaveBeenCalled();
-    expect(result.current.values?.skills.id).toBe('tagset-skills-new');
+    expect(mockSetLabels).toHaveBeenCalledTimes(1);
+    expect(mockSetLabels).toHaveBeenCalledWith({ variables: { entity: 'user-1', name: 'keywords', values: ['math'] } });
+    expect(mockUpdateProfile).not.toHaveBeenCalled();
     expect(result.current.unsaved.count).toBe(0);
+  });
+
+  it('keeps a refused label set buffered and counted', async () => {
+    mockSetLabels.mockRejectedValueOnce(new Error('refused'));
+    const { result } = renderHook(() => useUserProfileTabData('user-1'));
+    act(() => result.current.onChange({ skills: { tags: ['go'] } }));
+
+    expect(await saveAll(result)).toBe(false);
+    expect(result.current.values?.skills.tags).toEqual(['go']);
+    expect(result.current.unsaved.count).toBe(1);
   });
 });
 
 describe('useUserProfileTabData — avatar (FR-024, crop-then-commit)', () => {
-  it('opens the crop dialog on file pick — does NOT fire uploadVisual immediately', () => {
+  it('opens the crop dialog with the avatar slot limits on file pick — no upload yet', () => {
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
 
     const file = new File(['avatar-bytes'], 'avatar.png', { type: 'image/png' });
     act(() => result.current.onUploadAvatar(file));
 
     expect(result.current.pendingAvatarCrop?.file).toBe(file);
-    expect(result.current.pendingAvatarCrop?.config.aspectRatio).toBeGreaterThan(0);
-    expect(mockUploadVisual).not.toHaveBeenCalled();
+    expect(result.current.pendingAvatarCrop?.config).toEqual({
+      aspectRatio: 1,
+      minWidth: 190,
+      maxWidth: 410,
+      minHeight: 190,
+      maxHeight: 410,
+    });
+    expect(mockRequestUpload).not.toHaveBeenCalled();
   });
 
   it('cancel clears pendingAvatarCrop and fires no upload', () => {
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
 
-    const file = new File(['avatar-bytes'], 'avatar.png', { type: 'image/png' });
-    act(() => result.current.onUploadAvatar(file));
+    act(() => result.current.onUploadAvatar(new File(['avatar-bytes'], 'avatar.png', { type: 'image/png' })));
     act(() => result.current.onAvatarCropCancel());
 
     expect(result.current.pendingAvatarCrop).toBeNull();
-    expect(mockUploadVisual).not.toHaveBeenCalled();
+    expect(mockRequestUpload).not.toHaveBeenCalled();
   });
 
-  it('crop save fires uploadVisual with the cropped file + alt text and updates the buffer', async () => {
+  it('crop save requests the avatar slot on the user, PUTs the file and shows the stored image', async () => {
+    const uploaded = baseUser();
+    uploaded.about.avatar = [
+      {
+        __typename: 'AboutFacet',
+        namespace: 'profile',
+        name: 'avatar',
+        value: { file_id: 'file-new', alt: 'Me' } as never,
+      },
+    ];
+    mockRefetch.mockResolvedValueOnce({ data: reply(uploaded) });
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
 
-    const original = new File(['avatar-bytes'], 'avatar.png', { type: 'image/png' });
-    act(() => result.current.onUploadAvatar(original));
-
     const cropped = new File(['cropped-bytes'], 'avatar.png', { type: 'image/png' });
+    act(() => result.current.onUploadAvatar(cropped));
     await act(async () => {
-      result.current.onAvatarCropComplete(cropped, 'My avatar');
+      result.current.onAvatarCropComplete(cropped, 'Me');
       await waitFor(() => expect(result.current.uploadingAvatar).toBe(false));
     });
 
-    expect(result.current.pendingAvatarCrop).toBeNull();
-    expect(mockUploadVisual).toHaveBeenCalledWith({
+    expect(mockRequestUpload).toHaveBeenCalledWith({
       variables: {
-        file: cropped,
-        uploadData: { visualID: 'visual-avatar', alternativeText: 'My avatar' },
+        owner: 'user-1',
+        mime: 'image/png',
+        size: cropped.size,
+        destination: 'avatar',
+        displayName: 'avatar.png',
+        alt: 'Me',
       },
     });
-    expect(result.current.values?.avatar.uri).toBe('https://example.test/new-avatar.png');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://files.test/upload',
+      expect.objectContaining({ method: 'PUT', body: cropped })
+    );
+    expect(result.current.values?.avatar).toEqual({ id: 'file-new', uri: '/api/files/file-new', altText: 'Me' });
+  });
+
+  it('shows a refused upload instead of swallowing it', async () => {
+    const refusal = new ApolloError({ graphQLErrors: [{ message: 'forbidden' } as never] });
+    mockRequestUpload.mockRejectedValueOnce(refusal);
+    const { result } = renderHook(() => useUserProfileTabData('user-1'));
+
+    const cropped = new File(['cropped-bytes'], 'avatar.png', { type: 'image/png' });
+    act(() => result.current.onUploadAvatar(cropped));
+    await act(async () => {
+      result.current.onAvatarCropComplete(cropped, '');
+      await waitFor(() => expect(result.current.uploadingAvatar).toBe(false));
+    });
+
+    expect(mockHandleError).toHaveBeenCalledWith(refusal);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

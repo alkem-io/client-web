@@ -5,7 +5,6 @@ import {
   CalloutFormResponseVisibility,
   CalloutFormState,
   type CreateCalloutFormInput,
-  type UpdateCalloutFormInput,
 } from '@/core/apollo/generated/graphql-schema';
 import { createFormOption, createFormQuestion, isChoiceKind } from '@/crd/forms/callout/formValues';
 import type {
@@ -90,18 +89,6 @@ export const mapFormValuesToCreateInput = ({
   settings: settingsToServer(settings),
 });
 
-const questionsToUpdateInput = (questions: FormQuestionValue[]) =>
-  questions.map(question => ({
-    id: question.id,
-    prompt: question.prompt.trim(),
-    explanation: trimmedExplanation(question),
-    type: QUESTION_KIND_TO_SERVER[question.type],
-    required: question.required,
-    options: isChoiceKind(question.type)
-      ? question.options.map(option => ({ id: option.id, label: option.label.trim() }))
-      : undefined,
-  }));
-
 /** The Form-definition slice of the callout form values. */
 type FormDefinitionFields = {
   formTitle: string;
@@ -116,34 +103,6 @@ export const formDefinitionChanged = (current: FormDefinitionFields, initial: Fo
   current.formDescription !== initial.formDescription ||
   !isEqual(current.formQuestions, initial.formQuestions) ||
   !isEqual(current.formSettings, initial.formSettings);
-
-/** What the editor was opened with; the parts of an update that still equal it are left out. */
-export type FormDefinitionInitialValue = Pick<FormDefinitionValue, 'title' | 'description' | 'questions'>;
-
-/**
- * Settings plus, for `updateCalloutForm`, only the parts of the definition the admin changed. The server
- * treats an omitted `title`, `description` or `questions` as "unchanged" (and `questions` as a full
- * replacement), so a part that still equals what the editor was opened with is left out — a settings-only
- * save must not overwrite a title, a description or questions another admin changed in the meantime. A
- * changed title or description is sent trimmed; '' clears it. Without `initial`, everything is sent.
- */
-export const mapFormValuesToUpdateInput = (
-  formID: string,
-  { title, description, questions, settings }: FormDefinitionValue,
-  initial?: FormDefinitionInitialValue
-): UpdateCalloutFormInput => {
-  const mapped = questionsToUpdateInput(questions);
-  const questionsUnchanged = initial !== undefined && isEqual(mapped, questionsToUpdateInput(initial.questions));
-  const titleUnchanged = initial !== undefined && title.trim() === initial.title.trim();
-  const descriptionUnchanged = initial !== undefined && description.trim() === initial.description.trim();
-  return {
-    formID,
-    ...(titleUnchanged ? {} : { title: title.trim() }),
-    ...(descriptionUnchanged ? {} : { description: description.trim() }),
-    ...(questionsUnchanged ? {} : { questions: mapped }),
-    settings: settingsToServer(settings),
-  };
-};
 
 export const formSettingsFromServer = (settings: CalloutFormDetailsModel['settings']): FormSettingsValue => ({
   visibility: settings.visibility === CalloutFormResponseVisibility.Members ? 'MEMBERS' : 'ADMINS',

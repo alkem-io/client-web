@@ -24,6 +24,12 @@ export function nativeRouteData(resolution: Resolution): Partial<UrlResolverCont
   if (space) spaces.push(space);
   const hierarchy = [...new Map(spaces.map(value => [value.id, value])).values()].sort((a, b) => a.depth - b.depth);
   const path = hierarchy.every((value, index) => value.depth === index) ? hierarchy.map(value => value.id) : undefined;
+  const pack =
+    node?.entityType === 'innovation_pack'
+      ? node
+      : node?.entityType === 'template'
+        ? resolution.ancestors.find(ancestor => ancestor.entityType === 'innovation_pack')
+        : undefined;
   const type =
     node?.entityType === 'user'
       ? UrlType.User
@@ -31,7 +37,7 @@ export function nativeRouteData(resolution: Resolution): Partial<UrlResolverCont
         ? UrlType.Organization
         : node?.entityType === 'virtual_contributor'
           ? UrlType.VirtualContributor
-          : node?.entityType === 'space' && (node as RouteSpace).kind === SpaceKind.Pack
+          : pack || (node?.entityType === 'space' && (node as RouteSpace).kind === SpaceKind.Pack)
             ? UrlType.InnovationPacks
             : (node?.entityType === 'space' && (node as RouteSpace).kind === SpaceKind.Homepage) ||
                 node?.entityType === 'innovation_hub'
@@ -50,7 +56,7 @@ export function nativeRouteData(resolution: Resolution): Partial<UrlResolverCont
     organizationId: node?.entityType === 'organization' ? node.id : undefined,
     vcId: node?.entityType === 'virtual_contributor' ? node.id : undefined,
     innovationPackId:
-      node?.entityType === 'space' && (node as RouteSpace).kind === SpaceKind.Pack ? node.id : undefined,
+      pack?.id ?? (node?.entityType === 'space' && (node as RouteSpace).kind === SpaceKind.Pack ? node.id : undefined),
     // /hub/<slug> resolves to the hub itself (node, entity type innovation_hub); a hub host resolves its homepage.
     innovationHubId: node?.entityType === 'innovation_hub' ? node.id : resolution.homepage?.id,
     postId: node?.entityType === 'post' ? node.id : undefined,

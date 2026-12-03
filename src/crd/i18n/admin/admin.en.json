@@ -149,21 +149,18 @@
     "legacyRolesNoHolders": "No one currently holds a legacy role."
   },
   "authPolicies": {
-    "idLabel": "Authorisation Policy ID",
-    "lookup": "Get Authorisation Policy",
-    "notFound": "No policy found for that ID.",
-    "type": "Type",
-    "credentialRules": "Credential Rules",
-    "privilegeRules": "Privilege Rules",
-    "cascade": "Cascade",
-    "grantedPrivileges": "Granted Privileges",
-    "criteria": "Criteria",
-    "sourcePrivilege": "Source Privilege",
-    "true": "True",
-    "false": "False",
-    "userLookup": "User privileges",
-    "userSearchPlaceholder": "Search for a user or paste a user ID",
-    "privilegesForUser": "Privileges for {{name}}"
+    "targetId": "Target entity ID",
+    "actorId": "Actor ID",
+    "lookup": "Inspect access",
+    "grantedPrivileges": "Granted privileges",
+    "noPrivileges": "This actor has no privileges on the target.",
+    "inspectionUnavailable": "Access inspection is unavailable.",
+    "proofs": "Grant provenance",
+    "proofsUnavailable": "Grant provenance is unavailable.",
+    "provenance": "Grant {{grantId}}, criterion {{criterion}}, base privilege {{basePrivilege}}",
+    "implication": "Implication {{id}}",
+    "userLookup": "Find a user",
+    "userSearchPlaceholder": "Search by name"
   },
   "transfer": {
     "warning": "Danger: these operations are irreversible.",

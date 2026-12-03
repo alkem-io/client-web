@@ -1,4 +1,3 @@
-import { useCommunityGuidelinesQuery, useSpaceAboutDetailsQuery } from '@/core/apollo/generated/apollo-hooks';
 import { LicenseEntitlementType } from '@/core/apollo/generated/graphql-schema';
 import { pageSpace } from '@/domain/space/context/spacePageShellMapper';
 import { useSpace } from '@/domain/space/context/useSpace';
@@ -17,8 +16,7 @@ type UseCrdSpaceCommunityParams = {
    *  contactLeads NOR virtualContributors is configured on the active tab
    *  (FR-019) — those two widgets genuinely share this one query. */
   skipContributors?: boolean;
-  /** Suppresses the community-guidelines content fetch — gated solely on the
-   *  `guidelines` widget's presence. */
+  /** Suppresses the guidelines mapping when the widget is absent. */
   skipGuidelines?: boolean;
 };
 
@@ -27,7 +25,7 @@ export function useCrdSpaceCommunity({ skipContributors, skipGuidelines }: UseCr
 
   const roleSetId = space.about.membership?.roleSetID;
   // 021 F045/F047/F048: leads and guidelines from the page's D2 Space document, read from the cache; the VC members are
-  // their widget's members read (SpaceVirtualContributors) and the guidelines references the CommunityGuidelines read.
+  // their widget's members read (SpaceVirtualContributors).
   const spaceId = space.id || undefined;
   const doc = pageSpace(useSpacePageData(spaceId, 'space')?.node, spaceId);
   const leads = skipContributors ? undefined : doc?.leads;
@@ -51,28 +49,11 @@ export function useCrdSpaceCommunity({ skipContributors, skipGuidelines }: UseCr
     .map(edge => mapVirtualContributorToSidebar(actorProfile(edge.node.actor)))
     .filter((vc): vc is SidebarVirtualContributorData => vc !== undefined);
 
-  // Community guidelines references for the sidebar block: the guidelines id from SpaceAboutDetails, then the content.
-  const { data: aboutData } = useSpaceAboutDetailsQuery({
-    variables: { spaceId: space.id },
-    skip: skipGuidelines || !space.id,
-  });
-  const guidelinesId = aboutData?.lookup.space?.about.guidelines.id;
-  const { data: guidelinesData } = useCommunityGuidelinesQuery({
-    variables: { communityGuidelinesId: guidelinesId ?? '' },
-    skip: skipGuidelines || !guidelinesId,
-  });
-  const guidelinesProfile = guidelinesData?.lookup.communityGuidelines?.profile;
-  const guidelinesJson = skipGuidelines ? undefined : nativeGuidelines(doc);
+  const guidelinesData = skipGuidelines ? undefined : nativeGuidelines(doc);
   const guidelines = {
     id: space.about.guidelines?.id || undefined,
-    displayName: guidelinesJson?.displayName,
-    description: guidelinesJson?.description,
-    references: (guidelinesProfile?.references ?? []).map(r => ({
-      name: r.name,
-      uri: r.uri,
-      description: r.description ?? undefined,
-    })),
-    // The native title and description show at once; only the references wait for their read.
+    ...guidelinesData,
+    references: guidelinesData?.references ?? [],
     loading: false,
   };
 

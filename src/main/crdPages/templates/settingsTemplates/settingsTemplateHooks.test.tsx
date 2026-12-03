@@ -66,6 +66,7 @@ const sent = (requests: Request[]) => requests.map(({ operationName, variables }
 afterEach(() => {
   notifyMock.mockReset();
   logErrorMock.mockReset();
+  vi.unstubAllGlobals();
 });
 
 // ---------------------------------------------------------------------------- post template picker
@@ -104,13 +105,22 @@ const postTemplateRoot: TemplateContentNode = {
     __typename: 'Post',
     id: 'body',
     about: { __typename: 'About', displayName: 'Ideas', description: 'Share' },
-    contentKind: 'text',
+    contentKind: 'document',
     links: [],
     responseKind: 'text',
     responsePolicy: { accept_new: true },
     responseDefaults: { description: 'Describe it' },
     commentsEnabled: true,
-    content: null,
+    content: {
+      __typename: 'DocumentContent',
+      document: {
+        __typename: 'Document',
+        id: 'memo',
+        docType: 'RICHTEXT',
+        about: { __typename: 'About', displayName: 'Memo' },
+        preview: { __typename: 'File', url: '/api/files/memo-preview' },
+      },
+    },
   },
 };
 const postPage = (nodes: TemplateContentNode[], endCursor: string | null): SettingsPostTemplateContentQuery => ({
@@ -193,7 +203,9 @@ describe('useSettingsPostTemplatePicker', () => {
     expect(result.current.pickerProps.allowedTypes).toEqual(['callout']);
   });
 
-  it('previews and selects through the body read, and drops an unreadable pick', async () => {
+  it('previews and selects a memo from its Markdown file, and drops an unreadable pick', async () => {
+    const fetchPreview = vi.fn(async () => new Response('# Memo preview'));
+    vi.stubGlobal('fetch', fetchPreview);
     const fixture = client(pickerReply);
     const { result } = renderHook(() => useSettingsPostTemplatePicker({ rootSpaceId: 'root' }), {
       wrapper: fixture.wrapper,
@@ -210,9 +222,16 @@ describe('useSettingsPostTemplatePicker', () => {
       'subtree(\n    root: $template\n    includeRoot: true\n    maxDepth: 2\n    types: ["template", "post", "document"]'
     );
     expect(contentRequests[0].query).not.toContain('node(id:');
+    expect(contentRequests[0].query).not.toContain('textSnapshot');
+    expect(fetchPreview).toHaveBeenCalledWith(
+      '/api/files/memo-preview',
+      expect.objectContaining({ credentials: 'include' })
+    );
     expect(result.current.pickerProps.previewContent).toMatchObject({
       type: 'callout',
+      framingKind: 'memo',
       framingTitle: 'Ideas',
+      framingMemoContent: '# Memo preview',
       allowedContributionTypes: ['post'],
       defaultPostDescription: 'Describe it',
       defaultWhiteboardAvailable: true,
@@ -221,7 +240,9 @@ describe('useSettingsPostTemplatePicker', () => {
     act(() => result.current.pickerProps.onSelect('tpl'));
     expect(result.current.selectedTemplateId).toBe('tpl');
     expect(result.current.pickerProps.open).toBe(false);
-    await waitFor(() => expect(result.current.selectedTemplateContent).toMatchObject({ type: 'callout' }));
+    await waitFor(() =>
+      expect(result.current.selectedTemplateContent).toMatchObject({ framingMemoContent: '# Memo preview' })
+    );
 
     act(() => result.current.pickerProps.onSelect('missing'));
     await waitFor(() => expect(result.current.selectedTemplateId).toBeNull());
@@ -333,7 +354,11 @@ const source = (id: string, canSaveAsTemplate = true): SettingsSaveAsSourceQuery
 });
 
 const blueprint = (key: string, id: string) => ({
-  [key]: { __typename: 'BlueprintResult', node: { __typename: 'Template', id }, omissions: [] },
+  [key]: {
+    __typename: 'BlueprintResult',
+    node: { __typename: 'Template', id, ...(key === 'createTemplate' ? { body: null } : {}) },
+    omissions: [],
+  },
 });
 
 describe('useSettingsSaveSpaceAsTemplate', () => {
@@ -349,7 +374,7 @@ describe('useSettingsSaveSpaceAsTemplate', () => {
   it('opens pre-filled from the subspace, previews it, and captures it into the top-level space with its tags', async () => {
     const fixture = render(({ operationName, variables }) => {
       if (operationName === 'SettingsSaveAsSource') return source(variables.space as string);
-      if (operationName === 'SettingsCreateSpaceTemplate') return blueprint('createTemplate', 'new-tpl');
+      if (operationName === 'SettingsCaptureTemplate') return blueprint('createTemplate', 'new-tpl');
       if (operationName === 'SettingsUpdateSpaceTemplate') return blueprint('updateTemplate', 'new-tpl');
       return undefined;
     });
@@ -376,13 +401,17 @@ describe('useSettingsSaveSpaceAsTemplate', () => {
       fixture.result.current.form.onCommonChange({ name: 'Sub template', description: 'Tagline', tags: ['x'] })
     );
     act(() => fixture.result.current.form.onSubmit());
-    await waitFor(() => expect(fixture.onSaved).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(fixture.onSaved).toHaveBeenCalled();
+      expect(fixture.result.current.form.open).toBe(false);
+    });
 
     expect(sent(fixture.requests.slice(1))).toEqual([
       [
-        'SettingsCreateSpaceTemplate',
+        'SettingsCaptureTemplate',
         {
           scope: 'root',
+          kind: 'SPACE',
           source: 'sub',
           recursive: true,
           about: { displayName: 'Sub template', description: 'Tagline' },
@@ -391,9 +420,8 @@ describe('useSettingsSaveSpaceAsTemplate', () => {
       ['SettingsUpdateSpaceTemplate', { id: 'new-tpl', tags: ['x'] }],
     ]);
     expect(fixture.requests[1].query).toContain(
-      'createTemplate(\n    scope: $scope\n    kind: SPACE\n    source: $source\n    recursive: $recursive\n    about: $about\n  )'
+      'createTemplate(\n    scope: $scope\n    kind: $kind\n    source: $source\n    recursive: $recursive\n    about: $about\n  )'
     );
-    expect(fixture.result.current.form.open).toBe(false);
     // The scope's cached template lists are dropped, so the next read asks the server.
     expect(fixture.apollo.readQuery({ query: SettingsPostTemplatesDocument, variables: { space: 'root' } })).toBeNull();
   });
@@ -402,7 +430,7 @@ describe('useSettingsSaveSpaceAsTemplate', () => {
     let tagWrites = 0;
     const fixture = render(({ operationName, variables }) => {
       if (operationName === 'SettingsSaveAsSource') return source(variables.space as string);
-      if (operationName === 'SettingsCreateSpaceTemplate') return blueprint('createTemplate', 'new-tpl');
+      if (operationName === 'SettingsCaptureTemplate') return blueprint('createTemplate', 'new-tpl');
       if (operationName === 'SettingsUpdateSpaceTemplate') {
         tagWrites += 1;
         return tagWrites === 1 ? { errors: [{ message: 'refused' }] } : blueprint('updateTemplate', 'new-tpl');
@@ -420,8 +448,14 @@ describe('useSettingsSaveSpaceAsTemplate', () => {
     await waitFor(() => expect(fixture.onSaved).toHaveBeenCalled());
     expect(sent(fixture.requests).filter(([name]) => name !== 'SettingsSaveAsSource')).toEqual([
       [
-        'SettingsCreateSpaceTemplate',
-        { scope: 'root', source: 'sub', recursive: true, about: { displayName: 'Sub', description: 'D' } },
+        'SettingsCaptureTemplate',
+        {
+          scope: 'root',
+          kind: 'SPACE',
+          source: 'sub',
+          recursive: true,
+          about: { displayName: 'Sub', description: 'D' },
+        },
       ],
       ['SettingsUpdateSpaceTemplate', { id: 'new-tpl', tags: ['x'] }],
       ['SettingsUpdateSpaceTemplate', { id: 'new-tpl', about: { displayName: 'Sub', description: 'D' }, tags: ['x'] }],

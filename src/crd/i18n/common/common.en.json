@@ -219,11 +219,6 @@
         "editsNotSaved": "Your recent changes could not be saved and have been lost. Collaboration has stopped.",
         "serverShutdown": "The collaboration server is restarting — reconnecting…",
         "updateRejected": "Your last change couldn't be saved. Please try again."
-      },
-      "export": {
-        "title": "Save to Alkemio",
-        "description": "Save the scene in Alkemio and share it with others.",
-        "save": "Save to Alkemio"
       }
     },
     "memo": {
@@ -1081,13 +1076,10 @@
       "alphaNumeric": "{{field}} can contain only lower case latin characters, numbers and hyphens",
       "field": "Field",
       "fieldNotPresent": "{{fieldName}} is not present",
-      "invalidEmail": "Invalid Email address",
-      "invalidUrl": "Invalid URL",
       "maxLength": "Exceeded the limit of {{max}} characters",
       "minLength": "{{field}} should be at least {{min}} symbols long",
       "nonBlank": "{{field}} must not consist of just spaces",
-      "required": "This field is required!",
-      "reservedTopLevelRoute": "This URL is reserved for the platform. Please choose another one."
+      "required": "This field is required!"
     }
   },
   "fullscreen": "Toggle full screen",
@@ -1367,6 +1359,9 @@
             "committed": "Committed",
             "driftDetected": "Drift detected",
             "driftResolutionFailed": "Drift resolution failed",
+            "requested": "Requested",
+            "pending": "Pending",
+            "failed": "Failed",
             "driftResolved": "Drift resolved",
             "globalAdminNotificationFailed": "Committed — admin notification not sent",
             "newAddressNotificationFailed": "Committed — new-address notification not sent",
@@ -1378,7 +1373,8 @@
             "spaceAdminNotificationFailed": "Committed — space admin notification not sent",
             "unknown": "Unknown outcome"
           },
-          "success": "Login email changed to {{email}}. The user has been notified by email."
+          "success": "Login email changed to {{email}}. The user has been notified by email.",
+          "pending": "The change is pending until the identity provider confirms it."
         },
         "notifications": {
           "user-removed": "User removed successfully."

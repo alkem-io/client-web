@@ -3,9 +3,15 @@ export const MEMO_SIGNING_RETURN_STORAGE_PREFIX = 'alkemio.memo-signing-return.v
 const MEMO_SIGNING_RETURN_VERSION = 1;
 const MEMO_SIGNING_RETURN_TTL_MS = 30 * 60 * 1000;
 
+/** The signed document's view to reopen on return: a memo, a whiteboard, or an Office or PDF document in Collabora. */
+export type SignedDocumentKind = 'memo' | 'whiteboard' | 'collabora';
+
+const SIGNED_DOCUMENT_KINDS: readonly SignedDocumentKind[] = ['memo', 'whiteboard', 'collabora'];
+
 export type MemoSigningOrigin = {
   userId: string;
-  memoId: string;
+  documentId: string;
+  documentKind: SignedDocumentKind;
   kind: 'framing' | 'contribution';
   calloutId: string;
   contributionId?: string;
@@ -51,7 +57,8 @@ const isMemoSigningReturnRecord = (
     record.expiresAt > now &&
     record.expiresAt <= now + MEMO_SIGNING_RETURN_TTL_MS &&
     isNonEmptyString(record.userId) &&
-    isNonEmptyString(record.memoId) &&
+    isNonEmptyString(record.documentId) &&
+    SIGNED_DOCUMENT_KINDS.includes(record.documentKind as SignedDocumentKind) &&
     (record.kind === 'framing' || record.kind === 'contribution') &&
     isNonEmptyString(record.calloutId) &&
     (record.kind === 'contribution' ? isNonEmptyString(record.contributionId) : record.contributionId === undefined)

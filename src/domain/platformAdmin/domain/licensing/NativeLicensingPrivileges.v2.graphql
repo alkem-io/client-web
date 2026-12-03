@@ -1,0 +1,15 @@
+query NativeLicensingPointer {
+  config {
+    pointers {
+      licensing
+    }
+  }
+}
+
+query NativeLicensingPrivileges($id: UUID!) {
+  node(id: $id) {
+    ... on GenericNode {
+      privileges
+    }
+  }
+}

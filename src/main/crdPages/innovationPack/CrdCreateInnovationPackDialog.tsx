@@ -6,8 +6,7 @@ import { MARKDOWN_TEXT_LENGTH, SMALL_TEXT_LENGTH } from '@/core/ui/forms/field-l
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { CreateInnovationPackDialog } from '@/crd/components/innovationPack/CreateInnovationPackDialog';
 import type { CreateInnovationPackErrors, CreateInnovationPackValues } from '@/crd/components/innovationPack/types';
-import { StorageConfigContextProvider } from '@/domain/storage/StorageBucket/StorageConfigContext';
-import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
+import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
 import { useCreateInnovationPack } from './useCreateInnovationPack';
 
 export type CrdCreateInnovationPackDialogProps = {
@@ -22,9 +21,8 @@ const EMPTY: CreateInnovationPackValues = { name: '', description: '' };
 
 /**
  * Integration connector for the CRD Create Innovation Pack dialog. Replaces the
- * MUI `CreateInnovationPackDialog` at the account-tab entry points. Provides the
- * account-scoped storage context the markdown editor needs (temporary-location
- * uploads before the pack exists) behind a local Suspense boundary, owns form
+ * MUI `CreateInnovationPackDialog` at the account-tab entry points. Keeps native
+ * account-scoped Markdown uploads behind a local Suspense boundary, owns form
  * state + validation, and wires `useCreateInnovationPack`.
  *
  * Strict parity: required markdown description, name 3–128, and **no navigation**
@@ -38,13 +36,9 @@ export function CrdCreateInnovationPackDialog({
   onClose,
 }: CrdCreateInnovationPackDialogProps) {
   return (
-    <StorageConfigContextProvider locationType="account" accountId={accountId} skip={!open}>
-      {/* Local boundary: the markdown editor + crd-markdown namespace lazy-load; without this
-          their first-load suspension would remount the host account tab. Mirrors CrdCreateSpaceDialog. */}
-      <Suspense fallback={null}>
-        <Connector accountId={accountId} accountName={accountName} open={open} onClose={onClose} />
-      </Suspense>
-    </StorageConfigContextProvider>
+    <Suspense fallback={null}>
+      <Connector accountId={accountId} accountName={accountName} open={open} onClose={onClose} />
+    </Suspense>
   );
 }
 
@@ -54,7 +48,7 @@ function Connector({ accountId, accountName, open, onClose }: CrdCreateInnovatio
   const { t: tCore } = useTranslation();
   const notify = useNotification();
   const handleError = useApolloErrorHandler();
-  const md = useMarkdownEditorIntegration({ temporaryLocation: true });
+  const md = useNativeMarkdownUpload(accountId);
 
   const [value, setValue] = useState<CreateInnovationPackValues>(EMPTY);
   // Surface a field's error only once it's been touched — so the dialog opens clean.

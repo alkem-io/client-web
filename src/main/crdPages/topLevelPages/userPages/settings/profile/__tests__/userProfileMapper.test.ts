@@ -1,87 +1,103 @@
 import { describe, expect, it } from 'vitest';
 import { isValidUrlOrEmpty, mapUserToProfileFormValues, PHONE_REGEX } from '../userProfileMapper';
 
+const link = (id: string, role: string, title: string | null, uri: string, description: string | null = null) => ({
+  __typename: 'Link' as const,
+  id,
+  role,
+  uri,
+  title,
+  description,
+});
+
+// The native User face as V2UserProfileTab returns it.
 const baseUser = {
+  __typename: 'User' as const,
   id: 'user-1',
+  entityType: 'user',
   firstName: 'Ada',
   lastName: 'Lovelace',
   email: 'ada@example.test',
-  phone: '+1-555-123-4567',
-  profile: {
-    id: 'profile-1',
+  skills: ['typescript', 'react'],
+  keywords: ['math', 'cs'],
+  about: {
+    __typename: 'About' as const,
     displayName: 'Ada',
     tagline: 'Mathematician',
     description: 'I write **algorithms**.',
-    location: { country: 'GB', city: 'London' },
-    avatar: { id: 'visual-avatar', uri: 'https://example.test/avatar.png', alternativeText: null },
-    references: [
-      { id: 'ref-1', name: 'LinkedIn', uri: 'https://linkedin.com/in/ada', description: '' },
-      { id: 'ref-2', name: 'GitHub', uri: 'https://github.com/ada', description: '' },
-      { id: 'ref-3', name: 'Personal site', uri: 'https://ada.example', description: 'Blog' },
-    ],
-    tagsets: [
-      { id: 'tagset-skills', name: 'Skills', tags: ['typescript', 'react'] },
-      { id: 'tagset-keywords', name: 'Keywords', tags: ['math', 'cs'] },
+    location: { country: 'GB', city: 'London', postalCode: 'SW1' },
+    avatar: [
+      {
+        __typename: 'AboutFacet' as const,
+        namespace: 'profile',
+        name: 'avatar',
+        value: { file_id: 'file-avatar', alt: 'Ada' },
+      },
     ],
   },
+  links: [
+    link('link-1', 'linkedin', 'LinkedIn', 'https://linkedin.com/in/ada'),
+    link('link-2', 'github', 'GitHub', 'https://github.com/ada'),
+    link('link-3', 'reference', 'Personal site', 'https://ada.example', 'Blog'),
+  ],
 };
 
 describe('mapUserToProfileFormValues', () => {
-  it('partitions references into recognized + arbitrary lists', () => {
-    const values = mapUserToProfileFormValues(baseUser as never);
-    expect(values.recognizedReferences.linkedin?.uri).toBe('https://linkedin.com/in/ada');
+  it('partitions the links into the social tiles (by role) and the other references', () => {
+    const values = mapUserToProfileFormValues(baseUser);
+    expect(values.recognizedReferences.linkedin).toEqual({
+      id: 'link-1',
+      name: 'linkedin',
+      uri: 'https://linkedin.com/in/ada',
+      description: '',
+      recognized: true,
+    });
     expect(values.recognizedReferences.github?.uri).toBe('https://github.com/ada');
-    // Bluesky absent on the server → row is present in the form but with empty id + uri.
-    expect(values.recognizedReferences.bsky?.id).toBe('');
-    expect(values.recognizedReferences.bsky?.uri).toBe('');
-    expect(values.references).toHaveLength(1);
-    expect(values.references[0]).toMatchObject({ name: 'Personal site', recognized: false });
+    // Bluesky absent on the server → the tile is present in the form with an empty id + uri.
+    expect(values.recognizedReferences.bsky).toMatchObject({ id: '', uri: '' });
+    expect(values.references).toEqual([
+      { id: 'link-3', name: 'Personal site', uri: 'https://ada.example', description: 'Blog', recognized: false },
+    ]);
   });
 
-  it('extracts Skills and Keywords tagsets independently (case-insensitive name match)', () => {
-    const values = mapUserToProfileFormValues(baseUser as never);
-    expect(values.skills).toEqual({ id: 'tagset-skills', tags: ['typescript', 'react'] });
-    expect(values.keywords).toEqual({ id: 'tagset-keywords', tags: ['math', 'cs'] });
+  it('reads skills and keywords as whole label sets, with no tagset id', () => {
+    const values = mapUserToProfileFormValues(baseUser);
+    expect(values.skills).toEqual({ tags: ['typescript', 'react'] });
+    expect(values.keywords).toEqual({ tags: ['math', 'cs'] });
   });
 
-  it('returns id-undefined Skills/Keywords when those tagsets do not exist on the profile', () => {
-    const values = mapUserToProfileFormValues({
-      ...baseUser,
-      profile: { ...baseUser.profile, tagsets: [] },
-    } as never);
-    expect(values.skills).toEqual({ id: undefined, tags: [] });
-    expect(values.keywords).toEqual({ id: undefined, tags: [] });
-  });
-
-  it('matches tagset name case-insensitively (parity with UserProfileView reader)', () => {
-    const values = mapUserToProfileFormValues({
-      ...baseUser,
-      profile: {
-        ...baseUser.profile,
-        tagsets: [
-          { id: 'tagset-skills', name: 'sKiLlS', tags: ['typescript'] },
-          { id: 'tagset-keywords', name: 'KEYWORDS', tags: ['cs'] },
-        ],
-      },
-    } as never);
-    expect(values.skills).toEqual({ id: 'tagset-skills', tags: ['typescript'] });
-    expect(values.keywords).toEqual({ id: 'tagset-keywords', tags: ['cs'] });
-  });
-
-  it('falls back to empty visual when avatar is missing', () => {
-    const values = mapUserToProfileFormValues({
-      ...baseUser,
-      profile: { ...baseUser.profile, avatar: null },
-    } as never);
+  it('reads the avatar from the profile.avatar facet, and an empty visual when there is none', () => {
+    expect(mapUserToProfileFormValues(baseUser).avatar).toEqual({
+      id: 'file-avatar',
+      uri: '/api/files/file-avatar',
+      altText: 'Ada',
+    });
+    const values = mapUserToProfileFormValues({ ...baseUser, about: { ...baseUser.about, avatar: [] } });
     expect(values.avatar).toEqual({ id: '', uri: null, altText: null });
   });
 
-  it('preserves first/last name + email + phone on the top-level user', () => {
-    const values = mapUserToProfileFormValues(baseUser as never);
-    expect(values.firstName).toBe('Ada');
-    expect(values.lastName).toBe('Lovelace');
-    expect(values.email).toBe('ada@example.test');
-    expect(values.phone).toBe('+1-555-123-4567');
+  it('reads the names, email and location; the phone is null, as this face has no phone read', () => {
+    const values = mapUserToProfileFormValues(baseUser);
+    expect(values).toMatchObject({
+      profileId: 'user-1',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      email: 'ada@example.test',
+      city: 'London',
+      country: 'GB',
+      phone: null,
+    });
+  });
+
+  it('reads a refused email or a missing location as empty, never inventing a value', () => {
+    const values = mapUserToProfileFormValues({
+      ...baseUser,
+      email: null,
+      about: { ...baseUser.about, location: null },
+    });
+    expect(values.email).toBe('');
+    expect(values.city).toBe('');
+    expect(values.country).toBe('');
   });
 });
 

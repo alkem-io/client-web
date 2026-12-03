@@ -1,5 +1,0 @@
-mutation deleteOrganization($input: DeleteOrganizationInput!) {
-  deleteOrganization(deleteData: $input) {
-    id
-  }
-}

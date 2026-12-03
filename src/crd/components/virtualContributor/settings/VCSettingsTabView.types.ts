@@ -33,10 +33,11 @@ export type VcVisibilityCardProps = {
 
 export type VcBodyOfKnowledgeCardProps = {
   bodyOfKnowledgeType: VcBodyOfKnowledgeType;
-  contentVisible: boolean;
+  contentVisible?: boolean;
   onToggleContentVisible: (next: boolean) => void;
   contentVisibleSaving: boolean;
   lastUpdatedIso?: string;
+  lastUpdatedUnavailable?: boolean;
   /** Pre-localized refresh-button label. */
   refreshLabel: string;
   onRefresh: () => void;

@@ -70,14 +70,14 @@ const useMatrixSessionEstablishing = (): boolean =>
 const useMatrixSyncState = (): string | null => useSyncExternalStore(subscribeActiveClient, getSyncState, () => null);
 
 export {
-  getSyncState,
-  setSyncState,
-  useMatrixSyncState,
   getActiveClient,
+  getSyncState,
   isSessionEstablishing,
   setActiveClient,
   setSessionEstablishing,
+  setSyncState,
   subscribeActiveClient,
   useMatrixClient,
   useMatrixSessionEstablishing,
+  useMatrixSyncState,
 };

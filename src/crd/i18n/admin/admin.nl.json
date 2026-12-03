@@ -149,21 +149,18 @@
     "legacyRolesNoHolders": "Momenteel heeft niemand een verouderde rol."
   },
   "authPolicies": {
-    "idLabel": "Autorisatiebeleid-ID",
-    "lookup": "Autorisatiebeleid ophalen",
-    "notFound": "Geen beleid gevonden voor dat ID.",
-    "type": "Type",
-    "credentialRules": "Credential-regels",
-    "privilegeRules": "Privilege-regels",
-    "cascade": "Cascade",
-    "grantedPrivileges": "Verleende rechten",
-    "criteria": "Criteria",
-    "sourcePrivilege": "Bronrecht",
-    "true": "Waar",
-    "false": "Onwaar",
-    "userLookup": "Gebruikersrechten",
-    "userSearchPlaceholder": "Zoek een gebruiker of plak een gebruikers-ID",
-    "privilegesForUser": "Rechten voor {{name}}"
+    "targetId": "ID van doelentiteit",
+    "actorId": "Actor-ID",
+    "lookup": "Toegang inspecteren",
+    "grantedPrivileges": "Toegekende rechten",
+    "noPrivileges": "Deze actor heeft geen rechten op het doel.",
+    "inspectionUnavailable": "Toegangsinspectie is niet beschikbaar.",
+    "proofs": "Herkomst van rechten",
+    "proofsUnavailable": "De herkomst van rechten is niet beschikbaar.",
+    "provenance": "Toekenning {{grantId}}, criterium {{criterion}}, basisrecht {{basePrivilege}}",
+    "implication": "Implicatie {{id}}",
+    "userLookup": "Zoek een gebruiker",
+    "userSearchPlaceholder": "Zoek op naam"
   },
   "transfer": {
     "warning": "Let op: deze bewerkingen zijn onomkeerbaar.",

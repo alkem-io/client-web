@@ -49,7 +49,7 @@ export const useOrgInvitationResponse = (
   const { t } = useTranslation('crd-profilePages');
   const notify = useNotification();
   const serverErrorMessage = useServerErrorMessage();
-  const [runEvent, { loading }] = useV2RespondToRequestMutation();
+  const [runEvent] = useV2RespondToRequestMutation();
   const [pendingAction, setPendingAction] = useState<'accept' | 'decline' | null>(null);
   const [withheldNotice, setWithheldNotice] = useState<WithheldNotice | undefined>(undefined);
 
@@ -102,8 +102,8 @@ export const useOrgInvitationResponse = (
   return {
     onAccept: invitationId => respond(invitationId, InvitationEvent.ACCEPT, 'accept'),
     onDecline: invitationId => respond(invitationId, InvitationEvent.REJECT, 'decline'),
-    accepting: loading && pendingAction === 'accept',
-    declining: loading && pendingAction === 'decline',
+    accepting: pendingAction === 'accept',
+    declining: pendingAction === 'decline',
     withheldNotice: visibleNotice,
     clearWithheldNotice: () => setWithheldNotice(undefined),
   };

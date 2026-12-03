@@ -51,8 +51,7 @@ export function CommunityGuidelinesSection({
   const sources = useNativeTemplatePickerSources({ rootSpaceId, accountId }, 'GUIDELINES', openPicker, report);
   const [createTemplate] = useSpaceSettingsCreateGuidelinesTemplateMutation();
   const [updateTemplate] = useSpaceSettingsUpdateGuidelinesTemplateMutation();
-  // Save-as always opens the create flow → temporary bucket.
-  const createMarkdown = useMarkdownEditorIntegration({ temporaryLocation: true });
+  const createMarkdown = useMarkdownEditorIntegration();
   const createdTemplate = useRef<string | undefined>(undefined);
   const saveAs = useSaveAsTemplate({
     templatesSetId: rootSpaceId,

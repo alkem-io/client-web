@@ -1,31 +1,31 @@
 import { ApolloError } from '@apollo/client';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useSpaceExplorerSearchQuery } from '@/core/apollo/generated/apollo-hooks';
-import {
-  CommunityMembershipStatus,
-  SearchCategory,
-  SearchResultType,
-  type SpaceExplorerSearchSpaceFragment,
-  SpaceLevel,
-} from '@/core/apollo/generated/graphql-schema';
 import {
   useExplorerMemberSpacesQuery,
+  useExplorerRootSpacesQuery,
   useExplorerSpaceTreeQuery,
   useNativeConfigurationQuery,
+  useNativeSpaceExplorerSearchQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import type { NativeSpaceCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import {
+  MembershipStatus,
+  type NativeSpaceCardFragment,
+  SearchResultType,
+} from '@/core/apollo/generated-v2/graphql-schema';
 import { isNotServedYet, useNotServed, useWasNotServed } from '@/core/apollo/v2/readAvailability';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import type { SpaceCardData } from '@/crd/components/space/SpaceCard';
 import type { SpacesFilterValue, SpaceTypeFilter } from '@/crd/components/space/SpaceExplorer';
 import { nativeSpaceCard } from '@/main/crdPages/space/dataMappers/subspaceCardDataMapper';
-import type { TypedSearchResult } from '@/main/search/searchTypes';
-import { mapSpaceToCardData } from './spaceCardDataMapper';
 
-/** Search results per page (upstream spec 039). */
-export const SEARCH_PAGE_SIZE = 24;
-
-const LEVEL_DEPTH: Record<SpaceLevel, number> = { [SpaceLevel.L0]: 0, [SpaceLevel.L1]: 1, [SpaceLevel.L2]: 2 };
+/** Legacy's page size when subspaces are shown, for the member view and for search (S:src/main/crdPages/spaces/
+ *  useSpaceExplorer.ts:24,66,88,103 at 71f8ddcf7; user 2026-12-03 "all paging goes to original limits legacy had"). */
+export const ITEMS_LIMIT = 10;
+/** Spaces only requests whole rows: the multiple of the grid's columns closest to 24 cards (legacy 16f797efe
+ *  useSpaceExplorer.ts:24,75,194; S03-LEGACY-PAGE-SIZES; user 2026-12-03 "depends on windows size and how many fits single row"). */
+const BATCH_SIZE = 24;
+/** Assumed until the grid reports how many cards fit per row. */
+const DEFAULT_COLUMNS = 4;
 
 // Upstream's search (#10515/#10547): spaces and subspaces matching the terms, with the server's total. The search
 // filters by Type on the server, so its total counts the shown Type only (upstream useSpaceExplorer); Privacy and
@@ -38,10 +38,12 @@ const searchTypesFor = (typeFilter: SpaceTypeFilter) =>
       : undefined;
 
 const searchVariables = (terms: string[], types: SearchResultType[] | undefined, cursor?: string) => ({
-  searchData: {
+  input: {
     terms,
-    tagsetNames: ['skills', 'keywords'],
-    filters: [{ category: SearchCategory.Spaces, size: SEARCH_PAGE_SIZE, types, cursor, countTotal: true }],
+    categories: ['SPACES'],
+    types,
+    size: ITEMS_LIMIT,
+    cursors: cursor ? { SPACES: cursor } : undefined,
   },
 });
 
@@ -66,29 +68,37 @@ const explorerCard = (
 };
 
 // All and Public share the depth-first platform tree. My Spaces uses the server's member order.
-// Both continue at 500 rows (S23-LIST-PAGE-500).
+// Spaces only pages by whole rows, the other views by legacy's ITEMS_LIMIT; every view continues on scroll.
 const useSpaceExplorer = () => {
   const [membershipFilter, setMembershipFilter] = useState<SpacesFilterValue>('all');
-  const [searchTerms, setSearchTerms] = useState<string[]>([]);
+  const [searchTerms, updateSearchTerms] = useState<string[]>([]);
+  const setSearchTerms = (terms: string[]) => updateSearchTerms(terms.slice(0, 5));
   // The Type the explorer shows (SpaceExplorer owns the choice and reports it); the search asks the server for it.
-  const [typeFilter, setTypeFilter] = useState<SpaceTypeFilter>('all');
+  const [typeFilter, setTypeFilter] = useState<SpaceTypeFilter>('spaces');
+  const [columns, setColumns] = useState(DEFAULT_COLUMNS);
+  const batchSize = Math.max(1, Math.round(BATCH_SIZE / columns)) * columns;
   const shouldSearch = searchTerms.length > 0;
   const { data: foundation } = useNativeFoundation();
   const authenticated = !!foundation?.viewer.session.authenticated;
   const platform = useNativeConfigurationQuery().data?.config.platformId;
   const memberView = authenticated && membershipFilter === 'member';
+  const rootsView = !memberView && typeFilter === 'spaces';
   const read = memberView ? 'explorer membership' : 'explorer';
   const subject = memberView ? foundation?.viewer.id : platform;
   const alreadyRefused = useWasNotServed(read, subject);
   const [continuationRefusal, setContinuationRefusal] = useState<{ key: string; error: ApolloError }>();
   const treeQuery = useExplorerSpaceTreeQuery({
     variables: { platform: platform ?? '' },
-    skip: memberView || !platform || alreadyRefused,
+    skip: memberView || rootsView || !platform || alreadyRefused,
+  });
+  const rootsQuery = useExplorerRootSpacesQuery({
+    variables: { first: batchSize },
+    skip: !rootsView || alreadyRefused,
   });
   const memberQuery = useExplorerMemberSpacesQuery({ skip: !memberView || alreadyRefused });
-  const { loading, error } = memberView ? memberQuery : treeQuery;
+  const { loading, error } = memberView ? memberQuery : rootsView ? rootsQuery : treeQuery;
   const notServed = useNotServed(read, subject, error);
-  const result = memberView ? memberQuery.data?.spaces : treeQuery.data?.subtree;
+  const result = memberView ? memberQuery.data?.spaces : rootsView ? rootsQuery.data?.spaces : treeQuery.data?.subtree;
   const after = result?.pageInfo.hasNextPage ? result.pageInfo.endCursor : undefined;
   const continuationKey = after && subject ? `${read}/${subject}/${after}` : undefined;
   const continuationUnavailable = useNotServed(
@@ -100,7 +110,9 @@ const useSpaceExplorer = () => {
   const spaces = (result?.edges ?? []).flatMap(({ node }) => {
     if (!('depth' in node)) return [];
     const parent = node.parent ? parents.get(node.parent.id) : undefined;
-    if (!memberView && (node.depth === 0 ? node.status !== 'ACTIVE' : node.depth !== 1 || !parent)) return [];
+    // The server returns only active roots for Spaces only; subtree has no active-roots argument, so All drops the rest.
+    if (!memberView && !rootsView && (node.depth === 0 ? node.status !== 'ACTIVE' : node.depth !== 1 || !parent))
+      return [];
     const card = explorerCard(node, authenticated, parent);
     if (memberView || node.depth === 0) parents.set(node.id, card);
     return [card];
@@ -113,26 +125,18 @@ const useSpaceExplorer = () => {
   useLayoutEffect(() => {
     currentSearchKey.current = searchKey;
   }, [searchKey]);
-  const searchQuery = useSpaceExplorerSearchQuery({
+  const searchQuery = useNativeSpaceExplorerSearchQuery({
     variables: searchVariables(searchTerms, searchTypes),
     fetchPolicy: 'no-cache',
     skip: !shouldSearch,
   });
   const searchNotServed = isNotServedYet(searchQuery.error);
-  const searchResults = searchQuery.data?.search?.spaceResults;
+  const searchResults = searchQuery.data?.search.find(bucket => bucket.category === 'SPACES');
   const searchCursor = searchResults?.cursor;
-  // -1 means the server did not count; a membership filter applied here hides part of the total.
-  const serverSearchTotal = searchResults?.total ?? -1;
-  const searchSpaces = (searchResults?.results ?? []).flatMap(result => {
-    const entry = result as TypedSearchResult<SearchResultType.Space, SpaceExplorerSearchSpaceFragment>;
-    if (entry.type !== SearchResultType.Space && entry.type !== SearchResultType.Subspace) return [];
-    const space = { ...entry.space, parent: undefined, matchedTerms: entry.terms };
-    if (
-      membershipFilter === 'member' &&
-      space.about.membership?.myMembershipStatus !== CommunityMembershipStatus.Member
-    )
-      return [];
-    return [{ ...mapSpaceToCardData(space, authenticated), depth: LEVEL_DEPTH[space.level] }];
+  const searchSpaces = (searchResults?.hits ?? []).flatMap(({ node, matched }) => {
+    if (!node || !('depth' in node) || !node.url) return [];
+    if (membershipFilter === 'member' && node.membership?.status !== MembershipStatus.Member) return [];
+    return [{ ...explorerCard(node, authenticated), matchedTerms: matched.length > 0 }];
   });
 
   // Upstream keeps browsing and searching apart (16f797efe useSpaceExplorer.ts:88-98,191-205): a failed browse read does
@@ -148,9 +152,10 @@ const useSpaceExplorer = () => {
       searchTerms,
       setSearchTerms,
       loadingSearchResults: searchQuery.loading,
-      searchTotal: membershipFilter === 'all' && serverSearchTotal >= 0 ? serverSearchTotal : undefined,
+      searchTotal: membershipFilter === 'all' ? (searchResults?.total ?? undefined) : undefined,
       searchTotalType: typeFilter,
       setTypeFilter,
+      setColumns,
       notServed: searchNotServed,
       hasMore: !!searchCursor && !searchNotServed,
       fetchMore: async () => {
@@ -159,16 +164,10 @@ const useSpaceExplorer = () => {
         await searchQuery.fetchMore({
           variables: searchVariables(searchTerms, searchTypes, searchCursor),
           updateQuery: (prev, { fetchMoreResult }) => {
-            const prevResults = prev.search.spaceResults;
-            const nextResults = fetchMoreResult.search.spaceResults;
-            if (!prevResults || !nextResults || requestedFor !== currentSearchKey.current) return prev;
-            return {
-              ...prev,
-              search: {
-                ...prev.search,
-                spaceResults: { ...nextResults, results: [...prevResults.results, ...nextResults.results] },
-              },
-            };
+            const previous = prev.search.find(bucket => bucket.category === 'SPACES');
+            const next = fetchMoreResult.search.find(bucket => bucket.category === 'SPACES');
+            if (!previous || !next || requestedFor !== currentSearchKey.current) return prev;
+            return { search: [{ ...next, hits: [...previous.hits, ...next.hits] }] };
           },
         });
       },
@@ -188,6 +187,7 @@ const useSpaceExplorer = () => {
     searchTotal: undefined,
     searchTotalType: typeFilter,
     setTypeFilter,
+    setColumns,
     notServed: notServed || continuationUnavailable,
     hasMore: result?.pageInfo.hasNextPage && !notServed && !continuationUnavailable,
     fetchMore: async () => {
@@ -195,6 +195,10 @@ const useSpaceExplorer = () => {
       try {
         if (memberView) {
           await memberQuery.fetchMore({ variables: { after } });
+          return;
+        }
+        if (rootsView) {
+          await rootsQuery.fetchMore({ variables: { after, first: batchSize } });
           return;
         }
         await treeQuery.fetchMore({

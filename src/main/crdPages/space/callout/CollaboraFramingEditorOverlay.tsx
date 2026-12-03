@@ -6,6 +6,8 @@ import type { CollaboraDocumentPreviewType } from '@/crd/components/callout/Call
 import { CollaboraCollabFooter } from '@/crd/components/collabora/CollaboraCollabFooter';
 import { CollaboraDocumentDisplayName } from '@/crd/components/collabora/CollaboraDocumentDisplayName';
 import { CollaboraTopAlert } from '@/crd/components/collabora/CollaboraTopAlert';
+import { DocumentSigningActions } from '@/crd/components/memo/DocumentSigningActions';
+import { MemoSigningDialog } from '@/crd/components/memo/MemoSigningDialog';
 import { openLabelKey } from '@/crd/lib/collaboraDocumentPreview';
 import {
   AlertDialog,
@@ -22,6 +24,9 @@ import { Dialog, DialogDescription, DialogTitle } from '@/crd/primitives/dialog'
 import CollaboraDocumentEditor from '@/domain/collaboration/calloutContributions/collaboraDocument/CollaboraDocumentEditor';
 import { useCollaboraEditorConnection } from '@/domain/collaboration/calloutContributions/collaboraDocument/useCollaboraEditorConnection';
 import { useRenameCollaboraDocument } from '@/domain/collaboration/calloutContributions/collaboraDocument/useRenameCollaboraDocument';
+import { MemoSignedCopiesDialogConnector } from '@/main/crdPages/memo/MemoSignedCopiesDialogConnector';
+import { useDocumentSigning } from '@/main/crdPages/memo/useDocumentSigning';
+import type { MemoSigningOrigin } from '@/main/ui/layout/memoSigningReturnStorage';
 
 type CollaboraFramingEditorOverlayProps = {
   open: boolean;
@@ -31,6 +36,11 @@ type CollaboraFramingEditorOverlayProps = {
   /** Whether the current user may rename the document (document-edit OR callout-edit). */
   canRename: boolean;
   onClose: () => void;
+  /** An Office or PDF document of a post signs its saved content as the memo does (spec 027 FR-045). */
+  signingOrigin?: Pick<MemoSigningOrigin, 'kind' | 'calloutId' | 'contributionId'>;
+  refreshAfterSigningAttemptId?: string;
+  /** Reports the mounted editor content, so a signing return's result opens above it (spec 027 FR-045). */
+  onEditorMounted?: (focusTarget: HTMLElement) => void;
 };
 
 const iconByType: Record<CollaboraDocumentPreviewType, typeof FileText> = {
@@ -55,10 +65,21 @@ export function CollaboraFramingEditorOverlay({
   documentType,
   canRename,
   onClose,
+  signingOrigin,
+  refreshAfterSigningAttemptId,
+  onEditorMounted,
 }: CollaboraFramingEditorOverlayProps) {
   const TypeIcon = iconByType[documentType];
   const { t } = useTranslation('crd-space');
   const client = useApolloClient();
+  const signing = useDocumentSigning({
+    documentId: signingOrigin ? collaboraDocumentId : undefined,
+    documentKind: 'collabora',
+    open,
+    ready: true,
+    signingOrigin,
+    refreshAfterSigningAttemptId,
+  });
 
   // Rename mechanics for the editable title (develop's OfficeDocs rename UX).
   const rename = useRenameCollaboraDocument({ collaboraDocumentId, displayName: title, canRename });
@@ -68,11 +89,9 @@ export function CollaboraFramingEditorOverlay({
   // the callout's collabora document to pull the new name into the normalized cache
   // — the title here and the callout title then update in step. Cheap + idempotent.
   const refetchDocumentName = () => {
-    // CalloutDetails backs the card/dialog view (the overlay's source); the
-    // classification query backs the callouts list. Both carry the collabora
-    // document's profile, so refetching whichever is active re-normalizes the new
-    // displayName into the cache and our title updates in place.
-    client.refetchQueries({ include: ['CalloutDetails', 'CalloutsOnCalloutsSetUsingClassification'] });
+    // The space tree backs both the card/dialog view (the overlay's source) and the callouts list, and carries the
+    // collabora document's profile, so refetching it re-normalizes the new displayName and our title updates in place.
+    client.refetchQueries({ include: ['SpaceTree', 'PostDetail'] });
   };
 
   const { iframeRef, onAccessTokenTTL, onFetchError, reconnectNonce, footerProps, saveOutage, recovery } =
@@ -93,6 +112,9 @@ export function CollaboraFramingEditorOverlay({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
+          ref={element => {
+            if (element) onEditorMounted?.(element);
+          }}
           className="fixed inset-0 z-50 flex flex-col bg-background"
           aria-describedby="collabora-editor-dialog-description"
         >
@@ -123,9 +145,12 @@ export function CollaboraFramingEditorOverlay({
             <DialogDescription id="collabora-editor-dialog-description" className="sr-only">
               {t(openLabelKey[documentType])}
             </DialogDescription>
-            <Button variant="ghost" size="icon" onClick={handleClose} aria-label={t('contribution.close')}>
-              <X className="w-5 h-5" aria-hidden="true" />
-            </Button>
+            <div className="flex items-center gap-1 shrink-0">
+              <DocumentSigningActions {...signing.actions} />
+              <Button variant="ghost" size="icon" onClick={handleClose} aria-label={t('contribution.close')}>
+                <X className="w-5 h-5" aria-hidden="true" />
+              </Button>
+            </div>
           </div>
           <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
             {/* A backend save-path (WOPI) outage: Collabora shows its own top banner for a network
@@ -182,6 +207,8 @@ export function CollaboraFramingEditorOverlay({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <MemoSigningDialog {...signing.signingDialog} />
+      {signing.signedCopiesDialog && <MemoSignedCopiesDialogConnector {...signing.signedCopiesDialog} />}
     </Dialog>
   );
 }

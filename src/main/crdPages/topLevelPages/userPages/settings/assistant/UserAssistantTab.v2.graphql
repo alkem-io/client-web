@@ -1,0 +1,31 @@
+# The toggle list: the platform's assistant capabilities (public.graphql Config.assistantCapabilities, the
+# core.assistant_capabilities choices).
+query V2AssistantCapabilities {
+  config {
+    assistantCapabilities {
+      name
+      displayName
+      description
+      kind
+    }
+  }
+}
+
+# The user's grant is the selection over core.assistant_capabilities (importer user_metadata.sql H-user-5/B2.4: the
+# enabled capabilities). setLabels replaces the whole selection.
+mutation V2SetAssistantCapabilities($entity: UUID!, $values: [String!]!) {
+  setLabels(input: { entity: $entity, name: "assistant_capabilities", values: $values }) {
+    id
+  }
+}
+
+# The user's enabled capabilities (actors.graphql User.assistantCapabilities, selection order); null without
+# READ_USER_SETTINGS on that user.
+query V2UserAssistantCapabilities($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on User {
+      assistantCapabilities
+    }
+  }
+}

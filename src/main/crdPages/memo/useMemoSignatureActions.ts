@@ -1,33 +1,57 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useVerifyMemoSignatureLazyQuery } from '@/core/apollo/generated/apollo-hooks';
+import { useVerifyMemoSignatureMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import type { MemoSignedCopyFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type { MemoSignatureDocument, MemoSignatureView } from '@/crd/components/memo/MemoSigningDialog';
+import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
+import { formatAbsoluteDateTime, formatMachineDateTime } from '@/crd/lib/dateTimeFormat';
 import { downloadPdf } from './downloadPdf';
 
+const VERIFICATIONS: Record<string, MemoSignatureView['verification']> = { VERIFIED: 'verified', INVALID: 'invalid' };
+
 export function useMemoSignatureActions() {
-  const { t } = useTranslation('crd-space');
+  const { t, i18n } = useTranslation('crd-space');
   const notify = useNotification();
   const [downloadingDocumentIds, setDownloadingDocumentIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [verifyMemoSignature, verification] = useVerifyMemoSignatureLazyQuery({ fetchPolicy: 'no-cache' });
+  const [verifyAttestation, verification] = useVerifyMemoSignatureMutation();
+  const [verifiedId, setVerifiedId] = useState<string>();
 
+  // verifyAttestation answers VERIFIED or INVALID as recorded; its UNAVAILABLE refusal, like any error, records nothing.
   const verificationFor = (attemptId: string): MemoSignatureView['verification'] =>
-    verification.variables?.attemptID === attemptId
+    verifiedId === attemptId
       ? verification.loading
         ? 'checking'
-        : verification.error || !verification.data
-          ? 'unavailable'
-          : (verification.data.verifyMemoSignature.toLowerCase() as 'verified' | 'invalid' | 'unavailable')
+        : (VERIFICATIONS[
+            (verification.data?.verifyAttestation.verification as { status?: string } | null)?.status ?? ''
+          ] ?? 'unavailable')
       : undefined;
 
   const verify = (attemptId: string) => {
-    void verifyMemoSignature({ variables: { attemptID: attemptId } });
+    setVerifiedId(attemptId);
+    verifyAttestation({ variables: { id: attemptId }, context: OWN_ERROR_HANDLING }).catch(() => undefined);
   };
+
+  const view = (copy: MemoSignedCopyFragment): MemoSignatureView => ({
+    id: copy.id,
+    document: copy.payloadFile,
+    actor: copy.issuer && {
+      profile: { displayName: copy.issuer.about?.displayName ?? '', url: copy.issuer.url ?? '' },
+    },
+    updatedDate: copy.issuedAt,
+    recordedAt:
+      formatAbsoluteDateTime(copy.issuedAt, resolveDateFnsLocale(i18n.language)) ??
+      formatMachineDateTime(copy.issuedAt) ??
+      '—',
+    verification: verificationFor(copy.id),
+  });
 
   const download = async (document: MemoSignatureDocument) => {
     setDownloadingDocumentIds(current => new Set(current).add(document.id));
     try {
-      await downloadPdf({ url: document.url, filename: document.displayName?.trim() || 'signed-copy' });
+      // No filename: the server names the copy after its occurrence (FR-030).
+      await downloadPdf({ url: document.url });
     } catch {
       notify(t('memo.signing.downloadFailed'), 'error');
     } finally {
@@ -42,6 +66,7 @@ export function useMemoSignatureActions() {
   return {
     verificationFor,
     verify,
+    view,
     download,
     downloadingDocumentIds,
     verifyDisabled: verification.loading,

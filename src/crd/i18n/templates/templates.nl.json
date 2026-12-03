@@ -289,7 +289,9 @@
     "fromSubspaceTitle": "Subspace opslaan als template",
     "unsavedSourceTitle": "Sla eerst je wijzigingen op",
     "unsavedSourceBody": "Sla niet-opgeslagen wijzigingen op of negeer ze voordat je hier een template van maakt.",
-    "unsavedSourceConfirm": "OK"
+    "unsavedSourceConfirm": "OK",
+    "omitted": "Onderdelen die je niet kunt bekijken, zijn niet in de template opgenomen: {{count}}.",
+    "calloutEditsNotSaved": "De template neemt je teksten, instellingen en reactie-opties over. Sommige wijzigingen kunnen hier nog niet worden opgeslagen: een gewijzigd framing- of reactietype, poll-opties, het formulier, whiteboard- of memo-inhoud, de galerij en referenties blijven zoals vastgelegd; breng ze aan in de template."
   },
   "breadcrumbs": {
     "settings": "Instellingen"

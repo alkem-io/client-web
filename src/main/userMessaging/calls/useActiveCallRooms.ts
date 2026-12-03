@@ -129,5 +129,5 @@ const useLiveCalls = (conversations: readonly CallableConversation[]): LiveCalls
   return active;
 };
 
-export { useLiveCalls };
 export type { LiveCall, LiveCalls };
+export { useLiveCalls };

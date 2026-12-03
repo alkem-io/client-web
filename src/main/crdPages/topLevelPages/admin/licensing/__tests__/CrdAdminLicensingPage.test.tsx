@@ -1,7 +1,13 @@
+import { ApolloClient, ApolloLink, ApolloProvider, from, InMemoryCache, Observable } from '@apollo/client';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { type ReactNode, useState } from 'react';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { useErrorHandlerLink } from '@/core/apollo/graphqlLinks/useErrorHandlerLink';
+import { createCapturingClient } from '@/main/crdPages/dashboard/nativeTestClient';
+import { revealSentinels } from '@/test/sentinels';
 import CrdAdminLicensingPage from '../CrdAdminLicensingPage';
+import { LicensingSpacesList } from '../LicensingSpacesList';
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -14,26 +20,27 @@ vi.mock('react-i18next', () => ({
 }));
 
 const spacesQueryMock = vi.fn();
-const orgsQueryMock = vi.fn();
-const usersQueryMock = vi.fn();
+const accountsQueryMock = vi.fn();
+const authorityMock = vi.fn();
 const plansQueryMock = vi.fn();
 const updateVisibilityMock = vi.fn(() => Promise.resolve());
 const assignAccountPlanMock = vi.fn(() => Promise.resolve());
 const revokeAccountPlanMock = vi.fn(() => Promise.resolve());
 const updatePromoteMock = vi.fn((_options: unknown) => Promise.resolve());
+const usePromoteMutationMock = vi.fn();
 const notify = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useLicensingAdminSpacesQuery: () => spacesQueryMock(),
-  useLicensingAdminOrganizationsQuery: () => orgsQueryMock(),
-  useLicensingAdminUsersQuery: () => usersQueryMock(),
-  usePlatformLicensingPlansQuery: () => plansQueryMock(),
-  useAdminUpdateSpaceVisibilityMutation: () => [updateVisibilityMock, { loading: false }],
-  useAdminUpdateSpacePromoteMutation: () => [updatePromoteMock, { loading: false }],
-  useAssignLicensePlanToAccountMutation: () => [assignAccountPlanMock, { loading: false }],
-  useRevokeLicensePlanFromAccountMutation: () => [revokeAccountPlanMock, { loading: false }],
-  refetchLicensingAdminSpacesQuery: () => ({}),
-  refetchLicensingAdminOrganizationsQuery: () => ({}),
-  refetchLicensingAdminUsersQuery: () => ({}),
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useSetPromotionMutation: () => usePromoteMutationMock(),
+  useLicensingAdminSpacesQuery: (options: unknown) => spacesQueryMock(options),
+  useNativeLicensingAccountsQuery: (options: unknown) => accountsQueryMock(options),
+  useNativeAdminPlansQuery: () => plansQueryMock(),
+  useNativeAdminAssignAccountPlanMutation: () => [assignAccountPlanMock, { loading: false }],
+  useNativeAdminRevokeAccountPlanMutation: () => [revokeAccountPlanMock, { loading: false }],
+  useV2SetSpaceStatusMutation: () => [updateVisibilityMock, { loading: false }],
+}));
+vi.mock('@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans', () => ({
+  useLicensePlanAuthority: () => authorityMock(),
 }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
 vi.mock('../../spaces/SpaceLicensePlansDialog', () => ({
@@ -46,17 +53,22 @@ vi.mock('@/crd/components/admin/licensePlans/AccountLicensePlansDialog', () => (
     title,
     activePlanIds,
     onAssign,
+    onRevoke,
   }: {
     open: boolean;
     title: string;
     activePlanIds: string[];
     onAssign: (id: string) => void;
+    onRevoke: (id: string) => void;
   }) =>
     open ? (
       <div role="dialog">
         account plans: {title} [{activePlanIds.join(',')}]
         <button type="button" onClick={() => onAssign('plan-account-plus')}>
           assign
+        </button>
+        <button type="button" onClick={() => onRevoke('plan-account-plus')}>
+          revoke
         </button>
       </div>
     ) : null,
@@ -86,78 +98,90 @@ const plans = [
   {
     id: 'plan-space-plus',
     name: 'Space Plus',
-    type: 'SPACE_PLAN',
-    licenseCredential: 'SPACE_LICENSE_PLUS',
+    scope: 'SPACE' as const,
+    tier: 'plus',
     sortOrder: 1,
   },
   {
     id: 'plan-space-wb',
     name: 'Whiteboards',
-    type: 'SPACE_FEATURE_FLAG',
-    licenseCredential: 'SPACE_FEATURE_WHITEBOARD_MULTI_USER',
+    scope: 'SPACE' as const,
+    tier: 'feature',
     sortOrder: 2,
   },
   {
     id: 'plan-account-plus',
     name: 'Account Plus',
-    type: 'ACCOUNT_PLAN',
-    licenseCredential: 'ACCOUNT_LICENSE_PLUS',
+    scope: 'ACCOUNT' as const,
+    tier: 'plus',
     sortOrder: 3,
   },
 ];
 
+const assigned = (id: string) => ({ __typename: 'PlanAssignment', id: `pa-${id}`, plan: { __typename: 'Plan', id } });
 const spaces = [
   {
+    __typename: 'Space',
     id: 's1',
-    nameID: 'climate',
-    visibility: 'ACTIVE',
-    subscriptions: [{ name: 'SPACE_LICENSE_PLUS' }, { name: 'SPACE_FEATURE_WHITEBOARD_MULTI_USER' }],
-    about: {
-      id: 'a1',
-      profile: { id: 'p1', displayName: 'Climate Lab', url: '/space/climate' },
-      provider: { id: 'o1', profile: { id: 'p2', displayName: 'Deltares' } },
-    },
+    promote: true,
+    url: '/space/climate',
+    status: 'ACTIVE',
+    about: { __typename: 'About', displayName: 'Climate Lab' },
+    host: { __typename: 'Organization', id: 'o1', about: { __typename: 'About', displayName: 'Deltares' } },
+    planAssignments: [assigned('plan-space-wb'), assigned('plan-space-plus')],
   },
   {
+    __typename: 'Space',
     id: 's2',
-    nameID: 'demo',
-    visibility: 'DEMO',
-    subscriptions: [],
-    about: { id: 'a2', profile: { id: 'p3', displayName: 'Demo Space', url: '/space/demo' }, provider: null },
+    promote: false,
+    url: '/space/demo',
+    status: 'DEMO',
+    about: { __typename: 'About', displayName: 'Demo Space' },
+    host: null,
+    planAssignments: [],
   },
 ];
-const organizations = [
-  {
-    id: 'o1',
-    account: { id: 'acc-o1', subscriptions: [{ name: 'ACCOUNT_LICENSE_PLUS' }] },
-    profile: { id: 'p', url: '/org/deltares', displayName: 'Deltares' },
+const served = (nodes: unknown[], endCursor: string | null = null) => ({
+  spaces: {
+    __typename: 'SpaceConnection',
+    edges: nodes.map(node => ({ __typename: 'SpaceEdge', node })),
+    pageInfo: { __typename: 'PageInfo', hasNextPage: endCursor !== null, endCursor },
   },
-];
-const users = [
-  {
-    id: 'u1',
-    account: { id: 'acc-u1', subscriptions: [] },
-    profile: { id: 'p', url: '/user/anna', displayName: 'Anna Kowalski' },
+});
+const organization = {
+  __typename: 'Organization',
+  id: 'o1',
+  account: { __typename: 'AccountSummary', id: 'acc-o1', planAssignments: [assigned('plan-account-plus')] },
+  url: '/org/deltares',
+  about: { __typename: 'About', displayName: 'Deltares' },
+};
+const user = {
+  __typename: 'User',
+  id: 'u1',
+  account: { __typename: 'AccountSummary', id: 'acc-u1', planAssignments: [] },
+  url: '/user/anna',
+  about: { __typename: 'About', displayName: 'Anna Kowalski' },
+};
+const accountsPage = (nodes: unknown[], endCursor: string | null = null) => ({
+  actors: {
+    __typename: 'ActorConnection',
+    edges: nodes.map(node => ({ __typename: 'ActorEdge', cursor: endCursor ?? 'last', node })),
+    totalCount: nodes.length,
+    pageInfo: { __typename: 'PageInfo', hasNextPage: endCursor !== null, endCursor },
   },
-];
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
-  updatePromoteMock.mockResolvedValue(undefined);
-  plansQueryMock.mockReturnValue({ data: { platform: { licensingFramework: { id: 'lf', plans } } } });
-  spacesQueryMock.mockReturnValue({ data: { platformAdmin: { spaces } }, loading: false });
-  orgsQueryMock.mockReturnValue({
-    data: {
-      platformAdmin: { organizations: { total: 1, organization: organizations, pageInfo: { hasNextPage: false } } },
-    },
+  usePromoteMutationMock.mockReturnValue([updatePromoteMock, { loading: false }]);
+  authorityMock.mockReturnValue({ allowed: true, unavailable: false });
+  plansQueryMock.mockReturnValue({ data: { plans } });
+  spacesQueryMock.mockReturnValue({ data: served(spaces), loading: false, fetchMore: vi.fn() });
+  accountsQueryMock.mockImplementation(({ variables }: { variables: { type: string } }) => ({
+    data: accountsPage([variables.type === 'organization' ? organization : user]),
     loading: false,
     fetchMore: vi.fn(),
-  });
-  usersQueryMock.mockReturnValue({
-    data: { platformAdmin: { users: { total: 1, users, pageInfo: { hasNextPage: false } } } },
-    loading: false,
-    fetchMore: vi.fn(),
-  });
+  }));
 });
 
 describe('CrdAdminLicensingPage', () => {
@@ -190,7 +214,7 @@ describe('CrdAdminLicensingPage', () => {
     const select = screen.getByLabelText('licensing.visibilityOf:{"name":"Climate Lab"}');
     await userEvent.selectOptions(select, 'ARCHIVED');
     expect(updateVisibilityMock).toHaveBeenCalledWith(
-      expect.objectContaining({ variables: { spaceId: 's1', visibility: 'ARCHIVED' } })
+      expect.objectContaining({ variables: { id: 's1', event: 'archive' } })
     );
   });
 
@@ -208,6 +232,8 @@ describe('CrdAdminLicensingPage', () => {
     expect(within(row).getByText('Account Plus')).toBeInTheDocument();
     await userEvent.click(within(row).getByRole('button', { name: 'licensePlans.manage' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('account plans: Deltares [plan-account-plus]');
+    await userEvent.click(screen.getByRole('button', { name: 'revoke' }));
+    expect(revokeAccountPlanMock).toHaveBeenCalledWith({ variables: { id: 'pa-plan-account-plus' } });
   });
 
   test('Users tab shows display names only — never an email — and assigns against the account', async () => {
@@ -219,9 +245,48 @@ describe('CrdAdminLicensingPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'assign' }));
     expect(assignAccountPlanMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        variables: { accountId: 'acc-u1', licensePlanId: 'plan-account-plus', licensingId: 'lf' },
+        variables: { target: 'acc-u1', plan: 'plan-account-plus' },
       })
     );
+  });
+
+  test('keeps masked accounts visibly unavailable and denies their plan action', async () => {
+    accountsQueryMock.mockReturnValueOnce({ data: accountsPage([{ ...organization, account: null }]), loading: false });
+    render(<CrdAdminLicensingPage />);
+    await userEvent.click(screen.getByRole('tab', { name: 'licensing.tabs.organizations' }));
+    const row = screen.getByRole('link', { name: 'Deltares' }).closest('tr') as HTMLElement;
+    expect(within(row).getByText('apollo.errors.userMessages.operations.notAvailableYet')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'licensePlans.manage' })).toBeDisabled();
+  });
+
+  test('reads licensing users by name through native GraphQL without selecting email', async () => {
+    const native = await vi.importActual<typeof import('@/core/apollo/generated-v2/apollo-hooks')>(
+      '@/core/apollo/generated-v2/apollo-hooks'
+    );
+    accountsQueryMock.mockImplementation(native.useNativeLicensingAccountsQuery);
+    const nextUser = {
+      ...user,
+      id: 'u2',
+      url: '/user/fixture-two',
+      about: { ...user.about, displayName: 'Fixture Two' },
+    };
+    const { client, requests } = createCapturingClient({
+      NativeLicensingAccounts: ({ after }) => accountsPage(after ? [nextUser] : [user], after ? null : 'users-cursor'),
+    });
+    render(
+      <ApolloProvider client={client}>
+        <CrdAdminLicensingPage />
+      </ApolloProvider>
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'licensing.tabs.users' }));
+    await screen.findByRole('link', { name: 'Anna Kowalski' });
+    await revealSentinels();
+    await screen.findByRole('link', { name: 'Fixture Two' });
+    expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['Anna Kowalski', 'Fixture Two']);
+    expect(requests[0].variables).toMatchObject({ type: 'user', first: 10 });
+    expect(requests[1].variables).toMatchObject({ type: 'user', first: 10, after: 'users-cursor' });
+    expect(requests[0].query).toContain('terms: $search');
+    expect(requests[0].query).not.toMatch(/\b(email|nameOrEmail)\b/);
   });
 
   test('offers no delete and no settings action', () => {
@@ -232,48 +297,70 @@ describe('CrdAdminLicensingPage', () => {
 
   describe('Spaces Promote column', () => {
     const promoteLabel = (name: string) => `columns.promoteOf:${JSON.stringify({ name })}`;
-    const withPromote = (values: (boolean | null)[]) =>
-      spacesQueryMock.mockReturnValue({
-        data: { platformAdmin: { spaces: spaces.map((space, i) => ({ ...space, promote: values[i] })) } },
-        loading: false,
-      });
 
-    test('is the last header before Actions when a row carries a promote value', () => {
-      withPromote([false, null]);
+    test('shows the stored flag for each space', () => {
       render(<CrdAdminLicensingPage />);
       const headers = screen.getAllByRole('columnheader').map(header => header.textContent);
       expect(headers.slice(-3)).toEqual(['licensing.columns.plans', 'columns.promoteHeader', 'table.actions']);
-      expect(screen.getByRole('checkbox', { name: promoteLabel('Climate Lab') })).not.toBeChecked();
-      // A row without a value renders no control.
-      expect(screen.queryByRole('checkbox', { name: promoteLabel('Demo Space') })).toBeNull();
+      expect(screen.getByRole('checkbox', { name: promoteLabel('Climate Lab') })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: promoteLabel('Demo Space') })).not.toBeChecked();
+      expect(screen.queryByText('apollo.errors.userMessages.operations.notAvailableYet')).not.toBeInTheDocument();
     });
 
-    test('is hidden, header included, when every row has a null promote', () => {
-      withPromote([null, null]);
-      render(<CrdAdminLicensingPage />);
-      expect(screen.queryByRole('columnheader', { name: 'columns.promoteHeader' })).toBeNull();
-      expect(screen.queryByRole('checkbox')).toBeNull();
-    });
-
-    test('clicking the box sends the promote mutation for that space', async () => {
-      withPromote([true, false]);
+    test('toggling a box sends the promote mutation for that space', async () => {
       render(<CrdAdminLicensingPage />);
       await userEvent.click(screen.getByRole('checkbox', { name: promoteLabel('Climate Lab') }));
-      expect(updatePromoteMock).toHaveBeenCalledWith({ variables: { spaceId: 's1', promote: false } });
+      expect(updatePromoteMock).toHaveBeenCalledWith({ variables: { id: 's1', promote: false } });
     });
 
-    test('a permission refusal raises no message of its own', async () => {
-      withPromote([true, false]);
-      updatePromoteMock.mockRejectedValueOnce({
-        graphQLErrors: [{ message: 'nope', extensions: { code: 'FORBIDDEN_POLICY' } }],
-      });
-      render(<CrdAdminLicensingPage />);
-      const box = screen.getByRole('checkbox', { name: promoteLabel('Demo Space') });
-      await userEvent.click(box);
-      await waitFor(() => expect(box).not.toHaveAttribute('aria-busy', 'true'));
-      expect(updatePromoteMock).toHaveBeenCalled();
-      expect(notify).not.toHaveBeenCalled();
-      expect(box).not.toBeChecked();
+    test("the server's refusal of the promote mutation is shown", async () => {
+      const native = await vi.importActual<typeof import('@/core/apollo/generated-v2/apollo-hooks')>(
+        '@/core/apollo/generated-v2/apollo-hooks'
+      );
+      usePromoteMutationMock.mockImplementation(native.useSetPromotionMutation);
+      const refusing = new ApolloLink(
+        () =>
+          new Observable(observer => {
+            observer.next({
+              errors: [{ message: 'forbidden', extensions: { code: 'FORBIDDEN' } }],
+            });
+            observer.complete();
+          })
+      );
+      const WithErrorLink = ({ children }: { children: ReactNode }) => {
+        const errorLink = useErrorHandlerLink();
+        const [client] = useState(
+          () => new ApolloClient({ cache: new InMemoryCache(), link: from([errorLink, refusing]) })
+        );
+        return <ApolloProvider client={client}>{children}</ApolloProvider>;
+      };
+      render(
+        <WithErrorLink>
+          <LicensingSpacesList plans={plans} />
+        </WithErrorLink>
+      );
+      await userEvent.click(screen.getByRole('checkbox', { name: promoteLabel('Demo Space') }));
+      await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.any(String), 'error', undefined));
     });
+  });
+
+  test('Spaces read the native spaces of every status newest first and follow every page', async () => {
+    const native = await vi.importActual<typeof import('@/core/apollo/generated-v2/apollo-hooks')>(
+      '@/core/apollo/generated-v2/apollo-hooks'
+    );
+    spacesQueryMock.mockImplementation(native.useLicensingAdminSpacesQuery);
+    const { client, requests } = createCapturingClient({
+      licensingAdminSpaces: ({ after }) => served(after ? [spaces[1]] : [spaces[0]], after ? null : 'c1'),
+    });
+    render(
+      <ApolloProvider client={client}>
+        <LicensingSpacesList plans={plans} />
+      </ApolloProvider>
+    );
+    expect(await screen.findByRole('link', { name: 'Demo Space' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['Climate Lab', 'Demo Space']);
+    expect(requests.map(request => request.variables.after)).toEqual([undefined, 'c1']);
+    expect(requests[0].query).toContain('order: NEWEST');
+    expect(requests[0].query).toContain('status: [ACTIVE, DEMO, INACTIVE, ARCHIVED]');
   });
 });

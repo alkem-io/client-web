@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthorizationPrivilege, type LicenseEntitlementType } from '@/core/apollo/generated/graphql-schema';
 import type { MemoSigningDialogProps } from '@/crd/components/memo/MemoSigningDialog';
 import type { MemoDocumentModel } from '@/domain/collaboration/memo/MemoManager/useMemoManager';
@@ -35,8 +35,6 @@ const mocks = vi.hoisted(() => ({
   prepareMutation: vi.fn(),
   provider: undefined as Record<string, unknown> | undefined,
   refreshMemo: vi.fn(),
-  returnAttempt: { loading: false, error: undefined, data: undefined } as Record<string, unknown>,
-  returnAttemptQuery: vi.fn(),
   smallScreen: false,
   spaceEntitlements: [] as LicenseEntitlementType[],
   verificationQuery: vi.fn(),
@@ -51,21 +49,11 @@ vi.mock('@apollo/client', () => ({
   useApolloClient: () => ({ cache: { identify: vi.fn(), modify: vi.fn() } }),
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useContinueMemoSigningMutation: () => [mocks.continueMutation],
-  useMemoSigningAttemptQuery: (options: unknown) => {
-    mocks.returnAttemptQuery(options);
-    return mocks.returnAttempt;
-  },
-  usePrepareMemoSigningMutation: () => [mocks.prepareMutation],
-  useVerifyMemoSignatureLazyQuery: (options: unknown) => {
-    mocks.verificationQueryOptions(options);
-    return [mocks.verificationQuery, mocks.verificationResult];
-  },
-}));
-
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  // The document's served signing verdict: no Sign here, no copies.
+  useDocumentSigningQuery: () => ({ data: undefined, loading: false, refetch: vi.fn() }),
   useRenameMemoDocumentMutation: () => [mocks.renameMutation, { loading: false }],
+  useRequestMemoSignatureMutation: () => [mocks.prepareMutation],
   useUserSecurityAuthenticationMethodsQuery: (options: unknown) => {
     mocks.authenticationMethodsOptions(options);
     return mocks.authenticationMethodsResult;
@@ -129,7 +117,8 @@ vi.mock('@/crd/components/memo/MemoEditorShell', () => ({
     </div>
   ),
 }));
-vi.mock('@/crd/components/memo/MemoSigningDialog', () => ({
+vi.mock('@/crd/components/memo/MemoSigningDialog', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/crd/components/memo/MemoSigningDialog')>()),
   MemoSigningDialog: (props: Extract<MemoSigningDialogProps, { mode: 'signing' }>) => {
     mocks.lastSigningDialogProps = props;
     return props.open ? (
@@ -277,7 +266,9 @@ describe('CrdMemoDialog Download PDF action', () => {
     await requestDurability?.();
 
     expect(requestDurability).toBeDefined();
-    expect((mocks.provider?.provider as { requestDurability: () => void }).requestDurability).toHaveBeenCalledOnce();
+    const provider = mocks.provider?.provider as { requestDurability: () => void } | undefined;
+    assert(provider, 'Expected the memo provider to be present');
+    expect(provider.requestDurability).toHaveBeenCalledOnce();
   });
 
   it('is present on small screens', () => {

@@ -1,6 +1,7 @@
-import { ChevronDown, FolderOpen, Search, SlidersHorizontal, X } from 'lucide-react';
+import { FolderOpen, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { SpaceCard, type SpaceCardData, SpaceCardSkeleton } from '@/crd/components/space/SpaceCard';
 import { snapToFullRows, useGridColumnCount } from '@/crd/hooks/useGridColumnCount';
 import { cn } from '@/crd/lib/utils';
@@ -91,7 +92,7 @@ export function HubSpacesSection({ spaces, hubName, spacesLoading = false }: Hub
   };
 
   const handleLoadMore = () => {
-    // Advance past the rows currently shown so each click reveals at least one
+    // Advance past the rows currently shown so each sentinel hit reveals at least one
     // more full row — even when the grid is wider than a batch (columnCount >
     // BATCH_SIZE), where a plain `+ BATCH_SIZE` could snap back to the same row.
     setVisibleCount(() => renderCount + Math.max(BATCH_SIZE, columnCount));
@@ -264,14 +265,7 @@ export function HubSpacesSection({ spaces, hubName, spacesLoading = false }: Hub
             </div>
           )}
 
-          {hasMore && (
-            <div className="flex justify-center mt-8">
-              <Button variant="outline" onClick={handleLoadMore} className="gap-2">
-                <ChevronDown aria-hidden="true" className="size-4" />
-                {t('crd-common:loadMore')}
-              </Button>
-            </div>
-          )}
+          <EndSentinel onVisible={hasMore ? handleLoadMore : undefined} />
         </>
       )}
     </section>

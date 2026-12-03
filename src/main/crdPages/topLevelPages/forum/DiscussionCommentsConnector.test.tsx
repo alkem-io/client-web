@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react';
-import { expect, test, vi } from 'vitest';
+import { assert, expect, test, vi } from 'vitest';
 
 const useCrdRoomCommentsArgs = vi.fn();
 vi.mock('@/main/crdPages/space/hooks/useCrdRoomComments', () => ({
@@ -22,7 +22,9 @@ test('a comment author hover card Message action opens a chat with that author',
     room: { id: 'room-1', messageCount: 0, can: { react: true, deleteAny: false } },
   } as Parameters<typeof DiscussionCommentsConnector>[0]['discussion'];
   render(<DiscussionCommentsConnector discussion={discussion} />);
-  const { onMessageContributor } = useCrdRoomCommentsArgs.mock.lastCall?.[0] as {
+  const call = useCrdRoomCommentsArgs.mock.lastCall;
+  assert(call, 'Expected the message action to be wired');
+  const { onMessageContributor } = call[0] as {
     onMessageContributor: (contributor: { id: string }) => void;
   };
   onMessageContributor({ id: 'u2' });

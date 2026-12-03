@@ -13,6 +13,7 @@ type NativeWhiteboardDocument = {
  * (DocumentCan.share is PUBLIC_SHARE, server resolver/document_faces.go:35). */
 export const nativeWhiteboard = (document: NativeWhiteboardDocument, displayName: string) => ({
   id: document.id,
+  nativeDocument: true as const,
   nameID: document.id,
   authorization: {
     myPrivileges: [

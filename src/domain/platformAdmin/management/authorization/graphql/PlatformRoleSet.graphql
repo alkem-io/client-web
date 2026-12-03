@@ -1,7 +1,0 @@
-query PlatformRoleSet {
-  platform {
-    roleSet {
-      id
-    }
-  }
-}

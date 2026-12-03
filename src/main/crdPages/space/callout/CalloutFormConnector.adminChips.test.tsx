@@ -29,9 +29,30 @@ vi.mock('@/crd/forms/markdown/MarkdownEditor', () => ({
   ),
 }));
 
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useCalloutFormSummaryQuery: () => ({ data: undefined, refetch: vi.fn() }),
+  // the callout edit saves through the callout post's native writes
+  useSettingsUpdateTemplatePostMutation: (options: unknown) => {
+    mocks.mutationHookOptions('updatePost', options);
+    return [vi.fn(async () => ({ data: {} })), { loading: false }];
+  },
+  useSpaceSettingsUpsertLinkMutation: (options: unknown) => {
+    mocks.mutationHookOptions('upsertLink', options);
+    return [vi.fn(async () => ({ data: {} }))];
+  },
+  useSpaceSettingsDeleteLinkMutation: (options: unknown) => {
+    mocks.mutationHookOptions('deleteLink', options);
+    return [vi.fn(async () => ({ data: {} }))];
+  },
+  useCalloutSetReferencesMutation: () => [vi.fn(async () => ({ data: {} }))],
+  // the poll is the callout's post: its close/reopen is the native setPollStatus
+  useCalloutSetPollStatusMutation: (options: unknown) => {
+    mocks.mutationHookOptions('setPollStatus', options);
+    return [vi.fn()];
+  },
+}));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCalloutFormResponsesQuery: () => ({ data: undefined, refetch: vi.fn() }),
-  useCalloutContentQuery: () => ({ data: undefined, loading: false }),
   useCreateReferenceOnProfileMutation: (options: unknown) => {
     mocks.mutationHookOptions('createReferenceOnProfile', options);
     return [vi.fn()];
@@ -40,16 +61,9 @@ vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
     mocks.mutationHookOptions('deleteReference', options);
     return [vi.fn()];
   },
-  useTemplateContentLazyQuery: () => [vi.fn()],
-  useUpdateCalloutContentMutation: (options: unknown) => {
-    mocks.mutationHookOptions('updateCalloutContent', options);
-    return [vi.fn(), { loading: false }];
-  },
-  useUpdateCalloutFormMutation: () => [vi.fn()],
-  useUpdatePollStatusMutation: (options: unknown) => {
-    mocks.mutationHookOptions('updatePollStatus', options);
-    return [vi.fn()];
-  },
+}));
+vi.mock('@/main/crdPages/templates/loadCalloutTemplateFormValues', () => ({
+  useLoadCalloutTemplateFormValues: () => async () => null,
 }));
 
 vi.mock('@/domain/space/context/useSpace', () => ({
@@ -97,10 +111,6 @@ vi.mock('@/domain/collaboration/calloutsSet/useCalloutCreation/useCalloutCreatio
 
 vi.mock('@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft', () => ({
   useWhiteboardDraft: () => ({ loading: false, discard: vi.fn(), handle: undefined }),
-}));
-
-vi.mock('@/domain/collaboration/whiteboard/WhiteboardVisuals/useUploadWhiteboardVisuals', () => ({
-  default: () => ({ uploadVisuals: vi.fn() }),
 }));
 
 vi.mock('@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals', () => ({
@@ -211,7 +221,7 @@ describe('CalloutFormConnector — admin-only framing chips follow the current l
 describe('CalloutFormConnector — edit-path failures', () => {
   test("are left to the global error handler, which shows the server's reason", () => {
     openCreate();
-    for (const name of ['updateCalloutContent', 'createReferenceOnProfile', 'deleteReference', 'updatePollStatus']) {
+    for (const name of ['updatePost', 'upsertLink', 'deleteLink', 'setPollStatus']) {
       expect(mocks.mutationHookOptions).toHaveBeenCalledWith(name, undefined);
     }
     expect(mocks.mutationHookOptions).toHaveBeenCalledWith(

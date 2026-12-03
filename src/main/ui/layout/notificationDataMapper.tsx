@@ -281,7 +281,11 @@ export function mapNotificationToItemData(
   t: TFunction,
   unreadState: NotificationEventInAppState
 ): CrdNotificationItemData {
-  const values = buildTranslationValues(notification, t);
+  const values = Object.fromEntries(
+    Object.entries(buildTranslationValues(notification, t)).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined
+    )
+  );
   const avatarProfile = resolveAvatarProfile(notification);
   const typeKey = `components.inAppNotifications.type.${notification.type}`;
   // A removal renders distinct wording; records written before `changeType` existed (or an

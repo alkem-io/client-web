@@ -1,43 +1,33 @@
 import { act, renderHook } from '@testing-library/react';
+import type { MatrixClient } from 'matrix-js-sdk';
 import { expect, it, vi } from 'vitest';
-import { ActorType } from '@/core/apollo/generated/graphql-schema';
 import { useMentionableContributors } from './useMentionableContributors';
 
-const contributor = (id: string, type: ActorType, url: string) => ({
-  id,
-  type,
-  profile: { url, displayName: id, location: undefined, avatar: undefined },
-});
-const spaceQuery = vi.fn(async () => ({
-  data: {
-    lookup: {
-      space: {
-        mentionableContributors: [
-          contributor('user-1', ActorType.User, 'https://x/user/ann'),
-          contributor('org-1', ActorType.Organization, 'https://x/organization/acme'),
-        ],
+const { query } = vi.hoisted(() => ({ query: vi.fn() }));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useRoomMentionCandidatesLazyQuery: () => [query],
+}));
+
+it('queries the actual room and keeps the selected guest’s Matrix identity with the markup', async () => {
+  const room = 'fc59014e-a146-4205-be36-16ff334c9a50';
+  const id = 'a89c4e3e-f00a-4da9-be8a-aab15735bfbe';
+  const client = { getUserId: () => '@viewer:matrix.test' } as MatrixClient;
+  query.mockResolvedValue({
+    data: {
+      mentionCandidates: {
+        edges: [{ node: { id, actorType: 'guest', url: null, about: { displayName: 'Guest' } } }],
       },
     },
-  },
-}));
+  });
+  const { result } = renderHook(() => useMentionableContributors(room, client));
+  const target = `https://matrix.to/#/${encodeURIComponent(`@${id}:matrix.test`)}`;
+  await act(async () => {
+    await expect(result.current.searchMentions('Gu')).resolves.toMatchObject([{ id: target, displayName: 'Guest' }]);
+  });
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useMentionableContributorsLazyQuery: () => [spaceQuery],
-  useForumMentionableContributorsLazyQuery: () => [vi.fn()],
-}));
-vi.mock('@/domain/space/context/useSpace', () => ({ useSpace: () => ({ space: { id: 'space-1' } }) }));
-vi.mock('@/domain/space/hooks/useSubSpace', () => ({ useSubSpace: () => ({ subspace: { id: '' } }) }));
-
-it('maps the mention markup of offered users to their actor ids, once each, and skips organizations', async () => {
-  vi.useFakeTimers();
-  const { result } = renderHook(() => useMentionableContributors());
-  const found = result.current.search('a');
-  await act(async () => vi.runAllTimersAsync());
-  await found;
-  vi.useRealTimers();
-  expect(
-    result.current.mentionedUserIds(
-      '[@Ann](https://x/user/ann) [@Acme](https://x/organization/acme) [@Ann](https://x/user/ann) [@Zed](https://x/user/zed)'
-    )
-  ).toEqual(['user-1']);
+  expect(query).toHaveBeenCalledExactlyOnceWith({
+    variables: { room, prefix: 'Gu', first: 30 },
+    fetchPolicy: 'network-only',
+  });
+  expect(result.current.mentionedUsers(`[@Guest](${target}) and [@Guest](${target})`)).toEqual([`@${id}:matrix.test`]);
 });

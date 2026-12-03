@@ -1,17 +1,23 @@
+import { useApolloClient } from '@apollo/client';
 import { PenTool } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCreateWhiteboardOnCalloutMutation } from '@/core/apollo/generated/apollo-hooks';
-import type { CreateWhiteboardOnCalloutMutation } from '@/core/apollo/generated/graphql-schema';
+import { useCalloutCreateResponseMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import { DocType } from '@/core/apollo/generated-v2/graphql-schema';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { ContributionAddCard } from '@/crd/components/contribution/ContributionAddCard';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
 import { Input } from '@/crd/primitives/input';
+import {
+  createdResponseDocument,
+  documentResponseBlueprint,
+} from '@/domain/collaboration/calloutContributions/documentResponseBlueprint';
+import { nativeWhiteboard } from '@/domain/collaboration/whiteboard/nativeWhiteboard';
 import useLoadingState from '@/domain/shared/utils/useLoadingState';
 import CrdWhiteboardView from '@/main/crdPages/whiteboard/CrdWhiteboardView';
 
-type CreatedWhiteboard = NonNullable<CreateWhiteboardOnCalloutMutation['createContributionOnCallout']['whiteboard']>;
+type CreatedWhiteboard = ReturnType<typeof nativeWhiteboard>;
 
 // `open` + `onOpenChange` form a discriminated pair: pass both (controlled) or neither
 // (uncontrolled). Passing only one would compile but leave the dialog inert in one direction.
@@ -20,6 +26,8 @@ type UncontrolledOpen = { open?: undefined; onOpenChange?: undefined };
 
 type WhiteboardContributionAddConnectorProps = {
   calloutId: string;
+  /** The space whose tree holds the callout (its calloutsSetId), reloaded after a create. */
+  spaceId: string | undefined;
   defaultDisplayName?: string;
   onCreated?: () => void;
   /** When true, suppresses the in-grid trigger card; a parent renders its own trigger and controls `open`. */
@@ -47,7 +55,8 @@ export function WhiteboardContributionAddConnector({
   const [editingWhiteboard, setEditingWhiteboard] = useState<CreatedWhiteboard | undefined>();
   // A failed create is reported once, with the server's reason, as upstream's global error link shows it (#10654); the
   // native client has no global error link. The dialog stays open.
-  const [createWhiteboard] = useCreateWhiteboardOnCalloutMutation();
+  const [createResponse] = useCalloutCreateResponseMutation();
+  const client = useApolloClient();
   const handleApolloError = useApolloErrorHandler();
 
   const handleOpen = () => {
@@ -68,20 +77,15 @@ export function WhiteboardContributionAddConnector({
   const [handleCreate, creating] = useLoadingState(async () => {
     const trimmed = whiteboardName.trim();
     if (!trimmed) return;
-    const { data } = await createWhiteboard({
-      context: { skipGlobalErrorHandler: true },
-      variables: {
-        calloutId,
-        whiteboard: {
-          profile: { displayName: trimmed },
-        },
-      },
-      refetchQueries: ['CalloutDetails', 'CalloutContributions'],
+    const { data } = await createResponse({
+      variables: { input: { parent: calloutId, blueprint: documentResponseBlueprint(trimmed, DocType.Excalidraw) } },
     });
+    // The whiteboard exists; a failed tree reload only delays seeing it.
+    void client.refetchQueries({ include: ['SpacePostResponses', 'SpaceTree'] }).catch(() => undefined);
     onCreated?.();
     handleClose();
-    const created = data?.createContributionOnCallout.whiteboard;
-    if (created) setEditingWhiteboard(created);
+    const created = createdResponseDocument(data);
+    if (created) setEditingWhiteboard(nativeWhiteboard(created, trimmed));
   });
 
   return (

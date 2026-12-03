@@ -78,9 +78,10 @@ export type SpaceCardProps = {
   onClick?: (space: SpaceCardData) => void;
   onParentClick?: (parent: SpaceCardParent) => void;
   className?: string;
+  lazyLoading?: boolean;
 };
 
-export function SpaceCard({ space, onClick, onParentClick, className }: SpaceCardProps) {
+export function SpaceCard({ space, onClick, onParentClick, className, lazyLoading }: SpaceCardProps) {
   const handleClick = (e: React.MouseEvent) => {
     if (onClick) {
       e.preventDefault();
@@ -98,12 +99,12 @@ export function SpaceCard({ space, onClick, onParentClick, className }: SpaceCar
       )}
     >
       <article className="h-full flex flex-col rounded-xl bg-card border border-border shadow-none hover:shadow-[var(--elevation-sm)] hover:border-primary/30 transition-all duration-300">
-        <SpaceCardIdentity space={space} onParentClick={onParentClick} />
+        <SpaceCardIdentity space={space} onParentClick={onParentClick} lazyLoading={lazyLoading} />
 
         {/* Card Footer — Leads only */}
         {space.leads.length > 0 && (
           <div className="flex items-center mt-3 px-4 py-3 border-t border-border">
-            <SpaceCardLeads leads={space.leads} />
+            <SpaceCardLeads leads={space.leads} lazyLoading={lazyLoading} />
           </div>
         )}
       </article>

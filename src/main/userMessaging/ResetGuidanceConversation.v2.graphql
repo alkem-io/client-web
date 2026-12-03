@@ -1,0 +1,5 @@
+mutation ResetGuidanceConversation($id: UUID!) {
+  resetConversation(id: $id) {
+    id
+  }
+}

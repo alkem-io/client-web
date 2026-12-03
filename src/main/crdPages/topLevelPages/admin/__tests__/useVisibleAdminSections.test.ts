@@ -14,9 +14,9 @@ import { useVisibleAdminSections } from '../useVisibleAdminSections';
  * `live-assertion-run.md` (§Observed privilege contract): the assignment
  * privileges are on the platform ROLE SET, not on the platform entity.
  */
-const usePlatformLevelAuthorizationQueryMock = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  usePlatformLevelAuthorizationQuery: () => usePlatformLevelAuthorizationQueryMock(),
+const currentUserMock = vi.fn();
+vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
+  useCurrentUserContext: () => currentUserMock(),
 }));
 
 const arrange = ({
@@ -28,13 +28,9 @@ const arrange = ({
   roleSet?: string[];
   myRoles?: string[];
 }) => {
-  usePlatformLevelAuthorizationQueryMock.mockReturnValue({
-    data: {
-      platform: {
-        authorization: { myPrivileges: platform },
-        roleSet: { myRoles, authorization: { myPrivileges: roleSet } },
-      },
-    },
+  currentUserMock.mockReturnValue({
+    nativePlatformPrivileges: [...platform, ...roleSet],
+    platformRoles: myRoles,
     loading: false,
   });
   return renderHook(() => useVisibleAdminSections()).result.current.sections.map(s => s.id);
@@ -59,7 +55,7 @@ describe('useVisibleAdminSections', () => {
   });
 
   test('reports loading so the index redirect does not land on a stale default', () => {
-    usePlatformLevelAuthorizationQueryMock.mockReturnValue({ data: undefined, loading: true });
+    currentUserMock.mockReturnValue({ nativePlatformPrivileges: undefined, platformRoles: [], loading: true });
 
     expect(renderHook(() => useVisibleAdminSections()).result.current.loading).toBe(true);
   });

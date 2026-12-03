@@ -2,12 +2,12 @@ import { ApolloError } from '@apollo/client';
 import { Maximize } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useDeleteContributionMutation } from '@/core/apollo/generated/apollo-hooks';
 import {
   AuthorizationPrivilege,
   CalloutContributionType,
   CalloutFramingType,
 } from '@/core/apollo/generated/graphql-schema';
+import { useCalloutDeletePostMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { PostBodyFragment, ResponseCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
@@ -165,17 +165,15 @@ function ContributionsSlot({
     contributionType === CalloutContributionType.Whiteboard ? (
       <WhiteboardContributionAddConnector
         calloutId={callout.id}
+        spaceId={callout.calloutsSetId}
         defaultDisplayName={defaults?.defaultDisplayName}
         onCreated={onContributionCreated}
       />
     ) : contributionType === CalloutContributionType.Memo ? (
       <MemoContributionAddConnector
         calloutId={callout.id}
-        // Posts and Memos share `contributionDefaults.defaultDisplayName` + `postDescription`
-        // (FR-33 / FR-42 / FR-43). Mirror the Post branch below — without these the create-memo
-        // dialog always opens with the i18n fallback title and an empty body (T157, 2026-05-19).
+        spaceId={callout.calloutsSetId}
         defaultDisplayName={defaults?.defaultDisplayName}
-        defaultMarkdown={defaults?.postDescription}
         onCreated={onContributionCreated}
       />
     ) : contributionType === CalloutContributionType.Post ? (
@@ -188,7 +186,7 @@ function ContributionsSlot({
     ) : contributionType === CalloutContributionType.CollaboraDocument ? (
       <DocumentContributionAddConnector
         calloutId={callout.id}
-        calloutPrivileges={callout.authorization?.myPrivileges}
+        spaceId={callout.calloutsSetId}
         onCreated={onContributionCreated}
       />
     ) : null
@@ -240,7 +238,6 @@ function LinkContributionListSlot({
   const [editTarget, setEditTarget] = useState<
     | {
         contributionId: string;
-        linkId: string;
         url: string;
         displayName: string;
         description?: string;
@@ -257,7 +254,6 @@ function LinkContributionListSlot({
     if (!c || !c.linkId) return;
     setEditTarget({
       contributionId: c.id,
-      linkId: c.linkId,
       url: c.linkUrl ?? '',
       displayName: c.title,
       description: c.linkDescription,
@@ -439,6 +435,7 @@ function CalloutDetailDialogLayer({
   const [refreshAfterSigningAttemptId, setRefreshAfterSigningAttemptId] = useState<string>();
   const [signedCopiesMemoId, setSignedCopiesMemoId] = useState<string>();
   const [framingCollaboraOpen, setFramingCollaboraOpen] = useState(false);
+  const [framingWhiteboardSigningReturn, setFramingWhiteboardSigningReturn] = useState<string>();
   const [shareOpen, setShareOpen] = useState(false);
   // Trash icon in the contribution-preview title bar → confirmation → delete
   // mutation (Golden Rule #9: the icon only stages the id, never mutates).
@@ -451,19 +448,24 @@ function CalloutDetailDialogLayer({
   // A failure that carries no Apollo error gets the generic message.
   const { t: tCore } = useTranslation();
   // A failed delete reports one message with the server's reason (see handleDeleteContributionConfirm's catch).
-  const [deleteContribution] = useDeleteContributionMutation();
+  const [deleteContribution] = useCalloutDeletePostMutation();
   const consumedSigningRestore = useRef<string | undefined>(undefined);
   const [restoringAttemptId, setRestoringAttemptId] = useState<string>();
+  // The open whiteboard or Collabora editor's report of its mounted content, kept while it is open: a signing return settles on it whether
+  // the editor mounted before or after the result was known (spec 027 FR-045).
+  const [mountedEditor, setMountedEditor] = useState<{ content?: HTMLElement }>();
+  const reportEditorMounted = (content?: HTMLElement) => setMountedEditor({ content });
 
   const restoreContributionId =
     memoSigningRestore?.kind === 'contribution' ? memoSigningRestore.contributionId : undefined;
 
-  // 021 FR-009: the dialog's responses are the post's child posts in the page's space tree (depth 2), already in the
-  // cache with the page (no request); a task board's are its typed tasks.
+  // The dialog reads the selected post's responses. A board already carries its typed tasks.
   const post = useCachedPost(callout.id);
   const boardTasks = post?.contentKind === 'task_board' ? (post.content as TaskBoardContent | null)?.tasks : undefined;
-  const treeWindow = usePostResponses(callout.calloutsSetId, callout.id);
-  const windowLoading = open && !treeWindow.responses && !treeWindow.notServed;
+  const hasContributionType = Boolean(getCalloutContributionType(callout));
+  const readsResponses = open && hasContributionType && !boardTasks && !taskBoardView;
+  const treeWindow = usePostResponses(readsResponses ? callout.calloutsSetId : undefined, callout.id);
+  const windowLoading = readsResponses && !treeWindow.responses && !treeWindow.notServed;
   const responses = boardTasks ?? treeWindow.responses ?? [];
   const restoreResponse = responses.find(response => response.id === restoreContributionId);
 
@@ -506,42 +508,68 @@ function CalloutDetailDialogLayer({
       return;
     }
 
+    const { attemptId, documentId, documentKind } = memoSigningRestore;
+    const refresh = memoSigningRestore.refreshMemo ? attemptId : undefined;
     if (memoSigningRestore.kind === 'framing') {
-      consumedSigningRestore.current = memoSigningRestore.attemptId;
-      if (callout.framing.memo?.id !== memoSigningRestore.memoId) {
-        onMemoSigningRestoreConsumed?.(memoSigningRestore.attemptId);
+      consumedSigningRestore.current = attemptId;
+      const framingDocumentId = {
+        memo: callout.framing.memo?.id,
+        whiteboard: callout.framing.whiteboard?.id,
+        collabora: callout.framing.collaboraDocument?.id,
+      }[documentKind];
+      if (framingDocumentId !== documentId) {
+        onMemoSigningRestoreConsumed?.(attemptId);
         return;
       }
-      setRestoringAttemptId(memoSigningRestore.attemptId);
-      setRefreshAfterSigningAttemptId(memoSigningRestore.refreshMemo ? memoSigningRestore.attemptId : undefined);
-      setFramingMemoOpen(true);
+      setRefreshAfterSigningAttemptId(refresh);
+      if (documentKind === 'memo') {
+        setRestoringAttemptId(attemptId);
+        setFramingMemoOpen(true);
+        return;
+      }
+      // A whiteboard or Collabora editor reopens on the return and settles it once mounted, so the result opens above it.
+      if (documentKind === 'whiteboard') setFramingWhiteboardSigningReturn(attemptId);
+      else setFramingCollaboraOpen(true);
+      setRestoringAttemptId(attemptId);
       return;
     }
 
-    if (
-      contributionType !== CalloutContributionType.Memo ||
-      initialContributionId !== memoSigningRestore.contributionId
-    ) {
-      consumedSigningRestore.current = memoSigningRestore.attemptId;
-      onMemoSigningRestoreConsumed?.(memoSigningRestore.attemptId);
+    const restoredType = {
+      memo: CalloutContributionType.Memo,
+      whiteboard: CalloutContributionType.Whiteboard,
+      collabora: CalloutContributionType.CollaboraDocument,
+    }[documentKind];
+    if (contributionType !== restoredType || initialContributionId !== memoSigningRestore.contributionId) {
+      consumedSigningRestore.current = attemptId;
+      onMemoSigningRestoreConsumed?.(attemptId);
+      return;
+    }
+    if (documentKind !== 'memo') {
+      // The deep-linked response's editor opens with the initial-contribution effect above; the result settles once its read
+      // has, so the result dialog opens above the editor (spec 027 FR-045).
+      consumedSigningRestore.current = attemptId;
+      setRefreshAfterSigningAttemptId(refresh);
+      setRestoringAttemptId(attemptId);
       return;
     }
     if (windowLoading) return;
 
-    consumedSigningRestore.current = memoSigningRestore.attemptId;
+    consumedSigningRestore.current = attemptId;
     const restoredMemoId = documentOf(restoreResponse)?.id;
-    if (!restoreResponse || restoredMemoId !== memoSigningRestore.memoId) {
-      onMemoSigningRestoreConsumed?.(memoSigningRestore.attemptId);
+    if (!restoreResponse || restoredMemoId !== documentId) {
+      onMemoSigningRestoreConsumed?.(attemptId);
       return;
     }
 
-    setRestoringAttemptId(memoSigningRestore.attemptId);
+    setRestoringAttemptId(attemptId);
     setMemoContributionId(restoreResponse.id);
     setMemoId(restoredMemoId);
-    setRefreshAfterSigningAttemptId(memoSigningRestore.refreshMemo ? memoSigningRestore.attemptId : undefined);
+    setRefreshAfterSigningAttemptId(refresh);
   }, [
     callout.id,
     callout.framing.memo?.id,
+    callout.framing.whiteboard?.id,
+    callout.framing.collaboraDocument?.id,
     contributionType,
     initialContributionId,
     memoSigningRestore,
@@ -551,17 +579,27 @@ function CalloutDetailDialogLayer({
     windowLoading,
   ]);
 
-  const handleRestoredEditorMounted = (focusTarget: HTMLElement) => {
+  const handleRestoredEditorMounted = (focusTarget?: HTMLElement) => {
     if (!restoringAttemptId) return;
     onMemoSigningRestoreConsumed?.(restoringAttemptId, focusTarget);
     setRestoringAttemptId(undefined);
   };
+
+  useEffect(() => {
+    // A report whose editor has since closed (its content left the page) waits for the reopened editor's report.
+    if (!restoringAttemptId || !mountedEditor || (mountedEditor.content && !mountedEditor.content.isConnected)) return;
+    onMemoSigningRestoreConsumed?.(restoringAttemptId, mountedEditor.content);
+    setRestoringAttemptId(undefined);
+  }, [mountedEditor, onMemoSigningRestoreConsumed, restoringAttemptId]);
 
   // Reset per-contribution state whenever the dialog closes so reopening
   // starts from the fresh initial values rather than stale selections from
   // the previous session.
   useEffect(() => {
     if (open) return;
+    // A closed dialog has no editor left to mount: the signing result no longer waits for one.
+    handleRestoredEditorMounted();
+    setMountedEditor(undefined);
     setWhiteboardContributionId(initialIsWhiteboard ? initialContributionId : undefined);
     setDocumentContributionId(initialIsDocument ? initialContributionId : undefined);
     setMemoContributionId(initialIsMemo ? initialContributionId : undefined);
@@ -573,6 +611,7 @@ function CalloutDetailDialogLayer({
     setPostEditOpen(false);
     setSignedCopiesMemoId(undefined);
     setRefreshAfterSigningAttemptId(undefined);
+    setFramingWhiteboardSigningReturn(undefined);
   }, [
     open,
     initialContributionId,
@@ -591,7 +630,13 @@ function CalloutDetailDialogLayer({
   const formFramingSlot = hasFormFraming ? <CalloutFramingFormConnector callout={callout} /> : undefined;
 
   const hasWhiteboardFraming = callout.framing.type === CalloutFramingType.Whiteboard && !!callout.framing.whiteboard;
-  const whiteboardFramingSlot = hasWhiteboardFraming ? <WhiteboardFramingConnector callout={callout} /> : undefined;
+  const whiteboardFramingSlot = hasWhiteboardFraming ? (
+    <WhiteboardFramingConnector
+      callout={callout}
+      signingReturn={framingWhiteboardSigningReturn}
+      onEditorMounted={reportEditorMounted}
+    />
+  ) : undefined;
 
   const hasMemoFraming = callout.framing.type === CalloutFramingType.Memo && !!callout.framing.memo;
   const memoFramingSlot = hasMemoFraming ? (
@@ -687,7 +732,6 @@ function CalloutDetailDialogLayer({
   };
 
   // See `ContributionsSlot` above for why `enabled` is intentionally NOT in this gate.
-  const hasContributionType = Boolean(getCalloutContributionType(callout));
   const contributionsSlot = taskBoardView ? (
     <TaskBoardConnector calloutId={callout.id} onOpenTask={taskBoardView.onOpenTask} fallback={null} />
   ) : !hasContributionType ? undefined : treeWindow.notServed ? (
@@ -735,9 +779,7 @@ function CalloutDetailDialogLayer({
   // Whiteboard contribution data — drives the inline preview (header + thumbnail
   // + click-to-open overlay). MUI parity: clicking a whiteboard card surfaces
   // this preview first; the full collaborative editor only mounts when the user
-  // clicks through. Fetching from `lookup.contribution` keeps the preview
-  // independent from the costlier WhiteboardFromCallout query that the editor
-  // uses internally.
+  // clicks through. The preview uses the existing response window.
   const selectedWhiteboard =
     contributionType === CalloutContributionType.Whiteboard
       ? responses.find(response => response.id === whiteboardContributionId)
@@ -751,9 +793,9 @@ function CalloutDetailDialogLayer({
     setDeletingContribution(true);
     try {
       await deleteContribution({
-        variables: { contributionId: confirmDeleteContribution.id },
+        variables: { id: confirmDeleteContribution.id },
         awaitRefetchQueries: true,
-        refetchQueries: ['CalloutDetails', 'CalloutContributions'],
+        refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail'],
       });
       // Clear the inline preview/editor too — otherwise the grid refreshes without the
       // contribution but the preview keeps rendering its cached snapshot.
@@ -912,10 +954,16 @@ function CalloutDetailDialogLayer({
         open={true}
         calloutId={callout.id}
         contributionId={whiteboardContributionId}
+        refreshAfterSigningAttemptId={refreshAfterSigningAttemptId}
+        onSettled={reportEditorMounted}
         // Returning from the editor lands on the inline preview, not the grid —
         // matches the MUI nav pattern. The user closes the preview explicitly
         // (via its X button) to return to the grid.
-        onClose={() => setWhiteboardEditorOpen(false)}
+        onClose={() => {
+          handleRestoredEditorMounted();
+          setMountedEditor(undefined);
+          setWhiteboardEditorOpen(false);
+        }}
       />
     ) : null;
 
@@ -924,8 +972,12 @@ function CalloutDetailDialogLayer({
       <DocumentContributionConnector
         open={true}
         contributionId={documentContributionId}
-        calloutPrivileges={callout.authorization?.myPrivileges}
+        calloutId={callout.id}
+        refreshAfterSigningAttemptId={refreshAfterSigningAttemptId}
+        onSettled={reportEditorMounted}
         onClose={() => {
+          handleRestoredEditorMounted();
+          setMountedEditor(undefined);
           setDocumentEditorOpen(false);
           setDocumentContributionId(undefined);
         }}
@@ -1020,7 +1072,13 @@ function CalloutDetailDialogLayer({
       title={framingCollaboraTitle}
       documentType={toCollaboraPreviewType(framingCollaboraDocument.documentType)}
       canRename={canRenameFramingDocument}
-      onClose={() => setFramingCollaboraOpen(false)}
+      onClose={() => {
+        setMountedEditor(undefined);
+        setFramingCollaboraOpen(false);
+      }}
+      signingOrigin={{ kind: 'framing', calloutId: callout.id }}
+      refreshAfterSigningAttemptId={refreshAfterSigningAttemptId}
+      onEditorMounted={reportEditorMounted}
     />
   ) : null;
 

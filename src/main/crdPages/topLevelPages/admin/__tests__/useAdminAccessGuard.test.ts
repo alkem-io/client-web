@@ -3,14 +3,14 @@ import { describe, expect, test, vi } from 'vitest';
 import { RoleName } from '@/core/apollo/generated/graphql-schema';
 import { useAdminAccessGuard } from '../useAdminAccessGuard';
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  usePlatformLevelAuthorizationQuery: () => usePlatformLevelAuthorizationQueryMock(),
+vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
+  useCurrentUserContext: () => currentUserMock(),
 }));
-const usePlatformLevelAuthorizationQueryMock = vi.fn();
+const currentUserMock = vi.fn();
 
 /**
- * Mirrors the real PlatformLevelAuthorization shape: the admitting privileges are
- * split across TWO policies. PLATFORM_ADMIN / PLATFORM_USERS_ADMIN /
+ * The viewer's platform privileges (viewer.graphql platformPrivileges) are one set; the fixtures keep
+ * legacy's two-policy split, which the set unions. Legacy split the admitting privileges across TWO policies. PLATFORM_ADMIN / PLATFORM_USERS_ADMIN /
  * PLATFORM_CONTENT_FULL_ACCESS are on `platform.authorization`;
  * GRANT_GLOBAL_ADMINS / FEATURE_ROLE_ASSIGN / the holder-read privileges are on
  * `platform.roleSet.authorization` (verified against a running server). A fixture
@@ -27,19 +27,13 @@ const queryResult = (
   loading = false,
   present = true
 ) => ({
-  data: present
-    ? {
-        platform: {
-          authorization: { myPrivileges: platform },
-          roleSet: { myRoles, authorization: { myPrivileges: roleSet } },
-        },
-      }
-    : undefined,
+  nativePlatformPrivileges: present ? [...platform, ...roleSet] : undefined,
+  platformRoles: present ? myRoles : [],
   loading,
 });
 
 const guard = (fixture: Parameters<typeof queryResult>[0], loading?: boolean, present?: boolean) => {
-  usePlatformLevelAuthorizationQueryMock.mockReturnValue(queryResult(fixture, loading, present));
+  currentUserMock.mockReturnValue(queryResult(fixture, loading, present));
   return renderHook(() => useAdminAccessGuard()).result.current;
 };
 

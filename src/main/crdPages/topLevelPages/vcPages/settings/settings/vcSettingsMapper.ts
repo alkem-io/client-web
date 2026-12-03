@@ -1,10 +1,5 @@
-import {
-  AiPersonaEngine,
-  OpenAiModel,
-  type PromptGraph,
-  SearchVisibility,
-  VirtualContributorBodyOfKnowledgeType,
-} from '@/core/apollo/generated/graphql-schema';
+import { OpenAiModel, type PromptGraph } from '@/core/apollo/generated/graphql-schema';
+import { SearchVisibility } from '@/core/apollo/generated-v2/graphql-schema';
 import type {
   VcPromptGraphNode,
   VcPromptGraphProperty,
@@ -29,7 +24,7 @@ import {
  * hook maps generated enums into them via these helpers (FR-006).
  */
 
-export const mapSearchVisibilityToView = (server: SearchVisibility | null | undefined): VcSearchVisibility => {
+export const mapSearchVisibilityToView = (server: `${SearchVisibility}` | null | undefined): VcSearchVisibility => {
   switch (server) {
     case SearchVisibility.Public:
       return 'public';
@@ -51,34 +46,30 @@ export const mapSearchVisibilityToServer = (view: VcSearchVisibility): SearchVis
   }
 };
 
-export const mapEngineToView = (engine: AiPersonaEngine | null | undefined): VcAiEngine | undefined => {
+export const mapEngineToView = (engine: string | null | undefined): VcAiEngine | undefined => {
   if (!engine) return undefined;
   switch (engine) {
-    case AiPersonaEngine.Expert:
+    case 'expert':
       return 'expert';
-    case AiPersonaEngine.OpenaiAssistant:
+    case 'openai-assistant':
       return 'openaiAssistant';
-    case AiPersonaEngine.GenericOpenai:
+    case 'generic':
       return 'genericOpenai';
-    case AiPersonaEngine.LibraFlow:
+    case 'libra-flow':
       return 'libraFlow';
-    case AiPersonaEngine.Guidance:
+    case 'guidance':
       return 'guidance';
     default:
       return 'alkemio';
   }
 };
 
-export const mapBokTypeToView = (
-  type: VirtualContributorBodyOfKnowledgeType | null | undefined
-): VcBodyOfKnowledgeType | undefined => {
+export const mapBokTypeToView = (type: string | null | undefined): VcBodyOfKnowledgeType | undefined => {
   switch (type) {
-    case VirtualContributorBodyOfKnowledgeType.AlkemioSpace:
+    case 'space':
       return 'alkemioSpace';
-    case VirtualContributorBodyOfKnowledgeType.AlkemioKnowledgeBase:
+    case 'knowledge_base':
       return 'alkemioKnowledgeBase';
-    case VirtualContributorBodyOfKnowledgeType.None:
-      return undefined;
     default:
       return undefined;
   }

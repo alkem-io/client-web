@@ -9,21 +9,29 @@ const h = vi.hoisted(() => ({
   // The space the button sits in (undefined: outside a space, e.g. the public whiteboard route).
   levelZeroSpaceId: undefined as string | undefined,
   openPicker: vi.fn(),
+  loadSpaceTemplates: vi.fn((_spaceId?: string) => ({ data: undefined })),
 }));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useSpaceTemplatesManagerQuery: () => ({ data: undefined }),
-}));
 vi.mock('@/domain/space/context/useSpace', () => ({
   useSpace: () => ({ space: { accountId: undefined, levelZeroSpaceId: h.levelZeroSpaceId } }),
 }));
 vi.mock('@/main/crdPages/templates/useTemplatePicker', () => ({
-  useTemplatePicker: () => ({
+  useTemplatePicker: ({
+    onOpenChange,
+    rootSpaceId,
+  }: {
+    onOpenChange: (open: boolean) => void;
+    rootSpaceId?: string;
+  }) => ({
     selectedTemplateId: h.selectedTemplateId,
     selectedTemplateContent: h.selectedTemplateContent,
     clearSelection: h.clearSelection,
-    openPicker: h.openPicker,
+    openPicker: () => {
+      h.openPicker();
+      h.loadSpaceTemplates(rootSpaceId);
+      onOpenChange(true);
+    },
     pickerProps: {},
   }),
 }));
@@ -73,10 +81,11 @@ describe('WhiteboardTemplatePickerButton', () => {
     render(<WhiteboardTemplatePickerButton onImport={h.onImport} />);
     fireEvent.click(screen.getByRole('button', { name: 'buttons.find-template' }));
     expect(h.openPicker).toHaveBeenCalledTimes(1);
+    expect(h.loadSpaceTemplates).toHaveBeenLastCalledWith('space');
     expect(screen.queryByText('tabs.unavailable')).not.toBeInTheDocument();
   });
 
-  it('outside a space the picker opens as legacy, with its other sources', () => {
+  it('outside a space the picker opens with its other sources', () => {
     h.levelZeroSpaceId = undefined;
     render(<WhiteboardTemplatePickerButton onImport={h.onImport} />);
     fireEvent.click(screen.getByRole('button', { name: 'buttons.find-template' }));

@@ -1,5 +1,4 @@
 import type { ApolloError } from '@apollo/client';
-import { useApplicationDialogQuery } from '@/core/apollo/generated/apollo-hooks';
 import { useSubmitMembershipApplicationMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import {
@@ -36,11 +35,6 @@ export function ApplyDialogConnector({
   onJoin,
   onApplied,
 }: ApplyDialogConnectorProps) {
-  const { data } = useApplicationDialogQuery({
-    variables: { spaceId },
-    skip: !open || !spaceId || canJoinCommunity,
-  });
-
   // The space's D2 document, already cached by the page; the role set is the space itself (no wrapper id natively).
   const space = pageSpace(useSpacePageData(spaceId || undefined, 'space')?.node, spaceId);
   const communityName = space?.about.displayName ?? '';
@@ -51,18 +45,7 @@ export function ApplyDialogConnector({
     maxLength: q.max_length,
     sortOrder: q.sort_order,
   }));
-  const spaceAbout = data?.lookup.space?.about;
-  const native = nativeGuidelines(space);
-  const guidelines = native
-    ? {
-        ...native,
-        references: spaceAbout?.guidelines.profile?.references?.map(r => ({
-          name: r.name,
-          uri: r.uri,
-          description: r.description ?? undefined,
-        })),
-      }
-    : undefined;
+  const guidelines = nativeGuidelines(space);
 
   const [submitApplication, { loading: submitting }] = useSubmitMembershipApplicationMutation();
   const handleError = useApolloErrorHandler();

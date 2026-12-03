@@ -86,33 +86,32 @@ describe('the shell consumes the admitted foundation identity once', () => {
     expect(fetchBoundary).not.toHaveBeenCalled();
   });
 
-  it.each([
-    'user',
-    'guest',
-    'organization',
-  ])('uses the actual %s effective actor face with the admitted requester session', async actorType => {
-    const actor = {
-      id: '7b459b2b-143e-4ac8-994b-16b574aeb844',
-      actorType,
-      url: '/actors/actual-subject',
-      about: { displayName: 'Actual Subject' },
-    };
-    foundation.data = { viewer: { id: actor.id, actor, session: { authenticated: true } } };
-    renderShell();
-    expect(screen.queryByRole('link', { name: 'header.login' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'AS' }));
-    expect(await screen.findByText('Actual Subject')).toBeVisible();
-    expect(screen.getByRole('menuitem', { name: 'header.profile' })).toHaveAttribute('href', actor.url);
-    expect(screen.getByRole('menuitem', { name: 'header.logout' })).toBeVisible();
-    // Upstream's My account entry is restored for a user (S30-CLIENT-FEATURES-STAY; e38912d10 had dropped it); it is the
-    // user-account route, so a guest or an organization actor has none (as 9e9bee8c0 asserted for them).
-    if (actorType === 'user') expect(screen.getByText('header.myAccount')).toBeInTheDocument();
-    else expect(screen.queryByText('header.myAccount')).not.toBeInTheDocument();
-    expect(screen.queryByText('header.administration')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'header.notifications' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'header.messages' })).not.toBeInTheDocument();
-    expect(fetchBoundary).not.toHaveBeenCalled();
-  });
+  it.each(['user', 'guest', 'organization'])(
+    'uses the actual %s effective actor face with the admitted requester session',
+    async actorType => {
+      const actor = {
+        id: '7b459b2b-143e-4ac8-994b-16b574aeb844',
+        actorType,
+        url: '/actors/actual-subject',
+        about: { displayName: 'Actual Subject' },
+      };
+      foundation.data = { viewer: { id: actor.id, actor, session: { authenticated: true } } };
+      renderShell();
+      expect(screen.queryByRole('link', { name: 'header.login' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'AS' }));
+      expect(await screen.findByText('Actual Subject')).toBeVisible();
+      expect(screen.getByRole('menuitem', { name: 'header.profile' })).toHaveAttribute('href', actor.url);
+      expect(screen.getByRole('menuitem', { name: 'header.logout' })).toBeVisible();
+      // Upstream's My account entry is restored for a user (S30-CLIENT-FEATURES-STAY; e38912d10 had dropped it); it is the
+      // user-account route, so a guest or an organization actor has none (as 9e9bee8c0 asserted for them).
+      if (actorType === 'user') expect(screen.getByText('header.myAccount')).toBeInTheDocument();
+      else expect(screen.queryByText('header.myAccount')).not.toBeInTheDocument();
+      expect(screen.queryByText('header.administration')).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'header.notifications' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'header.messages' })).not.toBeInTheDocument();
+      expect(fetchBoundary).not.toHaveBeenCalled();
+    }
+  );
 
   it('does not fabricate a profile face or route when disclosure is absent', () => {
     foundation.data = {

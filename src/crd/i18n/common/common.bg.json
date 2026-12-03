@@ -219,11 +219,6 @@
         "editsNotSaved": "Скорошните ви промени не можаха да бъдат запазени и бяха загубени. Съвместната работа е спряна.",
         "serverShutdown": "Сървърът за съвместна работа се рестартира — повторно свързване…",
         "updateRejected": "Последната ви промяна не можа да бъде запазена. Опитайте отново."
-      },
-      "export": {
-        "title": "Запазване в Alkemio",
-        "description": "Запазете сцената в Alkemio и я споделете с други.",
-        "save": "Запазване в Alkemio"
       }
     },
     "memo": {
@@ -1081,13 +1076,10 @@
       "alphaNumeric": "{{field}} може да съдържа само малки латински букви, цифри и тирета",
       "field": "Поле",
       "fieldNotPresent": "{{fieldName}} не е налично",
-      "invalidEmail": "Невалиден имейл адрес",
-      "invalidUrl": "Невалиден URL",
       "maxLength": "Надвишихте лимита от {{max}} символа",
       "minLength": "{{field}} трябва да съдържа поне {{min}} символа",
       "nonBlank": "{{field}} не може да се състои само от интервали",
-      "required": "Това поле е задължително!",
-      "reservedTopLevelRoute": "Този URL е запазен за платформата. Моля, изберете друг."
+      "required": "Това поле е задължително!"
     }
   },
   "fullscreen": "Превключи на цял екран",
@@ -1367,6 +1359,9 @@
             "committed": "Committed",
             "driftDetected": "Drift detected",
             "driftResolutionFailed": "Drift resolution failed",
+            "requested": "Заявена",
+            "pending": "В изчакване",
+            "failed": "Неуспешна",
             "driftResolved": "Drift resolved",
             "globalAdminNotificationFailed": "Committed — admin notification not sent",
             "newAddressNotificationFailed": "Committed — new-address notification not sent",
@@ -1378,7 +1373,8 @@
             "spaceAdminNotificationFailed": "Committed — space admin notification not sent",
             "unknown": "Unknown outcome"
           },
-          "success": "Login email changed to {{email}}. The user has been notified by email."
+          "success": "Login email changed to {{email}}. The user has been notified by email.",
+          "pending": "Промяната е в изчакване, докато доставчикът на самоличност я потвърди."
         },
         "notifications": {
           "user-removed": "Потребителят е премахнат успешно."

@@ -1,48 +1,33 @@
 import type { DefaultContext } from '@apollo/client';
-import {
-  useAddPollOptionMutation,
-  useRemovePollOptionMutation,
-  useReorderPollOptionsMutation,
-  useUpdatePollOptionMutation,
-} from '@/core/apollo/generated/apollo-hooks';
+import { usePollAddOptionMutation, usePollUpdateOptionsMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import type { PollOptionInput } from '@/core/apollo/generated-v2/graphql-schema';
 
 type UsePollOptionManagementParams = {
+  /** The poll's post: a native poll is its post. */
   pollId: string;
   /** Apollo context for every option mutation — a caller that reports failures itself passes `OWN_ERROR_HANDLING`. */
   context?: DefaultContext;
 };
 
 export const usePollOptionManagement = ({ pollId, context }: UsePollOptionManagementParams) => {
-  const [addPollOptionMutation, { loading: addLoading }] = useAddPollOptionMutation({ context });
-  const [updatePollOptionMutation, { loading: updateLoading }] = useUpdatePollOptionMutation({ context });
-  const [removePollOptionMutation, { loading: removeLoading }] = useRemovePollOptionMutation({ context });
-  const [reorderPollOptionsMutation, { loading: reorderLoading }] = useReorderPollOptionsMutation({ context });
+  const [addPollOptionMutation, { loading: addLoading }] = usePollAddOptionMutation({ context });
+  const [updatePollOptionsMutation, { loading: updateLoading }] = usePollUpdateOptionsMutation({ context });
 
   const addOption = (text: string) =>
     addPollOptionMutation({
-      variables: { optionData: { pollID: pollId, text } },
+      variables: { post: pollId, value: text },
     });
 
-  const updateOption = (optionID: string, text: string) =>
-    updatePollOptionMutation({
-      variables: { optionData: { pollID: pollId, optionID, text } },
-    });
-
-  const removeOption = (optionID: string) =>
-    removePollOptionMutation({
-      variables: { optionData: { pollID: pollId, optionID } },
-    });
-
-  const reorderOptions = (optionIDs: string[]) =>
-    reorderPollOptionsMutation({
-      variables: { optionData: { pollID: pollId, optionIDs } },
+  /** Replaces the whole option list in one write: options left out are removed, options without an id are created,
+   * a changed value renames, and the list order is the new order. */
+  const updateOptions = (options: PollOptionInput[]) =>
+    updatePollOptionsMutation({
+      variables: { post: pollId, options },
     });
 
   return {
     addOption,
-    updateOption,
-    removeOption,
-    reorderOptions,
-    loading: addLoading || updateLoading || removeLoading || reorderLoading,
+    updateOptions,
+    loading: addLoading || updateLoading,
   };
 };

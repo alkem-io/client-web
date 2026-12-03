@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { SearchField } from '@/crd/forms/SearchField';
 import { cn } from '@/crd/lib/utils';
@@ -193,13 +194,7 @@ export function AdminSearchableTable<Row extends AdminTableRow>({
         </Table>
       </div>
 
-      {canLoadMore && (
-        <div className="flex justify-center">
-          <Button type="button" variant="outline" onClick={handleLoadMore} disabled={loading} aria-busy={loading}>
-            {t('table.loadMore')}
-          </Button>
-        </div>
-      )}
+      <EndSentinel onVisible={canLoadMore && !loading ? handleLoadMore : undefined} />
 
       <ConfirmationDialog
         open={Boolean(pendingDelete)}

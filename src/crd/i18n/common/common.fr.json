@@ -219,11 +219,6 @@
         "editsNotSaved": "Vos modifications récentes n'ont pas pu être enregistrées et ont été perdues. La collaboration s'est arrêtée.",
         "serverShutdown": "Le serveur de collaboration redémarre — reconnexion…",
         "updateRejected": "Votre dernière modification n'a pas pu être enregistrée. Veuillez réessayer."
-      },
-      "export": {
-        "title": "Enregistrer dans Alkemio",
-        "description": "Enregistrez la scène dans Alkemio et partagez-la avec d'autres.",
-        "save": "Enregistrer dans Alkemio"
       }
     },
     "memo": {
@@ -1081,13 +1076,10 @@
       "alphaNumeric": "{{field}} ne peut contenir que des caractères latins minuscules, des chiffres et des traits d'union",
       "field": "Champ",
       "fieldNotPresent": "{{fieldName}} is not present",
-      "invalidEmail": "Adresse e-mail invalide",
-      "invalidUrl": "URL invalide",
       "maxLength": "Vous avez atteint la limite de {{max}} caractères",
       "minLength": "{{field}} devrait contenir au moins {{min}} symboles",
       "nonBlank": "{{field}} ne doit pas être composé d'espaces simples",
-      "required": "Ce champ est obligatoire!",
-      "reservedTopLevelRoute": "This URL is reserved for the platform. Please choose another one."
+      "required": "Ce champ est obligatoire!"
     }
   },
   "fullscreen": "Basculer en mode plein écran",
@@ -1367,6 +1359,9 @@
             "committed": "Committed",
             "driftDetected": "Drift detected",
             "driftResolutionFailed": "Drift resolution failed",
+            "requested": "Demandée",
+            "pending": "En attente",
+            "failed": "Échec",
             "driftResolved": "Drift resolved",
             "globalAdminNotificationFailed": "Committed — admin notification not sent",
             "newAddressNotificationFailed": "Committed — new-address notification not sent",
@@ -1378,7 +1373,8 @@
             "spaceAdminNotificationFailed": "Committed — space admin notification not sent",
             "unknown": "Unknown outcome"
           },
-          "success": "Login email changed to {{email}}. The user has been notified by email."
+          "success": "Login email changed to {{email}}. The user has been notified by email.",
+          "pending": "La modification est en attente jusqu'à ce que le fournisseur d'identité la confirme."
         },
         "notifications": {
           "user-removed": "Utilisateur retiré avec succès."

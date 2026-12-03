@@ -128,6 +128,41 @@ function useLibrarySource(scope: string | undefined, skip: boolean, report: (cau
  * the root space's own `templates`, the account's and the platform's `library`, and the template body
  * through `node` + `subtree`.
  */
+export async function fetchSpaceTemplate(
+  client: ReturnType<typeof useApolloClient>,
+  templateId: string
+): Promise<FetchedSpaceTemplate | undefined> {
+  const readPage = async (after?: string) => {
+    const { data } = await client.query<CreateSpaceTemplateContentQuery, CreateSpaceTemplateContentQueryVariables>({
+      query: CreateSpaceTemplateContentDocument,
+      variables: after ? { template: templateId, after } : { template: templateId },
+    });
+    return data.subtree;
+  };
+  let page = await readPage();
+  const template = page?.edges.find(({ node }) => node.id === templateId)?.node;
+  if (!page || !template || !('body' in template)) return undefined;
+
+  const nodes: NativeSpaceTemplate['nodes'] = [];
+  let after: string | undefined;
+  for (;;) {
+    for (const { node } of page.edges) {
+      if ('isContentPublic' in node || 'contentKind' in node) nodes.push(node);
+    }
+    const { hasNextPage, endCursor } = page.pageInfo;
+    if (!hasNextPage) {
+      const native = { template, nodes };
+      return { content: mapSpaceTemplateContent(native), prefill: spaceTemplatePrefill(native) };
+    }
+    if (!endCursor || endCursor === after) {
+      throw new Error(`Space template ${templateId} subtree continuation did not advance its opaque cursor`);
+    }
+    after = endCursor;
+    page = await readPage(after);
+    if (!page) throw new Error(`Space template ${templateId} has no readable subtree`);
+  }
+}
+
 export function useSpaceTemplatePicker({
   rootSpaceId,
   accountId,
@@ -177,38 +212,6 @@ export function useSpaceTemplatePicker({
   if (accountId) sources.push({ key: 'account', templates: accountTemplates, loading: account.loading });
   sources.push({ key: 'platform', templates: platformTemplates, loading: platform.loading });
 
-  const fetchSpaceTemplate = async (templateId: string): Promise<FetchedSpaceTemplate | undefined> => {
-    const readPage = async (after?: string) => {
-      const { data } = await client.query<CreateSpaceTemplateContentQuery, CreateSpaceTemplateContentQueryVariables>({
-        query: CreateSpaceTemplateContentDocument,
-        variables: after ? { template: templateId, after } : { template: templateId },
-      });
-      return data.subtree;
-    };
-    let page = await readPage();
-    const template = page?.edges.find(({ node }) => node.id === templateId)?.node;
-    if (!page || !template || !('body' in template)) return undefined;
-
-    const nodes: NativeSpaceTemplate['nodes'] = [];
-    let after: string | undefined;
-    for (;;) {
-      for (const { node } of page.edges) {
-        if ('isContentPublic' in node || 'contentKind' in node) nodes.push(node);
-      }
-      const { hasNextPage, endCursor } = page.pageInfo;
-      if (!hasNextPage) {
-        const native = { template, nodes };
-        return { content: mapSpaceTemplateContent(native), prefill: spaceTemplatePrefill(native) };
-      }
-      if (!endCursor || endCursor === after) {
-        throw new Error(`Space template ${templateId} subtree continuation did not advance its opaque cursor`);
-      }
-      after = endCursor;
-      page = await readPage(after);
-      if (!page) throw new Error(`Space template ${templateId} has no readable subtree`);
-    }
-  };
-
   // Tracks the latest preview request so a slow response for template A doesn't overwrite the
   // content shown for template B if the user previewed another card mid-fetch.
   const activePreviewIdRef = useRef<string | null>(null);
@@ -219,7 +222,7 @@ export function useSpaceTemplatePicker({
     setPreviewId(templateId);
     setPreviewContent(undefined);
     setPreviewLoading(true);
-    void fetchSpaceTemplate(templateId)
+    void fetchSpaceTemplate(client, templateId)
       .then(fetched => {
         if (activePreviewIdRef.current !== templateId) return;
         setPreviewContent(fetched?.content);
@@ -243,7 +246,7 @@ export function useSpaceTemplatePicker({
     }
     setSelectedTemplate({ id: templateId, content: null });
     setOpen(false);
-    void fetchSpaceTemplate(templateId)
+    void fetchSpaceTemplate(client, templateId)
       .then(fetched => {
         if (selectionRequestRef.current !== request) return;
         setSelectedTemplate(fetched ? { id: templateId, content: fetched.content } : null);
@@ -289,6 +292,6 @@ export function useSpaceTemplatePicker({
     selectedTemplateId: selectedTemplate?.id ?? null,
     selectedTemplateContent: selectedTemplate?.content ?? null,
     clearSelection,
-    fetchSpaceTemplate,
+    fetchSpaceTemplate: templateId => fetchSpaceTemplate(client, templateId),
   };
 }

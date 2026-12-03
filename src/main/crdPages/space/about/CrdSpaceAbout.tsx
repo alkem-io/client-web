@@ -1,6 +1,5 @@
 import { Lock, Mail } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useCommunityGuidelinesQuery, useSpaceAboutDetailsQuery } from '@/core/apollo/generated/apollo-hooks';
 import useNavigate from '@/core/routing/useNavigate';
 import { CommunityGuidelinesBlock } from '@/crd/components/space/CommunityGuidelinesBlock';
 import { SpaceAboutApplyButton } from '@/crd/components/space/SpaceAboutApplyButton';
@@ -9,7 +8,6 @@ import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrent
 import { pageSpace } from '@/domain/space/context/spacePageShellMapper';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { useSpacePageData } from '@/domain/space/hooks/useSpacePage';
-import { useContactableUsers } from '@/main/crdPages/space/hooks/useContactableUsers';
 import { isApplyUnavailable } from '@/main/crdPages/space/isApplyUnavailable';
 import { useMessageContributor } from '@/main/crdPages/topLevelPages/common/useSendMessageHandler';
 import { buildSettingsTabUrl } from '@/main/routing/urlBuilders';
@@ -42,11 +40,6 @@ export function CrdSpaceAbout({ open, onClose }: CrdSpaceAboutProps) {
   const doc = pageSpace(useSpacePageData(space.id || undefined, 'space')?.node, space.id);
   const profileUrl = space.about.profile.url;
 
-  const { data } = useSpaceAboutDetailsQuery({
-    variables: { spaceId: space.id },
-    skip: !open || !space.id,
-  });
-
   const {
     loading: applyLoading,
     isMember,
@@ -62,22 +55,8 @@ export function CrdSpaceAbout({ open, onClose }: CrdSpaceAboutProps) {
     skip: !open,
   });
 
-  const guidelinesId = data?.lookup.space?.about.guidelines.id;
-  const { data: guidelinesData } = useCommunityGuidelinesQuery({
-    variables: { communityGuidelinesId: guidelinesId ?? '' },
-    skip: !open || !guidelinesId,
-  });
-
-  const nativeAbout = mapNativeSpaceAbout(doc, userModel?.id);
-  // Message only for leads who accept direct messages (FR-004).
-  const withContactability = useContactableUsers(
-    nativeAbout.leadUsers.map(lead => lead.preview),
-    !userModel || !open
-  );
-  const aboutData = {
-    ...nativeAbout,
-    leadUsers: nativeAbout.leadUsers.map(lead => ({ ...lead, preview: withContactability(lead.preview) })),
-  };
+  // Message only for leads whose face allows it (ActorCan.message, FR-004).
+  const aboutData = mapNativeSpaceAbout(doc, userModel?.id);
   const onMessageContributor = useMessageContributor();
 
   const whyTitle = t(`about.context.${space.level}.why` as const, { ns: 'crd-space' });
@@ -112,12 +91,7 @@ export function CrdSpaceAbout({ open, onClose }: CrdSpaceAboutProps) {
     <CommunityGuidelinesBlock
       displayName={guidelines?.displayName}
       description={guidelines?.description}
-      references={guidelinesData?.lookup.communityGuidelines?.profile?.references?.map(r => ({
-        name: r.name,
-        uri: r.uri,
-        description: r.description ?? undefined,
-      }))}
-      // The native title and description show at once; only the references settle with their read.
+      references={guidelines?.references}
       loading={false}
       canEdit={permissions.canUpdate}
       onEditClick={() => navigate(buildSettingsTabUrl(profileUrl, 'community', 'guidelines'))}

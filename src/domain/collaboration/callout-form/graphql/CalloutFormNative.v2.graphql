@@ -1,0 +1,39 @@
+# Upstream lookup.calloutFormResponses and submitCalloutFormResponse, natively: a Form callout is a post (form.id is the
+# post id) whose responses are its child posts. post(id) is the page read that serves Post.responses (node/subtree
+# rows do not carry response pages).
+
+# The read-all and moderation verdicts and the counts. The FormContent arm selects the fields PostBody reads, so this
+# read never replaces the cached content with fewer fields.
+query CalloutFormSummary($id: UUID!) {
+  post(id: $id) {
+    id
+    can { readAllResponses moderateResponses }
+    content { __typename ... on FormContent { questions responseCount myResponseCount } }
+  }
+}
+
+# One page of the form's responses, newest first as upstream (callout.form.response.service.ts:338, rowId DESC).
+query CalloutFormResponsePage($id: UUID!, $first: Int!, $after: String) {
+  post(id: $id) {
+    id
+    responses(first: $first, after: $after, order: NEWEST) {
+      edges {
+        node {
+          id
+          createdAt
+          author { ...ActorIdentity }
+          content { __typename ... on FormResponseContent { answers } }
+        }
+      }
+      pageInfo { hasNextPage endCursor }
+      totalCount
+    }
+  }
+}
+
+# A submission is a form_response post under the form (server-go internal/kind/form_submission.go).
+mutation CalloutFormSubmitResponse($input: CreatePostInput!) {
+  createPost(input: $input) {
+    node { id entityType }
+  }
+}

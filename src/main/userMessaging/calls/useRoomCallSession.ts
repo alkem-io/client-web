@@ -58,5 +58,5 @@ const useRoomCallSession = (matrixRoomId: string | null): RoomCallSession => {
   return { ...view, isJoinedHere: hostedHere && view.isJoinedOnThisDevice };
 };
 
-export { useRoomCallSession };
 export type { RoomCallSession };
+export { useRoomCallSession };

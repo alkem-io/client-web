@@ -10,7 +10,11 @@ import {
   STORAGE_KEY_RETURN_URL,
   STORAGE_KEY_SIGNUP_RETURN_ARMED,
 } from '@/core/auth/authentication/constants/authentication.constants';
-import { DEVICE_PUSH_TOKEN_KEY, PUSH_SUBSCRIPTION_ID_KEY } from '@/main/pushNotifications/constants';
+import {
+  DEVICE_PUSH_SUBSCRIPTION_ID_KEY,
+  DEVICE_PUSH_TOKEN_KEY,
+  PUSH_SUBSCRIPTION_ID_KEY,
+} from '@/main/pushNotifications/constants';
 import { MESSAGING_DRAFTS_STORAGE_KEY } from '@/main/userMessaging/messagingDrafts';
 import LogoutPage from './LogoutPage';
 
@@ -39,7 +43,8 @@ const fetchLogout = vi.fn<typeof fetch>();
 // The BFF logout answers queue here, so the restored push mutations and id-token-hint read (other URLs) never take one.
 const logoutAnswers: Response[] = [];
 const queueLogout = (response: Response) => logoutAnswers.push(response);
-const PUSH_MUTATIONS = new Set(['UnsubscribeFromPushNotifications', 'UnregisterDevicePushToken']);
+// The native unbind (V2UnsubscribePush, by registration id); the fake server refuses it unless a test serves it.
+const PUSH_MUTATIONS = new Set(['V2UnsubscribePush']);
 const refusal = () =>
   new Response(JSON.stringify({ errors: [{ message: 'Cannot query field', extensions: { code: 'VALIDATION' } }] }), {
     status: 422,
@@ -80,7 +85,7 @@ beforeEach(() => {
   logoutAnswers.length = 0;
   fetchLogout.mockReset().mockImplementation(async (input, init) => {
     if (String(input) === '/unserved-graphql') {
-      // server-go has neither push mutation: the restored upstream unbind is refused.
+      // By default the unbind is refused, so a binding stays reported unless a test serves it.
       return PUSH_MUTATIONS.has(JSON.parse(String(init?.body ?? '{}')).operationName) ? refusal() : publicResponse();
     }
     if (String(input).startsWith('/api/auth/oidc/logout')) {
@@ -200,6 +205,20 @@ describe('current logout consumer and retained notification cleanup obligation',
     expect(getFlow).not.toHaveBeenCalled();
   });
 
+  it('starts the RP logout for a live session restricted to second-factor setup', async () => {
+    window.history.replaceState({}, '', '/logout?signInAgain=true&returnUrl=%2Fspaces');
+    foundation.data = undefined;
+    foundation.error = new ApolloError({
+      networkError: Object.assign(new Error('Forbidden'), {
+        statusCode: 403,
+        result: { errors: [{ extensions: { code: 'SECOND_FACTOR_REQUIRED' } }] },
+      }),
+    });
+    renderLogout();
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith(logoutPath));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('keeps the original full-document Home completion and retires only for that confirmed navigation', async () => {
     queueLogout(new Response(null, { status: 204 }));
     renderLogout();
@@ -248,34 +267,48 @@ describe('current logout consumer and retained notification cleanup obligation',
     expect(screen.getByRole('button', { name: 'apollo.errors.network.retry' })).toBeVisible();
   });
 
-  it('ends the provider sessions but preserves and exposes an unsupported saved native binding', async () => {
+  const unbinds = () =>
+    fetchLogout.mock.calls.filter(
+      ([input, init]) =>
+        String(input) === '/unserved-graphql' &&
+        JSON.parse(String(init?.body ?? '{}')).operationName === 'V2UnsubscribePush'
+    );
+
+  it('ends the provider sessions but preserves and exposes a native binding the server refused to release', async () => {
     localStorage.setItem(DEVICE_PUSH_TOKEN_KEY, 'saved-native-token');
+    localStorage.setItem(DEVICE_PUSH_SUBSCRIPTION_ID_KEY, 'device-registration-1');
     queueLogout(new Response(null, { status: 204 }));
     renderLogout();
     expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.pushCleanupUnavailable');
     expect(getFlow).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(DEVICE_PUSH_TOKEN_KEY)).toBe('saved-native-token');
+    expect(localStorage.getItem(DEVICE_PUSH_SUBSCRIPTION_ID_KEY)).toBe('device-registration-1');
     expect(document.body).not.toHaveTextContent('saved-native-token');
     expect(client.cache.extract()).toEqual({});
     expect(replace).not.toHaveBeenCalled();
-    // Upstream's unbind went out; the server refused it, so the binding stays reported.
-    expect(
-      fetchLogout.mock.calls.some(
-        ([input, init]) =>
-          String(input) === '/unserved-graphql' &&
-          JSON.parse(String(init?.body ?? '{}')).operationName === 'UnregisterDevicePushToken'
-      )
-    ).toBe(true);
+    // The native unbind went out by registration id; the server refused it, so the binding stays reported.
+    expect(unbinds().map(([, init]) => JSON.parse(String(init?.body)).variables)).toEqual([
+      { id: 'device-registration-1' },
+    ]);
+  });
+
+  it('keeps a token with no registration id reported: it cannot be released by id', async () => {
+    localStorage.setItem(DEVICE_PUSH_TOKEN_KEY, 'saved-native-token');
+    queueLogout(new Response(null, { status: 204 }));
+    renderLogout();
+    expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.pushCleanupUnavailable');
+    expect(localStorage.getItem(DEVICE_PUSH_TOKEN_KEY)).toBe('saved-native-token');
+    expect(unbinds()).toEqual([]);
   });
 
   it('unbinds a saved native binding through the server and logs out without a notice when it is released', async () => {
     localStorage.setItem(DEVICE_PUSH_TOKEN_KEY, 'saved-native-token');
+    localStorage.setItem(DEVICE_PUSH_SUBSCRIPTION_ID_KEY, 'device-registration-1');
     fetchLogout.mockImplementation(async (input, init) => {
       if (String(input) === '/unserved-graphql') {
         const { operationName } = JSON.parse(String(init?.body ?? '{}'));
-        return operationName === 'UnregisterDevicePushToken'
+        return operationName === 'V2UnsubscribePush'
           ? Response.json({
-              data: { unregisterDevicePushToken: true },
+              data: { unsubscribePush: true },
               extensions: {
                 requestContext: {
                   requester: '10000000-0000-0000-0000-000000000001',
@@ -292,6 +325,7 @@ describe('current logout consumer and retained notification cleanup obligation',
     renderLogout();
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/home'));
     expect(localStorage.getItem(DEVICE_PUSH_TOKEN_KEY)).toBeNull();
+    expect(localStorage.getItem(DEVICE_PUSH_SUBSCRIPTION_ID_KEY)).toBeNull();
   });
 
   it('waits for local browser unsubscribe before starting the provider navigation', async () => {

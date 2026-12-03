@@ -99,6 +99,7 @@ export type VCCreationWizardViewProps = {
 
   // ── existing-space step ──
   availableSpaces: VcWizardSelectableSpace[];
+  spacesUnavailable?: boolean;
   onSubmitExistingSpace: (spaceId: string) => void;
 
   // ── external-provider step ──

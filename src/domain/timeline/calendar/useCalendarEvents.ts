@@ -1,26 +1,23 @@
-import type { MutationBaseOptions } from '@apollo/client/core/watchQueryOptions';
 import { useEffect, useRef, useState } from 'react';
-import {
-  refetchCalendarEventImportUrlsQuery,
-  refetchSpaceCalendarEventsQuery,
-  useCreateCalendarEventMutation,
-  useDeleteCalendarEventMutation,
-  useUpdateCalendarEventMutation,
-} from '@/core/apollo/generated/apollo-hooks';
 import {
   type CalendarEvent,
   type CalendarEventInfoFragment,
   CalendarEventType,
+  TagsetType,
 } from '@/core/apollo/generated/graphql-schema';
-import { useNativeSpaceEventsQuery } from '@/core/apollo/generated-v2/apollo-hooks';
-import type { NativeCalendarEventFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import {
+  refetchNativeCalendarEventDetailQuery,
+  refetchNativeSpaceEventsQuery,
+  useCalendarCreateEventMutation,
+  useCalendarDeleteEventMutation,
+  useCalendarSetEventMutation,
+  useCalendarUpdateEventAboutMutation,
+  useNativeSpaceEventsQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import type { EventInput, NativeCalendarEventFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { isSameDay } from '@/core/utils/time/utils';
 import { toWholeDayWire, wholeDaySpanMinutes } from '@/core/utils/time/wholeDayDate';
 import type { LocationModel } from '@/domain/common/location/LocationModel';
-import {
-  mapProfileModelToCreateProfileInput,
-  mapProfileModelToUpdateProfileInput,
-} from '@/domain/common/profile/ProfileModelUtils';
 import type { ReferenceModel } from '@/domain/common/reference/ReferenceModel';
 import type { TagsetModel } from '@/domain/common/tagset/TagsetModel';
 import { useCalendarReadError } from './useCalendarReadError';
@@ -120,8 +117,6 @@ type UseCalendarEventsResult = {
   state: CalendarEventsState;
 };
 
-const NO_PRIVILEGES = { canCreateEvents: false, canEditEvents: false, canDeleteEvents: false };
-
 export function nativeEventSchedule(content: NativeCalendarEventFragment['content']) {
   if (!content || !('allDay' in content)) return undefined;
   const { allDay: wholeDay, type, rollUp: visibleOnParentCalendar } = content;
@@ -141,8 +136,76 @@ export function nativeEventSchedule(content: NativeCalendarEventFragment['conten
   };
 }
 
+/**
+ * The legacy event wire (deriveEventWireFields) as the native EventInput (server app.EventWrite.validate): a whole-day
+ * event is its first and last UTC calendar dates, a timed one its start and end instants in the viewer's IANA zone. The
+ * type is the platform core.event_type value, the location the About location's city.
+ */
+export function nativeEventInput(event: CalendarEventFormData): EventInput {
+  const { startDate, endDate, wholeDay, durationMinutes, type, location, visibleOnParentCalendar } = event;
+  const wire = deriveEventWireFields({ startDate, endDate, wholeDay, durationMinutes });
+  const end = new Date(wire.startDate.getTime() + wire.durationMinutes * 60_000);
+  const schedule = wholeDay
+    ? { startsOn: wire.startDate.toISOString().slice(0, 10), endsOn: end.toISOString().slice(0, 10) }
+    : {
+        startsAt: wire.startDate.toISOString(),
+        endsAt: end.toISOString(),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      };
+  return {
+    ...schedule,
+    allDay: wholeDay,
+    type: type.toLowerCase(),
+    location: location?.city ?? '',
+    rollUp: visibleOnParentCalendar,
+  };
+}
+
+/**
+ * An `event` post of the calendar's space (the forum's text-post envelope, ForumDiscussionFormConnector): its title and
+ * markdown description are its profile; its schedule and roll-up the event columns createPost writes (server
+ * app.EventWrite json names). The type, location and tags are written after it by setEvent and updatePost.
+ */
+export function eventBlueprint(displayName: string, description: string, input: EventInput) {
+  return {
+    v: 1,
+    root: 'post',
+    nodes: [
+      {
+        key: 'post',
+        parent: null,
+        type: 'post',
+        data: {
+          content_kind: 'event',
+          settings: {},
+          response_policy: {},
+          starts_at: input.startsAt,
+          ends_at: input.endsAt,
+          starts_on: input.startsOn,
+          ends_on: input.endsOn,
+          timezone: input.timezone,
+          all_day: input.allDay,
+          roll_up: input.rollUp,
+        },
+        profile: { display_name: displayName, description },
+        attributes: [],
+      },
+    ],
+    choiceSets: [],
+    labels: [],
+    references: [],
+    links: [],
+    defaults: [],
+    files: [],
+    assets: {},
+    artifacts: {},
+    bindings: { assets: {}, documents: {} },
+  };
+}
+
+const eventUrl = (spaceUrl: string, handle: string) => `${spaceUrl}/calendar/${encodeURIComponent(handle)}`;
+
 const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams): UseCalendarEventsResult => {
-  const calendarId: string | undefined = undefined;
   const includeSubspaces = !parentSpaceId;
   const { data, loading, error, fetchMore } = useNativeSpaceEventsQuery({
     variables: { space: spaceId ?? '', includeSubspaces },
@@ -174,6 +237,7 @@ const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams):
     // Post.space is nullable on the served SDL (a forum post has none); a calendar card needs its space's URL.
     const { id, handle, about, space } = node;
     if (!schedule || !space?.url) return [];
+    const city = (about.location as { city?: unknown } | null)?.city;
     return [
       {
         ...schedule,
@@ -185,7 +249,9 @@ const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams):
           id,
           displayName: about.displayName ?? '',
           description: about.description ?? undefined,
-          url: `${space.url}/calendar/${encodeURIComponent(handle)}`,
+          url: eventUrl(space.url, handle),
+          tagset: { id, name: 'default', tags: node.tags, allowedValues: [], type: TagsetType.Freeform },
+          location: typeof city === 'string' ? { id, city } : undefined,
         },
         subspace:
           space.id === spaceId
@@ -197,6 +263,13 @@ const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams):
       },
     ];
   });
+  const calendarSpace = spaceId ? data?.calendarSpace : undefined;
+  const spaceCan = calendarSpace && 'can' in calendarSpace ? calendarSpace.can : undefined;
+  const privileges = {
+    canCreateEvents: Boolean(spaceCan?.createEvent),
+    canEditEvents: Boolean(spaceCan?.update),
+    canDeleteEvents: Boolean(spaceCan?.delete),
+  };
   const readError = useCalendarReadError(
     error ??
       (continuationFailure?.scope === scope ? continuationFailure.cause : undefined) ??
@@ -205,101 +278,86 @@ const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams):
         : undefined)
   );
 
-  const [createCalendarEvent, { loading: creatingCalendarEvent }] = useCreateCalendarEventMutation();
+  const [createPost] = useCalendarCreateEventMutation();
+  const [setEvent] = useCalendarSetEventMutation();
+  const [updatePost] = useCalendarUpdateEventAboutMutation();
+  const [deletePost] = useCalendarDeleteEventMutation();
+  // One create or update is several native writes; the form stays busy until the last write and its refetch end.
+  const [creatingCalendarEvent, setCreatingCalendarEvent] = useState(false);
+  const [updatingCalendarEvent, setUpdatingCalendarEvent] = useState(false);
 
-  const [updateCalendarEvent, { loading: updatingCalendarEvent }] = useUpdateCalendarEventMutation();
+  // The calendars that show the event: this space's own read and, inside a subspace, its parent's rolled-up read.
+  const refetchQueriesList = [refetchNativeSpaceEventsQuery({ space: spaceId ?? '', includeSubspaces })];
+  if (parentSpaceId) {
+    refetchQueriesList.push(refetchNativeSpaceEventsQuery({ space: parentSpaceId, includeSubspaces: true }));
+  }
 
-  const [deleteCalendarEvent] = useDeleteCalendarEventMutation();
-
-  const refetchQueriesList: MutationBaseOptions['refetchQueries'] = (() => {
-    const list = [refetchSpaceCalendarEventsQuery({ spaceId: spaceId ?? '' })];
-    if (parentSpaceId) {
-      list.push(refetchSpaceCalendarEventsQuery({ spaceId: parentSpaceId }));
+  const createEvent = async (event: CalendarEventFormData) => {
+    if (!spaceId) {
+      throw new Error('Calendar is not loaded yet');
     }
-    return list;
-  })();
-
-  const createEvent = (event: CalendarEventFormData) => {
-    if (!calendarId) {
-      return Promise.reject(new Error('Calendar is not loaded yet'));
-    }
-
-    const { startDate, description, tags, references, displayName, endDate, location, wholeDay, ...rest } = event;
-    const wire = deriveEventWireFields({ startDate, endDate, wholeDay, durationMinutes: rest.durationMinutes });
-
-    return createCalendarEvent({
-      variables: {
-        eventData: {
-          calendarID: calendarId,
-          tags: tags,
-          ...rest,
-          startDate: wire.startDate,
-          durationMinutes: wire.durationMinutes,
-          durationDays: wire.durationDays,
-          multipleDays: wire.multipleDays,
-          wholeDay,
-          profileData: mapProfileModelToCreateProfileInput({
-            description,
-            displayName,
-            location: {
-              id: '',
-              city: location?.city,
-            },
-          }),
+    const input = nativeEventInput(event);
+    setCreatingCalendarEvent(true);
+    try {
+      const { data } = await createPost({
+        variables: {
+          input: {
+            parent: spaceId,
+            blueprint: eventBlueprint(event.displayName, event.description, input),
+            publish: true,
+            notify: true,
+          },
         },
-      },
-      refetchQueries: refetchQueriesList,
-      awaitRefetchQueries: true,
-    }).then(result => result.data?.createEventOnCalendar?.profile.url);
+      });
+      const created = data?.createPost.node;
+      if (!created || !('handle' in created)) return undefined;
+      if (event.tags.length > 0) {
+        await updatePost({ variables: { id: created.id, tags: event.tags } });
+      }
+      await setEvent({
+        variables: { post: created.id, input },
+        refetchQueries: refetchQueriesList,
+        awaitRefetchQueries: true,
+      });
+      return created.space?.url ? eventUrl(created.space.url, created.handle) : undefined;
+    } finally {
+      setCreatingCalendarEvent(false);
+    }
   };
 
-  const updateEvent = (eventId: string, event: CalendarEventFormData, tagset: TagsetModel) => {
-    const { startDate, description, tags, references, displayName, endDate, location, wholeDay, ...rest } = event;
-    const wire = deriveEventWireFields({ startDate, endDate, wholeDay, durationMinutes: rest.durationMinutes });
-
-    const updatedTagset = { ...tagset };
-    updatedTagset.tags = [...tags];
-
-    return updateCalendarEvent({
-      variables: {
-        eventData: {
-          ID: eventId,
-          startDate: wire.startDate,
-          ...rest,
-          durationMinutes: wire.durationMinutes,
-          durationDays: wire.durationDays,
-          multipleDays: wire.multipleDays,
-          wholeDay,
-          profileData: mapProfileModelToUpdateProfileInput({
-            displayName: displayName,
-            description: description,
-            tagsets: [updatedTagset],
-            location: {
-              id: location?.id ?? '',
-              city: location?.city,
-            },
-          }),
+  const updateEvent = async (eventId: string, event: CalendarEventFormData) => {
+    setUpdatingCalendarEvent(true);
+    try {
+      await updatePost({
+        variables: {
+          id: eventId,
+          about: { displayName: event.displayName, description: event.description },
+          tags: event.tags,
         },
-      },
-      refetchQueries: [...refetchQueriesList, refetchCalendarEventImportUrlsQuery({ eventId })],
-      awaitRefetchQueries: true,
-    }).then(result => result.data?.updateCalendarEvent?.profile.url);
+      });
+      const { data } = await setEvent({
+        variables: { post: eventId, input: nativeEventInput(event) },
+        // The detail read carries the event's add-to-calendar links, which follow its title, time and location.
+        refetchQueries: [...refetchQueriesList, refetchNativeCalendarEventDetailQuery({ id: eventId })],
+        awaitRefetchQueries: true,
+      });
+      const updated = data?.setEvent;
+      return updated?.space?.url ? eventUrl(updated.space.url, updated.handle) : undefined;
+    } finally {
+      setUpdatingCalendarEvent(false);
+    }
   };
 
   const deleteEvent = async (eventId: string) => {
-    await deleteCalendarEvent({
-      variables: {
-        deleteData: {
-          ID: eventId,
-        },
-      },
+    await deletePost({
+      variables: { id: eventId },
       refetchQueries: refetchQueriesList,
       awaitRefetchQueries: true,
     });
   };
 
   return {
-    entities: { events, privileges: NO_PRIVILEGES },
+    entities: { events, privileges },
     actions: { createEvent, updateEvent, deleteEvent },
     state: {
       loading: Boolean(spaceId && !readError && (loading || cursor)),

@@ -1,13 +1,10 @@
 import { useMutation } from '@apollo/client';
 import { useEffect } from 'react';
+import { useV2SubscribePushMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { isAppMode } from '@/core/appMode/isAppMode';
-import { DEVICE_PUSH_TOKEN_KEY } from '@/main/pushNotifications/constants';
-import {
-  RegisterDevicePushTokenDocument,
-  type RegisterDevicePushTokenVariables,
-  ResetPushBadgeCountDocument,
-} from '@/main/pushNotifications/devicePushTokenMutations';
+import { DEVICE_PUSH_SUBSCRIPTION_ID_KEY, DEVICE_PUSH_TOKEN_KEY } from '@/main/pushNotifications/constants';
+import { ResetPushBadgeCountDocument } from '@/main/pushNotifications/devicePushTokenMutations';
 import { getNativePushPlugin } from '@/main/pushNotifications/nativePushPlugin';
 
 /**
@@ -28,7 +25,7 @@ const logBadgeFailure = (error: unknown) => {
  * SC-020 — captures the OS device token in app mode and binds it to the
  * signed-in user (P1 → P2).
  *
- * Mounted from `PushNotificationProviderInner`, which only mounts while
+ * Mounted from `PushNotificationSession`, which only mounts while
  * `isAuthenticated` — so **mounting is the sign-in transition** and unmounting
  * is the sign-out one. There is deliberately no auth-flag effect and no
  * "is the user signed in?" check. Mount **once**: this effect requests OS
@@ -39,11 +36,9 @@ const logBadgeFailure = (error: unknown) => {
  * `localStorage`, the way this module already persists `PUSH_SUBSCRIPTION_ID_KEY`.
  */
 export const useNativePushRegistration = () => {
-  // Bound from a native event, not a gesture; a failure is logged below.
-  const [registerDevicePushToken] = useMutation<{ registerDevicePushToken: boolean }, RegisterDevicePushTokenVariables>(
-    RegisterDevicePushTokenDocument,
-    { context: OWN_ERROR_HANDLING }
-  );
+  // Bound from a native event, not a gesture; a failure is logged below. Native: the token is this device's endpoint
+  // on the apns (iOS) or fcm (Android) transport (server push transports, app/notification_device.go).
+  const [subscribePush] = useV2SubscribePushMutation();
   // A background call repeated on every return to the app must never raise a toast.
   const [resetPushBadgeCount] = useMutation(ResetPushBadgeCountDocument, {
     context: OWN_ERROR_HANDLING,
@@ -53,7 +48,7 @@ export const useNativePushRegistration = () => {
     if (!isAppMode()) return;
 
     // `requestPermissions()` resolves on the OS dialog, which can outlive this
-    // effect: the provider unmounts the instant `isAuthenticated` turns false,
+    // effect: PushNotificationSession unmounts the instant `isAuthenticated` turns false,
     // and on iOS that dialog can sit open indefinitely. `active` is the whole
     // teardown — it is what keeps a late grant from adding a listener, and a
     // late `registration` event from binding a token outside the session that
@@ -96,9 +91,14 @@ export const useNativePushRegistration = () => {
           // bind must still leave a token the next provider mount can re-send
           // (the server's upsert is atomic, so re-registering is idempotent).
           localStorage.setItem(DEVICE_PUSH_TOKEN_KEY, token.value);
-          registerDevicePushToken({
-            variables: { token: token.value, platform: getPlatform() },
-          }).catch(error => logNativePushFailure(String(error)));
+          subscribePush({
+            variables: { transport: getPlatform() === 'ios' ? 'apns' : 'fcm', endpoint: token.value },
+          })
+            .then(result => {
+              const id = result.data?.subscribePush.id;
+              if (id) localStorage.setItem(DEVICE_PUSH_SUBSCRIPTION_ID_KEY, id);
+            })
+            .catch(error => logNativePushFailure(String(error)));
           // The cold-start trigger: the plugin rejects the clear until registration has run.
           clearBadge();
         });
@@ -120,5 +120,5 @@ export const useNativePushRegistration = () => {
       active = false;
       document.removeEventListener('visibilitychange', clearBadge);
     };
-  }, [registerDevicePushToken, resetPushBadgeCount]);
+  }, [subscribePush, resetPushBadgeCount]);
 };

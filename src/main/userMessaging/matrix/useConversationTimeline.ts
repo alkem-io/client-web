@@ -15,14 +15,15 @@ import {
   ROOM_LOCAL_ECHO_UPDATED,
   ROOM_REDACTION,
   ROOM_TIMELINE,
+  ROOM_TIMELINE_RESET,
+  readReplyContext,
   readRoomHistory,
 } from './matrixRooms';
-
-const ROOM_TIMELINE_RESET = 'Room.timelineReset';
 
 type TimelineState = {
   readonly roomKey: string | null;
   readonly messages: ParsedMessage[];
+  readonly replyPreviews?: ReadonlyMap<string, string>;
   /** Where the read marker goes once the thread is seen. */
   readonly readUpToEventId: string | null;
   readonly isLoading: boolean;
@@ -88,6 +89,9 @@ const useConversationTimeline = (
     let ringEnd: ReturnType<typeof setTimeout> | undefined;
     let history: RawEvent[] = [];
     const acknowledged = new Map<string, RawEvent>();
+    const replyContexts = new Map<string, RawEvent[]>();
+    const replyRequests = new AbortController();
+    let loadingReply = false;
     let pageError: Error | undefined;
     let request = 0;
     const homeserver = homeserverOf(client);
@@ -115,9 +119,12 @@ const useConversationTimeline = (
           )
         : received;
       const now = Date.now();
+      const messages = projectMessages(events, homeserver, { withCalls, inGroup, now });
+      const replyPreviews = onDemand ? undefined : resolveReplies(messages, events);
       setState({
         roomKey,
-        messages: projectMessages(events, homeserver, { withCalls, inGroup, now }),
+        messages,
+        replyPreviews,
         readUpToEventId: newestEntryId(
           acknowledged.size ? events.filter(event => !acknowledged.has(event.eventId)) : events,
           { withCalls, inGroup, now }
@@ -131,6 +138,46 @@ const useConversationTimeline = (
       // Only a 1:1 ring waits to become an entry.
       const until = withCalls && !inGroup ? ringingUntil(events, now) : undefined;
       ringEnd = until === undefined ? undefined : setTimeout(refresh, until - now);
+    };
+    const resolveReplies = (messages: ParsedMessage[], events: RawEvent[]) => {
+      const loaded = new Set(events.map(event => event.eventId));
+      for (const event of events) {
+        const redacted = event.redacts ?? event.content.redacts;
+        if (event.type === 'm.room.redaction' && typeof redacted === 'string') loaded.add(redacted);
+      }
+      const missing = new Set(
+        messages.flatMap(({ replyToEventId }) =>
+          replyToEventId && !loaded.has(replyToEventId) ? [replyToEventId] : []
+        )
+      );
+      for (const id of replyContexts.keys()) {
+        if (!missing.has(id)) replyContexts.delete(id);
+      }
+      const next = [...missing].find(id => !replyContexts.has(id));
+      // Give normal history loading the first chance to find the parent, then resolve one quote at a time.
+      if (next && !loading && !loadingReply) {
+        loadingReply = true;
+        void readReplyContext(client, matrixRoomId, next, replyRequests.signal)
+          .catch(() => [])
+          .then(context => {
+            if (cancelled) return;
+            replyContexts.set(next, context);
+            loadingReply = false;
+            refresh();
+          });
+      }
+      const quotes = [...replyContexts.values()].flat();
+      // Project with live edits and redactions so a cached quote follows the current timeline.
+      return new Map(
+        quotes.length
+          ? projectMessages(
+              [...quotes, ...events].sort((a, b) => a.timestamp - b.timestamp),
+              homeserver
+            )
+              .filter(message => missing.has(message.eventId))
+              .map(message => [message.eventId, message.body || message.media?.displayName || ''])
+          : []
+      );
     };
     refreshRef.current = refresh;
 
@@ -197,6 +244,7 @@ const useConversationTimeline = (
 
     return () => {
       cancelled = true;
+      replyRequests.abort();
       clearTimeout(ringEnd);
       release?.();
       client.removeListener(ROOM_TIMELINE as never, onTimeline as never);
@@ -223,6 +271,7 @@ const useConversationTimeline = (
   }
   return {
     messages: state.messages,
+    replyPreviews: state.replyPreviews,
     readUpToEventId: state.readUpToEventId,
     isLoading: state.isLoading,
     error: state.error,

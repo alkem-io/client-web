@@ -21,9 +21,15 @@ import { nonMemberActorIds } from '@/main/userMessaging/matrix/toConversationMes
 import { useActorProfiles } from '@/main/userMessaging/matrix/useActorProfiles';
 import { useNativeRoomTimeline } from '@/main/userMessaging/matrix/useNativeRoomTimeline';
 import { mapRoomToCommentData } from '../dataMappers/commentDataMapper';
-import { COMMENT_IMAGE_MIME_TYPES } from './useCommentImageStorageConfig';
-import { useContactableUsers } from './useContactableUsers';
 import { useMentionableContributors } from './useMentionableContributors';
+
+/**
+ * Comments accept JPEG, PNG, GIF and WebP images only — the types every
+ * browser renders inline and whose location and device metadata the upload
+ * route strips on the server (GIF carries none). HEIC, HEIF and AVIF are left
+ * out. The server enforces the same set.
+ */
+const COMMENT_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
 type UseCrdRoomCommentsParams = {
   roomId: string;
@@ -59,11 +65,19 @@ export function useCrdRoomComments({
   const viewer = data?.viewer;
   const isAuthenticated = viewer?.session.authenticated;
   const user = viewer?.actor ?? undefined;
-  const { search: mentionSearch, mentionedUserIds } = useMentionableContributors();
   const client = useMatrixClient();
+  const { searchMentions: mentionSearch, mentionedUsers } = useMentionableContributors(
+    open ? roomId : undefined,
+    client
+  );
   const matrixRoomId = client && open ? nativeMatrixId(roomId, '!', client) : undefined;
   const timeline = useNativeRoomTimeline(open ? roomId : undefined);
-  const actors = useActorProfiles(nonMemberActorIds(timeline.messages, []), true);
+  // Only hosts that offer Message ask the authors' Message verdict (FR-004).
+  const actors = useActorProfiles(
+    nonMemberActorIds(timeline.messages, []),
+    true,
+    Boolean(onMessageContributor && isAuthenticated)
+  );
   useNow(30_000);
   const privileges = room?.authorization?.myPrivileges ?? [];
   const mayComment = isAuthenticated && privileges.includes(AuthorizationPrivilege.CreateMessage);
@@ -86,10 +100,11 @@ export function useCrdRoomComments({
       id: message.eventId,
       message: message.body,
       timestamp: message.timestamp,
-      threadID: message.threadRoot ?? message.replyTo,
+      threadID: message.threadRoot ?? message.replyToEventId,
       sender: {
         id,
         type: author?.kind,
+        canMessage: author?.canMessage,
         profile: author && {
           id,
           displayName: author.displayName,
@@ -113,23 +128,15 @@ export function useCrdRoomComments({
     { messages, authorization: room?.authorization },
     { currentUserId: user?.id, t: tMain }
   );
-  // Only hosts that offer Message ask who can be contacted (FR-004).
-  const withContactability = useContactableUsers(
-    mapped.map(comment => comment.author.preview),
-    !onMessageContributor || !isAuthenticated
-  );
   const comments = mapped.map(comment => ({
     ...comment,
-    author: { ...comment.author, preview: withContactability(comment.author.preview) },
     attachments: comment.attachments?.map(attachment => ({ ...attachment, load: timeline.loadMedia })),
   }));
   const [draft, setDraft] = useState('');
   const [replyDraft, setReplyDraft] = useState('');
   const [replyTarget, setReplyTarget] = useState<string>();
   const mediaLimit = useNativeRoomMediaLimit(canComment || canReply);
-  const imagePolicy = mediaLimit
-    ? { allowedMimeTypes: [...COMMENT_IMAGE_MIME_TYPES], maxFileSize: mediaLimit }
-    : undefined;
+  const imagePolicy = mediaLimit ? { allowedMimeTypes: COMMENT_IMAGE_MIME_TYPES, maxFileSize: mediaLimit } : undefined;
   const imageOptions = {
     maxAttachments: 1,
     textWithAttachment: true,
@@ -149,14 +156,14 @@ export function useCrdRoomComments({
   const [send, sending] = useLoadingState(async (body: string, parentId?: string, upload?: UploadedRoomAttachment) => {
     if (!client || !matrixRoomId || !(parentId ? canReply : canComment)) return false;
     const root = parentId && (timeline.messages.find(message => message.eventId === parentId)?.threadRoot ?? parentId);
-    const mentioned = mentionedUserIds(body).flatMap(id => nativeMatrixId(id, '@', client) ?? []);
     try {
+      const userIds = mentionedUsers(body);
       const content = {
         ...(upload?.externalReference
           ? { msgtype: 'm.image' as MsgType.Image, url: upload.externalReference, filename: upload.displayName }
           : { msgtype: 'm.text' as MsgType.Text }),
         body,
-        ...(mentioned.length > 0 && { 'm.mentions': { user_ids: mentioned } }),
+        ...(userIds.length ? { 'm.mentions': { user_ids: userIds } } : {}),
         ...(parentId &&
           root && {
             'm.relates_to': {

@@ -113,9 +113,14 @@ export function Footer({
                 </DialogContent>
               </Dialog>
             ) : (
-              <a href={links.thirdPartyLicenses} target="_blank" rel="noopener noreferrer" className={linkClassName}>
+              <a
+                href={links.thirdPartyLicenses}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={linkClassName}
+                aria-label={`${t('footer.thirdPartyLicenses')} (${t('footer.opensInNewTab')})`}
+              >
                 {t('footer.thirdPartyLicenses')}
-                <span className="sr-only"> ({t('footer.opensInNewTab')})</span>
               </a>
             ))}
           {onCookieSettingsClick && (

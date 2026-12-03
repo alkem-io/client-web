@@ -1,14 +1,9 @@
 import type { Editor } from '@tiptap/react';
-import { Download, FileSignature, Loader2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Download, Loader2 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useContinueMemoSigningMutation, usePrepareMemoSigningMutation } from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege, LicenseEntitlementType, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
-import {
-  useRenameMemoDocumentMutation,
-  useUserSecurityAuthenticationMethodsQuery,
-} from '@/core/apollo/generated-v2/apollo-hooks';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import { AuthorizationPrivilege, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
+import { useRenameMemoDocumentMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useAuthenticationContext } from '@/core/auth/authentication/hooks/useAuthenticationContext';
 import { useRegisterFullscreenEditor } from '@/core/ui/fullscreen/FullscreenEditorContext';
 import { useFullscreen } from '@/core/ui/fullscreen/useFullscreen';
@@ -17,6 +12,7 @@ import { CrdFullscreenButton } from '@/crd/components/common/CrdFullscreenButton
 import { Loading } from '@/crd/components/common/Loading';
 import { ShareButton } from '@/crd/components/common/ShareButton';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
+import { DocumentSigningActions } from '@/crd/components/memo/DocumentSigningActions';
 import { MemoCollabFooter } from '@/crd/components/memo/MemoCollabFooter';
 import { MemoDisplayName } from '@/crd/components/memo/MemoDisplayName';
 import { MemoEditorShell } from '@/crd/components/memo/MemoEditorShell';
@@ -29,7 +25,6 @@ import { Button } from '@/crd/primitives/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
 import useMemoManager from '@/domain/collaboration/memo/MemoManager/useMemoManager';
 import { useDocumentCollaborationMetadata } from '@/domain/collaboration/realTimeCollaboration/CollaborationSettings/useDocumentCollaborationMetadata';
-import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
 import { withCloseFinalizing } from '@/main/crdPages/closeFinalizing';
@@ -38,8 +33,8 @@ import { MemoSignedCopiesDialogConnector } from '@/main/crdPages/memo/MemoSigned
 import { mapMemoFooterProps } from '@/main/crdPages/memo/memoFooterMapper';
 import { rememberEditedMemoMarkdown } from '@/main/crdPages/memo/memoPreview';
 import { useCrdMemoProvider } from '@/main/crdPages/memo/useCrdMemoProvider';
+import { useDocumentSigning } from '@/main/crdPages/memo/useDocumentSigning';
 import { useMemoPdfDownload } from '@/main/crdPages/memo/useMemoPdfDownload';
-import { useMemoSigningFlow } from '@/main/crdPages/memo/useMemoSigningFlow';
 import { CrdCollaborationSettings } from '@/main/crdPages/whiteboard/CrdCollaborationSettings';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import type { MemoSigningOrigin } from '@/main/ui/layout/memoSigningReturnStorage';
@@ -67,17 +62,6 @@ export const updateMemoPreviewOnClose = async (
   rememberEditedMemoMarkdown(documentId, await htmlToMarkdown(editor.getHTML()));
 };
 
-export const canStartMemoSigning = (
-  canSign: boolean,
-  entitlements: LicenseEntitlementType[],
-  oidcProviders: readonly string[] | null | undefined,
-  authenticationMethodsReady: boolean
-) =>
-  authenticationMethodsReady &&
-  canSign &&
-  entitlements.includes(LicenseEntitlementType.SpaceFlagMemoSigning) &&
-  oidcProviders?.includes('cleverbase') === true;
-
 export function CrdMemoDialog({
   open,
   memoId,
@@ -93,18 +77,12 @@ export function CrdMemoDialog({
   const { t: tCommon } = useTranslation('crd-common');
   useRegisterFullscreenEditor(open);
   const notify = useNotification();
-  const { memo, loading, refreshMemo } = useMemoManager({ id: memoId });
+  const { memo, loading } = useMemoManager({ id: memoId });
   const updatePolicy = useDocumentCollaborationMetadata(open ? memoId : undefined)?.updatePolicy;
   const editorRef = useRef<Editor | null>(null);
   const { isAuthenticated } = useAuthenticationContext();
-  const { loading: currentUserLoading, userModel } = useCurrentUserContext();
-  const {
-    data: authenticationMethodsData,
-    loading: authenticationMethodsLoading,
-    error: authenticationMethodsError,
-  } = useUserSecurityAuthenticationMethodsQuery({ skip: !isAuthenticated });
   const { spaceLevel = SpaceLevel.L0 } = useUrlResolver();
-  const { space, entitlements } = useSpace();
+  const { space } = useSpace();
   const { subspace } = useSubSpace();
   const myMembershipStatus =
     spaceLevel === SpaceLevel.L0
@@ -148,46 +126,18 @@ export function CrdMemoDialog({
   const [closeBlocked, setCloseBlocked] = useState(false);
   const [closeFinalizing, setCloseFinalizing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [signingDialogOpen, setSigningDialogOpen] = useState(false);
-  const [signedCopiesDialogOpen, setSignedCopiesDialogOpen] = useState(false);
-  const refreshedAttemptId = useRef<string | undefined>(undefined);
   const notifiedEditorMountKey = useRef<string | undefined>(undefined);
   const closeInFlight = useRef(false);
 
-  const [prepareMemoSigning] = usePrepareMemoSigningMutation();
-  const [continueMemoSigning] = useContinueMemoSigningMutation();
-  const signingFlow = useMemoSigningFlow({
-    memoId,
+  const signing = useDocumentSigning({
+    documentId: memoId,
+    documentKind: 'memo',
+    open,
+    ready: Boolean(provider),
     requestDurability: () => provider?.requestDurability() ?? Promise.reject(new Error('Memo is not connected')),
-    prepare: async id => {
-      // A failed signing step is shown as the signing dialog's error stage, which names the next step.
-      const result = (await prepareMemoSigning({ variables: { memoID: id }, context: OWN_ERROR_HANDLING })).data
-        ?.prepareMemoSigning;
-      if (!result) throw new Error('Memo signing preparation returned no result');
-      return result;
-    },
-    continueSigning: async attemptID => {
-      const result = (await continueMemoSigning({ variables: { attemptID }, context: OWN_ERROR_HANDLING })).data
-        ?.continueMemoSigning;
-      if (!result) throw new Error('Memo signing continuation returned no result');
-      return result.authorizeUrl;
-    },
-    navigate: url => globalThis.location.assign(url),
-    returnContext:
-      userModel && signingOrigin
-        ? {
-            userId: userModel.id,
-            memoId,
-            ...signingOrigin,
-          }
-        : undefined,
+    signingOrigin,
+    refreshAfterSigningAttemptId,
   });
-
-  useEffect(() => {
-    if (!refreshAfterSigningAttemptId || refreshedAttemptId.current === refreshAfterSigningAttemptId) return;
-    refreshedAttemptId.current = refreshAfterSigningAttemptId;
-    void refreshMemo();
-  }, [refreshAfterSigningAttemptId, refreshMemo]);
 
   const handleEditorMounted = (focusTarget: HTMLElement) => {
     if (!open || !editorMountKey || !onEditorMounted) return;
@@ -195,25 +145,11 @@ export function CrdMemoDialog({
     notifiedEditorMountKey.current = editorMountKey;
     onEditorMounted(focusTarget);
   };
-  const closeSigningDialog = () => setSigningDialogOpen(false);
 
   const privileges = memo?.myPrivileges ?? [];
   const hasUpdatePrivileges = privileges.includes(AuthorizationPrivilege.Update);
   const hasDeletePrivileges = privileges.includes(AuthorizationPrivilege.Delete);
   const hasContributePrivileges = privileges.includes(AuthorizationPrivilege.Contribute);
-  const actor = authenticationMethodsData?.viewer.actor;
-  const oidcProviders = actor && 'oidcProviders' in actor ? actor.oidcProviders : undefined;
-  const authenticationMethodsReady = isAuthenticated && !authenticationMethodsLoading && !authenticationMethodsError;
-  const hasSigningEntitlement = entitlements.includes(LicenseEntitlementType.SpaceFlagMemoSigning);
-  const signingIdentityReady = !currentUserLoading && Boolean(userModel);
-  const servedCanSign = memo?.canSign === true;
-  const signingAvailableForActor =
-    authenticationMethodsReady && servedCanSign && hasSigningEntitlement && signingIdentityReady;
-  const hasLinkedCleverbase = oidcProviders?.includes('cleverbase') === true;
-  const hasSigningAccess = canStartMemoSigning(servedCanSign, entitlements, oidcProviders, authenticationMethodsReady);
-  const canSign = hasSigningAccess && signingIdentityReady;
-  const signingIdentityLoading = hasSigningAccess && currentUserLoading;
-  const showCleverbaseGuidance = signingAvailableForActor && !hasLinkedCleverbase && Boolean(provider);
 
   const canEditDisplayName = isContribution && hasUpdatePrivileges;
   const displayName = memo?.displayName ?? t('memo.errors.loading');
@@ -346,46 +282,7 @@ export function CrdMemoDialog({
 
   const headerActions = (
     <>
-      {/* The native Document serves no signatures yet: the signed-copies count reads "not available yet", never a 0. */}
-      {memo && (
-        <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
-          <FileSignature aria-hidden="true" className="size-4" />
-          {t('memo.signing.signedCopiesNotAvailable')}
-        </span>
-      )}
-      {(canSign || signingIdentityLoading) && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="mr-2"
-          disabled={!provider || !signingIdentityReady || signingFlow.stage === 'preparing'}
-          onClick={() => {
-            setSigningDialogOpen(true);
-            void signingFlow.prepare();
-          }}
-        >
-          <FileSignature aria-hidden="true" />
-          <span className="sr-only sm:not-sr-only">{t('memo.signing.title')}</span>
-        </Button>
-      )}
-      {showCleverbaseGuidance && (
-        <div className="flex max-w-56 flex-col items-end gap-1 text-right">
-          <Button type="button" variant="outline" size="sm" disabled={true}>
-            <FileSignature aria-hidden="true" />
-            {t('memo.signing.title')}
-          </Button>
-          <span className="text-caption text-muted-foreground">{t('memo.signing.cleverbaseRequired')}</span>
-          <a
-            href="https://alkem.io/documentation/en-US/how-to/connected-accounts"
-            target="_blank"
-            rel="noreferrer"
-            className="text-caption text-primary underline underline-offset-2 focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {t('memo.signing.connectCleverbase')}
-          </a>
-        </div>
-      )}
+      <DocumentSigningActions {...signing.actions} />
       {isAuthenticated && memo?.id && (
         <Tooltip>
           <TooltipTrigger asChild={true}>
@@ -466,6 +363,7 @@ export function CrdMemoDialog({
                 onReady={handleEditorReady}
                 className="h-full"
                 onImageUpload={markdownIntegration.uploadImage}
+                attachImageSource={markdownIntegration.attachImageSource}
                 iframeAllowedUrls={markdownIntegration.iframeAllowedUrls}
                 onError={markdownIntegration.onError}
                 hideEmbedOption={true}
@@ -501,20 +399,8 @@ export function CrdMemoDialog({
         onDiscard={onClose}
         onCancel={() => void exportUnsavedMemo()}
       />
-      <MemoSigningDialog
-        open={signingDialogOpen}
-        onOpenChange={open => !open && closeSigningDialog()}
-        mode="signing"
-        stage={signingFlow.stage}
-        previewUrl={signingFlow.attempt?.previewUrl}
-        onContinue={() => void signingFlow.continueSigning()}
-        onClose={closeSigningDialog}
-      />
-      <MemoSignedCopiesDialogConnector
-        open={signedCopiesDialogOpen}
-        memoId={memoId}
-        onOpenChange={setSignedCopiesDialogOpen}
-      />
+      <MemoSigningDialog {...signing.signingDialog} />
+      {signing.signedCopiesDialog && <MemoSignedCopiesDialogConnector {...signing.signedCopiesDialog} />}
     </>
   );
 }

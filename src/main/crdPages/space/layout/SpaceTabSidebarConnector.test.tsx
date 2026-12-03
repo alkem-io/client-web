@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { assert, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SidebarWidget, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import { SpaceTabSidebarConnector } from './SpaceTabSidebarConnector';
 
@@ -150,7 +150,9 @@ describe('SpaceTabSidebarConnector community and activity widgets', () => {
 describe('SpaceTabSidebarConnector intent widget', () => {
   test('the lead hover card Message action opens a chat with that lead', () => {
     renderConnector([SidebarWidget.Intent]);
-    const { onMessageContributor } = infoBlockProps.mock.lastCall?.[0] as {
+    const call = infoBlockProps.mock.lastCall;
+    assert(call, 'Expected the message action to be wired');
+    const { onMessageContributor } = call[0] as {
       onMessageContributor: (contributor: { id: string }) => void;
     };
     onMessageContributor({ id: 'u2' });

@@ -21,7 +21,7 @@ type MemoFramingConnectorProps = {
 export function MemoFramingConnector({ callout, onOpen, onOpenSignedCopies }: MemoFramingConnectorProps) {
   const { t } = useTranslation('crd-space');
   const memoId = callout.framing.memo?.id;
-  // The memo's text is its preview file, or what its editor just left (021 F087); its attestations are not served yet.
+  // The memo's text is its preview file, or what its editor just left (021 F087).
   const content =
     useMemoPreviewMarkdown(memoId, callout.framing.memo?.previewUrl, callout.framing.memo?.markdown) ?? '';
 
@@ -29,8 +29,7 @@ export function MemoFramingConnector({ callout, onOpen, onOpenSignedCopies }: Me
     return null;
   }
 
-  const signatures = callout.framing.memo.signatures ?? [];
-  const signedCopiesCount = signatures.filter(signature => signature.document).length;
+  const signedCopiesCount = callout.framing.memo.signedCopiesCount ?? 0;
 
   return (
     <div className="space-y-2">

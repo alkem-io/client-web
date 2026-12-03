@@ -115,16 +115,6 @@ describe('FramingEditorConnector whiteboard draft UX', () => {
     );
 
     const continuationOrder: string[] = [];
-    let resolveContinuation!: (url: string) => void;
-    const continueSigning = vi.fn(
-      () =>
-        new Promise<string>(resolve => {
-          resolveContinuation = url => {
-            continuationOrder.push('continue-resolved');
-            resolve(url);
-          };
-        })
-    );
     const navigate = vi.fn(() => continuationOrder.push('navigate'));
     const storagePrototype = Object.getPrototypeOf(window.sessionStorage) as Storage;
     const originalSetItem = storagePrototype.setItem;
@@ -138,27 +128,25 @@ describe('FramingEditorConnector whiteboard draft UX', () => {
     };
     const { result } = renderHook(() =>
       useMemoSigningFlow({
-        memoId: memoDialogState.props?.memoId as string,
-        requestDurability: vi.fn(),
-        prepare: () => Promise.resolve({ attemptId: 'attempt-1', previewUrl: '/snapshot/attempt-1' }),
-        continueSigning,
+        documentId: memoDialogState.props?.memoId as string,
+        requestSignature: () =>
+          Promise.resolve({
+            attemptId: 'attempt-1',
+            previewUrl: '/api/files/preview-1',
+            redirectUrl: 'https://cleverbase.example/authorize',
+          }),
         navigate,
-        returnContext: { userId: 'user-1', memoId: memoDialogState.props?.memoId as string, ...origin },
+        returnContext: {
+          userId: 'user-1',
+          documentId: memoDialogState.props?.memoId as string,
+          documentKind: 'memo',
+          ...origin,
+        },
       })
     );
 
     await act(() => result.current.prepare());
-    let continuation!: Promise<void>;
-    act(() => {
-      continuation = result.current.continueSigning();
-    });
-    expect(setItem).not.toHaveBeenCalled();
-    expect(navigate).not.toHaveBeenCalled();
-
-    await act(async () => {
-      resolveContinuation('https://cleverbase.example/authorize');
-      await continuation;
-    });
+    act(() => result.current.continueSigning());
 
     expect(setItem).toHaveBeenCalledOnce();
     expect(JSON.parse(setItem.mock.calls[0]?.[1] ?? '{}')).toEqual({
@@ -166,11 +154,12 @@ describe('FramingEditorConnector whiteboard draft UX', () => {
       expiresAt: expect.any(Number),
       attemptId: 'attempt-1',
       userId: 'user-1',
-      memoId: 'memo-1',
+      documentId: 'memo-1',
+      documentKind: 'memo',
       kind: 'framing',
       calloutId: 'callout-1',
     });
-    expect(continuationOrder).toEqual(['continue-resolved', 'store', 'navigate']);
+    expect(continuationOrder).toEqual(['store', 'navigate']);
     setItem.mockRestore();
   });
 });

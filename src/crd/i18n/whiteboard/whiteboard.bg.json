@@ -78,12 +78,6 @@
       }
     }
   },
-  "disconnected": {
-    "reconnect": "Свържи се отново",
-    "reloadPage": "Презареди страницата",
-    "countdown": "({{seconds}}с)",
-    "close": "Затвори"
-  },
   "preview": {
     "editButton": "Редактиране на настройките за визуализация на бялата дъска",
     "settings": {

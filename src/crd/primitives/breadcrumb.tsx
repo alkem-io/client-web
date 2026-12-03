@@ -89,10 +89,10 @@ function BreadcrumbEllipsis({ className, srLabel, ...props }: BreadcrumbEllipsis
 
 export {
   Breadcrumb,
-  BreadcrumbList,
+  BreadcrumbEllipsis,
   BreadcrumbItem,
   BreadcrumbLink,
+  BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-  BreadcrumbEllipsis,
 };

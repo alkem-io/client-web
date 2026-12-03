@@ -16,7 +16,6 @@ import {
   type SpacePageNeed,
   spaceTreeVariables,
   treePosts,
-  usePostResponses,
   useSpacePageData,
   useSpacePageLoad,
   useSpaceTree,
@@ -212,19 +211,17 @@ describe('useSpacePageLoad (021 FR-003/FR-005)', () => {
 });
 
 describe('useSpaceTree (spaces 2026-11-26: the page reads its SPACE TREE)', () => {
-  test('every tree section shares one SpaceTree; posts are depth 1, responses their depth-2 rows', async () => {
+  test('tree consumers share a single SpaceTree and the index keeps direct posts only', async () => {
     const { sent, wrapper } = setup();
-    const { result } = renderHook(
-      () => ({ tree: useSpaceTree('space-tree'), responses: usePostResponses('space-tree', 'p1') }),
-      { wrapper }
-    );
+    const { result } = renderHook(() => ({ tree: useSpaceTree('space-tree'), other: useSpaceTree('space-tree') }), {
+      wrapper,
+    });
     await waitFor(() => expect(result.current.tree.tree).toBeDefined());
     expect(sent.map(operation => [operation.operationName, operation.variables])).toEqual([
       ['SpaceTree', spaceTreeVariables('space-tree')],
     ]);
     expect(treePosts(result.current.tree.tree).map(post => post.id)).toEqual(['p1']);
-    expect(result.current.responses.responses?.map(response => response.id)).toEqual(['r1']);
-    expect(result.current.responses.complete).toBe(true);
+    expect(result.current.other.tree?.pageInfo.hasNextPage).toBe(false);
     expect(result.current.tree.notServed).toBe(false);
   });
 
@@ -257,106 +254,108 @@ describe('useSpaceTree (spaces 2026-11-26: the page reads its SPACE TREE)', () =
     expect(sent.map(operation => operation.variables.after)).toEqual([undefined, 'cursor-p1', undefined, 'cursor-p1']);
   });
 
-  test.each([
-    'alone',
-    'with a membership refresh joined to it during the reload',
-  ] as const)('a pull to refresh asked for before the write never lands after the reload (%s)', async refresh => {
-    const pending: ((data: unknown) => void)[] = [];
-    const client = new ApolloClient({
-      cache: createV2Cache(),
-      link: ApolloLink.from([
-        spaceTreeLink,
-        new ApolloLink(
-          () =>
-            new Observable(observer => {
-              const answer = (data: unknown) => {
-                observer.next({ data: data as Record<string, unknown> });
-                observer.complete();
-              };
-              if (pending.length === 0) answer({ tree: treeOf([treeRow('p-loaded', null, 0)]) });
-              pending.push(answer);
-            })
-        ),
-      ]),
-    });
-    const wrapper = ({ children: content }: PropsWithChildren) => (
-      <ApolloProvider client={client}>{content}</ApolloProvider>
-    );
-    const { result } = renderHook(() => useSpaceTree('space-refresh'), { wrapper });
-    await waitFor(() => expect(treePosts(result.current.tree).map(post => post.id)).toEqual(['p-loaded']));
-    // A pull to refresh asks before the write; its answer is held.
-    act(() => {
-      void client.refetchQueries({ include: 'active' });
-    });
-    await waitFor(() => expect(pending).toHaveLength(2));
-    let reloaded: Promise<void> | undefined;
-    act(() => {
-      reloaded = reloadSpaceTree(client, 'space-refresh');
-    });
-    await waitFor(() => expect(pending).toHaveLength(3));
-    if (refresh !== 'alone') {
-      // The membership refresh empties the cache and refetches the reader: Apollo joins it to the held request.
-      act(() => {
-        void client.refetchQueries({ include: 'active', updateCache: dropCachedQueries });
+  test.each(['alone', 'with a membership refresh joined to it during the reload'] as const)(
+    'a pull to refresh asked for before the write never lands after the reload (%s)',
+    async refresh => {
+      const pending: ((data: unknown) => void)[] = [];
+      const client = new ApolloClient({
+        cache: createV2Cache(),
+        link: ApolloLink.from([
+          spaceTreeLink,
+          new ApolloLink(
+            () =>
+              new Observable(observer => {
+                const answer = (data: unknown) => {
+                  observer.next({ data: data as Record<string, unknown> });
+                  observer.complete();
+                };
+                if (pending.length === 0) answer({ tree: treeOf([treeRow('p-loaded', null, 0)]) });
+                pending.push(answer);
+              })
+          ),
+        ]),
       });
-      await new Promise(resolve => setTimeout(resolve, 0));
+      const wrapper = ({ children: content }: PropsWithChildren) => (
+        <ApolloProvider client={client}>{content}</ApolloProvider>
+      );
+      const { result } = renderHook(() => useSpaceTree('space-refresh'), { wrapper });
+      await waitFor(() => expect(treePosts(result.current.tree).map(post => post.id)).toEqual(['p-loaded']));
+      // A pull to refresh asks before the write; its answer is held.
+      act(() => {
+        void client.refetchQueries({ include: 'active' });
+      });
+      await waitFor(() => expect(pending).toHaveLength(2));
+      let reloaded: Promise<void> | undefined;
+      act(() => {
+        reloaded = reloadSpaceTree(client, 'space-refresh');
+      });
+      await waitFor(() => expect(pending).toHaveLength(3));
+      if (refresh !== 'alone') {
+        // The membership refresh empties the cache and refetches the reader: Apollo joins it to the held request.
+        act(() => {
+          void client.refetchQueries({ include: 'active', updateCache: dropCachedQueries });
+        });
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      await act(async () => {
+        pending[2]?.({ tree: treeOf([treeRow('p-after-write', null, 0)]) });
+        await reloaded;
+      });
+      expect(treePosts(result.current.tree).map(post => post.id)).toEqual(['p-after-write']);
+      await act(async () => {
+        pending[1]?.({ tree: treeOf([treeRow('p-before-write', null, 0)]) });
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      expect(treePosts(result.current.tree).map(post => post.id)).toEqual(['p-after-write']);
     }
-    await act(async () => {
-      pending[2]?.({ tree: treeOf([treeRow('p-after-write', null, 0)]) });
-      await reloaded;
-    });
-    expect(treePosts(result.current.tree).map(post => post.id)).toEqual(['p-after-write']);
-    await act(async () => {
-      pending[1]?.({ tree: treeOf([treeRow('p-before-write', null, 0)]) });
-      await new Promise(resolve => setTimeout(resolve, 0));
-    });
-    expect(treePosts(result.current.tree).map(post => post.id)).toEqual(['p-after-write']);
-  });
+  );
 
-  test.each([
-    'a pull to refresh',
-    'a membership refresh',
-  ] as const)('%s that fails after the reload read never strands the reload or the queued write', async refresh => {
-    const pending: { answer: (data: unknown) => void; fail: (error: Error) => void }[] = [];
-    const client = new ApolloClient({
-      cache: createV2Cache(),
-      link: ApolloLink.from([
-        spaceTreeLink,
-        new ApolloLink(
-          () =>
-            new Observable(observer => {
-              const answer = (data: unknown) => {
-                observer.next({ data: data as Record<string, unknown> });
-                observer.complete();
-              };
-              if (pending.length === 0) answer({ tree: treeOf([treeRow('p-loaded', null, 0)]) });
-              pending.push({ answer, fail: error => observer.error(error) });
-            })
-        ),
-      ]),
-    });
-    // An active reader of the tree, as on screen.
-    const reader = client
-      .watchQuery({ query: SpaceTreeDocument, variables: spaceTreeVariables('space-stranded') })
-      .subscribe({ error: () => undefined });
-    await waitFor(() => expect(pending).toHaveLength(1));
-    const first = reloadSpaceTree(client, 'space-stranded').then(() => 'resolved');
-    await waitFor(() => expect(pending).toHaveLength(2));
-    void client
-      .refetchQueries(
-        refresh === 'a pull to refresh' ? { include: 'active' } : { include: 'active', updateCache: dropCachedQueries }
-      )
-      .catch(() => undefined);
-    await waitFor(() => expect(pending).toHaveLength(3));
-    const second = reloadSpaceTree(client, 'space-stranded').then(() => 'resolved');
-    pending[1]?.answer({ tree: treeOf([treeRow('p-after-first-write', null, 0)]) });
-    pending[2]?.fail(new Error('Refresh failed'));
-    // The queued write's pass reads once the first pass has its answer.
-    await waitFor(() => expect(pending).toHaveLength(4));
-    pending[3]?.answer({ tree: treeOf([treeRow('p-after-both', null, 0)]) });
-    expect(await Promise.all([first, second])).toEqual(['resolved', 'resolved']);
-    reader.unsubscribe();
-  });
+  test.each(['a pull to refresh', 'a membership refresh'] as const)(
+    '%s that fails after the reload read never strands the reload or the queued write',
+    async refresh => {
+      const pending: { answer: (data: unknown) => void; fail: (error: Error) => void }[] = [];
+      const client = new ApolloClient({
+        cache: createV2Cache(),
+        link: ApolloLink.from([
+          spaceTreeLink,
+          new ApolloLink(
+            () =>
+              new Observable(observer => {
+                const answer = (data: unknown) => {
+                  observer.next({ data: data as Record<string, unknown> });
+                  observer.complete();
+                };
+                if (pending.length === 0) answer({ tree: treeOf([treeRow('p-loaded', null, 0)]) });
+                pending.push({ answer, fail: error => observer.error(error) });
+              })
+          ),
+        ]),
+      });
+      // An active reader of the tree, as on screen.
+      const reader = client
+        .watchQuery({ query: SpaceTreeDocument, variables: spaceTreeVariables('space-stranded') })
+        .subscribe({ error: () => undefined });
+      await waitFor(() => expect(pending).toHaveLength(1));
+      const first = reloadSpaceTree(client, 'space-stranded').then(() => 'resolved');
+      await waitFor(() => expect(pending).toHaveLength(2));
+      void client
+        .refetchQueries(
+          refresh === 'a pull to refresh'
+            ? { include: 'active' }
+            : { include: 'active', updateCache: dropCachedQueries }
+        )
+        .catch(() => undefined);
+      await waitFor(() => expect(pending).toHaveLength(3));
+      const second = reloadSpaceTree(client, 'space-stranded').then(() => 'resolved');
+      pending[1]?.answer({ tree: treeOf([treeRow('p-after-first-write', null, 0)]) });
+      pending[2]?.fail(new Error('Refresh failed'));
+      // The queued write's pass reads once the first pass has its answer.
+      await waitFor(() => expect(pending).toHaveLength(4));
+      pending[3]?.answer({ tree: treeOf([treeRow('p-after-both', null, 0)]) });
+      expect(await Promise.all([first, second])).toEqual(['resolved', 'resolved']);
+      reader.unsubscribe();
+    }
+  );
 
   test('a write during a reload waits for one more pass, and both writers resolve once it has read', async () => {
     const pending: ((data: unknown) => void)[] = [];
@@ -471,9 +470,9 @@ describe('useSpaceTree (spaces 2026-11-26: the page reads its SPACE TREE)', () =
 
   test('a tree the server does not serve yet is notServed, asked once and never re-sent', async () => {
     const { sent, wrapper } = setup({ served: [] });
-    const { result, unmount } = renderHook(() => usePostResponses('space-not-served', 'p1'), { wrapper });
+    const { result, unmount } = renderHook(() => useSpaceTree('space-not-served'), { wrapper });
     await waitFor(() => expect(result.current.notServed).toBe(true));
-    expect(result.current.responses).toBeUndefined();
+    expect(result.current.tree).toBeUndefined();
     unmount();
 
     const again = renderHook(() => useSpaceTree('space-not-served'), { wrapper });

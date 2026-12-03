@@ -1,18 +1,26 @@
-import { usePlatformLicensingPlansQuery } from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+import {
+  useNativeLicensingPointerQuery,
+  useNativeLicensingPrivilegesQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 
-/**
- * May the viewer assign / revoke license plans on accounts?
- *
- * `cache-first`: the admin users/organizations/spaces lists already query
- * `platformLicensingPlans` for the plan catalogue itself, so this reuses that
- * cache entry rather than firing a second network request just to read the
- * authorization alongside it.
- */
-const useCanManageLicensePlans = (): boolean => {
-  const { data } = usePlatformLicensingPlansQuery({ fetchPolicy: 'cache-first' });
-
-  return (data?.platform.licensingFramework.authorization?.myPrivileges ?? []).includes(AuthorizationPrivilege.Grant);
+export const useLicensePlanAuthority = () => {
+  const config = useNativeLicensingPointerQuery({ context: OWN_ERROR_HANDLING, fetchPolicy: 'cache-first' });
+  const id = config.data?.config.pointers.licensing;
+  const verdict = useNativeLicensingPrivilegesQuery({
+    variables: { id: id ?? '' },
+    skip: !id,
+    context: OWN_ERROR_HANDLING,
+    fetchPolicy: 'cache-first',
+  });
+  const node = verdict.data?.node;
+  const unavailable = Boolean(config.error || verdict.error) || (!config.loading && !verdict.loading && !node);
+  return {
+    allowed: !unavailable && node?.__typename === 'GenericNode' && node.privileges.includes('GRANT'),
+    unavailable,
+  };
 };
+
+const useCanManageLicensePlans = (): boolean => useLicensePlanAuthority().allowed;
 
 export default useCanManageLicensePlans;

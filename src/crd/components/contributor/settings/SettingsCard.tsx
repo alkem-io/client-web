@@ -15,8 +15,8 @@ type SettingsCardProps = {
 };
 
 /**
- * Wrapper card primitive used by every per-tab content block. Mirrors the
- * 045 SpaceSettingsCard but accepts an optional leading icon (for Identity /
+ * Wrapper card primitive used by every per-tab content block. Follows the
+ * 045 space-settings card layout but accepts an optional leading icon (for Identity /
  * About You / Social Links section headers in the User Profile tab).
  */
 export function SettingsCard({

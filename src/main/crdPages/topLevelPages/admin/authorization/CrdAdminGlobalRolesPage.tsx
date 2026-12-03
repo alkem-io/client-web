@@ -2,14 +2,7 @@ import { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
-import {
-  useAssignPlatformRoleToOrganizationMutation,
-  useAssignPlatformRoleToUserMutation,
-  useRemovePlatformRoleFromOrganizationMutation,
-  useRemovePlatformRoleFromUserMutation,
-} from '@/core/apollo/generated/apollo-hooks';
 import { RoleName } from '@/core/apollo/generated/graphql-schema';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import useNavigate from '@/core/routing/useNavigate';
 import { RoleMembersEditor } from '@/crd/components/admin/roles/RoleMembersEditor';
 import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
@@ -77,29 +70,7 @@ const CrdAdminGlobalRolesPage = () => {
     !privilegesPending && roleFromUrl !== undefined && !offeredRoles.includes(roleFromUrl as PlatformRole);
   const selectedRole = roleNotFound ? undefined : (offeredRoles.find(role => role === roleFromUrl) ?? offeredRoles[0]);
 
-  const { users, organizations, edit, writable, refetchRoster, loading, updating, unavailable } = usePlatformRoleEditor(
-    selectedRole,
-    myPrivileges
-  );
-
-  // Upstream's per-role platform-role mutations (useRoleSetManagerRolesAssignment), whose rule-naming refusals the
-  // page shows inline.
-  const [assignPlatformRoleToUser, { loading: assigningUser }] = useAssignPlatformRoleToUserMutation({
-    context: OWN_ERROR_HANDLING,
-  });
-  const [removePlatformRoleFromUser, { loading: removingUser }] = useRemovePlatformRoleFromUserMutation({
-    context: OWN_ERROR_HANDLING,
-  });
-  const [assignPlatformRoleToOrganization, { loading: assigningOrganization }] =
-    useAssignPlatformRoleToOrganizationMutation({
-      context: OWN_ERROR_HANDLING,
-    });
-  const [removePlatformRoleFromOrganization, { loading: removingOrganization }] =
-    useRemovePlatformRoleFromOrganizationMutation({
-      context: OWN_ERROR_HANDLING,
-    });
-  // As upstream's role manager: the controls stay busy while a per-role change is in flight.
-  const perRoleUpdating = assigningUser || removingUser || assigningOrganization || removingOrganization;
+  const { users, organizations, edit, loading, updating, unavailable } = usePlatformRoleEditor(selectedRole);
 
   const reasonText = usePermissionReasonText();
   const assignPermission = useActionPermission(
@@ -110,7 +81,6 @@ const CrdAdminGlobalRolesPage = () => {
     privilegesPending
   );
   const { t: tCommon } = useTranslation('crd-common');
-  // A refused or still-loading native roster disables the controls in place (the masked-roster case goes out per role).
   const assignDisabledReason =
     reasonText(assignPermission) ??
     (unavailable || loading ? tCommon('apollo.errors.userMessages.operations.notAvailableYet') : undefined);
@@ -135,24 +105,10 @@ const CrdAdminGlobalRolesPage = () => {
     readOnly || !showOrganizationSection
   );
 
-  // The native write replaces the actor's whole role list, so it needs the complete roster; where the masked roster
-  // cannot be that base, the change goes out as upstream's per-role action and the server answers it.
-  const perRoleAction = (type: 'user' | 'organization', held: boolean) =>
-    type === 'user'
-      ? held
-        ? assignPlatformRoleToUser
-        : removePlatformRoleFromUser
-      : held
-        ? assignPlatformRoleToOrganization
-        : removePlatformRoleFromOrganization;
-  const changeRole = async (id: string, held: boolean, type: 'user' | 'organization' = 'user') => {
+  const changeRole = async (id: string, held: boolean) => {
     setAssignmentError(undefined);
     try {
-      if (writable || !selectedRole) await edit(id, held);
-      else {
-        await perRoleAction(type, held)({ variables: { contributorId: id, role: selectedRole } });
-        await refetchRoster();
-      }
+      await edit(id, held);
     } catch (error) {
       setAssignmentError(extractErrorMessage(error));
     }
@@ -255,7 +211,7 @@ const CrdAdminGlobalRolesPage = () => {
               loadingMembers={loading}
               loadingAvailable={userCandidates.loading}
               availableUnavailable={userCandidates.unavailable}
-              updating={updating || perRoleUpdating}
+              updating={updating}
               holdersUnavailable={unavailable}
               hasMore={userCandidates.hasMore}
               readOnly={readOnly}
@@ -267,8 +223,8 @@ const CrdAdminGlobalRolesPage = () => {
                       availableOrganizations: orgCandidates.available,
                       searchTerm: orgSearchInput,
                       onSearchTermChange: setOrgSearchInput,
-                      onAdd: id => changeRole(id, true, 'organization'),
-                      onRemove: id => changeRole(id, false, 'organization'),
+                      onAdd: id => changeRole(id, true),
+                      onRemove: id => changeRole(id, false),
                       loadingMembers: loading,
                       loadingAvailable: orgCandidates.loading,
                       availableUnavailable: orgCandidates.unavailable ? 'rf3' : false,

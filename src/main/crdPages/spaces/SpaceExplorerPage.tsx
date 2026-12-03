@@ -5,6 +5,7 @@ import { usePageTitle } from '@/core/routing/usePageTitle';
 import type { Identifiable } from '@/core/utils/Identifiable';
 import { SpaceExplorer } from '@/crd/components/space/SpaceExplorer';
 import type { Visual } from '@/domain/common/visual/Visual';
+import { useConfig } from '@/domain/platform/config/useConfig';
 import type { SpaceAboutLightModel } from '@/domain/space/about/model/spaceAboutLight.model';
 import useSpaceExplorer from './useSpaceExplorer';
 
@@ -37,6 +38,7 @@ const SpaceExplorerPage = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   usePageTitle(t('pages.titles.spaces'));
+  const { isFeatureEnabled } = useConfig();
 
   const {
     spaces,
@@ -53,6 +55,7 @@ const SpaceExplorerPage = () => {
     searchTotal,
     searchTotalType,
     setTypeFilter,
+    setColumns,
   } = useSpaceExplorer();
 
   return (
@@ -72,6 +75,8 @@ const SpaceExplorerPage = () => {
       onMembershipFilterChange={setMembershipFilter}
       onLoadMore={fetchMore}
       onParentClick={parent => navigate(parent.href)}
+      onColumnsChange={setColumns}
+      lazyLoading={isFeatureEnabled('lazy-loading')}
     />
   );
 };

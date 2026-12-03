@@ -5,9 +5,9 @@ fragment PlatformRoleActor on Actor {
   ... on User { email }
 }
 
-query PlatformRoleRoster($platform: UUID!, $after: String) {
-  members(resource: $platform, first: 500, after: $after) {
-    edges { node { roles actor { ...PlatformRoleActor } } }
+query PlatformRoleRoster($platform: UUID!, $role: String!, $after: String) {
+  members(resource: $platform, role: $role, first: 500, after: $after) {
+    edges { node { actor { ...PlatformRoleActor } } }
     pageInfo { hasNextPage endCursor }
   }
 }
@@ -17,4 +17,8 @@ query PlatformRoleCandidates($type: String!, $search: String, $first: Int!, $aft
     edges { node { ...PlatformRoleActor } }
     pageInfo { hasNextPage endCursor }
   }
+}
+
+mutation SetPlatformRole($actor: UUID!, $role: String!, $held: Boolean!) {
+  setPlatformRole(actor: $actor, role: $role, held: $held)
 }

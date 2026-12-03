@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { ApolloError } from '@apollo/client';
+import { renderHook } from '@testing-library/react';
+import { createElement, type PropsWithChildren } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import type { V2FoundationQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { memberFoundationTestData } from '@/core/foundation/foundationTestData';
-import { toCurrentUserModel } from './NativeCurrentUserProvider';
+import { NativeFoundationContext } from '@/core/foundation/NativeFoundationProvider';
+import { useCurrentUserContext } from '../useCurrentUserContext';
+import { NativeCurrentUserProvider, toCurrentUserModel } from './NativeCurrentUserProvider';
 
 type Viewer = V2FoundationQuery['viewer'];
 const viewerWith = (entitlements: NonNullable<Viewer['account']>['entitlements']): Viewer => {
@@ -49,5 +54,29 @@ describe('toCurrentUserModel — language offer answer', () => {
 
   it('has no user, so no answer, while the viewer is not loaded', () => {
     expect(toCurrentUserModel(undefined, true).userModel).toBeUndefined();
+  });
+});
+
+describe('NativeCurrentUserProvider admission', () => {
+  it.each([
+    [503, 'SESSION_STORE_UNAVAILABLE', true],
+    [503, 'UNAVAILABLE', false],
+    [401, 'UNAUTHENTICATED', false],
+  ])('HTTP %i / %s sets pending=%s', (statusCode, code, pending) => {
+    const error = new ApolloError({
+      networkError: Object.assign(new Error('network response'), {
+        statusCode,
+        result: { errors: [{ extensions: { code } }] },
+      }),
+    });
+    const wrapper = ({ children }: PropsWithChildren) =>
+      createElement(
+        NativeFoundationContext.Provider,
+        { value: { data: undefined, loading: false, error, refetch: vi.fn() } },
+        createElement(NativeCurrentUserProvider, null, children)
+      );
+    const { result } = renderHook(useCurrentUserContext, { wrapper });
+    expect(result.current.loading).toBe(pending);
+    expect(result.current.isAuthenticated).toBe(false);
   });
 });

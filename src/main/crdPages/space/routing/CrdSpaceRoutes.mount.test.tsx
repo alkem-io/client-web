@@ -23,10 +23,6 @@ vi.mock('@/core/foundation/NativeFoundationProvider', async () => {
 
 import { TopLevelRoutes } from '@/main/routing/TopLevelRoutes';
 
-// The restored header's own read (useCrdUser's admin entry, upstream's useAdminAccessGuard), not the page's.
-const SHELL_REQUESTS = new Set(['PlatformLevelAuthorization']);
-const pageRequests = (names: string[]) => names.filter(name => !SHELL_REQUESTS.has(name));
-
 const root = {
   __typename: 'Space',
   entityType: 'space',
@@ -65,6 +61,14 @@ type SettingsAnswer = (
 
 // The top-level space 'root' resolved with the given settings remainder; `answer` serves any further read.
 const settingsClient = (requests: string[], remainder: string[], answer?: SettingsAnswer) => {
+  const about = {
+    __typename: 'About',
+    displayName: 'Root',
+    tagline: null,
+    description: null,
+    location: null,
+    ...aboutFacetFixture(),
+  };
   return new ApolloClient({
     cache: createV2Cache(),
     link: new ApolloLink(
@@ -99,14 +103,7 @@ const settingsClient = (requests: string[], remainder: string[], answer?: Settin
                   tags: [],
                   videoCallUrl: null,
                   memberCount: 1,
-                  about: {
-                    __typename: 'About',
-                    displayName: 'Root',
-                    tagline: null,
-                    description: null,
-                    location: null,
-                    ...aboutFacetFixture(),
-                  },
+                  about,
                   links: [],
                   classifications: [],
                   guidelines: null,
@@ -118,6 +115,13 @@ const settingsClient = (requests: string[], remainder: string[], answer?: Settin
                   entitlements: [],
                   can: { __typename: 'SpaceCan', ...can },
                 },
+              },
+            });
+          } else if (operation.operationName === 'SpaceSettingsAbout') {
+            observer.next({
+              data: {
+                node: { ...root, tags: [], about, links: [] },
+                config: { __typename: 'Config', visualConstraints: [] },
               },
             });
           } else if (answer?.(operation.operationName, observer)) {
@@ -155,7 +159,7 @@ test("a top-level space's settings mount in the space layout with the shell prov
   // Without the Breadcrumbs/BannerOverlay/LayoutWidth providers the layout threw before any space read (Pi, 2026-11-25).
   expect(await screen.findByRole('tablist', {}, { timeout: 8000 })).toBeInTheDocument();
   await waitFor(() => expect(requests).toContain('SpacePage'));
-  expect(pageRequests(requests).slice(0, 2)).toEqual(['NativeRouteResolution', 'SpacePage']);
+  expect(requests.slice(0, 2)).toEqual(['NativeRouteResolution', 'SpacePage']);
   // The settings header title, and the space's breadcrumb in the shell header: the page publishes into the shell's one
   // BreadcrumbsProvider (round-3 finding 7), so the header shows it.
   expect(screen.getAllByRole('link', { name: 'Root' }).map(link => link.getAttribute('href'))).toEqual([
@@ -170,7 +174,7 @@ test("a top-level space's settings mount in the space layout with the shell prov
 test("a top-level space's About settings render under the space storage provider and send its storage read", async () => {
   const requests: string[] = [];
   const client = settingsClient(requests, ['settings', 'about'], (operationName, observer) => {
-    if (operationName !== 'SpaceStorageConfig') return false;
+    if (operationName !== 'SpaceStorage') return false;
     // The native server's schema refusal of a read it does not serve yet (422, no field path).
     observer.next({
       errors: [
@@ -187,7 +191,7 @@ test("a top-level space's About settings render under the space storage provider
   renderTopLevelRoutes(client, '/root/settings/about');
 
   expect(await screen.findByRole('tablist', {}, { timeout: 8000 })).toBeInTheDocument();
-  await waitFor(() => expect(requests).toContain('SpaceStorageConfig'));
+  await waitFor(() => expect(requests).toContain('SpaceStorage'));
   expect(screen.queryByText(/No StorageConfigContext provided/)).not.toBeInTheDocument();
 }, 20000);
 
@@ -204,10 +208,10 @@ beforeAll(async () => {
 // render behind the provider), and was then cancelled and re-sent as SpacePageWithPost. A post URL's cold load sends the
 // route resolution and one SpacePageWithPost, and no request is cancelled while in flight (the page's reads stay
 // pending here, so a switch of the page's request would cancel the first one).
-// On a subspace page the level-zero space's privileges come from SpaceAboutBase as well.
+// A subspace also requests the level-zero shell without blocking its own post read.
 test.each([
   ['/root/collaboration/p', 'root', ['NativeRouteResolution', 'SpacePageWithPost']],
-  ['/root/challenges/l1/collaboration/p', 'l1', ['NativeRouteResolution', 'SpaceAboutBase', 'SpacePageWithPost']],
+  ['/root/challenges/l1/collaboration/p', 'l1', ['NativeRouteResolution', 'SpacePageShell', 'SpacePageWithPost']],
 ])(
   'a cold post URL %s sends one SpacePageWithPost and cancels nothing',
   async (path, space, expected) => {
@@ -266,7 +270,7 @@ test.each([
 
     await waitFor(() => expect(sent).toContain('SpacePageWithPost'), { timeout: 8000 });
     await new Promise(resolve => setTimeout(resolve, 300));
-    expect(pageRequests(sent)).toEqual(expected);
+    expect(sent).toEqual(expected);
     // No request of any kind is cancelled in flight, the restored header's read included.
     expect(cancelled).toEqual([]);
   },

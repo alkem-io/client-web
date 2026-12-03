@@ -3,17 +3,18 @@ import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  useCalloutFormResponsesQuery,
-  useDeleteCalloutFormResponseMutation,
-  useSubmitCalloutFormResponseMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import {
   AuthorizationPrivilege,
-  type CalloutFormQuestionType,
   CalloutFormResponseVisibility,
   CalloutFormState,
 } from '@/core/apollo/generated/graphql-schema';
-import type { PostBodyFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import {
+  PostDetailDocument,
+  useCalloutDeletePostMutation,
+  useCalloutFormResponsePageQuery,
+  useCalloutFormSubmitResponseMutation,
+  useCalloutFormSummaryQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { type PostBodyFragment, PostOrder } from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
@@ -31,17 +32,14 @@ import { Separator } from '@/crd/primitives/separator';
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
 import { useCachedPost } from '@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails';
 import type {
-  CalloutFormAnswerModel,
   CalloutFormDetailsModel,
   CalloutFormResponseModel,
 } from '@/domain/collaboration/callout-form/models/CalloutFormModels';
 import { CalloutFormErrorCode, getCalloutFormError } from '@/domain/collaboration/callout-form/utils/calloutFormErrors';
-import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
-import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { useSpace } from '@/domain/space/context/useSpace';
-import { reloadSpaceTree, usePostResponses } from '@/domain/space/hooks/useSpacePage';
+import { usePostResponses } from '@/domain/space/hooks/useSpacePage';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
-import { mapFormQuestionsToViews, mapFormResponseToView } from './calloutFormResponseMapper';
+import { mapFormQuestionsToViews, mapFormResponseToView, toFormResponse } from './calloutFormResponseMapper';
 import { translateFormSubmitError } from './translateFormSubmitError';
 import { useFormResponsesCsvExport } from './useFormResponsesCsvExport';
 
@@ -49,27 +47,6 @@ import { useFormResponsesCsvExport } from './useFormResponsesCsvExport';
 const RESPONSES_PAGE_SIZE = 50;
 
 type FormContent = Extract<NonNullable<PostBodyFragment['content']>, { __typename: 'FormContent' }>;
-/** A form response: its child post in the page's space tree (depth 2), its answers the FormResponseContent arm. */
-type FormResponseNode = NonNullable<ReturnType<typeof usePostResponses>['responses']>[number];
-
-/** 021 D11: one submitted response (its immutable answers snapshot) in the legacy response model. */
-const toFormResponse = ({ id, createdAt, author, content }: FormResponseNode): CalloutFormResponseModel => ({
-  id,
-  createdDate: new Date(createdAt),
-  createdBy: author && {
-    id: author.id,
-    profile: author.about && {
-      id: author.id,
-      displayName: author.about.displayName ?? '',
-      url: author.url ?? '',
-      avatar: aboutImage(author.about, 'avatar'),
-    },
-  },
-  answers: ((content && 'answers' in content ? content.answers : []) as CalloutFormAnswerModel[]).map(answer => ({
-    ...answer,
-    type: answer.type.toUpperCase() as CalloutFormQuestionType,
-  })),
-});
 
 type CalloutFramingFormConnectorProps = {
   callout: CalloutDetailsModelExtended;
@@ -118,32 +95,31 @@ function CalloutFramingFormConnectorInner({
   const hasContribute = callout.authorization?.myPrivileges?.includes(AuthorizationPrivilege.Contribute) ?? false;
   const canSubmit = hasContribute && published && isOpen;
 
-  // 021 D11: the counts arrive with the post (FormContent) and the responses are the form's child posts in the page's
-  // space tree (depth 2); the viewer's own responses are the rows they authored. The read-all and moderation verdicts and
-  // the true total are upstream's one-row summary read (16f797efe CalloutFramingFormConnector.tsx:88-94); the review
-  // and its export and moderation read the tree's rows.
+  // The card reads the viewer's newest response and the summary. Review/export page the full visible set.
   const content = useCachedPost(callout.id)?.content as FormContent | null | undefined;
-  const { userModel } = useCurrentUserContext();
-  const formTree = usePostResponses(callout.calloutsSetId, callout.id);
-  const formRows = formTree.responses;
+  const ownPage = usePostResponses(callout.calloutsSetId, callout.id, {
+    mine: true,
+    limit: 1,
+    order: PostOrder.Newest,
+  });
   const {
     data: summaryData,
     error: summaryError,
     refetch: refetchSummary,
-  } = useCalloutFormResponsesQuery({
-    variables: { formID: form.id, first: 1 },
+  } = useCalloutFormSummaryQuery({
+    variables: { id: form.id },
     fetchPolicy: 'cache-and-network',
   });
-  const summary = summaryData?.lookup.calloutFormResponses;
+  const summary = summaryData?.post?.can;
   const responses = content && {
-    mine: (formRows ?? []).filter(row => row.author?.id === userModel?.id).map(toFormResponse),
-    canReadAll: summary?.canReadAll ?? false,
-    canModerate: summary?.canModerate ?? false,
-    all: { total: summary?.canReadAll ? summary.all.total : content.myResponseCount },
+    mine: [...(ownPage.responses ?? [])].reverse().map(toFormResponse),
+    canReadAll: summary?.readAllResponses ?? false,
+    canModerate: summary?.moderateResponses ?? false,
+    all: { total: summary?.readAllResponses ? content.responseCount : content.myResponseCount },
   };
 
-  const [submitResponse, { loading: submitting }] = useSubmitCalloutFormResponseMutation();
-  const [deleteResponse, { loading: deleting }] = useDeleteCalloutFormResponseMutation();
+  const [submitResponse, { loading: submitting }] = useCalloutFormSubmitResponseMutation();
+  const [deleteResponse, { loading: deleting }] = useCalloutDeletePostMutation();
   const [fillInKey, setFillInKey] = useState(0);
   // A submission has succeeded but `mine` has not been reloaded yet: the fill-in stays locked until it has,
   // so a single-response form cannot be submitted a second time in that window.
@@ -151,52 +127,95 @@ function CalloutFramingFormConnectorInner({
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
 
   const questions = mapFormQuestionsToViews(form);
   const mine = responses?.mine ?? [];
   const ownScoped = responses ? !responses.canReadAll : false;
   const ownTotal = ownScoped ? (responses?.all.total ?? 0) : mine.length;
-  // `mine` holds every own response the space tree carries, so its first entry is number ownTotal - mine.length + 1.
+  // The page starts with the newest response; earlier pages grow the range toward response one.
   const mineOffset = Math.max(ownTotal - mine.length, 0);
   const ownResponses: OwnFormResponseView[] = mine.map((response, index) => ({
     ...mapFormResponseToView(response),
     number: mineOffset + index + 1,
   }));
 
-  // As upstream (16f797efe :148-153): a submission or withdrawal reloads the sources of the shown rows before settling,
-  // here the native space tree (the viewer's own responses) and the summary, and remounts the review.
+  const earlierCursor = ownPage.data?.post?.responses.pageInfo.endCursor;
+  const loadEarlier = async () => {
+    if (!earlierCursor || loadingEarlier) return;
+    setLoadingEarlier(true);
+    try {
+      await ownPage.fetchNextPage(earlierCursor, RESPONSES_PAGE_SIZE);
+    } catch (error) {
+      notify(t('formResponses.loadFailed'), 'error');
+      logError(new Error('Own form responses page load failed', { cause: error }));
+    } finally {
+      setLoadingEarlier(false);
+    }
+  };
+
+  // Reload the visible rows after a submission or withdrawal and restart the review.
   const refreshResponses = async () => {
     setReviewRefreshKey(key => key + 1);
-    await Promise.allSettled([reloadSpaceTree(client, callout.calloutsSetId), refetchSummary()]);
+    await Promise.allSettled([ownPage.refetch(), refetchSummary()]);
   };
 
   /**
-   * The definition and settings live on the callout; refetch them so the rendered notice is current. Only
-   * this callout's details query is refetched — not every callout on the page.
+   * The definition and settings live on the callout post; re-read that post so the rendered notice is current. Only
+   * this callout is re-read — not every callout on the page.
    */
   const refreshDefinition = async () => {
-    await client.refetchQueries({
-      include: ['CalloutDetails'],
-      onQueryUpdated: query => query.variables?.calloutId === callout.id,
-    });
+    await client.query({ query: PostDetailDocument, variables: { id: callout.id }, fetchPolicy: 'network-only' });
   };
 
   const handleSubmit = async (answers: FormAnswerInput[]) => {
     setServerErrors({});
     try {
+      // A response is a form_response post under the form (server-go internal/kind/form_submission.go); the server
+      // names it and snapshots the answers against the form's questions.
       await submitResponse({
         variables: {
-          responseData: {
-            formID: form.id,
-            // Exactly the visibility the notice on screen names: the server rejects the submission when
-            // the form has since been opened to a wider audience than the respondent saw.
-            acknowledgedVisibility:
-              visibility === 'MEMBERS' ? CalloutFormResponseVisibility.Members : CalloutFormResponseVisibility.Admins,
-            answers: answers.map(answer => ({
-              questionID: answer.questionID,
-              text: answer.text,
-              selectedOptionIDs: answer.selectedOptionIDs,
-            })),
+          input: {
+            parent: form.id,
+            publish: true,
+            blueprint: {
+              v: 1,
+              root: 'response',
+              nodes: [
+                {
+                  key: 'response',
+                  parent: null,
+                  type: 'post',
+                  data: {
+                    content_kind: 'form_response',
+                    settings: {},
+                    response_policy: {},
+                    // Exactly the visibility the notice on screen names: the server rejects the submission when
+                    // the form has since been opened to a wider audience than the respondent saw.
+                    acknowledged_visibility: visibility === 'MEMBERS' ? 'members' : 'admins',
+                  },
+                  attributes: [
+                    {
+                      type: 'core.form_answers',
+                      value: answers.map(answer => ({
+                        questionID: answer.questionID,
+                        text: answer.text,
+                        selectedOptionIDs: answer.selectedOptionIDs,
+                      })),
+                    },
+                  ],
+                },
+              ],
+              choiceSets: [],
+              labels: [],
+              references: [],
+              links: [],
+              defaults: [],
+              files: [],
+              assets: {},
+              artifacts: {},
+              bindings: { assets: {}, documents: {} },
+            },
           },
         },
         context: OWN_ERROR_HANDLING,
@@ -231,7 +250,8 @@ function CalloutFramingFormConnectorInner({
 
   const handleDelete = async (responseId: string, ownership: 'own' | 'moderated') => {
     try {
-      await deleteResponse({ variables: { deleteData: { responseID: responseId } } });
+      // a form response is a post under the form: withdrawing or moderating it deletes that post
+      await deleteResponse({ variables: { id: responseId } });
       if (ownership === 'own') notify(t('formFillIn.withdrawn'), 'success');
       await refreshResponses();
     } catch (err) {
@@ -248,8 +268,7 @@ function CalloutFramingFormConnectorInner({
   }
 
   const showOwnResponses = ownResponses.length > 0;
-  // The space tree (the form's responses) is not served yet: the viewer's own responses say so in place.
-  const ownUnavailable = formTree.notServed && (content?.myResponseCount ?? 0) > 0;
+  const ownUnavailable = ownPage.notServed && (content?.myResponseCount ?? 0) > 0;
   // One response per person: once the viewer holds any response, the fill-in gives way to every one of them
   // (a member may hold several after a switch from multiple responses); it returns once they hold none.
   const showFillIn = !(isSingle && showOwnResponses);
@@ -273,6 +292,8 @@ function CalloutFramingFormConnectorInner({
           questions={questions}
           onWithdraw={id => void handleDelete(id, 'own')}
           withdrawing={deleting}
+          onLoadEarlier={ownScoped && !ownPage.complete && earlierCursor ? () => void loadEarlier() : undefined}
+          loadingEarlier={loadingEarlier}
           status={showFillIn ? undefined : !published ? 'DRAFT' : isOpen ? undefined : 'CLOSED'}
         />
       )}
@@ -347,15 +368,15 @@ function FormResponsesReviewDialog({
   const [loadingMore, setLoadingMore] = useState(false);
   const { exportCsv, exporting } = useFormResponsesCsvExport({ formId, formTitle, questions });
 
-  const { data, loading, error, fetchMore } = useCalloutFormResponsesQuery({
-    variables: { formID: formId, first: RESPONSES_PAGE_SIZE },
+  const { data, loading, error, fetchMore } = useCalloutFormResponsePageQuery({
+    variables: { id: formId, first: RESPONSES_PAGE_SIZE },
     skip: !open,
     fetchPolicy: 'network-only',
   });
 
-  const firstPage = data?.lookup.calloutFormResponses.all;
+  const firstPage = data?.post?.responses;
   const loadedResponses: CalloutFormResponseModel[] = [
-    ...(firstPage?.responses ?? []),
+    ...(firstPage?.edges.map(edge => toFormResponse(edge.node)) ?? []),
     ...extraPages.flatMap(page => page.responses),
   ];
   const lastExtra = extraPages.length > 0 ? extraPages[extraPages.length - 1] : undefined;
@@ -366,12 +387,13 @@ function FormResponsesReviewDialog({
     if (!cursor || loadingMore) return;
     setLoadingMore(true);
     try {
-      const result = await fetchMore({ variables: { formID: formId, first: RESPONSES_PAGE_SIZE, after: cursor } });
-      const page = result.data.lookup.calloutFormResponses.all;
+      const result = await fetchMore({ variables: { id: formId, first: RESPONSES_PAGE_SIZE, after: cursor } });
+      const page = result.data.post?.responses;
+      if (!page) throw new Error('Form responses page returned no data');
       setExtraPages(pages => [
         ...pages,
         {
-          responses: page.responses,
+          responses: page.edges.map(edge => toFormResponse(edge.node)),
           hasNextPage: page.pageInfo.hasNextPage,
           endCursor: page.pageInfo.endCursor ?? undefined,
         },
@@ -386,7 +408,7 @@ function FormResponsesReviewDialog({
   const responseViews = loadedResponses.map(mapFormResponseToView);
   const columns = deriveFormColumns(questions, responseViews);
   const openResponse = responseViews.find(response => response.id === openResponseId) ?? null;
-  const total = firstPage?.total ?? 0;
+  const total = firstPage?.totalCount ?? 0;
 
   return (
     <>

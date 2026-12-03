@@ -3,14 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Mock generated Apollo hooks — the connector does not test the mutations,
 // only the privilege-gating logic that decides what props the bar receives.
-const addReactionMock = vi.fn();
-const removeReactionMock = vi.fn();
+const reactMock = vi.fn();
 const fetchWhoReactedMock = vi.fn();
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useAddReactionToCalloutMutation: () => [addReactionMock, {}] as const,
-  useRemoveReactionFromCalloutMutation: () => [removeReactionMock, {}] as const,
-  useCalloutWhoReactedLazyQuery: () => [fetchWhoReactedMock, {}] as const,
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useCalloutReactMutation: () => [reactMock, {}] as const,
+  useCalloutReactorsLazyQuery: () => [fetchWhoReactedMock, {}] as const,
 }));
 
 vi.mock('react-i18next', () => ({

@@ -76,13 +76,13 @@ export function CallOverlay({
                 {licenseHref && (
                   <a
                     href={licenseHref}
+                    aria-label={`${licenseLabel} (${licenseNewTabLabel})`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-md px-2 text-caption text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {licenseLabel}
                     <ExternalLinkIcon aria-hidden="true" className="size-3" />
-                    <span className="sr-only">({licenseNewTabLabel})</span>
                   </a>
                 )}
                 <button

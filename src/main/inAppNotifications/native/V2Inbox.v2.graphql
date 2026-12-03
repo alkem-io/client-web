@@ -1,7 +1,7 @@
 # The first page and bell share one query so a sync signal needs one refetch.
 query V2Inbox($showInbox: Boolean!, $after: String, $categories: [NotificationCategory!]) {
   viewer { id unread { notifications byCategory { category count } } }
-  notifications(first: 20, after: $after, categories: $categories) @include(if: $showInbox) {
+  notifications(first: 10, after: $after, categories: $categories) @include(if: $showInbox) {
     edges { cursor node { id type category state createdAt payload } }
     pageInfo { hasNextPage endCursor }
   }

@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSpaceTemplatesManagerQuery, useTemplateContentLazyQuery } from '@/core/apollo/generated/apollo-hooks';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { TemplatePicker } from '@/crd/components/templates/TemplatePicker';
 import { useSpace } from '@/domain/space/context/useSpace';
 import type { CalloutFormValues } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
-import { loadCalloutTemplateFormValues } from '@/main/crdPages/templates/loadCalloutTemplateFormValues';
+import { useLoadCalloutTemplateFormValues } from '@/main/crdPages/templates/loadCalloutTemplateFormValues';
 import { useTemplatePicker } from '@/main/crdPages/templates/useTemplatePicker';
 
 type TemplateImportConnectorProps = {
@@ -23,10 +22,9 @@ type TemplateImportConnectorProps = {
 /**
  * Wires the CRD `TemplatePicker` (mode='select', callout templates) to the CRD callout-creation form.
  * Sources: the owning level-zero space's templates set + the space's account + the platform library.
- * On selection the connector re-fetches the picked template's **full** callout content (the picker's
- * preview shape is lossy — no poll settings / tags / contribution actors) and maps it via the same
- * `calloutTemplateContentToFormValues` the Callout-template editor uses, so every framing kind
- * (incl. Collabora-document and poll) round-trips faithfully. The overwrite-confirm runs first when
+ * On selection the connector reads the picked template's **full** body post (the picker's preview shape is
+ * lossy — no poll settings / tags / contribution actors) and maps it via `calloutTemplateContentToFormValues`, so
+ * every framing kind (incl. office document and poll) round-trips faithfully. The overwrite-confirm runs first when
  * the form is dirty.
  */
 export function TemplateImportConnector({
@@ -39,13 +37,15 @@ export function TemplateImportConnector({
   const {
     space: { accountId, levelZeroSpaceId },
   } = useSpace();
-  const { data: tmData } = useSpaceTemplatesManagerQuery({
-    variables: { spaceId: levelZeroSpaceId ?? '' },
-    skip: !levelZeroSpaceId,
+  // The top-level space is the native template library (config message-a3qjmg4rwjha).
+  const picker = useTemplatePicker({
+    allowedTypes: ['callout'],
+    accountId,
+    rootSpaceId: levelZeroSpaceId,
+    open,
+    onOpenChange,
   });
-  const spaceTemplatesSetId = tmData?.lookup.space?.templatesManager?.templatesSet?.id;
-  const picker = useTemplatePicker({ allowedTypes: ['callout'], accountId, spaceTemplatesSetId, open, onOpenChange });
-  const [getTemplateContent] = useTemplateContentLazyQuery();
+  const loadTemplate = useLoadCalloutTemplateFormValues();
   const [pendingValues, setPendingValues] = useState<Partial<CalloutFormValues> | null>(null);
   // 2026-05-19 — use a ref (not state) to track "which selectedId has the effect already fetched for".
   // The previous `appliedFor` state had a subtle bug: calling `setAppliedFor(selectedId)` inside the
@@ -84,7 +84,7 @@ export function TemplateImportConnector({
     }
     if (fetchedForRef.current === selectedId) return;
     fetchedForRef.current = selectedId;
-    void loadCalloutTemplateFormValues(getTemplateContent, selectedId).then(values => {
+    void loadTemplate(selectedId).then(values => {
       // If a newer pick has superseded this one, the ref's `current` will no longer match.
       if (fetchedForRef.current !== selectedId || !values) return;
       if (isFormDirty) {
@@ -95,7 +95,7 @@ export function TemplateImportConnector({
         consumeSelection();
       }
     });
-  }, [selectedId, isFormDirty, onTemplateSelected, onOpenChange, getTemplateContent, clearSelection]);
+  }, [selectedId, isFormDirty, onTemplateSelected, onOpenChange, loadTemplate, clearSelection]);
 
   const confirmOverwrite = () => {
     if (pendingValues) {

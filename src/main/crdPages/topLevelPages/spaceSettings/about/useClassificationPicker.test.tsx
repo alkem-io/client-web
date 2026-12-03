@@ -8,75 +8,68 @@
  * `CrdSpaceSettingsPage.tsx`) — that whatever `levelZeroSpaceId` it is given is exactly the id the
  * Space-scoped query is sent with, unsubstituted.
  */
-import { InMemoryCache } from '@apollo/client';
 import { MockedProvider, type MockedResponse } from '@apollo/client/testing';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { FC, PropsWithChildren } from 'react';
 import { describe, expect, it } from 'vitest';
 import {
-  ClassificationTemplatesForSpaceDocument,
-  ClassificationTemplatesPlatformWideDocument,
-} from '@/core/apollo/generated/apollo-hooks';
+  NativeLibraryClassificationTemplatesDocument,
+  NativeSpaceClassificationTemplatesDocument,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import type {
-  ClassificationTemplatesForSpaceQuery,
-  ClassificationTemplatesPlatformWideQuery,
-} from '@/core/apollo/generated/graphql-schema';
+  ClassificationPickerTemplateFragment,
+  NativeLibraryClassificationTemplatesQuery,
+  NativeSpaceClassificationTemplatesQuery,
+} from '@/core/apollo/generated-v2/graphql-schema';
+import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import { useClassificationPicker } from './useClassificationPicker';
 
-const template = (id: string, displayName: string) => ({
-  __typename: 'Template' as const,
+const template = (id: string, displayName: string): ClassificationPickerTemplateFragment => ({
+  __typename: 'Template',
   id,
-  profile: { __typename: 'Profile' as const, id: `${id}-profile`, displayName, description: '' },
-  classification: {
-    __typename: 'ClassificationTemplateContent' as const,
-    cardinality: 'MULTI_SELECT',
-    values: [],
+  about: { __typename: 'About', displayName, description: '' },
+  body: {
+    __typename: 'Classification',
+    id: `${id}-choices`,
+    settings: { selection: 'one' },
+    values: [{ __typename: 'Choice', id: `${id}-option`, value: 'Climate' }],
   },
 });
 
 const platformMock = (
-  templates: ReturnType<typeof template>[]
-): MockedResponse<ClassificationTemplatesPlatformWideQuery> => ({
-  request: { query: ClassificationTemplatesPlatformWideDocument },
+  templates: ClassificationPickerTemplateFragment[],
+  after?: string,
+  next?: string
+): MockedResponse<NativeLibraryClassificationTemplatesQuery> => ({
+  request: { query: NativeLibraryClassificationTemplatesDocument, variables: after ? { after } : {} },
   result: {
     data: {
-      platform: {
-        __typename: 'Platform',
-        library: {
-          __typename: 'Library',
-          templates: templates.map(t => ({ __typename: 'TemplateResult', template: t })),
-        },
+      library: {
+        __typename: 'NodeConnection',
+        edges: templates.map(node => ({
+          __typename: 'NodeEdge',
+          cursor: node.id,
+          node: { ...node, __typename: 'Template' },
+        })),
+        pageInfo: { __typename: 'PageInfo', hasNextPage: Boolean(next), endCursor: next ?? null },
       },
-    } as unknown as ClassificationTemplatesPlatformWideQuery,
+    },
   },
 });
 
 const spaceScopedMock = (
-  levelZeroSpaceId: string,
-  templates: ReturnType<typeof template>[]
-): MockedResponse<ClassificationTemplatesForSpaceQuery> => ({
-  request: { query: ClassificationTemplatesForSpaceDocument, variables: { levelZeroSpaceId } },
-  result: {
-    data: {
-      lookup: {
-        __typename: 'LookupQueryResults',
-        space: {
-          __typename: 'Space',
-          id: levelZeroSpaceId,
-          templatesManager: {
-            __typename: 'TemplatesManager',
-            templatesSet: { __typename: 'TemplatesSet', id: 'set-1', classificationTemplates: templates },
-          },
-        },
-      },
-    } as unknown as ClassificationTemplatesForSpaceQuery,
-  },
+  space: string,
+  templates: ClassificationPickerTemplateFragment[]
+): MockedResponse<NativeSpaceClassificationTemplatesQuery> => ({
+  request: { query: NativeSpaceClassificationTemplatesDocument, variables: { space } },
+  result: { data: { templates } },
 });
 
 const makeWrapper = (mocks: MockedResponse[]): FC<PropsWithChildren> => {
   return ({ children }) => (
-    <MockedProvider mocks={mocks} cache={new InMemoryCache()}>
-      {children}
+    <MockedProvider mocks={mocks} cache={createV2Cache()}>
+      <GlobalStateProvider>{children}</GlobalStateProvider>
     </MockedProvider>
   );
 };
@@ -112,11 +105,37 @@ describe('useClassificationPicker', () => {
     const platformSource = result.current.sources.find(s => s.key === 'platform');
     const spaceSource = result.current.sources.find(s => s.key === 'space');
     expect(platformSource?.templates).toEqual([
-      { id: 'tpl-sdgs', displayLabel: 'SDGs', description: '', cardinality: 'MULTI_SELECT', values: [] },
+      {
+        id: 'tpl-sdgs',
+        displayLabel: 'SDGs',
+        description: '',
+        cardinality: 'SINGLE_SELECT',
+        values: [{ id: 'tpl-sdgs-option', label: 'Climate' }],
+      },
     ]);
     expect(spaceSource?.templates).toEqual([
-      { id: 'tpl-sector', displayLabel: 'Sector', description: '', cardinality: 'MULTI_SELECT', values: [] },
+      {
+        id: 'tpl-sector',
+        displayLabel: 'Sector',
+        description: '',
+        cardinality: 'SINGLE_SELECT',
+        values: [{ id: 'tpl-sector-option', label: 'Climate' }],
+      },
     ]);
+  });
+
+  it('keeps the first page when loading the rest of the platform catalogue', async () => {
+    const wrapper = makeWrapper([
+      platformMock([template('tpl-first', 'First')], undefined, 'tpl-first'),
+      platformMock([template('tpl-second', 'Second')], 'tpl-first'),
+    ]);
+    const { result } = renderHook(() => useClassificationPicker(undefined), { wrapper });
+    act(() => result.current.openPicker());
+
+    await waitFor(() => {
+      expect(result.current.sources[0].templates.map(t => t.id)).toEqual(['tpl-first', 'tpl-second']);
+      expect(result.current.sources[0].loading).toBe(false);
+    });
   });
 
   it('closePicker() flips open back to false', async () => {

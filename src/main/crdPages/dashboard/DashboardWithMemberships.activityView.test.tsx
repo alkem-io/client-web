@@ -423,16 +423,19 @@ describe('DashboardWithMemberships — phone unread rows (108)', () => {
   test.each([
     ['on', true, 'recent-spaces'],
     ['off', false, 'non-activity-sections'],
-  ])('with Activity View %s, Messages then Notifications precede the existing content', (_, activityView, firstExisting) => {
-    mockUnreadMessages = 2;
-    mockUnreadNotifications = 3;
-    renderHome(activityView);
+  ])(
+    'with Activity View %s, Messages then Notifications precede the existing content',
+    (_, activityView, firstExisting) => {
+      mockUnreadMessages = 2;
+      mockUnreadNotifications = 3;
+      renderHome(activityView);
 
-    const messages = screen.getByRole('button', { name: 'unreadSummary.messages.ariaLabel' });
-    const notifications = screen.getByRole('button', { name: 'unreadSummary.notifications.ariaLabel' });
-    expect(precedes(messages, notifications)).toBe(true);
-    expect(precedes(notifications, screen.getByTestId(firstExisting))).toBe(true);
-  });
+      const messages = screen.getByRole('button', { name: 'unreadSummary.messages.ariaLabel' });
+      const notifications = screen.getByRole('button', { name: 'unreadSummary.notifications.ariaLabel' });
+      expect(precedes(messages, notifications)).toBe(true);
+      expect(precedes(notifications, screen.getByTestId(firstExisting))).toBe(true);
+    }
+  );
 
   test('no row is rendered when both counts are 0', () => {
     renderHome(true);

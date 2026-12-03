@@ -1,10 +1,9 @@
 import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
-import { PostDetailDocument, SpaceTreeDocument } from '@/core/apollo/generated-v2/apollo-hooks';
+import { PostDetailDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
-import { spaceTreeVariables } from '@/domain/space/hooks/useSpacePage';
-import { nativePost, nativeResponseRow, treeOf } from '../dataMappers/nativePostFixtures.test-utils';
+import { nativePost, nativeResponseRow } from '../dataMappers/nativePostFixtures.test-utils';
 import { CrdCalloutDialogFromUrl } from './CrdCalloutDialogFromUrl';
 
 const route = vi.hoisted(() => ({ post: { id: 'p1', parentPost: null as { id: string } | null } }));
@@ -57,12 +56,27 @@ function renderColdUrl() {
     cache: createV2Cache(),
     link: new ApolloLink(operation => {
       operations.push(operation.operationName);
-      return Observable.of();
+      if (operation.operationName !== 'SpacePostResponses')
+        throw new Error(`Unexpected operation ${operation.operationName}`);
+      return Observable.of({
+        data: {
+          post: {
+            __typename: 'Post',
+            id: 'p1',
+            responses: {
+              __typename: 'PostConnection',
+              totalCount: 2,
+              edges: ['r1', 'r2'].map(id => ({ __typename: 'PostEdge', cursor: id, node: response(id) })),
+              pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: 'r2' },
+            },
+          },
+        },
+      });
     }),
   });
   const post = nativePost('p1', { responseKind: 'text', responseCount: 2 });
   // The layout's SpacePageWithPost already carried the URL's post, `post: node(id: $post) { ...PostDetail }` (021 D2).
-  const urlPost = route.post.parentPost ? response(route.post.id) : post;
+  const urlPost = post;
   client.writeQuery({
     query: PostDetailDocument,
     variables: { id: urlPost.id },
@@ -75,12 +89,6 @@ function renderColdUrl() {
       },
     },
   });
-  // The page's space tree holds the post and its responses (depth 2).
-  client.writeQuery({
-    query: SpaceTreeDocument,
-    variables: spaceTreeVariables('space-1'),
-    data: { tree: treeOf([post, response('r1'), response('r2')]) },
-  });
   render(
     <ApolloProvider client={client}>
       <CrdCalloutDialogFromUrl onClose={vi.fn()} />
@@ -90,20 +98,20 @@ function renderColdUrl() {
 }
 
 describe('CrdCalloutDialogFromUrl (021 D2, D4)', () => {
-  test('a cold post URL opens the dialog from the post and the space tree the page load cached, with no request', async () => {
+  test('a cold post URL reuses the loaded post and reads its responses', async () => {
     route.post = { id: 'p1', parentPost: null };
     const operations = renderColdUrl();
     expect(await screen.findByText('Response r2')).toBeInTheDocument();
-    expect(operations).toEqual([]);
+    expect(operations).toEqual(['SpacePostResponses']);
   });
 
-  test('a response URL opens its parent post with that response selected from the space tree, with no request', async () => {
+  test('a response URL opens its parent and selects the response from its scoped read', async () => {
     route.post = { id: 'r2', parentPost: { id: 'p1' } };
     const operations = renderColdUrl();
     const preview = await screen.findByLabelText('postPreview.label');
     expect(within(preview).getByText('Response r2')).toBeInTheDocument();
     expect(within(preview).queryByText('Response r1')).not.toBeInTheDocument();
     expect(within(preview).getByText('Spec r2')).toBeInTheDocument();
-    expect(operations).toEqual([]);
+    expect(operations).toEqual(['SpacePostResponses']);
   });
 });

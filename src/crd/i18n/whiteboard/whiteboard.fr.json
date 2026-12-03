@@ -78,12 +78,6 @@
       }
     }
   },
-  "disconnected": {
-    "reconnect": "Se reconnecter",
-    "reloadPage": "Recharger la page",
-    "countdown": "({{seconds}}s)",
-    "close": "Fermer"
-  },
   "preview": {
     "editButton": "Modifier les paramètres d'aperçu du tableau blanc",
     "settings": {

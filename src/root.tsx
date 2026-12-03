@@ -7,7 +7,7 @@ import { ApmProvider, ApmUserSetter } from '@/core/analytics/apm/context';
 import SentryErrorBoundaryProvider from '@/core/analytics/SentryErrorBoundaryProvider';
 import { SentryTransactionScopeContextProvider } from '@/core/analytics/SentryTransactionScopeContext';
 import { useRefreshOnMembershipChange } from '@/core/apollo/useRefreshOnMembershipChange';
-import { isSessionStoreUnavailable } from '@/core/apollo/v2/isSessionStoreUnavailable';
+import { isSecondFactorRequired, isSessionStoreUnavailable } from '@/core/apollo/v2/isSessionStoreUnavailable';
 import { V2ApolloProvider } from '@/core/apollo/v2/V2ApolloProvider';
 import { useAppDownloadInterception } from '@/core/appMode/useAppDownloadInterception';
 import { AuthenticationProvider } from '@/core/auth/authentication/context/AuthenticationProvider';
@@ -33,6 +33,7 @@ import { CookieSettingsProvider } from '@/main/cookies/CookieSettingsProvider';
 import { CrdAwareErrorComponent } from '@/main/crdPages/error/CrdAwareErrorComponent';
 import { UnifiedChatLauncher } from '@/main/crdPages/unifiedChat/UnifiedChatLauncher';
 import { UnifiedChatProvider } from '@/main/crdPages/unifiedChat/UnifiedChatProvider';
+import { InAppNotificationCountSubscriber } from '@/main/inAppNotifications/inAppNotificationCountSubscriber';
 import { NativeInboxProvider } from '@/main/inAppNotifications/native/NativeInboxProvider';
 import { OnlineStatusNotification } from '@/main/onlineStatus/OnlineStatusNotification';
 import { TopLevelRoutes, topLevelRoutes } from '@/main/routing/TopLevelRoutes';
@@ -139,7 +140,9 @@ export default function Root() {
                                 {foundation =>
                                   foundation?.notServed ? (
                                     <ContentUnavailable />
-                                  ) : foundation?.error && !isSessionStoreUnavailable(foundation.error) ? (
+                                  ) : foundation?.error &&
+                                    !isSessionStoreUnavailable(foundation.error) &&
+                                    !isSecondFactorRequired(foundation.error.networkError) ? (
                                     <p role="alert">{foundation.error.message}</p>
                                   ) : null
                                 }
@@ -156,8 +159,10 @@ export default function Root() {
                                       {/* Inside the config, which carries the privacy link of the Cookie settings sheet. */}
                                       <CookieSettingsProvider>
                                         <NativeInboxProvider>
+                                          {/* Always mounted, as upstream mounts it: the bell's unread count and its sound. */}
+                                          <InAppNotificationCountSubscriber />
                                           <UnifiedChatProvider>
-                                            {/* Always mounted, as upstream mounts it: conversation events, the chat sound, calls
+                                            {/* Always mounted, as upstream mounts it: the chat sound, calls
                                       and the online setting follow with the chat panel closed too. */}
                                             <ConversationEventsSubscriber />
                                             {/* Inside the chat and inbox providers, whose unread counts it shows. */}

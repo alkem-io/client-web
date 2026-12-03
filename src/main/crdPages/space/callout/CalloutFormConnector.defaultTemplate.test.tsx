@@ -4,7 +4,7 @@
  * contexts to finish loading — their loading default is `canUpdate: false`, which would clear an
  * admin's default Form template to None for good.
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   subspaceLoading: false,
   parentSpaceId: undefined as string | undefined,
   loadTemplate: vi.fn(),
+  materialize: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -32,15 +33,20 @@ vi.mock('@/crd/forms/markdown/MarkdownEditor', () => ({
   ),
 }));
 
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useCalloutFormSummaryQuery: () => ({ data: undefined, refetch: vi.fn() }),
+  // the callout edit saves through the callout post's native writes
+  useSettingsUpdateTemplatePostMutation: () => [vi.fn(async () => ({ data: {} })), { loading: false }],
+  useSpaceSettingsUpsertLinkMutation: () => [vi.fn(async () => ({ data: {} }))],
+  useSpaceSettingsDeleteLinkMutation: () => [vi.fn(async () => ({ data: {} }))],
+  useCalloutSetReferencesMutation: () => [vi.fn(async () => ({ data: {} }))],
+  // the poll is the callout's post: its close/reopen is the native setPollStatus
+  useCalloutSetPollStatusMutation: () => [vi.fn()],
+}));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCalloutFormResponsesQuery: () => ({ data: undefined, refetch: vi.fn() }),
-  useCalloutContentQuery: () => ({ data: undefined, loading: false }),
   useCreateReferenceOnProfileMutation: () => [vi.fn()],
   useDeleteReferenceMutation: () => [vi.fn()],
-  useTemplateContentLazyQuery: () => [vi.fn()],
-  useUpdateCalloutContentMutation: () => [vi.fn(), { loading: false }],
-  useUpdateCalloutFormMutation: () => [vi.fn()],
-  useUpdatePollStatusMutation: () => [vi.fn()],
 }));
 
 vi.mock('@/domain/space/context/useSpace', () => ({
@@ -88,11 +94,13 @@ vi.mock('@/domain/collaboration/calloutsSet/useCalloutCreation/useCalloutCreatio
 }));
 
 vi.mock('@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft', () => ({
-  useWhiteboardDraft: () => ({ loading: false, discard: vi.fn(), handle: undefined }),
-}));
-
-vi.mock('@/domain/collaboration/whiteboard/WhiteboardVisuals/useUploadWhiteboardVisuals', () => ({
-  default: () => ({ uploadVisuals: vi.fn() }),
+  useWhiteboardDraft: () => ({
+    loading: false,
+    discard: vi.fn(),
+    handle: undefined,
+    materialize: mocks.materialize,
+    consumed: vi.fn(),
+  }),
 }));
 
 vi.mock('@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals', () => ({
@@ -133,7 +141,10 @@ vi.mock('./ResponseDefaultsConnector', () => ({ ResponseDefaultsConnector: () =>
 vi.mock('./TemplateImportConnector', () => ({ TemplateImportConnector: () => null }));
 
 vi.mock('@/main/crdPages/templates/loadCalloutTemplateFormValues', () => ({
-  loadCalloutTemplateFormValues: (...args: unknown[]) => mocks.loadTemplate(...args),
+  useLoadCalloutTemplateFormValues:
+    () =>
+    (...args: unknown[]) =>
+      mocks.loadTemplate(...args),
 }));
 
 const { CalloutFormConnector } = await import('./CalloutFormConnector');
@@ -204,5 +215,53 @@ describe('CalloutFormConnector — default template waits for the permission con
 
     await waitFor(() => expect(mocks.loadTemplate).toHaveBeenCalledOnce());
     await waitFor(() => expect(screen.getByRole('radio', { name: 'callout.form' })).toBeChecked());
+  });
+});
+
+describe("CalloutFormConnector — a template's response-default whiteboard", () => {
+  beforeEach(() => {
+    mocks.spaceLoading = false;
+    mocks.subspaceLoading = false;
+    mocks.parentSpaceId = undefined;
+    mocks.handleCreateCallout.mockReset().mockResolvedValue({ id: 'callout-1' });
+    mocks.materialize.mockReset();
+    mocks.loadTemplate.mockReset().mockResolvedValue({
+      framingChip: 'none',
+      title: 'From template',
+      responseType: 'whiteboard',
+      contributionDefaults: {
+        defaultDisplayName: '',
+        postDescription: '',
+        whiteboardContentAvailable: true,
+        sourceCalloutId: 'template-post',
+      },
+    });
+  });
+
+  const publish = async () => {
+    render(ui());
+    await waitFor(() => expect(screen.getByDisplayValue('From template')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /forms\.publish/i }));
+  };
+
+  test('is copied into the draft the new callout adopts, before the callout is created', async () => {
+    mocks.materialize.mockResolvedValue({ whiteboardID: 'draft-1', sourceKey: ':template-post' });
+    await publish();
+
+    await waitFor(() => expect(mocks.handleCreateCallout).toHaveBeenCalledOnce());
+    expect(mocks.materialize).toHaveBeenCalledOnce();
+    expect(mocks.handleCreateCallout.mock.calls[0][0].contributionDefaults).toMatchObject({
+      sourceCalloutID: 'template-post',
+      draftWhiteboardID: 'draft-1',
+    });
+  });
+
+  test('a refused copy keeps the form open and creates nothing', async () => {
+    mocks.materialize.mockResolvedValue(undefined);
+    await publish();
+
+    await waitFor(() => expect(mocks.materialize).toHaveBeenCalledOnce());
+    expect(mocks.handleCreateCallout).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue('From template')).toBeInTheDocument();
   });
 });

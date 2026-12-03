@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import { useSpaceTemplatesManagerQuery } from '@/core/apollo/generated/apollo-hooks';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { TemplateFormDialog } from '@/crd/components/templates/TemplateFormDialog';
 import { TemplatePicker } from '@/crd/components/templates/TemplatePicker';
@@ -7,7 +6,6 @@ import { TemplatePreviewDialog } from '@/crd/components/templates/TemplatePrevie
 import { TemplatesManagerView } from '@/crd/components/templates/TemplatesManagerView';
 import type { TemplateType } from '@/crd/components/templates/types';
 import { useStorageConfigContext } from '@/domain/storage/StorageBucket/StorageConfigContext';
-import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
 import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
 import { useTemplatesManager } from '@/main/crdPages/templates/useTemplatesManager';
 import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
@@ -23,13 +21,10 @@ const allTypes = (_type: TemplateType) => true;
  */
 export function CrdSpaceTemplatesTab({ spaceId, accountId }: { spaceId: string; accountId?: string }) {
   const { t } = useTranslation('crd-templates');
-  const { data } = useSpaceTemplatesManagerQuery({ variables: { spaceId }, skip: !spaceId });
-  const templatesSetId = data?.lookup.space?.templatesManager?.templatesSet?.id;
   // Ambient space `StorageConfigContextProvider` (CrdSpacePageLayout). Editing
   // a template uploads to the space bucket (temporaryLocation: false); creating
   // one has no bucket yet → temporary (server GCs if abandoned) — mirrors MUI.
   const mdEdit = useNativeMarkdownUpload(spaceId);
-  const mdCreate = useMarkdownEditorIntegration({ temporaryLocation: true });
   // References paperclip — uploads land in the space's own (ABOUT) bucket. The space already exists,
   // so the ambient context resolves `temporaryLocation: false` and the upload is permanent, so the
   // file is propagated to `file_backup_outbox` (issue #10126).
@@ -40,10 +35,11 @@ export function CrdSpaceTemplatesTab({ spaceId, accountId }: { spaceId: string; 
   } = useReferenceFileUpload(useStorageConfigContext());
   const tm = useTemplatesManager({
     holderKind: 'space',
-    templatesSetId,
+    templatesSetId: undefined,
+    scopeId: spaceId,
     accountId,
     spaceId,
-    markdownUpload: { create: mdCreate, edit: mdEdit },
+    markdownUpload: { create: mdEdit, edit: mdEdit },
     referenceUpload: {
       onFileUpload: onReferenceFileUpload,
       accept: referenceUploadAccept,
@@ -77,6 +73,7 @@ export function CrdSpaceTemplatesTab({ spaceId, accountId }: { spaceId: string; 
           header={tm.preview.header}
           content={tm.preview.content}
           contentLoading={tm.preview.contentLoading}
+          contentError={tm.preview.contentError}
           onEdit={tm.preview.canEdit ? tm.preview.onEdit : undefined}
         />
       )}

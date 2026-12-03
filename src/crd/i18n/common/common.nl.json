@@ -219,11 +219,6 @@
         "editsNotSaved": "Je recente wijzigingen konden niet worden opgeslagen en zijn verloren gegaan. De samenwerking is gestopt.",
         "serverShutdown": "De samenwerkingsserver wordt opnieuw opgestart — opnieuw verbinden…",
         "updateRejected": "Je laatste wijziging kon niet worden opgeslagen. Probeer het opnieuw."
-      },
-      "export": {
-        "title": "Opslaan in Alkemio",
-        "description": "Sla de scène op in Alkemio en deel deze met anderen.",
-        "save": "Opslaan in Alkemio"
       }
     },
     "memo": {
@@ -1081,13 +1076,10 @@
       "alphaNumeric": "{{field}} kan alleen bestaan uit kleine letters, nummers of koppeltekens",
       "field": "Veld",
       "fieldNotPresent": "{{fieldName}} is niet aanwezig",
-      "invalidEmail": "Ongeldig e-mailadres",
-      "invalidUrl": "Ongeldige URL",
       "maxLength": "Limiet van {{max}} karakters overschreden",
       "minLength": "{{field}} moet tenminste {{min}} karakters lang zijn",
       "nonBlank": "{{field}} kan niet slechts uit spaties bestaan",
-      "required": "Dit veld is vereist!",
-      "reservedTopLevelRoute": "Deze URL is gereserveerd voor het platform. Kies alstublieft een andere."
+      "required": "Dit veld is vereist!"
     }
   },
   "fullscreen": "Volledig scherm in-/uitschakelen",
@@ -1367,6 +1359,9 @@
             "committed": "Committed",
             "driftDetected": "Drift detected",
             "driftResolutionFailed": "Drift resolution failed",
+            "requested": "Aangevraagd",
+            "pending": "In afwachting",
+            "failed": "Mislukt",
             "driftResolved": "Drift resolved",
             "globalAdminNotificationFailed": "Committed — admin notification not sent",
             "newAddressNotificationFailed": "Committed — new-address notification not sent",
@@ -1378,7 +1373,8 @@
             "spaceAdminNotificationFailed": "Committed — space admin notification not sent",
             "unknown": "Unknown outcome"
           },
-          "success": "Login email changed to {{email}}. The user has been notified by email."
+          "success": "Login email changed to {{email}}. The user has been notified by email.",
+          "pending": "De wijziging is in afwachting totdat de identiteitsprovider deze bevestigt."
         },
         "notifications": {
           "user-removed": "Gebruiker succesvol verwijderd."

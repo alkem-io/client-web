@@ -225,7 +225,7 @@ describe('mapRoomToCommentData', () => {
       )[0].author;
 
     it('gives a user sender a preview and reads the author fields from it', () => {
-      const author = authorOf({ id: 'bob', type: ActorType.User, profile: senderProfile });
+      const author = authorOf({ id: 'bob', type: ActorType.User, canMessage: true, profile: senderProfile });
       expect(author.preview).toEqual({
         id: 'bob',
         type: 'user',

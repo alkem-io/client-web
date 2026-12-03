@@ -1,79 +1,24 @@
 import { format, type Locale, parseISO } from 'date-fns';
-import type { ActorType, ContributorCollectionByTypeQuery } from '@/core/apollo/generated/graphql-schema';
-import type { ContributorCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { type ActorType, ContributorCollectionView } from '@/core/apollo/generated/graphql-schema';
+import type {
+  ContributorCardFragment,
+  PostBodyFragment,
+  SpaceContributorCardsQuery,
+} from '@/core/apollo/generated-v2/graphql-schema';
 import type { ContributorCardData } from '@/crd/components/callout/ContributorCollection/ContributorCard';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
-import { contributorTypeFromServer } from '@/main/crdPages/space/callout/contributorCollectionMapper';
+import {
+  contributorCollectionFromServer,
+  contributorTypeFromServer,
+} from '@/main/crdPages/space/callout/contributorCollectionMapper';
 
-type ContributorItem = NonNullable<
-  ContributorCollectionByTypeQuery['lookup']['callout']
->['framing']['contributors'][number];
-
-/**
- * What the hook stores and the connector decorates at render time: every
- * `ContributorCardData` field except the two the connector derives
- * (`joinedMonthLabel`, `canMessage`), plus the raw ISO join date those are
- * derived from. Kept locale-free and viewer-free so the mapper stays pure.
- */
 export type ContributorCardModel = Omit<ContributorCardData, 'joinedMonthLabel' | 'canMessage'> & {
   joinedDate?: string;
 };
 
-/**
- * Maps a server `ContributorCollectionItem` to the plain CRD `ContributorCardModel`.
- * Mirrors the existing member-card shape; location carries the precise
- * coordinates only when `hasValidCoordinates` is true, so the map plots
- * exactly the locatable subset and the rest fall into "no location data".
- *
- * Pure and locale-free: no i18n, no current-user, no formatting. `joinedDate`
- * is passed through untouched (the connector turns it into a localised month
- * label at render time); `associatesCount` keeps `0` as a real value (never
- * coalesced away by `||`).
- */
-export function mapContributorItemToCard(item: ContributorItem): ContributorCardModel {
-  const city = item.location?.city ?? undefined;
-  const country = item.location?.country ?? undefined;
-  const locationLabel = [city, country].filter(Boolean).join(', ') || undefined;
-  const hasValidCoordinates = item.location?.hasValidCoordinates ?? false;
-
-  // Display role: only `lead` and `member` ever surface. The server already
-  // resolves this (a lead — including a lead who is also an admin — is labelled
-  // `lead`; admins who are not leads are labelled `member`); this is a defensive
-  // normalisation so any non-`lead` label still renders as `member`.
-  const roleLabel = item.roleLabel == null ? undefined : item.roleLabel === 'lead' ? 'lead' : 'member';
-
-  return {
-    id: item.id,
-    type: contributorTypeFromServer(item.type),
-    name: item.displayName,
-    avatarUrl: item.avatarUrl ?? undefined,
-    roleLabel,
-    href: item.url ?? undefined,
-    locationLabel,
-    // Coordinates only when valid; city/country alone => no map plot.
-    latitude: hasValidCoordinates ? (item.location?.latitude ?? undefined) : undefined,
-    longitude: hasValidCoordinates ? (item.location?.longitude ?? undefined) : undefined,
-    hasValidCoordinates,
-    tagline: item.tagline ?? undefined,
-    tags: item.tags ?? [],
-    // `0` is a real value, not absence — never `item.associatesCount || undefined`.
-    associatesCount: item.associatesCount ?? undefined,
-    websiteUrl: item.website ?? undefined,
-    // Codegen types the `DateTime` scalar as `Date` for TypeScript's benefit
-    // only — no scalar-parsing Apollo Link is installed, so the value that
-    // actually arrives at runtime is the raw ISO-8601 string off the wire.
-    // Pass it through as-is (never call `.toISOString()`, which only exists
-    // on a real `Date` instance) so the model's `joinedDate?: string` holds
-    // a plain, serialisable value for `formatJoinedMonth` and the
-    // cache-identity checks.
-    joinedDate: (item.joinedDate as unknown as string | undefined) ?? undefined,
-  };
-}
-
 type NativeLocation = { city?: string; country?: string; latitude?: number; longitude?: number } | null | undefined;
 
-/** 021 F081-F099: a contributor of the post's ContributorsContent; role label and joined date wait for S09. */
-export function mapActorToContributorCard(actor: ContributorCardFragment): ContributorCardModel {
+function mapActorToContributorCard(actor: ContributorCardFragment): ContributorCardModel {
   const location = actor.about?.location as NativeLocation;
   const hasValidCoordinates = typeof location?.latitude === 'number' && typeof location?.longitude === 'number';
   return {
@@ -91,6 +36,55 @@ export function mapActorToContributorCard(actor: ContributorCardFragment): Contr
     associatesCount: 'associateCount' in actor ? (actor.associateCount ?? undefined) : undefined,
     websiteUrl: 'website' in actor ? (actor.website ?? undefined) : undefined,
   };
+}
+
+type ContributorsSettings = {
+  types: string[];
+  default_type?: string;
+  view?: string;
+  map?: { longitude: number; latitude: number; zoom: number };
+  selection?: { mode?: string };
+};
+
+/** A contributors post's settings (post_kind contributors) as legacy's settings.framing.contributors. */
+export function contributorsSettingsFromPost(stored: unknown) {
+  const settings = (stored ?? null) as ContributorsSettings | null;
+  const toActorType = (type: string) => type.toUpperCase() as ActorType;
+  return (
+    settings && {
+      contributorTypes: settings.types.map(toActorType),
+      defaultContributorType: toActorType(settings.default_type ?? settings.types[0] ?? 'user'),
+      defaultView: settings.view === 'map' ? ContributorCollectionView.Map : ContributorCollectionView.List,
+      mapView: settings.map,
+    }
+  );
+}
+
+export function nativeContributorCollection(content: PostBodyFragment['content']) {
+  const collection = content?.__typename === 'ContributorsContent' ? content : undefined;
+  const settings = (collection?.settings ?? null) as ContributorsSettings | null;
+  const config = contributorCollectionFromServer(contributorsSettingsFromPost(settings));
+  const countOf = (type: string) => collection?.counts?.find(entry => entry.type === type)?.count ?? 0;
+  return {
+    ...config,
+    counts: {
+      users: countOf('user'),
+      organizations: countOf('organization'),
+      virtualContributors: countOf('virtual_contributor'),
+    },
+    isCustomSelection: settings?.selection?.mode === 'custom',
+  };
+}
+
+export function nativeContributorCards(content: NonNullable<SpaceContributorCardsQuery['post']>['content']) {
+  if (content?.__typename !== 'ContributorsContent') return undefined;
+  return content.contributorDetails?.map(
+    ({ actor, roleLabel, joinedDate }): ContributorCardModel => ({
+      ...mapActorToContributorCard(actor),
+      roleLabel: roleLabel === 'lead' ? 'lead' : 'member',
+      joinedDate: joinedDate ?? undefined,
+    })
+  );
 }
 
 /**

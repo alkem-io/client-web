@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ALKEMIO_COOKIE_NAME,
   APM_COOKIE_NAME,
@@ -283,7 +283,9 @@ describe('useCleanUpApmCookie', () => {
     expect(setCookie).toHaveBeenCalledWith(APM_COOKIE_NAME, 'apm-existing', expect.any(Object));
     const expected = new Date();
     expected.setMonth(expected.getMonth() + 13);
-    const { expires } = lastCall(setCookie)?.[2] as { expires: Date };
+    const call = lastCall(setCookie);
+    assert(call, 'Expected the APM cookie to be rewritten');
+    const { expires } = call[2] as { expires: Date };
     expect(Math.abs(expires.getTime() - expected.getTime())).toBeLessThan(60_000);
     expect(removeCookie).not.toHaveBeenCalled();
   });

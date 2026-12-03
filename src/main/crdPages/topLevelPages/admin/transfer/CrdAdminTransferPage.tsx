@@ -80,6 +80,8 @@ const VcConversionPanel = () => {
     isSpaceBased,
     isAlreadyConverted,
     accountOwnerName,
+    sourceSpaceName,
+    calloutCount,
     error,
     loading,
     convertLoading,
@@ -93,13 +95,13 @@ const VcConversionPanel = () => {
     <TransferOperationCard
       title={t('transfer.vcConversion.title')}
       description={t('transfer.vcConversion.description')}
-      error={error ? tApp(error) : undefined}
+      error={error}
       action={
         resolved
           ? {
               label: t('transfer.vcConversion.convert'),
               confirmTitle: t('transfer.vcConversion.confirmTitle'),
-              confirmDescription: t('transfer.vcConversion.confirmDescription'),
+              confirmDescription: tApp('pages.admin.vcConversion.confirmWarning'),
               confirmLabel: t('transfer.vcConversion.convert'),
               onConfirm: () => {
                 void handleConvert();
@@ -119,6 +121,16 @@ const VcConversionPanel = () => {
       {resolved && (
         <div className="flex flex-col gap-1 text-body">
           {accountOwnerName ? <p>{t('transfer.currentAccount', { name: accountOwnerName })}</p> : null}
+          {sourceSpaceName ? (
+            <p>
+              {tApp('pages.admin.vcConversion.sourceSpace')}: {sourceSpaceName}
+            </p>
+          ) : null}
+          {calloutCount !== undefined ? (
+            <p>
+              {tApp('pages.admin.vcConversion.calloutCount')}: {calloutCount}
+            </p>
+          ) : null}
           {!canConvert ? <p className="text-muted-foreground">{t('transfer.vcConversion.notEligible')}</p> : null}
         </div>
       )}

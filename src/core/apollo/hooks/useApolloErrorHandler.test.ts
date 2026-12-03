@@ -210,13 +210,14 @@ describe('useApolloErrorHandler', () => {
         expect(notify).toHaveBeenCalledTimes(1);
       });
 
-      it.each(
-        earlierServerRefusals
-      )('shows one message for a %s refusal from an earlier server', async (_, refusal) => {
-        await runMutation([refusal]);
+      it.each(earlierServerRefusals)(
+        'shows one message for a %s refusal from an earlier server',
+        async (_, refusal) => {
+          await runMutation([refusal]);
 
-        expect(notify).toHaveBeenCalledTimes(1);
-      });
+          expect(notify).toHaveBeenCalledTimes(1);
+        }
+      );
     });
   });
 });

@@ -58,7 +58,7 @@ describe('mapCalloutDetailsToPostCard — Collabora document framing type mappin
 });
 
 describe('mapCalloutDetailsToPostCard — actionable signed memo copies', () => {
-  it('counts only signatures backed by a saved PDF document', () => {
+  it("carries the memo's served count of valid signed copies onto the card", () => {
     const callout = {
       ...makeCollaboraCallout(CollaboraDocumentType.Pdf),
       framing: {
@@ -67,10 +67,7 @@ describe('mapCalloutDetailsToPostCard — actionable signed memo copies', () => 
         memo: {
           id: 'memo-1',
           markdown: 'Proposal',
-          signatures: [
-            { id: 'signed-1', document: { id: 'document-1' } },
-            { id: 'pending-1', document: undefined },
-          ],
+          signedCopiesCount: 1,
         },
       },
     } as unknown as CalloutDetailsModelExtended;

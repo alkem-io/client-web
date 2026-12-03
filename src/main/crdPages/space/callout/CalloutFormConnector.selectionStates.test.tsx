@@ -9,7 +9,7 @@
  * would delete ALL of them. T103 deletes the strip; these cases are what fails if
  * anyone puts it back, in every state the candidate query can be in.
  *
- * The assertions are on the values handed to `mapFormToCalloutUpdateInput` /
+ * The assertions are on the values handed to `calloutSelectionWrites` /
  * `mapFormToCalloutCreationInput` — the submitted value is computed in the
  * connector, not in the hook and not in the mapper.
  */
@@ -45,7 +45,8 @@ const harness = vi.hoisted(() => ({
   /** Which callout the edit dialog loads — the Spaces fixture by default. */
   editedCallout: undefined as unknown,
   contributorCandidatesError: undefined as Error | undefined,
-  updateCallout: vi.fn(),
+  updatePost: vi.fn(),
+  setReferences: vi.fn(),
   createCallout: vi.fn(),
   submittedUpdates: [] as Partial<CalloutFormValues>[],
   submittedCreations: [] as Partial<CalloutFormValues>[],
@@ -114,15 +115,20 @@ const editedContributorsCallout = {
   },
 };
 
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useCalloutFormSummaryQuery: () => ({ data: undefined, refetch: vi.fn() }),
+  // the callout edit saves through the callout post's native writes
+  useSettingsUpdateTemplatePostMutation: () => [harness.updatePost, { loading: false }],
+  useCalloutSetReferencesMutation: () => [harness.setReferences],
+  useSpaceSettingsUpsertLinkMutation: () => [vi.fn(async () => ({ data: {} }))],
+  useSpaceSettingsDeleteLinkMutation: () => [vi.fn(async () => ({ data: {} }))],
+  // the poll is the callout's post: its close/reopen is the native setPollStatus
+  useCalloutSetPollStatusMutation: () => [vi.fn()],
+}));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCalloutFormResponsesQuery: () => ({ data: undefined, refetch: vi.fn() }),
-  useCalloutContentQuery: () => ({ data: harness.editedCallout, loading: false }),
   useCreateReferenceOnProfileMutation: () => [vi.fn()],
   useDeleteReferenceMutation: () => [vi.fn()],
-  useTemplateContentLazyQuery: () => [vi.fn()],
-  useUpdateCalloutContentMutation: () => [harness.updateCallout, { loading: false }],
-  useUpdateCalloutFormMutation: () => [vi.fn()],
-  useUpdatePollStatusMutation: () => [vi.fn()],
 }));
 
 vi.mock('@/domain/space/context/useSpace', () => ({
@@ -170,10 +176,6 @@ vi.mock('@/domain/collaboration/calloutsSet/useCalloutCreation/useCalloutCreatio
 
 vi.mock('@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft', () => ({
   useWhiteboardDraft: () => ({ loading: false, discard: vi.fn(), consumed: vi.fn(), handle: undefined }),
-}));
-
-vi.mock('@/domain/collaboration/whiteboard/WhiteboardVisuals/useUploadWhiteboardVisuals', () => ({
-  default: () => ({ uploadVisuals: vi.fn() }),
 }));
 
 vi.mock('@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals', () => ({
@@ -255,10 +257,6 @@ vi.mock('./calloutFormMapper', async importOriginal => {
   const actual = await importOriginal<typeof import('./calloutFormMapper')>();
   return {
     ...actual,
-    mapFormToCalloutUpdateInput: (values: Parameters<typeof actual.mapFormToCalloutUpdateInput>[0], options: never) => {
-      harness.submittedUpdates.push(values);
-      return actual.mapFormToCalloutUpdateInput(values, options);
-    },
     mapFormToCalloutCreationInput: (
       values: Parameters<typeof actual.mapFormToCalloutCreationInput>[0],
       options: never
@@ -269,9 +267,34 @@ vi.mock('./calloutFormMapper', async importOriginal => {
   };
 });
 
+// The edit save hands the stripped selection to calloutSelectionWrites: the submitted value is recorded there.
+vi.mock('./calloutSelectionWrites', async importOriginal => {
+  const actual = await importOriginal<typeof import('./calloutSelectionWrites')>();
+  return {
+    calloutSelectionWrites: (...args: Parameters<typeof actual.calloutSelectionWrites>) => {
+      harness.submittedUpdates.push(args[1]);
+      return actual.calloutSelectionWrites(...args);
+    },
+  };
+});
+
+// The native callout model serves no stored selection yet (server read gap): the fixture's stands in for it.
+vi.mock('./dataMappers/mapCalloutDetailsToFormValues', async importOriginal => {
+  const actual = await importOriginal<typeof import('./dataMappers/mapCalloutDetailsToFormValues')>();
+  type Fixture = { settings: { framing: { selection?: { mode: CalloutSelectionMode; selectedIds: string[] } } } };
+  return {
+    ...actual,
+    mapCalloutModelToEditFormValues: (callout: Fixture) => ({
+      ...actual.mapCalloutModelToEditFormValues(callout as never),
+      selectionMode: callout.settings.framing.selection?.mode === CalloutSelectionMode.Custom ? 'custom' : 'auto',
+      selectedIds: callout.settings.framing.selection?.selectedIds ?? [],
+    }),
+  };
+});
+
 /** Create mode has no server prefill, so the stored selection arrives from a template. */
 vi.mock('@/main/crdPages/templates/loadCalloutTemplateFormValues', () => ({
-  loadCalloutTemplateFormValues: () =>
+  useLoadCalloutTemplateFormValues: () => () =>
     Promise.resolve({
       title: 'Our spaces',
       framingChip: 'spaces',
@@ -291,7 +314,14 @@ const MANUAL_SELECTION_SWITCH = 'forms.selection.spaces.switchLabel';
 
 const renderEdit = async (title = 'Our spaces') => {
   const view = render(
-    <CalloutFormConnector open={true} onOpenChange={vi.fn()} mode="edit" calloutId="callout-1" calloutsSetId="set-1" />
+    <CalloutFormConnector
+      open={true}
+      onOpenChange={vi.fn()}
+      mode="edit"
+      calloutId="callout-1"
+      calloutsSetId="set-1"
+      editCallout={(harness.editedCallout as typeof editedCallout).lookup.callout as never}
+    />
   );
   await waitFor(() => expect(screen.getByLabelText('forms.titleLabel')).toHaveValue(title));
   return view;
@@ -331,7 +361,8 @@ beforeEach(() => {
   harness.candidateRefetch = vi.fn();
   harness.submittedUpdates = [];
   harness.submittedCreations = [];
-  harness.updateCallout = vi.fn().mockResolvedValue({ data: { updateCallout: { id: 'callout-1', framing: {} } } });
+  harness.updatePost = vi.fn().mockResolvedValue({ data: {} });
+  harness.setReferences = vi.fn().mockResolvedValue({ data: {} });
   harness.createCallout = vi.fn().mockResolvedValue({ id: 'callout-2' });
 });
 
@@ -406,12 +437,11 @@ describe('CalloutFormConnector — the spaces selection is submitted unchanged (
   // The admin removes the offending chip explicitly; nothing is dropped for them.
   // RED against the self-healing strip of rejected alternative A24.
   test('and still unchanged on the retry after the server rejects the save', async () => {
-    harness.updateCallout = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('out of account'))
-      .mockResolvedValue({ data: { updateCallout: { id: 'callout-1', framing: {} } } });
+    harness.updatePost = vi.fn().mockRejectedValueOnce(new Error('out of account')).mockResolvedValue({ data: {} });
 
     await renderEdit();
+    // an edit, so the save writes the post
+    fireEvent.change(screen.getByLabelText('forms.titleLabel'), { target: { value: 'Our renamed spaces' } });
     await save();
 
     expect(harness.candidateRefetch).toHaveBeenCalled();
@@ -440,8 +470,11 @@ describe('CalloutFormConnector — the contributor selection and a failed candid
     const { unmount } = await renderEdit('Our people');
     await save();
 
-    const savedSelection = harness.updateCallout.mock.calls[0][0].variables.calloutData.settings.framing.selection;
-    expect(savedSelection.selectedIds).toEqual([MEMBER]);
+    expect(harness.updatePost.mock.calls[0][0].variables.settings).toEqual({ selection: { mode: 'custom' } });
+    const { targets } = harness.setReferences.mock.calls[0][0].variables;
+    expect(harness.setReferences.mock.calls[0][0].variables).toEqual({ owner: 'callout-1', role: 'item', targets });
+    expect(targets).toEqual([MEMBER]);
+    const savedSelection = { mode: CalloutSelectionMode.Custom, selectedIds: targets };
     unmount();
 
     const callout = editedContributorsCallout.lookup.callout;

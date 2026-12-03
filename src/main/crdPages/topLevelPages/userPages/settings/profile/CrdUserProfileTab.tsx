@@ -1,13 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
 import { UserProfileTabView } from '@/crd/components/user/settings/UserProfileTabView';
-import type { MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
 import { COUNTRIES } from '@/domain/common/location/countries.constants';
-import useStorageConfig from '@/domain/storage/StorageBucket/useStorageConfig';
-import { MarkdownUploadScope } from '@/main/crdPages/markdown/MarkdownUploadScope';
+import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
 import { useUploadGate } from '@/main/crdPages/utils/tabUnsavedChanges';
 import { useCityOptions } from '@/main/crdPages/utils/useCityOptions';
-import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
+import { useNativeReferenceFileUpload } from '@/main/crdPages/utils/useNativeReferenceFileUpload';
 import { useSettingsTabUnsavedChanges } from '../../../common/settingsUnsavedChanges';
 import useUserPageRouteContext from '../../useUserPageRouteContext';
 import useUserProfileTabData from './useUserProfileTabData';
@@ -18,10 +16,8 @@ import useUserProfileTabData from './useUserProfileTabData';
  * edits, saved through the settings page's unsaved-changes bar) →
  * `UserProfileTabView` (presentational).
  *
- * The settings shell mounts no ambient `StorageConfigContextProvider`, so
- * `MarkdownUploadScope` mounts a `user`-scoped one (the bio editor is always
- * EDIT mode → `temporaryLocation: false`) and yields the upload wiring; before
- * the id resolves it yields `undefined` and the editor hides the affordance.
+ * Files go through the native file contract on the user: the bio editor's inline images (`useNativeMarkdownUpload`)
+ * and the reference files (`useNativeReferenceFileUpload`, checked against the platform's Config.storage limits).
  *
  * Save mutations live in `useUserProfileTabData`;
  * the country list is supplied by the existing domain `COUNTRIES`
@@ -29,24 +25,13 @@ import useUserProfileTabData from './useUserProfileTabData';
  * first focus). CRD components never import that module directly per FR-006.
  */
 const CrdUserProfileTab = () => {
-  const { userId } = useUserPageRouteContext();
-  return (
-    <MarkdownUploadScope storage={userId ? { locationType: 'user', userId } : undefined}>
-      {markdownUpload => <CrdUserProfileTabBody markdownUpload={markdownUpload} />}
-    </MarkdownUploadScope>
-  );
-};
-
-const CrdUserProfileTabBody = ({ markdownUpload }: { markdownUpload?: MarkdownUploadProps }) => {
   const { t } = useTranslation('crd-contributorSettings');
   const { userId } = useUserPageRouteContext();
   const data = useUserProfileTabData(userId);
+  const { onImageUpload, iframeAllowedUrls, onError } = useNativeMarkdownUpload(userId);
+  const markdownUpload = userId ? { onImageUpload, iframeAllowedUrls, onError } : undefined;
 
-  // Reference file upload (paperclip) — uploads to the user's storage bucket. The user already exists,
-  // so `useStorageConfig` resolves `temporaryLocation: false` and the upload is permanent (propagated
-  // to `file_backup_outbox`, issue #10126).
-  const { storageConfig } = useStorageConfig({ locationType: 'user', userId: userId ?? '', skip: !userId });
-  const referenceUpload = useReferenceFileUpload(storageConfig);
+  const referenceUpload = useNativeReferenceFileUpload(userId, data.uploadLimits);
   const withUploadGate = useUploadGate();
   useSettingsTabUnsavedChanges(withUploadGate(data.unsaved, referenceUpload.uploading));
   const cities = useCityOptions();
@@ -94,13 +79,13 @@ const EMPTY_VALUES = {
   firstName: '',
   lastName: '',
   email: '',
-  phone: '',
+  phone: null,
   tagline: '',
   city: '',
   country: '',
   bio: '',
-  skills: { id: undefined, tags: [] as string[] },
-  keywords: { id: undefined, tags: [] as string[] },
+  skills: { tags: [] as string[] },
+  keywords: { tags: [] as string[] },
   avatar: { id: '', uri: null, altText: null },
   references: [] as never[],
   recognizedReferences: { linkedin: null, bsky: null, github: null },

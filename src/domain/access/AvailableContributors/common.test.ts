@@ -23,15 +23,10 @@ describe('resolvePageSize (client-web#10318)', () => {
     expect(resolvePageSize(25, AVAILABLE_USERS_PAGE_SIZE)).toBe(25);
   });
 
-  it.each([
-    0,
-    -5,
-    Number.NaN,
-    Number.POSITIVE_INFINITY,
-    '10',
-    null,
-    {},
-  ])('rejects %p, which would produce an unusable query variable', input => {
-    expect(resolvePageSize(input, AVAILABLE_USERS_PAGE_SIZE)).toBe(AVAILABLE_USERS_PAGE_SIZE);
-  });
+  it.each([0, -5, Number.NaN, Number.POSITIVE_INFINITY, '10', null, {}])(
+    'rejects %p, which would produce an unusable query variable',
+    input => {
+      expect(resolvePageSize(input, AVAILABLE_USERS_PAGE_SIZE)).toBe(AVAILABLE_USERS_PAGE_SIZE);
+    }
+  );
 });

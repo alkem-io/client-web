@@ -1,0 +1,18 @@
+query ContributorRoster($space: UUID!, $after: String) {
+  members(resource: $space, role: "member", actorType: "user", first: 100, after: $after) {
+    edges { node { actor {
+      id
+      about {
+        displayName
+        description
+        location
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+      }
+    } } }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+
+mutation RemoveVcCommunityMembership($space: UUID!, $actor: UUID!) {
+  leave(resource: $space, actor: $actor, role: "member") { node { id } }
+}

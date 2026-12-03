@@ -1,23 +1,28 @@
+import type { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import {
-  useCreateOrganizationMutation,
-  useOrganizationProfileInfoQuery,
-  useUpdateOrganizationMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import clearCacheForQuery from '@/core/apollo/utils/clearCacheForQuery';
+  useNativeCreateOrganizationMutation,
+  useNativeOrganizationEditQuery,
+  useV2UpdateUserProfileMutation,
+  useV2UserProfileUpsertLinkMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import useNavigate from '@/core/routing/useNavigate';
 import Loading from '@/core/ui/loading/Loading';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { OrganizationForm } from '@/crd/components/admin/organizations/OrganizationForm';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import type { ReferenceRow } from '@/crd/forms/references/ReferencesEditor';
 import { toRoutePath } from '@/crd/lib/toRoutePath';
+import { fileIdFromUrl } from '@/crd/lib/utils';
 import { COUNTRIES } from '@/domain/common/location/countries.constants';
 import { useCityOptions } from '@/main/crdPages/utils/useCityOptions';
 import { useSeededFormState } from '@/main/crdPages/utils/useSeededFormState';
-import { EMPTY_ORG_FORM, mapOrgToFormValues, toCreateInput, toUpdateInput } from './orgFormMapper';
+import { EMPTY_ORG_FORM, mapOrgToFormValues, toCreateOrganizationVariables, toOrganizationEdit } from './orgFormMapper';
 
 type CrdOrganizationFormPageProps = {
   /** Where Cancel / discard / a completed edit returns to (the admin list). */
@@ -36,15 +41,22 @@ const CrdOrganizationFormPage = ({ returnUrl }: CrdOrganizationFormPageProps) =>
   const { t } = useTranslation('crd-admin');
   const navigate = useNavigate();
   const notify = useNotification();
+  const reportError = useApolloErrorHandler();
   const { orgId } = useParams<{ orgId: string }>();
   const mode = orgId ? 'edit' : 'create';
 
-  const { data } = useOrganizationProfileInfoQuery({
+  const {
+    data,
+    loading: loadingEdit,
+    error: editReadError,
+  } = useNativeOrganizationEditQuery({
     variables: { id: orgId ?? '' },
     skip: !orgId,
     fetchPolicy: 'cache-and-network',
+    context: OWN_ERROR_HANDLING,
   });
-  const org = data?.lookup.organization;
+  const node = data?.node;
+  const org = node?.__typename === 'Organization' && node.id === orgId ? node : undefined;
 
   // Seeds the form from the loaded org and re-seeds if the route target changes
   // (the page instance is reused across `:orgId`), so we never edit/save the
@@ -56,42 +68,73 @@ const CrdOrganizationFormPage = ({ returnUrl }: CrdOrganizationFormPageProps) =>
     empty: EMPTY_ORG_FORM,
   });
 
-  const [createOrg, { loading: creating }] = useCreateOrganizationMutation({
-    update: cache => clearCacheForQuery(cache, 'organizationsPaginated'),
+  const [createOrg, { loading: creating }] = useNativeCreateOrganizationMutation({
+    update: cache => {
+      cache.evict({
+        id: 'ROOT_QUERY',
+        fieldName: 'actors',
+        args: { filter: { admin: true, types: ['organization'] }, first: 10 },
+      });
+    },
   });
-  const [updateOrg, { loading: updating }] = useUpdateOrganizationMutation();
+  const [updateOrg] = useV2UpdateUserProfileMutation({ context: OWN_ERROR_HANDLING });
+  const [upsertLink] = useV2UserProfileUpsertLinkMutation({ context: OWN_ERROR_HANDLING });
+  const [updating, setUpdating] = useState(false);
   const submitting = creating || updating;
 
   const goBack = () => navigate(returnUrl);
 
   const handleSubmit = () => {
-    // Navigate/notify only on success; the global Apollo error handler surfaces
-    // failures. The empty catch keeps a rejected mutation from becoming an
-    // unhandled promise rejection.
     if (mode === 'create') {
-      void createOrg({ variables: { input: toCreateInput(values) } })
+      void createOrg({ variables: toCreateOrganizationVariables(values) })
         .then(({ data: created }) => {
           notify(t('orgForm.created'), 'success');
-          // Land on the organization that was just created, from both the admin
-          // and the standalone route. `profile.url` is a full URL server-side,
-          // so it has to go through `toRoutePath` before react-router sees it.
-          const createdUrl = created?.createOrganization.profile?.url;
-          if (createdUrl) {
-            navigate(toRoutePath(createdUrl));
+          const node = created?.createOrganization.node;
+          if (node?.__typename === 'Organization' && node.url) {
+            navigate(toRoutePath(node.url));
           } else {
             goBack();
           }
         })
-        .catch(() => undefined);
+        .catch((error: ApolloError) => reportError(error));
       return;
     }
-    if (orgId) {
-      void updateOrg({ variables: { input: toUpdateInput(orgId, values) } })
-        .then(() => {
-          notify(t('orgForm.updated'), 'success');
-          goBack();
-        })
-        .catch(() => undefined);
+    void saveEdit();
+  };
+
+  const saveEdit = async () => {
+    if (!org?.can.privileges.includes('UPDATE')) return;
+    setUpdating(true);
+    try {
+      const variables = toOrganizationEdit(org, values);
+      if (variables.about || variables.fields) await updateOrg({ variables });
+      for (const ref of values.references) {
+        const saved = org.links.find(link => link.id === ref.id);
+        if (
+          !saved ||
+          (ref.name === (saved.title ?? '') &&
+            ref.uri === saved.uri &&
+            (ref.description ?? '') === (saved.description ?? ''))
+        )
+          continue;
+        await upsertLink({
+          variables: {
+            owner: org.id,
+            id: saved.id,
+            role: saved.role,
+            uri: ref.uri,
+            title: ref.name,
+            description: ref.description,
+            file: ref.uri === saved.uri ? saved.file?.id : fileIdFromUrl(ref.uri),
+          },
+        });
+      }
+      notify(t('orgForm.updated'), 'success');
+      goBack();
+    } catch (error) {
+      reportError(error as ApolloError);
+    } finally {
+      setUpdating(false);
     }
   };
 
@@ -101,6 +144,9 @@ const CrdOrganizationFormPage = ({ returnUrl }: CrdOrganizationFormPageProps) =>
     else goBack();
   };
 
+  if (mode === 'edit' && (editReadError || (!loadingEdit && !org?.can.privileges.includes('UPDATE')))) {
+    return <ContentUnavailable />;
+  }
   if (mode === 'edit' && !seeded) {
     return <Loading />;
   }

@@ -140,13 +140,7 @@ const ORG_ROLE_LABEL_KEY = {
   associateOwner: 'pendingMemberships.orgAssociateCard.role.associateOwner',
 } as const;
 
-/**
- * Loosely-typed translator shape, deliberately NOT `TFunction`: the literal-key overload
- * set i18next's strict typing builds (now grown further by this feature's own new keys)
- * pushes TypeScript's generic instantiation past its depth limit on this call chain. The
- * caller always passes a real `TFunction`, which is structurally a superset of this.
- */
-type LooseTranslator = (key: string, options?: Record<string, unknown>) => string;
+type OrganizationRoleKey = (typeof ORG_ROLE_LABEL_KEY)[OfferedRoleLabelKey];
 
 /**
  * `t` resolves this card's own `crd-dashboard` keys; `tCommon` resolves the shared
@@ -158,8 +152,8 @@ type LooseTranslator = (key: string, options?: Record<string, unknown>) => strin
  */
 export const mapOrgInvitationToCardData = (
   item: PendingMembershipRequest,
-  t: LooseTranslator,
-  tCommon: LooseTranslator
+  t: (key: OrganizationRoleKey) => string,
+  tCommon: TFunction
 ): OrgPendingInvitationCardData => {
   const organization = requestOrganization(item);
   return {
@@ -167,7 +161,7 @@ export const mapOrgInvitationToCardData = (
     organizationName: organization.about.displayName ?? '',
     organizationAvatarUrl: aboutImage(organization.about, 'avatar')?.uri,
     offeredRoleLabel: t(ORG_ROLE_LABEL_KEY[offeredOrganizationRoleKey(item.roles)]),
-    timeElapsed: formatTimeElapsed(item.createdAt, tCommon as TFunction),
+    timeElapsed: formatTimeElapsed(item.createdAt, tCommon),
     color: pickColorFromId(organization.id),
   };
 };

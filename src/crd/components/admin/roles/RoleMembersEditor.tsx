@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
+import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { GatedAction } from '@/crd/components/common/GatedAction';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { SearchField } from '@/crd/forms/SearchField';
@@ -235,11 +236,7 @@ function MemberColumns({
               ))}
             </ul>
           )}
-          {hasMore && onLoadMore && (
-            <Button type="button" variant="outline" onClick={onLoadMore} disabled={loadingAvailable}>
-              {t('table.loadMore')}
-            </Button>
-          )}
+          <EndSentinel onVisible={hasMore && !loadingAvailable ? onLoadMore : undefined} />
         </section>
       )}
 

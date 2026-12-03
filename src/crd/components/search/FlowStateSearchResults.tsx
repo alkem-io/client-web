@@ -27,8 +27,8 @@ export type FlowStateSearchLabels = {
   appendingLabel: string;
 };
 
-export type FlowStateSearchResultsProps = {
-  status: FlowStateSearchStatus;
+type ServedSearchResultsProps = {
+  status: Exclude<FlowStateSearchStatus, 'notAvailable'>;
   /**
    * The rendered results — supplied by the consumer so the scoped search reuses
    * the *default* callout feed presentation (FR-016) rather than a bespoke search
@@ -50,6 +50,10 @@ export type FlowStateSearchResultsProps = {
   className?: string;
 };
 
+export type FlowStateSearchResultsProps =
+  | ServedSearchResultsProps
+  | { status: 'notAvailable'; labels: Pick<FlowStateSearchLabels, 'notAvailable'>; className?: string };
+
 const SKELETON_COUNT = 3;
 
 /**
@@ -60,16 +64,21 @@ const SKELETON_COUNT = 3;
  * `children` — the default callout feed — so scoped search looks identical to
  * browsing the tab (FR-016), just filtered to the matches.
  */
-export function FlowStateSearchResults({
-  status,
-  children,
-  appending,
-  onRetry,
-  sentinelRef,
-  hasMore,
-  labels,
-  className,
-}: FlowStateSearchResultsProps) {
+export function FlowStateSearchResults(props: FlowStateSearchResultsProps) {
+  if (props.status === 'notAvailable') {
+    return (
+      <output
+        className={cn(
+          'block rounded-xl border border-border bg-card p-8 text-center text-body text-muted-foreground',
+          props.className
+        )}
+      >
+        {props.labels.notAvailable}
+      </output>
+    );
+  }
+
+  const { status, children, appending, onRetry, sentinelRef, hasMore, labels, className } = props;
   if (status === 'loading') {
     return (
       <output aria-label={labels.loadingLabel} className={cn('block space-y-6', className)}>
@@ -77,19 +86,6 @@ export function FlowStateSearchResults({
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length static placeholder list
           <PostCardSkeleton key={index} />
         ))}
-      </output>
-    );
-  }
-
-  if (status === 'notAvailable') {
-    return (
-      <output
-        className={cn(
-          'block rounded-xl border border-border bg-card p-8 text-center text-body text-muted-foreground',
-          className
-        )}
-      >
-        {labels.notAvailable}
       </output>
     );
   }

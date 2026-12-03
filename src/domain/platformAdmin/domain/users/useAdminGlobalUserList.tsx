@@ -2,15 +2,13 @@ import type { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  refetchPlatformAdminUsersListQuery,
-  useAssignLicensePlanToAccountMutation,
-  useDeleteUserMutation,
-  usePlatformAdminUsersListQuery,
-  usePlatformLicensingPlansQuery,
-  useRevokeLicensePlanFromAccountMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import { LicensingCredentialBasedPlanType } from '@/core/apollo/generated/graphql-schema';
-import clearCacheForQuery from '@/core/apollo/utils/clearCacheForQuery';
+  useNativeAdminAccountPlansQuery,
+  useNativeAdminAssignAccountPlanMutation,
+  useNativeAdminParkUserMutation,
+  useNativeAdminRevokeAccountPlanMutation,
+  useNativeAdminUsersQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type { SearchableListItem } from '@/domain/shared/components/SearchableList/SearchableListTypes';
 import { buildSettingsUrl } from '@/main/routing/urlBuilders';
@@ -50,128 +48,82 @@ const useAdminGlobalUserList = ({
 
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Call the query hook directly instead of passing it to usePaginatedQuery
   const {
     data,
     loading,
     error,
     fetchMore: fetchMoreRaw,
-  } = usePlatformAdminUsersListQuery({
-    variables: {
-      first: pageSize,
-      filter: { firstName: searchTerm, lastName: searchTerm, email: searchTerm },
-    },
+  } = useNativeAdminUsersQuery({
+    variables: { first: pageSize, search: searchTerm || undefined },
     fetchPolicy: 'cache-first',
     nextFetchPolicy: 'cache-first',
+    notifyOnNetworkStatusChange: true,
+    context: OWN_ERROR_HANDLING,
     skip,
   });
 
-  const pageInfo = data?.platformAdmin.users.pageInfo;
+  const pageInfo = data?.actors.pageInfo;
   const hasMore = pageInfo?.hasNextPage ?? false;
-  const total = data?.platformAdmin.users.total;
+  const total = data?.actors.totalCount ?? undefined;
 
   const fetchMore = async (itemsNumber = pageSize) => {
-    if (!data) {
+    if (!pageInfo?.endCursor || !hasMore || loading) {
       return;
     }
 
     await fetchMoreRaw({
-      variables: {
-        first: itemsNumber,
-        after: pageInfo?.endCursor,
-        filter: { firstName: searchTerm, lastName: searchTerm, email: searchTerm },
-      },
-    });
+      variables: { first: itemsNumber, after: pageInfo.endCursor },
+      updateQuery: (previous, { fetchMoreResult }) => ({
+        actors: {
+          ...fetchMoreResult.actors,
+          edges: [...previous.actors.edges, ...fetchMoreResult.actors.edges],
+        },
+      }),
+    }).catch(() => notify(t('apollo.errors.userMessages.operations.notAvailableYet'), 'error'));
   };
 
-  const platformLicensePlans = usePlatformLicensingPlansQuery();
+  const users = (data?.actors.edges ?? []).flatMap(({ node }) => (node.__typename === 'User' ? [node] : []));
+  const userList = users.map<SearchableListItem>(({ id, about, email, url, account }) => ({
+    id,
+    email: email ?? undefined,
+    accountId: account?.id,
+    value: email ? `${about.displayName ?? ''} (${email})` : (about.displayName ?? ''),
+    url: buildSettingsUrl(url ?? ''),
+    activeLicensePlanIds: account?.planAssignments.map(({ plan }) => plan.id),
+  }));
 
-  const userList = (data?.platformAdmin.users.users ?? []).map<SearchableListItem>(
-    ({ id, profile, email, account }) => ({
-      id,
-      email,
-      accountId: account?.id,
-      value: `${profile?.displayName ?? ''} (${email})`,
-      url: buildSettingsUrl(profile?.url ?? ''),
-      avatar: profile?.visual,
-      activeLicensePlanIds: platformLicensePlans?.data?.platform.licensingFramework.plans
-        .filter(({ licenseCredential }) =>
-          account?.subscriptions.map(subscription => subscription.name).includes(licenseCredential)
-        )
-        .map(({ id }) => id),
-    })
-  );
-
-  const [deleteUser, { loading: deleting }] = useDeleteUserMutation({
-    // The eviction serves the OTHER readers of the `usersPaginated` root field
-    // (the Global Roles add-member search, the contributor selectors); it
-    // evicts nothing this list itself reads, so the refetch below is what
-    // serves this list.
-    update: cache => clearCacheForQuery(cache, 'usersPaginated'),
-    refetchQueries: [
-      refetchPlatformAdminUsersListQuery({
-        first: pageSize,
-        filter: { firstName: searchTerm, lastName: searchTerm, email: searchTerm },
-      }),
-    ],
+  // Deleting parks the user in SCRUB mode (FC-I3, as the organizations list): the id stays, the face reads "Deleted user".
+  const [deleteUser, { loading: deleting }] = useNativeAdminParkUserMutation({
+    refetchQueries: ['NativeAdminUsers'],
     awaitRefetchQueries: true,
     onCompleted: () => notify(t('pages.admin.users.notifications.user-removed'), 'success'),
   });
 
   const onDelete = (item: SearchableListItem) => {
-    deleteUser({
-      variables: {
-        input: {
-          ID: item.id,
-        },
-      },
-    });
+    void deleteUser({ variables: { id: item.id } });
   };
 
-  const [assignLicense] = useAssignLicensePlanToAccountMutation();
-  const assignLicensePlan = async (accountId: string, licensePlanId: string) => {
-    await assignLicense({
-      variables: {
-        accountId,
-        licensePlanId,
-        licensingId: platformLicensePlans?.data?.platform.licensingFramework.id ?? '',
-      },
-      refetchQueries: [
-        refetchPlatformAdminUsersListQuery({
-          first: pageSize,
-          filter: { firstName: searchTerm, lastName: searchTerm, email: searchTerm },
-        }),
-      ],
-      onCompleted: () => notify(t('pages.admin.generic.sections.account.licenseUpdated'), 'success'),
-    });
+  const mutationOptions = {
+    refetchQueries: ['NativeAdminUsers'],
+    awaitRefetchQueries: true,
+    onCompleted: () => notify(t('pages.admin.generic.sections.account.licenseUpdated'), 'success'),
+  };
+  const [assignLicense] = useNativeAdminAssignAccountPlanMutation(mutationOptions);
+  const [revokeLicense] = useNativeAdminRevokeAccountPlanMutation(mutationOptions);
+  const assignLicensePlan = async (accountId: string, planId: string) => {
+    await assignLicense({ variables: { target: accountId, plan: planId } });
   };
 
-  const [revokeLicense] = useRevokeLicensePlanFromAccountMutation();
   const revokeLicensePlan = async (accountId: string, licensePlanId: string) => {
-    await revokeLicense({
-      variables: {
-        accountId,
-        licensePlanId,
-        licensingId: platformLicensePlans?.data?.platform.licensingFramework.id ?? '',
-      },
-      refetchQueries: [
-        refetchPlatformAdminUsersListQuery({
-          first: pageSize,
-          filter: { firstName: searchTerm, lastName: searchTerm, email: searchTerm },
-        }),
-      ],
-      onCompleted: () => notify(t('pages.admin.generic.sections.account.licenseUpdated'), 'success'),
-    });
+    const account = users.find(user => user.account?.id === accountId)?.account;
+    const assignment = account?.planAssignments.find(({ plan }) => plan.id === licensePlanId);
+    if (assignment) {
+      await revokeLicense({ variables: { id: assignment.id } });
+    }
   };
 
-  const licensePlans =
-    platformLicensePlans?.data?.platform.licensingFramework.plans
-      .filter(plan => plan.type === LicensingCredentialBasedPlanType.AccountPlan)
-      .map(licensePlan => ({
-        id: licensePlan.id,
-        name: licensePlan.name,
-        sortOrder: licensePlan.sortOrder,
-      })) || [];
+  const plans = useNativeAdminAccountPlansQuery({ skip });
+  const licensePlans = plans.data?.plans ?? [];
 
   return {
     userList,

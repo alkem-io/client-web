@@ -1,379 +1,197 @@
-/**
- * @vitest-environment jsdom
- *
- * `useInnovationLibrary` cursor-pagination contract (spec 103).
- *
- * Covers:
- *  - US1: bounded first page, total exposed, `hasMoreTemplates` from `pageInfo`,
- *    `onLoadMoreTemplates` fetches `after: endCursor`, stale-cursor recovery (FR-014).
- *  - US2: server-side type filter sent in the query variables; `'all'` ⇒ no filter (FR-004).
- *  - US3: packs first page bounded, `onLoadMorePacks` fetches `after: endCursor`;
- *    the legacy unpaginated `useInnovationLibraryQuery` is never called (FR-009).
- *  - FR-010 / SC-006: previewing a template from an appended page keeps the preview open
- *    and does not reset paging.
- *
- * The two paginated query hooks are mocked so we can assert the variables/`fetchMore`
- * calls directly; the relay merge itself is owned and tested by `paginationPolicy`.
- */
-import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { TemplateType as GqlTemplateType } from '@/core/apollo/generated/graphql-schema';
+import { ApolloProvider } from '@apollo/client';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { GraphQLError } from 'graphql';
+import { MemoryRouter } from 'react-router-dom';
+import { expect, test, vi } from 'vitest';
+import type { LibraryFilter, TemplateKind } from '@/core/apollo/generated-v2/graphql-schema';
+import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
+import { NativeFoundationContext } from '@/core/foundation/NativeFoundationProvider';
+import { createCapturingClient, type NativeReplies } from '@/main/crdPages/dashboard/nativeTestClient';
+import { UrlResolverProvider } from '@/main/routing/urlResolver/UrlResolverProvider';
+import { BreadcrumbsProvider } from '@/main/ui/breadcrumbs/BreadcrumbsContext';
+import { hasSentinel, revealSentinels } from '@/test/sentinels';
+import CrdInnovationLibraryPage from '../CrdInnovationLibraryPage';
 
-// ---- Mocks ----
-
-const useTemplatesPaginatedMock = vi.fn();
-const usePacksPaginatedMock = vi.fn();
-const getTemplateContentMock = vi.fn();
-
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useInnovationLibraryTemplatesPaginatedQuery: (opts: unknown) => useTemplatesPaginatedMock(opts),
-  useInnovationLibraryPacksPaginatedQuery: (opts: unknown) => usePacksPaginatedMock(opts),
-  useTemplateContentLazyQuery: () => [getTemplateContentMock, { loading: false }],
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-import { useInnovationLibrary } from '../useInnovationLibrary';
-
-// ---- Fixtures ----
-
-const templateRow = (id: string, type: GqlTemplateType = GqlTemplateType.Callout) => ({
-  __typename: 'TemplateResult',
-  template: {
-    __typename: 'Template',
-    id,
-    type,
-    profile: {
-      __typename: 'Profile',
-      id: `${id}-profile`,
-      displayName: `Template ${id}`,
-      description: '',
-      defaultTagset: { __typename: 'Tagset', id: `${id}-tagset`, tags: [] },
-      visual: { __typename: 'Visual', id: `${id}-visual`, uri: '' },
-      url: `/template/${id}`,
-    },
-  },
-  innovationPack: {
-    __typename: 'InnovationPack',
-    id: `pack-${id}`,
-    profile: { __typename: 'Profile', id: `pack-${id}-p`, displayName: `Pack ${id}`, url: `/p/${id}` },
-    provider: {
-      __typename: 'Actor',
-      id: `prov-${id}`,
-      profile: { __typename: 'Profile', id: `prov-${id}-p`, displayName: `Provider ${id}`, url: `/o/${id}` },
-    },
-  },
-});
-
-const packRow = (id: string) => ({
+const uuid = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
+const about = (displayName: string) => ({ __typename: 'About', displayName, description: '' });
+const pack = (number: number, name: string) => ({
   __typename: 'InnovationPack',
-  id,
-  profile: { __typename: 'Profile', id: `${id}-p`, displayName: `Pack ${id}`, description: '', url: `/p/${id}` },
-  templatesSet: {
-    __typename: 'TemplatesSet',
-    id: `${id}-ts`,
-    calloutTemplatesCount: 1,
-    spaceTemplatesCount: 0,
-    communityGuidelinesTemplatesCount: 0,
-    postTemplatesCount: 0,
-    whiteboardTemplatesCount: 0,
-  },
-  provider: {
-    __typename: 'Actor',
-    id: `${id}-prov`,
-    profile: { __typename: 'Profile', id: `${id}-prov-p`, displayName: 'Org', url: '/o/org' },
-  },
+  id: uuid(number),
+  url: `/innovation-packs/pack-${number}`,
+  about: about(name),
+  tags: ['Workshops'],
+  templateCount: 2,
+  host: null,
+});
+const template = (number: number, name: string, kind: TemplateKind) => ({
+  __typename: 'Template',
+  id: uuid(number),
+  kind,
+  url: `/innovation-packs/workshop/template-${number}`,
+  tags: ['Workshop'],
+  about: { ...about(name), card: [], classification: [] },
+  scope: pack(10, 'Workshop pack'),
+  body: null,
+  provider: null,
 });
 
-const templatesData = (
-  results: ReturnType<typeof templateRow>[],
-  total: number,
-  hasNextPage: boolean,
-  endCursor = 'tcursor'
-) => ({
-  platform: {
-    __typename: 'Platform',
-    id: 'platform',
-    library: {
-      __typename: 'Library',
-      id: 'library',
-      templatesPaginated: {
-        __typename: 'PaginatedLibraryTemplateResults',
-        total,
-        templateResults: results,
-        pageInfo: { __typename: 'PageInfo', startCursor: 'tstart', endCursor, hasNextPage, hasPreviousPage: false },
-      },
+const page = (nodes: Array<{ id: string }>, endCursor: string | null = null) => ({
+  library: {
+    __typename: 'NodeConnection',
+    totalCount: nodes.length + Number(endCursor !== null),
+    edges: nodes.map(node => ({ __typename: 'NodeEdge', cursor: endCursor ?? `opaque:${node.id}`, node })),
+    pageInfo: {
+      __typename: 'PageInfo',
+      hasNextPage: endCursor !== null,
+      hasPreviousPage: false,
+      startCursor: nodes.length > 0 ? (endCursor ?? `opaque:${nodes[0].id}`) : null,
+      endCursor: endCursor ?? (nodes.length ? `opaque:${nodes[nodes.length - 1].id}` : null),
     },
   },
 });
 
-const packsData = (
-  packs: ReturnType<typeof packRow>[],
-  total: number,
-  hasNextPage: boolean,
-  endCursor = 'pcursor'
-) => ({
-  platform: {
-    __typename: 'Platform',
-    id: 'platform',
-    library: {
-      __typename: 'Library',
-      id: 'library',
-      innovationPacksPaginated: {
-        __typename: 'PaginatedInnovationPacks',
-        total,
-        innovationPacks: packs,
-        pageInfo: { __typename: 'PageInfo', startCursor: 'pstart', endCursor, hasNextPage, hasPreviousPage: false },
+function renderLibrary(replies: NativeReplies) {
+  const fixture = createCapturingClient(replies);
+  render(
+    <ApolloProvider client={fixture.client}>
+      <NativeFoundationContext value={{ data: undefined, loading: false, error: undefined, refetch: vi.fn() }}>
+        <MemoryRouter initialEntries={['/innovation-library']}>
+          <UrlResolverProvider>
+            <BreadcrumbsProvider>
+              <CrdInnovationLibraryPage />
+            </BreadcrumbsProvider>
+          </UrlResolverProvider>
+        </MemoryRouter>
+      </NativeFoundationContext>
+    </ApolloProvider>
+  );
+  return fixture.requests;
+}
+
+const templatesRegion = () => screen.getByRole('region', { name: 'library.templates.heading' });
+const packsRegion = () => screen.getByRole('region', { name: 'library.packs.heading' });
+const inTemplates = () => within(templatesRegion());
+const inPacks = () => within(packsRegion());
+
+test('loads the native template library, appends the opaque page and previews an appended template', async () => {
+  const requests = renderLibrary({
+    InnovationLibraryPage: ({ filter, after }) =>
+      (filter as LibraryFilter).itemType === 'INNOVATION_PACK'
+        ? page([])
+        : after
+          ? page([template(2, 'Response introduction', 'RESPONSE_DEFAULT')])
+          : page([template(1, 'Space starter', 'SPACE')], 'templates-next'),
+    ResponseDefaultTemplateBody: () => ({
+      node: {
+        __typename: 'Template',
+        id: uuid(2),
+        about: {
+          __typename: 'About',
+          response: [{ __typename: 'AboutFacet', name: 'response_default', value: 'Plan the workshop' }],
+        },
       },
+    }),
+  });
+  await inTemplates().findByText('Space starter');
+  await revealSentinels(templatesRegion());
+  await userEvent.click(await inTemplates().findByRole('button', { name: 'card.preview: Response introduction' }));
+  expect(await within(screen.getByRole('dialog')).findByText('Plan the workshop')).toBeInTheDocument();
+  expect(inTemplates().getByText('Space starter')).toBeInTheDocument();
+  expect(hasSentinel(templatesRegion())).toBe(false);
+  expect(requests.map(request => request.variables)).toEqual([
+    { first: 10, filter: { itemType: 'TEMPLATE' } },
+    { first: 10, filter: { itemType: 'INNOVATION_PACK' } },
+    { first: 10, filter: { itemType: 'TEMPLATE' }, after: 'templates-next' },
+    { id: uuid(2) },
+  ]);
+});
+
+test('sends the selected native kind with the debounced template search', async () => {
+  const requests = renderLibrary({
+    InnovationLibraryPage: ({ filter }) => {
+      const { itemType, kinds, terms } = filter as LibraryFilter;
+      return itemType === 'TEMPLATE' && kinds?.includes('POST') && terms?.includes('first session')
+        ? page([template(3, 'First session guide', 'POST')])
+        : page([]);
     },
-  },
-});
-
-const templatesFetchMore = vi.fn();
-const templatesRefetch = vi.fn();
-const packsFetchMore = vi.fn();
-const packsRefetch = vi.fn();
-
-beforeEach(() => {
-  useTemplatesPaginatedMock.mockReset();
-  usePacksPaginatedMock.mockReset();
-  getTemplateContentMock.mockReset();
-  templatesFetchMore.mockReset().mockResolvedValue(undefined);
-  templatesRefetch.mockReset().mockResolvedValue(undefined);
-  packsFetchMore.mockReset().mockResolvedValue(undefined);
-  packsRefetch.mockReset().mockResolvedValue(undefined);
-  getTemplateContentMock.mockResolvedValue({ data: { lookup: { template: null } } });
-
-  // Defaults: one bounded first page each, more available.
-  useTemplatesPaginatedMock.mockReturnValue({
-    data: templatesData([templateRow('t1'), templateRow('t2')], 7, true, 'tcursor1'),
-    loading: false,
-    fetchMore: templatesFetchMore,
-    refetch: templatesRefetch,
   });
-  usePacksPaginatedMock.mockReturnValue({
-    data: packsData([packRow('p1'), packRow('p2')], 5, true, 'pcursor1'),
-    loading: false,
-    fetchMore: packsFetchMore,
-    refetch: packsRefetch,
+  await userEvent.click(inTemplates().getByRole('button', { name: 'library.filter.all' }));
+  await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'library.filter.types.callout' }));
+  await userEvent.keyboard('{Escape}');
+  await userEvent.type(inTemplates().getByRole('searchbox'), '  first session  ');
+  expect(await inTemplates().findByText('First session guide')).toBeInTheDocument();
+  expect(requests.at(-1)?.variables).toEqual({
+    first: 10,
+    filter: { itemType: 'TEMPLATE', kinds: ['POST'], terms: ['first session'] },
   });
 });
 
-afterEach(() => vi.clearAllMocks());
-
-// ---------------------------------------------------------------------------
-// US1 — templates pagination
-// ---------------------------------------------------------------------------
-
-describe('useInnovationLibrary — templates (US1)', () => {
-  test('requests a bounded first page (first=10) and exposes total + hasMore', () => {
-    const { result } = renderHook(() => useInnovationLibrary());
-
-    expect(useTemplatesPaginatedMock).toHaveBeenCalledWith({ variables: { first: 10, filter: undefined } });
-    expect(result.current.templates).toHaveLength(2);
-    expect(result.current.templatesTotal).toBe(7);
-    expect(result.current.hasMoreTemplates).toBe(true);
+test('searches and pages the native packs without changing the template query', async () => {
+  const requests = renderLibrary({
+    InnovationLibraryPage: ({ filter, after }) => {
+      const { itemType, terms } = filter as LibraryFilter;
+      if (itemType !== 'INNOVATION_PACK') return page([]);
+      if (!terms) return page([pack(10, 'Promoted pack')]);
+      return after ? page([pack(12, 'Workshop planning')]) : page([pack(11, 'Workshop facilitation')], 'packs-next');
+    },
   });
-
-  test('onLoadMoreTemplates fetches the next page with after = endCursor', async () => {
-    const { result } = renderHook(() => useInnovationLibrary());
-
-    await act(async () => {
-      await result.current.onLoadMoreTemplates();
-    });
-
-    expect(templatesFetchMore).toHaveBeenCalledWith({ variables: { first: 10, after: 'tcursor1' } });
+  await inPacks().findByText('Promoted pack');
+  await userEvent.type(inPacks().getByRole('searchbox'), '  Workshop  ');
+  await inPacks().findByText('Workshop facilitation');
+  await revealSentinels(packsRegion());
+  expect(await inPacks().findByText('Workshop planning')).toBeInTheDocument();
+  expect(inPacks().getByRole('link', { name: /Workshop facilitation/ })).toHaveAttribute(
+    'href',
+    '/innovation-packs/pack-11'
+  );
+  expect(inPacks().getAllByText('packCard.templateCount')).toHaveLength(2);
+  expect(inPacks().queryByText('Promoted pack')).toBeNull();
+  expect(requests.at(-1)?.variables).toEqual({
+    first: 10,
+    filter: { itemType: 'INNOVATION_PACK', terms: ['Workshop'] },
+    after: 'packs-next',
   });
-
-  test('hides Load More by reporting hasMoreTemplates=false on the last page', () => {
-    useTemplatesPaginatedMock.mockReturnValue({
-      data: templatesData([templateRow('t1')], 1, false, 'tcursorLast'),
-      loading: false,
-      fetchMore: templatesFetchMore,
-      refetch: templatesRefetch,
-    });
-    const { result } = renderHook(() => useInnovationLibrary());
-    expect(result.current.hasMoreTemplates).toBe(false);
-  });
-
-  test('stale cursor (fetchMore rejects) → silently refetches the first page (FR-014)', async () => {
-    templatesFetchMore.mockRejectedValueOnce(new Error('EntityNotFoundException'));
-    const { result } = renderHook(() => useInnovationLibrary());
-
-    await act(async () => {
-      await result.current.onLoadMoreTemplates();
-    });
-
-    expect(templatesFetchMore).toHaveBeenCalledTimes(1);
-    expect(templatesRefetch).toHaveBeenCalledTimes(1);
-  });
-
-  test('first-page loading is surfaced as templatesLoading', () => {
-    useTemplatesPaginatedMock.mockReturnValue({
-      data: undefined,
-      loading: true,
-      fetchMore: templatesFetchMore,
-      refetch: templatesRefetch,
-    });
-    const { result } = renderHook(() => useInnovationLibrary());
-    expect(result.current.templatesLoading).toBe(true);
-    expect(result.current.templates).toHaveLength(0);
-  });
+  expect(requests.filter(request => (request.variables.filter as LibraryFilter).itemType === 'TEMPLATE')).toHaveLength(
+    1
+  );
 });
 
-// ---------------------------------------------------------------------------
-// US2 — server-side type filter
-// ---------------------------------------------------------------------------
-
-describe('useInnovationLibrary — server-side filter (US2)', () => {
-  test("'all' sends no filter", () => {
-    renderHook(() => useInnovationLibrary());
-    expect(useTemplatesPaginatedMock).toHaveBeenCalledWith({ variables: { first: 10, filter: undefined } });
+test('keeps the templates visible and the pack search usable when the server refuses the pack query', async () => {
+  renderLibrary({
+    InnovationLibraryPage: ({ filter }) => {
+      if ((filter as LibraryFilter).itemType === 'INNOVATION_PACK') {
+        throw new GraphQLError('Unavailable', { extensions: { code: 'UNAVAILABLE' } });
+      }
+      return page([template(1, 'Space starter', 'SPACE')]);
+    },
   });
-
-  test('selecting a type sends { types: [...] } and re-queries', () => {
-    const { result } = renderHook(() => useInnovationLibrary());
-
-    act(() => {
-      result.current.onChangeTypeFilter(['whiteboard']);
-    });
-
-    expect(useTemplatesPaginatedMock).toHaveBeenLastCalledWith({
-      variables: { first: 10, filter: { types: [GqlTemplateType.Whiteboard] } },
-    });
-  });
-
-  test('empty filtered result exposes total 0 and no more pages', () => {
-    useTemplatesPaginatedMock.mockReturnValue({
-      data: templatesData([], 0, false),
-      loading: false,
-      fetchMore: templatesFetchMore,
-      refetch: templatesRefetch,
-    });
-    const { result } = renderHook(() => useInnovationLibrary());
-    expect(result.current.templates).toHaveLength(0);
-    expect(result.current.templatesTotal).toBe(0);
-    expect(result.current.hasMoreTemplates).toBe(false);
-  });
+  expect(await inPacks().findByRole('alert')).toHaveTextContent(NOT_AVAILABLE_YET_KEY);
+  expect(inPacks().getByRole('searchbox')).toBeEnabled();
+  expect(await inTemplates().findByText('Space starter')).toBeInTheDocument();
 });
 
-// ---------------------------------------------------------------------------
-// US3 — packs pagination + no legacy query
-// ---------------------------------------------------------------------------
-
-describe('useInnovationLibrary — packs (US3)', () => {
-  test('requests a bounded first page and exposes total + hasMore', () => {
-    const { result } = renderHook(() => useInnovationLibrary());
-    expect(usePacksPaginatedMock).toHaveBeenCalledWith({ variables: { first: 10, filter: undefined } });
-    expect(result.current.packs).toHaveLength(2);
-    expect(result.current.packsTotal).toBe(5);
-    expect(result.current.hasMorePacks).toBe(true);
+test('refreshes only the refused continuation when the server rejects an invalid cursor', async () => {
+  let firstPageReads = 0;
+  const requests = renderLibrary({
+    InnovationLibraryPage: ({ filter, after }) => {
+      if ((filter as LibraryFilter).itemType !== 'TEMPLATE') return page([]);
+      if (after) throw new GraphQLError('invalid', { extensions: { code: 'VALIDATION' }, path: ['library'] });
+      firstPageReads += 1;
+      return firstPageReads === 1
+        ? page([template(1, 'Space starter', 'SPACE')], 'expired')
+        : page([template(2, 'New first template', 'SPACE')]);
+    },
   });
-
-  test('onLoadMorePacks fetches the next page with after = endCursor', async () => {
-    const { result } = renderHook(() => useInnovationLibrary());
-    await act(async () => {
-      await result.current.onLoadMorePacks();
-    });
-    expect(packsFetchMore).toHaveBeenCalledWith({ variables: { first: 10, after: 'pcursor1' } });
-  });
-
-  test('the legacy unpaginated useInnovationLibraryQuery is never used (FR-009)', () => {
-    // The mock module deliberately does not expose `useInnovationLibraryQuery`; if the hook
-    // referenced it, rendering would throw. A clean render proves the legacy path is gone.
-    expect(() => renderHook(() => useInnovationLibrary())).not.toThrow();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// FR-010 / SC-006 — preview during paging
-// ---------------------------------------------------------------------------
-
-describe('useInnovationLibrary — preview during paging (FR-010)', () => {
-  test('previewing a template from an appended page keeps the preview open and does not reset paging', async () => {
-    // Simulate that a second page has already been appended (4 templates now loaded).
-    useTemplatesPaginatedMock.mockReturnValue({
-      data: templatesData(
-        [templateRow('t1'), templateRow('t2'), templateRow('t3'), templateRow('t4')],
-        7,
-        true,
-        'tcursor2'
-      ),
-      loading: false,
-      fetchMore: templatesFetchMore,
-      refetch: templatesRefetch,
-    });
-
-    const { result } = renderHook(() => useInnovationLibrary());
-    const loadedBefore = result.current.templates.length;
-    const hasMoreBefore = result.current.hasMoreTemplates;
-
-    await act(async () => {
-      result.current.onTemplatePreview('t4'); // a template from the appended page
-    });
-
-    await waitFor(() => expect(result.current.previewTemplate?.id).toBe('t4'));
-    expect(getTemplateContentMock).toHaveBeenCalledTimes(1);
-    // Paging is untouched by previewing.
-    expect(result.current.templates).toHaveLength(loadedBefore);
-    expect(result.current.hasMoreTemplates).toBe(hasMoreBefore);
-
-    act(() => result.current.closePreview());
-    expect(result.current.previewTemplate).toBeUndefined();
-    expect(result.current.templates).toHaveLength(loadedBefore);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// US4 — server-side text search (debounced; FR-015..FR-018)
-// ---------------------------------------------------------------------------
-
-describe('useInnovationLibrary — search (US4)', () => {
-  test('a debounced packs term is sent as filter.searchTerm (FR-015)', async () => {
-    const { result } = renderHook(() => useInnovationLibrary());
-
-    act(() => result.current.onChangePacksSearch('design'));
-
-    // The raw term updates immediately; the query re-fires only after the debounce settles.
-    await waitFor(() =>
-      expect(usePacksPaginatedMock).toHaveBeenLastCalledWith({
-        variables: { first: 10, filter: { searchTerm: 'design' } },
-      })
-    );
-  });
-
-  test('a whitespace-only packs term is sent as no filter (FR-017)', async () => {
-    const { result } = renderHook(() => useInnovationLibrary());
-
-    act(() => result.current.onChangePacksSearch('   '));
-
-    await waitFor(() =>
-      expect(usePacksPaginatedMock).toHaveBeenLastCalledWith({
-        variables: { first: 10, filter: undefined },
-      })
-    );
-  });
-
-  test('a templates term composes with the type filter as an AND (FR-016)', async () => {
-    const { result } = renderHook(() => useInnovationLibrary());
-
-    act(() => result.current.onChangeTypeFilter(['whiteboard']));
-    act(() => result.current.onChangeTemplatesSearch('flow'));
-
-    await waitFor(() =>
-      expect(useTemplatesPaginatedMock).toHaveBeenLastCalledWith({
-        variables: { first: 10, filter: { types: [GqlTemplateType.Whiteboard], searchTerm: 'flow' } },
-      })
-    );
-  });
-
-  test('a templates term with no type filter sends only searchTerm', async () => {
-    const { result } = renderHook(() => useInnovationLibrary());
-
-    act(() => result.current.onChangeTemplatesSearch('flow'));
-
-    await waitFor(() =>
-      expect(useTemplatesPaginatedMock).toHaveBeenLastCalledWith({
-        variables: { first: 10, filter: { searchTerm: 'flow' } },
-      })
-    );
-  });
+  await waitFor(() => expect(hasSentinel(templatesRegion())).toBe(true));
+  await revealSentinels(templatesRegion());
+  expect(await inTemplates().findByText('New first template')).toBeInTheDocument();
+  await waitFor(() => expect(inTemplates().queryByText('Space starter')).toBeNull());
+  expect(
+    requests.filter(request => (request.variables.filter as LibraryFilter).itemType === 'INNOVATION_PACK')
+  ).toHaveLength(1);
 });

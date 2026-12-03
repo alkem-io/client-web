@@ -28,6 +28,14 @@ mutation SpaceUpsertStage($owner: UUID!, $input: StageInput!, $withDefaultTempla
         defaultTemplate @include(if: $withDefaultTemplate) { id about { displayName } }
       }
     }
+    # a task board's columns are its own stages (S23-TASK-BOARD-POST-KIND)
+    ... on Post {
+      content {
+        ... on TaskBoardContent {
+          columns { id name sortOrder }
+        }
+      }
+    }
   }
 }
 

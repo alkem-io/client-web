@@ -1,13 +1,9 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { BrowserRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  CalloutContributionType,
-  CalloutFramingType,
-  SigningAttemptStatus,
-} from '@/core/apollo/generated/graphql-schema';
+import { CalloutContributionType, CalloutFramingType } from '@/core/apollo/generated/graphql-schema';
 import { AUTH_REQUIRED_PATH } from '@/core/auth/authentication/constants/authentication.constants';
 import { CalloutDetailDialog } from '@/crd/components/callout/CalloutDetailDialog';
 import { MemoEditorShell } from '@/crd/components/memo/MemoEditorShell';
@@ -15,14 +11,24 @@ import { CrdCalloutDialogFromUrl } from '@/main/crdPages/space/callout/CrdCallou
 import { buildReturnUrlParam } from '@/main/routing/urlBuilders';
 import { CrdLayoutWrapper } from './CrdLayoutWrapper';
 
+/** The attestation statuses completeSignature answers (spec 027 contracts/graphql.md). */
+const AttemptStatus = {
+  Signed: 'valid',
+  Pending: 'pending',
+  Cancelled: 'cancelled',
+  Failed: 'failed',
+  Expired: 'expired',
+} as const;
+
 const state = vi.hoisted(() => ({
   authLoading: false,
   userId: 'user-1',
   attemptError: undefined as { networkError?: Error; graphQLErrors?: readonly Error[] } | undefined,
   attemptLoading: false,
-  attemptStatus: 'SIGNED' as SigningAttemptStatus,
+  attemptStatus: 'valid' as string,
   attemptResponseId: undefined as string | undefined,
   attemptHasDocument: true,
+  attemptNull: false,
   taskBoardEnabled: false,
   boardResult: false,
   boardResolutionPending: false,
@@ -35,6 +41,7 @@ const state = vi.hoisted(() => ({
   calloutId: 'callout-1',
   attemptQuery: vi.fn(),
   attemptFetch: vi.fn(),
+  readPost: vi.fn(),
   verify: vi.fn(),
   plainChildMounted: vi.fn(),
   forbiddenReturnUrlObserved: vi.fn(),
@@ -78,38 +85,42 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useMemoSigningAttemptQuery: (options: { variables: { attemptID: string }; skip: boolean }) => {
-    state.attemptQuery(options);
-    useEffect(() => {
-      if (!options.skip) {
-        state.attemptFetch(options.variables.attemptID);
-      }
-    }, [options.skip, options.variables.attemptID]);
-    if (options.skip) return { data: undefined, loading: false, error: undefined };
-    if (state.attemptLoading) return { data: undefined, loading: true, error: undefined };
-    if (state.attemptError) return { data: undefined, loading: false, error: state.attemptError };
-    return {
-      data: {
-        signingAttempt: {
-          id: state.attemptResponseId ?? options.variables.attemptID,
-          status: state.attemptStatus,
-          document: state.attemptHasDocument
-            ? {
-                id: 'signed-document-1',
-                url: '/api/private/signed-document-1',
-                displayName: 'Signed decision.pdf',
-              }
-            : undefined,
-          actor: { profile: { displayName: 'Alice Example', url: '/user/alice' } },
-          updatedDate: '2026-09-14T09:00:00.000Z',
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  // The mutation the return connector calls once for a captured attempt: called, then the answer the test arranges.
+  useCompleteMemoSignatureMutation: () => {
+    const [attempt, setAttempt] = useState<string>();
+    const complete = useCallback(async (options: { variables: { attestation: string } }) => {
+      state.attemptQuery(options);
+      state.attemptFetch(options.variables.attestation);
+      setAttempt(options.variables.attestation);
+    }, []);
+    const idle = { data: undefined, loading: false, called: false, error: undefined };
+    if (!attempt) return [complete, idle];
+    if (state.attemptLoading) return [complete, { ...idle, called: true, loading: true }];
+    if (state.attemptError) return [complete, { ...idle, called: true, error: state.attemptError }];
+    if (state.attemptNull) return [complete, { ...idle, called: true, data: { completeSignature: null } }];
+    return [
+      complete,
+      {
+        ...idle,
+        called: true,
+        data: {
+          completeSignature: {
+            id: state.attemptResponseId ?? attempt,
+            status: state.attemptStatus,
+            issuedAt: '2026-09-14T09:00:00.000Z',
+            issuer: { id: 'user-1', url: '/user/alice', about: { displayName: 'Alice Example' } },
+            payloadFile: state.attemptHasDocument
+              ? { id: 'signed-document-1', url: '/api/files/signed-document-1' }
+              : null,
+          },
         },
       },
-      loading: false,
-      error: undefined,
-    };
+    ];
   },
-  useVerifyMemoSignatureLazyQuery: () => [state.verify, { loading: false, data: undefined, error: undefined }],
+  useCalloutResponseDocumentLazyQuery: () => [state.readPost],
+  useVerifyMemoSignatureMutation: () => [state.verify, { loading: false, data: undefined, error: undefined }],
 }));
 
 // The wrapper's header reads the signed-in Viewer from the native foundation observation root.tsx mounts.
@@ -268,7 +279,8 @@ vi.mock('@/main/crdPages/space/callout/CalloutDetailDialogConnector', () => ({
     memoSigningRestore?: {
       attemptId: string;
       kind: 'framing' | 'contribution';
-      memoId: string;
+      documentId: string;
+      documentKind: string;
       contributionId?: string;
     };
     onMemoSigningRestoreConsumed?: (attemptId: string, focusTarget?: HTMLElement) => void;
@@ -310,8 +322,8 @@ vi.mock('@/main/crdPages/space/callout/CalloutDetailDialogConnector', () => ({
           >
             <button type="button" data-testid={`${editorKind}-memo-editor`}>
               {editorKind === 'contribution'
-                ? `${props.memoSigningRestore?.contributionId}:${props.memoSigningRestore?.memoId}`
-                : props.memoSigningRestore?.memoId}
+                ? `${props.memoSigningRestore?.contributionId}:${props.memoSigningRestore?.documentId}`
+                : props.memoSigningRestore?.documentId}
             </button>
           </MemoEditorShell>
         )}
@@ -333,7 +345,8 @@ const storeContext = (
       expiresAt: Date.now() + 60_000,
       attemptId,
       userId: state.userId,
-      memoId: kind === 'framing' ? 'framing-memo-1' : 'contribution-memo-1',
+      documentId: kind === 'framing' ? 'framing-memo-1' : 'contribution-memo-1',
+      documentKind: 'memo',
       kind,
       calloutId: state.calloutId,
       ...(kind === 'contribution' ? { contributionId: 'contribution-1' } : {}),
@@ -392,7 +405,7 @@ beforeEach(() => {
   state.userId = 'user-1';
   state.attemptError = undefined;
   state.attemptLoading = false;
-  state.attemptStatus = SigningAttemptStatus.Signed;
+  state.attemptStatus = AttemptStatus.Signed;
   state.attemptResponseId = undefined;
   state.attemptHasDocument = true;
   state.taskBoardEnabled = false;
@@ -407,6 +420,9 @@ beforeEach(() => {
   state.calloutId = 'callout-1';
   state.attemptQuery.mockClear();
   state.attemptFetch.mockClear();
+  state.attemptNull = false;
+  state.readPost.mockReset();
+  state.readPost.mockResolvedValue({ data: undefined });
   state.verify.mockClear();
   state.plainChildMounted.mockClear();
   state.forbiddenReturnUrlObserved.mockClear();
@@ -590,50 +606,50 @@ describe('CrdLayoutWrapper memo-signing return lifecycle', () => {
     expect(screen.getByTestId('framing-memo-editor')).toBeInTheDocument();
   });
 
-  it.each([
-    'framing',
-    'contribution',
-  ] as const)('shows the first %s return above the restored editor and leaves that editor open after close', async kind => {
-    const user = userEvent.setup();
-    state.calloutKind = kind;
-    storeContext(kind);
-    globalThis.history.replaceState(
-      null,
-      '',
-      '/space/collaboration/callout-1?keep=1&signingAttemptId=attempt-1#decision'
-    );
+  it.each(['framing', 'contribution'] as const)(
+    'shows the first %s return above the restored editor and leaves that editor open after close',
+    async kind => {
+      const user = userEvent.setup();
+      state.calloutKind = kind;
+      storeContext(kind);
+      globalThis.history.replaceState(
+        null,
+        '',
+        '/space/collaboration/callout-1?keep=1&signingAttemptId=attempt-1#decision'
+      );
 
-    renderRoute();
+      renderRoute();
 
-    expect(await screen.findByRole('dialog', { name: 'memo.signing.savedTitle' })).toBeInTheDocument();
-    expect(screen.getByTestId(`${kind}-memo-editor`)).toBeInTheDocument();
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(globalThis.location.search).toBe('?keep=1');
-    expect(globalThis.location.hash).toBe('#decision');
+      expect(await screen.findByRole('dialog', { name: 'memo.signing.savedTitle' })).toBeInTheDocument();
+      expect(screen.getByTestId(`${kind}-memo-editor`)).toBeInTheDocument();
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      expect(globalThis.location.search).toBe('?keep=1');
+      expect(globalThis.location.hash).toBe('#decision');
 
-    await user.click(
-      screen.getAllByRole('button', { name: 'memo.close' }).find(button => button.textContent) as HTMLElement
-    );
+      await user.click(
+        screen.getAllByRole('button', { name: 'memo.close' }).find(button => button.textContent) as HTMLElement
+      );
 
-    expect(screen.queryByRole('dialog', { name: 'memo.signing.savedTitle' })).not.toBeInTheDocument();
-    expect(screen.getByTestId(`${kind}-memo-editor`)).toBeInTheDocument();
-  });
+      expect(screen.queryByRole('dialog', { name: 'memo.signing.savedTitle' })).not.toBeInTheDocument();
+      expect(screen.getByTestId(`${kind}-memo-editor`)).toBeInTheDocument();
+    }
+  );
 
-  it.each([
-    'framing',
-    'contribution',
-  ] as const)('shows a context-free %s result without guessing an editor', async kind => {
-    state.calloutKind = kind;
-    globalThis.history.replaceState(null, '', '/space/collaboration/callout-1?signingAttemptId=attempt-1');
+  it.each(['framing', 'contribution'] as const)(
+    'shows a context-free %s result without guessing an editor',
+    async kind => {
+      state.calloutKind = kind;
+      globalThis.history.replaceState(null, '', '/space/collaboration/callout-1?signingAttemptId=attempt-1');
 
-    renderRoute();
+      renderRoute();
 
-    expect(await screen.findByRole('dialog', { name: 'memo.signing.savedTitle' })).toBeInTheDocument();
-    expect(screen.queryByTestId('framing-memo-editor')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('contribution-memo-editor')).not.toBeInTheDocument();
-  });
+      expect(await screen.findByRole('dialog', { name: 'memo.signing.savedTitle' })).toBeInTheDocument();
+      expect(screen.queryByTestId('framing-memo-editor')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contribution-memo-editor')).not.toBeInTheDocument();
+    }
+  );
 
-  it('captures and strips the token before auth settles, then reads and deletes context exactly once', async () => {
+  it('captures and strips the token before auth settles and ends the attempt at once, then reads and deletes context exactly once', async () => {
     state.authLoading = true;
     storeContext('framing');
     const storagePrototype = Object.getPrototypeOf(window.sessionStorage);
@@ -646,7 +662,7 @@ describe('CrdLayoutWrapper memo-signing return lifecycle', () => {
     await waitFor(() => expect(globalThis.location.search).toBe(''));
     expect(getItem).not.toHaveBeenCalled();
     expect(removeItem).not.toHaveBeenCalled();
-    expect(state.attemptQuery).not.toHaveBeenCalledWith(expect.objectContaining({ skip: false }));
+    expect(state.attemptQuery).toHaveBeenCalledTimes(1); // the end is requested at capture; only its result waits for auth
 
     state.authLoading = false;
     view.rerender(
@@ -743,19 +759,152 @@ describe('CrdLayoutWrapper memo-signing return lifecycle', () => {
     expect(screen.getByTestId('callout-dialog')).toHaveAttribute('data-task-board', 'false');
   });
 
-  it.each([
-    SigningAttemptStatus.Pending,
-    SigningAttemptStatus.Cancelled,
-    SigningAttemptStatus.Failed,
-    SigningAttemptStatus.Expired,
-  ])('maps the %s attempt status into the return dialog', async status => {
-    state.attemptStatus = status;
-    state.attemptHasDocument = false;
+  it.each([AttemptStatus.Pending, AttemptStatus.Cancelled, AttemptStatus.Failed, AttemptStatus.Expired])(
+    'maps the %s attempt status into the return dialog',
+    async status => {
+      state.attemptStatus = status;
+      state.attemptHasDocument = false;
+      globalThis.history.replaceState(null, '', '/space/collaboration/callout-1?signingAttemptId=attempt-1');
+
+      renderRoute();
+
+      expect(await screen.findByText(`memo.signing.stage.${status.toLowerCase()}`)).toBeInTheDocument();
+    }
+  );
+
+  it('shows a non-specific error when the answer is null: the attempt is not readable (FR-042)', async () => {
+    state.attemptNull = true;
     globalThis.history.replaceState(null, '', '/space/collaboration/callout-1?signingAttemptId=attempt-1');
 
     renderRoute();
 
-    expect(await screen.findByText(`memo.signing.stage.${status.toLowerCase()}`)).toBeInTheDocument();
+    expect(await screen.findByText('memo.signing.stage.return-error')).toBeInTheDocument();
+  });
+
+  it('follows a post that moved during the consent, once, and completes there (FR-042)', async () => {
+    storeContext('framing');
+    state.readPost.mockResolvedValue({
+      data: { post: { __typename: 'Post', url: '/space/collaboration/moved-callout', parentPost: null } },
+    });
+    globalThis.history.replaceState(null, '', '/space/collaboration/callout-1?signingAttemptId=attempt-1');
+
+    renderRoute();
+
+    await waitFor(() => expect(globalThis.location.pathname).toBe('/space/collaboration/moved-callout'));
+    await waitFor(() => expect(globalThis.location.search).toBe(''));
+    expect(await screen.findByRole('dialog', { name: 'memo.signing.savedTitle' })).toBeInTheDocument();
+    expect(state.attemptFetch).toHaveBeenCalledTimes(1);
+    expect(state.attemptFetch).toHaveBeenCalledWith('attempt-1');
+    expect(state.readPost).toHaveBeenCalledTimes(1);
+    expect(state.readPost).toHaveBeenCalledWith({ variables: { id: 'callout-1' } });
+  });
+
+  it('drops a delayed post lookup once the viewer left the return route, the attempt ended all the same (FR-042)', async () => {
+    let release: ((value: unknown) => void) | undefined;
+    state.readPost.mockReturnValue(
+      new Promise(resolve => {
+        release = resolve;
+      })
+    );
+    storeContext('framing');
+    globalThis.history.replaceState(null, '', '/space/collaboration/callout-1?signingAttemptId=attempt-1');
+
+    renderRoute();
+    await waitFor(() => expect(state.readPost).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      globalThis.history.pushState(null, '', '/dashboard');
+      globalThis.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await act(async () => {
+      release?.({
+        data: { post: { __typename: 'Post', url: '/space/collaboration/moved-callout', parentPost: null } },
+      });
+    });
+
+    expect(globalThis.location.pathname).toBe('/dashboard');
+    expect(state.attemptFetch.mock.calls).toEqual([['attempt-1']]); // the signer consented: leaving the page never strands the attempt
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('lets the latest return win when an earlier lookup resolves last (FR-042)', async () => {
+    let release: ((value: unknown) => void) | undefined;
+    state.readPost.mockReturnValueOnce(
+      new Promise(resolve => {
+        release = resolve;
+      })
+    );
+    storeContext('framing');
+    globalThis.history.replaceState(null, '', '/space/collaboration/callout-1?signingAttemptId=attempt-1');
+
+    renderRoute();
+    await waitFor(() => expect(state.readPost).toHaveBeenCalledTimes(1));
+    state.routeHasCallout = false; // attempt 2 comes back on a page without a callout, with no browser record
+    await act(async () => {
+      globalThis.history.pushState(null, '', '/dashboard?signingAttemptId=attempt-2');
+      globalThis.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await waitFor(() => expect(state.attemptFetch).toHaveBeenCalledWith('attempt-2'));
+    await act(async () => {
+      release?.({
+        data: { post: { __typename: 'Post', url: '/space/collaboration/moved-callout', parentPost: null } },
+      });
+    });
+
+    expect(globalThis.location.pathname).toBe('/dashboard');
+    expect(state.attemptFetch.mock.calls).toEqual([['attempt-1'], ['attempt-2']]); // each attempt ends once, at its own capture
+    expect(await screen.findByRole('dialog', { name: 'memo.signing.savedTitle' })).toBeInTheDocument();
+  });
+
+  it('ends a second consecutive signing of the same document, its return stored like the first (FR-042)', async () => {
+    let release: ((value: unknown) => void) | undefined;
+    state.readPost.mockReturnValue(
+      new Promise(resolve => {
+        release = resolve;
+      })
+    );
+    storeContext('framing');
+    globalThis.history.replaceState(null, '', '/space/collaboration/callout-1?signingAttemptId=attempt-1');
+    const view = renderRoute();
+    await waitFor(() => expect(state.readPost).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      release?.({ data: { post: { __typename: 'Post', url: '/space/collaboration/callout-1', parentPost: null } } });
+    });
+    expect(await screen.findByRole('dialog', { name: 'memo.signing.savedTitle' })).toBeInTheDocument();
+    view.unmount(); // the signer starts again: the browser leaves for the provider and the app loads anew on the return
+
+    state.readPost.mockReturnValue(new Promise(() => undefined)); // the second return's post lookup never answers
+    storeContext('framing', 'attempt-2');
+    globalThis.history.replaceState(null, '', '/space/collaboration/callout-1?signingAttemptId=attempt-2');
+    renderRoute();
+    await act(async () => {
+      globalThis.history.replaceState(null, '', '/space/collaboration/callout-1?tab=2'); // the page moves on before any lookup answers
+      globalThis.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await waitFor(() => expect(state.attemptFetch.mock.calls).toEqual([['attempt-1'], ['attempt-2']]));
+  });
+
+  it('stays on a page that is the post’s own, or below it (FR-042)', async () => {
+    storeContext('framing');
+    state.readPost.mockResolvedValue({
+      data: { post: { __typename: 'Post', url: '/space/collaboration', parentPost: null } },
+    });
+    globalThis.history.replaceState(null, '', '/space/collaboration/callout-1?signingAttemptId=attempt-1');
+
+    renderRoute();
+
+    expect(await screen.findByRole('dialog', { name: 'memo.signing.savedTitle' })).toBeInTheDocument();
+    expect(globalThis.location.pathname).toBe('/space/collaboration/callout-1');
+  });
+
+  it('completes on the page it landed on when the post cannot be read (FR-042)', async () => {
+    storeContext('framing');
+    state.readPost.mockRejectedValue(new Error('offline'));
+    globalThis.history.replaceState(null, '', '/space/collaboration/callout-1?signingAttemptId=attempt-1');
+
+    renderRoute();
+
+    expect(await screen.findByRole('dialog', { name: 'memo.signing.savedTitle' })).toBeInTheDocument();
+    expect(state.attemptFetch).toHaveBeenCalledTimes(1);
   });
 
   it('shows checking while the authorized attempt query is pending', async () => {
@@ -852,7 +1001,7 @@ describe('CrdLayoutWrapper memo-signing return lifecycle', () => {
     expect(await screen.findByRole('dialog', { name: 'memo.signing.savedTitle' })).toBeInTheDocument();
     expect(await screen.findByTestId('framing-memo-editor')).toBeInTheDocument();
     expect(state.attemptQuery).toHaveBeenCalledWith(
-      expect.objectContaining({ variables: { attemptID: 'attempt-2' }, skip: false })
+      expect.objectContaining({ variables: { attestation: 'attempt-2' } })
     );
   });
 

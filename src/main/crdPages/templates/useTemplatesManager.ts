@@ -1,39 +1,44 @@
 import { useApolloClient } from '@apollo/client';
-import { useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
-  refetchAllTemplatesInTemplatesSetQuery,
-  TemplateContentDocument,
-  useAllTemplatesInTemplatesSetQuery,
-  useCreateTemplateFromContentSpaceMutation,
-  useDeleteTemplateMutation,
-  useImportTemplateDialogAccountTemplatesQuery,
-  useImportTemplateDialogPlatformTemplatesQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import type { TemplateContentQuery, TemplateContentQueryVariables } from '@/core/apollo/generated/graphql-schema';
-import type {
-  TemplateAction,
-  TemplateCardData,
-  TemplateCategorySection,
-  TemplateContent,
-  TemplatePickerImportProps,
-  TemplatePickerSource,
-  TemplateType,
+  useManagedTemplatesQuery,
+  useNativeDeleteManagedTemplateMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useNotification } from '@/core/ui/notifications/useNotification';
+import {
+  TEMPLATE_TYPE_ORDER,
+  type TemplateAction,
+  type TemplateCardData,
+  type TemplateCategorySection,
+  type TemplateContent,
+  type TemplatePickerImportProps,
+  type TemplateType,
 } from '@/crd/components/templates/types';
-import { calloutTemplateContentToFormValues } from './calloutTemplateMapper';
-import { mapGqlTemplateType, mapTemplateToCardData, toGqlTemplateType } from './templateCardMapper';
-import { mapTemplateContent, templateContentIncludeVars, templateContentToFormValues } from './templateContentMapper';
-import { mapTemplatesSetToCategories } from './templatesManagerMapper';
+import { mapLibraryTemplate } from '@/main/crdPages/innovationLibrary/innovationLibraryMapper';
+import {
+  readLibraryTemplatePreview,
+  useLibraryTemplatePreview,
+} from '@/main/crdPages/innovationLibrary/innovationLibraryPreview';
+import { useReportTemplateFailure } from './settingsTemplates/useReportTemplateFailure';
+import { dropCachedTemplateLists } from './settingsTemplates/useSettingsSaveSpaceAsTemplate';
+import { templateContentToFormValues } from './templateContentMapper';
 import {
   type TemplateMarkdownUploadByIntent,
   type TemplateReferenceUpload,
   type UseTemplateFormsResult,
   useTemplateForms,
 } from './useTemplateForms';
+import { useTemplateLibraryCards } from './useTemplatePicker';
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
 export type UseTemplatesManagerArgs = {
   templatesSetId: string | undefined;
+  /** The native template library (top-level space or innovation pack) a Space template is captured into (WP-W5A). */
+  scopeId?: string;
   holderKind: 'space' | 'innovationPack';
   /** account id — used only when holderKind === 'space' to populate the import picker's Account source (wired by the page). */
   accountId?: string;
@@ -50,6 +55,7 @@ export type TemplatesManagerPreviewState = {
   header?: TemplateCardData;
   content?: TemplateContent;
   contentLoading: boolean;
+  contentError?: string;
   /** Always false here; the consumer overrides from page access for the preview "Edit" affordance. */
   canEdit: boolean;
   onClose: () => void;
@@ -78,383 +84,154 @@ export type UseTemplatesManagerResult = {
   cancelDelete: () => void;
 };
 
-/**
- * Holder-agnostic templates manager. Reuses the existing Apollo operations; builds the
- * `TemplatesManagerView`-shaped category list and owns the delete-confirmation / lazy-preview
- * lifecycle. The create/edit/duplicate *form* lifecycle delegates to `useTemplateForms` (not yet
- * wired in this build — see `specs/098-crd-templates/{assumptions,incongruencies}.md`).
- */
+/** Manages the catalogue owned by a space or innovation pack using its native scope ID. */
 export function useTemplatesManager({
   templatesSetId,
+  scopeId,
   holderKind,
   accountId,
   spaceId,
   markdownUpload,
   referenceUpload,
 }: UseTemplatesManagerArgs): UseTemplatesManagerResult {
-  const { data, loading } = useAllTemplatesInTemplatesSetQuery({
-    variables: { templatesSetId: templatesSetId ?? '' },
-    skip: !templatesSetId,
+  const { t } = useTranslation();
+  const serverErrorMessage = useServerErrorMessage();
+  const notify = useNotification();
+  const report = useReportTemplateFailure();
+  const unavailable = () => notify(t(NOT_AVAILABLE_YET_KEY), 'error');
+  const client = useApolloClient();
+  const { data, loading, error } = useManagedTemplatesQuery({
+    variables: { scope: scopeId ?? '' },
+    skip: !scopeId,
+    fetchPolicy: 'cache-and-network',
   });
-  const categories = mapTemplatesSetToCategories(data?.lookup.templatesSet);
-  const allCards = categories.flatMap(c => c.templates);
-  const findCard = (id: string) => allCards.find(c => c.id === id);
+  const templates = data?.templates ?? [];
+  const cards = templates.map(mapLibraryTemplate);
+  const categories = TEMPLATE_TYPE_ORDER.map(type => ({ type, templates: cards.filter(card => card.type === type) }));
+  const findCard = (id: string) => cards.find(card => card.id === id);
 
-  // ── create/edit form lifecycle ──
-  const form = useTemplateForms({ templatesSetId, spaceId, markdownUpload, referenceUpload });
-  // One-shot content read for preview / edit / duplicate. Deliberately imperative
-  // (`client.query`) rather than `useTemplateContentLazyQuery`: a lazy query leaves a
-  // standing observer bound to its last `templateId`, and when that template is later
-  // deleted the delete's `cache.evict` + `cache.gc()` invalidates that observer, which
-  // then refetches the now-deleted id and surfaces a spurious ENTITY_NOT_FOUND toast
-  // even though the delete succeeded. A one-shot query has no observer to invalidate.
-  const apolloClient = useApolloClient();
-  const getTemplateContent = async (options: {
-    variables: TemplateContentQueryVariables;
-  }): Promise<{ data: TemplateContentQuery | undefined }> => {
-    // Default errorPolicy ('none') rejects on a GraphQL error, so partial data never
-    // reaches copy/save. `client.query` also rejects on network errors regardless of
-    // policy — we catch both here and surface `{ data: undefined }`, the shape every
-    // caller already treats as "nothing to show" (`if (!fetched) return`, or clearing
-    // the preview spinner). A failed read therefore can neither leave a spinner stuck
-    // nor raise an unhandled rejection from the fire-and-forget callers.
+  useEffect(() => {
+    if (error) report(error);
+  }, [error]);
+
+  const form = useTemplateForms({ templatesSetId, scopeId, spaceId, markdownUpload, referenceUpload });
+  const { preview, openPreview, closePreview } = useLibraryTemplatePreview();
+  const importPreview = useLibraryTemplatePreview();
+  const activeTemplate = templates.find(template => template.id === preview?.template.id);
+
+  const edit = async (card: TemplateCardData) => {
     try {
-      const result = await apolloClient.query<TemplateContentQuery, TemplateContentQueryVariables>({
-        query: TemplateContentDocument,
-        variables: options.variables,
-        fetchPolicy: 'network-only',
-      });
-      return { data: result.data };
-    } catch {
-      return { data: undefined };
-    }
-  };
-  const [createTemplateFromContentSpace] = useCreateTemplateFromContentSpaceMutation({
-    refetchQueries: ['AllTemplatesInTemplatesSet'],
-  });
-
-  /** Create a copy of an existing template (used by Duplicate and import-from-library). */
-  const createTemplateCopy = async (card: TemplateCardData) => {
-    if (!templatesSetId) return;
-    const { data: contentData } = await getTemplateContent({
-      variables: { templateId: card.id, ...templateContentIncludeVars(card.type) },
-    });
-    const fetched = contentData?.lookup.template;
-    if (!fetched) return;
-    if (card.type === 'callout') {
-      if (!fetched.callout) return;
-      await form.submitCalloutCopy(
-        { name: card.name, description: card.description, tags: card.tags },
-        calloutTemplateContentToFormValues(fetched.callout)
-      );
-      return;
-    }
-    if (card.type === 'space') {
-      const contentSpaceId = fetched.contentSpace?.id;
-      if (!contentSpaceId) return;
-      await createTemplateFromContentSpace({
-        variables: {
-          templatesSetId,
-          contentSpaceId,
-          profileData: { displayName: card.name, description: card.description || undefined },
-          tags: card.tags.length > 0 ? card.tags : undefined,
-        },
-      });
-      return;
-    }
-    const formValues = templateContentToFormValues(
-      mapTemplateContent(fetched, card.type),
-      card.name,
-      card.description,
-      card.tags
-    );
-    if (!formValues) return; // (space + callout are handled above)
-    await form.submitValues(formValues);
-  };
-
-  // ── preview ──
-  const [preview, setPreview] = useState<{
-    open: boolean;
-    header?: TemplateCardData;
-    content?: TemplateContent;
-    contentLoading: boolean;
-  }>({ open: false, contentLoading: false });
-  const openPreview = (id: string) => {
-    const card = findCard(id);
-    if (!card) return;
-    setPreview({ open: true, header: card, content: undefined, contentLoading: true });
-    void getTemplateContent({ variables: { templateId: id, ...templateContentIncludeVars(card.type) } }).then(
-      ({ data: contentData }) => {
-        const fetched = contentData?.lookup.template;
-        // Guard against a slow response for template A landing after the user has already opened B (or
-        // closed the dialog). The previous state's `header.id` is the active preview at commit time.
-        setPreview(prev =>
-          prev.header?.id === id
-            ? {
-                ...prev,
-                content: fetched ? mapTemplateContent(fetched, card.type) : undefined,
-                contentLoading: false,
-              }
-            : prev
-        );
+      const content = await readLibraryTemplatePreview(client, card);
+      const common = { name: card.name, description: card.description, tags: card.tags };
+      if (content?.type === 'space') {
+        form.openEdit(card.id, { ...common, type: 'space', recursive: true }, undefined, undefined, undefined, content);
+        return;
       }
-    );
-  };
-  const closePreview = () => setPreview(p => ({ ...p, open: false }));
-
-  // ── edit (all five types) ──
-  const isEditable = (_type: TemplateType) => true;
-  const openEditFromCard = async (card: TemplateCardData) => {
-    const { data: contentData } = await getTemplateContent({
-      variables: { templateId: card.id, ...templateContentIncludeVars(card.type) },
-    });
-    const fetched = contentData?.lookup.template;
-    if (!fetched) return;
-    // Captured once and threaded into the form so the edit submit can build
-    // `UpdateProfileInput.tagsets: [{ ID: tagsetId, tags }]` (tags don't have a top-level field
-    // on the profile-update input).
-    const tagsetId = fetched.profile.defaultTagset?.id;
-    if (card.type === 'callout') {
-      if (!fetched.callout) return;
-      form.openEditCallout(
-        card.id,
-        fetched.callout.id,
-        { name: card.name, description: card.description, tags: card.tags },
-        calloutTemplateContentToFormValues(fetched.callout),
-        tagsetId
-      );
-      return;
+      if (content?.type === 'callout') {
+        const body = templates.find(template => template.id === card.id)?.body;
+        if (body?.__typename === 'Post') {
+          form.openEditCallout(card.id, body.id, common, {
+            title: content.framingTitle,
+            description: content.framingDescription ?? '',
+            tags: body.tags,
+            framingChip: content.framingKind,
+            framingCommentsEnabled: content.commentsEnabled,
+            whiteboardPreviewServerUrl: content.framingWhiteboardPreviewImageUrl,
+          });
+        } else {
+          unavailable();
+        }
+        return;
+      }
+      const values = content && templateContentToFormValues(content, card.name, card.description, card.tags);
+      if (values) form.openEdit(card.id, values);
+      else unavailable();
+    } catch (cause) {
+      report(cause);
     }
-    if (card.type === 'space') {
-      // Space template edit is profile-only by default. The captured structure is previewed from the
-      // template's own `contentSpace` (a `TemplateContentSpace`, NOT a real `Space`), so we must NOT
-      // seed it as `sourceSpaceId` — that id can't be looked up via `SpaceTemplateContent`
-      // (`lookup.space`) and would 404. `sourceSpaceId` stays undefined; the URL picker lets the user
-      // optionally re-select a real source space to re-capture from on save.
-      const preview = mapTemplateContent(fetched, 'space');
-      form.openEdit(
-        card.id,
-        {
-          type: 'space',
-          name: card.name,
-          description: card.description,
-          tags: card.tags,
-          recursive: true,
-          sourceSpaceId: undefined,
-        },
-        undefined,
-        tagsetId,
-        undefined,
-        preview.type === 'space' ? preview : undefined
-      );
-      return;
-    }
-    const formValues = templateContentToFormValues(
-      mapTemplateContent(fetched, card.type),
-      card.name,
-      card.description,
-      card.tags
-    );
-    if (!formValues) return;
-    const subEntityId = card.type === 'communityGuidelines' ? fetched.communityGuidelines?.id : undefined;
-    // For CG: snapshot the CG entity's profile id + original reference ids so the submit can route
-    // adds/removes through `createReferenceOnProfile` / `deleteReference` (the CG update mutation
-    // only updates existing references — see `useTemplateForms.submitEdit`).
-    const cgContext =
-      card.type === 'communityGuidelines' && fetched.communityGuidelines
-        ? {
-            profileId: fetched.communityGuidelines.profile.id,
-            originalReferenceIds: (fetched.communityGuidelines.profile.references ?? []).map(r => r.id),
-          }
-        : undefined;
-    form.openEdit(card.id, formValues, subEntityId, tagsetId, cgContext);
-  };
-  const requestEdit = async (id: string) => {
-    const card = findCard(id);
-    if (card) await openEditFromCard(card);
-  };
-  const editFromPreview = () => {
-    const card = preview.header;
-    if (!card || !isEditable(card.type)) return;
-    closePreview();
-    void openEditFromCard(card);
   };
 
-  // ── duplicate (all five types via `createTemplateCopy`) ──
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
-  const duplicate = async (id: string) => {
-    const card = findCard(id);
-    if (!card) return;
-    setDuplicatingId(id);
+  const copy = async (card: TemplateCardData) => {
+    if (card.type === 'space' || card.type === 'callout' || card.type === 'whiteboard') {
+      unavailable();
+      return;
+    }
+    setDuplicatingId(card.id);
     try {
-      // Space → create-from-content-space; Callout → create-callout-template; Post/CG/Whiteboard → create-a-copy from form values.
-      await createTemplateCopy(card);
-    } catch {
-      // surfaced by the Apollo error link / global handler
+      const content = await readLibraryTemplatePreview(client, card);
+      const values = content && templateContentToFormValues(content, card.name, card.description, card.tags);
+      if (values) await form.submitValues(values);
+      else unavailable();
+    } catch (cause) {
+      report(cause);
     } finally {
       setDuplicatingId(null);
     }
   };
 
-  // ── delete ──
-  // The server-side `deleteTemplate` mutation cascades referencing defaults (it nulls
-  // `TemplateDefault` pointers + clears `innovationFlow.states[*].defaultCalloutTemplate`).
-  // The CRD client's only responsibility is to refetch the queries that show template lists
-  // or default-template pointers so the UI reflects the cascade without a hard refresh.
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [deleteTemplate] = useDeleteTemplateMutation({
-    refetchQueries: [
-      ...(templatesSetId ? [refetchAllTemplatesInTemplatesSetQuery({ templatesSetId })] : []),
-      // Surfaces that show a default-template pointer the server may have just cleared:
-      'SpaceAdminDefaultSpaceTemplatesDetails', // Space templatesManager.templateDefaults (default-subspace-template)
-      'SpaceContentTemplatesOnSpace', // Subspaces tab's "select default" picker choices
-      'SpaceTab', // space.collaboration.innovationFlow.states[*].defaultCalloutTemplate
-      'InnovationFlowSettings', // same flow-state field, Layout-tab alternative surface
-      'SpaceTemplatesManager', // holder metadata
-      // Surfaces that show template lists:
-      'InnovationLibrary',
-      'ImportTemplateDialogAccountTemplates',
-      'ImportTemplateDialogPlatformTemplates',
-    ],
-    awaitRefetchQueries: true,
-    update: (cache, _result, { variables }) => {
-      if (!variables?.templateId) return;
-      cache.evict({ id: cache.identify({ __typename: 'Template', id: variables.templateId }) });
-      cache.gc();
+  const [deleteTemplate] = useNativeDeleteManagedTemplateMutation({
+    update(cache, result, { variables }) {
+      if (!result.data || !variables) return;
+      cache.evict({ id: cache.identify({ __typename: 'Template', id: variables.id }) });
+      dropCachedTemplateLists(cache);
     },
   });
   const requestDelete = (id: string) => {
     const card = findCard(id);
-    if (!card) return;
-    setPendingDelete({ id, name: card.name });
+    if (card) setPendingDelete({ id, name: card.name });
   };
   const confirmDelete = async () => {
     if (!pendingDelete) return;
-    const targetId = pendingDelete.id;
-    setDeletingId(targetId);
-    setPendingDelete(null);
+    const id = pendingDelete.id;
+    setDeletingId(id);
     try {
-      await deleteTemplate({ variables: { templateId: targetId } });
+      await deleteTemplate({ variables: { id } });
+      setPendingDelete(null);
+    } catch (cause) {
+      report(cause);
     } finally {
       setDeletingId(null);
     }
   };
-  const cancelDelete = () => setPendingDelete(null);
 
-  // ── import-from-library picker (Space holder only) ──
-  const isSpaceHolder = holderKind === 'space';
   const [importType, setImportType] = useState<TemplateType | null>(null);
-  const [importSearch, setImportSearch] = useState('');
-  const [importPreviewId, setImportPreviewId] = useState<string | null>(null);
-  const [importPreviewContent, setImportPreviewContent] = useState<TemplateContent | undefined>(undefined);
-  const [importPreviewLoading, setImportPreviewLoading] = useState(false);
-  const importOpen = importType !== null;
-  const importIncludesSpace = importType === 'space';
-
-  const { data: importAccountData, loading: importAccountLoading } = useImportTemplateDialogAccountTemplatesQuery({
-    variables: { accountId: accountId ?? '', includeCallout: false, includeSpace: importIncludesSpace },
-    skip: !isSpaceHolder || !accountId || !importOpen,
-  });
-  const { data: importPlatformData, loading: importPlatformLoading } = useImportTemplateDialogPlatformTemplatesQuery({
-    variables: {
-      templateTypes: importType ? [toGqlTemplateType(importType)] : [],
-      includeCallout: false,
-      includeSpace: importIncludesSpace,
-    },
-    skip: !isSpaceHolder || !importOpen,
-  });
-
-  const matchesImportType = (gqlType: unknown) =>
-    importType !== null && mapGqlTemplateType(gqlType as never) === importType;
-  const importAccountCards: TemplateCardData[] = (importAccountData?.lookup.account?.innovationPacks ?? []).flatMap(
-    pack =>
-      (pack.templatesSet?.templates ?? [])
-        .filter(tpl => matchesImportType(tpl.type))
-        .map(tpl => mapTemplateToCardData(tpl, pack.profile.displayName))
-  );
-  const importPlatformCards: TemplateCardData[] = (importPlatformData?.platform.library.templates ?? [])
-    .filter(r => matchesImportType(r.template.type))
-    .map(r =>
-      mapTemplateToCardData(
-        r.template,
-        r.innovationPack.provider.profile?.displayName ?? r.innovationPack.profile.displayName
-      )
-    );
-  const importSources: TemplatePickerSource[] = [
-    { key: 'account', templates: importAccountCards, loading: importAccountLoading },
-    { key: 'platform', templates: importPlatformCards, loading: importPlatformLoading },
-  ];
-  const findImportCard = (id: string) => [...importAccountCards, ...importPlatformCards].find(c => c.id === id);
-
-  // Tracks the latest import-preview request so a slow response for template A doesn't overwrite the
-  // content shown for template B if the user clicked another card mid-fetch.
-  const activeImportPreviewIdRef = useRef<string | null>(null);
-  const onImportPreview = (id: string) => {
-    if (importType === null) return;
-    activeImportPreviewIdRef.current = id;
-    setImportPreviewId(id);
-    setImportPreviewContent(undefined);
-    setImportPreviewLoading(true);
-    void getTemplateContent({ variables: { templateId: id, ...templateContentIncludeVars(importType) } })
-      .then(({ data: contentData }) => {
-        if (activeImportPreviewIdRef.current !== id) return;
-        const fetched = contentData?.lookup.template;
-        setImportPreviewContent(fetched ? mapTemplateContent(fetched, importType) : undefined);
-      })
-      .finally(() => {
-        if (activeImportPreviewIdRef.current === id) setImportPreviewLoading(false);
-      });
-  };
-
-  const handleImport = async (id: string) => {
-    const card = findImportCard(id);
-    if (card) await createTemplateCopy(card);
-  };
-
-  const closeImport = () => {
-    setImportType(null);
-    setImportSearch('');
-    setImportPreviewId(null);
-    setImportPreviewContent(undefined);
-  };
-
+  const [search, setSearch] = useState('');
+  const importOpen = holderKind === 'space' && importType !== null;
+  const importTypes = importType ? [importType] : [];
+  const account = useTemplateLibraryCards(importTypes, accountId, importOpen && Boolean(accountId));
+  const platform = useTemplateLibraryCards(importTypes, undefined, importOpen);
+  const findImportCard = (id: string) => [...account.templates, ...platform.templates].find(card => card.id === id);
   const importPicker: TemplatePickerImportProps = {
     mode: 'import',
     open: importOpen,
-    onClose: closeImport,
-    sources: importSources,
-    search: importSearch,
-    onSearchChange: setImportSearch,
-    loading: importAccountLoading && importPlatformLoading,
-    onPreview: onImportPreview,
-    previewContent: importPreviewId ? importPreviewContent : undefined,
-    previewLoading: importPreviewLoading,
+    onClose: () => {
+      setImportType(null);
+      importPreview.closePreview();
+    },
+    sources: [...(accountId ? [{ key: 'account' as const, ...account }] : []), { key: 'platform', ...platform }],
+    search,
+    onSearchChange: setSearch,
+    onPreview: id => {
+      const card = findImportCard(id);
+      if (card) void importPreview.openPreview(card);
+    },
+    previewId: importPreview.preview?.template.id,
+    previewContent: importPreview.preview?.content,
+    previewLoading: importPreview.preview?.loading ?? false,
+    previewNotice: importPreview.preview?.error
+      ? serverErrorMessage(importPreview.preview.error, t('apollo.errors.generic'))
+      : importPreview.preview && !importPreview.preview.loading && !importPreview.preview.content
+        ? t(NOT_AVAILABLE_YET_KEY)
+        : undefined,
     alreadyInSet: EMPTY_STRING_SET,
-    onImport: id => void handleImport(id),
-    // Route remove-from-set through the manager-level delete-confirmation flow so destructive
-    // confirmation (CRD Rule 9) and the post-delete refetch list both kick in. The picker shows
-    // source (not destination) templates today, so `findCard(id)` only resolves when a future
-    // build populates `alreadyInSet` with destination ids — in that case this lands the user on
-    // the same `ConfirmationDialog` they see from the manager kebab → Delete.
-    onRemoveFromSet: id => requestDelete(id),
-  };
-
-  const onTemplateAction = (id: string, action: TemplateAction) => {
-    switch (action) {
-      case 'preview':
-        openPreview(id);
-        return;
-      case 'duplicate':
-        void duplicate(id);
-        return;
-      case 'delete':
-        requestDelete(id);
-        return;
-      case 'edit':
-        void requestEdit(id);
-        return;
-    }
+    onImport: id => {
+      const card = findImportCard(id);
+      if (card) void copy(card);
+    },
+    onRemoveFromSet: requestDelete,
   };
 
   return {
@@ -465,26 +242,44 @@ export function useTemplatesManager({
     deletingId,
     onCreate: form.openCreate,
     onImport: type => {
-      if (!isSpaceHolder) return;
-      setImportSearch('');
-      setImportPreviewId(null);
-      setImportPreviewContent(undefined);
+      setSearch('');
+      importPreview.closePreview();
       setImportType(type);
     },
-    onTemplateAction,
+    onTemplateAction(id, action) {
+      const card = findCard(id);
+      if (!card) return;
+      if (action === 'preview') void openPreview(card);
+      if (action === 'edit') void edit(card);
+      if (action === 'duplicate') void copy(card);
+      if (action === 'delete') requestDelete(id);
+    },
     preview: {
-      open: preview.open,
-      header: preview.header,
-      content: preview.content,
-      contentLoading: preview.contentLoading,
-      canEdit: preview.header ? isEditable(preview.header.type) : false,
+      open: Boolean(preview),
+      header: preview?.template,
+      content: preview?.content,
+      contentLoading: preview?.loading ?? false,
+      contentError: preview?.error
+        ? serverErrorMessage(preview.error, t('apollo.errors.generic'))
+        : preview && !preview.loading && !preview.content
+          ? t(
+              activeTemplate?.ready === false
+                ? 'apollo.errors.userMessages.validation.entityNotInitialized'
+                : NOT_AVAILABLE_YET_KEY
+            )
+          : undefined,
+      canEdit: Boolean(activeTemplate?.can.update),
       onClose: closePreview,
-      onEdit: editFromPreview,
+      onEdit: () => {
+        if (!preview) return;
+        closePreview();
+        void edit(preview.template);
+      },
     },
     form,
     importPicker,
     pendingDelete,
     confirmDelete,
-    cancelDelete,
+    cancelDelete: () => setPendingDelete(null),
   };
 }

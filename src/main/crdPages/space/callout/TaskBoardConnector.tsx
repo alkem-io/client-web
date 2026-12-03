@@ -3,18 +3,16 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
-  useMoveTaskToColumnMutation,
-  useUpdateContributionsSortOrderMutation,
-} from '@/core/apollo/generated/apollo-hooks';
+  useSpaceMoveLayoutPostMutation,
+  useSpaceReorderLayoutPostsMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import type { PostBodyFragment, ResponseCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { TaskBoardView } from '@/crd/components/callout/task-board/TaskBoardView';
-import { TASK_TAGSET_NAME } from '@/crd/components/callout/task-board/taskBoard';
 import { cn } from '@/crd/lib/utils';
 import { useCachedPost } from '@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails';
 import { mapPostToCallout } from '../dataMappers/calloutDataMapper';
 import { PostContributionAddConnector } from './PostContributionAddConnector';
-import { applyMoveToCounts } from './taskBoardMapper';
 
 type TaskBoardConnectorProps = {
   calloutId: string;
@@ -69,8 +67,10 @@ function TaskBoardBody({
     if (error instanceof ApolloError) handleError(error);
     else toast.error(tCore('apollo.errors.generic'));
   };
-  const [moveTask] = useMoveTaskToColumnMutation();
-  const [reorderTasks] = useUpdateContributionsSortOrderMutation();
+  // A task is a post in its board's columns (stages): a move is movePost to the column, an order is the board's
+  // reorderPosts (the MOVE_TASK gate); the page's space tree is read again for the server's sort orders.
+  const [moveTask] = useSpaceMoveLayoutPostMutation();
+  const [reorderTasks] = useSpaceReorderLayoutPostsMutation({ refetchQueries: ['SpaceTree', 'PostDetail'] });
   // Creation dialog state: closed when undefined. When open, `column` is the
   // per-column add's pre-targeted column. Using an explicit open flag keeps an
   // add with no column distinct from the closed state.
@@ -95,72 +95,16 @@ function TaskBoardBody({
   // position half of a cross-column move.
   const persistOrder = (orderedCardIds: string[]) => {
     if (orderedCardIds.length === 0) return;
-    reorderTasks({
-      variables: { calloutID: board.id, contributionIds: orderedCardIds },
-      optimisticResponse: {
-        updateContributionsSortOrder: orderedCardIds.map((id, index) => ({
-          __typename: 'CalloutContribution',
-          id,
-          sortOrder: index,
-        })),
-      },
-    }).catch(reportMoveFailure);
+    reorderTasks({ variables: { input: { parent: board.id, ids: orderedCardIds } } }).catch(reportMoveFailure);
   };
 
   const handleMoveTask = (contributionId: string, toColumn: string, orderedCardIds: string[]) => {
-    const task = tasks.find(item => item.id === contributionId);
-    const fromColumn = content.columns.find(column => column.id === task?.stage?.id)?.name;
-
-    void moveTask({
-      variables: { moveData: { contributionID: contributionId, column: toColumn } },
-      optimisticResponse: {
-        moveTaskToColumn: {
-          __typename: 'CalloutContribution',
-          id: contributionId,
-          // Optimistic hint only; the sort-order pass below is authoritative.
-          sortOrder: orderedCardIds.indexOf(contributionId),
-          classification: {
-            __typename: 'Classification',
-            id: `${contributionId}-classification`,
-            tagsets: [
-              {
-                __typename: 'Tagset',
-                id: `${contributionId}-task`,
-                name: TASK_TAGSET_NAME,
-                tags: [toColumn],
-              },
-            ],
-          },
-          post: undefined,
-        },
-      },
-      update: cache => {
-        // Patch the callout's authoritative counts so the header badges reflect
-        // the move immediately; the server value replaces this on settle. The
-        // stored entries carry a __typename that the helper preserves via spread.
-        cache.modify<{ taskColumnCounts?: { column: string; count: number }[] }>({
-          id: cache.identify({ __typename: 'Callout', id: board.id }),
-          fields: {
-            taskColumnCounts(existing = []) {
-              // These entries have no id, so the cache stores them inline (never
-              // as references); reading column/count directly is safe.
-              return applyMoveToCounts(existing as { column: string; count: number }[], fromColumn, toColumn);
-            },
-          },
-        });
-      },
-    })
-      // Persist the dropped position within the destination column, but only
-      // AFTER the column move has settled on the server. moveTaskToColumn assigns
-      // its own sortOrder to the moved card; issuing the reorder afterwards makes
-      // it the authoritative last write, so the card lands — and stays — exactly
-      // where it was dropped. Firing both at once let the server apply them in a
-      // nondeterministic order, so the persisted position could disagree with the
-      // dropped one. The optimistic column re-tag above already shows the card in
-      // the destination column instantly; the reorder settles its exact slot a
-      // moment later.
+    const column = content.columns.find(item => item.name === toColumn);
+    if (!column) return;
+    // Persist the dropped position only after the column move has settled, so the reorder is the last write and the
+    // card stays exactly where it was dropped.
+    void moveTask({ variables: { id: contributionId, stage: column.id } })
       .then(() => persistOrder(orderedCardIds))
-      // A failed move reports its one message and is not reordered on top of.
       .catch(reportMoveFailure);
   };
 

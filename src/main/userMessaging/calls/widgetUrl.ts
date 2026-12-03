@@ -91,6 +91,7 @@ const buildElementCallWidgetUrl = ({
   return `${ELEMENT_CALL_ENTRY}#?${params.toString()}`;
 };
 
+export type { CallAction, CallIntent, CallMedia, WidgetUrlInput };
 export {
   buildElementCallWidgetUrl,
   callIntentFor,
@@ -99,4 +100,3 @@ export {
   ELEMENT_CALL_LICENSE_PAGE,
   isDirectCallIntent,
 };
-export type { CallAction, CallIntent, CallMedia, WidgetUrlInput };

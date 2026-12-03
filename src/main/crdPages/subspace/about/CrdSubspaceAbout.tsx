@@ -1,6 +1,5 @@
 import { Lock, Mail } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useCommunityGuidelinesQuery, useSpaceAboutDetailsQuery } from '@/core/apollo/generated/apollo-hooks';
 import useNavigate from '@/core/routing/useNavigate';
 import { CommunityGuidelinesBlock } from '@/crd/components/space/CommunityGuidelinesBlock';
 import { SpaceAboutApplyButton } from '@/crd/components/space/SpaceAboutApplyButton';
@@ -10,8 +9,11 @@ import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrent
 import { pageSpace } from '@/domain/space/context/spacePageShellMapper';
 import { useSpacePageData } from '@/domain/space/hooks/useSpacePage';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
-import { mapAboutLeads, nativeClassifications } from '@/main/crdPages/space/dataMappers/spacePageDataMapper';
-import { useContactableUsers } from '@/main/crdPages/space/hooks/useContactableUsers';
+import {
+  mapAboutLeads,
+  nativeClassifications,
+  nativeGuidelines,
+} from '@/main/crdPages/space/dataMappers/spacePageDataMapper';
 import { isApplyUnavailable } from '@/main/crdPages/space/isApplyUnavailable';
 import { useMessageContributor } from '@/main/crdPages/topLevelPages/common/useSendMessageHandler';
 import { buildSettingsTabUrl } from '@/main/routing/urlBuilders';
@@ -43,11 +45,6 @@ export function CrdSubspaceAbout({ open, onClose }: CrdSubspaceAboutProps) {
   const { userModel } = useCurrentUserContext();
   const navigate = useNavigate();
 
-  const { data } = useSpaceAboutDetailsQuery({
-    variables: { spaceId: subspace.id },
-    skip: !open || !subspace.id,
-  });
-
   // The page's D2 Space document (021 T021).
   const about = subspace.about;
   const profile = about.profile;
@@ -70,23 +67,12 @@ export function CrdSubspaceAbout({ open, onClose }: CrdSubspaceAboutProps) {
     skip: !open,
   });
 
-  const guidelinesId = data?.lookup.space?.about.guidelines.id;
-  const { data: guidelinesData } = useCommunityGuidelinesQuery({
-    variables: { communityGuidelinesId: guidelinesId ?? '' },
-    skip: !open || !guidelinesId,
-  });
-
-  const { leadUsers: mappedLeadUsers, leadOrganizations } = mapAboutLeads(
+  // Message only for leads whose face allows it (ActorCan.message, FR-004).
+  const { leadUsers, leadOrganizations } = mapAboutLeads(
     about.membership.leadUsers,
     about.membership.leadOrganizations,
     userModel?.id
   );
-  // Message only for leads who accept direct messages (FR-004).
-  const withContactability = useContactableUsers(
-    mappedLeadUsers.map(lead => lead.preview),
-    !userModel || !open
-  );
-  const leadUsers = mappedLeadUsers.map(lead => ({ ...lead, preview: withContactability(lead.preview) }));
   const onMessageContributor = useMessageContributor();
 
   const provider = about.provider?.profile
@@ -154,18 +140,12 @@ export function CrdSubspaceAbout({ open, onClose }: CrdSubspaceAboutProps) {
     </a>
   ) : undefined;
 
-  const guidelines = guidelinesData?.lookup.communityGuidelines?.profile;
-  // The block renders on the native guidelines face, as before; the legacy guidelines read fills its content.
+  const guidelines = nativeGuidelines(document);
   const guidelinesSlot = about.guidelines.id ? (
     <CommunityGuidelinesBlock
       displayName={guidelines?.displayName}
       description={guidelines?.description ?? undefined}
-      references={guidelines?.references?.map(r => ({
-        name: r.name,
-        uri: r.uri,
-        description: r.description ?? undefined,
-      }))}
-      // The native title and description show at once; only the references settle with their read.
+      references={guidelines?.references}
       loading={false}
       canEdit={permissions.canUpdate}
       onEditClick={() => navigate(buildSettingsTabUrl(profileUrl, 'community', 'guidelines'))}

@@ -156,5 +156,5 @@ function InvitationDetailDialog({
   );
 }
 
-export { InvitationDetailDialog };
 export type { InvitationDetailData, InvitationDetailDialogProps };
+export { InvitationDetailDialog };

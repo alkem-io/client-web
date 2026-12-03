@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
 import { SearchField } from '@/crd/forms/SearchField';
-import { Badge } from '@/crd/primitives/badge';
 
 export type UserPrivilegesOption = { id: string; label: string };
 
@@ -9,25 +8,15 @@ type UserPrivilegesLookupProps = {
   onSearchTermChange: (value: string) => void;
   users: UserPrivilegesOption[];
   loadingUsers: boolean;
-  selectedLabel?: string;
   onSelectUser: (userId: string) => void;
-  privileges?: string[];
-  loadingPrivileges: boolean;
 };
 
-/**
- * Looks up the privileges a specific user is granted within the loaded policy.
- * Search → pick a user → see their effective privileges. Pure presentation.
- */
 export function UserPrivilegesLookup({
   searchTerm,
   onSearchTermChange,
   users,
   loadingUsers,
-  selectedLabel,
   onSelectUser,
-  privileges,
-  loadingPrivileges,
 }: UserPrivilegesLookupProps) {
   const { t } = useTranslation('crd-admin');
 
@@ -56,23 +45,6 @@ export function UserPrivilegesLookup({
               </li>
             ))}
         </ul>
-      )}
-
-      {selectedLabel && (
-        <div className="flex flex-col gap-2">
-          <p className="text-body-emphasis">{t('authPolicies.privilegesForUser', { name: selectedLabel })}</p>
-          {loadingPrivileges ? (
-            <p className="text-caption text-muted-foreground">{t('roleMembers.loading')}</p>
-          ) : (
-            <div className="flex flex-wrap gap-1">
-              {(privileges ?? []).map(privilege => (
-                <Badge key={privilege} variant="secondary">
-                  {privilege}
-                </Badge>
-              ))}
-            </div>
-          )}
-        </div>
       )}
     </section>
   );
