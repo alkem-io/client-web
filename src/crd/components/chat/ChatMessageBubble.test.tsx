@@ -60,6 +60,13 @@ describe('ChatMessageBubble', () => {
     expect(img).toHaveAttribute('alt', '');
   });
 
+  test('a mention reads as @name, linked to the profile', () => {
+    const { getByRole } = render(
+      <ChatMessageBubble message={{ ...baseMessage, content: 'hi [@Ann Lee](https://alkem.io/user/ann)' }} />
+    );
+    expect(getByRole('link', { name: '@Ann Lee' })).toHaveAttribute('href', 'https://alkem.io/user/ann');
+  });
+
   test('the group sender avatar shows the availability dot and opens the sender card', async () => {
     const { getByRole, findByText } = render(
       <ChatMessageBubble

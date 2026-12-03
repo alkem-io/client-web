@@ -22,12 +22,14 @@ import { PresenceIndicator } from '@/crd/components/chat/PresenceIndicator';
 import { SetStatusDialog } from '@/crd/components/chat/SetStatusDialog';
 import type { ChatThreadHeader } from '@/crd/components/chat/types';
 import { UserPresencePopover } from '@/crd/components/chat/UserPresencePopover';
+import { mentionsAsPlainText } from '@/crd/components/comment/mentionMarkup';
 import type { CommentAuthor } from '@/crd/components/comment/types';
 import { ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
 import { Avatar, AvatarImage } from '@/crd/primitives/avatar';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
+import { useMentionableContributors } from '@/main/crdPages/space/hooks/useMentionableContributors';
 import { buildUserNotificationSettingsUrl } from '@/main/routing/urlBuilders';
 import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
 import { dismissCall } from '@/main/userMessaging/calls/callDismissalStore';
@@ -252,6 +254,11 @@ export const UnifiedChatPanelConnector = ({
     formatDistanceToNowStrict(new Date(timestampMs), { addSuffix: true, locale });
 
   const matrixClient = useMatrixClient();
+  // A group thread offers mentions of the people who can read it, the room's members, as comments do (FC-D19).
+  const { searchMentions, mentionedUsers } = useMentionableContributors(
+    selectedConversation?.isGroup && !isGuidanceThread ? selectedConversation.roomId : undefined,
+    matrixClient
+  );
   const handleTogglePin = (id: string) => {
     const conversation = conversations.find(item => item.id === id);
     if (!conversation) {
@@ -305,7 +312,7 @@ export const UnifiedChatPanelConnector = ({
       const draft = drafts[conversation.id];
       // A draft replaces the last-message preview but leaves the ordering and the
       // timestamp alone — the conversation does not jump the list for it.
-      return draft ? { ...item, draftPreview: draft.trim() } : item;
+      return draft ? { ...item, draftPreview: mentionsAsPlainText(draft.trim()) } : item;
     }),
     newlyCreatedConversationId
   );
@@ -677,9 +684,10 @@ export const UnifiedChatPanelConnector = ({
                 setDraft(selectedConversationId, value);
               }
             }}
+            mentionSearch={selectedConversation?.isGroup && !isGuidanceThread ? searchMentions : undefined}
             sendEvent={async (message, attachmentUpload, replyToEventId) => {
               if (isGuidanceThread) guidanceResponse.markSent();
-              return handleSendMessage(message, attachmentUpload, replyToEventId);
+              return handleSendMessage(message, attachmentUpload, replyToEventId, mentionedUsers(message));
             }}
             onClearDraft={() => clearDraft(selectedConversationId)}
             onRestoreDraft={text => setDraft(selectedConversationId, text)}
