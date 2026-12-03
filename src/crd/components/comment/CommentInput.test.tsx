@@ -634,4 +634,14 @@ describe('CommentInput mention list placement', () => {
     expect(list).toHaveClass('max-h-72', 'w-72');
     expect(list.parentElement?.style.zIndex).toBe('1');
   });
+
+  test('from 640px up the list is never wider than a narrow input, so a chat panel does not clip it', async () => {
+    screenSize.isSmallScreen = false;
+    vi.spyOn(HTMLTextAreaElement.prototype, 'offsetWidth', 'get').mockReturnValue(190);
+    render(<CommentInput onSubmit={vi.fn()} mentionSearch={mentionSearch} />);
+
+    const list = await openList();
+
+    expect(list.style.maxWidth).toBe('190px');
+  });
 });
