@@ -22,7 +22,12 @@ const matrix = {
   expiresAt: '2099-01-01T00:00:00Z',
 };
 
-const mount = (data: V2FoundationQuery, pathname = '/spaces', refetch = vi.fn(), to?: string) => (
+const mount = (
+  data: V2FoundationQuery,
+  pathname = '/spaces',
+  refetch = vi.fn().mockResolvedValue(undefined),
+  to?: string
+) => (
   <MemoryRouter initialEntries={[pathname]}>
     <NativeFoundationContext value={{ data, loading: false, error: undefined, refetch }}>
       {to && <Navigate to={to} />}
@@ -130,7 +135,7 @@ describe('restarting an ended or failed session', () => {
 
   it('refetches the foundation when the session ends, and restarts it', async () => {
     vi.useFakeTimers();
-    const refetch = vi.fn();
+    const refetch = vi.fn().mockRejectedValue(new Error('offline'));
     bootstrap.mockResolvedValueOnce(undefined).mockImplementation(async (_, __, signal) => {
       await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
     });
@@ -144,7 +149,7 @@ describe('restarting an ended or failed session', () => {
 
   it('refetches the foundation instead of retrying a credential that has expired', async () => {
     vi.useFakeTimers();
-    const refetch = vi.fn();
+    const refetch = vi.fn().mockRejectedValue(new Error('offline'));
     bootstrap.mockRejectedValue(new Error('Matrix session metadata is invalid or expired'));
     const expired = { viewer: { ...viewer, matrix: { ...matrix, expiresAt: '2000-01-01T00:00:00Z' } } };
     render(mount(expired, '/spaces', refetch));

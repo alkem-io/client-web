@@ -33,7 +33,7 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
         setFailed(true);
         const expired = !(Date.parse(expiresAt) > Date.now());
         // The platform session may be gone: the foundation says so, and a signed-out viewer stops this effect.
-        if (ended || expired) void refetch();
+        if (ended || expired) void refetch().catch(() => undefined);
         if (attempts < 6 && !expired) {
           const timer = setTimeout(start, Math.min(2000 * 2 ** attempts, 60_000));
           attempts += 1;

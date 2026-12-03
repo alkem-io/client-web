@@ -6,33 +6,25 @@ import { quietSdkLogging } from './sdkLogging';
 type MatrixAccess = { userId: string; sessionBaseUrl: string; expiresAt: string };
 
 /**
- * Calls `wake` when chat's sync connection is likely dead: the page returns after
- * at least 30 s hidden, the browser reports `online`, or a visible page was
- * suspended (a closed lid gives no reliable visibility event; the clock jumps).
+ * Calls `wake` when chat's sync connection is likely dead: the page was not seen
+ * visible and running for at least 30 s, or the browser reports `online`.
+ * It does not rely on a `hidden` event: a closed lid or a suspended app can stop
+ * the page before one arrives, and only the clock shows the gap.
  */
 export function onWake(wake: () => void): () => void {
-  let hiddenAt = document.visibilityState === 'hidden' ? Date.now() : undefined;
-  let tick = Date.now();
-  const onVisibilityChange = () => {
-    if (document.visibilityState === 'hidden') {
-      hiddenAt ??= Date.now();
-      return;
-    }
-    const away = hiddenAt === undefined ? 0 : Date.now() - hiddenAt;
-    hiddenAt = undefined;
-    tick = Date.now();
+  let seen = Date.now();
+  const check = () => {
+    if (document.visibilityState !== 'visible') return;
+    const away = Date.now() - seen;
+    seen = Date.now();
     if (away >= 30_000) wake();
   };
-  const suspension = setInterval(() => {
-    const now = Date.now();
-    if (now - tick >= 40_000 && document.visibilityState === 'visible') wake();
-    tick = now;
-  }, 10_000);
-  document.addEventListener('visibilitychange', onVisibilityChange);
+  const running = setInterval(check, 10_000);
+  document.addEventListener('visibilitychange', check);
   window.addEventListener('online', wake);
   return () => {
-    clearInterval(suspension);
-    document.removeEventListener('visibilitychange', onVisibilityChange);
+    clearInterval(running);
+    document.removeEventListener('visibilitychange', check);
     window.removeEventListener('online', wake);
   };
 }

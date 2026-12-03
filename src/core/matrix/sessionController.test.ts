@@ -170,6 +170,19 @@ describe('the chat wake signal', () => {
     off();
   });
 
+  it('fires on return when the page was suspended before its hidden event arrived', () => {
+    const wake = vi.fn();
+    const off = onWake(wake);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    vi.setSystemTime(Date.now() + 50_000);
+    setVisibility('visible');
+    expect(wake).toHaveBeenCalledOnce();
+    // The return was handled: the next reading does not wake again.
+    vi.advanceTimersByTime(10_000);
+    expect(wake).toHaveBeenCalledOnce();
+    off();
+  });
+
   it('fires when a visible page was suspended, which the wall clock shows, and not while hidden', () => {
     const wake = vi.fn();
     const off = onWake(wake);
