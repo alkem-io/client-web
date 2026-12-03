@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countMentionsOf, mapPlainIndexToMarkupIndex, mentionIds } from './mentionMarkup';
+import { countMentionsOf, mapPlainIndexToMarkupIndex, mentionIds, mentionsAsPlainText } from './mentionMarkup';
 
 // Markup `[@John](abc-123) hello` renders as plain `@John hello`.
 const VALUE = '[@John](abc-123) hello';
@@ -57,5 +57,13 @@ describe('mentionIds', () => {
       'https://x/user/ann',
     ]);
     expect(mentionIds('no mentions, [link](https://x)')).toEqual([]);
+  });
+});
+
+describe('mentionsAsPlainText', () => {
+  it('shows each mention as the @name a reader sees and leaves other links alone', () => {
+    expect(mentionsAsPlainText('hi [@Ann Lee](https://x/user/ann), see [docs](https://x/docs)')).toBe(
+      'hi @Ann Lee, see [docs](https://x/docs)'
+    );
   });
 });
