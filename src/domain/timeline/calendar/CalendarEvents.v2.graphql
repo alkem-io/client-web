@@ -1,7 +1,8 @@
 fragment NativeCalendarEvent on Post {
   id
   handle
-  about { displayName description }
+  about { displayName description location }
+  tags
   content {
     ... on EventContent {
       allDay
@@ -17,7 +18,10 @@ fragment NativeCalendarEvent on Post {
   can { comment }
 }
 
+# The calendar's own space carries the calendar verdicts: legacy read CREATE, UPDATE and DELETE on the calendar
+# (16f797efe useCalendarEvents.ts:121-126), whose policy only inherits its space's (calendar.service.authorization.ts:40-44).
 query NativeSpaceEvents($space: UUID!, $includeSubspaces: Boolean!, $after: String) {
+  calendarSpace: node(id: $space) { id entityType ... on Space { can { createEvent update delete } } }
   spaceEvents(space: $space, includeSubspaces: $includeSubspaces, first: 500, after: $after) {
     edges {
       cursor
@@ -33,8 +37,6 @@ query NativeSpaceEvents($space: UUID!, $includeSubspaces: Boolean!, $after: Stri
 query NativeCalendarEventDetail($id: UUID!) {
   post(id: $id) {
     ...NativeCalendarEvent
-    about { location }
-    tags
     links { id title uri description }
     author {
       id
@@ -51,4 +53,29 @@ query NativeCalendarEventDetail($id: UUID!) {
       }
     }
   }
+}
+
+# A calendar event is an `event` post of its space (server app.SpaceBodyPost, space_events.sql); its schedule, type and
+# location are written by setEvent, its title, description and tags by updatePost.
+mutation CalendarCreateEvent($input: CreatePostInput!) {
+  createPost(input: $input) {
+    node { id entityType ... on Post { id handle space { id url } } }
+  }
+}
+
+mutation CalendarSetEvent($post: UUID!, $input: EventInput!) {
+  setEvent(post: $post, input: $input) {
+    ...NativeCalendarEvent
+    space { id url }
+  }
+}
+
+mutation CalendarUpdateEventAbout($id: UUID!, $about: UpdateAboutInput, $tags: [String!]) {
+  updatePost(id: $id, about: $about, tags: $tags) {
+    node { id entityType ... on Post { id about { displayName description } tags } }
+  }
+}
+
+mutation CalendarDeleteEvent($id: UUID!) {
+  deletePost(id: $id) { deletedId }
 }

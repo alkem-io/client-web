@@ -1,34 +1,39 @@
 query ExplorerRootSpaces($first: Int!, $after: String) {
   spaces(filter: { kind: SPACE, depths: [0], status: [ACTIVE] }, first: $first, after: $after) {
-    edges {
-      node {
-        id
-        depth
-        status
-        url
-        about {
-          displayName
-          tagline
-        }
-      }
-    }
-    pageInfo {
-      hasNextPage
-      endCursor
-    }
+    edges { node { ...NativeSpaceCard depth parent { id } } }
+    pageInfo { hasNextPage endCursor }
   }
 }
 
 query ExplorerSpaceTree($platform: UUID!, $after: String) {
-  subtree(root: $platform, maxDepth: 2, types: ["space"], stopAt: ["template"], first: 500, after: $after) {
+  subtree(root: $platform, maxDepth: 2, types: ["space"], stopAt: ["template"], first: 10, after: $after) {
     edges { node { id ... on Space { ...NativeSpaceCard depth parent { id } } } }
     pageInfo { hasNextPage endCursor }
   }
 }
 
 query ExplorerMemberSpaces($after: String) {
-  spaces(filter: { membership: true, includeChildren: true }, first: 500, after: $after) {
+  spaces(filter: { membership: true, includeChildren: true }, first: 10, after: $after) {
     edges { node { ...NativeSpaceCard depth parent { id } } }
     pageInfo { hasNextPage endCursor }
+  }
+}
+
+query NativeSpaceExplorerSearch($input: SearchInput!) {
+  search(input: $input) {
+    category
+    total
+    cursor
+    hits {
+      matched
+      node {
+        id
+        ... on Space {
+          ...NativeSpaceCard
+          depth
+          membership { status }
+        }
+      }
+    }
   }
 }

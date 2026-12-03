@@ -1,12 +1,12 @@
+import { ApolloError } from '@apollo/client';
 import { MockedProvider } from '@apollo/client/testing';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { CookiesProvider } from 'react-cookie';
 import { MemoryRouter, Outlet, Route, useLocation } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TopLevelRoutes } from './TopLevelRoutes';
 
-const viewer = vi.hoisted(() => ({ signedIn: false }));
+const viewer = vi.hoisted(() => ({ signedIn: false, outage: false, refetch: vi.fn(async () => undefined) }));
 // root.tsx mounts the AuthenticationProvider above the routes; these tests stand in its context (no second-factor
 // refusal) and the second-factor cases below set it, as upstream's tests do.
 const auth = vi.hoisted(() => ({ secondFactorRequired: false }));
@@ -22,7 +22,19 @@ vi.mock('@/core/auth/authentication/hooks/useSignUpReturnRedirect', () => ({ use
 vi.mock('@/core/foundation/NativeFoundationProvider', async () => {
   const { foundationTestData } = await import('@/core/foundation/foundationTestData');
   return {
-    useNativeFoundation: () => ({ data: foundationTestData(), loading: false, error: undefined, refetch: vi.fn() }),
+    useNativeFoundation: () => ({
+      data: viewer.outage ? undefined : foundationTestData(),
+      loading: false,
+      error: viewer.outage
+        ? new ApolloError({
+            networkError: Object.assign(new Error('session lookup failed'), {
+              statusCode: 503,
+              result: { errors: [{ extensions: { code: 'SESSION_STORE_UNAVAILABLE' } }] },
+            }),
+          })
+        : undefined,
+      refetch: viewer.refetch,
+    }),
   };
 });
 vi.mock('@/core/auth/authentication/routing/IdentityRoute', () => ({
@@ -31,8 +43,8 @@ vi.mock('@/core/auth/authentication/routing/IdentityRoute', () => ({
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({
     isAuthenticated: viewer.signedIn,
-    loading: false,
-    loadingMe: false,
+    loading: viewer.outage,
+    loadingMe: viewer.outage,
     userModel: viewer.signedIn ? { id: 'self' } : undefined,
   }),
 }));
@@ -89,6 +101,9 @@ vi.mock('@/main/crdPages/error/CrdRestrictedRoute', () => ({ CrdRestrictedRoute:
 vi.mock('@/main/crdPages/topLevelPages/documentation/CrdDocumentationPage', () => ({
   default: () => <main>Documentation page</main>,
 }));
+
+// The route table calls the mocked IdentityRoute while the module loads.
+const { TopLevelRoutes } = await import('./TopLevelRoutes');
 
 describe('initial explorer route', () => {
   it('makes the page available in the first commit without a lazy route fallback', () => {
@@ -211,6 +226,20 @@ describe('legacy user routes', () => {
       expect(await screen.findByText('User settings')).toBeInTheDocument();
     } finally {
       viewer.signedIn = false;
+    }
+  });
+
+  it('keeps the settings URL and retries Foundation at the gate during an outage', () => {
+    viewer.outage = true;
+    try {
+      atSecurity();
+      expect(screen.getByTestId('location')).toHaveTextContent('/user/me/settings/security?flow=test#passkeys');
+      fireEvent.click(within(screen.getByRole('alert')).getByRole('button'));
+      expect(viewer.refetch).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText('Authentication required')).not.toBeInTheDocument();
+    } finally {
+      viewer.outage = false;
+      viewer.refetch.mockClear();
     }
   });
 });

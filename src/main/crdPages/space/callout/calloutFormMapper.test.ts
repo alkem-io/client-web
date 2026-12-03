@@ -19,7 +19,6 @@ import {
   allowedActorsToServer,
   framingChipToServer,
   mapFormToCalloutCreationInput,
-  mapFormToCalloutUpdateInput,
   responseTypeToServer,
   tagsStringToArray,
 } from './calloutFormMapper';
@@ -35,8 +34,6 @@ const createOptions = {
   whiteboardFallbackDisplayName: 'Untitled whiteboard',
   collaboraFallbackDisplayName: 'Untitled document',
 };
-
-const updateOptions = { calloutId: 'callout-1' };
 
 const previewBlob: WhiteboardPreviewImage = {
   visualType: VisualType.Banner,
@@ -551,55 +548,6 @@ describe('mapFormToCalloutCreationInput — cross-cutting fields', () => {
     expect(create.input.contributionDefaults).not.toHaveProperty('content');
   });
 
-  it('contributionDefaults on update preserve existing default when source and clear are omitted', () => {
-    const update = mapFormToCalloutUpdateInput(
-      baseValues({
-        responseType: 'whiteboard',
-        contributionDefaults: { defaultDisplayName: '', postDescription: '', whiteboardContentAvailable: true },
-      }),
-      updateOptions
-    );
-    expect(update.input.contributionDefaults).toEqual({
-      defaultDisplayName: undefined,
-      postDescription: undefined,
-      draftWhiteboardID: undefined,
-      sourceWhiteboardID: undefined,
-      sourceCalloutID: undefined,
-      clearWhiteboardContent: undefined,
-    });
-  });
-
-  it('contributionDefaults on update send a live draft id instead of persisted source or clear fields', () => {
-    const update = mapFormToCalloutUpdateInput(
-      baseValues({
-        responseType: 'whiteboard',
-        contributionDefaults: {
-          defaultDisplayName: 'Default drawing',
-          postDescription: '',
-          whiteboardContentAvailable: true,
-          sourceWhiteboardId: 'source-whiteboard',
-          sourceCalloutId: 'source-callout',
-          clearWhiteboardContent: true,
-          whiteboardDraft: {
-            whiteboardID: 'draft-whiteboard',
-            sourceKey: 'source-callout:source-callout',
-          },
-        },
-      }),
-      updateOptions
-    );
-
-    expect(update.input.contributionDefaults).toEqual({
-      defaultDisplayName: 'Default drawing',
-      postDescription: undefined,
-      draftWhiteboardID: 'draft-whiteboard',
-      sourceWhiteboardID: undefined,
-      sourceCalloutID: undefined,
-      clearWhiteboardContent: undefined,
-    });
-    expect(JSON.stringify(update.input)).not.toContain('content');
-  });
-
   it('prePopulateLinkRows: only sent when responseType=link, blanks dropped', () => {
     const linkType = mapFormToCalloutCreationInput(
       baseValues({
@@ -660,7 +608,7 @@ describe('mapFormToCalloutCreationInput — cross-cutting fields', () => {
   });
 });
 
-describe('mapFormToCalloutCreationInput / mapFormToCalloutUpdateInput — card variant', () => {
+describe('mapFormToCalloutCreationInput — card variant', () => {
   it('create: sends spaces for the spaces chip, expanded', () => {
     const result = mapFormToCalloutCreationInput(
       baseValues({ framingChip: 'spaces', cardVariant: 'expanded' }),
@@ -677,30 +625,16 @@ describe('mapFormToCalloutCreationInput / mapFormToCalloutUpdateInput — card v
     expect(result.input.settings?.framing?.spaces).toEqual({ cardVariant: 'COMPACT' });
   });
 
-  it('update: sends spaces for the spaces chip', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({ framingChip: 'spaces', cardVariant: 'expanded' }),
-      updateOptions
-    );
-    expect(result.input.settings?.framing?.spaces).toEqual({ cardVariant: 'EXPANDED' });
-  });
-
-  it.each([
-    'contributors',
-    'whiteboard',
-    'none',
-  ] as const)('not sent for the "%s" chip — SPACES only, never reuses the contributors||spaces selection condition', chip => {
-    const created = mapFormToCalloutCreationInput(
-      baseValues({ framingChip: chip, cardVariant: 'expanded' }),
-      createOptions
-    );
-    expect(created.input.settings?.framing?.spaces).toBeUndefined();
-    const updated = mapFormToCalloutUpdateInput(
-      baseValues({ framingChip: chip, cardVariant: 'expanded' }),
-      updateOptions
-    );
-    expect(updated.input.settings?.framing?.spaces).toBeUndefined();
-  });
+  it.each(['contributors', 'whiteboard', 'none'] as const)(
+    'not sent for the "%s" chip — SPACES only, never reuses the contributors||spaces selection condition',
+    chip => {
+      const created = mapFormToCalloutCreationInput(
+        baseValues({ framingChip: chip, cardVariant: 'expanded' }),
+        createOptions
+      );
+      expect(created.input.settings?.framing?.spaces).toBeUndefined();
+    }
+  );
 
   it('the selection payload is byte-identical with and without the new field (independence)', () => {
     const withCompact = mapFormToCalloutCreationInput(
@@ -716,238 +650,6 @@ describe('mapFormToCalloutCreationInput / mapFormToCalloutUpdateInput — card v
       mode: CalloutSelectionMode.Custom,
       selectedIds: ['a', 'b'],
     });
-  });
-});
-
-describe('mapFormToCalloutUpdateInput', () => {
-  it('always emits ID + framing.type + trimmed displayName + description', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({ title: '  My title  ', description: 'desc' }),
-      updateOptions
-    );
-    expect(result.input.ID).toBe('callout-1');
-    expect(result.input.framing?.type).toBe(CalloutFramingType.None);
-    expect(result.input.framing?.profile?.displayName).toBe('My title');
-    expect(result.input.framing?.profile?.description).toBe('desc');
-  });
-
-  it('references: only rows with id pass; blank name/uri filtered out; tagsets absent without editMeta tagsetId', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({
-        referenceRows: [
-          { id: 'ref-1', name: 'A', uri: 'https://a', description: 'desc' },
-          { id: undefined, name: 'New row no id yet', uri: 'https://new', description: '' },
-          { id: 'ref-2', name: '', uri: 'https://no-title', description: '' },
-        ],
-      }),
-      updateOptions
-    );
-    expect(result.input.framing?.profile?.references).toEqual([
-      { ID: 'ref-1', name: 'A', uri: 'https://a', description: 'desc' },
-    ]);
-    expect(result.input.framing?.profile?.tagsets).toBeUndefined();
-  });
-
-  it('tagsets: included only when editMeta.framingProfileTagsetId is present', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({
-        tags: ['a', 'b'],
-        editMeta: {
-          framingProfileTagsetId: 'tagset-1',
-          framingProfileId: 'framing-profile-id',
-          originalReferenceIds: [],
-        },
-      }),
-      updateOptions
-    );
-    expect(result.input.framing?.profile?.tagsets).toEqual([{ ID: 'tagset-1', name: 'default', tags: ['a', 'b'] }]);
-  });
-
-  it('Whiteboard framing on update never sends whiteboard content / previewSettings (edited via collaborative dialog)', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({
-        framingChip: 'whiteboard',
-        whiteboardContent: '<wb/>',
-        whiteboardPreviewImages: [previewBlob],
-      }),
-      updateOptions
-    );
-    expect(result.input.framing?.type).toBe(CalloutFramingType.Whiteboard);
-    expect(result.input.framing).not.toHaveProperty('whiteboardContent');
-    expect(result.input.framing?.whiteboardPreviewSettings).toBeUndefined();
-    // Preview blobs still travel out-of-band when present
-    expect(result.whiteboardPreviewImages).toEqual([previewBlob]);
-  });
-
-  it('Memo framing on update never sends memo body (edited via dedicated dialog)', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({ framingChip: 'memo', memoMarkdown: '# body' }),
-      updateOptions
-    );
-    expect(result.input.framing?.type).toBe(CalloutFramingType.Memo);
-    expect(result.input.framing?.memoContent).toBeUndefined();
-  });
-
-  it('Link framing on update emits framing.link with editMeta.framingLinkId; omitted when id missing', () => {
-    const withId = mapFormToCalloutUpdateInput(
-      baseValues({
-        framingChip: 'cta',
-        linkUrl: 'https://x',
-        linkDisplayName: 'X',
-        editMeta: { framingLinkId: 'link-1', framingProfileId: 'framing-profile-id', originalReferenceIds: [] },
-      }),
-      updateOptions
-    );
-    expect(withId.input.framing?.link).toEqual({
-      ID: 'link-1',
-      uri: 'https://x',
-      profile: { displayName: 'X' },
-    });
-
-    const noId = mapFormToCalloutUpdateInput(
-      baseValues({ framingChip: 'cta', linkUrl: 'https://x', linkDisplayName: 'X' }),
-      updateOptions
-    );
-    expect(noId.input.framing?.link).toBeUndefined();
-  });
-
-  it('Link framing on update falls back to URL when displayName is blank', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({
-        framingChip: 'cta',
-        linkUrl: 'https://x',
-        linkDisplayName: '',
-        editMeta: { framingLinkId: 'link-1', framingProfileId: 'framing-profile-id', originalReferenceIds: [] },
-      }),
-      updateOptions
-    );
-    expect(result.input.framing?.link?.profile?.displayName).toBe('https://x');
-  });
-
-  it('Poll framing on update emits poll.title only — options flow through dedicated mutations', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({
-        framingChip: 'poll',
-        pollQuestion: 'Updated?',
-        pollOptions: [{ text: 'Yes' }, { text: 'No' }],
-      }),
-      updateOptions
-    );
-    expect(result.input.framing?.poll).toEqual({ title: 'Updated?' });
-  });
-
-  it('contribution settings on update omit allowedTypes; absent when responseType=none', () => {
-    const noResponse = mapFormToCalloutUpdateInput(baseValues({ responseType: 'none' }), updateOptions);
-    expect(noResponse.input.settings?.contribution).toBeUndefined();
-
-    const post = mapFormToCalloutUpdateInput(
-      baseValues({ responseType: 'post', contributionCommentsEnabled: false }),
-      updateOptions
-    );
-    expect(post.input.settings?.contribution).toEqual({
-      enabled: true,
-      canAddContributions: CalloutAllowedActors.Members,
-      commentsEnabled: false,
-    });
-    expect((post.input.settings?.contribution as { allowedTypes?: unknown }).allowedTypes).toBeUndefined();
-  });
-
-  it('contributionDefaults on update: post/memo use Markdown; whiteboard uses source id or explicit clear', () => {
-    const post = mapFormToCalloutUpdateInput(
-      baseValues({
-        responseType: 'post',
-        contributionDefaults: {
-          defaultDisplayName: 'Name',
-          postDescription: 'desc',
-          whiteboardContentAvailable: false,
-        },
-      }),
-      updateOptions
-    );
-    expect(post.input.contributionDefaults).toEqual({
-      defaultDisplayName: 'Name',
-      postDescription: 'desc',
-      draftWhiteboardID: undefined,
-      sourceWhiteboardID: undefined,
-      sourceCalloutID: undefined,
-      clearWhiteboardContent: undefined,
-    });
-
-    const wb = mapFormToCalloutUpdateInput(
-      baseValues({
-        responseType: 'whiteboard',
-        contributionDefaults: {
-          defaultDisplayName: 'N',
-          postDescription: 'p',
-          whiteboardContentAvailable: true,
-          sourceWhiteboardId: 'source-wb',
-          sourceCalloutId: 'source-callout',
-        },
-      }),
-      updateOptions
-    );
-    expect(wb.input.contributionDefaults).toEqual({
-      defaultDisplayName: 'N',
-      postDescription: undefined,
-      draftWhiteboardID: undefined,
-      sourceWhiteboardID: 'source-wb',
-      sourceCalloutID: 'source-callout',
-      clearWhiteboardContent: undefined,
-    });
-
-    const memo = mapFormToCalloutUpdateInput(
-      baseValues({
-        responseType: 'memo',
-        contributionDefaults: {
-          defaultDisplayName: '',
-          postDescription: 'p',
-          whiteboardContentAvailable: false,
-        },
-      }),
-      updateOptions
-    );
-    expect(memo.input.contributionDefaults).toEqual({
-      defaultDisplayName: undefined,
-      postDescription: 'p',
-      draftWhiteboardID: undefined,
-      sourceWhiteboardID: undefined,
-      sourceCalloutID: undefined,
-      clearWhiteboardContent: undefined,
-    });
-
-    const none = mapFormToCalloutUpdateInput(baseValues({ responseType: 'none' }), updateOptions);
-    expect(none.input.contributionDefaults).toBeUndefined();
-  });
-
-  it('whiteboardPreviewImages: emitted only for Whiteboard framing with blobs', () => {
-    const memoWithBlob = mapFormToCalloutUpdateInput(
-      baseValues({ framingChip: 'memo', whiteboardPreviewImages: [previewBlob] }),
-      updateOptions
-    );
-    expect(memoWithBlob.whiteboardPreviewImages).toBeUndefined();
-
-    const wbNoBlob = mapFormToCalloutUpdateInput(
-      baseValues({ framingChip: 'whiteboard', whiteboardPreviewImages: [] }),
-      updateOptions
-    );
-    expect(wbNoBlob.whiteboardPreviewImages).toBeUndefined();
-
-    const wbWithBlob = mapFormToCalloutUpdateInput(
-      baseValues({ framingChip: 'whiteboard', whiteboardPreviewImages: [previewBlob] }),
-      updateOptions
-    );
-    expect(wbWithBlob.whiteboardPreviewImages).toEqual([previewBlob]);
-  });
-
-  it('pre-populate links are never sent on update (spec D19)', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({
-        responseType: 'link',
-        prePopulateLinkRows: [{ title: 'X', url: 'https://x', description: '' }],
-      }),
-      updateOptions
-    );
-    expect((result.input as { contributions?: unknown }).contributions).toBeUndefined();
   });
 });
 
@@ -1022,38 +724,6 @@ describe('mapFormToCalloutCreationInput — selection settings (feature 025)', (
   });
 });
 
-describe('mapFormToCalloutUpdateInput — selection settings (feature 025)', () => {
-  it('contributors chip: auto mode serializes to AUTO with current selectedIds (non-destructive)', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({ framingChip: 'contributors', selectionMode: 'auto', selectedIds: ['id-1'] }),
-      updateOptions
-    );
-    expect(result.input.settings?.framing?.selection).toEqual({
-      mode: CalloutSelectionMode.Auto,
-      selectedIds: ['id-1'],
-    });
-  });
-
-  it('spaces chip: custom mode serializes correctly', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({ framingChip: 'spaces', selectionMode: 'custom', selectedIds: ['s-1', 's-2'] }),
-      updateOptions
-    );
-    expect(result.input.settings?.framing?.selection).toEqual({
-      mode: CalloutSelectionMode.Custom,
-      selectedIds: ['s-1', 's-2'],
-    });
-  });
-
-  it('non-collection framing chips omit selection from the update payload', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({ framingChip: 'none', selectionMode: 'custom', selectedIds: ['id-1'] }),
-      updateOptions
-    );
-    expect(result.input.settings?.framing?.selection).toBeUndefined();
-  });
-});
-
 // --- mapView write-path plumbing ---
 
 describe('mapFormToCalloutCreationInput — mapView', () => {
@@ -1092,47 +762,6 @@ describe('mapFormToCalloutCreationInput — mapView', () => {
         contributorCollection: { ...EMPTY_CALLOUT_FORM_VALUES.contributorCollection, mapView: view },
       }),
       createOptions
-    );
-    expect(result.input.settings?.framing?.contributors).toBeUndefined();
-  });
-});
-
-describe('mapFormToCalloutUpdateInput — mapView', () => {
-  it('update with a captured view sends the mapView object', () => {
-    const view = { longitude: 13.4, latitude: 52.5, zoom: 12 };
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({
-        framingChip: 'contributors',
-        contributorCollection: { ...EMPTY_CALLOUT_FORM_VALUES.contributorCollection, mapView: view },
-      }),
-      updateOptions
-    );
-    expect(result.input.settings?.framing?.contributors?.mapView).toEqual({
-      longitude: 13.4,
-      latitude: 52.5,
-      zoom: 12,
-    });
-  });
-
-  it('update with mapView=null sends explicit null (reset-to-automatic)', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({
-        framingChip: 'contributors',
-        contributorCollection: { ...EMPTY_CALLOUT_FORM_VALUES.contributorCollection, mapView: null },
-      }),
-      updateOptions
-    );
-    expect(result.input.settings?.framing?.contributors?.mapView).toBeNull();
-  });
-
-  it('non-contributors framing update omits contributors from the payload', () => {
-    const view = { longitude: 0, latitude: 0, zoom: 5 };
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({
-        framingChip: 'none',
-        contributorCollection: { ...EMPTY_CALLOUT_FORM_VALUES.contributorCollection, mapView: view },
-      }),
-      updateOptions
     );
     expect(result.input.settings?.framing?.contributors).toBeUndefined();
   });
@@ -1203,15 +832,5 @@ describe('Form framing', () => {
       createOptions
     );
     expect(result.input.framing.form).toBeUndefined();
-  });
-
-  it('update never sends the form definition through updateCallout', () => {
-    const result = mapFormToCalloutUpdateInput(
-      baseValues({ framingChip: 'form', formQuestions: questions }),
-      updateOptions
-    );
-    expect(result.input.framing?.type).toBe(CalloutFramingType.Form);
-    expect(result.input.framing).not.toHaveProperty('form');
-    expect(JSON.stringify(result.input)).not.toContain('questions');
   });
 });

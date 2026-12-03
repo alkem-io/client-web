@@ -12,6 +12,12 @@ const deferred = <T,>() => {
   return { promise, resolve, reject };
 };
 
+const session = {
+  attemptId: 'attempt-1',
+  previewUrl: '/api/files/preview-1',
+  redirectUrl: 'https://cleverbase.example/authorize',
+};
+
 describe('useMemoSigningFlow', () => {
   it('shows preparation immediately and waits for durability before asking the server to render', async () => {
     const durability = deferred<void>();
@@ -20,12 +26,12 @@ describe('useMemoSigningFlow', () => {
       order.push('durability');
       await durability.promise;
     });
-    const prepare = vi.fn(async () => {
-      order.push('prepare');
-      return { attemptId: 'attempt-1', previewUrl: '/snapshot/attempt-1' };
+    const requestSignature = vi.fn(async () => {
+      order.push('requestSignature');
+      return session;
     });
     const { result } = renderHook(() =>
-      useMemoSigningFlow({ memoId: 'memo-1', requestDurability, prepare, continueSigning: vi.fn(), navigate: vi.fn() })
+      useMemoSigningFlow({ documentId: 'memo-1', requestDurability, requestSignature, navigate: vi.fn() })
     );
 
     let preparation!: Promise<void>;
@@ -36,25 +42,37 @@ describe('useMemoSigningFlow', () => {
     });
     expect(result.current.stage).toBe('preparing');
     expect(requestDurability).toHaveBeenCalledOnce();
-    expect(prepare).not.toHaveBeenCalled();
+    expect(requestSignature).not.toHaveBeenCalled();
 
     await act(async () => {
       durability.resolve();
       await Promise.all([preparation, duplicate]);
     });
-    expect(order).toEqual(['durability', 'prepare']);
+    expect(order).toEqual(['durability', 'requestSignature']);
+    expect(requestSignature).toHaveBeenCalledWith('memo-1');
     expect(result.current.stage).toBe('preview');
-    expect(result.current.attempt).toEqual({ attemptId: 'attempt-1', previewUrl: '/snapshot/attempt-1' });
+    expect(result.current.attempt).toEqual(session);
+  });
+
+  it('signs an Office or PDF document as saved, with no durability request', async () => {
+    const requestSignature = vi.fn(async () => session);
+    const { result } = renderHook(() =>
+      useMemoSigningFlow({ documentId: 'document-1', requestSignature, navigate: vi.fn() })
+    );
+
+    await act(() => result.current.prepare());
+
+    expect(requestSignature).toHaveBeenCalledWith('document-1');
+    expect(result.current.stage).toBe('preview');
   });
 
   it('does not claim the exact copy was prepared when offline durability fails', async () => {
-    const prepare = vi.fn();
+    const requestSignature = vi.fn();
     const { result } = renderHook(() =>
       useMemoSigningFlow({
-        memoId: 'memo-1',
+        documentId: 'memo-1',
         requestDurability: () => Promise.reject(new Error('offline')),
-        prepare,
-        continueSigning: vi.fn(),
+        requestSignature,
         navigate: vi.fn(),
       })
     );
@@ -62,171 +80,104 @@ describe('useMemoSigningFlow', () => {
     await act(() => result.current.prepare());
 
     expect(result.current.stage).toBe('prepare-error');
-    expect(prepare).not.toHaveBeenCalled();
+    expect(requestSignature).not.toHaveBeenCalled();
   });
 
-  it.each([
-    'durability',
-    'prepare',
-  ] as const)('clears the previous attempt when a later %s request fails', async failurePoint => {
-    const previousAttempt = { attemptId: 'attempt-1', previewUrl: '/snapshot/attempt-1' };
-    const requestDurability =
-      failurePoint === 'durability'
-        ? vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'))
-        : vi.fn().mockResolvedValue(undefined);
-    const prepare =
-      failurePoint === 'prepare'
-        ? vi.fn().mockResolvedValueOnce(previousAttempt).mockRejectedValueOnce(new Error('prepare failed'))
-        : vi.fn().mockResolvedValue(previousAttempt);
-    const { result } = renderHook(() =>
-      useMemoSigningFlow({ memoId: 'memo-1', requestDurability, prepare, continueSigning: vi.fn(), navigate: vi.fn() })
-    );
+  it.each(['durability', 'requestSignature'] as const)(
+    'clears the previous attempt when a later %s request fails',
+    async failurePoint => {
+      const requestDurability =
+        failurePoint === 'durability'
+          ? vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'))
+          : vi.fn().mockResolvedValue(undefined);
+      const requestSignature =
+        failurePoint === 'requestSignature'
+          ? vi.fn().mockResolvedValueOnce(session).mockRejectedValueOnce(new Error('render failed'))
+          : vi.fn().mockResolvedValue(session);
+      const { result } = renderHook(() =>
+        useMemoSigningFlow({ documentId: 'memo-1', requestDurability, requestSignature, navigate: vi.fn() })
+      );
 
-    await act(() => result.current.prepare());
-    expect(result.current.attempt).toEqual(previousAttempt);
+      await act(() => result.current.prepare());
+      expect(result.current.attempt).toEqual(session);
 
-    await act(() => result.current.prepare());
+      await act(() => result.current.prepare());
 
-    expect(result.current.stage).toBe('prepare-error');
-    expect(result.current.attempt).toBeUndefined();
-  });
-
-  it('continues the prepared attempt once and performs a full browser navigation', async () => {
-    const authorization = deferred<string>();
-    const continueSigning = vi.fn(() => authorization.promise);
-    const navigate = vi.fn();
-    const { result } = renderHook(() =>
-      useMemoSigningFlow({
-        memoId: 'memo-1',
-        requestDurability: vi.fn(),
-        prepare: () => Promise.resolve({ attemptId: 'attempt-1', previewUrl: '/snapshot/attempt-1' }),
-        continueSigning,
-        navigate,
-      })
-    );
-
-    await act(() => result.current.prepare());
-    let first!: Promise<void>;
-    let duplicate!: Promise<void>;
-    act(() => {
-      first = result.current.continueSigning();
-      duplicate = result.current.continueSigning();
-    });
-    expect(result.current.stage).toBe('continuing');
-    expect(continueSigning).toHaveBeenCalledTimes(1);
-    expect(continueSigning).toHaveBeenCalledWith('attempt-1');
-
-    await act(async () => {
-      authorization.resolve('https://cleverbase.example/authorize');
-      await Promise.all([first, duplicate]);
-    });
-    expect(navigate).toHaveBeenCalledOnce();
-    expect(navigate).toHaveBeenCalledWith('https://cleverbase.example/authorize');
-  });
+      expect(result.current.stage).toBe('prepare-error');
+      expect(result.current.attempt).toBeUndefined();
+    }
+  );
 
   it.each([
     [
       'framing',
-      {
-        userId: 'user-1',
-        memoId: 'memo-1',
-        kind: 'framing',
-        calloutId: 'callout-1',
-      },
+      { userId: 'user-1', documentId: 'memo-1', documentKind: 'memo', kind: 'framing', calloutId: 'callout-1' },
     ],
     [
       'contribution',
       {
         userId: 'user-1',
-        memoId: 'memo-2',
+        documentId: 'whiteboard-2',
+        documentKind: 'whiteboard',
         kind: 'contribution',
         calloutId: 'callout-1',
         contributionId: 'contribution-1',
       },
     ],
-  ] as const)('stores one minimal %s return record after continuation and before navigation', async (_kind, returnContext) => {
-    vi.restoreAllMocks();
-    window.sessionStorage.clear();
-    const authorization = deferred<string>();
-    const order: string[] = [];
-    const continueSigning = vi.fn(async () => {
-      const authorizeUrl = await authorization.promise;
-      order.push('continuation-resolved');
-      return authorizeUrl;
-    });
-    const navigate = vi.fn(() => order.push('navigate'));
-    const storagePrototype = Object.getPrototypeOf(window.sessionStorage) as Storage;
-    const originalSetItem = storagePrototype.setItem;
-    const setItem = vi.spyOn(storagePrototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
-      order.push('store');
-      return originalSetItem.call(this, key, value);
-    });
-    const options = {
-      memoId: returnContext.memoId,
-      requestDurability: vi.fn(),
-      prepare: () => Promise.resolve({ attemptId: 'attempt-1', previewUrl: '/snapshot/attempt-1' }),
-      continueSigning,
-      navigate,
-      returnContext,
-    } as Parameters<typeof useMemoSigningFlow>[0] & { returnContext: typeof returnContext };
-    const { result } = renderHook(() => useMemoSigningFlow(options));
+  ] as const)(
+    'Continue stores one minimal %s return record, then navigates to the consent once',
+    async (_kind, returnContext) => {
+      window.sessionStorage.clear();
+      const order: string[] = [];
+      const navigate = vi.fn(() => order.push('navigate'));
+      const storagePrototype = Object.getPrototypeOf(window.sessionStorage) as Storage;
+      const originalSetItem = storagePrototype.setItem;
+      const setItem = vi.spyOn(storagePrototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+        order.push('store');
+        return originalSetItem.call(this, key, value);
+      });
+      const { result } = renderHook(() =>
+        useMemoSigningFlow({
+          documentId: returnContext.documentId,
+          requestSignature: () => Promise.resolve(session),
+          navigate,
+          returnContext,
+        })
+      );
 
-    await act(() => result.current.prepare());
-    let continuation!: Promise<void>;
-    act(() => {
-      continuation = result.current.continueSigning();
-    });
-    expect(continueSigning).toHaveBeenCalledOnce();
-    expect(setItem).not.toHaveBeenCalled();
-    expect(navigate).not.toHaveBeenCalled();
+      await act(() => result.current.prepare());
+      act(() => result.current.continueSigning());
 
-    await act(async () => {
-      authorization.resolve('https://cleverbase.example/authorize');
-      await continuation;
-    });
+      expect(result.current.stage).toBe('continuing');
+      expect(navigate).toHaveBeenCalledOnce();
+      expect(navigate).toHaveBeenCalledWith('https://cleverbase.example/authorize');
+      expect(setItem).toHaveBeenCalledOnce();
+      expect(setItem.mock.calls[0]?.[0]).toBe('alkemio.memo-signing-return.v1:attempt-1');
+      expect(JSON.parse(setItem.mock.calls[0]?.[1] ?? '{}')).toEqual({
+        version: 1,
+        expiresAt: expect.any(Number),
+        attemptId: 'attempt-1',
+        ...returnContext,
+      });
+      expect(order).toEqual(['store', 'navigate']);
+      setItem.mockRestore();
+    }
+  );
 
-    expect(setItem).toHaveBeenCalledOnce();
-    expect(setItem.mock.calls[0]?.[0]).toBe('alkemio.memo-signing-return.v1:attempt-1');
-    expect(JSON.parse(setItem.mock.calls[0]?.[1] ?? '{}')).toEqual({
-      version: 1,
-      expiresAt: expect.any(Number),
-      attemptId: 'attempt-1',
-      ...returnContext,
-    });
-    expect(Object.keys(JSON.parse(setItem.mock.calls[0]?.[1] ?? '{}')).sort()).toEqual(
-      [
-        'version',
-        'expiresAt',
-        'attemptId',
-        'userId',
-        'memoId',
-        'kind',
-        'calloutId',
-        ...('contributionId' in returnContext ? ['contributionId'] : []),
-      ].sort()
-    );
-    expect(order).toEqual(['continuation-resolved', 'store', 'navigate']);
-    setItem.mockRestore();
-  });
-
-  it('surfaces a consumed continuation failure without navigating', async () => {
-    const continueSigning = vi.fn(() => Promise.reject(new Error('gateway unavailable')));
+  it('surfaces a session without a consent URL as a continuation failure, without navigating', async () => {
     const navigate = vi.fn();
     const { result } = renderHook(() =>
       useMemoSigningFlow({
-        memoId: 'memo-1',
-        requestDurability: vi.fn(),
-        prepare: () => Promise.resolve({ attemptId: 'attempt-1', previewUrl: '/snapshot/attempt-1' }),
-        continueSigning,
+        documentId: 'memo-1',
+        requestSignature: () => Promise.resolve({ ...session, redirectUrl: null }),
         navigate,
       })
     );
 
     await act(() => result.current.prepare());
-    await act(() => result.current.continueSigning());
+    act(() => result.current.continueSigning());
 
     expect(result.current.stage).toBe('continue-error');
-    expect(continueSigning).toHaveBeenCalledOnce();
     expect(navigate).not.toHaveBeenCalled();
   });
 });

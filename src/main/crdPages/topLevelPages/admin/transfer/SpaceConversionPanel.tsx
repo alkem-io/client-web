@@ -24,6 +24,7 @@ export function SpaceConversionPanel() {
     space,
     resolvedLevel,
     accountOwnerName,
+    communityCounts,
     siblingSubspaces,
     error,
     loading,
@@ -136,13 +137,23 @@ export function SpaceConversionPanel() {
         loading={loading}
       />
 
-      {error ? <p className="text-body text-destructive">{tApp(error)}</p> : null}
+      {error ? <p className="text-body text-destructive">{error}</p> : null}
 
       {resolved && (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1 text-body">
             <p>{t('transfer.spaceConversion.resolvedLevel', { level: resolvedLevel ?? '' })}</p>
             {accountOwnerName ? <p>{t('transfer.currentAccount', { name: accountOwnerName })}</p> : null}
+            {communityCounts ? (
+              <p>
+                {tApp('pages.admin.spaceConversion.communityMembersSummary', {
+                  members: communityCounts.memberUsers,
+                  leads: communityCounts.leadUsers,
+                  orgs: communityCounts.memberOrganizations + communityCounts.leadOrganizations,
+                  vcs: communityCounts.virtualContributors,
+                })}
+              </p>
+            ) : null}
           </div>
 
           {isL0 && <p className="text-body text-muted-foreground">{t('transfer.spaceConversion.noConversions')}</p>}
@@ -359,7 +370,11 @@ export function SpaceConversionPanel() {
         }}
         variant="destructive"
         title={t('transfer.spaceMove.confirmTitle')}
-        description={t('transfer.spaceMove.confirmDescription')}
+        description={tApp(
+          pendingOp === 'movel1l2'
+            ? 'pages.admin.spaceConversion.moveL1ToL2.confirmWarning'
+            : 'pages.admin.spaceConversion.moveL1ToL0.confirmWarning'
+        )}
         confirmLabel={t('transfer.spaceMove.move')}
         loading={mutationLoading || moveConfirmDisabled}
         onConfirm={() => {

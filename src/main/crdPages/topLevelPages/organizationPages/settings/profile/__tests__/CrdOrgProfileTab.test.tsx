@@ -20,25 +20,22 @@ vi.mock('react-i18next', () => ({
     t: (key: string, options?: { ns?: string }) => `${options?.ns ?? ns ?? 'tab'}:${key}`,
   }),
 }));
-vi.mock('@/main/crdPages/markdown/MarkdownUploadScope', () => ({
-  MarkdownUploadScope: ({ children }: { children: (upload: undefined) => React.ReactNode }) => children(undefined),
-}));
+vi.mock('@/main/crdPages/markdown/useNativeMarkdownUpload', () => ({ useNativeMarkdownUpload: () => ({}) }));
 vi.mock('@/domain/community/organization/hooks/useOrganizationContext', () => ({
   useOrganizationContext: () => ({ organizationId: 'org-1' }),
 }));
-vi.mock('@/domain/storage/StorageBucket/useStorageConfig', () => ({ default: () => ({ storageConfig: undefined }) }));
 vi.mock('@/main/crdPages/utils/useCityOptions', () => ({
   useCityOptions: () => ({ options: [], onRequest: vi.fn() }),
 }));
-vi.mock('@/main/crdPages/utils/useReferenceFileUpload', () => ({
-  useReferenceFileUpload: () => ({ onFileUpload: vi.fn(), accept: undefined, canUpload: true, uploading }),
+vi.mock('@/main/crdPages/utils/useNativeReferenceFileUpload', () => ({
+  useNativeReferenceFileUpload: () => ({ onFileUpload: vi.fn(), accept: undefined, canUpload: true, uploading }),
 }));
 vi.mock('@/main/crdPages/topLevelPages/common/settingsUnsavedChanges', () => ({
   useSettingsTabUnsavedChanges: (next: TabUnsavedChanges) => published(next),
 }));
 vi.mock('../useOrgProfileTabData', () => ({
   default: () => ({
-    values: null,
+    values: { references: [] },
     loading: false,
     pendingAvatarCrop: null,
     unsaved,

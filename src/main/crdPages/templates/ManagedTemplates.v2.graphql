@@ -1,0 +1,34 @@
+query ManagedTemplates($scope: UUID!) {
+  templates(scope: $scope) {
+    ...InnovationLibraryTemplateCard
+    can { update }
+    body { ... on Post { tags } }
+    ready
+  }
+}
+
+mutation NativeCreateManagedTemplate(
+  $scope: UUID!
+  $kind: TemplateKind!
+  $init: TemplateInitInput!
+  $about: UpdateAboutInput!
+) {
+  createTemplate(scope: $scope, kind: $kind, init: $init, about: $about) {
+    node { id }
+  }
+}
+
+mutation NativeUpdateManagedTemplate(
+  $id: UUID!
+  $about: UpdateAboutInput
+  $tags: [String!]
+  $init: TemplateInitInput
+) {
+  updateTemplate(id: $id, about: $about, tags: $tags, init: $init) {
+    node { id }
+  }
+}
+
+mutation NativeDeleteManagedTemplate($id: UUID!) {
+  deleteTemplate(id: $id) { deletedId }
+}

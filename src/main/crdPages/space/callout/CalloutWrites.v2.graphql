@@ -1,0 +1,14 @@
+# The callout menu's and dialogs' native post writes (server posts.graphql): delete a callout or a response, and the
+# Draft/Published visibility as the post lifecycle's publish/unpublish events.
+mutation CalloutDeletePost($id: UUID!) {
+  deletePost(id: $id) { deletedId }
+}
+
+mutation CalloutSetPostStatus($id: UUID!, $event: String!, $notify: Boolean) {
+  setPostStatus(id: $id, event: $event, notify: $notify) { id postStatus: status }
+}
+
+# A poll is its post: close and reopen are the post's poll events (server post_poll.go SetPollStatus).
+mutation CalloutSetPollStatus($post: UUID!, $event: String!) {
+  setPollStatus(post: $post, event: $event) { id }
+}

@@ -114,11 +114,10 @@ export default function CrdSpaceSettingsPage() {
   const guard = useDirtyTabGuardContext();
 
   // The space exists: inline images go through the native file contract (useNativeMarkdownUpload). Creating a
-  // subspace has no bucket yet, so it uploads against the parent space's bucket flagged temporary (server GCs it if
-  // the create is abandoned) — mirrors MUI. The ambient `StorageConfigContextProvider` (locationType="space") is
-  // mounted by `CrdSpacePageLayout` / `CrdSubspacePageLayout`.
+  // subspace has no storage yet, so it uploads to the owner of the ambient `StorageConfigContextProvider`
+  // (locationType="space", mounted by `CrdSpacePageLayout` / `CrdSubspacePageLayout`).
   const md = useNativeMarkdownUpload(spaceId);
-  const mdCreate = useMarkdownEditorIntegration({ temporaryLocation: true });
+  const mdCreate = useMarkdownEditorIntegration();
 
   const isTabVisible = (id: (typeof visibleTabs)[number]) => visibleTabs.includes(id);
 

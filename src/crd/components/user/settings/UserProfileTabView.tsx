@@ -181,14 +181,25 @@ export function UserProfileTabView(props: UserProfileViewProps) {
         >
           {/* Spec 097 FR-021a (#10180): contact details sit with the social links. */}
           <div className="mb-4">
-            <TextField
-              label={t('user.profile.identity.phone.label')}
-              hint={t('user.profile.identity.phone.hint')}
-              value={values.phone}
-              icon={Phone}
-              error={isValidPhoneOrEmpty(values.phone) ? undefined : t('user.profile.identity.phone.invalidFormat')}
-              onChange={next => onChange({ phone: next })}
-            />
+            {values.phone === null ? (
+              // No phone read: the field says so instead of showing an empty number.
+              <TextField
+                label={t('user.profile.identity.phone.label')}
+                hint={t('user.profile.identity.phone.unavailable')}
+                value=""
+                icon={Phone}
+                readOnly={true}
+              />
+            ) : (
+              <TextField
+                label={t('user.profile.identity.phone.label')}
+                hint={t('user.profile.identity.phone.hint')}
+                value={values.phone}
+                icon={Phone}
+                error={isValidPhoneOrEmpty(values.phone) ? undefined : t('user.profile.identity.phone.invalidFormat')}
+                onChange={next => onChange({ phone: next })}
+              />
+            )}
           </div>
           <SocialLinksFields
             values={{

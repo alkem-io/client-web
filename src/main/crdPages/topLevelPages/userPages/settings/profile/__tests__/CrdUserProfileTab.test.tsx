@@ -20,16 +20,30 @@ vi.mock('react-i18next', () => ({
     t: (key: string, options?: { ns?: string }) => `${options?.ns ?? ns ?? 'tab'}:${key}`,
   }),
 }));
-vi.mock('@/main/crdPages/markdown/MarkdownUploadScope', () => ({
-  MarkdownUploadScope: ({ children }: { children: (upload: undefined) => React.ReactNode }) => children(undefined),
+// The bio images and reference files go through the native file contract on the user.
+const markdownOwner = vi.hoisted(() => vi.fn());
+vi.mock('@/main/crdPages/markdown/useNativeMarkdownUpload', () => ({
+  useNativeMarkdownUpload: (owner: string | undefined) => {
+    markdownOwner(owner);
+    return { onImageUpload: vi.fn(), iframeAllowedUrls: [], onError: vi.fn() };
+  },
 }));
 vi.mock('../../../useUserPageRouteContext', () => ({ default: () => ({ userId: 'user-1' }) }));
-vi.mock('@/domain/storage/StorageBucket/useStorageConfig', () => ({ default: () => ({ storageConfig: undefined }) }));
 vi.mock('@/main/crdPages/utils/useCityOptions', () => ({
   useCityOptions: () => ({ options: [], onRequest: vi.fn() }),
 }));
-vi.mock('@/main/crdPages/utils/useReferenceFileUpload', () => ({
-  useReferenceFileUpload: () => ({ onFileUpload: vi.fn(), accept: undefined, canUpload: true, uploading }),
+const referenceUpload = vi.hoisted(() => vi.fn());
+vi.mock('@/main/crdPages/utils/useNativeReferenceFileUpload', () => ({
+  useNativeReferenceFileUpload: (owner: string | undefined, limits: unknown) => {
+    referenceUpload(owner, limits);
+    return { onFileUpload: vi.fn(), accept: '.pdf', canUpload: true, uploading };
+  },
+}));
+// The legacy storage reads are never used by the tab.
+vi.mock('@/domain/storage/StorageBucket/useStorageConfig', () => ({
+  default: () => {
+    throw new Error('Unserved query');
+  },
 }));
 vi.mock('@/main/crdPages/topLevelPages/common/settingsUnsavedChanges', () => ({
   useSettingsTabUnsavedChanges: (next: TabUnsavedChanges) => published(next),
@@ -41,6 +55,7 @@ vi.mock('../useUserProfileTabData', () => ({
     pendingAvatarCrop: null,
     unsaved,
     resetGeneration: 7,
+    uploadLimits: { maxFileSize: 1024, allowedMimeTypes: ['application/pdf'], canUpload: true },
   }),
 }));
 vi.mock('@/crd/components/user/settings/UserProfileTabView', () => ({
@@ -80,5 +95,15 @@ describe('CrdUserProfileTab — no Save while files upload', () => {
   it("keys the references editor on the data hook's resetGeneration", () => {
     render(<CrdUserProfileTab />);
     expect(viewProps.mock.calls[viewProps.mock.calls.length - 1][0].referencesKey).toBe(7);
+  });
+
+  it("uploads the bio's images and the reference files on the user, under the platform's limits", () => {
+    render(<CrdUserProfileTab />);
+    expect(markdownOwner).toHaveBeenCalledWith('user-1');
+    expect(referenceUpload).toHaveBeenCalledWith('user-1', {
+      maxFileSize: 1024,
+      allowedMimeTypes: ['application/pdf'],
+      canUpload: true,
+    });
   });
 });

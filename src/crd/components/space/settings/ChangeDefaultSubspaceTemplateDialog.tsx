@@ -44,7 +44,7 @@ export function ChangeDefaultSubspaceTemplateDialog({
   onSave,
   saving = false,
 }: ChangeDefaultSubspaceTemplateDialogProps) {
-  const { t } = useTranslation('crd-spaceSettings');
+  const { t } = useTranslation(['crd-spaceSettings', 'crd-common']);
 
   const [selected, setSelected] = useState<string>(currentTemplateId ?? '');
   const [touched, setTouched] = useState(false);
@@ -78,11 +78,15 @@ export function ChangeDefaultSubspaceTemplateDialog({
             <Trans
               t={t}
               i18nKey="subspaces.defaultTemplate.dialog.description"
-              defaults="Below you can choose between the Templates collected in the Space Template Library. If you're looking to create new Templates or explore additional Templates, <library>click here</library> to access this library."
+              defaults="Below you can choose between the Templates collected in the Space Template Library. If you're looking to create new Templates or explore additional Templates, open the <library>Space Template Library</library>."
               components={{
                 library: (
-                  <a href={libraryHref} className="underline text-primary hover:no-underline">
-                    click here
+                  <a
+                    href={libraryHref}
+                    aria-label={t('common.templateLibrary', { ns: 'crd-common' })}
+                    className="underline text-primary hover:no-underline"
+                  >
+                    {t('common.templateLibrary', { ns: 'crd-common' })}
                   </a>
                 ),
               }}

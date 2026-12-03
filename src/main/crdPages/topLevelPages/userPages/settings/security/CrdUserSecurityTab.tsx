@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSecondFactorRequirementQuery } from '@/core/apollo/generated/apollo-hooks';
-import { useUserSecurityAuthenticationMethodsQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import {
+  useUserSecurityAuthenticationMethodsQuery,
+  useV2SecondFactorRequirementQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { AUTH_LOGOUT_PATH } from '@/core/auth/authentication/constants/authentication.constants';
 import usePasskeyScript from '@/core/auth/authentication/hooks/usePasskeyScript';
@@ -172,16 +174,15 @@ const OwnerSecurityTabContent = ({ profileUrl }: { profileUrl: string }) => {
   // sign-in counted a single way to pass the second step decides the notice asking for a second.
   const twoStepFlow =
     flowResult.kind === 'ready' && offersTwoStepVerification(flowResult.flow) ? flowResult.flow : undefined;
-  const { data: requirementData, error: requirementError } = useSecondFactorRequirementQuery({ skip: !twoStepFlow });
+  const { data: requirementData, error: requirementError } = useV2SecondFactorRequirementQuery({ skip: !twoStepFlow });
   const twoStepVerificationSection = twoStepFlow ? (
     <>
       {/* Until the requirement is known (loading or failed), warn as if it applies: the warning is the safe default. */}
       <TwoStepVerification
         flow={twoStepFlow}
-        requirementCovered={requirementData?.me.secondFactorRequirement.covered ?? true}
-        secondWayNeeded={requirementData?.me.secondFactorRequirement.secondWayNeeded}
+        requirementCovered={requirementData?.viewer.secondFactorRequirement.covered ?? true}
+        secondWayNeeded={requirementData?.viewer.secondFactorRequirement.secondWayNeeded}
       />
-      {/* The second-factor requirement read is not served by the native API yet: its notice stays visibly unavailable. */}
       {requirementError && <ContentUnavailable />}
     </>
   ) : null;

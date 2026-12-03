@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReferenceRow } from '@/crd/forms/references/ReferencesEditor';
 import type { TabUnsavedChanges } from '@/main/crdPages/utils/tabUnsavedChanges';
@@ -6,34 +6,18 @@ import type { TabUnsavedChanges } from '@/main/crdPages/utils/tabUnsavedChanges'
 // Every render publishes the bar's state; record it beside the row the same render shows.
 const renders: { canSave: boolean; uri: string }[] = [];
 let shownRows: ReferenceRow[] = [];
-let settleUpload: (url: string) => void = () => {};
+let settleUpload: ((url: string) => void) | undefined;
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUploadFileMutation: () => [
-    () =>
-      new Promise(resolve => {
-        settleUpload = url => resolve({ data: { uploadFileOnStorageBucket: { url } } });
-      }),
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useRequestVisualUploadMutation: () => [
+    () => Promise.resolve({ data: { requestUpload: { url: 'https://uploads.test/put', token: 'test-ticket' } } }),
   ],
 }));
-vi.mock('@/main/crdPages/markdown/MarkdownUploadScope', () => ({
-  MarkdownUploadScope: ({ children }: { children: (upload: undefined) => React.ReactNode }) => children(undefined),
-}));
+vi.mock('@/main/crdPages/markdown/useNativeMarkdownUpload', () => ({ useNativeMarkdownUpload: () => ({}) }));
 vi.mock('@/domain/community/organization/hooks/useOrganizationContext', () => ({
   useOrganizationContext: () => ({ organizationId: 'org-1' }),
-}));
-vi.mock('@/domain/storage/StorageBucket/useStorageConfig', () => ({
-  default: () => ({
-    storageConfig: {
-      storageBucketId: 'bucket-1',
-      allowedMimeTypes: [],
-      maxFileSize: 0,
-      canUpload: true,
-      temporaryLocation: false,
-    },
-  }),
 }));
 vi.mock('@/main/crdPages/utils/useCityOptions', () => ({
   useCityOptions: () => ({ options: [], onRequest: vi.fn() }),
@@ -50,6 +34,7 @@ vi.mock('../useOrgProfileTabData', async () => {
       shownRows = references;
       return {
         values: { references },
+        uploadLimits: { allowedMimeTypes: [], maxFileSize: 0, canUpload: true },
         loading: false,
         pendingAvatarCrop: null,
         onReferencesChange: setReferences,
@@ -81,6 +66,13 @@ import CrdOrgProfileTab from '../CrdOrgProfileTab';
 
 describe('CrdOrgProfileTab — Save comes back with the uploaded row', () => {
   it('never renders Save enabled while the uploaded row is still missing', async () => {
+    vi.stubGlobal(
+      'fetch',
+      () =>
+        new Promise(resolve => {
+          settleUpload = id => resolve(new Response(JSON.stringify({ id }), { status: 201 }));
+        })
+    );
     render(<CrdOrgProfileTab />);
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
 
@@ -88,10 +80,12 @@ describe('CrdOrgProfileTab — Save comes back with the uploaded row', () => {
     const picked = renders.length;
     expect(renders[picked - 1].canSave).toBe(false);
 
-    await act(async () => settleUpload('https://cdn/report'));
+    await waitFor(() => expect(settleUpload).toBeDefined());
+    await act(async () => settleUpload?.('native-report-file'));
 
     const after = renders.slice(picked);
-    expect(after.filter(r => r.canSave).every(r => r.uri === 'https://cdn/report')).toBe(true);
-    expect(after[after.length - 1]).toEqual({ canSave: true, uri: 'https://cdn/report' });
+    expect(after.filter(r => r.canSave).every(r => r.uri === '/api/files/native-report-file')).toBe(true);
+    expect(after[after.length - 1]).toEqual({ canSave: true, uri: '/api/files/native-report-file' });
+    vi.unstubAllGlobals();
   });
 });

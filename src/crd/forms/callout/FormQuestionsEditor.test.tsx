@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { beforeAll, describe, expect, test, vi } from 'vitest';
+import { assert, beforeAll, describe, expect, test, vi } from 'vitest';
 import { createFormOption, createFormQuestion, FORM_QUESTIONS_MAX } from '@/crd/forms/callout/formValues';
 import type { FormQuestionValue } from '@/crd/forms/callout/types';
 import { FormQuestionsEditor } from './FormQuestionsEditor';
@@ -337,40 +337,48 @@ describe('FormQuestionsEditor', () => {
   });
 
   test('switching a choice question to a text type keeps its options; back to choice restores them', async () => {
-    const onChange = vi.fn();
+    const onChange = vi.fn<(questions: FormQuestionValue[]) => void>();
     const options = [createFormOption('A', 'opt-a'), createFormOption('B', 'opt-b')];
     render(<Harness initial={[q('Pick', { type: 'MULTIPLE_CHOICE', options })]} onChangeSpy={onChange} />);
 
     await chooseType(0, 'formForm.type.SHORT_TEXT');
-    const asText = (onChange.mock.calls.at(-1)?.[0] as FormQuestionValue[])[0];
+    const textChange = onChange.mock.lastCall;
+    assert(textChange, 'Expected a change to the questions');
+    const asText = textChange[0][0];
     expect(asText.type).toBe('SHORT_TEXT');
     expect(asText.options).toEqual(options);
     expect(screen.queryByText('formForm.optionsHeading')).toBeNull();
 
     await chooseType(0, 'formForm.type.SINGLE_CHOICE');
-    const back = (onChange.mock.calls.at(-1)?.[0] as FormQuestionValue[])[0];
+    const choiceChange = onChange.mock.lastCall;
+    assert(choiceChange, 'Expected a change to the questions');
+    const back = choiceChange[0][0];
     expect(back.type).toBe('SINGLE_CHOICE');
     expect(back.options).toEqual(options);
   });
 
   test('a text question switched to a choice type is seeded with two empty options', async () => {
-    const onChange = vi.fn();
+    const onChange = vi.fn<(questions: FormQuestionValue[]) => void>();
     render(<Harness initial={[q('Name')]} onChangeSpy={onChange} />);
 
     await chooseType(0, 'formForm.type.SINGLE_CHOICE');
-    const next = (onChange.mock.calls.at(-1)?.[0] as FormQuestionValue[])[0];
+    const choiceChange = onChange.mock.lastCall;
+    assert(choiceChange, 'Expected a change to the questions');
+    const next = choiceChange[0][0];
     expect(next.type).toBe('SINGLE_CHOICE');
     expect(next.options.map(o => o.label)).toEqual(['', '']);
   });
 
   test('hidden options of a text question do not ask for confirmation on removal', async () => {
-    const onChange = vi.fn();
+    const onChange = vi.fn<(questions: FormQuestionValue[]) => void>();
     const hidden = q('', { type: 'SHORT_TEXT', options: [createFormOption('Yes'), createFormOption('No')] });
     render(<Harness initial={[q('One'), hidden]} onChangeSpy={onChange} />);
 
     await userEvent.click(screen.getAllByRole('button', { name: 'formForm.removeQuestion' })[1]);
 
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect((onChange.mock.calls.at(-1)?.[0] as FormQuestionValue[]).map(x => x.prompt)).toEqual(['One']);
+    const change = onChange.mock.lastCall;
+    assert(change, 'Expected the questions to change after removal');
+    expect(change[0].map(x => x.prompt)).toEqual(['One']);
   });
 });

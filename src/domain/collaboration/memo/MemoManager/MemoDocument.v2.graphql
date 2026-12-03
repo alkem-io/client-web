@@ -24,3 +24,7 @@ mutation RenameMemoDocument($id: UUID!, $displayName: String!) {
     }
   }
 }
+
+mutation AttachInlineImage($owner: UUID!, $file: UUID!) {
+  attachInlineImage(owner: $owner, file: $file)
+}

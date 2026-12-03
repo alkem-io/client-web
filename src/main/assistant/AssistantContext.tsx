@@ -305,5 +305,5 @@ export const useAssistantContext = (): AssistantContextValue => {
   return context;
 };
 
-export { reducer as assistantReducer, initialState as assistantInitialState };
 export type { AssistantConversation };
+export { initialState as assistantInitialState, reducer as assistantReducer };

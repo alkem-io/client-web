@@ -149,21 +149,18 @@
     "legacyRolesNoHolders": "Personne ne détient actuellement de rôle hérité."
   },
   "authPolicies": {
-    "idLabel": "ID de politique d’autorisation",
-    "lookup": "Obtenir la politique d’autorisation",
-    "notFound": "Aucune politique trouvée pour cet ID.",
-    "type": "Type",
-    "credentialRules": "Règles de justificatif",
-    "privilegeRules": "Règles de privilège",
-    "cascade": "Cascade",
+    "targetId": "Identifiant de l’entité cible",
+    "actorId": "Identifiant de l’acteur",
+    "lookup": "Inspecter les accès",
     "grantedPrivileges": "Privilèges accordés",
-    "criteria": "Critères",
-    "sourcePrivilege": "Privilège source",
-    "true": "Vrai",
-    "false": "Faux",
-    "userLookup": "Privilèges utilisateur",
-    "userSearchPlaceholder": "Rechercher un utilisateur ou coller un ID utilisateur",
-    "privilegesForUser": "Privilèges de {{name}}"
+    "noPrivileges": "Cet acteur n’a aucun privilège sur la cible.",
+    "inspectionUnavailable": "L’inspection des accès est indisponible.",
+    "proofs": "Provenance des privilèges",
+    "proofsUnavailable": "La provenance des privilèges est indisponible.",
+    "provenance": "Attribution {{grantId}}, critère {{criterion}}, privilège de base {{basePrivilege}}",
+    "implication": "Implication {{id}}",
+    "userLookup": "Rechercher un utilisateur",
+    "userSearchPlaceholder": "Rechercher par nom"
   },
   "transfer": {
     "warning": "Danger : ces opérations sont irréversibles.",

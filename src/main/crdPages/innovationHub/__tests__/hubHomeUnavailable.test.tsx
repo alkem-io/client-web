@@ -15,12 +15,12 @@ vi.mock('react-i18next', async importOriginal => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({ default: () => state.resolver }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useInnovationHubByIdQuery: (options: { skip?: boolean }) => {
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useNativeHubByIdQuery: (options: { skip?: boolean }) => {
     state.hubByIdCalls.push(options);
     return options.skip ? { data: undefined, loading: false, error: undefined } : state.hubById;
   },
-  useDashboardSpacesQuery: () => ({ data: undefined, loading: false }),
+  useNativeHubSpacesQuery: () => ({ data: undefined, loading: false }),
 }));
 vi.mock('@/core/routing/usePageTitle', () => ({ usePageTitle: () => {} }));
 vi.mock('@/core/ui/loading/Loading', () => ({ default: () => <div>Loading</div> }));

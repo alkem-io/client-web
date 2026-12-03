@@ -1,58 +1,102 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
+import CrdOrgSettingsTab from './CrdOrgSettingsTab';
 
-const updateOrgSettings = vi.fn();
-const notify = vi.fn();
-
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+const mocks = vi.hoisted(() => ({
+  query: vi.fn(),
+  save: vi.fn(),
+  setSecondFactor: vi.fn(),
+  refetch: vi.fn(),
+  report: vi.fn(),
 }));
-vi.mock('@apollo/client', () => ({ useApolloClient: () => ({ refetchQueries: vi.fn() }) }));
-vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
-// The native client has no global error link: the tab reports a failed save through the Apollo handler.
-const handleError = vi.fn();
-vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => handleError }));
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, ready: true }) }));
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => mocks.report }));
 vi.mock('@/domain/community/organization/hooks/useOrganizationContext', () => ({
   useOrganizationContext: () => ({ organizationId: 'org-1', loading: false }),
 }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  OrganizationInfoDocument: {},
-  refetchOrganizationSettingsQuery: (variables: unknown) => ({ variables }),
-  useOrganizationSettingsQuery: () => ({
-    data: { lookup: { organization: { settings: { security: { secondFactorRequired: false } } } } },
-    loading: false,
-  }),
-  useUpdateOrganizationSettingsMutation: () => [updateOrgSettings],
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  NativeOrganizationProfileDocument: {},
+  useV2OrganizationSettingsQuery: mocks.query,
+  useV2SaveOrganizationSettingsMutation: () => [mocks.save],
+  useV2SetOrganizationSecondFactorMutation: () => [mocks.setSecondFactor],
 }));
 
-import CrdOrgSettingsTab from './CrdOrgSettingsTab';
+const settings = {
+  membership: { allow_space_invitations: true },
+  allow_domain_join: false,
+  allow_applications: true,
+  contribution_roles_publicly_visible: true,
+  security: { second_factor_required: false },
+};
+const data = (value: Record<string, unknown> | null) => ({
+  node: { id: 'org-1', __typename: 'Organization', settings: value },
+});
+const securitySwitch = () => screen.getByRole('switch', { name: 'org.settings.security.requireSecondFactorLabel' });
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  mocks.query.mockReturnValue({ data: data(settings), loading: false, refetch: mocks.refetch });
+  mocks.refetch.mockResolvedValue({ data: data(settings) });
 });
 
-describe('CrdOrgSettingsTab — a failed save', () => {
-  test("is left to the global error handler, so the server's reason is the one message", async () => {
-    const user = userEvent.setup();
-    const refusal = new Error('refused');
-    updateOrgSettings.mockRejectedValue(refusal);
-    render(<CrdOrgSettingsTab />);
-
-    const toggle = screen.getByRole('switch', { name: 'org.settings.security.requireSecondFactorLabel' });
-    await user.click(toggle);
-
-    await waitFor(() => expect(updateOrgSettings).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
-    expect(updateOrgSettings).toHaveBeenCalledWith(
+test('native toggles reread merged values and preserve unrelated writable settings', async () => {
+  mocks.refetch.mockResolvedValue({ data: data({ ...settings, allow_domain_join: true }) });
+  render(<CrdOrgSettingsTab />);
+  await userEvent.click(screen.getByRole('switch', { name: 'org.settings.membership.allowSpaceInvitationsLabel' }));
+  await waitFor(() =>
+    expect(mocks.save).toHaveBeenCalledWith(
       expect.objectContaining({
         variables: {
-          settingsData: { organizationID: 'org-1', settings: { security: { secondFactorRequired: true } } },
+          id: 'org-1',
+          value: {
+            membership: { allow_space_invitations: false },
+            allow_domain_join: true,
+            allow_applications: true,
+            contribution_roles_publicly_visible: true,
+          },
         },
       })
-    );
-    expect(updateOrgSettings.mock.calls[0][0]).not.toHaveProperty('context');
-    expect(notify).not.toHaveBeenCalled();
-    expect(handleError).toHaveBeenCalledExactlyOnceWith(refusal);
+    )
+  );
+  expect(mocks.setSecondFactor).not.toHaveBeenCalled();
+});
+
+test('a refused second-factor change reverts and reports exactly once', async () => {
+  const refusal = new Error('refused');
+  mocks.setSecondFactor.mockRejectedValue(refusal);
+  render(<CrdOrgSettingsTab />);
+  await userEvent.click(securitySwitch());
+  await waitFor(() => expect(securitySwitch()).toHaveAttribute('aria-checked', 'false'));
+  expect(mocks.setSecondFactor).toHaveBeenCalledWith({ variables: { id: 'org-1', required: true } });
+  expect(mocks.report).toHaveBeenCalledExactlyOnceWith(refusal);
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
+test('a successful second-factor change shows the refetched value', async () => {
+  mocks.refetch.mockImplementation(async () => {
+    const changed = data({ ...settings, security: { second_factor_required: true } });
+    mocks.query.mockReturnValue({ data: changed, loading: false, refetch: mocks.refetch });
+    return { data: changed };
   });
+  render(<CrdOrgSettingsTab />);
+  await userEvent.click(securitySwitch());
+  await waitFor(() => expect(securitySwitch()).not.toBeDisabled());
+  expect(securitySwitch()).toHaveAttribute('aria-checked', 'true');
+  expect(mocks.refetch).toHaveBeenCalledOnce();
+});
+
+test('an unreadable setting cannot be replaced with an empty object', () => {
+  mocks.query.mockReturnValue({ loading: false, data: data(null) });
+  render(<CrdOrgSettingsTab />);
+  expect(screen.getByText('tabs.unavailable')).toBeVisible();
+  expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
+test('show the loading skeleton while the first read is pending', () => {
+  mocks.query.mockReturnValue({ loading: true });
+  const { container } = render(<CrdOrgSettingsTab />);
+  expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
 });

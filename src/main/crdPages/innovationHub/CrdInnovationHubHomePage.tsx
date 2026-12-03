@@ -2,7 +2,6 @@ import type { ApolloError } from '@apollo/client';
 import { PanelsTopLeft } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { InnovationHubHomeInnovationHubFragment } from '@/core/apollo/generated/graphql-schema';
 import { isNotServedYet, NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { usePageTitle } from '@/core/routing/usePageTitle';
@@ -24,7 +23,7 @@ type CrdInnovationHubHomePageProps = {
    * When omitted, the page resolves the hub by id from `useUrlResolver()`
    * (used by the `/hub/<slug>` path route).
    */
-  innovationHubFromSubdomain?: InnovationHubHomeInnovationHubFragment;
+  innovationHubIdFromSubdomain?: string;
 };
 
 /**
@@ -34,7 +33,7 @@ type CrdInnovationHubHomePageProps = {
  * exist on `localhost`).
  *
  * The subdomain branch (server already resolved the hub from the host header)
- * never triggers this effect because `innovationHubFromSubdomain` is set.
+ * never triggers this effect because `innovationHubIdFromSubdomain` is set.
  */
 function useRedirectToHubSubdomain(hubSubdomain: string | undefined, isPathEntry: boolean, ready: boolean) {
   useEffect(() => {
@@ -50,7 +49,7 @@ function useRedirectToHubSubdomain(hubSubdomain: string | undefined, isPathEntry
   }, [hubSubdomain, isPathEntry, ready]);
 }
 
-const CrdInnovationHubHomePage = ({ innovationHubFromSubdomain }: CrdInnovationHubHomePageProps) => {
+const CrdInnovationHubHomePage = ({ innovationHubIdFromSubdomain }: CrdInnovationHubHomePageProps) => {
   const { innovationHubId, loading: resolverLoading } = useUrlResolver();
   useEnableSpaceFullWidth();
   // Mirror the Spaces home: a banner-overlay topbar that goes transparent over
@@ -60,23 +59,20 @@ const CrdInnovationHubHomePage = ({ innovationHubFromSubdomain }: CrdInnovationH
   const { visible: downNoticeVisible } = useDownNoticeBanner();
   useEnableBannerOverlay(!downNoticeVisible);
 
-  const input = innovationHubFromSubdomain
-    ? ({ kind: 'bySubdomain', hub: innovationHubFromSubdomain } as const)
-    : ({ kind: 'byId', id: innovationHubId ?? '' } as const);
-
-  const { data, spaces, packs, virtualContributors, loading, hub, spacesLoading, error } =
-    useInnovationHubHomeData(input);
+  const { data, spaces, packs, virtualContributors, loading, hub, spacesLoading, error } = useInnovationHubHomeData(
+    innovationHubIdFromSubdomain ?? innovationHubId
+  );
   const { wide: fullWidth, toggle: toggleFullWidth } = useLayoutWidthPreference();
 
   // The URL resolver is only consulted on the `/hub/<slug>` path entry (to get the
   // hub id). The subdomain entry already has the fully-resolved hub from the prop,
   // so it must NOT block on `resolverLoading` — on a real hub subdomain the resolver
   // never resolves `/home` to a handled type and its `loading` stays true forever.
-  const isPathEntry = input.kind === 'byId';
-  useRedirectToHubSubdomain(hub?.subdomain, isPathEntry, !loading && !resolverLoading);
+  const isPathEntry = !innovationHubIdFromSubdomain;
+  useRedirectToHubSubdomain(hub?.subdomain ?? undefined, isPathEntry, !loading && !resolverLoading);
 
   // Browser tab title: "[Hub Name] | Alkemio". Covers both entry points —
-  // the subdomain branch (data from `innovationHubFromSubdomain`) and the
+  // the subdomain branch (data from `innovationHubIdFromSubdomain`) and the
   // `/hub/<slug>` path branch (resolved by id) both funnel through here.
   usePageTitle(data?.name);
 
@@ -87,7 +83,7 @@ const CrdInnovationHubHomePage = ({ innovationHubFromSubdomain }: CrdInnovationH
 
   // The /hub/<slug> entry on the native server: the resolver settles without a hub id, or the hub read is refused. The
   // page shows that it is not available (or the server's reason), never an endless loading state.
-  if (isPathEntry && !resolverLoading && !loading && !data && (!innovationHubId || error)) {
+  if ((!isPathEntry || !resolverLoading) && !loading && !data) {
     return <CrdHubUnavailable error={error} />;
   }
 

@@ -38,16 +38,16 @@ const flushRadixListeners = () =>
     await new Promise(resolve => setTimeout(resolve, 0));
   });
 
-test.each([
-  'mouse',
-  'touch',
-] as const)('a %s press in a marked overlay leaves the dialog open, even when it removes the pressed element', async pointerType => {
-  const { rerender } = render(<Page marked={true} />);
-  await flushRadixListeners();
-  press(pointerType, () => rerender(<Page marked={true} buttonShown={false} />));
-  expect(screen.queryByRole('button', { name: 'Back', hidden: true })).toBeNull();
-  expect(screen.getByRole('dialog', { name: 'Post' })).toBeInTheDocument();
-});
+test.each(['mouse', 'touch'] as const)(
+  'a %s press in a marked overlay leaves the dialog open, even when it removes the pressed element',
+  async pointerType => {
+    const { rerender } = render(<Page marked={true} />);
+    await flushRadixListeners();
+    press(pointerType, () => rerender(<Page marked={true} buttonShown={false} />));
+    expect(screen.queryByRole('button', { name: 'Back', hidden: true })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Post' })).toBeInTheDocument();
+  }
+);
 
 test('a touch press outside the dialog, not in a marked overlay, still dismisses it', async () => {
   const { rerender } = render(<Page marked={false} />);

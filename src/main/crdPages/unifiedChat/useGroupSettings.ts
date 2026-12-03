@@ -1,19 +1,14 @@
 import { debounce } from 'lodash-es';
+import type { EventType } from 'matrix-js-sdk';
 import { useEffect, useRef, useState } from 'react';
-import {
-  UserConversationsDocument,
-  useAssignConversationMemberMutation,
-  useRemoveConversationMemberMutation,
-  useUpdateConversationMutation,
-  useUploadFileMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import { ActorType, type UserConversationsQuery, type UserFilterInput } from '@/core/apollo/generated/graphql-schema';
-import type { ShareUser } from '@/crd/forms/UserSelector';
+import { useReportedQueryError } from '@/core/apollo/hooks/useReportedQueryError';
+import { useMatrixClient } from '@/core/matrix/activeClient';
 import { useVisualConstraints } from '@/domain/common/visual/v2/useVisualConstraints';
-import { useContributors } from '@/domain/community/inviteContributors/components/FormikContributorsSelectorField/useContributors';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
-import useStorageConfig from '@/domain/storage/StorageBucket/useStorageConfig';
+import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
+import { uploadNativeRoomMedia } from '@/main/userMessaging/matrix/nativeRoomMedia';
 import type { ConversationMember } from '@/main/userMessaging/models';
+import { useChatRecipientDirectory } from './useChatRecipientDirectory';
 
 type GroupInitialValues = {
   displayName: string;
@@ -23,7 +18,7 @@ type GroupInitialValues = {
 /**
  * Drives the group-settings flow: contributor search, add/remove members
  * (immediate), rename + avatar (on save). The avatar is cropped via the CRD
- * `ImageCropDialog`, uploaded eagerly to platform storage, and persisted to the
+ * `ImageCropDialog`, staged through Matrix media, and applied to the
  * conversation only on Save. Mirrors the legacy GroupChatManagementDialog wiring.
  */
 export const useGroupSettings = (
@@ -32,140 +27,77 @@ export const useGroupSettings = (
   initial: GroupInitialValues
 ) => {
   const { userModel: currentUser } = useCurrentUserContext();
+  const client = useMatrixClient();
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filter, setFilter] = useState<UserFilterInput>();
+  const [terms, setTerms] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Avatar (pending until Save)
-  const [avatarUrl, setAvatarUrl] = useState(initial.avatarUrl);
+  const [avatar, setAvatar] = useState<{ mxc: string; preview: string }>();
+  const [isUploadingAvatar, setUploadingAvatar] = useState(false);
+  const avatarUpload = useRef<AbortController>(undefined);
   const [cropFile, setCropFile] = useState<File>();
   const [cropOpen, setCropOpen] = useState(false);
 
-  const [assignMember] = useAssignConversationMemberMutation();
-  const [removeConversationMember] = useRemoveConversationMemberMutation();
-  const [updateConversation] = useUpdateConversationMutation();
-  const { data: contributors = [], loading } = useContributors({ filter, onlyUsersInRole: false, pageSize: 20 });
+  const searchPending = searchQuery.trim() !== terms;
+  const {
+    searchResults: candidates,
+    loading,
+    error,
+  } = useChatRecipientDirectory(open && !searchPending ? terms : '', currentUser?.id);
+  useReportedQueryError(error);
 
   const { constraintsFor } = useVisualConstraints({ skip: !open });
   const visualConstraints = constraintsFor('avatar') ?? undefined;
 
-  const { storageConfig } = useStorageConfig({ locationType: 'platform', skip: !open });
-
-  const [uploadFile, { loading: isUploadingAvatar }] = useUploadFileMutation({
-    onCompleted: data => {
-      setAvatarUrl(data.uploadFileOnStorageBucket.url);
-      setCropOpen(false);
-      setCropFile(undefined);
-    },
-  });
-
-  // Re-seed the pending avatar whenever the dialog (re)opens for a conversation.
   useEffect(() => {
-    if (open) {
-      setAvatarUrl(initial.avatarUrl);
-    }
-  }, [open, initial.avatarUrl]);
+    setAvatar(undefined);
+    return () => avatarUpload.current?.abort();
+  }, [open, conversationId]);
+
+  useEffect(
+    () => () => {
+      if (avatar) URL.revokeObjectURL(avatar.preview);
+    },
+    [avatar]
+  );
 
   const memberIds = new Set(members.map(member => member.id));
-  const searchResults: ShareUser[] = contributors
-    .filter(user => user.id !== currentUser?.id && !memberIds.has(user.id))
-    .map(user => ({
-      id: user.id,
-      displayName: user.profile?.displayName ?? '',
-      avatarUrl: user.profile?.visual?.uri,
-      city: user.profile?.location?.city,
-      country: user.profile?.location?.country,
-    }));
+  const searchResults = candidates.filter(user => !memberIds.has(user.id));
+  const setSearchTerms = useRef(debounce((value: string) => setTerms(value.trim()), 300)).current;
+  useEffect(() => () => setSearchTerms.cancel(), [setSearchTerms]);
 
-  const debouncedSetFilter = useRef(
-    debounce((value: string) => {
-      setFilter(value ? { email: value, displayName: value } : undefined);
-    }, 300)
-  ).current;
-  useEffect(() => () => debouncedSetFilter.cancel(), [debouncedSetFilter]);
+  const clearSearch = () => {
+    setSearchTerms.cancel();
+    setSearchQuery('');
+    setTerms('');
+  };
 
   const onSearchChange = (query: string) => {
     setSearchQuery(query);
-    debouncedSetFilter(query);
+    setSearchTerms(query);
+  };
+
+  const groupRoom = () => {
+    const roomId = client && conversationId && nativeMatrixId(conversationId, '!', client);
+    if (!client || !roomId) throw new Error('No Matrix room for the group');
+    return { client, roomId };
   };
 
   const onAddMember = async (userId: string) => {
-    if (!conversationId) {
-      return;
-    }
-    const contributor = contributors.find(item => item.id === userId);
-    await assignMember({
-      variables: { memberData: { conversationID: conversationId, memberID: userId } },
-      update: cache =>
-        cache.updateQuery<UserConversationsQuery>({ query: UserConversationsDocument }, existing => {
-          if (!existing?.me?.conversations?.conversations) return existing;
-          return {
-            ...existing,
-            me: {
-              ...existing.me,
-              conversations: {
-                ...existing.me.conversations,
-                conversations: existing.me.conversations.conversations.map(c => {
-                  if (c.id !== conversationId) return c;
-                  if (c.members.some(m => m.id === userId)) return c;
-                  return {
-                    ...c,
-                    members: [
-                      ...c.members,
-                      {
-                        __typename: 'Actor' as const,
-                        id: userId,
-                        type: ActorType.User,
-                        profile: {
-                          __typename: 'Profile' as const,
-                          id: `temp-profile-${userId}`,
-                          displayName: contributor?.profile?.displayName ?? '',
-                          url: '',
-                          avatar: contributor?.profile?.visual
-                            ? {
-                                __typename: 'Visual' as const,
-                                id: `temp-visual-${userId}`,
-                                uri: contributor.profile.visual.uri,
-                              }
-                            : undefined,
-                        },
-                      },
-                    ],
-                  };
-                }),
-              },
-            },
-          };
-        }),
-    });
-    setSearchQuery('');
-    setFilter(undefined);
+    const { client, roomId } = groupRoom();
+    const member = nativeMatrixId(userId, '@', client);
+    if (!member) throw new Error('Invalid Matrix member');
+    await client.invite(roomId, member);
+    clearSearch();
   };
 
   const onRemoveMember = async (userId: string) => {
-    if (!conversationId) {
-      return;
-    }
-    await removeConversationMember({
-      variables: { memberData: { conversationID: conversationId, memberID: userId } },
-      update: cache =>
-        cache.updateQuery<UserConversationsQuery>({ query: UserConversationsDocument }, existing => {
-          if (!existing?.me?.conversations?.conversations) return existing;
-          return {
-            ...existing,
-            me: {
-              ...existing.me,
-              conversations: {
-                ...existing.me.conversations,
-                conversations: existing.me.conversations.conversations.map(c =>
-                  c.id === conversationId ? { ...c, members: c.members.filter(m => m.id !== userId) } : c
-                ),
-              },
-            },
-          };
-        }),
-    });
+    const { client, roomId } = groupRoom();
+    const member = nativeMatrixId(userId, '@', client);
+    if (!member) throw new Error('Invalid Matrix member');
+    await client.kick(roomId, member);
   };
 
   const onAvatarFileSelected = (file: File) => {
@@ -174,33 +106,40 @@ export const useGroupSettings = (
   };
 
   const onCropSave = async (file: File) => {
-    if (!storageConfig) {
-      return;
+    const { client } = groupRoom();
+    avatarUpload.current?.abort();
+    const upload = new AbortController();
+    avatarUpload.current = upload;
+    setUploadingAvatar(true);
+    try {
+      const mxc = await uploadNativeRoomMedia(client, file, upload.signal);
+      if (upload.signal.aborted) return;
+      setAvatar({ mxc, preview: URL.createObjectURL(file) });
+      setCropOpen(false);
+      setCropFile(undefined);
+    } catch (error) {
+      if (!upload.signal.aborted) throw error;
+    } finally {
+      if (avatarUpload.current === upload) {
+        avatarUpload.current = undefined;
+        setUploadingAvatar(false);
+      }
     }
-    await uploadFile({ variables: { file, uploadData: { storageBucketId: storageConfig.storageBucketId } } });
   };
 
   const onCropCancel = () => {
+    avatarUpload.current?.abort();
     setCropOpen(false);
     setCropFile(undefined);
   };
 
-  const avatarDirty = avatarUrl !== initial.avatarUrl;
-
   const onSave = async (displayName: string) => {
-    if (!conversationId) {
-      return;
-    }
+    const { client, roomId } = groupRoom();
+    const name = displayName.trim();
     setSaving(true);
     try {
-      if (displayName.trim() !== initial.displayName) {
-        await updateConversation({
-          variables: { updateData: { conversationID: conversationId, displayName: displayName.trim() } },
-        });
-      }
-      if (avatarDirty) {
-        await updateConversation({ variables: { updateData: { conversationID: conversationId, avatarUrl } } });
-      }
+      if (name !== initial.displayName) await client.setRoomName(roomId, name);
+      if (avatar) await client.sendStateEvent(roomId, 'm.room.avatar' as EventType.RoomAvatar, { url: avatar.mxc });
       setOpen(false);
     } finally {
       setSaving(false);
@@ -208,16 +147,14 @@ export const useGroupSettings = (
   };
 
   const openDialog = () => {
-    setSearchQuery('');
-    setFilter(undefined);
+    clearSearch();
     setOpen(true);
   };
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) {
-      setSearchQuery('');
-      setFilter(undefined);
+      clearSearch();
       setCropOpen(false);
       setCropFile(undefined);
     }
@@ -230,14 +167,14 @@ export const useGroupSettings = (
     searchQuery,
     onSearchChange,
     searchResults,
-    loading,
+    loading: loading || searchPending,
     onAddMember,
     onRemoveMember,
     onSave,
     saving,
     // avatar
-    avatarUrl,
-    avatarDirty,
+    avatarUrl: avatar?.preview ?? initial.avatarUrl,
+    avatarDirty: Boolean(avatar),
     isUploadingAvatar,
     onAvatarFileSelected,
     cropFile,

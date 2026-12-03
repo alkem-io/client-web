@@ -10,6 +10,12 @@ import { nativePost } from '../dataMappers/nativePostFixtures.test-utils';
 import { CalloutDeeplinkView } from './CalloutDeeplinkView';
 import { LazyCalloutItem } from './LazyCalloutItem';
 
+// The card subscribes to its new responses once on screen (WP-LIVE1); these tests do not exercise the push.
+vi.mock('@/domain/collaboration/calloutContributions/post/useCalloutPostCreatedSubscription', () => ({
+  useResponseCreatedSubscription: () => undefined,
+}));
+vi.mock('react-intersection-observer', () => ({ useInView: () => ({ ref: vi.fn(), inView: true }) }));
+
 /**
  * A Tasks board callout must open to the same detail dialog every other callout
  * gets — title, description, framing content — with the board where the
@@ -61,6 +67,16 @@ vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
   }),
   useDeleteContributionMutation: () => [vi.fn()],
   useMemoMarkdownLazyQuery: () => [vi.fn()],
+}));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  usePostDetailQuery: () => ({}),
+  useCalloutDeletePostMutation: () => [vi.fn()],
+  useCalloutSetPostStatusMutation: () => [vi.fn()],
+  useSpaceMoveLayoutPostMutation: () => [vi.fn()],
+  useSpaceReorderLayoutPostsMutation: () => [vi.fn()],
+  useCalloutReactMutation: () => [vi.fn()],
+  useCalloutReactorsLazyQuery: () => [vi.fn()],
 }));
 
 // Board-ness is the cached post's content kind (021 H19): a task_board post carries its tasks; no detection request.
@@ -114,6 +130,7 @@ vi.mock('./TaskBoardConnector', () => ({
 vi.mock('./TaskBoardManageColumnsButton', () => ({ TaskBoardManageColumnsButton: () => null }));
 
 vi.mock('../dataMappers/calloutDataMapper', () => ({
+  responseContributionType: () => CalloutContributionType.Post,
   getCalloutContributionType: () => CalloutContributionType.Post,
   mapCalloutDetailsToDialogData: () => ({
     id: 'callout-1',

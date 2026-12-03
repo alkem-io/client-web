@@ -1,3 +1,4 @@
+import type { ApolloError } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -6,6 +7,7 @@ import {
   PollResultsDetail,
   PollStatus,
 } from '@/core/apollo/generated/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import type { PollOptionData, PollVoterData } from '@/crd/components/callout/CalloutPoll';
 import { CalloutPoll } from '@/crd/components/callout/CalloutPoll';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
@@ -14,7 +16,8 @@ import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout
 import { usePollOptionManagement } from '@/domain/collaboration/poll/hooks/usePollOptionManagement';
 import { usePollSubscriptions } from '@/domain/collaboration/poll/hooks/usePollSubscriptions';
 import { usePollVote } from '@/domain/collaboration/poll/hooks/usePollVote';
-import type { PollDetailsModel } from '@/domain/collaboration/poll/models/PollModels';
+import type { PollDetailsModel, PollPostContent } from '@/domain/collaboration/poll/models/PollModels';
+import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { useConfig } from '@/domain/platform/config/useConfig';
 
 const CHECKBOX_DEBOUNCE_MS = 2_000;
@@ -109,10 +112,13 @@ type CalloutPollConnectorProps = {
 export function CalloutPollConnector({ callout }: CalloutPollConnectorProps) {
   const poll = callout.framing.poll;
 
-  // As upstream's subscription hooks (useSubscribeToMore, useSubscribeOnRoomEvents): live updates only while the
-  // platform's Subscriptions flag is on; server-go's is off until its transport ships (S30-LIVE-UPDATES-NEXT-WAVE).
+  // As upstream's useSubscribeToMore: live updates for a signed-in viewer while the platform's Subscriptions flag is on.
   const { isFeatureEnabled } = useConfig();
-  usePollSubscriptions({ pollId: poll?.id, skip: !isFeatureEnabled(PlatformFeatureFlagName.Subscriptions) });
+  const { isAuthenticated } = useCurrentUserContext();
+  usePollSubscriptions({
+    pollId: poll?.id,
+    skip: !isFeatureEnabled(PlatformFeatureFlagName.Subscriptions) || !isAuthenticated,
+  });
 
   if (!poll) return null;
 
@@ -127,6 +133,8 @@ function CalloutPollConnectorInner({
   poll: PollDetailsModel;
 }) {
   const { t } = useTranslation('crd-space');
+  // A refused option shows the server's reason; the native client has no global error link (#10654).
+  const handleError = useApolloErrorHandler();
 
   const canVote = callout.authorization?.myPrivileges?.includes(AuthorizationPrivilege.Contribute) ?? false;
   const mySelectedOptionIds = poll.myVote?.selectedOptions.map(o => o.id) ?? [];
@@ -175,7 +183,7 @@ function CalloutPollConnectorInner({
     });
   }, [poll.options]);
 
-  const { castVote, removeVote, voteRemoved, loading: voteLoading } = usePollVote({ pollId: poll.id, poll });
+  const { castVote, removeVote, voteRemoved, loading: voteLoading } = usePollVote({ pollId: poll.id });
   const { addOption } = usePollOptionManagement({ pollId: poll.id });
 
   const showResults = poll.canSeeDetailedResults;
@@ -218,7 +226,8 @@ function CalloutPollConnectorInner({
     setAddingOptionStatus('adding');
     try {
       const result = await addOption(text);
-      const updatedPoll = result.data?.addPollOption;
+      // The answer is the poll's post; the new option is the one the poll did not have.
+      const updatedPoll = result.data?.addPollOption.content as PollPostContent | null | undefined;
       if (!updatedPoll) return;
 
       const currentOptionIds = new Set(poll.options.map(o => o.id));
@@ -230,6 +239,8 @@ function CalloutPollConnectorInner({
       const voteOptionIds = isSingleChoice ? [newOption.id] : [...selectedOptionIdsRef.current, newOption.id];
       await castVote(voteOptionIds);
       setVoteRevoked(false);
+    } catch (err) {
+      handleError(err as ApolloError);
     } finally {
       setAddingOptionStatus('idle');
     }

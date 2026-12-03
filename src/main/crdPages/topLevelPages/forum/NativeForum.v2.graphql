@@ -80,3 +80,10 @@ mutation ForumMoveDiscussion($id: UUID!, $parent: UUID!) {
 mutation ForumDeleteDiscussion($id: UUID!) {
   deletePost(id: $id) { deletedId }
 }
+
+# WP-LIVE1: a discussion created in the forum (upstream ForumDiscussionUpdated, which fired on creation only).
+subscription ForumDiscussionCreated($forum: UUID!) {
+  forumDiscussionCreated(forum: $forum) {
+    ...ForumDiscussionCard
+  }
+}

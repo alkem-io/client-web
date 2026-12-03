@@ -5,7 +5,7 @@ import { LONG_MARKDOWN_TEXT_LENGTH } from '@/core/ui/forms/field-length.constant
 import type { BreadcrumbTrailItem } from '@/crd/components/common/BreadcrumbsTrail';
 import { VCKnowledgeBaseView } from '@/crd/components/virtualContributor/knowledgeBase/VCKnowledgeBaseView';
 import { StorageConfigContextProvider } from '@/domain/storage/StorageBucket/StorageConfigContext';
-import { MarkdownUploadScope } from '@/main/crdPages/markdown/MarkdownUploadScope';
+import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
 import { CalloutFormConnector } from '@/main/crdPages/space/callout/CalloutFormConnector';
 import { CalloutListConnector } from '@/main/crdPages/space/callout/CalloutListConnector';
 import { VC_KNOWLEDGE_BASE_CALLOUT_RESTRICTIONS } from '@/main/crdPages/space/callout/calloutRestrictions';
@@ -22,8 +22,7 @@ import { useVcKnowledgeBaseData } from './useVcKnowledgeBaseData';
  * the shared CRD `CalloutFormConnector`. The connector's outer wrapper only
  * mounts a *space*-scoped storage provider, and this route resolves a VC (not a
  * space) — so we mount a VC-scoped `StorageConfigContextProvider` here for the
- * create-mode markdown/reference uploads (temporary location; the server
- * relocates the files onto the new callout on save).
+ * create-mode markdown/reference uploads.
  */
 export const CrdVCKnowledgeBasePage = () => {
   const { t } = useTranslation('crd-profilePages');
@@ -41,6 +40,8 @@ export const CrdVCKnowledgeBasePage = () => {
     calloutsLoading,
   } = useVcKnowledgeBaseData();
   const [createOpen, setCreateOpen] = useState(false);
+  const { onImageUpload, iframeAllowedUrls, onError } = useNativeMarkdownUpload(calloutsSetId);
+  const markdownUpload = calloutsSetId ? { onImageUpload, iframeAllowedUrls, onError } : undefined;
 
   // Top-nav breadcrumb trail: VC name (→ its public profile) › Knowledge Base.
   const breadcrumbItems: BreadcrumbTrailItem[] =
@@ -51,37 +52,26 @@ export const CrdVCKnowledgeBasePage = () => {
 
   return (
     <>
-      <MarkdownUploadScope
-        storage={vcId ? { locationType: 'virtualContributor', virtualContributorId: vcId } : undefined}
-      >
-        {markdownUpload => (
-          <VCKnowledgeBaseView
-            {...viewProps}
-            canEditDescription={canEditDescription}
-            onSaveDescription={onSaveDescription}
-            descriptionMaxLength={LONG_MARKDOWN_TEXT_LENGTH}
-            descriptionUpload={markdownUpload}
-            canAddCallout={canCreateCallout}
-            onAddCallout={() => setCreateOpen(true)}
-            calloutsSlot={
-              <CalloutListConnector
-                callouts={callouts}
-                calloutsSetId={calloutsSetId}
-                canReorder={canReorder}
-                loading={calloutsLoading}
-              />
-            }
+      <VCKnowledgeBaseView
+        {...viewProps}
+        canEditDescription={canEditDescription}
+        onSaveDescription={onSaveDescription}
+        descriptionMaxLength={LONG_MARKDOWN_TEXT_LENGTH}
+        descriptionUpload={markdownUpload}
+        canAddCallout={canCreateCallout}
+        onAddCallout={() => setCreateOpen(true)}
+        calloutsSlot={
+          <CalloutListConnector
+            callouts={callouts}
+            calloutsSetId={calloutsSetId}
+            canReorder={canReorder}
+            loading={calloutsLoading}
           />
-        )}
-      </MarkdownUploadScope>
+        }
+      />
 
       {canCreateCallout && vcId && (
-        <StorageConfigContextProvider
-          locationType="virtualContributor"
-          virtualContributorId={vcId}
-          temporaryLocation={true}
-          skip={!createOpen}
-        >
+        <StorageConfigContextProvider locationType="virtualContributor" virtualContributorId={vcId} skip={!createOpen}>
           <CalloutFormConnector
             open={createOpen}
             onOpenChange={setCreateOpen}

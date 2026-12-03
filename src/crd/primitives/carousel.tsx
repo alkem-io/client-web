@@ -201,4 +201,4 @@ const CarouselNext = React.forwardRef<HTMLButtonElement, CarouselNavButtonProps>
 );
 CarouselNext.displayName = 'CarouselNext';
 
-export { Carousel, CarouselContent, CarouselItem, CarouselPrevious, CarouselNext, isMediaControlTarget };
+export { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, isMediaControlTarget };

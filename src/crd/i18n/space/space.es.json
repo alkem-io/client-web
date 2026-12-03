@@ -783,7 +783,6 @@
       "confirm": "Eliminar"
     },
     "signing": {
-      "signedCopiesNotAvailable": "Copias firmadas: aún no disponible",
       "title": "Firmar memo",
       "description": "Revisa el PDF que se utilizará para este intento de firma.",
       "previewTitle": "Vista previa de firma del memo",
@@ -846,6 +845,18 @@
         "prepare-error": "No se pudo preparar la copia exacta del memo",
         "continue-error": "No se pudo iniciar la sesión de firma. Prepare una copia nueva e inténtelo de nuevo.",
         "return-error": "No se pudo cargar el resultado de la firma"
+      },
+      "document": {
+        "title": "Firmar documento",
+        "previewTitle": "Vista previa de firma del documento",
+        "editableTitle": "El documento sigue siendo editable",
+        "editableDescription": "La firma crea una copia PDF separada y no cambia quién puede editar el documento.",
+        "historyDescription": "Cada fila es una copia PDF firmada. El documento sigue siendo editable.",
+        "stage": {
+          "preparing": "Preparando la copia exacta del documento para firmar",
+          "pending": "La firma sigue en curso. Cierra este resultado y abre más tarde las copias firmadas del documento correspondiente para comprobar si hay una copia completada.",
+          "prepare-error": "No se pudo preparar la copia exacta del documento"
+        }
       }
     },
     "downloadPdf": {
@@ -952,6 +963,8 @@
     "downloadVideo": "Descargar vídeo",
     "fullscreen": "Entrar en pantalla completa",
     "exitFullscreen": "Salir de pantalla completa",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
     "emptyState": {
       "title": "Aún no hay imágenes",
       "action": "Añadir imágenes"

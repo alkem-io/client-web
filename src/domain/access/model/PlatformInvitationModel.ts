@@ -1,6 +1,7 @@
 import type { RoleName } from '@/core/apollo/generated/graphql-schema';
 
 export type PlatformInvitationModel = {
+  nextEvents?: string[];
   id: string;
   createdDate?: Date;
   email: string;

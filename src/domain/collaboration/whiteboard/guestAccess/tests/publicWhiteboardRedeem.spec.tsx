@@ -242,23 +242,23 @@ describe('the public whiteboard page redeems its offer, then opens the admitted 
     expect(exchanges).toHaveLength(2);
   });
 
-  it.each([
-    'anonymous',
-    'guest',
-  ] as const)('sends a %s visitor to sign up on close, keeping the issued link only in local return state', async viewer => {
-    window.sessionStorage.clear();
-    setup(`/public/whiteboard/${BOARD}#offer=b64url-token`, [json(200, { actorId: 'guest', targetId: BOARD })], {
-      viewer,
-    });
-    await userEvent.click(await screen.findByRole('button', { name: 'Board' }));
-    await waitFor(() =>
-      expect(screen.getByRole('status', { name: 'location' })).toHaveTextContent(
-        buildSignUpUrl(`/public/whiteboard/${BOARD}`)
-      )
-    );
-    expect(screen.getByRole('status', { name: 'location' })).not.toHaveTextContent('b64url-token');
-    expect(getGuestWhiteboardUrl()).toBe(`/public/whiteboard/${BOARD}#offer=b64url-token`);
-  });
+  it.each(['anonymous', 'guest'] as const)(
+    'sends a %s visitor to sign up on close, keeping the issued link only in local return state',
+    async viewer => {
+      window.sessionStorage.clear();
+      setup(`/public/whiteboard/${BOARD}#offer=b64url-token`, [json(200, { actorId: 'guest', targetId: BOARD })], {
+        viewer,
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'Board' }));
+      await waitFor(() =>
+        expect(screen.getByRole('status', { name: 'location' })).toHaveTextContent(
+          buildSignUpUrl(`/public/whiteboard/${BOARD}`)
+        )
+      );
+      expect(screen.getByRole('status', { name: 'location' })).not.toHaveTextContent('b64url-token');
+      expect(getGuestWhiteboardUrl()).toBe(`/public/whiteboard/${BOARD}#offer=b64url-token`);
+    }
+  );
 
   it('returns a signed-in visitor, who kept their own session, to /home when the board closes', async () => {
     setup(`/public/whiteboard/${BOARD}`, [json(200, { actorId: 'member', targetId: BOARD })], { viewer: 'member' });

@@ -1,5 +1,0 @@
-mutation deleteSpace($spaceId: UUID!) {
-  deleteSpace(deleteData: { ID: $spaceId }) {
-    id
-  }
-}

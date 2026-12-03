@@ -41,6 +41,8 @@ const vcConversionHook = {
   isSpaceBased: false,
   isAlreadyConverted: false,
   accountOwnerName: undefined,
+  sourceSpaceName: 'Source space',
+  calloutCount: 0,
   error: undefined,
   loading: false,
   convertLoading: false,
@@ -89,6 +91,13 @@ const spaceConversionHook = {
   resolvedLevel: undefined as unknown,
   levelZeroSpaceId: undefined as unknown,
   accountOwnerName: undefined,
+  communityCounts: {
+    memberUsers: 4,
+    leadUsers: 1,
+    memberOrganizations: 2,
+    leadOrganizations: 3,
+    virtualContributors: 1,
+  },
   siblingSubspaces: [] as { id: string; name: string }[],
   error: undefined,
   loading: false,
@@ -171,6 +180,8 @@ describe('CrdAdminTransferPage', () => {
     vcConversionHook.vc = { id: 'vc1' };
     vcConversionHook.isSpaceBased = true;
     render(<CrdAdminTransferPage />);
+    expect(screen.getByText('pages.admin.vcConversion.sourceSpace: Source space')).toBeInTheDocument();
+    expect(screen.getByText('pages.admin.vcConversion.calloutCount: 0')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'transfer.vcConversion.convert' }));
     const dialog = screen.getByRole('alertdialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'transfer.vcConversion.convert' }));
@@ -181,6 +192,9 @@ describe('CrdAdminTransferPage', () => {
     spaceConversionHook.space = { id: 's1' };
     spaceConversionHook.resolvedLevel = 'L1';
     render(<CrdAdminTransferPage />);
+    expect(
+      screen.getByText('pages.admin.spaceConversion.communityMembersSummary:{"members":4,"leads":1,"orgs":5,"vcs":1}')
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'transfer.spaceConversion.promoteL1L0' }));
     const dialog = screen.getByRole('alertdialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'transfer.spaceConversion.title' }));

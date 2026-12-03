@@ -90,7 +90,12 @@ const ROLE_LIMIT_MESSAGE = /\b(Max|Min) limit\b.*?\brole '([\w-]+)'/i;
 export const mapRoleLimitError = (message: string | undefined): RoleLimitErrorKind | undefined => {
   if (!message) return undefined;
   const match = ROLE_LIMIT_MESSAGE.exec(message);
-  if (!match) return undefined;
+  if (!match) {
+    if (/at least \d+ holder\(s\) of owner required/i.test(message)) return 'minOwner';
+    const capacity = /^(admin|owner): membership role capacity reached/i.exec(message);
+    if (capacity) return capacity[1].toLowerCase() === 'admin' ? 'limitAdmin' : 'limitOwner';
+    return undefined;
+  }
   const bound = match[1].toLowerCase();
   const role = match[2].toLowerCase();
   if (bound === 'max' && role === 'admin') return 'limitAdmin';

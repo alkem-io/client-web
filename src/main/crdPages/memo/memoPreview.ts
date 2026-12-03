@@ -20,6 +20,12 @@ export const rememberEditedMemoMarkdown = (memoId: string, markdown: string) => 
   for (const listener of listeners) listener();
 };
 
+export function fetchMemoPreviewMarkdown(previewUrl: string, signal?: AbortSignal): Promise<string | undefined> {
+  return fetch(previewUrl, { credentials: 'include', signal })
+    .then(response => (response.ok ? response.text() : undefined))
+    .catch(() => undefined);
+}
+
 /**
  * A memo card's preview Markdown: the just-edited text while the preview file still holds what the card showed before
  * the edit, otherwise the memo's preview file (the collab-written .md behind `preview.url`, read with the session on
@@ -36,14 +42,11 @@ export function useMemoPreviewMarkdown(
   useEffect(() => {
     if (!previewUrl) return;
     const controller = new AbortController();
-    fetch(previewUrl, { credentials: 'include', signal: controller.signal })
-      .then(response => (response.ok ? response.text() : undefined))
-      .then(markdown => {
-        if (markdown === undefined) return;
-        if (memoId) servedMarkdown.set(memoId, markdown);
-        setFetched({ url: previewUrl, markdown });
-      })
-      .catch(() => undefined);
+    void fetchMemoPreviewMarkdown(previewUrl, controller.signal).then(markdown => {
+      if (markdown === undefined) return;
+      if (memoId) servedMarkdown.set(memoId, markdown);
+      setFetched({ url: previewUrl, markdown });
+    });
     return () => controller.abort();
   }, [memoId, previewUrl]);
   const served = fetched?.url === previewUrl ? fetched?.markdown : undefined;

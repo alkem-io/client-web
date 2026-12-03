@@ -1,15 +1,12 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  useAddReactionToCalloutMutation,
-  useCalloutWhoReactedLazyQuery,
-  useRemoveReactionFromCalloutMutation,
-} from '@/core/apollo/generated/apollo-hooks';
 import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+import { useCalloutReactMutation, useCalloutReactorsLazyQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { error as logError } from '@/core/logging/sentry/log';
 import { CalloutReactionsBar } from '@/crd/components/reactions/CalloutReactionsBar';
 import type { WhoReactedRow } from '@/crd/components/reactions/WhoReactedPopover';
 import type { CalloutReactionsSummaryModel } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
 type CalloutReactionsConnectorProps = {
   calloutId: string;
@@ -49,9 +46,9 @@ export function CalloutReactionsConnector({
   // CONTRIBUTE permission + published callout required to react
   const canReact = isPublished && myPrivileges.includes(AuthorizationPrivilege.Contribute);
 
-  const [addReaction] = useAddReactionToCalloutMutation();
-  const [removeReaction] = useRemoveReactionFromCalloutMutation();
-  const [fetchWhoReacted] = useCalloutWhoReactedLazyQuery({ fetchPolicy: 'network-only' });
+  // The viewer's one reaction on the callout's post (Post.reactions): an emoji sets it, a null emoji removes it.
+  const [react] = useCalloutReactMutation();
+  const [fetchWhoReacted] = useCalloutReactorsLazyQuery({ fetchPolicy: 'network-only' });
 
   // The server module may not be deployed yet (wave-2-before-wave-1 scenario).
   // Render nothing when the summary field is absent to avoid breaking the feed.
@@ -60,31 +57,29 @@ export function CalloutReactionsConnector({
   // The global Apollo error link surfaces the user-facing message; the local
   // catch keeps the rejected promise from going unhandled and records it.
   const handleAdd = (slug: string) => {
-    addReaction({
-      variables: { reactionData: { calloutID: calloutId, emoji: slug } },
-    }).catch(err => logError(new Error('Add callout reaction failed', { cause: err as Error })));
+    react({ variables: { post: calloutId, emoji: slug } }).catch(err =>
+      logError(new Error('Add callout reaction failed', { cause: err as Error }))
+    );
   };
 
   const handleRemove = () => {
-    removeReaction({
-      variables: { reactionData: { calloutID: calloutId } },
-    }).catch(err => logError(new Error('Remove callout reaction failed', { cause: err as Error })));
+    react({ variables: { post: calloutId, emoji: null } }).catch(err =>
+      logError(new Error('Remove callout reaction failed', { cause: err as Error }))
+    );
   };
 
   const handleLoadWhoReacted = () => {
-    void fetchWhoReacted({ variables: { calloutId } }).then(result => {
-      const rows = result.data?.lookup?.callout?.reactions ?? [];
+    void fetchWhoReacted({ variables: { post: calloutId } }).then(result => {
+      const rows = result.data?.post?.reactions.reactors ?? [];
       setWhoReactedRows(
         rows.map(row => ({
-          id: row.id,
+          id: `${row.actor.id}:${row.emoji}`,
           emoji: row.emoji,
-          updatedDate: row.updatedDate instanceof Date ? row.updatedDate.toISOString() : String(row.updatedDate),
-          user: row.user
-            ? {
-                displayName: row.user.profile?.displayName ?? '',
-                avatarUrl: row.user.profile?.avatar?.uri,
-              }
-            : null,
+          updatedDate: String(row.at),
+          user: {
+            displayName: row.actor.about?.displayName ?? '',
+            avatarUrl: aboutImage(row.actor.about, 'avatar')?.uri,
+          },
         }))
       );
     });

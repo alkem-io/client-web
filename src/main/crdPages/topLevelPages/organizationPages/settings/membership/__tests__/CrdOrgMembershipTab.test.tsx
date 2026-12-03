@@ -5,8 +5,6 @@ import { GraphQLError } from 'graphql';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoleName, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import commonEn from '@/crd/i18n/common/common.en.json';
 import contributorSettingsEn from '@/crd/i18n/contributorSettings/contributorSettings.en.json';
 import { AlkemioGraphqlErrorCode } from '@/main/constants/errors';
@@ -14,26 +12,20 @@ import { AlkemioGraphqlErrorCode } from '@/main/constants/errors';
 const mockOrganizationContext = vi.fn();
 const mockRolesQuery = vi.fn();
 const mockRefetch = vi.fn();
-const mockFetchSpaceDetails = vi.fn();
-const mockRemoveRoleFromOrganization = vi.fn();
+const mockLeave = vi.fn();
 const mockNotify = vi.fn();
 
 vi.mock('@/domain/community/organization/hooks/useOrganizationContext', () => ({
   useOrganizationContext: () => mockOrganizationContext(),
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useOrganizationSettingsMembershipsQuery: (options: unknown) => mockRolesQuery(options),
-  useSpaceContributionDetailsLazyQuery: () => [mockFetchSpaceDetails],
-  useRemoveRoleFromOrganizationMutation: () => [mockRemoveRoleFromOrganization, { loading: false }],
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2OrganizationMembershipsTabQuery: (options: unknown) => mockRolesQuery(options),
+  useV2LeaveMutation: () => [mockLeave],
 }));
 
 vi.mock('@/core/ui/notifications/useNotification', () => ({
   useNotification: () => mockNotify,
-}));
-
-vi.mock('../../../../userPages/settings/membership/useMembershipEnrichment', () => ({
-  default: () => new Map(),
 }));
 
 import CrdOrgMembershipTab from '../CrdOrgMembershipTab';
@@ -52,15 +44,12 @@ beforeAll(async () => {
 });
 
 const ROLES_DATA = {
-  rolesOrganization: {
-    id: 'roles-org-1',
-    spaces: [
-      {
-        id: 'space-a',
-        roles: [RoleName.Member],
-        displayName: 'Garden Space',
-        subspaces: [{ id: 'sub-a-1', displayName: 'Garden Patch', roles: [RoleName.Member], level: SpaceLevel.L1 }],
-      },
+  node: {
+    __typename: 'Organization',
+    spacesLed: [],
+    spacesMemberOf: [
+      { id: 'space-a', status: 'ACTIVE', depth: 0, about: { displayName: 'Garden Space' } },
+      { id: 'sub-a-1', status: 'ACTIVE', depth: 1, parent: { id: 'space-a' }, about: { displayName: 'Garden Patch' } },
     ],
   },
 };
@@ -76,10 +65,7 @@ beforeEach(() => {
   mockOrganizationContext.mockReset().mockReturnValue({ organizationId: 'org-1', loading: false });
   mockRefetch.mockReset().mockResolvedValue({});
   mockRolesQuery.mockReset().mockReturnValue({ data: ROLES_DATA, loading: false, refetch: mockRefetch });
-  mockFetchSpaceDetails
-    .mockReset()
-    .mockResolvedValue({ data: { lookup: { space: { about: { membership: { roleSetID: 'rs-sub' } } } } } });
-  mockRemoveRoleFromOrganization.mockReset().mockResolvedValue({ data: {} });
+  mockLeave.mockReset().mockResolvedValue({ data: {} });
   mockNotify.mockReset();
 });
 
@@ -116,7 +102,7 @@ describe('CrdOrgMembershipTab', () => {
 
   it('shows the empty caption once resolved with no memberships', () => {
     mockRolesQuery.mockReturnValue({
-      data: { rolesOrganization: { id: 'roles-org-1', spaces: [] } },
+      data: { node: { __typename: 'Organization', spacesLed: [], spacesMemberOf: [] } },
       loading: false,
       refetch: mockRefetch,
     });
@@ -135,28 +121,26 @@ describe('CrdOrgMembershipTab', () => {
     expect(screen.getByText('Showing 2 of 2 memberships')).toBeInTheDocument();
   });
 
-  it('confirms before leaving, then removes the organization from the subspace role set and reports success', async () => {
+  it('confirms before leaving, then sends a native leave on the exact subspace and reports success', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderTab();
 
     const dialog = await openLeaveDialogFor(user, 1);
     expect(dialog).toHaveTextContent('Garden Patch');
-    expect(mockRemoveRoleFromOrganization).not.toHaveBeenCalled();
+    expect(mockLeave).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: en.leave.dialogConfirm }));
 
     await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(en.leave.success, 'success'));
-    expect(mockFetchSpaceDetails).toHaveBeenCalledWith({ variables: { spaceId: 'sub-a-1' } });
-    expect(mockRemoveRoleFromOrganization).toHaveBeenCalledWith({
-      variables: { contributorId: 'org-1', roleSetId: 'rs-sub', role: RoleName.Member },
-      context: OWN_ERROR_HANDLING,
+    expect(mockLeave).toHaveBeenCalledWith({
+      variables: { resource: 'sub-a-1', actor: 'org-1' },
     });
     expect(mockRefetch).toHaveBeenCalled();
   });
 
   it('keeps the dialog open and busy, its buttons disabled, while the removal is in flight', async () => {
     let settleRemoval: (value: unknown) => void = () => {};
-    mockRemoveRoleFromOrganization.mockReturnValue(
+    mockLeave.mockReturnValue(
       new Promise(resolve => {
         settleRemoval = resolve;
       })
@@ -167,7 +151,7 @@ describe('CrdOrgMembershipTab', () => {
     await openLeaveDialogFor(user, 1);
     await user.click(screen.getByRole('button', { name: en.leave.dialogConfirm }));
 
-    await waitFor(() => expect(mockRemoveRoleFromOrganization).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockLeave).toHaveBeenCalledTimes(1));
     const dialog = screen.getByRole('alertdialog');
     const confirm = within(dialog).getByRole('button', { name: en.leave.dialogConfirm });
     expect(confirm).toBeDisabled();
@@ -182,36 +166,11 @@ describe('CrdOrgMembershipTab', () => {
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(mockNotify).toHaveBeenCalledWith(en.leave.success, 'success');
-    expect(mockRemoveRoleFromOrganization).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the dialog open and busy while the role set is still being resolved', async () => {
-    let settleLookup: (value: unknown) => void = () => {};
-    mockFetchSpaceDetails.mockReturnValue(
-      new Promise(resolve => {
-        settleLookup = resolve;
-      })
-    );
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    renderTab();
-
-    await openLeaveDialogFor(user, 1);
-    await user.click(screen.getByRole('button', { name: en.leave.dialogConfirm }));
-
-    const confirm = within(screen.getByRole('alertdialog')).getByRole('button', { name: en.leave.dialogConfirm });
-    expect(confirm).toBeDisabled();
-    expect(confirm).toHaveAttribute('aria-busy', 'true');
-    expect(mockRemoveRoleFromOrganization).not.toHaveBeenCalled();
-
-    settleLookup({ data: { lookup: { space: { about: { membership: { roleSetID: 'rs-sub' } } } } } });
-
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-    expect(mockRemoveRoleFromOrganization).toHaveBeenCalledTimes(1);
-    expect(mockNotify).toHaveBeenCalledWith(en.leave.success, 'success');
+    expect(mockLeave).toHaveBeenCalledTimes(1);
   });
 
   it("reports the server's reason, never success, when the leave is rejected", async () => {
-    mockRemoveRoleFromOrganization.mockRejectedValue(
+    mockLeave.mockRejectedValue(
       new ApolloError({
         graphQLErrors: [
           new GraphQLError('The organisation is the last lead of this Space', {
@@ -238,7 +197,7 @@ describe('CrdOrgMembershipTab', () => {
     ['one not-available error', [AlkemioGraphqlErrorCode.FORBIDDEN_POLICY]],
     ['several not-available errors', [AlkemioGraphqlErrorCode.FORBIDDEN_POLICY, AlkemioGraphqlErrorCode.FORBIDDEN]],
   ])('shows its own not-available text exactly once for %s', async (_, codes) => {
-    mockRemoveRoleFromOrganization.mockRejectedValue(
+    mockLeave.mockRejectedValue(
       new ApolloError({
         graphQLErrors: codes.map(code => new GraphQLError('not available', { extensions: { code } })),
       })
@@ -263,39 +222,6 @@ describe('CrdOrgMembershipTab', () => {
     expect(dialog).toHaveTextContent('Lead included');
   });
 
-  it('reports an error without sending the mutation when the role set cannot be resolved', async () => {
-    mockFetchSpaceDetails.mockResolvedValue({ data: { lookup: { space: null } } });
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    renderTab();
-
-    await openLeaveDialogFor(user, 1);
-    await user.click(screen.getByRole('button', { name: en.leave.dialogConfirm }));
-
-    await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(en.leave.error, 'error'));
-    expect(mockRemoveRoleFromOrganization).not.toHaveBeenCalled();
-    expect(mockNotify).not.toHaveBeenCalledWith(en.leave.success, 'success');
-  });
-
-  it('says the Space may no longer exist when looking it up answers that it is not available', async () => {
-    mockFetchSpaceDetails.mockResolvedValue({
-      data: undefined,
-      error: new ApolloError({
-        graphQLErrors: [
-          new GraphQLError('not available', { extensions: { code: AlkemioGraphqlErrorCode.FORBIDDEN_POLICY } }),
-        ],
-      }),
-    });
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    renderTab();
-
-    await openLeaveDialogFor(user, 1);
-    await user.click(screen.getByRole('button', { name: en.leave.dialogConfirm }));
-
-    await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(en.leave.forbidden, 'error'));
-    expect(mockNotify).toHaveBeenCalledTimes(1);
-    expect(mockRemoveRoleFromOrganization).not.toHaveBeenCalled();
-  });
-
   it('cancelling the dialog sends nothing', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderTab();
@@ -304,8 +230,7 @@ describe('CrdOrgMembershipTab', () => {
     await user.keyboard('{Escape}');
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-    expect(mockFetchSpaceDetails).not.toHaveBeenCalled();
-    expect(mockRemoveRoleFromOrganization).not.toHaveBeenCalled();
+    expect(mockLeave).not.toHaveBeenCalled();
     expect(mockNotify).not.toHaveBeenCalled();
   });
 });

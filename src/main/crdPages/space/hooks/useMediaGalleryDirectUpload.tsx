@@ -32,8 +32,8 @@ type UseMediaGalleryDirectUploadResult = {
  * Validation reuses `validateMediaFile` against the platform's
  * declared visual constraints so the rules match the create-form path.
  * Rejects surface as `mediaGallery.validation.*` notifications. Accepted files
- * are uploaded via `useUploadMediaGalleryVisuals`, which already refetches
- * `CalloutDetails` so the new images appear inline.
+ * are uploaded via `useUploadMediaGalleryVisuals`, which re-reads the gallery post
+ * so the new images appear inline (native images carry no sortOrder: the index stands in).
  */
 export function useMediaGalleryDirectUpload({
   mediaGalleryId,
@@ -51,7 +51,7 @@ export function useMediaGalleryDirectUpload({
 
   const { uploadMediaGalleryVisuals, uploading } = useUploadMediaGalleryVisuals();
 
-  const nextSortOrder = existingVisuals.reduce((max, v) => Math.max(max, v.sortOrder ?? 0), 0) + 1;
+  const nextSortOrder = existingVisuals.reduce((max, v, i) => Math.max(max, v.sortOrder ?? i + 1), 0) + 1;
   const canTrigger = enabled && Boolean(mediaGalleryId) && !uploading;
 
   const triggerAddImages = canTrigger ? () => fileInputRef.current?.click() : undefined;

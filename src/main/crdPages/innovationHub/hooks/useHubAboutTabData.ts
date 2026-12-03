@@ -1,11 +1,23 @@
+import type { ApolloQueryResult } from '@apollo/client';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useUpdateInnovationHubMutation, useUploadVisualMutation } from '@/core/apollo/generated/apollo-hooks';
-import type { InnovationHubSettingsFragment, UpdateInnovationHubInput } from '@/core/apollo/generated/graphql-schema';
+import {
+  useNativeUpdatePackMutation,
+  useRequestVisualUploadMutation,
+  useV2UserProfileSetLabelsMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import type {
+  NativeHubByIdQuery,
+  NativeHubDetailsFragment,
+  UpdateAboutInput,
+} from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import type { ImageCropConfig } from '@/crd/components/common/ImageCropDialog';
 import { HUB_BANNER_ASPECT_RATIO } from '@/crd/components/innovationHub/InnovationHubBanner';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
+import { useVisualConstraints } from '@/domain/common/visual/v2/useVisualConstraints';
+import { uploadNativeFile } from '@/main/crdPages/utils/uploadNativeFile';
 import type { HubAboutSectionKey, HubAboutSectionSaveStatus } from '../CrdInnovationHubSettingsPage.types';
 import { type HubAboutFormValues, mapInnovationHubToAboutValues } from '../dataMappers/mapInnovationHubToAboutValues';
 import {
@@ -64,41 +76,21 @@ const validateSection = (key: HubAboutSectionKey, values: HubAboutFormValues): H
   }
 };
 
-const buildSectionInput = (
-  hub: InnovationHubSettingsFragment,
-  key: HubAboutSectionKey,
-  values: HubAboutFormValues
-): UpdateInnovationHubInput | null => {
-  const ID = hub.id;
+const buildAboutInput = (key: HubAboutSectionKey, values: HubAboutFormValues): UpdateAboutInput | undefined => {
   switch (key) {
-    case 'subdomain':
-      // Subdomain is immutable post-creation (server schema enforces it; the legacy
-      // form also disables this field on edit). The About tab renders it read-only;
-      // this branch should never fire.
-      return null;
     case 'name':
-      return { ID, profileData: { displayName: values.name.trim() } };
+      return { displayName: values.name.trim() };
     case 'tagline':
-      return { ID, profileData: { tagline: values.tagline } };
+      return { tagline: values.tagline };
     case 'description':
-      return { ID, profileData: { description: values.description } };
-    case 'tags': {
-      const tagset = hub.profile.tagset;
-      if (!tagset) return null;
-      return {
-        ID,
-        profileData: {
-          tagsets: [{ ID: tagset.id, name: tagset.name, tags: values.tags }],
-        },
-      };
-    }
-    case 'banner':
-      // Banner is handled via useUploadVisualMutation, not updateInnovationHub.
-      return null;
+      return { description: values.description };
   }
 };
 
-export const useHubAboutTabData = (hub: InnovationHubSettingsFragment | undefined): HubAboutTabState => {
+export const useHubAboutTabData = (
+  hub: NativeHubDetailsFragment | undefined,
+  refetch: () => Promise<ApolloQueryResult<NativeHubByIdQuery>>
+): HubAboutTabState => {
   const { t } = useTranslation('crd-innovationHub');
   const serverErrorMessage = useServerErrorMessage();
 
@@ -113,8 +105,12 @@ export const useHubAboutTabData = (hub: InnovationHubSettingsFragment | undefine
   const [, startTransition] = useTransition();
 
   // Save and upload failures show inline on their section.
-  const [updateInnovationHub] = useUpdateInnovationHubMutation({ context: OWN_ERROR_HANDLING });
-  const [uploadVisual, { loading: bannerUploading }] = useUploadVisualMutation({ context: OWN_ERROR_HANDLING });
+  const [updateCatalogue] = useNativeUpdatePackMutation({ context: OWN_ERROR_HANDLING });
+  const [setLabels] = useV2UserProfileSetLabelsMutation({ context: OWN_ERROR_HANDLING });
+  const [requestUpload] = useRequestVisualUploadMutation({ context: OWN_ERROR_HANDLING });
+  const [bannerUploading, setBannerUploading] = useState(false);
+  const { constraintsFor } = useVisualConstraints({ skip: !hub });
+  const banner = constraintsFor('banner');
 
   const [pendingBannerCrop, setPendingBannerCrop] = useState<PendingBannerCrop | null>(null);
 
@@ -190,8 +186,8 @@ export const useHubAboutTabData = (hub: InnovationHubSettingsFragment | undefine
         return;
       }
 
-      const input = buildSectionInput(hub, key, current);
-      if (!input) return;
+      const about = buildAboutInput(key, current);
+      if (!about && key !== 'tags') return;
 
       setErrors(prev => {
         const next = { ...prev };
@@ -200,9 +196,17 @@ export const useHubAboutTabData = (hub: InnovationHubSettingsFragment | undefine
       });
       setSaveStatus(prev => ({ ...prev, [key]: 'saving' }));
 
-      void updateInnovationHub({ variables: { hubData: input } })
-        .then(result => {
-          if (result.data?.updateInnovationHub.id) {
+      const saved = about
+        ? updateCatalogue({ variables: { input: { id: hub.id, about } } }).then(
+            result => result.data?.updateCatalogue.id
+          )
+        : setLabels({ variables: { entity: hub.id, name: 'tags', values: current.tags } }).then(
+            result => result.data?.setLabels.id
+          );
+      void saved
+        .then(id => {
+          if (id) {
+            void refetch().catch(() => undefined);
             startTransition(() => {
               setSaveStatus(prev => ({ ...prev, [key]: 'saved' }));
               const previousTimer = savedFlashTimers.current[key];
@@ -221,77 +225,60 @@ export const useHubAboutTabData = (hub: InnovationHubSettingsFragment | undefine
           setErrors(prev => ({ ...prev, [key]: serverErrorMessage(err, t('settings.about.save.errorPrefix')) }));
         });
     },
-    [hub, updateInnovationHub, t, serverErrorMessage]
+    [hub, updateCatalogue, setLabels, refetch, t, serverErrorMessage]
   );
 
   // ────────────────── Banner crop + upload ──────────────────
 
   const onBannerFileSelected = useCallback(
     (file: File) => {
-      const visual = hub?.profile.visual;
-      if (!visual?.id) {
-        setErrors(prev => ({ ...prev, banner: t('settings.about.banner.errors.uploadFailed') }));
-        return;
-      }
+      if (!hub) return;
       setErrors(prev => {
         const next = { ...prev };
         delete next.banner;
         return next;
       });
-      // Open the cropper. The actual upload fires on `onBannerCropComplete`
-      // — by then the file has been resized within the visual's bounds, so the
-      // server stops rejecting oversized originals.
-      //
-      // `aspectRatio` is overridden with `HUB_BANNER_ASPECT_RATIO` (the same
-      // ratio the page displays at) so the cropper preview WYSIWYG-matches
-      // the rendered banner. The server's `visual.aspectRatio` for BANNER_WIDE
-      // is intentionally ignored on display; the width/height bounds it
-      // returns are still respected so uploads stay within accepted sizes.
       setPendingBannerCrop({
         file,
         config: {
           aspectRatio: HUB_BANNER_ASPECT_RATIO,
-          maxWidth: visual.maxWidth ?? undefined,
-          minWidth: visual.minWidth ?? undefined,
-          maxHeight: visual.maxHeight ?? undefined,
-          minHeight: visual.minHeight ?? undefined,
+          minWidth: banner?.minWidth,
+          maxWidth: banner?.maxWidth,
+          minHeight: banner?.minHeight,
+          maxHeight: banner?.maxHeight,
         },
       });
     },
-    [hub, t]
+    [hub, banner]
   );
 
   const onBannerCropComplete = useCallback(
     ({ file, altText }: { file: File; altText: string }) => {
       setPendingBannerCrop(null);
-      const visualId = hub?.profile.visual?.id;
-      if (!visualId) return;
-      void uploadVisual({
-        variables: {
-          file,
-          uploadData: { visualID: visualId, alternativeText: altText || undefined },
-        },
-      })
-        .then(result => {
-          const uploaded = result.data?.uploadImageOnVisual;
-          if (uploaded) {
-            setValues(prev => {
-              const base = prev ?? valuesRef.current;
-              if (!base) return prev;
-              const next: HubAboutFormValues = { ...base, bannerImageUrl: uploaded.uri };
-              valuesRef.current = next;
-              return next;
-            });
-          }
+      if (!hub) return;
+      setBannerUploading(true);
+      void uploadNativeFile(requestUpload, { owner: hub.id, destination: 'banner', alt: altText || undefined }, file)
+        .then(refetch)
+        .then(({ data }) => {
+          if (data.node?.__typename !== 'InnovationHub') return;
+          const bannerImageUrl = aboutImage(data.node.about, 'banner')?.uri;
+          setValues(prev => {
+            const base = prev ?? valuesRef.current;
+            if (!base) return prev;
+            const next: HubAboutFormValues = { ...base, bannerImageUrl };
+            valuesRef.current = next;
+            return next;
+          });
         })
         .catch((err: unknown) => {
           setErrors(prev => ({
             ...prev,
             banner: serverErrorMessage(err, t('settings.about.banner.errors.uploadFailed')),
           }));
-        });
+        })
+        .finally(() => setBannerUploading(false));
     },
-    [hub, uploadVisual, t, serverErrorMessage]
+    [hub, requestUpload, refetch, t, serverErrorMessage]
   );
 
   const onBannerCropCancel = useCallback(() => setPendingBannerCrop(null), []);

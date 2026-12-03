@@ -783,7 +783,6 @@
       "confirm": "Löschen"
     },
     "signing": {
-      "signedCopiesNotAvailable": "Signierte Kopien: noch nicht verfügbar",
       "title": "Memo signieren",
       "description": "Prüfen Sie die PDF, die für diesen Signierversuch verwendet wird.",
       "previewTitle": "Vorschau der Memo-Signatur",
@@ -846,6 +845,18 @@
         "prepare-error": "Die exakte Memo-Kopie konnte nicht vorbereitet werden",
         "continue-error": "Der Signiervorgang konnte nicht gestartet werden. Bereiten Sie eine neue Kopie vor und versuchen Sie es erneut.",
         "return-error": "Das Signierergebnis konnte nicht geladen werden"
+      },
+      "document": {
+        "title": "Dokument signieren",
+        "previewTitle": "Vorschau der Dokument-Signatur",
+        "editableTitle": "Das Dokument bleibt bearbeitbar",
+        "editableDescription": "Beim Signieren wird eine separate PDF-Kopie erstellt; die Bearbeitungsrechte des Dokuments ändern sich nicht.",
+        "historyDescription": "Jede Zeile ist eine signierte PDF-Kopie. Das Dokument bleibt bearbeitbar.",
+        "stage": {
+          "preparing": "Die exakte Dokument-Kopie wird zum Signieren vorbereitet",
+          "pending": "Der Signiervorgang läuft noch. Schließen Sie dieses Ergebnis und öffnen Sie später die signierten Kopien des betreffenden Dokuments, um nach einem fertiggestellten Exemplar zu sehen.",
+          "prepare-error": "Die exakte Dokument-Kopie konnte nicht vorbereitet werden"
+        }
       }
     },
     "downloadPdf": {
@@ -952,6 +963,8 @@
     "downloadVideo": "Video herunterladen",
     "fullscreen": "Vollbild aktivieren",
     "exitFullscreen": "Vollbild verlassen",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
     "emptyState": {
       "title": "Noch keine Bilder",
       "action": "Bilder hinzufügen"

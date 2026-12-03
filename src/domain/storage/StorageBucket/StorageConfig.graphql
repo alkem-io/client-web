@@ -1,24 +1,3 @@
-query SpaceStorageConfig($spaceId: UUID!, $includeSpaceProfile: Boolean = false) {
-  lookup {
-    space(ID: $spaceId) {
-      id
-      # The SPACE bucket (`space.profile.storageBucket`) is authorization-gated and FAILS for anonymous
-      # visitors / non-members on private spaces. It's only requested when explicitly needed (the callout-
-      # create flow passes `temporaryLocation`, which sets this flag). The shared space-page provider leaves
-      # it false, so anonymous space pages never request it.
-      profile @include(if: $includeSpaceProfile) {
-        ...ProfileStorageConfig
-      }
-      about {
-        id
-        profile {
-          ...ProfileStorageConfig
-        }
-      }
-    }
-  }
-}
-
 query CalloutStorageConfig($calloutId: UUID!) {
   lookup {
     callout(ID: $calloutId) {
@@ -164,22 +143,6 @@ fragment ProfileStorageConfig on Profile {
     authorization {
       id
       myPrivileges
-    }
-  }
-}
-
-fragment CalloutOnCollaborationWithStorageConfig on Collaboration {
-  id
-  calloutsSet {
-    id
-    callouts(IDs: [$calloutId]) {
-      id
-      framing {
-        id
-        profile {
-          ...ProfileStorageConfig
-        }
-      }
     }
   }
 }

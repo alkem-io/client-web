@@ -1,15 +1,11 @@
 import { Building2 } from 'lucide-react';
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { AuthorizationPrivilege, type RoleName } from '@/core/apollo/generated/graphql-schema';
 import {
-  AuthorizationPrivilege,
-  OrganizationVerificationEnum,
-  type RoleName,
-} from '@/core/apollo/generated/graphql-schema';
-import {
-  type OrganizationProfileSpaceFragment,
   RequestDirection,
   RequestState,
+  SpaceStatus,
   VerificationState,
 } from '@/core/apollo/generated-v2/graphql-schema';
 import useNavigate from '@/core/routing/useNavigate';
@@ -20,13 +16,8 @@ import type { ProfileResourceTab } from '@/crd/components/common/ProfileResource
 import { OrganizationAssociateAction } from '@/crd/components/organization/OrganizationAssociateAction';
 import { OrganizationPublicProfileView } from '@/crd/components/organization/OrganizationPublicProfileView';
 import { OrgInvitationDetailDialog } from '@/crd/components/organization/OrgInvitationDetailDialog';
-import { SpaceGridCard } from '@/crd/components/user/SpaceGridCard';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
-import { RoleType } from '@/domain/community/user/constants/RoleType';
-import useFilteredMemberships from '@/domain/community/user/hooks/useFilteredMemberships';
-import { MetricType } from '@/domain/platform/metrics/MetricType';
-import getMetricCount from '@/domain/platform/metrics/utils/getMetricCount';
 import { CrdNotFoundView } from '@/main/crdPages/error/CrdNotFoundView';
 import { MembershipCardConnector } from '@/main/crdPages/topLevelPages/common/MembershipCardConnector';
 import {
@@ -107,11 +98,10 @@ export const CrdOrganizationProfilePage = () => {
   const navigate = useNavigate();
   const {
     org,
-    organization,
-    provided,
     isAuthenticated,
     loadingMe,
     accountResources,
+    hostedUnavailable,
     loading,
     refreshOrganization,
     references,
@@ -143,7 +133,10 @@ export const CrdOrganizationProfilePage = () => {
     request?.state === RequestState.Invited && request.direction === RequestDirection.Inbound ? request : undefined;
   const invitationResponse = useOrgInvitationResponse(() => setInvitationDialogOpen(false), pendingInvitation?.id);
 
-  const [leadItems, memberItems] = useFilteredMemberships(provided.contributions ?? [], [RoleType.Lead]);
+  const publicSpaceStatus = (space: { status: SpaceStatus }) =>
+    space.status === SpaceStatus.Active || space.status === SpaceStatus.Demo;
+  const leading = org?.spacesLed?.filter(publicSpaceStatus) ?? [];
+  const memberships = org?.spacesMemberOf?.filter(publicSpaceStatus) ?? [];
 
   const { hostedVirtualContributors, hostedInnovationPacks, hostedInnovationHubs } = mapAccountHostedResources(
     accountResources,
@@ -153,11 +146,11 @@ export const CrdOrganizationProfilePage = () => {
     hostedVirtualContributors.length > 0 || hostedInnovationPacks.length > 0 || hostedInnovationHubs.length > 0;
 
   const tabs: ProfileResourceTab[] = [
-    ...((org?.spacesLed ?? leadItems).length > 0
-      ? [{ key: 'leading' as const, label: t('orgProfile.tabs.leading') }]
-      : []),
+    ...(leading.length > 0 ? [{ key: 'leading' as const, label: t('orgProfile.tabs.leading') }] : []),
     { key: 'memberOf', label: t('orgProfile.tabs.memberOf') },
-    ...(hasOtherResources ? [{ key: 'otherResources' as const, label: t('orgProfile.tabs.otherResources') }] : []),
+    ...(hasOtherResources || hostedUnavailable
+      ? [{ key: 'otherResources' as const, label: t('orgProfile.tabs.otherResources') }]
+      : []),
   ];
   const { activeTab, onSelectTab } = useResourceTabs(
     tabs.map(tab => tab.key),
@@ -186,11 +179,7 @@ export const CrdOrganizationProfilePage = () => {
           ? t('common.locationCountryOnly', { country })
           : null;
 
-  // The native face's fields when it serves them (RF3), else the restored OrganizationInfo read.
-  const verified =
-    org?.verification !== undefined
-      ? org.verification === VerificationState.Verified
-      : organization?.verification.status === OrganizationVerificationEnum.VerifiedManualAttestation;
+  const verified = org?.verification === VerificationState.Verified;
   const settingsHref = orgSettingsHref(
     {
       canEdit: org?.can.privileges.includes(AuthorizationPrivilege.Update) ?? false,
@@ -200,68 +189,32 @@ export const CrdOrganizationProfilePage = () => {
     url
   );
 
-  const associatesCount = org?.associateCount ?? getMetricCount(organization?.metrics ?? [], MetricType.Associate);
+  const associatesCount = org?.associateCount ?? 0;
 
   const tagsets = buildTagsetGroups([
     { key: 'keywords', name: t('orgProfile.sidebar.tagsetKeywords'), tags: org?.tags ?? [] },
     {
       key: 'capabilities',
       name: t('orgProfile.sidebar.tagsetCapabilities'),
-      tags: org?.capabilities ?? provided.capabilities,
+      tags: org?.capabilities ?? [],
     },
   ]);
   const associatesGrid = mapAssociates(
-    org?.associates
-      ? org.associates.flatMap(actor =>
-          actor.url
-            ? [
-                {
-                  id: actor.id,
-                  displayName: actor.about.displayName ?? '',
-                  avatar: aboutImage(actor.about, 'avatar')?.uri,
-                  url: actor.url,
-                },
-              ]
-            : []
-        )
-      : provided.associates.map(a => ({
-          id: a.id,
-          displayName: a.displayName,
-          avatar: a.avatar,
-          url: a.url,
-        }))
+    (org?.associates ?? []).flatMap(actor =>
+      actor.url
+        ? [
+            {
+              id: actor.id,
+              displayName: actor.about.displayName ?? '',
+              avatar: aboutImage(actor.about, 'avatar')?.uri,
+              url: actor.url,
+            },
+          ]
+        : []
+    )
   );
-  // Native references, with the restored read's website and contact references while the native face omits them.
-  const pageReferences = org?.website
-    ? references
-    : [...references, ...provided.references.filter(reference => !references.some(own => own.uri === reference.uri))];
-
-  const spaceCard = (space: OrganizationProfileSpaceFragment) =>
-    space.url && (
-      <SpaceGridCard
-        key={space.id}
-        space={{
-          id: space.id,
-          title: space.about.displayName ?? '',
-          description: space.about.tagline ?? null,
-          href: space.url,
-          imageUrl: aboutImage(space.about, 'card')?.uri,
-          color: pickColorFromId(space.id),
-          isPrivate: !space.isContentPublic,
-        }}
-        labels={{
-          privacyPrivate: t('common.spacePrivacy.private'),
-          privacyPublic: t('common.spacePrivacy.public'),
-        }}
-      />
-    );
-
-  const leadSpaces = org?.spacesLed
-    ? org.spacesLed.map(spaceCard)
-    : leadItems.map(item => <MembershipCardConnector key={item.id} contribution={item} />);
-  const memberOf = org?.spacesMemberOf
-    ? org.spacesMemberOf.map(spaceCard)
-    : memberItems.map(item => <MembershipCardConnector key={item.id} contribution={item} />);
+  const leadSpaces = leading.map(space => <MembershipCardConnector key={space.id} space={space} />);
+  const memberOf = memberships.map(space => <MembershipCardConnector key={space.id} space={space} />);
 
   const applicationJustSubmitted = applicationJustSubmittedFor !== null && applicationJustSubmittedFor === id;
   const displayedAction = applicationJustSubmitted ? 'pending-application' : associateAction.action;
@@ -286,7 +239,7 @@ export const CrdOrganizationProfilePage = () => {
         location,
         verified,
         settingsHref,
-        onSendMessage: isAuthenticated ? onSendMessage : null,
+        onSendMessage: isAuthenticated && org?.can.message ? onSendMessage : null,
         associateAction: (
           <OrganizationAssociateAction
             action={displayedAction}
@@ -302,11 +255,11 @@ export const CrdOrganizationProfilePage = () => {
       sidebar={{
         bio: profile?.description ?? null,
         tagsets,
-        references: normaliseReferences(pageReferences),
+        references: normaliseReferences(references),
         associates: {
           associates: associatesGrid,
           totalCount: associatesCount,
-          canReadUsers: canReadUsers || provided.permissions.canReadUsers,
+          canReadUsers,
         },
         labels: {
           bioTitle: t('orgProfile.sidebar.bioTitle'),
@@ -330,6 +283,7 @@ export const CrdOrganizationProfilePage = () => {
         hostedVirtualContributors,
         hostedInnovationPacks,
         hostedInnovationHubs,
+        hostedUnavailable,
         leadSpaces,
         memberOf,
         labels: {
@@ -344,9 +298,8 @@ export const CrdOrganizationProfilePage = () => {
       loading={{
         hero: loading.context,
         sidebar: loading.context,
-        // Native sections wait on the native face; the restored sections on their own reads.
-        hostedResources: org?.hosted ? loading.context : loading.account,
-        memberships: org?.spacesLed ? loading.context : loading.provider,
+        hostedResources: loading.account,
+        memberships: loading.context,
       }}
       loadingLabels={{
         hero: t('common.loading.hero'),

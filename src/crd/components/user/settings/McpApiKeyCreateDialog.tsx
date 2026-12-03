@@ -2,7 +2,7 @@ import type { Locale } from 'date-fns';
 import { format } from 'date-fns';
 import { enUS } from 'date-fns/locale';
 import { CalendarIcon } from 'lucide-react';
-import { type FormEvent, useEffect, useId, useState } from 'react';
+import { type FormEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/crd/primitives/button';
 import { Calendar } from '@/crd/primitives/calendar';
@@ -26,6 +26,7 @@ const OPERATION_OPTIONS: McpApiKeyOperationOption[] = ['read', 'tools'];
 
 export type McpApiKeyCreateInput = {
   name: string;
+  description?: string;
   operations: McpApiKeyOperationOption[];
   expiresAt: Date | undefined;
 };
@@ -47,47 +48,26 @@ export type McpApiKeyCreateDialogProps = {
  * Client-side refusals (no operation selected, past expiry) never call the
  * mutation (US1-AS6, FR-029).
  */
-export function McpApiKeyCreateDialog({
-  open,
+export function McpApiKeyCreateDialog(props: McpApiKeyCreateDialogProps) {
+  return props.open ? <McpApiKeyCreateForm {...props} /> : null;
+}
+
+function McpApiKeyCreateForm({
   onOpenChange,
   submitting,
   serverError,
   onCreate,
   locale = enUS,
 }: McpApiKeyCreateDialogProps) {
-  const { t } = useTranslation(NS);
+  const { t } = useTranslation([NS, 'crd-common']);
   const nameId = useId();
+  const descriptionId = useId();
   const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
   const [operations, setOperations] = useState<McpApiKeyOperationOption[]>([]);
   const [expiresAt, setExpiresAt] = useState<Date | undefined>(undefined);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [localError, setLocalError] = useState<string | undefined>(undefined);
-
-  const resetForm = () => {
-    setName('');
-    setOperations([]);
-    setExpiresAt(undefined);
-    setLocalError(undefined);
-  };
-
-  // Reset on `open` going false, not only via handleOpenChange: the container
-  // closes this dialog after a successful mint by flipping `open` directly,
-  // which never routes through handleOpenChange — so without this the next
-  // create starts pre-filled with the previous key's name, operations and
-  // expiry.
-  useEffect(() => {
-    if (!open) {
-      resetForm();
-      setCalendarOpen(false);
-    }
-    // resetForm only touches setState functions, which are stable.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: reset is keyed on `open` alone
-  }, [open]);
-
-  const handleOpenChange = (next: boolean) => {
-    if (!next) resetForm();
-    onOpenChange(next);
-  };
 
   const toggleOperation = (operation: McpApiKeyOperationOption, checked: boolean) => {
     setOperations(prev => (checked ? [...prev, operation] : prev.filter(op => op !== operation)));
@@ -106,13 +86,13 @@ export function McpApiKeyCreateDialog({
       return;
     }
 
-    onCreate({ name: name.trim(), operations, expiresAt });
+    onCreate({ name: name.trim(), description: description.trim() || undefined, operations, expiresAt });
   };
 
   const errorMessage = localError ?? serverError;
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={true} onOpenChange={onOpenChange}>
       <DialogContent>
         <form onSubmit={handleSubmit}>
           <DialogHeader>
@@ -131,6 +111,11 @@ export function McpApiKeyCreateDialog({
                 maxLength={128}
                 required={true}
               />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={descriptionId}>{t('common.description', { ns: 'crd-common' })}</Label>
+              <Input id={descriptionId} value={description} onChange={event => setDescription(event.target.value)} />
             </div>
 
             <fieldset className="flex flex-col gap-2">
@@ -178,7 +163,7 @@ export function McpApiKeyCreateDialog({
                     }}
                     disabled={[{ before: new Date() }]}
                     locale={locale}
-                    initialFocus={true}
+                    autoFocus={true}
                   />
                 </PopoverContent>
               </Popover>
@@ -192,7 +177,7 @@ export function McpApiKeyCreateDialog({
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t('user.security.mcpApiKeys.create.cancel')}
             </Button>
             <Button type="submit" disabled={submitting} aria-busy={submitting}>

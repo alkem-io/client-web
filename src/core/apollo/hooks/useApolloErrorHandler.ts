@@ -162,8 +162,8 @@ export const useApolloErrorHandler = (severity: Severity = 'error') => {
 
       const result = networkError.result as Record<string, unknown>;
       if (typeof result.error === 'string') {
-        const key = `apollo.errors.network.${result.error}` as TranslationKey;
-        notify(i18n.exists(key) ? t(key) : t(NETWORK_ERROR_FALLBACK_KEY), severity);
+        const message = getTranslationForUserMessage(`network.${result.error}`, t, i18n, {});
+        notify(message ?? t(NETWORK_ERROR_FALLBACK_KEY), severity);
         return;
       }
     }

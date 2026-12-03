@@ -1,30 +1,22 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoleName } from '@/core/apollo/generated/graphql-schema';
 
-const mockFetchSpaceDetails = vi.fn();
-const mockRemoveRoleFromOrganization = vi.fn();
+const mockLeave = vi.fn();
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useSpaceContributionDetailsLazyQuery: () => [mockFetchSpaceDetails],
-  useRemoveRoleFromOrganizationMutation: () => [mockRemoveRoleFromOrganization, { loading: false }],
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2LeaveMutation: () => [mockLeave],
 }));
 
 import useOrgMembershipTabData from '../useOrgMembershipTabData';
 
-const roleSetResult = (roleSetID: string | undefined) => ({
-  data: { lookup: { space: roleSetID ? { about: { membership: { roleSetID } } } : null } },
-});
-
 const SUBSPACE_LEAVE = { membershipId: 'sub-1', spaceId: 'sub-1', displayName: 'Garden Patch' };
 
 beforeEach(() => {
-  mockFetchSpaceDetails.mockReset().mockResolvedValue(roleSetResult('rs-sub'));
-  mockRemoveRoleFromOrganization.mockReset().mockResolvedValue({ data: {} });
+  mockLeave.mockReset().mockResolvedValue({ data: {} });
 });
 
 describe('useOrgMembershipTabData — Leave', () => {
-  it('resolves the role set of the exact subspace and removes the organization as Member', async () => {
+  it('sends the exact subspace and organization IDs', async () => {
     const refetch = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() => useOrgMembershipTabData('org-1', refetch));
     act(() => {
@@ -35,34 +27,15 @@ describe('useOrgMembershipTabData — Leave', () => {
       await result.current.onConfirmLeave();
     });
 
-    expect(mockFetchSpaceDetails).toHaveBeenCalledWith({ variables: { spaceId: 'sub-1' } });
-    expect(mockRemoveRoleFromOrganization).toHaveBeenCalledWith({
-      variables: { contributorId: 'org-1', roleSetId: 'rs-sub', role: RoleName.Member },
-      context: { skipGlobalErrorHandler: true },
+    expect(mockLeave).toHaveBeenCalledWith({
+      variables: { resource: 'sub-1', actor: 'org-1' },
     });
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(result.current.pendingLeave).toBeNull();
-  });
-
-  it('rejects without sending the mutation when the role set cannot be resolved, and refreshes the list', async () => {
-    mockFetchSpaceDetails.mockResolvedValue(roleSetResult(undefined));
-    const refetch = vi.fn().mockResolvedValue(undefined);
-    const { result } = renderHook(() => useOrgMembershipTabData('org-1', refetch));
-    act(() => {
-      result.current.onRequestLeave(SUBSPACE_LEAVE);
-    });
-
-    await act(async () => {
-      await expect(result.current.onConfirmLeave()).rejects.toThrow();
-    });
-
-    expect(mockRemoveRoleFromOrganization).not.toHaveBeenCalled();
-    expect(result.current.pendingLeave).toBeNull();
-    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it('rejects when the mutation fails, still clearing the dialog and refreshing the list', async () => {
-    mockRemoveRoleFromOrganization.mockRejectedValue(new Error('Leave failed'));
+    mockLeave.mockRejectedValue(new Error('Leave failed'));
     const refetch = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() => useOrgMembershipTabData('org-1', refetch));
     act(() => {
@@ -94,7 +67,7 @@ describe('useOrgMembershipTabData — Leave', () => {
   });
 
   it('rejects with the leave error, not the refetch error, when both fail', async () => {
-    mockRemoveRoleFromOrganization.mockRejectedValue(new Error('Leave failed'));
+    mockLeave.mockRejectedValue(new Error('Leave failed'));
     const refetch = vi.fn().mockRejectedValue(new Error('Network blip'));
     const { result } = renderHook(() => useOrgMembershipTabData('org-1', refetch));
     act(() => {
@@ -106,13 +79,7 @@ describe('useOrgMembershipTabData — Leave', () => {
     });
   });
 
-  it('reports isLeaving for the whole sequence, from the role-set lookup until the list is refetched', async () => {
-    let settleLookup: (value: unknown) => void = () => {};
-    mockFetchSpaceDetails.mockReturnValue(
-      new Promise(resolve => {
-        settleLookup = resolve;
-      })
-    );
+  it('reports isLeaving for the whole sequence, from leave until the list is refetched', async () => {
     let settleRefetch: (value: unknown) => void = () => {};
     const refetch = vi.fn().mockReturnValue(
       new Promise(resolve => {
@@ -133,9 +100,9 @@ describe('useOrgMembershipTabData — Leave', () => {
     expect(result.current.pendingLeave).toEqual(SUBSPACE_LEAVE);
 
     await act(async () => {
-      settleLookup(roleSetResult('rs-sub'));
+      await Promise.resolve();
     });
-    expect(mockRemoveRoleFromOrganization).toHaveBeenCalledTimes(1);
+    expect(mockLeave).toHaveBeenCalledTimes(1);
     expect(result.current.isLeaving).toBe(true);
     expect(result.current.pendingLeave).toEqual(SUBSPACE_LEAVE);
 
@@ -149,7 +116,7 @@ describe('useOrgMembershipTabData — Leave', () => {
 
   it('never clears a leave requested for another card while an earlier one was settling', async () => {
     let settleRemoval: (value: unknown) => void = () => {};
-    mockRemoveRoleFromOrganization.mockReturnValue(
+    mockLeave.mockReturnValue(
       new Promise(resolve => {
         settleRemoval = resolve;
       })
@@ -189,9 +156,8 @@ describe('useOrgMembershipTabData — Leave', () => {
       await result.current.onConfirmLeave();
     });
 
-    expect(mockRemoveRoleFromOrganization).toHaveBeenCalledWith({
-      variables: { contributorId: 'org-1', roleSetId: 'rs-sub', role: RoleName.Member },
-      context: { skipGlobalErrorHandler: true },
+    expect(mockLeave).toHaveBeenCalledWith({
+      variables: { resource: 'sub-1', actor: 'org-1' },
     });
   });
 
@@ -200,8 +166,7 @@ describe('useOrgMembershipTabData — Leave', () => {
     await act(async () => {
       await expect(result.current.onConfirmLeave()).rejects.toThrow();
     });
-    expect(mockFetchSpaceDetails).not.toHaveBeenCalled();
-    expect(mockRemoveRoleFromOrganization).not.toHaveBeenCalled();
+    expect(mockLeave).not.toHaveBeenCalled();
   });
 
   it('cancel clears the pending leave without any request', () => {
@@ -217,8 +182,7 @@ describe('useOrgMembershipTabData — Leave', () => {
     });
 
     expect(result.current.pendingLeave).toBeNull();
-    expect(mockFetchSpaceDetails).not.toHaveBeenCalled();
-    expect(mockRemoveRoleFromOrganization).not.toHaveBeenCalled();
+    expect(mockLeave).not.toHaveBeenCalled();
     expect(refetch).not.toHaveBeenCalled();
   });
 });

@@ -1,126 +1,102 @@
-import { type ApolloError, useApolloClient } from '@apollo/client';
+import type { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import {
-  OrganizationInfoDocument,
-  refetchOrganizationSettingsQuery,
-  useOrganizationSettingsQuery,
-  useUpdateOrganizationSettingsMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import type { UpdateOrganizationSettingsEntityInput } from '@/core/apollo/generated/graphql-schema';
+  NativeOrganizationProfileDocument,
+  useV2OrganizationSettingsQuery,
+  useV2SaveOrganizationSettingsMutation,
+  useV2SetOrganizationSecondFactorMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { OrgSettingsTabView } from '@/crd/components/organization/settings/OrgSettingsTabView';
 import { useOrganizationContext } from '@/domain/community/organization/hooks/useOrganizationContext';
+import { asSettingsValue } from '@/domain/community/userCurrent/native/useNativeUserSettings';
 import { mapOrgSettings } from './orgSettingsMapper';
 
-type SwitchKey = 'spaceInvitations' | 'domain' | 'applications' | 'privacy' | 'secondFactor';
+type SwitchKey =
+  | 'allow_space_invitations'
+  | 'allow_domain_join'
+  | 'allow_applications'
+  | 'contribution_roles_publicly_visible'
+  | 'second_factor_required';
 
-/**
- * Integration page for the Org Settings tab. Five independent
- * switches — all wired through `updateOrganizationSettings` with the
- * optimistic-flip + hard-failure-revert + toast pattern (parity with
- * FR-133 and the User Settings communication switch).
- *
- * **No Design System toggle** here — that's User-only (FR-132).
- *
- * Every membership and privacy field is optional on the input and the server
- * writes only what is defined, so each toggle sends ONLY what it changes;
- * echoing a cached sibling value back would turn a partial merge into
- * last-write-wins (061).
- *
- * `allowUsersMatchingDomainToJoin` and `allowApplications` moved here from the
- * Associates tab (**R41**) — all three membership switches now sit together.
- * Both of them change what the organization's public profile hero offers a
- * viewer (Join / Apply / closed — FR-016), so they also refresh
- * `OrganizationInfo`, which carries that viewer-relative eligibility signal.
- */
 const CrdOrgSettingsTab = () => {
-  const apolloClient = useApolloClient();
   const handleError = useApolloErrorHandler();
   const { organizationId, loading: loadingOrg } = useOrganizationContext();
-
-  const { data, loading } = useOrganizationSettingsQuery({
-    variables: { orgId: organizationId },
-    skip: loadingOrg || !organizationId,
+  const native = useV2OrganizationSettingsQuery({
+    variables: { id: organizationId },
+    skip: !organizationId,
   });
-  const mapped = mapOrgSettings(data);
+  const [saveSettings] = useV2SaveOrganizationSettingsMutation();
+  const [setSecondFactor] = useV2SetOrganizationSecondFactorMutation();
+  const [pending, setPending] = useState<{ id: string; key: SwitchKey; next: boolean }>();
+  const current = pending?.id === organizationId ? pending : undefined;
 
-  const [updateOrgSettings] = useUpdateOrganizationSettingsMutation();
+  const actor = native.data?.node;
+  const settings =
+    actor?.__typename === 'Organization' && actor.id === organizationId ? asSettingsValue(actor.settings) : undefined;
+  const loading = loadingOrg || native.loading;
+  if (!loading && (native.error || !settings)) return <ContentUnavailable />;
 
-  const [overrides, setOverrides] = useState<Partial<Record<SwitchKey, boolean>>>({});
-  const [saving, setSaving] = useState<Partial<Record<SwitchKey, boolean>>>({});
+  const mapped = mapOrgSettings(settings);
+  const selected = (key: SwitchKey, value: boolean) => (current?.key === key ? current.next : value);
 
-  // Resolved values: the optimistic override wins until the mutation settles.
-  const resolved = (key: SwitchKey, persisted: boolean) => overrides[key] ?? persisted;
-
-  const commit = async (
-    key: SwitchKey,
-    next: boolean,
-    settings: UpdateOrganizationSettingsEntityInput,
-    { refreshProfileEligibility = false }: { refreshProfileEligibility?: boolean } = {}
-  ) => {
-    if (!organizationId) return;
-    setOverrides(current => ({ ...current, [key]: next }));
-    setSaving(current => ({ ...current, [key]: true }));
+  const commit = async (key: SwitchKey, next: boolean) => {
+    if (!settings || current) return;
+    const change = { id: organizationId, key, next };
+    setPending(change);
     try {
-      await updateOrgSettings({
-        variables: { settingsData: { organizationID: organizationId, settings } },
-        refetchQueries: [refetchOrganizationSettingsQuery({ orgId: organizationId })],
-        awaitRefetchQueries: true,
-      });
-      if (refreshProfileEligibility) {
-        void apolloClient.refetchQueries({ include: [OrganizationInfoDocument] });
+      if (key === 'second_factor_required') {
+        await setSecondFactor({ variables: { id: organizationId, required: next } });
+        await native.refetch();
+      } else {
+        const { data } = await native.refetch();
+        const org = data.node;
+        const latest =
+          org?.__typename === 'Organization' && org.id === organizationId ? asSettingsValue(org.settings) : undefined;
+        if (!latest) throw new Error('Organization settings are unavailable');
+        // setSettings replaces the object; the server preserves its read-only security settings.
+        const { security: _security, ...writable } = latest;
+        const value =
+          key === 'allow_space_invitations'
+            ? { ...writable, membership: { ...asSettingsValue(writable.membership), [key]: next } }
+            : { ...writable, [key]: next };
+        await saveSettings({
+          variables: { id: organizationId, value },
+          refetchQueries:
+            key === 'allow_domain_join' || key === 'allow_applications' ? [NativeOrganizationProfileDocument] : [],
+        });
       }
     } catch (error) {
-      // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
       handleError(error as ApolloError);
     } finally {
-      // Drop the override either way: on success the refetched value already
-      // agrees with it, and on failure the persisted value is the truthful one.
-      setOverrides(current => ({ ...current, [key]: undefined }));
-      setSaving(current => ({ ...current, [key]: false }));
+      setPending(previous => (previous === change ? undefined : previous));
     }
   };
 
   return (
     <OrgSettingsTabView
-      // A confirmation opened for one organization must not survive navigating to another.
       key={organizationId}
-      loading={loading && !data}
-      allowSpaceInvitations={resolved('spaceInvitations', mapped.allowSpaceInvitations)}
-      allowSpaceInvitationsSaving={Boolean(saving.spaceInvitations)}
-      onToggleAllowSpaceInvitations={next =>
-        void commit('spaceInvitations', next, { membership: { allowSpaceInvitations: next } })
-      }
-      allowUsersMatchingDomainToJoin={resolved('domain', mapped.allowUsersMatchingDomainToJoin)}
-      allowUsersMatchingDomainToJoinSaving={Boolean(saving.domain)}
-      onToggleAllowUsersMatchingDomainToJoin={next =>
-        void commit(
-          'domain',
-          next,
-          { membership: { allowUsersMatchingDomainToJoin: next } },
-          { refreshProfileEligibility: true }
-        )
-      }
-      allowApplications={resolved('applications', mapped.allowApplications)}
-      allowApplicationsSaving={Boolean(saving.applications)}
-      onToggleAllowApplications={next =>
-        void commit(
-          'applications',
-          next,
-          { membership: { allowApplications: next } },
-          { refreshProfileEligibility: true }
-        )
-      }
-      contributionRolesPubliclyVisible={resolved('privacy', mapped.contributionRolesPubliclyVisible)}
-      privacySaving={Boolean(saving.privacy)}
-      onToggleContributionRoles={next =>
-        void commit('privacy', next, { privacy: { contributionRolesPubliclyVisible: next } })
-      }
-      secondFactorRequired={resolved('secondFactor', mapped.secondFactorRequired)}
-      secondFactorRequiredSaving={Boolean(saving.secondFactor)}
-      onToggleSecondFactorRequired={next =>
-        void commit('secondFactor', next, { security: { secondFactorRequired: next } })
-      }
+      loading={loading && !settings}
+      allowSpaceInvitations={selected('allow_space_invitations', mapped.allowSpaceInvitations)}
+      allowSpaceInvitationsSaving={Boolean(current)}
+      onToggleAllowSpaceInvitations={next => void commit('allow_space_invitations', next)}
+      allowUsersMatchingDomainToJoin={selected('allow_domain_join', mapped.allowUsersMatchingDomainToJoin)}
+      allowUsersMatchingDomainToJoinSaving={Boolean(current)}
+      onToggleAllowUsersMatchingDomainToJoin={next => void commit('allow_domain_join', next)}
+      allowApplications={selected('allow_applications', mapped.allowApplications)}
+      allowApplicationsSaving={Boolean(current)}
+      onToggleAllowApplications={next => void commit('allow_applications', next)}
+      contributionRolesPubliclyVisible={selected(
+        'contribution_roles_publicly_visible',
+        mapped.contributionRolesPubliclyVisible
+      )}
+      privacySaving={Boolean(current)}
+      onToggleContributionRoles={next => void commit('contribution_roles_publicly_visible', next)}
+      secondFactorRequired={selected('second_factor_required', mapped.secondFactorRequired)}
+      secondFactorRequiredSaving={Boolean(current)}
+      secondFactorUnavailable={false}
+      onToggleSecondFactorRequired={next => void commit('second_factor_required', next)}
     />
   );
 };

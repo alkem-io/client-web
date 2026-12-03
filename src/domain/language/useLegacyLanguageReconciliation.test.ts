@@ -54,18 +54,6 @@ beforeEach(() => {
   window.localStorage.clear();
   mockSaveUserSettings.mockClear();
   vi.resetModules();
-  vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
-    useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
-    useV2UserSettingsFaceLazyQuery: () => [vi.fn()],
-    useV2SaveNotificationPrefsMutation: () => [vi.fn()],
-  }));
-  vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
-    useNativeFoundation: () => ({ data: { viewer: { actor: { id: 'user-1', settings: mockCurrentSettings } } } }),
-  }));
-  vi.mock('@/core/i18n/config', () => ({
-    default: { changeLanguage: vi.fn().mockResolvedValue(undefined), language: 'en' },
-    supportedLngs: ['en', 'nl', 'es', 'bg', 'de', 'fr'],
-  }));
 });
 
 afterEach(() => {

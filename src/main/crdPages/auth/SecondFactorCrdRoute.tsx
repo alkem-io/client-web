@@ -6,6 +6,7 @@ import { isAppMode } from '@/core/appMode/isAppMode';
 import {
   AUTH_LOGOUT_PATH,
   PARAM_NAME_LOGOUT_SIGN_IN_AGAIN,
+  PARAM_NAME_RETURN_URL,
 } from '@/core/auth/authentication/constants/authentication.constants';
 import useKratosFlow, { FlowTypeName } from '@/core/auth/authentication/hooks/useKratosFlow';
 import usePasskeyScript from '@/core/auth/authentication/hooks/usePasskeyScript';
@@ -34,10 +35,17 @@ export function SecondFactorCrdRoute() {
   const { t } = useTranslation('crd-auth');
   usePageTitle(t('secondFactorPage.title'));
   const platformOrigin = usePlatformOrigin();
+  const returnUrl = useQueryParams().get(PARAM_NAME_RETURN_URL);
+  const signInAgain = new URLSearchParams({ [PARAM_NAME_LOGOUT_SIGN_IN_AGAIN]: 'true' });
+  const settingsReturn = new URL(SECOND_FACTOR_PATH, platformOrigin ?? window.location.origin);
+  if (returnUrl) {
+    signInAgain.set(PARAM_NAME_RETURN_URL, returnUrl);
+    settingsReturn.searchParams.set(PARAM_NAME_RETURN_URL, returnUrl);
+  }
   // Signing in again goes through the logout, which then lands on the sign-in: a sign-in on the live
   // identity-provider session would complete silently and never ask for the second step.
   const actions = {
-    signInAgainHref: `${AUTH_LOGOUT_PATH}?${PARAM_NAME_LOGOUT_SIGN_IN_AGAIN}=true`,
+    signInAgainHref: `${AUTH_LOGOUT_PATH}?${signInAgain}`,
     signOutHref: AUTH_LOGOUT_PATH,
   };
 
@@ -50,14 +58,14 @@ export function SecondFactorCrdRoute() {
     );
   }
 
-  return <SecondFactorEnrolment platformOrigin={platformOrigin} actions={actions} />;
+  return <SecondFactorEnrolment returnTo={settingsReturn.href} actions={actions} />;
 }
 
 function SecondFactorEnrolment({
-  platformOrigin,
+  returnTo,
   actions,
 }: {
-  platformOrigin: string | undefined;
+  returnTo: string;
   actions: { signInAgainHref: string; signOutHref: string };
 }) {
   const params = useQueryParams();
@@ -65,7 +73,7 @@ function SecondFactorEnrolment({
   // A wrong code or a password re-confirmation returns through Kratos's settings page, which hands
   // the browser back here with `?flow=` (see settingsFlowSecurityReturn).
   const { flow, loading, error } = useKratosFlow(FlowTypeName.Settings, flowId, {
-    returnTo: `${platformOrigin ?? window.location.origin}${SECOND_FACTOR_PATH}`,
+    returnTo,
   });
   usePasskeyScript(flow?.ui?.nodes);
   // Enrolment answers in place (see TwoStepVerification): Kratos's latest answer, whatever its id, decides

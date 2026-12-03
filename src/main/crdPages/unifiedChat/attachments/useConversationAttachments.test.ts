@@ -15,7 +15,6 @@ vi.mock('@/core/matrix/activeClient', () => ({
 }));
 beforeEach(() => mockT.mockImplementation(identityT));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUploadFileMutation: () => [mockLegacyUpload, { loading: false }],
   useUploadRoomMessageAttachmentMutation: () => [mockLegacyUpload, { loading: false }],
 }));
 
@@ -24,7 +23,6 @@ const bucketConfig: StorageConfig = {
   allowedMimeTypes: ['image/png'],
   maxFileSize: 50 * 1024 * 1024,
   canUpload: true,
-  temporaryLocation: false,
 };
 const file = (name: string, type = 'image/png') => new File(['bytes'], name, { type });
 const uploadedAttachment = (mediaId: string, displayName = 'a.png') => ({

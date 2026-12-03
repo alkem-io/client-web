@@ -55,8 +55,18 @@ vi.mock('../../usePlatformAdminData', () => ({
 
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useNativeConfigurationQuery: () => ({ data: { config: { platformId: 'platform' } } }),
-  usePlatformRoleRosterQuery: (options: { skip: boolean }) => {
+  usePlatformRoleRosterQuery: (options: { skip: boolean; variables: { role: string } }) => {
     rosterOptions(options);
+    const holders = [
+      {
+        actor: { id: 'u1', actorType: 'user', about: { displayName: 'Alice' }, email: 'alice@x.io' },
+        roles: ['roles-admin', 'feature-vc-campaign'],
+      },
+      {
+        actor: { id: 'o1', actorType: 'organization', about: { displayName: 'Acme Org' } },
+        roles: ['feature-beta-tester', 'feature-vc-campaign'],
+      },
+    ].filter(holder => holder.roles.includes(options.variables.role));
     return {
       loading: false,
       error: mockHoldersUnavailable ? new Error('Roster refused') : undefined,
@@ -64,28 +74,10 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
       data:
         mockHoldersUnavailable || options.skip
           ? undefined
-          : {
-              members: {
-                pageInfo: { hasNextPage: false },
-                edges: [
-                  {
-                    node: {
-                      actor: { id: 'u1', actorType: 'user', about: { displayName: 'Alice' }, email: 'alice@x.io' },
-                      roles: ['roles-admin', 'feature-vc-campaign'],
-                    },
-                  },
-                  {
-                    node: {
-                      actor: { id: 'o1', actorType: 'organization', about: { displayName: 'Acme Org' } },
-                      roles: ['feature-beta-tester', 'feature-vc-campaign'],
-                    },
-                  },
-                ],
-              },
-            },
+          : { members: { pageInfo: { hasNextPage: false }, edges: holders.map(({ actor }) => ({ node: { actor } })) } },
     };
   },
-  useSetPlatformRolesMutation: () => [write, { loading: false }],
+  useSetPlatformRoleMutation: () => [write, { loading: false }],
   usePlatformRoleCandidatesQuery: ({ variables }: { variables: { type: string } }) => ({
     loading: false,
     data: {
@@ -102,19 +94,6 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
       },
     },
   }),
-}));
-
-const assignPlatformRoleToUser = vi.fn();
-const removePlatformRoleFromUser = vi.fn();
-const assignPlatformRoleToOrganization = vi.fn();
-const removePlatformRoleFromOrganization = vi.fn();
-
-// The per-role mutations go out without the legacy role-set read (server-go does not serve PlatformRoleSet).
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useAssignPlatformRoleToUserMutation: () => [assignPlatformRoleToUser, { loading: false }],
-  useRemovePlatformRoleFromUserMutation: () => [removePlatformRoleFromUser, { loading: false }],
-  useAssignPlatformRoleToOrganizationMutation: () => [assignPlatformRoleToOrganization, { loading: false }],
-  useRemovePlatformRoleFromOrganizationMutation: () => [removePlatformRoleFromOrganization, { loading: false }],
 }));
 
 beforeEach(() => {
@@ -179,7 +158,7 @@ describe('CrdAdminGlobalRolesPage', () => {
   test('adding an available user assigns the selected role', async () => {
     render(<CrdAdminGlobalRolesPage />);
     await userEvent.click(screen.getByRole('button', { name: 'roleMembers.add' }));
-    expect(write).toHaveBeenCalledWith({ variables: { actor: 'u2', roles: ['roles-admin'] } });
+    expect(write).toHaveBeenCalledWith({ variables: { actor: 'u2', role: 'roles-admin', held: true } });
   });
 
   test('removing a member (after confirm) revokes the selected role', async () => {
@@ -187,7 +166,7 @@ describe('CrdAdminGlobalRolesPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'roleMembers.remove' }));
     const dialog = screen.getByRole('alertdialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'roleMembers.remove' }));
-    expect(write).toHaveBeenCalledWith({ variables: { actor: 'u1', roles: ['feature-vc-campaign'] } });
+    expect(write).toHaveBeenCalledWith({ variables: { actor: 'u1', role: 'roles-admin', held: false } });
   });
 
   test('filtering current members narrows the list client-side without refetching', async () => {
@@ -320,7 +299,6 @@ describe('CrdAdminGlobalRolesPage', () => {
     });
   });
 
-  // Organization holder removal uses the same exact set with all other roles preserved.
   describe('organization holder kind — mutation wiring (qual-clientweb-3)', () => {
     const addOrganization = async () => {
       const addOrganizationsHeading = screen.getByText('roleMembers.addOrganizations');
@@ -329,30 +307,19 @@ describe('CrdAdminGlobalRolesPage', () => {
       await userEvent.click(within(addOrganizationsSection).getByRole('button', { name: 'roleMembers.add' }));
     };
 
-    test('adding an available organization writes its role list from the complete roster, never a user mutation', async () => {
-      mockPathname = `/admin/authorization/roles/${RoleName.FeatureBetaTester}`;
-      render(<CrdAdminGlobalRolesPage />);
-      await addOrganization();
-      expect(write).toHaveBeenCalledWith({ variables: { actor: 'o2', roles: ['feature-beta-tester'] } });
-      expect(refetch).toHaveBeenCalled();
-      expect(assignPlatformRoleToUser).not.toHaveBeenCalled();
-      expect(assignPlatformRoleToOrganization).not.toHaveBeenCalled();
-    });
-
-    test('with a role-family-masked roster, adding an organization calls assignPlatformRoleToOrganization, never the user mutation', async () => {
+    test('a feature-only operator assigns the selected role to an organization', async () => {
       mockPathname = `/admin/authorization/roles/${RoleName.FeatureBetaTester}`;
       mockMyPrivileges = [AuthorizationPrivilege.FeatureRoleAssign, AuthorizationPrivilege.FeatureRoleHoldersRead];
       render(<CrdAdminGlobalRolesPage />);
       await addOrganization();
-      expect(assignPlatformRoleToOrganization).toHaveBeenCalledWith({
-        variables: { contributorId: 'o2', role: RoleName.FeatureBetaTester },
-      });
-      expect(refetch).toHaveBeenCalled();
-      expect(assignPlatformRoleToUser).not.toHaveBeenCalled();
-      expect(write).not.toHaveBeenCalled();
+      expect(rosterOptions).toHaveBeenCalledWith(
+        expect.objectContaining({ variables: { platform: 'platform', role: 'feature-beta-tester' } })
+      );
+      expect(write).toHaveBeenCalledWith({ variables: { actor: 'o2', role: 'feature-beta-tester', held: true } });
+      expect(refetch).toHaveBeenCalledWith({ after: null });
     });
 
-    test('removing an organization (after confirm) calls removePlatformRoleFromOrganization, never the user mutation', async () => {
+    test('removing an organization revokes the selected role after confirmation', async () => {
       mockPathname = `/admin/authorization/roles/${RoleName.FeatureBetaTester}`;
       render(<CrdAdminGlobalRolesPage />);
       // FEATURE_BETA_TESTER has no mocked user holders, so the sole "remove"
@@ -363,7 +330,7 @@ describe('CrdAdminGlobalRolesPage', () => {
       // label (RoleMembersEditor.tsx:~254) — pinning it here also guards
       // that the confirm dialog's holder-kind discrimination stays wired.
       await userEvent.click(within(dialog).getByRole('button', { name: 'roleMembers.removeOrganization' }));
-      expect(write).toHaveBeenCalledWith({ variables: { actor: 'o1', roles: ['feature-vc-campaign'] } });
+      expect(write).toHaveBeenCalledWith({ variables: { actor: 'o1', role: 'feature-beta-tester', held: false } });
     });
   });
 
@@ -515,7 +482,7 @@ describe('CrdAdminGlobalRolesPage', () => {
       }
     });
 
-    test('never writes a replacement built from a role list masked by role family', async () => {
+    test('sends only the selected platform role with a family-masked roster', async () => {
       mockMyPrivileges = [
         AuthorizationPrivilege.Read,
         AuthorizationPrivilege.PlatformRolesAssign,
@@ -523,7 +490,7 @@ describe('CrdAdminGlobalRolesPage', () => {
       ];
       render(<CrdAdminGlobalRolesPage />);
       await userEvent.click(addButtons()[0]);
-      expect(write).not.toHaveBeenCalled();
+      expect(write).toHaveBeenCalledWith({ variables: { actor: 'u2', role: 'roles-admin', held: true } });
     });
 
     test('allows a feature edit when the viewer can read both role families', () => {

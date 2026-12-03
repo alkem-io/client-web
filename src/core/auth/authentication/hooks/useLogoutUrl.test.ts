@@ -102,23 +102,23 @@ describe('the retained RP/Hydra then Kratos logout flow', () => {
     expect(getFlow).not.toHaveBeenCalled();
   });
 
-  it.each([
-    'opaqueredirect',
-    'basic',
-  ])('keeps a consumed %s management redirect unknown and never replays it', async type => {
-    const response = new Response(null, { status: 302 });
-    Object.defineProperty(response, 'type', { value: type });
-    if (type === 'opaqueredirect') Object.defineProperty(response, 'status', { value: 0 });
-    fetchLogout.mockResolvedValueOnce(response).mockResolvedValue(new Response(null, { status: 204 }));
-    const { result } = renderHook(useLogoutUrl);
-    await act(() => result.current.getLogoutUrl('invalid-session'));
-    expect(result.current.outcome).toEqual({ kind: 'unknown' });
-    expect(result.current.error).toBeUndefined();
-    await act(() => result.current.getLogoutUrl(false));
-    expect(fetchLogout).toHaveBeenCalledTimes(1);
-    expect(getFlow).not.toHaveBeenCalled();
-    expect(result.current.outcome).toEqual({ kind: 'unknown' });
-  });
+  it.each(['opaqueredirect', 'basic'])(
+    'keeps a consumed %s management redirect unknown and never replays it',
+    async type => {
+      const response = new Response(null, { status: 302 });
+      Object.defineProperty(response, 'type', { value: type });
+      if (type === 'opaqueredirect') Object.defineProperty(response, 'status', { value: 0 });
+      fetchLogout.mockResolvedValueOnce(response).mockResolvedValue(new Response(null, { status: 204 }));
+      const { result } = renderHook(useLogoutUrl);
+      await act(() => result.current.getLogoutUrl('invalid-session'));
+      expect(result.current.outcome).toEqual({ kind: 'unknown' });
+      expect(result.current.error).toBeUndefined();
+      await act(() => result.current.getLogoutUrl(false));
+      expect(fetchLogout).toHaveBeenCalledTimes(1);
+      expect(getFlow).not.toHaveBeenCalled();
+      expect(result.current.outcome).toEqual({ kind: 'unknown' });
+    }
+  );
 
   it('also preserves an unexpected consumed redirect on the admitted return pass as unknown', async () => {
     const response = new Response(null, { status: 302 });
@@ -153,6 +153,18 @@ describe('the retained RP/Hydra then Kratos logout flow', () => {
 });
 
 describe('a logout asked to sign in again (signInAgain)', () => {
+  it('carries the protected return route across the bare Hydra logout return', async () => {
+    const returnTo = '/user/me/settings/security?probe=preserved#recovery-codes';
+    const { result } = renderHook(useLogoutUrl);
+    await act(() => result.current.getLogoutUrl(true, true, returnTo));
+    expect(sessionStorage.getItem(LOGOUT_SIGN_IN_AGAIN_KEY)).toBe(returnTo);
+    fetchLogout.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const { result: returnPass } = renderHook(useLogoutUrl);
+    await act(() => returnPass.current.getLogoutUrl(false));
+    expect(returnPass.current.outcome).toEqual({ kind: 'cleared', signInAgain: true, returnTo });
+    expect(sessionStorage.getItem(LOGOUT_SIGN_IN_AGAIN_KEY)).toBeNull();
+  });
+
   it('keeps the request across the RP leg, which comes back to a bare /logout, then lands on the sign-in', async () => {
     const { result } = renderHook(useLogoutUrl);
     await act(() => result.current.getLogoutUrl(true, true));

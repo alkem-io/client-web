@@ -4,86 +4,91 @@ import { EMAIL_REGEX, isValidUrlOrEmpty } from '../orgProfileMapper';
 
 // ─── Apollo hook mocks ────────────────────────────────────────────────────
 
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
+
 const mockRefetch = vi.fn();
 const mockUpdateOrganization = vi.fn();
-const mockCreateReference = vi.fn();
+const mockUpsertLink = vi.fn();
 const mockDeleteReference = vi.fn();
-const mockCreateTagset = vi.fn();
-const mockUploadVisual = vi.fn();
+const mockSetLabels = vi.fn();
+const mockRequestUpload = vi.fn();
 const mockMutationOptions: Record<string, unknown> = {};
 
-let mockOrgData: { lookup: { organization: ReturnType<typeof buildOrg> | null } } | undefined;
+let mockOrgData: ReturnType<typeof dataFor> | undefined;
 
-function buildOrg(overrides: Partial<ReturnType<typeof baseOrgShape>> = {}) {
-  return { ...baseOrgShape(), ...overrides };
-}
-
-function baseOrgShape() {
+function dataFor(node: ReturnType<typeof baseOrgShape> | null = baseOrgShape()) {
   return {
-    id: 'org-1',
-    nameID: 'alkemio',
-    contactEmail: 'hello@alkemio.test',
-    domain: 'alkemio.test',
-    legalEntityName: 'Alkemio Foundation',
-    website: 'https://alkemio.test',
-    verification: { id: 'verif-1', status: 'NOT_VERIFIED' },
-    profile: {
-      id: 'profile-1',
-      url: 'https://example.test/organization/alkemio',
-      displayName: 'Alkemio',
-      tagline: 'Open collaboration',
-      description: 'About Alkemio',
-      location: { country: 'NL', city: 'Amsterdam' },
-      visuals: [
-        {
-          id: 'visual-avatar',
-          name: 'AVATAR',
-          uri: 'https://example.test/logo.png',
-          alternativeText: null,
-          allowedTypes: [],
-          aspectRatio: 1,
-          maxHeight: 400,
-          maxWidth: 400,
-          minHeight: 0,
-          minWidth: 0,
-        },
-      ],
-      references: [
-        { id: 'ref-1', name: 'LinkedIn', uri: 'https://linkedin.com/company/alkemio', description: '' },
-        { id: 'ref-2', name: 'Annual report', uri: 'https://alkemio.test/report', description: 'PDF' },
-      ],
-      tagsets: [
-        { id: 'tagset-keywords', name: 'Keywords', tags: ['governance', 'open-source'] },
-        { id: 'tagset-capabilities', name: 'Capabilities', tags: ['research', 'facilitation'] },
-      ],
+    node,
+    config: {
+      storage: { maxFileSize: 1_000_000, allowedMime: ['image/png'] },
+      visualConstraints: [{ name: 'avatar', aspectRatio: 1, maxWidth: 400 }],
     },
   };
 }
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useOrganizationProfileInfoQuery: () => ({
+function baseOrgShape() {
+  return {
+    __typename: 'Organization',
+    id: 'org-1',
+    handle: 'alkemio',
+    contactEmail: 'hello@alkemio.test',
+    domain: 'alkemio.test',
+    legalName: 'Alkemio Foundation',
+    website: 'https://alkemio.test',
+    verification: 'NOT_VERIFIED',
+    tags: ['governance', 'open-source'],
+    capabilities: ['research', 'facilitation'],
+    can: { privileges: ['UPDATE', 'FILE_UPLOAD'] },
+    about: {
+      displayName: 'Alkemio',
+      tagline: 'Open collaboration',
+      description: 'About Alkemio',
+      location: { country: 'NL', city: 'Amsterdam' },
+      avatar: [{ namespace: 'profile', name: 'avatar', value: { file_id: 'avatar-original' } }],
+    },
+    links: [
+      {
+        id: 'ref-1',
+        role: 'linkedin',
+        title: 'LinkedIn',
+        uri: 'https://linkedin.com/company/alkemio',
+        description: '',
+      },
+      {
+        id: 'ref-2',
+        role: 'reference',
+        title: 'Annual report',
+        uri: 'https://alkemio.test/report',
+        description: 'PDF',
+      },
+    ],
+  };
+}
+
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2OrganizationProfileTabQuery: () => ({
     data: mockOrgData,
     loading: false,
     error: undefined,
     refetch: mockRefetch,
   }),
-  useUpdateOrganizationMutation: (options: unknown) => {
+  useV2UpdateUserProfileMutation: (options: unknown) => {
     mockMutationOptions.updateOrganization = options;
     return [mockUpdateOrganization, { loading: false }];
   },
-  useCreateReferenceOnProfileMutation: (options: unknown) => {
-    mockMutationOptions.createReference = options;
-    return [mockCreateReference, { loading: false }];
+  useV2UserProfileUpsertLinkMutation: (options: unknown) => {
+    mockMutationOptions.upsertLink = options;
+    return [mockUpsertLink, { loading: false }];
   },
-  useDeleteReferenceMutation: (options: unknown) => {
+  useV2UserProfileDeleteLinkMutation: (options: unknown) => {
     mockMutationOptions.deleteReference = options;
     return [mockDeleteReference, { loading: false }];
   },
-  useCreateTagsetOnProfileMutation: (options: unknown) => {
-    mockMutationOptions.createTagset = options;
-    return [mockCreateTagset, { loading: false }];
+  useV2UserProfileSetLabelsMutation: (options: unknown) => {
+    mockMutationOptions.setLabels = options;
+    return [mockSetLabels, { loading: false }];
   },
-  useUploadVisualMutation: () => [mockUploadVisual, { loading: false }],
+  useRequestVisualUploadMutation: () => [mockRequestUpload, { loading: false }],
 }));
 
 // Import AFTER the mock so the hook captures the mocked module.
@@ -92,20 +97,23 @@ import useOrgProfileTabData from '../useOrgProfileTabData';
 // ─── Lifecycle ────────────────────────────────────────────────────────────
 
 beforeEach(() => {
-  mockOrgData = { lookup: { organization: buildOrg() } };
-  mockRefetch.mockReset().mockResolvedValue({ data: { lookup: { organization: buildOrg() } } });
+  mockOrgData = dataFor();
+  mockRefetch.mockReset().mockResolvedValue({ data: dataFor() });
   mockUpdateOrganization.mockReset().mockResolvedValue({ data: {} });
-  mockCreateReference.mockReset().mockResolvedValue({ data: {} });
+  mockUpsertLink.mockReset().mockResolvedValue({ data: {} });
   mockDeleteReference.mockReset().mockResolvedValue({ data: {} });
-  mockCreateTagset.mockReset().mockResolvedValue({ data: {} });
-  mockUploadVisual.mockReset().mockResolvedValue({
+  mockSetLabels.mockReset().mockResolvedValue({ data: {} });
+  mockRequestUpload.mockReset().mockResolvedValue({
     data: {
-      uploadImageOnVisual: { uri: 'https://example.test/new-logo.png', alternativeText: null },
+      requestUpload: { url: 'https://uploads.test/put', token: 'test-ticket' },
     },
   });
 });
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 // ─── Tests ────────────────────────────────────────────────────────────────
 
@@ -118,17 +126,16 @@ describe('useOrgProfileTabData — initial state', () => {
     expect(result.current.unsaved.count).toBe(0);
   });
 
-  it('extracts Keywords and Capabilities tagsets into separate slots by case-insensitive name', () => {
+  it('reads the distinct native Keywords and Capabilities sets', () => {
     const { result } = renderHook(() => useOrgProfileTabData('org-1'));
-    expect(result.current.values?.keywords).toEqual({ id: 'tagset-keywords', tags: ['governance', 'open-source'] });
+    expect(result.current.values?.keywords).toEqual({ tags: ['governance', 'open-source'] });
     expect(result.current.values?.capabilities).toEqual({
-      id: 'tagset-capabilities',
       tags: ['research', 'facilitation'],
     });
   });
 
   it('returns null values when organizationId is undefined', () => {
-    mockOrgData = { lookup: { organization: null } };
+    mockOrgData = dataFor(null);
     const { result } = renderHook(() => useOrgProfileTabData(undefined));
     expect(result.current.values).toBeNull();
   });
@@ -157,7 +164,7 @@ describe('useOrgProfileTabData — unsaved changes', () => {
 
   it('reset puts every field back to its saved value', () => {
     const { result } = renderHook(() => useOrgProfileTabData('org-1'));
-    act(() => result.current.onChange({ legalEntityName: 'Other', keywords: { id: 'tagset-keywords', tags: [] } }));
+    act(() => result.current.onChange({ legalEntityName: 'Other', keywords: { tags: [] } }));
     act(() => result.current.unsaved.reset());
     expect(result.current.values?.legalEntityName).toBe('Alkemio Foundation');
     expect(result.current.unsaved.count).toBe(0);
@@ -179,13 +186,13 @@ describe('useOrgProfileTabData — saveAll', () => {
     const ownErrorHandling = { context: { skipGlobalErrorHandler: true } };
     expect(mockMutationOptions).toEqual({
       updateOrganization: ownErrorHandling,
-      createReference: ownErrorHandling,
+      upsertLink: ownErrorHandling,
       deleteReference: ownErrorHandling,
-      createTagset: ownErrorHandling,
+      setLabels: ownErrorHandling,
     });
   });
 
-  it('sends organization and profile fields in ONE updateOrganization call', async () => {
+  it('sends organization and profile fields in one native updateActor call', async () => {
     const { result } = renderHook(() => useOrgProfileTabData('org-1'));
     act(() =>
       result.current.onChange({
@@ -204,12 +211,9 @@ describe('useOrgProfileTabData — saveAll', () => {
     expect(mockUpdateOrganization).toHaveBeenCalledTimes(1);
     expect(mockUpdateOrganization).toHaveBeenCalledWith({
       variables: {
-        input: {
-          ID: 'org-1',
-          contactEmail: 'press@alkemio.test',
-          domain: 'alkemio.org',
-          profileData: { displayName: 'Alkemio B.V.' },
-        },
+        id: 'org-1',
+        fields: { contactEmail: 'press@alkemio.test', domain: 'alkemio.org' },
+        about: { displayName: 'Alkemio B.V.' },
       },
     });
   });
@@ -232,28 +236,20 @@ describe('useOrgProfileTabData — saveAll', () => {
 
   it('patches only the changed tagset, leaving the other one alone', async () => {
     const { result } = renderHook(() => useOrgProfileTabData('org-1'));
-    act(() => result.current.onChange({ capabilities: { id: 'tagset-capabilities', tags: ['research'] } }));
+    act(() => result.current.onChange({ capabilities: { tags: ['research'] } }));
 
     await act(async () => {
       await result.current.unsaved.saveAll();
     });
 
-    expect(mockUpdateOrganization).toHaveBeenCalledWith({
-      variables: {
-        input: { ID: 'org-1', profileData: { tagsets: [{ ID: 'tagset-capabilities', tags: ['research'] }] } },
-      },
+    expect(mockSetLabels).toHaveBeenCalledWith({
+      variables: { entity: 'org-1', name: 'capabilities', values: ['research'] },
     });
+    expect(mockUpdateOrganization).not.toHaveBeenCalled();
   });
 
   it('lazy-creates the Capabilities tagset when the profile has none', async () => {
-    mockOrgData = {
-      lookup: {
-        organization: {
-          ...buildOrg(),
-          profile: { ...buildOrg().profile, tagsets: [buildOrg().profile.tagsets[0]] },
-        },
-      },
-    };
+    mockOrgData = dataFor({ ...baseOrgShape(), capabilities: [] });
     const { result } = renderHook(() => useOrgProfileTabData('org-1'));
     act(() => result.current.onChange({ capabilities: { tags: ['training'] } }));
 
@@ -261,8 +257,8 @@ describe('useOrgProfileTabData — saveAll', () => {
       await result.current.unsaved.saveAll();
     });
 
-    expect(mockCreateTagset).toHaveBeenCalledWith({
-      variables: { input: { profileID: 'profile-1', name: 'CAPABILITIES', tags: ['training'] } },
+    expect(mockSetLabels).toHaveBeenCalledWith({
+      variables: { entity: 'org-1', name: 'capabilities', values: ['training'] },
     });
     expect(mockUpdateOrganization).not.toHaveBeenCalled();
   });
@@ -277,9 +273,10 @@ describe('useOrgProfileTabData — saveAll', () => {
       ok = await result.current.unsaved.saveAll();
     });
 
-    expect(mockCreateReference).toHaveBeenCalledTimes(1);
+    expect(mockUpsertLink).toHaveBeenCalledTimes(1);
     expect(ok).toBe(false);
     expect(result.current.unsaved.error).toBe('Network down');
+    expect(result.current.unsaved.canSave).toBe(false);
   });
 
   it('patches edited references and creates and deletes the others', async () => {
@@ -293,29 +290,34 @@ describe('useOrgProfileTabData — saveAll', () => {
       await result.current.unsaved.saveAll();
     });
 
-    expect(mockUpdateOrganization).toHaveBeenCalledWith({
+    expect(mockUpsertLink).toHaveBeenNthCalledWith(1, {
       variables: {
-        input: {
-          ID: 'org-1',
-          profileData: {
-            references: [
-              { ID: 'ref-1', name: 'LinkedIn', uri: 'https://linkedin.com/company/alkemio-io', description: '' },
-            ],
-          },
-        },
+        owner: 'org-1',
+        id: 'ref-1',
+        role: 'linkedin',
+        title: 'LinkedIn',
+        uri: 'https://linkedin.com/company/alkemio-io',
+        description: '',
+        file: undefined,
       },
     });
-    expect(mockCreateReference).toHaveBeenCalledWith({
+    expect(mockUpsertLink).toHaveBeenNthCalledWith(2, {
       variables: {
-        input: { profileID: 'profile-1', name: 'Press kit', uri: 'https://alkemio.test/press', description: '' },
+        owner: 'org-1',
+        id: undefined,
+        role: 'reference',
+        title: 'Press kit',
+        uri: 'https://alkemio.test/press',
+        description: '',
+        file: undefined,
       },
     });
-    expect(mockDeleteReference).toHaveBeenCalledWith({ variables: { input: { ID: 'ref-2' } } });
+    expect(mockDeleteReference).toHaveBeenCalledWith({ variables: { id: 'ref-2' } });
   });
 });
 
 describe('useOrgProfileTabData — logo upload (FR-093, crop-then-commit)', () => {
-  it('opens the crop dialog on file pick — does NOT fire uploadVisual immediately', () => {
+  it('opens the crop dialog without requesting a ticket', () => {
     const { result } = renderHook(() => useOrgProfileTabData('org-1'));
 
     const file = new File(['logo-bytes'], 'logo.png', { type: 'image/png' });
@@ -323,7 +325,7 @@ describe('useOrgProfileTabData — logo upload (FR-093, crop-then-commit)', () =
 
     expect(result.current.pendingAvatarCrop?.file).toBe(file);
     expect(result.current.pendingAvatarCrop?.config.aspectRatio).toBeGreaterThan(0);
-    expect(mockUploadVisual).not.toHaveBeenCalled();
+    expect(mockRequestUpload).not.toHaveBeenCalled();
   });
 
   it('cancel clears pendingAvatarCrop and fires no upload', () => {
@@ -334,29 +336,42 @@ describe('useOrgProfileTabData — logo upload (FR-093, crop-then-commit)', () =
     act(() => result.current.onAvatarCropCancel());
 
     expect(result.current.pendingAvatarCrop).toBeNull();
-    expect(mockUploadVisual).not.toHaveBeenCalled();
+    expect(mockRequestUpload).not.toHaveBeenCalled();
   });
 
-  it('crop save fires uploadVisual with the cropped file + alt text and updates the buffer', async () => {
+  it('crop save puts the cropped file using the native avatar ticket and reads back the slot', async () => {
     const { result } = renderHook(() => useOrgProfileTabData('org-1'));
 
     const original = new File(['logo-bytes'], 'logo.png', { type: 'image/png' });
     act(() => result.current.onUploadAvatar(original));
 
     const cropped = new File(['cropped-bytes'], 'logo.png', { type: 'image/png' });
+    const fetchUpload = vi.fn().mockResolvedValue(new Response(null, { status: 201 }));
+    vi.stubGlobal('fetch', fetchUpload);
+    const fresh = baseOrgShape();
+    fresh.about.avatar[0].value = { file_id: 'avatar-replacement' };
+    mockRefetch.mockResolvedValueOnce({ data: dataFor(fresh) });
     await act(async () => {
       result.current.onAvatarCropComplete(cropped, 'Org logo');
       await waitFor(() => expect(result.current.uploadingAvatar).toBe(false));
     });
 
     expect(result.current.pendingAvatarCrop).toBeNull();
-    expect(mockUploadVisual).toHaveBeenCalledWith({
+    expect(mockRequestUpload).toHaveBeenCalledWith({
       variables: {
-        file: cropped,
-        uploadData: { visualID: 'visual-avatar', alternativeText: 'Org logo' },
+        owner: 'org-1',
+        mime: 'image/png',
+        size: cropped.size,
+        destination: 'avatar',
+        displayName: 'logo.png',
+        alt: 'Org logo',
       },
     });
-    expect(result.current.values?.avatar.uri).toBe('https://example.test/new-logo.png');
+    expect(fetchUpload).toHaveBeenCalledWith(
+      'https://uploads.test/put',
+      expect.objectContaining({ method: 'PUT', body: cropped })
+    );
+    expect(result.current.values?.avatar.uri).toBe('/api/files/avatar-replacement');
   });
 });
 

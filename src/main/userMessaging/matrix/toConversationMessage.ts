@@ -13,6 +13,8 @@ type SenderProfile = {
   readonly url?: string;
   /** The actor's kind, from the actor directory (a Matrix member carries none). */
   readonly kind?: ActorType;
+  /** ActorCan.message, when the lookup asked for it. */
+  readonly canMessage?: boolean;
 };
 
 type MappingContext = {
@@ -50,6 +52,7 @@ const toConversationMessage = (message: ParsedMessage, context: MappingContext):
   }),
   attachments: mapMessageAttachments(message.media ? [message.media] : [], context.attachmentBucketId),
   call: message.call,
+  replyTo: message.replyToEventId ? { eventId: message.replyToEventId } : undefined,
 });
 
 /** Actor ids of senders (and reactors) who are not current members. */
@@ -67,5 +70,5 @@ const nonMemberActorIds = (messages: readonly ParsedMessage[], members: readonly
   return [...ids];
 };
 
-export { nonMemberActorIds, toConversationMessage };
 export type { MappingContext, SenderProfile };
+export { nonMemberActorIds, toConversationMessage };

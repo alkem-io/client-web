@@ -1,32 +1,23 @@
-import { AuthorizationPrivilege, SpaceVisibility } from '@/core/apollo/generated/graphql-schema';
+import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+import type { PlatformAdminSpacesListQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import { SpaceStatus } from '@/core/apollo/generated-v2/graphql-schema';
 import type { AdminTableRow } from '@/crd/components/admin/AdminSearchableTable';
 import { buildSettingsUrl } from '@/main/routing/urlBuilders';
 
 export type AdminSpaceRow = AdminTableRow & {
   /** Actual visibility enum value — drives the column chip and the settings dialog. */
-  visibility: SpaceVisibility;
+  visibility: SpaceStatus;
   /** The space alias (nameID), editable via the space-settings dialog. */
   nameId: string;
   accountOwner: string;
+  promote?: boolean | null;
   /** May the viewer edit the alias/visibility settings? (AccountLicenseManage, client-8) */
   canEditPlatformSettings: boolean;
-  /** May the viewer delete this space? (Delete, or PlatformContentFullAccess) */
+  /** May the viewer delete this space? (the server's delete verdict) */
   canDelete: boolean;
-  /** Stored platform-promote flag; `null` when the viewer may not read it. */
-  promote: boolean | null;
 };
 
-type SpaceListItem = {
-  id: string;
-  nameID: string;
-  visibility: SpaceVisibility;
-  promote?: boolean | null;
-  about: {
-    profile: { displayName: string; url: string };
-    provider?: { profile?: { displayName: string } } | null;
-  };
-  authorization?: { myPrivileges?: AuthorizationPrivilege[] | null } | null;
-};
+type SpaceListItem = PlatformAdminSpacesListQuery['spaces']['edges'][number]['node'];
 
 /**
  * Maps a platform-admin space to the CRD table row. Non-active spaces get the
@@ -39,21 +30,25 @@ type SpaceListItem = {
  * hardcoded available to everyone who could reach the list.
  */
 export const mapSpaceToRow = (space: SpaceListItem): AdminSpaceRow => {
-  const isActive = space.visibility === SpaceVisibility.Active;
-  const privileges = space.authorization?.myPrivileges ?? [];
+  const displayName = space.about.displayName ?? '';
   return {
     id: space.id,
-    name: isActive
-      ? space.about.profile.displayName
-      : `${space.about.profile.displayName} [${space.visibility.toUpperCase()}]`,
-    url: buildSettingsUrl(space.about.profile.url),
-    visibility: space.visibility,
-    nameId: space.nameID,
-    accountOwner: space.about.provider?.profile?.displayName || 'N/A',
-    canEditPlatformSettings: privileges.includes(AuthorizationPrivilege.AccountLicenseManage),
-    canDelete:
-      privileges.includes(AuthorizationPrivilege.Delete) ||
-      privileges.includes(AuthorizationPrivilege.PlatformContentFullAccess),
-    promote: space.promote ?? null,
+    name: space.status === SpaceStatus.Active ? displayName : `${displayName} [${space.status}]`,
+    url: buildSettingsUrl(space.url ?? ''),
+    visibility: space.status,
+    promote: space.promote,
+    nameId: space.handle,
+    accountOwner: space.host?.about?.displayName || 'N/A',
+    canEditPlatformSettings: space.can.privileges.includes(AuthorizationPrivilege.AccountLicenseManage),
+    canDelete: space.can.delete,
   };
 };
+
+/** The declared space lifecycle event (schema.sql lifecycle_transition kind 'space') from a status to another one. */
+export const spaceStatusEvent = (from: SpaceStatus, to: SpaceStatus): string =>
+  ({
+    [SpaceStatus.Active]: from === SpaceStatus.Archived ? 'restore' : 'activate',
+    [SpaceStatus.Archived]: 'archive',
+    [SpaceStatus.Demo]: 'demo',
+    [SpaceStatus.Inactive]: 'deactivate',
+  })[to];

@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useMemoSigningAttemptQuery } from '@/core/apollo/generated/apollo-hooks';
-import type { MemoSignatureView } from '@/crd/components/memo/MemoSigningDialog';
-import { MemoSigningDialog, type MemoSigningStage } from '@/crd/components/memo/MemoSigningDialog';
-import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
-import { formatAbsoluteDateTime, formatMachineDateTime } from '@/crd/lib/dateTimeFormat';
+import {
+  useCalloutResponseDocumentLazyQuery,
+  useCompleteMemoSignatureMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { MemoSigningDialog, type MemoSigningStage, type SigningSubject } from '@/crd/components/memo/MemoSigningDialog';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { useMemoSignatureActions } from '@/main/crdPages/memo/useMemoSignatureActions';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { useMemoSigningReturnContext } from './MemoSigningReturnContext';
-import { type MemoSigningReturnRecord, takeMemoSigningReturnRecord } from './memoSigningReturnStorage';
+import {
+  type MemoSigningReturnRecord,
+  takeMemoSigningReturnRecord,
+  writeMemoSigningReturnRecord,
+} from './memoSigningReturnStorage';
 
 type ReturnCapture = {
   attemptId: string;
@@ -19,6 +22,15 @@ type ReturnCapture = {
 };
 
 const getSigningAttemptId = (search: string) => new URLSearchParams(search).get('signingAttemptId');
+
+/** The attestation's status as the signing dialog names it (legacy's signed is a valid attestation). */
+const RETURN_STAGES: Record<string, MemoSigningStage> = {
+  valid: 'signed',
+  pending: 'pending',
+  cancelled: 'cancelled',
+  failed: 'failed',
+  expired: 'expired',
+};
 
 const locationWithoutCapturedAttempt = (
   location: Pick<Location, 'pathname' | 'search' | 'hash'>,
@@ -37,7 +49,6 @@ const locationWithoutCapturedAttempt = (
 };
 
 export function MemoSigningReturnDialogConnector() {
-  const { i18n } = useTranslation('crd-space');
   const location = useLocation();
   const navigate = useNavigate();
   const {
@@ -58,10 +69,20 @@ export function MemoSigningReturnDialogConnector() {
   const [capture, setCapture] = useState<ReturnCapture>();
   const [queryAttemptId, setQueryAttemptId] = useState<string>();
   const [returnRecord, setReturnRecord] = useState<MemoSigningReturnRecord>();
+  const [returnSubject, setReturnSubject] = useState<SigningSubject>('memo');
   const [dismissedAttemptId, setDismissedAttemptId] = useState<string>();
   const [restoreExpectedAttemptId, setRestoreExpectedAttemptId] = useState<string>();
   const [restoreReadyAttemptId, setRestoreReadyAttemptId] = useState<string>();
   const storageReadForAttempt = useRef<string | undefined>(undefined);
+  // The attempt a return names ends once, at its capture: the signer consented, and a later route change, return or remount drops only
+  // this return's dialog and navigation, never the attempt's end (spec 027 FR-042).
+  const endedAttempt = useRef<string | undefined>(undefined);
+  const followedAttempt = useRef<string | undefined>(undefined);
+  // Each captured return has its own token and only the latest one may complete or navigate: leaving its route, a later return and the end
+  // of this layout each take a new one, so an earlier post lookup that resolves afterwards is ignored.
+  const returnToken = useRef(0);
+  const [completeSignature, returnAttempt] = useCompleteMemoSignatureMutation();
+  const [readPost] = useCalloutResponseDocumentLazyQuery({ fetchPolicy: 'network-only' });
 
   const routeKey = `${location.key}:${location.pathname}${location.search}${location.hash}`;
 
@@ -78,6 +99,7 @@ export function MemoSigningReturnDialogConnector() {
       setRestoreResolution(current => (current?.attemptId !== attemptId ? undefined : current));
       setRouteSettlement(undefined);
       setRouteSettlementRequest({ attemptId });
+      returnToken.current += 1; // a new return
       setCapture({
         attemptId,
         routeKey,
@@ -89,6 +111,10 @@ export function MemoSigningReturnDialogConnector() {
       setRestoreExpectedAttemptId(undefined);
       setRestoreReadyAttemptId(undefined);
       storageReadForAttempt.current = undefined;
+      if (endedAttempt.current !== attemptId) {
+        endedAttempt.current = attemptId;
+        void completeSignature({ variables: { attestation: attemptId } }).catch(() => undefined); // the dialog shows the error
+      }
       navigate(cleanedLocation, { replace: true, state: location.state });
       return;
     }
@@ -105,6 +131,7 @@ export function MemoSigningReturnDialogConnector() {
       setRestoreResolution(current => (current?.attemptId === capture.attemptId ? undefined : current));
       setRouteSettlement(current => (current?.attemptId === capture.attemptId ? undefined : current));
       setRouteSettlementRequest(current => (current?.attemptId === capture.attemptId ? undefined : current));
+      returnToken.current += 1; // the return's route is left
       setCapture(undefined);
       setQueryAttemptId(undefined);
       setReturnRecord(undefined);
@@ -113,6 +140,7 @@ export function MemoSigningReturnDialogConnector() {
     }
   }, [
     capture,
+    completeSignature,
     location.search,
     location.hash,
     location.pathname,
@@ -124,6 +152,13 @@ export function MemoSigningReturnDialogConnector() {
     setRouteSettlement,
     setRouteSettlementRequest,
   ]);
+
+  useEffect(
+    () => () => {
+      returnToken.current += 1; // this layout is gone
+    },
+    []
+  );
 
   useEffect(() => {
     if (
@@ -149,27 +184,54 @@ export function MemoSigningReturnDialogConnector() {
       currentUserLoading ||
       !userModel ||
       routeSettlement?.attemptId !== capture.attemptId ||
-      storageReadForAttempt.current === capture.attemptId
+      storageReadForAttempt.current === capture.attemptId ||
+      (getSigningAttemptId(location.search) ?? capture.attemptId) !== capture.attemptId // a later return is being captured
     ) {
       return;
     }
 
     storageReadForAttempt.current = capture.attemptId;
-    const stored = takeMemoSigningReturnRecord(capture.attemptId);
-    setReturnRecord(stored?.userId === userModel.id ? stored : undefined);
-    setQueryAttemptId(capture.attemptId);
-  }, [capture, currentUserLoading, routeSettlement, userModel]);
+    const { attemptId } = capture;
+    const stored = takeMemoSigningReturnRecord(attemptId);
+    const record = stored?.userId === userModel.id ? stored : undefined;
+    const complete = () => {
+      // the attempt's end was requested at its capture; this shows its answer
+      setReturnRecord(record);
+      setReturnSubject(stored && stored.documentKind !== 'memo' ? 'document' : 'memo');
+      setQueryAttemptId(attemptId);
+    };
+    // The document's post can have moved during the consent: the page the return landed on is then not its page any more.
+    const post = record?.contributionId ?? record?.calloutId;
+    if (!record || !post || followedAttempt.current === attemptId) {
+      complete();
+      return;
+    }
+    const { pathname } = location;
+    const token = returnToken.current;
+    void readPost({ variables: { id: post } })
+      .then(({ data }) => {
+        if (returnToken.current !== token) return; // this return is no longer the latest
+        const found = data?.post?.__typename === 'Post' ? data.post : undefined;
+        const page = found?.url;
+        if (!page || pathname === page || pathname.startsWith(`${page}/`)) {
+          complete();
+          return;
+        }
+        followedAttempt.current = attemptId;
+        storageReadForAttempt.current = undefined; // the page it goes to captures the return again
+        setCapture(undefined);
+        writeMemoSigningReturnRecord(attemptId, { ...record, calloutId: found.parentPost?.id ?? record.calloutId });
+        navigate(`${page}?signingAttemptId=${attemptId}`, { replace: true });
+      })
+      .catch(() => {
+        if (returnToken.current === token) complete();
+      });
+  }, [capture, currentUserLoading, location, navigate, readPost, routeSettlement, userModel]);
 
-  const returnAttempt = useMemoSigningAttemptQuery({
-    variables: { attemptID: queryAttemptId ?? '' },
-    skip: !queryAttemptId,
-    fetchPolicy: 'network-only',
-  });
-
-  const returnedAttempt = returnAttempt.data?.signingAttempt;
+  const returnedAttempt = returnAttempt.data?.completeSignature;
   const returnedAttemptMatches = Boolean(queryAttemptId && returnedAttempt?.id === queryAttemptId);
-  const returnedStatus = returnedAttemptMatches && returnedAttempt ? returnedAttempt.status.toLowerCase() : undefined;
-  const isSignedWithDocument = returnedStatus === 'signed' && Boolean(returnedAttempt?.document);
+  const returnedStatus = returnedAttemptMatches && returnedAttempt ? RETURN_STAGES[returnedAttempt.status] : undefined;
+  const isSignedWithDocument = returnedStatus === 'signed' && Boolean(returnedAttempt?.payloadFile);
 
   useEffect(() => {
     if (!capture || !returnedAttemptMatches || !returnRecord) return;
@@ -179,7 +241,8 @@ export function MemoSigningReturnDialogConnector() {
     setRestoreIntent({
       attemptId: capture.attemptId,
       calloutId: returnRecord.calloutId,
-      memoId: returnRecord.memoId,
+      documentId: returnRecord.documentId,
+      documentKind: returnRecord.documentKind,
       kind: returnRecord.kind,
       contributionId: returnRecord.contributionId,
       refreshMemo: isSignedWithDocument,
@@ -188,33 +251,19 @@ export function MemoSigningReturnDialogConnector() {
   }, [capture, isSignedWithDocument, returnRecord, returnedAttemptMatches, setRestoreIntent, setRestoreResolution]);
 
   const signingStage: MemoSigningStage | undefined = queryAttemptId
-    ? returnAttempt.loading
+    ? returnAttempt.loading || !returnAttempt.called
       ? 'checking'
       : returnAttempt.error
         ? 'return-error'
-        : returnAttempt.data?.signingAttempt && !returnedAttemptMatches
+        : returnAttempt.data?.completeSignature && !returnedAttemptMatches
           ? undefined
-          : !returnAttempt.data?.signingAttempt
+          : !returnedStatus || (returnedStatus === 'signed' && !isSignedWithDocument)
             ? 'return-error'
-            : returnedStatus === 'signed' && !returnedAttempt?.document
-              ? 'return-error'
-              : (returnedStatus as MemoSigningStage)
+            : returnedStatus
     : undefined;
 
-  const completedSignature: MemoSignatureView | undefined =
-    isSignedWithDocument && returnedAttempt?.document
-      ? {
-          id: returnedAttempt.id,
-          document: returnedAttempt.document,
-          actor: returnedAttempt.actor,
-          updatedDate: returnedAttempt.updatedDate,
-          recordedAt:
-            formatAbsoluteDateTime(returnedAttempt.updatedDate, resolveDateFnsLocale(i18n.language)) ??
-            formatMachineDateTime(returnedAttempt.updatedDate) ??
-            '—',
-          verification: signatureActions.verificationFor(returnedAttempt.id),
-        }
-      : undefined;
+  const completedSignature =
+    isSignedWithDocument && returnedAttempt ? signatureActions.view(returnedAttempt) : undefined;
 
   const close = () => {
     if (!queryAttemptId) return;
@@ -256,6 +305,7 @@ export function MemoSigningReturnDialogConnector() {
       open={open}
       onOpenChange={nextOpen => !nextOpen && close()}
       mode="signing"
+      subject={returnSubject}
       stage={signingStage}
       completedSignature={completedSignature}
       onContinue={() => undefined}

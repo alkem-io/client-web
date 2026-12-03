@@ -177,12 +177,34 @@ export const mapConversationToListItem = (
 
 type MessageOptions = {
   currentUserId: string | undefined;
+  /** The thread's loaded messages by id, where a reply finds the message it quotes. */
+  loadedMessages: ReadonlyMap<string, ConversationMessage>;
+  replyPreviews?: ReadonlyMap<string, string>;
 };
 
-export const mapMessageToChatMessage = (
+/** Quote a loaded parent first, then use an authorized room-context excerpt. */
+const replyToOf = (
   message: ConversationMessage,
-  { currentUserId }: MessageOptions
-): ChatMessage => ({
+  { loadedMessages, replyPreviews }: MessageOptions
+): ChatMessage['replyTo'] => {
+  if (!message.replyTo) {
+    return undefined;
+  }
+  const parent = loadedMessages.get(message.replyTo.eventId);
+  if (!parent) {
+    const id = message.replyTo.eventId;
+    const excerpt = replyPreviews?.get(id);
+    return excerpt === undefined ? { id, isMissing: true } : { id, excerpt };
+  }
+  return {
+    id: parent.id,
+    authorName: parent.sender?.displayName,
+    // A file sent without text is quoted by its name.
+    excerpt: parent.message || parent.attachments[0]?.displayName,
+  };
+};
+
+export const mapMessageToChatMessage = (message: ConversationMessage, options: MessageOptions): ChatMessage => ({
   id: message.id,
   // A call has no author: it stands alone between the messages around it.
   author:
@@ -197,10 +219,11 @@ export const mapMessageToChatMessage = (
       : undefined,
   content: message.message,
   timestampMs: message.timestamp,
-  reactions: mapReactionsToCommentReactions(message.reactions, currentUserId),
+  reactions: mapReactionsToCommentReactions(message.reactions, options.currentUserId),
   attachments: message.attachments,
-  isOwn: Boolean(currentUserId && message.sender?.id === currentUserId),
-  call: chatCallOf(message, currentUserId),
+  isOwn: Boolean(options.currentUserId && message.sender?.id === options.currentUserId),
+  call: chatCallOf(message, options.currentUserId),
+  replyTo: replyToOf(message, options),
 });
 
 /** Sentinel id for the synthetic Guidance introduction message. */

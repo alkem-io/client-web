@@ -4,6 +4,7 @@ import type { ResponseCardFragment } from '@/core/apollo/generated-v2/graphql-sc
 import { isFileAttachmentUrl } from '@/core/utils/links';
 import type { CollaboraDocumentPreviewType } from '@/crd/lib/collaboraDocumentPreview';
 import { formatShortDate } from '@/crd/lib/dateTimeFormat';
+import { signedCopies } from '@/domain/collaboration/memo/model/MemoModel';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { toCollaboraPreviewType } from '@/main/crdPages/space/callout/collaboraDocumentTypeMap';
 import { collaboraDocumentType, documentContributionType } from './calloutDataMapper';
@@ -22,7 +23,7 @@ type ContributionCardData = {
   markdownContent?: string;
   /** For memo contributions: the underlying memo id (different from the contribution wrapper id). */
   memoId?: string;
-  /** Number of saved signatures that have an actionable PDF document. */
+  /** Number of the memo's valid signed copies (Document.attestations, the reader's own attempts left out). */
   signedCopiesCount?: number;
   /** For post contributions: the underlying post id (different from the contribution wrapper id). */
   postId?: string;
@@ -110,7 +111,7 @@ type AnyContributionItem = {
     markdown?: string;
     /** The memo's preview file: the Markdown the collab service writes. */
     previewUrl?: string;
-    signatures?: Array<{ id: string; document?: { id: string } | null }>;
+    signedCopiesCount?: number;
   } | null;
   link?: {
     id: string;
@@ -188,7 +189,7 @@ export function mapAnyContributionToCardData(
       markdownContent: memo.markdown,
       previewUrl: memo.previewUrl,
       memoId: memo.id,
-      signedCopiesCount: memo.signatures?.filter(signature => signature.document).length ?? 0,
+      signedCopiesCount: memo.signedCopiesCount ?? 0,
       author: extractAuthor(memo.createdBy),
       createdDate: toDateString(memo.createdDate, locale),
     };
@@ -278,7 +279,7 @@ export function mapResponseToCardData(response: ResponseCardFragment, locale?: L
       type: 'memo',
       previewUrl: document.preview?.url,
       memoId: document.id,
-      signedCopiesCount: 0,
+      signedCopiesCount: signedCopies(document.attestations).length,
     };
   }
   return {

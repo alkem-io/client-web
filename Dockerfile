@@ -4,7 +4,7 @@
 # every rebuild can silently pick up different content. Resolve a new digest with
 #   docker buildx imagetools inspect <image>:<tag> --format '{{.Manifest.Digest}}'
 # and update the pin together with the tag it corresponds to.
-FROM --platform=$BUILDPLATFORM node:24.14.0-alpine@sha256:7fddd9ddeae8196abf4a3ef2de34e11f7b1a722119f91f28ddf1e99dcafdf114 as builder
+FROM --platform=$BUILDPLATFORM node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 as builder
 
 # Create app directory
 WORKDIR /app
@@ -26,11 +26,11 @@ ENV SENTRY_AUTH_TOKEN=${ARG_SENTRY_AUTH_TOKEN}
 # Install app dependencies
 # A wildcard is used to ensure both package.json AND pnpm-lock.yaml are copied
 # where available (pnpm)
-COPY package*.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
 # Install pnpm globally
-RUN npm i -g pnpm@10.17.1
-RUN pnpm install
+RUN npm i -g pnpm@12.23.0
+RUN pnpm install --frozen-lockfile
 
 # Everything for now
 COPY . .
@@ -60,12 +60,16 @@ RUN if [ "$ARG_BUILD_ENVIRONMENT" = "production" ]; then \
   find /app/build -name "*.map" -type f -delete; \
   fi
 
+# Generate encoded copies once so nginx can serve them without runtime compression.
+RUN find /app/build/assets -type f \( -name '*.js' -o -name '*.css' \) \
+  -size +1024c -exec gzip -k -3 {} +
+
 # Runtime: ghcr.io/nginx/nginx-unprivileged (the upstream nginx project's GHCR copy of nginxinc/nginx-unprivileged) — the official non-root nginx image.
 # It runs as UID 101 and listens on 8080 (a non-root process cannot bind ports
 # below 1024), and relocates the pid/temp paths to writable locations. The
 # Service's external port stays 80; only its targetPort follows to 8080
 # (dev-orchestration, same feature — the manifest and image MUST ship together).
-FROM ghcr.io/nginx/nginx-unprivileged:1.30.6-alpine@sha256:c3fc8fa482be50ef709c6438eb1bc98d50dbfe5a9b48be90711b8814f4dfd701 as production-build
+FROM ghcr.io/nginx/nginx-unprivileged:1.30.8-alpine3.24@sha256:00dd7b9d89a7683b2681184cbaa9535aa98d93d3a138ddd9ad323a16f000e35c as production-build
 
 # Root is needed only to lay down files and hand ownership to UID 101; the
 # container itself runs unprivileged (USER 101 below, inherited from the base

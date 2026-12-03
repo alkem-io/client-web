@@ -339,14 +339,13 @@ i18n
       caches: [] as string[],
     },
     interpolation: {
-      format: (value, format, _lng) => {
-        if (format === 'lowercase') return value.toLowerCase();
-        if (format === 'capitalize') return value.charAt(0).toUpperCase() + value.slice(1);
-        if (format === 'uppercase') return value.toUpperCase();
-      },
       escapeValue: false, // React already protects from XSS unless you use dangerouslySetInnerHTML (which we shouldn't)
     },
   });
+
+i18n.services.formatter?.add('lowercase', value => value.toLowerCase());
+i18n.services.formatter?.add('capitalize', value => value.charAt(0).toUpperCase() + value.slice(1));
+i18n.services.formatter?.add('uppercase', value => value.toUpperCase());
 
 // Keep the document's <html lang> attribute in sync with the active display
 // language (a11y / SEO). i18next does not fire `languageChanged` for the initial

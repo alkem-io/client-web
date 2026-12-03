@@ -11,10 +11,24 @@
     "nativeTestClient.ts"
   ],
   "src/main/crdPages/dashboard/v2": ["V2Dashboard.v2.graphql"],
+  "src/domain/InnovationPack/InnovationPackProfilePage": ["InnovationPackProfile.v2.graphql"],
+  "src/main/crdPages/innovationPack": ["InnovationPackAdmin.v2.graphql"],
+  "src/main/crdPages/innovationPack/__tests__": [
+    "useInnovationPackProfile.test.tsx",
+    "useInnovationPackAdmin.test.tsx"
+  ],
+  "src/main/crdPages/templates": ["ManagedTemplates.v2.graphql", "calloutTemplateEdits.ts"],
+  "src/main/crdPages/templates/__tests__": [
+    "nativeTemplateMocks.ts",
+    "calloutTemplateEdits.test.ts",
+    "useTemplateForms.capture.test.tsx"
+  ],
+  "src/main/crdPages/innovationLibrary": ["InnovationLibrary.v2.graphql", "innovationLibraryPreview.ts"],
   "src/main/crdPages/innovationHub/dataMappers": ["homepageV2DataMapper.ts", "homepageV2DataMapper.test.ts"],
   "src/main/crdPages/innovationHub/v2": ["V2Homepage.v2.graphql"],
   "src/main/crdPages/spaces/v2": ["V2SpaceCards.v2.graphql"],
   "src/main/crdPages/topLevelPages/admin": ["usePlatformAdminData.ts"],
+  "src/main/crdPages/topLevelPages/admin/spaces/__tests__": ["spaceLicensePlans.test.tsx"],
   "src/main/crdPages/topLevelPages/forum": [
     "NativeForum.v2.graphql",
     "useNativeForum.ts",
@@ -32,13 +46,11 @@
     "NativeRouteResolution.test.tsx",
     "nativeRouteDataMapper.ts",
     "nativeRouteDataMapper.test.ts",
-    "useNativeHomepageResolution.ts",
-    "useNativeHomepageResolution.test.tsx",
-    "useNativeRouteSpace.ts"
+    "useNativeRouteSpace.ts",
+    "useNativeRouteSpace.test.tsx"
   ],
-  "src/main/routing/v2": ["V2Resolve.v2.graphql"],
   "src/main/routing": ["TopLevelRoutes.test.tsx"],
-  "src/main/ui/layout": ["CrdLayoutWrapper.chat.test.tsx"],
+  "src/main/ui/layout": ["CrdLayoutWrapper.chat.test.tsx", "SecondFactorRequirement.v2.graphql"],
   "src/main/crdPages/spaces": ["useSpaceExplorer.test.tsx"],
   "src/main/crdPages/markdown": ["useNativeMarkdownUpload.test.tsx", "useNativeMarkdownUpload.ts"],
   "src/main/crdPages/space/innovationFlow": ["useFlowReplaceFlow.test.tsx"],
@@ -94,15 +106,29 @@
     "useChatRecipientDirectory.test.ts",
     "useChatRecipientDirectory.ts"
   ],
-  "src/main/crdPages/utils": ["useNativeReferenceFileUpload.ts"],
+  "src/main/crdPages/utils": [
+    "useNativeReferenceFileUpload.ts",
+    "useNativeReferenceFileUpload.test.ts",
+    "uploadNativeFile.ts"
+  ],
   "src/main/crdPages/space/about": ["CrdSpaceAbout.test.tsx"],
   "src/main/crdPages/space/callout": [
+    "CalloutResponseEditors.test.tsx",
     "CalloutCommentsConnector.test.tsx",
     "CalloutDetailDialogConnector.window.test.tsx",
     "CrdCalloutDialogFromUrl.test.tsx",
     "PostIndexDialogConnector.test.tsx",
     "RequestOfficeReplacement.v2.graphql",
-    "CalloutCommentsConnector.messageContributor.test.tsx"
+    "CalloutCommentsConnector.messageContributor.test.tsx",
+    "CalloutReactions.v2.graphql",
+    "CalloutWrites.v2.graphql",
+    "TemplateImportConnector.test.tsx",
+    "CalloutDetailDialogConnector.signingReturn.test.tsx",
+    "CalloutPollConnector.test.tsx",
+    "CalloutSelectionWrites.v2.graphql",
+    "calloutSelectionWrites.ts",
+    "calloutSelectionWrites.test.ts",
+    "useOfficeDocumentImport.ts"
   ],
   "src/main/crdPages/space/dataMappers": [
     "calloutDataMapper.native.test.ts",
@@ -120,16 +146,40 @@
     "useCrdSpaceCommunity.test.tsx",
     "useCrdSpaceTabs.test.tsx",
     "useContactableUsers.test.tsx",
+    "useMentionableContributors.test.ts",
     "useSidebarFlowStateSearch.test.tsx"
   ],
-  "src/main/crdPages/memo": ["memoPreview.ts", "memoPreview.test.tsx"],
+  "src/main/crdPages/memo": [
+    "memoPreview.ts",
+    "memoPreview.test.tsx",
+    "MemoSigning.v2.graphql",
+    "useDocumentSigning.ts"
+  ],
   "src/main/crdPages/space": ["useSpaceApplyFlow.test.tsx"],
   "src/main/crdPages/subspace/about": ["CrdSubspaceAbout.test.tsx", "CrdSubspaceAboutPage.close.test.tsx"],
   "src/main/crdPages/subspace/dialogs": ["CrdSubspaceIndexDialogConnector.test.tsx"],
   "src/main/crdPages/subspace/layout": ["CrdSubspacePageLayout.load.test.tsx"],
   "src/main/crdPages/subspace/routing": ["CrdSubspaceRoutes.test.tsx"],
   "src/main/crdPages/space/timeline": ["CrdCalendarDialogConnector.test.tsx"],
-  "src/main/crdPages/topLevelPages/userPages/settings/security": ["CrdUserSecurityTab.twoStep.test.tsx"],
+  "src/main/crdPages/topLevelPages/userPages/settings/security": [
+    "CrdUserSecurityTab.twoStep.test.tsx",
+    "NativeMcpApiKeys.v2.graphql"
+  ],
   "src/main/topLevelPages/Home": ["homeDispatch.test.tsx"],
-  "src/main/crdPages/innovationHub/__tests__": ["hubHomeUnavailable.test.tsx", "hubSettingsUnavailable.test.tsx"]
+  "src/main/crdPages/innovationHub/__tests__": ["hubHomeUnavailable.test.tsx", "hubSettingsUnavailable.test.tsx"],
+  "src/main/crdPages/topLevelPages/userPages/settings/account": ["UserAccountTab.v2.graphql"],
+  "src/main/crdPages/topLevelPages/userPages/settings/assistant": ["UserAssistantTab.v2.graphql"],
+  "src/main/crdPages/topLevelPages/userPages/settings/membership": ["UserMembershipTab.v2.graphql"],
+  "src/main/crdPages/topLevelPages/userPages/settings/profile": ["UserProfileTab.v2.graphql"],
+  "src/main/crdPages/topLevelPages/common": ["usePublicProfileHosted.ts"],
+  "src/main/crdPages/topLevelPages/organizationPages/settings/membership": ["OrganizationMemberships.v2.graphql"],
+  "src/main/crdPages/topLevelPages/vcPages/creationWizard": ["VcWizardSpaces.v2.graphql"],
+  "src/main/crdPages/topLevelPages/admin/_shared/__tests__": ["useAdminCatalogues.test.tsx"],
+  "src/main/crdPages/topLevelPages/admin/_shared": ["useAdminCatalogues.ts", "usePromotion.ts"],
+  "src/main/crdPages/topLevelPages/admin/authorizationPolicies": ["NativeAccessInspection.v2.graphql"],
+  "src/main/crdPages/topLevelPages/admin/virtualContributors": ["adminVirtualContributorsList.test.tsx"],
+  "src/main/crdPages/topLevelPages/organizationPages/form": ["OrganizationEdit.v2.graphql", "orgFormMapper.test.ts"],
+  "src/main/crdPages/topLevelPages/organizationPages/settings/profile": ["OrgProfileTab.v2.graphql"],
+  "src/main/crdPages/topLevelPages/organizationPages/settings/settings": ["OrganizationSecondFactor.v2.graphql"],
+  "src/main/crdPages/post": ["PostContribution.v2.graphql"]
 }

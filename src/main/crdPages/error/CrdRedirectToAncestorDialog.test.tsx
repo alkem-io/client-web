@@ -19,8 +19,8 @@ vi.mock('@/core/routing/useNavigate', () => ({
 }));
 
 const useSpaceCardQueryMock = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useSpaceCardQuery: (args: unknown) => useSpaceCardQueryMock(args),
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useNativeSpaceCardQuery: (args: unknown) => useSpaceCardQueryMock(args),
 }));
 
 // Render the CRD presentational dialog as a flat tree so the test can poke
@@ -184,19 +184,14 @@ describe('CrdRedirectToAncestorDialog', () => {
   test('renders ancestor slot with space display name once query resolves', () => {
     useSpaceCardQueryMock.mockReturnValue({
       data: {
-        lookup: {
-          space: {
-            id: 'space-1',
-            level: 0,
-            about: {
-              profile: {
-                id: 'profile-1',
-                url: '/welcome-space',
-                displayName: 'Welcome Space',
-                avatar: undefined,
-                cardBanner: undefined,
-              },
-            },
+        node: {
+          __typename: 'Space',
+          id: 'space-1',
+          url: '/welcome-space',
+          about: {
+            displayName: 'Welcome Space',
+            avatar: [],
+            card: [{ namespace: 'profile', name: 'card', value: { file_id: 'file-1' } }],
           },
         },
       },
@@ -207,6 +202,9 @@ describe('CrdRedirectToAncestorDialog', () => {
 
     const slot = screen.getByTestId('ancestor-slot');
     expect(slot).toHaveTextContent('Welcome Space');
+    expect(slot.querySelector('a')).toHaveAttribute('href', '/welcome-space');
+    expect(slot.querySelector('img')).toHaveAttribute('src', '/api/files/file-1');
+    expect(useSpaceCardQueryMock).toHaveBeenCalledWith(expect.objectContaining({ variables: { id: 'space-1' } }));
   });
 
   test('does not render ancestor slot when ancestor is not a Space', () => {

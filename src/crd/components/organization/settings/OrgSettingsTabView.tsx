@@ -1,6 +1,7 @@
 import { Eye, Settings as SettingsIcon, ShieldCheck, Users } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { SettingsCard } from '@/crd/components/contributor/settings/SettingsCard';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { Skeleton } from '@/crd/primitives/skeleton';
@@ -29,6 +30,7 @@ export type OrgSettingsTabViewProps = {
   // Security
   secondFactorRequired: boolean;
   secondFactorRequiredSaving: boolean;
+  secondFactorUnavailable?: boolean;
   onToggleSecondFactorRequired: (next: boolean) => void;
 };
 
@@ -136,6 +138,7 @@ export function OrgSettingsTabView(props: OrgSettingsTabViewProps) {
             next ? props.onToggleSecondFactorRequired(true) : setConfirmingSecondFactorOff(true)
           }
         />
+        {props.secondFactorUnavailable && <ContentUnavailable />}
       </SettingsCard>
 
       <ConfirmationDialog

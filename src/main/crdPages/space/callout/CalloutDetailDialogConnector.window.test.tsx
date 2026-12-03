@@ -1,12 +1,11 @@
 import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
 import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
-import { PostCardFragmentDoc, SpaceTreeDocument } from '@/core/apollo/generated-v2/apollo-hooks';
+import { PostCardFragmentDoc } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { PostCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
-import { spaceTreeVariables } from '@/domain/space/hooks/useSpacePage';
 import { mapPostToCallout } from '../dataMappers/calloutDataMapper';
-import { nativePost, nativeResponse, nativeResponseRow, treeOf } from '../dataMappers/nativePostFixtures.test-utils';
+import { nativePost, nativeResponse, nativeResponseRow } from '../dataMappers/nativePostFixtures.test-utils';
 import { CalloutDetailDialogConnector } from './CalloutDetailDialogConnector';
 
 vi.mock('react-i18next', () => ({
@@ -41,20 +40,30 @@ function setup(post: PostCardFragment, responses?: PostCardFragment[], space = '
       operation =>
         new Observable(observer => {
           operations.push(operation.operationName);
-          if (operation.operationName === 'SpaceTree' && !responses) observer.next(NOT_SERVED);
-          else observer.error(new Error(`unexpected ${operation.operationName}`));
+          if (operation.operationName === 'SpacePostResponses' && !responses) observer.next(NOT_SERVED);
+          else if (operation.operationName === 'SpacePostResponses' && responses) {
+            observer.next({
+              data: {
+                post: {
+                  __typename: 'Post',
+                  id: post.id,
+                  responses: {
+                    __typename: 'PostConnection',
+                    totalCount: responses.length,
+                    pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: null },
+                    edges: [...responses]
+                      .sort((a, b) => a.sortOrder - b.sortOrder)
+                      .map(node => ({ __typename: 'PostEdge', cursor: node.id, node })),
+                  },
+                },
+              },
+            });
+          } else observer.error(new Error(`unexpected ${operation.operationName}`));
           observer.complete();
         })
     ),
   });
   client.writeFragment({ fragment: PostCardFragmentDoc, fragmentName: 'PostCard', id: `Post:${post.id}`, data: post });
-  if (responses) {
-    client.writeQuery({
-      query: SpaceTreeDocument,
-      variables: spaceTreeVariables(space),
-      data: { tree: treeOf([post, ...responses]) },
-    });
-  }
   const view = (open: boolean) => (
     <ApolloProvider client={client}>
       <CalloutDetailDialogConnector open={open} onOpenChange={vi.fn()} callout={mapPostToCallout(post, [], space)} />
@@ -64,7 +73,7 @@ function setup(post: PostCardFragment, responses?: PostCardFragment[], space = '
 }
 
 describe('CalloutDetailDialogConnector response window (021 FR-009, D4)', () => {
-  test("opening lists the post's responses from the cached space tree in their order; nothing is sent", async () => {
+  test('opening loads the selected post’s responses once, in order', async () => {
     const post = nativePost('p1', { responseKind: 'text', responseCount: 5 });
     const { operations, view } = setup(post, responseRows('p1', 5));
     const { rerender } = render(view(false));
@@ -79,7 +88,7 @@ describe('CalloutDetailDialogConnector response window (021 FR-009, D4)', () => 
     rerender(view(false));
     rerender(view(true));
     await waitFor(() => expect(screen.getAllByText(/^Response r\d+$/)).toHaveLength(5));
-    expect(operations).toEqual([]);
+    expect(operations).toEqual(['SpacePostResponses']);
   });
 
   test("a task board's dialog sends nothing: its tasks are the board's typed content", async () => {
@@ -99,7 +108,7 @@ describe('CalloutDetailDialogConnector response window (021 FR-009, D4)', () => 
     expect(operations).toEqual([]);
   });
 
-  test('a space tree the server does not serve yet: the responses say so once, with no retry', async () => {
+  test('a refused response read says so once and is not retried', async () => {
     const post = nativePost('p1', { responseKind: 'text', responseCount: 5 });
     const { operations, view } = setup(post, undefined, 'space-window-not-served');
     const { rerender } = render(view(true));
@@ -109,6 +118,6 @@ describe('CalloutDetailDialogConnector response window (021 FR-009, D4)', () => 
     rerender(view(false));
     rerender(view(true));
     await waitFor(() => expect(screen.getAllByText('tabs.unavailable')).toHaveLength(1));
-    expect(operations).toEqual(['SpaceTree']);
+    expect(operations).toEqual(['SpacePostResponses']);
   });
 });

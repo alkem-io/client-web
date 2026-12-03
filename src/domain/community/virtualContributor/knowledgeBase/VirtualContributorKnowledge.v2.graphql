@@ -1,0 +1,11 @@
+query V2VcOwnedKnowledge($id: UUID!) {
+  subtree(root: $id, maxDepth: 1, types: ["knowledge_base"], first: 1) {
+    edges {
+      node {
+        id
+        entityType
+        ... on GenericNode { about { description } privileges }
+      }
+    }
+  }
+}

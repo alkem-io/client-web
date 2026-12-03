@@ -121,7 +121,7 @@ describe('SpaceConversionPanel — Move section', () => {
 
       // Confirm dialog must appear with the destructive description (FR-009)
       const dialog = screen.getByRole('alertdialog');
-      expect(within(dialog).getByText('transfer.spaceMove.confirmDescription')).toBeDefined();
+      expect(within(dialog).getByText('pages.admin.spaceConversion.moveL1ToL0.confirmWarning')).toBeDefined();
       expect(within(dialog).getByText('transfer.spaceMove.confirmTitle')).toBeDefined();
     });
 
@@ -277,7 +277,7 @@ describe('SpaceConversionPanel — Move section', () => {
 
       // Step 4: confirm dialog must show destructive description (FR-009)
       const dialog = screen.getByRole('alertdialog');
-      expect(within(dialog).getByText('transfer.spaceMove.confirmDescription')).toBeDefined();
+      expect(within(dialog).getByText('pages.admin.spaceConversion.moveL1ToL0.confirmWarning')).toBeDefined();
       expect(within(dialog).getByText('transfer.spaceMove.confirmTitle')).toBeDefined();
     });
 

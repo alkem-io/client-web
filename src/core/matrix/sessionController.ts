@@ -1,3 +1,4 @@
+import { v4 as uuid } from 'uuid';
 import { getActiveClient, setActiveClient, setSessionEstablishing } from './activeClient';
 import { registerActiveSession, unregisterActiveSession } from './activeSession';
 import { matrixSessionFetch, sessionEndpoint, withTabInstance } from './nativeMatrixSessionFetch';
@@ -39,6 +40,8 @@ export async function establishSession(
         deviceId: identity.device_id,
         disableVoip: true,
       });
+      // Tabs share a Matrix device, so their transaction IDs must share one namespace.
+      client.makeTxnId = uuid;
       // This text-only session already has its homeserver URL. SDK 42 starts
       // both discovery caches even with VoIP disabled and no polling period.
       client.cachedRtcTransports.start = () => undefined;

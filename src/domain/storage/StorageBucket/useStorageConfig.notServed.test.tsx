@@ -45,7 +45,7 @@ describe('a space storage read the native server does not serve yet (round-3 fin
     // privilege is made up.
     await waitFor(() => expect(result.current.onFileUpload).toBeDefined());
     expect(result.current.canUpload).toBe(false);
-    expect(requests).toContain('SpaceStorageConfig');
+    expect(requests).toContain('SpaceStorage');
 
     let uri: string | null | undefined;
     await act(async () => {

@@ -13,7 +13,6 @@ import * as sentryLog from '@/core/logging/sentry/log';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import { useNativeSubspaces } from '@/domain/space/hooks/useNativeSubspaces';
 import { CrdAwareErrorComponent } from '@/main/crdPages/error/CrdAwareErrorComponent';
-import { TopLevelRoutes } from '../../TopLevelRoutes';
 import { UrlResolverProvider } from '../UrlResolverProvider';
 import useUrlResolver from '../useUrlResolver';
 
@@ -114,6 +113,9 @@ const topLevel = {
   stages: [],
 };
 
+// The route table calls the mocked IdentityRoute while the module loads.
+const { TopLevelRoutes } = await import('../../TopLevelRoutes');
+
 describe('native canonical routes', () => {
   beforeAll(async () => {
     // Finish evaluating the lazy route module before testing the requests made on a cold navigation.
@@ -156,57 +158,57 @@ describe('native canonical routes', () => {
     expect(requests.map(url => new URL(url).pathname)).toEqual(['/root', '/root/settings/about']);
   });
 
-  test.each([
-    '',
-    '/about',
-  ])('a cold top-level space%s sends the route resolution and one page request', async suffix => {
-    const requests: string[] = [];
-    const client = new ApolloClient({
-      cache: createV2Cache(),
-      link: new ApolloLink(
-        operation =>
-          new Observable(observer => {
-            requests.push(operation.operationName);
-            if (operation.operationName === 'NativeRouteResolution') {
-              const space = {
-                __typename: 'Space',
-                entityType: 'space',
-                id: 'root',
-                depth: 0,
-                kind: 'SPACE',
-                url: '/root',
-                settings: {},
-                stages: [],
-              };
-              observer.next({
-                data: {
-                  resolve: {
-                    ...resolved('root', '/root'),
-                    remainder: suffix ? ['about'] : [],
-                    node: space,
-                    ancestors: [],
-                    space,
+  test.each(['', '/about'])(
+    'a cold top-level space%s sends the route resolution and one page request',
+    async suffix => {
+      const requests: string[] = [];
+      const client = new ApolloClient({
+        cache: createV2Cache(),
+        link: new ApolloLink(
+          operation =>
+            new Observable(observer => {
+              requests.push(operation.operationName);
+              if (operation.operationName === 'NativeRouteResolution') {
+                const space = {
+                  __typename: 'Space',
+                  entityType: 'space',
+                  id: 'root',
+                  depth: 0,
+                  kind: 'SPACE',
+                  url: '/root',
+                  settings: {},
+                  stages: [],
+                };
+                observer.next({
+                  data: {
+                    resolve: {
+                      ...resolved('root', '/root'),
+                      remainder: suffix ? ['about'] : [],
+                      node: space,
+                      ancestors: [],
+                      space,
+                    },
                   },
-                },
-              });
-              observer.complete();
-            }
-          })
-      ),
-    });
-    render(
-      <AppProviders>
-        <ApolloProvider client={client}>
-          <MemoryRouter initialEntries={[`/root${suffix}`]}>
-            <TopLevelRoutes />
-          </MemoryRouter>
-        </ApolloProvider>
-      </AppProviders>
-    );
-    await waitFor(() => expect(requests).toContain('SpacePage'));
-    await new Promise(resolve => setTimeout(resolve, 50));
-    expect(requests).toEqual(['NativeRouteResolution', 'SpacePage']);
-  });
+                });
+                observer.complete();
+              }
+            })
+        ),
+      });
+      render(
+        <AppProviders>
+          <ApolloProvider client={client}>
+            <MemoryRouter initialEntries={[`/root${suffix}`]}>
+              <TopLevelRoutes />
+            </MemoryRouter>
+          </ApolloProvider>
+        </AppProviders>
+      );
+      await waitFor(() => expect(requests).toContain('SpacePage'));
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(requests).toEqual(['NativeRouteResolution', 'SpacePage']);
+    }
+  );
 
   test('propagates backend unavailability of the page request without rendering an empty page', async () => {
     const client = new ApolloClient({

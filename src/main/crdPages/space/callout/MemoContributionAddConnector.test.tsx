@@ -1,18 +1,27 @@
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DocType } from '@/core/apollo/generated-v2/graphql-schema';
+import { documentResponseBlueprint } from '@/domain/collaboration/calloutContributions/documentResponseBlueprint';
 import { useMemoSigningFlow } from '@/main/crdPages/memo/useMemoSigningFlow';
 import { MemoContributionAddConnector } from './MemoContributionAddConnector';
 
 const state = vi.hoisted(() => ({
-  createMemo: vi.fn(),
+  client: {},
+  createResponse: vi.fn(),
+  reloadSpaceTree: vi.fn(),
   memoDialogProps: undefined as Record<string, unknown> | undefined,
 }));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCreateMemoOnCalloutMutation: () => [state.createMemo],
+vi.mock('@apollo/client', async importOriginal => ({
+  ...(await importOriginal<typeof import('@apollo/client')>()),
+  useApolloClient: () => ({ ...state.client, refetchQueries: state.reloadSpaceTree }),
 }));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useCalloutCreateResponseMutation: () => [state.createResponse],
+}));
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => vi.fn() }));
 vi.mock('@/main/crdPages/memo/CrdMemoDialog', () => ({
   CrdMemoDialog: (props: Record<string, unknown>) => {
     state.memoDialogProps = props;
@@ -22,25 +31,38 @@ vi.mock('@/main/crdPages/memo/CrdMemoDialog', () => ({
 
 beforeEach(() => {
   state.memoDialogProps = undefined;
-  state.createMemo.mockReset();
-  state.createMemo.mockResolvedValue({
-    data: {
-      createContributionOnCallout: {
-        id: 'contribution-1',
-        memo: { id: 'memo-1' },
-      },
-    },
+  state.createResponse.mockReset();
+  state.createResponse.mockResolvedValue({
+    data: { createPost: { node: { id: 'contribution-1', content: { document: { id: 'memo-1' } } } } },
   });
+  state.reloadSpaceTree.mockReset();
+  state.reloadSpaceTree.mockResolvedValue(undefined);
 });
 
 describe('MemoContributionAddConnector signing origin', () => {
   it('carries the created contribution origin through continuation, one allowlisted store, and navigation', async () => {
     const user = userEvent.setup();
-    render(<MemoContributionAddConnector calloutId="callout-1" open={true} onOpenChange={vi.fn()} />);
+    render(<MemoContributionAddConnector calloutId="callout-1" spaceId="space-1" open={true} onOpenChange={vi.fn()} />);
 
     await user.click(screen.getByRole('button', { name: 'dialogs.create' }));
 
     expect(await screen.findByTestId('created-memo-editor')).toBeInTheDocument();
+    // An empty richtext document response under the callout, named as typed; then the space's tree is reloaded.
+    expect(state.createResponse).toHaveBeenCalledWith({
+      variables: {
+        input: {
+          parent: 'callout-1',
+          blueprint: documentResponseBlueprint('callout.defaultMemoName', DocType.Richtext),
+        },
+      },
+    });
+    expect(state.createResponse.mock.calls[0]?.[0].variables.input.blueprint.nodes[1].data).toEqual({
+      doc_type: 'richtext',
+      engine: 'yjs',
+      role: 'content',
+      has_content: false,
+    });
+    expect(state.reloadSpaceTree).toHaveBeenCalledWith({ include: ['SpacePostResponses', 'SpaceTree'] });
     await waitFor(() =>
       expect(state.memoDialogProps).toEqual(
         expect.objectContaining({
@@ -55,16 +77,6 @@ describe('MemoContributionAddConnector signing origin', () => {
     );
 
     const continuationOrder: string[] = [];
-    let resolveContinuation!: (url: string) => void;
-    const continueSigning = vi.fn(
-      () =>
-        new Promise<string>(resolve => {
-          resolveContinuation = url => {
-            continuationOrder.push('continue-resolved');
-            resolve(url);
-          };
-        })
-    );
     const navigate = vi.fn(() => continuationOrder.push('navigate'));
     const storagePrototype = Object.getPrototypeOf(window.sessionStorage) as Storage;
     const originalSetItem = storagePrototype.setItem;
@@ -79,27 +91,25 @@ describe('MemoContributionAddConnector signing origin', () => {
     };
     const { result } = renderHook(() =>
       useMemoSigningFlow({
-        memoId: state.memoDialogProps?.memoId as string,
-        requestDurability: vi.fn(),
-        prepare: () => Promise.resolve({ attemptId: 'attempt-1', previewUrl: '/snapshot/attempt-1' }),
-        continueSigning,
+        documentId: state.memoDialogProps?.memoId as string,
+        requestSignature: () =>
+          Promise.resolve({
+            attemptId: 'attempt-1',
+            previewUrl: '/api/files/preview-1',
+            redirectUrl: 'https://cleverbase.example/authorize',
+          }),
         navigate,
-        returnContext: { userId: 'user-1', memoId: state.memoDialogProps?.memoId as string, ...origin },
+        returnContext: {
+          userId: 'user-1',
+          documentId: state.memoDialogProps?.memoId as string,
+          documentKind: 'memo',
+          ...origin,
+        },
       })
     );
 
     await act(() => result.current.prepare());
-    let continuation!: Promise<void>;
-    act(() => {
-      continuation = result.current.continueSigning();
-    });
-    expect(setItem).not.toHaveBeenCalled();
-    expect(navigate).not.toHaveBeenCalled();
-
-    await act(async () => {
-      resolveContinuation('https://cleverbase.example/authorize');
-      await continuation;
-    });
+    act(() => result.current.continueSigning());
 
     expect(setItem).toHaveBeenCalledOnce();
     expect(JSON.parse(setItem.mock.calls[0]?.[1] ?? '{}')).toEqual({
@@ -107,12 +117,13 @@ describe('MemoContributionAddConnector signing origin', () => {
       expiresAt: expect.any(Number),
       attemptId: 'attempt-1',
       userId: 'user-1',
-      memoId: 'memo-1',
+      documentId: 'memo-1',
+      documentKind: 'memo',
       kind: 'contribution',
       calloutId: 'callout-1',
       contributionId: 'contribution-1',
     });
-    expect(continuationOrder).toEqual(['continue-resolved', 'store', 'navigate']);
+    expect(continuationOrder).toEqual(['store', 'navigate']);
     setItem.mockRestore();
   });
 });

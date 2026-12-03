@@ -451,8 +451,7 @@ export function FramingEditorConnector({
       // Edit mode (T048): the form does NOT track whiteboard content. The
       // "Open" button launches the collaborative `CrdWhiteboardView` against
       // the actual server whiteboard; that dialog persists changes via its
-      // own mutations. The callout-update mutation never includes
-      // `whiteboardContent` (see `mapFormToCalloutUpdateInput`).
+      // own mutations; the callout save never includes the whiteboard content.
       if (mode === 'edit') {
         // Render a placeholder until the whiteboard payload arrives. Falling
         // through to the create-mode single-user editor here would give the

@@ -7,33 +7,22 @@ const { messageContributor, aboutDialog } = vi.hoisted(() => ({
 }));
 
 // A lead as the page's native Space document carries it (Space About) and as the subspace context maps it (Subspace About).
+// Mila accepts direct messages (her face's can.message), Kai does not.
 const lead = (id: string, displayName: string) => ({
   id,
   actorType: 'user',
   url: `/user/${id}`,
   about: { displayName },
+  can: { message: id === 'mila' },
 });
 const contextLead = (id: string, displayName: string) => ({
   id,
+  canMessage: id === 'mila',
   profile: { id: `${id}-profile`, displayName, url: `/user/${id}`, tagline: null, location: null, keywords: null },
 });
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-// The About reads the page's native Space document; contactability is still the legacy query, which the new
-// server refuses (usersContactability is not served), so at runtime no lead offers Message yet.
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useSpaceAboutDetailsQuery: () => ({ data: undefined }),
-  useCommunityGuidelinesQuery: () => ({ data: undefined, loading: false }),
-  // Mila accepts direct messages, Kai does not.
-  useUsersContactabilityQuery: () => ({
-    data: {
-      users: [
-        { id: 'mila', isContactable: true },
-        { id: 'kai', isContactable: false },
-      ],
-    },
-  }),
-}));
+// The About reads the page's native Space document, whose lead faces carry their Message verdict; no other request.
 vi.mock('@/domain/space/hooks/useSpacePage', () => ({
   useSpacePageData: (id: string | undefined) =>
     id
@@ -81,9 +70,6 @@ vi.mock('@/main/crdPages/space/useSpaceApplyFlow', () => ({
 }));
 vi.mock('@/main/crdPages/topLevelPages/common/useSendMessageHandler', () => ({
   useMessageContributor: () => messageContributor,
-}));
-vi.mock('@/main/crdPages/topLevelPages/spaceSettings/about/aboutMapper', () => ({
-  mapClassificationEntries: () => [],
 }));
 
 const { CrdSpaceAbout } = await import('./CrdSpaceAbout');

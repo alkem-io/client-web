@@ -204,17 +204,18 @@ describe('InlineMarkdown card-safe mode (rawHtml="skip") — cross-scope content
   };
   DOCUMENTS.combined = Object.values(DOCUMENTS).join('\n\n');
 
-  test.each(
-    Object.entries(DOCUMENTS)
-  )('every block tag %s emits has a matching flatten variant', (_label, markdown) => {
-    const { container } = render(<InlineMarkdown content={markdown} rawHtml="skip" />);
-    const present = new Set<string>();
-    for (const tag of FLATTENABLE_TAGS) {
-      if (container.querySelector(tag)) present.add(tag);
+  test.each(Object.entries(DOCUMENTS))(
+    'every block tag %s emits has a matching flatten variant',
+    (_label, markdown) => {
+      const { container } = render(<InlineMarkdown content={markdown} rawHtml="skip" />);
+      const present = new Set<string>();
+      for (const tag of FLATTENABLE_TAGS) {
+        if (container.querySelector(tag)) present.add(tag);
+      }
+      for (const tag of present) {
+        const expectedFragment = tag === 'hr' ? '[&_hr]:hidden' : `[&_${tag}]:inline`;
+        expect(container.firstElementChild?.className).toContain(expectedFragment);
+      }
     }
-    for (const tag of present) {
-      const expectedFragment = tag === 'hr' ? '[&_hr]:hidden' : `[&_${tag}]:inline`;
-      expect(container.firstElementChild?.className).toContain(expectedFragment);
-    }
-  });
+  );
 });

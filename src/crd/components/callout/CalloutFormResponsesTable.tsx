@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { answerDisplayValue, type FormColumn } from '@/crd/components/callout/calloutFormColumns';
 import type { FormResponseView } from '@/crd/components/callout/calloutFormTypes';
 import { formatFormDate } from '@/crd/components/callout/formatFormDate';
+import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
@@ -150,12 +151,8 @@ export function CalloutFormResponsesTable({
         <span className="text-caption text-muted-foreground">
           {t('formResponses.showing', { shown: responses.length, total })}
         </span>
-        {hasMore && (
-          <Button variant="outline" size="sm" onClick={onLoadMore} disabled={loadingMore}>
-            {loadingMore && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-            {loadingMore ? t('formResponses.loadingMore') : t('formResponses.loadMore')}
-          </Button>
-        )}
+        {loadingMore && <Loader2 className="size-4 animate-spin" aria-label={t('formResponses.loadingMore')} />}
+        <EndSentinel onVisible={hasMore && !loadingMore ? onLoadMore : undefined} />
       </div>
 
       <ConfirmationDialog

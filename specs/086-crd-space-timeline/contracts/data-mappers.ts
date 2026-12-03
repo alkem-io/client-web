@@ -8,11 +8,8 @@
  * mapper is the only place where the two type systems meet.
  */
 
-import type {
-  CalendarEventDetailsFragment,
-  CalendarEventInfoFragment,
-  CalendarEventImportUrlsQuery,
-} from '@/core/apollo/generated/graphql-schema';
+import type { CalendarEventDetailsFragment, CalendarEventInfoFragment } from '@/core/apollo/generated/graphql-schema';
+import type { CalendarLink } from '@/core/apollo/generated-v2/graphql-schema';
 import type {
   AddToCalendarLinks,
   EventDetailData,
@@ -73,9 +70,11 @@ export type MapCalendarEventDetailsToFormValues = (
 // External-calendar URLs mapper
 // -----------------------------------------------------------------------------
 
-/** `event.profile.displayName` is used as the base for the ICS filename. */
+/** `event.profile.displayName` is used as the base for the ICS filename; the links are the native
+ *  EventContent.calendarLinks (google, outlook and the ics REST path). */
 export type MapCalendarEventImportUrlsToLinks = (
-  data: CalendarEventImportUrlsQuery['lookup']['calendarEvent']
+  displayName: string,
+  links: Pick<CalendarLink, 'provider' | 'url'>[]
 ) => AddToCalendarLinks;
 
 // -----------------------------------------------------------------------------

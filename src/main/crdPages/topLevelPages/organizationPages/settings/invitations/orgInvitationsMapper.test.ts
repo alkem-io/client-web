@@ -1,103 +1,60 @@
-import { describe, expect, it } from 'vitest';
-import { ActorType, type OrgInvitationsQuery, RoleName } from '@/core/apollo/generated/graphql-schema';
+import { expect, test } from 'vitest';
+import { RequestState, type V2PendingMembershipsQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { mapOrgInvitations } from './orgInvitationsMapper';
 
-const invitationResult = (
-  overrides: Partial<OrgInvitationsQuery['me']['communityInvitations'][number]['invitation']> = {},
-  actorId = 'org-1',
-  actorType: ActorType = ActorType.Organization
-): OrgInvitationsQuery['me']['communityInvitations'][number] => ({
-  id: 'inv-1',
-  spacePendingMembershipInfo: {
-    id: 'space-1',
-    level: 'L1' as OrgInvitationsQuery['me']['communityInvitations'][number]['spacePendingMembershipInfo']['level'],
-    about: { id: 'about-1', profile: { id: 'p1', displayName: 'Green Energy', url: '/space/green-energy' } },
-  },
-  invitation: {
-    id: 'inv-1',
-    welcomeMessage: 'Welcome!',
-    suggestedLanguage: undefined,
-    extraRoles: [],
-    invitedToParent: false,
-    nextEvents: ['ACCEPT', 'REJECT'],
-    state: 'invited',
-    createdDate: new Date('2026-01-01T00:00:00.000Z'),
-    createdBy: { id: 'u1', profile: { id: 'p2', displayName: 'Alice' } },
-    actor: { id: actorId, type: actorType },
-    spacesToJoinOnAccept: [{ id: 'space-1', displayName: 'Green Energy', url: '/space/green-energy' }],
-    ...overrides,
-  },
+type Invitation = V2PendingMembershipsQuery['viewer']['pendingInvitations'][number];
+
+const fixture = (patch: Partial<Invitation> = {}): Invitation => ({
+  id: 'invite-1',
+  state: RequestState.Invited,
+  createdAt: '2026-01-01T10:00:00Z',
+  message: 'Welcome!',
+  roles: ['member', 'lead'],
+  availableEvents: ['ACCEPT', 'REJECT'],
+  resource: { __typename: 'Space', id: 'sub', entityType: 'space' },
+  actor: { id: 'org-1', actorType: 'organization' },
+  createdBy: { id: 'admin', about: { displayName: 'Ada' } },
+  wouldJoin: [
+    { displayName: 'Green Energy', url: '/space/green-energy' },
+    { displayName: 'Research', url: '/space/green-energy/research' },
+  ],
+  ...patch,
+});
+const payload = (...pendingInvitations: Invitation[]): V2PendingMembershipsQuery => ({
+  viewer: { id: 'viewer', pendingInvitations, pendingApplications: [] },
 });
 
-const buildData = (invitations: OrgInvitationsQuery['me']['communityInvitations']): OrgInvitationsQuery => ({
-  lookup: { organization: { id: 'org-1', authorization: { id: 'auth-1', myPrivileges: [] } } },
-  me: { id: 'me-1', communityInvitations: invitations },
+test('only space invitations addressed to this organization are shown', () => {
+  expect(
+    mapOrgInvitations(
+      payload(
+        fixture(),
+        fixture({ actor: { id: 'other-org', actorType: 'organization' } }),
+        fixture({ actor: { id: 'user', actorType: 'user' } }),
+        fixture({
+          resource: { __typename: 'Organization', id: 'other', entityType: 'organization', about: { avatar: [] } },
+        }),
+        fixture({ state: RequestState.Accepted })
+      ),
+      'org-1'
+    )
+  ).toHaveLength(1);
 });
 
-describe('mapOrgInvitations', () => {
-  it('returns [] when data or organizationId is missing', () => {
-    expect(mapOrgInvitations(undefined, 'org-1')).toEqual([]);
-    expect(mapOrgInvitations(buildData([invitationResult()]), undefined)).toEqual([]);
+test('uses the server join path and offered roles when the target face is unreadable', () => {
+  expect(mapOrgInvitations(payload(fixture({ space: null })), 'org-1')[0]).toMatchObject({
+    role: 'memberLead',
+    canAct: true,
+    spaceDisplayName: 'Research',
+    spaceUrl: '/space/green-energy/research',
+    invitedBy: 'Ada',
+    spacesToJoin: [{ displayName: 'Green Energy' }, { displayName: 'Research' }],
   });
+});
 
-  it('filters to invitations addressed to this organization only', () => {
-    const data = buildData([
-      invitationResult({}, 'org-1', ActorType.Organization),
-      invitationResult({}, 'org-2', ActorType.Organization),
-      invitationResult({}, 'org-1', ActorType.User),
-    ]);
-    const rows = mapOrgInvitations(data, 'org-1');
-    expect(rows).toHaveLength(1);
-  });
-
-  it('maps role to "member" when extraRoles has no Lead, "memberLead" otherwise', () => {
-    const memberOnly = mapOrgInvitations(buildData([invitationResult({ extraRoles: [] })]), 'org-1');
-    expect(memberOnly[0].role).toBe('member');
-
-    const withLead = mapOrgInvitations(buildData([invitationResult({ extraRoles: [RoleName.Lead] })]), 'org-1');
-    expect(withLead[0].role).toBe('memberLead');
-  });
-
-  it('maps invitedBy from createdBy.profile.displayName, or null when unknown', () => {
-    const known = mapOrgInvitations(buildData([invitationResult()]), 'org-1');
-    expect(known[0].invitedBy).toBe('Alice');
-
-    const unknown = mapOrgInvitations(buildData([invitationResult({ createdBy: undefined })]), 'org-1');
-    expect(unknown[0].invitedBy).toBeNull();
-  });
-
-  it('canAct is true only when nextEvents includes ACCEPT', () => {
-    const acceptable = mapOrgInvitations(buildData([invitationResult({ nextEvents: ['ACCEPT', 'REJECT'] })]), 'org-1');
-    expect(acceptable[0].canAct).toBe(true);
-
-    const accepting = mapOrgInvitations(buildData([invitationResult({ nextEvents: ['ACCEPTED'] })]), 'org-1');
-    expect(accepting[0].canAct).toBe(false);
-  });
-
-  it('excludes accepted/rejected invitations, keeps invited and accepting', () => {
-    const data = buildData([
-      invitationResult({ state: 'invited' }, 'org-1'),
-      invitationResult({ state: 'accepting' }, 'org-1'),
-      invitationResult({ state: 'accepted' }, 'org-1'),
-      invitationResult({ state: 'rejected' }, 'org-1'),
-    ]);
-    const rows = mapOrgInvitations(data, 'org-1');
-    expect(rows).toHaveLength(2);
-  });
-
-  it('maps spacesToJoinOnAccept in server order (root → target, target last)', () => {
-    const data = buildData([
-      invitationResult({
-        spacesToJoinOnAccept: [
-          { id: 'root', displayName: 'Root Space', url: '/space/root' },
-          { id: 'target', displayName: 'Target Subspace', url: '/space/root/target' },
-        ],
-      }),
-    ]);
-    const rows = mapOrgInvitations(data, 'org-1');
-    expect(rows[0].spacesToJoin).toEqual([
-      { displayName: 'Root Space', url: '/space/root' },
-      { displayName: 'Target Subspace', url: '/space/root/target' },
-    ]);
+test('only the viewer-specific events allow a response', () => {
+  expect(mapOrgInvitations(payload(fixture({ availableEvents: [], roles: ['member'] })), 'org-1')[0]).toMatchObject({
+    canAct: false,
+    role: 'member',
   });
 });

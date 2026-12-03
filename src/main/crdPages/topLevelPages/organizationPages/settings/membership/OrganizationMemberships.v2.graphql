@@ -1,0 +1,24 @@
+query V2OrganizationMembershipsTab($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Organization {
+      spacesLed { status ...SettingsMembershipSpace }
+      spacesMemberOf { status ...SettingsMembershipSpace }
+    }
+  }
+}
+
+query V2OrganizationMembers($id: UUID!, $first: Int!, $after: String) {
+  members(resource: $id, actorType: "user", first: $first, after: $after) {
+    edges {
+      node {
+        roles
+        actor {
+          ...SpaceCommunityActor
+          about { location }
+        }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}

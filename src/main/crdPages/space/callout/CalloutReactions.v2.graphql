@@ -1,0 +1,15 @@
+# A callout's own emoji reaction (Post.reactions; the viewer's one reaction, a null emoji removes it).
+mutation CalloutReact($post: UUID!, $emoji: String) {
+  react(post: $post, emoji: $emoji) {
+    id
+    reactions { total emojis myReactionEmoji allowed }
+  }
+}
+
+# Who reacted, read when the popover opens.
+query CalloutReactors($post: UUID!) {
+  post(id: $post) {
+    id
+    reactions { reactors { emoji at actor { ...ActorIdentity } } }
+  }
+}

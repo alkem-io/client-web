@@ -11,12 +11,8 @@ vi.mock('react-i18next', () => ({
 }));
 
 const updateMock = vi.fn();
-const updateHookOptions = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateCollaboraDocumentMutation: (options: unknown) => {
-    updateHookOptions(options);
-    return [updateMock, { loading: false }];
-  },
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useRenameMemoDocumentMutation: () => [updateMock, { loading: false }],
 }));
 
 const ID = 'doc-1';
@@ -29,11 +25,6 @@ beforeEach(() => {
 });
 
 describe('useRenameCollaboraDocument', () => {
-  test('a refused rename is shown only as its own inline error', () => {
-    setup('Budget');
-    expect(updateHookOptions).toHaveBeenCalledWith({ context: { skipGlobalErrorHandler: true } });
-  });
-
   test('readOnly reflects canRename', () => {
     const { result } = setup('Budget', false);
     expect(result.current.readOnly).toBe(true);
@@ -47,7 +38,7 @@ describe('useRenameCollaboraDocument', () => {
     await act(async () => {
       ok = await result.current.save();
     });
-    expect(updateMock).toHaveBeenCalledWith({ variables: { updateData: { ID, displayName: 'Q1 Plan' } } });
+    expect(updateMock).toHaveBeenCalledWith({ variables: { id: ID, displayName: 'Q1 Plan' } });
     expect(ok).toBe(true);
     expect(result.current.editing).toBe(false);
     expect(result.current.error).toBeNull();

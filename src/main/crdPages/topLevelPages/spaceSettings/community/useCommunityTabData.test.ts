@@ -169,27 +169,30 @@ describe('useCommunityTabData — organization invitations (T009)', () => {
   it.each([
     ['accepted', false, []],
     ['rejected', true, ['ARCHIVE']],
-  ] as const)('moves a %s organization invitation out of pendingOrganizationInvitations and into the generic table (deletable: %s)', (state, canDelete, nextEvents) => {
-    vi.mocked(useCommunityAdmin).mockReturnValue(
-      baseAdmin([orgInvitation({ state, nextEvents: [...nextEvents] })]) as ReturnType<typeof useCommunityAdmin>
-    );
-    const { result } = renderHook(() => useCommunityTabData('space-1', 'rs1'));
+  ] as const)(
+    'moves a %s organization invitation out of pendingOrganizationInvitations and into the generic table (deletable: %s)',
+    (state, canDelete, nextEvents) => {
+      vi.mocked(useCommunityAdmin).mockReturnValue(
+        baseAdmin([orgInvitation({ state, nextEvents: [...nextEvents] })]) as ReturnType<typeof useCommunityAdmin>
+      );
+      const { result } = renderHook(() => useCommunityTabData('space-1', 'rs1'));
 
-    // No longer presented as outstanding ...
-    expect(result.current.pendingOrganizationInvitations).toHaveLength(0);
-    // ... but the row still exists server-side, so it must remain visible —
-    // otherwise a declined organization invitation is invisible AND undeletable
-    // forever. An accepted one cannot be deleted (the server rejects it).
-    expect(result.current.pendingMemberships).toEqual([
-      expect.objectContaining({
-        id: 'inv-org-1',
-        type: 'invitation',
-        state,
-        contributorType: 'organization',
-        canDelete,
-      }),
-    ]);
-  });
+      // No longer presented as outstanding ...
+      expect(result.current.pendingOrganizationInvitations).toHaveLength(0);
+      // ... but the row still exists server-side, so it must remain visible —
+      // otherwise a declined organization invitation is invisible AND undeletable
+      // forever. An accepted one cannot be deleted (the server rejects it).
+      expect(result.current.pendingMemberships).toEqual([
+        expect.objectContaining({
+          id: 'inv-org-1',
+          type: 'invitation',
+          state,
+          contributorType: 'organization',
+          canDelete,
+        }),
+      ]);
+    }
+  );
 
   it('onOrgInvitationRevoke asks for confirmation and only then deletes (CRD rule 9)', async () => {
     const admin = baseAdmin([orgInvitation()]);

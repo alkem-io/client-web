@@ -7,12 +7,11 @@ describe('fileImageSize', () => {
   it('picks a level for a canonical file image', () => {
     expect(fileImageSize(file, 'small')).toBe(`${file}?size=small`);
     expect(fileImageSize(file, 'card')).toBe(`${file}?size=card`);
+    expect(fileImageSize(file, 'screen')).toBe(`${file}?size=screen`);
   });
 
-  it.each([
-    undefined,
-    'https://images.example.org' + file,
-    `${file}?download=true`,
-    '/assets/default.png',
-  ])('keeps other addresses as supplied (%s)', input => expect(fileImageSize(input, 'card')).toBe(input));
+  it.each([undefined, 'https://images.example.org' + file, `${file}?download=true`, '/assets/default.png'])(
+    'keeps other addresses as supplied (%s)',
+    input => expect(fileImageSize(input, 'card')).toBe(input)
+  );
 });

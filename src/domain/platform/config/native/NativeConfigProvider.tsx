@@ -1,4 +1,5 @@
-import type { PropsWithChildren, ReactNode } from 'react';
+import type { ApolloError } from '@apollo/client';
+import { type PropsWithChildren, type ReactNode, useEffect, useState } from 'react';
 import { matchPath, useLocation } from 'react-router-dom';
 import { useNativeConfigurationQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { isInvalidSession, isSessionStoreUnavailable } from '@/core/apollo/v2/isSessionStoreUnavailable';
@@ -7,15 +8,58 @@ import { KratosPublicUrlContext } from '@/core/auth/authentication/hooks/KratosP
 import Loading from '@/core/ui/loading/Loading';
 import { SessionStoreUnavailableNotice } from '@/crd/components/common/SessionStoreUnavailableNotice';
 import { PlatformOriginContext } from '@/domain/platform/routes/PlatformOriginContext';
+import { platformBaseAddress } from '@/main/constants/endpoints';
 import { ConfigContext } from '../ConfigProvider';
 import { toLegacyConfiguration } from './legacyConfigDataMapper';
+
+// Legacy ConfigProvider at alkem-io/client-web #10720: each attempt has 8 s, one retry after 2 s, then the unexpected
+// maintenance page, re-checked every 30 s until the configuration loads.
+const CONFIG_TIMEOUT_MS = 8000;
+const RETRY_DELAY_MS = 2000;
+const RECHECK_INTERVAL_MS = 30 * 1000;
+
+/**
+ * The server could not be reached: no response (offline, or the attempt's time limit ran out), or a gateway failure.
+ * A deliberate answer (401 invalid session, 403, 422, the 503 session-store refusal) is not a reachability failure.
+ */
+const isUnreachable = (error: ApolloError | undefined): boolean => {
+  const network = error?.networkError;
+  if (!network || (error?.graphQLErrors.length ?? 0) > 0) return false;
+  if (!('statusCode' in network)) return true;
+  return network.statusCode >= 500 && !isSessionStoreUnavailable(error);
+};
+
+const MaintenanceFrame = () => (
+  <iframe
+    src={`${platformBaseAddress}/maintenance/unexpected.html`}
+    title="Alkemio"
+    style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', border: 0 }}
+  />
+);
 
 /** fed85 ConfigProvider:48–67: existing context and loading view, native data source. */
 export function NativeConfigProvider({
   children,
   matrixSession,
 }: PropsWithChildren<{ matrixSession?: (sessionBaseUrl: string) => ReactNode }>) {
-  const query = useNativeConfigurationQuery({ notifyOnNetworkStatusChange: true });
+  const query = useNativeConfigurationQuery({
+    context: { credentials: 'omit', fetchOptions: { timeoutMs: CONFIG_TIMEOUT_MS } },
+    notifyOnNetworkStatusChange: true,
+  });
+  const [failures, setFailures] = useState(0);
+  const unreachable = isUnreachable(query.error);
+  const { loading, refetch } = query;
+  useEffect(() => {
+    if (!unreachable || loading) return;
+    const timer = setTimeout(
+      () => {
+        setFailures(count => count + 1);
+        void refetch().catch(() => undefined);
+      },
+      failures === 0 ? RETRY_DELAY_MS : RECHECK_INTERVAL_MS
+    );
+    return () => clearTimeout(timer);
+  }, [unreachable, loading, failures, refetch]);
   const { pathname } = useLocation();
   const unavailable = isSessionStoreUnavailable(query.error);
   const current = query.data ?? (unavailable ? query.previousData : undefined);
@@ -28,7 +72,10 @@ export function NativeConfigProvider({
     />
   ) : null;
   if (isInvalidSession(query.error) && matchPath(AUTH_LOGOUT_PATH, pathname)) return children;
-  if (query.error && !unavailable) throw query.error;
+  // Unreachable: the one retry runs behind the loading view, then the maintenance page stays until a re-check loads.
+  if (unreachable && !current)
+    return failures === 0 ? <Loading text="Loading configuration ..." /> : <MaintenanceFrame />;
+  if (query.error && !unavailable && !unreachable) throw query.error;
   if (!current)
     return (
       <>

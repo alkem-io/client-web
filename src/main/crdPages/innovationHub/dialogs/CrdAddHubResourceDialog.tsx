@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { useAccountResourcesInfoQuery } from '@/core/apollo/generated/apollo-hooks';
+import { useNativeHubAccountResourcesQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import {
   AddHubResourceDialog,
   type AddHubResourceDialogLabels,
   type HubResourceCandidate,
 } from '@/crd/components/innovationHub/AddHubResourceDialog';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import type { HubResourceType } from '@/domain/innovationHub/InnovationHubsSettings/useResolveHubResourceUrl';
 import { AddHubResourceByUrlForm } from './AddHubResourceByUrlForm';
 
@@ -35,7 +36,7 @@ export type CrdAddHubResourceDialogProps = {
   onClose: () => void;
   resourceType: HubResourceType;
   /** The hub's owning account — scope of the candidates tab (the URL tab accepts any account, FR-019). */
-  accountId: string;
+  hostId: string | undefined;
   /** ids already on the hub's curated list of this type — candidates are deduplicated against it. */
   existingIds: string[];
   /** Appends the resource to the curated list (the tab-data hooks' `add`). */
@@ -55,54 +56,29 @@ export const CrdAddHubResourceDialog = ({
   open,
   onClose,
   resourceType,
-  accountId,
+  hostId,
   existingIds,
   onAdd,
   busy,
 }: CrdAddHubResourceDialogProps) => {
   const { t } = useTranslation('crd-innovationHub');
 
-  const { data, loading: candidatesLoading } = useAccountResourcesInfoQuery({
-    variables: { accountId },
-    skip: !open || !accountId,
+  const { data, loading: candidatesLoading } = useNativeHubAccountResourcesQuery({
+    variables: { host: hostId ?? '' },
+    skip: !open || !hostId,
   });
-  const account = data?.lookup.account;
-
-  const candidates: HubResourceCandidate[] = (() => {
-    if (!account) return [];
-    if (resourceType === 'space') {
-      return (account.spaces ?? [])
-        .filter(space => !existingIds.includes(space.id))
-        .map(space => ({
-          id: space.id,
-          displayName: space.about.profile.displayName,
-          description: space.about.profile.tagline || undefined,
-          avatarUrl: space.about.profile.avatar?.uri || space.about.profile.cardBanner?.uri || undefined,
-        }));
-    }
-    if (resourceType === 'pack') {
-      return (account.innovationPacks ?? [])
-        .filter(pack => !existingIds.includes(pack.id))
-        .map(pack => ({
-          id: pack.id,
-          displayName: pack.profile.displayName,
-          description: pack.profile.tagline || undefined,
-          avatarUrl: pack.profile.avatar?.uri || undefined,
-        }));
-    }
-    return (
-      (account.virtualContributors ?? [])
-        // Profile-less VCs are dropped (consistent with mapAccountHostedResources) —
-        // a candidate card without a display name would render blank.
-        .filter(vc => vc.profile && !existingIds.includes(vc.id))
-        .map(vc => ({
-          id: vc.id,
-          displayName: vc.profile?.displayName ?? '',
-          description: vc.profile?.tagline || undefined,
-          avatarUrl: vc.profile?.avatar?.uri || undefined,
-        }))
-    );
-  })();
+  const owner = data?.node;
+  const hosted = owner && 'account' in owner ? owner.account?.hosted : undefined;
+  const resources =
+    resourceType === 'space' ? hosted?.spaces : resourceType === 'pack' ? hosted?.packs : hosted?.agents;
+  const candidates: HubResourceCandidate[] = (resources ?? [])
+    .filter(resource => resource.about?.displayName && !existingIds.includes(resource.id))
+    .map(resource => ({
+      id: resource.id,
+      displayName: resource.about?.displayName ?? '',
+      description: resource.about?.tagline ?? undefined,
+      avatarUrl: aboutImage(resource.about, 'avatar')?.uri,
+    }));
 
   const labels: AddHubResourceDialogLabels = {
     title: t(TYPE_KEYS[resourceType].title),

@@ -1,0 +1,8 @@
+# WP-LIVE1: a new response of the post (upstream CalloutPostCreated), as the space tree row it becomes.
+subscription ResponseCreated($post: UUID!) {
+  responseCreated(post: $post) {
+    id
+    entityType
+    ...PostCard
+  }
+}

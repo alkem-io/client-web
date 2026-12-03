@@ -117,11 +117,12 @@ describe('ChatConversationList running call', () => {
     expect(onJoinCall).toHaveBeenCalledOnce();
   });
 
-  test.each(
-    Object.entries({ en, nl, es, bg, de, fr })
-  )('the Join chip name contains its visible label, so voice control finds it (%s)', (_language, chat) => {
-    expect(chat.call.listJoin.toLowerCase()).toContain(chat.call.join.toLowerCase());
-  });
+  test.each(Object.entries({ en, nl, es, bg, de, fr }))(
+    'the Join chip name contains its visible label, so voice control finds it (%s)',
+    (_language, chat) => {
+      expect(chat.call.listJoin.toLowerCase()).toContain(chat.call.join.toLowerCase());
+    }
+  );
 
   test('a running call with nothing to join shows no Join chip', () => {
     renderList([conversation({ hasActiveCall: true })]);

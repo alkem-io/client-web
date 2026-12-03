@@ -11,8 +11,8 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 vi.mock('./SpaceCard', () => ({
-  SpaceCard: ({ space }: { space: SpaceCardData }) => {
-    renderCard(space.id);
+  SpaceCard: ({ space, lazyLoading }: { space: SpaceCardData; lazyLoading?: boolean }) => {
+    renderCard(space.id, lazyLoading);
     return <a href={space.href}>{space.name}</a>;
   },
   SpaceCardSkeleton: () => <div>Skeleton</div>,
@@ -70,34 +70,31 @@ describe('FC-X1 root explorer presentation', () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
-  it('reveals local rows once before asking for the next cursor page', async () => {
+  it('renders every card of a 500-item page at once, as legacy, without scrolling', () => {
     renderCard.mockClear();
-    const { onLoadMore } = props();
-    const spaces = ['First', 'Second', 'Third'].map(name => ({
-      id: name,
-      name,
-      href: `/${name}`,
-      description: '',
-      initials: name[0],
-      avatarColor: 'black',
-      tags: [],
-      leads: [],
-    }));
-    render(<SpaceExplorer spaces={spaces} loading={false} hasMore={true} onLoadMore={onLoadMore} />);
+    const spaces = Array.from({ length: 500 }, (_, i) => card(String(i)));
+    render(<SpaceExplorer spaces={spaces} loading={false} hasMore={true} onLoadMore={vi.fn(async () => {})} />);
+    const list = screen.getByRole('list', { name: 'spaces.spacesLabel' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(500);
+    expect(new Set(renderCard.mock.calls.map(([id]) => id)).size).toBe(500);
+    expect(renderCard.mock.calls.every(([, lazy]) => lazy === undefined)).toBe(true);
+  });
 
-    expect(screen.getByRole('link', { name: 'First' })).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Second' })).not.toBeInTheDocument();
-    enter();
-    expect(screen.getByRole('link', { name: 'Second' })).toBeVisible();
-    expect(onLoadMore).not.toHaveBeenCalled();
-    enter();
-    expect(screen.getByRole('link', { name: 'Third' })).toBeVisible();
-    expect(renderCard.mock.calls).toEqual([['First'], ['Second'], ['Third']]);
-    expect(onLoadMore).not.toHaveBeenCalled();
-    await act(async () => {
-      intersect([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
-    });
-    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  it('with the lazy-loading feature, mounts rows at the fold and asks the cards to load images lazily', () => {
+    renderCard.mockClear();
+    const spaces = Array.from({ length: 500 }, (_, i) => card(String(i)));
+    render(
+      <SpaceExplorer
+        spaces={spaces}
+        loading={false}
+        hasMore={true}
+        onLoadMore={vi.fn(async () => {})}
+        lazyLoading={true}
+      />
+    );
+    const list = screen.getByRole('list', { name: 'spaces.spacesLabel' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(renderCard).toHaveBeenLastCalledWith('0', true);
   });
 });
 

@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
+import { revealSentinels } from '@/test/sentinels';
 import { AdminSearchableTable, type AdminTableColumn, type AdminTableRow } from '../AdminSearchableTable';
 
 vi.mock('react-i18next', () => ({
@@ -45,14 +46,14 @@ describe('AdminSearchableTable', () => {
     expect(onSearchTermChange).toHaveBeenCalledWith('a');
   });
 
-  test('client pagination shows firstPageSize rows then reveals more on "show more"', async () => {
+  test('client pagination shows firstPageSize rows then reveals more on scroll', async () => {
     render(<AdminSearchableTable<Row> {...baseProps} rows={makeRows(5)} paginationMode="client" firstPageSize={2} />);
     expect(screen.getAllByRole('row')).toHaveLength(1 + 2); // header + 2 body rows
-    await userEvent.click(screen.getByRole('button', { name: 'table.loadMore' }));
+    await revealSentinels();
     expect(screen.getAllByRole('row')).toHaveLength(1 + 4);
   });
 
-  test('server pagination delegates "show more" to fetchMore', async () => {
+  test('server pagination delegates scrolling to the end to fetchMore', async () => {
     const fetchMore = vi.fn();
     render(
       <AdminSearchableTable<Row>
@@ -63,7 +64,7 @@ describe('AdminSearchableTable', () => {
         fetchMore={fetchMore}
       />
     );
-    await userEvent.click(screen.getByRole('button', { name: 'table.loadMore' }));
+    await revealSentinels();
     expect(fetchMore).toHaveBeenCalledOnce();
   });
 

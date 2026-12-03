@@ -1,4 +1,4 @@
-import { useDeleteContributionMutation } from '@/core/apollo/generated/apollo-hooks';
+import { useCalloutDeletePostMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import { CrdMemoDialog } from '@/main/crdPages/memo/CrdMemoDialog';
 
 type MemoContributionConnectorProps = {
@@ -22,13 +22,13 @@ export function MemoContributionConnector({
   editorMountKey,
   onEditorMounted,
 }: MemoContributionConnectorProps) {
-  const [deleteContribution] = useDeleteContributionMutation();
+  const [deleteContribution] = useCalloutDeletePostMutation();
 
   const handleMemoDeleted = async () => {
     await deleteContribution({
-      variables: { contributionId },
+      variables: { id: contributionId },
       awaitRefetchQueries: true,
-      refetchQueries: ['CalloutDetails', 'CalloutContributions'],
+      refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail'],
     });
   };
 

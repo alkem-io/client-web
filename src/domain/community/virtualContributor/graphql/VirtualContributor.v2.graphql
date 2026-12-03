@@ -1,0 +1,122 @@
+query V2VcIdentity($id: UUID!) {
+  node(id: $id) {
+    entityType
+    ... on Agent {
+      id
+      url
+      about {
+        displayName
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+      }
+      can { privileges }
+    }
+  }
+}
+
+query V2VcProfile($id: UUID!) {
+  node(id: $id) {
+    entityType
+    ... on Agent {
+      id
+      url
+      handle
+      about {
+        displayName
+        tagline
+        description
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+      }
+      keywords
+      links { id role uri title description }
+      account {
+        host {
+          id
+          url
+          actorType
+          about {
+            displayName
+            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+          }
+        }
+      }
+      knowledgeDescription
+      knowledgeKind
+      knowledge { id url about { displayName } }
+      engine { name }
+      modelCard {
+        spaceUsage { modelCardEntry flags { name enabled } }
+        monitoring { isUsageMonitoredByAlkemio }
+        aiEngine {
+          isExternal
+          hostingLocation
+          isUsingOpenWeightsModel
+          isInteractionDataUsedForTraining
+          canAccessWebWhenAnswering
+          areAnswersRestrictedToBodyOfKnowledge
+          additionalTechnicalDetails
+        }
+      }
+      can { privileges }
+    }
+  }
+  config {
+    storage { maxFileSize allowedMime }
+    visualConstraints { name aspectRatio minWidth maxWidth minHeight maxHeight }
+  }
+}
+
+query V2VcMemberships($id: UUID!) {
+  node(id: $id) {
+    entityType
+    ... on Agent {
+      memberships {
+        space {
+          id
+          url
+          depth
+          about {
+            displayName
+            tagline
+            card: facets(namespace: "profile", names: ["card"]) { namespace name value }
+          }
+        }
+      }
+    }
+  }
+  viewer {
+    pendingInvitations { ...V2PendingMembershipRequest }
+  }
+}
+
+query V2VcDiscoverySettings($id: UUID!) {
+  node(id: $id) {
+    entityType
+    ... on Agent {
+      id
+      listed
+      searchVisibility
+      knowledgeKind
+      engine { name }
+      config
+      settings
+    }
+  }
+}
+
+mutation V2VcSavePromptGraphPolicy($id: UUID!, $value: JSON!) {
+  setSettings(id: $id, namespace: "core", name: "vc_platform_settings", value: $value) { id }
+}
+
+mutation V2VcUpdateAgent($id: UUID!, $config: JSON, $knowledge: UUID, $listed: Boolean, $searchVisibility: SearchVisibility) {
+  updateAgent(id: $id, config: $config, knowledge: $knowledge, listed: $listed, searchVisibility: $searchVisibility) { id }
+}
+
+mutation V2VcCreateAgent($account: UUID!, $blueprint: JSON!) {
+  createAgent(account: $account, blueprint: $blueprint) {
+    node {
+      id
+      entityType
+      ... on Agent { url }
+    }
+  }
+}

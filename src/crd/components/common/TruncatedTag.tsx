@@ -9,6 +9,7 @@ type TruncatedTagProps = {
   text: string;
   variant?: VariantProps<typeof badgeVariants>['variant'];
   className?: string;
+  batched?: boolean;
 };
 
 /**
@@ -19,15 +20,15 @@ type TruncatedTagProps = {
  * mounted — only `TooltipContent` is gated — so the span never remounts
  * when truncation state flips, and the `ResizeObserver` keeps firing.
  */
-export function TruncatedTag({ text, variant = 'secondary', className }: TruncatedTagProps) {
+export function TruncatedTag({ text, variant = 'secondary', className, batched = false }: TruncatedTagProps) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [isTruncated, setIsTruncated] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    return observeElementSize(el, () => setIsTruncated(el.scrollWidth > el.clientWidth));
-  }, [text]);
+    return observeElementSize(el, () => setIsTruncated(el.scrollWidth > el.clientWidth), batched);
+  }, [text, batched]);
 
   return (
     <Tooltip>

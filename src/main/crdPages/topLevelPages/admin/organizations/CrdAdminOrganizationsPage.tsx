@@ -6,26 +6,21 @@ import { AdminSearchableTable, type AdminTableColumn } from '@/crd/components/ad
 import { VisibilityChipCell } from '@/crd/components/admin/columns/VisibilityChipCell';
 import { AccountLicensePlansDialog } from '@/crd/components/admin/licensePlans/AccountLicensePlansDialog';
 import { Button } from '@/crd/primitives/button';
-import useCanManageLicensePlans from '@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans';
+import { useLicensePlanAuthority } from '@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans';
 import usePlatformAdminOrganizationsList from '@/domain/platformAdmin/domain/organizations/usePlatformAdminOrganizationsList';
 import { useAdminAccessGuard } from '../useAdminAccessGuard';
 import { type AdminOrganizationRow, mapOrganizationToRow } from './orgListMapper';
 
-/**
- * CRD global-admin Organizations list. Reuses `usePlatformAdminOrganizationsList`
- * verbatim (search, server pagination, delete, verification toggle, license
- * assign/revoke). Create/edit open the dedicated organization form routes. Row
- * actions and the New/License-plans affordances are gated on the viewer's own
- * privileges (client-7), not on admin-area access.
- */
 const CrdAdminOrganizationsPage = () => {
   const { t } = useTranslation('crd-admin');
+  const { t: translate } = useTranslation();
   const navigate = useNavigate();
   const { canCreateOrganization } = useAdminAccessGuard();
-  const canManageLicensePlans = useCanManageLicensePlans();
+  const { allowed: canManageLicensePlans, unavailable: plansUnavailable } = useLicensePlanAuthority();
   const {
     organizations,
     loading,
+    error,
     onDelete,
     handleVerification,
     searchTerm,
@@ -41,6 +36,7 @@ const CrdAdminOrganizationsPage = () => {
   } = usePlatformAdminOrganizationsList();
 
   const rows = organizations.map(mapOrganizationToRow);
+  const unavailable = translate('apollo.errors.userMessages.operations.notAvailableYet');
   const availablePlans = licensePlans.map(plan => ({ id: plan.id, name: plan.name }));
 
   const [licenseRowId, setLicenseRowId] = useState<string | null>(null);
@@ -51,7 +47,11 @@ const CrdAdminOrganizationsPage = () => {
       header: t('organizations.verifiedHeader'),
       render: row => (
         <VisibilityChipCell
-          label={row.verified ? t('organizations.verified') : t('organizations.notVerified')}
+          label={
+            row.verified == null
+              ? unavailable
+              : t(row.verified ? 'organizations.verified' : 'organizations.notVerified')
+          }
           tone={row.verified ? 'secondary' : 'outline'}
         />
       ),
@@ -60,6 +60,7 @@ const CrdAdminOrganizationsPage = () => {
 
   return (
     <>
+      {error && <p role="alert">{unavailable}</p>}
       {canCreateOrganization && (
         <div className="mb-4 flex justify-end">
           <Button type="button" onClick={() => navigate('/admin/organizations/new')}>
@@ -112,17 +113,20 @@ const CrdAdminOrganizationsPage = () => {
                 />
               </Button>
             )}
-            {canManageLicensePlans && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={t('licensePlans.manage')}
-                disabled={!row.accountId}
-                onClick={() => setLicenseRowId(row.id)}
-              >
-                <SlidersHorizontal aria-hidden="true" className="size-4" />
-              </Button>
+            {(canManageLicensePlans || plansUnavailable) && (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('licensePlans.manage')}
+                  disabled={!canManageLicensePlans || !row.accountId}
+                  onClick={() => setLicenseRowId(row.id)}
+                >
+                  <SlidersHorizontal aria-hidden="true" className="size-4" />
+                </Button>
+                {(plansUnavailable || !row.accountId) && <span>{unavailable}</span>}
+              </>
             )}
           </>
         )}

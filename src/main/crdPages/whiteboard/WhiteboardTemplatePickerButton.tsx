@@ -1,6 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSpaceTemplatesManagerQuery } from '@/core/apollo/generated/apollo-hooks';
 import { TemplatePicker } from '@/crd/components/templates/TemplatePicker';
 import { Button } from '@/crd/primitives/button';
 import { Skeleton } from '@/crd/primitives/skeleton';
@@ -25,12 +24,14 @@ export function WhiteboardTemplatePickerButton({ disabled, onImport }: Whiteboar
   const {
     space: { accountId, levelZeroSpaceId },
   } = useSpace();
-  const { data: tmData } = useSpaceTemplatesManagerQuery({
-    variables: { spaceId: levelZeroSpaceId ?? '' },
-    skip: !levelZeroSpaceId,
+  const [open, setOpen] = useState(false);
+  const picker = useTemplatePicker({
+    allowedTypes: ['whiteboard'],
+    accountId,
+    rootSpaceId: levelZeroSpaceId,
+    open,
+    onOpenChange: setOpen,
   });
-  const spaceTemplatesSetId = tmData?.lookup.space?.templatesManager?.templatesSet?.id;
-  const picker = useTemplatePicker({ allowedTypes: ['whiteboard'], accountId, spaceTemplatesSetId });
   const [importing, setImporting] = useState(false);
   const consumedSelection = useRef<typeof picker.selectedTemplateContent>(null);
 

@@ -1,0 +1,24 @@
+query V2VcConversionUrlResolve($url: String!) {
+  resolve(url: $url) { state remainder node { id entityType } }
+}
+
+query V2VcConversionLookup($agent: UUID!) {
+  node(id: $agent) {
+    ... on Agent {
+      id
+      knowledgeKind
+      knowledge { id about { displayName } }
+      account { host { about { displayName } } }
+    }
+  }
+}
+
+query V2VcConversionSourceSpaceCallouts($space: UUID!) {
+  spacePosts(space: $space, kinds: ["contributors", "cta", "document", "form", "gallery", "poll", "spaces", "task_board", "text"], first: 1) {
+    totalCount
+  }
+}
+
+mutation V2ConvertAgentKnowledge($agent: UUID!) {
+  convertAgentKnowledge(agent: $agent) { id knowledgeKind }
+}

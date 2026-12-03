@@ -2,6 +2,8 @@ import type { AuthorizationPrivilege, ProfileType, TagsetType } from '@/core/apo
 
 export type ContributorModel = {
   id: string;
+  /** ActorCan.message: the viewer may open a direct chat with this actor (CREATE_MESSAGE on it, A2.2 option B). */
+  canMessage?: boolean;
   profile?: {
     id: string;
     displayName: string;

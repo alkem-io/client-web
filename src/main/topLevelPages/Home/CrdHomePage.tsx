@@ -1,7 +1,7 @@
 import type { ApolloError } from '@apollo/client';
 import { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useInnovationHubQuery } from '@/core/apollo/generated/apollo-hooks';
+import { useNativeHubRibbonQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { isNotServedYet, NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
@@ -19,9 +19,8 @@ const CrdInnovationHubHomePage = lazyWithGlobalErrorHandler(
 /**
  * CRD `/home` dispatcher — mirrors the MUI `HomePage`. On an innovation-hub subdomain it
  * renders the new CRD `CrdInnovationHubHomePage` inside `CrdLayoutWrapper`. Otherwise
- * it renders the CRD dashboard. Subdomain resolution mirrors `useInnovationHub()`:
- * the server reads the host header in production; in local dev the `?subdomain=` query
- * param is used.
+ * it renders the CRD dashboard. The native foundation resolves the production origin;
+ * local development may specify a simulated host using `?subdomain=`.
  */
 const CrdHomePage = () => {
   const { t } = useTranslation();
@@ -30,36 +29,23 @@ const CrdHomePage = () => {
   const params = useQueryParams();
   const subdomain = import.meta.env.MODE === 'development' ? (params.get('subdomain') ?? undefined) : undefined;
 
-  // The native host resolution: the foundation resolves the site root's homepage on / and /home, and a hub host has one
-  // (the native replacement of the subdomain lookup). It decides hub or dashboard; upstream's own hub read stays. On a
-  // declared hub host the pinned server refuses the host resolution itself (resolve(url) answers UNAVAILABLE,
-  // server-go internal/app/boot_resolve.go routeHandles, reader-3), which fails the foundation document: that refusal
-  // marks a hub host as much as a served homepage does. Only a settled resolution without a homepage is the platform.
   const foundation = useNativeFoundation();
-  const hostRefused = Boolean(foundation.error?.graphQLErrors?.some(error => error.path?.[0] === 'resolve'));
-  const hubHost = hostRefused || Boolean(foundation.data?.resolve?.homepage?.id);
+  const origin = new URL('/', window.location.origin);
+  if (subdomain) origin.hostname = `${subdomain}.${origin.hostname}`;
+  const devHub = useNativeHubRibbonQuery({ variables: { origin: origin.href }, skip: !subdomain });
+  const innovationHubId = subdomain ? devHub.data?.resolve.homepage?.id : foundation.data?.resolve?.homepage?.id;
+  const error = subdomain ? devHub.error : foundation.error;
+  const hostRefused = Boolean(error?.graphQLErrors?.some(issue => issue.path?.[0] === 'resolve'));
 
-  const {
-    data: hubData,
-    loading: innovationHubLoading,
-    error: innovationHubError,
-  } = useInnovationHubQuery({
-    variables: { subdomain },
-    fetchPolicy: 'cache-first',
-  });
-  const innovationHub = hubData?.platform.innovationHub;
-
-  if (innovationHubLoading || foundation.loading) {
-    return <Loading />;
-  }
+  if (foundation.loading || (subdomain && devHub.loading)) return <Loading />;
 
   return (
     <CrdLayoutWrapper>
       <Suspense fallback={<Loading />}>
-        {innovationHub ? (
-          <CrdInnovationHubHomePage innovationHubFromSubdomain={innovationHub} />
-        ) : hubHost ? (
-          <CrdHubHomeUnavailable error={innovationHubError} />
+        {innovationHubId ? (
+          <CrdInnovationHubHomePage innovationHubIdFromSubdomain={innovationHubId} />
+        ) : hostRefused ? (
+          <CrdHubHomeUnavailable error={error} />
         ) : (
           <CrdDashboardPage />
         )}

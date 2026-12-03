@@ -1,0 +1,23 @@
+# The closest-ancestor card in the redirect dialog on server-go: the space's name, URL and its avatar and card images
+# (the profile facets, file ids served through /api/files). A space the viewer may not read answers null: no card.
+query NativeSpaceCard($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Space {
+      url
+      about {
+        displayName
+        avatar: facets(namespace: "profile", names: ["avatar"]) {
+          namespace
+          name
+          value
+        }
+        card: facets(namespace: "profile", names: ["card"]) {
+          namespace
+          name
+          value
+        }
+      }
+    }
+  }
+}

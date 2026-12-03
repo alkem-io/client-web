@@ -1,6 +1,6 @@
 import type { CommunityUpdate, UpdateAuthor } from '@/crd/components/space/CommunityUpdatesDialog';
 import { getInitials } from '@/crd/lib/getInitials';
-import { useSpaceTree } from '@/domain/space/hooks/useSpacePage';
+import { useSpaceNavigation } from '@/domain/space/hooks/useSpacePage';
 import { actorIdOf } from '@/main/userMessaging/matrix/matrixEvents';
 import { useActorProfiles } from '@/main/userMessaging/matrix/useActorProfiles';
 import { useNativeRoomTimeline } from '@/main/userMessaging/matrix/useNativeRoomTimeline';
@@ -9,7 +9,7 @@ type SpaceUpdate = CommunityUpdate & { author?: UpdateAuthor & { id: string } };
 
 /** Updates on the sidebar and in settings share the same Matrix room history. */
 export function useCrdCommunityUpdates(spaceId: string | undefined, skip?: boolean, fullHistory = false) {
-  const { tree, loading, notServed } = useSpaceTree(skip ? undefined : spaceId);
+  const { tree, loading, notServed } = useSpaceNavigation(skip ? undefined : spaceId);
   const room = tree?.edges.find(({ node }) => 'messageCount' in node && node.kind === 'UPDATES')?.node;
   const roomId = skip ? undefined : room?.id;
   const history = useNativeRoomTimeline(roomId, !fullHistory);

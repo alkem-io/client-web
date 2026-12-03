@@ -1,0 +1,71 @@
+mutation RequestMemoSignature($subject: UUID!) {
+  requestSignature(subject: $subject) {
+    attestation {
+      id
+      status
+    }
+    preview {
+      id
+      url
+    }
+    redirectUrl
+    expiresAt
+  }
+}
+
+fragment MemoSignedCopy on Attestation {
+  id
+  status
+  issuedAt
+  issuer {
+    id
+    url
+    about {
+      displayName
+    }
+  }
+  payloadFile {
+    id
+    url
+  }
+}
+
+mutation CompleteMemoSignature($attestation: UUID!) {
+  completeSignature(attestation: $attestation) {
+    ...MemoSignedCopy
+  }
+}
+
+query MemoSignedCopies($document: UUID!) {
+  node(id: $document) {
+    ... on Document {
+      id
+      attestations {
+        ...MemoSignedCopy
+      }
+    }
+  }
+}
+
+mutation VerifyMemoSignature($id: UUID!) {
+  verifyAttestation(id: $id) {
+    id
+    verification
+    verifiedAt
+  }
+}
+
+query DocumentSigning($id: UUID!) {
+  node(id: $id) {
+    ... on Document {
+      id
+      can {
+        sign
+      }
+      attestations {
+        id
+        status
+      }
+    }
+  }
+}

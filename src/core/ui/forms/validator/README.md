@@ -32,83 +32,17 @@ textLengthValidator({ maxLength: MID_TEXT_LENGTH, allowOnlySpaces: true });
 textLengthValidator({ maxLength: SMALL_TEXT_LENGTH, required: true });
 ```
 
-### `urlValidator`
-
-Validates URLs and optionally enforces max length with human-readable messages.
-
-#### Options
-
-```typescript
-interface UrlValidatorOptions {
-  maxLength?: number; // Maximum allowed length (default: MID_TEXT_LENGTH)
-  required?: boolean; // Whether the field is required (default: false)
-}
-```
-
-#### Examples
-
-```typescript
-// Basic usage (optional URL)
-website: urlValidator();
-
-// With max length
-website: urlValidator({ maxLength: MID_TEXT_LENGTH });
-
-// Required URL
-uri: urlValidator({ required: true });
-
-// With both options
-link: urlValidator({ maxLength: SMALL_TEXT_LENGTH, required: true });
-```
-
-### `emailValidator`
-
-Validates email addresses and optionally enforces max length with human-readable messages.
-
-#### Options
-
-```typescript
-interface EmailValidatorOptions {
-  maxLength?: number; // Maximum allowed length (default: SMALL_TEXT_LENGTH)
-  required?: boolean; // Whether the field is required (default: false)
-}
-```
-
-#### Examples
-
-```typescript
-// Basic usage (optional email)
-contactEmail: emailValidator();
-
-// With max length
-email: emailValidator({ maxLength: SMALL_TEXT_LENGTH });
-
-// Required email
-userEmail: emailValidator({ required: true });
-
-// With both options
-primaryEmail: emailValidator({ maxLength: MID_TEXT_LENGTH, required: true });
-```
-
 ## Complete Example
 
 ```typescript
 import { textLengthValidator } from '@/core/ui/forms/validator/textLengthValidator';
-import { urlValidator } from '@/core/ui/forms/validator/urlValidator';
-import { emailValidator } from '@/core/ui/forms/validator/emailValidator';
-import { SMALL_TEXT_LENGTH, MID_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
+import { SMALL_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
 import * as yup from 'yup';
 
 export const organizationSchema = yup.object().shape({
-  // Email with max length
-  contactEmail: emailValidator({ maxLength: SMALL_TEXT_LENGTH }),
-
   // Simple text fields
   domain: textLengthValidator({ maxLength: SMALL_TEXT_LENGTH }),
   legalEntityName: textLengthValidator({ maxLength: SMALL_TEXT_LENGTH }),
-
-  // URL with max length
-  website: urlValidator({ maxLength: MID_TEXT_LENGTH }),
 
   // Display name with minimum and required
   displayName: textLengthValidator({

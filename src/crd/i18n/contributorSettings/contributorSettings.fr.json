@@ -131,7 +131,8 @@
         "phone": {
           "label": "Téléphone",
           "hint": "Optionnel. Nous ne le partagerons jamais.",
-          "invalidFormat": "Format de numéro de téléphone non pris en charge"
+          "invalidFormat": "Format de numéro de téléphone non pris en charge",
+          "unavailable": "Votre numéro de téléphone n'est pas encore disponible."
         }
       },
       "aboutYou": {

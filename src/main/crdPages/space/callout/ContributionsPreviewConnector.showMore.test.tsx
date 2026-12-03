@@ -124,19 +124,22 @@ describe('ContributionsPreviewConnector show more', () => {
     // kind, collapsed "+N more", cards shown collapsed
     ['whiteboard', '+4 more', 5],
     ['link', '+6 more', 3],
-  ] as const)('keeps the %s preview\'s rest beyond the loaded window reachable after "%s"', async (kind, moreLabel, shownCollapsed) => {
-    const user = userEvent.setup();
-    gridMock.columnCount = 3;
-    const { onShowRemaining } = renderPreview(kind, 9, 7);
+  ] as const)(
+    'keeps the %s preview\'s rest beyond the loaded window reachable after "%s"',
+    async (kind, moreLabel, shownCollapsed) => {
+      const user = userEvent.setup();
+      gridMock.columnCount = 3;
+      const { onShowRemaining } = renderPreview(kind, 9, 7);
 
-    expect(shownTitles(9)).toHaveLength(shownCollapsed);
-    await user.click(screen.getByRole('button', { name: moreLabel }));
+      expect(shownTitles(9)).toHaveLength(shownCollapsed);
+      await user.click(screen.getByRole('button', { name: moreLabel }));
 
-    expect(shownTitles(9)).toHaveLength(7);
-    expect(onShowRemaining).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: '+2 more' }));
-    expect(onShowRemaining).toHaveBeenCalledOnce();
-  });
+      expect(shownTitles(9)).toHaveLength(7);
+      expect(onShowRemaining).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: '+2 more' }));
+      expect(onShowRemaining).toHaveBeenCalledOnce();
+    }
+  );
 
   it('opens the detail dialog at once when the loaded window holds nothing beyond the collapsed cards', async () => {
     const user = userEvent.setup();

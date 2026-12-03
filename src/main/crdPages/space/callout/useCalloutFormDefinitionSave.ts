@@ -1,71 +1,63 @@
-import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { useUpdateCalloutFormMutation } from '@/core/apollo/generated/apollo-hooks';
+import { useSettingsUpdateTemplatePostMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { isChoiceKind } from '@/crd/forms/callout/formValues';
 import type { CalloutFormDetailsModel } from '@/domain/collaboration/callout-form/models/CalloutFormModels';
-import {
-  CalloutFormErrorCode,
-  type CalloutFormErrorCodeValue,
-  getCalloutFormErrorCode,
-} from '@/domain/collaboration/callout-form/utils/calloutFormErrors';
-import {
-  type FormDefinitionInitialValue,
-  type FormDefinitionValue,
-  mapFormValuesToUpdateInput,
-} from './calloutFormDefinitionMapper';
-
-type CrdSpaceTranslator = TFunction<'crd-space'>;
-
-/** Localized text for a rejected definition save; an unknown or missing code gets the generic message. */
-export const translateFormDefinitionError = (code: CalloutFormErrorCodeValue | undefined, t: CrdSpaceTranslator) => {
-  switch (code) {
-    case CalloutFormErrorCode.FORM_UNKNOWN_QUESTION_ID:
-      return t('formForm.errors.FORM_UNKNOWN_QUESTION_ID');
-    case CalloutFormErrorCode.FORM_UNKNOWN_OPTION_ID:
-      return t('formForm.errors.FORM_UNKNOWN_OPTION_ID');
-    case CalloutFormErrorCode.FORM_QUESTIONS_COUNT:
-      return t('formForm.errors.FORM_QUESTIONS_COUNT');
-    case CalloutFormErrorCode.FORM_OPTIONS_COUNT:
-      return t('formForm.errors.FORM_OPTIONS_COUNT');
-    case CalloutFormErrorCode.FORM_OPTIONS_DUPLICATE:
-      return t('formForm.errors.FORM_OPTIONS_DUPLICATE');
-    default:
-      return t('formForm.errors.saveFailed');
-  }
-};
+import type { CalloutFormErrorCodeValue } from '@/domain/collaboration/callout-form/utils/calloutFormErrors';
+import type { FormDefinitionValue } from './calloutFormDefinitionMapper';
 
 export type FormDefinitionSaveResult =
   | { ok: true; form: CalloutFormDetailsModel | undefined }
   | { ok: false; code: CalloutFormErrorCodeValue | undefined; error: unknown; message: string };
 
 /**
- * Saves a Form's title, description, definition and settings through `updateCalloutForm` — the only path the definition takes
- * after creation. The Post-level save never carries it. Failures are returned, not thrown, so the caller
- * can keep its dialog open and show `message`: the localized form reason, else the server's reason.
+ * Saves a Form's title, description, questions and settings on its post (the form id is the post id) through updatePost
+ * (posts.graphql:81). responseDefaults replaces the whole definition (schema post_kind form_response_defaults,
+ * kind.NormalizePostResponseDefaults), so `initial` is not needed; responsePolicy merges read / max_per_contributor /
+ * accept_new into the stored policy (entity_type post.response_policy). The server mints no question or option ids, so
+ * a new one gets a UUID here. Failures are returned, not thrown, so the caller keeps its dialog open and shows `message`.
  */
 export const useCalloutFormDefinitionSave = () => {
   const { t } = useTranslation('crd-space');
   const serverErrorMessage = useServerErrorMessage();
-  const [updateCalloutForm] = useUpdateCalloutFormMutation();
+  const [updatePost] = useSettingsUpdateTemplatePostMutation();
 
   const save = async (
     formId: string,
-    definition: FormDefinitionValue,
-    initial?: FormDefinitionInitialValue
+    { title, description, questions, settings }: FormDefinitionValue
   ): Promise<FormDefinitionSaveResult> => {
     try {
-      const result = await updateCalloutForm({
-        variables: { formData: mapFormValuesToUpdateInput(formId, definition, initial) },
+      await updatePost({
+        variables: {
+          id: formId,
+          responseDefaults: {
+            title: title.trim(),
+            description: description.trim(),
+            default_collapsed: settings.defaultCollapsed,
+            questions: questions.map(question => ({
+              id: question.id ?? crypto.randomUUID(),
+              prompt: question.prompt.trim(),
+              explanation: question.explanation.trim() || undefined,
+              type: question.type.toLowerCase(),
+              required: question.required,
+              // Text kinds carry no options even if the author switched the kind after adding some.
+              options: isChoiceKind(question.type)
+                ? question.options.map(option => ({ id: option.id ?? crypto.randomUUID(), label: option.label.trim() }))
+                : undefined,
+            })),
+          },
+          responsePolicy: {
+            read: settings.visibility === 'MEMBERS' ? 'all' : 'admins',
+            max_per_contributor: settings.responseMode === 'SINGLE' ? 1 : null,
+            accept_new: settings.state === 'OPEN',
+          },
+        },
         context: OWN_ERROR_HANDLING,
       });
-      return { ok: true, form: result.data?.updateCalloutForm };
+      return { ok: true, form: undefined };
     } catch (error) {
-      const code = getCalloutFormErrorCode(error);
-      const message = code
-        ? translateFormDefinitionError(code, t)
-        : serverErrorMessage(error, t('formForm.errors.saveFailed'));
-      return { ok: false, code, error, message };
+      return { ok: false, code: undefined, error, message: serverErrorMessage(error, t('formForm.errors.saveFailed')) };
     }
   };
 

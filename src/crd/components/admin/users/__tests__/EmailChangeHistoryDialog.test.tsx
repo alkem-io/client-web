@@ -49,6 +49,12 @@ describe('EmailChangeHistoryDialog', () => {
     expect(screen.getByText('users.history.empty')).toBeInTheDocument();
   });
 
+  test('shows a refused history read without claiming the history is empty', () => {
+    render(<EmailChangeHistoryDialog {...baseProps} entries={[]} total={0} errorMessage="Access denied." />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Access denied.');
+    expect(screen.queryByText('users.history.empty')).not.toBeInTheDocument();
+  });
+
   test('drift resolution requires confirmation then fires onResolve with the chosen email', async () => {
     const onResolve = vi.fn();
     render(

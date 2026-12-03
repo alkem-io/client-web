@@ -1,0 +1,19 @@
+minimumReleaseAgeExclude:
+  - "@sentry/browser-utils@11.21.0"
+  - "@sentry/browser@11.21.0"
+  - "@sentry/bundler-plugins@11.21.0"
+  - "@sentry/core@11.21.0"
+  - "@sentry/feedback@11.21.0"
+  - "@sentry/react@11.21.0"
+  - "@sentry/replay-canvas@11.21.0"
+  - "@sentry/replay@11.21.0"
+  - "@sentry/vite-plugin@11.21.0"
+  - baseline-browser-mapping@2.11.41
+overrides:
+  "unified": "^11.0.5"
+  "mdast-util-gfm-autolink-literal": "2.0.0"
+  "glob-parent": "^5.1.2"
+  "got": "11.8.5"
+  "nth-check": "^2.0.1"
+  "chokidar": "^3.5.3"
+  "eslint-plugin-react-hooks>zod-validation-error": "4.0.2"

@@ -1,4 +1,4 @@
-import type { ConfigTelemetry, V2ConfigurationQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import type { ConfigTelemetry, NativeConfigurationQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import type { Configuration } from '../configuration';
 
 // The legacy components already accept an absent top-level configuration slot.
@@ -13,7 +13,7 @@ export type LegacyConfigurationProjection = Omit<Partial<Configuration>, 'locati
 };
 
 type NativeConfigData = Pick<
-  V2ConfigurationQuery['config'],
+  NativeConfigurationQuery['config'],
   'languages' | 'defaultLanguage' | 'features' | 'links' | 'iframeAllowlist'
 > & { telemetry?: ConfigTelemetry | null };
 
@@ -29,7 +29,11 @@ export function toLegacyConfiguration(config: NativeConfigData): LegacyConfigura
   const features = config.features;
   const flags =
     features !== null && typeof features === 'object' && !Array.isArray(features)
-      ? Object.entries(features).flatMap(([name, enabled]) => (typeof enabled === 'boolean' ? [{ name, enabled }] : []))
+      ? Object.entries(features).flatMap(([key, enabled]) =>
+          // The server's keys are kebab case (subscriptions, landing-page); isFeatureEnabled matches the legacy
+          // PlatformFeatureFlagName values, their upper snake case (SUBSCRIPTIONS, LANDING_PAGE).
+          typeof enabled === 'boolean' ? [{ name: key.toUpperCase().replaceAll('-', '_'), enabled }] : []
+        )
       : [];
   const telemetry = config.telemetry;
   return {

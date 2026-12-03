@@ -34,3 +34,13 @@ query SpacePageShell($id: UUID!) {
     }
   }
 }
+
+query SpaceGuidelines($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Space {
+      guidelines
+      about { facets(namespace: "core", names: ["link_role.guidelines"]) { namespace name value } }
+    }
+  }
+}

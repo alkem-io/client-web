@@ -319,8 +319,10 @@ export function flowDescriptorAdapter(
         }
         break;
       case 'passkey': {
-        // Only passkey trigger buttons (login / register / settings-register)
-        // are rendered; the existing-credentials list is the Security tab's.
+        if (flowType === 'settings' && isSubmitButton(node) && node.attributes.name === 'passkey_remove') {
+          groups.submit.push(toSubmitNode(node));
+          break;
+        }
         const trigger = isPasskeyTrigger(node)
           ? (getPasskeyTriggerType(node) as KratosPasskeyTrigger | undefined)
           : undefined;

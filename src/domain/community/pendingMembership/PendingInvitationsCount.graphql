@@ -1,6 +1,0 @@
-query PendingInvitationsCount {
-  me {
-    communityInvitationsCount(states: ["invited"])
-    organizationInvitationsCount(states: ["invited"])
-  }
-}

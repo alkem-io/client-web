@@ -1,56 +1,48 @@
 import { useTranslation } from 'react-i18next';
-import {
-  refetchPlatformAdminInnovationPacksQuery,
-  useAdminUpdateInnovationPackPromoteMutation,
-  useDeleteInnovationPackMutation,
-  usePlatformAdminInnovationPacksQuery,
-} from '@/core/apollo/generated/apollo-hooks';
+import { LibraryItemType } from '@/core/apollo/generated-v2/graphql-schema';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
-import { canDeleteOrgResource } from '@/main/crdPages/innovationPack/innovationPackAccess';
-import { buildInnovationPackSettingsUrl } from '@/main/routing/urlBuilders';
 import { StoreEntityList } from '../_shared/StoreEntityList';
-import { type AdminStoreEntityRow, toSearchVisibility } from '../_shared/storeEntityRow';
+import { useAdminCatalogues } from '../_shared/useAdminCatalogues';
 import { usePendingRows } from '../_shared/usePendingRows';
+import { usePromotion } from '../_shared/usePromotion';
 
 const CrdAdminInnovationPacksPage = () => {
   const { t } = useTranslation();
   const notify = useNotification();
+  const serverErrorMessage = useServerErrorMessage();
   const promoteRows = usePendingRows();
-  const { data, loading } = usePlatformAdminInnovationPacksQuery();
+  const { rows, loading, error, deleteCatalogue } = useAdminCatalogues(LibraryItemType.InnovationPack);
 
-  const [deletePack] = useDeleteInnovationPackMutation({
-    refetchQueries: [refetchPlatformAdminInnovationPacksQuery()],
-    awaitRefetchQueries: true,
-    onCompleted: () => notify(t('pages.admin.innovationPack.notifications.packRemoved'), 'success'),
-  });
+  const handleError = useApolloErrorHandler();
 
-  // No refetch: the mutation selects `{ id promote }`, so Apollo updates the
-  // cached row in place.
-  const [updatePromote] = useAdminUpdateInnovationPackPromoteMutation();
+  const [updatePromote] = usePromotion('InnovationPack', OWN_ERROR_HANDLING);
 
-  const rows: AdminStoreEntityRow[] = (data?.platformAdmin.innovationPacks ?? []).map(pack => ({
-    id: pack.id,
-    name: pack.profile.displayName,
-    url: buildInnovationPackSettingsUrl(pack.profile.url),
-    listedInStore: pack.listedInStore,
-    searchVisibility: toSearchVisibility(pack.searchVisibility),
-    accountOwner: pack.provider?.profile?.displayName || 'N/A',
-    // Platform Support reads this list (R-F.2) but may not delete the container (A8).
-    canDelete: canDeleteOrgResource(pack.authorization?.myPrivileges),
-    promote: pack.promote ?? null,
-  }));
+  if (error)
+    return (
+      <p role="alert" className="text-body text-destructive">
+        {error}
+      </p>
+    );
 
   return (
     <StoreEntityList
       rows={rows}
       loading={loading}
       onDelete={row => {
-        void deletePack({ variables: { innovationPackId: row.id } });
+        void deleteCatalogue({
+          variables: { id: row.id },
+          onCompleted: () => notify(t('pages.admin.innovationPack.notifications.packRemoved'), 'success'),
+          onError: handleError,
+        });
       }}
       onPromoteChange={(row, next) => {
         void promoteRows
-          .run(row.id, () => updatePromote({ variables: { innovationPackId: row.id, promote: next } }))
-          .catch(() => {});
+          .run(row.id, () => updatePromote({ variables: { id: row.id, promote: next } }))
+          .catch(error =>
+            notify(serverErrorMessage(error, t('apollo.errors.userMessages.operations.notAvailableYet')), 'error')
+          );
       }}
       isPromoteSaving={row => promoteRows.isPending(row.id)}
     />

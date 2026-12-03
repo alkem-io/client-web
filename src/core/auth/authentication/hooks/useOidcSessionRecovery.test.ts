@@ -32,20 +32,13 @@ describe('shouldRecoverOidcSession', () => {
     expect(shouldRecoverOidcSession({ ...baseInput, recoveryAlreadyAttempted: true })).toBe(false);
   });
 
-  it.each([
-    'login',
-    'logout',
-    'registration',
-    'sign_up',
-    'verify',
-    'recovery',
-    'required',
-    'error',
-    'settings',
-  ])('never fires on the /%s auth route (mismatch is by design there)', segment => {
-    expect(shouldRecoverOidcSession({ ...baseInput, pathname: `/${segment}` })).toBe(false);
-    expect(shouldRecoverOidcSession({ ...baseInput, pathname: `/${segment}?flow=abc` })).toBe(false);
-  });
+  it.each(['login', 'logout', 'registration', 'sign_up', 'verify', 'recovery', 'required', 'error', 'settings'])(
+    'never fires on the /%s auth route (mismatch is by design there)',
+    segment => {
+      expect(shouldRecoverOidcSession({ ...baseInput, pathname: `/${segment}` })).toBe(false);
+      expect(shouldRecoverOidcSession({ ...baseInput, pathname: `/${segment}?flow=abc` })).toBe(false);
+    }
+  );
 
   it('fires on a nested non-auth route', () => {
     expect(shouldRecoverOidcSession({ ...baseInput, pathname: '/spaces/foo/dashboard' })).toBe(true);

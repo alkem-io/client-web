@@ -1,8 +1,10 @@
 import { useEffect, useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useInviteForEntryRoleOnRoleSetMutation } from '@/core/apollo/generated/apollo-hooks';
-import { RoleName } from '@/core/apollo/generated/graphql-schema';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import {
+  useInviteToSpaceCommunityMutation,
+  useSpaceCommunityCandidatesQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { CandidateEntry } from '@/core/apollo/generated-v2/graphql-schema';
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import {
@@ -11,45 +13,33 @@ import {
   type InviteRole,
 } from '@/crd/components/community/InviteMembersDialog';
 import type { ContributorSelectorInvitee, ContributorSelectorUserResult } from '@/crd/forms/ContributorSelector';
-import useRoleSetAvailableUsers from '@/domain/access/AvailableContributors/useRoleSetAvailableUsers';
-import type InvitationResultModel from '@/domain/access/model/InvitationResultModel';
 import emailParser from '@/domain/community/inviteContributors/components/FormikContributorsSelectorField/emailParser';
 import { useConfig } from '@/domain/platform/config/useConfig';
-import { isValidEmail, mapInvitationResults } from '@/main/crdPages/space/dialogs/InviteMembersDialogConnector';
+import { toSpaceCommunityCandidate } from '@/domain/spaceAdmin/SpaceAdminCommunity/native/spaceCommunityNative';
+import { isValidEmail, mapInviteOutcomes } from '@/main/crdPages/space/dialogs/InviteMembersDialogConnector';
 import { isSelfTargetRefusal, SELF_TARGET_REFUSAL_MESSAGE_KEY } from './selfTargetRefusal';
 
 export type OrgInviteAssociatesDialogConnectorProps = {
   open: boolean;
   onClose: () => void;
-  roleSetId: string | undefined;
+  organizationId: string;
   organizationName: string;
-  /** Users who already hold Associate — excluded from the candidate list. */
-  existingAssociateIds: string[];
   onSent: () => void;
 };
 
-const ROLE_TO_NAME: Record<Extract<InviteRole, 'Associate' | 'Admin' | 'Owner'>, RoleName> = {
-  Associate: RoleName.Associate,
-  Admin: RoleName.Admin,
-  Owner: RoleName.Owner,
+const ROLE_TO_NAME: Record<Extract<InviteRole, 'Associate' | 'Admin' | 'Owner'>, string> = {
+  Associate: 'associate',
+  Admin: 'admin',
+  Owner: 'owner',
 };
 
 const SEARCH_DEBOUNCE_MS = 300;
 
-/**
- * Wires `InviteMembersDialog` `target="organization"` to `inviteForEntryRoleOnRoleSet` —
- * a dedicated connector rather than a branch of the Space `InviteMembersDialogConnector`,
- * which resolves candidates and role-set id from the URL-scoped Space; the organization
- * target has neither. Pasted email addresses (people not yet on the platform) and the
- * suggested invitation language go through the same mutation and the same result
- * correlation as the Space dialog.
- */
 export function OrgInviteAssociatesDialogConnector({
   open,
   onClose,
-  roleSetId,
+  organizationId,
   organizationName,
-  existingAssociateIds,
   onSent,
 }: OrgInviteAssociatesDialogConnectorProps) {
   const { t } = useTranslation('crd-community');
@@ -86,27 +76,46 @@ export function OrgInviteAssociatesDialogConnector({
   }, [open, organizationName, t]);
 
   const trimmedQuery = debouncedQuery.trim();
-  const {
-    users,
-    hasMore,
-    loading: searchLoading,
-    fetchMore,
-  } = useRoleSetAvailableUsers({
-    roleSetId,
-    mode: 'platform',
-    role: RoleName.Associate,
-    filter: trimmedQuery || undefined,
-    usersAlreadyInRole: existingAssociateIds.map(id => ({ id })),
+  const candidates = useSpaceCommunityCandidatesQuery({
+    variables: {
+      space: organizationId,
+      role: 'associate',
+      entry: CandidateEntry.Invite,
+      actorType: 'user',
+      terms: trimmedQuery || undefined,
+      first: 20,
+    },
+    skip: !open || !organizationId,
   });
-  const selectedUserIds = new Set(
-    selectedContributors.filter(c => c.kind === 'user').map(c => (c as { kind: 'user'; userId: string }).userId)
-  );
-  const searchResults: ContributorSelectorUserResult[] = users
-    .filter(u => !selectedUserIds.has(u.id))
-    .map(u => ({ userId: u.id, displayName: u.profile?.displayName ?? '' }));
+  const page = candidates.data?.candidates;
+  const hasMore = page?.pageInfo.hasNextPage ?? false;
+  const fetchMore = () => {
+    const after = page?.pageInfo.endCursor;
+    if (!hasMore || !after) return;
+    void candidates
+      .fetchMore({
+        variables: { after },
+        updateQuery: (previous, { fetchMoreResult }) => ({
+          candidates: {
+            ...fetchMoreResult.candidates,
+            edges: [...previous.candidates.edges, ...fetchMoreResult.candidates.edges],
+          },
+        }),
+      })
+      .catch(error => notify(serverErrorMessage(error, t('inviteMembers.errors.networkFailure')), 'error'));
+  };
+  const selectedIds = new Set(selectedContributors.flatMap(c => (c.kind === 'user' ? [c.userId] : [])));
+  const searchResults: ContributorSelectorUserResult[] = (page?.edges ?? [])
+    .map(edge => toSpaceCommunityCandidate(edge.node))
+    .filter(candidate => !selectedIds.has(candidate.id))
+    .map(candidate => ({
+      userId: candidate.id,
+      displayName: candidate.displayName,
+      avatarUrl: candidate.avatarUrl,
+      location: candidate.location,
+    }));
 
-  // This dialog reports its own failure, so the global error link stays quiet for it.
-  const [runInvite] = useInviteForEntryRoleOnRoleSetMutation({ context: OWN_ERROR_HANDLING });
+  const [runInvite] = useInviteToSpaceCommunityMutation();
 
   const handleSelectUser = (id: string) => {
     const row = searchResults.find(r => r.userId === id);
@@ -166,7 +175,7 @@ export function OrgInviteAssociatesDialogConnector({
   } satisfies Record<InvitationResult['outcome'], string>;
 
   const handleSend = () => {
-    if (!roleSetId) return;
+    if (!organizationId) return;
     if (!extraRoles.includes('Associate')) return;
     const validInvitees = selectedContributors.filter(
       c => c.kind === 'user' || (c.kind === 'email' && c.validationError === undefined)
@@ -185,20 +194,18 @@ export function OrgInviteAssociatesDialogConnector({
       try {
         const { data } = await runInvite({
           variables: {
-            roleSetId,
-            invitedActorIds: invitedContributorIds,
-            invitedUserEmails,
-            welcomeMessage,
-            extraRoles: extraRoleNames.map(r => ROLE_TO_NAME[r]),
-            // Only include a language when the host explicitly chose one.
-            suggestedLanguage,
+            space: organizationId,
+            input: {
+              actors: invitedContributorIds,
+              emails: invitedUserEmails,
+              message: welcomeMessage,
+              roles: ['associate', ...extraRoleNames.map(role => ROLE_TO_NAME[role])],
+              language: suggestedLanguage,
+            },
           },
         });
-        const legacyResults: InvitationResultModel[] = data?.inviteForEntryRoleOnRoleSet ?? [];
-        // Results are matched to chips by identity (invited actor id / invited email), never by
-        // position: the server moves an email that belongs to a registered user into the actor
-        // group, so result order does not follow the order chips were submitted in.
-        setResults(mapInvitationResults(validInvitees, legacyResults));
+        if (!data) throw new Error('invite returned no result');
+        setResults(mapInviteOutcomes(validInvitees, data.invite));
         onSent();
       } catch (error) {
         // One message per failure: the specific self-target refusal, else the server's own
@@ -240,7 +247,7 @@ export function OrgInviteAssociatesDialogConnector({
       onSearchChange={setSearchQuery}
       onSelectUser={handleSelectUser}
       onRemoveContributor={handleRemoveContributor}
-      searchLoading={searchLoading}
+      searchLoading={candidates.loading}
       hasMoreSearchResults={hasMore}
       onLoadMoreSearchResults={() => fetchMore()}
       onAddEmails={handleAddEmails}

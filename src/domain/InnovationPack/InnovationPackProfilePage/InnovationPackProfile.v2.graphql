@@ -1,0 +1,34 @@
+fragment NativeInnovationPackCard on InnovationPack {
+  id
+  url
+  tags
+  templateCount
+  about { displayName description }
+  host {
+    id
+    url
+    about { displayName avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value } }
+  }
+}
+
+query NativeInnovationPackProfile($id: UUID!) {
+  node(id: $id) {
+    id
+    ...NativeInnovationPackCard
+    ... on InnovationPack {
+      about { avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value } }
+      links { id uri title }
+    }
+  }
+}
+
+query NativeInnovationPackManage($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on InnovationPack { can { update } }
+  }
+}
+
+query NativeInnovationPackTemplates($id: UUID!) {
+  templates(scope: $id) { ...InnovationLibraryTemplateCard }
+}

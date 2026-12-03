@@ -21,16 +21,16 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 
-vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
-  useCurrentUserContext: () => ({ isAuthenticated: true, loading: false }),
-}));
-
-let usePlatformLevelAuthorizationQueryResult: { data: unknown; loading: boolean } = {
-  data: undefined,
+let currentUser: { nativePlatformPrivileges?: string[]; platformRoles: string[]; loading: boolean } = {
+  platformRoles: [],
   loading: false,
 };
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  usePlatformLevelAuthorizationQuery: () => usePlatformLevelAuthorizationQueryResult,
+vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
+  useCurrentUserContext: () => ({ isAuthenticated: true, ...currentUser }),
+}));
+// The identity's pending state reads the foundation observation the viewer comes from.
+vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
+  useNativeFoundation: () => ({ error: undefined, refetch: vi.fn() }),
 }));
 
 // Only the two sections these tests actually navigate to ever get their lazy
@@ -56,17 +56,9 @@ const arrange = ({
   loading?: boolean;
   path: string;
 }) => {
-  usePlatformLevelAuthorizationQueryResult = loading
-    ? { data: undefined, loading: true }
-    : {
-        data: {
-          platform: {
-            authorization: { myPrivileges: platform },
-            roleSet: { myRoles, authorization: { myPrivileges: roleSet } },
-          },
-        },
-        loading: false,
-      };
+  currentUser = loading
+    ? { platformRoles: [], loading: true }
+    : { nativePlatformPrivileges: [...platform, ...roleSet], platformRoles: myRoles, loading: false };
 
   const LocationProbe = () => {
     const location = useLocation();
@@ -114,9 +106,10 @@ describe('AdminSectionGuard', () => {
     expect(screen.queryByTestId('page-users')).not.toBeInTheDocument();
   });
 
-  test('renders Loading while the privilege query is in flight', () => {
+  // The privileges come with the viewer (one foundation document), so the identity's own pending state shows.
+  test('renders Loading while the viewer and its privileges are in flight', () => {
     arrange({ loading: true, path: '/admin/users' });
 
-    expect(screen.getByText('Loading user privileges')).toBeInTheDocument();
+    expect(screen.getByText('Loading user configuration')).toBeInTheDocument();
   });
 });

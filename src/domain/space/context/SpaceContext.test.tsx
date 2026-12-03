@@ -4,15 +4,8 @@ import { print } from 'graphql';
 import type { PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  AuthorizationPrivilege,
-  CommunityMembershipStatus,
-  LicenseEntitlementType,
-  SpaceLevel,
-  SpaceVisibility,
-} from '@/core/apollo/generated/graphql-schema';
+import { CommunityMembershipStatus, SpaceLevel, SpaceVisibility } from '@/core/apollo/generated/graphql-schema';
 import { SpacePageDocument } from '@/core/apollo/generated-v2/apollo-hooks';
-import { type NativeRouteResolutionQuery, ResolveState, SpaceKind } from '@/core/apollo/generated-v2/graphql-schema';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { spacePageVariables } from '@/domain/space/hooks/useSpacePage';
@@ -66,14 +59,7 @@ const space = (id: string, depth: number, overrides: Record<string, unknown> = {
   ...overrides,
 });
 
-// The legacy reads a subspace page makes of its level-zero space (SpaceAboutBase, SpaceEntitlements).
-const NO_LEGACY_SPACE = { lookup: { __typename: 'LookupQueryResults', space: null } };
-
-function setup(
-  nodes: Record<string, ReturnType<typeof space>>,
-  resolution?: NativeRouteResolutionQuery['resolve'],
-  legacy: Record<string, unknown> = {}
-) {
+function setup(nodes: Record<string, ReturnType<typeof space>>) {
   const sent: Array<{ operationName: string; variables: Record<string, unknown>; query: string }> = [];
   const client = new ApolloClient({
     cache: createV2Cache(),
@@ -86,22 +72,16 @@ function setup(
             query: print(operation.query),
           });
           setTimeout(() => {
-            const legacyRead = ['SpaceAboutBase', 'SpaceEntitlements'].includes(operation.operationName);
-            observer.next({
-              data: legacyRead
-                ? (legacy[operation.operationName] ?? NO_LEGACY_SPACE)
-                : { node: nodes[operation.variables.id as string] ?? null },
-            });
+            observer.next({ data: { node: nodes[operation.variables.id as string] ?? null } });
             observer.complete();
           }, 0);
         })
     ),
   });
-  // The route resolution is the one UrlResolverProvider holds, read from its context (useNativeRouteSpace).
   const wrapper = ({ children }: PropsWithChildren) => (
     <MemoryRouter initialEntries={['/child']}>
       <ApolloProvider client={client}>
-        <UrlResolverContext value={{ resolution } as UrlResolverContextValue}>
+        <UrlResolverContext value={{} as UrlResolverContextValue}>
           <SpaceContextProvider>{children}</SpaceContextProvider>
         </UrlResolverContext>
       </ApolloProvider>
@@ -130,6 +110,7 @@ const spaceDocument = (id: string, depth: number, overrides: Record<string, unkn
       actorType: 'organization',
       url: '/org',
       about: { __typename: 'About', displayName: 'Host', ...aboutFacetFixture(), location: null },
+      can: { __typename: 'ActorCan', message: false },
     },
     leads: [],
     stages: [],
@@ -203,105 +184,26 @@ describe('SpaceContext (021 D2 Space document, D1 root face)', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('on a subspace page carries the depth-0 ancestor face and reads the level-zero privileges and entitlements', async () => {
+  it('on a subspace page reads the top-level space, including capabilities and entitlements, in one request', async () => {
     resolver.mockReturnValue({ levelZeroSpaceId: 'root', spaceId: 'child', loading: false });
-    const { sent, wrapper } = setup(
-      {},
-      {
-        __typename: 'ResolveResult',
-        matchedPrefix: '/child',
-        remainder: [],
-        state: ResolveState.Ok,
-        node: null,
-        closestReadable: null,
-        space: null,
-        homepage: null,
-        ancestors: [
-          {
-            __typename: 'Space',
-            id: 'root',
-            entityType: 'space',
-            kind: SpaceKind.Space,
-            depth: 0,
-            url: '/root',
-            about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Root face', tagline: null },
-          },
-        ],
-      },
-      {
-        SpaceAboutBase: {
-          lookup: {
-            __typename: 'LookupQueryResults',
-            space: {
-              __typename: 'Space',
-              id: 'root',
-              level: SpaceLevel.L0,
-              nameID: 'handle-root',
-              about: {
-                __typename: 'SpaceAbout',
-                id: 'root-about',
-                profile: {
-                  __typename: 'Profile',
-                  id: 'root-profile',
-                  displayName: 'Space root',
-                  url: '/root',
-                  tagline: null,
-                  description: null,
-                  tagset: null,
-                  avatar: null,
-                  cardBanner: null,
-                  banner: null,
-                },
-                isContentPublic: true,
-                membership: {
-                  __typename: 'SpaceAboutMembership',
-                  myMembershipStatus: CommunityMembershipStatus.Member,
-                  myPrivileges: [],
-                  communityID: 'community',
-                  roleSetID: 'role-set',
-                },
-                guidelines: { __typename: 'CommunityGuidelines', id: 'guidelines' },
-              },
-              authorization: {
-                __typename: 'Authorization',
-                id: 'root-authorization',
-                myPrivileges: [AuthorizationPrivilege.Read, AuthorizationPrivilege.Update],
-              },
-              visibility: SpaceVisibility.Archived,
-            },
-          },
-        },
-        SpaceEntitlements: {
-          lookup: {
-            __typename: 'LookupQueryResults',
-            space: {
-              __typename: 'Space',
-              id: 'root',
-              account: { __typename: 'Account', id: 'account-1' },
-              license: {
-                __typename: 'License',
-                id: 'license',
-                availableEntitlements: [LicenseEntitlementType.SpaceFlagSaveAsTemplate],
-              },
-            },
-          },
-        },
-      }
-    );
+    const { sent, wrapper } = setup({ root: space('root', 0) });
     const { result } = renderHook(() => useSpace(), { wrapper });
+
     expect(result.current.loading).toBe(false);
     await waitFor(() => expect(result.current.space.accountId).toBe('account-1'));
-    expect(sent.map(operation => operation.operationName)).toEqual(['SpaceAboutBase', 'SpaceEntitlements']);
-    expect(result.current.space.about.profile).toMatchObject({ displayName: 'Root face', url: '/root' });
+    expect(sent.map(({ operationName, variables }) => [operationName, variables])).toEqual([
+      ['SpacePageShell', { id: 'root' }],
+    ]);
+    expect(result.current.space.about.profile).toMatchObject({ displayName: 'Space root', url: '/root' });
     expect(result.current.space).toMatchObject({ nameID: 'handle-root', accountId: 'account-1' });
     expect(result.current.visibility).toBe(SpaceVisibility.Archived);
     expect(result.current.permissions).toEqual({
       canRead: true,
       canUpdate: true,
-      canCreateSubspaces: false,
-      canCreateTemplates: false,
+      canCreateSubspaces: true,
+      canCreateTemplates: true,
     });
-    expect(result.current.entitlements).toEqual([LicenseEntitlementType.SpaceFlagSaveAsTemplate]);
+    expect(result.current.entitlements).toEqual(['space-flag-save-as-template']);
   });
 });
 

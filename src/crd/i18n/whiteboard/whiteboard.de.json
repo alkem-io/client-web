@@ -78,12 +78,6 @@
       }
     }
   },
-  "disconnected": {
-    "reconnect": "Erneut verbinden",
-    "reloadPage": "Seite neu laden",
-    "countdown": "({{seconds}}s)",
-    "close": "Schließen"
-  },
   "preview": {
     "editButton": "Vorschau-Einstellungen des Whiteboards bearbeiten",
     "settings": {

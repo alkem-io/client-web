@@ -3,7 +3,6 @@ import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrent
 import { pageSpace } from '@/domain/space/context/spacePageShellMapper';
 import { useSpacePageData } from '@/domain/space/hooks/useSpacePage';
 import { actorsOfType, mapSidebarLeads } from '../dataMappers/spacePageDataMapper';
-import { useContactableUsers } from './useContactableUsers';
 
 /**
  * Lead users + lead organizations for the L0 sidebar info block, read from the page's D2 Space document
@@ -21,12 +20,8 @@ export function useCrdSpaceLeads(spaceId: string | undefined, skip?: boolean): {
     actorsOfType(space?.leads, 'organization'),
     userModel?.id
   );
-  const withContactability = useContactableUsers(
-    leads.map(lead => lead.preview),
-    !userModel
-  );
   return {
-    leads: leads.map(lead => ({ ...lead, preview: withContactability(lead.preview) })),
+    leads,
     loading: Boolean(id) && !space,
   };
 }

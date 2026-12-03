@@ -10,10 +10,9 @@ const harness = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
-// Upstream's requirement read (#10621): the tab sends it; the native API refuses it until it serves the requirement.
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({ useSecondFactorRequirementQuery: harness.requirementQuery }));
 vi.mock('@/crd/components/common/ContentUnavailable', () => ({ ContentUnavailable: () => <p>content unavailable</p> }));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2SecondFactorRequirementQuery: harness.requirementQuery,
   useUserSecurityAuthenticationMethodsQuery: () => ({ data: undefined, loading: false, refetch: vi.fn() }),
 }));
 vi.mock('../../useUserPageRouteContext', () => ({
@@ -55,7 +54,7 @@ describe('CrdUserSecurityTab two-step verification', () => {
 
   it('asks for the second-factor requirement and passes it to the section', () => {
     harness.requirementQuery.mockReturnValue({
-      data: { me: { secondFactorRequirement: { covered: false, secondWayNeeded: true } } },
+      data: { viewer: { secondFactorRequirement: { covered: false, secondWayNeeded: true } } },
       error: undefined,
     });
     render(<CrdUserSecurityTab />);

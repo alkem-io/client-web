@@ -127,6 +127,7 @@ const withMemberKinds = <T extends KindedConversation>(
   }),
 });
 
+export type { CallableConversation, CallEligibility };
 export {
   isBetaTester,
   isCallableConversation,
@@ -136,4 +137,3 @@ export {
   useIsSynced,
   withMemberKinds,
 };
-export type { CallableConversation, CallEligibility };

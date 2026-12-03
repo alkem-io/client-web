@@ -1,13 +1,12 @@
+import type { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import {
-  useInvitationStateEventMutation,
-  useRemoveRoleFromVirtualContributorMutation,
-  useSpaceContributionDetailsLazyQuery,
-  useVcMembershipsQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { RoleName } from '@/core/apollo/generated/graphql-schema';
-import useMembershipEnrichment from '@/main/crdPages/topLevelPages/userPages/settings/membership/useMembershipEnrichment';
-import { collectSpaceIds, mapVcMembershipsToRows, mapVcPendingInvitationsToRows } from './vcMembershipMapper';
+  useRemoveVcCommunityMembershipMutation,
+  useV2RespondToRequestMutation,
+  useV2VcMembershipsQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { mapVcMembershipsToRows, mapVcPendingInvitationsToRows } from './vcMembershipMapper';
 
 type PendingLeave = {
   membershipId: string;
@@ -22,29 +21,12 @@ type PendingAccept = {
   welcomeMessage: string | null;
 };
 
-/**
- * Integration hook for the VC Membership tab. Holds the UI state for the
- * Leave + Accept confirmation flows (Rule #9 / FR-172 / FR-173) and exposes
- * the rows + callbacks to the view.
- *
- * Per-row enrichment is reused from the User Membership stack — the existing
- * `useMembershipEnrichment` hook batches `useSpaceContributionDetailsQuery`
- * for any space id and is actor-agnostic (the query takes `spaceId` only).
- */
 export const useVcMembershipTabData = (vcId: string | undefined) => {
-  const { data, loading, refetch } = useVcMembershipsQuery({
-    // biome-ignore lint/style/noNonNullAssertion: ensured by skip
-    variables: { virtualContributorId: vcId! },
-    skip: !vcId,
-  });
-
-  const [fetchSpaceDetails] = useSpaceContributionDetailsLazyQuery();
-  const [removeRole] = useRemoveRoleFromVirtualContributorMutation();
-  const [invitationStateEvent] = useInvitationStateEventMutation();
-
-  const spaceIds = collectSpaceIds(data);
-  const enrichment = useMembershipEnrichment(spaceIds);
-  const memberships = mapVcMembershipsToRows(data, enrichment);
+  const { data, error, loading, refetch } = useV2VcMembershipsQuery({ variables: { id: vcId ?? '' }, skip: !vcId });
+  const handleError = useApolloErrorHandler();
+  const [leave] = useRemoveVcCommunityMembershipMutation();
+  const [respondToRequest] = useV2RespondToRequestMutation();
+  const memberships = mapVcMembershipsToRows(data);
   const pendingInvitations = mapVcPendingInvitationsToRows(data, vcId);
 
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
@@ -66,18 +48,13 @@ export const useVcMembershipTabData = (vcId: string | undefined) => {
   const onConfirmLeave = async () => {
     const pending = pendingLeave;
     if (!pending || !vcId) return;
-    const result = await fetchSpaceDetails({ variables: { spaceId: pending.spaceId } });
-    const roleSetId = result.data?.lookup.space?.about.membership.roleSetID;
-    if (!roleSetId) {
+    try {
+      await leave({ variables: { space: pending.spaceId, actor: vcId } });
       setPendingLeave(null);
-      return;
+      await refetch();
+    } catch (error) {
+      handleError(error as ApolloError);
     }
-    await removeRole({
-      variables: { contributorId: vcId, roleSetId, role: RoleName.Member },
-      awaitRefetchQueries: true,
-    });
-    setPendingLeave(null);
-    await refetch();
   };
 
   const onRequestAccept = (invitationId: string) => {
@@ -95,19 +72,26 @@ export const useVcMembershipTabData = (vcId: string | undefined) => {
   const onConfirmAccept = async () => {
     const pending = pendingAccept;
     if (!pending) return;
-    await invitationStateEvent({
-      variables: { eventName: 'ACCEPT', invitationId: pending.invitationId },
-    });
-    setPendingAccept(null);
-    await refetch();
+    try {
+      await respondToRequest({ variables: { event: 'ACCEPT', id: pending.invitationId } });
+      setPendingAccept(null);
+      await refetch();
+    } catch (error) {
+      handleError(error as ApolloError);
+    }
   };
 
   const onRequestDecline = async (invitationId: string) => {
-    await invitationStateEvent({ variables: { eventName: 'REJECT', invitationId } });
-    await refetch();
+    try {
+      await respondToRequest({ variables: { event: 'REJECT', id: invitationId } });
+      await refetch();
+    } catch (error) {
+      handleError(error as ApolloError);
+    }
   };
 
   return {
+    error,
     loading,
     memberships,
     pendingInvitations,

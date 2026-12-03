@@ -1,24 +1,32 @@
 import { ApolloError } from '@apollo/client';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { InnovationHubSettingsFragment } from '@/core/apollo/generated/graphql-schema';
-import { TagsetReservedName, TagsetType, VisualType } from '@/core/apollo/generated/graphql-schema';
+import type { NativeHubDetailsFragment } from '@/core/apollo/generated-v2/graphql-schema';
 
-const updateInnovationHubMock = vi.fn();
-const uploadVisualMock = vi.fn();
-const uploadVisualLoading = { current: false };
-
+const updateCatalogueMock = vi.fn();
+const requestUpload = vi.fn();
+const setLabels = vi.fn();
+const fetchUpload = vi.fn();
+const refetch = vi.fn();
 const mutationOptions: Record<string, unknown> = {};
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateInnovationHubMutation: (options: unknown) => {
-    mutationOptions.updateInnovationHub = options;
-    return [updateInnovationHubMock, { loading: false }] as const;
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useNativeUpdatePackMutation: (options: unknown) => {
+    mutationOptions.updateCatalogue = options;
+    return [updateCatalogueMock];
   },
-  useUploadVisualMutation: (options: unknown) => {
-    mutationOptions.uploadVisual = options;
-    return [uploadVisualMock, { loading: uploadVisualLoading.current }] as const;
+  useV2UserProfileSetLabelsMutation: (options: unknown) => {
+    mutationOptions.setLabels = options;
+    return [setLabels];
   },
+  useRequestVisualUploadMutation: (options: unknown) => {
+    mutationOptions.requestUpload = options;
+    return [requestUpload];
+  },
+}));
+
+vi.mock('@/domain/common/visual/v2/useVisualConstraints', () => ({
+  useVisualConstraints: () => ({ constraintsFor: () => ({ maxWidth: 1200, minWidth: 200 }) }),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -27,61 +35,49 @@ vi.mock('react-i18next', () => ({
 
 const { useHubAboutTabData } = await import('../hooks/useHubAboutTabData');
 
-const baseHub: InnovationHubSettingsFragment = {
+const baseHub: NativeHubDetailsFragment = {
+  __typename: 'InnovationHub',
   id: 'hub-1',
-  nameID: 'demo-name-id',
+  url: '/hub/demo-name-id',
   subdomain: 'demo',
-  spaceVisibilityFilter: undefined,
-  account: { id: 'account-1' },
-  profile: {
-    id: 'profile-1',
+  can: { update: true },
+  tags: ['alpha'],
+  about: {
     displayName: 'Demo Innovation Hub',
     description: 'Existing description',
     tagline: 'tagline',
-    tagset: {
-      id: 'tagset-1',
-      name: TagsetReservedName.Default,
-      tags: ['alpha'],
-      allowedValues: [],
-      type: TagsetType.Freeform,
-    },
-    visual: {
-      id: 'banner-1',
-      uri: 'https://example.com/banner.png',
-      alternativeText: 'banner alt',
-      name: VisualType.Banner,
-      maxHeight: 800,
-      maxWidth: 1200,
-      minHeight: 100,
-      minWidth: 200,
-      aspectRatio: 1.5,
-      allowedTypes: ['image/png'],
-    },
-    url: '/hub/demo',
+    banner: [{ namespace: 'profile', name: 'banner', value: { file_id: 'banner-1' } }],
   },
-  spaceListFilter: [],
 };
 
 beforeEach(() => {
-  updateInnovationHubMock.mockReset();
-  uploadVisualMock.mockReset();
-  uploadVisualLoading.current = false;
+  updateCatalogueMock.mockReset();
+  requestUpload.mockReset();
+  setLabels.mockReset();
+  refetch.mockReset().mockResolvedValue({ data: { node: baseHub } });
+  fetchUpload.mockReset().mockResolvedValue({ ok: true });
+  vi.stubGlobal('fetch', fetchUpload);
   vi.useFakeTimers({ shouldAdvanceTime: true });
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe('useHubAboutTabData', () => {
   test('shows its own save and upload failures, so both mutations opt out of the global error handler', () => {
-    renderHook(() => useHubAboutTabData(baseHub));
+    renderHook(() => useHubAboutTabData(baseHub, refetch));
     const ownErrorHandling = { context: { skipGlobalErrorHandler: true } };
-    expect(mutationOptions).toEqual({ updateInnovationHub: ownErrorHandling, uploadVisual: ownErrorHandling });
+    expect(mutationOptions).toEqual({
+      updateCatalogue: ownErrorHandling,
+      requestUpload: ownErrorHandling,
+      setLabels: ownErrorHandling,
+    });
   });
 
   test('seeds local values from the hub on first render', () => {
-    const { result } = renderHook(() => useHubAboutTabData(baseHub));
+    const { result } = renderHook(() => useHubAboutTabData(baseHub, refetch));
     // After the seeding effect runs, values match the mapper output.
     expect(result.current.values.subdomain).toBe('demo');
     expect(result.current.values.name).toBe('Demo Innovation Hub');
@@ -89,7 +85,7 @@ describe('useHubAboutTabData', () => {
   });
 
   test('onChange flips the dirty flag for the changed section only', () => {
-    const { result } = renderHook(() => useHubAboutTabData(baseHub));
+    const { result } = renderHook(() => useHubAboutTabData(baseHub, refetch));
     act(() => result.current.onChange({ name: 'New Name' }));
     expect(result.current.dirty.name).toBe(true);
     // subdomain stays false because the field is read-only (immutable post-creation).
@@ -98,32 +94,32 @@ describe('useHubAboutTabData', () => {
   });
 
   test('onSaveSection blocks the mutation on invalid input and surfaces the error', () => {
-    const { result } = renderHook(() => useHubAboutTabData(baseHub));
+    const { result } = renderHook(() => useHubAboutTabData(baseHub, refetch));
     act(() => result.current.onChange({ name: '' }));
     act(() => result.current.onSaveSection('name'));
-    expect(updateInnovationHubMock).not.toHaveBeenCalled();
+    expect(updateCatalogueMock).not.toHaveBeenCalled();
     expect(result.current.errors.name).toBe('settings.about.name.errors.required');
     expect(result.current.saveStatus.name).toBeUndefined();
   });
 
-  test('onSaveSection fires updateInnovationHub with the matching partial profile input', async () => {
-    updateInnovationHubMock.mockResolvedValue({ data: { updateInnovationHub: { id: 'hub-1' } } });
-    const { result } = renderHook(() => useHubAboutTabData(baseHub));
+  test('onSaveSection fires updateCatalogue with the matching partial profile input', async () => {
+    updateCatalogueMock.mockResolvedValue({ data: { updateCatalogue: { id: 'hub-1' } } });
+    const { result } = renderHook(() => useHubAboutTabData(baseHub, refetch));
 
     act(() => result.current.onChange({ name: 'New Display Name' }));
     await act(async () => {
       result.current.onSaveSection('name');
     });
 
-    expect(updateInnovationHubMock).toHaveBeenCalledWith({
-      variables: { hubData: { ID: 'hub-1', profileData: { displayName: 'New Display Name' } } },
+    expect(updateCatalogueMock).toHaveBeenCalledWith({
+      variables: { input: { id: 'hub-1', about: { displayName: 'New Display Name' } } },
     });
     await waitFor(() => expect(result.current.saveStatus.name).toBe('saved'));
   });
 
   test('saved status auto-clears to idle after the flash window', async () => {
-    updateInnovationHubMock.mockResolvedValue({ data: { updateInnovationHub: { id: 'hub-1' } } });
-    const { result } = renderHook(() => useHubAboutTabData(baseHub));
+    updateCatalogueMock.mockResolvedValue({ data: { updateCatalogue: { id: 'hub-1' } } });
+    const { result } = renderHook(() => useHubAboutTabData(baseHub, refetch));
 
     act(() => result.current.onChange({ tagline: 'new tagline' }));
     await act(async () => {
@@ -138,8 +134,8 @@ describe('useHubAboutTabData', () => {
   });
 
   test('a connection failure shows the generic save error inline and restores idle', async () => {
-    updateInnovationHubMock.mockRejectedValue(new ApolloError({ networkError: new Error('Failed to fetch') }));
-    const { result } = renderHook(() => useHubAboutTabData(baseHub));
+    updateCatalogueMock.mockRejectedValue(new ApolloError({ networkError: new Error('Failed to fetch') }));
+    const { result } = renderHook(() => useHubAboutTabData(baseHub, refetch));
 
     act(() => result.current.onChange({ name: 'Different Name' }));
     await act(async () => {
@@ -150,12 +146,12 @@ describe('useHubAboutTabData', () => {
   });
 
   test("a refused save shows the server's reason inline", async () => {
-    updateInnovationHubMock.mockRejectedValue(
+    updateCatalogueMock.mockRejectedValue(
       new ApolloError({
         graphQLErrors: [{ message: 'Display name is taken', extensions: { code: 'BAD_USER_INPUT' } }],
       })
     );
-    const { result } = renderHook(() => useHubAboutTabData(baseHub));
+    const { result } = renderHook(() => useHubAboutTabData(baseHub, refetch));
 
     act(() => result.current.onChange({ name: 'Different Name' }));
     await act(async () => {
@@ -165,7 +161,7 @@ describe('useHubAboutTabData', () => {
   });
 
   test('onBannerFileSelected stages a pending crop and does NOT fire upload immediately', async () => {
-    const { result } = renderHook(() => useHubAboutTabData(baseHub));
+    const { result } = renderHook(() => useHubAboutTabData(baseHub, refetch));
 
     const file = new File(['data'], 'banner.png', { type: 'image/png' });
     await act(async () => {
@@ -173,7 +169,7 @@ describe('useHubAboutTabData', () => {
     });
 
     // Upload is deferred — cropper must confirm first.
-    expect(uploadVisualMock).not.toHaveBeenCalled();
+    expect(requestUpload).not.toHaveBeenCalled();
     expect(result.current.pendingBannerCrop).not.toBeNull();
     expect(result.current.pendingBannerCrop?.file).toBe(file);
     // Crop config overrides `visual.aspectRatio` with HUB_BANNER_ASPECT_RATIO (=6)
@@ -186,10 +182,21 @@ describe('useHubAboutTabData', () => {
   });
 
   test('onBannerCropComplete fires uploadVisual with the cropped file and alt text, clears pending crop', async () => {
-    uploadVisualMock.mockResolvedValue({
-      data: { uploadImageOnVisual: { uri: 'https://new.example/banner2.png', alternativeText: 'alt' } },
+    requestUpload.mockResolvedValue({
+      data: { requestUpload: { url: '/upload/banner-2', token: 'upload-token' } },
     });
-    const { result } = renderHook(() => useHubAboutTabData(baseHub));
+    refetch.mockResolvedValue({
+      data: {
+        node: {
+          ...baseHub,
+          about: {
+            ...baseHub.about,
+            banner: [{ namespace: 'profile', name: 'banner', value: { file_id: 'banner-2' } }],
+          },
+        },
+      },
+    });
+    const { result } = renderHook(() => useHubAboutTabData(baseHub, refetch));
 
     const original = new File(['data'], 'banner.png', { type: 'image/png' });
     act(() => result.current.onBannerFileSelected(original));
@@ -199,15 +206,26 @@ describe('useHubAboutTabData', () => {
       result.current.onBannerCropComplete({ file: cropped, altText: 'My banner' });
     });
 
-    expect(uploadVisualMock).toHaveBeenCalledWith({
-      variables: { file: cropped, uploadData: { visualID: 'banner-1', alternativeText: 'My banner' } },
+    expect(requestUpload).toHaveBeenCalledWith({
+      variables: {
+        owner: 'hub-1',
+        mime: 'image/png',
+        size: cropped.size,
+        destination: 'banner',
+        displayName: cropped.name,
+        alt: 'My banner',
+      },
     });
+    expect(fetchUpload).toHaveBeenCalledWith(
+      '/upload/banner-2',
+      expect.objectContaining({ method: 'PUT', body: cropped })
+    );
     expect(result.current.pendingBannerCrop).toBeNull();
-    await waitFor(() => expect(result.current.values.bannerImageUrl).toBe('https://new.example/banner2.png'));
+    await waitFor(() => expect(result.current.values.bannerImageUrl).toBe('/api/files/banner-2'));
   });
 
   test('onBannerCropCancel clears pending crop without uploading', () => {
-    const { result } = renderHook(() => useHubAboutTabData(baseHub));
+    const { result } = renderHook(() => useHubAboutTabData(baseHub, refetch));
 
     const file = new File(['data'], 'banner.png', { type: 'image/png' });
     act(() => result.current.onBannerFileSelected(file));
@@ -215,6 +233,6 @@ describe('useHubAboutTabData', () => {
 
     act(() => result.current.onBannerCropCancel());
     expect(result.current.pendingBannerCrop).toBeNull();
-    expect(uploadVisualMock).not.toHaveBeenCalled();
+    expect(requestUpload).not.toHaveBeenCalled();
   });
 });

@@ -5,19 +5,13 @@ import {
 } from '@/domain/storage/StorageBucket/StorageConfigContext';
 import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
 import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
-import type { UserAccountProps } from '@/main/topLevelPages/myDashboard/newVirtualContributorWizard/virtualContributorProps';
 import { useVcCreationWizard } from './useVcCreationWizard';
 
 export type CrdVCCreationWizardDialogProps = {
   open: boolean;
   onClose: () => void;
-  /**
-   * Account that will host the new VC. Passed by the account-tab launch points
-   * (user / organization). The dashboard launch points omit it, so the wizard
-   * defaults to the current user's account (resolved via
-   * `useNewVirtualContributorMySpacesQuery`).
-   */
-  account?: UserAccountProps;
+  /** Defaults to the current viewer's account when launched from the dashboard. */
+  accountId?: string;
   accountName?: string;
 };
 
@@ -27,9 +21,14 @@ export type CrdVCCreationWizardDialogProps = {
  * step machine + GraphQL orchestration (`useVcCreationWizard`) and renders the
  * pure dialog view.
  */
-export const CrdVCCreationWizardDialog = ({ open, onClose, account, accountName }: CrdVCCreationWizardDialogProps) => {
+export const CrdVCCreationWizardDialog = ({
+  open,
+  onClose,
+  accountId: hostingAccount,
+  accountName,
+}: CrdVCCreationWizardDialogProps) => {
   const { accountId, ...wizard } = useVcCreationWizard({
-    initialAccount: account,
+    accountId: hostingAccount,
     accountName,
     onExit: onClose,
   });
@@ -37,9 +36,8 @@ export const CrdVCCreationWizardDialog = ({ open, onClose, account, accountName 
   const loading = wizard.loading || wizard.subspacesLoading;
 
   // Body-of-knowledge post/document images upload into the owning account's
-  // storage bucket as temporary files; the server relocates them to the new
-  // VC's own bucket on creation. With no resolved account id there is no bucket
-  // to scope to, so the editors fall back to link-only (no upload button).
+  // storage, as the VC does not exist yet. With no resolved account id there is
+  // no bucket to scope to, so the editors fall back to link-only (no upload button).
   if (!accountId) {
     return <VCCreationWizardView {...wizard} open={open} onClose={onClose} loading={loading} />;
   }
@@ -71,18 +69,13 @@ const VCCreationWizardWithUpload = ({
 }) => {
   const storageConfig = useStorageConfigContext();
   const canUpload = storageConfig?.canUpload ?? false;
-  const markdownUpload = useMarkdownEditorIntegration({ temporaryLocation: true });
+  const markdownUpload = useMarkdownEditorIntegration();
   const uploadProps = canUpload ? markdownUpload : undefined;
 
-  // Document-row paperclip (FR-025): uploads into the same account bucket as the
-  // markdown images, as a temporary file relocated to the VC on creation. The VC does
-  // not exist yet, so this is a genuine pre-creation upload — pass `temporaryLocation: true`
-  // explicitly (the ambient account `storageConfig` resolves `false`, and the file is
-  // relocated onto the VC on save). The hook returns an undefined callback when the viewer
-  // can't upload, so the row stays link-only — matching the markdown image-upload gating above.
-  const { onFileUpload: onDocumentUpload, accept: documentUploadAccept } = useReferenceFileUpload(storageConfig, {
-    temporaryLocation: true,
-  });
+  // Document-row paperclip (FR-025): uploads to the same account as the markdown images, since the VC does not exist
+  // yet. The hook returns an undefined callback when the viewer can't upload, so the row stays link-only — matching
+  // the markdown image-upload gating above.
+  const { onFileUpload: onDocumentUpload, accept: documentUploadAccept } = useReferenceFileUpload(storageConfig);
 
   return (
     <VCCreationWizardView

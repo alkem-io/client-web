@@ -1,15 +1,10 @@
-import { useRef, useState } from 'react';
-import {
-  useImportTemplateDialogAccountTemplatesQuery,
-  useImportTemplateDialogPlatformTemplatesQuery,
-  useImportTemplateDialogQuery,
-  useTemplateContentLazyQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import type {
-  ImportTemplateDialogAccountTemplatesQuery,
-  ImportTemplateDialogPlatformTemplatesQuery,
-  ImportTemplateDialogQuery,
-} from '@/core/apollo/generated/graphql-schema';
+import { useApolloClient } from '@apollo/client';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useManagedTemplatesQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import type { TemplateKind } from '@/core/apollo/generated-v2/graphql-schema';
+import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import type {
   TemplateCardData,
   TemplateContent,
@@ -17,25 +12,27 @@ import type {
   TemplatePickerSource,
   TemplateType,
 } from '@/crd/components/templates/types';
-import { mapGqlTemplateType, mapTemplateToCardData, toGqlTemplateType } from './templateCardMapper';
-import { mapTemplateContent, templateContentIncludeVars } from './templateContentMapper';
+import { mapLibraryTemplate } from '@/main/crdPages/innovationLibrary/innovationLibraryMapper';
+import {
+  readLibraryTemplatePreview,
+  useLibraryTemplatePreview,
+} from '@/main/crdPages/innovationLibrary/innovationLibraryPreview';
+import { useLibraryPage } from '@/main/crdPages/innovationLibrary/useInnovationLibrary';
+import { useReportTemplateFailure } from './settingsTemplates/useReportTemplateFailure';
 
-/** A single import-dialog `Template` row — the Space/Account/Platform queries all share this shape. */
-type ImportDialogTemplate = NonNullable<ImportTemplateDialogQuery['lookup']['templatesSet']>['templates'][number];
-type AccountInnovationPack = NonNullable<
-  NonNullable<ImportTemplateDialogAccountTemplatesQuery['lookup']['account']>['innovationPacks']
->[number];
-type PlatformTemplateResult = ImportTemplateDialogPlatformTemplatesQuery['platform']['library']['templates'][number];
-
-const cardFromImportTemplate = (t: ImportDialogTemplate, ownerLabel?: string): TemplateCardData =>
-  mapTemplateToCardData(t, ownerLabel);
+const kindsByType: Record<TemplateType, TemplateKind> = {
+  space: 'SPACE',
+  callout: 'POST',
+  whiteboard: 'DOCUMENT',
+  post: 'RESPONSE_DEFAULT',
+  communityGuidelines: 'GUIDELINES',
+  classification: 'CLASSIFICATION',
+};
 
 export type UseTemplatePickerArgs = {
   allowedTypes: TemplateType[];
-  /** The current space's templates set, if in a space context (for the Space source section). */
-  spaceTemplatesSetId?: string;
+  rootSpaceId?: string;
   accountId?: string;
-  /** Optional external open-control. When `open` is provided the hook is controlled (no internal open state). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 };
@@ -48,185 +45,147 @@ export type UseTemplatePickerResult = {
   clearSelection: () => void;
 };
 
-/**
- * The `mode: 'select'` template picker hook used by all consumption flows.
- * Loads Space / Account / Platform sources filtered to `allowedTypes`, lazy-loads content for the
- * preview pane and (on selection) for the consumer to pre-fill its form.
- */
+/** The picker has no pagination UI. Follow the catalogue's opaque cursor while its source is open. */
+export function useTemplateLibraryCards(types: TemplateType[], scope: string | undefined, open: boolean) {
+  const page = useLibraryPage({ itemType: 'TEMPLATE', kinds: types.map(type => kindsByType[type]), scope }, !open);
+  const report = useReportTemplateFailure();
+  const requested = useRef<string | undefined>(undefined);
+  const collection = `${scope ?? ''}|${types.join(',')}`;
+  const missingCursor = page.hasMore && !page.cursor;
+  useEffect(() => {
+    if (open && page.error) report(page.error);
+    if (open && missingCursor) report(new Error('Template catalogue continuation has no cursor'));
+  }, [open, page.error, missingCursor]);
+  useEffect(() => {
+    if (!open) {
+      requested.current = undefined;
+      return;
+    }
+    const { cursor, error, hasMore, loading, loadingMore } = page;
+    if (error || loading || loadingMore || !hasMore || !cursor) return;
+    const key = `${collection}|${cursor}`;
+    if (requested.current === key) return;
+    requested.current = key;
+    void page.onLoadMore();
+  }, [open, collection, page]);
+  return {
+    templates: !open
+      ? []
+      : page.edges.flatMap(({ node }) => {
+          if (node.__typename !== 'Template' || !types.some(type => kindsByType[type] === node.kind)) return [];
+          const card = mapLibraryTemplate(node);
+          const pack = scope && node.scope.__typename === 'InnovationPack' ? node.scope : undefined;
+          return [
+            pack ? { ...card, ownerLabel: pack.about.displayName ?? undefined, ownerUrl: pack.url ?? undefined } : card,
+          ];
+        }),
+    loading: open && !page.error && !missingCursor && (page.loading || page.loadingMore || page.hasMore),
+  };
+}
+
 export function useTemplatePicker({
   allowedTypes,
-  spaceTemplatesSetId,
+  rootSpaceId,
   accountId,
   open: controlledOpen,
   onOpenChange,
 }: UseTemplatePickerArgs): UseTemplatePickerResult {
+  const { t } = useTranslation();
+  const serverErrorMessage = useServerErrorMessage();
+  const report = useReportTemplateFailure();
+  const client = useApolloClient();
   const [internalOpen, setInternalOpen] = useState(false);
-  const isControlled = controlledOpen !== undefined;
-  const open = isControlled ? controlledOpen : internalOpen;
+  const open = controlledOpen ?? internalOpen;
   const setOpen = (next: boolean) => {
-    if (!isControlled) setInternalOpen(next);
+    if (controlledOpen === undefined) setInternalOpen(next);
     onOpenChange?.(next);
   };
   const [search, setSearch] = useState('');
-  const [selectedTemplate, setSelectedTemplate] = useState<{
-    id: string;
-    content: TemplateContent | null;
-  } | null>(null);
-  const [previewId, setPreviewId] = useState<string | null>(null);
-  const [previewContent, setPreviewContent] = useState<TemplateContent | undefined>(undefined);
-  const [previewLoading, setPreviewLoading] = useState(false);
+  const [selection, setSelection] = useState<{ id: string; content?: TemplateContent }>();
+  const selectionRequest = useRef(0);
+  const { preview, openPreview, closePreview } = useLibraryTemplatePreview();
 
-  const primaryType = allowedTypes[0];
-  const allowedTypeSet = new Set<TemplateType>(allowedTypes);
-  const includeForPrimary = primaryType ? templateContentIncludeVars(primaryType) : undefined;
-  const includeCallout = Boolean(includeForPrimary?.includeCallout);
-  const includeSpace = Boolean(includeForPrimary?.includeSpace);
-
-  const { data: spaceData, loading: spaceLoading } = useImportTemplateDialogQuery({
+  const {
+    data: space,
+    loading: spaceLoading,
+    error: spaceError,
+  } = useManagedTemplatesQuery({
+    variables: { scope: rootSpaceId ?? '' },
+    skip: !open || !rootSpaceId,
     fetchPolicy: 'network-only',
-    variables: { templatesSetId: spaceTemplatesSetId ?? '', includeCallout, includeSpace },
-    skip: !open || !spaceTemplatesSetId,
   });
+  const account = useTemplateLibraryCards(allowedTypes, accountId, open && Boolean(accountId));
+  const platform = useTemplateLibraryCards(allowedTypes, undefined, open);
 
-  const { data: accountData, loading: accountLoading } = useImportTemplateDialogAccountTemplatesQuery({
-    variables: { accountId: accountId ?? '', includeCallout, includeSpace },
-    skip: !open || !accountId,
-  });
-
-  const { data: platformData, loading: platformLoading } = useImportTemplateDialogPlatformTemplatesQuery({
-    variables: { templateTypes: allowedTypes.map(toGqlTemplateType), includeCallout, includeSpace },
-    skip: !open,
-  });
-
-  const [getTemplateContent] = useTemplateContentLazyQuery();
-
-  const matchesType = (t: ImportDialogTemplate) => allowedTypeSet.has(mapGqlTemplateType(t.type));
-
-  const spaceTemplates: TemplateCardData[] = (spaceData?.lookup.templatesSet?.templates ?? [])
-    .filter(matchesType)
-    .map(t => cardFromImportTemplate(t));
-  const accountTemplates: TemplateCardData[] = (accountData?.lookup.account?.innovationPacks ?? []).flatMap(
-    (pack: AccountInnovationPack) =>
-      (pack.templatesSet?.templates ?? [])
-        .filter(matchesType)
-        .map(t => cardFromImportTemplate(t, pack.profile.displayName))
-  );
-  const platformTemplates: TemplateCardData[] = (platformData?.platform.library.templates ?? []).map(
-    (result: PlatformTemplateResult) =>
-      cardFromImportTemplate(
-        result.template,
-        result.innovationPack.provider.profile?.displayName ?? result.innovationPack.profile.displayName
-      )
-  );
+  useEffect(() => {
+    if (open && rootSpaceId && spaceError) report(spaceError);
+  }, [open, rootSpaceId, spaceError]);
 
   const sources: TemplatePickerSource[] = [];
-  if (spaceTemplatesSetId) sources.push({ key: 'space', templates: spaceTemplates, loading: spaceLoading });
-  if (accountId) sources.push({ key: 'account', templates: accountTemplates, loading: accountLoading });
-  sources.push({ key: 'platform', templates: platformTemplates, loading: platformLoading });
-
-  // Tracks the latest preview request so a slow response for template A doesn't overwrite the
-  // content shown for template B if the user previewed another card mid-fetch. `previewId` drives a
-  // committing action (Use/Import) in the preview pane, so a stale overwrite could apply the wrong template.
-  const activePreviewIdRef = useRef<string | null>(null);
-  const selectionRequestRef = useRef(0);
-
-  const onPreview = (templateId: string) => {
-    if (!primaryType) return;
-    const cardPreviewUrl = sources.flatMap(source => source.templates).find(card => card.id === templateId)?.bannerUrl;
-    activePreviewIdRef.current = templateId;
-    setPreviewId(templateId);
-    setPreviewContent(undefined);
-    setPreviewLoading(true);
-    void getTemplateContent({ variables: { templateId, ...templateContentIncludeVars(primaryType) } })
-      .then(({ data }) => {
-        if (activePreviewIdRef.current !== templateId) return;
-        const fetched = data?.lookup.template;
-        const content = fetched ? mapTemplateContent(fetched, primaryType) : undefined;
-        setPreviewContent(
-          content?.type === 'whiteboard' && !content.previewImageUrl && cardPreviewUrl
-            ? { ...content, previewImageUrl: cardPreviewUrl }
-            : content
-        );
-      })
-      .catch(() => {
-        // The request failed (network / auth / GraphQL). Leave the (already-cleared) preview empty
-        // rather than an ambiguous half-loaded state; the error itself surfaces via the Apollo error
-        // link / global handler.
-        if (activePreviewIdRef.current === templateId) setPreviewContent(undefined);
-      })
-      .finally(() => {
-        if (activePreviewIdRef.current === templateId) setPreviewLoading(false);
-      });
-  };
-
-  const onSelect = (templateId: string | null) => {
-    const request = ++selectionRequestRef.current;
-    if (templateId === null) {
-      setSelectedTemplate(null);
-      setOpen(false);
-      return;
-    }
-    setSelectedTemplate({ id: templateId, content: null });
-    setOpen(false);
-    if (!primaryType) return;
-    void getTemplateContent({
-      variables: { templateId, ...templateContentIncludeVars(primaryType) },
-    })
-      .then(({ data }) => {
-        if (selectionRequestRef.current !== request) return;
-        const fetched = data?.lookup.template;
-        setSelectedTemplate(
-          fetched
-            ? {
-                id: templateId,
-                content: mapTemplateContent(fetched, primaryType),
-              }
-            : null
-        );
-      })
-      .catch(() => {
-        // Apollo's error link reports the failure. Drop this transient pick so consumers
-        // never observe a permanently half-loaded `{ id, content: null }` selection.
-        if (selectionRequestRef.current === request) setSelectedTemplate(null);
-      });
-  };
+  if (rootSpaceId) {
+    const templates = (space?.templates ?? []).map(mapLibraryTemplate).filter(card => allowedTypes.includes(card.type));
+    sources.push({ key: 'space', templates, loading: spaceLoading });
+  }
+  if (accountId) sources.push({ key: 'account', ...account });
+  sources.push({ key: 'platform', ...platform });
+  const findCard = (id: string): TemplateCardData | undefined =>
+    sources.flatMap(source => source.templates).find(card => card.id === id);
 
   const clearSelection = () => {
-    selectionRequestRef.current += 1;
-    setSelectedTemplate(null);
+    selectionRequest.current += 1;
+    setSelection(undefined);
   };
-
-  const pickerProps: TemplatePickerSelectProps = {
-    mode: 'select',
-    open,
-    onClose: () => setOpen(false),
-    sources,
-    search,
-    onSearchChange: setSearch,
-    loading: false,
-    onPreview,
-    previewId: previewId ?? undefined,
-    previewContent: previewId ? previewContent : undefined,
-    previewLoading,
-    allowedTypes,
-    // The "select" picker is single-pick-then-apply: the pick is transient — the caller consumes it
-    // once (via `selectedTemplateId` / `selectedTemplateContent`) and then it's done. The picker UI must
-    // not retain a "selected" state, so every "Use this template" button stays a plain action button and
-    // reopening the dialog shows nothing pre-selected.
-    selectedId: undefined,
-    onSelect,
+  const onSelect = async (id: string | null) => {
+    const request = ++selectionRequest.current;
+    const card = id ? findCard(id) : undefined;
+    setSelection(card ? { id: card.id } : undefined);
+    setOpen(false);
+    closePreview();
+    if (!card) return;
+    try {
+      const content = await readLibraryTemplatePreview(client, card);
+      if (request === selectionRequest.current) setSelection(content ? { id: card.id, content } : undefined);
+    } catch (error) {
+      if (request === selectionRequest.current) {
+        setSelection(undefined);
+        report(error);
+      }
+    }
   };
 
   return {
     openPicker: () => {
       setSearch('');
-      setPreviewId(null);
-      setPreviewContent(undefined);
+      closePreview();
       setOpen(true);
     },
-    pickerProps,
-    selectedTemplateId: selectedTemplate?.id ?? null,
-    selectedTemplateContent: selectedTemplate?.content ?? null,
+    pickerProps: {
+      mode: 'select',
+      open,
+      onClose: () => {
+        closePreview();
+        setOpen(false);
+      },
+      sources,
+      search,
+      onSearchChange: setSearch,
+      onPreview: id => {
+        const card = findCard(id);
+        if (card) void openPreview(card);
+      },
+      previewId: preview?.template.id,
+      previewContent: preview?.content,
+      previewLoading: preview?.loading ?? false,
+      previewNotice: preview?.error
+        ? serverErrorMessage(preview.error, t('apollo.errors.generic'))
+        : preview && !preview.loading && !preview.content
+          ? t(NOT_AVAILABLE_YET_KEY)
+          : undefined,
+      allowedTypes,
+      onSelect: id => void onSelect(id),
+    },
+    selectedTemplateId: selection?.id ?? null,
+    selectedTemplateContent: selection?.content ?? null,
     clearSelection,
   };
 }

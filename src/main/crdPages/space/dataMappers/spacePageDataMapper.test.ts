@@ -63,6 +63,7 @@ const actor = (id: string, actorType: string, city: string | null) => ({
     ...aboutFacetFixture([{ namespace: 'profile', name: 'avatar', value: { file_id: `${id}.png` } }]),
     location: { city, country: 'NL' },
   },
+  can: { __typename: 'ActorCan' as const, message: actorType === 'user' },
 });
 const can = Object.fromEntries(
   ['read', 'update', 'delete', 'archive', 'createPost', 'createSubspace', 'createDocument', 'invite']
@@ -309,6 +310,7 @@ type Leads = NonNullable<Parameters<typeof mapSidebarLeads>[0]>;
 const leadUsers: Leads = [
   {
     id: 'bob',
+    canMessage: true,
     profile: {
       displayName: 'Bob Builder',
       url: '/user/bob',
@@ -320,6 +322,7 @@ const leadUsers: Leads = [
   },
   {
     id: 'me',
+    canMessage: true,
     profile: { displayName: 'Me Myself', url: '/user/me', location: { city: 'Utrecht' } },
   },
 ];

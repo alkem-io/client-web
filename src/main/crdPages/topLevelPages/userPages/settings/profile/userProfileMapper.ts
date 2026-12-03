@@ -1,109 +1,73 @@
-import { TagsetReservedName, type UserQuery } from '@/core/apollo/generated/graphql-schema';
+import type { V2UserProfileTabQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import type {
   UserProfileFormValues,
   UserProfileReference,
-  UserProfileTagset,
 } from '@/crd/components/user/settings/UserProfileTabView.types';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
-export type UserProfileQueryUser = NonNullable<UserQuery['lookup']['user']>;
+/** The native User face the Profile tab reads (UserProfileTab.v2.graphql). */
+export type UserProfileQueryUser = Extract<NonNullable<V2UserProfileTabQuery['node']>, { __typename?: 'User' }>;
 
+/** The link roles of the three social tiles (importer about/source.sql:12: one link role per network). */
 const RECOGNIZED = ['linkedin', 'bsky', 'github'] as const;
+type RecognizedKind = (typeof RECOGNIZED)[number];
 
-const isRecognized = (name: string): name is (typeof RECOGNIZED)[number] =>
-  RECOGNIZED.includes(name.toLowerCase() as (typeof RECOGNIZED)[number]);
+const isRecognized = (role: string): role is RecognizedKind => RECOGNIZED.includes(role as RecognizedKind);
 
-const findRecognized = (
-  references: ReadonlyArray<UserProfileReference>,
-  kind: (typeof RECOGNIZED)[number]
-): UserProfileReference | null => references.find(r => r.name.toLowerCase() === kind) ?? null;
+/** The role every other user link carries. */
+export const REFERENCE_ROLE = 'reference';
 
-const EMPTY_VISUAL = { id: '', uri: null, altText: null } as const;
+const placeholder = (kind: RecognizedKind): UserProfileReference => ({
+  id: '',
+  name: kind,
+  uri: '',
+  description: '',
+  recognized: true,
+});
+
+type Location = { city?: unknown; country?: unknown };
+
+const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
 /**
- * Map the GraphQL `User` payload to the plain CRD form-values shape that
- * `useUserProfileTabData` consumes. This is the only place GraphQL types
- * meet CRD prop types (FR-006).
+ * Map the native User face to the plain CRD form values `useUserProfileTabData` consumes. This is the only place
+ * GraphQL types meet CRD prop types (FR-006). Skills and keywords are whole label sets, so they carry no id. This
+ * schema has no phone read, so the phone is null (shown unavailable), never an empty number.
  */
 export const mapUserToProfileFormValues = (user: UserProfileQueryUser): UserProfileFormValues => {
-  const profile = user.profile;
-  const allReferences: UserProfileReference[] = (profile?.references ?? []).map(ref => ({
-    id: ref.id,
-    name: ref.name ?? '',
-    uri: ref.uri ?? '',
-    description: ref.description ?? '',
-    recognized: isRecognized(ref.name ?? ''),
+  const about = user.about;
+  // A tile's name is its role (the network); the title it was stored with stays on the server.
+  const links: UserProfileReference[] = user.links.map(link => ({
+    id: link.id,
+    name: isRecognized(link.role) ? link.role : (link.title ?? ''),
+    uri: link.uri,
+    description: link.description ?? '',
+    recognized: isRecognized(link.role),
   }));
-
-  const arbitraryReferences = allReferences.filter(r => !r.recognized);
-
-  // The recognized rows are always present in the form (even when missing on
-  // the server) so the user can fill them in via the dedicated tiles. When
-  // missing on the server the row carries an empty id + empty uri.
-  const recognizedReferences = {
-    linkedin: findRecognized(allReferences, 'linkedin') ?? {
-      id: '',
-      name: 'linkedin',
-      uri: '',
-      description: '',
-      recognized: true,
-    },
-    bsky: findRecognized(allReferences, 'bsky') ?? {
-      id: '',
-      name: 'bsky',
-      uri: '',
-      description: '',
-      recognized: true,
-    },
-    github: findRecognized(allReferences, 'github') ?? {
-      id: '',
-      name: 'github',
-      uri: '',
-      description: '',
-      recognized: true,
-    },
-  };
-
-  const tagsets = profile?.tagsets ?? [];
-  const skills = findTagset(tagsets, TagsetReservedName.Skills);
-  const keywords = findTagset(tagsets, TagsetReservedName.Keywords);
+  // The first link of a network's role fills its tile (parity: legacy took the first reference of that name).
+  const tile = (kind: RecognizedKind) => links.find((_, index) => user.links[index].role === kind) ?? placeholder(kind);
+  const location = (about.location ?? {}) as Location;
+  const avatar = aboutImage(about, 'avatar');
 
   return {
-    profileId: profile?.id ?? '',
-    displayName: profile?.displayName ?? '',
+    profileId: user.id,
+    displayName: about.displayName ?? '',
     firstName: user.firstName ?? '',
     lastName: user.lastName ?? '',
     email: user.email ?? '',
-    phone: user.phone ?? '',
-    tagline: profile?.tagline ?? '',
-    city: profile?.location?.city ?? '',
-    country: profile?.location?.country ?? '',
-    bio: profile?.description ?? '',
-    skills,
-    keywords,
-    avatar: profile?.avatar
-      ? {
-          id: profile.avatar.id,
-          uri: profile.avatar.uri ?? null,
-          altText: profile.avatar.alternativeText ?? null,
-        }
-      : { ...EMPTY_VISUAL },
-    references: arbitraryReferences,
-    recognizedReferences,
+    phone: null,
+    tagline: about.tagline ?? '',
+    city: text(location.city),
+    country: text(location.country),
+    bio: about.description ?? '',
+    skills: { tags: user.skills },
+    keywords: { tags: user.keywords },
+    avatar: avatar
+      ? { id: avatar.id, uri: avatar.uri, altText: avatar.alternativeText ?? null }
+      : { id: '', uri: null, altText: null },
+    references: links.filter(link => !link.recognized),
+    recognizedReferences: { linkedin: tile('linkedin'), bsky: tile('bsky'), github: tile('github') },
   };
-};
-
-/**
- * Look up a profile tagset by reserved name, case-insensitively (parity with
- * `UserProfileView.tsx` and `useOrganization.ts`). When the tagset doesn't
- * yet exist on the profile, returns `{ id: undefined, tags: [] }` — the
- * per-tab hook lazy-creates it on the section's first Save.
- */
-const findTagset = (
-  tagsets: ReadonlyArray<{ id: string; name: string; tags: string[] }>,
-  reservedName: TagsetReservedName
-): UserProfileTagset => {
-  const found = tagsets.find(t => (t.name ?? '').toLowerCase() === reservedName.toLowerCase());
-  return found ? { id: found.id, tags: found.tags } : { id: undefined, tags: [] };
 };
 
 /** Phone-format validator. Mirrors the existing MUI `UserForm` regex. */

@@ -11,8 +11,7 @@ type CalloutEditConnectorProps = {
    * The fully-loaded callout from the parent (`LazyCalloutItem`'s
    * `useCalloutInView`). Threaded down so the form's whiteboard "Open" button
    * (T048) can launch the collaborative `CrdWhiteboardView` against the actual
-   * server whiteboard — `useCalloutContentQuery` doesn't return the rich
-   * `WhiteboardDetails` shape that dialog needs.
+   * server whiteboard.
    */
   editCallout?: CalloutDetailsModelExtended;
 };

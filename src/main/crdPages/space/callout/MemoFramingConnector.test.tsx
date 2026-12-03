@@ -24,10 +24,7 @@ describe('MemoFramingConnector signed copies', () => {
         memo: {
           id: 'memo-1',
           markdown: 'Decision',
-          signatures: [
-            { id: 'signed-1', document: { id: 'document-1' } },
-            { id: 'incomplete-1', document: null },
-          ],
+          signedCopiesCount: 1,
         },
       },
     };

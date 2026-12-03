@@ -1,0 +1,7 @@
+# WP-LIVE1: upstream's PollVoteUpdated and PollOptionsChanged are one server field, postChanged (votes, options, status
+# and reactions). The pushed post merges into the cached post by id.
+subscription PollPostChanged($post: UUID!) {
+  postChanged(post: $post) {
+    ...PostBody
+  }
+}

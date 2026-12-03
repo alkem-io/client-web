@@ -1,10 +1,15 @@
-import { createContext, type FC, type PropsWithChildren, useContext, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
-  useMyPushSubscriptionsLazyQuery,
-  useSubscribeToPushNotificationsMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+  createContext,
+  type Dispatch,
+  type FC,
+  type PropsWithChildren,
+  type SetStateAction,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useV2PushSubscriptionsLazyQuery, useV2SubscribePushMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useAuthenticationContext } from '@/core/auth/authentication/hooks/useAuthenticationContext';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { PUSH_SUBSCRIPTION_ID_KEY, PUSH_USER_DISABLED_KEY } from '@/main/pushNotifications/constants';
@@ -28,11 +33,16 @@ const PushNotificationContext = createContext<PushNotificationState>(defaultStat
 
 export const usePushNotificationContext = () => useContext(PushNotificationContext);
 
-const PushNotificationProviderInner: FC<PropsWithChildren> = ({ children }) => {
+// usePushNotifications answers a new object on every render: the provider keeps its state while no field changed.
+const samePushState = (a: PushNotificationState, b: PushNotificationState) =>
+  (Object.keys(b) as (keyof PushNotificationState)[]).every(key => Object.is(a[key], b[key]));
+
+const PushNotificationSession: FC<{ onState: Dispatch<SetStateAction<PushNotificationState>> }> = ({ onState }) => {
   const pushState = usePushNotifications();
   const navigate = useNavigate();
-  const [fetchSubscriptions] = useMyPushSubscriptionsLazyQuery();
-  const [subscribeMutation] = useSubscribeToPushNotificationsMutation({ context: OWN_ERROR_HANDLING });
+  // Native (V2PushSubscriptions / V2SubscribePush); these run unasked, so a failure stays silent.
+  const [fetchSubscriptions] = useV2PushSubscriptionsLazyQuery({ fetchPolicy: 'network-only' });
+  const [subscribeMutation] = useV2SubscribePushMutation();
 
   // In app mode: capture the OS device token and bind it to this user. Mounted
   // here, and only here, because this component mounts exactly when the session
@@ -60,7 +70,7 @@ const PushNotificationProviderInner: FC<PropsWithChildren> = ({ children }) => {
 
         // Browser subscription exists — verify it's registered on the server
         const { data } = await fetchSubscriptions();
-        const serverSubscriptions = data?.myPushSubscriptions ?? [];
+        const serverSubscriptions = data?.viewer.pushSubscriptions ?? [];
         const cachedId = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY);
         const matchingServer = cachedId ? serverSubscriptions.find(sub => sub.id === cachedId) : undefined;
 
@@ -69,15 +79,13 @@ const PushNotificationProviderInner: FC<PropsWithChildren> = ({ children }) => {
           const subscriptionJSON = subscription.toJSON();
           const result = await subscribeMutation({
             variables: {
-              subscriptionData: {
-                endpoint: subscriptionJSON.endpoint!,
-                p256dh: subscriptionJSON.keys?.p256dh ?? '',
-                auth: subscriptionJSON.keys?.auth ?? '',
-                userAgent: navigator.userAgent,
-              },
+              transport: 'webpush',
+              endpoint: subscriptionJSON.endpoint!,
+              keys: { p256dh: subscriptionJSON.keys?.p256dh ?? '', auth: subscriptionJSON.keys?.auth ?? '' },
+              userAgent: navigator.userAgent,
             },
           });
-          const newId = result.data?.subscribeToPushNotifications?.id;
+          const newId = result.data?.subscribePush.id;
           if (newId) {
             localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, newId);
           }
@@ -106,16 +114,14 @@ const PushNotificationProviderInner: FC<PropsWithChildren> = ({ children }) => {
         const sub = event.data.subscription;
         subscribeMutation({
           variables: {
-            subscriptionData: {
-              endpoint: sub.endpoint,
-              p256dh: sub.keys.p256dh,
-              auth: sub.keys.auth,
-              userAgent: navigator.userAgent,
-            },
+            transport: 'webpush',
+            endpoint: sub.endpoint,
+            keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth },
+            userAgent: navigator.userAgent,
           },
         })
           .then(result => {
-            const newId = result.data?.subscribeToPushNotifications?.id;
+            const newId = result.data?.subscribePush.id;
             if (newId) {
               localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, newId);
             }
@@ -130,7 +136,11 @@ const PushNotificationProviderInner: FC<PropsWithChildren> = ({ children }) => {
     return () => navigator.serviceWorker.removeEventListener('message', handleMessage);
   }, [pushState.isSupported, navigate, subscribeMutation]);
 
-  return <PushNotificationContext.Provider value={pushState}>{children}</PushNotificationContext.Provider>;
+  useEffect(() => {
+    onState(current => (samePushState(current, pushState) ? current : pushState));
+  }, [onState, pushState]);
+
+  return null;
 };
 
 export const PushNotificationProvider: FC<PropsWithChildren> = ({ children }) => {
@@ -138,9 +148,15 @@ export const PushNotificationProvider: FC<PropsWithChildren> = ({ children }) =>
   // A refused session is on its way to /second-factor and asks the server nothing meanwhile.
   const { secondFactorRequired } = useAuthenticationContext();
 
-  if (!isAuthenticated || secondFactorRequired) {
-    return <PushNotificationContext.Provider value={defaultState}>{children}</PushNotificationContext.Provider>;
-  }
+  const [sessionState, setSessionState] = useState(defaultState);
+  const signedIn = isAuthenticated && !secondFactorRequired;
 
-  return <PushNotificationProviderInner>{children}</PushNotificationProviderInner>;
+  // One element tree before and after sign-in: the session's push logic mounts beside the children, never around them, so the
+  // routed app below is not remounted when the session resolves (spec 027 T034: a signing return captured before it was lost).
+  return (
+    <PushNotificationContext.Provider value={signedIn ? sessionState : defaultState}>
+      {signedIn && <PushNotificationSession onState={setSessionState} />}
+      {children}
+    </PushNotificationContext.Provider>
+  );
 };

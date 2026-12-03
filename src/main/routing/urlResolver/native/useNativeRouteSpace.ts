@@ -23,11 +23,16 @@ export function useNativeRouteSpace() {
   const ancestors = (resolution?.ancestors ?? []).filter(
     (ancestor): ancestor is RouteAncestor => ancestor.entityType === 'space'
   );
+  // A document's URL (a post's memo, whiteboard or file, where a signing returns) names its nearest post, root-first last.
+  const documentPost =
+    node?.entityType === 'document'
+      ? (resolution?.ancestors ?? []).filter(ancestor => ancestor.entityType === 'post').pop()
+      : undefined;
   return {
     space,
     ancestors,
     root: ancestors.find(ancestor => ancestor.depth === 0),
-    post: node?.entityType === 'post' ? (node as RoutePost) : undefined,
+    post: node?.entityType === 'post' ? (node as RoutePost) : (documentPost as RoutePost | undefined),
     readable: resolution?.state !== ResolveState.Forbidden,
   };
 }

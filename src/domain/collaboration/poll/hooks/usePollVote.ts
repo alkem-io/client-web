@@ -1,108 +1,73 @@
 import { useApolloClient } from '@apollo/client';
 import { useState, useTransition } from 'react';
-import {
-  PollDetailsFragmentDoc,
-  useCastPollVoteMutation,
-  useRemovePollVoteMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import type { PollDetailsFragment } from '@/core/apollo/generated/graphql-schema';
-import type { PollDetailsModel } from '@/domain/collaboration/poll/models/PollModels';
+import { PostBodyFragmentDoc, usePollVoteMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import type { PostBodyFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import type { PollPostContent } from '@/domain/collaboration/poll/models/PollModels';
 
 type UsePollVoteParams = {
+  /** The poll's post: a native poll is its post. */
   pollId: string;
-  poll: PollDetailsModel;
 };
 
-export const usePollVote = ({ pollId, poll }: UsePollVoteParams) => {
+/** The cached post as the vote leaves it, so the vote shows at once. A count or percentage the server hides stays
+ * hidden; an empty selection removes the vote. */
+const votedPost = (post: PostBodyFragment, poll: PollPostContent, selectedOptionIds: string[]): PostBodyFragment => {
+  const totalDelta = (selectedOptionIds.length > 0 ? 1 : 0) - (poll.myVotes.length > 0 ? 1 : 0);
+  const totalVotes = poll.totalVotes == null ? poll.totalVotes : Math.max(poll.totalVotes + totalDelta, 0);
+  return {
+    ...post,
+    content: {
+      ...poll,
+      totalVotes,
+      myVotes: selectedOptionIds,
+      options: poll.options.map(option => {
+        const wasSelected = poll.myVotes.includes(option.id);
+        const isNowSelected = selectedOptionIds.includes(option.id);
+        const votes = option.votes == null ? option.votes : option.votes + Number(isNowSelected) - Number(wasSelected);
+        return {
+          ...option,
+          mine: isNowSelected,
+          votes,
+          percentage:
+            votes == null || totalVotes == null
+              ? option.percentage
+              : totalVotes > 0
+                ? Math.round((votes / totalVotes) * 100)
+                : 0,
+        };
+      }),
+    },
+  };
+};
+
+export const usePollVote = ({ pollId }: UsePollVoteParams) => {
   const [isPending, startTransition] = useTransition();
   const [voteRemoved, setVoteRemoved] = useState(false);
   const apolloClient = useApolloClient();
+  const handleError = useApolloErrorHandler();
 
-  // A failed vote is reported by the global error handler, with the server's reason.
-  const [castPollVoteMutation, { loading: mutationLoading, error }] = useCastPollVoteMutation();
-  const [removePollVoteMutation, { loading: removeLoading, error: removeError }] = useRemovePollVoteMutation();
+  // A refused vote shows the server's reason; the native client has no global error link (#10654).
+  const [voteMutation, { loading: mutationLoading, error }] = usePollVoteMutation({ onError: handleError });
+
+  const readCachedPost = () =>
+    apolloClient.readFragment<PostBodyFragment>({
+      id: apolloClient.cache.identify({ __typename: 'Post', id: pollId }),
+      fragment: PostBodyFragmentDoc,
+      fragmentName: 'PostBody',
+    });
+
+  const vote = (post: PostBodyFragment | null, selectedOptionIds: string[]) => {
+    const poll = post?.content as PollPostContent | null | undefined;
+    return voteMutation({
+      variables: { post: pollId, options: selectedOptionIds },
+      optimisticResponse: post && poll ? { vote: votedPost(post, poll, selectedOptionIds) } : undefined,
+    });
+  };
 
   const castVote = (selectedOptionIds: string[]) => {
-    const newTotalVotes = (poll.totalVotes ?? 0) + (poll.myVote ? 0 : 1);
-    const now = new Date();
     setVoteRemoved(false);
-
-    return castPollVoteMutation({
-      variables: {
-        voteData: {
-          pollID: pollId,
-          selectedOptionIDs: selectedOptionIds,
-        },
-      },
-      optimisticResponse: {
-        castPollVote: {
-          __typename: 'Poll',
-          id: poll.id,
-          createdDate: now,
-          updatedDate: now,
-          title: poll.title,
-          status: poll.status,
-          settings: {
-            __typename: 'PollSettings',
-            ...poll.settings,
-          },
-          totalVotes: newTotalVotes,
-          canSeeDetailedResults: poll.canSeeDetailedResults,
-          options: poll.options.map(option => {
-            const wasSelected = poll.myVote?.selectedOptions.some(o => o.id === option.id) ?? false;
-            const isNowSelected = selectedOptionIds.includes(option.id);
-            let voteCountDelta = 0;
-            if (isNowSelected && !wasSelected) voteCountDelta = 1;
-            if (!isNowSelected && wasSelected) voteCountDelta = -1;
-
-            const newVoteCount = option.voteCount != null ? option.voteCount + voteCountDelta : undefined;
-
-            return {
-              __typename: 'PollOption' as const,
-              id: option.id,
-              createdDate: now,
-              updatedDate: now,
-              text: option.text,
-              sortOrder: option.sortOrder,
-              voteCount: newVoteCount,
-              votePercentage:
-                newVoteCount != null && newTotalVotes > 0
-                  ? Math.round((newVoteCount / newTotalVotes) * 100)
-                  : option.votePercentage,
-              voters: option.voters?.map(v => ({
-                __typename: 'User' as const,
-                id: v.id,
-                profile: v.profile
-                  ? {
-                      __typename: 'Profile' as const,
-                      id: v.profile.id,
-                      displayName: v.profile.displayName,
-                      visual: v.profile.visual
-                        ? {
-                            __typename: 'Visual' as const,
-                            id: v.profile.visual.id,
-                            uri: v.profile.visual.uri,
-                          }
-                        : undefined,
-                    }
-                  : undefined,
-              })),
-            };
-          }),
-          myVote: {
-            __typename: 'PollVote',
-            id: poll.myVote?.id ?? 'optimistic-vote',
-            createdDate: now,
-            updatedDate: now,
-            createdBy: '',
-            selectedOptions: selectedOptionIds.map(id => ({
-              __typename: 'PollOption' as const,
-              id,
-            })),
-          },
-        },
-      },
-    });
+    return vote(readCachedPost(), selectedOptionIds);
   };
 
   const removeVote = () => {
@@ -111,72 +76,12 @@ export const usePollVote = ({ pollId, poll }: UsePollVoteParams) => {
     startTransition(async () => {
       // Make sure we have voted, and not removed the vote from some other tab
       // the cache is up to date thanks to the subscription
-      const cachedPoll = apolloClient.readFragment<PollDetailsFragment>({
-        id: apolloClient.cache.identify({ __typename: 'Poll', id: poll.id }),
-        fragment: PollDetailsFragmentDoc,
-        fragmentName: 'PollDetails',
-      });
-
-      if (!cachedPoll?.myVote) {
+      const cachedPost = readCachedPost();
+      if (!(cachedPost?.content as PollPostContent | null | undefined)?.myVotes.length) {
         return;
       }
 
-      await removePollVoteMutation({
-        variables: {
-          pollId,
-        },
-        optimisticResponse: {
-          removePollVote: {
-            __typename: 'Poll',
-            id: poll.id,
-            createdDate: new Date(),
-            updatedDate: new Date(),
-            title: poll.title,
-            status: poll.status,
-            settings: {
-              __typename: 'PollSettings',
-              ...poll.settings,
-            },
-            totalVotes: Math.max((poll.totalVotes ?? 1) - 1, 0),
-            canSeeDetailedResults: poll.canSeeDetailedResults,
-            options: poll.options.map(option => {
-              const wasSelected = poll.myVote?.selectedOptions.some(o => o.id === option.id) ?? false;
-              const newVoteCount = option.voteCount != null && wasSelected ? option.voteCount - 1 : option.voteCount;
-              const newTotal = Math.max((poll.totalVotes ?? 1) - 1, 0);
-
-              return {
-                __typename: 'PollOption' as const,
-                id: option.id,
-                createdDate: new Date(),
-                updatedDate: new Date(),
-                text: option.text,
-                sortOrder: option.sortOrder,
-                voteCount: newVoteCount,
-                votePercentage: newVoteCount != null && newTotal > 0 ? Math.round((newVoteCount / newTotal) * 100) : 0,
-                voters: option.voters?.map(v => ({
-                  __typename: 'User' as const,
-                  id: v.id,
-                  profile: v.profile
-                    ? {
-                        __typename: 'Profile' as const,
-                        id: v.profile.id,
-                        displayName: v.profile.displayName,
-                        visual: v.profile.visual
-                          ? {
-                              __typename: 'Visual' as const,
-                              id: v.profile.visual.id,
-                              uri: v.profile.visual.uri,
-                            }
-                          : undefined,
-                      }
-                    : undefined,
-                })),
-              };
-            }),
-            myVote: undefined,
-          },
-        },
-      });
+      await vote(cachedPost, []);
     });
   };
 
@@ -184,7 +89,7 @@ export const usePollVote = ({ pollId, poll }: UsePollVoteParams) => {
     castVote,
     removeVote,
     voteRemoved,
-    loading: isPending || mutationLoading || removeLoading,
-    error: error || removeError,
+    loading: isPending || mutationLoading,
+    error,
   };
 };

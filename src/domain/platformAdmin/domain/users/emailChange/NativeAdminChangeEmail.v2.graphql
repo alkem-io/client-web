@@ -1,0 +1,11 @@
+# Admin login-email change on server-go (admin.graphql adminChangeEmail). COMPLETED returns the user's login email;
+# PENDING means the identity provider's outcome is unknown and the change is recorded as pending.
+mutation NativeAdminChangeEmail($user: UUID!, $email: String!, $reason: String!, $approver: ApproverInput!) {
+  adminChangeEmail(user: $user, email: $email, reason: $reason, approver: $approver) {
+    status
+    user {
+      id
+      email
+    }
+  }
+}

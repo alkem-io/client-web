@@ -1,0 +1,40 @@
+query V2SpaceConversionUrlResolve($url: String!) {
+  resolve(url: $url) {
+    state
+    remainder
+    node { entityType ... on Space { id depth } }
+    ancestors { id ... on Space { depth } }
+  }
+}
+
+query V2SpaceConversionLookup($space: UUID!, $root: UUID!, $withCounts: Boolean!) {
+  node(id: $space) { ... on Space { id about { displayName } } }
+  root: node(id: $root) { ... on Space { host { about { displayName } account { id } } } }
+  memberUsers: members(resource: $space, role: "member", actorType: "user", first: 1) @include(if: $withCounts) { totalCount }
+  leadUsers: members(resource: $space, role: "lead", actorType: "user", first: 1) @include(if: $withCounts) { totalCount }
+  memberOrganizations: members(resource: $space, role: "member", actorType: "organization", first: 1) @include(if: $withCounts) { totalCount }
+  leadOrganizations: members(resource: $space, role: "lead", actorType: "organization", first: 1) @include(if: $withCounts) { totalCount }
+  virtualContributors: members(resource: $space, role: "member", actorType: "virtual_contributor", first: 1) @include(if: $withCounts) { totalCount }
+}
+
+query V2SpaceConversionSiblingSubspaces($root: UUID!) {
+  spaces(filter: { parent: $root, kind: SPACE }, first: 500) {
+    edges { node { id handle about { displayName } } }
+  }
+}
+
+query V2SpaceMoveTargetL0Spaces {
+  spaces(filter: { depths: [0], status: [ACTIVE, DEMO, INACTIVE, ARCHIVED] }, first: 100) {
+    edges { node { id handle about { displayName } } }
+  }
+}
+
+query V2SpaceMoveTargetL1Subspaces($root: UUID!) {
+  spaces(filter: { parent: $root, kind: SPACE }, first: 500) {
+    edges { node { id handle about { displayName } } }
+  }
+}
+
+mutation V2MoveSpace($id: UUID!, $parent: UUID!, $account: UUID, $autoInvite: Boolean, $message: String) {
+  moveSpace(id: $id, parent: $parent, account: $account, autoInvite: $autoInvite, message: $message) { id url }
+}

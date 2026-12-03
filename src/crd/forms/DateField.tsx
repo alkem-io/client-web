@@ -97,7 +97,7 @@ export function DateField({
             }}
             disabled={[...(minDate ? [{ before: minDate }] : []), ...(maxDate ? [{ after: maxDate }] : [])]}
             locale={locale}
-            initialFocus={true}
+            autoFocus={true}
           />
         </PopoverContent>
       </Popover>

@@ -24,7 +24,7 @@
 import { Hash } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useWhiteboardDetailsByIdQuery } from '@/core/apollo/generated/apollo-hooks';
+import { usePublicWhiteboardDocumentQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { AllowCommentsField } from '@/crd/forms/callout/AllowCommentsField';
 import type { DocumentImportError } from '@/crd/forms/callout/DocumentImportZone';
 import { type FramingChipId, FramingChipStrip } from '@/crd/forms/callout/FramingChipStrip';
@@ -41,6 +41,7 @@ import {
 } from '@/domain/collaboration/calloutContributions/collaboraDocument/collaboraImportFormats';
 import { deriveCollaboraImportErrorMessage } from '@/domain/collaboration/calloutContributions/collaboraDocument/deriveCollaboraImportErrorMessage';
 import { validateCollaboraImportFile } from '@/domain/collaboration/calloutContributions/collaboraDocument/validateCollaboraImportFile';
+import { nativeWhiteboard } from '@/domain/collaboration/whiteboard/nativeWhiteboard';
 import type { WhiteboardDraftLifecycle } from '@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft';
 import { healContributorCollection } from '@/main/crdPages/space/callout/contributorCollectionMapper';
 import { FramingEditorConnector } from '@/main/crdPages/space/callout/FramingEditorConnector';
@@ -83,7 +84,7 @@ export type CalloutTemplateFormProps = {
   disabled?: boolean;
   /**
    * Per-row paperclip file-attach for the "More options" References editor (D24). Wired by
-   * `useTemplateForms`' `referenceUpload` arg to the holder bucket (`temporaryLocation: true`); omit to
+   * `useTemplateForms`' `referenceUpload` arg to the holder's storage; omit to
    * hide the paperclip (read-only / provider-less callers). Mirrors the live Create-Callout dialog.
    */
   onReferenceFileUpload?: (file: File) => Promise<string | null>;
@@ -109,11 +110,13 @@ export function CalloutTemplateForm({
   const [defaultsOpen, setDefaultsOpen] = useState(false);
   const [importError, setImportError] = useState<DocumentImportError | null>(null);
   const editableWhiteboardId = editMode ? values.editMeta?.whiteboardId : undefined;
-  const { data: whiteboardData } = useWhiteboardDetailsByIdQuery({
-    variables: { whiteboardId: editableWhiteboardId ?? '' },
+  // The template's whiteboard is a Document (node(id) on Document, as the space page opens one).
+  const { data: whiteboardData } = usePublicWhiteboardDocumentQuery({
+    variables: { id: editableWhiteboardId ?? '' },
     skip: !editableWhiteboardId,
   });
-  const editableWhiteboard = whiteboardData?.lookup.whiteboard;
+  const board = whiteboardData?.node && 'can' in whiteboardData.node ? whiteboardData.node : undefined;
+  const editableWhiteboard = board && nativeWhiteboard(board, board.about?.displayName ?? values.title);
 
   const responseTypeSupportsDefaults =
     values.responseType === 'post' || values.responseType === 'memo' || values.responseType === 'whiteboard';

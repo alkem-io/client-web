@@ -44,6 +44,7 @@ describe('the Matrix platform session', () => {
     const discoverRtcTransports = vi.fn();
     const discoverHomeserver = vi.fn();
     const sync = {
+      makeTxnId: () => 'sdk-default',
       cachedRtcTransports: { start: discoverRtcTransports },
       cachedWellKnown: { start: discoverHomeserver },
       on: vi.fn((event: string, callback: (state?: string) => void) => callbacks.set(event, callback)),
@@ -71,6 +72,9 @@ describe('the Matrix platform session', () => {
     expect(isSessionEstablishing()).toBe(false);
     expect(createClient.mock.calls[1][0]).toMatchObject({ userId: access.userId, deviceId: 'TAB' });
     expect(createClient.mock.calls[1][0]).not.toHaveProperty('accessToken');
+    const first = sync.makeTxnId();
+    expect(first).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+    expect(sync.makeTxnId()).not.toBe(first);
 
     expect(stopActiveSession()).toBe(true);
     await running;

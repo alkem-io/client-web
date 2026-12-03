@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCalloutFormResponsesLazyQuery } from '@/core/apollo/generated/apollo-hooks';
+import { useCalloutFormResponsePageLazyQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { buildCsvFilename, buildFormResponsesCsv } from '@/core/utils/csv/csvExport';
 import { downloadCsv } from '@/core/utils/csv/downloadCsv';
 import type { FormQuestionView } from '@/crd/components/callout/calloutFormTypes';
 import type { CalloutFormResponseModel } from '@/domain/collaboration/callout-form/models/CalloutFormModels';
-import { mapFormResponseToView } from './calloutFormResponseMapper';
+import { mapFormResponseToView, toFormResponse } from './calloutFormResponseMapper';
 import { mapFormResponsesToCsv } from './calloutFormResponsesCsv';
 
-/** The server's page maximum (FORM_RESPONSES_PAGE_MAX). */
+/** The review's page size (the server's response page maximum is 100). */
 const EXPORT_PAGE_SIZE = 50;
 
 type UseFormResponsesCsvExportParams = {
@@ -20,12 +20,12 @@ type UseFormResponsesCsvExportParams = {
 };
 
 /**
- * Downloads every response of a Form as CSV. All pages are read through the same root lookup the review uses,
+ * Downloads every response of a Form as CSV. All pages are read through the same page read the review uses,
  * bypassing the cache so the review table's own pages are left untouched.
  */
 export function useFormResponsesCsvExport({ formId, formTitle, questions }: UseFormResponsesCsvExportParams) {
   const { t } = useTranslation('crd-space');
-  const [fetchResponsesPage] = useCalloutFormResponsesLazyQuery();
+  const [fetchResponsesPage] = useCalloutFormResponsePageLazyQuery();
   const notify = useNotification();
   const [exporting, setExporting] = useState(false);
 
@@ -35,14 +35,14 @@ export function useFormResponsesCsvExport({ formId, formTitle, questions }: UseF
     do {
       // The lazy execute promise resolves (rather than rejects) on a GraphQL/network error, so surface it explicitly.
       const { data, error } = await fetchResponsesPage({
-        variables: { formID: formId, first: EXPORT_PAGE_SIZE, after },
+        variables: { id: formId, first: EXPORT_PAGE_SIZE, after },
         fetchPolicy: 'no-cache',
       });
-      if (error || !data) {
+      const page = data?.post?.responses;
+      if (error || !page) {
         throw error ?? new Error('Form responses page returned no data');
       }
-      const page = data.lookup.calloutFormResponses.all;
-      responses.push(...page.responses);
+      responses.push(...page.edges.map(edge => toFormResponse(edge.node)));
       const next = page.pageInfo.hasNextPage ? (page.pageInfo.endCursor ?? undefined) : undefined;
       // More pages but no new cursor: never hand out a silently truncated export.
       if (page.pageInfo.hasNextPage && (!next || next === after)) {

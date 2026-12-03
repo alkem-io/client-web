@@ -443,7 +443,10 @@ type ProfileShape = {
 };
 
 export type HostedResources = NonNullable<V2DashboardHostedResourcesQuery['viewer']['account']>['hosted'];
-type HostedResource = HostedResources['agents'][number] | HostedResources['packs'][number];
+type HostedResource =
+  | HostedResources['agents'][number]
+  | HostedResources['packs'][number]
+  | HostedResources['homepages'][number];
 
 type SidebarResources = {
   spaces: SidebarResourceData[];

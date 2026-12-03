@@ -1,7 +1,7 @@
-import { Download, ImagePlus, Maximize2, Minimize2, Play } from 'lucide-react';
+import { Download, ImagePlus, Maximize2, Minimize2, Play, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import {
   Carousel,
@@ -12,6 +12,7 @@ import {
   CarouselPrevious,
   isMediaControlTarget,
 } from '@/crd/primitives/carousel';
+import { MAX_ZOOM, ZoomableImage, type ZoomableImageHandle } from './ZoomableImage';
 
 export type CalloutMediaGalleryCarouselItem = {
   id: string;
@@ -37,9 +38,13 @@ type CalloutMediaGalleryCarouselProps<Item extends CalloutMediaGalleryCarouselIt
 // Higher = faster fade. Multiplied by scrollSnap count so it scales with gallery size.
 const TWEEN_FACTOR_BASE = 0.52;
 
-// A pointer drag on a video belongs to its native controls (scrubbing, volume), not to the carousel.
+// A pointer drag on a video belongs to its native controls (scrubbing, volume), and a drag on a
+// zoomed image or with a second finger down moves or zooms that image; none is the carousel's.
 export const shouldDragCarousel = (_api: unknown, event: MouseEvent | TouchEvent) =>
-  !(event.target instanceof Element && event.target.closest('video'));
+  !(
+    ('touches' in event && event.touches.length > 1) ||
+    (event.target instanceof Element && event.target.closest('video, [data-zoomed]'))
+  );
 
 export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCarouselItem>({
   items,
@@ -54,6 +59,9 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  // The image on show, for the zoom buttons and the arrow keys; its scale, for what they can still do.
+  const imageRef = useRef<ZoomableImageHandle>(null);
+  const [imageScale, setImageScale] = useState(1);
   const tweenFactor = useRef(0);
 
   useEffect(() => {
@@ -70,10 +78,15 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
         for (const video of slide.querySelectorAll('video')) video.pause();
       });
     };
+    // Only a change of slide, not a re-layout of the same one: the image on show keeps its zoom
+    // across a resize, and a slide that is not an image reports no scale of its own.
+    const resetImageScale = () => setImageScale(1);
     api.on('select', handleSelect);
+    api.on('select', resetImageScale);
     api.on('reInit', handleSelect);
     return () => {
       api.off('select', handleSelect);
+      api.off('select', resetImageScale);
       api.off('reInit', handleSelect);
     };
   }, [api, initialIndex]);
@@ -235,6 +248,21 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
     }
   };
 
+  // On a zoomed image the arrow keys move around it; the slide changes once it is zoomed out.
+  // In the capture phase, ahead of the carousel's own arrow handling on its buttons.
+  const handleRootKeyDownCapture = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const panSteps: Record<string, [number, number]> = {
+      ArrowLeft: [1, 0],
+      ArrowRight: [-1, 0],
+      ArrowUp: [0, 1],
+      ArrowDown: [0, -1],
+    };
+    if (imageScale <= 1 || !(event.key in panSteps) || isMediaControlTarget(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    imageRef.current?.pan(...panSteps[event.key]);
+  };
+
   if (items.length === 0) {
     if (!canEdit) return null;
     return (
@@ -265,6 +293,7 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
           isFullscreen && 'bg-black border-none rounded-none flex flex-col'
         )}
         tabIndex={-1}
+        onKeyDownCapture={handleRootKeyDownCapture}
         onKeyDown={handleRootKeyDown}
       >
         {/* Top-right action bar — download + fullscreen only. The "Add images"
@@ -298,6 +327,30 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
               <Download className="size-4" aria-hidden="true" />
             </Button>
           )}
+          {currentItem && currentItem.kind !== 'video' && (
+            <>
+              <Button
+                variant="secondary"
+                size="icon"
+                className="h-8 w-8 shadow-sm opacity-90 hover:opacity-100"
+                aria-label={t('mediaGallery.zoomOut')}
+                disabled={imageScale <= 1}
+                onClick={() => imageRef.current?.zoomOut()}
+              >
+                <ZoomOut className="size-4" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="secondary"
+                size="icon"
+                className="h-8 w-8 shadow-sm opacity-90 hover:opacity-100"
+                aria-label={t('mediaGallery.zoomIn')}
+                disabled={imageScale >= MAX_ZOOM}
+                onClick={() => imageRef.current?.zoomIn()}
+              >
+                <ZoomIn className="size-4" aria-hidden="true" />
+              </Button>
+            </>
+          )}
           {fullscreenSupported && (
             <Button
               variant="secondary"
@@ -327,7 +380,7 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
           }}
         >
           <CarouselContent className={cn('-ml-4', isFullscreen && 'h-full')}>
-            {items.map(item => (
+            {items.map((item, index) => (
               <CarouselItem key={item.id} className={cn('flex items-center justify-center pl-4 basis-[100%]')}>
                 {item.kind === 'video' ? (
                   // Uploaded clips carry no caption track.
@@ -344,12 +397,14 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
                     )}
                   />
                 ) : (
-                  <img
-                    src={item.uri}
+                  <ZoomableImage
+                    src={fileImageSize(item.uri, 'screen') ?? item.uri}
                     alt={item.alternativeText ?? ''}
-                    draggable={false}
+                    active={index === currentIndex}
+                    ref={index === currentIndex ? imageRef : undefined}
+                    onScaleChange={index === currentIndex ? setImageScale : undefined}
                     className={cn(
-                      'block mx-auto object-contain rounded-md pointer-events-none',
+                      'block mx-auto object-contain rounded-md',
                       isFullscreen ? 'max-h-[calc(100vh-8rem)] max-w-full' : 'max-h-[60vh] max-w-full'
                     )}
                   />

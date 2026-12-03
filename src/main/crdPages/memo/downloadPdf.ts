@@ -9,10 +9,17 @@ export const parseContentDispositionFilename = (header: string | null): string |
   if (!header) {
     return undefined;
   }
-  // `filename*=` (RFC 5987) is ignored on purpose: the server only emits the plain ASCII parameter.
+  // RFC 6266: the UTF-8 `filename*=` wins; the plain parameter is its ASCII stand-in, every other byte an underscore.
+  const extended = /(?:^|;)\s*filename\*=UTF-8''([^;\s]+)/i.exec(header)?.[1];
+  let utf8: string | undefined;
+  try {
+    utf8 = extended && decodeURIComponent(extended);
+  } catch {
+    utf8 = undefined;
+  }
   const quoted = /(?:^|;)\s*filename="(.*?)"/i.exec(header);
   const bare = quoted ? undefined : /(?:^|;)\s*filename=([^;]+)/i.exec(header);
-  const name = (quoted?.[1] ?? bare?.[1])?.trim();
+  const name = (utf8 || quoted?.[1] || bare?.[1])?.trim();
   return name || undefined;
 };
 

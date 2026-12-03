@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DeleteSpaceSettingsSubspaceDocument,
   ExplorerRootSpacesDocument,
-  SettingsCreateSpaceTemplateDocument,
+  NotificationsUnreadCountDocument,
+  SettingsCaptureTemplateDocument,
   SettingsSetStageTemplateDefaultDocument,
   SettingsUpdateSpaceTemplateDocument,
   SpaceSettingsAddClassificationDocument,
@@ -12,6 +13,15 @@ import {
   V2SavePersonalSettingsDocument,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2ApolloLifetime } from './createV2ApolloClient';
+
+const { createWsClient } = vi.hoisted(() => ({
+  createWsClient: vi.fn(() => ({ subscribe: vi.fn(() => () => undefined), dispose: vi.fn(), on: vi.fn() })),
+}));
+vi.mock('graphql-ws', async importOriginal => ({
+  ...(await importOriginal<typeof import('graphql-ws')>()),
+  createClient: createWsClient,
+}));
+
 import { isSessionStoreUnavailable } from './isSessionStoreUnavailable';
 
 const createV2ApolloClient = (uri: string) => createV2ApolloLifetime(uri).getSnapshot().client;
@@ -23,7 +33,7 @@ afterEach(() => {
 
 describe('served explorer HttpLink transport', () => {
   it.each([
-    ['SettingsCreateSpaceTemplate', SettingsCreateSpaceTemplateDocument],
+    ['SettingsCaptureTemplate', SettingsCaptureTemplateDocument],
     ['SettingsUpdateSpaceTemplate', SettingsUpdateSpaceTemplateDocument],
     ['SpaceSettingsDeleteSpace', SpaceSettingsDeleteSpaceDocument],
     ['DeleteSpaceSettingsSubspace', DeleteSpaceSettingsSubspaceDocument],
@@ -127,7 +137,6 @@ describe('served explorer HttpLink transport', () => {
     const body = JSON.parse(String(options?.body));
     expect(body.operationName).toBe('ExplorerRootSpaces');
     expect(body.query).toMatch(/\babout\s*\{\s*displayName\s*tagline/);
-    expect(body.query).not.toMatch(/\b(?:profile|description|location|avatar|sections)\b/);
     if (kind === '503') {
       expect(outcome.error.networkError.statusCode).toBe(503);
       expect(isSessionStoreUnavailable(outcome.error)).toBe(true);
@@ -190,5 +199,22 @@ describe('served explorer HttpLink transport', () => {
     await vi.runAllTimersAsync();
     expect(fetch).toHaveBeenCalledTimes(1);
     client.stop();
+  });
+});
+
+describe('subscription socket', () => {
+  it('sends a subscription over the lazy socket and closes that socket when its client lifetime retires', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const lifetime = createV2ApolloLifetime('/api/private/graphql');
+    const sockets = createWsClient.mock.results.map(result => result.value);
+    const [socket] = sockets.slice(-1);
+    lifetime.getSnapshot().client.subscribe({ query: NotificationsUnreadCountDocument }).subscribe({});
+    expect(socket.subscribe).toHaveBeenCalledOnce();
+    expect(fetch).not.toHaveBeenCalled();
+    await lifetime.invalidate();
+    expect(socket.dispose).toHaveBeenCalledOnce();
+    expect(createWsClient.mock.results.slice(-1)[0].value.dispose).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

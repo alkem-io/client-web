@@ -19,6 +19,7 @@ export type OrgRowData = {
   /** Deterministic accent colour — the avatar fallback background. */
   color: string;
   role: OrgRowRole;
+  canDisassociate: boolean;
   verified: boolean;
   /** Public organization profile URL. Empty when enrichment hasn't resolved yet. */
   profileUrl: string;
@@ -170,15 +171,17 @@ function OrganizationRow({ row, onDisassociate }: { row: OrgRowData; onDisassoci
         <Badge variant="secondary">
           {t(`user.organizations.role.${row.role.toLowerCase()}` as 'user.organizations.role.admin')}
         </Badge>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground hover:text-destructive"
-          onClick={onDisassociate}
-          aria-label={t('user.organizations.disassociate.buttonAria', { name: row.displayName })}
-        >
-          {t('user.organizations.disassociate.button')}
-        </Button>
+        {row.canDisassociate && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground hover:text-destructive"
+            onClick={onDisassociate}
+            aria-label={t('user.organizations.disassociate.buttonAria', { name: row.displayName })}
+          >
+            {t('user.organizations.disassociate.button')}
+          </Button>
+        )}
       </div>
     </li>
   );

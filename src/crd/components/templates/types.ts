@@ -65,6 +65,7 @@ export type TemplateCardData = {
   url?: string;
   /** Owning pack name etc. — only set in library / account-source contexts. */
   ownerLabel?: string;
+  ownerUrl?: string;
   /**
    * Classification-only card header data (product#2161): the card renders a
    * cardinality badge + a preview of the value set (authored order, FR-002b)
@@ -236,6 +237,7 @@ export type TemplatePreviewDialogProps = {
   header: TemplateCardData;
   content?: TemplateContent;
   contentLoading: boolean;
+  contentError?: string;
   /** Shown only when the viewer may edit this template. */
   onEdit?: () => void;
 };

@@ -77,11 +77,12 @@ describe('McpApiKeysCard', () => {
   });
 
   it('no rendered output contains a key value or hash for any listed key', () => {
-    const key: McpApiKeyRowData = { ...baseKey, id: 'key-2', name: 'Test Key' };
+    const key: McpApiKeyRowData = { ...baseKey, id: 'key-2', name: 'Test Key', description: 'Read project resources' };
     renderCard({ keys: [key] });
 
     // Nothing resembling a minted key value (mcp_ prefix) or a hash appears anywhere.
     expect(screen.queryByText(/mcp_/)).not.toBeInTheDocument();
+    expect(screen.getByText('Read project resources')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/mcp_[a-zA-Z0-9]/);
   });
 

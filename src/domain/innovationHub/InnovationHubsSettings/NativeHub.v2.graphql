@@ -1,0 +1,79 @@
+fragment NativeHubDetails on InnovationHub {
+  id
+  url
+  subdomain
+  can { update }
+  tags
+  about {
+    displayName
+    description
+    tagline
+    banner: facets(namespace: "profile", names: ["banner"]) { namespace name value }
+  }
+  host { id }
+  selection { mode statusFilter }
+  curated {
+    role
+    sortOrder
+    node {
+      id
+      entityType
+      ... on Space { ...NativeSpaceCard host { about { displayName } } }
+      ... on InnovationPack { ...NativeInnovationPackCard }
+      ... on Agent { url account { host { about { displayName } } } about { displayName tagline avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value } } }
+    }
+  }
+}
+
+query NativeHubById($id: UUID!) {
+  node(id: $id) { id ...NativeHubDetails }
+}
+
+query NativeHubRibbon($origin: String!) {
+  resolve(url: $origin) { homepage { id about { displayName } } }
+}
+
+query NativeHubSpaces($status: [SpaceStatus!], $after: String) {
+  spaces(filter: { depths: [0], status: $status }, first: 100, after: $after) {
+    edges { node { ...NativeSpaceCard } }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+
+query NativeHubAccountResources($host: UUID!) {
+  node(id: $host) {
+    id
+    ... on Actor {
+      account {
+        id
+        hosted {
+          spaces { id about { ...NativeHubCandidateAbout } }
+          packs { id about { ...NativeHubCandidateAbout } }
+          agents { id about { ...NativeHubCandidateAbout } }
+        }
+      }
+    }
+  }
+}
+
+fragment NativeHubCandidateAbout on About {
+  displayName
+  tagline
+  avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+}
+
+mutation NativeHubSetCurated($owner: UUID!, $targets: [UUID!]!) {
+  setReferences(owner: $owner, role: "item", targets: $targets) { id ...NativeHubDetails }
+}
+
+query NativeHubResourceUrl($url: String!) {
+  resolve(url: $url) {
+    state
+    remainder
+    node {
+      id
+      entityType
+      ... on Space { depth }
+    }
+  }
+}

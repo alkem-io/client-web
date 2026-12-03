@@ -24,7 +24,7 @@ function Probe() {
         language,
         origin,
         kratos,
-        enabled: isFeatureEnabled('landing-page'),
+        enabled: isFeatureEnabled('LANDING_PAGE'),
         services: serverMetadata.services,
       })}
     </pre>
@@ -138,7 +138,7 @@ describe('foundation configuration through the existing context', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  test('uses one narrow credentialed request and reuses actual cached configuration on revisit', async () => {
+  test('uses one anonymous public configuration request and reuses its cache on revisit', async () => {
     let respond!: (response: Response) => void;
     const fetch = vi.fn(
       (_url: RequestInfo | URL, _options?: RequestInit) =>
@@ -164,7 +164,7 @@ describe('foundation configuration through the existing context', () => {
     });
     const options = fetch.mock.calls[0][1];
     const body = JSON.parse(String(options?.body));
-    expect(options?.credentials).toBe('include');
+    expect(options?.credentials).toBe('omit');
     expect(body.operationName).toBe('NativeConfiguration');
     expect(body.query).toMatch(/\bmatrix\s*\{\s*sessionBaseUrl\b/);
     expect(body.query).not.toMatch(/\b(?:storage|vapidPublicKey|assistantCapabilities|notificationKinds)\b/);
@@ -218,5 +218,63 @@ describe('foundation configuration through the existing context', () => {
     vi.useRealTimers();
     await waitFor(() => expect(screen.getByTestId('config')).toHaveTextContent('platform.example.test'));
     expect(fetch).toHaveBeenCalledTimes(6);
+  });
+});
+
+describe('an unreachable server (legacy ConfigProvider #10720: 8 s an attempt, one retry after 2 s, then maintenance)', () => {
+  test('retries once, then shows the unexpected-maintenance page and re-checks every 30 s until the configuration loads', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let reachable = false;
+    const timeout = () => Promise.reject(new DOMException('The operation timed out.', 'TimeoutError'));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => (reachable ? reply() : timeout()))
+    );
+    const Wrapper = setup();
+    const { container } = render(
+      <Wrapper>
+        <Probe />
+      </Wrapper>
+    );
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(screen.queryByTestId('config')).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+    expect(container.querySelector('iframe')?.getAttribute('src')).toMatch(/\/maintenance\/unexpected\.html$/);
+
+    reachable = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30 * 1000);
+    });
+    expect(await screen.findByTestId('config')).toBeVisible();
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  test('a deliberate refusal is not unreachability: it still reaches the error boundary, with no maintenance page', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ errors: [{ message: 'Admission refused' }] }), {
+            status: 403,
+            headers: { 'Content-Type': 'application/json' },
+          })
+      )
+    );
+    const Wrapper = setup();
+    const { container } = render(
+      <Wrapper>
+        <Probe />
+      </Wrapper>
+    );
+    await screen.findByRole('alert');
+    expect(container.querySelector('iframe')).toBeNull();
   });
 });

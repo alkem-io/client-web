@@ -1,14 +1,11 @@
 import { ApolloError } from '@apollo/client';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  useCalloutContentLazyQuery,
-  useCalloutContributionsSortOrderQuery,
-  useCalloutFormResponsesQuery,
-  useSpaceTemplatesManagerQuery,
-  useUpdateContributionsSortOrderMutation,
-} from '@/core/apollo/generated/apollo-hooks';
 import { CalloutFramingType, CalloutVisibility } from '@/core/apollo/generated/graphql-schema';
+import {
+  useCalloutFormSummaryQuery,
+  useSpaceReorderLayoutPostsMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -20,13 +17,14 @@ import { TemplateFormDialog } from '@/crd/components/templates/TemplateFormDialo
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
 import { useCalloutManager } from '@/domain/collaboration/callout/utils/useCalloutManager';
 import { useSpace } from '@/domain/space/context/useSpace';
+import { usePostResponses } from '@/domain/space/hooks/useSpacePage';
 import useSpacePermissionsAndEntitlements from '@/domain/space/hooks/useSpacePermissionsAndEntitlements';
 import type { CalloutFormValues } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
 import type { CalloutMoveActions } from '@/main/crdPages/space/hooks/useCrdCalloutMoveActions';
 import { useSaveAsTemplate } from '@/main/crdPages/templates/useSaveAsTemplate';
 import { CalloutEditConnector } from './CalloutEditConnector';
 import { CollaboraFramingReplaceConnector } from './CollaboraFramingReplaceConnector';
-import { mapCalloutDetailsToFormValues } from './dataMappers/mapCalloutDetailsToFormValues';
+import { mapCalloutModelToFormValues } from './dataMappers/mapCalloutDetailsToFormValues';
 import { mapCalloutToDeletionSummary } from './dataMappers/mapCalloutToDeletionSummary';
 import { deriveCalloutMenuVisibility } from './deriveCalloutMenuVisibility';
 import { TaskBoardColumnsConnector } from './TaskBoardColumnsConnector';
@@ -97,48 +95,38 @@ export function CalloutSettingsConnector({
   const [mutating, setMutating] = useState(false);
 
   const { changeCalloutVisibility, deleteCallout } = useCalloutManager();
-  const [fetchCalloutContent] = useCalloutContentLazyQuery();
 
   // Save-as-template — the level-zero space owns the templates set (upstream useCalloutDetails.ts:37 gate).
   const { entitlements, permissions } = useSpacePermissionsAndEntitlements();
   const canBeSavedAsTemplate = permissions.canSaveAsTemplate && entitlements.entitledToSaveAsTemplate;
-  const { data: templatesManagerData } = useSpaceTemplatesManagerQuery({
-    variables: { spaceId: levelZeroSpaceId ?? '' },
-    skip: !levelZeroSpaceId,
-  });
-  const saveAsTemplatesSetId = templatesManagerData?.lookup.space?.templatesManager?.templatesSet?.id;
-  const saveAs = useSaveAsTemplate({ templatesSetId: saveAsTemplatesSetId, spaceId: levelZeroSpaceId });
+  // The callout is captured by the native createTemplate(kind: POST, source) into the top-level space's library (WP-W5A).
+  const saveAs = useSaveAsTemplate({ templatesSetId: undefined, scopeId: levelZeroSpaceId, spaceId: levelZeroSpaceId });
 
-  // Contributions sort — fetched only while the dialog is open.
-  const { data: sortData, loading: sortLoading } = useCalloutContributionsSortOrderQuery({
-    variables: { calloutId: callout.id },
-    skip: !sortOpen,
-    fetchPolicy: 'cache-and-network',
-  });
-  const [updateContributionsSortOrder, { loading: updatingSort }] = useUpdateContributionsSortOrderMutation();
+  const { responses: treeResponses } = usePostResponses(sortOpen ? callout.calloutsSetId : undefined, callout.id);
+  const sortLoading = sortOpen && !treeResponses;
+  const [reorderResponses, { loading: updatingSort }] = useSpaceReorderLayoutPostsMutation();
 
   // Delete summary of a Form callout: the response total, fetched only while the dialog is open. It is
   // shown only when the viewer reads every response; otherwise the count would be their own rows alone.
   const formId = callout.framing.form?.id;
-  const { data: formResponsesData } = useCalloutFormResponsesQuery({
-    variables: { formID: formId ?? '', first: 1 },
+  const { data: formResponsesData } = useCalloutFormSummaryQuery({
+    variables: { id: formId ?? '' },
     skip: !deleteOpen || !formId,
     fetchPolicy: 'cache-and-network',
   });
-  const formResponses = formResponsesData?.lookup.calloutFormResponses;
-  const formResponseCount = formResponses?.canReadAll ? formResponses.all.total : undefined;
+  const formResponses = formResponsesData?.post;
+  const formResponseCount =
+    formResponses?.can.readAllResponses && formResponses.content?.__typename === 'FormContent'
+      ? formResponses.content.responseCount
+      : undefined;
 
-  const sortableContributions = [...(sortData?.lookup.callout?.contributions ?? [])]
-    .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map(c => ({
-      id: c.id,
-      title:
-        c.post?.profile.displayName ??
-        c.link?.profile.displayName ??
-        c.whiteboard?.profile.displayName ??
-        c.memo?.profile.displayName ??
-        '',
-    }));
+  const sortableContributions = (treeResponses ?? []).map(response => ({
+    id: response.id,
+    title:
+      response.about.displayName ||
+      (response.content?.__typename === 'DocumentContent' ? response.content.document.about?.displayName : undefined) ||
+      '',
+  }));
 
   const collaboraDocument = callout.framing.collaboraDocument;
 
@@ -211,9 +199,9 @@ export function CalloutSettingsConnector({
 
   const handleSortConfirm = async (sortedIds: string[]) => {
     try {
-      await updateContributionsSortOrder({
-        variables: { calloutID: callout.id, contributionIds: sortedIds },
-        refetchQueries: ['CalloutDetails', 'CalloutContributionsSortOrder'],
+      await reorderResponses({
+        variables: { input: { parent: callout.id, ids: sortedIds } },
+        refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail'],
       });
       setSortOpen(false);
     } catch (err) {
@@ -225,19 +213,15 @@ export function CalloutSettingsConnector({
     }
   };
 
-  // Fetch the callout's full content, map it to CRD callout-form values (incl. the whiteboard / memo
-  // body, which the live-edit prefill omits but a template stores statically), then open the dialog.
-  const handleSaveAsTemplate = async () => {
-    const { data } = await fetchCalloutContent({ variables: { calloutId: callout.id } });
-    const loaded = data?.lookup.callout;
-    const body: Partial<CalloutFormValues> = mapCalloutDetailsToFormValues(data);
-    body.memoMarkdown = loaded?.framing.memo?.markdown ?? '';
-    // A template has no host space, so it cannot keep this callout's manual selection
-    // (the template mappers enforce AUTO on submit too); the card variant is kept (FR-006).
+  // Save as template: the dialog opens prefilled from the page's callout and stays editable (WP-W5A).
+  const handleSaveAsTemplate = () => {
+    // The page's native callout fills the dialog; the native server serves no legacy CalloutContent (422).
+    const body: Partial<CalloutFormValues> = mapCalloutModelToFormValues(callout);
     body.selectionMode = 'auto';
     body.selectedIds = [];
     saveAs.openSaveAs({
       kind: 'callout',
+      calloutId: callout.id,
       calloutBody: body,
     });
   };

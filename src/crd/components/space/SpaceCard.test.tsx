@@ -6,6 +6,12 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+vi.mock('@/crd/lib/observeElementSize', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/crd/lib/observeElementSize')>();
+  return { observeElementSize: vi.fn(actual.observeElementSize) };
+});
+
+import { observeElementSize } from '@/crd/lib/observeElementSize';
 import { SpaceCard, type SpaceCardData } from './SpaceCard';
 
 /**
@@ -56,6 +62,32 @@ afterEach(() => {
 });
 
 describe('SpaceCard (characterisation)', () => {
+  test('loads its banner and avatar images eagerly, as legacy (no loading="lazy")', () => {
+    const { container } = render(<SpaceCard space={fullFixture} />);
+    expect(container.querySelectorAll('img').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('img[loading]')).toHaveLength(0);
+  });
+
+  test('loads every image lazily with the lazy-loading feature', () => {
+    const { container } = render(<SpaceCard space={fullFixture} lazyLoading={true} />);
+    const images = container.querySelectorAll('img');
+    expect(images.length).toBeGreaterThan(1);
+    expect(container.querySelectorAll('img[loading="lazy"]')).toHaveLength(images.length);
+  });
+
+  test('observes tag sizes in one shared batch only with the lazy-loading feature', () => {
+    const batchedArgs = () => vi.mocked(observeElementSize).mock.calls.map(call => call[2]);
+    vi.mocked(observeElementSize).mockClear();
+    render(<SpaceCard space={fullFixture} lazyLoading={true} />);
+    expect(batchedArgs().length).toBeGreaterThan(1);
+    expect(batchedArgs().every(Boolean)).toBe(true);
+    cleanup();
+    vi.mocked(observeElementSize).mockClear();
+    render(<SpaceCard space={fullFixture} />);
+    expect(batchedArgs().length).toBeGreaterThan(1);
+    expect(batchedArgs().some(Boolean)).toBe(false);
+  });
+
   test('renders a banner image when bannerImageUrl is set (not the gradient fallback)', () => {
     const { container } = render(<SpaceCard space={fullFixture} />);
     expect(container.querySelector('.aspect-video img')).toHaveAttribute('src', fullFixture.bannerImageUrl);

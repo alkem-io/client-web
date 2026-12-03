@@ -3,3 +3,26 @@
 query PostDetail($id: UUID!) {
   post: node(id: $id) { id entityType ...PostDetail }
 }
+
+query CalloutResponseDocument($id: UUID!) {
+  post: node(id: $id) {
+    id
+    ... on Post {
+      parentPost { id }
+      about { displayName }
+      url
+      can { delete }
+      content {
+        ... on DocumentContent {
+          document {
+            id
+            docType
+            url
+            preview { url }
+            can { edit rename share }
+          }
+        }
+      }
+    }
+  }
+}

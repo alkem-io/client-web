@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
+
+import type { SortableNameListEditorProps } from '@/crd/components/common/SortableNameListEditor';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -9,11 +11,15 @@ vi.mock('react-i18next', () => ({
 
 // Capture the editor props so the test drives rename/reorder/add/delete
 // callbacks and reads back the derived items + per-row errors.
-let editorProps: Record<string, unknown> | undefined;
+let editorProps: SortableNameListEditorProps | undefined;
+function editor() {
+  assert(editorProps, 'Expected the column editor to render');
+  return editorProps;
+}
 vi.mock('@/crd/components/common/SortableNameListEditor', () => ({
-  SortableNameListEditor: (props: Record<string, unknown>) => {
+  SortableNameListEditor: (props: SortableNameListEditorProps) => {
     editorProps = props;
-    const items = props.items as { id: string; name: string; deletable?: boolean }[];
+    const { items } = props;
     return (
       <div data-testid="editor">
         {items.map(item => (
@@ -78,9 +84,12 @@ describe('TaskBoardColumnsDialog', () => {
 
   it('flags an empty name, an overlong name, a comma, and a duplicate', () => {
     renderDialog();
-    const rename = (name: string) =>
-      act(() => (editorProps?.onRename as (id: string, name: string) => void)('col:Doing', name));
-    const currentError = () => (editorProps?.errorFor as (id: string) => string | undefined)('col:Doing');
+    const rename = (name: string) => act(() => editor().onRename('col:Doing', name));
+    const currentError = () => {
+      const { errorFor } = editor();
+      assert(errorFor, 'Expected the column editor to expose validation');
+      return errorFor('col:Doing');
+    };
 
     rename('   ');
     expect(currentError()).toBe('columns.validation.required');
@@ -97,8 +106,8 @@ describe('TaskBoardColumnsDialog', () => {
 
   it('renames changed rows and reorders on Save, then closes', async () => {
     const props = renderDialog();
-    act(() => (editorProps?.onRename as (id: string, name: string) => void)('col:Doing', 'In progress'));
-    act(() => (editorProps?.onReorder as (ids: string[]) => void)(['col:Done', 'col:Backlog', 'col:Doing']));
+    act(() => editor().onRename('col:Doing', 'In progress'));
+    act(() => editor().onReorder(['col:Done', 'col:Backlog', 'col:Doing']));
 
     await save();
 
@@ -118,8 +127,8 @@ describe('TaskBoardColumnsDialog', () => {
         order.push('reorder');
       }),
     });
-    act(() => (editorProps?.onRename as (id: string, name: string) => void)('col:Doing', 'In progress'));
-    act(() => (editorProps?.onReorder as (ids: string[]) => void)(['col:Done', 'col:Backlog', 'col:Doing']));
+    act(() => editor().onRename('col:Doing', 'In progress'));
+    act(() => editor().onReorder(['col:Done', 'col:Backlog', 'col:Doing']));
 
     await save();
 
@@ -129,7 +138,7 @@ describe('TaskBoardColumnsDialog', () => {
 
   it('does not emit a reorder for a pure rename (order unchanged)', async () => {
     const props = renderDialog();
-    act(() => (editorProps?.onRename as (id: string, name: string) => void)('col:Doing', 'In progress'));
+    act(() => editor().onRename('col:Doing', 'In progress'));
 
     await save();
 
@@ -140,8 +149,8 @@ describe('TaskBoardColumnsDialog', () => {
 
   it('does not emit a reorder when only a column is appended', async () => {
     const props = renderDialog();
-    act(() => (editorProps?.onAdd as () => void)());
-    act(() => (editorProps?.onRename as (id: string, name: string) => void)('new:0', 'Review'));
+    act(() => editor().onAdd());
+    act(() => editor().onRename('new:0', 'Review'));
 
     await save();
 
@@ -155,10 +164,10 @@ describe('TaskBoardColumnsDialog', () => {
     const props = renderDialog({
       onAddColumn: vi.fn().mockRejectedValue(new Error('server rejected')),
     });
-    act(() => (editorProps?.onAdd as () => void)());
-    act(() => (editorProps?.onRename as (id: string, name: string) => void)('new:0', 'Review'));
+    act(() => editor().onAdd());
+    act(() => editor().onRename('new:0', 'Review'));
     // Also reorder, so we can prove the reorder never fires after the failed create.
-    act(() => (editorProps?.onReorder as (ids: string[]) => void)(['new:0', 'col:Backlog', 'col:Doing', 'col:Done']));
+    act(() => editor().onReorder(['new:0', 'col:Backlog', 'col:Doing', 'col:Done']));
 
     await save();
 
@@ -168,8 +177,8 @@ describe('TaskBoardColumnsDialog', () => {
 
   it('creates a newly added row on Save (no rename call for it)', async () => {
     const props = renderDialog();
-    act(() => (editorProps?.onAdd as () => void)());
-    act(() => (editorProps?.onRename as (id: string, name: string) => void)('new:0', 'Review'));
+    act(() => editor().onAdd());
+    act(() => editor().onRename('new:0', 'Review'));
     await save();
 
     expect(props.onAddColumn).toHaveBeenCalledWith('Review');
@@ -178,7 +187,7 @@ describe('TaskBoardColumnsDialog', () => {
 
   it('does not persist while any row is invalid', async () => {
     const props = renderDialog();
-    act(() => (editorProps?.onRename as (id: string, name: string) => void)('col:Doing', ''));
+    act(() => editor().onRename('col:Doing', ''));
     await save();
     expect(props.onRenameColumn).not.toHaveBeenCalled();
     expect(props.onReorderColumns).not.toHaveBeenCalled();
@@ -187,7 +196,7 @@ describe('TaskBoardColumnsDialog', () => {
 
   it('confirms before deleting an existing column and reflows to the first, firing the delete on Save', async () => {
     const props = renderDialog();
-    act(() => (editorProps?.onDelete as (id: string) => void)('col:Doing'));
+    act(() => editor().onDelete('col:Doing'));
 
     // The confirm dialog names the column and its reflow target.
     expect(confirmProps?.description).toContain('Doing');
@@ -220,10 +229,10 @@ describe('TaskBoardColumnsDialog', () => {
     });
 
     // Queue a rename (Backlog→Icebox), an add (Review), then delete Doing.
-    act(() => (editorProps?.onRename as (id: string, name: string) => void)('col:Backlog', 'Icebox'));
-    act(() => (editorProps?.onAdd as () => void)());
-    act(() => (editorProps?.onRename as (id: string, name: string) => void)('new:0', 'Review'));
-    act(() => (editorProps?.onDelete as (id: string) => void)('col:Doing'));
+    act(() => editor().onRename('col:Backlog', 'Icebox'));
+    act(() => editor().onAdd());
+    act(() => editor().onRename('new:0', 'Review'));
+    act(() => editor().onDelete('col:Doing'));
     fireEvent.click(screen.getByTestId('confirm-delete'));
 
     await save();
@@ -249,9 +258,9 @@ describe('TaskBoardColumnsDialog', () => {
     });
 
     // Delete "Doing", then rename "Done" → "Doing" (reusing the freed name).
-    act(() => (editorProps?.onDelete as (id: string) => void)('col:Doing'));
+    act(() => editor().onDelete('col:Doing'));
     fireEvent.click(screen.getByTestId('confirm-delete'));
-    act(() => (editorProps?.onRename as (id: string, name: string) => void)('col:Done', 'Doing'));
+    act(() => editor().onRename('col:Done', 'Doing'));
 
     await save();
 
@@ -264,7 +273,7 @@ describe('TaskBoardColumnsDialog', () => {
 
   it('does not emit a reorder when a column is only deleted (surviving order unchanged)', async () => {
     const props = renderDialog();
-    act(() => (editorProps?.onDelete as (id: string) => void)('col:Doing'));
+    act(() => editor().onDelete('col:Doing'));
     fireEvent.click(screen.getByTestId('confirm-delete'));
 
     await save();
@@ -277,7 +286,7 @@ describe('TaskBoardColumnsDialog', () => {
     const props = renderDialog({
       onDeleteColumn: vi.fn().mockRejectedValue(new Error('server rejected')),
     });
-    act(() => (editorProps?.onDelete as (id: string) => void)('col:Doing'));
+    act(() => editor().onDelete('col:Doing'));
     fireEvent.click(screen.getByTestId('confirm-delete'));
 
     await save();
@@ -288,8 +297,8 @@ describe('TaskBoardColumnsDialog', () => {
 
   it('drops a never-persisted new row without a confirmation or a delete call', () => {
     const props = renderDialog();
-    act(() => (editorProps?.onAdd as () => void)());
-    act(() => (editorProps?.onDelete as (id: string) => void)('new:0'));
+    act(() => editor().onAdd());
+    act(() => editor().onDelete('new:0'));
 
     expect(screen.queryByTestId('confirm-delete')).not.toBeInTheDocument();
     expect(props.onDeleteColumn).not.toHaveBeenCalled();

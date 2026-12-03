@@ -1,20 +1,24 @@
-import { render } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const sortOrderOptions = vi.fn();
 const gate = vi.hoisted(() => ({ canSaveAsTemplate: true, entitledToSaveAsTemplate: true }));
 const menuVisibility = vi.hoisted(() => vi.fn((_input: { canBeSavedAsTemplate: boolean }) => ({})));
+const saveAs = vi.hoisted(() => ({ args: vi.fn(), openSaveAs: vi.fn(), menu: vi.fn() }));
+const legacyContent = vi.hoisted(() => vi.fn());
 
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCalloutContentLazyQuery: () => [vi.fn()],
-  useCalloutContributionsSortOrderQuery: () => ({ data: undefined, loading: false }),
-  useCalloutFormResponsesQuery: () => ({ data: undefined }),
-  useSpaceTemplatesManagerQuery: () => ({ data: undefined }),
-  useUpdateContributionsSortOrderMutation: (options: unknown) => {
+  // The legacy CalloutContent read is not served natively (422); the save-as prefill must not ask it.
+}));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useCalloutFormSummaryQuery: () => ({ data: undefined }),
+  useSpaceReorderLayoutPostsMutation: (options: unknown) => {
     sortOrderOptions(options);
     return [vi.fn(), { loading: false }];
   },
 }));
+// The sort dialog's responses are the callout post's children in the page's space tree.
+vi.mock('@/domain/space/hooks/useSpacePage', () => ({ usePostResponses: () => ({ responses: [] }) }));
 vi.mock('@/domain/collaboration/callout/utils/useCalloutManager', () => ({
   useCalloutManager: () => ({ changeCalloutVisibility: vi.fn(), deleteCallout: vi.fn() }),
 }));
@@ -27,14 +31,22 @@ vi.mock('@/domain/space/hooks/useSpacePermissionsAndEntitlements', () => ({
   }),
 }));
 vi.mock('@/main/crdPages/templates/useSaveAsTemplate', () => ({
-  useSaveAsTemplate: () => ({ openSaveAs: vi.fn(), form: {} }),
+  useSaveAsTemplate: (args: unknown) => {
+    saveAs.args(args);
+    return { openSaveAs: saveAs.openSaveAs, form: {} };
+  },
 }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
 vi.mock('@/core/logging/sentry/log', () => ({ error: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('./deriveCalloutMenuVisibility', () => ({ deriveCalloutMenuVisibility: menuVisibility }));
 vi.mock('./dataMappers/mapCalloutToDeletionSummary', () => ({ mapCalloutToDeletionSummary: () => ({}) }));
-vi.mock('@/crd/components/callout/CalloutContextMenu', () => ({ CalloutContextMenu: () => null }));
+vi.mock('@/crd/components/callout/CalloutContextMenu', () => ({
+  CalloutContextMenu: (props: { onSaveAsTemplate?: () => void }) => {
+    saveAs.menu(props);
+    return null;
+  },
+}));
 vi.mock('@/crd/components/callout/CalloutContributionsSortDialog', () => ({
   CalloutContributionsSortDialog: () => null,
 }));
@@ -99,5 +111,60 @@ describe('CalloutSettingsConnector — save as template', () => {
     gate.canSaveAsTemplate = true;
     gate.entitledToSaveAsTemplate = false;
     expect(renderWith('FORM')).toBe(false);
+  });
+});
+
+// WP-W5A: the callout is captured by id into the top-level space's library (native createTemplate(kind: POST, source)).
+describe('CalloutSettingsConnector — save as template captures the callout', () => {
+  it('opens the save-as dialog prefilled from the page callout, with its id and the top-level library', async () => {
+    gate.canSaveAsTemplate = true;
+    gate.entitledToSaveAsTemplate = true;
+    menuVisibility.mockImplementation(() => ({ showSaveAsTemplate: true, saveAsTemplateDisabled: false }));
+    render(
+      <CalloutSettingsConnector
+        callout={
+          {
+            id: 'callout-1',
+            framing: {
+              type: 'NONE',
+              profile: { displayName: 'Callout', description: 'About', tagset: { tags: ['a'] } },
+            },
+            settings: {
+              visibility: 'PUBLISHED',
+              contribution: {
+                enabled: true,
+                allowedTypes: ['POST'],
+                canAddContributions: 'MEMBERS',
+                commentsEnabled: true,
+              },
+              framing: { commentsEnabled: true },
+            },
+            contributionDefaults: { defaultDisplayName: 'Reply', postDescription: 'Say it' },
+            contributions: [],
+          } as never
+        }
+      />
+    );
+    expect(saveAs.args).toHaveBeenLastCalledWith(expect.objectContaining({ scopeId: 'space-1' }));
+    saveAs.menu.mock.calls.at(-1)?.[0].onSaveAsTemplate?.();
+    await waitFor(() => expect(saveAs.openSaveAs).toHaveBeenCalledOnce());
+    expect(saveAs.openSaveAs.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        kind: 'callout',
+        calloutId: 'callout-1',
+        calloutBody: expect.objectContaining({
+          title: 'Callout',
+          description: 'About',
+          tags: ['a'],
+          framingCommentsEnabled: true,
+          responseType: 'post',
+          contributionCommentsEnabled: true,
+          contributionDefaults: expect.objectContaining({ defaultDisplayName: 'Reply', postDescription: 'Say it' }),
+          selectionMode: 'auto',
+        }),
+      })
+    );
+    expect(legacyContent).not.toHaveBeenCalled();
+    menuVisibility.mockImplementation(() => ({}));
   });
 });

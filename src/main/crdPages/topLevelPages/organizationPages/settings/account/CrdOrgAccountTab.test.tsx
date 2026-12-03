@@ -1,24 +1,29 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const deleteMutationHooks = vi.hoisted(() => ({
   space: vi.fn((_options?: unknown) => [vi.fn(), { loading: false }]),
   virtualContributor: vi.fn((_options?: unknown) => [vi.fn(), { loading: false }]),
-  innovationPack: vi.fn((_options?: unknown) => [vi.fn(), { loading: false }]),
-  innovationHub: vi.fn((_options?: unknown) => [vi.fn(), { loading: false }]),
+  catalogue: vi.fn((_options?: unknown) => [vi.fn(), { loading: false }]),
 }));
+
+const readAccount = vi.hoisted(() => vi.fn());
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useAccountInformationQuery: () => ({ data: undefined, loading: false }),
-  useOrganizationAccountQuery: () => ({ data: undefined, loading: false }),
-  useDeleteSpaceMutation: deleteMutationHooks.space,
   useDeleteVirtualContributorOnAccountMutation: deleteMutationHooks.virtualContributor,
-  useDeleteInnovationPackMutation: deleteMutationHooks.innovationPack,
-  useDeleteInnovationHubMutation: deleteMutationHooks.innovationHub,
+}));
+
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2OrganizationAccountTabQuery: readAccount,
+  useV2DeleteHostedSpaceMutation: deleteMutationHooks.space,
+  useV2DeleteHostedCatalogueMutation: deleteMutationHooks.catalogue,
+}));
+vi.mock('@/crd/components/common/ContentUnavailable', () => ({
+  ContentUnavailable: () => <div>Account unavailable</div>,
 }));
 
 vi.mock('@/core/routing/useNavigate', () => ({ default: () => vi.fn() }));
@@ -47,7 +52,15 @@ vi.mock('./orgAccountMapper', () => ({ mapOrgAccountToViewProps: () => ({}) }));
 import CrdOrgAccountTab from './CrdOrgAccountTab';
 
 describe('CrdOrgAccountTab', () => {
+  it('reads the selected organization account once and presents a withheld account', () => {
+    readAccount.mockReturnValue({ data: { node: { account: null } }, loading: false });
+    render(<CrdOrgAccountTab />);
+    expect(readAccount).toHaveBeenLastCalledWith({ variables: { id: 'org-1' }, skip: false });
+    expect(screen.getByText('Account unavailable')).toBeInTheDocument();
+  });
+
   it("leaves a failed delete to the global error handler, so the server's reason is the one message", () => {
+    readAccount.mockReturnValue({ data: { node: { account: { id: 'acct-1' } } }, loading: false });
     render(<CrdOrgAccountTab />);
 
     for (const useDeleteMutation of Object.values(deleteMutationHooks)) {

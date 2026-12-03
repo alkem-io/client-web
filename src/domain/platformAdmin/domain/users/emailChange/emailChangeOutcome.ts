@@ -15,6 +15,9 @@ type OutcomeDefinition = {
 
 const OUTCOME_DEFINITIONS = {
   COMMITTED: { class: 'success', labelKey: 'pages.admin.users.emailChange.outcomes.committed' },
+  REQUESTED: { class: 'success-with-warning', labelKey: 'pages.admin.users.emailChange.outcomes.requested' },
+  PENDING: { class: 'success-with-warning', labelKey: 'pages.admin.users.emailChange.outcomes.pending' },
+  FAILED: { class: 'failure', labelKey: 'pages.admin.users.emailChange.outcomes.failed' },
   DRIFT_RESOLVED: { class: 'success', labelKey: 'pages.admin.users.emailChange.outcomes.driftResolved' },
   SECURITY_SIGNAL_FAILED: {
     class: 'success-with-warning',

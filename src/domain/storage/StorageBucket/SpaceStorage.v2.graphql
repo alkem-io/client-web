@@ -1,0 +1,10 @@
+# The upload limits and permission of a space's storage (Space.storage; hard rule 14: the space owns its bucket and no bucket id
+# is served). Uploads name the space as owner through requestUpload (files.graphql).
+query SpaceStorage($space: UUID!) {
+  node(id: $space) {
+    id
+    ... on Space {
+      storage { maxFileSize allowedMimeTypes can { upload } }
+    }
+  }
+}

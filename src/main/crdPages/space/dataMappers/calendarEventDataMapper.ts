@@ -2,7 +2,7 @@
  * Calendar event data mappers.
  *
  * Boundary between GraphQL fragment shapes (CalendarEventInfoFragment,
- * CalendarEventDetailsFragment, CalendarEventImportUrlsQuery) and the CRD
+ * CalendarEventDetailsFragment, the native EventContent calendar links) and the CRD
  * presentational prop types (SidebarEventItem, EventListItem, EventDetailData,
  * EventFormValues, AddToCalendarLinks).
  *
@@ -18,6 +18,7 @@
 import type { CalendarEventDetailsFragment, CalendarEventInfoFragment } from '@/core/apollo/generated/graphql-schema';
 import type { CalendarLink } from '@/core/apollo/generated-v2/graphql-schema';
 import { fromWholeDayWire } from '@/core/utils/time/wholeDayDate';
+import { platformBaseAddress } from '@/main/constants/endpoints';
 
 // -----------------------------------------------------------------------------
 // CRD prop types (re-declared here per project convention — no barrel imports
@@ -203,14 +204,17 @@ export function mapCalendarEventDetailsToDetailData(
   };
 }
 
+// Google and Outlook links are absolute; the ICS link is the server's REST path (/calendar/event/<id>/ics, server
+// app.CalendarICSPath), served from the platform origin like the GraphQL and assistant endpoints.
 export function mapCalendarEventLinks(
   displayName: string,
   links: Pick<CalendarLink, 'provider' | 'url'>[]
 ): AddToCalendarLinks {
+  const icsPath = links.find(link => link.provider === 'ics')?.url;
   return {
     googleUrl: links.find(link => link.provider === 'google')?.url ?? '',
     outlookUrl: links.find(link => link.provider === 'outlook')?.url ?? '',
-    icsUrl: links.find(link => link.provider === 'ics')?.url ?? '',
+    icsUrl: icsPath ? new URL(icsPath, platformBaseAddress || window.location.origin).href : '',
     icsFilename: `${displayName.replace(/[^\w.-]+/g, '_') || 'event'}.ics`,
   };
 }

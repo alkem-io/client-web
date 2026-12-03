@@ -2,6 +2,7 @@ import { Bot } from 'lucide-react';
 import { Trans, useTranslation } from 'react-i18next';
 import { usePageTitle } from '@/core/routing/usePageTitle';
 import type { BreadcrumbTrailItem } from '@/crd/components/common/BreadcrumbsTrail';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { VCPublicProfileView } from '@/crd/components/virtualContributor/VCPublicProfileView';
 import { CrdNotFoundView } from '@/main/crdPages/error/CrdNotFoundView';
 import { buildSettingsUrl } from '@/main/routing/urlBuilders';
@@ -9,7 +10,6 @@ import { useSetBreadcrumbs } from '@/main/ui/breadcrumbs/BreadcrumbsContext';
 import { useCrdVCProfilePageData } from './useCrdVCProfilePageData';
 import {
   computeSettingsHref,
-  extractVcKeywords,
   mapHostCard,
   mapVCAiEngine,
   mapVCFunctionality,
@@ -23,9 +23,10 @@ export const CrdVCProfilePage = () => {
   const { t } = useTranslation('crd-profilePages');
   const { t: tBase } = useTranslation();
   const {
-    virtualContributor,
+    keywords,
     vc,
     myPrivileges,
+    error,
     isNotFoundError,
     bokSpaceProfile,
     hasSpaceProfileReadAccess,
@@ -34,9 +35,9 @@ export const CrdVCProfilePage = () => {
     loading,
   } = useCrdVCProfilePageData();
 
-  usePageTitle(virtualContributor?.profile?.displayName);
+  usePageTitle(vc.profile.displayName);
 
-  const breadcrumbDisplayName = virtualContributor?.profile?.displayName ?? '';
+  const breadcrumbDisplayName = vc.profile.displayName;
   const breadcrumbItems: BreadcrumbTrailItem[] = breadcrumbDisplayName
     ? [{ label: breadcrumbDisplayName, icon: Bot }]
     : [];
@@ -45,6 +46,8 @@ export const CrdVCProfilePage = () => {
   if (isNotFoundError) {
     return <CrdNotFoundView />;
   }
+
+  if (error) return <ContentUnavailable />;
 
   const profile = vc.profile;
 
@@ -70,12 +73,6 @@ export const CrdVCProfilePage = () => {
   const references = mapVcReferences(profile.references);
   const host = mapHostCard(vc);
   const settingsUrl = computeSettingsHref(vc, myPrivileges, buildSettingsUrl);
-
-  // Hero: type badge + Keywords chip row (FR-030).
-  // `tagsets` is not on `VirtualContributorModelFull`; read from the raw
-  // GraphQL profile (the runtime shape includes tagsets per
-  // VirtualContributorProfileWithModelCard.graphql).
-  const keywords = extractVcKeywords(virtualContributor?.profile?.tagsets);
 
   // Right column — redesigned VCContentView (Functionality / AI Engine / Monitoring).
   const contentLabels = {

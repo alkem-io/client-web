@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { ClosestAncestor } from '@/core/40XErrorHandler/40XErrors';
-import { useSpaceCardQuery } from '@/core/apollo/generated/apollo-hooks';
 import { UrlType } from '@/core/apollo/generated/graphql-schema';
+import { useNativeSpaceCardQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import useNavigate from '@/core/routing/useNavigate';
 import { CrdRedirectDialog } from '@/crd/components/error/CrdRedirectDialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Skeleton } from '@/crd/primitives/skeleton';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
 const REDIRECT_COUNTDOWN_SECONDS = 10;
 
@@ -16,11 +17,11 @@ type AncestorSpaceCardSlotProps = {
 
 /**
  * Inline space card rendered inside the CRD redirect dialog. Kept in the
- * integration layer so we don't pull `useSpaceCardQuery` into `src/crd/`.
+ * integration layer so we don't pull the native card read (NativeSpaceCard) into `src/crd/`.
  */
 function AncestorSpaceCardSlot({ spaceId }: AncestorSpaceCardSlotProps) {
-  const { data, loading } = useSpaceCardQuery({
-    variables: { spaceId },
+  const { data, loading } = useNativeSpaceCardQuery({
+    variables: { id: spaceId },
     skip: !spaceId,
   });
 
@@ -33,20 +34,19 @@ function AncestorSpaceCardSlot({ spaceId }: AncestorSpaceCardSlotProps) {
     );
   }
 
-  if (!data?.lookup.space) {
+  const space = data?.node?.__typename === 'Space' ? data.node : undefined;
+  if (!space) {
     return null;
   }
 
-  const space = data.lookup.space;
-  const profile = space.about.profile;
-  const avatarUrl = profile.avatar?.uri;
-  const cardBannerUrl = profile.cardBanner?.uri;
-  const displayName = profile.displayName;
+  const avatarUrl = aboutImage(space.about, 'avatar')?.uri;
+  const cardBannerUrl = aboutImage(space.about, 'card')?.uri;
+  const displayName = space.about.displayName ?? '';
   const initial = displayName.charAt(0).toUpperCase();
 
   return (
     <a
-      href={profile.url}
+      href={space.url ?? undefined}
       className="flex items-center gap-3 rounded-md border bg-card p-3 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       {cardBannerUrl ? (

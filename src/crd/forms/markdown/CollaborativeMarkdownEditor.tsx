@@ -5,7 +5,7 @@ import { Loading } from '@/crd/components/common/Loading';
 import { cn } from '@/crd/lib/utils';
 import type { CollabProviderLike, YDocLike } from './collabProviderTypes';
 import { MarkdownToolbar } from './MarkdownToolbar';
-import { buildCrdMarkdownExtensions } from './sharedExtensions';
+import { type AttachImageSource, buildCrdMarkdownExtensions } from './sharedExtensions';
 import './styles.css';
 
 type CollaborativeMarkdownEditorProps = {
@@ -17,6 +17,7 @@ type CollaborativeMarkdownEditorProps = {
   onReady?: (editor: Editor) => void;
   className?: string;
   onImageUpload?: (file: File) => Promise<string>;
+  attachImageSource?: AttachImageSource;
   iframeAllowedUrls?: string[];
   onError?: (message: string) => void;
   hideImageOptions?: boolean;
@@ -44,6 +45,7 @@ function CollaborativeMarkdownEditorLazy({
   onReady,
   className,
   onImageUpload,
+  attachImageSource,
   iframeAllowedUrls,
   onError,
   hideImageOptions,
@@ -64,6 +66,7 @@ function CollaborativeMarkdownEditorLazy({
     disabled,
     ariaLabel: placeholder ?? t('editor.toolbar'),
     onImageUpload,
+    attachImageSource,
     onError,
   });
 
@@ -95,6 +98,7 @@ function CollaborativeMarkdownEditorLazy({
         collaborative={true}
         className="border-b border-border bg-muted/30 shrink-0"
         onImageUpload={onImageUpload}
+        attachImageSource={attachImageSource}
         iframeAllowedUrls={iframeAllowedUrls}
         onError={onError}
         hideImageOptions={hideImageOptions}

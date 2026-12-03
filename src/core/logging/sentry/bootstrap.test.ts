@@ -32,7 +32,7 @@ const sessionsSent = () =>
 const sampleRate = () =>
   Sentry.getClient()
     ?.getOptions()
-    .tracesSampler?.({ name: 'navigation', inheritOrSampleWith: rate => rate });
+    .tracesSampler?.({ name: 'navigation', attributes: {}, inheritOrSampleWith: rate => rate });
 const keepsBreadcrumb = () => {
   Sentry.getIsolationScope().clearBreadcrumbs();
   Sentry.addBreadcrumb({ message: 'clicked' });
@@ -55,8 +55,8 @@ beforeEach(() => {
 afterEach(async () => {
   await Sentry.getClient()?.close(0);
   Sentry.getCurrentScope().setClient(undefined);
-  Sentry.getCurrentScope().clear();
-  Sentry.getIsolationScope().clear();
+  Sentry.getCurrentScope().clearBreadcrumbs().setSession();
+  Sentry.getIsolationScope().clearBreadcrumbs().setSession();
   Reflect.deleteProperty(window, 'Capacitor');
   vi.restoreAllMocks();
 });

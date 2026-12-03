@@ -9,8 +9,7 @@ import type {
   CreateInnovationHubErrors,
   CreateInnovationHubValues,
 } from '@/crd/components/innovationHub/createInnovationHub.types';
-import { StorageConfigContextProvider } from '@/domain/storage/StorageBucket/StorageConfigContext';
-import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
+import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
 import { type CreateInnovationHubErrorCode, validateCreateInnovationHub } from './createInnovationHubSchema';
 import { useCreateInnovationHub } from './useCreateInnovationHub';
 
@@ -27,8 +26,7 @@ const EMPTY: CreateInnovationHubValues = { subdomain: '', name: '', tagline: '',
 /**
  * Integration connector for the CRD Create Innovation Hub dialog. Replaces the MUI
  * `CreateInnovationHubDialog` at the account-tab entry points. Mirrors
- * `CrdCreateInnovationPackDialog`: account-scoped storage context (markdown image
- * uploads) behind a local Suspense boundary, form state + validation, and the
+ * `CrdCreateInnovationPackDialog`: native account-scoped Markdown uploads behind a local Suspense boundary, form state + validation, and the
  * `useCreateInnovationHub` hook (List-type hub, empty filter, no navigation).
  */
 export function CrdCreateInnovationHubDialog({
@@ -38,11 +36,9 @@ export function CrdCreateInnovationHubDialog({
   onClose,
 }: CrdCreateInnovationHubDialogProps) {
   return (
-    <StorageConfigContextProvider locationType="account" accountId={accountId} skip={!open}>
-      <Suspense fallback={null}>
-        <Connector accountId={accountId} accountName={accountName} open={open} onClose={onClose} />
-      </Suspense>
-    </StorageConfigContextProvider>
+    <Suspense fallback={null}>
+      <Connector accountId={accountId} accountName={accountName} open={open} onClose={onClose} />
+    </Suspense>
   );
 }
 
@@ -52,7 +48,7 @@ function Connector({ accountId, accountName, open, onClose }: CrdCreateInnovatio
   const handleError = useApolloErrorHandler();
   // A failure that carries no Apollo error gets the generic message.
   const { t: tCore } = useTranslation();
-  const md = useMarkdownEditorIntegration({ temporaryLocation: true });
+  const md = useNativeMarkdownUpload(accountId);
 
   const [value, setValue] = useState<CreateInnovationHubValues>(EMPTY);
   // Surface a field's error only once it's been touched — so the dialog opens clean.

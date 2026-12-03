@@ -1,48 +1,15 @@
-import {
-  PollDetailsFragmentDoc,
-  usePollOptionsChangedSubscription,
-  usePollVoteUpdatedSubscription,
-} from '@/core/apollo/generated/apollo-hooks';
+import { usePollPostChangedSubscription } from '@/core/apollo/generated-v2/apollo-hooks';
 
 type UsePollSubscriptionsParams = {
   pollId: string | undefined;
   skip?: boolean;
 };
 
+/** A native poll is its post (pollId is the post id). Upstream's pollVoteUpdated and pollOptionsChanged are one server
+ * field, postChanged; Apollo writes the pushed post into the cached post by id, the write upstream made by hand. */
 export const usePollSubscriptions = ({ pollId, skip = false }: UsePollSubscriptionsParams) => {
-  const shouldSkip = skip || !pollId;
-
-  usePollVoteUpdatedSubscription({
-    variables: { pollID: pollId! },
-    skip: shouldSkip,
-    onData: ({ client, data: subscriptionData }) => {
-      const poll = subscriptionData.data?.pollVoteUpdated.poll;
-      if (!poll) {
-        return;
-      }
-      client.cache.writeFragment({
-        id: client.cache.identify({ __typename: 'Poll', id: poll.id }),
-        fragment: PollDetailsFragmentDoc,
-        fragmentName: 'PollDetails',
-        data: poll,
-      });
-    },
-  });
-
-  usePollOptionsChangedSubscription({
-    variables: { pollID: pollId! },
-    skip: shouldSkip,
-    onData: ({ client, data: subscriptionData }) => {
-      const poll = subscriptionData.data?.pollOptionsChanged.poll;
-      if (!poll) {
-        return;
-      }
-      client.cache.writeFragment({
-        id: client.cache.identify({ __typename: 'Poll', id: poll.id }),
-        fragment: PollDetailsFragmentDoc,
-        fragmentName: 'PollDetails',
-        data: poll,
-      });
-    },
+  usePollPostChangedSubscription({
+    variables: { post: pollId ?? '' },
+    skip: skip || !pollId,
   });
 };

@@ -1,4 +1,8 @@
 import type { PollResultsDetail, PollResultsVisibility, PollStatus } from '@/core/apollo/generated/graphql-schema';
+import type { PostBodyFragment } from '@/core/apollo/generated-v2/graphql-schema';
+
+/** A native poll's content on its post (the post's contentKind is poll; calloutDataMapper reads it the same way). */
+export type PollPostContent = Extract<NonNullable<PostBodyFragment['content']>, { __typename: 'PollContent' }>;
 
 export type PollSettingsModel = {
   allowContributorsAddOptions: boolean;

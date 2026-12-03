@@ -131,7 +131,7 @@ export type CalloutFormValues = {
    * blob URL wins when the user re-opens the inline editor and saves (it reflects the
    * just-saved state); this URL is the placeholder for "loaded but not re-edited yet".
    * Populated by `calloutTemplateContentToFormValues` (Callout-template edit/duplicate prefill)
-   * and by `mapCalloutDetailsToFormValues` (live-callout edit prefill, when present). D16, 2026-05-18.
+   * and by `mapCalloutModelToEditFormValues` (live-callout edit prefill, when present). D16, 2026-05-18.
    */
   whiteboardPreviewServerUrl?: string;
   whiteboardConfigured: boolean;

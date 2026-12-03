@@ -82,6 +82,15 @@ const uriInputs = () => screen.getAllByLabelText('references.uriLabel') as HTMLI
 const descriptionInputs = () => screen.getAllByLabelText('references.descriptionLabel') as HTMLInputElement[];
 const paperclips = () => screen.getAllByRole('button', { name: 'references.attachFile' });
 
+test('keeps a native reference file URL when the field loses focus', () => {
+  const uri = '/api/files/01940000-0000-7000-8000-000000000000';
+  render(<Host initial={[{ ...emptyRow, uri }]} onFileUpload={vi.fn()} />);
+  const [field] = uriInputs();
+  fireEvent.blur(field);
+  expect(field).toBeValid();
+  expect(field).toHaveValue(uri);
+});
+
 describe('ReferencesEditor — several files on one paperclip', () => {
   test('the first result fills the empty clicked row, later ones are appended, uploading files are listed', async () => {
     const { upload, calls } = createControlledUpload();

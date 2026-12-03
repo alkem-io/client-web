@@ -40,7 +40,11 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function fileImageSize(url: string | undefined, size: 'small' | 'card') {
-  const file = /^\/api\/files\/([0-9a-f-]{36})$/i.exec(url ?? '');
-  return file ? `/api/files/${file[1]}?size=${size}` : url;
+export function fileIdFromUrl(url: string | undefined) {
+  return /^\/api\/files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(url?.trim() ?? '')?.[1];
+}
+
+export function fileImageSize(url: string | undefined, size: 'small' | 'card' | 'screen') {
+  const file = fileIdFromUrl(url);
+  return file ? `/api/files/${file}?size=${size}` : url;
 }

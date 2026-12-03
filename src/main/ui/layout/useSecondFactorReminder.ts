@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSecondFactorRequirementQuery } from '@/core/apollo/generated/apollo-hooks';
+import { useV2SecondFactorRequirementQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useAuthenticationContext } from '@/core/auth/authentication/hooks/useAuthenticationContext';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { buildSettingsTabUrl } from '@/main/routing/urlBuilders';
@@ -25,19 +25,18 @@ const readDismissed = (): string | null => {
  */
 export function useSecondFactorReminder() {
   const { secondFactorRequired } = useAuthenticationContext();
-  // The signed-in state comes from the native current user: root mounts no AuthenticationProvider.
   const { isAuthenticated, userModel } = useCurrentUserContext();
-  const { data } = useSecondFactorRequirementQuery({ skip: !isAuthenticated || secondFactorRequired });
+  const { data } = useV2SecondFactorRequirementQuery({ skip: !isAuthenticated || secondFactorRequired });
   const [dismissedBy, setDismissedBy] = useState(readDismissed);
 
   const userId = userModel?.id;
-  const requirement = data?.me.secondFactorRequirement;
+  const requirement = data?.viewer.secondFactorRequirement;
   const deadline = requirement?.deadline ? new Date(requirement.deadline) : undefined;
   const securityHref = buildSettingsTabUrl(userModel?.profile?.url, 'security', 'two-step-verification');
   const visible =
     !secondFactorRequired &&
     dismissedBy !== userId &&
-    Boolean(requirement?.covered && !requirement.satisfied) &&
+    Boolean(requirement?.covered && (!requirement.satisfied || requirement.secondWayNeeded)) &&
     deadline !== undefined &&
     deadline.getTime() > Date.now() &&
     Boolean(securityHref);

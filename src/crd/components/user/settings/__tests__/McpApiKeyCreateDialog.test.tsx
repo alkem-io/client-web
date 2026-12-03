@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import commonEn from '@/crd/i18n/common/common.en.json';
 import contributorSettingsEn from '@/crd/i18n/contributorSettings/contributorSettings.en.json';
 import { McpApiKeyCreateDialog } from '../McpApiKeyCreateDialog';
 
@@ -21,7 +22,7 @@ const i18n = createInstance();
 beforeAll(async () => {
   await i18n.init({
     lng: 'en',
-    resources: { en: { 'crd-contributorSettings': contributorSettingsEn } },
+    resources: { en: { 'crd-contributorSettings': contributorSettingsEn, 'crd-common': commonEn } },
     interpolation: { escapeValue: false },
   });
 });
@@ -74,17 +75,19 @@ describe('McpApiKeyCreateDialog', () => {
     expect(screen.getByText(/must be in the future/i)).toBeInTheDocument();
   });
 
-  it('submits with the trimmed name and selected operations when valid', () => {
+  it('submits the trimmed name and description with the selected operations', () => {
     const onCreate = vi.fn();
     renderDialog({ onCreate });
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: '  Claude Desktop  ' } });
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: '  Read project resources  ' } });
     fireEvent.click(screen.getByText('Read'));
     fireEvent.click(screen.getByText('Tools'));
     fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
 
     expect(onCreate).toHaveBeenCalledWith({
       name: 'Claude Desktop',
+      description: 'Read project resources',
       operations: ['read', 'tools'],
       expiresAt: undefined,
     });

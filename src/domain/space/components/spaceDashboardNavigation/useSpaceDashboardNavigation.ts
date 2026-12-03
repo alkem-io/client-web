@@ -1,6 +1,6 @@
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { pageSpace } from '@/domain/space/context/spacePageShellMapper';
-import { treeSubspaces, useSpacePageData, useSpaceTree } from '@/domain/space/hooks/useSpacePage';
+import { treeSubspaces, useSpaceNavigation, useSpacePageData } from '@/domain/space/hooks/useSpacePage';
 
 interface UseSpaceDashboardNavigationProps {
   spaceId: string | undefined;
@@ -14,7 +14,7 @@ interface UseSpaceDashboardNavigationProps {
  */
 const useSpaceDashboardNavigation = ({ spaceId, skip }: UseSpaceDashboardNavigationProps) => {
   const id = skip ? undefined : spaceId;
-  const { tree, notServed } = useSpaceTree(id);
+  const { tree, notServed } = useSpaceNavigation(id);
   const space = pageSpace(useSpacePageData(id, 'space')?.node, id);
   const showPins = (space?.settings as { sort_mode?: string } | null | undefined)?.sort_mode !== 'custom';
   const rows = space && treeSubspaces(tree, !showPins)?.slice(0, 7);

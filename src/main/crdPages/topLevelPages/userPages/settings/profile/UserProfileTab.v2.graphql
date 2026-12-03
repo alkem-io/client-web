@@ -1,0 +1,79 @@
+# Profile tab read: the native User face (actors.graphql extend type User): names and email (READ_USER_PII), about
+# (location JSON, the profile.avatar facet), the core.skills and core.keywords labels and the links (role linkedin, bsky,
+# github or reference; importer about/source.sql:12). This schema has no phone read, so the tab shows the phone
+# unavailable. The avatar limits come from Config.visualConstraints, the reference file limits from Config.storage.
+query V2UserProfileTab($id: UUID!) {
+  node(id: $id) {
+    id
+    entityType
+    ... on User {
+      firstName
+      lastName
+      email
+      skills
+      keywords
+      about {
+        displayName
+        tagline
+        description
+        location
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+      }
+      links {
+        id
+        role
+        uri
+        title
+        description
+      }
+    }
+  }
+  config {
+    # the platform's file limits: the user's reference files are checked against them before upload
+    storage {
+      maxFileSize
+      allowedMime
+    }
+    visualConstraints {
+      name
+      minWidth
+      maxWidth
+      minHeight
+      maxHeight
+      aspectRatio
+    }
+  }
+}
+
+# Names travel as identity fields (the user type's identity_fields firstName/lastName); the rest is about.
+mutation V2UpdateUserProfile($id: UUID!, $about: UpdateAboutInput, $fields: JSON) {
+  updateActor(id: $id, about: $about, fields: $fields) {
+    id
+  }
+}
+
+mutation V2UserProfileSetLabels($entity: UUID!, $name: String!, $values: [String!]!) {
+  setLabels(input: { entity: $entity, name: $name, values: $values }) {
+    id
+  }
+}
+
+mutation V2UserProfileUpsertLink(
+  $owner: UUID!
+  $id: UUID
+  $role: String!
+  $uri: String!
+  $title: String
+  $description: String
+  $file: UUID
+) {
+  upsertLink(owner: $owner, id: $id, role: $role, uri: $uri, title: $title, description: $description, file: $file) {
+    id
+  }
+}
+
+mutation V2UserProfileDeleteLink($id: UUID!) {
+  deleteLink(id: $id) {
+    id
+  }
+}

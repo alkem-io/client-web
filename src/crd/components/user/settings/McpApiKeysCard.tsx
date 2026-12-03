@@ -179,6 +179,7 @@ function McpApiKeyRow({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-col gap-1">
           <p className="text-body-emphasis">{apiKey.name}</p>
+          {apiKey.description && <p className="text-body text-muted-foreground">{apiKey.description}</p>}
           <div className="flex flex-wrap items-center gap-1">
             <Badge variant={STATUS_BADGE_VARIANT[apiKey.status]}>
               {t(`user.security.mcpApiKeys.status.${apiKey.status}`)}

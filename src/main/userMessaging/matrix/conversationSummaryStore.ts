@@ -1,4 +1,4 @@
-import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk';
+import type { MatrixClient, MatrixEvent, Room, RoomEvent } from 'matrix-js-sdk';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import {
@@ -14,7 +14,6 @@ import {
   CLIENT_ROOM,
   CLIENT_SYNC,
   FAVOURITE_TAG,
-  FULLY_READ,
   fetchBackward,
   homeserverOf,
   isFavourite,
@@ -23,12 +22,11 @@ import {
   nativeMatrixId,
   notificationCount,
   ownUserId,
-  ROOM_ACCOUNT_DATA,
   ROOM_LOCAL_ECHO_UPDATED,
   ROOM_REDACTION,
   ROOM_TAGS,
   ROOM_TIMELINE,
-  ROOM_UNREAD_NOTIFICATIONS,
+  ROOM_TIMELINE_RESET,
 } from './matrixRooms';
 
 type RoomSummary = {
@@ -44,16 +42,15 @@ type RoomSummary = {
 
 type Summaries = ReadonlyMap<string, RoomSummary>;
 
-// At most this many rooms compute at once.
 const MAX_CONCURRENT_ROOMS = 10;
-// Progressive backward batches when the latest message is not in memory.
-const BATCH_SIZES = [5, 10, 20, 50, 200];
+// Progressive lookback for a preview, with at most 100 events in each request.
+const BATCH_SIZES = [5, 10, 20, 50, 100, 100];
 
 /**
  * Per-conversation latest message, unread count and pin, computed from sync
  * for the rooms some hook currently watches. A room is computed once when
  * first watched (or once its Matrix room appears), then again only when its
- * own timeline or read marker changes. The pin follows the room's tags.
+ * own timeline changes. The badge follows sync's count; the pin follows room tags.
  */
 class ConversationSummaryStore {
   private readonly watchers = new Map<string, number>();
@@ -67,7 +64,8 @@ class ConversationSummaryStore {
   private readonly stale = new Set<string>();
   // Rooms with a pin write in flight, and whether their tags changed meanwhile.
   private readonly pinWrites = new Map<string, boolean>();
-  // The rooms where a ring counts as an entry (the latest one, and a missed one as unread).
+  private readonly unreadListeners = new WeakSet<Room>();
+  // The rooms where a ring counts as a timeline entry.
   private ringRooms: ReadonlySet<string> = new Set();
   private groupCallRooms: ReadonlySet<string> = new Set();
   // Rooms with a ring still ringing, computed again once it stops.
@@ -83,6 +81,12 @@ class ConversationSummaryStore {
       }) as never
     );
     client.on(
+      ROOM_TIMELINE_RESET as never,
+      ((room: Room | undefined) => {
+        if (room) this.touchMatrixRoom(room.roomId);
+      }) as never
+    );
+    client.on(
       ROOM_REDACTION as never,
       ((_event: MatrixEvent, room: Room) => {
         this.touchMatrixRoom(room.roomId);
@@ -91,21 +95,6 @@ class ConversationSummaryStore {
     client.on(
       ROOM_LOCAL_ECHO_UPDATED as never,
       ((_event: MatrixEvent, room: Room) => {
-        this.touchMatrixRoom(room.roomId);
-      }) as never
-    );
-    client.on(
-      ROOM_ACCOUNT_DATA as never,
-      ((event: MatrixEvent, room: Room) => {
-        if (event.getType() === FULLY_READ) {
-          this.touchMatrixRoom(room.roomId);
-        }
-      }) as never
-    );
-    // The homeserver's unread count for a room changed on sync.
-    client.on(
-      ROOM_UNREAD_NOTIFICATIONS as never,
-      ((_counts: unknown, room: Room) => {
         this.touchMatrixRoom(room.roomId);
       }) as never
     );
@@ -299,11 +288,22 @@ class ConversationSummaryStore {
       return;
     }
     this.stale.delete(alkemioRoomId);
+    // The SDK emits count changes on the Room, including syncs with no timeline events.
+    if (!this.unreadListeners.has(room)) {
+      this.unreadListeners.add(room);
+      room.on('Room.UnreadNotifications' as RoomEvent.UnreadNotifications, () => {
+        const summary = this.summaries.get(alkemioRoomId);
+        const unreadCount = notificationCount(room);
+        if (summary && summary.unreadCount !== unreadCount) {
+          this.publish(alkemioRoomId, { ...summary, unreadCount });
+        }
+      });
+    }
     try {
       const homeserver = homeserverOf(this.client);
       const fetchBatch = fetchBackward(this.client, matrixRoomId);
       const loaded = liveEvents(room);
-      // A ring rings, is missed and counts as unread only in a 1:1; a group call is just an entry.
+      // Only a 1:1 call rings. A group call is a timeline entry.
       const withRings = this.ringRooms.has(alkemioRoomId);
       const inGroup = this.groupCallRooms.has(alkemioRoomId);
       // Read before the history is fetched: a ring that stops ringing meanwhile still gets its timer below.
@@ -312,14 +312,13 @@ class ConversationSummaryStore {
         withCalls: withRings || inGroup,
         inGroup,
       });
-      // The homeserver's own count, delivered by sync: the single source of truth.
       const unreadCount = notificationCount(room);
       // An existing pin is kept: tags changes and the user's own toggle own it.
       const pinned = this.summaries.get(alkemioRoomId)?.pinned ?? isFavourite(room);
       const ringing = withRings ? ringingRingOf(loaded, ownUserId(this.client), now) : undefined;
       const ringAt = withRings ? newestRingAt(loaded, ownUserId(this.client)) : undefined;
       this.publish(alkemioRoomId, { lastMessage, unreadCount, pinned, ringing, ringAt });
-      // A ring is no preview or unread while it rings, and no event arrives when it stops.
+      // The preview changes when a ring stops even if no event arrives.
       clearTimeout(this.ringEnds.get(alkemioRoomId));
       const until = withRings ? ringingUntil(loaded, now) : undefined;
       if (until === undefined) {
@@ -355,7 +354,7 @@ class ConversationSummaryStore {
       if (found) {
         return found;
       }
-      if (!end || events.length < batchSize) {
+      if (!end) {
         return undefined;
       }
       from = end;
@@ -409,5 +408,5 @@ const displayedUnreadCount = (
   viewedRoomId: string | null | undefined
 ): number => (alkemioRoomId === viewedRoomId ? 0 : (summaries?.get(alkemioRoomId)?.unreadCount ?? 0));
 
-export { ConversationSummaryStore, displayedUnreadCount, storeFor, useConversationSummaries };
 export type { RoomSummary, Summaries };
+export { ConversationSummaryStore, displayedUnreadCount, storeFor, useConversationSummaries };

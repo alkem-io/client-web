@@ -1,5 +1,6 @@
 import { Bot, LayoutDashboard, Package, Sparkles } from 'lucide-react';
 import { isValidElement, type Key, type ReactNode } from 'react';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import type { ResourceTabKey } from '@/crd/components/common/ProfileResourceTabStrip';
 import type { SimpleResourceCardItem, VirtualContributorCardItem } from '@/crd/components/common/profileTypes';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
@@ -15,6 +16,7 @@ function asListItems(nodes: ReactNode[]) {
 
 export type OrganizationResourceSectionsProps = {
   activeTab: ResourceTabKey;
+  hostedUnavailable?: boolean;
   hostedVirtualContributors: VirtualContributorCardItem[];
   /** Backend field: `account.innovationPacks`. UI label: "Template Packs". */
   hostedInnovationPacks: SimpleResourceCardItem[];
@@ -39,6 +41,7 @@ export type OrganizationResourceSectionsProps = {
 
 export function OrganizationResourceSections({
   activeTab,
+  hostedUnavailable,
   hostedVirtualContributors,
   hostedInnovationPacks,
   hostedInnovationHubs,
@@ -47,7 +50,7 @@ export function OrganizationResourceSections({
   labels,
 }: OrganizationResourceSectionsProps) {
   if (activeTab === 'otherResources') {
-    // The page only shows this tab when at least one sub-section has items.
+    if (hostedUnavailable) return <ContentUnavailable />;
     return (
       <div className="space-y-10">
         {hostedVirtualContributors.length > 0 ? (
@@ -56,7 +59,6 @@ export function OrganizationResourceSections({
             icon={<Bot className="w-4 h-4" aria-hidden="true" />}
           >
             {/* biome-ignore lint/a11y/noRedundantRoles: Tailwind preflight removes list-style */}
-            {/* biome-ignore lint/a11y/useSemanticElements: role="list" needed to restore semantics after Tailwind reset */}
             <ul role="list" className="grid grid-cols-1 md:grid-cols-3 gap-4 list-none p-0 m-0">
               {hostedVirtualContributors.map(vc => (
                 <li key={vc.id}>
@@ -113,7 +115,6 @@ export function OrganizationResourceSections({
       <section>
         {/* The page only shows this tab when the profile leads at least one Space. */}
         {/* biome-ignore lint/a11y/noRedundantRoles: Tailwind preflight removes list-style */}
-        {/* biome-ignore lint/a11y/useSemanticElements: role="list" needed to restore semantics after Tailwind reset */}
         <ul role="list" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 list-none p-0 m-0">
           {asListItems(leadSpaces)}
         </ul>
@@ -128,7 +129,6 @@ export function OrganizationResourceSections({
         <p className="text-body text-muted-foreground">{labels.emptyMembership}</p>
       ) : (
         /* biome-ignore lint/a11y/noRedundantRoles: Tailwind preflight removes list-style */
-        /* biome-ignore lint/a11y/useSemanticElements: role="list" needed to restore semantics after Tailwind reset */
         <ul role="list" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 list-none p-0 m-0">
           {asListItems(memberOf)}
         </ul>
@@ -163,7 +163,6 @@ type SimpleResourceGridProps = {
 function SimpleResourceGrid({ items, icon }: SimpleResourceGridProps) {
   return (
     /* biome-ignore lint/a11y/noRedundantRoles: Tailwind preflight removes list-style */
-    /* biome-ignore lint/a11y/useSemanticElements: role="list" needed to restore semantics after Tailwind reset */
     <ul role="list" className="grid grid-cols-1 md:grid-cols-3 gap-4 list-none p-0 m-0">
       {items.map(item => (
         <li key={item.id}>

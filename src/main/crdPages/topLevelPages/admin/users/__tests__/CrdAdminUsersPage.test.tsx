@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { revealSentinels } from '@/test/sentinels';
 import CrdAdminUsersPage from '../CrdAdminUsersPage';
 
 // SettingsTabStrip / dialogs use scrollIntoView; jsdom lacks it.
@@ -20,8 +21,12 @@ vi.mock('../../useAdminAccessGuard', () => ({
 }));
 
 const canManageLicensePlansMock = vi.fn();
+const plansUnavailableMock = vi.fn();
 vi.mock('@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans', () => ({
-  default: () => canManageLicensePlansMock(),
+  useLicensePlanAuthority: () => ({
+    allowed: canManageLicensePlansMock(),
+    unavailable: plansUnavailableMock(),
+  }),
 }));
 
 const onDelete = vi.fn();
@@ -87,6 +92,7 @@ beforeEach(() => {
     canReadEmailChangeHistory: true,
   });
   canManageLicensePlansMock.mockReturnValue(true);
+  plansUnavailableMock.mockReturnValue(false);
   userListHookMock.mockReturnValue(baseHookReturn);
 });
 
@@ -103,9 +109,9 @@ describe('CrdAdminUsersPage', () => {
     expect(onSearchTermChange).toHaveBeenCalled();
   });
 
-  test('"show more" delegates to the hook fetchMore (server pagination)', async () => {
+  test('scrolling to the end delegates to the hook fetchMore (server pagination)', async () => {
     render(<CrdAdminUsersPage />);
-    await userEvent.click(screen.getByRole('button', { name: 'table.loadMore' }));
+    await revealSentinels();
     expect(fetchMore).toHaveBeenCalled();
   });
 
@@ -178,5 +184,15 @@ describe('CrdAdminUsersPage', () => {
     render(<CrdAdminUsersPage />);
     expect(screen.getAllByRole('button', { name: 'users.history.action' })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'licensePlans.manage' })).toHaveLength(2);
+  });
+
+  test('keeps license plan actions visible but disabled when the verdict is unavailable', () => {
+    canManageLicensePlansMock.mockReturnValue(false);
+    plansUnavailableMock.mockReturnValue(true);
+    render(<CrdAdminUsersPage />);
+    const buttons = screen.getAllByRole('button', { name: 'licensePlans.manage' });
+    expect(buttons).toHaveLength(2);
+    buttons.forEach(button => expect(button).toBeDisabled());
+    expect(screen.getAllByText('apollo.errors.userMessages.operations.notAvailableYet')).toHaveLength(2);
   });
 });

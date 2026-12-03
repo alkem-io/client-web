@@ -1,17 +1,13 @@
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { usePlatformCapabilitiesQuery, useUserAssistantSettingsQuery } from '@/core/apollo/generated/apollo-hooks';
 import { useNotification } from '@/core/ui/notifications/useNotification';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { UserAssistantTabView } from '@/crd/components/user/settings/UserAssistantTabView';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContentRaw, DialogOverlay, DialogTitle } from '@/crd/primitives/dialog';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
-import {
-  isWhiteboardCapability,
-  mapAssistantCapabilities,
-  type PlatformCapability,
-} from '@/main/crdPages/topLevelPages/userPages/settings/assistant/assistantCapabilitiesMapper';
-import useUserAssistantTabData from '@/main/crdPages/topLevelPages/userPages/settings/assistant/useUserAssistantTabData';
+import { isWhiteboardCapability } from '@/main/crdPages/topLevelPages/userPages/settings/assistant/assistantCapabilitiesMapper';
+import { useAssistantGrant } from '@/main/crdPages/topLevelPages/userPages/settings/assistant/useUserAssistantTabData';
 
 /** Which slice of the capability grant the quick settings shows. */
 export type AssistantSettingsScope = 'all' | 'whiteboard';
@@ -22,8 +18,8 @@ export type AssistantSettingsScope = 'all' | 'whiteboard';
  *
  * Reuses the EXACT data layer + presentational view of the User → Settings →
  * Assistant tab (`CrdUserAssistantTab`), so the grant edited here is the same one
- * shown in settings (`platformCapabilities` enumerates the toggles;
- * `updateUserSettings({ assistant })` persists them).
+ * shown in settings (Config.assistantCapabilities enumerates the toggles; setLabels persists them; an unreadable
+ * grant shows unavailable).
  *
  * When opened from the in-whiteboard rail (`scope === 'whiteboard'`) only the
  * whiteboard-relevant capabilities are SHOWN; each toggle still persists the FULL
@@ -35,24 +31,10 @@ const AssistantSettingsContent = ({ scope }: { scope: AssistantSettingsScope }) 
   const { userModel } = useCurrentUserContext();
   const userId = userModel?.id;
 
-  const { data: capabilitiesData, loading: capabilitiesLoading } = usePlatformCapabilitiesQuery({
-    fetchPolicy: 'cache-and-network',
-  });
-  const { data: settingsData, loading: settingsLoading } = useUserAssistantSettingsQuery({
-    variables: { userId: userId ?? '' },
-    skip: !userId,
-    fetchPolicy: 'cache-and-network',
-  });
-
-  const capabilities: PlatformCapability[] = capabilitiesData?.platformCapabilities ?? [];
-  const storedToggles = settingsData?.user.settings.assistant.enabledCapabilities ?? [];
-
-  // The data hook keeps the FULL capability list so each toggle persists the
-  // complete grant (buildAssistantUpdatePayload sends every capability).
-  const { overrides, onToggle } = useUserAssistantTabData({ userId, capabilities, storedToggles });
-  const rows = mapAssistantCapabilities(capabilities, storedToggles, overrides);
+  // The data hook keeps the FULL capability list so each toggle persists the complete grant.
+  const { loading, rows, onToggle } = useAssistantGrant(userId);
   // Only the DISPLAYED rows are scoped — never the persisted set.
-  const displayRows = scope === 'whiteboard' ? rows.filter(row => isWhiteboardCapability(row.name)) : rows;
+  const displayRows = scope === 'whiteboard' ? rows?.filter(row => isWhiteboardCapability(row.name)) : rows;
 
   const handleToggle = async (capabilityName: string, next: boolean) => {
     try {
@@ -62,9 +44,9 @@ const AssistantSettingsContent = ({ scope }: { scope: AssistantSettingsScope }) 
     }
   };
 
-  const loading = (capabilitiesLoading && !capabilitiesData) || (settingsLoading && !settingsData);
+  if (!loading && !displayRows) return <ContentUnavailable />;
 
-  return <UserAssistantTabView loading={loading} capabilities={displayRows} onToggle={handleToggle} />;
+  return <UserAssistantTabView loading={loading} capabilities={displayRows ?? []} onToggle={handleToggle} />;
 };
 
 const AssistantSettingsDialog = ({

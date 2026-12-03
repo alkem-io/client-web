@@ -6,11 +6,13 @@ import {
   CalloutFormResponseVisibility,
   CalloutFormState,
   CalloutFramingType,
+  CalloutSelectionMode,
   CalloutVisibility,
   CollaboraDocumentType,
   PollResultsDetail,
   PollResultsVisibility,
   PollStatus,
+  SpaceCollectionCardVariant,
   VisualType,
 } from '@/core/apollo/generated/graphql-schema';
 import {
@@ -19,6 +21,7 @@ import {
   type PostCardFragment,
 } from '@/core/apollo/generated-v2/graphql-schema';
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
+import { mapCalloutModelToEditFormValues } from '../callout/dataMappers/mapCalloutDetailsToFormValues';
 import { type CrdSpaceTranslator, mapCalloutDetailsToPostCard, mapPostToCallout } from './calloutDataMapper';
 import { mapAnyContributionToCardData, mapResponseToCardData } from './contributionDataMapper';
 import { nativePost, nativeResponse } from './nativePostFixtures.test-utils';
@@ -87,6 +90,7 @@ const document = (docType: DocType, extra: object = {}) => ({
     preview: null,
     about: { __typename: 'About' as const, displayName: 'Doc' },
     can: { __typename: 'DocumentCan' as const, read: true, edit: false, share: false },
+    attestations: [],
     ...extra,
   },
 });
@@ -138,9 +142,15 @@ const kinds: [string, Partial<PostCardFragment>, Partial<CalloutDetailsModelExte
     'memo',
     {
       contentKind: 'document',
-      content: document(DocType.Richtext, { preview: { __typename: 'File', url: '/api/files/memo-preview' } }),
+      content: document(DocType.Richtext, {
+        preview: { __typename: 'File', url: '/api/files/memo-preview' },
+        attestations: [
+          { __typename: 'Attestation', id: 'a1', status: 'valid' },
+          { __typename: 'Attestation', id: 'a2', status: 'pending' },
+        ],
+      }),
     },
-    { type: CalloutFramingType.Memo, memo: { id: 'd1', previewUrl: '/api/files/memo-preview' } },
+    { type: CalloutFramingType.Memo, memo: { id: 'd1', previewUrl: '/api/files/memo-preview', signedCopiesCount: 1 } },
   ],
   [
     'office',
@@ -216,6 +226,83 @@ describe('native post card mapper parity (021 FR-008)', () => {
     const native = mapPostToCallout(post({ postStatus: 'DRAFT' }), []);
     expect(native.settings.visibility).toBe(CalloutVisibility.Draft);
     expect(mapCalloutDetailsToPostCard(native, t)).toEqual(mapCalloutDetailsToPostCard(legacyCallout({}, true), t));
+  });
+
+  test('a custom selection reads back with the items its content serves, a contributors post with its collection settings and a spaces post with its card variant', () => {
+    const spaces = mapPostToCallout(
+      post({
+        contentKind: 'spaces',
+        content: {
+          __typename: 'SpacesContent',
+          settings: { card_variant: 'expanded', selection: { mode: 'custom' } },
+          hasHiddenSpaces: true,
+          spaces: [{ id: 's2' }, { id: 's1' }],
+        } as unknown as PostCardFragment['content'],
+      }),
+      []
+    );
+    expect(spaces.settings.framing).toEqual({
+      commentsEnabled: true,
+      selection: { mode: CalloutSelectionMode.Custom, selectedIds: ['s2', 's1'] },
+      spaces: { cardVariant: SpaceCollectionCardVariant.Expanded },
+    });
+    expect(mapCalloutModelToEditFormValues(spaces)).toMatchObject({
+      selectionMode: 'custom',
+      selectedIds: ['s2', 's1'],
+      cardVariant: 'expanded',
+    });
+    const contributors = mapPostToCallout(
+      post({
+        contentKind: 'contributors',
+        content: {
+          __typename: 'ContributorsContent',
+          settings: { types: ['user'], selection: { mode: 'custom' } },
+          contributors: [{ id: 'u1' }],
+        } as unknown as PostCardFragment['content'],
+      }),
+      []
+    );
+    expect(contributors.settings.framing.selection).toEqual({ mode: CalloutSelectionMode.Custom, selectedIds: ['u1'] });
+    const stored = mapPostToCallout(
+      post({
+        contentKind: 'contributors',
+        content: {
+          __typename: 'ContributorsContent',
+          settings: {
+            types: ['user', 'organization'],
+            default_type: 'organization',
+            view: 'map',
+            map: { longitude: 4.9, latitude: 52.37, zoom: 6 },
+          },
+          contributorDetails: [],
+        } as unknown as PostCardFragment['content'],
+      }),
+      []
+    );
+    expect(mapCalloutModelToEditFormValues(stored).contributorCollection).toEqual({
+      types: ['user', 'organization'],
+      defaultType: 'organization',
+      defaultView: 'map',
+      mapView: { longitude: 4.9, latitude: 52.37, zoom: 6 },
+    });
+    expect(mapCalloutModelToEditFormValues(spaces).contributorCollection).toEqual({
+      types: ['user', 'organization', 'virtualContributor'],
+      defaultType: 'user',
+      defaultView: 'list',
+      mapView: null,
+    });
+    const automatic = mapPostToCallout(
+      post({
+        contentKind: 'contributors',
+        content: {
+          __typename: 'ContributorsContent',
+          settings: { types: ['user'] },
+          contributorDetails: [{ actor: { id: 'u1' } }],
+        } as unknown as PostCardFragment['content'],
+      }),
+      []
+    );
+    expect(mapCalloutModelToEditFormValues(automatic)).toMatchObject({ selectionMode: 'auto', selectedIds: [] });
   });
 
   test('the poll model carries the served poll', () => {
@@ -337,7 +424,13 @@ const responses: [string, ReturnType<typeof nativeResponse>, Parameters<typeof m
     'memo',
     nativeResponse('r3', {
       contentKind: 'document',
-      content: document(DocType.Richtext, { preview: { __typename: 'File', url: '/api/files/memo-r3' } }),
+      content: document(DocType.Richtext, {
+        preview: { __typename: 'File', url: '/api/files/memo-r3' },
+        attestations: [
+          { __typename: 'Attestation', id: 'a1', status: 'failed' },
+          { __typename: 'Attestation', id: 'a2', status: 'valid' },
+        ],
+      }),
     }),
     {
       id: 'r3',
@@ -347,6 +440,7 @@ const responses: [string, ReturnType<typeof nativeResponse>, Parameters<typeof m
         createdBy: legacyAuthor,
         profile: { displayName: 'Response r3', url: '/response/r3' },
         previewUrl: '/api/files/memo-r3',
+        signedCopiesCount: 1,
       },
     },
   ],

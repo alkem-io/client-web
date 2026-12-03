@@ -15,8 +15,8 @@ import {
   orderedStages,
   stageSettings,
   treeSubspaces,
+  useSpaceNavigation,
   useSpacePageData,
-  useSpaceTree,
 } from '@/domain/space/hooks/useSpacePage';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
 import { useNativeRouteSpace } from '@/main/routing/urlResolver/native/useNativeRouteSpace';
@@ -116,7 +116,7 @@ export function useCrdSubspace(): CrdSubspacePageData {
   const sidebarSkips = deriveWidgetSkips(sidebarPlan);
 
   // The collapsed rail and the 7 rows read the subspaces of the page's space tree.
-  const spaceTree = useSpaceTree(subspaceId);
+  const spaceTree = useSpaceNavigation(sidebarSkips.subspaceLinks ? undefined : subspaceId);
   const showPins = settings?.sort_mode !== 'custom';
   const subspaces = (treeSubspaces(spaceTree.tree, !showPins) ?? []).map(child => ({
     name: child.about.displayName ?? '',

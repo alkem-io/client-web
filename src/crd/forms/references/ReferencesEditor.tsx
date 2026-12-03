@@ -8,6 +8,7 @@ import { useRowFileUploads } from '@/crd/forms/references/useRowFileUploads';
 import { useRowsCommit } from '@/crd/forms/references/useRowsCommit';
 import { ensureHttps } from '@/crd/lib/ensureHttps';
 import { fileNameBase, type RowFileUpload } from '@/crd/lib/fileSelection';
+import { fileIdFromUrl } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Input } from '@/crd/primitives/input';
 import { Label } from '@/crd/primitives/label';
@@ -145,11 +146,12 @@ export function ReferencesEditor({
                 )}
                 <div className="flex items-start gap-2">
                   <Input
-                    type="url"
+                    type={fileIdFromUrl(row.uri) ? 'text' : 'url'}
                     value={row.uri}
                     onChange={e => editRow(id, { uri: e.target.value })}
                     onBlur={e => {
-                      const normalized = ensureHttps(e.target.value);
+                      const uri = e.target.value.trim();
+                      const normalized = fileIdFromUrl(uri) ? uri : ensureHttps(uri);
                       if (normalized !== e.target.value) editRow(id, { uri: normalized });
                     }}
                     placeholder={t('references.uriPlaceholder')}

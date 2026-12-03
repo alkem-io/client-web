@@ -1,24 +1,22 @@
 import type { ApolloError } from '@apollo/client';
 import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useOrganizationSettingsMembershipsQuery } from '@/core/apollo/generated/apollo-hooks';
+import { useV2OrganizationMembershipsTabQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { isApolloAuthorizationError, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import type { MembershipsSectionLabels } from '@/crd/components/contributor/settings/MembershipsSection.types';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { OrgMembershipTabView } from '@/crd/components/organization/settings/OrgMembershipTabView';
 import { useOrganizationContext } from '@/domain/community/organization/hooks/useOrganizationContext';
-import useMembershipEnrichment from '../../../userPages/settings/membership/useMembershipEnrichment';
 import { filterMemberships } from '../../../userPages/settings/membership/userMembershipMapper';
-import { collectOrgMembershipSpaceIds, mapOrgMembershipRows } from './orgMembershipMapper';
+import { mapOrgMembershipRows } from './orgMembershipMapper';
 import useOrgMembershipTabData from './useOrgMembershipTabData';
 
 /**
  * Integration page for the organization Membership tab: the Spaces and
  * Subspaces the organization is a member of, each leavable by the
- * organization's admins. Wires `rolesOrganization` + per-space enrichment →
- * mapper → `OrgMembershipTabView`, resolves every label, and owns the Leave
- * `ConfirmationDialog` (CRD Golden Rule 9).
+ * organization's admins through the native role write.
  */
 const CrdOrgMembershipTab = () => {
   const { t } = useTranslation('crd-contributorSettings');
@@ -35,13 +33,13 @@ const CrdOrgMembershipTab = () => {
     data,
     loading: rolesLoading,
     refetch,
-  } = useOrganizationSettingsMembershipsQuery({
-    variables: { organizationId },
+    error,
+  } = useV2OrganizationMembershipsTabQuery({
+    variables: { id: organizationId },
     skip: !organizationId,
   });
 
-  const enrichment = useMembershipEnrichment(collectOrgMembershipSpaceIds(data));
-  const rows = mapOrgMembershipRows(data, enrichment);
+  const rows = mapOrgMembershipRows(data);
 
   const state = useOrgMembershipTabData(organizationId, () => refetch());
   const visible = filterMemberships(rows, state.search, state.filter);
@@ -82,6 +80,8 @@ const CrdOrgMembershipTab = () => {
       );
     }
   };
+
+  if (error) return <ContentUnavailable />;
 
   return (
     <>

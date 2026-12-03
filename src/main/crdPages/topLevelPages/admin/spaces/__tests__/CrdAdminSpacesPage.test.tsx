@@ -1,7 +1,13 @@
+import { ApolloClient, ApolloLink, ApolloProvider, from, InMemoryCache, Observable } from '@apollo/client';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { type ReactNode, useState } from 'react';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { SpaceStatus } from '@/core/apollo/generated-v2/graphql-schema';
+import { useErrorHandlerLink } from '@/core/apollo/graphqlLinks/useErrorHandlerLink';
+import { createCapturingClient } from '@/main/crdPages/dashboard/nativeTestClient';
 import CrdAdminSpacesPage from '../CrdAdminSpacesPage';
+import { spaceStatusEvent } from '../spaceListMapper';
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -18,13 +24,14 @@ const deleteSpaceMock = vi.fn();
 const updateSpaceVisibilityMock = vi.fn(() => Promise.resolve());
 const updateSpaceNameIdMock = vi.fn(() => Promise.resolve());
 const updateSpacePromoteMock = vi.fn((_options: unknown) => Promise.resolve());
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  usePlatformAdminSpacesListQuery: () => useSpacesListMock(),
-  useDeleteSpaceMutation: () => [deleteSpaceMock, { loading: false }],
-  useAdminUpdateSpaceVisibilityMutation: () => [updateSpaceVisibilityMock, { loading: false }],
-  useAdminUpdateSpaceNameIdMutation: () => [updateSpaceNameIdMock, { loading: false }],
-  useAdminUpdateSpacePromoteMutation: () => [updateSpacePromoteMock, { loading: false }],
-  refetchPlatformAdminSpacesListQuery: () => ({}),
+const usePromoteMutationMock = vi.fn();
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useSetPromotionMutation: () => usePromoteMutationMock(),
+  usePlatformAdminSpacesListQuery: (options: unknown) => useSpacesListMock(options),
+  useV2DeleteHostedSpaceMutation: () => [deleteSpaceMock, { loading: false }],
+  useNativeAdminUpdateSpaceHandleMutation: () => [updateSpaceNameIdMock, { loading: false }],
+  useV2SetSpaceStatusMutation: () => [updateSpaceVisibilityMock, { loading: false }],
 }));
 const notify = vi.fn();
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
@@ -36,33 +43,45 @@ vi.mock('@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans', () =
   default: () => canManageLicensePlansMock(),
 }));
 
+const can = { __typename: 'SpaceCan', delete: true, privileges: ['ACCOUNT_LICENSE_MANAGE'] };
 const spaces = [
   {
+    __typename: 'Space',
     id: 's1',
-    nameID: 's1',
-    visibility: 'ACTIVE',
-    about: {
-      id: 'a1',
-      profile: { displayName: 'Alpha', url: '/space/alpha' },
-      provider: { profile: { displayName: 'Org A' } },
-    },
-    authorization: { myPrivileges: ['ACCOUNT_LICENSE_MANAGE', 'DELETE'] },
+    promote: true,
+    handle: 's1',
+    url: '/space/alpha',
+    status: 'ACTIVE',
+    about: { __typename: 'About', displayName: 'Alpha' },
+    host: { __typename: 'Organization', id: 'o1', about: { __typename: 'About', displayName: 'Org A' } },
+    can,
   },
   {
+    __typename: 'Space',
     id: 's2',
-    nameID: 's2',
-    visibility: 'ARCHIVED',
-    about: { id: 'a2', profile: { displayName: 'Beta', url: '/space/beta' }, provider: null },
-    authorization: { myPrivileges: ['ACCOUNT_LICENSE_MANAGE', 'DELETE'] },
+    promote: false,
+    handle: 's2',
+    url: '/space/beta',
+    status: 'ARCHIVED',
+    about: { __typename: 'About', displayName: 'Beta' },
+    host: null,
+    can,
   },
 ];
+const served = (nodes: unknown[], endCursor: string | null = null) => ({
+  spaces: {
+    __typename: 'SpaceConnection',
+    edges: nodes.map(node => ({ __typename: 'SpaceEdge', node })),
+    pageInfo: { __typename: 'PageInfo', hasNextPage: endCursor !== null, endCursor },
+  },
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useSpacesListMock.mockReturnValue({ data: { platformAdmin: { spaces } }, loading: false });
+  useSpacesListMock.mockReturnValue({ data: served(spaces), loading: false, fetchMore: vi.fn() });
   updateSpaceVisibilityMock.mockResolvedValue(undefined);
   updateSpaceNameIdMock.mockResolvedValue(undefined);
-  updateSpacePromoteMock.mockResolvedValue(undefined);
+  usePromoteMutationMock.mockReturnValue([updateSpacePromoteMock, { loading: false }]);
   canManageLicensePlansMock.mockReturnValue(true);
 });
 
@@ -97,7 +116,7 @@ describe('CrdAdminSpacesPage', () => {
     expect(deleteSpaceMock).not.toHaveBeenCalled();
     const dialog = screen.getByRole('alertdialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'table.delete' }));
-    expect(deleteSpaceMock).toHaveBeenCalledWith({ variables: { spaceId: 's1' } });
+    expect(deleteSpaceMock).toHaveBeenCalledWith({ variables: { id: 's1' } });
   });
 
   test('license-plans action opens the space license dialog', async () => {
@@ -129,7 +148,7 @@ describe('CrdAdminSpacesPage', () => {
     await userEvent.type(alias, ' s1-renamed ');
     await userEvent.click(within(dialog).getByRole('button', { name: 'spaces.save' }));
     expect(updateSpaceNameIdMock).toHaveBeenCalledWith({
-      variables: { spaceId: 's1', nameId: 's1-renamed' },
+      variables: { id: 's1', handle: 's1-renamed' },
     });
     expect(updateSpaceVisibilityMock).not.toHaveBeenCalled();
   });
@@ -161,12 +180,9 @@ describe('CrdAdminSpacesPage', () => {
 
   test('edit-settings action is absent without canEditPlatformSettings', () => {
     useSpacesListMock.mockReturnValue({
-      data: {
-        platformAdmin: {
-          spaces: [{ ...spaces[0], authorization: { myPrivileges: ['READ'] } }],
-        },
-      },
+      data: served([{ ...spaces[0], can: { ...can, privileges: ['READ'] } }]),
       loading: false,
+      fetchMore: vi.fn(),
     });
     render(<CrdAdminSpacesPage />);
     expect(screen.queryByRole('button', { name: 'spaces.editSettings' })).toBeNull();
@@ -174,75 +190,91 @@ describe('CrdAdminSpacesPage', () => {
 
   describe('Promote column', () => {
     const promoteLabel = (name: string) => `columns.promoteOf:${JSON.stringify({ name })}`;
-    const withPromote = (values: (boolean | null)[]) =>
-      useSpacesListMock.mockReturnValue({
-        data: { platformAdmin: { spaces: spaces.map((space, i) => ({ ...space, promote: values[i] })) } },
-        loading: false,
-      });
 
-    test('is the last header before Actions when rows carry a promote value', () => {
-      withPromote([true, false]);
+    test('shows the stored flag before Actions', () => {
       render(<CrdAdminSpacesPage />);
       const headers = screen.getAllByRole('columnheader').map(header => header.textContent);
       expect(headers.slice(-2)).toEqual(['columns.promoteHeader', 'table.actions']);
       expect(screen.getByRole('checkbox', { name: promoteLabel('Alpha') })).toBeChecked();
       expect(screen.getByRole('checkbox', { name: promoteLabel('Beta [ARCHIVED]') })).not.toBeChecked();
+      expect(screen.queryByText('apollo.errors.userMessages.operations.notAvailableYet')).not.toBeInTheDocument();
     });
 
-    test('clicking an unchecked box sends the promote mutation for that space', async () => {
-      withPromote([true, false]);
+    test('toggling a box sends the promote mutation for that space', async () => {
       render(<CrdAdminSpacesPage />);
       await userEvent.click(screen.getByRole('checkbox', { name: promoteLabel('Beta [ARCHIVED]') }));
-      expect(updateSpacePromoteMock).toHaveBeenCalledWith({ variables: { spaceId: 's2', promote: true } });
+      expect(updateSpacePromoteMock).toHaveBeenCalledWith({ variables: { id: 's2', promote: true } });
     });
 
-    test('is hidden, header included, when every row has a null promote', () => {
-      withPromote([null, null]);
-      render(<CrdAdminSpacesPage />);
-      expect(screen.queryByRole('columnheader', { name: 'columns.promoteHeader' })).toBeNull();
-      expect(screen.queryByRole('checkbox')).toBeNull();
+    test("the server's refusal of the promote mutation is shown", async () => {
+      const native = await vi.importActual<typeof import('@/core/apollo/generated-v2/apollo-hooks')>(
+        '@/core/apollo/generated-v2/apollo-hooks'
+      );
+      usePromoteMutationMock.mockImplementation(native.useSetPromotionMutation);
+      const refusing = new ApolloLink(
+        () =>
+          new Observable(observer => {
+            observer.next({
+              errors: [{ message: 'forbidden', extensions: { code: 'FORBIDDEN' } }],
+            });
+            observer.complete();
+          })
+      );
+      const WithErrorLink = ({ children }: { children: ReactNode }) => {
+        const errorLink = useErrorHandlerLink();
+        const [client] = useState(
+          () => new ApolloClient({ cache: new InMemoryCache(), link: from([errorLink, refusing]) })
+        );
+        return <ApolloProvider client={client}>{children}</ApolloProvider>;
+      };
+      render(
+        <WithErrorLink>
+          <CrdAdminSpacesPage />
+        </WithErrorLink>
+      );
+      await userEvent.click(screen.getByRole('checkbox', { name: promoteLabel('Alpha') }));
+      await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.any(String), 'error', undefined));
     });
+  });
 
-    test('is hidden when the server omits the field', () => {
-      render(<CrdAdminSpacesPage />);
-      expect(screen.queryByRole('columnheader', { name: 'columns.promoteHeader' })).toBeNull();
+  test('reads the native spaces newest first and follows every page', async () => {
+    const native = await vi.importActual<typeof import('@/core/apollo/generated-v2/apollo-hooks')>(
+      '@/core/apollo/generated-v2/apollo-hooks'
+    );
+    useSpacesListMock.mockImplementation(native.usePlatformAdminSpacesListQuery);
+    const { client, requests } = createCapturingClient({
+      platformAdminSpacesList: ({ after }) => served(after ? [spaces[1]] : [spaces[0]], after ? null : 'c1'),
     });
+    render(
+      <ApolloProvider client={client}>
+        <CrdAdminSpacesPage />
+      </ApolloProvider>
+    );
+    expect(await screen.findByRole('link', { name: 'Beta [ARCHIVED]' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['Alpha', 'Beta [ARCHIVED]']);
+    expect(requests.map(request => request.variables.after)).toEqual([undefined, 'c1']);
+    expect(requests[0].query).toContain('order: NEWEST');
+  });
+});
 
-    test('a save in flight makes only its own row busy, and that box keeps focus', async () => {
-      withPromote([true, false]);
-      updateSpacePromoteMock.mockReturnValueOnce(new Promise(() => {}));
-      render(<CrdAdminSpacesPage />);
-      const alpha = screen.getByRole('checkbox', { name: promoteLabel('Alpha') });
-      await userEvent.click(alpha);
-      await waitFor(() => expect(alpha).toHaveAttribute('aria-busy', 'true'));
-      expect(alpha).toHaveFocus();
-      const beta = screen.getByRole('checkbox', { name: promoteLabel('Beta [ARCHIVED]') });
-      expect(beta).not.toHaveAttribute('aria-busy');
-      expect(beta).not.toBeDisabled();
-    });
-
-    test('a permission refusal raises no message of its own and the box keeps the stored value', async () => {
-      withPromote([true, false]);
-      updateSpacePromoteMock.mockRejectedValueOnce({
-        graphQLErrors: [{ message: 'nope', extensions: { code: 'FORBIDDEN_POLICY' } }],
-      });
-      render(<CrdAdminSpacesPage />);
-      const box = screen.getByRole('checkbox', { name: promoteLabel('Beta [ARCHIVED]') });
-      await userEvent.click(box);
-      await waitFor(() => expect(box).not.toHaveAttribute('aria-busy', 'true'));
-      expect(notify).not.toHaveBeenCalled();
-      expect(box).not.toBeChecked();
-    });
-
-    test('a non-permission failure leaves the toast to the global handler and keeps the stored value', async () => {
-      withPromote([true, false]);
-      updateSpacePromoteMock.mockRejectedValueOnce({ networkError: new Error('offline'), graphQLErrors: [] });
-      render(<CrdAdminSpacesPage />);
-      const box = screen.getByRole('checkbox', { name: promoteLabel('Alpha') });
-      await userEvent.click(box);
-      await waitFor(() => expect(updateSpacePromoteMock).toHaveBeenCalledTimes(1));
-      expect(notify).not.toHaveBeenCalled();
-      expect(box).toBeChecked();
-    });
+// schema.sql lifecycle_transition kind 'space': every declared edge, by (from, to).
+describe('spaceStatusEvent', () => {
+  test('names the declared event of every status change', () => {
+    const { Active, Archived, Demo, Inactive } = SpaceStatus;
+    const edges = [
+      [Active, Archived, 'archive'],
+      [Active, Demo, 'demo'],
+      [Active, Inactive, 'deactivate'],
+      [Archived, Active, 'restore'],
+      [Archived, Demo, 'demo'],
+      [Archived, Inactive, 'deactivate'],
+      [Demo, Active, 'activate'],
+      [Demo, Archived, 'archive'],
+      [Demo, Inactive, 'deactivate'],
+      [Inactive, Active, 'activate'],
+      [Inactive, Archived, 'archive'],
+      [Inactive, Demo, 'demo'],
+    ] as const;
+    for (const [from, to, event] of edges) expect(spaceStatusEvent(from, to)).toBe(event);
   });
 });

@@ -91,5 +91,5 @@ function HelpDialog({
   );
 }
 
-export { HelpDialog };
 export type { HelpDialogProps };
+export { HelpDialog };

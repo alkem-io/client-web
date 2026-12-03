@@ -5,10 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const vcProfileQuery = vi.fn();
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useVirtualContributorProfileWithModelCardQuery: () => vcProfileQuery(),
-  useSpaceBodyOfKnowledgeAuthorizationPrivilegesQuery: () => ({ data: undefined, loading: false }),
-  useSpaceBodyOfKnowledgeAboutQuery: () => ({ data: undefined, loading: false }),
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2VcProfileQuery: () => vcProfileQuery(),
 }));
 vi.mock('@/core/auth/authentication/hooks/useAuthenticationContext', () => ({
   useAuthenticationContext: () => ({ loading: false }),

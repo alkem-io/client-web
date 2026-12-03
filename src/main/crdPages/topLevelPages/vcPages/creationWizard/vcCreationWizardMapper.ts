@@ -1,25 +1,26 @@
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+import type { V2VcWizardSpacesQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import type { VcWizardSelectableSpace } from '@/crd/components/virtualContributor/creationWizard/VCCreationWizardView.types';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
-/** Minimal space shape needed by the wizard mappers (account spaces + subspaces). */
-export type MappableSpace = {
-  id: string;
-  about?: { profile?: { displayName?: string; avatar?: { uri?: string } } };
-  authorization?: { myPrivileges?: AuthorizationPrivilege[] };
-  subspaces?: MappableSpace[];
-};
+type WizardSpace = V2VcWizardSpacesQuery['spaces']['edges'][number]['node'];
 
-/** A space the viewer can read (has the `Read` privilege). */
-export const hasReadPrivilege = (space: Pick<MappableSpace, 'authorization'>): boolean =>
-  space.authorization?.myPrivileges?.includes(AuthorizationPrivilege.Read) ?? false;
-
-/** Maps an account space (with optional subspaces) to the CRD wizard's selectable shape. */
-export const mapSpaceToSelectable = (space: MappableSpace, level: 'space' | 'subspace'): VcWizardSelectableSpace => ({
-  id: space.id,
-  displayName: space.about?.profile?.displayName ?? '',
-  avatarUrl: space.about?.profile?.avatar?.uri || undefined,
-  color: pickColorFromId(space.id),
-  level,
-  subspaces: space.subspaces?.map(s => mapSpaceToSelectable(s, 'subspace')),
-});
+export function mapNativeWizardSpaces(spaces: WizardSpace[]): VcWizardSelectableSpace[] {
+  const readable = spaces.filter(space => space.can.read);
+  const children = new Map<string, WizardSpace[]>();
+  for (const space of readable) {
+    if (!space.parent) continue;
+    const siblings = children.get(space.parent.id) ?? [];
+    siblings.push(space);
+    children.set(space.parent.id, siblings);
+  }
+  const toItem = (space: WizardSpace): VcWizardSelectableSpace => ({
+    id: space.id,
+    displayName: space.about.displayName ?? '',
+    avatarUrl: aboutImage(space.about, 'avatar')?.uri,
+    color: pickColorFromId(space.id),
+    level: space.depth === 0 ? 'space' : 'subspace',
+    subspaces: children.get(space.id)?.map(toItem),
+  });
+  return readable.filter(space => space.depth === 0).map(toItem);
+}

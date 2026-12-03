@@ -289,7 +289,9 @@
     "fromSubspaceTitle": "Guardar subespacio como plantilla",
     "unsavedSourceTitle": "Guarda primero tus cambios",
     "unsavedSourceBody": "Guarda o descarta los cambios sin guardar antes de crear una plantilla a partir de esto.",
-    "unsavedSourceConfirm": "OK"
+    "unsavedSourceConfirm": "OK",
+    "omitted": "Los elementos que no puedes ver no se incluyeron en la plantilla: {{count}}.",
+    "calloutEditsNotSaved": "La plantilla conserva tus textos, ajustes y opciones de respuesta. Algunos cambios aún no se pueden guardar aquí: un cambio de encuadre o de tipo de respuesta, las opciones de la encuesta, el formulario, el contenido de la pizarra o el memo, la galería y las referencias quedan como se capturaron; hazlos en la plantilla."
   },
   "breadcrumbs": {
     "settings": "Ajustes"

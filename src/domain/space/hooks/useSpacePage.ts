@@ -1,30 +1,29 @@
 import { type ApolloClient, useApolloClient } from '@apollo/client';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   PostDetailDocument,
   SpacePageDocument,
   SpaceTreeDocument,
+  useSpaceNavigationQuery,
   useSpacePageQuery,
   useSpacePageWithPostQuery,
+  useSpacePostResponsesQuery,
+  useSpaceStageFeedQuery,
   useSpaceTreeQuery,
   useSpaceVirtualContributorsQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import type { SpaceTreeQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import { PostOrder, type SpaceNavigationQuery, type SpaceTreeQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { useNotServed, useWasNotServed } from '@/core/apollo/v2/readAvailability';
 import { compareIds } from '@/core/utils/sortBySortOrder';
 import type { SidebarWidgetId } from '@/crd/components/space/settings/SpaceSettingsLayoutView.types';
-import {
-  type SpacePageNeed,
-  spacePageQuery,
-  spacePageVariables,
-  spaceTreeQuery,
-  spaceTreeVariables,
-} from './spacePageQueries';
+import { type SpacePageNeed, spacePageQuery, spacePageVariables, spaceTreeVariables } from './spacePageQueries';
 
 export { type SpacePageNeed, spacePageVariables, spaceTreeVariables } from './spacePageQueries';
 
 // One size per list, changed later on its own (S23-LIST-PAGE-500; 021 data-model.md "Documents").
 export const MEMBERS_FIRST = 500;
+// SpacePosts and Post.responses share the server's 100-row connection limit.
+const POST_CONNECTION_FIRST = 100;
 
 /** Continuation pages already asked for, by read, subject and cursor: each is sent once, whichever reader asks first. */
 const continuations = new WeakMap<object, Set<string>>();
@@ -100,13 +99,72 @@ export const reloadSpaceTree = (client: ApolloClient<object>, space: string | un
 export function useSpaceTree(space: string | undefined) {
   const alreadyRefused = useWasNotServed('tree', space);
   const variables = spaceTreeVariables(space ?? '');
-  const prepared = spaceTreeQuery.useResult(space ? variables : undefined);
-  const query = useSpaceTreeQuery({ variables, skip: !space || alreadyRefused || !!prepared });
-  const { data, error, loading } = prepared ?? query;
+  const query = useSpaceTreeQuery({ variables, skip: !space || alreadyRefused });
+  const { data, error, loading } = query;
   const notServed = useNotServed('tree', space, error);
   const tree = data?.tree ?? undefined;
   if (error && !notServed) throw error;
-  return { tree, error, notServed, loading: loading && !notServed };
+  return { tree, error, notServed, loading: loading && !notServed, subscribeToMore: query.subscribeToMore };
+}
+
+function useCompletePages(
+  read: string,
+  subject: string | undefined,
+  page: { hasNextPage: boolean; endCursor?: string | null } | undefined,
+  more: (after: string) => Promise<unknown>
+) {
+  const client = useApolloClient();
+  const after = page?.hasNextPage ? page.endCursor : undefined;
+  const [failure, setFailure] = useState<{ subject: string; cursor: string; error: unknown }>();
+  useEffect(() => {
+    if (!subject || !after) return;
+    const release = claimContinuation(client, read, subject, after);
+    if (!release) return;
+    void more(after)
+      .catch(error => setFailure({ subject, cursor: after, error }))
+      .finally(release);
+  }, [client, read, subject, after, more]);
+  if (subject && page?.hasNextPage && !after) throw new Error('The Space list has no continuation cursor');
+  if (failure && failure.subject === subject && failure.cursor === after) throw failure.error;
+}
+
+export function useSpaceNavigation(space: string | undefined) {
+  const refused = useWasNotServed('navigation', space);
+  const { data, fetchMore, error, loading } = useSpaceNavigationQuery({
+    variables: spaceTreeVariables(space ?? ''),
+    skip: !space || refused,
+  });
+  const notServed = useNotServed('navigation', space, error);
+  const tree = data?.tree ?? undefined;
+  useCompletePages('navigation', space, tree?.pageInfo, after =>
+    fetchMore({
+      variables: { after },
+      updateQuery: (previous, { fetchMoreResult }) => {
+        const next = fetchMoreResult.tree;
+        if (!next || next.pageInfo.endCursor === after) throw new Error('The Space navigation cursor did not advance');
+        return { ...previous, tree: appendPage(previous.tree, next) };
+      },
+    })
+  );
+  if (error && !notServed) throw error;
+  return { tree, notServed, loading: !notServed && (loading || Boolean(tree?.pageInfo.hasNextPage)) };
+}
+
+export function useSpaceStageRows(space: string | undefined, stage: string | undefined, phaseMetadata = false) {
+  const refused = useWasNotServed('stage-feed', space);
+  const { data, fetchMore, error, loading } = useSpaceStageFeedQuery({
+    variables: { space: space ?? '', stage, first: POST_CONNECTION_FIRST, phaseMetadata },
+    skip: !space || refused,
+  });
+  const notServed = useNotServed('stage-feed', space, error);
+  const connection = data?.spacePosts;
+  useCompletePages('stage-feed', space && JSON.stringify([space, stage, phaseMetadata]), connection?.pageInfo, after =>
+    fetchMore({ variables: { after } }).then(({ data }) => {
+      if (data.spacePosts.pageInfo.endCursor === after) throw new Error('The Space feed cursor did not advance');
+    })
+  );
+  if (error && !notServed) throw error;
+  return { posts: connection?.edges.map(({ node }) => node) ?? [], loading: !notServed && loading, notServed };
 }
 
 /**
@@ -185,24 +243,45 @@ export const treePosts = (tree: TreeRows) =>
     .filter(post => !post.parentPost)
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
-/** One post's responses, tasks or form responses: its child posts in the space tree (depth 2), in their designed order. */
-export const treeResponses = (tree: TreeRows, postId: string) =>
-  (tree?.edges ?? [])
-    .map(edge => edge.node)
-    .filter(isPostNode)
-    .filter(row => row.parentPost?.id === postId)
-    .sort((a, b) => a.sortOrder - b.sortOrder);
-
-/**
- * One post's responses from the page's space tree (no request of their own): `responses` is undefined until the tree
- * has arrived, `complete` once its last page has, `notServed` while the server does not serve the tree read yet.
- */
-export const usePostResponses = (space: string | undefined, postId: string | undefined) => {
-  const { tree, notServed } = useSpaceTree(space);
+/** A visible card reads six responses. Opening the detail or sort dialog reads the full list. */
+export const usePostResponses = (
+  space: string | undefined,
+  postId: string | undefined,
+  { limit, mine = false, order = PostOrder.Manual }: { limit?: number; mine?: boolean; order?: PostOrder } = {}
+) => {
+  const id = space ? postId : undefined;
+  const refused = useWasNotServed('post-responses', id);
+  const { data, error, fetchMore, refetch, subscribeToMore } = useSpacePostResponsesQuery({
+    variables: { post: id ?? '', first: limit ?? POST_CONNECTION_FIRST, mine, order },
+    skip: !id || refused,
+  });
+  const notServed = useNotServed('post-responses', id, error);
+  const connection = data?.post?.responses;
+  const fetchNextPage = (after: string, first = limit ?? POST_CONNECTION_FIRST) =>
+    fetchMore({
+      variables: { after, first },
+      updateQuery: (previous, { fetchMoreResult }) => {
+        const next = fetchMoreResult.post;
+        if (!next || next.responses.pageInfo.endCursor === after)
+          throw new Error('The post response cursor did not advance');
+        return { post: { ...next, responses: appendPage(previous.post?.responses, next.responses) } };
+      },
+    });
+  useCompletePages(
+    'post-responses',
+    limit === undefined && id ? JSON.stringify([id, mine, order]) : undefined,
+    connection?.pageInfo,
+    fetchNextPage
+  );
+  if (error && !notServed) throw error;
   return {
-    responses: tree && postId ? treeResponses(tree, postId) : undefined,
-    complete: Boolean(tree && !tree.pageInfo.hasNextPage),
+    responses: connection?.edges.map(({ node }) => node),
+    complete: Boolean(connection && !connection.pageInfo.hasNextPage),
     notServed,
+    data,
+    refetch,
+    fetchNextPage,
+    subscribeToMore,
   };
 };
 
@@ -228,7 +307,10 @@ function compareSubspaceNames(a: string | null | undefined, b: string | null | u
 }
 
 /** The complete tree's direct children in the owning space's order (FC-S2). */
-export const treeSubspaces = (tree: SpaceTreeQuery['tree'] | undefined, customOrder: boolean) => {
+export const treeSubspaces = (
+  tree: SpaceTreeQuery['tree'] | SpaceNavigationQuery['tree'] | undefined,
+  customOrder: boolean
+) => {
   if (!tree || tree.pageInfo.hasNextPage) return undefined;
   return tree.edges
     .map(edge => edge.node)

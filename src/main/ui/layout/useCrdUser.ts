@@ -77,8 +77,8 @@ export function useCrdUser() {
   // — which unions both policies — would have admitted them. Same set, wrong
   // source. Found live 2026-08-05 with a real `platform-roles-admin` holder.
   //
-  // Apollo caches `PlatformLevelAuthorizationQuery`, so this shares the route
-  // guard's in-flight request rather than issuing a second one.
+  // Both read the foundation viewer's platform privileges, so this issues no
+  // request of its own.
   const { isPlatformAdmin } = useAdminAccessGuard();
   const isAdmin = isPlatformAdmin;
 

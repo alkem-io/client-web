@@ -149,21 +149,18 @@
     "legacyRolesNoHolders": "Derzeit besitzt niemand eine veraltete Rolle."
   },
   "authPolicies": {
-    "idLabel": "Autorisierungsrichtlinien-ID",
-    "lookup": "Autorisierungsrichtlinie abrufen",
-    "notFound": "Keine Richtlinie für diese ID gefunden.",
-    "type": "Typ",
-    "credentialRules": "Anmeldedaten-Regeln",
-    "privilegeRules": "Berechtigungsregeln",
-    "cascade": "Kaskade",
+    "targetId": "Zielentitäts-ID",
+    "actorId": "Akteur-ID",
+    "lookup": "Zugriff prüfen",
     "grantedPrivileges": "Gewährte Berechtigungen",
-    "criteria": "Kriterien",
-    "sourcePrivilege": "Quellberechtigung",
-    "true": "Wahr",
-    "false": "Falsch",
-    "userLookup": "Benutzerberechtigungen",
-    "userSearchPlaceholder": "Nach einem Benutzer suchen oder Benutzer-ID einfügen",
-    "privilegesForUser": "Berechtigungen für {{name}}"
+    "noPrivileges": "Dieser Akteur hat keine Berechtigungen für das Ziel.",
+    "inspectionUnavailable": "Die Zugriffsprüfung ist nicht verfügbar.",
+    "proofs": "Herkunft der Berechtigungen",
+    "proofsUnavailable": "Die Herkunft der Berechtigungen ist nicht verfügbar.",
+    "provenance": "Gewährung {{grantId}}, Kriterium {{criterion}}, Basisberechtigung {{basePrivilege}}",
+    "implication": "Implikation {{id}}",
+    "userLookup": "Benutzer finden",
+    "userSearchPlaceholder": "Nach Namen suchen"
   },
   "transfer": {
     "warning": "Achtung: Diese Vorgänge sind unumkehrbar.",

@@ -2,6 +2,9 @@ import { gql } from '@apollo/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createV2ApolloLifetime } from './createV2ApolloClient';
 
+const secondFactorRoute = vi.hoisted(() => vi.fn());
+vi.mock('@/core/auth/authentication/routeToSecondFactor', () => ({ routeToSecondFactor: secondFactorRoute }));
+
 const anonymous = {
   requester: '00000000-0000-0000-0000-000000000008',
   effective: '00000000-0000-0000-0000-000000000008',
@@ -39,6 +42,25 @@ const harness = () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('admitted response context and Apollo lifetime', () => {
+  it.each(['SECOND_FACTOR_REQUIRED', 'FORBIDDEN'])('signals %s with the correct navigation', async code => {
+    secondFactorRoute.mockClear();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ errors: [{ message: 'Refused', extensions: { code } }] }), {
+            status: 403,
+            headers: { 'Content-Type': 'application/json' },
+          })
+      )
+    );
+    const { client, lifetime } = harness();
+    await expect(client.query({ query: settings })).rejects.toThrow();
+    expect(secondFactorRoute).toHaveBeenCalledTimes(code === 'SECOND_FACTOR_REQUIRED' ? 1 : 0);
+    expect(lifetime.getSnapshot().client).toBe(client);
+    client.stop();
+  });
+
   it('reuses the real cache within one admitted context', async () => {
     const fetch = vi.fn(async () => response());
     vi.stubGlobal('fetch', fetch);
@@ -46,6 +68,23 @@ describe('admitted response context and Apollo lifetime', () => {
     await client.query({ query: settings });
     expect((await client.query({ query: settings })).data.node.settings.language).toBe('nl');
     expect(fetch).toHaveBeenCalledTimes(1);
+    client.stop();
+  });
+
+  it('keeps anonymous public config independent of the protected cache actor', async () => {
+    const configQuery = gql`query Configuration { config { platformId } }`;
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(response(member))
+      .mockResolvedValueOnce(response(anonymous, { config: { platformId: 'platform' } }))
+      .mockResolvedValueOnce(response(member));
+    vi.stubGlobal('fetch', fetch);
+    const { client, lifetime } = harness();
+    await client.query({ query: settings });
+    await client.query({ query: configQuery, context: { credentials: 'omit' } });
+    await client.query({ query: settings, fetchPolicy: 'network-only' });
+    expect(fetch.mock.calls[1][1].credentials).toBe('omit');
+    expect(lifetime.getSnapshot().client).toBe(client);
     client.stop();
   });
 
@@ -79,50 +118,50 @@ describe('admitted response context and Apollo lifetime', () => {
     fresh.stop();
   });
 
-  it.each([
-    'query',
-    'mutation',
-  ])('discards a late old %s and its callbacks after another identity is observed', async kind => {
-    let finishOld!: (value: Response) => void;
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(response())
-      .mockImplementationOnce(
-        () =>
-          new Promise<Response>(resolve => {
-            finishOld = resolve;
-          })
-      )
-      .mockResolvedValueOnce(response(guest));
-    vi.stubGlobal('fetch', fetch);
-    const { client, lifetime } = harness();
-    await client.query({ query: settings });
-    const callback = vi.fn();
-    const old = (
-      kind === 'query'
-        ? client.query({ query: settings, fetchPolicy: 'network-only' })
-        : client.mutate({ mutation: update })
-    )
-      .then(callback)
-      .catch(error => error);
-    await vi.waitFor(() => expect(finishOld).toBeDefined());
-    await client.query({ query: face }).catch(() => undefined);
-    finishOld(
-      response(
-        member,
+  it.each(['query', 'mutation'])(
+    'discards a late old %s and its callbacks after another identity is observed',
+    async kind => {
+      let finishOld!: (value: Response) => void;
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(response())
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>(resolve => {
+              finishOld = resolve;
+            })
+        )
+        .mockResolvedValueOnce(response(guest));
+      vi.stubGlobal('fetch', fetch);
+      const { client, lifetime } = harness();
+      await client.query({ query: settings });
+      const callback = vi.fn();
+      const old = (
         kind === 'query'
-          ? {
-              node: { __typename: 'User', id: 'actor', settings: { secret: 'old member' } },
-            }
-          : { updateActor: { __typename: 'User', id: 'actor', settings: { secret: 'old member' } } }
+          ? client.query({ query: settings, fetchPolicy: 'network-only' })
+          : client.mutate({ mutation: update })
       )
-    );
-    expect(await old).toBeInstanceOf(Error);
-    expect(callback).not.toHaveBeenCalled();
-    expect(JSON.stringify(lifetime.getSnapshot().client.cache.extract())).not.toContain('old member');
-    expect(client.cache.extract()).toEqual({});
-    lifetime.getSnapshot().client.stop();
-  });
+        .then(callback)
+        .catch(error => error);
+      await vi.waitFor(() => expect(finishOld).toBeDefined());
+      await client.query({ query: face }).catch(() => undefined);
+      finishOld(
+        response(
+          member,
+          kind === 'query'
+            ? {
+                node: { __typename: 'User', id: 'actor', settings: { secret: 'old member' } },
+              }
+            : { updateActor: { __typename: 'User', id: 'actor', settings: { secret: 'old member' } } }
+        )
+      );
+      expect(await old).toBeInstanceOf(Error);
+      expect(callback).not.toHaveBeenCalled();
+      expect(JSON.stringify(lifetime.getSnapshot().client.cache.extract())).not.toContain('old member');
+      expect(client.cache.extract()).toEqual({});
+      lifetime.getSnapshot().client.stop();
+    }
+  );
 
   it('discards an obsolete 401 without invalidating the fresh lifetime', async () => {
     let finishOld!: (value: Response) => void;

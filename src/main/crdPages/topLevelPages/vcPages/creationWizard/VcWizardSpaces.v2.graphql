@@ -1,0 +1,17 @@
+query V2VcWizardSpaces($account: UUID!, $after: String) {
+  spaces(filter: { account: $account, kind: SPACE }, first: 100, after: $after) {
+    edges {
+      node {
+        id
+        depth
+        parent { id }
+        can { read }
+        about {
+          displayName
+          avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+        }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}

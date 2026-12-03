@@ -25,13 +25,19 @@ type StoreEntityListProps = {
  */
 export function StoreEntityList({ rows, loading, onDelete, onPromoteChange, isPromoteSaving }: StoreEntityListProps) {
   const { t } = useTranslation('crd-admin');
+  const { t: translate } = useTranslation();
+  const unavailable = translate('apollo.errors.userMessages.operations.notAvailableYet');
   const { searchTerm, onSearchTermChange, filteredRows } = useAdminListSearch(rows);
 
   const columns: AdminTableColumn<AdminStoreEntityRow>[] = [
-    { header: t('columns.listedHeader'), render: row => <ListedInStoreCell listed={row.listedInStore} /> },
+    {
+      header: t('columns.listedHeader'),
+      render: row => (row.listedInStore == null ? unavailable : <ListedInStoreCell listed={row.listedInStore} />),
+    },
     {
       header: t('columns.visibilityHeader'),
-      render: row => <SearchVisibilityCell visibility={row.searchVisibility} />,
+      render: row =>
+        row.searchVisibility == null ? unavailable : <SearchVisibilityCell visibility={row.searchVisibility} />,
     },
     { header: t('columns.ownerHeader'), render: row => <AccountOwnerCell owner={row.accountOwner} /> },
   ];

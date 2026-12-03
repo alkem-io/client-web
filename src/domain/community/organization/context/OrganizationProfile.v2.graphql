@@ -2,6 +2,7 @@ fragment OrganizationProfileSpace on Space {
   id
   url
   isContentPublic
+  status
   about {
     displayName
     tagline
@@ -19,12 +20,13 @@ fragment OrganizationHostedItem on Actor {
   }
 }
 
-query NativeOrganizationProfile($id: UUID!, $signedIn: Boolean!, $withRf3: Boolean! = false, $withHosted: Boolean! = false) {
+query NativeOrganizationProfile($id: UUID!, $signedIn: Boolean!, $withRf3: Boolean! = false) {
   node(id: $id) {
     id
     ... on Organization {
       url
       website @include(if: $withRf3)
+      contactEmail @include(if: $withRf3)
       tags
       capabilities @include(if: $withRf3)
       verification @include(if: $withRf3)
@@ -37,7 +39,7 @@ query NativeOrganizationProfile($id: UUID!, $signedIn: Boolean!, $withRf3: Boole
         avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
         references: facets(namespace: "core") { namespace name value }
       }
-      can { privileges join apply }
+      can { privileges join apply invite message }
       applicationForm @include(if: $signedIn)
       membership @include(if: $signedIn) {
         status
@@ -60,27 +62,36 @@ query NativeOrganizationProfile($id: UUID!, $signedIn: Boolean!, $withRf3: Boole
       }
       spacesLed @include(if: $withRf3) { ...OrganizationProfileSpace }
       spacesMemberOf @include(if: $withRf3) { ...OrganizationProfileSpace }
-      hosted @include(if: $withHosted) {
-        agents { ...OrganizationHostedItem }
-        packs {
-          id
-          url
-          about {
-            displayName
-            tagline
-            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
-          }
-        }
-        homepages {
-          id
-          url
-          about {
-            displayName
-            tagline
-            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
-          }
-        }
-      }
     }
+  }
+}
+
+fragment PublicProfileHostedResources on HostedResources {
+  agents { ...OrganizationHostedItem }
+  packs {
+    id
+    url
+    about {
+      displayName
+      tagline
+      avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+    }
+  }
+  homepages {
+    id
+    url
+    about {
+      displayName
+      tagline
+      avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+    }
+  }
+}
+
+query NativePublicProfileHosted($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on User { hosted { ...PublicProfileHostedResources } }
+    ... on Organization { hosted { ...PublicProfileHostedResources } }
   }
 }

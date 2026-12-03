@@ -34,7 +34,7 @@ vi.mock('../../useAdminAccessGuard', () => ({
 
 const canManageLicensePlansMock = vi.fn();
 vi.mock('@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans', () => ({
-  default: () => canManageLicensePlansMock(),
+  useLicensePlanAuthority: () => ({ allowed: canManageLicensePlansMock(), unavailable: false }),
 }));
 
 const baseReturn = {
@@ -47,7 +47,7 @@ const baseReturn = {
       accountId: 'a1',
       activeLicensePlanIds: ['free'],
       orgPrivileges: ['READ', 'UPDATE', 'DELETE'],
-      verificationPrivileges: ['READ', 'UPDATE', 'GRANT'],
+      verificationPrivileges: ['READ', 'VERIFY_ORGANIZATION'],
     },
     {
       id: 'o2',
@@ -57,7 +57,7 @@ const baseReturn = {
       accountId: 'a2',
       activeLicensePlanIds: [],
       orgPrivileges: ['READ', 'UPDATE', 'DELETE'],
-      verificationPrivileges: ['READ', 'UPDATE', 'GRANT'],
+      verificationPrivileges: ['READ', 'VERIFY_ORGANIZATION'],
     },
   ],
   loading: false,
@@ -141,7 +141,7 @@ describe('CrdAdminOrganizationsPage', () => {
           verified: true,
           accountId: 'a1',
           activeLicensePlanIds: ['free'],
-          orgPrivileges: ['READ', 'DELETE_ORGANIZATION'],
+          orgPrivileges: ['READ', 'DELETE'],
           verificationPrivileges: ['READ'],
         },
       ],

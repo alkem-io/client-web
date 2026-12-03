@@ -1,7 +1,0 @@
-subscription InAppNotificationReceived {
-  inAppNotificationReceived {
-    ... on InAppNotification {
-      ...InAppNotificationAllTypes
-    }
-  }
-}

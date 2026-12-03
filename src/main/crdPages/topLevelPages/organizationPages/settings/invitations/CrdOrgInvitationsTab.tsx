@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { OrgInvitationsTabView } from '@/crd/components/organization/settings/OrgInvitationsTabView';
 import type { OrgInvitationRow } from '@/crd/components/organization/settings/OrgInvitationsTabView.types';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
@@ -43,6 +44,8 @@ const CrdOrgInvitationsTab = () => {
         : undefined,
     canAct: row.canAct,
   }));
+
+  if (data.error) return <ContentUnavailable />;
 
   const pendingAcceptRow = data.rows.find(row => row.id === data.acceptConfirm.pendingId);
 

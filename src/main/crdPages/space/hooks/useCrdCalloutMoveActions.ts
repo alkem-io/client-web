@@ -1,6 +1,6 @@
 import { ApolloError } from '@apollo/client';
 import { useTranslation } from 'react-i18next';
-import { useUpdateCalloutsSortOrderMutation } from '@/core/apollo/generated/apollo-hooks';
+import { useSpaceReorderLayoutPostsMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -39,7 +39,7 @@ export function useCrdCalloutMoveActions({
   const handleError = useApolloErrorHandler();
   // A failure that carries no Apollo error gets the generic message.
   const { t: tCore } = useTranslation();
-  const [updateSortOrder, { loading: submitting }] = useUpdateCalloutsSortOrderMutation();
+  const [updateSortOrder, { loading: submitting }] = useSpaceReorderLayoutPostsMutation();
 
   const index = orderedCalloutIds.indexOf(calloutId);
   const isTop = index <= 0;
@@ -55,8 +55,9 @@ export function useCrdCalloutMoveActions({
     if (submitting) return;
     try {
       await updateSortOrder({
-        variables: { calloutsSetID: calloutsSetId, calloutIds: nextIds },
-        refetchQueries: ['CalloutsOnCalloutsSetUsingClassification'],
+        // The callouts are the posts of their set's owner (reorderPosts orders an owner's or a stage's posts).
+        variables: { input: { parent: calloutsSetId, ids: nextIds } },
+        refetchQueries: ['SpaceTree', 'SpaceStageFeed', 'PostDetail', 'SpacePostResponses'],
       });
     } catch (err) {
       logError(new Error('Callout sort-order update failed', { cause: err as Error }));

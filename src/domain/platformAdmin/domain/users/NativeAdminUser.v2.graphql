@@ -1,0 +1,31 @@
+# The admin user detail page on server-go (WP-C8): the User face's names, email and phone (READ_USER_PII, null
+# without it), about with its location JSON, the links and the viewer's update verdict (ActorCan.update). Saves use
+# the Profile tab's writes (V2UpdateUserProfile: about and the identity fields firstName, lastName and phone;
+# V2UserProfileUpsertLink for an edited link).
+query NativeAdminUser($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on User {
+      firstName
+      lastName
+      email
+      phone
+      about {
+        displayName
+        tagline
+        description
+        location
+      }
+      links {
+        id
+        role
+        uri
+        title
+        description
+      }
+      can {
+        update
+      }
+    }
+  }
+}

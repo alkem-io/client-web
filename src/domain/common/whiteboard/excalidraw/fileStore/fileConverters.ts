@@ -38,14 +38,3 @@ export const blobToDataURL = (blob: Blob): Promise<DataURL> => {
     reader.readAsDataURL(blob);
   });
 };
-
-export const fetchFileToDataURL = async (url: string, headers?: Record<string, string>): Promise<DataURL> => {
-  const response = await fetch(url, { headers });
-
-  if (!response.ok) {
-    throw new Error(`Failed to fetch file from ${url}`);
-  }
-
-  const blob = await response.blob();
-  return blobToDataURL(blob);
-};

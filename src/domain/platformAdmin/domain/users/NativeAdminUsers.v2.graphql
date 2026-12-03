@@ -1,0 +1,56 @@
+query NativeAdminUsers($first: Int!, $after: String, $search: String) {
+  actors(filter: { admin: true, types: ["user"], nameOrEmail: $search }, first: $first, after: $after) {
+    edges {
+      node {
+        id
+        url
+        about {
+          displayName
+        }
+        ... on User {
+          email
+          account {
+            id
+            planAssignments {
+              id
+              plan {
+                id
+              }
+            }
+          }
+        }
+      }
+    }
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+    totalCount
+  }
+}
+
+query NativeAdminAccountPlans {
+  plans(scope: ACCOUNT) {
+    id
+    name
+    sortOrder
+  }
+}
+
+mutation NativeAdminAssignAccountPlan($target: UUID!, $plan: UUID!) {
+  assignPlan(input: { target: $target, plan: $plan }) {
+    id
+  }
+}
+
+mutation NativeAdminRevokeAccountPlan($id: UUID!) {
+  revokePlan(id: $id)
+}
+
+# Deleting a user from the admin list parks it in SCRUB mode (FC-I3 signed, canonical-mechanisms M18: admin SCRUB uses
+# the existing admin delete action; the id is kept and the user reads as "Deleted user").
+mutation NativeAdminParkUser($id: UUID!) {
+  parkActor(id: $id, mode: SCRUB) {
+    id
+  }
+}

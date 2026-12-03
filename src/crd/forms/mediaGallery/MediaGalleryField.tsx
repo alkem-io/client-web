@@ -166,7 +166,7 @@ export function MediaGalleryField({
   // Reorder the displayed list and renumber every entry's sortOrder to its new
   // index. Renumbering the whole list (not just the moved item) keeps the
   // edit-mode diff against the server's originalSortOrders correct — the upload
-  // hook deletes + re-adds visuals whose sortOrder changed.
+  // hook re-attaches every kept image at its new position when any sortOrder changed.
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;

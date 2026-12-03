@@ -2,6 +2,6 @@ import translatedValidationMessageWithPayloadFactory from './TranslatedValidatio
 import useValidationMessageTranslation from './useValidationMessageTranslation';
 
 export {
-  useValidationMessageTranslation,
   translatedValidationMessageWithPayloadFactory as TranslatedValidatedMessageWithPayload,
+  useValidationMessageTranslation,
 };

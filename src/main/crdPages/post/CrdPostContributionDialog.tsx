@@ -4,16 +4,15 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ValidationError } from 'yup';
 import {
-  useCreatePostOnCalloutMutation,
-  useCreateReferenceOnProfileMutation,
-  useDeleteContributionMutation,
-  useDeleteReferenceMutation,
-  useMoveContributionToCalloutMutation,
-  usePostCalloutsInCalloutSetQuery,
-  usePostSettingsQuery,
-  useUpdatePostMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+  useCalloutDeletePostMutation,
+  usePostContributionCreateMutation,
+  usePostContributionDeleteLinkMutation,
+  usePostContributionMoveMutation,
+  usePostContributionSettingsQuery,
+  usePostContributionUpdateMutation,
+  usePostContributionUpsertLinkMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import type { PostBodyFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -41,8 +40,10 @@ import { Input } from '@/crd/primitives/input';
 import { Label } from '@/crd/primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/crd/primitives/select';
 import { Switch } from '@/crd/primitives/switch';
+import { useCachedPost } from '@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails';
 import useValidationMessageTranslation from '@/domain/shared/i18n/ValidationMessageTranslation/useValidationMessageTranslation';
 import useLoadingState from '@/domain/shared/utils/useLoadingState';
+import { treePosts, useSpaceTree } from '@/domain/space/hooks/useSpacePage';
 import { useStorageConfigContext } from '@/domain/storage/StorageBucket/StorageConfigContext';
 import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
 import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
@@ -63,7 +64,7 @@ type CrdPostContributionDialogProps = {
   calloutsSetId?: string;
   /** edit mode: the underlying Post id (from `ContributionCardData.postId`). */
   postId?: string;
-  /** edit mode: the wrapping Contribution id, used for delete via `useDeleteContributionMutation`. */
+  /** edit mode: the response post id, deleted with the native deletePost (useCalloutDeletePostMutation). */
   contributionId?: string;
   defaultDisplayName?: string;
   defaultDescription?: string;
@@ -89,6 +90,34 @@ type CrdPostContributionDialogProps = {
 };
 
 type FieldErrors = Partial<Record<'displayName' | 'description', string>>;
+
+type TaskBoardContent = Extract<NonNullable<PostBodyFragment['content']>, { __typename: 'TaskBoardContent' }>;
+
+// A response post (server-go cmd/core/post_controls_test.go postControlsBlueprint): its kind is the callout's response
+// kind (text, or task on a Tasks board), and the response's title and markdown body are its profile.
+const responseBlueprint = (contentKind: string, displayName: string, description: string) => ({
+  v: 1,
+  root: 'post',
+  nodes: [
+    {
+      key: 'post',
+      parent: null,
+      type: 'post',
+      data: { content_kind: contentKind, settings: {}, response_policy: {} },
+      profile: { display_name: displayName, description },
+      attributes: [],
+    },
+  ],
+  choiceSets: [],
+  labels: [],
+  references: [],
+  links: [],
+  defaults: [],
+  files: [],
+  assets: {},
+  artifacts: {},
+  bindings: { assets: {}, documents: {} },
+});
 
 /**
  * Create / edit form for a post contribution (a "response", or a "task" on a Tasks
@@ -126,12 +155,10 @@ export function CrdPostContributionDialog({
   const handleError = useApolloErrorHandler();
   // A failure that carries no Apollo error gets the generic message.
   const { t: tCore } = useTranslation();
-  // Create mode: the post (and its storage bucket) doesn't exist yet, so both markdown-image and
-  // reference-file uploads must use the temporary location against the callout bucket (scoped by the
-  // connector) — the server relocates them to the post on save. Edit mode uploads straight to the
-  // post's own bucket (`temporaryLocation: false`).
-  const markdownIntegration = useMarkdownEditorIntegration({ temporaryLocation: mode === 'create' });
-  const referenceUpload = useReferenceFileUpload(useStorageConfigContext(), { temporaryLocation: mode === 'create' });
+  // Markdown-image and reference-file uploads attach to the owner of the storage the connector scopes (the callout
+  // while the post does not exist yet, the post on edit).
+  const markdownIntegration = useMarkdownEditorIntegration();
+  const referenceUpload = useReferenceFileUpload(useStorageConfigContext());
   const titleFieldId = useId();
   const descriptionFieldId = useId();
   const tagsFieldId = useId();
@@ -153,24 +180,27 @@ export function CrdPostContributionDialog({
   const [notifyMembers, setNotifyMembers] = useState(false);
 
   // Edit mode — fetch the post; prefill once data arrives.
-  const { data, loading: loadingPost } = usePostSettingsQuery({
-    variables: { postId: postId ?? '', calloutId },
+  const { data, loading: loadingPost } = usePostContributionSettingsQuery({
+    variables: { id: postId ?? '' },
     skip: mode !== 'edit' || !postId || !open,
   });
-  const post = data?.lookup.post;
-  const tagsetId = post?.profile.tagset?.id;
-  const canDelete = (post?.authorization?.myPrivileges ?? []).includes(AuthorizationPrivilege.Delete);
-  const canMove = (post?.authorization?.myPrivileges ?? []).includes(AuthorizationPrivilege.MovePost);
+  const post = data?.post ?? undefined;
+  const canDelete = post?.can.delete ?? false;
+  const canMove = post?.can.move ?? false;
+  // Create mode — the callout post the page already holds: its response kind is the new post's kind, and a Tasks
+  // board's columns name the stage a new task starts in.
+  const callout = useCachedPost(mode === 'create' ? calloutId : undefined);
 
   // "Post location" dropdown — lets the user move this contribution to a
-  // different POST-type callout in the same callouts-set. Mirrors MUI
-  // `CalloutContributionDialogPost` (uses the same `PostCalloutsInCalloutSet`
-  // query + `moveContributionToCallout` mutation).
-  const { data: siblingCalloutsData, refetch: refetchSiblingCallouts } = usePostCalloutsInCalloutSetQuery({
-    variables: { calloutsSetId: calloutsSetId ?? '' },
-    skip: mode !== 'edit' || !calloutsSetId || !open || !canMove,
-  });
-  const siblingCallouts = siblingCalloutsData?.lookup.calloutsSet?.callouts ?? [];
+  // different callout in the same space that collects this response's kind
+  // (the server admits a response only under a post of its own response kind).
+  // Mirrors MUI `CalloutContributionDialogPost` (`PostCalloutsInCalloutSet`:
+  // the readable POST callouts of the callouts-set, by sort order): the space's
+  // own posts from the page's space tree, in their designed order.
+  const { tree: siblingTree } = useSpaceTree(mode === 'edit' && open && canMove ? calloutsSetId : undefined);
+  const siblingCallouts = post
+    ? treePosts(siblingTree).filter(sibling => sibling.responseKind === post.contentKind)
+    : [];
   const [targetCalloutId, setTargetCalloutId] = useState<string>(calloutId);
   // Mutable baseline for move detection. After a successful move, the prop
   // `calloutId` doesn't change but the contribution now lives in
@@ -186,7 +216,7 @@ export function CrdPostContributionDialog({
   }, [open, calloutId]);
   const isMoveTargetChanged = targetCalloutId !== baselineCalloutIdRef.current;
 
-  const [moveContributionToCallout] = useMoveContributionToCalloutMutation();
+  const [moveContributionToCallout] = usePostContributionMoveMutation();
 
   // Reset state on open / mode change.
   useEffect(() => {
@@ -213,14 +243,14 @@ export function CrdPostContributionDialog({
     if (mode !== 'edit' || !post) return;
     if (prefilledPostIdRef.current === post.id) return;
     setValues({
-      displayName: post.profile.displayName,
-      description: post.profile.description ?? '',
-      tags: post.profile.tagset?.tags ?? [],
-      references: (post.profile.references ?? []).map(ref => ({
-        id: ref.id,
-        name: ref.name,
-        uri: ref.uri,
-        description: ref.description ?? '',
+      displayName: post.about.displayName ?? '',
+      description: post.about.description ?? '',
+      tags: post.tags,
+      references: post.links.map(link => ({
+        id: link.id,
+        name: link.title ?? '',
+        uri: link.uri,
+        description: link.description ?? '',
       })),
     });
     setIsDirty(false);
@@ -236,12 +266,12 @@ export function CrdPostContributionDialog({
     }
   };
 
-  const [createPost, { loading: creating }] = useCreatePostOnCalloutMutation();
-  const [updatePost, { loading: updating }] = useUpdatePostMutation();
-  const [deleteContribution] = useDeleteContributionMutation();
-  // A failed reference change or move reports one message with the server's reason (see the catches below).
-  const [createReferenceOnProfile] = useCreateReferenceOnProfileMutation();
-  const [deleteReference] = useDeleteReferenceMutation();
+  const [createPost, { loading: creating }] = usePostContributionCreateMutation();
+  const [updatePost, { loading: updating }] = usePostContributionUpdateMutation();
+  const [deleteContribution] = useCalloutDeletePostMutation();
+  // A failed write reports one message with the server's reason (see the catches below).
+  const [upsertLink] = usePostContributionUpsertLinkMutation();
+  const [deleteLink] = usePostContributionDeleteLinkMutation();
 
   const validate = (): boolean => {
     try {
@@ -270,44 +300,54 @@ export function CrdPostContributionDialog({
   const handleSubmit = async () => {
     if (!validate()) return;
     if (mode === 'create') {
-      const { data: createData } = await createPost({
-        variables: {
-          calloutId,
-          post: {
-            profileData: {
-              displayName: values.displayName.trim(),
-              description: values.description,
+      const board = callout?.contentKind === 'task_board' ? (callout.content as TaskBoardContent | null) : undefined;
+      let created: { id: string } | undefined;
+      try {
+        const { data: createData } = await createPost({
+          variables: {
+            input: {
+              parent: calloutId,
+              // Present only for a Tasks board: the column (stage) the task starts
+              // in; the server defaults to the first column when omitted.
+              stage: board?.columns.find(column => column.name === taskColumn)?.id,
+              blueprint: responseBlueprint(callout?.responseKind ?? '', values.displayName.trim(), values.description),
+              // Explicit on every create — omission means "notify" server-side, so the
+              // off-by-default switch state must always be sent (FR-005).
+              notify: notifyMembers,
             },
-            tags: values.tags,
           },
-          // Present only for a Tasks board; the server ignores it otherwise and
-          // defaults to the first column when omitted.
-          taskColumn,
-          // Explicit on every create — omission means "notify" server-side, so the
-          // off-by-default switch state must always be sent (FR-005).
-          sendNotification: notifyMembers,
-        },
-        refetchQueries: ['CalloutDetails', 'CalloutContributions', 'TaskBoardData'],
-        awaitRefetchQueries: true,
-      });
-      const created = createData?.createContributionOnCallout.post;
-      // References — `CreatePostInput` doesn't accept references inline, so any
-      // rows the user typed in the "More options" section need a follow-up
-      // `createReferenceOnProfile` call against the new post's profile id.
+          // The space tree holds the callouts, their responses and the Tasks boards' tasks.
+          refetchQueries: ['SpaceTree', 'SpaceStageFeed', 'PostDetail', 'SpacePostResponses'],
+          awaitRefetchQueries: true,
+        });
+        created = createData?.createPost.node;
+      } catch (err) {
+        logError(new Error('Post creation failed', { cause: err as Error }));
+        // One message with the server's reason, as upstream's global error link shows it (#10654); the native client
+        // has no global error link. The form stays open with the user's input intact.
+        if (err instanceof ApolloError) handleError(err);
+        else notify(tCore('apollo.errors.generic'), 'error');
+        return;
+      }
+      // Tags and references — `CreatePostInput` carries neither (a blueprint
+      // label names an existing choice, not a free tag), so the tags and any
+      // rows the user typed in the "More options" section need follow-up
+      // `updatePost` / `upsertLink` calls against the new post.
       // Mirrors the edit-mode "new rows" branch below.
       if (created) {
         const newReferenceRows = values.references.filter(r => r.name.trim() && r.uri.trim());
-        if (newReferenceRows.length > 0) {
+        if (values.tags.length > 0 || newReferenceRows.length > 0) {
           try {
+            if (values.tags.length > 0) {
+              await updatePost({ variables: { id: created.id, tags: values.tags } });
+            }
             for (const row of newReferenceRows) {
-              await createReferenceOnProfile({
+              await upsertLink({
                 variables: {
-                  input: {
-                    profileID: created.profile.id,
-                    name: row.name.trim(),
-                    uri: ensureHttps(row.uri),
-                    description: row.description?.trim() || undefined,
-                  },
+                  owner: created.id,
+                  title: row.name.trim(),
+                  uri: ensureHttps(row.uri),
+                  description: row.description?.trim() || undefined,
                 },
               });
             }
@@ -324,12 +364,16 @@ export function CrdPostContributionDialog({
       onOpenChange(false);
     } else if (mode === 'edit' && post) {
       // References — diff the form's `references` against the server's
-      // `post.profile.references`. Rows without an `id` are brand-new and need
-      // `createReferenceOnProfile`; original rows missing from the form are
-      // deletions. Update-in-place isn't supported by the schema, so a row
-      // whose title/url/description was edited is converted to delete+create
-      // (matches MUI's post-edit dialog approach).
-      const originalReferences = post.profile.references ?? [];
+      // `post.links`. Rows without an `id` are brand-new and need
+      // `upsertLink`; original rows missing from the form are
+      // deletions. A row whose title/url/description was edited is converted
+      // to delete+create (matches MUI's post-edit dialog approach).
+      const originalReferences = post.links.map(link => ({
+        id: link.id,
+        name: link.title ?? '',
+        uri: link.uri,
+        description: link.description,
+      }));
       const originalById = new Map(originalReferences.map(r => [r.id, r]));
       const currentIds = new Set(values.references.map(r => r.id).filter(Boolean) as string[]);
 
@@ -352,17 +396,15 @@ export function CrdPostContributionDialog({
 
       try {
         for (const refId of removedIds) {
-          await deleteReference({ variables: { input: { ID: refId } } });
+          await deleteLink({ variables: { id: refId } });
         }
         for (const row of rowsToCreate) {
-          await createReferenceOnProfile({
+          await upsertLink({
             variables: {
-              input: {
-                profileID: post.profile.id,
-                name: row.name.trim(),
-                uri: ensureHttps(row.uri),
-                description: row.description?.trim() || undefined,
-              },
+              owner: post.id,
+              title: row.name.trim(),
+              uri: ensureHttps(row.uri),
+              description: row.description?.trim() || undefined,
             },
           });
         }
@@ -374,19 +416,23 @@ export function CrdPostContributionDialog({
         else notify(tCore('apollo.errors.generic'), 'error');
       }
 
-      await updatePost({
-        variables: {
-          input: {
-            ID: post.id,
-            profileData: {
-              displayName: values.displayName.trim(),
-              description: values.description,
-              tagsets: tagsetId ? [{ ID: tagsetId, tags: values.tags }] : undefined,
-            },
+      try {
+        await updatePost({
+          variables: {
+            id: post.id,
+            about: { displayName: values.displayName.trim(), description: values.description },
+            tags: values.tags,
           },
-        },
-        refetchQueries: ['PostSettings'],
-      });
+          refetchQueries: ['PostContributionSettings'],
+        });
+      } catch (err) {
+        logError(new Error('Post update failed', { cause: err as Error }));
+        // One message with the server's reason, as upstream's global error link shows it (#10654); the native client
+        // has no global error link. The form stays open with the user's input intact.
+        if (err instanceof ApolloError) handleError(err);
+        else notify(tCore('apollo.errors.generic'), 'error');
+        return;
+      }
 
       // Post-location move — runs AFTER the in-place update so the new
       // callout doesn't receive a stale-content version. MUI parity:
@@ -395,14 +441,13 @@ export function CrdPostContributionDialog({
       if (isMoveTargetChanged && contributionId && canMove) {
         try {
           await moveContributionToCallout({
-            variables: { contributionId, calloutId: targetCalloutId },
-            // Also refresh any Tasks board views: the server may have added or
-            // dropped the task-column classification (moving a post into a board
-            // makes it a task; moving a task out makes it a plain post), so both
-            // the source and destination boards must re-render.
-            refetchQueries: ['CalloutContributions', 'CalloutDetails', 'TaskBoardData'],
+            variables: { id: contributionId, parent: targetCalloutId },
+            // The space tree holds the callouts, their responses, the Tasks
+            // boards' tasks and this dropdown's list, so both the source and the
+            // destination re-render, and the list is read again before the next save.
+            refetchQueries: ['SpaceTree', 'SpaceStageFeed', 'PostDetail', 'SpacePostResponses'],
+            awaitRefetchQueries: true,
           });
-          await refetchSiblingCallouts();
           baselineCalloutIdRef.current = targetCalloutId;
           notify(t('postLocation.moved'), 'success');
         } catch (err) {
@@ -420,7 +465,7 @@ export function CrdPostContributionDialog({
       // A successful save ends the editing session, so dismiss the dialog just
       // like the create branch does. Clearing the dirty flag first keeps the
       // unsaved-changes confirmation out of the way; the close is deliberately
-      // the direct prop call rather than `requestClose`. Mutation failures throw
+      // the direct prop call rather than `requestClose`. A failed update returns
       // before reaching here, so a failed save still leaves the form open with
       // the user's input intact.
       onOpenChange(false);
@@ -430,8 +475,8 @@ export function CrdPostContributionDialog({
   const [handleDelete, deleting] = useLoadingState(async () => {
     if (mode !== 'edit' || !contributionId) return;
     await deleteContribution({
-      variables: { contributionId },
-      refetchQueries: ['CalloutDetails', 'CalloutContributions'],
+      variables: { id: contributionId },
+      refetchQueries: ['SpaceTree', 'SpaceStageFeed', 'PostDetail', 'SpacePostResponses'],
       awaitRefetchQueries: true,
     });
     setDeleteConfirmOpen(false);
@@ -563,8 +608,8 @@ export function CrdPostContributionDialog({
                 />
 
                 {/* Post location — MUI parity (`post-edit.postLocation.*`). Rendered only
-                    in edit mode when the user has `MovePost` privilege AND the parent
-                    callouts-set has more than one post-collecting callout. The actual
+                    in edit mode when the user may move the post (`can.move`) AND the
+                    space has more than one callout collecting its kind. The actual
                     move happens on Save (see `handleSubmit`). */}
                 {mode === 'edit' && canMove && siblingCallouts.length > 1 && (
                   <div className="space-y-1.5">
@@ -586,7 +631,7 @@ export function CrdPostContributionDialog({
                       <SelectContent className="z-[130]">
                         {siblingCallouts.map(sibling => (
                           <SelectItem key={sibling.id} value={sibling.id}>
-                            {sibling.framing.profile.displayName}
+                            {sibling.about.displayName}
                           </SelectItem>
                         ))}
                       </SelectContent>

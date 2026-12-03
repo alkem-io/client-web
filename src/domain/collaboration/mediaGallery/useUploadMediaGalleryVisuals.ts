@@ -1,12 +1,17 @@
-import { useApolloClient } from '@apollo/client';
-import {
-  useAddVisualToMediaGalleryMutation,
-  useDeleteVisualFromMediaGalleryMutation,
-  useUploadVisualMutation,
-} from '@/core/apollo/generated/apollo-hooks';
+import { ApolloError, useApolloClient } from '@apollo/client';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { VisualType } from '@/core/apollo/generated/graphql-schema';
+import {
+  PostDetailDocument,
+  useGalleryDetachFileMutation,
+  useGalleryReorderFileMutation,
+  useRequestVisualUploadMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useNotification } from '@/core/ui/notifications/useNotification';
 import { promiseAllSettledThrottled } from '@/core/utils/promiseAllSettledThrottled';
-import { getMediaGalleryVisualType } from './mediaGalleryVisualType';
+import { uploadNativeFile } from '@/main/crdPages/utils/uploadNativeFile';
 
 const MAX_CONCURRENT_UPLOADS = 5;
 
@@ -32,16 +37,38 @@ interface uploadMediaGalleryVisualsParams {
 
   /**
    * Original sortOrder values for existing visuals (keyed by visual id).
-   * When a visual's sortOrder differs from the original, it will be deleted and re-added with the new sortOrder.
+   * When a visual's sortOrder differs from the original, every kept image is re-attached at its new sortOrder.
    */
   originalSortOrders?: Record<string, number>;
 }
 
+/**
+ * A native gallery is its post (mediaGalleryId is the post id) and each image a file (a visual's id is its file id):
+ * a new image is requestUpload into the post's gallery slot at its sortOrder, then the PUT that publishes and attaches
+ * it (legacy addVisualToMediaGallery + uploadVisual); a removed one is detached from the gallery (legacy
+ * deleteVisualFromMediaGallery); a reordered gallery re-attaches every kept image in place at its new sortOrder, keeping
+ * its file and name. The native client has no global error link (#10654): each failure is reported here.
+ */
 const useUploadMediaGalleryVisuals = () => {
+  const { t } = useTranslation();
+  const notify = useNotification();
+  const handleError = useApolloErrorHandler();
   const apolloClient = useApolloClient();
-  const [addVisual] = useAddVisualToMediaGalleryMutation();
-  const [uploadVisual, { loading: uploadLoading }] = useUploadVisualMutation();
-  const [deleteVisual, { loading: deleteLoading }] = useDeleteVisualFromMediaGalleryMutation();
+  const [requestUpload] = useRequestVisualUploadMutation();
+  const [detachFile] = useGalleryDetachFileMutation();
+  const [reorderFile] = useGalleryReorderFileMutation();
+  const [uploading, setUploading] = useState(false);
+
+  const addToGallery = (mediaGalleryId: string, file: File, sortOrder: number, alt: string) =>
+    uploadNativeFile(requestUpload, { owner: mediaGalleryId, destination: 'gallery', sortOrder, alt }, file);
+
+  const report = (results: PromiseSettledResult<unknown>[]) => {
+    for (const result of results) {
+      if (result.status === 'fulfilled') continue;
+      if (result.reason instanceof ApolloError) handleError(result.reason);
+      else notify(t('components.file-upload.file-upload-error'), 'error');
+    }
+  };
 
   const uploadMediaGalleryVisuals = async ({
     mediaGalleryId,
@@ -53,23 +80,17 @@ const useUploadMediaGalleryVisuals = () => {
     if (!mediaGalleryId || !visuals) {
       return;
     }
+    setUploading(true);
 
     // Step 1: Delete visuals that were removed (exist in existingVisualIds but not in visuals)
     const currentVisualIds = visuals?.map(v => v.id).filter(Boolean) ?? [];
     const visualsToDelete = existingVisualIds?.filter(id => !currentVisualIds.includes(id)) ?? [];
 
     const deleteOperations = visualsToDelete.map(visualID =>
-      deleteVisual({
-        variables: {
-          deleteData: {
-            mediaGalleryID: mediaGalleryId,
-            visualID,
-          },
-        },
-      })
+      detachFile({ variables: { owner: mediaGalleryId, file: visualID } })
     );
 
-    // Fetches an image from a URI, creates a new visual on the media gallery, and uploads the image to it.
+    // Fetches an image from a URI and uploads it into the media gallery.
     const fetchAndCreateVisual = async (visual: MediaGalleryFormVisual, sortOrder: number) => {
       const response = await fetch(visual.uri!);
       if (!response.ok) {
@@ -77,124 +98,73 @@ const useUploadMediaGalleryVisuals = () => {
       }
       const blob = await response.blob();
       const file = new File([blob], visual.name || 'visual', { type: blob.type });
-      const visualType = visual.visualType ?? getMediaGalleryVisualType(file, visual.uri);
-
-      const { data } = await addVisual({
-        variables: {
-          addData: {
-            mediaGalleryID: mediaGalleryId,
-            visualType,
-            sortOrder,
-          },
-        },
-      });
-
-      const createdVisualId = data?.addVisualToMediaGallery?.id;
-      if (!createdVisualId) {
-        throw new Error('Failed to create visual on media gallery');
-      }
-
-      await uploadVisual({
-        variables: {
-          file,
-          uploadData: {
-            visualID: createdVisualId,
-            alternativeText: visual.altText ?? visual.name ?? file.name,
-          },
-        },
-      });
+      await addToGallery(mediaGalleryId, file, sortOrder, visual.altText ?? visual.name ?? file.name);
     };
+
+    const reordered =
+      originalSortOrders !== undefined &&
+      visuals.some(
+        visual =>
+          visual.id &&
+          !visual.file &&
+          visual.sortOrder !== undefined &&
+          originalSortOrders[visual.id] !== undefined &&
+          visual.sortOrder !== originalSortOrders[visual.id]
+      );
 
     // Step 2: Process visuals with throttled concurrency to avoid overwhelming the server
     const uploadOperations =
       visuals?.map(
         (visual, index) => () =>
           (async () => {
-            // Case 1: New visual with file - create visual on media gallery and upload image
+            // Case 1: New visual with file - upload the image into the media gallery
             if (visual.file && !visual.id) {
-              const visualType = visual.visualType ?? getMediaGalleryVisualType(visual.file, visual.uri);
-
-              const { data } = await addVisual({
-                variables: {
-                  addData: {
-                    mediaGalleryID: mediaGalleryId,
-                    visualType,
-                    sortOrder: visual.sortOrder ?? index,
-                  },
-                },
-              });
-
-              const createdVisualId = data?.addVisualToMediaGallery?.id;
-              if (!createdVisualId) {
-                throw new Error('Failed to create visual on media gallery');
-              }
-
-              await uploadVisual({
-                variables: {
-                  file: visual.file,
-                  uploadData: {
-                    visualID: createdVisualId,
-                    alternativeText: visual.altText ?? visual.name ?? visual.file.name,
-                  },
-                },
-              });
+              await addToGallery(
+                mediaGalleryId,
+                visual.file,
+                visual.sortOrder ?? index,
+                visual.altText ?? visual.name ?? visual.file.name
+              );
             }
-            // Case 2: Existing visual with new file - just upload the new image
-            else if (visual.file && visual.id) {
-              await uploadVisual({
-                variables: {
-                  file: visual.file,
-                  uploadData: {
-                    visualID: visual.id,
-                    alternativeText: visual.altText ?? visual.name ?? visual.file.name,
-                  },
-                },
-              });
-            }
-            // Case 3: Visuals without files (URLs only) are reuploaded - for creating callout templates and applying callout templates
+            // Case 2: Visuals without files (URLs only) are reuploaded - for creating callout templates and applying callout templates
             else if (reuploadVisuals && visual.id && visual.uri && !visual.file) {
               await fetchAndCreateVisual(visual, visual.sortOrder ?? index);
             }
-            // Case 4: Existing visual with changed sortOrder - delete and re-add with new sortOrder.
-            // TODO: Replace with a dedicated updateVisualSortOrder mutation when the server supports it.
-            else if (
-              originalSortOrders &&
-              visual.id &&
-              visual.uri &&
-              !visual.file &&
-              visual.sortOrder !== undefined &&
-              originalSortOrders[visual.id] !== undefined &&
-              visual.sortOrder !== originalSortOrders[visual.id]
-            ) {
-              await deleteVisual({
+            // Case 3: a kept image of a reordered gallery is re-attached in place at its new position.
+            else if (reordered && visual.id && !visual.file) {
+              await reorderFile({
                 variables: {
-                  deleteData: {
-                    mediaGalleryID: mediaGalleryId,
-                    visualID: visual.id,
-                  },
+                  owner: mediaGalleryId,
+                  file: visual.id,
+                  displayName: visual.name ?? visual.id,
+                  sortOrder: visual.sortOrder ?? index,
+                  alt: visual.altText,
                 },
               });
-              await fetchAndCreateVisual(visual, visual.sortOrder);
             }
           })()
       ) ?? [];
 
-    // Delete operations are lightweight - run them all in parallel first.
-    await Promise.allSettled(deleteOperations);
+    try {
+      // Delete operations are lightweight - run them all in parallel first.
+      report(await Promise.allSettled(deleteOperations));
 
-    // Throttle upload operations to avoid overwhelming the server with concurrent streams.
-    // Individual mutation errors are already handled by the global Apollo error handler
-    // which shows notifications with proper error codes (numericCode) to the user.
-    await promiseAllSettledThrottled(uploadOperations, MAX_CONCURRENT_UPLOADS);
+      // Throttle upload operations to avoid overwhelming the server with concurrent streams.
+      report(await promiseAllSettledThrottled(uploadOperations, MAX_CONCURRENT_UPLOADS));
 
-    // Refetch relevant queries to update the UI regardless of individual failures,
-    // so that successfully processed visuals are reflected in the cache.
-    await apolloClient.refetchQueries({
-      include: ['CalloutDetails', 'TemplateContent'],
-    });
+      // Re-read the post to update the UI regardless of individual failures, so that successfully
+      // processed visuals are reflected in the cache (legacy refetched CalloutDetails).
+      await apolloClient.query({
+        query: PostDetailDocument,
+        variables: { id: mediaGalleryId },
+        fetchPolicy: 'network-only',
+      });
+    } finally {
+      setUploading(false);
+    }
   };
 
-  return { uploadMediaGalleryVisuals, uploading: uploadLoading || deleteLoading };
+  return { uploadMediaGalleryVisuals, uploading };
 };
 
 export default useUploadMediaGalleryVisuals;

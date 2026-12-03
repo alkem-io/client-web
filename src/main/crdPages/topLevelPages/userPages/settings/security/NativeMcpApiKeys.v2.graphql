@@ -1,0 +1,39 @@
+fragment NativeMcpApiKeyMetadata on ApiKey {
+  id
+  name
+  description
+  scopes
+  status
+  createdAt
+  expiresAt
+  lastUsedAt
+  lastUsedFromIp
+}
+
+query NativeMcpApiKeys {
+  viewer {
+    id
+    actor {
+      id
+    }
+    apiKeys {
+      ...NativeMcpApiKeyMetadata
+    }
+  }
+}
+
+mutation NativeMintMcpApiKey($input: MintKeyInput!) {
+  mintApiKey(input: $input) {
+    plaintext
+    key {
+      ...NativeMcpApiKeyMetadata
+    }
+  }
+}
+
+mutation NativeRevokeMcpApiKey($id: UUID!) {
+  revokeApiKey(id: $id) {
+    id
+    status
+  }
+}

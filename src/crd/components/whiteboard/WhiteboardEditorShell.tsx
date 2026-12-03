@@ -23,6 +23,8 @@ type WhiteboardEditorShellProps = {
    * the dialog close as usual.
    */
   onEscapeKeyDown?: (event: KeyboardEvent) => boolean | void;
+  /** Reports the mounted editor content, as MemoEditorShell's does: a signing return's result opens above it. */
+  onMounted?: (focusTarget: HTMLElement) => void;
 };
 
 export function WhiteboardEditorShell({
@@ -37,6 +39,7 @@ export function WhiteboardEditorShell({
   footer,
   className,
   onEscapeKeyDown,
+  onMounted,
 }: WhiteboardEditorShellProps) {
   const { t } = useTranslation('crd-whiteboard');
 
@@ -50,6 +53,9 @@ export function WhiteboardEditorShell({
       <DialogPortal>
         <DialogOverlay className="z-[60] bg-background/80 backdrop-blur-sm" />
         <DialogContentRaw
+          ref={element => {
+            if (element) onMounted?.(element);
+          }}
           onInteractOutside={e => e.preventDefault()}
           onPointerDownOutside={e => e.preventDefault()}
           onEscapeKeyDown={e => {

@@ -2,26 +2,27 @@ import { ApolloError } from '@apollo/client';
 import { renderHook } from '@testing-library/react';
 import { GraphQLError } from 'graphql';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CalloutFormQuestionType } from '@/core/apollo/generated/graphql-schema';
 import { createFormOption, createFormQuestion, DEFAULT_FORM_SETTINGS } from '@/crd/forms/callout/formValues';
-import { translateFormDefinitionError, useCalloutFormDefinitionSave } from './useCalloutFormDefinitionSave';
+import { useCalloutFormDefinitionSave } from './useCalloutFormDefinitionSave';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { exists: () => false } }),
 }));
 
-const updateCalloutForm = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateCalloutFormMutation: () => [updateCalloutForm],
+const updatePost = vi.fn();
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useSettingsUpdateTemplatePostMutation: () => [updatePost],
 }));
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 beforeEach(() => {
-  updateCalloutForm.mockReset();
+  updatePost.mockReset();
 });
 
 describe('useCalloutFormDefinitionSave', () => {
-  it('saves the definition through updateCalloutForm with ids preserved and never touches updateCallout', async () => {
-    updateCalloutForm.mockResolvedValue({ data: { updateCalloutForm: { id: 'form-1' } } });
+  it('replaces the definition through updatePost responseDefaults and merges the settings into responsePolicy', async () => {
+    updatePost.mockResolvedValue({ data: { updatePost: { node: { id: 'form-1' } } } });
     const { result } = renderHook(() => useCalloutFormDefinitionSave());
 
     const outcome = await result.current.save('form-1', {
@@ -32,75 +33,50 @@ describe('useCalloutFormDefinitionSave', () => {
           id: 'q1',
           prompt: ' Pick ',
           type: 'SINGLE_CHOICE',
-          options: [createFormOption('A', 'o1'), createFormOption('B')],
+          options: [createFormOption('A', 'o1'), createFormOption(' B ')],
         }),
+        createFormQuestion({ prompt: 'Why?', explanation: ' ', type: 'LONG_TEXT', options: [createFormOption('x')] }),
       ],
-      settings: { ...DEFAULT_FORM_SETTINGS, state: 'CLOSED', defaultCollapsed: true },
+      settings: { visibility: 'MEMBERS', responseMode: 'SINGLE', state: 'CLOSED', defaultCollapsed: true },
     });
 
-    expect(outcome.ok).toBe(true);
-    expect(updateCalloutForm).toHaveBeenCalledTimes(1);
-    const call = updateCalloutForm.mock.calls[0][0];
+    expect(outcome).toEqual({ ok: true, form: undefined });
+    const call = updatePost.mock.calls[0][0];
     expect(call.context).toEqual({ skipGlobalErrorHandler: true });
-    expect(call.variables.formData).toMatchObject({
-      formID: 'form-1',
-      title: 'Survey',
-      description: '',
-      questions: [
-        {
-          id: 'q1',
-          prompt: 'Pick',
-          type: CalloutFormQuestionType.SingleChoice,
-          options: [{ id: 'o1', label: 'A' }, { label: 'B' }],
-        },
-      ],
-      settings: { state: 'CLOSED', defaultCollapsed: true },
-    });
+    const { id, responseDefaults, responsePolicy } = call.variables;
+    expect(id).toBe('form-1');
+    expect(responsePolicy).toEqual({ read: 'all', max_per_contributor: 1, accept_new: false });
+    expect(responseDefaults).toMatchObject({ title: 'Survey', description: '', default_collapsed: true });
+    const [choice, text] = responseDefaults.questions;
+    expect(choice).toMatchObject({ id: 'q1', prompt: 'Pick', type: 'single_choice', required: false });
+    expect(choice.options[0]).toEqual({ id: 'o1', label: 'A' });
+    expect(choice.options[1].label).toBe('B');
+    expect(choice.options[1].id).toMatch(UUID);
+    expect(text.id).toMatch(UUID);
+    expect(text).toMatchObject({ type: 'long_text', explanation: undefined, options: undefined });
   });
 
-  it('returns the reason code of a rejected save instead of throwing', async () => {
-    updateCalloutForm.mockRejectedValue(
-      new ApolloError({
-        graphQLErrors: [
-          new GraphQLError('rejected', { extensions: { details: { code: 'FORM_UNKNOWN_QUESTION_ID' } } }),
-        ],
-      })
-    );
+  it('maps admin visibility, multiple responses and an open form', async () => {
+    updatePost.mockResolvedValue({ data: {} });
     const { result } = renderHook(() => useCalloutFormDefinitionSave());
 
-    const outcome = await result.current.save('form-1', {
+    await result.current.save('form-1', {
       title: '',
       description: '',
       questions: [createFormQuestion({ prompt: 'x' })],
-      settings: DEFAULT_FORM_SETTINGS,
+      settings: { ...DEFAULT_FORM_SETTINGS, visibility: 'ADMINS', responseMode: 'MULTIPLE', state: 'OPEN' },
     });
 
-    expect(outcome).toMatchObject({
-      ok: false,
-      code: 'FORM_UNKNOWN_QUESTION_ID',
-      message: 'formForm.errors.FORM_UNKNOWN_QUESTION_ID',
+    expect(updatePost.mock.calls[0][0].variables.responsePolicy).toEqual({
+      read: 'admins',
+      max_per_contributor: null,
+      accept_new: true,
     });
   });
 
-  it('an error without a reason code still fails cleanly with no code', async () => {
-    updateCalloutForm.mockRejectedValue(new Error('network'));
-    const { result } = renderHook(() => useCalloutFormDefinitionSave());
-
-    const outcome = await result.current.save('form-1', {
-      title: '',
-      description: '',
-      questions: [createFormQuestion({ prompt: 'x' })],
-      settings: DEFAULT_FORM_SETTINGS,
-    });
-
-    expect(outcome).toMatchObject({ ok: false, code: undefined, message: 'formForm.errors.saveFailed' });
-  });
-
-  it("a rejection without a form reason carries the server's reason as its message", async () => {
-    updateCalloutForm.mockRejectedValue(
-      new ApolloError({
-        graphQLErrors: [new GraphQLError('The form is archived', { extensions: { code: 'OPERATION_NOT_ALLOWED' } })],
-      })
+  it("returns a rejection with the server's reason instead of throwing", async () => {
+    updatePost.mockRejectedValue(
+      new ApolloError({ graphQLErrors: [new GraphQLError('The form is archived', { extensions: { code: 'X' } })] })
     );
     const { result } = renderHook(() => useCalloutFormDefinitionSave());
 
@@ -114,27 +90,18 @@ describe('useCalloutFormDefinitionSave', () => {
     expect(outcome).toMatchObject({ ok: false, code: undefined });
     expect(outcome.ok === false && outcome.message).toContain('The form is archived');
   });
-});
 
-describe('translateFormDefinitionError', () => {
-  const t = ((key: string) => key) as never;
+  it('a network error falls back to the generic message', async () => {
+    updatePost.mockRejectedValue(new Error('network'));
+    const { result } = renderHook(() => useCalloutFormDefinitionSave());
 
-  it('maps each definition reason code to its localized key', () => {
-    for (const code of [
-      'FORM_UNKNOWN_QUESTION_ID',
-      'FORM_UNKNOWN_OPTION_ID',
-      'FORM_QUESTIONS_COUNT',
-      'FORM_OPTIONS_COUNT',
-      'FORM_OPTIONS_DUPLICATE',
-    ] as const) {
-      expect(translateFormDefinitionError(code, t)).toBe(`formForm.errors.${code}`);
-    }
-  });
+    const outcome = await result.current.save('form-1', {
+      title: '',
+      description: '',
+      questions: [createFormQuestion({ prompt: 'x' })],
+      settings: DEFAULT_FORM_SETTINGS,
+    });
 
-  it('falls back to the generic message for an unknown or missing code', () => {
-    expect(translateFormDefinitionError(undefined, t)).toBe('formForm.errors.saveFailed');
-    // The retired edit-lock codes are no longer recognised at all (R19).
-    expect(translateFormDefinitionError('FORM_QUESTION_TYPE_LOCKED' as never, t)).toBe('formForm.errors.saveFailed');
-    expect(translateFormDefinitionError('FORM_CLOSED', t)).toBe('formForm.errors.saveFailed');
+    expect(outcome).toMatchObject({ ok: false, code: undefined, message: 'formForm.errors.saveFailed' });
   });
 });

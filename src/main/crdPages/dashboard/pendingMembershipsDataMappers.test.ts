@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import { RoleName } from '@/core/apollo/generated-v2/legacy-vocabulary';
 import { pendingOrganizationRequest, pendingSpaceRequest } from './dashboardPendingTestData';
@@ -25,7 +26,7 @@ const tCommon = ((key: string, options?: Record<string, unknown>) => {
   if (key === 'common.time.short.justNow') return 'just now';
   if (key === 'common.time.short.timeAgo') return `${options?.time} ago`;
   return `${options?.count}${key.replace('common.time.short.', '').charAt(0)}`;
-}) as (key: string, options?: Record<string, unknown>) => string;
+}) as unknown as TFunction;
 
 describe('mapOrgInvitationToCardData (062, T011; MembershipRequest.resource = organization)', () => {
   it('maps id, organization name/avatar and a stable color', () => {

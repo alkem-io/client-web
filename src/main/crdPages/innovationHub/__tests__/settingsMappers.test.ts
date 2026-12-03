@@ -1,45 +1,20 @@
 import { describe, expect, test } from 'vitest';
-import type { InnovationHubSettingsFragment } from '@/core/apollo/generated/graphql-schema';
-import { TagsetReservedName, TagsetType, VisualType } from '@/core/apollo/generated/graphql-schema';
+import type { NativeHubDetailsFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { mapInnovationHubToAboutValues } from '../dataMappers/mapInnovationHubToAboutValues';
 import { mapInnovationHubToSettingsHeader } from '../dataMappers/mapInnovationHubToSettingsHeader';
 
-const baseHub: InnovationHubSettingsFragment = {
+const baseHub: NativeHubDetailsFragment = {
   id: 'hub-1',
-  // Intentional mismatch: `nameID` and `subdomain` can diverge. Path URLs use
-  // `nameID` (the route param); subdomain hostnames use `subdomain`. Tests
-  // below pin which identifier each URL shape uses.
-  nameID: 'demo-name-id',
+  url: '/hub/demo-name-id',
   subdomain: 'demo',
-  spaceVisibilityFilter: undefined,
-  account: { id: 'account-1' },
-  profile: {
-    id: 'profile-1',
+  can: { update: true },
+  tags: ['alpha', 'beta'],
+  about: {
     displayName: 'Demo Innovation Hub',
     description: 'long description',
     tagline: 'innovation everywhere',
-    tagset: {
-      id: 'tagset-1',
-      name: TagsetReservedName.Default,
-      tags: ['alpha', 'beta'],
-      allowedValues: [],
-      type: TagsetType.Freeform,
-    },
-    visual: {
-      id: 'banner-1',
-      uri: 'https://example.com/banner.png',
-      alternativeText: 'banner alt',
-      name: VisualType.Banner,
-      maxHeight: 800,
-      maxWidth: 1200,
-      minHeight: 100,
-      minWidth: 200,
-      aspectRatio: 1.5,
-      allowedTypes: ['image/png'],
-    },
-    url: '/hub/demo',
+    banner: [{ namespace: 'profile', name: 'banner', value: { file_id: 'banner-1', alt: 'banner alt' } }],
   },
-  spaceListFilter: [],
 };
 
 describe('mapInnovationHubToSettingsHeader', () => {
@@ -47,7 +22,7 @@ describe('mapInnovationHubToSettingsHeader', () => {
     const result = mapInnovationHubToSettingsHeader(baseHub);
     expect(result.name).toBe('Demo Innovation Hub');
     expect(result.tagline).toBe('innovation everywhere');
-    expect(result.bannerImageUrl).toBe('https://example.com/banner.png');
+    expect(result.bannerImageUrl).toBe('/api/files/banner-1');
     expect(result.thumbnailColor).toMatch(/^#/);
     expect(result.initials).toBeTruthy();
   });
@@ -55,7 +30,7 @@ describe('mapInnovationHubToSettingsHeader', () => {
   test('falls back when banner is absent', () => {
     const result = mapInnovationHubToSettingsHeader({
       ...baseHub,
-      profile: { ...baseHub.profile, visual: undefined },
+      about: { ...baseHub.about, banner: [] },
     });
     expect(result.bannerImageUrl).toBeUndefined();
   });
@@ -63,7 +38,7 @@ describe('mapInnovationHubToSettingsHeader', () => {
   test('falls back when tagline is empty', () => {
     const result = mapInnovationHubToSettingsHeader({
       ...baseHub,
-      profile: { ...baseHub.profile, tagline: undefined },
+      about: { ...baseHub.about, tagline: null },
     });
     expect(result.tagline).toBe('');
   });
@@ -77,13 +52,13 @@ describe('mapInnovationHubToAboutValues', () => {
     expect(result.tagline).toBe('innovation everywhere');
     expect(result.description).toBe('long description');
     expect(result.tags).toEqual(['alpha', 'beta']);
-    expect(result.bannerImageUrl).toBe('https://example.com/banner.png');
+    expect(result.bannerImageUrl).toBe('/api/files/banner-1');
   });
 
   test('handles missing tags', () => {
     const result = mapInnovationHubToAboutValues({
       ...baseHub,
-      profile: { ...baseHub.profile, tagset: undefined },
+      tags: [],
     });
     expect(result.tags).toEqual([]);
   });

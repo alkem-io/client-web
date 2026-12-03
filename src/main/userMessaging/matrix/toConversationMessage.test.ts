@@ -96,6 +96,16 @@ describe('toConversationMessage', () => {
   });
 });
 
+describe('toConversationMessage — replies', () => {
+  it('carries the replied-to event id, and none for a plain message', () => {
+    const context = { members: [], otherProfiles: new Map(), attachmentBucketId: undefined };
+    expect(toConversationMessage(parsed({ replyToEventId: '$parent' }), context).replyTo).toEqual({
+      eventId: '$parent',
+    });
+    expect(toConversationMessage(parsed(), context).replyTo).toBeUndefined();
+  });
+});
+
 describe('nonMemberActorIds', () => {
   it('lists senders and reactors who are not members, once each', () => {
     expect(

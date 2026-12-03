@@ -69,7 +69,8 @@ export function mapRoomToCommentData(
             sender.id,
             kind,
             { ...sender.profile, keywords: keywordTags(sender.profile.tagsets) },
-            currentUserId
+            currentUserId,
+            sender.canMessage
           )
         : undefined;
 

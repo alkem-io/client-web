@@ -1,29 +1,28 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoleName, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import { filterMemberships, type MembershipRow, mapUserMembershipData } from '../userMembershipMapper';
 
-// ─── Apollo hook mocks ────────────────────────────────────────────────────
+// ─── Native hook mocks ────────────────────────────────────────────────────
 
 const mockUpdateUserSettings = vi.fn();
-const mockFetchSpaceDetails = vi.fn();
-const mockRemoveRoleFromUser = vi.fn();
-const mockUseRemoveRoleFromUserMutation = vi.fn();
+const mockLeave = vi.fn();
 
 // The home space is written natively (core/user_settings home_space, merged into the current settings).
 vi.mock('@/domain/community/userCurrent/native/useNativeUserSettings', async importOriginal => ({
   ...(await importOriginal<typeof import('@/domain/community/userCurrent/native/useNativeUserSettings')>()),
   useNativeUserSettingsWriter: () => ({ updateUserSettings: mockUpdateUserSettings }),
 }));
-
+// Leave is the native leave(resource, actor) (server membership.graphql:34).
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2LeaveMutation: () => [mockLeave, { loading: false }],
+}));
+// The legacy client is never used by the tab.
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: () => {
+  useRemoveRoleFromUserMutation: () => {
     throw new Error('Unserved mutation');
   },
-  useSpaceContributionDetailsLazyQuery: () => [mockFetchSpaceDetails],
-  useRemoveRoleFromUserMutation: (options?: unknown) => {
-    mockUseRemoveRoleFromUserMutation(options);
-    return [mockRemoveRoleFromUser, { loading: false }];
+  useSpaceContributionDetailsLazyQuery: () => {
+    throw new Error('Unserved query');
   },
 }));
 
@@ -33,40 +32,59 @@ import useUserMembershipTabData from '../useUserMembershipTabData';
 
 beforeEach(() => {
   mockUpdateUserSettings.mockReset().mockResolvedValue(undefined);
-  mockFetchSpaceDetails
-    .mockReset()
-    .mockResolvedValue({ data: { lookup: { space: { about: { membership: { roleSetID: 'role-set-1' } } } } } });
-  mockRemoveRoleFromUser.mockReset().mockResolvedValue({ data: {} });
+  mockLeave.mockReset().mockResolvedValue({ data: {} });
 });
 
 afterEach(() => vi.useRealTimers());
 
 // ─── Mapper tests ────────────────────────────────────────────────────────
 
-const fakeT = ((key: string, options?: { id?: string }) => (options?.id ? `${key}:${options.id}` : key)) as never;
-
-const buildContributions = () => ({
-  rolesUser: {
-    id: 'roles-1',
-    spaces: [
-      {
-        id: 'space-a',
-        roles: [RoleName.Member],
-        displayName: 'Garden Space',
-        subspaces: [
-          { id: 'sub-a-1', level: SpaceLevel.L1, roles: [RoleName.Lead] },
-          { id: 'sub-a-2', level: SpaceLevel.L2, roles: [RoleName.Admin] },
-        ],
-      },
-      {
-        id: 'space-b',
-        roles: [RoleName.Admin],
-        displayName: 'Admin Lab',
-        subspaces: [],
-      },
-    ],
+const facet = (slot: string, file: string) => [
+  { __typename: 'AboutFacet', namespace: 'profile', name: slot, value: { file_id: file, alt: null } },
+];
+// One native User.memberships entry, as V2UserMembershipsTab returns it.
+const membership = (
+  id: string,
+  depth: number,
+  roles: string[],
+  extra: { parent?: { id: string; parent?: { id: string } | null }; avatar?: string; leads?: unknown[] } = {}
+) => ({
+  __typename: 'SpaceMembership',
+  roles,
+  space: {
+    __typename: 'Space',
+    id,
+    url: `/space/${id}`,
+    depth,
+    isContentPublic: true,
+    about: {
+      __typename: 'About',
+      displayName: `Space ${id}`,
+      tagline: null,
+      avatar: extra.avatar ? facet('avatar', extra.avatar) : [],
+      card: [],
+    },
+    parent: extra.parent ? { __typename: 'Space', parent: null, ...extra.parent } : null,
+    leads: extra.leads ?? [],
   },
 });
+// The server lists memberships flat, in no grouping order: a subspace may come before its space.
+const memberships = [
+  membership('sub-a-2', 2, ['admin'], { parent: { id: 'sub-a-1', parent: { id: 'space-a' } } }),
+  membership('space-a', 0, ['member'], {
+    avatar: 'file-a',
+    leads: [
+      {
+        __typename: 'User',
+        id: 'u1',
+        url: '/user/ada',
+        about: { __typename: 'About', displayName: 'Ada Lovelace', avatar: facet('avatar', 'file-ada') },
+      },
+    ],
+  }),
+  membership('space-b', 0, ['admin']),
+  membership('sub-a-1', 1, ['lead'], { parent: { id: 'space-a' } }),
+];
 
 // The native core/user_settings home_space.
 const buildSettings = (overrides: Partial<{ spaceID: string; autoRedirect: boolean }> = {}) => ({
@@ -75,111 +93,70 @@ const buildSettings = (overrides: Partial<{ spaceID: string; autoRedirect: boole
 });
 
 describe('mapUserMembershipData', () => {
-  it('flattens L0 spaces + their subspaces into rows with type/role assignment', () => {
-    const result = mapUserMembershipData(
-      buildContributions() as never,
-      buildSettings() as never,
-      undefined,
-      new Map(),
-      fakeT
-    );
+  it('groups each subspace under its top-level space, with type and role, from the flat native list', () => {
+    const result = mapUserMembershipData(memberships as never, buildSettings(), undefined);
 
-    expect(result.rows).toHaveLength(4);
-    expect(result.rows[0]).toMatchObject({ id: 'space-a', type: 'Space', role: 'Member' });
-    // Subspaces' `spaceId` is their own id — each subspace has its own
-    // role-set, so Leave is scoped to the subspace, not the L0 parent.
-    expect(result.rows[1]).toMatchObject({ id: 'sub-a-1', type: 'Subspace', role: 'Lead', spaceId: 'sub-a-1' });
-    expect(result.rows[2]).toMatchObject({ id: 'sub-a-2', type: 'Subspace', role: 'Admin', spaceId: 'sub-a-2' });
-    expect(result.rows[3]).toMatchObject({ id: 'space-b', type: 'Space', role: 'Admin' });
+    expect(result.rows.map(row => [row.id, row.type, row.role])).toEqual([
+      ['space-a', 'Space', 'Member'],
+      ['sub-a-1', 'Subspace', 'Lead'],
+      ['sub-a-2', 'Subspace', 'Admin'],
+      ['space-b', 'Space', 'Admin'],
+    ]);
+    // Leave acts on each row's own space.
+    expect(result.rows[2].spaceId).toBe('sub-a-2');
   });
 
-  it('enriches rows with avatar + url + leadUsers from the per-row enrichment map', () => {
-    const enrichment = new Map([
-      [
-        'space-a',
-        {
-          displayName: 'Garden Space (rich)',
-          tagline: 'Cultivating ideas',
-          avatarUrl: 'https://cdn/garden-avatar.jpg',
-          spaceUrl: '/space/garden',
-          leadUsers: [
-            { id: 'u1', displayName: 'Ada Lovelace', avatarUrl: 'https://cdn/ada.png', profileUrl: '/user/ada' },
-            { id: 'u2', displayName: 'Grace Hopper', profileUrl: '/user/grace' },
-          ],
-        },
-      ],
-      [
-        'sub-a-1',
-        {
-          displayName: 'Garden Patch',
-          tagline: 'Daily plantings',
-          spaceUrl: '/space/garden/sub-a-1',
-          leadUsers: [],
-        },
-      ],
+  it("reads the card, url and leads from the membership's own space, no further read", () => {
+    const result = mapUserMembershipData(memberships as never, buildSettings(), undefined);
+
+    expect(result.rows[0]).toMatchObject({
+      displayName: 'Space space-a',
+      avatarUrl: '/api/files/file-a',
+      spaceUrl: '/space/space-a',
+    });
+    expect(result.rows[0].leadUsers).toEqual([
+      { id: 'u1', displayName: 'Ada Lovelace', avatarUrl: '/api/files/file-ada', profileUrl: '/user/ada' },
+    ]);
+    expect(result.rows[3].avatarUrl).toBeUndefined();
+    expect(result.rows[3].leadUsers).toEqual([]);
+  });
+
+  it('offers the top-level spaces as home spaces, with canEnableAutoRedirect from the selected one', () => {
+    const noHome = mapUserMembershipData(memberships as never, buildSettings(), undefined);
+    expect(noHome.homeSpace.canEnableAutoRedirect).toBe(false);
+    expect(noHome.homeSpace.options).toEqual([
+      { value: 'space-a', label: 'Space space-a' },
+      { value: 'space-b', label: 'Space space-b' },
     ]);
 
-    const result = mapUserMembershipData(
-      buildContributions() as never,
-      buildSettings() as never,
-      undefined,
-      enrichment,
-      fakeT
-    );
-
-    expect(result.rows[0]).toMatchObject({
-      id: 'space-a',
-      displayName: 'Garden Space (rich)',
-      avatarUrl: 'https://cdn/garden-avatar.jpg',
-      spaceUrl: '/space/garden',
-    });
-    expect(result.rows[0].leadUsers).toHaveLength(2);
-    expect(result.rows[0].leadUsers[0]).toMatchObject({ id: 'u1', displayName: 'Ada Lovelace' });
-    expect(result.rows[1]).toMatchObject({
-      id: 'sub-a-1',
-      displayName: 'Garden Patch',
-      spaceUrl: '/space/garden/sub-a-1',
-    });
-    expect(result.rows[1].leadUsers).toHaveLength(0);
-  });
-
-  it('falls back to contribution-only data (no avatar) when enrichment map is empty', () => {
-    const result = mapUserMembershipData(
-      buildContributions() as never,
-      buildSettings() as never,
-      undefined,
-      new Map(),
-      fakeT
-    );
-    expect(result.rows[0]).toMatchObject({
-      id: 'space-a',
-      displayName: 'Garden Space',
-      avatarUrl: undefined,
-    });
-    expect(result.rows[0].leadUsers).toEqual([]);
-  });
-
-  it('exposes home-space options + canEnableAutoRedirect derived from selectedSpaceId', () => {
-    const noHome = mapUserMembershipData(
-      buildContributions() as never,
-      buildSettings() as never,
-      undefined,
-      new Map(),
-      fakeT
-    );
-    expect(noHome.homeSpace.canEnableAutoRedirect).toBe(false);
-
     const withHome = mapUserMembershipData(
-      buildContributions() as never,
-      buildSettings({ spaceID: 'space-a', autoRedirect: true }) as never,
-      undefined,
-      new Map(),
-      fakeT
+      memberships as never,
+      buildSettings({ spaceID: 'space-a', autoRedirect: true }),
+      undefined
     );
     expect(withHome.homeSpace.selectedSpaceId).toBe('space-a');
     expect(withHome.homeSpace.canEnableAutoRedirect).toBe(true);
     expect(withHome.homeSpace.autoRedirect).toBe(true);
-    expect(withHome.homeSpace.options).toHaveLength(2);
+  });
+
+  it("maps the viewer's pending applications (Viewer.pendingApplications)", () => {
+    const pending = {
+      viewer: {
+        __typename: 'Viewer',
+        id: 'viewer-1',
+        pendingInvitations: [],
+        pendingApplications: [
+          {
+            __typename: 'MembershipRequest',
+            id: 'app-1',
+            space: { __typename: 'Space', url: '/space/x', about: { displayName: 'X' } },
+          },
+        ],
+      },
+    };
+    expect(mapUserMembershipData([] as never, buildSettings(), pending as never).pendingApplications).toEqual([
+      { id: 'app-1', displayName: 'X', spaceUrl: '/space/x' },
+    ]);
   });
 });
 
@@ -216,7 +193,7 @@ describe('filterMemberships', () => {
 
 describe('useUserMembershipTabData — search / filter / clear', () => {
   it('search and filter changes update independently', () => {
-    const { result } = renderHook(() => useUserMembershipTabData('user-1'));
+    const { result } = renderHook(() => useUserMembershipTabData('user-1', true));
 
     act(() => {
       result.current.onSearchChange('garden');
@@ -231,7 +208,7 @@ describe('useUserMembershipTabData — search / filter / clear', () => {
   });
 
   it('onClearFilters resets both search and filter to defaults', () => {
-    const { result } = renderHook(() => useUserMembershipTabData('user-1'));
+    const { result } = renderHook(() => useUserMembershipTabData('user-1', true));
     act(() => {
       result.current.onSearchChange('garden');
       result.current.onFilterChange('spaces');
@@ -259,7 +236,7 @@ describe('useUserMembershipTabData — Home Space mutations', () => {
   };
 
   it('selecting a Home Space writes it natively and preserves autoRedirect and every other setting', async () => {
-    const { result } = renderHook(() => useUserMembershipTabData('user-1'));
+    const { result } = renderHook(() => useUserMembershipTabData('user-1', true));
     await act(async () => {
       await result.current.onSelectHomeSpace('space-a', true);
     });
@@ -271,7 +248,7 @@ describe('useUserMembershipTabData — Home Space mutations', () => {
   });
 
   it('clearing the Home Space auto-disables autoRedirect (parity with MUI)', async () => {
-    const { result } = renderHook(() => useUserMembershipTabData('user-1'));
+    const { result } = renderHook(() => useUserMembershipTabData('user-1', true));
     await act(async () => {
       await result.current.onSelectHomeSpace(null, true);
     });
@@ -283,7 +260,7 @@ describe('useUserMembershipTabData — Home Space mutations', () => {
   });
 
   it('toggling autoRedirect changes only that field, keeping the home space and every other setting', async () => {
-    const { result } = renderHook(() => useUserMembershipTabData('user-1'));
+    const { result } = renderHook(() => useUserMembershipTabData('user-1', true));
     await act(async () => {
       await result.current.onToggleAutoRedirect(true);
     });
@@ -296,7 +273,7 @@ describe('useUserMembershipTabData — Home Space mutations', () => {
 
   it('a failed save rejects to the tab, which reports it, and clears the saving state', async () => {
     mockUpdateUserSettings.mockRejectedValueOnce(new Error('refused'));
-    const { result } = renderHook(() => useUserMembershipTabData('user-1'));
+    const { result } = renderHook(() => useUserMembershipTabData('user-1', true));
     await act(async () => {
       await expect(result.current.onToggleAutoRedirect(true)).rejects.toThrow('refused');
     });
@@ -305,8 +282,8 @@ describe('useUserMembershipTabData — Home Space mutations', () => {
 });
 
 describe('useUserMembershipTabData — Leave confirmation flow (Rule #9)', () => {
-  it('cancel does NOT fire removeRoleFromUser', () => {
-    const { result } = renderHook(() => useUserMembershipTabData('user-1'));
+  it('cancel does NOT leave', () => {
+    const { result } = renderHook(() => useUserMembershipTabData('user-1', true));
     act(() => {
       result.current.onRequestLeave({ membershipId: 'm1', spaceId: 'space-a', displayName: 'Garden' });
     });
@@ -315,31 +292,42 @@ describe('useUserMembershipTabData — Leave confirmation flow (Rule #9)', () =>
       result.current.onCancelLeave();
     });
     expect(result.current.pendingLeave).toBeNull();
-    expect(mockRemoveRoleFromUser).not.toHaveBeenCalled();
+    expect(mockLeave).not.toHaveBeenCalled();
   });
 
-  it('confirm lazy-fetches the role-set then fires removeRoleFromUser with role=Member', async () => {
+  it('confirm leaves the space itself (actor omitted, SELF_LEAVE) and refetches', async () => {
     const refetch = vi.fn().mockResolvedValue(undefined);
-    const { result } = renderHook(() => useUserMembershipTabData('user-1', refetch));
+    const { result } = renderHook(() => useUserMembershipTabData('user-1', true, refetch));
+    act(() => {
+      result.current.onRequestLeave({ membershipId: 'm1', spaceId: 'sub-a-1', displayName: 'Garden Patch' });
+    });
+    await act(async () => {
+      await result.current.onConfirmLeave();
+    });
+    expect(mockLeave).toHaveBeenCalledExactlyOnceWith({ variables: { resource: 'sub-a-1', actor: undefined } });
+    expect(refetch).toHaveBeenCalled();
+    expect(result.current.pendingLeave).toBeNull();
+  });
+
+  it("an admin on another user's page removes that user (actor named, GRANT on it)", async () => {
+    const { result } = renderHook(() => useUserMembershipTabData('user-1', false));
     act(() => {
       result.current.onRequestLeave({ membershipId: 'm1', spaceId: 'space-a', displayName: 'Garden' });
     });
     await act(async () => {
       await result.current.onConfirmLeave();
     });
-    expect(mockFetchSpaceDetails).toHaveBeenCalledWith({ variables: { spaceId: 'space-a' } });
-    expect(mockRemoveRoleFromUser).toHaveBeenCalledWith({
-      variables: { contributorId: 'user-1', roleSetId: 'role-set-1', role: RoleName.Member },
-      awaitRefetchQueries: true,
-    });
-    expect(refetch).toHaveBeenCalled();
-    expect(result.current.pendingLeave).toBeNull();
+    expect(mockLeave).toHaveBeenCalledExactlyOnceWith({ variables: { resource: 'space-a', actor: 'user-1' } });
   });
 
-  it("leaves a failed leave to the global error handler, so the server's reason is the one message", () => {
-    renderHook(() => useUserMembershipTabData('user-1'));
-
-    expect(mockUseRemoveRoleFromUserMutation).toHaveBeenCalled();
-    expect(mockUseRemoveRoleFromUserMutation.mock.calls[0][0]).toBeUndefined();
+  it('a refused leave rejects to the tab, which reports it once', async () => {
+    mockLeave.mockRejectedValueOnce(new Error('forbidden'));
+    const { result } = renderHook(() => useUserMembershipTabData('user-1', true));
+    act(() => {
+      result.current.onRequestLeave({ membershipId: 'm1', spaceId: 'space-a', displayName: 'Garden' });
+    });
+    await act(async () => {
+      await expect(result.current.onConfirmLeave()).rejects.toThrow('forbidden');
+    });
   });
 });

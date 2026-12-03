@@ -1,4 +1,4 @@
-# 023 FR-020 and S28-UPLOAD-TICKET-GRANT: the PUT publishes and attaches the file.
+# 023 FR-020 and S28-UPLOAD-TICKET-GRANT: the PUT publishes and attaches the file. sortOrder places a gallery item.
 mutation RequestVisualUpload(
   $owner: UUID!
   $mime: String!
@@ -6,6 +6,7 @@ mutation RequestVisualUpload(
   $destination: String!
   $displayName: String
   $alt: String
+  $sortOrder: Int
 ) {
   requestUpload(
     owner: $owner
@@ -15,5 +16,6 @@ mutation RequestVisualUpload(
     destination: $destination
     displayName: $displayName
     alt: $alt
+    sortOrder: $sortOrder
   ) { token url }
 }

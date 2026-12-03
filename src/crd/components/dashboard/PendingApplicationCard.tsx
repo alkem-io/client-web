@@ -82,5 +82,5 @@ function PendingApplicationCardSkeleton() {
   );
 }
 
-export { PendingApplicationCard, PendingApplicationCardSkeleton };
 export type { PendingApplicationCardData, PendingApplicationCardProps };
+export { PendingApplicationCard, PendingApplicationCardSkeleton };

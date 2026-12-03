@@ -1,0 +1,43 @@
+query NativePackAdmin($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on InnovationPack {
+      ...NativeInnovationPackCard
+      about { avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value } }
+      listed
+      searchVisibility
+      can { update }
+      ...NativePackReferences
+    }
+  }
+  config {
+    storage { maxFileSize allowedMime }
+    visualConstraints { name aspectRatio minWidth maxWidth minHeight maxHeight }
+  }
+}
+
+mutation NativeUpdatePack($input: UpdateCatalogueInput!) {
+  updateCatalogue(input: $input) { id }
+}
+
+mutation NativePackUpsertReference(
+  $owner: UUID!
+  $id: UUID
+  $uri: String!
+  $title: String!
+  $description: String
+  $file: UUID
+) {
+  upsertLink(owner: $owner, id: $id, role: "reference", uri: $uri, title: $title, description: $description, file: $file) {
+    id
+    ...NativePackReferences
+  }
+}
+
+mutation NativePackDeleteReference($id: UUID!) {
+  deleteLink(id: $id) { id ...NativePackReferences }
+}
+
+fragment NativePackReferences on InnovationPack {
+  links { id role uri title description file { id } }
+}

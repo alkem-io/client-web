@@ -1,6 +1,5 @@
 import type { EventType, MatrixClient, MsgType, RelationType, Room } from 'matrix-js-sdk';
 import { useEffect, useRef, useState } from 'react';
-import { useLeaveConversationMutation, useSendMessageToRoomMutation } from '@/core/apollo/generated/apollo-hooks';
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import { nativeMatrixId } from './matrix/matrixRooms';
 import type { UploadedRoomAttachment } from './matrix/nativeRoomMedia';
@@ -35,8 +34,6 @@ export const useConversationView = (
   readUpToEventId: string | null,
   onLeaveConversation?: () => void
 ) => {
-  const [leaveConversation] = useLeaveConversationMutation();
-  const [sendMessage] = useSendMessageToRoomMutation();
   const [isSendingDirect, setIsSendingDirect] = useState(false);
   const sendingText = useRef(false);
   const pendingText = useRef<TextAttempt | null>(null);
@@ -84,10 +81,11 @@ export const useConversationView = (
   }, [conversation?.roomId, readUpToEventId, matrixClient, isDocumentActive]);
 
   const handleLeaveGroup = async () => {
-    if (!conversation) return;
-    await leaveConversation({
-      variables: { leaveData: { conversationID: conversation.id } },
-    });
+    if (!conversation?.roomId) return;
+    if (!matrixClient) throw new Error('No Matrix session');
+    const roomId = nativeMatrixId(conversation.roomId, '!', matrixClient);
+    if (!roomId) throw new Error('No Matrix room for the conversation');
+    await matrixClient.leave(roomId);
     onLeaveConversation?.();
   };
 
@@ -129,13 +127,11 @@ export const useConversationView = (
     }
   };
 
-  const isEncryptedRoom = (roomId: string) => {
-    if (!matrixClient) return false;
-    const matrixRoomId = nativeMatrixId(roomId, '!', matrixClient);
-    return Boolean(matrixRoomId && matrixClient.getRoom(matrixRoomId)?.hasEncryptionStateEvent());
-  };
-
-  const handleSendMessage = async (message: string, attachmentUpload?: UploadedRoomAttachment, replyTo?: string) => {
+  const handleSendMessage = async (
+    message: string,
+    attachmentUpload?: UploadedRoomAttachment,
+    replyToEventId?: string
+  ) => {
     const text = message.trim();
     if (!conversation?.roomId || (!text && !attachmentUpload)) return;
     const roomId = conversation.roomId;
@@ -146,7 +142,7 @@ export const useConversationView = (
       matrixClient.getDeviceId(),
       roomId,
       text,
-      replyTo,
+      replyToEventId,
       attachmentUpload?.externalReference,
     ]);
     let attempt = pendingText.current;
@@ -158,15 +154,6 @@ export const useConversationView = (
     sendingText.current = true;
     setIsSendingDirect(true);
     try {
-      if (!attachmentUpload && isEncryptedRoom(roomId)) {
-        // This client runs without crypto, so matrix-js-sdk refuses to send
-        // into an end-to-end encrypted room before any request is made. Such
-        // rooms predate Alkemio's own (unencrypted) rooms; the server's send
-        // still reaches them.
-        await sendMessage({ variables: { messageData: { roomID: roomId, message: text } } });
-        pendingText.current = null;
-        return true;
-      }
       const media = attachmentUpload && {
         msgtype: mediaTypes[attachmentUpload.mimeType.split('/')[0]] ?? ('m.file' as MsgType.File),
         url: attachmentUpload.externalReference,
@@ -175,7 +162,7 @@ export const useConversationView = (
       const content = {
         ...(media ?? { msgtype: TEXT }),
         body: text,
-        ...(replyTo ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyTo } } } : {}),
+        ...(replyToEventId ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyToEventId } } } : {}),
       };
       await sendDirect(
         roomId,

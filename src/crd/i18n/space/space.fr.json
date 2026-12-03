@@ -783,7 +783,6 @@
       "confirm": "Supprimer"
     },
     "signing": {
-      "signedCopiesNotAvailable": "Copies signées : pas encore disponible",
       "title": "Signer le mémo",
       "description": "Vérifiez le PDF qui sera utilisé pour cette tentative de signature.",
       "previewTitle": "Aperçu de signature du mémo",
@@ -846,6 +845,18 @@
         "prepare-error": "La copie exacte du mémo n’a pas pu être préparée",
         "continue-error": "La session de signature n’a pas pu démarrer. Préparez une nouvelle copie et réessayez.",
         "return-error": "Le résultat de la signature n’a pas pu être chargé"
+      },
+      "document": {
+        "title": "Signer le document",
+        "previewTitle": "Aperçu de signature du document",
+        "editableTitle": "Le document reste modifiable",
+        "editableDescription": "La signature crée une copie PDF distincte et ne change pas les droits de modification du document.",
+        "historyDescription": "Chaque ligne est une copie PDF signée. Le document reste modifiable.",
+        "stage": {
+          "preparing": "Préparation de la copie exacte du document pour signature",
+          "pending": "La signature est toujours en cours. Fermez ce résultat, puis ouvrez plus tard les copies signées du document concerné pour vérifier si une copie a été finalisée.",
+          "prepare-error": "La copie exacte du document n’a pas pu être préparée"
+        }
       }
     },
     "downloadPdf": {
@@ -952,6 +963,8 @@
     "downloadVideo": "Télécharger la vidéo",
     "fullscreen": "Passer en plein écran",
     "exitFullscreen": "Quitter le plein écran",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
     "emptyState": {
       "title": "Aucune image pour l'instant",
       "action": "Ajouter des images"

@@ -1,0 +1,27 @@
+# A document response: a post under the callout with its content document (server-go internal/app/content_create.go).
+mutation CalloutCreateResponse($input: CreatePostInput!) {
+  createPost(input: $input) {
+    node {
+      id
+      entityType
+      ... on Post {
+        id
+        content {
+          ... on DocumentContent {
+            document {
+              id
+              url
+              preview {
+                url
+              }
+              can {
+                edit
+                share
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

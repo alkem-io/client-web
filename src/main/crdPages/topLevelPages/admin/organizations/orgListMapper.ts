@@ -1,16 +1,15 @@
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
 import type { AdminTableRow } from '@/crd/components/admin/AdminSearchableTable';
 import type { SearchableListItem } from '@/domain/shared/components/SearchableList/SearchableListTypes';
 
 export type AdminOrganizationRow = AdminTableRow & {
-  verified: boolean;
+  verified?: boolean;
   accountId?: string;
   activeLicensePlanIds: string[];
   /** May the viewer edit this organization's profile? (Update on its own authorization) */
   canEdit: boolean;
-  /** May the viewer toggle verification? (Update AND Grant on the verification's authorization) */
+  /** May the viewer complete or reset verification? */
   canVerify: boolean;
-  /** May the viewer delete this organization? (Delete, or the legacy DeleteOrganization) */
+  /** May the viewer delete this organization? */
   canDelete: boolean;
 };
 
@@ -29,15 +28,11 @@ export const mapOrganizationToRow = (item: SearchableListItem): AdminOrganizatio
     id: item.id,
     name: item.value,
     url: item.url,
-    verified: item.verified ?? false,
+    verified: item.verified,
     accountId: item.accountId,
     activeLicensePlanIds: item.activeLicensePlanIds ?? [],
-    canEdit: orgPrivileges.includes(AuthorizationPrivilege.Update),
-    canVerify:
-      verificationPrivileges.includes(AuthorizationPrivilege.Update) &&
-      verificationPrivileges.includes(AuthorizationPrivilege.Grant),
-    canDelete:
-      orgPrivileges.includes(AuthorizationPrivilege.Delete) ||
-      orgPrivileges.includes(AuthorizationPrivilege.DeleteOrganization),
+    canEdit: orgPrivileges.includes('UPDATE'),
+    canVerify: verificationPrivileges.includes('VERIFY_ORGANIZATION'),
+    canDelete: orgPrivileges.includes('DELETE'),
   };
 };

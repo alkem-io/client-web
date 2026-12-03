@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import type { ReactNode, Ref } from 'react';
+import { type ReactNode, type Ref, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCombinedRefs } from '@/crd/lib/useCombinedRefs';
 import { cn } from '@/crd/lib/utils';
@@ -36,6 +36,11 @@ export function MemoEditorShell({
   const editorContentRef = useCombinedRefs<HTMLDivElement | null>(null, contentRef, element => {
     if (element) onMounted?.(element);
   });
+
+  useLayoutEffect(() => {
+    const element = editorContentRef.current;
+    if (element) onMounted?.(element);
+  }, [editorContentRef, onMounted]);
 
   return (
     <Dialog

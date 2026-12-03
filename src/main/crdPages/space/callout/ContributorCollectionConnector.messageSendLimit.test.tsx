@@ -30,7 +30,6 @@ vi.mock('@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails', ()
       __typename: 'ContributorsContent',
       settings: { types: ['organization'], default_type: 'organization' },
       counts: [{ type: 'organization', count: 1 }],
-      contributors: [orgCard],
     },
   }),
 }));
@@ -54,6 +53,17 @@ const sendMessageToOrganizationMock = vi.fn();
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
   useSendContactMessageMutation: () => [sendMessageToOrganizationMock],
+  usePostDetailQuery: () => ({}),
+  useSpaceContributorCardsQuery: () => ({
+    data: {
+      post: {
+        content: {
+          __typename: 'ContributorsContent',
+          contributorDetails: [{ actor: orgCard, roleLabel: 'lead', joinedDate: null }],
+        },
+      },
+    },
+  }),
 }));
 
 const toastErrorMock = vi.fn();

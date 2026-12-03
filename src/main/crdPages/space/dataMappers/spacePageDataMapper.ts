@@ -30,6 +30,7 @@ export function mapSpaceVisibility(visibility: SpaceVisibility | undefined): Spa
 
 type LeadContributorLike = {
   id: string;
+  canMessage?: boolean;
   profile?: (Omit<PreviewProfileLike, 'keywords'> & { keywords?: { tags: string[] } | null }) | null;
 };
 
@@ -43,7 +44,8 @@ const leadPreview = (
         contributor.id,
         kind,
         { ...contributor.profile, keywords: contributor.profile.keywords?.tags },
-        currentUserId
+        currentUserId,
+        contributor.canMessage
       )
     : undefined;
 
@@ -87,11 +89,13 @@ type NativeActorFace = {
   actorType: string;
   url?: string | null;
   about?: (AboutImages & { displayName?: string | null; location?: unknown }) | null;
+  can?: { message: boolean } | null;
 };
 
 /** A native actor face in the legacy contributor-profile shape the existing mappers read. */
 export const actorProfile = (actor: NativeActorFace) => ({
   id: actor.id,
+  canMessage: actor.can?.message,
   profile: actor.about
     ? {
         displayName: actor.about.displayName ?? '',
@@ -106,9 +110,20 @@ export const actorProfile = (actor: NativeActorFace) => ({
 export const actorsOfType = (actors: readonly NativeActorFace[] | null | undefined, actorType: string) =>
   (actors ?? []).filter(actor => actor.actorType === actorType).map(actorProfile);
 
-/** Space.guidelines is the core.guidelines section JSON; it carries the title and text of legacy's guidelines profile. */
-export const nativeGuidelines = (space: { guidelines?: unknown } | undefined) =>
-  space?.guidelines as { displayName?: string; description?: string } | null | undefined;
+/** The guidelines text and its own link role on the space. */
+export const nativeGuidelines = (
+  space: { guidelines?: unknown; about: { facets?: Parameters<typeof facetLinks>[0] } } | undefined
+) => {
+  const value = space?.guidelines as string | { displayName?: string; description?: string } | null | undefined;
+  const references = facetLinks(space?.about.facets, 'guidelines').map(link => ({
+    id: link.id,
+    name: link.title ?? '',
+    uri: link.uri,
+    description: link.description ?? undefined,
+  }));
+  if (value == null && references.length === 0) return undefined;
+  return { ...(typeof value === 'string' ? { description: value } : value), references };
+};
 
 type SpaceLeadType = SpaceAboutData['leadUsers'][number]['type'];
 

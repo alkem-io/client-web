@@ -1,5 +1,0 @@
-mutation DeleteCollaboraDocument($deleteData: DeleteCollaboraDocumentInput!) {
-  deleteCollaboraDocument(deleteData: $deleteData) {
-    id
-  }
-}

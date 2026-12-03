@@ -289,7 +289,9 @@
     "fromSubspaceTitle": "Unterbereich als Vorlage speichern",
     "unsavedSourceTitle": "Speichere zuerst deine Änderungen",
     "unsavedSourceBody": "Speichere oder verwerfe die ungespeicherten Änderungen, bevor du daraus eine Vorlage erstellst.",
-    "unsavedSourceConfirm": "OK"
+    "unsavedSourceConfirm": "OK",
+    "omitted": "Elemente, die du nicht ansehen kannst, wurden nicht in die Vorlage übernommen: {{count}}.",
+    "calloutEditsNotSaved": "Die Vorlage übernimmt deine Texte, Einstellungen und Antwortoptionen. Manche Änderungen können hier noch nicht gespeichert werden: ein geänderter Rahmen- oder Antworttyp, Umfrageoptionen, das Formular, Whiteboard- oder Memo-Inhalte, die Galerie und Referenzen bleiben wie erfasst; nimm sie in der Vorlage vor."
   },
   "breadcrumbs": {
     "settings": "Einstellungen"

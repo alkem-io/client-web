@@ -1,0 +1,20 @@
+# A native poll is its post (server posts.graphql, post_poll.go): the vote, the added option and the option list are
+# writes on the post, and each answers the post, which merges into the cached post by id. An empty vote removes it.
+mutation PollVote($post: UUID!, $options: [UUID!]!) {
+  vote(post: $post, options: $options) {
+    ...PostBody
+  }
+}
+
+mutation PollAddOption($post: UUID!, $value: String!) {
+  addPollOption(post: $post, value: $value) {
+    ...PostBody
+  }
+}
+
+# The whole option list in its new order: options left out are removed, options without an id are created.
+mutation PollUpdateOptions($post: UUID!, $options: [PollOptionInput!]!) {
+  updatePollOptions(post: $post, options: $options) {
+    ...PostBody
+  }
+}

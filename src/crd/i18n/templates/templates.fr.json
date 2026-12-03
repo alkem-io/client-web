@@ -289,7 +289,9 @@
     "fromSubspaceTitle": "Enregistrer le sous-espace comme modèle",
     "unsavedSourceTitle": "Enregistrez d’abord vos modifications",
     "unsavedSourceBody": "Enregistrez ou abandonnez les modifications non enregistrées avant de créer un modèle à partir de ceci.",
-    "unsavedSourceConfirm": "OK"
+    "unsavedSourceConfirm": "OK",
+    "omitted": "Les éléments que vous ne pouvez pas voir n'ont pas été inclus dans le modèle : {{count}}.",
+    "calloutEditsNotSaved": "Le modèle conserve vos textes, paramètres et options de réponse. Certaines modifications ne peuvent pas encore être enregistrées ici : un changement de cadrage ou de type de réponse, les options du sondage, le formulaire, le contenu du tableau blanc ou du mémo, la galerie et les références restent tels que capturés ; faites-les dans le modèle."
   },
   "breadcrumbs": {
     "settings": "Paramètres"

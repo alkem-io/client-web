@@ -1,0 +1,32 @@
+fragment InnovationLibraryTemplateCard on Template {
+  ...CreateSpacePickerCard
+  about { classification: facets(namespace: "core", names: ["classification"]) { namespace name value } }
+  scope { id ... on InnovationPack { url about { displayName } } }
+  provider { id url about { displayName } }
+}
+
+query InnovationLibraryPage($filter: LibraryFilter!, $first: Int!, $after: String) {
+  library(filter: $filter, first: $first, after: $after) {
+    totalCount
+    edges {
+      cursor
+      node {
+        id
+        ... on Template {
+          ...InnovationLibraryTemplateCard
+        }
+        ...NativeInnovationPackCard
+      }
+    }
+    pageInfo { hasNextPage hasPreviousPage startCursor endCursor }
+  }
+}
+
+query InnovationLibraryTemplateSections($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Template {
+      about { facets(namespace: "core", names: ["guidelines", "link_role.guidelines", "classification"]) { namespace name value } }
+    }
+  }
+}

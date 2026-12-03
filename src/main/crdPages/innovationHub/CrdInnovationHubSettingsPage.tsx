@@ -2,7 +2,7 @@ import { PanelsTopLeft } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router-dom';
-import { SpaceVisibility } from '@/core/apollo/generated/graphql-schema';
+import { HubSelectionMode, SpaceStatus } from '@/core/apollo/generated-v2/graphql-schema';
 import Loading from '@/core/ui/loading/Loading';
 import type { BreadcrumbTrailItem } from '@/crd/components/common/BreadcrumbsTrail';
 import { ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
@@ -56,10 +56,10 @@ const InnovationHubAboutTabConnector = (
 // A `visibility`-type hub has no curated Space list — its Spaces are every Space with the
 // chosen visibility, so the Spaces tab shows an explanatory message instead of the editor.
 const VISIBILITY_LABEL_KEY = {
-  [SpaceVisibility.Active]: 'settings.spaces.visibility.active',
-  [SpaceVisibility.Demo]: 'settings.spaces.visibility.demo',
-  [SpaceVisibility.Inactive]: 'settings.spaces.visibility.inactive',
-  [SpaceVisibility.Archived]: 'settings.spaces.visibility.archived',
+  [SpaceStatus.Active]: 'settings.spaces.visibility.active',
+  [SpaceStatus.Demo]: 'settings.spaces.visibility.demo',
+  [SpaceStatus.Inactive]: 'settings.spaces.visibility.inactive',
+  [SpaceStatus.Archived]: 'settings.spaces.visibility.archived',
 } as const;
 
 // Literal-key records keep `t()` fully typed for the per-type remove confirmation.
@@ -94,7 +94,7 @@ const CrdInnovationHubSettingsPage = ({ tab }: CrdInnovationHubSettingsPageProps
   useEnableSpaceFullWidth();
   const { wide: fullWidth, toggle: toggleFullWidth } = useLayoutWidthPreference();
 
-  const aboutData = useHubAboutTabData(hub);
+  const aboutData = useHubAboutTabData(hub, refetch);
   const spacesData = useHubSpacesTabData(hub, () => refetch());
   const packsData = useHubPacksTabData(hub, () => refetch());
   const virtualContributorsData = useHubVirtualContributorsTabData(hub, () => refetch());
@@ -107,8 +107,15 @@ const CrdInnovationHubSettingsPage = ({ tab }: CrdInnovationHubSettingsPageProps
   // previous "eye" link as the way back to the public hub.
   const breadcrumbItems: BreadcrumbTrailItem[] = hub
     ? [
-        { label: hub.profile.displayName, href: buildHubHomePath(hub.nameID), icon: PanelsTopLeft },
-        { label: t('breadcrumbs.settings'), href: buildHubSettingsPath(hub.nameID) },
+        {
+          label: hub.about.displayName ?? '',
+          href: buildHubHomePath(hub.url?.split('/').filter(Boolean).at(-1) ?? ''),
+          icon: PanelsTopLeft,
+        },
+        {
+          label: t('breadcrumbs.settings'),
+          href: buildHubSettingsPath(hub.url?.split('/').filter(Boolean).at(-1) ?? ''),
+        },
         {
           label: t(
             `settings.tabs.${tab}` as
@@ -131,7 +138,7 @@ const CrdInnovationHubSettingsPage = ({ tab }: CrdInnovationHubSettingsPageProps
     return <Navigate to={guard.redirectTo} replace={true} />;
   }
 
-  if (guard.state === 'allowed' && !hubLoading && !hub && hubError) return <CrdHubUnavailable error={hubError} />;
+  if (guard.state === 'allowed' && !hubLoading && !hub) return <CrdHubUnavailable error={hubError} />;
 
   if (guard.state === 'loading' || hubLoading || !hub) {
     return <Loading />;
@@ -140,7 +147,7 @@ const CrdInnovationHubSettingsPage = ({ tab }: CrdInnovationHubSettingsPageProps
   const header = mapInnovationHubToSettingsHeader(hub);
   // Path-based routes use `nameID` (the route param the server resolves).
   // `subdomain` is for hostname URLs only.
-  const settingsBase = buildSettingsUrl(`/hub/${hub.nameID}`);
+  const settingsBase = buildSettingsUrl(hub.url ?? '');
   const tabHrefs: Record<HubSettingsTabKey, string> = {
     about: `${settingsBase}/about`,
     spaces: `${settingsBase}/spaces`,
@@ -188,11 +195,13 @@ const CrdInnovationHubSettingsPage = ({ tab }: CrdInnovationHubSettingsPageProps
           />
         )}
         {tab === 'spaces' &&
-          (hub.spaceVisibilityFilter ? (
+          (hub.selection?.mode === HubSelectionMode.Visibility ? (
             <div className="rounded-lg border border-dashed border-border bg-muted/30 p-8 text-center">
               <p className="text-body text-muted-foreground">
                 {t('settings.spaces.visibilityManaged', {
-                  visibility: t(VISIBILITY_LABEL_KEY[hub.spaceVisibilityFilter]),
+                  visibility: (hub.selection.statusFilter ?? Object.values(SpaceStatus))
+                    .map(status => t(VISIBILITY_LABEL_KEY[status]))
+                    .join(', '),
                 })}
               </p>
             </div>
@@ -232,7 +241,7 @@ const CrdInnovationHubSettingsPage = ({ tab }: CrdInnovationHubSettingsPageProps
           open={true}
           onClose={() => setAddDialogType(null)}
           resourceType={addDialogType}
-          accountId={hub.account.id}
+          hostId={hub.host?.id}
           existingIds={tabDataByType[addDialogType].rows.map(row => row.id)}
           onAdd={id => tabDataByType[addDialogType].add(id)}
           busy={tabDataByType[addDialogType].busy}

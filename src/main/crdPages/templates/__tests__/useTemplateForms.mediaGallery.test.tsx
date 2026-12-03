@@ -12,13 +12,27 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
+vi.mock('@apollo/client', async importOriginal => ({
+  ...(await importOriginal<typeof import('@apollo/client')>()),
+  useApolloClient: () => ({ query: vi.fn(async () => ({ data: { node: null } })) }),
+}));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useWhiteboardCreateDraftMutation: () => [vi.fn()],
+  useWhiteboardDeleteDocumentMutation: () => [vi.fn()],
+  useWhiteboardDraftSourceDefaultLazyQuery: () => [vi.fn()],
+  useNativeCreateManagedTemplateMutation: () => [vi.fn()],
+  useNativeUpdateManagedTemplateMutation: () => [harness.updateTemplate],
+  useSettingsSaveAsResolveSourceLazyQuery: () => [vi.fn(), {}],
+  useSettingsCaptureTemplateMutation: () => [vi.fn()],
+  useSettingsUpdateSpaceTemplateMutation: () => [vi.fn()],
+  useSettingsUpdateTemplatePostMutation: () => [harness.updateCalloutTemplate],
+}));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
   useCreateReferenceOnProfileMutation: () => [vi.fn()],
   useCreateTemplateFromSpaceMutation: () => [vi.fn()],
   useCreateTemplateMutation: () => [vi.fn()],
-  useCreateWhiteboardDraftOnCalloutsSetMutation: () => [vi.fn()],
-  useCreateWhiteboardDraftOnTemplatesSetMutation: () => [vi.fn()],
-  useDeleteWhiteboardDraftMutation: () => [vi.fn()],
   useDeleteTemplateMutation: () => [vi.fn()],
   useDeleteReferenceMutation: () => [vi.fn()],
   useSpaceTemplateContentLazyQuery: () => [vi.fn()],
@@ -31,10 +45,6 @@ vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
 
 vi.mock('@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals', () => ({
   default: () => ({ uploadMediaGalleryVisuals: harness.uploadMediaGalleryVisuals }),
-}));
-
-vi.mock('@/domain/collaboration/whiteboard/WhiteboardVisuals/useUploadWhiteboardVisuals', () => ({
-  default: () => ({ uploadVisuals: vi.fn() }),
 }));
 
 // The Poll/Form side-saves are covered by their own tests.
@@ -60,7 +70,7 @@ const existingVisual = {
 };
 
 function Harness() {
-  const forms = useTemplateForms({ templatesSetId: 'templates-set-1' });
+  const forms = useTemplateForms({ templatesSetId: 'templates-set-1', scopeId: 'catalogue-1' });
   return (
     <>
       <button
@@ -134,32 +144,20 @@ describe('useTemplateForms media-gallery editing', () => {
     harness.uploadMediaGalleryVisuals.mockResolvedValue(undefined);
   });
 
-  it('diffs the edited gallery against its original visuals after updating the callout', async () => {
+  it('saves template metadata without replaying uploads for the existing gallery', async () => {
     render(<Harness />);
-
     fireEvent.click(screen.getByRole('button', { name: 'Open gallery edit' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save gallery edit' }));
-
-    await waitFor(() => expect(harness.updateCalloutTemplate).toHaveBeenCalledOnce());
-    expect(harness.uploadMediaGalleryVisuals).toHaveBeenCalledWith({
-      mediaGalleryId: 'gallery-1',
-      visuals: [existingVisual],
-      existingVisualIds: ['visual-1', 'visual-removed'],
-      originalSortOrders: { 'visual-1': 1, 'visual-removed': 0 },
-    });
+    await waitFor(() => expect(harness.updateTemplate).toHaveBeenCalledOnce());
+    expect(harness.updateCalloutTemplate).not.toHaveBeenCalled();
+    expect(harness.uploadMediaGalleryVisuals).not.toHaveBeenCalled();
   });
 
-  it('passes an empty gallery through so all original visuals are deleted', async () => {
+  it('leaves an existing empty gallery unchanged on metadata save', async () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'Open empty gallery edit' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save gallery edit' }));
-
-    await waitFor(() => expect(harness.uploadMediaGalleryVisuals).toHaveBeenCalledOnce());
-    expect(harness.uploadMediaGalleryVisuals).toHaveBeenCalledWith({
-      mediaGalleryId: 'gallery-1',
-      visuals: [],
-      existingVisualIds: ['visual-1', 'visual-removed'],
-      originalSortOrders: { 'visual-1': 1, 'visual-removed': 0 },
-    });
+    await waitFor(() => expect(harness.updateTemplate).toHaveBeenCalledOnce());
+    expect(harness.uploadMediaGalleryVisuals).not.toHaveBeenCalled();
   });
 });

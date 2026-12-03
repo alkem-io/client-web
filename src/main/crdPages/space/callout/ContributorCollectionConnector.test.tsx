@@ -17,7 +17,7 @@ vi.mock('@/main/crdPages/space/hooks/useCrdSpaceLocale', () => ({
   useCrdSpaceLocale: () => mockLocale,
 }));
 
-// 021: the contributors arrive in the post's own ContributorsContent (read from the cache, no request).
+// Settings and counts arrive with the card; the active type has its own query.
 const actor = (id: string, actorType: string, displayName: string, url?: string) => ({
   __typename: 'User' as const,
   id,
@@ -38,7 +38,6 @@ vi.mock('@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails', ()
       __typename: 'ContributorsContent',
       settings: { types: ['user', 'organization', 'virtual_contributor'], default_type: mockCards[0]?.actorType },
       counts: [{ type: mockCards[0]?.actorType, count: mockCards.length }],
-      contributors: mockCards,
     },
   }),
 }));
@@ -75,6 +74,20 @@ const mockSendContactMessage = vi.fn();
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
   useSendContactMessageMutation: () => [mockSendContactMessage],
+  usePostDetailQuery: () => ({}),
+  useSpaceContributorCardsQuery: ({ variables }: { variables: { actorType: string } }) => ({
+    data: {
+      post: {
+        content: {
+          __typename: 'ContributorsContent',
+          contributorDetails: mockCards
+            .filter(actor => actor.actorType === variables.actorType)
+            .map(actor => ({ actor, roleLabel: 'member', joinedDate: null })),
+        },
+      },
+    },
+    loading: false,
+  }),
 }));
 
 const mockToastError = vi.fn();

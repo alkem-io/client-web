@@ -13,29 +13,26 @@ const sendEventMock = vi.fn((..._args: unknown[]) => Promise.resolve({ event_id:
 const redactEventMock = vi.fn((..._args: unknown[]) => Promise.resolve({ event_id: '$redaction' }));
 const cancelPendingEventMock = vi.fn();
 const pendingEvents: { getTxnId: () => string; status: string }[] = [];
-const roomState = { encrypted: false };
+const leaveMock = vi.fn((_roomId: string) => Promise.resolve({}));
 const matrixClient = {
   setRoomReadMarkersHttpRequest: readMarkersMock,
   sendEvent: sendEventMock,
   redactEvent: redactEventMock,
+  leave: leaveMock,
   cancelPendingEvent: cancelPendingEventMock,
   makeTxnId: () => 'txn-1',
   getUserId: () => '@me:hs',
   getDeviceId: () => 'device-1',
   getRoom: () => ({
     getLiveTimeline: () => ({ getEvents: () => pendingEvents }),
-    hasEncryptionStateEvent: () => roomState.encrypted,
   }),
 };
 const session = vi.hoisted(() => ({ client: null as unknown }));
-const sendMessageMutationMock = vi.fn((..._args: unknown[]) => Promise.resolve({}));
 
 const actorDetailsMock = vi.fn((..._args: unknown[]): Promise<unknown> => Promise.resolve({ data: { actor: null } }));
 const notifyMock = vi.fn();
 
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useLeaveConversationMutation: () => [vi.fn(() => Promise.resolve({})), { loading: false }],
-  useSendMessageToRoomMutation: () => [sendMessageMutationMock, { loading: false }],
   useActorDetailsLazyQuery: () => [actorDetailsMock],
 }));
 
@@ -88,12 +85,11 @@ beforeEach(() => {
   sendEventMock.mockClear();
   redactEventMock.mockClear();
   cancelPendingEventMock.mockClear();
-  sendMessageMutationMock.mockClear();
+  leaveMock.mockClear();
   actorDetailsMock.mockReset();
   actorDetailsMock.mockResolvedValue({ data: { actor: null } });
   notifyMock.mockClear();
   pendingEvents.length = 0;
-  roomState.encrypted = false;
   session.client = matrixClient;
 
   Object.defineProperty(document, 'visibilityState', {
@@ -246,7 +242,6 @@ describe('useConversationView — plain Matrix replies', () => {
     ]);
     expect(makeTxn).toHaveBeenCalledTimes(2);
     expect(actorDetailsMock).not.toHaveBeenCalled();
-    expect(sendMessageMutationMock).not.toHaveBeenCalled();
   });
 
   it('allocates a different transaction when the reply target changes', async () => {
@@ -263,8 +258,8 @@ describe('useConversationView — plain Matrix replies', () => {
   });
 });
 
-describe('useConversationView — writes go straight to Synapse', () => {
-  it('a text-only send makes a direct call and no sendMessageToRoom call', async () => {
+describe('useConversationView — writes use the native Matrix API', () => {
+  it('sends trimmed text through Matrix', async () => {
     const { result } = renderHook(() => useConversationView(conversation, null));
 
     let sent: boolean | undefined;
@@ -279,24 +274,19 @@ describe('useConversationView — writes go straight to Synapse', () => {
       { msgtype: 'm.text', body: 'hello' },
       'txn-1'
     );
-    expect(sendMessageMutationMock).not.toHaveBeenCalled();
   });
 
-  it('a text send into an end-to-end encrypted room goes through sendMessageToRoom, not Synapse', async () => {
-    // This client has no crypto, so matrix-js-sdk would refuse the direct send outright.
-    roomState.encrypted = true;
-    const { result } = renderHook(() => useConversationView(conversation, null));
-
-    let sent: boolean | undefined;
+  it('leaves the actual Matrix room and calls the completion handler only after acceptance', async () => {
+    const onLeave = vi.fn();
+    const { result } = renderHook(() => useConversationView(conversation, null, onLeave));
+    leaveMock.mockRejectedValueOnce(new Error('leave refused'));
     await act(async () => {
-      sent = await result.current.handleSendMessage('  hello  ');
+      await expect(result.current.handleLeaveGroup()).rejects.toThrow('leave refused');
+      expect(onLeave).not.toHaveBeenCalled();
+      await result.current.handleLeaveGroup();
     });
-
-    expect(sent).toBe(true);
-    expect(sendMessageMutationMock).toHaveBeenCalledExactlyOnceWith({
-      variables: { messageData: { roomID: 'room-1', message: 'hello' } },
-    });
-    expect(sendEventMock).not.toHaveBeenCalled();
+    expect(leaveMock.mock.calls).toEqual([['!matrix-room-1'], ['!matrix-room-1']]);
+    expect(onLeave).toHaveBeenCalledOnce();
   });
 
   it('sends an uploaded image reference over Matrix without uploading again', async () => {
@@ -316,10 +306,9 @@ describe('useConversationView — writes go straight to Synapse', () => {
       { msgtype: 'm.image', body: '', url: 'mxc://hs/media-1', filename: 'photo.png' },
       'txn-1'
     );
-    expect(sendMessageMutationMock).not.toHaveBeenCalled();
   });
 
-  it('resolves only after Synapse accepts the event, and keeps isSending true meanwhile', async () => {
+  it('resolves only after Matrix accepts the event, and keeps isSending true meanwhile', async () => {
     let accept: (value: { event_id: string }) => void = () => {};
     sendEventMock.mockImplementationOnce(() => new Promise(resolve => (accept = resolve)));
     const { result } = renderHook(() => useConversationView(conversation, null));
@@ -380,7 +369,6 @@ describe('useConversationView — writes go straight to Synapse', () => {
       'txn-1'
     );
     expect(redactEventMock).toHaveBeenCalledWith('!matrix-room-1', '$reaction', 'txn-1');
-    expect(sendMessageMutationMock).not.toHaveBeenCalled();
   });
 });
 

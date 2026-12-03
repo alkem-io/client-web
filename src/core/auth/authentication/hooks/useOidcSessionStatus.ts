@@ -13,6 +13,8 @@ export const useOidcSessionStatus = () => {
   const [active, setActive] = useState<boolean>(false);
   const [secondFactorRequired, setSecondFactorRequired] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
+  const [unavailable, setUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const idTokenHintUrl = useIdTokenHintUrl();
 
   useEffect(() => {
@@ -30,12 +32,14 @@ export const useOidcSessionStatus = () => {
           ? await response.json().catch(() => undefined)
           : undefined;
         if (!cancelled) {
+          setUnavailable(!response.ok && response.status !== 401);
+          if (!response.ok && response.status !== 401) return;
           setActive(response.ok);
           setSecondFactorRequired(body?.second_factor_required === true);
         }
       } catch {
         if (!cancelled) {
-          setActive(false);
+          setUnavailable(true);
         }
       } finally {
         if (!cancelled) {
@@ -46,7 +50,11 @@ export const useOidcSessionStatus = () => {
     return () => {
       cancelled = true;
     };
-  }, [idTokenHintUrl]);
+  }, [idTokenHintUrl, attempt]);
 
-  return { active, loading, secondFactorRequired };
+  const retry = () => {
+    setLoading(true);
+    setAttempt(value => value + 1);
+  };
+  return { active, loading, secondFactorRequired, unavailable, retry };
 };

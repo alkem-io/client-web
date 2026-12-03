@@ -1,5 +1,5 @@
 import { Pencil, Presentation, Trash2 } from 'lucide-react';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 
 type InlineWhiteboardPreviewBaseProps = {
   onEdit: () => void;
@@ -56,7 +56,11 @@ export function InlineWhiteboardPreview({
         )}
       >
         {previewImageUrl ? (
-          <img src={previewImageUrl} alt={imageAlt ?? ''} className="w-full h-full object-contain bg-card" />
+          <img
+            src={fileImageSize(previewImageUrl, 'screen')}
+            alt={imageAlt ?? ''}
+            className="w-full h-full object-contain bg-card"
+          />
         ) : (
           <Presentation className="size-12 text-muted-foreground/50" aria-hidden="true" />
         )}

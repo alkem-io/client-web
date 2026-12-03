@@ -9,9 +9,8 @@ import { InnovationPackAdminView } from '@/crd/components/innovationPack/Innovat
 import { TemplateFormDialog } from '@/crd/components/templates/TemplateFormDialog';
 import { TemplatePreviewDialog } from '@/crd/components/templates/TemplatePreviewDialog';
 import type { TemplatesManagerViewProps, TemplateType } from '@/crd/components/templates/types';
-import { StorageConfigContextProvider } from '@/domain/storage/StorageBucket/StorageConfigContext';
 import { CrdNotFoundView } from '@/main/crdPages/error/CrdNotFoundView';
-import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
+import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
 import { TopLevelRoutePath } from '@/main/routing/TopLevelRoutePath';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { useSetBreadcrumbs } from '@/main/ui/breadcrumbs/BreadcrumbsContext';
@@ -30,27 +29,15 @@ const allTypes = (_type: TemplateType) => true;
  * in the Account-tab pack-card three-dot menu (FR-042).
  *
  * Split into an outer that mounts the `innovationPack` `StorageConfigContextProvider`
- * and an inner that resolves the admin state — `useMarkdownEditorIntegration` (used by
+ * and an inner that resolves the admin state — `useNativeMarkdownUpload` (used by
  * the inner) requires an ambient provider, so the hook that builds the templates-manager
  * + pack-details form must run *inside* it.
  */
 export const CrdInnovationPackAdminPage = () => {
-  const { innovationPackId } = useUrlResolver();
-  return (
-    <StorageConfigContextProvider locationType="innovationPack" innovationPackId={innovationPackId}>
-      <CrdInnovationPackAdminPageInner />
-    </StorageConfigContextProvider>
-  );
-};
-
-const CrdInnovationPackAdminPageInner = () => {
   const { t } = useTranslation('crd-templates');
   const { t: tDefault } = useTranslation();
-  // Pack admin only ever EDITS an existing pack → its own bucket
-  // (temporaryLocation: false). Creating a *template* inside the pack has no
-  // template bucket yet → temporary against the pack bucket — mirrors MUI.
-  const mdEdit = useMarkdownEditorIntegration();
-  const mdCreate = useMarkdownEditorIntegration({ temporaryLocation: true });
+  const { innovationPackId: owner } = useUrlResolver();
+  const markdownUpload = useNativeMarkdownUpload(owner);
   const {
     loading,
     notFound,
@@ -63,8 +50,8 @@ const CrdInnovationPackAdminPageInner = () => {
     onAvatarCropComplete,
     onAvatarCropCancel,
   } = useInnovationPackAdmin({
-    templatesMarkdownUpload: { create: mdCreate, edit: mdEdit },
-    descriptionUpload: mdEdit,
+    templatesMarkdownUpload: { create: markdownUpload, edit: markdownUpload },
+    descriptionUpload: markdownUpload,
   });
   // "[Pack Name] | Template Library | Alkemio" — mirrors the MUI InnovationPackProfileLayout.
   const pageTitle = pack?.displayName
@@ -138,6 +125,7 @@ const CrdInnovationPackAdminPageInner = () => {
           header={tm.preview.header}
           content={tm.preview.content}
           contentLoading={tm.preview.contentLoading}
+          contentError={tm.preview.contentError}
           onEdit={tm.preview.canEdit ? tm.preview.onEdit : undefined}
         />
       )}

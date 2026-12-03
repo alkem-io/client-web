@@ -11,8 +11,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useWhiteboardDetailsByIdQuery: () => ({ data: undefined }),
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  usePublicWhiteboardDocumentQuery: () => ({ data: undefined }),
 }));
 
 vi.mock('@/crd/forms/callout/AllowCommentsField', () => ({ AllowCommentsField: () => null }));

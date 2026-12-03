@@ -6,8 +6,8 @@ import type { AdminTableRow } from '@/crd/components/admin/AdminSearchableTable'
  * Innovation Hubs, Virtual Contributors).
  */
 export type AdminStoreEntityRow = AdminTableRow & {
-  listedInStore: boolean;
-  searchVisibility: 'public' | 'internal';
+  listedInStore: boolean | null;
+  searchVisibility: 'public' | 'internal' | null;
   accountOwner: string;
   /** Per-row delete gate, read off the entity's `authorization.myPrivileges`.
    * `undefined` keeps the action (lists that carry no privileges). */

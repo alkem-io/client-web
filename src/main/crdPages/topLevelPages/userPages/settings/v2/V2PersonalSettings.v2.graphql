@@ -3,6 +3,22 @@ query NativeUserPageFace($id: UUID!, $details: Boolean!) {
     id
     ... on User {
       url
+      can @include(if: $details) { message }
+      memberships @include(if: $details) {
+        roles
+        space { ...OrganizationProfileSpace }
+      }
+      organizations @include(if: $details) {
+        organization {
+          id
+          url
+          associateCount
+          about {
+            displayName
+            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+          }
+        }
+      }
       about {
         displayName
         tagline @include(if: $details)
@@ -17,6 +33,7 @@ query NativeUserPageFace($id: UUID!, $details: Boolean!) {
 
 query UserSecurityAuthenticationMethods {
   viewer {
+    id
     actor {
       id
       ... on User {

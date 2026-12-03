@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
 import { bannerPlaceholderSize, DEFAULT_BANNER_ASPECT_RATIO } from '@/crd/lib/bannerAspectRatio';
 import { contentColumnClass } from '@/crd/lib/contentColumn';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { HeaderActionIcons, type HeaderActionIconsData } from './HeaderActionIcons';
 
 type SpaceHeaderActions = HeaderActionIconsData;
@@ -93,7 +93,7 @@ export function SpaceHeader({
           >
             {bannerUrl ? (
               <img
-                src={bannerUrl}
+                src={fileImageSize(bannerUrl, 'screen')}
                 alt={bannerAlt || t('a11y.spaceBanner', { name: title })}
                 width={bannerPlaceholder.width}
                 height={bannerPlaceholder.height}

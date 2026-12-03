@@ -1,45 +1,44 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const usePlatformLicensingPlansQueryMock = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  usePlatformLicensingPlansQuery: (...args: unknown[]) => usePlatformLicensingPlansQueryMock(...args),
+const pointer = vi.fn();
+const verdict = vi.fn();
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useNativeLicensingPointerQuery: (...args: unknown[]) => pointer(...args),
+  useNativeLicensingPrivilegesQuery: (...args: unknown[]) => verdict(...args),
 }));
 
-import useCanManageLicensePlans from './useCanManageLicensePlans';
+import useCanManageLicensePlans, { useLicensePlanAuthority } from './useCanManageLicensePlans';
 
-const queryResult = (myPrivileges: string[] = []) => ({
-  data: {
-    platform: {
-      licensingFramework: {
-        id: 'licensing-1',
-        authorization: { id: 'auth-1', myPrivileges },
-      },
-    },
-  },
-  loading: false,
+beforeEach(() => {
+  pointer.mockReturnValue({ data: { config: { pointers: { licensing: 'licensing-node' } } } });
+  verdict.mockReturnValue({ data: { node: { __typename: 'GenericNode', privileges: ['READ', 'GRANT'] } } });
 });
 
 describe('useCanManageLicensePlans', () => {
-  it('is true when the licensing framework authorization carries Grant', () => {
-    usePlatformLicensingPlansQueryMock.mockReturnValue(queryResult(['GRANT']));
+  it('uses the served licensing node and its GRANT verdict', () => {
     expect(useCanManageLicensePlans()).toBe(true);
-  });
-
-  it('is false without Grant', () => {
-    usePlatformLicensingPlansQueryMock.mockReturnValue(queryResult(['READ']));
-    expect(useCanManageLicensePlans()).toBe(false);
-  });
-
-  it('is false when the query has not resolved yet', () => {
-    usePlatformLicensingPlansQueryMock.mockReturnValue({ data: undefined, loading: true });
-    expect(useCanManageLicensePlans()).toBe(false);
-  });
-
-  it('queries cache-first', () => {
-    usePlatformLicensingPlansQueryMock.mockReturnValue(queryResult(['GRANT']));
-    useCanManageLicensePlans();
-    expect(usePlatformLicensingPlansQueryMock).toHaveBeenCalledWith(
-      expect.objectContaining({ fetchPolicy: 'cache-first' })
+    expect(verdict).toHaveBeenLastCalledWith(
+      expect.objectContaining({ variables: { id: 'licensing-node' }, fetchPolicy: 'cache-first' })
     );
+  });
+
+  it('does not enable the action for a read-only verdict', () => {
+    verdict.mockReturnValue({ data: { node: { __typename: 'GenericNode', privileges: ['READ'] } } });
+    expect(useLicensePlanAuthority()).toEqual({ allowed: false, unavailable: false });
+  });
+
+  it('skips the verdict while the configuration pointer is loading', () => {
+    pointer.mockReturnValue({ loading: true });
+    verdict.mockReturnValue({});
+    expect(useLicensePlanAuthority()).toEqual({ allowed: false, unavailable: false });
+    expect(verdict).toHaveBeenLastCalledWith(expect.objectContaining({ skip: true }));
+  });
+
+  it('reports an unavailable verdict even if a cached permission remains', () => {
+    verdict.mockReturnValue({
+      data: { node: { __typename: 'GenericNode', privileges: ['GRANT'] } },
+      error: new Error('unavailable'),
+    });
+    expect(useLicensePlanAuthority()).toEqual({ allowed: false, unavailable: true });
   });
 });

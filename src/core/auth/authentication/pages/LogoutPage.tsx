@@ -1,14 +1,14 @@
-import { useApolloClient, useMutation } from '@apollo/client';
+import { useApolloClient } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useUnsubscribeFromPushNotificationsMutation } from '@/core/apollo/generated/apollo-hooks';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
-import { isInvalidSession } from '@/core/apollo/v2/isSessionStoreUnavailable';
+import { useV2UnsubscribePushMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import { isInvalidSession, isSecondFactorRequired } from '@/core/apollo/v2/isSessionStoreUnavailable';
 import { useRetireV2ForNavigation } from '@/core/apollo/v2/V2ApolloProvider';
 import {
   _AUTH_LOGIN_PATH,
   OIDC_RECOVERY_ATTEMPTED_KEY,
   PARAM_NAME_LOGOUT_SIGN_IN_AGAIN,
+  PARAM_NAME_RETURN_URL,
   STORAGE_KEY_RETURN_URL,
 } from '@/core/auth/authentication/constants/authentication.constants';
 import { useLogoutUrl } from '@/core/auth/authentication/hooks/useLogoutUrl';
@@ -17,42 +17,39 @@ import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider'
 import { runMatrixLogoutCleanup } from '@/core/matrix/logoutCleanup';
 import { useQueryParams } from '@/core/routing/useQueryParams';
 import Loading from '@/core/ui/loading/Loading';
+import { resolveInternalReturnPath } from '@/core/utils/links';
 import { AuthCard } from '@/crd/components/auth/AuthCard';
 import { Button } from '@/crd/primitives/button';
 import { ROUTE_HOME } from '@/domain/platform/routes/constants';
+import usePlatformOrigin from '@/domain/platform/routes/usePlatformOrigin';
 import { AuthShellWrapper } from '@/main/crdPages/auth/AuthShellWrapper';
 import {
+  DEVICE_PUSH_SUBSCRIPTION_ID_KEY,
   DEVICE_PUSH_TOKEN_KEY,
   PUSH_SUBSCRIPTION_ID_KEY,
   PUSH_USER_DISABLED_KEY,
 } from '@/main/pushNotifications/constants';
-import {
-  UnregisterDevicePushTokenDocument,
-  type UnregisterDevicePushTokenVariables,
-} from '@/main/pushNotifications/devicePushTokenMutations';
 import { clearMessagingDrafts } from '@/main/userMessaging/messagingDrafts';
 
 /**
- * Upstream's logout push cleanup (16f797efe LogoutPage.tsx:25-65): the server unsubscribe and the device-token unbind
- * go out again; a binding the server did not release stays reported, so the page says the cleanup is incomplete.
+ * Upstream's logout push cleanup (16f797efe LogoutPage.tsx:25-65): the server unsubscribe and the device unbind go out
+ * again, natively by registration id (V2UnsubscribePush: a browser registration is disabled, a native-app one removed);
+ * a binding the server did not release stays reported, so the page says the cleanup is incomplete.
  */
-async function cleanupPushSubscription(
-  unsubscribeMutation: ReturnType<typeof useUnsubscribeFromPushNotificationsMutation>[0],
-  unregisterDeviceToken: (options: { variables: UnregisterDevicePushTokenVariables }) => Promise<unknown>
-): Promise<boolean> {
+async function cleanupPushSubscription(unsubscribe: (id: string) => Promise<unknown>): Promise<boolean> {
   try {
     const subscriptionId = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY);
     if (subscriptionId) {
-      await unsubscribeMutation({ variables: { subscriptionData: { subscriptionID: subscriptionId } } }).catch(
-        () => {}
-      );
+      await unsubscribe(subscriptionId).catch(() => {});
     }
-    // The cross-user-leak control: an unbound token keeps delivering this user's notifications to the device.
-    const deviceToken = localStorage.getItem(DEVICE_PUSH_TOKEN_KEY);
-    let nativeBinding = deviceToken !== null;
-    if (deviceToken) {
-      nativeBinding = await unregisterDeviceToken({ variables: { token: deviceToken } }).then(
+    // The cross-user-leak control: a bound device keeps delivering this user's notifications. A token whose bind left
+    // no registration id cannot be released by id, so it stays reported.
+    const deviceRegistration = localStorage.getItem(DEVICE_PUSH_SUBSCRIPTION_ID_KEY);
+    let nativeBinding = deviceRegistration !== null || localStorage.getItem(DEVICE_PUSH_TOKEN_KEY) !== null;
+    if (deviceRegistration) {
+      nativeBinding = await unsubscribe(deviceRegistration).then(
         () => {
+          localStorage.removeItem(DEVICE_PUSH_SUBSCRIPTION_ID_KEY);
           localStorage.removeItem(DEVICE_PUSH_TOKEN_KEY);
           return false;
         },
@@ -83,22 +80,24 @@ const LogoutPage = () => {
   const client = useApolloClient();
   const retireForNavigation = useRetireV2ForNavigation();
   const { getLogoutUrl, outcome, error } = useLogoutUrl();
-  const signInAgain = useQueryParams().get(PARAM_NAME_LOGOUT_SIGN_IN_AGAIN) === 'true';
+  const params = useQueryParams();
+  const signInAgain = params.get(PARAM_NAME_LOGOUT_SIGN_IN_AGAIN) === 'true';
+  const platformOrigin = usePlatformOrigin();
+  const returnTo = resolveInternalReturnPath(params.get(PARAM_NAME_RETURN_URL) ?? undefined, platformOrigin);
   const { clearReturnUrl } = useReturnUrl();
   const { clearArmed } = useSignUpRoundTrip();
   const [starting, setStarting] = useState(true);
   const [cleanup, setCleanup] = useState({ local: false, push: false });
-  const [unsubscribeMutation] = useUnsubscribeFromPushNotificationsMutation({ context: OWN_ERROR_HANDLING });
-  const [unregisterDeviceToken] = useMutation<
-    { unregisterDevicePushToken: boolean },
-    UnregisterDevicePushTokenVariables
-  >(UnregisterDevicePushTokenDocument, { context: OWN_ERROR_HANDLING });
+  // Runs unasked on sign-out; a failure is reported as incomplete cleanup, not as a message.
+  const [unsubscribeMutation] = useV2UnsubscribePushMutation();
   const started = useRef(false);
   const invalidSession = isInvalidSession(foundation.error);
-  const foundationUnavailable = !invalidSession && (foundation.error || (!foundation.loading && !foundation.data));
+  const factorRequired = isSecondFactorRequired(foundation.error?.networkError);
+  const foundationUnavailable =
+    !invalidSession && !factorRequired && (foundation.error || (!foundation.loading && !foundation.data));
+  const session = invalidSession ? 'invalid-session' : factorRequired || foundation.data?.viewer.session.authenticated;
 
   const begin = async () => {
-    const session = invalidSession ? 'invalid-session' : foundation.data?.viewer.session.authenticated;
     if (foundation.loading || foundationUnavailable || session === undefined) return;
     setStarting(true);
     const local = await Promise.allSettled([
@@ -112,18 +111,22 @@ const LogoutPage = () => {
         sessionStorage.removeItem(OIDC_RECOVERY_ATTEMPTED_KEY);
       }),
     ]);
-    const push = await cleanupPushSubscription(unsubscribeMutation, unregisterDeviceToken);
+    const push = await cleanupPushSubscription(id => unsubscribeMutation({ variables: { id } }));
     const localIncomplete = local.some(result => result.status === 'rejected');
     setCleanup({ local: localIncomplete, push });
-    const next = await getLogoutUrl(session, signInAgain);
+    const next = await getLogoutUrl(session, signInAgain, returnTo ?? undefined);
     setStarting(false);
+    const login =
+      next?.kind === 'cleared' && next.returnTo
+        ? `${_AUTH_LOGIN_PATH}?${new URLSearchParams({ [PARAM_NAME_RETURN_URL]: next.returnTo })}`
+        : _AUTH_LOGIN_PATH;
     const destination =
       next?.kind === 'redirect'
         ? next.url
         : next?.kind === 'cleared' && !localIncomplete && !push
           ? // Land on the sign-in when the logout was asked to (signInAgain), else on the public home page.
             next.signInAgain
-            ? _AUTH_LOGIN_PATH
+            ? login
             : ROUTE_HOME
           : undefined;
     if (destination) {
@@ -133,10 +136,10 @@ const LogoutPage = () => {
   };
 
   useEffect(() => {
-    if (started.current || foundation.loading || foundationUnavailable || (!invalidSession && !foundation.data)) return;
+    if (started.current || foundation.loading || foundationUnavailable || session === undefined) return;
     started.current = true;
     void begin();
-  }, [begin, foundation.loading, foundationUnavailable, invalidSession, foundation.data]);
+  }, [begin, foundation.loading, foundationUnavailable, session]);
 
   return (
     <AuthShellWrapper>

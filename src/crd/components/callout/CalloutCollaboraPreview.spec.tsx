@@ -47,11 +47,14 @@ describe('CalloutCollaboraPreview — PDF type', () => {
     ['text', enJson.callout.document],
     ['spreadsheet', enJson.callout.documentSpreadsheet],
     ['presentation', enJson.callout.documentPresentation],
-  ])('leaves the other Collabora document types (%s) on the unchanged "Open Document" framing (no regression)', (documentType, expectedLabel) => {
-    renderPreview(<CalloutCollaboraPreview documentType={documentType} onOpen={() => {}} />);
-    expect(screen.getByText(expectedLabel)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: enJson.callout.openDocument })).toBeInTheDocument();
-  });
+  ])(
+    'leaves the other Collabora document types (%s) on the unchanged "Open Document" framing (no regression)',
+    (documentType, expectedLabel) => {
+      renderPreview(<CalloutCollaboraPreview documentType={documentType} onOpen={() => {}} />);
+      expect(screen.getByText(expectedLabel)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: enJson.callout.openDocument })).toBeInTheDocument();
+    }
+  );
 
   it('offers Replace file for PDF the same way as other types when onReplace is provided', () => {
     renderPreview(<CalloutCollaboraPreview documentType="pdf" onOpen={() => {}} onReplace={() => {}} />);

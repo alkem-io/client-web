@@ -15,6 +15,7 @@ import { CalloutShareOnAlkemioForm } from '@/main/crdPages/space/callout/Callout
 import { CrdCollaborationSettings } from '@/main/crdPages/whiteboard/CrdCollaborationSettings';
 import { CrdWhiteboardGuestAccessControls } from '@/main/crdPages/whiteboard/CrdWhiteboardGuestAccessControls';
 import { WhiteboardAssistantButton } from '@/main/crdPages/whiteboard/WhiteboardAssistantButton';
+import type { MemoSigningOrigin } from '@/main/ui/layout/memoSigningReturnStorage';
 import type { WhiteboardDetails } from './CrdWhiteboardDialog';
 import CrdWhiteboardDialog from './CrdWhiteboardDialog';
 import { CrdWhiteboardSaveStatus } from './CrdWhiteboardSaveStatus';
@@ -32,6 +33,10 @@ export interface CrdWhiteboardViewProps {
   requireDurableClose?: boolean;
   backToWhiteboards: () => void;
   onWhiteboardDeleted?: () => void;
+  /** A post's whiteboard: its Sign action returns to this view (spec 027 FR-045). */
+  signingOrigin?: Pick<MemoSigningOrigin, 'kind' | 'calloutId' | 'contributionId'>;
+  refreshAfterSigningAttemptId?: string;
+  onEditorMounted?: (focusTarget: HTMLElement) => void;
 }
 
 const CrdWhiteboardView = ({
@@ -47,6 +52,9 @@ const CrdWhiteboardView = ({
   preventWhiteboardDeletion,
   requireDurableClose,
   onWhiteboardDeleted,
+  signingOrigin,
+  refreshAfterSigningAttemptId,
+  onEditorMounted,
 }: CrdWhiteboardViewProps) => {
   // aria-label-only use; disable suspense so this hook never suspends above the
   // component's internal <Suspense>, which would tear down the live canvas
@@ -88,7 +96,6 @@ const CrdWhiteboardView = ({
         actions={{
           onCancel: handleCancel,
           setConsecutiveSaveErrors,
-          onUpdate: actions.onUpdate,
           onDelete: async () => {
             if (!whiteboard) return;
             await actions.onDelete(whiteboard);
@@ -107,6 +114,7 @@ const CrdWhiteboardView = ({
           fullscreen: isFullscreen,
           previewSettingsDialogOpen,
           requireDurableClose,
+          signing: signingOrigin && { origin: signingOrigin, refreshAfterSigningAttemptId, onEditorMounted },
           headerActions: (collabState: CollaborationState) => (
             <>
               <ShareButton

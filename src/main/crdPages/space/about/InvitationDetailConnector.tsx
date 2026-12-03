@@ -4,7 +4,6 @@ import { ReferencesAndTagsStrip } from '@/crd/components/callout/ReferencesAndTa
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
 import { InvitationDetailDialog } from '@/crd/components/dashboard/InvitationDetailDialog';
 import useInvitationActions from '@/domain/community/invitations/useInvitationActions';
-import { useInvitationHydrator } from '@/domain/community/pendingMembership/PendingMemberships';
 import type { PendingInvitationItem } from '@/domain/community/user/models/PendingInvitationItem';
 import DetailedActivityDescription from '@/domain/shared/components/ActivityDescription/DetailedActivityDescription';
 import { pageSpace, shellSpaceAbout } from '@/domain/space/context/spacePageShellMapper';
@@ -35,9 +34,6 @@ export function InvitationDetailConnector({ open, onOpenChange, invitation }: In
       space: { id: space.id, level: invitation.spacePendingMembershipInfo.level, about: shellSpaceAbout(space) },
     };
   const guidelines = nativeGuidelines(space);
-  const { communityGuidelines } = useInvitationHydrator(invitation, {
-    withCommunityGuidelines: true,
-  });
 
   const props = useInvitationActions({
     onAccept: close,
@@ -88,7 +84,7 @@ export function InvitationDetailConnector({ open, onOpenChange, invitation }: In
         <div className="break-words">
           <MarkdownContent content={guidelines.description ?? ''} />
         </div>
-        <ReferencesAndTagsStrip references={communityGuidelines?.profile.references} />
+        <ReferencesAndTagsStrip references={guidelines.references} />
       </div>
     </>
   ) : undefined;

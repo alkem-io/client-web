@@ -1,6 +1,7 @@
 import { ApolloClient, ApolloLink, ApolloProvider, InMemoryCache, Observable } from '@apollo/client';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { ClientEvent, createClient, MatrixEvent } from 'matrix-js-sdk';
+import { createClient } from 'matrix-js-sdk';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ import { noticeContent, notificationItem } from './notificationItem';
 const state = vi.hoisted(() => ({
   actorId: '7bd8d84a-6019-4be2-bc27-290847b93f89',
   client: undefined as ReturnType<typeof import('matrix-js-sdk').createClient> | undefined,
+  refresh: undefined as (() => void) | undefined,
 }));
 
 vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
@@ -20,11 +22,13 @@ vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
 }));
 vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => state.client }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-const playSound = vi.hoisted(() => vi.fn());
-vi.mock('@/core/sound/soundPlayer', () => ({ playSound }));
 
 function Bell() {
   const inbox = useNativeInbox();
+  // The unread-count push (InAppNotificationCountSubscriber) calls the inbox's refresh.
+  useEffect(() => {
+    state.refresh = inbox?.refresh;
+  });
   return (
     <button type="button" onClick={inbox?.open}>
       Unread {inbox?.unread}
@@ -32,7 +36,7 @@ function Bell() {
   );
 }
 
-it('refreshes the closed inbox once per private Matrix version and keeps the open list as it is read', async () => {
+it('refreshes the closed inbox on each pushed unread count and keeps the open list as it is read', async () => {
   const matrix = createClient({ baseUrl: 'https://matrix.test' });
   state.client = matrix;
   let unread = 1;
@@ -77,16 +81,7 @@ it('refreshes the closed inbox once per private Matrix version and keeps the ope
         })
     ),
   });
-  const send = (version: string, scope = state.actorId) =>
-    act(() => {
-      matrix.emit(
-        ClientEvent.AccountData,
-        new MatrixEvent({
-          type: 'io.alkemio.notification_inbox_version',
-          content: { kind: 'notifications', scope, version },
-        })
-      );
-    });
+  const send = () => act(() => state.refresh?.());
   const mounted = render(
     <ApolloProvider client={apollo}>
       <MemoryRouter>
@@ -99,27 +94,21 @@ it('refreshes the closed inbox once per private Matrix version and keeps the ope
   try {
     await screen.findByRole('button', { name: 'Unread 1' });
     expect(calls).toEqual([false]);
-    // The first observed count never sounds; a strict increase does (upstream's new-notification sound).
-    expect(playSound).not.toHaveBeenCalled();
     unread = 2;
-    send('af8aa2b6-135e-48d8-b487-c10530939215');
+    send();
     await screen.findByRole('button', { name: 'Unread 2' });
-    expect(playSound).toHaveBeenCalledExactlyOnceWith('notification');
-    send('af8aa2b6-135e-48d8-b487-c10530939215');
-    send('cf73050f-562d-4efb-9761-2f4b839f6024', '03851ac3-549d-4fce-afad-39237fd6c0e6');
     expect(calls).toEqual([false, false]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Unread 2' }));
     await screen.findByRole('dialog');
     await screen.findByText('notifications.purposes.mention');
     await waitFor(() => expect(calls).toEqual([false, false, true]));
-    // Open: the bell follows the new version at once, the list stays as the person reads it (#10524), and nothing
+    // Open: the bell follows the pushed count at once, the list stays as the person reads it (#10524), and nothing
     // newer than the list arrived, so nothing is offered.
     unread = 1;
     mention = false;
-    send('f6e7b88a-f172-421d-ab90-86c0ec2fde11');
+    send();
     await screen.findByRole('button', { name: 'Unread 1', hidden: true });
-    expect(playSound).toHaveBeenCalledTimes(1);
     expect(screen.getByText('notifications.purposes.mention')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /notifications\.newNotifications/ })).not.toBeInTheDocument();
     expect(calls).toEqual([false, false, true, true]);
@@ -174,15 +163,7 @@ it('offers newer notifications on the open panel and shows them only when asked 
     await waitFor(() => expect(screen.getAllByText('notifications.purposes.mention')).toHaveLength(1));
 
     edges = [newer, older];
-    act(() => {
-      matrix.emit(
-        ClientEvent.AccountData,
-        new MatrixEvent({
-          type: 'io.alkemio.notification_inbox_version',
-          content: { kind: 'notifications', scope: state.actorId, version: 'a7c0b0f2-6a4e-4a43-9d5e-1f2c3b4a5d6e' },
-        })
-      );
-    });
+    act(() => state.refresh?.());
     const offer = await screen.findByRole('button', { name: /notifications\.newNotifications/ });
     await screen.findByRole('button', { name: 'Unread 2', hidden: true });
     expect(screen.getAllByText('notifications.purposes.mention')).toHaveLength(1);

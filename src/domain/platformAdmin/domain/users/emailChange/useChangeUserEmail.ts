@@ -1,7 +1,8 @@
 import { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAdminUserEmailChangeMutation } from '@/core/apollo/generated/apollo-hooks';
+import { useNativeAdminChangeEmailMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import { AdminEmailChangeStatus } from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -30,10 +31,10 @@ const useChangeUserEmail = (userId: string): UseChangeUserEmailProvided => {
   const serverErrorMessage = useServerErrorMessage();
   const [errorMessage, setErrorMessage] = useState<string>();
 
-  const [changeEmailMutation, { loading }] = useAdminUserEmailChangeMutation({
+  const [changeEmailMutation, { loading }] = useNativeAdminChangeEmailMutation({
     // Every failure is shown inline in the dialog.
     context: OWN_ERROR_HANDLING,
-    refetchQueries: ['platformAdminUsersList', 'LatestUserEmailChangeAuditEntry', 'UserEmailChangeAuditEntries'],
+    refetchQueries: ['NativeAdminUsers', 'AdminUserEmailHistory'],
     awaitRefetchQueries: true,
   });
 
@@ -42,8 +43,8 @@ const useChangeUserEmail = (userId: string): UseChangeUserEmailProvided => {
     try {
       const { data } = await changeEmailMutation({
         variables: {
-          userID: userId,
-          newEmail,
+          user: userId,
+          email: newEmail,
           reason: reason.trim(),
           approver: {
             name: approver.name.trim(),
@@ -52,12 +53,19 @@ const useChangeUserEmail = (userId: string): UseChangeUserEmailProvided => {
           },
         },
       });
-      const result = data?.adminUserEmailChange;
-      if (!result?.success || !result.email) {
+      const result = data?.adminChangeEmail;
+      // PENDING: the change waits for the identity provider to confirm it (FC-I2, signed: the provider is the email's one
+      // authority, no drift resolution); the email history records it as pending.
+      if (result?.status === AdminEmailChangeStatus.Pending) {
+        notify(t('pages.admin.users.emailChange.pending'), 'info');
+        return true;
+      }
+      const email = result?.user?.email;
+      if (result?.status !== AdminEmailChangeStatus.Completed || !email) {
         setErrorMessage(t(EMAIL_CHANGE_GENERIC_ERROR_KEY));
         return false;
       }
-      notify(t('pages.admin.users.emailChange.success', { email: result.email }), 'success');
+      notify(t('pages.admin.users.emailChange.success', { email }), 'success');
       return true;
     } catch (error) {
       const code =

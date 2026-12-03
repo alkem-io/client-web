@@ -1,22 +1,28 @@
+import { ApolloError } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
-  useCreateReferenceOnProfileMutation,
-  useCreateTagsetOnProfileMutation,
-  useDeleteReferenceMutation,
-  useUpdateVirtualContributorMutation,
-  useUploadVisualMutation,
-  useVirtualContributorQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import type { UpdateProfileInput, UpdateVirtualContributorInput } from '@/core/apollo/generated/graphql-schema';
-import { TagsetReservedName } from '@/core/apollo/generated/graphql-schema';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
-import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+  useRequestVisualUploadMutation,
+  useV2UpdateUserProfileMutation,
+  useV2UserProfileDeleteLinkMutation,
+  useV2UserProfileSetLabelsMutation,
+  useV2UserProfileUpsertLinkMutation,
+  useV2VcProfileQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import type { UpdateAboutInput } from '@/core/apollo/generated-v2/graphql-schema';
+import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { error as logError } from '@/core/logging/sentry/log';
+import { useNotification } from '@/core/ui/notifications/useNotification';
 import type {
   VcProfileFormValues,
   VcProfileReference,
 } from '@/crd/components/virtualContributor/settings/VCProfileTabView.types';
 import type { ReferenceRow } from '@/crd/forms/references/ReferencesEditor';
+import { fileIdFromUrl } from '@/crd/lib/utils';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { errorMessage, type TabUnsavedChanges } from '@/main/crdPages/utils/tabUnsavedChanges';
+import { uploadNativeAvatar } from '@/main/crdPages/utils/uploadNativeFile';
+import type { NativeUploadLimits } from '@/main/crdPages/utils/useNativeReferenceFileUpload';
 import {
   countReferenceChanges,
   diffProfileReferences,
@@ -24,7 +30,7 @@ import {
   rebaseReferences,
   saveProfileChanges,
 } from '../../../common/profileChanges';
-import { mapVirtualContributorToProfileFormValues } from './vcProfileMapper';
+import { mapVirtualContributorToProfileFormValues, vcProfileOf } from './vcProfileMapper';
 
 const SCALAR_FIELDS = ['displayName', 'tagline', 'description'] as const;
 
@@ -42,6 +48,8 @@ export type PendingAvatarCrop = {
 };
 
 export type UseVcProfileTabDataResult = {
+  vc: ReturnType<typeof vcProfileOf>;
+  uploadLimits: NativeUploadLimits | undefined;
   values: VcProfileFormValues | null;
   loading: boolean;
   error: Error | null;
@@ -52,7 +60,7 @@ export type UseVcProfileTabDataResult = {
   /** Replace the references list — the shared ReferencesEditor owns add/edit/remove + delete-confirm. */
   onReferencesChange: (rows: ReferenceRow[]) => void;
   onUploadAvatar: (file: File) => void;
-  onAvatarCropComplete: (croppedFile: File, altText: string) => void;
+  onAvatarCropComplete: (croppedFile: File, altText: string) => Promise<void>;
   onAvatarCropCancel: () => void;
   /** Every field is buffered and saved through the unsaved-changes bar (spec 097 Session 2026-10-22). */
   unsaved: TabUnsavedChanges;
@@ -65,11 +73,10 @@ export type UseVcProfileTabDataResult = {
  * like `useUserProfileTabData`. Every field lives in a local buffer over the
  * cache-derived server values (`saved`); `unsaved` counts the changed fields,
  * `saveAll` writes them all and `reset` drops the buffer back to `saved`. The
- * Keywords tagset is lazily created on the first Save.
+ * Keywords are saved as the whole declared label set.
  *
  * Avatar (FR-163, mirror of FR-024): file pick → opens
- * `ImageCropDialog` first; the crop dialog's onSave triggers
- * `uploadImageOnVisual` with the cropped/resized file + alt text.
+ * `ImageCropDialog` before requesting the native avatar upload.
  */
 export const useVcProfileTabData = (vcId: string | undefined): UseVcProfileTabDataResult => {
   const {
@@ -77,13 +84,9 @@ export const useVcProfileTabData = (vcId: string | undefined): UseVcProfileTabDa
     loading: queryLoading,
     error: queryError,
     refetch,
-  } = useVirtualContributorQuery({
-    // biome-ignore lint/style/noNonNullAssertion: ensured by skip
-    variables: { id: vcId! },
-    skip: !vcId,
-  });
+  } = useV2VcProfileQuery({ variables: { id: vcId ?? '' }, skip: !vcId });
 
-  const vc = data?.lookup.virtualContributor;
+  const vc = vcProfileOf(data);
   const saved: VcProfileFormValues | null = vc ? mapVirtualContributorToProfileFormValues(vc) : null;
 
   const [values, setValues] = useState<VcProfileFormValues | null>(null);
@@ -97,11 +100,14 @@ export const useVcProfileTabData = (vcId: string | undefined): UseVcProfileTabDa
 
   // Save failures show in the unsaved-changes bar, with the server's reason.
   const serverErrorMessage = useServerErrorMessage();
-  const [updateVc] = useUpdateVirtualContributorMutation({ context: OWN_ERROR_HANDLING });
-  const [createReference] = useCreateReferenceOnProfileMutation({ context: OWN_ERROR_HANDLING });
-  const [deleteReference] = useDeleteReferenceMutation({ context: OWN_ERROR_HANDLING });
-  const [createTagset] = useCreateTagsetOnProfileMutation({ context: OWN_ERROR_HANDLING });
-  const [uploadVisual] = useUploadVisualMutation();
+  const handleError = useApolloErrorHandler();
+  const notify = useNotification();
+  const { t } = useTranslation();
+  const [updateProfile] = useV2UpdateUserProfileMutation();
+  const [upsertLink] = useV2UserProfileUpsertLinkMutation();
+  const [deleteLink] = useV2UserProfileDeleteLinkMutation();
+  const [setLabels] = useV2UserProfileSetLabelsMutation();
+  const [requestUpload] = useRequestVisualUploadMutation();
 
   useEffect(() => {
     if (saved && valuesRef.current === null) {
@@ -138,52 +144,39 @@ export const useVcProfileTabData = (vcId: string | undefined): UseVcProfileTabDa
   // ────────────────── Avatar (FR-163 — crop + commit) ──────────────────
 
   const onUploadAvatar = (file: File) => {
-    const current = valuesRef.current;
-    if (!current?.avatar.id) return;
-    const visualRaw = vc?.profile?.avatar;
+    if (!vcId || !valuesRef.current) return;
+    const limits = data?.config.visualConstraints.find(constraint => constraint.name === 'avatar');
     setPendingAvatarCrop({
       file,
       config: {
-        aspectRatio: visualRaw?.aspectRatio ?? 1,
-        maxWidth: visualRaw?.maxWidth,
-        minWidth: visualRaw?.minWidth,
-        maxHeight: visualRaw?.maxHeight,
-        minHeight: visualRaw?.minHeight,
+        aspectRatio: limits?.aspectRatio ?? 1,
+        maxWidth: limits?.maxWidth ?? undefined,
+        minWidth: limits?.minWidth ?? undefined,
+        maxHeight: limits?.maxHeight ?? undefined,
+        minHeight: limits?.minHeight ?? undefined,
       },
     });
   };
 
   const onAvatarCropCancel = () => setPendingAvatarCrop(null);
 
-  const onAvatarCropComplete = (croppedFile: File, altText: string) => {
-    const current = valuesRef.current;
-    if (!current?.avatar.id) {
-      setPendingAvatarCrop(null);
-      return;
-    }
-    const visualId = current.avatar.id;
-    setPendingAvatarCrop(null);
-    update(base => ({ ...base, avatar: { ...base.avatar, altText } }));
+  const onAvatarCropComplete = async (croppedFile: File, altText: string) => {
+    if (!vcId || !valuesRef.current) return;
     setUploadingAvatar(true);
-    void uploadVisual({
-      variables: {
-        file: croppedFile,
-        uploadData: {
-          visualID: visualId,
-          alternativeText: altText || undefined,
-        },
-      },
-    })
-      .then(result => {
-        const uploaded = result.data?.uploadImageOnVisual;
-        if (uploaded) {
-          update(base => ({
-            ...base,
-            avatar: { ...base.avatar, uri: uploaded.uri ?? null, altText: uploaded.alternativeText ?? null },
-          }));
-        }
-      })
-      .finally(() => setUploadingAvatar(false));
+    try {
+      await uploadNativeAvatar(requestUpload, vcId, croppedFile, altText);
+      const avatar = aboutImage(vcProfileOf((await refetch()).data)?.about, 'avatar');
+      if (avatar) update(base => ({ ...base, avatar: { ...avatar, altText: avatar.alternativeText ?? null } }));
+      setPendingAvatarCrop(null);
+    } catch (error) {
+      if (error instanceof ApolloError) handleError(error);
+      else {
+        notify(t('apollo.errors.network.generic'), 'error');
+        logError(error instanceof Error ? error : new Error(String(error)));
+      }
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
   // ────────────────── Save / Discard (the unsaved-changes bar) ──────────────────
@@ -205,59 +198,39 @@ export const useVcProfileTabData = (vcId: string | undefined): UseVcProfileTabDa
     setSaving(true);
     setSaveError(null);
 
-    // One updateVirtualContributor for every changed field, the existing tagset and edited references.
-    const profileData: UpdateProfileInput = {};
-    if (current.displayName !== saved.displayName) profileData.displayName = current.displayName;
-    if (current.tagline !== saved.tagline) profileData.tagline = current.tagline;
-    if (current.description !== saved.description) profileData.description = current.description;
-    if (keywordsChanged && current.keywords.id) {
-      profileData.tagsets = [{ ID: current.keywords.id, tags: current.keywords.tags }];
-    }
-    if (referenceChanges.edited.length) {
-      profileData.references = referenceChanges.edited.map(r => ({
-        ID: r.id,
-        name: r.name,
-        uri: r.uri,
-        description: r.description,
-      }));
-    }
-    const input: UpdateVirtualContributorInput = { ID: vcId, profileData };
-
+    const about: UpdateAboutInput = {};
+    for (const field of changedScalars) about[field] = current[field];
+    const writeLink = (ref: VcProfileReference, id?: string) =>
+      upsertLink({
+        variables: {
+          owner: vcId,
+          id,
+          role: vc?.links.find(link => link.id === id)?.role ?? 'reference',
+          uri: ref.uri,
+          title: ref.name || 'reference',
+          description: ref.description,
+          file: fileIdFromUrl(ref.uri),
+        },
+      });
     const result = await saveProfileChanges({
-      updateCore: Object.keys(profileData).length
-        ? () => updateVc({ variables: { virtualContributorData: input } })
-        : null,
-      tagsetsToCreate:
-        keywordsChanged && !current.keywords.id
-          ? [
-              {
-                field: 'keywords',
-                create: () =>
-                  createTagset({
-                    variables: {
-                      input: {
-                        profileID: current.profileId,
-                        name: TagsetReservedName.Keywords,
-                        tags: current.keywords.tags,
-                      },
-                    },
-                  }),
-              },
-            ]
-          : [],
-      references: referenceChanges,
-      createReference: ref =>
-        createReference({
-          variables: {
-            input: {
-              profileID: current.profileId,
-              name: ref.name || 'reference',
-              uri: ref.uri,
-              description: ref.description,
+      updateCore:
+        changedScalars.length || referenceChanges.edited.length
+          ? async () => {
+              if (changedScalars.length) await updateProfile({ variables: { id: vcId, about } });
+              for (const ref of referenceChanges.edited) await writeLink(ref, ref.id);
+            }
+          : null,
+      tagsetsToCreate: keywordsChanged
+        ? [
+            {
+              field: 'keywords',
+              create: () => setLabels({ variables: { entity: vcId, name: 'keywords', values: current.keywords.tags } }),
             },
-          },
-        }),
-      deleteReference: ref => deleteReference({ variables: { input: { ID: ref.id } } }),
+          ]
+        : [],
+      references: referenceChanges,
+      createReference: ref => writeLink(ref),
+      deleteReference: ref => deleteLink({ variables: { id: ref.id } }),
       describeError: error => serverErrorMessage(error, errorMessage(error)),
     });
 
@@ -266,19 +239,21 @@ export const useVcProfileTabData = (vcId: string | undefined): UseVcProfileTabDa
     // A failed refresh leaves the buffer out of step with the server (references just created would
     // be created again on retry), so it fails the Save and the page offers a reload.
     let refreshError: string | null = null;
-    const freshVc = (
-      await refetch().catch(err => {
-        refreshError = err instanceof Error ? err.message : String(err);
-        return null;
-      })
-    )?.data?.lookup.virtualContributor;
+    const freshVc = vcProfileOf(
+      (
+        await refetch().catch(err => {
+          refreshError = err instanceof Error ? err.message : String(err);
+          return null;
+        })
+      )?.data
+    );
     if (freshVc) {
       const fresh = mapVirtualContributorToProfileFormValues(freshVc);
       const next: VcProfileFormValues = { ...fresh, avatar: current.avatar };
       if (result.coreFailed) {
         for (const f of SCALAR_FIELDS) next[f] = current[f];
       }
-      if ((result.coreFailed && current.keywords.id) || result.failedTagsets.length) next.keywords = current.keywords;
+      if (result.failedTagsets.length) next.keywords = current.keywords;
       next.references = rebaseReferences(fresh.references, referenceChanges, result);
       valuesRef.current = next;
       setValues(next);
@@ -301,6 +276,14 @@ export const useVcProfileTabData = (vcId: string | undefined): UseVcProfileTabDa
   };
 
   return {
+    vc,
+    uploadLimits: data?.config.storage
+      ? {
+          maxFileSize: data.config.storage.maxFileSize,
+          allowedMimeTypes: data.config.storage.allowedMime,
+          canUpload: true,
+        }
+      : undefined,
     values,
     loading: queryLoading,
     error: queryError ?? null,

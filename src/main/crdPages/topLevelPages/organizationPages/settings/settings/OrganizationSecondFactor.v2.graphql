@@ -1,0 +1,19 @@
+query V2OrganizationSettings($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Organization {
+      settings
+    }
+  }
+}
+
+mutation V2SetOrganizationSecondFactor($id: UUID!, $required: Boolean!) {
+  setSecondFactorRequirement(id: $id, required: $required)
+}
+
+mutation V2SaveOrganizationSettings($id: UUID!, $value: JSON!) {
+  setSettings(id: $id, namespace: "core", name: "org_settings", value: $value) {
+    id
+    settings
+  }
+}

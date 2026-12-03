@@ -1,0 +1,16 @@
+# A whiteboard is a Document: deleting it (also a discarded draft) and renaming it are the document's writes. Its content
+# is saved by the collaboration service, not through GraphQL.
+mutation WhiteboardDeleteDocument($id: UUID!) {
+  deleteDocument(id: $id) {
+    deletedId
+  }
+}
+
+mutation WhiteboardRenameDocument($id: UUID!, $displayName: String!) {
+  updateDocument(id: $id, about: { displayName: $displayName }) {
+    id
+    about {
+      displayName
+    }
+  }
+}

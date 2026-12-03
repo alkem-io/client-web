@@ -1,11 +1,13 @@
 import type { TFunction } from 'i18next';
-import type { AccountInformationQuery } from '@/core/apollo/generated/graphql-schema';
 import type { ContributorAccountViewProps } from '@/crd/components/contributor/settings/ContributorAccountView.types';
-import {
-  type AccountResourceKind,
-  type ContributorAccountCallbacks,
-  mapAccountToViewProps,
+import type {
+  AccountResourceKind,
+  ContributorAccountCallbacks,
 } from '@/main/crdPages/topLevelPages/contributorAccountMapper';
+import {
+  mapNativeAccountToViewProps,
+  type UserAccountData,
+} from '../../../userPages/settings/account/userAccountMapper';
 
 export type ContributorSettingsTranslator = TFunction<'crd-contributorSettings'>;
 
@@ -14,21 +16,13 @@ export type { AccountResourceKind };
 /** Callbacks resolved at the integration page (CrdOrgAccountTab). */
 export type OrgAccountMapperCallbacks = ContributorAccountCallbacks;
 
-type AccountData = NonNullable<AccountInformationQuery['lookup']['account']>;
-
-/**
- * Org-side wrapper around the shared `mapAccountToViewProps` (User Story
- * 9). Mirrors `mapUserAccountToViewProps` (US2) but resolves
- * `org.account.*` i18n keys instead of `user.account.*`. Privilege
- * gating + view shape are identical — the only difference is the labels.
- */
 export function mapOrgAccountToViewProps(
-  account: AccountData | undefined,
+  account: UserAccountData | undefined,
   loading: boolean,
   t: ContributorSettingsTranslator,
   callbacks: OrgAccountMapperCallbacks
 ): ContributorAccountViewProps {
-  return mapAccountToViewProps(
+  return mapNativeAccountToViewProps(
     account,
     loading,
     {

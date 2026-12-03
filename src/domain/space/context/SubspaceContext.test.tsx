@@ -36,6 +36,7 @@ const lead = (typename: string, id: string, actorType: string) => ({
     ...aboutFacetFixture([image('avatar', `a-${id}`)]),
     location: { city: 'Delft', country: 'NL' },
   },
+  can: { __typename: 'ActorCan', message: actorType === 'user' },
 });
 const flags = (read: boolean) => ({
   __typename: 'SpaceCan',
@@ -121,8 +122,9 @@ function renderContext(node: ReturnType<typeof document>) {
   return { sent, ...renderHook(() => useSubSpace(), { wrapper }) };
 }
 
-const contributor = (id: string) => ({
+const contributor = (id: string, canMessage: boolean) => ({
   id,
+  canMessage,
   profile: {
     id,
     displayName: `Lead ${id}`,
@@ -150,13 +152,13 @@ describe('SubspaceContext (021 T004, the subspace D2 Space document)', () => {
           who: '',
           why: '',
           isContentPublic: false,
-          provider: contributor('host'),
+          provider: contributor('host', false),
           membership: {
             myMembershipStatus: CommunityMembershipStatus.Member,
             roleSetID: 'l2',
             communityID: 'l2',
-            leadUsers: [contributor('u1')],
-            leadOrganizations: [contributor('o1')],
+            leadUsers: [contributor('u1', true)],
+            leadOrganizations: [contributor('o1', false)],
           },
           guidelines: { id: 'l2' },
           metrics: [{ name: 'members', value: '7' }],

@@ -131,7 +131,8 @@
         "phone": {
           "label": "Telefoon",
           "hint": "Optioneel. We delen dit nooit.",
-          "invalidFormat": "Telefoonnummer heeft geen ondersteunde indeling"
+          "invalidFormat": "Telefoonnummer heeft geen ondersteunde indeling",
+          "unavailable": "Je telefoonnummer is nog niet beschikbaar."
         }
       },
       "aboutYou": {

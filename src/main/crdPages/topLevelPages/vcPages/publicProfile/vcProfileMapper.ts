@@ -17,8 +17,79 @@ import type { ReferenceLink } from '@/crd/components/virtualContributor/VCProfil
 import type { TransparencyCardData } from '@/crd/components/virtualContributor/VCTransparencyCard';
 import { fallbackInitials } from '@/crd/lib/fallbackInitials';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
+import { EMPTY_MODEL_CARD } from '@/domain/community/virtualContributor/model/VirtualContributorModelCardModel';
 import type { VirtualContributorModelFull } from '@/domain/community/virtualContributor/model/VirtualContributorModelFull';
 import { buildVCKnowledgeBaseUrl } from '@/main/routing/urlBuilders';
+import type { vcProfileOf } from '../settings/profile/vcProfileMapper';
+
+const knowledgeSource = {
+  space: VirtualContributorBodyOfKnowledgeType.AlkemioSpace,
+  knowledge_base: VirtualContributorBodyOfKnowledgeType.AlkemioKnowledgeBase,
+} as const;
+
+export function nativeVcProfileModel(native: ReturnType<typeof vcProfileOf>): VirtualContributorModelFull {
+  const host = native?.account?.host;
+  const engine = native?.modelCard?.aiEngine;
+  const card = EMPTY_MODEL_CARD;
+  return {
+    id: native?.id ?? '',
+    profile: {
+      displayName: native?.about.displayName ?? '',
+      url: native?.url ?? '',
+      description: native?.about.description ?? undefined,
+      avatar: aboutImage(native?.about, 'avatar'),
+      references: native?.links.map(({ id, title, uri, description }) => ({
+        id,
+        name: title ?? '',
+        uri,
+        description: description ?? undefined,
+      })),
+    },
+    provider: host?.about?.displayName
+      ? {
+          profile: {
+            displayName: host.about.displayName,
+            url: host.url ?? '',
+            avatar: aboutImage(host.about, 'avatar'),
+          },
+        }
+      : undefined,
+    bodyOfKnowledgeType:
+      native?.knowledgeKind === 'space' || native?.knowledgeKind === 'knowledge_base'
+        ? knowledgeSource[native.knowledgeKind]
+        : undefined,
+    bodyOfKnowledgeDescription: native?.knowledgeDescription ?? undefined,
+    bodyOfKnowledgeID: native?.knowledge?.id,
+    aiPersona: {
+      id: '',
+      engine: native?.engine?.name === 'openai-assistant' ? AiPersonaEngine.OpenaiAssistant : undefined,
+    },
+    modelCard: {
+      spaceUsage:
+        native?.modelCard?.spaceUsage?.map(entry => ({
+          modelCardEntry: entry.modelCardEntry as VirtualContributorModelCardEntry,
+          flags: entry.flags.map(flag => ({
+            name: flag.name as VirtualContributorModelCardEntryFlagName,
+            enabled: flag.enabled,
+          })),
+        })) ?? card.spaceUsage,
+      monitoring: native?.modelCard?.monitoring ?? card.monitoring,
+      aiEngine: {
+        isExternal: engine?.isExternal ?? card.aiEngine.isExternal,
+        hostingLocation: engine?.hostingLocation ?? card.aiEngine.hostingLocation,
+        isUsingOpenWeightsModel: engine?.isUsingOpenWeightsModel ?? card.aiEngine.isUsingOpenWeightsModel,
+        isInteractionDataUsedForTraining:
+          engine?.isInteractionDataUsedForTraining ?? card.aiEngine.isInteractionDataUsedForTraining,
+        canAccessWebWhenAnswering: engine?.canAccessWebWhenAnswering ?? card.aiEngine.canAccessWebWhenAnswering,
+        areAnswersRestrictedToBodyOfKnowledge:
+          engine?.areAnswersRestrictedToBodyOfKnowledge ?? card.aiEngine.areAnswersRestrictedToBodyOfKnowledge,
+        additionalTechnicalDetails: engine?.additionalTechnicalDetails ?? card.aiEngine.additionalTechnicalDetails,
+        isAssistant: native?.engine?.name === 'openai-assistant',
+      },
+    },
+  };
+}
 
 /* ----------------------- BoK resolver ----------------------- */
 

@@ -1,33 +1,29 @@
 import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
 // The board post is read from the cache (021 H19); the legacy TaskBoardData query is absent from the mock below.
 const useCachedPost = vi.fn();
 vi.mock('@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails', () => ({
   useCachedPost: (id: string) => useCachedPost(id),
 }));
-const createColumnMock = vi.fn();
-const renameColumnMock = vi.fn();
-const deleteColumnMock = vi.fn();
-const reorderColumnsMock = vi.fn();
+const upsertStageMock = vi.fn();
+const deleteStageMock = vi.fn();
+const reorderStagesMock = vi.fn();
 const mutationHookOptions = vi.fn();
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCreateTaskColumnOnCalloutMutation: (options: unknown) => {
+// The board's columns are its own stages: the native stage writes with the board post as owner.
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useSpaceUpsertStageMutation: (options: unknown) => {
     mutationHookOptions(options);
-    return [createColumnMock, {}] as const;
+    return [upsertStageMock, {}] as const;
   },
-  useUpdateTaskColumnOnCalloutMutation: (options: unknown) => {
+  useSpaceDeleteStageMutation: (options: unknown) => {
     mutationHookOptions(options);
-    return [renameColumnMock, {}] as const;
+    return [deleteStageMock, {}] as const;
   },
-  useDeleteTaskColumnOnCalloutMutation: (options: unknown) => {
+  useSpaceReorderStagesMutation: (options: unknown) => {
     mutationHookOptions(options);
-    return [deleteColumnMock, {}] as const;
-  },
-  useUpdateTaskColumnsSortOrderOnCalloutMutation: (options: unknown) => {
-    mutationHookOptions(options);
-    return [reorderColumnsMock, {}] as const;
+    return [reorderStagesMock, {}] as const;
   },
 }));
 
@@ -40,14 +36,15 @@ vi.mock('react-i18next', () => ({
 
 // Capture the props the column-management dialog is mounted with so the wiring
 // of the four column mutations can be asserted without a real dialog render.
-let capturedColumnsProps: Record<string, unknown> | undefined;
+let capturedColumnsProps: TaskBoardColumnsDialogProps | undefined;
 vi.mock('@/crd/components/callout/task-board/TaskBoardColumnsDialog', () => ({
-  TaskBoardColumnsDialog: (props: Record<string, unknown>) => {
+  TaskBoardColumnsDialog: (props: TaskBoardColumnsDialogProps) => {
     capturedColumnsProps = props;
     return props.open ? <div data-testid="columns-dialog" /> : null;
   },
 }));
 
+import type { TaskBoardColumnsDialogProps } from '@/crd/components/callout/task-board/TaskBoardColumnsDialog';
 import { TaskBoardColumnsConnector } from './TaskBoardColumnsConnector';
 import { TaskBoardManageColumnsButton } from './TaskBoardManageColumnsButton';
 
@@ -69,40 +66,52 @@ function boardPost(manageColumns = true) {
 
 afterEach(() => {
   useCachedPost.mockReset();
-  createColumnMock.mockReset();
-  renameColumnMock.mockReset();
-  deleteColumnMock.mockReset();
-  reorderColumnsMock.mockReset();
+  upsertStageMock.mockReset();
+  deleteStageMock.mockReset();
+  reorderStagesMock.mockReset();
   capturedColumnsProps = undefined;
 });
 
 describe('TaskBoardColumnsConnector', () => {
-  it("feeds the dialog the board's columns in their order and wires the four mutations", () => {
+  it("feeds the dialog the board's columns in their order and writes them as the board's stages", async () => {
     useCachedPost.mockReturnValue(boardPost());
+    // the board's answer to a write carries its columns, so a column created in this Save sweep has its id at once
+    upsertStageMock.mockResolvedValue({
+      data: {
+        upsertStage: {
+          __typename: 'Post',
+          content: {
+            __typename: 'TaskBoardContent',
+            columns: [
+              { id: 'backlog', name: 'Backlog', sortOrder: 0 },
+              { id: 'done', name: 'Shipped', sortOrder: 1 },
+              { id: 'review', name: 'Review', sortOrder: 2 },
+            ],
+          },
+        },
+      },
+    });
     render(<TaskBoardColumnsConnector calloutId="callout-1" open={true} onOpenChange={() => {}} />);
 
     expect(useCachedPost).toHaveBeenCalledWith('callout-1');
     expect(capturedColumnsProps?.columns).toEqual([{ name: 'Backlog' }, { name: 'Done' }]);
 
-    (capturedColumnsProps?.onAddColumn as (name: string) => void)('Review');
-    expect(createColumnMock).toHaveBeenCalledWith({
-      variables: { columnData: { calloutID: 'callout-1', name: 'Review' } },
+    assert(capturedColumnsProps, 'Expected the columns dialog to render');
+    await capturedColumnsProps.onAddColumn('Review');
+    expect(upsertStageMock).toHaveBeenLastCalledWith({ variables: { owner: 'callout-1', input: { name: 'Review' } } });
+
+    await capturedColumnsProps.onRenameColumn('Done', 'Shipped');
+    expect(upsertStageMock).toHaveBeenLastCalledWith({
+      variables: { owner: 'callout-1', input: { id: 'done', name: 'Shipped' } },
     });
 
-    (capturedColumnsProps?.onRenameColumn as (a: string, b: string) => void)('Done', 'Shipped');
-    expect(renameColumnMock).toHaveBeenCalledWith({
-      variables: { columnData: { calloutID: 'callout-1', currentName: 'Done', newName: 'Shipped' } },
+    await capturedColumnsProps.onReorderColumns(['Review', 'Shipped', 'Backlog']);
+    expect(reorderStagesMock).toHaveBeenCalledWith({
+      variables: { input: { parent: 'callout-1', ids: ['review', 'done', 'backlog'] } },
     });
 
-    (capturedColumnsProps?.onReorderColumns as (names: string[]) => void)(['Done', 'Backlog']);
-    expect(reorderColumnsMock).toHaveBeenCalledWith({
-      variables: { sortOrderData: { calloutID: 'callout-1', columnNames: ['Done', 'Backlog'] } },
-    });
-
-    (capturedColumnsProps?.onDeleteColumn as (name: string) => void)('Done');
-    expect(deleteColumnMock).toHaveBeenCalledWith({
-      variables: { columnData: { calloutID: 'callout-1', name: 'Done' } },
-    });
+    await capturedColumnsProps.onDeleteColumn('Backlog');
+    expect(deleteStageMock).toHaveBeenCalledWith({ variables: { id: 'backlog' } });
   });
 
   it('passes the controlled open state through to the dialog', () => {
@@ -116,16 +125,15 @@ describe('TaskBoardColumnsConnector', () => {
   it('leaves a refused column change to the global error handler and rejects, so the dialog stays open', async () => {
     useCachedPost.mockReturnValue(boardPost());
     const refusal = new Error('refused');
-    createColumnMock.mockRejectedValueOnce(refusal);
+    upsertStageMock.mockRejectedValueOnce(refusal);
     render(<TaskBoardColumnsConnector calloutId="callout-1" open={true} onOpenChange={() => {}} />);
 
     expect(mutationHookOptions).toHaveBeenCalled();
     for (const [options] of mutationHookOptions.mock.calls) {
-      expect(options).toBeUndefined();
+      expect(options).toEqual({ refetchQueries: ['SpaceTree', 'PostDetail'], awaitRefetchQueries: true });
     }
-    await expect((capturedColumnsProps?.onAddColumn as (name: string) => Promise<void>)('Review')).rejects.toBe(
-      refusal
-    );
+    assert(capturedColumnsProps, 'Expected the columns dialog to render');
+    await expect(capturedColumnsProps.onAddColumn('Review')).rejects.toBe(refusal);
     expect(toastError).not.toHaveBeenCalled();
   });
 });

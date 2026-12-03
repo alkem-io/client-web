@@ -1,5 +1,6 @@
 import { Bot, LayoutDashboard, Package } from 'lucide-react';
 import { isValidElement, type Key, type ReactNode } from 'react';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import type { ResourceTabKey } from '@/crd/components/common/ProfileResourceTabStrip';
 import type { SimpleResourceCardItem, VirtualContributorCardItem } from '@/crd/components/common/profileTypes';
 import { VirtualContributorCard } from '@/crd/components/virtualContributor/VirtualContributorCard';
@@ -15,14 +16,15 @@ function asListItems(nodes: ReactNode[]) {
 
 export type UserResourceSectionsProps = {
   activeTab: ResourceTabKey;
+  hostedUnavailable?: boolean;
   hostedVirtualContributors: VirtualContributorCardItem[];
   /** Backend field: `account.innovationPacks`. UI label: "Template Packs". */
   hostedInnovationPacks: SimpleResourceCardItem[];
   /** Backend field: `account.innovationHubs`. UI label: "Custom Homepages". */
   hostedInnovationHubs: SimpleResourceCardItem[];
-  /** Pre-rendered membership cards (the integration page wires `useContributionProvider` per item). */
+  /** Pre-rendered membership cards. */
   spacesLeading: ReactNode[];
-  /** Pre-rendered membership cards (the integration page wires `useContributionProvider` per item). */
+  /** Pre-rendered membership cards. */
   spacesMember: ReactNode[];
   labels: {
     virtualContributorsSubsection: string;
@@ -38,6 +40,7 @@ export type UserResourceSectionsProps = {
 
 export function UserResourceSections({
   activeTab,
+  hostedUnavailable,
   hostedVirtualContributors,
   hostedInnovationPacks,
   hostedInnovationHubs,
@@ -46,7 +49,7 @@ export function UserResourceSections({
   labels,
 }: UserResourceSectionsProps) {
   if (activeTab === 'otherResources') {
-    // The page only shows this tab when at least one sub-section has items.
+    if (hostedUnavailable) return <ContentUnavailable />;
     return (
       <div className="space-y-10">
         {hostedVirtualContributors.length > 0 ? (
@@ -55,7 +58,6 @@ export function UserResourceSections({
             icon={<Bot className="w-4 h-4" aria-hidden="true" />}
           >
             {/* biome-ignore lint/a11y/noRedundantRoles: Tailwind preflight removes list-style */}
-            {/* biome-ignore lint/a11y/useSemanticElements: role="list" needed to restore semantics after Tailwind reset */}
             <ul role="list" className="grid grid-cols-1 md:grid-cols-3 gap-4 list-none p-0 m-0">
               {hostedVirtualContributors.map(vc => (
                 <li key={vc.id}>
@@ -95,7 +97,6 @@ export function UserResourceSections({
       <section>
         {/* The page only shows this tab when the profile leads at least one Space. */}
         {/* biome-ignore lint/a11y/noRedundantRoles: Tailwind preflight removes list-style */}
-        {/* biome-ignore lint/a11y/useSemanticElements: role="list" needed to restore semantics after Tailwind reset */}
         <ul role="list" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 list-none p-0 m-0">
           {asListItems(spacesLeading)}
         </ul>
@@ -110,7 +111,6 @@ export function UserResourceSections({
         <p className="text-body text-muted-foreground">{labels.emptyMembership}</p>
       ) : (
         /* biome-ignore lint/a11y/noRedundantRoles: Tailwind preflight removes list-style */
-        /* biome-ignore lint/a11y/useSemanticElements: role="list" needed to restore semantics after Tailwind reset */
         <ul role="list" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 list-none p-0 m-0">
           {asListItems(spacesMember)}
         </ul>
@@ -145,7 +145,6 @@ type SimpleResourceGridProps = {
 function SimpleResourceGrid({ items, icon }: SimpleResourceGridProps) {
   return (
     /* biome-ignore lint/a11y/noRedundantRoles: Tailwind preflight removes list-style */
-    /* biome-ignore lint/a11y/useSemanticElements: role="list" needed to restore semantics after Tailwind reset */
     <ul role="list" className="grid grid-cols-1 md:grid-cols-3 gap-4 list-none p-0 m-0">
       {items.map(item => (
         <li key={item.id}>

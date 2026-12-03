@@ -13,17 +13,20 @@ describe('CalloutCollaboraPreview', () => {
     ['text', 'callout.document', 'text-blue-600'],
     ['spreadsheet', 'callout.documentSpreadsheet', 'text-green-600'],
     ['presentation', 'callout.documentPresentation', 'text-orange-600'],
-  ] as const)('renders the %s badge label and applies %s to both the badge icon and the centered fallback icon', (documentType, labelKey, colorClass) => {
-    const { container } = render(<CalloutCollaboraPreview documentType={documentType} onOpen={() => {}} />);
+  ] as const)(
+    'renders the %s badge label and applies %s to both the badge icon and the centered fallback icon',
+    (documentType, labelKey, colorClass) => {
+      const { container } = render(<CalloutCollaboraPreview documentType={documentType} onOpen={() => {}} />);
 
-    expect(screen.getByText(labelKey)).toBeInTheDocument();
+      expect(screen.getByText(labelKey)).toBeInTheDocument();
 
-    const icons = container.querySelectorAll('svg');
-    expect(icons.length).toBe(2); // centered fallback + badge
-    for (const icon of icons) {
-      expect(icon.getAttribute('class')).toContain(colorClass);
+      const icons = container.querySelectorAll('svg');
+      expect(icons.length).toBe(2); // centered fallback + badge
+      for (const icon of icons) {
+        expect(icon.getAttribute('class')).toContain(colorClass);
+      }
     }
-  });
+  );
 
   it("does not render an <img> when previewImageUrl is omitted (today's only reachable production state)", () => {
     const { container } = render(<CalloutCollaboraPreview documentType="text" onOpen={() => {}} />);

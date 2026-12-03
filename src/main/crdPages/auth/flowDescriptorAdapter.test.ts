@@ -85,6 +85,32 @@ describe('flowDescriptorAdapter — second factor', () => {
     expect(names(groups.passkey)).toEqual(['passkey_create_data']);
   });
 
+  it('keeps the native removal submit only for Settings with passkey management', () => {
+    const removal = {
+      type: 'input' as const,
+      group: 'passkey' as const,
+      attributes: {
+        node_type: 'input' as const,
+        type: 'submit' as const,
+        name: 'passkey_remove',
+        value: 'saved-passkey',
+        disabled: false,
+      },
+      messages: [],
+      meta: {},
+    };
+    const flow = {
+      ...secondFactorSettingsFlow,
+      ui: { ...secondFactorSettingsFlow.ui, nodes: [...secondFactorSettingsFlow.ui.nodes, removal] },
+    };
+
+    const { groups } = flowDescriptorAdapter(flow, 'settings', { keepPasskeys: true });
+    expect(groups.submit).toContainEqual(expect.objectContaining({ name: 'passkey_remove', value: 'saved-passkey' }));
+    expect(names(groups.passkey)).toEqual(['passkey_create_data']);
+    expect(names(flowDescriptorAdapter(flow, 'settings').groups.submit)).not.toContain('passkey_remove');
+    expect(names(flowDescriptorAdapter(flow, 'login').groups.submit)).not.toContain('passkey_remove');
+  });
+
   it('keeps a passkey login flow in the passkey group only', () => {
     const { groups } = flowDescriptorAdapter(passkeyLoginFlow, 'login');
 

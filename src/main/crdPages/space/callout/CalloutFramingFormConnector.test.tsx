@@ -48,7 +48,8 @@ describe('CalloutFramingFormConnector (021 D11)', () => {
     );
     expect(screen.getByText('What do you think?')).toBeInTheDocument();
     expect(screen.queryByText('formResponses.viewAction')).not.toBeInTheDocument();
-    // The only request is upstream's one-row summary for the read-all and moderation verdicts (16f797efe :88-94).
-    expect(operations).toEqual(['CalloutFormResponses']);
+    // The only request is the form post's summary for the read-all and moderation verdicts (upstream's one-row summary,
+    // 16f797efe :88-94).
+    expect(operations).toEqual(['CalloutFormSummary']);
   });
 });

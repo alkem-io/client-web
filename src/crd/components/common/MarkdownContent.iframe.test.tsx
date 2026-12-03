@@ -68,15 +68,12 @@ describe('MarkdownContent — iframe rendering', () => {
     return iframe;
   };
 
-  it.each([
-    'camera; microphone',
-    'CAMERA',
-    'microphone *',
-    'display-capture',
-    'autoplay; camera',
-  ])('renders an iframe authored with allow="%s" without any allow attribute', allow => {
-    expect(renderWithAllow(allow)?.hasAttribute('allow')).toBe(false);
-  });
+  it.each(['camera; microphone', 'CAMERA', 'microphone *', 'display-capture', 'autoplay; camera'])(
+    'renders an iframe authored with allow="%s" without any allow attribute',
+    allow => {
+      expect(renderWithAllow(allow)?.hasAttribute('allow')).toBe(false);
+    }
+  );
 
   it('keeps the allow value the editor writes', () => {
     expect(renderWithAllow('clipboard-write')?.getAttribute('allow')).toBe('clipboard-write');

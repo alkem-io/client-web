@@ -6,7 +6,6 @@ import type { ProfileResourceTab } from '@/crd/components/common/ProfileResource
 import { UserPublicProfileView } from '@/crd/components/user/UserPublicProfileView';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
 import { RoleType } from '@/domain/community/user/constants/RoleType';
-import useFilteredMemberships from '@/domain/community/user/hooks/useFilteredMemberships';
 import { CrdNotFoundView } from '@/main/crdPages/error/CrdNotFoundView';
 import { MembershipCardConnector } from '@/main/crdPages/topLevelPages/common/MembershipCardConnector';
 import {
@@ -38,8 +37,9 @@ export const CrdUserProfilePage = () => {
     // Email-to-user contact route temporarily disabled client-side (chat-only).
     // isContactableViaEmail,
     accountResources,
-    contributions,
-    organizationIds,
+    memberships,
+    organizations,
+    hostedUnavailable,
     loading,
   } = data;
   usePageTitle(userModel?.profile?.displayName);
@@ -56,8 +56,10 @@ export const CrdUserProfilePage = () => {
   const hostedLoading = loading.userAccount;
   const membershipsLoading = loading.memberships;
 
-  const safeContributions = contributions ?? [];
-  const [leadingItems, memberItems] = useFilteredMemberships(safeContributions, [RoleType.Lead, RoleType.Admin]);
+  const isLeader = ({ roles }: (typeof memberships)[number]) =>
+    roles.includes(RoleType.Lead) || roles.includes(RoleType.Admin);
+  const leadingItems = memberships.filter(isLeader);
+  const memberItems = memberships.filter(item => !isLeader(item));
 
   const { hostedVirtualContributors, hostedInnovationPacks, hostedInnovationHubs } = mapAccountHostedResources(
     accountResources,
@@ -69,7 +71,9 @@ export const CrdUserProfilePage = () => {
   const tabs: ProfileResourceTab[] = [
     ...(leadingItems.length > 0 ? [{ key: 'leading' as const, label: t('userProfile.tabs.leading') }] : []),
     { key: 'memberOf', label: t('userProfile.tabs.memberOf') },
-    ...(hasOtherResources ? [{ key: 'otherResources' as const, label: t('userProfile.tabs.otherResources') }] : []),
+    ...(hasOtherResources || hostedUnavailable
+      ? [{ key: 'otherResources' as const, label: t('userProfile.tabs.otherResources') }]
+      : []),
   ];
   const { activeTab, onSelectTab } = useResourceTabs(
     tabs.map(tab => tab.key),
@@ -118,12 +122,10 @@ export const CrdUserProfilePage = () => {
 
   const settingsHref = profile?.url ? buildSettingsTabUrl(profile.url, 'profile') : undefined;
 
-  const spacesLeading = leadingItems.map(item => <MembershipCardConnector key={item.id} contribution={item} />);
-  const spacesMember = memberItems.map(item => <MembershipCardConnector key={item.id} contribution={item} />);
-
-  const safeOrgIds = organizationIds ?? [];
-  const organizationsSlot = safeOrgIds.map(orgId => (
-    <AssociatedOrganizationCardConnector key={orgId} organizationId={orgId} />
+  const spacesLeading = leadingItems.map(({ space }) => <MembershipCardConnector key={space.id} space={space} />);
+  const spacesMember = memberItems.map(({ space }) => <MembershipCardConnector key={space.id} space={space} />);
+  const organizationsSlot = organizations.map(organization => (
+    <AssociatedOrganizationCardConnector key={organization.id} organization={organization} />
   ));
 
   return (
@@ -149,7 +151,7 @@ export const CrdUserProfilePage = () => {
           skills: t('components.profile.fields.skills.title', { ns: 'crd-common' }),
         }),
         organizationsSlot,
-        organizationsEmpty: safeOrgIds.length === 0,
+        organizationsEmpty: organizations.length === 0,
         references: normaliseReferences(profile?.references ?? []),
         labels: {
           aboutTitle: t('userProfile.sidebar.aboutTitle'),
@@ -171,6 +173,7 @@ export const CrdUserProfilePage = () => {
         hostedVirtualContributors,
         hostedInnovationPacks,
         hostedInnovationHubs,
+        hostedUnavailable,
         spacesLeading,
         spacesMember,
         labels: {

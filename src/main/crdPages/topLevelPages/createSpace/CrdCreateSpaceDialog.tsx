@@ -76,7 +76,7 @@ function CreateSpaceDialogConnector({
   const origin = usePlatformOrigin();
   const urlPrefix = origin ? `${origin.toLowerCase()}/` : undefined;
   const create = useCreateSpace({ open, account, onClose, onSpaceCreated });
-  const md = useMarkdownEditorIntegration({ temporaryLocation: true });
+  const md = useMarkdownEditorIntegration();
 
   return (
     <>

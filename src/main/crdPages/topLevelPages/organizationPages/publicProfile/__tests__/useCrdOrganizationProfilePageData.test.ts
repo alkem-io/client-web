@@ -5,101 +5,72 @@ import { useCrdOrganizationProfilePageData } from '../useCrdOrganizationProfileP
 const mocks = vi.hoisted(() => ({
   hostedQuery: vi.fn(),
   currentUser: vi.fn(),
-  refetchQueries: vi.fn(),
+  refetch: vi.fn(),
   refresh: vi.fn(),
-  hosted: undefined as unknown,
 }));
 
-vi.mock('@apollo/client', () => ({
-  useApolloClient: () => ({ refetchQueries: mocks.refetchQueries }),
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useNativePublicProfileHostedQuery: mocks.hostedQuery,
 }));
-
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useOrganizationHostedResourcesQuery: mocks.hostedQuery,
-  OrganizationInfoDocument: 'OrganizationInfoDocument',
-  OrganizationHostedResourcesDocument: 'OrganizationHostedResourcesDocument',
-}));
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => vi.fn() }));
 vi.mock('@/domain/community/organization/hooks/useOrganizationContext', () => ({
   useOrganizationContext: () => ({
-    organization: { id: 'org-1' },
     loading: false,
     refresh: mocks.refresh,
-    native: { id: 'org-1', about: { references: [] }, website: 'https://example.test', hosted: mocks.hosted },
+    native: { id: 'org-1', about: { references: [] }, website: 'https://example.test' },
   }),
-}));
-vi.mock('@/domain/community/organization/useOrganization/useOrganization', () => ({
-  default: () => ({ loading: false }),
 }));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: mocks.currentUser,
 }));
 
-describe('useCrdOrganizationProfilePageData', () => {
+describe('the native organization profile', () => {
   beforeEach(() => {
-    mocks.hostedQuery.mockReset();
-    mocks.hostedQuery.mockImplementation(({ skip }: { skip: boolean }) => ({ data: undefined, loading: !skip }));
-    mocks.refresh.mockReset();
-    mocks.refetchQueries.mockReset();
-    mocks.hosted = undefined;
+    vi.clearAllMocks();
+    mocks.refetch.mockResolvedValue(undefined);
+    mocks.currentUser.mockReturnValue({ isAuthenticated: true, loadingMe: false });
+    mocks.hostedQuery.mockReturnValue({ refetch: mocks.refetch, loading: false });
   });
 
-  test('maps hosted resources from the same organization face when it serves them', () => {
-    mocks.currentUser.mockReturnValue({ isAuthenticated: true, loadingMe: false });
-    mocks.hosted = {
-      agents: [{ id: 'agent', url: '/vc/agent', about: { displayName: 'Organisation helper' } }],
-      packs: [],
-      homepages: [],
-    };
+  test('uses the organization ID for the separate hosted read and maps its returned faces', () => {
+    mocks.hostedQuery.mockReturnValue({
+      loading: false,
+      data: {
+        node: {
+          id: 'org-1',
+          hosted: {
+            agents: [{ id: 'agent', url: '/vc/agent', about: { displayName: 'Organisation helper' } }],
+            packs: [],
+            homepages: [],
+          },
+        },
+      },
+    });
     const { result } = renderHook(() => useCrdOrganizationProfilePageData());
+    expect(mocks.hostedQuery).toHaveBeenCalledWith({ variables: { id: 'org-1' }, skip: false });
     expect(result.current.accountResources?.virtualContributors[0]?.profile).toMatchObject({
       url: '/vc/agent',
       displayName: 'Organisation helper',
     });
   });
 
-  test('maps references from the native organization face and reuses its refresh', () => {
-    mocks.currentUser.mockReturnValue({ isAuthenticated: true, loadingMe: false });
+  test('keeps the profile when its hosted read is unavailable', () => {
+    mocks.hostedQuery.mockReturnValue({ loading: false, error: new Error('UNAVAILABLE') });
     const { result } = renderHook(() => useCrdOrganizationProfilePageData());
-
+    expect(result.current.hostedUnavailable).toBe(true);
+    expect(result.current.org?.id).toBe('org-1');
     expect(result.current.references).toEqual([{ id: '_website', name: 'website', uri: 'https://example.test' }]);
-    result.current.refreshOrganization();
-    expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
-  test('the hosted resources read opts out of the global error toast', () => {
-    mocks.currentUser.mockReturnValue({ isAuthenticated: true, loadingMe: false });
-    renderHook(() => useCrdOrganizationProfilePageData());
-
-    expect(mocks.hostedQuery).toHaveBeenCalledWith(
-      expect.objectContaining({ context: { skipGlobalErrorHandler: true } })
-    );
-  });
-
-  test('hosted resources stay loading while auth is still resolving', () => {
+  test('leaves hosted resources unread until authentication and refreshes both reads after joining', () => {
     mocks.currentUser.mockReturnValue({ isAuthenticated: false, loadingMe: true });
-    const { result } = renderHook(() => useCrdOrganizationProfilePageData());
-
+    const { result, rerender } = renderHook(() => useCrdOrganizationProfilePageData());
     expect(mocks.hostedQuery).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
     expect(result.current.loading.account).toBe(true);
-  });
-
-  test('a guest resolves to not loading once auth is known', () => {
-    mocks.currentUser.mockReturnValue({ isAuthenticated: false, loadingMe: false });
-    const { result } = renderHook(() => useCrdOrganizationProfilePageData());
-
-    expect(result.current.loading.account).toBe(false);
-    expect(result.current.loadingMe).toBe(false);
-    expect(result.current.isAuthenticated).toBe(false);
-  });
-
-  test('refreshing after a membership change refetches the hosted resources with the organization', () => {
     mocks.currentUser.mockReturnValue({ isAuthenticated: true, loadingMe: false });
-    const { result } = renderHook(() => useCrdOrganizationProfilePageData());
-
+    rerender();
     result.current.refreshOrganization();
-
-    expect(mocks.refetchQueries).toHaveBeenCalledWith({
-      include: expect.arrayContaining(['OrganizationInfoDocument', 'OrganizationHostedResourcesDocument']),
-    });
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(mocks.refetch).toHaveBeenCalledOnce();
   });
 });

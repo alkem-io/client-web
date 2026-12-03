@@ -12,6 +12,7 @@ import Loading from '@/core/ui/loading/Loading';
 import { ROUTE_USER_ME } from '@/domain/platform/routes/constants';
 import { AncestorRedirectDispatcher } from '@/main/crdPages/error/AncestorRedirectDispatcher';
 import { CrdRouteStatusView } from '@/main/crdPages/error/CrdNotFoundView';
+import { TopLevelRoutePath } from '../TopLevelRoutePath';
 import { buildReturnUrlParam } from '../urlBuilders';
 import { nativeClosestAncestor, nativeRouteData } from './native/nativeRouteDataMapper';
 
@@ -139,7 +140,12 @@ const UrlResolverProvider = ({ children }: { children: ReactNode }) => {
   const { data: foundation, loading: loadingViewer } = useNativeFoundation();
   const isAuthenticated = !!foundation?.viewer.session.authenticated;
   const location = useLocation();
-  const skip = location.pathname === ROUTE_USER_ME || location.pathname.startsWith(`${ROUTE_USER_ME}/`);
+  // The library is a static catalogue page and has no entity route to resolve.
+  const path = location.pathname.replace(/\/$/, '');
+  const skip =
+    path === `/${TopLevelRoutePath.InnovationLibrary}` ||
+    path === ROUTE_USER_ME ||
+    path.startsWith(`${ROUTE_USER_ME}/`);
   const variables = routeResolutionVariables(location.pathname);
   const prepared = routeResolutionQuery.useResult(skip ? undefined : variables);
   const query = useNativeRouteResolutionQuery({ variables, skip: skip || !!prepared });
@@ -172,4 +178,4 @@ const UrlResolverProvider = ({ children }: { children: ReactNode }) => {
   return <UrlResolverContext value={value}>{children}</UrlResolverContext>;
 };
 
-export { UrlResolverProvider, UrlResolverContext };
+export { UrlResolverContext, UrlResolverProvider };

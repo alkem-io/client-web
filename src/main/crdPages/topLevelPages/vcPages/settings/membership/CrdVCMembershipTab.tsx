@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { VCMembershipTabView } from '@/crd/components/virtualContributor/settings/VCMembershipTabView';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import useVcMembershipTabData from './useVcMembershipTabData';
@@ -13,6 +14,8 @@ const CrdVCMembershipTab = () => {
   const { t } = useTranslation('crd-contributorSettings');
   const { vcId } = useUrlResolver();
   const data = useVcMembershipTabData(vcId);
+
+  if (data.error) return <ContentUnavailable />;
 
   return (
     <VCMembershipTabView

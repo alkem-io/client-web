@@ -10,8 +10,6 @@ const harness = vi.hoisted(() => ({
     | undefined,
   saveEdit: undefined as (() => void) | undefined,
   consumed: vi.fn(),
-  updateResult: { data: { updateCallout: { id: 'callout-1', framing: {} } } } as unknown,
-  updateCallout: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -46,15 +44,23 @@ const editedCallout = {
   },
 };
 
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useCalloutFormSummaryQuery: () => ({ data: undefined, refetch: vi.fn() }),
+  // the callout edit saves through the callout post's native writes
+  useSettingsUpdateTemplatePostMutation: () => [vi.fn(async () => ({ data: {} })), { loading: false }],
+  useSpaceSettingsUpsertLinkMutation: () => [vi.fn(async () => ({ data: {} }))],
+  useSpaceSettingsDeleteLinkMutation: () => [vi.fn(async () => ({ data: {} }))],
+  useCalloutSetReferencesMutation: () => [vi.fn(async () => ({ data: {} }))],
+  // the poll is the callout's post: its close/reopen is the native setPollStatus
+  useCalloutSetPollStatusMutation: () => [vi.fn()],
+}));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCalloutFormResponsesQuery: () => ({ data: undefined, refetch: vi.fn() }),
-  useCalloutContentQuery: () => ({ data: editedCallout, loading: false }),
   useCreateReferenceOnProfileMutation: () => [vi.fn()],
   useDeleteReferenceMutation: () => [vi.fn()],
-  useTemplateContentLazyQuery: () => [vi.fn()],
-  useUpdateCalloutContentMutation: () => [harness.updateCallout, { loading: false }],
-  useUpdateCalloutFormMutation: () => [vi.fn()],
-  useUpdatePollStatusMutation: () => [vi.fn()],
+}));
+vi.mock('@/main/crdPages/templates/loadCalloutTemplateFormValues', () => ({
+  useLoadCalloutTemplateFormValues: () => async () => null,
 }));
 
 vi.mock('@/domain/space/context/useSpace', () => ({
@@ -71,14 +77,11 @@ vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({ default: () => ({ 
 vi.mock('@/domain/collaboration/calloutsSet/useCalloutCreation/useCalloutCreation', () => ({
   useCalloutCreation: () => ({ handleCreateCallout: vi.fn(), loading: false }),
 }));
-vi.mock('@/domain/collaboration/whiteboard/WhiteboardVisuals/useUploadWhiteboardVisuals', () => ({
-  default: () => ({ uploadVisuals: vi.fn() }),
-}));
 vi.mock('@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals', () => ({
   default: () => ({ uploadMediaGalleryVisuals: vi.fn(), uploading: false }),
 }));
 vi.mock('@/domain/collaboration/poll/hooks/usePollOptionManagement', () => ({
-  usePollOptionManagement: () => ({ runDiff: vi.fn() }),
+  usePollOptionManagement: () => ({}),
 }));
 vi.mock('@/domain/collaboration/calloutContributions/collaboraDocument/useRenameCollaboraDocument', () => ({
   useRenameCollaboraDocument: () => ({ editing: false, save: vi.fn() }),
@@ -150,7 +153,6 @@ describe('CalloutFormConnector response-default whiteboard draft', () => {
     harness.responseDefaultsProps = undefined;
     harness.saveEdit = undefined;
     harness.consumed.mockReset();
-    harness.updateCallout = vi.fn().mockResolvedValue(harness.updateResult);
   });
 
   const renderEdit = () =>
@@ -161,6 +163,7 @@ describe('CalloutFormConnector response-default whiteboard draft', () => {
         mode="edit"
         calloutId="callout-1"
         calloutsSetId="callouts-set-1"
+        editCallout={editedCallout.lookup.callout as never}
       />
     );
 

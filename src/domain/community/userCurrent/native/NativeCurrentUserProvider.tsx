@@ -2,6 +2,7 @@ import type { PropsWithChildren } from 'react';
 import type { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
 import type { V2FoundationQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { LicenseEntitlementType, RoleName } from '@/core/apollo/generated-v2/legacy-vocabulary';
+import { isSessionStoreUnavailable } from '@/core/apollo/v2/isSessionStoreUnavailable';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import type { UserModel } from '../../user/models/UserModel';
@@ -101,6 +102,9 @@ export const toCurrentUserModel = (viewer: NativeViewer | undefined, loading: bo
  * shown at the root (root.tsx).
  */
 export function NativeCurrentUserProvider({ children }: PropsWithChildren) {
-  const { data, loading } = useNativeFoundation();
-  return <CurrentUserContext value={toCurrentUserModel(data?.viewer, loading)}>{children}</CurrentUserContext>;
+  const { data, loading, error } = useNativeFoundation();
+  const awaitingAdmission = loading || (!data?.viewer && isSessionStoreUnavailable(error));
+  return (
+    <CurrentUserContext value={toCurrentUserModel(data?.viewer, awaitingAdmission)}>{children}</CurrentUserContext>
+  );
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import {
   OrgAssociateSettingsDialog,
@@ -52,9 +53,9 @@ const ROLE_LIMIT_KEY_BY_ERROR = {
  */
 const CrdOrgAssociatesTab = () => {
   const { t } = useTranslation('crd-contributorSettings');
-  const { roleSetId, displayName } = useOrganizationContext();
+  const { organizationId, displayName } = useOrganizationContext();
 
-  const state = useOrgAssociatesTabData(roleSetId);
+  const state = useOrgAssociatesTabData(organizationId);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewingMembership, setViewingMembership] = useState<ViewingMembership | null>(null);
@@ -82,22 +83,8 @@ const CrdOrgAssociatesTab = () => {
   const handleSave = async (next: { isAssociate: boolean; isAdmin: boolean; isOwner: boolean }) => {
     if (!editingRow) return;
     state.clearRoleLimitError();
-    const diffs: Array<['Associate' | 'Admin' | 'Owner', boolean]> = [
-      // Owner/Admin first: turning an elevated role OFF while Associate is still
-      // being turned off in the same save would otherwise transiently violate
-      // requiresEntryRole on a role that is being removed anyway.
-      ['Owner', next.isOwner],
-      ['Admin', next.isAdmin],
-      ['Associate', next.isAssociate],
-    ];
     try {
-      for (const [role, on] of diffs) {
-        const current =
-          role === 'Owner' ? editingRow.isOwner : role === 'Admin' ? editingRow.isAdmin : editingRow.isAssociate;
-        if (current !== on) {
-          await state.onToggleRole(editingRow.id, role, on);
-        }
-      }
+      await state.onSaveRoles(editingRow.id, next);
       setEditingId(null);
     } catch {
       // roleLimitError (if any) is already set by onToggleRole; the dialog stays open to show it.
@@ -106,6 +93,7 @@ const CrdOrgAssociatesTab = () => {
 
   return (
     <>
+      {state.unavailable && <ContentUnavailable />}
       <OrgAssociatesTabView
         associates={state.associates}
         loading={state.loading}
@@ -170,9 +158,8 @@ const CrdOrgAssociatesTab = () => {
       <OrgInviteAssociatesDialogConnector
         open={state.inviteOpen}
         onClose={state.closeInvite}
-        roleSetId={roleSetId}
+        organizationId={organizationId}
         organizationName={displayName}
-        existingAssociateIds={state.associates.filter(a => a.isAssociate).map(a => a.id)}
         onSent={state.refetchPending}
       />
     </>

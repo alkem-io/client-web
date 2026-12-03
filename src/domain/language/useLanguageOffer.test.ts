@@ -70,28 +70,6 @@ beforeEach(() => {
   mockNotify.mockClear();
   mockHandleError.mockClear();
   vi.resetModules();
-  vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
-    useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
-    useV2UserSettingsFaceLazyQuery: () => [vi.fn()],
-    useV2SaveNotificationPrefsMutation: () => [vi.fn()],
-  }));
-  vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
-    useNativeFoundation: () => ({ data: { viewer: { actor: { id: 'user-1', settings: mockCurrentSettings } } } }),
-  }));
-  vi.mock('@/core/i18n/config', () => ({
-    default: { changeLanguage: mockChangeLanguage, language: 'en', options: { fallbackLng: 'en' } },
-  }));
-  vi.mock('@/core/analytics/events/languageOffer', () => ({
-    trackLanguageOfferShown: (lang: string) => mockTrackShown(lang),
-    trackLanguageOfferAccepted: (lang: string) => mockTrackAccepted(lang),
-    trackLanguageOfferDeclined: (lang: string) => mockTrackDeclined(lang),
-  }));
-  vi.mock('@/core/ui/notifications/useNotification', () => ({
-    useNotification: () => mockNotify,
-  }));
-  vi.mock('react-i18next', () => ({
-    useTranslation: () => ({ t: (key: string) => key }),
-  }));
 });
 
 afterEach(() => {

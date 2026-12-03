@@ -1,5 +1,5 @@
 import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, test, vi } from 'vitest';
 import { SpaceLevel } from '@/core/apollo/generated/graphql-schema';
@@ -43,6 +43,7 @@ const lead = (id: string, actorType: string) => ({
     displayName: `Lead ${id}`,
     location: { city: 'Delft', country: null },
   },
+  can: { __typename: 'ActorCan', message: actorType === 'user' },
 });
 const node = {
   __typename: 'Space',
@@ -64,7 +65,14 @@ const node = {
     tagline: 'Greener',
     description: 'About text',
     location: null,
-    ...aboutFacetFixture(),
+    ...aboutFacetFixture([
+      {
+        __typename: 'AboutFacet',
+        namespace: 'core',
+        name: 'link_role.guidelines',
+        value: [{ id: 'rules', title: 'Conduct policy', uri: 'https://example.test/conduct' }],
+      },
+    ]),
   },
   links: [],
   classifications: [],
@@ -81,7 +89,7 @@ const node = {
 };
 
 describe('CrdSpaceAbout (021 T010)', () => {
-  test('opening About from a tab renders the cached D2 document and asks only for the guidelines id', async () => {
+  test('opening About from a tab renders the cached D2 document without another read', async () => {
     const sent: string[] = [];
     const client = new ApolloClient({
       cache: createV2Cache(),
@@ -114,7 +122,12 @@ describe('CrdSpaceAbout (021 T010)', () => {
     expect(await screen.findByText('Lead ann')).toBeInTheDocument();
     expect(screen.getByText('House rules')).toBeInTheDocument();
     expect(screen.getAllByText('Green Space').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'about.readMore' }));
+    expect(await screen.findByRole('link', { name: 'Conduct policy' })).toHaveAttribute(
+      'href',
+      'https://example.test/conduct'
+    );
     await new Promise(resolve => setTimeout(resolve, 50));
-    expect(sent).toEqual(['SpaceAboutDetails']);
+    expect(sent).toEqual([]);
   });
 });

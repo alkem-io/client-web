@@ -1,14 +1,13 @@
 import { useTranslation } from 'react-i18next';
+import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
 import { OrgProfileTabView } from '@/crd/components/organization/settings/OrgProfileTabView';
-import type { MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
 import { COUNTRIES } from '@/domain/common/location/countries.constants';
 import { useOrganizationContext } from '@/domain/community/organization/hooks/useOrganizationContext';
-import useStorageConfig from '@/domain/storage/StorageBucket/useStorageConfig';
-import { MarkdownUploadScope } from '@/main/crdPages/markdown/MarkdownUploadScope';
+import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
 import { useUploadGate } from '@/main/crdPages/utils/tabUnsavedChanges';
 import { useCityOptions } from '@/main/crdPages/utils/useCityOptions';
-import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
+import { useNativeReferenceFileUpload } from '@/main/crdPages/utils/useNativeReferenceFileUpload';
 import { useSettingsTabUnsavedChanges } from '../../../common/settingsUnsavedChanges';
 import useOrgProfileTabData from './useOrgProfileTabData';
 
@@ -33,43 +32,17 @@ const EMPTY_VALUES = {
   verifiedStatus: 'notVerified' as const,
 };
 
-/**
- * Integration page for the Org Profile tab. Wires
- * `useOrganizationContext` (org id from the route) →
- * `useOrgProfileTabData` (buffered edits, saved through the settings page's
- * unsaved-changes bar) → `OrgProfileTabView` (presentational).
- *
- * The settings shell mounts no ambient `StorageConfigContextProvider`, so
- * `MarkdownUploadScope` mounts an `organization`-scoped one (description
- * editing is always EDIT mode → `temporaryLocation: false`) and yields the
- * upload wiring; before the id resolves it yields `undefined`.
- *
- * Save mutations live in `useOrgProfileTabData`;
- * the country list comes from the existing domain `COUNTRIES` constants.
- * CRD components never import that module directly per FR-006.
- */
 const CrdOrgProfileTab = () => {
-  const { organizationId } = useOrganizationContext();
-  return (
-    <MarkdownUploadScope storage={organizationId ? { locationType: 'organization', organizationId } : undefined}>
-      {markdownUpload => <CrdOrgProfileTabBody markdownUpload={markdownUpload} />}
-    </MarkdownUploadScope>
-  );
-};
-
-const CrdOrgProfileTabBody = ({ markdownUpload }: { markdownUpload?: MarkdownUploadProps }) => {
   const cities = useCityOptions();
   const { t } = useTranslation('crd-contributorSettings');
   const { organizationId } = useOrganizationContext();
   const data = useOrgProfileTabData(organizationId);
-
-  // Reference file upload (paperclip) — uploads to the organization's storage bucket. The organization
-  // already exists, so `useStorageConfig` resolves `temporaryLocation: false` and the upload is
-  // permanent (propagated to `file_backup_outbox`, issue #10126).
-  const { storageConfig } = useStorageConfig({ locationType: 'organization', organizationId });
-  const referenceUpload = useReferenceFileUpload(storageConfig);
+  const markdownUpload = useNativeMarkdownUpload(organizationId);
+  const referenceUpload = useNativeReferenceFileUpload(organizationId, data.uploadLimits);
   const withUploadGate = useUploadGate();
   useSettingsTabUnsavedChanges(withUploadGate(data.unsaved, referenceUpload.uploading));
+
+  if (data.error || (!data.loading && !data.values)) return <ContentUnavailable />;
 
   return (
     <>

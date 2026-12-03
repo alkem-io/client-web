@@ -1,9 +1,9 @@
 import tailwindcss from '@tailwindcss/vite';
-import react from '@vitejs/plugin-react';
+import babel from '@rolldown/plugin-babel';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
 import svgrPlugin from 'vite-plugin-svgr';
-import viteTsconfigPaths from 'vite-tsconfig-paths';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { generateMetaJson } from './build-utils.mjs';
 import { elementCallStaticCopy } from './vite.element-call.mjs';
@@ -30,12 +30,8 @@ import { thirdPartyLicenses } from './vite.third-party-licenses.mjs';
 export default defineConfig({
   plugins: [
     tailwindcss(),
-    react({
-      babel: {
-        plugins: ['babel-plugin-react-compiler'],
-      },
-    }),
-    viteTsconfigPaths(),
+    react(),
+    babel({ presets: [reactCompilerPreset()] }),
     svgrPlugin(),
     // Plugin to prevent index.html caching in dev server
     {
@@ -132,7 +128,10 @@ export default defineConfig({
     {
       name: 'generate-meta-json',
       config() {
-        generateMetaJson();
+        // The app's own version comes from the same read of package.json as meta.json. `.env` takes it
+        // from the launcher's environment, which a dev server restarted by a version bump still holds
+        // stale: the two then differ and the "new version" banner shows until a manual restart.
+        return { define: { 'import.meta.env.VITE_VERSION': JSON.stringify(generateMetaJson()) } };
       },
       buildStart() {
         generateMetaJson();
@@ -149,6 +148,7 @@ export default defineConfig({
     }),
   ].filter(Boolean),
   resolve: {
+    tsconfigPaths: true,
     alias: {
       // These aliases ensure that all parts of the app use the same React instance,
       // preventing issues with multiple React versions in node_modules. (Excalidraw)
@@ -166,10 +166,8 @@ export default defineConfig({
     emptyOutDir: true,
     outDir: 'build',
     rollupOptions: {
-      // The Matrix SSO callback is its own page so it never loads the app bundle.
       input: {
         main: path.resolve(__dirname, 'index.html'),
-        matrixCallback: path.resolve(__dirname, 'matrix-callback.html'),
       },
       output: {
         entryFileNames: 'assets/[name][hash].js',

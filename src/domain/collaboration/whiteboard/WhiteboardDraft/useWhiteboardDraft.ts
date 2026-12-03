@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
-  useCreateWhiteboardDraftOnCalloutsSetMutation,
-  useCreateWhiteboardDraftOnTemplatesSetMutation,
-  useDeleteWhiteboardDraftMutation,
-} from '@/core/apollo/generated/apollo-hooks';
+  useWhiteboardCreateDraftMutation,
+  useWhiteboardDeleteDocumentMutation,
+  useWhiteboardDraftSourceDefaultLazyQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { DocDraftPurpose, DocRole, DocType } from '@/core/apollo/generated-v2/graphql-schema';
+import { useNotification } from '@/core/ui/notifications/useNotification';
 
 export type WhiteboardDraftScope = { type: 'calloutsSet'; id?: string } | { type: 'templatesSet'; id?: string };
 
@@ -35,6 +38,9 @@ type UseWhiteboardDraftOptions = {
 const sourceKey = (source?: WhiteboardDraftSource) =>
   `${source?.sourceWhiteboardID ?? ''}:${source?.sourceCalloutID ?? ''}`;
 
+/** The name the draft is created with, as the legacy draft service named it (whiteboard.draft.service.ts:63). */
+const DRAFT_DISPLAY_NAME = 'Whiteboard draft';
+
 const sameHandle = (first?: WhiteboardDraftHandle, second?: WhiteboardDraftHandle) =>
   first?.whiteboardID === second?.whiteboardID && first?.sourceKey === second?.sourceKey;
 
@@ -58,9 +64,30 @@ export const useWhiteboardDraft = ({
     handleRef.current = handle;
   }, [handle]);
   const [loading, setLoading] = useState(false);
-  const [createOnCalloutsSet] = useCreateWhiteboardDraftOnCalloutsSetMutation();
-  const [createOnTemplatesSet] = useCreateWhiteboardDraftOnTemplatesSetMutation();
-  const [deleteDraft] = useDeleteWhiteboardDraftMutation();
+  const { t } = useTranslation();
+  const notify = useNotification();
+  const [createDraft] = useWhiteboardCreateDraftMutation();
+  const [deleteDraft] = useWhiteboardDeleteDocumentMutation();
+  const [readSourceDefault] = useWhiteboardDraftSourceDefaultLazyQuery();
+
+  /**
+   * The document a draft copies: the source whiteboard, or a source callout's whiteboard default, its post's
+   * RESPONSE_DEFAULT whiteboard document. Legacy copied that default after a READ on the source callout and started
+   * blank when it had none (callout.contribution.default.source.service.ts:50-72). A failed read throws: the error link
+   * has surfaced a GraphQL error, and a source post the viewer cannot read shows legacy's refusal.
+   */
+  const draftSourceDocument = async (source?: WhiteboardDraftSource): Promise<string | undefined> => {
+    if (!source?.sourceCalloutID) return source?.sourceWhiteboardID;
+    const { data, error } = await readSourceDefault({ variables: { post: source.sourceCalloutID } });
+    if (error) throw error;
+    if (!data?.subtree) {
+      notify(t('apollo.errors.userMessages.authorization.forbiddenPolicy'), 'error');
+      throw new Error('The source callout is not readable');
+    }
+    return data.subtree.edges.find(
+      ({ node }) => 'role' in node && node.role === DocRole.ResponseDefault && node.docType === DocType.Excalidraw
+    )?.node.id;
+  };
 
   const discard = async (): Promise<boolean> => {
     if (inFlightRef.current) {
@@ -70,7 +97,7 @@ export const useWhiteboardDraft = ({
     if (!currentHandle) return true;
     setLoading(true);
     try {
-      await deleteDraft({ variables: { whiteboardID: currentHandle.whiteboardID } });
+      await deleteDraft({ variables: { id: currentHandle.whiteboardID } });
       handleRef.current = undefined;
       onHandleChange(undefined);
       return true;
@@ -98,26 +125,22 @@ export const useWhiteboardDraft = ({
           if (!discarded) return undefined;
         }
 
-        const common = {
-          sourceWhiteboardID: resolvedSource?.sourceWhiteboardID,
-          sourceCalloutID: resolvedSource?.sourceCalloutID,
-        };
-        const draft =
-          scope.type === 'calloutsSet'
-            ? scope.id
-              ? (
-                  await createOnCalloutsSet({
-                    variables: { draftData: { ...common, calloutsSetID: scope.id } },
-                  })
-                ).data?.createWhiteboardDraftOnCalloutsSet
-              : undefined
-            : scope.id
-              ? (
-                  await createOnTemplatesSet({
-                    variables: { draftData: { ...common, templatesSetID: scope.id } },
-                  })
-                ).data?.createWhiteboardDraftOnTemplatesSet
-              : undefined;
+        // A draft is a native draft Document under its container (S20-WHITEBOARD-DRAFT-CONTEXTS): a callouts set's under
+        // its space (the callouts set id is the space id), a template form's under the template owner, the top-level
+        // space or innovation pack whose templates it edits. It copies its source document.
+        const draft = scope.id
+          ? (
+              await createDraft({
+                variables: {
+                  parent: scope.id,
+                  displayName: DRAFT_DISPLAY_NAME,
+                  draftPurpose:
+                    scope.type === 'templatesSet' ? DocDraftPurpose.TemplateDraft : DocDraftPurpose.CalloutDraft,
+                  sourceDocument: await draftSourceDocument(resolvedSource),
+                },
+              })
+            ).data?.createDocument.node.id
+          : undefined;
         if (!draft) return undefined;
         const next: WhiteboardDraftHandle = {
           whiteboardID: draft,

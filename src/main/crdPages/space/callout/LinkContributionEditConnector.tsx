@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  useDeleteContributionMutation,
-  useDeleteLinkMutation,
-  useUpdateLinkMutation,
-} from '@/core/apollo/generated/apollo-hooks';
+  useCalloutDeletePostMutation,
+  useSettingsUpdateTemplatePostMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import {
   LinkContributionDialog,
   type LinkContributionFormValues,
@@ -20,7 +19,6 @@ import { LinkTermsHelper } from './LinkTermsHelper';
 
 type EditTarget = {
   contributionId: string;
-  linkId: string;
   url: string;
   displayName: string;
   description?: string;
@@ -53,40 +51,22 @@ export function LinkContributionEditConnector({
   const showDeleteConfirm = pendingDelete || directDeleteIntent;
   const editFormOpen = Boolean(target) && !showDeleteConfirm;
 
-  const [deleteLink] = useDeleteLinkMutation();
-  const [deleteContribution] = useDeleteContributionMutation({
-    refetchQueries: ['CalloutDetails', 'CalloutContributions'],
+  const [deleteContribution] = useCalloutDeletePostMutation({
+    refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail'],
     awaitRefetchQueries: true,
   });
 
-  // Track whether the inner Link has already been deleted in a previous attempt — on retry we
-  // skip the deleteLink call (it would 404), but still need to clear the orphan contribution
-  // wrapper. Cleared whenever a new target is opened.
-  const linkAlreadyDeleted = useRef(false);
-  useEffect(() => {
-    if (!target) linkAlreadyDeleted.current = false;
-  }, [target]);
-
   const [handleConfirmDelete, deleting] = useLoadingState(async () => {
     if (!target) return;
-    // Mirror the MUI flow (CalloutContributionsLink): delete the inner Link, then
-    // delete the contribution wrapper so the slot is removed from the callout's
-    // contribution list. Deleting only the Link leaves an orphaned wrapper, so on
-    // failure we keep the confirmation open and let the user retry — Apollo logs
-    // the error and a snackbar surfaces it via the global error link.
+    // A link response is one post holding its link (the link post kind's one content row), so deleting the post
+    // removes both; on failure the confirmation stays open for a retry and the global error link reports it.
     try {
-      if (!linkAlreadyDeleted.current) {
-        await deleteLink({ variables: { input: { ID: target.linkId } } });
-        linkAlreadyDeleted.current = true;
-      }
-      await deleteContribution({ variables: { contributionId: target.contributionId } });
-      linkAlreadyDeleted.current = false;
+      await deleteContribution({ variables: { id: target.contributionId } });
       setPendingDelete(false);
       onDeleted?.();
       onClose();
     } catch {
-      // Stay on the confirmation dialog so the user can retry. State already reflects which
-      // mutation succeeded via `linkAlreadyDeleted`, so a retry skips the half that's done.
+      // Stay on the confirmation dialog so the user can retry.
     }
   });
 
@@ -149,26 +129,21 @@ function LinkEditDialog({
   deleting: boolean;
 }) {
   const storageConfig = useStorageConfigContext();
-  // Temporary uploads, which the server relocates when the link adopts one. The client never
-  // deletes an upload: an abandoned one stays stored, and the server does not expire it yet.
-  const referenceUpload = useReferenceFileUpload(storageConfig, { temporaryLocation: true });
-  const [updateLink] = useUpdateLinkMutation({
-    refetchQueries: ['CalloutDetails', 'CalloutContributions'],
+  // The client never deletes an upload: an abandoned one stays stored.
+  const referenceUpload = useReferenceFileUpload(storageConfig);
+  const [updatePost] = useSettingsUpdateTemplatePostMutation({
+    refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail'],
     awaitRefetchQueries: true,
   });
 
   const [handleSubmit, saving] = useLoadingState(async (values: LinkContributionFormValues) => {
     if (!target) return;
-    await updateLink({
+    // The link response's own post: its About and its one link (the link kind's edit_schema {uri, title}).
+    await updatePost({
       variables: {
-        input: {
-          ID: target.linkId,
-          uri: values.url,
-          profile: {
-            displayName: values.displayName,
-            description: values.description || undefined,
-          },
-        },
+        id: target.contributionId,
+        about: { displayName: values.displayName, description: values.description || undefined },
+        content: { uri: values.url, title: values.displayName },
       },
     });
     onSaved?.();

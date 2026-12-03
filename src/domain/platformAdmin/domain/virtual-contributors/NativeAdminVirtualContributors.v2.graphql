@@ -1,0 +1,32 @@
+query NativeAdminVirtualContributors($first: Int!, $after: String) {
+  actors(filter: { admin: true, types: ["virtual_contributor"] }, first: $first, after: $after) {
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    edges {
+      cursor
+      node {
+        id
+        ... on Agent {
+          url
+          about {
+            displayName
+          }
+          promote
+          listed
+          searchVisibility
+          account {
+            id
+            host {
+              id
+              about {
+                displayName
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,95 +1,103 @@
-/**
- * Verification (RESET / MANUALLY_VERIFY) failures are reported by the global error link; the hook
- * adds no message of its own. VERIFICATION_REQUEST always falls through to MANUALLY_VERIFY, so it
- * opts out of the global handler.
- */
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const notify = vi.fn();
-vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-
-const verifyOrgMock = vi.fn();
-const listQueryMock = vi.fn();
-const licensingQueryMock = vi.fn();
-
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  usePlatformAdminOrganizationsListQuery: (...args: unknown[]) => listQueryMock(...args),
-  usePlatformLicensingPlansQuery: (...args: unknown[]) => licensingQueryMock(...args),
-  useAdminOrganizationVerifyMutation: () => [verifyOrgMock, { loading: false }],
-  useDeleteOrganizationMutation: () => [vi.fn(), { loading: false }],
-  useAssignLicensePlanToAccountMutation: () => [vi.fn(), { loading: false }],
-  useRevokeLicensePlanFromAccountMutation: () => [vi.fn(), { loading: false }],
-  refetchPlatformAdminOrganizationsListQuery: (variables: unknown) => ({ variables }),
-}));
-
-import { OrgVerificationLifecycleEvents } from '@/domain/community/organization/model/OrganizationVerification';
-import { AlkemioGraphqlErrorCode } from '@/main/constants/errors';
+import { VerificationState } from '@/core/apollo/generated-v2/graphql-schema';
 import usePlatformAdminOrganizationsList from './usePlatformAdminOrganizationsList';
 
-const org = (id: string, state: string) => ({
-  id,
-  account: { id: `${id}-account`, subscriptions: [] },
-  profile: { displayName: id, url: `/org/${id}` },
-  verification: { id: `${id}-verification`, state },
-});
+const notify = vi.fn();
+const verify = vi.fn();
+const list = vi.fn();
+const assign = vi.fn();
+const revoke = vi.fn();
+const park = vi.fn();
+const fetchMore = vi.fn();
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useNativeAdminOrganizationsQuery: (options: unknown) => list(options),
+  useNativeAdminAccountPlansQuery: () => ({ data: { plans: [{ id: 'plan', name: 'Base', sortOrder: 1 }] } }),
+  useNativeAdminVerifyOrganizationMutation: () => [verify],
+  useNativeAdminParkOrganizationMutation: () => [park],
+  useNativeAdminAssignAccountPlanMutation: () => [assign],
+  useNativeAdminRevokeAccountPlanMutation: () => [revoke],
+}));
 
-const forbiddenPolicyRejection = {
-  graphQLErrors: [{ message: 'nope', extensions: { code: AlkemioGraphqlErrorCode.FORBIDDEN_POLICY } }],
+const item = { id: 'org', value: 'Organization', url: '/org/synthetic' };
+const setup = (verification: (typeof VerificationState)[keyof typeof VerificationState] | null) => {
+  list.mockReturnValue({
+    data: {
+      actors: {
+        totalCount: 19,
+        pageInfo: { endCursor: 'cursor', hasNextPage: true },
+        edges: [
+          {
+            node: {
+              __typename: 'Organization',
+              id: item.id,
+              url: item.url,
+              about: { displayName: item.value },
+              verification,
+              can: { privileges: ['VERIFY_ORGANIZATION'] },
+              account: { id: 'account', planAssignments: [{ id: 'assignment', plan: { id: 'plan' } }] },
+            },
+          },
+        ],
+      },
+    },
+    loading: false,
+    fetchMore,
+  });
+  return renderHook(usePlatformAdminOrganizationsList);
 };
 
-describe('usePlatformAdminOrganizationsList — permission-denied notification', () => {
-  beforeEach(() => {
-    notify.mockClear();
-    verifyOrgMock.mockReset();
-    licensingQueryMock.mockReturnValue({ data: undefined, loading: false });
+beforeEach(() => {
+  vi.clearAllMocks();
+  verify.mockReset().mockResolvedValue({ data: {} });
+  fetchMore.mockResolvedValue(undefined);
+});
+
+describe('native organization administration', () => {
+  it('uses the server cursor and keeps the oldest-first ten-row name search', async () => {
+    const { result } = setup(VerificationState.Verified);
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ variables: { first: 10, search: undefined } }));
+    expect(result.current.total).toBe(19);
+    expect(result.current.organizations[0]).toMatchObject({ verified: true, activeLicensePlanIds: ['plan'] });
+    act(() => result.current.onSearchTermChange('synthetic'));
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ variables: { first: 10, search: 'synthetic' } }));
+    await act(async () => result.current.fetchMore());
+    expect(fetchMore).toHaveBeenCalledWith(expect.objectContaining({ variables: { first: 10, after: 'cursor' } }));
   });
 
-  const setup = (state: string) => {
-    listQueryMock.mockReturnValue({
-      data: {
-        platformAdmin: {
-          organizations: {
-            organization: [org('o1', state)],
-            pageInfo: { endCursor: null, hasNextPage: false },
-            total: 1,
-          },
-        },
-      },
-      loading: false,
-      fetchMore: vi.fn(),
-    });
-    return renderHook(() => usePlatformAdminOrganizationsList());
-  };
-
-  const verify = async (state: string) => {
-    const { result } = setup(state);
+  it('uses organization and assignment IDs for native removal and plan changes', async () => {
+    const { result } = setup(VerificationState.Verified);
     await act(async () => {
-      await result.current.handleVerification({ id: 'o1', value: 'o1', url: '/org/o1' }).catch(() => undefined);
+      await result.current.onDelete(item);
+      await result.current.assignLicensePlan('account', 'plan');
+      await result.current.revokeLicensePlan('account', 'plan');
     });
-  };
-
-  it.each([
-    ['MANUALLY_VERIFY', 'NOT_VERIFIED'],
-    ['RESET', 'manuallyVerified'],
-  ])('raises no message of its own when %s is refused', async (_event, state) => {
-    verifyOrgMock.mockResolvedValueOnce({ data: {} }).mockRejectedValue(forbiddenPolicyRejection);
-
-    await verify(state);
-
-    expect(notify).not.toHaveBeenCalled();
+    expect(park).toHaveBeenCalledWith({ variables: { id: 'org' } });
+    expect(assign).toHaveBeenCalledWith({ variables: { target: 'account', plan: 'plan' } });
+    expect(revoke).toHaveBeenCalledWith({ variables: { id: 'assignment' } });
   });
 
-  it('opts the VERIFICATION_REQUEST attempt out of the global handler, and only that one', async () => {
-    verifyOrgMock.mockResolvedValue({ data: {} });
+  it('requests verification and then uses the declared manual edge', async () => {
+    const { result } = setup(VerificationState.NotVerified);
+    await act(async () => result.current.handleVerification(item));
+    expect(verify.mock.calls.map(([options]) => options.variables)).toEqual([
+      { id: 'org', event: 'verification_request' },
+      { id: 'org', event: 'manually_verify' },
+    ]);
+  });
 
-    await verify('NOT_VERIFIED');
+  it('shows a refusal on the existing verification control', async () => {
+    verify.mockRejectedValue(new Error('Verification unavailable'));
+    const { result } = setup(VerificationState.Verified);
+    await act(async () => result.current.handleVerification(item));
+    expect(verify).toHaveBeenCalledWith({ variables: { id: 'org', event: 'reset' } });
+    expect(notify).toHaveBeenCalledWith('apollo.errors.userMessages.operations.notAvailableYet', 'error');
+  });
 
-    const [request, manual] = verifyOrgMock.mock.calls.map(([options]) => options);
-    expect(request.variables.input.eventName).toBe(OrgVerificationLifecycleEvents.VERIFICATION_REQUEST);
-    expect(request.context).toEqual({ skipGlobalErrorHandler: true });
-    expect(manual.variables.input.eventName).toBe(OrgVerificationLifecycleEvents.MANUALLY_VERIFY);
-    expect(manual.context).toBeUndefined();
+  it('preserves a masked verification value', () => {
+    const { result } = setup(null);
+    expect(result.current.organizations[0].verified).toBeUndefined();
   });
 });

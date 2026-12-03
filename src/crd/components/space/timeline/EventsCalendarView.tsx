@@ -1,3 +1,4 @@
+import { DayButton } from '@daypicker/react';
 import type { Locale } from 'date-fns';
 import { addDays, format, isBefore, isSameDay, startOfDay } from 'date-fns';
 import { enUS } from 'date-fns/locale';
@@ -212,13 +213,15 @@ export function EventsCalendarView({
         past: 'text-muted-foreground/60',
       }}
       components={{
-        DayContent: ({ date }) => {
-          const dayKey = toDayKey(date);
+        DayButton: ({ day, ...buttonProps }) => {
+          const dayKey = toDayKey(day.date);
           const dayEvents = buckets.startByDay.get(dayKey) ?? [];
           return (
-            <DayTooltip events={dayEvents} locale={locale} wholeDayLabel={wholeDayLabel}>
-              <span>{format(date, 'd', { locale })}</span>
-            </DayTooltip>
+            <DayButton day={day} {...buttonProps}>
+              <DayTooltip events={dayEvents} locale={locale} wholeDayLabel={wholeDayLabel}>
+                {buttonProps.children}
+              </DayTooltip>
+            </DayButton>
           );
         },
       }}
@@ -231,7 +234,7 @@ export function EventsCalendarView({
         // events in the day's accessible name without needing the visual
         // tooltip to fire on focus (which Radix Tooltip doesn't do for a
         // wrapper-span trigger nested inside RDP's own day button).
-        labelDay: (day, _modifiers, options) => {
+        labelDayButton: (day, _modifiers, options) => {
           const base = format(day, 'PPPP', { locale: options?.locale ?? locale });
           const dayKey = toDayKey(day);
           const dayEvents = buckets.startByDay.get(dayKey) ?? [];

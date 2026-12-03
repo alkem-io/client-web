@@ -1,31 +1,31 @@
+import { ApolloError } from '@apollo/client';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LinkContributionEditConnector } from './LinkContributionEditConnector';
 
+const updatePostMock = vi.hoisted(() => vi.fn());
+const uploadFileMock = vi.hoisted(() => vi.fn());
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useCalloutDeletePostMutation: () => [vi.fn()],
+  // the link response's own post: About plus its one link (edit_schema {uri, title})
+  useSettingsUpdateTemplatePostMutation: () => [updatePostMock],
+  useRequestVisualUploadMutation: () => [uploadFileMock],
+}));
 vi.mock('react-i18next', () => {
   const t = (key: string) => key;
   return { useTranslation: () => ({ t }), Trans: () => null };
 });
 
-const updateLinkMock = vi.fn();
 const deleteDocumentMock = vi.fn();
-const uploadFileMock = vi.fn();
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateLinkMutation: () => [updateLinkMock],
-  useDeleteLinkMutation: () => [vi.fn()],
   useDeleteContributionMutation: () => [vi.fn()],
   useDeleteDocumentMutation: () => [deleteDocumentMock],
-  // Honour `onCompleted` the way Apollo does, so either upload path sees its result.
-  useUploadFileMutation: (options?: { onCompleted?: (data: unknown) => void }) => [
-    async (args: unknown) => {
-      const result = await uploadFileMock(args);
-      options?.onCompleted?.(result.data);
-      return result;
-    },
-    { loading: false },
-  ],
 }));
+// The upload grant's PUT answers the published file (server cmd/file/upload.go).
+const uploadGrant = { data: { requestUpload: { token: 'tok', url: '/api/storage/bucket/files' } } };
+const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'doc-1' }) }));
 
 const notifyMock = vi.fn();
 // The native client has no global error link: the upload reports a failure once through the Apollo handler.
@@ -41,11 +41,11 @@ vi.mock('@/core/ui/notifications/useNotification', () => ({
 vi.mock('@/domain/storage/StorageBucket/StorageConfigContext', () => ({
   StorageConfigContextProvider: ({ children }: { children: React.ReactNode }) => children,
   useStorageConfigContext: () => ({
-    storageBucketId: 'bucket-1',
+    storageBucketId: '',
+    nativeOwner: 'callout-1',
     allowedMimeTypes: [],
     maxFileSize: 0,
     canUpload: true,
-    temporaryLocation: false,
   }),
 }));
 
@@ -53,7 +53,6 @@ vi.mock('./LinkTermsHelper', () => ({ LinkTermsHelper: () => null }));
 
 const target = {
   contributionId: 'contribution-1',
-  linkId: 'link-1',
   url: 'https://old',
   displayName: 'Old',
   description: '',
@@ -72,19 +71,21 @@ const replaceFile = async () => {
   });
 };
 
+beforeEach(() => vi.stubGlobal('fetch', fetchMock));
 afterEach(() => {
   vi.clearAllMocks();
   uploadFileMock.mockReset();
+  vi.unstubAllGlobals();
 });
 
 describe('LinkContributionEditConnector — the client deletes no upload', () => {
   test('replacing the file and then cancelling sends no deleteDocument', async () => {
     const user = userEvent.setup();
-    uploadFileMock.mockResolvedValue({ data: { uploadFileOnStorageBucket: { id: 'doc-1', url: 'https://cdn/new' } } });
+    uploadFileMock.mockResolvedValue(uploadGrant);
     const { onClose } = renderConnector();
 
     await replaceFile();
-    await waitFor(() => expect(screen.getByLabelText('callout.linkUrlLabel')).toHaveValue('https://cdn/new'));
+    await waitFor(() => expect(screen.getByLabelText('callout.linkUrlLabel')).toHaveValue('/api/files/doc-1'));
     await user.click(screen.getByRole('button', { name: 'dialogs.cancel' }));
     await user.click(await screen.findByRole('button', { name: 'dialogs.discardChanges.confirm' }));
 
@@ -94,25 +95,27 @@ describe('LinkContributionEditConnector — the client deletes no upload', () =>
 
   test('replacing the file and then saving sends today’s update and no deleteDocument', async () => {
     const user = userEvent.setup();
-    uploadFileMock.mockResolvedValue({ data: { uploadFileOnStorageBucket: { id: 'doc-1', url: 'https://cdn/new' } } });
-    updateLinkMock.mockResolvedValue({});
+    uploadFileMock.mockResolvedValue(uploadGrant);
+    updatePostMock.mockResolvedValue({});
     renderConnector();
 
     await replaceFile();
-    await waitFor(() => expect(screen.getByLabelText('callout.linkUrlLabel')).toHaveValue('https://cdn/new'));
+    await waitFor(() => expect(screen.getByLabelText('callout.linkUrlLabel')).toHaveValue('/api/files/doc-1'));
     await user.click(screen.getByRole('button', { name: 'callout.linkSave' }));
 
-    await waitFor(() => expect(updateLinkMock).toHaveBeenCalledTimes(1));
-    expect(updateLinkMock).toHaveBeenCalledWith({
+    await waitFor(() => expect(updatePostMock).toHaveBeenCalledTimes(1));
+    expect(updatePostMock).toHaveBeenCalledWith({
       variables: {
-        input: { ID: 'link-1', uri: 'https://cdn/new', profile: { displayName: 'new.pdf', description: undefined } },
+        id: 'contribution-1',
+        about: { displayName: 'new.pdf', description: undefined },
+        content: { uri: '/api/files/doc-1', title: 'new.pdf' },
       },
     });
     expect(deleteDocumentMock).not.toHaveBeenCalled();
   });
 
-  test('a failed upload raises no error notification of its own and uploads temporarily', async () => {
-    const failure = new Error('network');
+  test("a refused upload shows the server's reason once and keeps the link", async () => {
+    const failure = new ApolloError({ graphQLErrors: [{ message: 'refused' }] });
     handleErrorMock.mockClear();
     uploadFileMock.mockRejectedValue(failure);
     renderConnector();
@@ -120,7 +123,6 @@ describe('LinkContributionEditConnector — the client deletes no upload', () =>
     await replaceFile();
     await waitFor(() => expect(uploadFileMock).toHaveBeenCalledTimes(1));
 
-    expect(uploadFileMock.mock.calls[0][0].variables.uploadData.temporaryLocation).toBe(true);
     expect(notifyMock).not.toHaveBeenCalledWith(expect.anything(), 'error');
     expect(handleErrorMock).toHaveBeenCalledExactlyOnceWith(failure);
     expect(screen.getByLabelText('callout.linkUrlLabel')).toHaveValue('https://old');

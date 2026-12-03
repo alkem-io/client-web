@@ -55,7 +55,7 @@ const traffic = () =>
 // The startup traffic: the three native documents and the restored OIDC session status read.
 const STARTUP = [
   'GET /api/auth/oidc/id-token-hint',
-  'POST ExplorerSpaceTree',
+  'POST ExplorerRootSpaces',
   'POST NativeConfiguration',
   'POST V2Foundation',
 ];

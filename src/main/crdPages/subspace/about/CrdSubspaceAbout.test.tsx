@@ -41,6 +41,7 @@ const user = {
     displayName: 'Ada',
     location: { city: 'Delft', country: 'NL' },
   },
+  can: { __typename: 'ActorCan', message: true },
 };
 // The subspace D2 Space document fields About reads (021 F054-F068).
 const space = {
@@ -99,7 +100,7 @@ vi.mock('@/domain/space/hooks/useSubSpace', () => ({
   }),
 }));
 
-// The About reads the page's cached Space document; its only request is the guidelines id lookup (SpaceAboutDetails).
+// The About reads the page's cached Space document.
 function renderAbout(ui: ReactElement) {
   const sent: string[] = [];
   const client = new ApolloClient({
@@ -114,7 +115,7 @@ function renderAbout(ui: ReactElement) {
 }
 
 describe('CrdSubspaceAbout (021 T021, the page D2 data)', () => {
-  test('renders the About from the Space document, purpose facet and links included; asks only for the guidelines id', () => {
+  test('renders the About from the Space document, purpose facet and links included; no extra read', () => {
     const sent = renderAbout(<CrdSubspaceAbout open={true} onClose={() => {}} />);
     expect(dialog?.data).toEqual({
       name: 'Subspace',
@@ -156,7 +157,7 @@ describe('CrdSubspaceAbout (021 T021, the page D2 data)', () => {
       classifications: [],
     });
     expect(dialog?.memberCount).toBe('12');
-    expect(sent).toEqual(['SpaceAboutDetails']);
+    expect(sent).toEqual([]);
   });
 
   test('a closed About issues no apply-flow request', () => {

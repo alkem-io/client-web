@@ -55,7 +55,8 @@ type Row = {
   nameError?: string;
 };
 
-const URL_RE = /^https?:\/\/[^\s]+$/i;
+// A web address, or an uploaded file's own address (/api/files/<id>), which the server keeps as the link's file.
+const URL_RE = /^(https?:\/\/|\/api\/files\/)[^\s]+$/i;
 
 let rowIdCounter = 0;
 const newRowId = () => {

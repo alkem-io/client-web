@@ -1,31 +1,3 @@
-query SpaceCalendarEvents($spaceId: UUID!, $includeSubspace: Boolean = false) {
-  lookup {
-    space(ID: $spaceId) {
-      id
-      collaboration {
-        ...CollaborationTimelineInfo
-      }
-    }
-  }
-}
-
-fragment CollaborationTimelineInfo on Collaboration {
-  id
-  timeline {
-    id
-    calendar {
-      id
-      authorization {
-        id
-        myPrivileges
-      }
-      events {
-        ...CalendarEventInfo
-      }
-    }
-  }
-}
-
 fragment DashboardTimelineAuthorization on Collaboration {
   timeline {
     id
@@ -52,14 +24,6 @@ fragment CalendarEventInfo on CalendarEvent {
     id
     about {
       ...SpaceAboutMinimal
-    }
-  }
-}
-
-query calendarEventDetails($eventId: UUID!, $includeSubspace: Boolean = false) {
-  lookup {
-    calendarEvent(ID: $eventId) {
-      ...CalendarEventDetails
     }
   }
 }
@@ -108,38 +72,5 @@ fragment EventProfile on Profile {
   location {
     id
     city
-  }
-}
-
-mutation createCalendarEvent($eventData: CreateCalendarEventOnCalendarInput!, $includeSubspace: Boolean = false) {
-  createEventOnCalendar(eventData: $eventData) {
-    ...CalendarEventDetails
-  }
-}
-
-mutation updateCalendarEvent($eventData: UpdateCalendarEventInput!, $includeSubspace: Boolean = false) {
-  updateCalendarEvent(eventData: $eventData) {
-    ...CalendarEventDetails
-  }
-}
-
-mutation deleteCalendarEvent($deleteData: DeleteCalendarEventInput!) {
-  deleteCalendarEvent(deleteData: $deleteData) {
-    id
-  }
-}
-
-query CalendarEventImportUrls($eventId: UUID!) {
-  lookup {
-    calendarEvent(ID: $eventId) {
-      id
-      profile {
-        id
-        displayName
-      }
-      googleCalendarUrl
-      outlookCalendarUrl
-      icsDownloadUrl
-    }
   }
 }

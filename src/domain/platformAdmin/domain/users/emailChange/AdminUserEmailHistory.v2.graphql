@@ -1,0 +1,24 @@
+query AdminUserEmailHistory($userId: UUID!, $first: Int!, $after: String) {
+  auditEntries(subject: $userId, category: "email_change", first: $first, after: $after) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    edges {
+      node {
+        id
+        createdAt
+        action
+        outcome
+        payload
+        initiator {
+          id
+          about {
+            displayName
+          }
+        }
+      }
+    }
+  }
+}

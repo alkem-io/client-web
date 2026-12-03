@@ -1,41 +1,45 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
 import { CrdPostContributionDialog } from './CrdPostContributionDialog';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  usePostSettingsQuery: () => ({
-    data: {
-      lookup: {
-        post: {
-          id: 'post-1',
-          authorization: { myPrivileges: [AuthorizationPrivilege.Update] },
-          profile: {
-            id: 'profile-1',
-            displayName: 'Original title',
-            description: 'Original description',
-            tagset: { id: 'tagset-1', tags: [] },
-            references: [],
-          },
-        },
-      },
-    },
-    loading: false,
-  }),
-  usePostCalloutsInCalloutSetQuery: () => ({ data: undefined, refetch: vi.fn() }),
+vi.mock('@/core/apollo/generated/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated/apollo-hooks')>()),
   // A post that DOES have a comments room — the interesting case: the room exists,
   // so any edit-mode comment surface would render.
   useCalloutContributionCommentsQuery: () => ({
     data: { lookup: { contribution: { post: { comments: { id: 'room-1', messagesCount: 2, messages: [] } } } } },
   }),
-  useCreatePostOnCalloutMutation: () => [vi.fn(), { loading: false }],
-  useUpdatePostMutation: () => [vi.fn(), { loading: false }],
-  useDeleteContributionMutation: () => [vi.fn()],
-  useCreateReferenceOnProfileMutation: () => [vi.fn()],
-  useDeleteReferenceMutation: () => [vi.fn()],
-  useMoveContributionToCalloutMutation: () => [vi.fn()],
+}));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  usePostContributionSettingsQuery: () => ({
+    data: {
+      post: {
+        id: 'post-1',
+        contentKind: 'text',
+        about: { displayName: 'Original title', description: 'Original description' },
+        tags: [],
+        links: [],
+        can: { delete: false, move: false },
+      },
+    },
+    loading: false,
+  }),
+  usePostContributionCreateMutation: () => [vi.fn(), { loading: false }],
+  usePostContributionUpdateMutation: () => [vi.fn(), { loading: false }],
+  usePostContributionUpsertLinkMutation: () => [vi.fn()],
+  usePostContributionDeleteLinkMutation: () => [vi.fn()],
+  usePostContributionMoveMutation: () => [vi.fn()],
+  useCalloutDeletePostMutation: () => [vi.fn()],
+}));
+vi.mock('@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails', () => ({
+  useCachedPost: () => undefined,
+}));
+vi.mock('@/domain/space/hooks/useSpacePage', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/domain/space/hooks/useSpacePage')>()),
+  useSpaceTree: () => ({ tree: undefined }),
 }));
 
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));

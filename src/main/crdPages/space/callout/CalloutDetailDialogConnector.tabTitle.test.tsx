@@ -29,6 +29,15 @@ vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
   useDeleteContributionMutation: () => [vi.fn()],
   useMemoMarkdownLazyQuery: () => [vi.fn()],
 }));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useCalloutDeletePostMutation: () => [vi.fn()],
+  useCalloutSetPostStatusMutation: () => [vi.fn()],
+  useSpaceMoveLayoutPostMutation: () => [vi.fn()],
+  useSpaceReorderLayoutPostsMutation: () => [vi.fn()],
+  useCalloutReactMutation: () => [vi.fn()],
+  useCalloutReactorsLazyQuery: () => [vi.fn()],
+}));
 // The dialog's native reads: the post from the page cache and its responses from the space tree (021 FR-009).
 vi.mock('@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails', () => ({
   useCachedPost: () => undefined,

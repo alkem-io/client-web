@@ -38,6 +38,7 @@ const response = {
       docType: DocType.OfficeSheet,
       preview: { url: '/api/files/preview-1' },
       about: { displayName: 'Q1 Report' },
+      attestations: [],
     },
   },
 };

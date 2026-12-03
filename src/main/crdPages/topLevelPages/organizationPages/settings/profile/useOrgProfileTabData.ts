@@ -1,20 +1,26 @@
+import { ApolloError } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
-  useCreateReferenceOnProfileMutation,
-  useCreateTagsetOnProfileMutation,
-  useDeleteReferenceMutation,
-  useOrganizationProfileInfoQuery,
-  useUpdateOrganizationMutation,
-  useUploadVisualMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import type { UpdateOrganizationInput, UpdateProfileInput } from '@/core/apollo/generated/graphql-schema';
-import { TagsetReservedName } from '@/core/apollo/generated/graphql-schema';
+  useRequestVisualUploadMutation,
+  useV2OrganizationProfileTabQuery,
+  useV2UpdateUserProfileMutation,
+  useV2UserProfileDeleteLinkMutation,
+  useV2UserProfileSetLabelsMutation,
+  useV2UserProfileUpsertLinkMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import type { UpdateAboutInput, V2OrganizationProfileTabQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
-import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useNotification } from '@/core/ui/notifications/useNotification';
 import { SOCIAL_LINK_KINDS } from '@/crd/components/contributor/settings/ProfileFormFields';
 import type { ReferenceRow } from '@/crd/forms/references/ReferencesEditor';
+import { fileIdFromUrl } from '@/crd/lib/utils';
 import { isValidEmailOrEmpty, isValidUrlOrEmpty } from '@/crd/lib/validators';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { errorMessage, type TabUnsavedChanges } from '@/main/crdPages/utils/tabUnsavedChanges';
+import { uploadNativeAvatar } from '@/main/crdPages/utils/uploadNativeFile';
+import type { NativeUploadLimits } from '@/main/crdPages/utils/useNativeReferenceFileUpload';
 import {
   countReferenceChanges,
   diffProfileReferences,
@@ -45,6 +51,7 @@ export type UseOrgProfileTabDataResult = {
   values: OrgProfileFormValues | null;
   loading: boolean;
   error: Error | null;
+  uploadLimits: NativeUploadLimits | undefined;
   uploadingAvatar: boolean;
   pendingAvatarCrop: PendingAvatarCrop | null;
 
@@ -66,6 +73,9 @@ const ORG_FIELDS = ['contactEmail', 'domain', 'legalEntityName', 'website'] as c
 const SCALAR_FIELDS = [...PROFILE_FIELDS, ...ORG_FIELDS] as const;
 const TAGSET_FIELDS = ['keywords', 'capabilities'] as const;
 
+const organizationOf = (data?: V2OrganizationProfileTabQuery) =>
+  data?.node?.__typename === 'Organization' ? data.node : undefined;
+
 const allReferences = (values: OrgProfileFormValues) => [
   ...values.references,
   ...SOCIAL_LINK_KINDS.map(kind => values.recognizedReferences[kind]),
@@ -85,18 +95,20 @@ export const useOrgProfileTabData = (organizationId: string | undefined): UseOrg
     loading: queryLoading,
     error: queryError,
     refetch,
-  } = useOrganizationProfileInfoQuery({
+  } = useV2OrganizationProfileTabQuery({
     variables: { id: organizationId ?? '' },
     skip: !organizationId,
+    context: OWN_ERROR_HANDLING,
   });
 
-  const org = data?.lookup.organization;
+  const org = organizationOf(data);
   const saved: OrgProfileFormValues | null = org ? mapOrganizationToProfileFormValues(org) : null;
 
   const [values, setValues] = useState<OrgProfileFormValues | null>(null);
   const valuesRef = useRef<OrgProfileFormValues | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [refreshRequired, setRefreshRequired] = useState(false);
   const [resetGeneration, setResetGeneration] = useState(0);
 
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -104,16 +116,20 @@ export const useOrgProfileTabData = (organizationId: string | undefined): UseOrg
 
   // Save failures show in the unsaved-changes bar, with the server's reason.
   const serverErrorMessage = useServerErrorMessage();
-  const [updateOrganization] = useUpdateOrganizationMutation({ context: OWN_ERROR_HANDLING });
-  const [createReference] = useCreateReferenceOnProfileMutation({ context: OWN_ERROR_HANDLING });
-  const [deleteReference] = useDeleteReferenceMutation({ context: OWN_ERROR_HANDLING });
-  const [createTagset] = useCreateTagsetOnProfileMutation({ context: OWN_ERROR_HANDLING });
-  const [uploadVisual] = useUploadVisualMutation();
+  const [updateOrganization] = useV2UpdateUserProfileMutation({ context: OWN_ERROR_HANDLING });
+  const [upsertLink] = useV2UserProfileUpsertLinkMutation({ context: OWN_ERROR_HANDLING });
+  const [deleteLink] = useV2UserProfileDeleteLinkMutation({ context: OWN_ERROR_HANDLING });
+  const [setLabels] = useV2UserProfileSetLabelsMutation({ context: OWN_ERROR_HANDLING });
+  const [requestUpload] = useRequestVisualUploadMutation({ context: OWN_ERROR_HANDLING });
+  const handleError = useApolloErrorHandler();
+  const notify = useNotification();
+  const { t } = useTranslation();
 
   useEffect(() => {
-    if (saved && valuesRef.current === null) {
+    if (saved && valuesRef.current?.organizationId !== saved.organizationId) {
       valuesRef.current = saved;
       setValues(saved);
+      setRefreshRequired(false);
     }
   }, [saved]);
 
@@ -155,60 +171,40 @@ export const useOrgProfileTabData = (organizationId: string | undefined): UseOrg
       return { ...base, recognizedReferences: { ...base.recognizedReferences, [kind]: { ...current, uri } } };
     });
 
-  /**
-   * Avatar upload (FR-093). Picking a file does NOT commit immediately —
-   * we open the CRD `ImageCropDialog` first (parity with the MUI Org admin
-   * profile + 045 About branding flow). The dialog's onSave delivers the
-   * cropped/resized file + alt text; only then does `uploadImageOnVisual`
-   * fire. Constraints (aspect ratio, min/max dimensions) come from the raw
-   * `VisualModelFull` selection on `profile.visuals[name='AVATAR']`.
-   */
   const onUploadAvatar = (file: File) => {
-    const current = valuesRef.current;
-    if (!current?.avatar.id) return; // No avatar slot yet — backend hasn't seeded one.
-    const visualRaw = (org?.profile?.visuals ?? []).find(v => v.name === 'AVATAR');
+    if (!organizationId || !valuesRef.current) return;
+    const limits = data?.config.visualConstraints?.find(constraint => constraint.name === 'avatar');
     setPendingAvatarCrop({
       file,
       config: {
-        aspectRatio: visualRaw?.aspectRatio ?? 1,
-        maxWidth: visualRaw?.maxWidth,
-        minWidth: visualRaw?.minWidth,
-        maxHeight: visualRaw?.maxHeight,
-        minHeight: visualRaw?.minHeight,
+        aspectRatio: limits?.aspectRatio ?? 1,
+        maxWidth: limits?.maxWidth ?? undefined,
+        minWidth: limits?.minWidth ?? undefined,
+        maxHeight: limits?.maxHeight ?? undefined,
+        minHeight: limits?.minHeight ?? undefined,
       },
     });
   };
 
   const onAvatarCropCancel = () => setPendingAvatarCrop(null);
 
-  const onAvatarCropComplete = (croppedFile: File, altText: string) => {
-    const current = valuesRef.current;
-    if (!current?.avatar.id) {
-      setPendingAvatarCrop(null);
-      return;
-    }
-    const visualId = current.avatar.id;
+  const onAvatarCropComplete = (file: File, altText: string) => {
     setPendingAvatarCrop(null);
-    // Optimistically reflect the user-provided alt text in the local buffer.
-    update(base => ({ ...base, avatar: { ...base.avatar, altText } }));
+    if (!organizationId || !valuesRef.current) return;
     setUploadingAvatar(true);
-    void uploadVisual({
-      variables: {
-        file: croppedFile,
-        uploadData: {
-          visualID: visualId,
-          alternativeText: altText || undefined,
-        },
-      },
-    })
-      .then(result => {
-        const uploaded = result.data?.uploadImageOnVisual;
-        if (uploaded) {
+    void uploadNativeAvatar(requestUpload, organizationId, file, altText)
+      .then(async () => {
+        const { data: latest } = await refetch();
+        const avatar = aboutImage(organizationOf(latest)?.about, 'avatar');
+        if (avatar)
           update(base => ({
             ...base,
-            avatar: { ...base.avatar, uri: uploaded.uri ?? null, altText: uploaded.alternativeText ?? null },
+            avatar: { id: avatar.id, uri: avatar.uri, altText: avatar.alternativeText ?? null },
           }));
-        }
+      })
+      .catch(error => {
+        if (error instanceof ApolloError) handleError(error);
+        else notify(t('apollo.errors.network.generic'), 'error');
       })
       .finally(() => setUploadingAvatar(false));
   };
@@ -226,72 +222,70 @@ export const useOrgProfileTabData = (organizationId: string | undefined): UseOrg
 
   const canSave =
     values !== null &&
+    !refreshRequired &&
     Boolean(values.displayName.trim()) &&
     isValidEmailOrEmpty(values.contactEmail) &&
     isValidUrlOrEmpty(values.website);
 
   const saveAll = async (): Promise<boolean> => {
     const current = valuesRef.current;
-    if (!current || !saved || !organizationId || unsavedCount === 0) return true;
+    if (refreshRequired) return false;
+    if (!current || !saved || !org || !organizationId || unsavedCount === 0) return true;
     setSaving(true);
     setSaveError(null);
 
-    // One updateOrganization for every changed field, existing tagset and edited reference.
-    const input: UpdateOrganizationInput = { ID: organizationId };
-    const profileData: UpdateProfileInput = {};
-    for (const f of ORG_FIELDS) {
-      if (current[f] !== saved[f]) input[f] = current[f];
+    const fields: Record<string, string> = {};
+    for (const field of ORG_FIELDS) {
+      if (current[field] !== saved[field]) fields[field === 'legalEntityName' ? 'legalName' : field] = current[field];
     }
-    if (current.displayName !== saved.displayName) profileData.displayName = current.displayName;
-    if (current.tagline !== saved.tagline) profileData.tagline = current.tagline;
-    if (current.description !== saved.description) profileData.description = current.description;
+    const about: UpdateAboutInput = {};
+    if (current.displayName !== saved.displayName) about.displayName = current.displayName;
+    if (current.tagline !== saved.tagline) about.tagline = current.tagline;
+    if (current.description !== saved.description) about.description = current.description;
     if (current.city !== saved.city || current.country !== saved.country) {
-      profileData.location = { city: current.city, country: current.country };
+      about.location = { ...(org.about.location as object | null), city: current.city, country: current.country };
     }
-    const existingTagsets = changedTagsets.filter(f => current[f].id);
-    if (existingTagsets.length) {
-      profileData.tagsets = existingTagsets.map(f => ({ ID: current[f].id ?? '', tags: current[f].tags }));
-    }
-    if (referenceChanges.edited.length) {
-      profileData.references = referenceChanges.edited.map(r => ({
-        ID: r.id,
-        name: r.name,
-        uri: r.uri,
-        description: r.description,
-      }));
-    }
-    if (Object.keys(profileData).length) input.profileData = profileData;
-
+    const hasProfile = Object.keys(about).length > 0 || Object.keys(fields).length > 0;
+    const writeLink = (ref: OrgProfileReference, id?: string) => {
+      const previous = org.links.find(link => link.id === id);
+      return upsertLink({
+        variables: {
+          owner: organizationId,
+          id,
+          role: previous?.role ?? (ref.recognized ? ref.name : 'reference'),
+          uri: ref.uri,
+          title: ref.recognized ? (previous?.title ?? ref.name) : ref.name || 'reference',
+          description: ref.description,
+          file: previous?.uri === ref.uri ? previous.file?.id : fileIdFromUrl(ref.uri),
+        },
+      });
+    };
     const result = await saveProfileChanges({
-      updateCore: Object.keys(input).length > 1 ? () => updateOrganization({ variables: { input } }) : null,
-      tagsetsToCreate: changedTagsets
-        .filter(f => !current[f].id)
-        .map(field => ({
-          field,
-          create: () =>
-            createTagset({
-              variables: {
-                input: {
-                  profileID: current.profileId,
-                  name: field === 'keywords' ? TagsetReservedName.Keywords : TagsetReservedName.Capabilities,
-                  tags: current[field].tags,
-                },
-              },
-            }),
-        })),
-      references: referenceChanges,
-      createReference: ref =>
-        createReference({
-          variables: {
-            input: {
-              profileID: current.profileId,
-              name: ref.name || 'reference',
-              uri: ref.uri,
-              description: ref.description,
+      updateCore:
+        hasProfile || referenceChanges.edited.length
+          ? async () => {
+              if (hasProfile) await updateOrganization({ variables: { id: organizationId, about, fields } });
+              for (const ref of referenceChanges.edited) {
+                await (ref.recognized && ref.uri.trim() === ''
+                  ? deleteLink({ variables: { id: ref.id } })
+                  : writeLink(ref, ref.id));
+              }
+            }
+          : null,
+      tagsetsToCreate: changedTagsets.map(field => ({
+        field,
+        create: () =>
+          setLabels({
+            variables: {
+              entity: organizationId,
+              name: field === 'keywords' ? 'tags' : field,
+              values: current[field].tags,
             },
-          },
-        }),
-      deleteReference: ref => deleteReference({ variables: { input: { ID: ref.id } } }),
+          }),
+      })),
+      references: referenceChanges,
+      createReference: ref => writeLink(ref),
+      deleteReference: ref => deleteLink({ variables: { id: ref.id } }),
       describeError: error => serverErrorMessage(error, errorMessage(error)),
     });
 
@@ -300,12 +294,14 @@ export const useOrgProfileTabData = (organizationId: string | undefined): UseOrg
     // A failed refresh leaves the buffer out of step with the server (references just created would
     // be created again on retry), so it fails the Save and the page offers a reload.
     let refreshError: string | null = null;
-    const freshOrg = (
-      await refetch().catch(err => {
-        refreshError = err instanceof Error ? err.message : String(err);
-        return null;
-      })
-    )?.data?.lookup.organization;
+    const freshOrg = organizationOf(
+      (
+        await refetch().catch(err => {
+          refreshError = errorMessage(err);
+          return null;
+        })
+      )?.data
+    );
     if (freshOrg) {
       const fresh = mapOrganizationToProfileFormValues(freshOrg);
       const next: OrgProfileFormValues = { ...fresh, avatar: current.avatar };
@@ -313,7 +309,7 @@ export const useOrgProfileTabData = (organizationId: string | undefined): UseOrg
         for (const f of SCALAR_FIELDS) next[f] = current[f];
       }
       for (const f of TAGSET_FIELDS) {
-        if ((result.coreFailed && current[f].id) || result.failedTagsets.includes(f)) next[f] = current[f];
+        if (result.failedTagsets.includes(f)) next[f] = current[f];
       }
       const rows = rebaseReferences(
         allReferences(fresh).filter((r): r is OrgProfileReference => Boolean(r?.id)),
@@ -328,6 +324,9 @@ export const useOrgProfileTabData = (organizationId: string | undefined): UseOrg
       }
       valuesRef.current = next;
       setValues(next);
+    } else {
+      setRefreshRequired(true);
+      refreshError ??= t('apollo.errors.userMessages.operations.notAvailableYet');
     }
 
     setSaving(false);
@@ -346,8 +345,18 @@ export const useOrgProfileTabData = (organizationId: string | undefined): UseOrg
     setSaveError(null);
   };
 
+  const storage = data?.config.storage;
+  const uploadLimits =
+    storage && org
+      ? {
+          maxFileSize: storage.maxFileSize,
+          allowedMimeTypes: storage.allowedMime,
+          canUpload: org.can.privileges.includes('FILE_UPLOAD'),
+        }
+      : undefined;
   return {
     values,
+    uploadLimits,
     loading: queryLoading,
     error: queryError ?? null,
     uploadingAvatar,

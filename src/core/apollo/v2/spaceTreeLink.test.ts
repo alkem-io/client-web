@@ -39,54 +39,54 @@ function heldClient() {
 }
 
 describe('spaceTreeLink: the newest read of a tree wins', () => {
-  test.each([
-    'older',
-    'newer',
-  ] as const)('whichever lands first (%s), both reads answer the newer tree', async first => {
-    const { client, held } = heldClient();
-    const older = client.query<SpaceTreeQuery>({ query: SpaceTreeDocument, variables, ...fresh });
-    const newer = client.query<SpaceTreeQuery>({ query: SpaceTreeDocument, variables, ...fresh });
-    await tick();
-    expect(held).toHaveLength(2);
-    if (first === 'older') {
-      held[0]?.answer(tree('p-older'));
-      let answered = false;
-      void older.then(() => {
-        answered = true;
-      });
+  test.each(['older', 'newer'] as const)(
+    'whichever lands first (%s), both reads answer the newer tree',
+    async first => {
+      const { client, held } = heldClient();
+      const older = client.query<SpaceTreeQuery>({ query: SpaceTreeDocument, variables, ...fresh });
+      const newer = client.query<SpaceTreeQuery>({ query: SpaceTreeDocument, variables, ...fresh });
       await tick();
-      // A read started after it is still in flight: the older read waits for it.
-      expect(answered).toBe(false);
-      held[1]?.answer(tree('p-newer'));
-    } else {
-      held[1]?.answer(tree('p-newer'));
-      // The older read answers the newer tree at once, before its own answer lands.
+      expect(held).toHaveLength(2);
+      if (first === 'older') {
+        held[0]?.answer(tree('p-older'));
+        let answered = false;
+        void older.then(() => {
+          answered = true;
+        });
+        await tick();
+        // A read started after it is still in flight: the older read waits for it.
+        expect(answered).toBe(false);
+        held[1]?.answer(tree('p-newer'));
+      } else {
+        held[1]?.answer(tree('p-newer'));
+        // The older read answers the newer tree at once, before its own answer lands.
+        expect(ids((await older).data)).toEqual(['p-newer']);
+        held[0]?.answer(tree('p-older'));
+      }
       expect(ids((await older).data)).toEqual(['p-newer']);
-      held[0]?.answer(tree('p-older'));
+      expect(ids((await newer).data)).toEqual(['p-newer']);
+      expect(ids(client.readQuery<SpaceTreeQuery>({ query: SpaceTreeDocument, variables }) ?? undefined)).toEqual([
+        'p-newer',
+      ]);
     }
-    expect(ids((await older).data)).toEqual(['p-newer']);
-    expect(ids((await newer).data)).toEqual(['p-newer']);
-    expect(ids(client.readQuery<SpaceTreeQuery>({ query: SpaceTreeDocument, variables }) ?? undefined)).toEqual([
-      'p-newer',
-    ]);
-  });
+  );
 
-  test.each([
-    'before',
-    'after',
-  ] as const)("a newer read that fails (%s the older answers) never holds the older read's answer", async order => {
-    const { client, held } = heldClient();
-    const older = client.query<SpaceTreeQuery>({ query: SpaceTreeDocument, variables, ...fresh });
-    const newer = client
-      .query<SpaceTreeQuery>({ query: SpaceTreeDocument, variables, ...fresh })
-      .catch((error: Error) => error.message);
-    await tick();
-    if (order === 'before') held[1]?.fail(new Error('Refresh failed'));
-    held[0]?.answer(tree('p-older'));
-    if (order === 'after') held[1]?.fail(new Error('Refresh failed'));
-    expect(ids((await older).data)).toEqual(['p-older']);
-    expect(await newer).toBe('Refresh failed');
-  });
+  test.each(['before', 'after'] as const)(
+    "a newer read that fails (%s the older answers) never holds the older read's answer",
+    async order => {
+      const { client, held } = heldClient();
+      const older = client.query<SpaceTreeQuery>({ query: SpaceTreeDocument, variables, ...fresh });
+      const newer = client
+        .query<SpaceTreeQuery>({ query: SpaceTreeDocument, variables, ...fresh })
+        .catch((error: Error) => error.message);
+      await tick();
+      if (order === 'before') held[1]?.fail(new Error('Refresh failed'));
+      held[0]?.answer(tree('p-older'));
+      if (order === 'after') held[1]?.fail(new Error('Refresh failed'));
+      expect(ids((await older).data)).toEqual(['p-older']);
+      expect(await newer).toBe('Refresh failed');
+    }
+  );
 
   test("an older read's failure after a newer read has answered is dropped", async () => {
     const { client, held } = heldClient();

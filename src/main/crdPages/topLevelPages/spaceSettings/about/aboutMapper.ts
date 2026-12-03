@@ -1,4 +1,3 @@
-import type { SpaceAboutDetailsQuery } from '@/core/apollo/generated/graphql-schema';
 import type { SpaceSettingsAboutQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import type { ClassificationEntryData } from '@/crd/components/classification/types';
 import type {
@@ -11,7 +10,6 @@ import type {
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
 import { type AboutImages, aboutImage, type ProfileImageSlot } from '@/domain/common/visual/v2/aboutImage';
 import { mapClassificationFacets } from '@/domain/space/about/aboutFacets';
-import { mapGqlClassificationCardinality } from '@/domain/space/about/model/classificationCardinality';
 
 export type { AboutFormValues, AboutReference, AboutVisual, SpaceCardPreview };
 
@@ -101,24 +99,6 @@ export function mapSpaceToAboutFormValues(space: AboutSpace): AboutFormValues {
  */
 export function mapNativeClassificationEntries(space: AboutSpace): ClassificationEntryData[] {
   return mapClassificationFacets(space.about.facets);
-}
-
-/**
- * The legacy `about.classifications` read of the Space and Subspace About pages (CrdSpaceAbout, CrdSubspaceAbout),
- * which still read SpaceAboutDetails; the settings tab reads `mapNativeClassificationEntries`.
- */
-export function mapClassificationEntries(
-  space: NonNullable<SpaceAboutDetailsQuery['lookup']['space']>
-): ClassificationEntryData[] {
-  return (space.about.classifications ?? []).map(entry => ({
-    id: entry.id,
-    displayLabel: entry.displayLabel,
-    cardinality: mapGqlClassificationCardinality(entry.cardinality),
-    values: entry.values.map(v => ({ id: v.id, label: v.label })),
-    selectedValueIDs: entry.selectedValueIDs,
-    display: entry.display,
-    sortOrder: entry.sortOrder,
-  }));
 }
 
 /** Build the live Preview card view from current form values + space id. */

@@ -1,6 +1,7 @@
 import { BellOff, MailOpen, RefreshCw, Settings, X } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { NotificationItem } from '@/crd/components/notifications/NotificationItem';
 import { useScreenSize } from '@/crd/hooks/useMediaQuery';
 import type { CrdNotificationFilter, CrdNotificationItemData } from '@/crd/layouts/types';
@@ -203,20 +204,7 @@ export function NotificationsPanel({
             </div>
           )}
 
-          {/* Load more */}
-          {hasMore && items.length > 0 && !loading && (
-            <div className="flex justify-center p-3 border-t border-border bg-muted/30">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full h-8 text-caption"
-                onClick={onLoadMore}
-                disabled={busy}
-              >
-                {t('notifications.loadMore')}
-              </Button>
-            </div>
-          )}
+          <EndSentinel onVisible={hasMore && items.length > 0 && !loading && !busy ? onLoadMore : undefined} />
 
           {/* Loading more indicator */}
           {loading && items.length > 0 && (

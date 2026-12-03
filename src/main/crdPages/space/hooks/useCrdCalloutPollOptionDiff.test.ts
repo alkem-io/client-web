@@ -4,7 +4,6 @@ import {
   applyPollOptionDiff,
   diffPollOptions,
   isAddedSentinel,
-  type PollOptionDiffProgress,
   parseAddedSentinel,
 } from './useCrdCalloutPollOptionDiff';
 
@@ -107,47 +106,79 @@ describe('sentinel helpers', () => {
   });
 });
 
-describe('applyPollOptionDiff progress', () => {
-  it('reports the server state and the id-stamped form after each successful mutation, up to the failure', async () => {
-    const mutations = {
-      addOption: vi
-        .fn()
-        .mockResolvedValue({ data: { addPollOption: { options: [{ id: '1' }, { id: '2' }, { id: '3' }] } } }),
-      removeOption: vi.fn().mockResolvedValue({}),
-      updateOption: vi.fn().mockRejectedValue(new Error('update failed')),
-      reorderOptions: vi.fn(),
-    };
-    let last: PollOptionDiffProgress | undefined;
+const savedPost = (options: { id: string; value: string }[]) => ({
+  data: { updatePollOptions: { id: 'poll-1', content: { options } } },
+});
+
+describe('applyPollOptionDiff', () => {
+  const before = [
+    { id: '1', text: 'A' },
+    { id: '2', text: 'B' },
+    { id: '3', text: 'C' },
+  ];
+  const apply = async (after: { id?: string; text: string }[]) => {
+    const updateOptions = vi.fn().mockResolvedValue(savedPost([]));
+    await applyPollOptionDiff({ updateOptions }, before, after);
+    return updateOptions;
+  };
+
+  it('writes nothing when the options are unchanged', async () => {
+    const updateOptions = await apply(before);
+    expect(updateOptions).not.toHaveBeenCalled();
+  });
+
+  it('a renamed option keeps its id with the new value', async () => {
+    const updateOptions = await apply([{ id: '1', text: 'A-updated' }, before[1], before[2]]);
+    expect(updateOptions).toHaveBeenCalledWith([
+      { id: '1', value: 'A-updated' },
+      { id: '2', value: 'B' },
+      { id: '3', value: 'C' },
+    ]);
+  });
+
+  it('a removed option is left out of the list', async () => {
+    const updateOptions = await apply([before[1], before[2]]);
+    expect(updateOptions).toHaveBeenCalledWith([
+      { id: '2', value: 'B' },
+      { id: '3', value: 'C' },
+    ]);
+  });
+
+  it('a reorder is the list order', async () => {
+    const updateOptions = await apply([before[2], before[0], before[1]]);
+    expect(updateOptions).toHaveBeenCalledWith([
+      { id: '3', value: 'C' },
+      { id: '1', value: 'A' },
+      { id: '2', value: 'B' },
+    ]);
+  });
+
+  it('add + remove + update + reorder is ONE write of the final list: new rows without an id, empty rows skipped', async () => {
+    const updateOptions = await apply([before[2], { text: 'D' }, { text: '   ' }, { id: '1', text: 'A-updated' }]);
+    expect(updateOptions).toHaveBeenCalledTimes(1);
+    expect(updateOptions).toHaveBeenCalledWith([
+      { id: '3', value: 'C' },
+      { value: 'D' },
+      { id: '1', value: 'A-updated' },
+    ]);
+  });
+});
+
+describe('applyPollOptionDiff failure', () => {
+  it('a failed write rejects and leaves the poll as it was for the retry', async () => {
+    const updateOptions = vi.fn().mockRejectedValue(new Error('update failed'));
 
     await expect(
       applyPollOptionDiff(
-        mutations,
+        { updateOptions },
         [
           { id: '1', text: 'A' },
           { id: '2', text: 'B' },
         ],
-        [{ id: '1', text: 'A2' }, { text: 'C' }],
-        progress => {
-          last = progress;
-        }
+        [{ id: '1', text: 'A2' }, { text: 'C' }]
       )
     ).rejects.toThrow('update failed');
 
-    expect(last).toEqual({
-      before: [
-        { id: '1', text: 'A' },
-        { id: '3', text: 'C' },
-      ],
-      after: [
-        { id: '1', text: 'A2' },
-        { id: '3', text: 'C' },
-      ],
-    });
-    // Diffing against the reported state leaves only the rename and the order outstanding.
-    expect(diffPollOptions(last?.before ?? [], last?.after ?? [])).toMatchObject({
-      toAdd: [],
-      toRemove: [],
-      toUpdate: [{ id: '1', text: 'A2' }],
-    });
+    expect(updateOptions).toHaveBeenCalledOnce();
   });
 });

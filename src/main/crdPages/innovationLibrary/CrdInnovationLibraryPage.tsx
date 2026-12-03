@@ -1,5 +1,8 @@
+import { ApolloError } from '@apollo/client';
 import { Library } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { isNotServedYet, NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { usePageTitle } from '@/core/routing/usePageTitle';
 import { InnovationLibraryView } from '@/crd/components/innovationLibrary/InnovationLibraryView';
 import { TemplatePreviewDialog } from '@/crd/components/templates/TemplatePreviewDialog';
@@ -15,9 +18,17 @@ import { useInnovationLibrary } from './useInnovationLibrary';
  */
 export const CrdInnovationLibraryPage = () => {
   const { t } = useTranslation('crd-templates');
+  const { t: tCommon } = useTranslation();
+  const serverErrorMessage = useServerErrorMessage();
   const lib = useInnovationLibrary();
   usePageTitle(t('library.pageTitle'));
   useSetBreadcrumbs([{ label: t('library.title'), icon: Library }]);
+
+  const message = (error: unknown) =>
+    isNotServedYet(error instanceof ApolloError ? error : undefined)
+      ? tCommon(NOT_AVAILABLE_YET_KEY)
+      : serverErrorMessage(error, tCommon('apollo.errors.generic'));
+  const { preview } = lib;
 
   return (
     <div className="crd-root mx-auto w-full max-w-7xl space-y-6 px-4 py-6">
@@ -28,19 +39,21 @@ export const CrdInnovationLibraryPage = () => {
 
       <InnovationLibraryView
         packs={lib.packs}
-        packsLoading={lib.packsLoading}
-        packsTotal={lib.packsTotal}
-        hasMorePacks={lib.hasMorePacks}
-        loadingMorePacks={lib.loadingMorePacks}
-        onLoadMorePacks={lib.onLoadMorePacks}
+        packsLoading={lib.packPage.loading}
+        packsError={lib.packPage.error ? message(lib.packPage.error) : undefined}
+        packsTotal={lib.packPage.total}
+        hasMorePacks={lib.packPage.hasMore}
+        loadingMorePacks={lib.packPage.loadingMore}
+        onLoadMorePacks={lib.packPage.onLoadMore}
         packsSearch={lib.packsSearch}
         onChangePacksSearch={lib.onChangePacksSearch}
         templates={lib.templates}
-        templatesLoading={lib.templatesLoading}
-        templatesTotal={lib.templatesTotal}
-        hasMoreTemplates={lib.hasMoreTemplates}
-        loadingMoreTemplates={lib.loadingMoreTemplates}
-        onLoadMoreTemplates={lib.onLoadMoreTemplates}
+        templatesLoading={lib.templatePage.loading}
+        templatesError={lib.templatePage.error ? message(lib.templatePage.error) : undefined}
+        templatesTotal={lib.templatePage.total}
+        hasMoreTemplates={lib.templatePage.hasMore}
+        loadingMoreTemplates={lib.templatePage.loadingMore}
+        onLoadMoreTemplates={lib.templatePage.onLoadMore}
         activeTypeFilter={lib.activeTypeFilter}
         onChangeTypeFilter={lib.onChangeTypeFilter}
         templatesSearch={lib.templatesSearch}
@@ -48,13 +61,20 @@ export const CrdInnovationLibraryPage = () => {
         onTemplatePreview={lib.onTemplatePreview}
       />
 
-      {lib.previewTemplate && (
+      {preview && (
         <TemplatePreviewDialog
           open={true}
           onClose={lib.closePreview}
-          header={lib.previewTemplate}
-          content={lib.previewContent}
-          contentLoading={lib.previewLoading}
+          header={preview.template}
+          content={preview.content}
+          contentLoading={preview.loading}
+          contentError={
+            preview.error
+              ? message(preview.error)
+              : !preview.loading && !preview.content
+                ? tCommon(NOT_AVAILABLE_YET_KEY)
+                : undefined
+          }
         />
       )}
     </div>

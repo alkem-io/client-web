@@ -20,17 +20,10 @@ vi.mock('react-i18next', () => ({
     t: (key: string, options?: { ns?: string }) => `${options?.ns ?? ns ?? 'tab'}:${key}`,
   }),
 }));
-vi.mock('@/main/crdPages/markdown/MarkdownUploadScope', () => ({
-  MarkdownUploadScope: ({ children }: { children: (upload: undefined) => React.ReactNode }) => children(undefined),
-}));
+vi.mock('@/main/crdPages/markdown/useNativeMarkdownUpload', () => ({ useNativeMarkdownUpload: () => ({}) }));
 vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({ default: () => ({ vcId: 'vc-1' }) }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useVirtualContributorProviderQuery: () => ({ data: undefined }),
-  useVirtualContributorQuery: () => ({ data: undefined }),
-}));
-vi.mock('@/domain/storage/StorageBucket/useStorageConfig', () => ({ default: () => ({ storageConfig: undefined }) }));
-vi.mock('@/main/crdPages/utils/useReferenceFileUpload', () => ({
-  useReferenceFileUpload: () => ({ onFileUpload: vi.fn(), accept: undefined, canUpload: true, uploading }),
+vi.mock('@/main/crdPages/utils/useNativeReferenceFileUpload', () => ({
+  useNativeReferenceFileUpload: () => ({ onFileUpload: vi.fn(), accept: undefined, canUpload: true, uploading }),
 }));
 vi.mock('@/main/crdPages/topLevelPages/common/settingsUnsavedChanges', () => ({
   useSettingsTabUnsavedChanges: (next: TabUnsavedChanges) => published(next),

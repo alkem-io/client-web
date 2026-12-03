@@ -1,21 +1,29 @@
+import { ApolloError } from '@apollo/client';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
 import { CalloutDetailDialog } from '@/crd/components/callout/CalloutDetailDialog';
 import { CrdPostContributionDialog } from './CrdPostContributionDialog';
+
+type Link = { id: string; title: string | null; uri: string; description: string | null };
 
 const state = vi.hoisted(() => ({
   createPost: vi.fn(),
   updatePost: vi.fn(),
   deleteContribution: vi.fn(),
-  createReference: vi.fn(),
-  deleteReference: vi.fn(),
+  upsertLink: vi.fn(),
+  deleteLink: vi.fn(),
   moveContribution: vi.fn(),
   notify: vi.fn(),
   uploading: false,
   mutationHookOptions: vi.fn(),
+  settingsVariables: vi.fn(),
+  post: undefined as unknown,
+  callout: undefined as unknown,
+  tree: undefined as unknown,
+  treeSpace: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -23,40 +31,37 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 const screenSize = { isSmallScreen: false, isMediumScreen: false, isLargeScreen: true };
 vi.mock('@/crd/hooks/useMediaQuery', () => ({ useScreenSize: () => screenSize }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  usePostSettingsQuery: () => ({
-    data: {
-      lookup: {
-        post: {
-          id: 'post-1',
-          authorization: { myPrivileges: [AuthorizationPrivilege.Update] },
-          profile: {
-            id: 'profile-1',
-            displayName: 'Original title',
-            description: 'Original description',
-            tagset: { id: 'tagset-1', tags: [] },
-            references: [],
-          },
-        },
-      },
-    },
-    loading: false,
-  }),
-  usePostCalloutsInCalloutSetQuery: () => ({ data: undefined, refetch: vi.fn() }),
-  useCreatePostOnCalloutMutation: () => [state.createPost, { loading: false }],
-  useUpdatePostMutation: () => [state.updatePost, { loading: false }],
-  useDeleteContributionMutation: () => [state.deleteContribution],
-  useCreateReferenceOnProfileMutation: (options: unknown) => {
-    state.mutationHookOptions('createReference', options);
-    return [state.createReference];
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  usePostContributionSettingsQuery: (options: { variables: unknown; skip: boolean }) => {
+    state.settingsVariables(options.variables, options.skip);
+    return { data: options.skip ? undefined : { post: state.post }, loading: false };
   },
-  useDeleteReferenceMutation: (options: unknown) => {
-    state.mutationHookOptions('deleteReference', options);
-    return [state.deleteReference];
+  usePostContributionCreateMutation: () => [state.createPost, { loading: false }],
+  usePostContributionUpdateMutation: () => [state.updatePost, { loading: false }],
+  usePostContributionUpsertLinkMutation: (options: unknown) => {
+    state.mutationHookOptions('upsertLink', options);
+    return [state.upsertLink];
   },
-  useMoveContributionToCalloutMutation: (options: unknown) => {
+  usePostContributionDeleteLinkMutation: (options: unknown) => {
+    state.mutationHookOptions('deleteLink', options);
+    return [state.deleteLink];
+  },
+  usePostContributionMoveMutation: (options: unknown) => {
     state.mutationHookOptions('moveContribution', options);
     return [state.moveContribution];
+  },
+  useCalloutDeletePostMutation: () => [state.deleteContribution],
+}));
+// The callout post the page already holds (create mode) and the page's space tree (the move targets).
+vi.mock('@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails', () => ({
+  useCachedPost: (id: string | undefined) => (id ? state.callout : undefined),
+}));
+vi.mock('@/domain/space/hooks/useSpacePage', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/domain/space/hooks/useSpacePage')>()),
+  useSpaceTree: (space: string | undefined) => {
+    state.treeSpace(space);
+    return { tree: space ? state.tree : undefined };
   },
 }));
 
@@ -70,8 +75,56 @@ vi.mock('@/crd/forms/markdown/MarkdownEditor', () => ({
     <textarea aria-label="description" value={value} onChange={e => onChange(e.target.value)} />
   ),
 }));
-vi.mock('@/crd/forms/references/ReferencesEditor', () => ({ ReferencesEditor: () => null }));
-vi.mock('@/crd/forms/tags-input', () => ({ TagsInput: () => null }));
+vi.mock('@/crd/forms/references/ReferencesEditor', () => ({
+  ReferencesEditor: ({
+    rows,
+    onChange,
+  }: {
+    rows: { id?: string; name: string; uri: string; description?: string }[];
+    onChange: (next: { id?: string; name: string; uri: string; description?: string }[]) => void;
+  }) => (
+    <>
+      <button
+        type="button"
+        onClick={() => onChange([...rows, { name: 'New ref', uri: 'example.org', description: '' }])}
+      >
+        add-reference
+      </button>
+      <button type="button" onClick={() => onChange(rows.slice(1))}>
+        remove-first-reference
+      </button>
+    </>
+  ),
+}));
+vi.mock('@/crd/forms/tags-input', () => ({
+  TagsInput: ({ value, onChange }: { value: string[]; onChange: (next: string[]) => void }) => (
+    <button type="button" onClick={() => onChange([...value, 'alpha'])}>
+      add-tag
+    </button>
+  ),
+}));
+// A native select in place of the Radix one, so a test can pick a post location.
+vi.mock('@/crd/primitives/select', () => ({
+  Select: ({
+    value,
+    onValueChange,
+    children,
+  }: {
+    value: string;
+    onValueChange: (value: string) => void;
+    children: ReactNode;
+  }) => (
+    <select aria-label="postLocation.label" value={value} onChange={e => onValueChange(e.target.value)}>
+      {children}
+    </select>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: ReactNode }) => <>{children}</>,
+  SelectItem: ({ value, children }: { value: string; children: ReactNode }) => (
+    <option value={value}>{children}</option>
+  ),
+}));
 vi.mock('@/domain/storage/StorageBucket/StorageConfigContext', () => ({ useStorageConfigContext: () => undefined }));
 vi.mock('@/main/crdPages/markdown/useMarkdownEditorIntegration', () => ({
   useMarkdownEditorIntegration: () => ({ onImageUpload: vi.fn(), iframeAllowedUrls: [], onError: vi.fn() }),
@@ -92,12 +145,41 @@ const createProps = {
   calloutId: 'callout-1',
 } as const;
 
+const nativePost = ({ links = [] as Link[], tags = [] as string[], canMove = false, canDelete = false } = {}) => ({
+  id: 'post-1',
+  contentKind: 'text',
+  about: { displayName: 'Original title', description: 'Original description' },
+  tags,
+  links: links.map(link => ({ ...link, file: null, sortOrder: 0 })),
+  can: { delete: canDelete, move: canMove },
+});
+
+const textCallout = { id: 'callout-1', contentKind: 'text', responseKind: 'text', content: null };
+
+const treeRow = (id: string, displayName: string, sortOrder: number, responseKind: string | null) => ({
+  node: {
+    id,
+    entityType: 'post',
+    contentKind: 'text',
+    parentPost: null,
+    sortOrder,
+    responseKind,
+    about: { displayName },
+  },
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   state.uploading = false;
+  state.post = nativePost();
+  state.callout = textCallout;
+  state.tree = undefined;
   state.updatePost.mockResolvedValue({ data: {} });
+  state.upsertLink.mockResolvedValue({ data: {} });
+  state.deleteLink.mockResolvedValue({ data: {} });
+  state.moveContribution.mockResolvedValue({ data: {} });
   state.createPost.mockResolvedValue({
-    data: { createContributionOnCallout: { post: { id: 'post-new', profile: { id: 'profile-new' } } } },
+    data: { createPost: { node: { id: 'post-new', entityType: 'post' } } },
   });
 });
 
@@ -166,7 +248,7 @@ describe('CrdPostContributionDialog — save closes the dialog', () => {
   test("edit mode: a refused reference change or move is left to the global error handler, which shows the server's reason", () => {
     render(<CrdPostContributionDialog {...editProps} open={true} onOpenChange={vi.fn()} />);
 
-    for (const name of ['createReference', 'deleteReference', 'moveContribution']) {
+    for (const name of ['upsertLink', 'deleteLink', 'moveContribution']) {
       expect(state.mutationHookOptions).toHaveBeenCalledWith(name, undefined);
     }
   });
@@ -188,7 +270,7 @@ describe('CrdPostContributionDialog — notify members switch (create mode)', ()
     expect(toggle).toHaveAttribute('aria-checked', 'false');
   });
 
-  test('submit untouched sends sendNotification: false', async () => {
+  test('submit untouched sends notify: false', async () => {
     const user = userEvent.setup();
     render(<CrdPostContributionDialog {...createProps} open={true} onOpenChange={vi.fn()} />);
 
@@ -196,10 +278,10 @@ describe('CrdPostContributionDialog — notify members switch (create mode)', ()
     await user.click(screen.getByRole('button', { name: 'callout.postCreate' }));
 
     await waitFor(() => expect(state.createPost).toHaveBeenCalledTimes(1));
-    expect(state.createPost.mock.calls[0][0].variables).toMatchObject({ sendNotification: false });
+    expect(state.createPost.mock.calls[0][0].variables).toMatchObject({ input: { notify: false } });
   });
 
-  test('toggling the switch then submitting sends sendNotification: true', async () => {
+  test('toggling the switch then submitting sends notify: true', async () => {
     const user = userEvent.setup();
     render(<CrdPostContributionDialog {...createProps} open={true} onOpenChange={vi.fn()} />);
 
@@ -208,7 +290,7 @@ describe('CrdPostContributionDialog — notify members switch (create mode)', ()
     await user.click(screen.getByRole('button', { name: 'callout.postCreate' }));
 
     await waitFor(() => expect(state.createPost).toHaveBeenCalledTimes(1));
-    expect(state.createPost.mock.calls[0][0].variables).toMatchObject({ sendNotification: true });
+    expect(state.createPost.mock.calls[0][0].variables).toMatchObject({ input: { notify: true } });
   });
 
   test('reopening after a successful create resets the switch to OFF', async () => {
@@ -228,7 +310,7 @@ describe('CrdPostContributionDialog — notify members switch (create mode)', ()
     expect(toggle).toHaveAttribute('aria-checked', 'false');
   });
 
-  test('edit mode renders no switch and the update path carries no sendNotification key', async () => {
+  test('edit mode renders no switch and the update path carries no notify key', async () => {
     const user = userEvent.setup();
     render(<CrdPostContributionDialog {...editProps} open={true} onOpenChange={vi.fn()} />);
 
@@ -239,7 +321,262 @@ describe('CrdPostContributionDialog — notify members switch (create mode)', ()
 
     await waitFor(() => expect(state.updatePost).toHaveBeenCalledTimes(1));
     expect(state.updatePost.mock.calls[0][0].variables).not.toHaveProperty('sendNotification');
-    expect(state.updatePost.mock.calls[0][0].variables.input).not.toHaveProperty('sendNotification');
+    expect(state.updatePost.mock.calls[0][0].variables).not.toHaveProperty('notify');
+  });
+});
+
+const apolloRefusal = () =>
+  new ApolloError({ graphQLErrors: [{ message: 'refused', extensions: { code: 'FORBIDDEN' } }] });
+
+describe('CrdPostContributionDialog — native create (createPost)', () => {
+  test('a response is a post of the callout response kind under the callout, its title and description its profile', async () => {
+    const user = userEvent.setup();
+    const onCreated = vi.fn();
+    render(
+      <CrdPostContributionDialog
+        {...createProps}
+        defaultDisplayName="My response"
+        open={true}
+        onOpenChange={vi.fn()}
+        onCreated={onCreated}
+      />
+    );
+
+    await user.type(screen.getByRole('textbox', { name: 'description' }), 'Body');
+    await user.click(screen.getByRole('button', { name: 'callout.postCreate' }));
+
+    await waitFor(() => expect(state.createPost).toHaveBeenCalledTimes(1));
+    const options = state.createPost.mock.calls[0][0];
+    expect(options.variables.input).toMatchObject({ parent: 'callout-1', stage: undefined, notify: false });
+    expect(options.variables.input.blueprint).toMatchObject({ v: 1, root: 'post', labels: [], links: [] });
+    expect(options.variables.input.blueprint.nodes).toEqual([
+      {
+        key: 'post',
+        parent: null,
+        type: 'post',
+        data: { content_kind: 'text', settings: {}, response_policy: {} },
+        profile: { display_name: 'My response', description: 'Body' },
+        attributes: [],
+      },
+    ]);
+    expect(options).toMatchObject({
+      refetchQueries: ['SpaceTree', 'SpaceStageFeed', 'PostDetail', 'SpacePostResponses'],
+      awaitRefetchQueries: true,
+    });
+    // No tags and no references typed: no follow-up writes.
+    expect(state.updatePost).not.toHaveBeenCalled();
+    expect(state.upsertLink).not.toHaveBeenCalled();
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: 'post-new' }));
+  });
+
+  test('a task on a Tasks board is a task post that starts in the stage of the picked column', async () => {
+    state.callout = {
+      id: 'board-1',
+      contentKind: 'task_board',
+      responseKind: 'task',
+      content: {
+        __typename: 'TaskBoardContent',
+        columns: [
+          { id: 'column-todo', name: 'To Do', sortOrder: 0 },
+          { id: 'column-doing', name: 'In Progress', sortOrder: 1 },
+        ],
+        tasks: [],
+      },
+    };
+    const user = userEvent.setup();
+    render(
+      <CrdPostContributionDialog
+        mode="create"
+        calloutId="board-1"
+        taskColumn="In Progress"
+        isTaskBoard={true}
+        defaultDisplayName="A task"
+        open={true}
+        onOpenChange={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'callout.taskCreate' }));
+
+    await waitFor(() => expect(state.createPost).toHaveBeenCalledTimes(1));
+    const { input } = state.createPost.mock.calls[0][0].variables;
+    expect(input).toMatchObject({ parent: 'board-1', stage: 'column-doing' });
+    expect(input.blueprint.nodes[0].data.content_kind).toBe('task');
+  });
+
+  test('tags and references follow up on the new post (updatePost tags, upsertLink as a reference)', async () => {
+    const user = userEvent.setup();
+    render(<CrdPostContributionDialog {...createProps} open={true} onOpenChange={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'add-tag' }));
+    await user.click(screen.getByRole('button', { name: 'add-reference' }));
+    await user.click(screen.getByRole('button', { name: 'callout.postCreate' }));
+
+    await waitFor(() => expect(state.upsertLink).toHaveBeenCalledTimes(1));
+    expect(state.updatePost).toHaveBeenCalledWith({ variables: { id: 'post-new', tags: ['alpha'] } });
+    expect(state.upsertLink).toHaveBeenCalledWith({
+      variables: { owner: 'post-new', title: 'New ref', uri: 'https://example.org', description: undefined },
+    });
+  });
+
+  test("a refused create shows the server's reason and leaves the dialog open", async () => {
+    state.createPost.mockRejectedValue(apolloRefusal());
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const onCreated = vi.fn();
+    render(
+      <CrdPostContributionDialog {...createProps} open={true} onOpenChange={onOpenChange} onCreated={onCreated} />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'callout.postCreate' }));
+
+    await waitFor(() => expect(state.notify).toHaveBeenCalledWith(expect.any(String), 'error', undefined));
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(state.upsertLink).not.toHaveBeenCalled();
+  });
+});
+
+describe('CrdPostContributionDialog — native edit (post, updatePost, links)', () => {
+  test('reads the response post and prefills its about, tags and links', async () => {
+    state.post = nativePost({
+      tags: ['one'],
+      links: [{ id: 'link-1', title: 'Old ref', uri: 'https://old.example', description: 'About it' }],
+    });
+    const user = userEvent.setup();
+    render(<CrdPostContributionDialog {...editProps} open={true} onOpenChange={vi.fn()} />);
+
+    expect(await screen.findByDisplayValue('Original title')).toBeInTheDocument();
+    expect(state.settingsVariables).toHaveBeenCalledWith({ id: 'post-1' }, false);
+
+    await user.click(screen.getByRole('button', { name: 'callout.postSave' }));
+
+    await waitFor(() => expect(state.updatePost).toHaveBeenCalledTimes(1));
+    expect(state.updatePost).toHaveBeenCalledWith({
+      variables: {
+        id: 'post-1',
+        about: { displayName: 'Original title', description: 'Original description' },
+        tags: ['one'],
+      },
+      refetchQueries: ['PostContributionSettings'],
+    });
+    // The unchanged link is neither deleted nor recreated.
+    expect(state.deleteLink).not.toHaveBeenCalled();
+    expect(state.upsertLink).not.toHaveBeenCalled();
+  });
+
+  test('a removed reference is deleteLink and a new one upsertLink on the post', async () => {
+    state.post = nativePost({
+      links: [{ id: 'link-1', title: 'Old ref', uri: 'https://old.example', description: null }],
+    });
+    const user = userEvent.setup();
+    render(<CrdPostContributionDialog {...editProps} open={true} onOpenChange={vi.fn()} />);
+
+    await screen.findByDisplayValue('Original title');
+    await user.click(screen.getByRole('button', { name: 'remove-first-reference' }));
+    await user.click(screen.getByRole('button', { name: 'add-reference' }));
+    await user.click(screen.getByRole('button', { name: 'callout.postSave' }));
+
+    await waitFor(() => expect(state.updatePost).toHaveBeenCalledTimes(1));
+    expect(state.deleteLink).toHaveBeenCalledWith({ variables: { id: 'link-1' } });
+    expect(state.upsertLink).toHaveBeenCalledWith({
+      variables: { owner: 'post-1', title: 'New ref', uri: 'https://example.org', description: undefined },
+    });
+  });
+
+  test("a refused update shows the server's reason and leaves the dialog open", async () => {
+    state.updatePost.mockRejectedValue(apolloRefusal());
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const onUpdated = vi.fn();
+    render(<CrdPostContributionDialog {...editProps} open={true} onOpenChange={onOpenChange} onUpdated={onUpdated} />);
+
+    await user.click(await screen.findByRole('button', { name: 'callout.postSave' }));
+
+    await waitFor(() => expect(state.notify).toHaveBeenCalledWith(expect.any(String), 'error', undefined));
+    expect(state.notify).not.toHaveBeenCalledWith('contribution.edit', 'success');
+    expect(onUpdated).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  test('the delete control follows the post can.delete verdict', async () => {
+    state.post = nativePost({ canDelete: true });
+    render(<CrdPostContributionDialog {...editProps} open={true} onOpenChange={vi.fn()} />);
+
+    expect(await screen.findByRole('button', { name: 'callout.postDelete' })).toBeInTheDocument();
+  });
+});
+
+describe('CrdPostContributionDialog — post location (space tree, movePost)', () => {
+  const spaceTree = () => ({
+    edges: [
+      treeRow('callout-2', 'Second', 2, 'text'),
+      treeRow('callout-1', 'First', 1, 'text'),
+      treeRow('callout-links', 'Links', 0, 'link'),
+      treeRow('board-1', 'Board', 3, 'task'),
+      { node: { ...treeRow('response-9', 'A response', 0, null).node, parentPost: { id: 'callout-1' } } },
+    ],
+    pageInfo: { hasNextPage: false, endCursor: null },
+  });
+
+  test("lists the space's callouts collecting the response's kind, by sort order, and moves on save", async () => {
+    state.post = nativePost({ canMove: true });
+    state.tree = spaceTree();
+    const user = userEvent.setup();
+    render(<CrdPostContributionDialog {...editProps} calloutsSetId="space-1" open={true} onOpenChange={vi.fn()} />);
+
+    const location = await screen.findByRole('combobox', { name: 'postLocation.label' });
+    expect(state.treeSpace).toHaveBeenCalledWith('space-1');
+    expect([...location.querySelectorAll('option')].map(option => option.textContent)).toEqual(['First', 'Second']);
+
+    await user.selectOptions(location, 'callout-2');
+    await user.click(screen.getByRole('button', { name: 'callout.postSave' }));
+
+    await waitFor(() => expect(state.moveContribution).toHaveBeenCalledTimes(1));
+    expect(state.moveContribution).toHaveBeenCalledWith({
+      variables: { id: 'contribution-1', parent: 'callout-2' },
+      refetchQueries: ['SpaceTree', 'SpaceStageFeed', 'PostDetail', 'SpacePostResponses'],
+      awaitRefetchQueries: true,
+    });
+    // The in-place update runs first, so the destination never receives stale content.
+    expect(state.updatePost.mock.invocationCallOrder[0]).toBeLessThan(
+      state.moveContribution.mock.invocationCallOrder[0]
+    );
+    await waitFor(() => expect(state.notify).toHaveBeenCalledWith('postLocation.moved', 'success'));
+  });
+
+  test('without the move verdict the tree is not read and no location is offered', async () => {
+    state.post = nativePost({ canMove: false });
+    state.tree = spaceTree();
+    render(<CrdPostContributionDialog {...editProps} calloutsSetId="space-1" open={true} onOpenChange={vi.fn()} />);
+
+    await screen.findByDisplayValue('Original title');
+    expect(state.treeSpace).not.toHaveBeenCalledWith('space-1');
+    expect(screen.queryByRole('combobox', { name: 'postLocation.label' })).not.toBeInTheDocument();
+  });
+
+  test('a single callout collecting the kind offers no location', async () => {
+    state.post = nativePost({ canMove: true });
+    state.tree = {
+      ...spaceTree(),
+      edges: [treeRow('callout-1', 'First', 1, 'text'), treeRow('board-1', 'Board', 3, 'task')],
+    };
+    render(<CrdPostContributionDialog {...editProps} calloutsSetId="space-1" open={true} onOpenChange={vi.fn()} />);
+
+    await screen.findByDisplayValue('Original title');
+    expect(screen.queryByRole('combobox', { name: 'postLocation.label' })).not.toBeInTheDocument();
+  });
+
+  test('an unchanged location sends no move', async () => {
+    state.post = nativePost({ canMove: true });
+    state.tree = spaceTree();
+    const user = userEvent.setup();
+    render(<CrdPostContributionDialog {...editProps} calloutsSetId="space-1" open={true} onOpenChange={vi.fn()} />);
+
+    await user.click(await screen.findByRole('button', { name: 'callout.postSave' }));
+
+    await waitFor(() => expect(state.updatePost).toHaveBeenCalledTimes(1));
+    expect(state.moveContribution).not.toHaveBeenCalled();
   });
 });
 

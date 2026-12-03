@@ -93,5 +93,5 @@ function PendingInvitationCardSkeleton() {
   );
 }
 
-export { PendingInvitationCard, PendingInvitationCardSkeleton };
 export type { PendingInvitationCardData, PendingInvitationCardProps };
+export { PendingInvitationCard, PendingInvitationCardSkeleton };

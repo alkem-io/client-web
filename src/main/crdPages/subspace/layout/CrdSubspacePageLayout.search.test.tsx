@@ -15,16 +15,6 @@ let canRead = true;
 let lastSidebarProps: SubspaceSidebarProps | undefined;
 let lastOutletContext: SubspaceOutletContext | undefined;
 
-const useFlowStateSearch = vi.fn(
-  (_params: { flowStateID?: string; spaceID?: string; terms: string[]; skip?: boolean }) => ({
-    status: 'idle' as const,
-    results: [],
-    appending: false,
-    hasMore: false,
-    sentinelRef: () => {},
-    retry: () => {},
-  })
-);
 const notify = vi.fn();
 const useSpaceTagsQuery = vi.fn((_options: { variables: { space: string; stage?: string }; skip?: boolean }) => ({
   data: { spaceTags: [{ tag: 'climate', count: 3 }] },
@@ -151,8 +141,6 @@ vi.mock('@/main/ui/layout/useDownNoticeBanner', () => ({ useDownNoticeBanner: ()
 vi.mock('@/main/ui/layout/useLayoutWidthPreference', () => ({
   useLayoutWidthPreference: () => ({ wide: false, toggle: vi.fn() }),
 }));
-// No debounce in tests: the applied text follows the field immediately.
-vi.mock('@/main/crdPages/utils/useDebouncedValue', () => ({ useDebouncedValue: <T,>(value: T) => value }));
 vi.mock('../../space/callout/CalloutFormConnector', () => ({ CalloutFormConnector: () => null }));
 vi.mock('../../space/callout/CalloutShareOnAlkemioForm', () => ({ CalloutShareOnAlkemioForm: () => null }));
 vi.mock('../../space/dialogs/CrdSpaceCommunityDialogConnector', () => ({
@@ -170,10 +158,6 @@ vi.mock('../../space/hooks/useCrdCommunityUpdates', () => ({
     useCrdCommunityUpdates(communityId, skip),
 }));
 vi.mock('../../space/hooks/useCrdSpaceLocale', () => ({ useCrdSpaceLocale: () => undefined }));
-vi.mock('../../space/hooks/useFlowStateSearch', () => ({
-  useFlowStateSearch: (params: { flowStateID?: string; spaceID?: string; terms: string[]; skip?: boolean }) =>
-    useFlowStateSearch(params),
-}));
 vi.mock('../../space/SpaceApplyButtonConnector', () => ({ SpaceApplyButtonConnector: () => null }));
 vi.mock('../../space/timeline/useCrdCalendarUrlState', () => ({
   useCrdCalendarUrlState: () => ({ isAnyCalendarRoute: false }),
@@ -197,8 +181,6 @@ vi.mock('../hooks/useSubspaceSidebarCollapsed', () => ({
 
 // ---- tests --------------------------------------------------------------------
 
-const lastSearchCall = () => useFlowStateSearch.mock.calls[useFlowStateSearch.mock.calls.length - 1][0];
-
 describe('CrdSubspacePageLayout sidebar search', () => {
   beforeEach(() => {
     sidebarPlan = ['intent', 'search', 'index'];
@@ -207,7 +189,7 @@ describe('CrdSubspacePageLayout sidebar search', () => {
     canUpdate = true;
     lastSidebarProps = undefined;
     lastOutletContext = undefined;
-    useFlowStateSearch.mockClear();
+    useSpaceTagsQuery.mockClear();
     notify.mockClear();
     useCrdCommunityUpdates.mockClear();
     inviteDialogMounts.mockClear();
@@ -215,14 +197,12 @@ describe('CrdSubspacePageLayout sidebar search', () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   });
 
-  test('scopes the search to the level-zero space and the active phase, never the subspace id', () => {
+  test('keeps the configured search control and signals when the feed should show the availability message', () => {
     render(<CrdSubspacePageLayout />);
+    expect(lastOutletContext?.search?.isSearching).toBe(false);
     act(() => lastSidebarProps?.search?.onTextChange('climate'));
-
-    const call = lastSearchCall();
-    expect(call).toMatchObject({ spaceID: 'L0-ID', flowStateID: 'phase-a', terms: ['climate'], skip: false });
-    expect(useFlowStateSearch.mock.calls.every(([params]) => params.spaceID !== 'L1-ID')).toBe(true);
     expect(lastOutletContext?.search?.isSearching).toBe(true);
+    expect(lastSidebarProps?.search?.matchCount).toBeUndefined();
   });
 
   test("the tag chips are the subspace's own spaceTags for the active phase, with no toast", () => {
@@ -235,23 +215,26 @@ describe('CrdSubspacePageLayout sidebar search', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  test('switching phase clears the field and re-scopes to the new phase', () => {
+  test('switching phase clears the field and loads the new phase tags', () => {
     const { rerender } = render(<CrdSubspacePageLayout />);
     act(() => lastSidebarProps?.search?.onTextChange('climate'));
-    expect(lastSearchCall().flowStateID).toBe('phase-a');
+    expect(lastOutletContext?.search?.isSearching).toBe(true);
 
     activePhaseId = 'phase-b';
     rerender(<CrdSubspacePageLayout />);
 
     expect(lastSidebarProps?.search?.text).toBe('');
-    expect(lastSearchCall()).toMatchObject({ flowStateID: 'phase-b', terms: [], skip: true });
+    expect(useSpaceTagsQuery).toHaveBeenLastCalledWith({
+      variables: { space: 'L1-ID', stage: 'phase-b' },
+      skip: false,
+    });
     expect(lastOutletContext?.search?.isSearching).toBe(false);
   });
 
   test('without the search widget nothing is fetched and no search props reach the sidebar', () => {
     sidebarPlan = ['intent', 'index'];
     render(<CrdSubspacePageLayout />);
-    expect(useFlowStateSearch.mock.calls.every(([params]) => params.skip === true)).toBe(true);
+    expect(useSpaceTagsQuery).toHaveBeenLastCalledWith(expect.objectContaining({ skip: true }));
     expect(notify).not.toHaveBeenCalled();
     expect(lastSidebarProps?.search).toBeUndefined();
   });

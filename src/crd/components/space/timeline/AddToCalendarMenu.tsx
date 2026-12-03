@@ -28,8 +28,8 @@ type AddToCalendarMenuProps = {
 };
 
 /** Trigger + dropdown for adding the current event to Google / Outlook / ICS.
- *  The trigger is icon-only; the consumer controls open/onOpenChange so the
- *  CalendarEventImportUrls query stays lazy (FR-031, R8). */
+ *  The trigger is icon-only; the consumer may control open/onOpenChange
+ *  (FR-031, R8). */
 export function AddToCalendarMenu({ links, loading, triggerLabel, open, onOpenChange }: AddToCalendarMenuProps) {
   const { t } = useTranslation('crd-space');
 

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { deriveFormColumns } from '@/crd/components/callout/calloutFormColumns';
 import type { FormResponseView } from '@/crd/components/callout/calloutFormTypes';
+import { hasSentinel, revealSentinels } from '@/test/sentinels';
 import { CalloutFormResponsesTable } from './CalloutFormResponsesTable';
 
 vi.mock('react-i18next', () => ({
@@ -44,7 +45,7 @@ const renderTable = (
 };
 
 describe('CalloutFormResponsesTable', () => {
-  test('renders 120 rows across two pages and offers load more only while more remain', async () => {
+  test('renders 120 rows across two pages and loads more on scroll only while more remain', async () => {
     const firstPage = Array.from({ length: 50 }, (_, i) => makeResponse(i));
     const all = Array.from({ length: 120 }, (_, i) => makeResponse(i));
 
@@ -62,7 +63,7 @@ describe('CalloutFormResponsesTable', () => {
       />
     );
     expect(screen.getAllByRole('row')).toHaveLength(51);
-    await userEvent.click(screen.getByRole('button', { name: 'formResponses.loadMore' }));
+    await revealSentinels();
     expect(handlers.onLoadMore).toHaveBeenCalledTimes(1);
 
     rerender(
@@ -78,7 +79,7 @@ describe('CalloutFormResponsesTable', () => {
       />
     );
     expect(screen.getAllByRole('row')).toHaveLength(121);
-    expect(screen.queryByRole('button', { name: 'formResponses.loadMore' })).toBeNull();
+    expect(hasSentinel()).toBe(false);
   });
 
   test('shows the no-answer text for an unanswered question and appends removed-question columns', () => {

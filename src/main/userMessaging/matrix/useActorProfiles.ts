@@ -19,7 +19,11 @@ const KIND_OF_NODE: Partial<Record<string, ActorType>> = {
 };
 
 /** Resolve authors outside the current membership from the authorized actor directory. */
-const useActorProfiles = (actorIds: readonly string[], withUrl = false): ReadonlyMap<string, SenderProfile> => {
+const useActorProfiles = (
+  actorIds: readonly string[],
+  withUrl = false,
+  withMessage = false
+): ReadonlyMap<string, SenderProfile> => {
   const client = useApolloClient();
   const [profiles, setProfiles] = useState<ReadonlyMap<string, SenderProfile>>(new Map());
   const attempted = useRef(new Set<string>());
@@ -34,7 +38,7 @@ const useActorProfiles = (actorIds: readonly string[], withUrl = false): Readonl
       client
         .query<MessageAuthorFacesQuery, MessageAuthorFacesQueryVariables>({
           query: MessageAuthorFacesDocument,
-          variables: withUrl ? { ids, withUrl } : { ids },
+          variables: { ids, ...(withUrl ? { withUrl } : {}), ...(withMessage ? { withMessage } : {}) },
         })
         .then(({ data }) => {
           const faces = new Map<string, SenderProfile>();
@@ -47,6 +51,7 @@ const useActorProfiles = (actorIds: readonly string[], withUrl = false): Readonl
               avatarUri: aboutImage(node.about, 'avatar')?.uri,
               ...(node.url ? { url: node.url } : {}),
               ...(kind ? { kind } : {}),
+              ...(node.can ? { canMessage: node.can.message } : {}),
             });
           }
           if (faces.size) setProfiles(previous => new Map([...previous, ...faces]));
@@ -55,7 +60,7 @@ const useActorProfiles = (actorIds: readonly string[], withUrl = false): Readonl
           // Unresolvable authors keep the thread's existing unnamed-sender fallback.
         });
     }
-  }, [client, requestedKey, withUrl]);
+  }, [client, requestedKey, withUrl, withMessage]);
 
   return profiles;
 };

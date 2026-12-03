@@ -10,52 +10,49 @@ import {
   CalloutFramingType,
 } from '@/core/apollo/generated/graphql-schema';
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
+import { hasSentinel, revealSentinels } from '@/test/sentinels';
 
 const hoisted = vi.hoisted(() => ({
   fetchMore: vi.fn(),
   refetch: vi.fn(),
   remove: vi.fn(),
   reviewQueryOptions: [] as unknown[],
-  refetchQueries: vi.fn(),
-  reloadSpaceTree: vi.fn(),
+  query: vi.fn(),
+  refetchOwnResponses: vi.fn(),
 }));
 
+// A form response: a child post of the form, its answers the FormResponseContent snapshot.
 const makeResponse = (index: number) => ({
   id: `r${index}`,
-  createdDate: new Date(2026, 0, 1 + (index % 28)),
-  createdBy: { id: `u${index}`, profile: { id: `p${index}`, displayName: `User ${index}`, url: '/u', avatar: null } },
-  answers: [
-    {
-      questionID: 'q1',
-      prompt: 'Your name',
-      type: CalloutFormQuestionType.ShortText,
-      text: `Name ${index}`,
-      selectedOptions: null,
-    },
-  ],
+  createdAt: new Date(2026, 0, 1 + (index % 28)).toISOString(),
+  author: { id: `u${index}`, actorType: 'user', url: '/u', about: { displayName: `User ${index}`, avatar: [] } },
+  content: {
+    __typename: 'FormResponseContent',
+    answers: [{ questionID: 'q1', prompt: 'Your name', type: 'short_text', text: `Name ${index}` }],
+  },
 });
 
 const page = (from: number, count: number, hasNextPage: boolean, total: number) => ({
-  lookup: {
-    calloutFormResponses: {
-      formID: 'form-1',
-      canReadAll: true,
-      canModerate: true,
-      mine: [],
-      all: {
-        total,
-        pageInfo: { hasNextPage, endCursor: hasNextPage ? `cursor-${from + count}` : null },
-        responses: Array.from({ length: count }, (_, i) => makeResponse(from + i)),
-      },
+  post: {
+    id: 'form-1',
+    responses: {
+      edges: Array.from({ length: count }, (_, i) => ({ node: makeResponse(from + i) })),
+      pageInfo: { hasNextPage, endCursor: hasNextPage ? `cursor-${from + count}` : null },
+      totalCount: total,
     },
   },
 });
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCalloutFormResponsesQuery: (options: { skip?: boolean; variables: { first: number } }) => {
-    if (options.variables.first === 1) {
-      return { data: page(0, 0, false, 120), loading: false, refetch: hoisted.refetch, fetchMore: vi.fn() };
-    }
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  // a form response is a post under the form: withdrawing it deletes that post
+  useCalloutDeletePostMutation: () => [hoisted.remove, { loading: false }],
+  // the form post's read-all and moderation verdicts
+  useCalloutFormSummaryQuery: () => ({
+    data: { post: { id: 'form-1', can: { readAllResponses: true, moderateResponses: true } } },
+    refetch: hoisted.refetch,
+  }),
+  useCalloutFormResponsePageQuery: (options: { skip?: boolean }) => {
     hoisted.reviewQueryOptions.push(options);
     return {
       data: options.skip ? undefined : page(0, 50, true, 120),
@@ -64,13 +61,12 @@ vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
       fetchMore: hoisted.fetchMore,
     };
   },
-  useCalloutFormResponsesLazyQuery: () => [vi.fn()],
-  useSubmitCalloutFormResponseMutation: () => [vi.fn(), { loading: false }],
-  useDeleteCalloutFormResponseMutation: () => [hoisted.remove, { loading: false }],
+  useCalloutFormResponsePageLazyQuery: () => [vi.fn()],
+  useCalloutFormSubmitResponseMutation: () => [vi.fn(), { loading: false }],
 }));
 vi.mock('@apollo/client', async importOriginal => ({
   ...(await importOriginal<typeof import('@apollo/client')>()),
-  useApolloClient: () => ({ refetchQueries: hoisted.refetchQueries }),
+  useApolloClient: () => ({ query: hoisted.query }),
 }));
 vi.mock('@/domain/space/context/useSpace', () => ({
   useSpace: () => ({ space: { about: { profile: { displayName: 'Garden' } } } }),
@@ -85,8 +81,7 @@ vi.mock('@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails', ()
   }),
 }));
 vi.mock('@/domain/space/hooks/useSpacePage', () => ({
-  usePostResponses: () => ({ responses: [], complete: true, notServed: false }),
-  reloadSpaceTree: hoisted.reloadSpaceTree,
+  usePostResponses: () => ({ responses: [], complete: true, notServed: false, refetch: hoisted.refetchOwnResponses }),
 }));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({ userModel: { id: 'viewer' } }),
@@ -126,8 +121,8 @@ beforeEach(() => {
   hoisted.reviewQueryOptions.length = 0;
   hoisted.remove.mockResolvedValue({ data: {} });
   hoisted.refetch.mockResolvedValue(undefined);
-  hoisted.refetchQueries.mockResolvedValue([]);
-  hoisted.reloadSpaceTree.mockResolvedValue([]);
+  hoisted.query.mockResolvedValue({ data: {} });
+  hoisted.refetchOwnResponses.mockResolvedValue([]);
 });
 
 describe('CalloutFramingFormConnector — review dialog', () => {
@@ -143,11 +138,11 @@ describe('CalloutFramingFormConnector — review dialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'formResponses.viewAction' }));
     expect(await screen.findAllByRole('row')).toHaveLength(51);
 
-    await userEvent.click(screen.getByRole('button', { name: 'formResponses.loadMore' }));
+    await revealSentinels();
 
     await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(101));
-    expect(hoisted.fetchMore).toHaveBeenCalledWith({ variables: { formID: 'form-1', first: 50, after: 'cursor-50' } });
-    expect(screen.getByRole('button', { name: 'formResponses.loadMore' })).toBeInTheDocument();
+    expect(hoisted.fetchMore).toHaveBeenCalledWith({ variables: { id: 'form-1', first: 50, after: 'cursor-50' } });
+    await waitFor(() => expect(hasSentinel()).toBe(true));
   });
 
   it('opens a single response and deletes it after confirming, then reloads from page one', async () => {
@@ -164,13 +159,10 @@ describe('CalloutFramingFormConnector — review dialog', () => {
     await userEvent.click(within(confirm).getByRole('button', { name: 'formResponses.deleteConfirm.confirm' }));
 
     await waitFor(() =>
-      expect(hoisted.remove).toHaveBeenCalledWith(
-        expect.objectContaining({ variables: { deleteData: { responseID: 'r0' } } })
-      )
+      expect(hoisted.remove).toHaveBeenCalledWith(expect.objectContaining({ variables: { id: 'r0' } }))
     );
-    // The deletion reloads the sources of the shown rows: the native tree (the viewer's own responses) and the summary.
-    // (useSpacePage.test covers the reload continuing a two-page tree to its end.)
-    await waitFor(() => expect(hoisted.reloadSpaceTree).toHaveBeenCalledWith(expect.anything(), 'space-1'));
+    // The deletion reloads the viewer’s own responses and the summary.
+    await waitFor(() => expect(hoisted.refetchOwnResponses).toHaveBeenCalledOnce());
     expect(hoisted.refetch).toHaveBeenCalled();
   });
 

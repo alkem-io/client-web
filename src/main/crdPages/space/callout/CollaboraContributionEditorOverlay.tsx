@@ -6,6 +6,8 @@ import type { CollaboraDocumentPreviewType } from '@/crd/components/callout/Call
 import { CollaboraCollabFooter } from '@/crd/components/collabora/CollaboraCollabFooter';
 import { CollaboraDocumentDisplayName } from '@/crd/components/collabora/CollaboraDocumentDisplayName';
 import { CollaboraTopAlert } from '@/crd/components/collabora/CollaboraTopAlert';
+import { DocumentSigningActions } from '@/crd/components/memo/DocumentSigningActions';
+import { MemoSigningDialog } from '@/crd/components/memo/MemoSigningDialog';
 import { openLabelKey } from '@/crd/lib/collaboraDocumentPreview';
 import {
   AlertDialog,
@@ -22,6 +24,9 @@ import { Dialog, DialogDescription, DialogTitle } from '@/crd/primitives/dialog'
 import CollaboraDocumentEditor from '@/domain/collaboration/calloutContributions/collaboraDocument/CollaboraDocumentEditor';
 import { useCollaboraEditorConnection } from '@/domain/collaboration/calloutContributions/collaboraDocument/useCollaboraEditorConnection';
 import { useRenameCollaboraDocument } from '@/domain/collaboration/calloutContributions/collaboraDocument/useRenameCollaboraDocument';
+import { MemoSignedCopiesDialogConnector } from '@/main/crdPages/memo/MemoSignedCopiesDialogConnector';
+import { useDocumentSigning } from '@/main/crdPages/memo/useDocumentSigning';
+import type { MemoSigningOrigin } from '@/main/ui/layout/memoSigningReturnStorage';
 
 type CollaboraContributionEditorOverlayProps = {
   open: boolean;
@@ -36,6 +41,11 @@ type CollaboraContributionEditorOverlayProps = {
    *  the shared `ConfirmationDialog` and only calls the actual delete mutation on confirm. */
   onDelete?: () => void;
   onClose: () => void;
+  /** An Office or PDF document of a post signs its saved content as the memo does (spec 027 FR-045). */
+  signingOrigin?: Pick<MemoSigningOrigin, 'kind' | 'calloutId' | 'contributionId'>;
+  refreshAfterSigningAttemptId?: string;
+  /** Reports the mounted editor content, so a signing return's result opens above it (spec 027 FR-045). */
+  onEditorMounted?: (focusTarget: HTMLElement) => void;
 };
 
 const iconByType: Record<CollaboraDocumentPreviewType, typeof FileText> = {
@@ -63,10 +73,21 @@ export function CollaboraContributionEditorOverlay({
   canDelete,
   onDelete,
   onClose,
+  signingOrigin,
+  refreshAfterSigningAttemptId,
+  onEditorMounted,
 }: CollaboraContributionEditorOverlayProps) {
   const TypeIcon = iconByType[documentType];
   const { t } = useTranslation('crd-space');
   const client = useApolloClient();
+  const signing = useDocumentSigning({
+    documentId: signingOrigin ? collaboraDocumentId : undefined,
+    documentKind: 'collabora',
+    open,
+    ready: true,
+    signingOrigin,
+    refreshAfterSigningAttemptId,
+  });
 
   const rename = useRenameCollaboraDocument({ collaboraDocumentId, displayName: title, canRename });
 
@@ -76,7 +97,7 @@ export function CollaboraContributionEditorOverlay({
   const refetchDocumentName = () => {
     // Best-effort cache refresh — the WOPI-driven rename already persisted server-side
     // regardless of whether this refetch succeeds, so a failure here is silently dropped.
-    client.refetchQueries({ include: ['CalloutContributions', 'CalloutDetails'] }).catch(() => {});
+    client.refetchQueries({ include: ['SpacePostResponses', 'SpaceTree'] }).catch(() => {});
   };
 
   const { iframeRef, onAccessTokenTTL, onFetchError, reconnectNonce, footerProps, saveOutage, recovery } =
@@ -94,6 +115,9 @@ export function CollaboraContributionEditorOverlay({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
+          ref={element => {
+            if (element) onEditorMounted?.(element);
+          }}
           className="fixed inset-0 z-50 flex flex-col bg-background"
           aria-describedby="collabora-contribution-editor-dialog-description"
         >
@@ -124,6 +148,7 @@ export function CollaboraContributionEditorOverlay({
               {t(openLabelKey[documentType])}
             </DialogDescription>
             <div className="flex items-center gap-1 shrink-0">
+              <DocumentSigningActions {...signing.actions} />
               {canDelete && onDelete && (
                 <Button variant="ghost" size="icon" onClick={onDelete} aria-label={t('deleteContribution.confirm')}>
                   <Trash2 className="w-5 h-5" aria-hidden="true" />
@@ -182,6 +207,8 @@ export function CollaboraContributionEditorOverlay({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <MemoSigningDialog {...signing.signingDialog} />
+      {signing.signedCopiesDialog && <MemoSignedCopiesDialogConnector {...signing.signedCopiesDialog} />}
     </Dialog>
   );
 }

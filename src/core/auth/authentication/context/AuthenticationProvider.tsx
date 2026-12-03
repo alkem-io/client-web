@@ -9,6 +9,7 @@ export interface AuthContext {
   isAuthenticated: boolean;
   session?: Session;
   verified: boolean;
+  sessionProbe?: Pick<ReturnType<typeof useOidcSessionStatus>, 'loading' | 'unavailable' | 'retry'>;
   /** The server refuses this session until it signs in with a second factor (see `/second-factor`). */
   secondFactorRequired: boolean;
 }
@@ -22,7 +23,8 @@ const AuthenticationContext = React.createContext<AuthContext>({
 
 const AuthenticationProvider = ({ children }: PropsWithChildren) => {
   const { session, isAuthenticated: kratosAuthenticated, loading: kratosLoading, verified } = useWhoami();
-  const { active: oidcActive, loading: oidcLoading, secondFactorRequired } = useOidcSessionStatus();
+  const sessionProbe = useOidcSessionStatus();
+  const { active: oidcActive, loading: oidcLoading, secondFactorRequired, unavailable } = sessionProbe;
 
   // The BFF OIDC session is the authoritative gate for any call hitting
   // /api/private/graphql, so it is also the sole signal for "logged in": a
@@ -38,7 +40,7 @@ const AuthenticationProvider = ({ children }: PropsWithChildren) => {
   // After a password change Kratos refreshes its SSO session but the BFF OIDC
   // session is left stale, so the user looks logged out until they click "Log
   // in" (which silently re-auths via Hydra). Do that handoff automatically.
-  useOidcSessionRecovery({ loading, kratosAuthenticated, oidcActive });
+  useOidcSessionRecovery({ loading: loading || unavailable === true, kratosAuthenticated, oidcActive });
 
   return (
     <AuthenticationContext
@@ -48,6 +50,7 @@ const AuthenticationProvider = ({ children }: PropsWithChildren) => {
         session,
         verified: true || verified, // Remove until smtp server is configured.
         secondFactorRequired,
+        sessionProbe,
       }}
     >
       {children}

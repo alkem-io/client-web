@@ -1,20 +1,22 @@
 import { useFragment } from '@apollo/client';
 import { Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useInView } from 'react-intersection-observer';
 import {
   AuthorizationPrivilege,
   CalloutContributionType,
   CalloutFramingType,
 } from '@/core/apollo/generated/graphql-schema';
-import { PostCardFragmentDoc } from '@/core/apollo/generated-v2/apollo-hooks';
+import { PostCardFragmentDoc, usePostDetailQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { PostCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { isTaskBoardEnabled } from '@/crd/components/callout/task-board/taskBoard';
 import { PostCard } from '@/crd/components/space/PostCard';
 import { PostCardSkeleton } from '@/crd/components/space/PostCardSkeleton';
 import { canRenameCollaboraDocument } from '@/domain/collaboration/calloutContributions/collaboraDocument/canRenameCollaboraDocument';
+import { useResponseCreatedSubscription } from '@/domain/collaboration/calloutContributions/post/useCalloutPostCreatedSubscription';
 import type { FlowStateLayout } from '@/domain/collaboration/InnovationFlow/utils/resolveFlowStateLayout';
 import buildGuestShareUrl from '@/domain/collaboration/whiteboard/utils/buildGuestShareUrl';
-import { usePostResponses } from '@/domain/space/hooks/useSpacePage';
+import { isPostNode, usePostResponses } from '@/domain/space/hooks/useSpacePage';
 import { CrdMemoDialog } from '@/main/crdPages/memo/CrdMemoDialog';
 import { MemoSignedCopiesDialogConnector } from '@/main/crdPages/memo/MemoSignedCopiesDialogConnector';
 import { useMemoPreviewMarkdown } from '@/main/crdPages/memo/memoPreview';
@@ -24,6 +26,7 @@ import {
   getCalloutContributionType,
   mapCalloutDetailsToPostCard,
   mapPostToCallout,
+  responseContributionType,
 } from '../dataMappers/calloutDataMapper';
 import { useCrdCalloutMoveActions } from '../hooks/useCrdCalloutMoveActions';
 import { useMediaGalleryDirectUpload } from '../hooks/useMediaGalleryDirectUpload';
@@ -74,40 +77,44 @@ export function LazyCalloutItem({
   onClick,
   onExpandClick,
 }: LazyCalloutItemProps) {
-  // 021 FR-008: the card renders from the PostCard the page's feed request put in the cache; no request of its own.
+  // Share the legacy visibility boundary for the body and its live responses.
+  const { ref: inViewRef, inView } = useInView({ delay: 500, trackVisibility: true, triggerOnce: true });
   const { data, complete } = useFragment<PostCardFragment>({
     fragment: PostCardFragmentDoc,
     fragmentName: 'PostCard',
     from: { __typename: 'Post', id: calloutId },
   });
-  if (!complete) {
-    return (
-      <div id={calloutId}>
-        <PostCardSkeleton />
-      </div>
-    );
-  }
-  const post = data as PostCardFragment;
+  const { data: detail, error } = usePostDetailQuery({ variables: { id: calloutId }, skip: !inView });
+  if (error) throw error;
+  const post = complete
+    ? (data as PostCardFragment)
+    : detail?.post && isPostNode(detail.post)
+      ? detail.post
+      : undefined;
 
   return (
-    <div id={calloutId}>
+    <div id={calloutId} ref={inViewRef}>
       {/* Own Suspense boundary: the card subtree pulls in lazily-loaded i18n namespaces
           (crd-reactions, crd-taskBoard) and chunks. Without a boundary here the first
           card to mount suspends up to the tab-level boundary, which swaps the ENTIRE
           feed for a spinner for a frame — the biggest single layout jump on the page
           (issue #10043). The fallback is the same skeleton, so nothing moves. */}
-      <Suspense fallback={<PostCardSkeleton />}>
-        <LazyCalloutItemContent
-          post={post}
-          calloutsSetId={calloutsSetId}
-          orderedCalloutIds={orderedCalloutIds}
-          canReorder={canReorder}
-          forceDescriptionCollapsed={forceDescriptionCollapsed}
-          layout={layout}
-          onClick={onClick}
-          onExpandClick={onExpandClick}
-        />
-      </Suspense>
+      {inView && post ? (
+        <Suspense fallback={<PostCardSkeleton />}>
+          <LazyCalloutItemContent
+            post={post}
+            calloutsSetId={calloutsSetId}
+            orderedCalloutIds={orderedCalloutIds}
+            canReorder={canReorder}
+            forceDescriptionCollapsed={forceDescriptionCollapsed}
+            layout={layout}
+            onClick={onClick}
+            onExpandClick={onExpandClick}
+          />
+        </Suspense>
+      ) : (
+        <PostCardSkeleton />
+      )}
     </div>
   );
 }
@@ -139,10 +146,31 @@ function LazyCalloutItemContent({
   // A Tasks board (content kind task_board, H19) opens to the same detail dialog as any callout, with the board in
   // place of the responses; the board-only dialog opens from the fullscreen control or a task click in the inline board.
   const isBoard = post.contentKind === 'task_board' && isTaskBoardEnabled();
-  // The card's responses: its child posts in the page's space tree (no request); the preview shows two rows of them.
-  const postResponses = usePostResponses(calloutsSetId, post.id);
+  const responseType = responseContributionType(post.responseKind, post.responsePolicy);
+  const { ref: previewRef, inView: previewInView } = useInView({
+    delay: 500,
+    trackVisibility: true,
+    triggerOnce: true,
+  });
+  const postResponses = usePostResponses(
+    !isBoard && responseType && previewInView ? calloutsSetId : undefined,
+    post.id,
+    {
+      limit:
+        responseType === CalloutContributionType.CollaboraDocument
+          ? undefined
+          : responseType === CalloutContributionType.Link
+            ? 4
+            : PREVIEW_RESPONSES_PAGE,
+    }
+  );
   const responses = postResponses.responses ?? [];
-  const callout = mapPostToCallout(post, responses.slice(0, 4), calloutsSetId);
+  const callout = mapPostToCallout(post, responses.slice(0, PREVIEW_RESPONSES_PAGE), calloutsSetId);
+  // As upstream's useCalloutContributions: a callout that collects posts shows a new one live.
+  useResponseCreatedSubscription(postResponses.data, data => data?.post?.responses, postResponses.subscribeToMore, {
+    variables: { post: post.id },
+    skip: responseType !== CalloutContributionType.Post,
+  });
   const [boardDialogOpen, setBoardDialogOpen] = useState(false);
   // The task shown in its focused dialog on top of the board-only dialog.
   const [boardTaskId, setBoardTaskId] = useState<string | undefined>();
@@ -284,20 +312,18 @@ function LazyCalloutItemContent({
     );
 
   const plainContributionsPreview = hasContributionType ? (
-    <ContributionsPreviewConnector
-      callout={callout}
-      responses={responses}
-      total={post.responseCount}
-      // As upstream's preview-sized page (16f797efe ContributionsPreviewConnector.tsx:37-40): loaded once the tree
-      // carries a preview's worth of responses (two rows at the widest layout), or all of them, or is complete.
-      responsesLoaded={
-        postResponses.complete || responses.length >= Math.min(post.responseCount, PREVIEW_RESPONSES_PAGE)
-      }
-      onContributionClick={(contributionId, memoId) => openDialog(contributionId, memoId)}
-      onShowRemaining={() => openDialog()}
-      onOpenMemoSignedCopies={setSignedCopiesMemoId}
-      isTaskBoard={isBoard}
-    />
+    <div ref={previewRef}>
+      <ContributionsPreviewConnector
+        callout={callout}
+        responses={responses}
+        total={post.responseCount}
+        responsesLoaded={postResponses.responses !== undefined}
+        onContributionClick={(contributionId, memoId) => openDialog(contributionId, memoId)}
+        onShowRemaining={() => openDialog()}
+        onOpenMemoSignedCopies={setSignedCopiesMemoId}
+        isTaskBoard={isBoard}
+      />
+    </div>
   ) : undefined;
 
   const contributionsPreview = isBoard ? (
@@ -481,6 +507,7 @@ function LazyCalloutItemContent({
           documentType={toCollaboraPreviewType(callout.framing.collaboraDocument?.documentType)}
           canRename={canRenameFramingDocument}
           onClose={() => setCollaboraEditorOpen(false)}
+          signingOrigin={{ kind: 'framing', calloutId: callout.id }}
         />
       )}
       {framingMemoOpen && framingMemoId && (
@@ -513,6 +540,7 @@ function LazyCalloutItemContent({
           preventWhiteboardDeletion={true}
           loadingWhiteboards={false}
           backToWhiteboards={() => setFramingWhiteboardOpen(false)}
+          signingOrigin={{ kind: 'framing', calloutId: callout.id }}
         />
       )}
 

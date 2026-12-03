@@ -54,28 +54,6 @@ beforeEach(() => {
   mockSaveUserSettings.mockClear();
   mockChangeLanguage.mockClear();
   vi.resetModules();
-  // Re-apply mocks after resetModules
-  vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-    useUserPendingMembershipsQuery: () => ({ data: undefined }),
-  }));
-  vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
-    useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
-    useV2UserSettingsFaceLazyQuery: () => [vi.fn()],
-    useV2SaveNotificationPrefsMutation: () => [vi.fn()],
-  }));
-  vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
-    useNativeFoundation: () => ({ data: { viewer: { actor: { id: 'user-1', settings: {} } } } }),
-  }));
-  vi.mock('@/core/i18n/config', () => ({
-    default: { changeLanguage: mockChangeLanguage, language: 'en', options: { fallbackLng: 'en' } },
-    supportedLngs: ['en', 'nl', 'es', 'bg', 'de', 'fr'],
-  }));
-  vi.mock('@/core/ui/notifications/useNotification', () => ({
-    useNotification: () => vi.fn(),
-  }));
-  vi.mock('react-i18next', () => ({
-    useTranslation: () => ({ t: (key: string) => key }),
-  }));
 });
 
 afterEach(() => {

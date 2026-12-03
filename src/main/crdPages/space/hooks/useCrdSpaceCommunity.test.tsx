@@ -31,6 +31,7 @@ const face = (id: string, actorType: string) => ({
   actorType,
   url: `/${id}`,
   about: { ...aboutFacetFixture(), __typename: 'About', displayName: id, location: null },
+  can: { __typename: 'ActorCan', message: actorType === 'user' },
 });
 const vcs = (from: number, to: number, hasNextPage: boolean) => ({
   __typename: 'MemberConnection',
@@ -98,10 +99,7 @@ function setup({ served = true } = {}) {
         new Observable(observer => {
           sent.push(operation);
           const page = operation.variables.after ? vcs(500, 501, false) : vcs(0, 500, true);
-          // The guidelines id lookup (SpaceAboutDetails) finds no legacy space here.
-          if (operation.operationName === 'SpaceAboutDetails')
-            observer.next({ data: { lookup: { __typename: 'LookupQueryResults', space: null } } });
-          else observer.next(served ? { data: { members: page } } : NOT_SERVED);
+          observer.next(served ? { data: { members: page } } : NOT_SERVED);
           observer.complete();
         })
     ),
@@ -120,7 +118,7 @@ function setup({ served = true } = {}) {
 }
 
 describe('useCrdSpaceCommunity (021 T009)', () => {
-  test('leads and guidelines from the cached Space document, the guidelines id looked up; no members read without the VC entitlement', async () => {
+  test('leads and guidelines from the cached Space document; no members read without the VC entitlement', async () => {
     entitlements = [];
     const { sent, wrapper } = setup();
     const { result } = renderHook(() => useCrdSpaceCommunity(), { wrapper });
@@ -131,7 +129,7 @@ describe('useCrdSpaceCommunity (021 T009)', () => {
     // without the VC entitlement the widget does not render, so its members are not read
     expect(result.current.virtualContributors).toEqual([]);
     expect(result.current.guidelines).toMatchObject({ references: [], loading: false });
-    expect(sent.map(operation => operation.operationName)).toEqual(['SpaceAboutDetails']);
+    expect(sent.map(operation => operation.operationName)).toEqual([]);
   });
 
   test('with the VC entitlement, 501 virtual contributors show from the members read and one continuation', async () => {

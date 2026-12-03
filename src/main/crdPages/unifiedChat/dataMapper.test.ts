@@ -108,7 +108,7 @@ describe('mapMessageToChatMessage', () => {
       reactions: [],
       attachments: [],
     };
-    const result = mapMessageToChatMessage(msg, { currentUserId: ME });
+    const result = mapMessageToChatMessage(msg, { currentUserId: ME, loadedMessages: new Map() });
     expect(result).toMatchObject({ id: 'm1', isOwn: true, timestampMs: 500 });
     expect(result.author).toMatchObject({ id: ME, name: 'Me' });
   });
@@ -122,7 +122,7 @@ describe('mapMessageToChatMessage', () => {
       reactions: [],
       attachments: [],
     };
-    expect(mapMessageToChatMessage(msg, { currentUserId: ME }).isOwn).toBe(false);
+    expect(mapMessageToChatMessage(msg, { currentUserId: ME, loadedMessages: new Map() }).isOwn).toBe(false);
   });
 
   it('carries the sender presence and status message to the author', () => {
@@ -134,9 +134,61 @@ describe('mapMessageToChatMessage', () => {
       reactions: [],
       attachments: [],
     };
-    expect(mapMessageToChatMessage(msg, { currentUserId: ME }).author).toMatchObject({
+    expect(mapMessageToChatMessage(msg, { currentUserId: ME, loadedMessages: new Map() }).author).toMatchObject({
       presence: 'away',
       statusMessage: 'In a workshop',
+    });
+  });
+});
+
+describe('mapMessageToChatMessage — replies', () => {
+  const message = (id: string, overrides: Partial<ConversationMessage> = {}): ConversationMessage => ({
+    id,
+    message: '',
+    timestamp: 1,
+    sender: { id: 'other', displayName: 'Other', presence: 'unknown' },
+    reactions: [],
+    attachments: [],
+    ...overrides,
+  });
+
+  it('quotes a loaded parent by its author and text, or by its file name when it has no text', () => {
+    const parent = message('$parent', { message: 'the question' });
+    const photo = message('$photo', { attachments: [{ displayName: 'photo.png' }] });
+    const loadedMessages = new Map([
+      [parent.id, parent],
+      [photo.id, photo],
+    ]);
+    const options = { currentUserId: ME, loadedMessages };
+
+    expect(mapMessageToChatMessage(message('r1', { replyTo: { eventId: '$parent' } }), options).replyTo).toEqual({
+      id: '$parent',
+      authorName: 'Other',
+      excerpt: 'the question',
+    });
+    expect(mapMessageToChatMessage(message('r2', { replyTo: { eventId: '$photo' } }), options).replyTo).toMatchObject({
+      excerpt: 'photo.png',
+    });
+  });
+
+  it('marks a parent that is not loaded as missing, and leaves a plain message without a quote', () => {
+    const options = { currentUserId: ME, loadedMessages: new Map() };
+    expect(mapMessageToChatMessage(message('r1', { replyTo: { eventId: '$gone' } }), options).replyTo).toEqual({
+      id: '$gone',
+      isMissing: true,
+    });
+    expect(mapMessageToChatMessage(message('m1'), options).replyTo).toBeUndefined();
+  });
+
+  it('quotes an unloaded parent from the admitted room context', () => {
+    const options = {
+      currentUserId: ME,
+      loadedMessages: new Map(),
+      replyPreviews: new Map([['$parent', 'edited context']]),
+    };
+    expect(mapMessageToChatMessage(message('r1', { replyTo: { eventId: '$parent' } }), options).replyTo).toEqual({
+      id: '$parent',
+      excerpt: 'edited context',
     });
   });
 });
@@ -257,7 +309,8 @@ describe('calls', () => {
     attachments: [],
     call,
   });
-  const callFor = (message: ConversationMessage) => mapMessageToChatMessage(message, { currentUserId: ME }).call;
+  const callFor = (message: ConversationMessage) =>
+    mapMessageToChatMessage(message, { currentUserId: ME, loadedMessages: new Map() }).call;
 
   it('reads an unanswered ring as missed by the person rung and as no answer for the ringer', () => {
     expect(callFor(ring({ outcome: 'unanswered' }))).toEqual({ kind: 'missed' });
@@ -279,7 +332,9 @@ describe('calls', () => {
   });
 
   it('gives a call no author, so it stands alone in the thread', () => {
-    expect(mapMessageToChatMessage(ring({ outcome: 'unanswered' }), { currentUserId: ME }).author).toBeUndefined();
+    expect(
+      mapMessageToChatMessage(ring({ outcome: 'unanswered' }), { currentUserId: ME, loadedMessages: new Map() }).author
+    ).toBeUndefined();
   });
 
   it('makes a call the last message of the list row, which sorts the conversation by it', () => {

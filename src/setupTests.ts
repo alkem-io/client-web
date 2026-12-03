@@ -8,6 +8,7 @@ import { invariant } from '@apollo/client/utilities/globals';
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
+import { observedSentinels } from './test/sentinels';
 
 // jsdom does not implement ResizeObserver, but several components (notably Radix
 // UI primitives like Tooltip/Popover via @radix-ui/react-use-size) instantiate
@@ -21,6 +22,27 @@ if (!('ResizeObserver' in globalThis)) {
     unobserve() {}
     disconnect() {}
   };
+}
+
+// jsdom does not implement IntersectionObserver; the scroll-paged lists (EndSentinel, ProgressiveGrid) observe nothing
+// in tests until a test scrolls a sentinel into view with revealSentinels (src/test/sentinels.ts).
+if (!('IntersectionObserver' in globalThis)) {
+  globalThis.IntersectionObserver = class IntersectionObserver {
+    constructor(private readonly callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      observedSentinels.set(target, this.callback);
+    }
+    unobserve(target: Element) {
+      observedSentinels.delete(target);
+    }
+    disconnect() {
+      for (const [target, callback] of observedSentinels)
+        if (callback === this.callback) observedSentinels.delete(target);
+    }
+    takeRecords() {
+      return [];
+    }
+  } as unknown as typeof IntersectionObserver;
 }
 
 // jsdom does not implement window.matchMedia, but components that read responsive
@@ -72,4 +94,5 @@ invariant.warn = function patchedInvariantWarn(message, ...args) {
 
 afterEach(() => {
   cleanup();
+  observedSentinels.clear();
 });

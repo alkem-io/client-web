@@ -35,7 +35,7 @@ const ModalThenChat = ({ chatOpenInitially = false }: { chatOpenInitially?: bool
         </DialogContent>
       </Dialog>
       <ChatPanel {...chatProps} open={chatOpen}>
-        <div data-testid="thread" className="overflow-y-auto">
+        <div data-testid="thread" style={{ overflowY: 'auto' }}>
           <textarea aria-label="Write a message" />
         </div>
       </ChatPanel>

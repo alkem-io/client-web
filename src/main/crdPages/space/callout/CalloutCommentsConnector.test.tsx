@@ -30,9 +30,7 @@ const { harness, client, timeline, notify, acceptSentEvent } = vi.hoisted(() => 
   acceptSentEvent: vi.fn(),
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUsersContactabilityQuery: () => ({ data: undefined }),
-}));
+vi.mock('@/core/apollo/generated/apollo-hooks', () => ({}));
 vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
   useNativeFoundation: () => ({
     data: {
@@ -51,7 +49,7 @@ vi.mock('@/main/userMessaging/matrix/useNativeRoomTimeline', () => ({ useNativeR
 vi.mock('@/main/userMessaging/matrix/useActorProfiles', () => ({ useActorProfiles: () => new Map() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
-  useMentionableContributors: () => ({ search: async () => [], mentionedUserIds: () => [] }),
+  useMentionableContributors: () => ({ searchMentions: async () => [], mentionedUsers: () => [] }),
 }));
 
 const room = {
@@ -152,46 +150,42 @@ it.each([
     label: 'comments.empty',
     count: '0',
   },
-])('shows $name without reporting a connection failure as a permission denial', ({
-  prepared,
-  loading,
-  unavailable,
-  canComment,
-  label,
-  count,
-}) => {
-  harness.authenticated = true;
-  harness.prepared = prepared;
-  timeline.mockReturnValueOnce({ messages: [], loading, unavailable, acceptSentEvent });
-  const consoleError = vi.spyOn(console, 'error');
-  try {
-    render(
-      <CalloutCommentsConnector
-        roomId={roomId}
-        open={true}
-        roomData={{
-          ...room,
-          messagesCount: 0,
-          authorization: { myPrivileges: canComment ? [AuthorizationPrivilege.CreateMessage] : [] },
-        }}
-      >
-        {({ thread, commentInput, commentCount }) => (
-          <>
-            <output aria-label="comment count">{commentCount}</output>
-            {thread}
-            {commentInput}
-          </>
-        )}
-      </CalloutCommentsConnector>
-    );
-    const messages = screen.getAllByText(label);
-    expect(messages).toHaveLength(loading || unavailable ? 2 : 1);
-    for (const message of messages) expect(message).toBeVisible();
-    expect(screen.getByLabelText('comment count').textContent).toBe(count);
-    expect(Boolean(screen.queryByText('comments.cantComment'))).toBe(!canComment);
-    expect(Boolean(screen.queryByRole('textbox'))).toBe(prepared && canComment && !unavailable);
-    expect(consoleError).not.toHaveBeenCalled();
-  } finally {
-    consoleError.mockRestore();
+])(
+  'shows $name without reporting a connection failure as a permission denial',
+  ({ prepared, loading, unavailable, canComment, label, count }) => {
+    harness.authenticated = true;
+    harness.prepared = prepared;
+    timeline.mockReturnValueOnce({ messages: [], loading, unavailable, acceptSentEvent });
+    const consoleError = vi.spyOn(console, 'error');
+    try {
+      render(
+        <CalloutCommentsConnector
+          roomId={roomId}
+          open={true}
+          roomData={{
+            ...room,
+            messagesCount: 0,
+            authorization: { myPrivileges: canComment ? [AuthorizationPrivilege.CreateMessage] : [] },
+          }}
+        >
+          {({ thread, commentInput, commentCount }) => (
+            <>
+              <output aria-label="comment count">{commentCount}</output>
+              {thread}
+              {commentInput}
+            </>
+          )}
+        </CalloutCommentsConnector>
+      );
+      const messages = screen.getAllByText(label);
+      expect(messages).toHaveLength(loading || unavailable ? 2 : 1);
+      for (const message of messages) expect(message).toBeVisible();
+      expect(screen.getByLabelText('comment count').textContent).toBe(count);
+      expect(Boolean(screen.queryByText('comments.cantComment'))).toBe(!canComment);
+      expect(Boolean(screen.queryByRole('textbox'))).toBe(prepared && canComment && !unavailable);
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
   }
-});
+);

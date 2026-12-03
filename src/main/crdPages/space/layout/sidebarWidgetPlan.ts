@@ -4,9 +4,9 @@ import {
   type SidebarWidgetId,
 } from '@/crd/components/space/settings/SpaceSettingsLayoutView.types';
 
+export type { SidebarWidgetId };
 /** Re-export the canonical CRD-safe sidebar widget vocabulary + ordering. */
 export { SIDEBAR_WIDGET_IDS };
-export type { SidebarWidgetId };
 
 const WIRE_TO_WIDGET_ID: Record<string, SidebarWidgetId> = {
   [SidebarWidget.Intent]: 'intent',

@@ -59,6 +59,7 @@ export const nativePost = (id: string, overrides: Partial<PostCardFragment> = {}
   author: nativeActor(),
   publishedBy: nativeActor('user-2', 'Ben'),
   room: null,
+  reactions: { __typename: 'ReactionSummary', total: 0, emojis: [], myReactionEmoji: null, allowed: [] },
   can: {
     __typename: 'PostCan',
     read: true,

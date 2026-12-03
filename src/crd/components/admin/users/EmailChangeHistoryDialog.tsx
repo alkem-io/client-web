@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
@@ -31,6 +32,7 @@ type EmailChangeHistoryDialogProps = {
   total: number;
   hasMore: boolean;
   loading: boolean;
+  errorMessage?: string;
   onLoadMore: () => void;
   /** Present only when the latest change is in a drift state. */
   drift?: {
@@ -60,18 +62,25 @@ export function EmailChangeHistoryDialog({
   total,
   hasMore,
   loading,
+  errorMessage,
   onLoadMore,
   drift,
 }: EmailChangeHistoryDialogProps) {
   const { t } = useTranslation('crd-admin');
   const [pendingCanonical, setPendingCanonical] = useState<string | null>(null);
+  const historyUnavailable = Boolean(errorMessage) && entries.length === 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl flex max-h-[90vh] flex-col overflow-hidden">
         <DialogHeader className="shrink-0">
           <DialogTitle>{t('users.history.title', { name: subjectName })}</DialogTitle>
-          <DialogDescription>{t('users.history.showing', { count: entries.length, total })}</DialogDescription>
+          <DialogDescription
+            role={historyUnavailable ? 'alert' : undefined}
+            className={historyUnavailable ? 'text-destructive' : undefined}
+          >
+            {historyUnavailable ? errorMessage : t('users.history.showing', { count: entries.length, total })}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-1 min-h-0 flex-col gap-4 overflow-y-auto">
@@ -100,7 +109,12 @@ export function EmailChangeHistoryDialog({
             </div>
           )}
 
-          {entries.length === 0 && !loading ? (
+          {errorMessage && !historyUnavailable && (
+            <p role="alert" className="text-body text-destructive">
+              {errorMessage}
+            </p>
+          )}
+          {entries.length === 0 && !loading && !errorMessage ? (
             <p className="text-body text-muted-foreground">{t('users.history.empty')}</p>
           ) : (
             <ul className="flex flex-col gap-3">
@@ -144,13 +158,7 @@ export function EmailChangeHistoryDialog({
             </ul>
           )}
 
-          {hasMore && (
-            <div className="flex justify-center">
-              <Button type="button" variant="outline" onClick={onLoadMore} disabled={loading} aria-busy={loading}>
-                {t('users.history.loadMore')}
-              </Button>
-            </div>
-          )}
+          <EndSentinel onVisible={hasMore && !loading ? onLoadMore : undefined} />
         </div>
       </DialogContent>
 

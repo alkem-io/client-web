@@ -1,99 +1,70 @@
-import { useEffect, useState } from 'react';
-import { useInnovationPackProfilePageQuery } from '@/core/apollo/generated/apollo-hooks';
-import type { InnovationPackProfilePageQuery } from '@/core/apollo/generated/graphql-schema';
-import type { InnovationPackProfileViewProps } from '@/crd/components/innovationPack/InnovationPackProfileView';
-import { pickColorFromId } from '@/crd/lib/pickColorFromId';
-import { useTemplatesManager } from '@/main/crdPages/templates/useTemplatesManager';
+import { useEffect, useRef } from 'react';
+import {
+  useNativeInnovationPackManageQuery,
+  useNativeInnovationPackProfileQuery,
+  useNativeInnovationPackTemplatesQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { TEMPLATE_TYPE_ORDER } from '@/crd/components/templates/types';
+import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
+import { mapLibraryPack, mapLibraryTemplate } from '@/main/crdPages/innovationLibrary/innovationLibraryMapper';
+import { useLibraryTemplatePreview } from '@/main/crdPages/innovationLibrary/innovationLibraryPreview';
 import { buildInnovationPackSettingsUrl } from '@/main/routing/urlBuilders';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
-import { canEditOrgResource } from './innovationPackAccess';
 
-type GqlProfilePack = NonNullable<InnovationPackProfilePageQuery['lookup']['innovationPack']>;
-
-export type UseInnovationPackProfileResult = {
-  loading: boolean;
-  notFound: boolean;
-  innovationPackId: string | undefined;
-  /** Pack data shaped for `InnovationPackProfileView` (undefined while loading). */
-  pack: InnovationPackProfileViewProps['pack'] | undefined;
-  /** Holder-agnostic templates manager bound to the pack's templates set — read-only listing + preview. */
-  tm: ReturnType<typeof useTemplatesManager>;
-  /**
-   * True when the viewer may edit the pack — i.e. should see "Manage this pack": the owner's
-   * `Update`, or Platform Support's `PlatformSupportOrgResources` (A7, 027 R-F.2 — the server
-   * accepts either on `updateInnovationPack` and the pack's template CRUD).
-   */
-  canManage: boolean;
-  /** `<pack.profile.url>/settings` — passed to `InnovationPackProfileView` only when `canManage`. */
-  adminHref: string | undefined;
-  /** Public share URL — the pack's profile.url. */
-  shareUrl: string;
-};
-
-/** Map the GraphQL pack profile to the plain `InnovationPackProfileViewProps['pack']` shape. */
-function mapProfilePackToCard(gql: GqlProfilePack): InnovationPackProfileViewProps['pack'] {
-  const profile = gql.profile;
-  const provider = gql.provider;
-  return {
-    id: gql.id,
-    name: profile.displayName,
-    description: profile.description ?? '',
-    tags: profile.tagset?.tags ?? [],
-    bannerUrl: profile.avatar?.uri || undefined,
-    color: pickColorFromId(gql.id),
-    // The header's "{N} templates" badge is computed by the view from the per-type sections, not here.
-    templateCount: 0,
-    url: profile.url,
-    providerName: provider?.profile?.displayName,
-    providerAvatarUrl: provider?.profile?.avatar?.uri || undefined,
-    providerUrl: provider?.profile?.url,
-    references: (profile.references ?? []).map(r => ({
-      id: r.id,
-      name: r.name,
-      uri: r.uri,
-      description: r.description,
-    })),
-  };
-}
-
-/**
- * Drives {@link CrdInnovationPackProfilePage}. Resolves the pack id (and any deep-linked
- * template id) from the route, loads the pack's public profile via
- * `useInnovationPackProfilePageQuery`, and threads its templates set through the
- * holder-agnostic {@link useTemplatesManager} so the page renders a read-only listing
- * with a working preview dialog. Anonymous-accessible — the route is not behind an
- * identity gate (FR-050).
- *
- * The legacy template deep-link (`<pack.profile.url>/:templateNameId`) is preserved:
- * the URL still resolves; in CRD it opens that template's read-only Preview dialog
- * (the legacy pack-profile behaviour was also Preview, so this is unchanged).
- */
-export function useInnovationPackProfile(): UseInnovationPackProfileResult {
+export function useInnovationPackProfile() {
   const { innovationPackId, templateId, loading: resolvingUrl } = useUrlResolver();
-
-  const { data, loading: loadingPack } = useInnovationPackProfilePageQuery({
-    variables: { innovationPackId: innovationPackId ?? '' },
-    skip: !innovationPackId,
+  const options = { variables: { id: innovationPackId ?? '' }, skip: !innovationPackId };
+  const { data, loading: loadingPack, error } = useNativeInnovationPackProfileQuery(options);
+  const {
+    data: templatesData,
+    loading: templatesLoading,
+    error: templatesError,
+  } = useNativeInnovationPackTemplatesQuery(options);
+  const node = data?.node;
+  const packNode = node?.__typename === 'InnovationPack' ? node : undefined;
+  const { data: manageData, error: manageError } = useNativeInnovationPackManageQuery({
+    ...options,
+    skip: !packNode,
   });
-  const gqlPack = data?.lookup.innovationPack;
-  const pack = gqlPack ? mapProfilePackToCard(gqlPack) : undefined;
-  const templatesSetId = gqlPack?.templatesSet?.id;
-  const canManage = canEditOrgResource(gqlPack?.authorization?.myPrivileges);
-  const adminHref = canManage && pack ? buildInnovationPackSettingsUrl(pack.url) : undefined;
-  const shareUrl = pack?.url ?? '';
+  const pack = packNode && {
+    ...mapLibraryPack(packNode),
+    bannerUrl: aboutImage(packNode.about, 'avatar')?.uri,
+  };
+  const canManage = manageData?.node?.__typename === 'InnovationPack' && manageData.node.can.update;
+  const templates = (templatesData?.templates ?? []).map(mapLibraryTemplate);
+  const categories = TEMPLATE_TYPE_ORDER.map(type => ({
+    type,
+    templates: templates.filter(card => card.type === type),
+  }));
+  const { preview, openPreview, closePreview } = useLibraryTemplatePreview();
 
-  const tm = useTemplatesManager({ holderKind: 'innovationPack', templatesSetId });
-
-  // Open the deep-linked template's Preview dialog once the set resolves.
-  const [deepLinkedTemplateId, setDeepLinkedTemplateId] = useState<string | null>(null);
+  const openedDeepLink = useRef<string>(undefined);
+  const deepLink = templateId ? templates.find(card => card.id === templateId) : undefined;
   useEffect(() => {
-    if (!templateId || templateId === deepLinkedTemplateId || tm.loading || !templatesSetId) return;
-    setDeepLinkedTemplateId(templateId);
-    tm.onTemplateAction(templateId, 'preview');
-  }, [templateId, deepLinkedTemplateId, templatesSetId, tm]);
+    if (!templateId) openedDeepLink.current = undefined;
+    if (deepLink && openedDeepLink.current !== deepLink.id) {
+      openedDeepLink.current = deepLink.id;
+      void openPreview(deepLink);
+    }
+  }, [templateId, deepLink, openPreview]);
 
-  const loading = resolvingUrl || (Boolean(innovationPackId) && loadingPack);
-  const notFound = !loading && Boolean(innovationPackId) && !gqlPack;
-
-  return { loading, notFound, innovationPackId, pack, tm, canManage, adminHref, shareUrl };
+  const loading = resolvingUrl || loadingPack;
+  return {
+    notFound: !loading && !error && !pack,
+    error,
+    pack,
+    canManage,
+    manageError,
+    references: packNode?.links?.map(link => ({ id: link.id, name: link.title ?? '', uri: link.uri })),
+    adminHref: pack?.url ? buildInnovationPackSettingsUrl(pack.url) : undefined,
+    categories,
+    templatesLoading,
+    templatesError,
+    onTemplatePreview: (id: string) => {
+      const template = templates.find(card => card.id === id);
+      if (template) void openPreview(template);
+    },
+    preview,
+    closePreview,
+  };
 }

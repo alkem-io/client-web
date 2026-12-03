@@ -115,5 +115,5 @@ const watchLiveMemberships = (
   };
 };
 
-export { isThisDevice, watchLiveMemberships };
 export type { MembershipLike };
+export { isThisDevice, watchLiveMemberships };

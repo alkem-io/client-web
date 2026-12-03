@@ -1,8 +1,9 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LicenseEntitlementType } from '@/core/apollo/generated/graphql-schema';
-import { canStartMemoSigning, updateMemoPreviewOnClose } from '@/main/crdPages/memo/CrdMemoDialog';
+import { updateMemoPreviewOnClose } from '@/main/crdPages/memo/CrdMemoDialog';
 import { useMemoPreviewMarkdown } from '@/main/crdPages/memo/memoPreview';
+import { canStartMemoSigning } from '@/main/crdPages/memo/useDocumentSigning';
 
 describe('updateMemoPreviewOnClose', () => {
   it('leaves the preview alone when the editor never mounted or made no local edit, and shows the edit otherwise', async () => {

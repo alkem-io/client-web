@@ -1,15 +1,14 @@
 import { Settings2, SlidersHorizontal } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   refetchPlatformAdminSpacesListQuery,
-  useAdminUpdateSpaceNameIdMutation,
-  useAdminUpdateSpacePromoteMutation,
-  useAdminUpdateSpaceVisibilityMutation,
-  useDeleteSpaceMutation,
+  useNativeAdminUpdateSpaceHandleMutation,
   usePlatformAdminSpacesListQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { SpaceVisibility } from '@/core/apollo/generated/graphql-schema';
+  useV2DeleteHostedSpaceMutation,
+  useV2SetSpaceStatusMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { SpaceStatus } from '@/core/apollo/generated-v2/graphql-schema';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { AdminSearchableTable, type AdminTableColumn } from '@/crd/components/admin/AdminSearchableTable';
 import { AccountOwnerCell } from '@/crd/components/admin/columns/AccountOwnerCell';
@@ -19,31 +18,33 @@ import { SpaceSettingsDialog } from '@/crd/components/admin/spaces/SpaceSettings
 import { Button } from '@/crd/primitives/button';
 import useCanManageLicensePlans from '@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans';
 import { usePendingRows } from '../_shared/usePendingRows';
+import { usePromotion } from '../_shared/usePromotion';
 import { useAdminListSearch } from '../useAdminListSearch';
 import { SpaceLicensePlansDialog } from './SpaceLicensePlansDialog';
-import { type AdminSpaceRow, mapSpaceToRow } from './spaceListMapper';
+import { type AdminSpaceRow, mapSpaceToRow, spaceStatusEvent } from './spaceListMapper';
 
-const VISIBILITY_VALUES = [
-  SpaceVisibility.Active,
-  SpaceVisibility.Archived,
-  SpaceVisibility.Demo,
-  SpaceVisibility.Inactive,
-] as const;
+const VISIBILITY_VALUES = [SpaceStatus.Active, SpaceStatus.Archived, SpaceStatus.Demo, SpaceStatus.Inactive] as const;
 
 const CrdAdminSpacesPage = () => {
   const { t } = useTranslation('crd-admin');
   const { t: tApp } = useTranslation();
+  const { t: tCommon } = useTranslation('crd-common');
   const notify = useNotification();
   const promoteRows = usePendingRows();
   const canManageLicensePlans = useCanManageLicensePlans();
   // `errorPolicy: 'all'` so one space with a corrupt server-side authorization
-  // policy on its nested `about.provider` (AUTHORIZATION_INVALID_POLICY) doesn't
-  // blank the whole list. GraphQL nulls just that field and returns partial
-  // data; the mapper falls back to 'N/A' for a missing provider. With the
-  // default 'none' policy Apollo discards all data when any field errors.
-  const { data, loading } = usePlatformAdminSpacesListQuery({ errorPolicy: 'all' });
+  // policy on its nested host doesn't blank the whole list. GraphQL nulls just
+  // that field and returns partial data; the mapper falls back to 'N/A' for a
+  // missing host. With the default 'none' policy Apollo discards all data when
+  // any field errors.
+  const { data, loading, fetchMore } = usePlatformAdminSpacesListQuery({ errorPolicy: 'all' });
+  const after = data?.spaces.pageInfo.hasNextPage ? data.spaces.pageInfo.endCursor : undefined;
+  useEffect(() => {
+    if (after) fetchMore({ variables: { after } }).catch(() => {});
+  }, [after, fetchMore]);
 
-  const [deleteSpace] = useDeleteSpaceMutation({
+  // The client's held deleteSpace write (WP-W2): refused as not available yet until the server serves it.
+  const [deleteSpace] = useV2DeleteHostedSpaceMutation({
     refetchQueries: [refetchPlatformAdminSpacesListQuery()],
     awaitRefetchQueries: true,
     onCompleted: () => notify(tApp('pages.admin.space.notifications.space-removed'), 'success'),
@@ -54,20 +55,20 @@ const CrdAdminSpacesPage = () => {
   // owned by different roles, so they are two calls now. Visibility is Platform
   // License Manager's (spec row 8); the alias is a protected `nameID` update
   // requiring `UPDATE_NAMEID`, which no global platform role holds (A17).
-  const [updateSpaceVisibility, { loading: savingVisibility }] = useAdminUpdateSpaceVisibilityMutation({
+  const [updateSpaceVisibility, { loading: savingVisibility }] = useV2SetSpaceStatusMutation({
     refetchQueries: [refetchPlatformAdminSpacesListQuery()],
     awaitRefetchQueries: true,
   });
-  const [updateSpaceNameId, { loading: savingNameId }] = useAdminUpdateSpaceNameIdMutation({
+  // The alias is the space's handle on server-go (updateSpace handle).
+  const [updateSpaceNameId, { loading: savingNameId }] = useNativeAdminUpdateSpaceHandleMutation({
     refetchQueries: [refetchPlatformAdminSpacesListQuery()],
     awaitRefetchQueries: true,
   });
   const savingSettings = savingVisibility || savingNameId;
-  // No refetch: the mutation selects `{ id promote }`, so Apollo updates the
-  // cached row in place and the checkbox re-renders from it.
-  const [updatePromote] = useAdminUpdateSpacePromoteMutation();
+  // A refusal is reported by the global error link, as for the visibility and alias saves.
+  const [updatePromote] = usePromotion('Space');
 
-  const rows = (data?.platformAdmin.spaces ?? []).map(mapSpaceToRow);
+  const rows = (data?.spaces.edges ?? []).map(({ node }) => mapSpaceToRow(node));
   const { searchTerm, onSearchTermChange, filteredRows } = useAdminListSearch(rows);
 
   const [licenseSpaceId, setLicenseSpaceId] = useState<string | null>(null);
@@ -77,7 +78,7 @@ const CrdAdminSpacesPage = () => {
   const [settingsSpaceId, setSettingsSpaceId] = useState<string | null>(null);
   const settingsSpace = settingsSpaceId ? (rows.find(row => row.id === settingsSpaceId) ?? null) : null;
   const [draftNameId, setDraftNameId] = useState('');
-  const [draftVisibility, setDraftVisibility] = useState<string>(SpaceVisibility.Active);
+  const [draftVisibility, setDraftVisibility] = useState<string>(SpaceStatus.Active);
 
   const openSettings = (row: AdminSpaceRow) => {
     setDraftNameId(row.nameId);
@@ -101,31 +102,31 @@ const CrdAdminSpacesPage = () => {
       if (visibilityChanged) {
         await updateSpaceVisibility({
           variables: {
-            spaceId: settingsSpace.id,
-            visibility: draftVisibility as SpaceVisibility,
+            id: settingsSpace.id,
+            event: spaceStatusEvent(settingsSpace.visibility, draftVisibility as SpaceStatus),
           },
         });
       }
       if (nameIdChanged) {
         await updateSpaceNameId({
-          variables: { spaceId: settingsSpace.id, nameId: nextNameId },
+          variables: { id: settingsSpace.id, handle: nextNameId },
         });
       }
       setSettingsSpaceId(null);
     })().catch(() => {});
   };
 
-  const visibilityLabels: Record<SpaceVisibility, string> = {
-    [SpaceVisibility.Active]: t('spaces.visibilityActive'),
-    [SpaceVisibility.Archived]: t('spaces.visibilityArchived'),
-    [SpaceVisibility.Demo]: t('spaces.visibilityDemo'),
-    [SpaceVisibility.Inactive]: t('spaces.visibilityInactive'),
+  const visibilityLabels: Record<SpaceStatus, string> = {
+    [SpaceStatus.Active]: t('spaces.visibilityActive'),
+    [SpaceStatus.Archived]: t('spaces.visibilityArchived'),
+    [SpaceStatus.Demo]: t('spaces.visibilityDemo'),
+    [SpaceStatus.Inactive]: t('spaces.visibilityInactive'),
   };
-  const visibilityTones: Record<SpaceVisibility, VisibilityChipTone> = {
-    [SpaceVisibility.Active]: 'secondary',
-    [SpaceVisibility.Archived]: 'destructive',
-    [SpaceVisibility.Demo]: 'outline',
-    [SpaceVisibility.Inactive]: 'outline',
+  const visibilityTones: Record<SpaceStatus, VisibilityChipTone> = {
+    [SpaceStatus.Active]: 'secondary',
+    [SpaceStatus.Archived]: 'destructive',
+    [SpaceStatus.Demo]: 'outline',
+    [SpaceStatus.Inactive]: 'outline',
   };
   const visibilityOptions = VISIBILITY_VALUES.map(value => ({ value, label: visibilityLabels[value] }));
 
@@ -137,27 +138,25 @@ const CrdAdminSpacesPage = () => {
       ),
     },
     { header: t('columns.ownerHeader'), render: row => <AccountOwnerCell owner={row.accountOwner} /> },
-  ];
-  // The server returns `promote` only to viewers who may manage it, so the
-  // column follows the data rather than a client-side copy of the role rule.
-  if (rows.some(row => row.promote != null)) {
-    columns.push({
+    {
       header: t('columns.promoteHeader'),
       render: row =>
-        row.promote == null ? null : (
+        row.promote == null ? (
+          tCommon('apollo.errors.userMessages.operations.notAvailableYet')
+        ) : (
           <PromoteCheckboxCell
             checked={row.promote}
             name={row.name}
             saving={promoteRows.isPending(row.id)}
             onCheckedChange={next => {
               void promoteRows
-                .run(row.id, () => updatePromote({ variables: { spaceId: row.id, promote: next } }))
+                .run(row.id, () => updatePromote({ variables: { id: row.id, promote: next } }))
                 .catch(() => {});
             }}
           />
         ),
-    });
-  }
+    },
+  ];
 
   return (
     <>
@@ -196,7 +195,7 @@ const CrdAdminSpacesPage = () => {
           </>
         )}
         onDelete={row => {
-          void deleteSpace({ variables: { spaceId: row.id } });
+          void deleteSpace({ variables: { id: row.id } });
         }}
         canDelete={row => row.canDelete}
       />

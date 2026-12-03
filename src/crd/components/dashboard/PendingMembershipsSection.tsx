@@ -18,5 +18,5 @@ function PendingMembershipsSection({ title, children }: PendingMembershipsSectio
   );
 }
 
-export { PendingMembershipsSection };
 export type { PendingMembershipsSectionProps };
+export { PendingMembershipsSection };

@@ -30,6 +30,8 @@ export type SpaceCardIdentityProps = {
    * identity block sits against a divider instead of the card's own edge.
    */
   bannerClassName?: string;
+  /** The Config feature lazy-loading (S30-LAZY-LOAD-FLAG): images load as they come into view. */
+  lazyLoading?: boolean;
 };
 
 /**
@@ -41,7 +43,13 @@ export type SpaceCardIdentityProps = {
  * divs — banner, body) so composing it inside `SpaceCard`'s `<article>` produces
  * the exact same DOM as before the extraction; no extra wrapper element.
  */
-export function SpaceCardIdentity({ space, onParentClick, nameSlot, bannerClassName }: SpaceCardIdentityProps) {
+export function SpaceCardIdentity({
+  space,
+  onParentClick,
+  nameSlot,
+  bannerClassName,
+  lazyLoading,
+}: SpaceCardIdentityProps) {
   const { t } = useTranslation(['crd-exploreSpaces', 'crd-common']);
 
   return (
@@ -53,7 +61,7 @@ export function SpaceCardIdentity({ space, onParentClick, nameSlot, bannerClassN
             <img
               src={fileImageSize(space.bannerImageUrl, 'card')}
               alt={space.name}
-              loading="lazy"
+              loading={lazyLoading ? 'lazy' : undefined}
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             />
           ) : (
@@ -124,7 +132,7 @@ export function SpaceCardIdentity({ space, onParentClick, nameSlot, bannerClassN
         {!space.hideAvatar && (
           <div className="absolute left-4 -bottom-[18px] z-10">
             <StackedAvatars
-              loading="lazy"
+              loading={lazyLoading ? 'lazy' : undefined}
               primary={{
                 initials: space.initials,
                 avatarColor: space.avatarColor,
@@ -193,7 +201,7 @@ export function SpaceCardIdentity({ space, onParentClick, nameSlot, bannerClassN
               e.stopPropagation();
             }}
           >
-            <CollapsibleTagList tags={space.tags} />
+            <CollapsibleTagList tags={space.tags} batched={lazyLoading} />
           </div>
         )}
       </div>
@@ -206,6 +214,7 @@ const MAX_VISIBLE_LEADS = 4;
 export type SpaceCardLeadsProps = {
   leads: SpaceLead[];
   className?: string;
+  lazyLoading?: boolean;
 };
 
 /**
@@ -213,7 +222,7 @@ export type SpaceCardLeadsProps = {
  * so the expanded card's footer (which additionally carries a call-to-action) can
  * reuse this exact block.
  */
-export function SpaceCardLeads({ leads, className }: SpaceCardLeadsProps) {
+export function SpaceCardLeads({ leads, className, lazyLoading }: SpaceCardLeadsProps) {
   const { t } = useTranslation(['crd-exploreSpaces', 'crd-common']);
 
   const visibleLeads = leads.slice(0, MAX_VISIBLE_LEADS);
@@ -237,7 +246,7 @@ export function SpaceCardLeads({ leads, className }: SpaceCardLeadsProps) {
                 key={lead.avatarUrl}
                 src={lead.avatarUrl}
                 alt=""
-                loading="lazy"
+                loading={lazyLoading ? 'lazy' : undefined}
                 className="peer invisible absolute inset-0 aspect-square size-full data-[loaded=true]:visible"
                 onLoad={event => {
                   event.currentTarget.dataset.loaded = 'true';

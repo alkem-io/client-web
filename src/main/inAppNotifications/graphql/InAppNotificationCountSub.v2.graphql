@@ -1,0 +1,4 @@
+# WP-LIVE1: the viewer's unread count, pushed on every inbox write (the bell; upstream InAppNotificationCountSub).
+subscription NotificationsUnreadCount {
+  notificationsUnreadCount
+}

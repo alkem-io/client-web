@@ -93,6 +93,15 @@
     "addReaction": "Ajouter une réaction",
     "options": "Options du chat"
   },
+  "reply": {
+    "action": "Répondre",
+    "replyingTo": "Réponse à {{name}}",
+    "you": "Vous",
+    "cancel": "Annuler la réponse",
+    "inReplyTo": "En réponse à",
+    "missing": "Message d'origine non disponible",
+    "attachment": "Pièce jointe"
+  },
   "sendConfirmation": {
     "title": "Message envoyé",
     "description": "Votre message a été envoyé sous forme de discussion privée.",

@@ -1,0 +1,11 @@
+mutation NativeCreateOrganization($blueprint: JSON!, $handle: String) {
+  createOrganization(blueprint: $blueprint, handle: $handle) {
+    node {
+      __typename
+      id
+      ... on Organization {
+        url
+      }
+    }
+  }
+}

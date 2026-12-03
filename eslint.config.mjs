@@ -1,5 +1,6 @@
 import tsParser from '@typescript-eslint/parser';
 import reactCompilerPlugin from 'eslint-plugin-react-compiler';
+import reactHooksPlugin from 'eslint-plugin-react-hooks';
 
 export default [
   {
@@ -30,6 +31,7 @@ export default [
     },
     plugins: {
       'react-compiler': reactCompilerPlugin,
+      'react-hooks': reactHooksPlugin,
     },
     rules: {
       'react-compiler/react-compiler': 'error',

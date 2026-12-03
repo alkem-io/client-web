@@ -191,22 +191,22 @@ describe('CallOverlayHost', () => {
     expect(api.stop).toHaveBeenCalled();
   });
 
-  it.each([
-    'io.element.join',
-    'set_always_on_screen',
-  ])('acknowledges %s from the call UI and keeps the call', async action => {
-    render(<CallOverlayHost />);
-    const api = await startCall();
-    const event = widgetAction(action);
-    act(() => {
-      api.emit(`action:${action}`, event);
-    });
-    expect(event.defaultPrevented).toBe(true);
-    expect(api.transport.reply).toHaveBeenCalledWith(event.detail, {});
-    expect(getCallOverlay()).not.toBeNull();
-    expect(screen.getByTestId('call-overlay')).toBeInTheDocument();
-    expect(api.stop).not.toHaveBeenCalled();
-  });
+  it.each(['io.element.join', 'set_always_on_screen'])(
+    'acknowledges %s from the call UI and keeps the call',
+    async action => {
+      render(<CallOverlayHost />);
+      const api = await startCall();
+      const event = widgetAction(action);
+      act(() => {
+        api.emit(`action:${action}`, event);
+      });
+      expect(event.defaultPrevented).toBe(true);
+      expect(api.transport.reply).toHaveBeenCalledWith(event.detail, {});
+      expect(getCallOverlay()).not.toBeNull();
+      expect(screen.getByTestId('call-overlay')).toBeInTheDocument();
+      expect(api.stop).not.toHaveBeenCalled();
+    }
+  );
 
   it('closes immediately when closed before joining', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });

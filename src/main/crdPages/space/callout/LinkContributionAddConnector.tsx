@@ -1,15 +1,16 @@
-import { useApolloClient } from '@apollo/client';
+import { type ApolloError, useApolloClient } from '@apollo/client';
 import { Link2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCreateLinkOnCalloutMutation } from '@/core/apollo/generated/apollo-hooks';
-import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
+import { useCalloutCreateResponseMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ContributionAddCard } from '@/crd/components/contribution/ContributionAddCard';
 import {
   LinkContributionDialog,
   type LinkContributionFormValues,
 } from '@/crd/components/contribution/LinkContributionDialog';
+import { linkResponseBlueprint } from '@/domain/collaboration/calloutContributions/documentResponseBlueprint';
 import useLoadingState from '@/domain/shared/utils/useLoadingState';
 import {
   StorageConfigContextProvider,
@@ -71,39 +72,40 @@ function LinkAddDialog({
   onCreated?: () => void;
 }) {
   const storageConfig = useStorageConfigContext();
-  // Temporary uploads, which the server relocates when a link adopts them. The client never deletes
-  // an upload: an abandoned one stays stored, and the server does not expire it yet.
-  const referenceUpload = useReferenceFileUpload(storageConfig, { temporaryLocation: true });
-  const [createLink] = useCreateLinkOnCalloutMutation();
+  // The client never deletes an upload: an abandoned one stays stored.
+  const referenceUpload = useReferenceFileUpload(storageConfig);
+  const [createResponse] = useCalloutCreateResponseMutation();
   const client = useApolloClient();
   const { t } = useTranslation('crd-space');
   const notify = useNotification();
+  const handleError = useApolloErrorHandler();
 
+  // A link response is a post under the callout with its one link (legacy createLinkOnCallout).
   const [handleSubmit, saving] = useLoadingState(async (rows: LinkContributionFormValues[]) => {
-    // Several rows report their failures in one message here, not one global toast per row.
+    // Several rows report their failures in one message here; one row shows the server's reason, as upstream's global
+    // error link did (#10654) — the native client has no global error link.
     const isBatch = rows.length > 1;
     // Create all rows in parallel, then refresh the list once after every row has settled: the
     // rows commit in no fixed order, so no single row's mutation can carry the refresh.
     const results = await Promise.allSettled(
       rows.map(row =>
-        createLink({
+        createResponse({
           variables: {
-            calloutId,
-            link: {
-              uri: row.url,
-              profile: {
-                displayName: row.displayName,
+            input: {
+              parent: calloutId,
+              blueprint: linkResponseBlueprint({
+                uri: row.url,
+                title: row.displayName,
                 description: row.description || undefined,
-              },
+              }),
             },
           },
-          ...(isBatch ? { context: OWN_ERROR_HANDLING } : {}),
         })
       )
     );
     if (results.some(result => result.status === 'fulfilled')) {
       try {
-        await client.refetchQueries({ include: ['CalloutDetails', 'CalloutContributions'] });
+        await client.refetchQueries({ include: ['SpaceTree'] });
       } catch {
         // The links exist; a failed list refresh only delays seeing them.
       }
@@ -111,6 +113,7 @@ function LinkAddDialog({
     const failed = results.flatMap((result, index) => (result.status === 'rejected' ? [index] : []));
     if (failed.length > 0) {
       if (isBatch) notify(t('callout.linksCreateFailed', { count: failed.length, total: rows.length }), 'error');
+      else handleError((results[0] as PromiseRejectedResult).reason as ApolloError);
       return failed;
     }
     onOpenChange(false);

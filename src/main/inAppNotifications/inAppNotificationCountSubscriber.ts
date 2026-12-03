@@ -1,18 +1,19 @@
 import { useEffect, useRef } from 'react';
-import {
-  InAppNotificationsUnreadCountDocument,
-  useNotificationsUnreadCountSubscription,
-} from '@/core/apollo/generated/apollo-hooks';
-import type { UserDetailsFragment } from '@/core/apollo/generated/graphql-schema';
+import { PlatformFeatureFlagName, type UserDetailsFragment } from '@/core/apollo/generated/graphql-schema';
+import { useNotificationsUnreadCountSubscription } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { playSound } from '@/core/sound/soundPlayer';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
-import { useInAppNotificationsContext } from '@/main/inAppNotifications/InAppNotificationsContext';
-import { NOTIFICATION_EVENT_TYPES } from '@/main/inAppNotifications/useInAppNotifications';
+import { useConfig } from '@/domain/platform/config/useConfig';
+import { useNativeInbox } from '@/main/inAppNotifications/native/NativeInboxProvider';
 import { shouldPlayNotificationSound } from './shouldPlayNotificationSound';
 
 export const InAppNotificationCountSubscriber = () => {
-  const { isEnabled } = useInAppNotificationsContext();
+  // The native inbox replaces upstream's InAppNotificationsProvider: it is there for a signed-in actor only. As
+  // useSubscribeToMore, nothing subscribes while the platform's Subscriptions flag is off.
+  const inbox = useNativeInbox();
+  const { isFeatureEnabled } = useConfig();
+  const isEnabled = !!inbox && isFeatureEnabled(PlatformFeatureFlagName.Subscriptions);
   const handleError = useApolloErrorHandler();
   const { userModel } = useCurrentUserContext();
 
@@ -42,7 +43,7 @@ export const InAppNotificationCountSubscriber = () => {
 
   useNotificationsUnreadCountSubscription({
     skip: !isEnabled,
-    onData: ({ client, data: subscriptionData }) => {
+    onData: ({ data: subscriptionData }) => {
       const { data, error } = subscriptionData;
 
       if (error) {
@@ -62,28 +63,8 @@ export const InAppNotificationCountSubscriber = () => {
       }
       previousCountRef.current = notificationsUnreadCount;
 
-      // Update the unread count query cache
-      client.cache.updateQuery(
-        {
-          query: InAppNotificationsUnreadCountDocument,
-          variables: {
-            types: NOTIFICATION_EVENT_TYPES,
-          },
-        },
-        existingData => {
-          if (!existingData?.me) {
-            return existingData;
-          }
-
-          return {
-            ...existingData,
-            me: {
-              ...existingData.me,
-              notificationsUnreadCount,
-            },
-          };
-        }
-      );
+      // The bell, its tab dots and an open list follow the native inbox read (upstream updated its count query).
+      inbox?.refresh();
     },
   });
 

@@ -92,15 +92,16 @@ describe('useKratosLogout', () => {
     // HTTP error status resolves normally. Reporting 'ended' without inspecting
     // the response would let the caller's step-up gate proceed on a Kratos
     // session that is provably still alive.
-    it.each([
-      400, 401, 403, 500, 502,
-    ])("reports 'failed' when the logout URL answers HTTP %i — the session may still be live", async status => {
-      mockCreateBrowserLogoutFlow.mockResolvedValue({ data: { logout_url: 'https://identity.test/logout?token=1' } });
-      (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(new Response(null, { status }));
-      const { result } = renderHook(() => useKratosLogout());
+    it.each([400, 401, 403, 500, 502])(
+      "reports 'failed' when the logout URL answers HTTP %i — the session may still be live",
+      async status => {
+        mockCreateBrowserLogoutFlow.mockResolvedValue({ data: { logout_url: 'https://identity.test/logout?token=1' } });
+        (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(new Response(null, { status }));
+        const { result } = renderHook(() => useKratosLogout());
 
-      await expect(result.current.endKratosSsoSession()).resolves.toBe('failed');
-    });
+        await expect(result.current.endKratosSsoSession()).resolves.toBe('failed');
+      }
+    );
 
     it("reports 'ended' on an opaque redirect — Kratos's normal answer under redirect:'manual'", async () => {
       mockCreateBrowserLogoutFlow.mockResolvedValue({ data: { logout_url: 'https://identity.test/logout?token=1' } });
