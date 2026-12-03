@@ -38,10 +38,16 @@ export function sessionEndpoint(value: string): string {
   return url.origin;
 }
 
-export function matrixSessionFetch(base: string, instance: string, lifetime: AbortSignal): typeof fetch {
+/** `abortSync` abandons the in-flight `/sync` request only; other requests and later syncs are untouched. */
+export function matrixSessionFetch(
+  base: string,
+  instance: string,
+  lifetime: AbortSignal
+): typeof fetch & { abortSync: () => void } {
   const endpoint = sessionEndpoint(base);
   const syncPath = new URL(`${endpoint}/_matrix/client/v3/sync`).pathname;
-  return (input, init) => {
+  let sync: AbortController | undefined;
+  const send: typeof fetch = (input, init) => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request?.url ?? String(input), window.location.origin);
     const headers = new Headers(init?.headers ?? request?.headers);
@@ -54,19 +60,24 @@ export function matrixSessionFetch(base: string, instance: string, lifetime: Abo
     }
     headers.set('X-Alkemio-Client', 'web');
     headers.set('X-Alkemio-Client-Instance', instance);
+    const signals = [lifetime];
     const caller = init?.signal ?? request?.signal;
+    if (caller) signals.push(caller);
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
     if (method === 'GET' && url.pathname === syncPath) {
       const query = url.search;
       appendMatrixSyncRooms(url.searchParams);
       if (url.search !== query) input = request ? new Request(url, request) : url;
+      sync = new AbortController();
+      signals.push(sync.signal);
     }
     return fetch(input, {
       ...init,
       headers,
       credentials: 'same-origin',
       redirect: 'error',
-      signal: caller ? AbortSignal.any([caller, lifetime]) : lifetime,
+      signal: AbortSignal.any(signals),
     });
   };
+  return Object.assign(send, { abortSync: () => sync?.abort() });
 }

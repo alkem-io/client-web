@@ -1,13 +1,16 @@
-import { act, render, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Navigate } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { V2FoundationQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { foundationTestData, memberFoundationTestData } from '@/core/foundation/foundationTestData';
 import { NativeFoundationContext } from '@/core/foundation/NativeFoundationProvider';
 import { MatrixSession } from './MatrixSessionProvider';
 import { establishSession } from './sessionController';
 
-vi.mock('./sessionController', () => ({ establishSession: vi.fn() }));
+vi.mock('./sessionController', async importOriginal => ({
+  ...(await importOriginal<typeof import('./sessionController')>()),
+  establishSession: vi.fn(),
+}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 const endpoint = '/';
@@ -19,15 +22,19 @@ const matrix = {
   expiresAt: '2099-01-01T00:00:00Z',
 };
 
-const mount = (data: V2FoundationQuery, pathname = '/spaces') => (
+const mount = (data: V2FoundationQuery, pathname = '/spaces', refetch = vi.fn(), to?: string) => (
   <MemoryRouter initialEntries={[pathname]}>
-    <NativeFoundationContext value={{ data, loading: false, error: undefined, refetch: vi.fn() }}>
+    <NativeFoundationContext value={{ data, loading: false, error: undefined, refetch }}>
+      {to && <Navigate to={to} />}
       <MatrixSession sessionBaseUrl={endpoint} />
     </NativeFoundationContext>
   </MemoryRouter>
 );
 
-afterEach(() => bootstrap.mockReset());
+afterEach(() => {
+  bootstrap.mockReset();
+  vi.useRealTimers();
+});
 
 it('starts a platform-session client only for the admitted viewer and aborts its lifetime when signed out', async () => {
   bootstrap.mockImplementation(async (_, __, signal) => {
@@ -77,4 +84,94 @@ it('aborts the session on pagehide and restarts it only on a history-cache resto
   expect(second.aborted).toBe(true);
   act(restore);
   expect(bootstrap).toHaveBeenCalledTimes(2);
+});
+
+describe('restarting an ended or failed session', () => {
+  const admitted = { viewer: { ...viewer, matrix } };
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it('restarts with a doubling back-off capped at 60 s, stops after six attempts and resumes on a wake signal', async () => {
+    vi.useFakeTimers();
+    bootstrap.mockRejectedValue(new Error('gateway unavailable'));
+    render(mount(admitted));
+    await advance(0);
+    expect(bootstrap).toHaveBeenCalledTimes(1);
+
+    for (const [index, delay] of [2000, 4000, 8000, 16_000, 32_000, 60_000].entries()) {
+      await advance(delay - 1);
+      expect(bootstrap).toHaveBeenCalledTimes(index + 1);
+      await advance(1);
+      expect(bootstrap).toHaveBeenCalledTimes(index + 2);
+    }
+    await advance(600_000);
+    expect(bootstrap).toHaveBeenCalledTimes(7);
+    expect(screen.getByRole('alert')).toBeTruthy();
+
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    expect(bootstrap).toHaveBeenCalledTimes(8);
+    await advance(2000);
+    expect(bootstrap).toHaveBeenCalledTimes(9);
+  });
+
+  it('starts the back-off over once a session reached a healthy sync', async () => {
+    vi.useFakeTimers();
+    bootstrap.mockRejectedValue(new Error('gateway unavailable'));
+    render(mount(admitted));
+    await advance(2000);
+    bootstrap.mockImplementationOnce(async (_, __, ___, onSynced) => {
+      onSynced?.();
+      throw new Error('sync rejected');
+    });
+    await advance(4000);
+    expect(bootstrap).toHaveBeenCalledTimes(3);
+    await advance(2000);
+    expect(bootstrap).toHaveBeenCalledTimes(4);
+  });
+
+  it('refetches the foundation when the session ends, and restarts it', async () => {
+    vi.useFakeTimers();
+    const refetch = vi.fn();
+    bootstrap.mockResolvedValueOnce(undefined).mockImplementation(async (_, __, signal) => {
+      await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+    });
+    render(mount(admitted, '/spaces', refetch));
+    await advance(0);
+    expect(refetch).toHaveBeenCalledOnce();
+    await advance(2000);
+    expect(bootstrap).toHaveBeenCalledTimes(2);
+    expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  it('refetches the foundation instead of retrying a credential that has expired', async () => {
+    vi.useFakeTimers();
+    const refetch = vi.fn();
+    bootstrap.mockRejectedValue(new Error('Matrix session metadata is invalid or expired'));
+    const expired = { viewer: { ...viewer, matrix: { ...matrix, expiresAt: '2000-01-01T00:00:00Z' } } };
+    render(mount(expired, '/spaces', refetch));
+    await advance(60_000);
+    expect(bootstrap).toHaveBeenCalledTimes(1);
+    expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  it.each(['pagehide', 'the logout route'])('never restarts after %s', async leave => {
+    vi.useFakeTimers();
+    bootstrap.mockRejectedValue(new Error('gateway unavailable'));
+    const { rerender } = render(mount(admitted));
+    await advance(0);
+    if (leave === 'pagehide') act(() => void window.dispatchEvent(new PageTransitionEvent('pagehide')));
+    else rerender(mount(admitted, '/spaces', vi.fn(), '/logout'));
+    await advance(600_000);
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    expect(bootstrap).toHaveBeenCalledTimes(1);
+  });
+
+  it('never restarts once the viewer is signed out', async () => {
+    vi.useFakeTimers();
+    bootstrap.mockRejectedValue(new Error('gateway unavailable'));
+    const { rerender } = render(mount(admitted));
+    await advance(0);
+    rerender(mount(foundationTestData()));
+    await advance(600_000);
+    expect(bootstrap).toHaveBeenCalledTimes(1);
+  });
 });

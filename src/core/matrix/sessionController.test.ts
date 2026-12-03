@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getActiveClient, isSessionEstablishing } from './activeClient';
 import { stopActiveSession } from './activeSession';
-import { establishSession } from './sessionController';
+import { establishSession, onWake } from './sessionController';
 
 const { createClient, quietSdkLogging } = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -10,7 +10,7 @@ const { createClient, quietSdkLogging } = vi.hoisted(() => ({
 vi.mock('matrix-js-sdk', () => ({
   ClientEvent: { Sync: 'sync' },
   HttpApiEvent: { SessionLoggedOut: 'logout' },
-  SyncState: { Prepared: 'PREPARED', Reconnecting: 'RECONNECTING', Error: 'ERROR' },
+  SyncState: { Prepared: 'PREPARED', Syncing: 'SYNCING', Reconnecting: 'RECONNECTING', Error: 'ERROR' },
   createClient,
 }));
 vi.mock('./sdkLogging', () => ({ quietSdkLogging }));
@@ -78,6 +78,60 @@ describe('the Matrix platform session', () => {
     expect(sync.stopClient).toHaveBeenCalledOnce();
   });
 
+  it('abandons a hung sync on a wake signal and stops listening once the session stops', async () => {
+    const lifetime = new AbortController();
+    const callbacks = new Map<string, (state?: string) => void>();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_input: unknown, init: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+          })
+      )
+    );
+    let hung: Promise<Response> | undefined;
+    const sync = {
+      cachedRtcTransports: { start: vi.fn() },
+      cachedWellKnown: { start: vi.fn() },
+      on: vi.fn((event: string, callback: (state?: string) => void) => callbacks.set(event, callback)),
+      getSyncState: vi.fn(() => 'SYNCING'),
+      retryImmediately: vi.fn(() => true),
+      // Stands in for the SDK's sync loop: a failed sync request moves it to RECONNECTING.
+      startClient: vi.fn(async () => {
+        hung = createClient.mock.calls[1][0].fetchFn('/_matrix/client/v3/sync?since=cursor', {});
+        hung?.catch(() => callbacks.get('sync')?.('RECONNECTING'));
+      }),
+      stopClient: vi.fn(),
+    };
+    createClient
+      .mockReturnValueOnce({ whoami: vi.fn().mockResolvedValue({ user_id: access.userId, device_id: 'TAB' }) })
+      .mockReturnValueOnce(sync);
+    const onSynced = vi.fn();
+
+    const running = establishSession(base, access, lifetime.signal, onSynced);
+    await vi.waitFor(() => expect(sync.startClient).toHaveBeenCalledOnce());
+    callbacks.get('sync')?.('PREPARED');
+    expect(onSynced).toHaveBeenCalledOnce();
+
+    window.dispatchEvent(new Event('online'));
+    await expect(hung).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(sync.retryImmediately).toHaveBeenCalledOnce());
+    // Only the failure the wake caused is retried at once; later ones keep the SDK's back-off.
+    callbacks.get('sync')?.('RECONNECTING');
+    expect(sync.retryImmediately).toHaveBeenCalledOnce();
+
+    // Not syncing: nothing to abandon, only the SDK's wait is cut short.
+    sync.getSyncState.mockReturnValue('ERROR');
+    window.dispatchEvent(new Event('online'));
+    expect(sync.retryImmediately).toHaveBeenCalledTimes(2);
+
+    expect(stopActiveSession()).toBe(true);
+    await running;
+    window.dispatchEvent(new Event('online'));
+    expect(sync.retryImmediately).toHaveBeenCalledTimes(2);
+  });
+
   it('rejects an unexpected whoami result before starting sync', async () => {
     createClient.mockReturnValue({
       whoami: vi.fn().mockResolvedValue({ user_id: '@other:platform.example.test', device_id: 'TAB' }),
@@ -86,5 +140,53 @@ describe('the Matrix platform session', () => {
     expect(createClient).toHaveBeenCalledTimes(1);
     expect(getActiveClient()).toBe(null);
     expect(isSessionEstablishing()).toBe(false);
+  });
+});
+
+describe('the chat wake signal', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const setVisibility = (state: DocumentVisibilityState) => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  it('fires on return after at least 30 s hidden, never after a shorter absence', () => {
+    const wake = vi.fn();
+    const off = onWake(wake);
+    setVisibility('hidden');
+    vi.setSystemTime(Date.now() + 29_999);
+    setVisibility('visible');
+    expect(wake).not.toHaveBeenCalled();
+
+    setVisibility('hidden');
+    vi.setSystemTime(Date.now() + 30_000);
+    setVisibility('visible');
+    expect(wake).toHaveBeenCalledOnce();
+    off();
+  });
+
+  it('fires when a visible page was suspended, which the wall clock shows, and not while hidden', () => {
+    const wake = vi.fn();
+    const off = onWake(wake);
+    vi.advanceTimersByTime(60_000);
+    expect(wake).not.toHaveBeenCalled();
+
+    vi.setSystemTime(Date.now() + 30_000);
+    vi.advanceTimersByTime(10_000);
+    expect(wake).toHaveBeenCalledOnce();
+
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    vi.setSystemTime(Date.now() + 60_000);
+    vi.advanceTimersByTime(10_000);
+    expect(wake).toHaveBeenCalledOnce();
+
+    off();
+    window.dispatchEvent(new Event('online'));
+    expect(wake).toHaveBeenCalledOnce();
   });
 });

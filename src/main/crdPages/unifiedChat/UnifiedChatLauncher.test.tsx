@@ -6,9 +6,9 @@ import { UnifiedChatLauncher } from './UnifiedChatLauncher';
 import { UnifiedChatPanelConnector } from './UnifiedChatPanelConnector';
 
 const messaging = { isEnabled: true, isOpen: false, setIsOpen: vi.fn(), openRequestCount: 0 };
-const client = Object.assign(new EventEmitter(), { getSyncState: () => 'SYNCING' });
+let syncState = 'SYNCING';
+const client = Object.assign(new EventEmitter(), { getSyncState: () => syncState });
 
-vi.mock('@/core/appMode/isAppMode', () => ({ isAppMode: () => true }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/core/matrix/activeClient', () => ({
   useMatrixClient: () => client,
@@ -26,38 +26,32 @@ vi.mock('./UnifiedChatPanelConnector', () => ({
   )),
 }));
 
-const setVisibility = (state: DocumentVisibilityState) => {
-  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+const sync = (state: string) =>
   act(() => {
-    document.dispatchEvent(new Event('visibilitychange'));
+    syncState = state;
+    client.emit('sync', state);
   });
-};
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 it('tells the panel the sync is catching up when the app resumed before the panel opened', async () => {
-  vi.useFakeTimers();
   const { rerender } = render(<UnifiedChatLauncher />);
 
-  // The app comes back to the foreground (notification tap) while the panel is still closed.
-  setVisibility('hidden');
-  vi.advanceTimersByTime(60_000);
-  setVisibility('visible');
+  // The app comes back to the foreground (notification tap) while the panel is still closed,
+  // and the session abandons its stale sync.
+  sync('RECONNECTING');
   messaging.isOpen = true;
   rerender(<UnifiedChatLauncher />);
-  // The panel is a lazy module: let it resolve (promises are not faked).
+  // The panel is a lazy module: let it resolve.
   await act(async () => {
     await import('./UnifiedChatPanelConnector');
   });
   expect(screen.getByLabelText('panel').textContent).toBe('true');
 
   // The next completed sync ends it.
-  act(() => {
-    client.emit('sync', 'SYNCING');
-  });
+  sync('SYNCING');
   expect(screen.getByLabelText('panel').textContent).toBe('false');
 });
 

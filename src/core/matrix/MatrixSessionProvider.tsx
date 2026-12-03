@@ -4,10 +4,10 @@ import { useMatch } from 'react-router-dom';
 import { AUTH_LOGOUT_PATH } from '@/core/auth/authentication/constants/authentication.constants';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import { setSessionEstablishing, useMatrixClient } from './activeClient';
-import { establishSession } from './sessionController';
+import { establishSession, onWake } from './sessionController';
 
 export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
-  const { data } = useNativeFoundation();
+  const { data, refetch } = useNativeFoundation();
   const loggingOut = useMatch(AUTH_LOGOUT_PATH);
   const access = !loggingOut && data?.viewer.session.authenticated ? data.viewer.matrix : undefined;
   const { userId, expiresAt, sessionBaseUrl: issuedEndpoint } = access ?? {};
@@ -18,22 +18,49 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
   useEffect(() => {
     if (!userId || !expiresAt || !issuedEndpoint || !sessionBaseUrl) return;
     let active: AbortController | undefined;
+    let attempts = 0;
+    // Cancels the scheduled restart, or the wait for a wake signal once the restarts ran out.
+    let cancelRestart = () => {};
     const start = () => {
       if (active) return;
+      cancelRestart();
       const lifetime = new AbortController();
       active = lifetime;
       setFailed(false);
-      void establishSession(sessionBaseUrl, { userId, expiresAt, sessionBaseUrl: issuedEndpoint }, lifetime.signal)
-        .then(() => {
-          if (!lifetime.signal.aborted) setFailed(true);
-        })
-        .catch(() => {
-          if (!lifetime.signal.aborted) setFailed(true);
-        });
+      const settle = (ended: boolean) => {
+        if (lifetime.signal.aborted) return;
+        active = undefined;
+        setFailed(true);
+        const expired = !(Date.parse(expiresAt) > Date.now());
+        // The platform session may be gone: the foundation says so, and a signed-out viewer stops this effect.
+        if (ended || expired) void refetch();
+        if (attempts < 6 && !expired) {
+          const timer = setTimeout(start, Math.min(2000 * 2 ** attempts, 60_000));
+          attempts += 1;
+          cancelRestart = () => clearTimeout(timer);
+        } else {
+          cancelRestart = onWake(() => {
+            attempts = 0;
+            start();
+          });
+        }
+      };
+      void establishSession(
+        sessionBaseUrl,
+        { userId, expiresAt, sessionBaseUrl: issuedEndpoint },
+        lifetime.signal,
+        () => {
+          attempts = 0;
+        }
+      ).then(
+        () => settle(true),
+        () => settle(false)
+      );
     };
     const stop = () => {
       active?.abort();
       active = undefined;
+      cancelRestart();
       setSessionEstablishing(false);
     };
     const restore = (event: PageTransitionEvent) => {
