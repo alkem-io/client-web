@@ -36,6 +36,9 @@ const calls = vi.hoisted(() => ({
   profiles: new Map<string, { displayName: string; kind?: string }>(),
   profileIds: [] as string[],
 }));
+vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
+  useMentionableContributors: () => ({ searchMentions: async () => [], mentionedUsers: () => [] }),
+}));
 vi.mock('@/main/userMessaging/calls/useCallEligibility', async importOriginal => ({
   ...(await importOriginal<typeof import('@/main/userMessaging/calls/useCallEligibility')>()),
   useCallEligibility: (conversation: unknown) => {

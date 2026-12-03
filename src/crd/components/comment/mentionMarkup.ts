@@ -17,6 +17,9 @@ const buildMentionPattern = () => /\[@([^\]]+?)\]\(([^)]+?)\)/g;
 export const mentionIds = (value: string): string[] =>
   Array.from(value.matchAll(buildMentionPattern()), match => match[2]);
 
+/** `value` with every `[@name](id)` mention token reduced to the `@name` a reader sees, for plain-text previews. */
+export const mentionsAsPlainText = (value: string): string => value.replace(buildMentionPattern(), '@$1');
+
 /** TEMP: VCs disabled (#10398) — number of `[@name](id)` mention tokens in `value` that point at `id`. */
 export const countMentionsOf = (value: string, id: string): number =>
   mentionIds(value).filter(mentionId => mentionId === id).length;
