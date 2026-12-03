@@ -73,16 +73,13 @@ export async function establishSession(
         signal.addEventListener('abort', () => resolve(), { once: true });
       });
       client.on(HttpApiEvent.SessionLoggedOut, stop);
-      // After abandoning a hung sync, skip the SDK's 2-7 s wait before it reconnects.
+      // On a wake, abandon a sync that hung and skip the SDK's 2-7 s wait before it reconnects:
+      // at once if it is already waiting, otherwise when the abandoned sync fails.
       let retryOnFailure = false;
       const offWake = onWake(() => {
-        const state = client.getSyncState();
-        if (state === SyncState.Prepared || state === SyncState.Syncing) {
-          retryOnFailure = true;
-          fetchFn.abortSync();
-        } else {
-          client.retryImmediately();
-        }
+        retryOnFailure = true;
+        fetchFn.abortSync();
+        client.retryImmediately();
       });
       client.on(ClientEvent.Sync, state => {
         if (signal.aborted) return;

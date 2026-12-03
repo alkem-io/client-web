@@ -31,13 +31,14 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
       const settle = (ended: boolean) => {
         if (lifetime.signal.aborted) return;
         active = undefined;
-        // A session that lasted was healthy, so its end starts the back-off over.
-        if (Date.now() - startedAt >= 60_000) attempts = 0;
-        const expired = !(Date.parse(expiresAt) > Date.now());
-        // The platform session may be gone: the foundation says so, and a signed-out viewer stops this effect.
-        if (ended || expired) void refetch().catch(() => undefined);
-        if (attempts < 6 && !expired) {
-          const timer = setTimeout(start, Math.min(2000 * 2 ** attempts, 60_000));
+        // A session that ran for a minute was healthy, so its end starts the back-off over.
+        if (ended && Date.now() - startedAt >= 60_000) attempts = 0;
+        // The platform session may be gone or renewed: the foundation says so. A signed-out viewer stops
+        // this effect and a new expiry restarts it; until then an expired credential fails each start locally.
+        if (ended || !(Date.parse(expiresAt) > Date.now())) void refetch().catch(() => undefined);
+        if (attempts < 6) {
+          // Spread out, so tabs whose sessions ended together do not come back in step.
+          const timer = setTimeout(start, Math.min(2000 * 2 ** attempts, 60_000) * (0.5 + Math.random()));
           attempts += 1;
           cancelRestart = () => clearTimeout(timer);
         } else {
@@ -64,7 +65,9 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
       setSessionEstablishing(false);
     };
     const restore = (event: PageTransitionEvent) => {
-      if (event.persisted) start();
+      if (!event.persisted) return;
+      attempts = 0;
+      start();
     };
     // A document navigation doesn't unmount React before the browser cancels its in-flight requests.
     window.addEventListener('pagehide', stop);

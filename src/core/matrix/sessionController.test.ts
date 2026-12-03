@@ -95,7 +95,6 @@ describe('the Matrix platform session', () => {
       cachedRtcTransports: { start: vi.fn() },
       cachedWellKnown: { start: vi.fn() },
       on: vi.fn((event: string, callback: (state?: string) => void) => callbacks.set(event, callback)),
-      getSyncState: vi.fn(() => 'SYNCING'),
       retryImmediately: vi.fn(() => true),
       // Stands in for the SDK's sync loop: a failed sync request moves it to RECONNECTING.
       startClient: vi.fn(async () => {
@@ -111,22 +110,31 @@ describe('the Matrix platform session', () => {
     await vi.waitFor(() => expect(sync.startClient).toHaveBeenCalledOnce());
     callbacks.get('sync')?.('PREPARED');
 
+    // A sync younger than its long-poll is healthy: a wake leaves it alone and only pokes the SDK.
+    const started = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(started);
+    window.dispatchEvent(new Event('online'));
+    expect(fetch).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ signal: expect.objectContaining({ aborted: false }) })
+    );
+    expect(sync.retryImmediately).toHaveBeenCalledTimes(1);
+    callbacks.get('sync')?.('SYNCING');
+
+    // Thirty seconds on it is dead, whatever state the SDK is in: abandoned, and retried when the SDK reports the failure.
+    now.mockReturnValue(started + 30_000);
     window.dispatchEvent(new Event('online'));
     await expect(hung).rejects.toMatchObject({ name: 'AbortError' });
-    await vi.waitFor(() => expect(sync.retryImmediately).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(sync.retryImmediately).toHaveBeenCalledTimes(3));
     // Only the failure the wake caused is retried at once; later ones keep the SDK's back-off.
     callbacks.get('sync')?.('RECONNECTING');
-    expect(sync.retryImmediately).toHaveBeenCalledOnce();
-
-    // Not syncing: nothing to abandon, only the SDK's wait is cut short.
-    sync.getSyncState.mockReturnValue('ERROR');
-    window.dispatchEvent(new Event('online'));
-    expect(sync.retryImmediately).toHaveBeenCalledTimes(2);
+    expect(sync.retryImmediately).toHaveBeenCalledTimes(3);
+    now.mockRestore();
 
     expect(stopActiveSession()).toBe(true);
     await running;
     window.dispatchEvent(new Event('online'));
-    expect(sync.retryImmediately).toHaveBeenCalledTimes(2);
+    expect(sync.retryImmediately).toHaveBeenCalledTimes(3);
   });
 
   it('rejects an unexpected whoami result before starting sync', async () => {

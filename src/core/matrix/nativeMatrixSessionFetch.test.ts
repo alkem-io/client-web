@@ -93,7 +93,7 @@ describe('Matrix platform session transport', () => {
     }
   });
 
-  it('aborts only the in-flight sync, leaving other Matrix requests and later syncs running', async () => {
+  it('aborts only an in-flight sync that is 30 s old, leaving a younger sync, other requests and later syncs running', async () => {
     const fetch = vi.fn(
       (_input: unknown, init: RequestInit) =>
         new Promise<Response>((_resolve, reject) => {
@@ -101,16 +101,25 @@ describe('Matrix platform session transport', () => {
         })
     );
     vi.stubGlobal('fetch', fetch);
+    const started = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(started);
     const request = matrixSessionFetch('/', 'web-tab', new AbortController().signal);
     const hung = request('/_matrix/client/v3/sync?since=cursor', { signal: new AbortController().signal });
     void request('/_matrix/client/v3/rooms/room/messages');
 
+    now.mockReturnValue(started + 29_999);
+    request.abortSync();
+    expect(fetch.mock.calls[0][1].signal?.aborted).toBe(false);
+
+    now.mockReturnValue(started + 30_000);
     request.abortSync();
     await expect(hung).rejects.toMatchObject({ name: 'AbortError' });
     expect(fetch.mock.calls[1][1].signal?.aborted).toBe(false);
 
     void request('/_matrix/client/v3/sync?since=next');
+    request.abortSync();
     expect(fetch.mock.calls[2][1].signal?.aborted).toBe(false);
+    now.mockRestore();
   });
 
   it('keeps each SDK request tied to the platform session after response headers arrive', async () => {
