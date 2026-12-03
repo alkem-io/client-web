@@ -29,12 +29,11 @@ export function onWake(wake: () => void): () => void {
   };
 }
 
-/** Settles when the session ends (resolves) or cannot start (rejects); `onSynced` runs on each first sync. */
+/** Settles when the session ends (resolves) or cannot start (rejects). */
 export async function establishSession(
   configEndpoint: string,
   access: MatrixAccess,
-  lifetime: AbortSignal,
-  onSynced?: () => void
+  lifetime: AbortSignal
 ): Promise<void> {
   if (lifetime.aborted) return;
   const baseUrl = sessionEndpoint(configEndpoint);
@@ -93,7 +92,6 @@ export async function establishSession(
         }
         if (state === SyncState.Prepared) {
           setActiveClient(client);
-          onSynced?.();
         }
         if (state === SyncState.Prepared || state === SyncState.Reconnecting || state === SyncState.Error) {
           setSessionEstablishing(false);

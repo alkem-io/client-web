@@ -27,10 +27,12 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
       const lifetime = new AbortController();
       active = lifetime;
       setFailed(false);
+      const startedAt = Date.now();
       const settle = (ended: boolean) => {
         if (lifetime.signal.aborted) return;
         active = undefined;
-        setFailed(true);
+        // A session that lasted was healthy, so its end starts the back-off over.
+        if (Date.now() - startedAt >= 60_000) attempts = 0;
         const expired = !(Date.parse(expiresAt) > Date.now());
         // The platform session may be gone: the foundation says so, and a signed-out viewer stops this effect.
         if (ended || expired) void refetch().catch(() => undefined);
@@ -39,6 +41,7 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
           attempts += 1;
           cancelRestart = () => clearTimeout(timer);
         } else {
+          setFailed(true);
           cancelRestart = onWake(() => {
             attempts = 0;
             start();
@@ -48,10 +51,7 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
       void establishSession(
         sessionBaseUrl,
         { userId, expiresAt, sessionBaseUrl: issuedEndpoint },
-        lifetime.signal,
-        () => {
-          attempts = 0;
-        }
+        lifetime.signal
       ).then(
         () => settle(true),
         () => settle(false)

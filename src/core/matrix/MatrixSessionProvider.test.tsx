@@ -105,6 +105,8 @@ describe('restarting an ended or failed session', () => {
     for (const [index, delay] of [2000, 4000, 8000, 16_000, 32_000, 60_000].entries()) {
       await advance(delay - 1);
       expect(bootstrap).toHaveBeenCalledTimes(index + 1);
+      // The alert marks restarts that ran out, not a restart that is on its way.
+      expect(screen.queryByRole('alert')).toBeNull();
       await advance(1);
       expect(bootstrap).toHaveBeenCalledTimes(index + 2);
     }
@@ -118,19 +120,23 @@ describe('restarting an ended or failed session', () => {
     expect(bootstrap).toHaveBeenCalledTimes(9);
   });
 
-  it('starts the back-off over once a session reached a healthy sync', async () => {
+  it('starts the back-off over once a session lasted a minute, and not after a shorter one', async () => {
     vi.useFakeTimers();
     bootstrap.mockRejectedValue(new Error('gateway unavailable'));
     render(mount(admitted));
     await advance(2000);
-    bootstrap.mockImplementationOnce(async (_, __, ___, onSynced) => {
-      onSynced?.();
-      throw new Error('sync rejected');
-    });
-    await advance(4000);
+    // The third session ends after 59 s: the back-off carries on at 8 s.
+    bootstrap.mockImplementationOnce(() => new Promise<void>(resolve => setTimeout(resolve, 59_000)));
+    await advance(4000 + 59_000);
     expect(bootstrap).toHaveBeenCalledTimes(3);
-    await advance(2000);
+    await advance(7999);
+    expect(bootstrap).toHaveBeenCalledTimes(3);
+    // The fourth lasts 60 s: the next restart comes after 2 s again.
+    bootstrap.mockImplementationOnce(() => new Promise<void>(resolve => setTimeout(resolve, 60_000)));
+    await advance(1 + 60_000);
     expect(bootstrap).toHaveBeenCalledTimes(4);
+    await advance(2000);
+    expect(bootstrap).toHaveBeenCalledTimes(5);
   });
 
   it('refetches the foundation when the session ends, and restarts it', async () => {

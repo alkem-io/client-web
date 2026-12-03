@@ -107,12 +107,9 @@ describe('the Matrix platform session', () => {
     createClient
       .mockReturnValueOnce({ whoami: vi.fn().mockResolvedValue({ user_id: access.userId, device_id: 'TAB' }) })
       .mockReturnValueOnce(sync);
-    const onSynced = vi.fn();
-
-    const running = establishSession(base, access, lifetime.signal, onSynced);
+    const running = establishSession(base, access, lifetime.signal);
     await vi.waitFor(() => expect(sync.startClient).toHaveBeenCalledOnce());
     callbacks.get('sync')?.('PREPARED');
-    expect(onSynced).toHaveBeenCalledOnce();
 
     window.dispatchEvent(new Event('online'));
     await expect(hung).rejects.toMatchObject({ name: 'AbortError' });
