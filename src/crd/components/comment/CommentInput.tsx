@@ -471,7 +471,12 @@ export function CommentInput({
                   // fixed overlay just above the input, or just below it when
                   // there is too little room above, so it stays near the text
                   // the user is typing while still being fully tappable.
-                  let mobileStyle: CSSProperties | undefined;
+                  // On a wider screen react-mentions anchors the list at the caret, or, when it would
+                  // overflow the input, at the input's right edge. A list wider than a narrow input (the
+                  // chat panel's) then sticks out past its left edge, where the panel clips it, so it is
+                  // never wider than the input.
+                  const inputWidth = textareaRef.current?.offsetWidth;
+                  let listStyle: CSSProperties | undefined = inputWidth ? { maxWidth: `${inputWidth}px` } : undefined;
                   if (isSmallScreen) {
                     const input = textareaRef.current;
                     const inputRect = input?.getBoundingClientRect();
@@ -494,7 +499,7 @@ export function CommentInput({
                       listTop -
                       MOBILE_LIST_INPUT_GAP;
                     const opensAbove = roomAbove >= MOBILE_LIST_MIN_HEIGHT || roomAbove >= roomBelow;
-                    mobileStyle = {
+                    listStyle = {
                       position: 'fixed',
                       left: '0.5rem',
                       right: '0.5rem',
@@ -510,7 +515,7 @@ export function CommentInput({
                         'overflow-y-auto rounded-md border border-border bg-popover shadow-md',
                         !isSmallScreen && 'max-h-72 w-72 max-w-[calc(100vw-1rem)]'
                       )}
-                      style={mobileStyle}
+                      style={listStyle}
                     >
                       {children}
                     </div>
