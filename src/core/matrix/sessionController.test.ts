@@ -19,7 +19,6 @@ const base = '/';
 const access = {
   userId: '@actor:platform.example.test',
   sessionBaseUrl: base,
-  expiresAt: '2099-01-01T00:00:00Z',
 };
 
 describe('the Matrix platform session', () => {

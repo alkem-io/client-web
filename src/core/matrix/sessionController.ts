@@ -4,7 +4,7 @@ import { registerActiveSession, unregisterActiveSession } from './activeSession'
 import { matrixSessionFetch, sessionEndpoint, withTabInstance } from './nativeMatrixSessionFetch';
 import { quietSdkLogging } from './sdkLogging';
 
-type MatrixAccess = { userId: string; sessionBaseUrl: string; expiresAt: string };
+type MatrixAccess = { userId: string; sessionBaseUrl: string };
 
 /**
  * Calls `wake` when chat's sync connection is likely dead: the page was not seen
@@ -38,8 +38,8 @@ export async function establishSession(
 ): Promise<void> {
   if (lifetime.aborted) return;
   const baseUrl = sessionEndpoint(configEndpoint);
-  if (sessionEndpoint(access.sessionBaseUrl) !== baseUrl || !(Date.parse(access.expiresAt) > Date.now())) {
-    throw new Error('Matrix session metadata is invalid or expired');
+  if (sessionEndpoint(access.sessionBaseUrl) !== baseUrl) {
+    throw new Error('Matrix session metadata is invalid');
   }
 
   const controller = new AbortController();

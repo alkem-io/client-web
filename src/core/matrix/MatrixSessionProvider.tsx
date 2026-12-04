@@ -6,17 +6,21 @@ import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider'
 import { setSessionEstablishing, useMatrixClient } from './activeClient';
 import { establishSession, onWake } from './sessionController';
 
+/** The chat server's answer to a platform session it no longer accepts. */
+const sessionRefused = (error: unknown): boolean =>
+  (error as { errcode?: unknown } | null)?.errcode === 'M_UNKNOWN_TOKEN';
+
 export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
   const { data, refetch } = useNativeFoundation();
   const loggingOut = useMatch(AUTH_LOGOUT_PATH);
   const access = !loggingOut && data?.viewer.session.authenticated ? data.viewer.matrix : undefined;
-  const { userId, expiresAt, sessionBaseUrl: issuedEndpoint } = access ?? {};
+  const { userId, sessionBaseUrl: issuedEndpoint } = access ?? {};
   const [failed, setFailed] = useState(false);
   const client = useMatrixClient();
   const { t } = useTranslation('crd-common');
 
   useEffect(() => {
-    if (!userId || !expiresAt || !issuedEndpoint || !sessionBaseUrl) return;
+    if (!userId || !issuedEndpoint || !sessionBaseUrl) return;
     let active: AbortController | undefined;
     let attempts = 0;
     // Cancels the scheduled restart, or the wait for a wake signal once the restarts ran out.
@@ -28,14 +32,15 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
       active = lifetime;
       setFailed(false);
       const startedAt = Date.now();
-      const settle = (ended: boolean) => {
+      const settle = (ended: boolean, error?: unknown) => {
         if (lifetime.signal.aborted) return;
         active = undefined;
         // A session that ran for a minute was healthy, so its end starts the back-off over.
         if (ended && Date.now() - startedAt >= 60_000) attempts = 0;
-        // The platform session may be gone or renewed: the foundation says so. A signed-out viewer stops
-        // this effect and a new expiry restarts it; until then an expired credential fails each start locally.
-        if (ended || !(Date.parse(expiresAt) > Date.now())) void refetch().catch(() => undefined);
+        // The session rides the platform session cookie and renews with it. When it ends, or the chat
+        // server refuses a start, the platform session may be gone: the foundation says so, and a
+        // signed-out viewer stops this effect.
+        if (ended || sessionRefused(error)) void refetch().catch(() => undefined);
         if (attempts < 6) {
           // Spread out, so tabs whose sessions ended together do not come back in step.
           const timer = setTimeout(start, Math.min(2000 * 2 ** attempts, 60_000) * (0.5 + Math.random()));
@@ -49,13 +54,9 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
           });
         }
       };
-      void establishSession(
-        sessionBaseUrl,
-        { userId, expiresAt, sessionBaseUrl: issuedEndpoint },
-        lifetime.signal
-      ).then(
+      void establishSession(sessionBaseUrl, { userId, sessionBaseUrl: issuedEndpoint }, lifetime.signal).then(
         () => settle(true),
-        () => settle(false)
+        error => settle(false, error)
       );
     };
     const stop = () => {
@@ -78,7 +79,7 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
       window.removeEventListener('pageshow', restore);
       stop();
     };
-  }, [userId, expiresAt, issuedEndpoint, sessionBaseUrl]);
+  }, [userId, issuedEndpoint, sessionBaseUrl]);
 
   return !client && access && failed ? <p role="alert">{t('apollo.errors.generic')}</p> : null;
 }
