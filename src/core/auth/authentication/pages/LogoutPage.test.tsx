@@ -300,6 +300,43 @@ describe('current logout consumer and retained notification cleanup obligation',
     expect(unbinds()).toEqual([]);
   });
 
+  it('offers Continue, not a retry of the unbind, when only notification cleanup is incomplete', async () => {
+    localStorage.setItem(DEVICE_PUSH_TOKEN_KEY, 'saved-native-token');
+    queueLogout(new Response(null, { status: 204 }));
+    renderLogout();
+    expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.pushCleanupUnavailable');
+    expect(screen.queryByRole('button', { name: 'apollo.errors.network.retry' })).not.toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+    const current = client;
+    fireEvent.click(screen.getByRole('button', { name: 'pages.logout.continue' }));
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/home'));
+    expect((await current.query({ query: publicQuery }).catch(error => error)).message).toContain('context changed');
+    expect(localStorage.getItem(DEVICE_PUSH_TOKEN_KEY)).toBe('saved-native-token');
+    expect(getFlow).toHaveBeenCalledTimes(1);
+  });
+
+  it('continues to the sign-in when the logout was asked to sign in again', async () => {
+    window.history.replaceState({}, '', '/logout?signInAgain=true&returnUrl=%2Fspaces');
+    localStorage.setItem(DEVICE_PUSH_TOKEN_KEY, 'saved-native-token');
+    localStorage.setItem(DEVICE_PUSH_SUBSCRIPTION_ID_KEY, 'device-registration-1');
+    queueLogout(new Response(null, { status: 204 }));
+    renderLogout();
+    expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.pushCleanupUnavailable');
+    fireEvent.click(screen.getByRole('button', { name: 'pages.logout.continue' }));
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledExactlyOnceWith(`/login?${new URLSearchParams({ returnUrl: '/spaces' })}`)
+    );
+    expect(localStorage.getItem(DEVICE_PUSH_SUBSCRIPTION_ID_KEY)).toBe('device-registration-1');
+  });
+
+  it('signs out cleanly when the service-worker registration has no push manager', async () => {
+    vi.stubGlobal('navigator', { serviceWorker: { getRegistration: vi.fn().mockResolvedValue({}) } });
+    queueLogout(new Response(null, { status: 204 }));
+    renderLogout();
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/home'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('unbinds a saved native binding through the server and logs out without a notice when it is released', async () => {
     localStorage.setItem(DEVICE_PUSH_TOKEN_KEY, 'saved-native-token');
     localStorage.setItem(DEVICE_PUSH_SUBSCRIPTION_ID_KEY, 'device-registration-1');
@@ -437,6 +474,9 @@ describe('current logout consumer and retained notification cleanup obligation',
     expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.cleanupUnavailable');
     expect(getFlow).toHaveBeenCalledTimes(1);
     expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'apollo.errors.network.retry' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'pages.logout.continue' }));
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/home'));
     clear.mockRestore();
   });
 

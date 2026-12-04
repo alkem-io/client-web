@@ -1425,7 +1425,8 @@
       "unavailable": "Sign out could not be completed. Please try again.",
       "unknown": "Sign out could not be confirmed. The identity provider session may still be active.",
       "cleanupUnavailable": "You are signed out, but local cleanup could not be completed. Please try again.",
-      "pushCleanupUnavailable": "You are signed out, but notification cleanup is incomplete on this device."
+      "pushCleanupUnavailable": "You are signed out, but notification cleanup is incomplete on this device.",
+      "continue": "Continue"
     },
     "recovery": {
       "cooldown": {
