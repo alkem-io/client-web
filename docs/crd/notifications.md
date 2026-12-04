@@ -28,7 +28,7 @@ Auto-hide durations come from `src/core/ui/notifications/constants.ts`:
 - `error` → 15s (leaves time to read the Contact-Support link)
 - `success` / `info` / `warning` → 3s
 
-Apollo errors are auto-pushed by `useErrorHandlerLink` — you do not call `notify` for those.
+The V2 Apollo client has no global error link. A call site reports an Apollo error through `useApolloErrorHandler`, which shows one notification per message through `useNotification`.
 
 ### 2. `toast` from sonner — for custom position, action buttons, or persistence
 

@@ -5,8 +5,8 @@
 ## Overview
 
 - React + TypeScript single-page app served by Vite; GraphQL data layer via Apollo Client. The design system is **CRD** (shadcn/ui + Tailwind CSS, `src/crd/`) — the only layer for new client-facing features. MUI + Emotion (`src/core/ui/`) are **legacy and frozen**: only removed as pages migrate, never extended; no new MUI view components.
-- Repository is large (≈18k modules built); main work happens under `src/core`, `src/domain`, and `src/main`. GraphQL documents live alongside features and generate strongly-typed hooks in `src/core/apollo/generated`.
-- Requires Node ≥22.0.0 and pnpm ≥10.17.1 (workspace is pinned to Node 22.21.1 via Volta). Always use pnpm; the lockfile is authoritative.
+- Repository is large (≈18k modules built); main work happens under `src/core`, `src/domain`, and `src/main`. GraphQL documents live alongside features and generate strongly-typed hooks: the Phoenix operations (`*.v2.graphql`) in `src/core/apollo/generated-v2`, the legacy documents in `src/core/apollo/generated`.
+- Requires Node ≥22.0.0 and pnpm ≥10.17.1 (workspace is pinned to Node 26.13.1 via Volta). Always use pnpm; the lockfile is authoritative.
 
 ## Governance & Workflow
 
@@ -18,7 +18,7 @@
 
 - Bootstrap with `pnpm install` (clean run in ~5s);
 - Project expects `.env` (checked in) to exist; override locally in `.env.local`. `buildConfiguration.js` reads `VITE_APP_*` variables, writes `.build/docker/.env.base`, and regenerates `public/env-config.js` before dev/build commands.
-- Dev server: `pnpm start` (Vite on `localhost:3001`) assumes a Traefik reverse proxy exposing backend services on `http://localhost:3000`. Without the backend, UI shells load but GraphQL calls fail.
+- Dev server: `pnpm start` (Vite on `localhost:3001`) assumes a Traefik reverse proxy exposing backend services on `http://localhost:3000`. Without the backend, the configuration query fails and the client shows the maintenance page, re-checking every 30 seconds.
 - Path alias `@` resolves to `src`. ESLint + TypeScript enforce single quotes, semicolons, and React function components.
 
 ## Build & Validation Workflow
@@ -26,17 +26,19 @@
 - **Bootstrap**: `pnpm install`
   - Prereqs: Node 20+, pnpm 10+. No extra services needed. Warns about skipped build scripts; safe to ignore for CI parity.
 - **Development server**: `pnpm start`
-  - Prereqs: Backend Alkemio server reachable at `VITE_APP_ALKEMIO_DOMAIN` (default `http://localhost:3000`). Regenerates `public/env-config.js` each run.
+  - Prereqs: Phoenix reachable at `VITE_APP_ALKEMIO_DOMAIN` (default `http://localhost:3000`), which serves GraphQL on `/api/private/graphql`. Regenerates `public/env-config.js` each run.
 - **Production build**: `pnpm build`
   - Prereqs: .env values set. Takes ~20s, outputs to `build/`. Rewrites `.build/docker/.env.base` and `public/env-config.js`—avoid committing those artifacts.
   - Optional: `pnpm analyze` (source-map-explorer) after `pnpm build` for bundle insights.
 - **Production build lint**: `pnpm lint:prod`
   - Runs `tsc --noEmit` + `cross-env NODE_ENV=production` in order for lint command to run with production-specific settings.
 - **Lint**: `pnpm lint`
-  - Runs `tsc --noEmit` then ESLint over `src/**/*.ts(x)`. Succeeds cleanly on current HEAD; expect failures if types break.
+  - Runs `tsc --noEmit`, then Biome, then ESLint. Succeeds cleanly on current HEAD; expect failures if types break.
 - **Unit tests**: `pnpm vitest run --reporter=basic`
   - Vitest default is interactive watch; append `--watch=false` to exit automatically. Execution (~1.2s) passes 19 files / 247 tests; one UI spec is explicitly skipped. Use `--coverage.enabled` flags only when needed (`pnpm test:coverage`).
-- **GraphQL codegen**: `pnpm codegen`
+- **GraphQL codegen (Phoenix)**: `pnpm codegen:v2`
+  - Generates `src/core/apollo/generated-v2/` from the `src/**/*.v2.graphql` documents against `CODEGEN_V2_SCHEMA`, which defaults to Phoenix's private endpoint `http://localhost:8080/api/private/graphql`.
+- **GraphQL codegen (legacy documents)**: `pnpm codegen`
   - Requires the Alkemio GraphQL API at `http://localhost:3000/graphql` (`CODEGEN_SCHEMA` in the committed `.env`, loaded via dotenv-flow; override in `.env.local` only). Runs Biome on generated files via hooks. **Never commit a `schema.graphql` snapshot** — it is gitignored; the schema always comes from a running server.
 - **Formatting**: `pnpm format` (Prettier over `src/**/*.ts{,x}`) and `pnpm lint:fix` for autofixes.
 - **Serve built assets**: `pnpm serve:dev` (serves `build/` on port 3001).
@@ -45,9 +47,9 @@ _Observed behavior (Oct 2025): all commands above complete without manual tweaks
 
 ## Project Layout & Architecture
 
-- `src/index.tsx` boots the app and registers `src/serviceWorker.ts` for version notifications (no offline caching).
-- `src/root.tsx` wires global providers: Sentry, Elastic APM, Apollo (private/public endpoints from `src/main/constants/endpoints.ts`), authentication, global state, theming, routing (`TopLevelRoutes`). Inter-app notifications, pending membership dialogs, and version handling live here.
-- `src/core`: reusable infrastructure (analytics, Apollo client setup, auth, routing utilities, global XState machines, UI building blocks, common utils). Generated GraphQL schema/hooks under `src/core/apollo/generated/`—they are large; search for specific types instead of opening the files wholesale.
+- `src/index.tsx` boots the app and registers the service worker through `src/serviceWorker.ts`. The worker checks the deployed version, answers a failed navigation with the stored maintenance page, and handles push notifications.
+- `src/root.tsx` wires global providers: Sentry, Elastic APM, Apollo (`V2ApolloProvider` on `privateGraphQLEndpoint` from `src/main/constants/endpoints.ts`), authentication, global state, theming, routing (`TopLevelRoutes`). Inter-app notifications, pending membership dialogs, and version handling live here.
+- `src/core`: reusable infrastructure (analytics, Apollo client setup, auth, routing utilities, global state (`GlobalStateProvider`), UI building blocks, common utils). Generated GraphQL schema/hooks under `src/core/apollo/generated/`—they are large; search for specific types instead of opening the files wholesale.
 - `src/domain`: domain-driven slices (e.g., `space`, `innovationHub`, `community`). Each slice typically contains GraphQL documents, hooks, pages/views, and supporting logic grouped by business concepts.
 - `src/main`: app-specific shells (routing, layouts, in-app notifications, admin surfaces) and environment helpers (`env.ts`, `versionHandling.tsx`).
 - `public/`: static assets, service worker, generated `meta.json` (via `build-utils.mjs`) used for version comparison.
@@ -64,7 +66,7 @@ _Observed behavior (Oct 2025): all commands above complete without manual tweaks
 - GitHub Actions workflows (`.github/workflows/`):
   - `build-deploy-k8s-*-hetzner.yml` build Docker images on push or dispatch and deploy to Hetzner clusters (dev automatically on `develop`, sandbox/test on manual trigger). They assume Docker registry credentials and kubectl setup.
   - `build-release-docker-hub.yml` publishes images to DockerHub on tagged releases.
-- CI effectively enforces: successful Docker build, passing TypeScript + ESLint, and working Vite build. Matching local steps (lint, vitest, build) before PR keeps pipelines green. Husky pre-commit mirrors lint-staged formatting, so run `pnpm lint` and `pnpm vitest run --reporter=basic` prior to staging changes.
+- CI effectively enforces: successful Docker build, passing TypeScript + ESLint, and working Vite build. Matching local steps (lint, vitest, build) before PR keeps pipelines green. The Husky pre-commit hook runs lint-staged, `tsc --noEmit`, `eslint .` and `vitest run`, and stops the commit at the first failure.
 
 ## Prototype Design Reference
 
@@ -89,8 +91,8 @@ _Observed behavior (Oct 2025): all commands above complete without manual tweaks
   - Prefer MCP servers supporting **feedback and validation** (e.g., GitHub comments, Context7 evaluation).
   - Use them to cross-check and refine responses before completion.
 - For Git operations, **all commits must be signed**.
-- Always regenerate types after editing `.graphql` files with `pnpm codegen`; commit generated outputs. Codegen fetches the schema from a running server (`CODEGEN_SCHEMA` in `.env`); a `schema.graphql` snapshot must never be added to the repo — it is gitignored and a local copy is only ever a personal `.env.local` override.
-- **Internationalization (i18n)**: New user-facing strings go to the CRD per-feature namespaces under `src/crd/i18n/<feature>/`, with all six supported languages (en, nl, es, bg, de, fr) edited in the same PR (key parity required; managed manually, not Crowdin). The legacy core file `src/core/i18n/en/translation.en.json` is **frozen for new keys** — do not add new strings there; it serves the not-yet-migrated MUI app. For legacy upkeep, **Crowdin is no longer used** — all core locale files (`translation.en.json` and every non-English `translation.<lang>.json`) are now edited directly in-repo, in the same PR, preserving key parity across languages. The project uses `react-i18next` with custom formatters (lowercase, capitalize, uppercase) configured in `src/core/i18n/config.ts`.
+- Always regenerate types after editing `.v2.graphql` files with `pnpm codegen:v2` (legacy `.graphql` files with `pnpm codegen`); commit generated outputs. Codegen fetches the schema from a running server (`CODEGEN_SCHEMA` in `.env`); a `schema.graphql` snapshot must never be added to the repo — it is gitignored and a local copy is only ever a personal `.env.local` override.
+- **Internationalization (i18n)**: New user-facing strings go to the CRD per-feature namespaces under `src/crd/i18n/<feature>/`, with all six supported languages (en, nl, es, bg, de, fr) edited in the same PR (key parity required; managed manually, not Crowdin). The default namespace is `crd-common` (`src/crd/i18n/common/`); `src/core/i18n/` holds no locale files. The project uses `react-i18next` with custom formatters (lowercase, capitalize, uppercase) configured in `src/core/i18n/config.ts`.
 - New env vars must be prefixed with `VITE_` to be exposed. For runtime injection, ensure they flow through `.env` and `buildConfiguration.js` so they end up in `public/env-config.js` and `window._env_`.
 - React components should remain function-based; hooks live close to their domain. Follow `docs/code-guidelines.md` for naming (PascalCase components, `camelCase` hooks) and folder placement (`src/domain/<entity>`).
 - **Browser Compatibility**: Only use JavaScript/CSS features with **>90% global browser support** per [caniuse.com](https://caniuse.com). Avoid `Array.prototype.at()`, `Object.hasOwn()`, CSS `@container` queries, and `structuredClone()`. Use traditional alternatives (e.g., `arr[arr.length - 1]` instead of `arr.at(-1)`). When in doubt, check caniuse before introducing a newer API.

@@ -10,11 +10,11 @@
 
 Welcome to the Alkemio web client - allowing you to browse the contents of the Alkemio Platform. Please see the [Alkemio repository](https://github.com/alkem-io/alkemio) for more details on the Alkemio platform.
 
-This client is based on React, and is intended to showcase how clients in general can interact with the domain model exposed by the [Alkemio server](https://github.com/alkem-io/server).
+This client is based on React. It sends its GraphQL traffic to the [Phoenix](https://github.com/alkem-io/phoenix) backend at `${VITE_APP_ALKEMIO_DOMAIN}/api/private/graphql`.
 
 ## Configuration
 
-Beyond the bootstrap configuration to point to the Alkemio server, all further configuration is obtained from the server configuration graphql schema.
+The runtime `VITE_APP_*` variables point the client at its backend (`VITE_APP_ALKEMIO_DOMAIN`) and set the few build-time options. All further configuration is read from Phoenix's `config` query by `NativeConfigProvider`.
 
 ## Public Routes
 
@@ -31,16 +31,15 @@ The client includes a public guest access route for whiteboards, allowing anonym
 - **Real-Time Collaboration**: Guest edits sync immediately with other users via WebSocket connections
 - **Full Editing Capabilities**: Guests can draw, add shapes, text, images, and export to disk
 - **Session Persistence**: Guest names persist across page refreshes using session storage (`alkemio_guest_name` key)
-- **GraphQL Header Injection**: All requests include `x-guest-name` header for server-side tracking
+- **Offer Exchange**: The page exchanges the `#offer=` token from the guest link, or the bare whiteboard id, at `POST /api/auth/offers/exchange` before it reads the whiteboard
 - **Privacy-Safe Anonymization**: 4-tier algorithm (FirstName L. → FirstName → L. → manual prompt)
 - **Visibility Warning**: In-whiteboard indicator that content is publicly accessible and editable
 - **Stripped Layout**: No navigation/sidebars; focused whiteboard-only view
 
 **Implementation Details**:
 
-- **Context Provider**: `GuestSessionProvider` (React Context for guest state management)
-- **Custom Hooks**: `useGuestSession`, `useGuestWhiteboardAccess`
-- **Apollo Middleware**: `guestHeaderLink` (injects `x-guest-name` into all GraphQL requests)
+- **Page**: `CrdPublicWhiteboardPage` reads the whiteboard with `PublicWhiteboardDocument` and lets the guest edit only when the whiteboard's `can.edit` is true
+- **Custom Hooks**: `useWhiteboardGuestAccess` (issues guest offers with `createOffer` and revokes them with `revokeOffer`)
 - **Storage**: Session storage (cleared on browser close, not persistent across sessions)
 - **Accessibility**: WCAG 2.1 AA compliant (keyboard navigation, screen reader support, ARIA labels)
 
@@ -58,9 +57,9 @@ https://alkem.io/public/whiteboard/f47ac10b-58cc-4372-a567-0e02b2c3d479
 
 ## Launching the client
 
-To develop with the client, it is necessary to leverage the Alkemio server repository to get a working instance of the Alkemio server running. For details on getting a working Alkemio server running please [consult the following documentation](https://github.com/alkem-io/server/blob/develop/docs/Running.md).
+To develop with the client, you need a working instance of [Phoenix](https://github.com/alkem-io/phoenix), the backend that serves the client's GraphQL, file and collaboration traffic.
 
-Once you can confirm that you have a running Alkemio server, then you can start with the launching of the Alkemio client.
+Once you can confirm that you have a running Phoenix instance, you can launch the Alkemio client.
 
 In the project directory, you can run:
 
@@ -80,12 +79,12 @@ Setting `ESLINT_NO_DEV_ERRORS=true` in `.env.local` reduces eslint errors to war
 
 Environment variables are used as usual in React applications.
 
-Vite does not acknowledge variable at runtime, so `./.build/docker/env.sh` is run everytime before launching the application.
+Vite does not acknowledge variables at runtime, so `node buildConfiguration` runs before `pnpm start`, `pnpm build`, `pnpm build:dev` and `pnpm build:sentry`.
 For it to work properly, you need to have a `.env` file in the root of the project. Yes - it is commited to the code base. Locally you can use .env.local.
 
-The script is reading the variables from `.env` and combines them with the values from the same variables in your deployment environment.
-The result is added to `./.build/docker/.env.base`.
-The variables are also attached to the `window` object of the browser, via `_env_` field.
+`buildConfiguration.js` loads the `.env` files with `dotenv-flow` and copies every variable whose name starts with `VITE_APP` into the configuration.
+It writes the result to `./.build/docker/.env.base` and to `public/env-config.js`, which attaches the variables to the `window` object of the browser, via the `_env_` field.
+In the Docker image, `./.build/docker/env.sh` runs at container start and rewrites `env-config.js` from `.env.base`, taking each value from the container environment when it is set and non-empty.
 
 ## Development stack
 
@@ -151,7 +150,7 @@ We have automated the creation and deployment of containers to docker space via 
 ### Tools
 
 - [VS Code](https://code.visualstudio.com/) - development environment
-- [Jest](https://jestjs.io/) - component testing
+- [Vitest](https://vitest.dev/) - component testing
 
 ### Test levels
 

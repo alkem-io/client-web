@@ -15,7 +15,7 @@ This file handles the registration and update lifecycle of the service worker in
 
 - Registers the service worker (`public/service-worker.js`) when the app loads, if the environment and browser support it.
 - Handles both initial registration and updates, calling optional `onSuccess` and `onUpdate` callbacks.
-- Ensures the service worker is only registered for the correct domain (using `VITE_APP_ALKEMIO_DOMAIN`).
+- Does nothing on a host whose name starts with `identity.`; otherwise registers `/service-worker.js` with scope `/` on the window `load` event.
 - Provides an `unregister` function to remove the service worker if needed.
 
 **Usage:**
@@ -31,10 +31,12 @@ This is the actual service worker script. It:
 
 - Listens for install and activate events, calling `self.skipWaiting()` and `self.clients.claim()` for immediate control.
 - Listens for messages from the client (e.g., version info).
-- Periodically (or on fetch/navigation) checks the deployed version (from `meta.json`).
+- Checks the deployed version by fetching `/meta.json` with a cache-busting query and `no-store` when the app asks it to; `VersionHandling` asks every 30 seconds.
 - Compares the deployed version to the client version (sent from the app).
 - If a major or minor version change is detected, sends a `NEW_VERSION_AVAILABLE` message to all clients.
-- Does **not** cache files (no offline support by default).
+- Stores `/maintenance/unexpected.html` in the `alkemio-maintenance` cache, only when the response is OK and carries the maintenance marker, and answers a failed navigation with that page while the browser reports itself online.
+- Asks every window to reload when `/meta.json` answers 503 with the maintenance marker.
+- Handles the `push`, `notificationclick` and `pushsubscriptionchange` events.
 
 **Usage:**
 
@@ -82,7 +84,7 @@ This is the latest version metadata file, which:
 
 ## **Key Points**
 
-- The service worker is used for version detection, not for caching/offline.
+- The service worker detects new versions, serves the stored maintenance page for a failed navigation, and handles push notifications.
 - Communication is via `postMessage` between the app and the service worker.
 - The version is stored in `public/meta.json` and generated at build time.
 - Only major/minor version changes trigger a user notification.

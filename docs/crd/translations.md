@@ -11,8 +11,8 @@ Translation files live in `src/crd/i18n/<feature>/` directories, one per feature
 | Namespace | Directory | Loaded when | Contains |
 |-----------|-----------|-------------|----------|
 | `crd-layout` | `i18n/layout/` | App starts (eager for EN) | Header nav, footer links, menu items |
-| `crd-common` | `i18n/common/` | On demand (lazy) | Shared strings: "Space", "OK", "Cancel", "Save", etc. |
-| `crd-exploreSpaces` | `i18n/exploreSpaces/` | User visits /spaces (lazy) | Space explorer labels, filters, cards |
+| `crd-common` | `i18n/common/` | App starts (eager for EN) | Shared strings: "Space", "OK", "Cancel", "Save", etc. |
+| `crd-exploreSpaces` | `i18n/exploreSpaces/` | App starts (eager for EN) | Space explorer labels, filters, cards |
 
 Supported languages: `en`, `nl`, `es`, `bg`, `de`, `fr`.
 
@@ -49,7 +49,7 @@ t('crd-common:cancel')     // → "Cancel" (from crd-common)
 t('crd-common:space')      // → "Space" (from crd-common)
 ```
 
-Both namespaces are lazy-loaded automatically when the component mounts. TypeScript autocomplete works across both.
+A namespace that is not loaded yet is fetched automatically when the component mounts. TypeScript autocomplete works across both.
 
 Keys are nested in the JSON but referenced with dot notation: `t('spaces.filters')` reads `{ "spaces": { "filters": "Filters" } }`.
 
@@ -61,7 +61,9 @@ Keys are nested in the JSON but referenced with dot notation: `t('spaces.filters
 | Feature-specific labels | "Filters", "Load More", "Sort by" | Feature namespace (e.g., `crd-exploreSpaces`) |
 | Page titles | "Explore Spaces" | Feature namespace |
 | Business data | Space names, user names | GraphQL (passed as props) |
-| App config | Language names, nav URLs | Main `translation` namespace (passed as props) |
+| Language names | "English", "Nederlands" | `crd-common`, the default namespace (passed as props) |
+
+Navigation URLs are not translations. `useCrdNavigation` builds them in application code, and `CrdLayoutWrapper` passes them to `CrdLayout` as props.
 
 **When to use `crd-common`:** If a string appears in 2+ features and isn't specific to any one page. "Space", "OK", "Cancel", "Private", "Public" are good candidates. "Load More" might seem generic but is fine in a feature namespace until it's actually reused.
 
@@ -148,10 +150,10 @@ In `src/crd/app/main.tsx`, import and register the new namespace so it works in 
 
 ## How Loading Works
 
-- **English layout** translations are bundled with the app (instant).
-- **Everything else** is lazy-loaded on demand via dynamic `import()`.
-- When a component calls `useTranslation('crd-exploreSpaces')` for the first time, i18next triggers the backend to load that namespace.
-- When using multiple namespaces (`useTranslation(['crd-exploreSpaces', 'crd-common'])`), both are loaded in parallel.
+- **Four English namespaces** are bundled with the app and available instantly: `crd-common`, `crd-layout`, `crd-error` and `crd-exploreSpaces` (`src/core/i18n/config.ts`).
+- **Everything else** (other namespaces, and every non-English language) is lazy-loaded on demand via dynamic `import()`.
+- When a component calls `useTranslation('crd-spaceSettings')` for the first time, i18next triggers the backend to load that namespace.
+- When using multiple namespaces (`useTranslation(['crd-spaceSettings', 'crd-common'])`), any that are not loaded yet are loaded in parallel.
 - When the user switches language, all currently-loaded namespaces are fetched for the new language automatically.
 
 ## Rules
