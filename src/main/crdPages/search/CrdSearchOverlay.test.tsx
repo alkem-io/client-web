@@ -1,20 +1,29 @@
 import { ApolloError } from '@apollo/client';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchOverlayQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
 import type { SearchOverlayProps } from '@/crd/components/search/SearchOverlay';
 import { CrdSearchOverlay } from './CrdSearchOverlay';
 
-const { overlay, searchContext, resolver, spaceShell, search, notify, legacySearch } = vi.hoisted(() => ({
-  overlay: vi.fn(),
-  searchContext: vi.fn(),
-  resolver: vi.fn(),
-  spaceShell: vi.fn(),
-  search: vi.fn(),
-  notify: vi.fn(),
-  legacySearch: vi.fn(),
-}));
+const { overlay, searchContext, resolver, spaceShell, search, notify, legacySearch, navigate, card } = vi.hoisted(
+  () => ({
+    // A result card reduced to a button that opens its href.
+    card: (testId: string, key: string) => (props: Record<string, { href: string }> & { onClick: () => void }) => (
+      <button type="button" data-testid={testId} onClick={props.onClick}>
+        {props[key].href}
+      </button>
+    ),
+    navigate: vi.fn(),
+    overlay: vi.fn(),
+    searchContext: vi.fn(),
+    resolver: vi.fn(),
+    spaceShell: vi.fn(),
+    search: vi.fn(),
+    notify: vi.fn(),
+    legacySearch: vi.fn(),
+  })
+);
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../../search/SearchContext', () => ({ useSearch: searchContext }));
@@ -27,7 +36,12 @@ vi.mock('@/core/apollo/generated/apollo-hooks', () => ({ useSearchQuery: legacyS
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({
   useServerErrorMessage: () => (_error: unknown, fallback: string) => `server message (${fallback})`,
 }));
-vi.mock('@/core/routing/useNavigate', () => ({ default: () => vi.fn() }));
+vi.mock('@/core/routing/useNavigate', () => ({ default: () => navigate }));
+vi.mock('@/crd/components/space/SpaceCard', () => ({ SpaceCard: card('card', 'space') }));
+vi.mock('@/crd/components/search/PostResultCard', () => ({ PostResultCard: card('card', 'post') }));
+vi.mock('@/crd/components/search/ResponseResultCard', () => ({ ResponseResultCard: card('card', 'response') }));
+vi.mock('@/crd/components/search/UserResultCard', () => ({ UserResultCard: card('card', 'user') }));
+vi.mock('@/crd/components/search/OrgResultCard', () => ({ OrgResultCard: card('card', 'org') }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
 vi.mock('@/crd/components/search/SearchOverlay', () => ({
   SearchOverlay: (props: SearchOverlayProps) => {
@@ -309,5 +323,88 @@ describe('CrdSearchOverlay', () => {
     expect(clearInitialQuery).toHaveBeenCalledOnce();
     expect(props().tags).toEqual(['climate']);
     expect(lastSearch().variables.input.terms).toEqual(['climate']);
+  });
+  it('a card opens its entity and closes the overlay', () => {
+    served(fiveBuckets);
+    openWith('plan');
+    const { unmount } = render(<ul>{props().categories.map(category => category.children)}</ul>);
+    const cards = screen.getAllByTestId('card');
+    expect(cards.map(found => found.textContent)).toEqual([
+      '/s1',
+      '/eng/p1',
+      '/eng/d1',
+      '/eng/r1',
+      '/user/u1',
+      '/organization/o1',
+    ]);
+    for (const found of cards) fireEvent.click(found);
+    expect(closeSearch).toHaveBeenCalledTimes(6);
+    expect(navigate.mock.calls.map(([href]) => href)).toEqual(cards.map(found => found.textContent));
+    unmount();
+  });
+
+  it('responses and contributors continue their own bucket; users and organizations share one page', () => {
+    const fetchMore = vi.fn(() => Promise.resolve());
+    served({ search: fiveBuckets.search.map(found => ({ ...found, cursor: `c-${found.category}` })) }, fetchMore);
+    openWith('plan');
+    act(() => section('responses')?.onLoadMore());
+    act(() => section('users')?.onLoadMore());
+    act(() => section('organizations')?.onLoadMore());
+    expect(fetchMore.mock.calls.map(call => (call as unknown[])[0])).toMatchObject([
+      { variables: { input: { categories: ['CONTRIBUTIONS'], cursors: { CONTRIBUTIONS: 'c-CONTRIBUTIONS' } } } },
+      { variables: { input: { categories: ['CONTRIBUTORS'], cursors: { CONTRIBUTORS: 'c-CONTRIBUTORS' } } } },
+    ]);
+  });
+
+  it('a page of an earlier search that fails shows nothing', async () => {
+    let reject: (cause: unknown) => void = () => {};
+    const fetchMore = vi.fn(
+      () =>
+        new Promise<void>((_resolve, fail) => {
+          reject = fail;
+        })
+    );
+    served(fiveBuckets, fetchMore);
+    openWith('plan');
+    act(() => section('spaces')?.onLoadMore());
+    act(() => props().onTagAdd('energy'));
+    await act(async () => reject(new ApolloError({ errorMessage: 'lost' })));
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('removing the last tag empties the overlay and asks nothing', () => {
+    served(fiveBuckets);
+    openWith('plan');
+    act(() => props().onTagRemove(0));
+    expect(props()).toMatchObject({ state: 'empty', tags: [] });
+    expect(lastSearch()).toMatchObject({ skip: true });
+  });
+
+  it('searching everywhere from a space widens the scope, and the space can be chosen again', () => {
+    resolver.mockReturnValue({ levelZeroSpaceId: 'root-space' });
+    openWith('plan');
+    act(() => props().onSearchAll?.());
+    expect(lastSearch().variables.input.scope).toBeUndefined();
+    expect(props().onSearchAll).toBeUndefined();
+    act(() => props().onScopeChange?.('Root'));
+    expect(lastSearch().variables.input.scope).toBe('root-space');
+  });
+
+  it('closing the overlay clears the tags, the Type filter and the pages asked', () => {
+    const fetchMore = vi.fn(() => Promise.resolve());
+    served(fiveBuckets, fetchMore);
+    const { rerender } = render(<CrdSearchOverlay />);
+    act(() => props().onTagAdd('plan'));
+    act(() => section('spaces')?.onFilterChange('space'));
+    act(() => section('spaces')?.onLoadMore());
+    searchContext.mockReturnValue({ isOpen: false, closeSearch, clearInitialQuery });
+    rerender(<CrdSearchOverlay />);
+    expect(props()).toMatchObject({ tags: [], inputValue: '', state: 'empty' });
+    searchContext.mockReturnValue({ isOpen: true, closeSearch, clearInitialQuery });
+    rerender(<CrdSearchOverlay />);
+    act(() => props().onTagAdd('plan'));
+    expect(lastSearch().variables.input.types).toBeUndefined();
+    act(() => section('spaces')?.onLoadMore());
+    expect(fetchMore).toHaveBeenCalledTimes(2);
   });
 });

@@ -44,8 +44,7 @@ const DOC_TYPE_TO_POST_TYPE: Record<DocType, PostType> = {
   [DocType.Pdf]: 'collaboraDocument',
 };
 
-function formatDate(date: string | undefined): string {
-  if (!date) return '';
+function formatDate(date: string): string {
   return new Date(date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 

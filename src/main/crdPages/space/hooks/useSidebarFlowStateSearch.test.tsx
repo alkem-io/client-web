@@ -133,6 +133,10 @@ describe('useSidebarFlowStateSearch search', () => {
     expect(result.current.section.selectedTags).toEqual(['climate']);
     expect(result.current.isSearching).toBe(true);
     await waitFor(() => expect(result.current.calloutIds).toEqual(['callout-a']));
+
+    act(() => result.current.section.onToggleTag('climate'));
+    expect(result.current.section.selectedTags).toEqual([]);
+    expect(result.current.isSearching).toBe(false);
   });
 
   test('a refused search shows the not-available state, without a toast and without a count', async () => {
