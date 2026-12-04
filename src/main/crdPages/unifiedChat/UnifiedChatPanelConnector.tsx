@@ -1,9 +1,8 @@
 import { formatDistanceToNowStrict } from 'date-fns';
 import { Info, Loader2, Trash2 } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMatrixClient } from '@/core/matrix/activeClient';
-import { rotateActiveSessionIfDue } from '@/core/matrix/activeSession';
 import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { CallBanner } from '@/crd/components/chat/CallBanner';
@@ -66,11 +65,6 @@ import { useGuidanceResponseState } from './useGuidanceResponseState';
 import { useNewChat } from './useNewChat';
 import { useUnifiedConversations } from './useUnifiedConversations';
 import { useUnifiedConversationView } from './useUnifiedConversationView';
-
-// How long after the click a queued call may still open.
-const QUEUED_CALL_TIMEOUT_MS = 10_000;
-// How long the "try again" notice of a dropped call stays.
-const DROPPED_CALL_NOTICE_MS = 8_000;
 
 /**
  * Wires the unified conversation list + selected thread to the CRD ChatPanel.
@@ -159,69 +153,13 @@ export const UnifiedChatPanelConnector = ({
     selectedConversation ? withMemberKinds(selectedConversation, memberProfiles) : null
   );
   const callSession = useRoomCallSession(callEligibility.matrixRoomId);
-  // A call clicked while the chat credential is being replaced: it opens once the new session
-  // has synced and resolved the same room again, so the call never spans the swap.
-  const [queuedCall, setQueuedCall] = useState<{
-    readonly conversationId: string;
-    readonly matrixRoomId: string;
-    readonly intent: ReturnType<typeof callIntentFor>;
-    readonly swapDone: boolean;
-  } | null>(null);
-  useEffect(() => {
-    if (!queuedCall) {
-      return;
-    }
-    if (queuedCall.conversationId !== selectedConversationId) {
-      setQueuedCall(null);
-    } else if (queuedCall.swapDone && callEligibility.matrixRoomId === queuedCall.matrixRoomId) {
-      setQueuedCall(null);
-      openCall({ matrixRoomId: queuedCall.matrixRoomId, intent: queuedCall.intent });
-    }
-  }, [queuedCall, selectedConversationId, callEligibility.matrixRoomId]);
-  // A call that has not opened by then is dropped, so none opens (or rings) long after the click,
-  // and the user is told to try again.
-  const [droppedCallIn, setDroppedCallIn] = useState<string | null>(null);
-  const queuedIn = queuedCall?.conversationId ?? null;
-  useEffect(() => {
-    if (!queuedIn) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      setQueuedCall(null);
-      setDroppedCallIn(queuedIn);
-    }, QUEUED_CALL_TIMEOUT_MS);
-    return () => clearTimeout(timer);
-  }, [queuedIn]);
-  useEffect(() => {
-    if (!droppedCallIn) {
-      return;
-    }
-    const timer = setTimeout(() => setDroppedCallIn(null), DROPPED_CALL_NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [droppedCallIn]);
   const openCallWith = (
     conversation: { readonly id: string; readonly isGroup: boolean },
     matrixRoomId: string,
     action: CallAction,
     media: CallMedia
   ) => {
-    if (queuedCall) {
-      return;
-    }
-    const intent = callIntentFor({ isGroup: conversation.isGroup, action, media });
-    setDroppedCallIn(null);
-    const request = { conversationId: conversation.id, matrixRoomId, intent, swapDone: false };
-    setQueuedCall(request);
-    // A due chat credential is replaced first: a call open across the swap would end.
-    void rotateActiveSessionIfDue().then(rotated => {
-      if (rotated) {
-        // Only this request: one dropped meanwhile leaves a later call waiting for its own swap.
-        setQueuedCall(queued => (queued === request ? { ...queued, swapDone: true } : queued));
-      } else {
-        setQueuedCall(null);
-        openCall({ matrixRoomId, intent });
-      }
-    });
+    openCall({ matrixRoomId, intent: callIntentFor({ isGroup: conversation.isGroup, action, media }) });
   };
 
   // Realtime conversation events are subscribed globally by
@@ -652,15 +590,7 @@ export const UnifiedChatPanelConnector = ({
         }
         headerActions={view === 'thread' ? headerActions : undefined}
         banner={view === 'thread' ? callBanner : undefined}
-        notice={
-          queuedCall && view === 'thread' ? (
-            <ChatConnectionNotice kind="busy" message={t('call.preparing')} />
-          ) : droppedCallIn && droppedCallIn === selectedConversationId && view === 'thread' ? (
-            <ChatConnectionNotice kind="failed" message={t('call.dropped')} />
-          ) : connectionLost ? (
-            <ChatConnectionNotice message={t('panel.reconnecting')} />
-          ) : undefined
-        }
+        notice={connectionLost ? <ChatConnectionNotice message={t('panel.reconnecting')} /> : undefined}
       >
         {view === 'thread' && selectedConversationId ? (
           <ConversationThread

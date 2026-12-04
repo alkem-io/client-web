@@ -53,10 +53,21 @@ it('starts a platform-session client only for the admitted viewer and aborts its
 
   const [base, access, signal] = bootstrap.mock.calls[0];
   expect(base).toBe(endpoint);
-  expect(access).toEqual(matrix);
+  expect(access).toEqual({ userId: matrix.userId, sessionBaseUrl: endpoint });
   expect(signal.aborted).toBe(false);
   rerender(mount(signedOut));
   expect(signal.aborted).toBe(true);
+});
+
+it('keeps the running session when the platform session is renewed and its expiry moves', async () => {
+  bootstrap.mockImplementation(async (_, __, signal) => {
+    await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+  });
+  const { rerender } = render(mount({ viewer: { ...viewer, matrix } }));
+  await waitFor(() => expect(bootstrap).toHaveBeenCalledTimes(1));
+  rerender(mount({ viewer: { ...viewer, matrix: { ...matrix, expiresAt: '2099-01-08T00:00:00Z' } } }));
+  expect(bootstrap).toHaveBeenCalledTimes(1);
+  expect(bootstrap.mock.calls[0][2].aborted).toBe(false);
 });
 
 it('does not start a session again when the authenticated browser is already on the logout route', () => {
@@ -154,21 +165,6 @@ describe('restarting an ended or failed session', () => {
     await advance(2000);
     expect(bootstrap).toHaveBeenCalledTimes(2);
     expect(refetch).toHaveBeenCalledOnce();
-  });
-
-  it('keeps asking the foundation, on the same back-off and without the alert, while the credential is expired', async () => {
-    vi.useFakeTimers();
-    const refetch = vi.fn().mockRejectedValue(new Error('offline'));
-    bootstrap.mockRejectedValue(new Error('Matrix session metadata is invalid or expired'));
-    const expired = { viewer: { ...viewer, matrix: { ...matrix, expiresAt: '2000-01-01T00:00:00Z' } } };
-    render(mount(expired, '/spaces', refetch));
-    await advance(0);
-    expect(refetch).toHaveBeenCalledOnce();
-    expect(screen.queryByRole('alert')).toBeNull();
-    await advance(2000);
-    expect(bootstrap).toHaveBeenCalledTimes(2);
-    expect(refetch).toHaveBeenCalledTimes(2);
-    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('does not start the back-off over for a start that failed slowly', async () => {
