@@ -60,7 +60,7 @@ import {
   withActiveCallsFirst,
 } from './dataMapper';
 import { useUnifiedChatContext } from './UnifiedChatProvider';
-import { useChatDeepLinkSelect } from './useChatDeepLink';
+import { CHAT_DEEP_LINK_PARAM, useChatDeepLinkSelect } from './useChatDeepLink';
 import { useGroupSettings } from './useGroupSettings';
 import { useGuidanceResponseState } from './useGuidanceResponseState';
 import { useNewChat } from './useNewChat';
@@ -265,6 +265,18 @@ export const UnifiedChatPanelConnector = ({
     storeFor(matrixClient)
       .togglePin(conversation.roomId)
       .catch(() => notify(t('list.pinError'), 'error'));
+  };
+
+  // The link the backend puts in chat push and email notifications.
+  const handleCopyLink = (id: string) => {
+    if (!navigator.clipboard) {
+      notify(t('list.copyLinkError'), 'error');
+      return;
+    }
+    navigator.clipboard.writeText(`${window.location.origin}/?${CHAT_DEEP_LINK_PARAM}=${id}`).then(
+      () => notify(t('list.linkCopied'), 'success'),
+      () => notify(t('list.copyLinkError'), 'error')
+    );
   };
 
   const ownStatus = useOwnStatusMessage();
@@ -695,6 +707,7 @@ export const UnifiedChatPanelConnector = ({
             onSelectConversation={handleSelect}
             onNewMessage={newChat.openDialog}
             onTogglePin={handleTogglePin}
+            onCopyLink={handleCopyLink}
           />
         )}
       </ChatPanel>

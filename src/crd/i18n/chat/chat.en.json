@@ -68,7 +68,10 @@
     "unpin": "Unpin",
     "pinned": "Pinned",
     "rowOptions": "Options for {{name}}",
-    "pinError": "Couldn't update the pin. Please try again."
+    "pinError": "Couldn't update the pin. Please try again.",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied to clipboard",
+    "copyLinkError": "Couldn't copy the link. Please try again."
   },
   "guidance": {
     "beta": "Beta",

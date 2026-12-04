@@ -68,7 +68,10 @@
     "unpin": "Losmaken",
     "pinned": "Vastgezet",
     "rowOptions": "Opties voor {{name}}",
-    "pinError": "Kon het vastzetten niet bijwerken. Probeer het opnieuw."
+    "pinError": "Kon het vastzetten niet bijwerken. Probeer het opnieuw.",
+    "copyLink": "Link kopiëren",
+    "linkCopied": "Link gekopieerd naar het klembord",
+    "copyLinkError": "Kon de link niet kopiëren. Probeer het opnieuw."
   },
   "guidance": {
     "beta": "Bèta",

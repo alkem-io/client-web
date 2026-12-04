@@ -23,7 +23,7 @@ const conversation = (overrides: Partial<ChatListItem>): ChatListItem => ({
   ...overrides,
 });
 
-const renderList = (conversations: ChatListItem[], onTogglePin = vi.fn()) =>
+const renderList = (conversations: ChatListItem[], onTogglePin = vi.fn(), onCopyLink = vi.fn()) =>
   render(
     <ChatConversationList
       conversations={conversations}
@@ -31,6 +31,7 @@ const renderList = (conversations: ChatListItem[], onTogglePin = vi.fn()) =>
       onSelectConversation={vi.fn()}
       onNewMessage={vi.fn()}
       onTogglePin={onTogglePin}
+      onCopyLink={onCopyLink}
     />
   );
 
@@ -174,7 +175,7 @@ describe('ChatConversationList pin', () => {
 
     act(() => screen.getByRole('button', { name: 'list.rowOptions' }).focus());
     await user.keyboard('{Enter}');
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['list.unpin']);
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['list.unpin', 'list.copyLink']);
     await user.keyboard('{Enter}');
 
     expect(onTogglePin).toHaveBeenCalledWith('conv-1');
@@ -189,6 +190,7 @@ describe('ChatConversationList pin', () => {
         onSelectConversation={onSelectConversation}
         onNewMessage={vi.fn()}
         onTogglePin={vi.fn()}
+        onCopyLink={vi.fn()}
       />
     );
     const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -198,7 +200,22 @@ describe('ChatConversationList pin', () => {
     expect(onSelectConversation).not.toHaveBeenCalled();
   });
 
-  test('Guidance has no pin action', () => {
+  test('the row menu copies the link of that conversation', async () => {
+    const onCopyLink = vi.fn();
+    renderList(
+      [conversation({ id: 'conv-1', displayName: 'Team' }), conversation({ id: 'conv-2', displayName: 'Other team' })],
+      vi.fn(),
+      onCopyLink
+    );
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+
+    await user.click(screen.getAllByRole('button', { name: 'list.rowOptions' })[1]);
+    await user.click(screen.getByRole('menuitem', { name: 'list.copyLink' }));
+
+    expect(onCopyLink).toHaveBeenCalledExactlyOnceWith('conv-2');
+  });
+
+  test('Guidance has no row menu, so no pin or copy link action', () => {
     renderList([conversation({ id: 'guidance', isGuidance: true, pinned: true })]);
 
     expect(screen.queryByRole('button', { name: 'list.rowOptions' })).not.toBeInTheDocument();

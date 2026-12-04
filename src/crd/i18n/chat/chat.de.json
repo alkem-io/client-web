@@ -68,7 +68,10 @@
     "unpin": "Lösen",
     "pinned": "Angeheftet",
     "rowOptions": "Optionen für {{name}}",
-    "pinError": "Anheften konnte nicht aktualisiert werden. Bitte versuche es erneut."
+    "pinError": "Anheften konnte nicht aktualisiert werden. Bitte versuche es erneut.",
+    "copyLink": "Link kopieren",
+    "linkCopied": "Link in die Zwischenablage kopiert",
+    "copyLinkError": "Link konnte nicht kopiert werden. Bitte versuche es erneut."
   },
   "guidance": {
     "beta": "Beta",

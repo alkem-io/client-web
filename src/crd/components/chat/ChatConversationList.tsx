@@ -1,4 +1,4 @@
-import { EllipsisVertical, Paperclip, Pin, PinOff, Search, SquarePen } from 'lucide-react';
+import { EllipsisVertical, Link, Paperclip, Pin, PinOff, Search, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/crd/lib/utils';
@@ -23,6 +23,8 @@ type ChatConversationListProps = {
   onNewMessage: () => void;
   /** Pins or unpins a conversation; never offered for Guidance. */
   onTogglePin: (id: string) => void;
+  /** Copies a link that opens the conversation; never offered for Guidance. */
+  onCopyLink: (id: string) => void;
 };
 
 export function ChatConversationList({
@@ -32,6 +34,7 @@ export function ChatConversationList({
   onSelectConversation,
   onNewMessage,
   onTogglePin,
+  onCopyLink,
 }: ChatConversationListProps) {
   const { t } = useTranslation('crd-chat');
   const [search, setSearch] = useState('');
@@ -203,6 +206,10 @@ export function ChatConversationList({
                       <DropdownMenuItem onSelect={() => onTogglePin(item.id)}>
                         {item.userPinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
                         {item.userPinned ? t('list.unpin') : t('list.pin')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => onCopyLink(item.id)}>
+                        <Link aria-hidden="true" />
+                        {t('list.copyLink')}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
