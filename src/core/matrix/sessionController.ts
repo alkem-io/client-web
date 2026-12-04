@@ -30,7 +30,13 @@ export function onWake(wake: () => void): () => void {
   };
 }
 
-/** Settles when the session ends (resolves) or cannot start (rejects). */
+/**
+ * A 401 is the chat server not accepting the platform session, whatever its error code: the SDK
+ * treats only M_UNKNOWN_TOKEN as signed out and would retry a request that carried no cookie for ever.
+ */
+const sessionRefused = (error: unknown): boolean => (error as { httpStatus?: unknown } | null)?.httpStatus === 401;
+
+/** Settles when the session ends (resolves), a refusal by the chat server included, or cannot start (rejects). */
 export async function establishSession(
   configEndpoint: string,
   access: MatrixAccess,
@@ -84,8 +90,12 @@ export async function establishSession(
         fetchFn.abortSync();
         client.retryImmediately();
       });
-      client.on(ClientEvent.Sync, state => {
+      client.on(ClientEvent.Sync, (state, _previous, data) => {
         if (signal.aborted) return;
+        if (sessionRefused(data?.error)) {
+          stop();
+          return;
+        }
         if (retryOnFailure) {
           retryOnFailure = false;
           if (state === SyncState.Reconnecting || state === SyncState.Error) client.retryImmediately();
@@ -110,6 +120,8 @@ export async function establishSession(
         if (getActiveClient() === client) setActiveClient(null);
       }
     });
+  } catch (error) {
+    if (!sessionRefused(error)) throw error;
   } finally {
     stop();
     unregisterActiveSession(stop);

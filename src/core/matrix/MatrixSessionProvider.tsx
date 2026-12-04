@@ -6,10 +6,6 @@ import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider'
 import { setSessionEstablishing, useMatrixClient } from './activeClient';
 import { establishSession, onWake } from './sessionController';
 
-/** The chat server's answer to a platform session it no longer accepts. */
-const sessionRefused = (error: unknown): boolean =>
-  (error as { errcode?: unknown } | null)?.errcode === 'M_UNKNOWN_TOKEN';
-
 export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
   const { data, refetch } = useNativeFoundation();
   const loggingOut = useMatch(AUTH_LOGOUT_PATH);
@@ -32,15 +28,15 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
       active = lifetime;
       setFailed(false);
       const startedAt = Date.now();
-      const settle = (ended: boolean, error?: unknown) => {
+      const settle = (ended: boolean) => {
         if (lifetime.signal.aborted) return;
         active = undefined;
         // A session that ran for a minute was healthy, so its end starts the back-off over.
         if (ended && Date.now() - startedAt >= 60_000) attempts = 0;
-        // The session rides the platform session cookie and renews with it. When it ends, or the chat
-        // server refuses a start, the platform session may be gone: the foundation says so, and a
-        // signed-out viewer stops this effect.
-        if (ended || sessionRefused(error)) void refetch().catch(() => undefined);
+        // The session rides the platform session cookie and renews with it. When it ends, the chat server
+        // refusing it included, the platform session may be gone: the foundation says so, and a signed-out
+        // viewer stops this effect.
+        if (ended) void refetch().catch(() => undefined);
         if (attempts < 6) {
           // Spread out, so tabs whose sessions ended together do not come back in step.
           const timer = setTimeout(start, Math.min(2000 * 2 ** attempts, 60_000) * (0.5 + Math.random()));
@@ -56,7 +52,7 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
       };
       void establishSession(sessionBaseUrl, { userId, sessionBaseUrl: issuedEndpoint }, lifetime.signal).then(
         () => settle(true),
-        error => settle(false, error)
+        () => settle(false)
       );
     };
     const stop = () => {

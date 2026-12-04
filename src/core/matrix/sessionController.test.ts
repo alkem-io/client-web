@@ -144,6 +144,53 @@ describe('the Matrix platform session', () => {
     expect(sync.retryImmediately).toHaveBeenCalledTimes(3);
   });
 
+  it.each(['M_MISSING_TOKEN', 'M_UNKNOWN_TOKEN'])(
+    'ends, without failing, when the chat server refuses the start with 401 %s',
+    async errcode => {
+      createClient.mockReturnValue({
+        whoami: vi.fn().mockRejectedValue(Object.assign(new Error('refused'), { httpStatus: 401, errcode })),
+      });
+      await expect(establishSession(base, access, new AbortController().signal)).resolves.toBeUndefined();
+      expect(createClient).toHaveBeenCalledTimes(1);
+      expect(getActiveClient()).toBe(null);
+      expect(isSessionEstablishing()).toBe(false);
+    }
+  );
+
+  it('ends the running session when a sync is refused with 401, and not on any other sync failure', async () => {
+    const callbacks = new Map<string, (...args: unknown[]) => void>();
+    const sync = {
+      cachedRtcTransports: { start: vi.fn() },
+      cachedWellKnown: { start: vi.fn() },
+      on: vi.fn((event: string, callback: (...args: unknown[]) => void) => callbacks.set(event, callback)),
+      startClient: vi.fn(async () => undefined),
+      stopClient: vi.fn(),
+    };
+    createClient
+      .mockReturnValueOnce({ whoami: vi.fn().mockResolvedValue({ user_id: access.userId, device_id: 'TAB' }) })
+      .mockReturnValueOnce(sync);
+    let ended = false;
+    const running = establishSession(base, access, new AbortController().signal).then(() => {
+      ended = true;
+    });
+    await vi.waitFor(() => expect(sync.startClient).toHaveBeenCalledOnce());
+    callbacks.get('sync')?.('PREPARED');
+
+    callbacks.get('sync')?.('RECONNECTING', 'SYNCING', {
+      error: Object.assign(new Error('down'), { httpStatus: 503 }),
+    });
+    await Promise.resolve();
+    expect(ended).toBe(false);
+    expect(getActiveClient()).toBe(sync);
+
+    // No cookie reaches the chat server, e.g. after a sign-out in another tab: the SDK alone would retry for ever.
+    const refusal = Object.assign(new Error('missing access token'), { httpStatus: 401, errcode: 'M_MISSING_TOKEN' });
+    callbacks.get('sync')?.('RECONNECTING', 'SYNCING', { error: refusal });
+    await running;
+    expect(sync.stopClient).toHaveBeenCalledOnce();
+    expect(getActiveClient()).toBe(null);
+  });
+
   it('rejects an unexpected whoami result before starting sync', async () => {
     createClient.mockReturnValue({
       whoami: vi.fn().mockResolvedValue({ user_id: '@other:platform.example.test', device_id: 'TAB' }),

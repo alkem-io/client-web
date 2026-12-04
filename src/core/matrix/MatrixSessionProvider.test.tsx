@@ -167,20 +167,6 @@ describe('restarting an ended or failed session', () => {
     expect(refetch).toHaveBeenCalledOnce();
   });
 
-  it('asks the foundation when the chat server refuses the platform session, and not for any other failed start', async () => {
-    vi.useFakeTimers();
-    const refetch = vi.fn().mockRejectedValue(new Error('offline'));
-    bootstrap.mockRejectedValueOnce(Object.assign(new Error('unknown token'), { errcode: 'M_UNKNOWN_TOKEN' }));
-    bootstrap.mockRejectedValue(new Error('gateway unavailable'));
-    render(mount(admitted, '/spaces', refetch));
-    await advance(0);
-    expect(refetch).toHaveBeenCalledOnce();
-    expect(screen.queryByRole('alert')).toBeNull();
-    await advance(2000);
-    expect(bootstrap).toHaveBeenCalledTimes(2);
-    expect(refetch).toHaveBeenCalledOnce();
-  });
-
   it('does not start the back-off over for a start that failed slowly', async () => {
     vi.useFakeTimers();
     bootstrap.mockImplementation(
