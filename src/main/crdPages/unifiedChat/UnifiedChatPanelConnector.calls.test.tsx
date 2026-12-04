@@ -37,6 +37,9 @@ const calls = vi.hoisted(() => ({
   profiles: new Map<string, { displayName: string; kind?: string }>(),
   profileIds: [] as string[],
 }));
+vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
+  useMentionableContributors: () => ({ searchMentions: async () => [], mentionedUsers: () => [] }),
+}));
 vi.mock('@/core/matrix/activeSession', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/matrix/activeSession')>()),
   rotateActiveSessionIfDue: calls.rotate,

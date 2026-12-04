@@ -42,6 +42,17 @@ vi.mock('./useChatDeepLink', () => ({ useChatDeepLinkSelect: vi.fn() }));
 vi.mock('./useGroupSettings', () => ({ useGroupSettings: () => ({}) }));
 vi.mock('./useGuidanceResponseState', () => ({ useGuidanceResponseState: () => ({ awaiting: false }) }));
 vi.mock('./useNewChat', () => ({ useNewChat: () => ({}) }));
+const mentions = vi.hoisted(() => ({
+  rooms: [] as (string | undefined)[],
+  search: async () => [],
+  mentionedUsers: (body: string) => (body.includes('[@Ann]') ? ['@ann:hs'] : []),
+}));
+vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
+  useMentionableContributors: (room: string | undefined) => {
+    mentions.rooms.push(room);
+    return { searchMentions: mentions.search, mentionedUsers: mentions.mentionedUsers };
+  },
+}));
 vi.mock('./useUnifiedConversations', () => ({
   useUnifiedConversations: () => ({
     conversations: state.conversations,
@@ -98,6 +109,7 @@ type ThreadProps = {
   isSending: boolean;
   draft: string;
   canReply?: boolean;
+  mentionSearch?: unknown;
   sendEvent: (text: string, attachmentUpload?: unknown, replyToEventId?: string) => Promise<boolean | undefined>;
   onAddReaction: (id: string, emoji: string) => void;
   onRemoveReaction: (id: string, e: string) => void;
@@ -212,9 +224,37 @@ describe('UnifiedChatPanelConnector replies', () => {
       await threadProps.sendEvent('and also');
     });
 
+    // The fourth argument is the mentioned members' Matrix ids.
     expect(view.handleSendMessage.mock.calls).toEqual([
-      ['yes', undefined, 'm1'],
-      ['and also', undefined, undefined],
+      ['yes', undefined, 'm1', []],
+      ['and also', undefined, undefined, []],
     ]);
+  });
+});
+
+describe('UnifiedChatPanelConnector mentions', () => {
+  beforeEach(() => {
+    mentions.rooms.length = 0;
+    view.handleSendMessage.mockClear();
+  });
+
+  it('a group thread looks mentions up among the readers of its own room and sends them with the message', async () => {
+    state.conversations = [{ ...conversation, isGroup: true }];
+    render(<UnifiedChatPanelConnector />);
+
+    expect(mentions.rooms[mentions.rooms.length - 1]).toBe('room-1');
+    expect(threadProps.mentionSearch).toBe(mentions.search);
+    await act(async () => {
+      await threadProps.sendEvent('hi [@Ann](/user/ann)');
+    });
+    expect(view.handleSendMessage).toHaveBeenLastCalledWith('hi [@Ann](/user/ann)', undefined, undefined, ['@ann:hs']);
+  });
+
+  it('a 1:1 thread offers no mentions', () => {
+    state.conversations = [conversation];
+    render(<UnifiedChatPanelConnector />);
+
+    expect(mentions.rooms[mentions.rooms.length - 1]).toBeUndefined();
+    expect(threadProps.mentionSearch).toBeUndefined();
   });
 });
