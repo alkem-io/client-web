@@ -2,10 +2,12 @@ import { ApolloError } from '@apollo/client';
 import { Building2, FileText, Globe, MessageSquare, Users } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import { useSearchOverlayQuery, useSpacePageShellQuery } from '@/core/apollo/generated-v2/apollo-hooks';
-import { SearchResultType } from '@/core/apollo/generated-v2/graphql-schema';
+import { ResolveState, SearchResultType } from '@/core/apollo/generated-v2/graphql-schema';
 import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { routeResolutionQuery, routeResolutionVariables } from '@/core/routing/routeResolutionQuery';
 import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { OrgResultCard } from '@/crd/components/search/OrgResultCard';
@@ -20,7 +22,7 @@ import {
 import { UserResultCard } from '@/crd/components/search/UserResultCard';
 import { SpaceCard } from '@/crd/components/space/SpaceCard';
 import { shellSpace } from '@/domain/space/context/spacePageShellMapper';
-import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
+import { nativeRouteData } from '@/main/routing/urlResolver/native/nativeRouteDataMapper';
 import { useSearch } from '../../search/SearchContext';
 import { isSearchRefused } from './isSearchRefused';
 import { mapOrgHits, mapPostHits, mapResponseHits, mapSpaceHits, mapUserHits } from './searchDataMapper';
@@ -44,13 +46,20 @@ export function CrdSearchOverlay() {
   const navigate = useNavigate();
   const notify = useNotification();
   const serverErrorMessage = useServerErrorMessage();
-  const { levelZeroSpaceId } = useUrlResolver();
+  // The overlay is mounted by the layout, above the route's UrlResolverProvider, so it reads the route resolution the
+  // space route prepares at the root: the same result that provider adopts, with no request of its own.
+  const { pathname } = useLocation();
+  const resolution = routeResolutionQuery.useResult(routeResolutionVariables(pathname))?.data?.resolve;
+  const levelZeroSpaceId =
+    resolution?.state === ResolveState.Ok ? nativeRouteData(resolution).levelZeroSpaceId : undefined;
   const { data: shell, loading: shellLoading } = useSpacePageShellQuery({
     variables: { id: levelZeroSpaceId ?? '' },
     skip: !isOpen || !levelZeroSpaceId,
   });
   const spaceName = shellSpace(shell?.node, levelZeroSpaceId)?.about.displayName;
-  const [scope, setScope] = useState<'space' | 'all'>(levelZeroSpaceId ? 'space' : 'all');
+  // Undefined until the user picks a scope: the current space when there is one, else everywhere.
+  const [chosenScope, setScope] = useState<'space' | 'all'>();
+  const scope = chosenScope ?? (levelZeroSpaceId ? 'space' : 'all');
   const [tags, setTags] = useState<string[]>([]);
   const [input, setInput] = useState('');
   const [spaceFilter, setSpaceFilter] = useState<SpaceFilter>('all');
@@ -69,12 +78,12 @@ export function CrdSearchOverlay() {
     if (!isOpen) {
       setTags([]);
       setInput('');
-      setScope(levelZeroSpaceId ? 'space' : 'all');
+      setScope(undefined);
       setSpaceFilter('all');
       setFailedCursors([]);
       requestedCursors.current.clear();
     }
-  }, [isOpen, levelZeroSpaceId]);
+  }, [isOpen]);
 
   const terms = toTerms(tags);
   const scopeId = scope === 'space' ? levelZeroSpaceId : undefined;
