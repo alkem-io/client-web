@@ -1,0 +1,54 @@
+# The phoenix counterpart of build-deploy-k8s-dev-hetzner.yml (disabled: dev runs the Phoenix stack). On every push
+# to phoenix it builds the client and moves the `client` deployment on the dev cluster to that commit. The deployment
+# itself (manifest, configuration, routes) is set up from alkem-io/dev-orchestration, phoenix/; nothing of it is
+# applied here, so this sets the image instead of applying manifests/.
+name: Build & Deploy to Dev on Hetzner (phoenix)
+
+on:
+  push:
+    branches: [phoenix]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dev-phoenix
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ github.sha }}
+    steps:
+      - name: 'Checkout github Action'
+        uses: actions/checkout@v7
+
+      - name: 'Build and push image'
+        uses: azure/docker-login@v2
+        with:
+          login-server: ${{ secrets.REGISTRY_LOGIN_SERVER }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+      - run: |
+          docker build -f Dockerfile . -t "$IMAGE"
+          docker push "$IMAGE"
+
+      - name: Install Kubectl
+        uses: azure/setup-kubectl@v5.1.0
+        with:
+          version: 'v1.27.6' # Ensure this matches the version used in your cluster
+
+      - name: Set up Kubeconfig for Hetzner k3s
+        env:
+          KUBECONFIG_CONTENT: ${{ secrets.KUBECONFIG_SECRET_HETZNER_DEV }}
+        run: |
+          mkdir -p "$HOME/.kube"
+          printf '%s\n' "$KUBECONFIG_CONTENT" > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+
+      - name: Deploy
+        run: |
+          kubectl -n default set image deployment/client "client=$IMAGE"
+          kubectl -n default rollout status deployment/client --timeout=10m
