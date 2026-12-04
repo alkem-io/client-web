@@ -1,6 +1,5 @@
 import { Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlowStateSearchResults } from '@/crd/components/search/FlowStateSearchResults';
 import { TabStateHeader } from '@/crd/components/space/TabStateHeader';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { SpaceStageNavigation, SpaceStageWidgets } from '@/domain/space/hooks/useSpacePage';
@@ -9,6 +8,7 @@ import { useCreateSubspace } from '@/main/crdPages/topLevelPages/spaceSettings/s
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { CalloutFormConnector } from '../callout/CalloutFormConnector';
 import { CalloutListConnector } from '../callout/CalloutListConnector';
+import { FlowStateSearchResultsConnector } from '../callout/FlowStateSearchResultsConnector';
 import { useCrdCalloutList } from '../hooks/useCrdCalloutList';
 import { useFlowStateLayout } from '../hooks/useFlowStateLayout';
 import { useSidebarFlowStateSearch } from '../hooks/useSidebarFlowStateSearch';
@@ -90,10 +90,7 @@ export default function CrdSpaceTabPage({ tabPosition, onOpenAbout }: CrdSpaceTa
         <TabStateHeader description={tabDescription} />
 
         {search.isSearching ? (
-          <FlowStateSearchResults
-            status="notAvailable"
-            labels={{ notAvailable: t('crd-space:knowledge.search.notAvailable') }}
-          />
+          <FlowStateSearchResultsConnector search={search} calloutsSetId={calloutsSetId} />
         ) : unavailable ? (
           // The space tree is not served yet: the feed says so in place.
           <p className="text-body text-muted-foreground py-6 text-center">{t('crd-space:tabs.unavailable')}</p>

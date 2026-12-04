@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { useOutletContext } from 'react-router-dom';
-import { FlowStateSearchResults } from '@/crd/components/search/FlowStateSearchResults';
 import { hasMobileFlowBar, SubspaceFlowTabs } from '@/crd/components/space/SubspaceFlowTabs';
 import { TabStateHeader } from '@/crd/components/space/TabStateHeader';
 import { useMediaQuery } from '@/crd/hooks/useMediaQuery';
 import { buildSettingsTabUrl } from '@/main/routing/urlBuilders';
 import { CalloutListConnector } from '../../space/callout/CalloutListConnector';
+import { FlowStateSearchResultsConnector } from '../../space/callout/FlowStateSearchResultsConnector';
 import { useSpaceFeed } from '../../space/hooks/useCrdCalloutList';
 import { useFlowStateLayout } from '../../space/hooks/useFlowStateLayout';
 import { useCrdSubspaceFlow } from '../hooks/useCrdSubspaceFlow';
@@ -58,7 +58,7 @@ export default function CrdSubspaceCalloutsPage() {
 
       {activePhase &&
         (search?.isSearching ? (
-          <FlowStateSearchResults status="notAvailable" labels={{ notAvailable: t('knowledge.search.notAvailable') }} />
+          <FlowStateSearchResultsConnector search={search} calloutsSetId={calloutsSetId} />
         ) : feed.notServed ? (
           // The space tree is not served yet: the feed says so in place.
           <p className="text-body text-muted-foreground py-6 text-center">{t('tabs.unavailable')}</p>
