@@ -6,6 +6,31 @@ import { quietSdkLogging } from './sdkLogging';
 
 type MatrixAccess = { userId: string; sessionBaseUrl: string; expiresAt: string };
 
+/**
+ * Calls `wake` when chat's sync connection is likely dead: the page was not seen
+ * visible and running for at least 30 s, or the browser reports `online`.
+ * It does not rely on a `hidden` event: a closed lid or a suspended app can stop
+ * the page before one arrives, and only the clock shows the gap.
+ */
+export function onWake(wake: () => void): () => void {
+  let seen = Date.now();
+  const check = () => {
+    if (document.visibilityState !== 'visible') return;
+    const away = Date.now() - seen;
+    seen = Date.now();
+    if (away >= 30_000) wake();
+  };
+  const running = setInterval(check, 10_000);
+  document.addEventListener('visibilitychange', check);
+  window.addEventListener('online', wake);
+  return () => {
+    clearInterval(running);
+    document.removeEventListener('visibilitychange', check);
+    window.removeEventListener('online', wake);
+  };
+}
+
+/** Settles when the session ends (resolves) or cannot start (rejects). */
 export async function establishSession(
   configEndpoint: string,
   access: MatrixAccess,
@@ -51,8 +76,20 @@ export async function establishSession(
         signal.addEventListener('abort', () => resolve(), { once: true });
       });
       client.on(HttpApiEvent.SessionLoggedOut, stop);
+      // On a wake, abandon a sync that hung and skip the SDK's 2-7 s wait before it reconnects:
+      // at once if it is already waiting, otherwise when the abandoned sync fails.
+      let retryOnFailure = false;
+      const offWake = onWake(() => {
+        retryOnFailure = true;
+        fetchFn.abortSync();
+        client.retryImmediately();
+      });
       client.on(ClientEvent.Sync, state => {
         if (signal.aborted) return;
+        if (retryOnFailure) {
+          retryOnFailure = false;
+          if (state === SyncState.Reconnecting || state === SyncState.Error) client.retryImmediately();
+        }
         if (state === SyncState.Prepared) {
           setActiveClient(client);
         }
@@ -67,6 +104,7 @@ export async function establishSession(
         await client.startClient({ initialSyncLimit: 20, lazyLoadMembers: true, threadSupport: false });
         await ended;
       } finally {
+        offWake();
         stop();
         client.stopClient();
         if (getActiveClient() === client) setActiveClient(null);

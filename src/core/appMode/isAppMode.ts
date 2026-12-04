@@ -72,8 +72,9 @@
  * open, whether to offer a reload or pull-to-refresh, whether to show a
  * catching-up state on resume) and none deciding identity or entitlement:
  * `CrdUserNotificationsTab.tsx`, `CrdLayoutWrapper.tsx`, `AppPullToRefresh.tsx`,
- * `CallOverlayHost.tsx`, `useMatrixCatchingUp.ts`, `SecondFactorCrdRoute.tsx`
- * and `ConversationThread.tsx`. A new call site still needs a ruling here.
+ * `CallOverlayHost.tsx`, `SecondFactorCrdRoute.tsx` and `ConversationThread.tsx`
+ * (`useMatrixCatchingUp.ts` was the fifteenth until 130 removed its call).
+ * A new call site still needs a ruling here.
  *
  * **Security tab, ruled in (122).** `CrdUserSecurityTab.tsx` reads the
  * predicate only to choose what the Security tab offers: in the app, the
