@@ -27,7 +27,76 @@ it('queries the actual room and keeps the selected guest’s Matrix identity wit
 
   expect(query).toHaveBeenCalledExactlyOnceWith({
     variables: { room, prefix: 'Gu', first: 30 },
-    fetchPolicy: 'network-only',
   });
   expect(result.current.mentionedUsers(`[@Guest](${target}) and [@Guest](${target})`)).toEqual([`@${id}:matrix.test`]);
+});
+
+it('keeps a picked mention’s Matrix identity when the thread is left and reopened before sending', async () => {
+  const room = 'group-room';
+  const client = { getUserId: () => '@viewer:matrix.test' } as MatrixClient;
+  query.mockResolvedValue({
+    data: {
+      mentionCandidates: {
+        edges: [
+          {
+            node: {
+              id: '0b6f5a1e-2c3d-4e5f-8a9b-0c1d2e3f4a5b',
+              actorType: 'user',
+              url: '/user/ann',
+              about: { displayName: 'Ann' },
+            },
+          },
+        ],
+      },
+    },
+  });
+  const { result, rerender } = renderHook(({ current }) => useMentionableContributors(current, client), {
+    initialProps: { current: room as string | undefined },
+  });
+  await act(async () => {
+    await result.current.searchMentions('An');
+  });
+
+  rerender({ current: undefined });
+  rerender({ current: room });
+
+  expect(result.current.mentionedUsers('[@Ann](/user/ann) hi')).toEqual([
+    '@0b6f5a1e-2c3d-4e5f-8a9b-0c1d2e3f4a5b:matrix.test',
+  ]);
+});
+
+it('drops a reply that arrives after the user has left the room', async () => {
+  const client = { getUserId: () => '@viewer:matrix.test' } as MatrixClient;
+  let reply: (value: unknown) => void = () => {};
+  query.mockReturnValue(new Promise(resolve => (reply = resolve)));
+  const { result, rerender } = renderHook(({ current }) => useMentionableContributors(current, client), {
+    initialProps: { current: 'room-a' as string | undefined },
+  });
+  let suggestions: Promise<unknown> = Promise.resolve();
+  await act(async () => {
+    suggestions = result.current.searchMentions('Bo');
+    await new Promise(resolve => setTimeout(resolve, 350));
+  });
+
+  rerender({ current: 'room-b' });
+  await act(async () => {
+    reply({
+      data: {
+        mentionCandidates: {
+          edges: [
+            {
+              node: {
+                id: '1c7a6b2f-3d4e-4f60-9bac-1d2e3f4a5b6c',
+                actorType: 'user',
+                url: '/user/bo',
+                about: { displayName: 'Bo' },
+              },
+            },
+          ],
+        },
+      },
+    });
+    await expect(suggestions).resolves.toEqual([]);
+  });
+  expect(result.current.mentionedUsers('[@Bo](/user/bo)')).toEqual([]);
 });
