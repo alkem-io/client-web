@@ -24,20 +24,15 @@ import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { useSearch } from '../../search/SearchContext';
 import { isSearchRefused } from './isSearchRefused';
 import { mapOrgHits, mapPostHits, mapResponseHits, mapSpaceHits, mapUserHits } from './searchDataMapper';
+import { toSearchTerm } from './searchTerm';
 
 const MAX_TAGS = 5;
-/** The server refuses a term longer than this many characters (code points) as invalid input. */
-const MAX_TERM_LENGTH = 128;
 const PAGE_SIZE = 4;
 const CATEGORIES = ['SPACES', 'COLLABORATION_TOOLS', 'FRAMINGS', 'CONTRIBUTIONS', 'CONTRIBUTORS'] as const;
 type Category = (typeof CATEGORIES)[number];
 type SpaceFilter = 'all' | 'space' | 'subspace';
 
-const toTerms = (tags: string[]) =>
-  tags
-    .map(tag => Array.from(tag.trim()).slice(0, MAX_TERM_LENGTH).join(''))
-    .filter(Boolean)
-    .slice(0, MAX_TAGS);
+const toTerms = (tags: string[]) => tags.map(toSearchTerm).filter(Boolean).slice(0, MAX_TAGS);
 
 const spaceTypes = (filter: SpaceFilter) =>
   filter === 'space' ? [SearchResultType.Space] : filter === 'subspace' ? [SearchResultType.Subspace] : undefined;
