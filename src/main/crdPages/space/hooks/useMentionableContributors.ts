@@ -16,15 +16,18 @@ const hasExcessiveSpaces = (searchTerm: string) => searchTerm.trim().split(' ').
 
 /** FC-D19: space and forum comments search only the readers of the actual room. */
 export function useMentionableContributors(room: string | undefined, client: MatrixClient | null) {
-  const [query] = useRoomMentionCandidatesLazyQuery();
+  const [query] = useRoomMentionCandidatesLazyQuery({ fetchPolicy: 'network-only' });
+  // A profile link names the same Matrix user in every room, so the map outlives a room change: a draft picked in a
+  // chat, left and reopened (the room goes undefined and back), must still send its m.mentions.
   const actorIdsByTarget = useRef(new Map<string, string>());
+  const roomRef = useRef(room);
   const emptyQueriesRef = useRef<string[]>([]);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingResolversRef = useRef<Array<(suggestions: CrdMentionSuggestion[]) => void>>([]);
 
   useEffect(() => {
+    roomRef.current = room;
     emptyQueriesRef.current = [];
-    actorIdsByTarget.current = new Map();
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
       for (const resolve of pendingResolversRef.current.splice(0)) resolve([]);
@@ -33,7 +36,6 @@ export function useMentionableContributors(room: string | undefined, client: Mat
 
   const searchMentions: CrdMentionSearch = search => {
     const emptyQueries = emptyQueriesRef.current;
-    const actorIds = actorIdsByTarget.current;
 
     if (
       !room ||
@@ -65,14 +67,14 @@ export function useMentionableContributors(room: string | undefined, client: Mat
         try {
           const { data } = await query({
             variables: { room, prefix: search, first: MAX_USERS_LISTED },
-            fetchPolicy: 'network-only',
           });
-          const edges = actorIds === actorIdsByTarget.current ? (data?.mentionCandidates.edges ?? []) : [];
+          // A reply for a room the user has since left is dropped.
+          const edges = room === roomRef.current ? (data?.mentionCandidates.edges ?? []) : [];
           const suggestions: CrdMentionSuggestion[] = edges.flatMap(({ node: actor }) => {
             const actorId = client && nativeMatrixId(actor.id, '@', client);
             const target = actor.url || (actorId ? `https://matrix.to/#/${encodeURIComponent(actorId)}` : undefined);
             if (!target) return [];
-            if (actorId) actorIds.set(target, actorId);
+            if (actorId) actorIdsByTarget.current.set(target, actorId);
             const location = actor.about?.location as { city?: string; country?: string } | null | undefined;
             return [
               {
