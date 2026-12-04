@@ -176,6 +176,27 @@ describe('mapResponseHits', () => {
     expect(card).not.toHaveProperty('bannerUrl');
   });
 
+  test('a response hit without a node is dropped', () => {
+    expect(mapResponseHits([hit(null, { parentPost: roadmap })])).toEqual([]);
+  });
+
+  test('names the API does not return stay empty', () => {
+    const untitled = hit(
+      {
+        __typename: 'Post',
+        id: 'untitled',
+        entityType: 'post',
+        url: '/eng/untitled',
+        createdAt: '2026-11-04T10:00:00Z',
+        about: { displayName: null, description: null },
+        author: null,
+      },
+      { space: null, parentPost: { ...roadmap, about: { displayName: null } } }
+    );
+    expect(mapPostHits([untitled], [])[0]).toMatchObject({ title: '', spaceName: '', author: { name: '' } });
+    expect(mapResponseHits([untitled])[0]).toMatchObject({ snippet: '', parentPostTitle: '' });
+  });
+
   test('a response without a parent post has an empty parent title', () => {
     expect(mapResponseHits([responsePostHit(null)])[0].parentPostTitle).toBe('');
   });
