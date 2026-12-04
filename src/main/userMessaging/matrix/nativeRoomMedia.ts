@@ -59,3 +59,35 @@ export function downloadNativeRoomMedia(client: MatrixClient, id: string, signal
     { prefix: '/_matrix/client/v1', rawResponseBody: true, abortSignal: signal }
   );
 }
+
+/** Avatar images as object URLs: Core serves media only to the authenticated v1 request, which an img cannot send. */
+export function useNativeAvatarUrls(client: MatrixClient | null, mxcs: string[]) {
+  const [urls, setUrls] = useState<Map<string, string>>(new Map());
+  const key = [...new Set(mxcs)].sort().join(' ');
+  useEffect(() => {
+    if (!client || !key) return;
+    const base = `mxc://${homeserverOf(client)}/`;
+    const controller = new AbortController();
+    const created: string[] = [];
+    void Promise.allSettled(
+      key
+        .split(' ')
+        .filter(mxc => mxc.startsWith(base))
+        .map(async mxc => {
+          const url = URL.createObjectURL(
+            await downloadNativeRoomMedia(client, mxc.slice(base.length), controller.signal)
+          );
+          created.push(url);
+          return [mxc, url] as const;
+        })
+    ).then(results => {
+      if (!controller.signal.aborted)
+        setUrls(new Map(results.flatMap(result => (result.status === 'fulfilled' ? [result.value] : []))));
+    });
+    return () => {
+      controller.abort();
+      for (const url of created) URL.revokeObjectURL(url);
+    };
+  }, [client, key]);
+  return urls;
+}

@@ -243,15 +243,25 @@ export function useCrdRoomComments({
         replyTogglesLocked={replyFiles.isSending}
         onDelete={setDeleteId}
         onAddReaction={(messageId, emoji) => {
+          const content = {
+            'm.relates_to': {
+              rel_type: 'm.annotation' as RelationType.Annotation,
+              event_id: messageId,
+              key: emoji,
+            },
+          };
           if (canReact && client && matrixRoomId)
             void client
-              .sendEvent(matrixRoomId, 'm.reaction' as EventType.Reaction, {
-                'm.relates_to': {
-                  rel_type: 'm.annotation' as RelationType.Annotation,
-                  event_id: messageId,
-                  key: emoji,
-                },
-              })
+              .sendEvent(matrixRoomId, 'm.reaction' as EventType.Reaction, content)
+              .then(({ event_id }) =>
+                timeline.acceptSentEvent?.({
+                  eventId: event_id,
+                  type: 'm.reaction',
+                  sender: client.getUserId() ?? '',
+                  timestamp: Date.now(),
+                  content,
+                })
+              )
               .catch((error: unknown) => {
                 if ((error as { errcode?: string })?.errcode !== 'M_DUPLICATE_ANNOTATION') reportFailure();
               });
