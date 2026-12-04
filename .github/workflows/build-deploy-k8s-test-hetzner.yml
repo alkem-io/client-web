@@ -1,11 +1,23 @@
+# Run by hand: builds the client from the branch it is started on and moves `alkemio-web-deployment` on the test
+# cluster to it. That deployment (manifest, configuration, routes) is set up from alkem-io/dev-orchestration, phoenix/;
+# nothing of it is applied here, nor are the legacy manifests/: one deployment, the same name on every environment.
 name: Build & Deploy to Test on Hetzner
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-test-phoenix
+  cancel-in-progress: false
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ github.sha }}
     steps:
       - name: 'Checkout github Action'
         uses: actions/checkout@v7
@@ -17,8 +29,8 @@ jobs:
           username: ${{ secrets.REGISTRY_USERNAME }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
       - run: |
-          docker build -f Dockerfile . -t ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ github.sha }} -t ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:latest
-          docker push ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ github.sha }}
+          docker build -f Dockerfile . -t "$IMAGE"
+          docker push "$IMAGE"
 
       - name: Install Kubectl
         uses: azure/setup-kubectl@v5.1.0
@@ -26,25 +38,14 @@ jobs:
           version: 'v1.27.6' # Ensure this matches the version used in your cluster
 
       - name: Set up Kubeconfig for Hetzner k3s
+        env:
+          KUBECONFIG_CONTENT: ${{ secrets.KUBECONFIG_SECRET_HETZNER_TEST }}
         run: |
-          mkdir -p $HOME/.kube  # Ensure the .kube directory exists
-          echo "${{ secrets.KUBECONFIG_SECRET_HETZNER_TEST }}" > $HOME/.kube/config
-          chmod 600 $HOME/.kube/config
+          mkdir -p "$HOME/.kube"
+          printf '%s\n' "$KUBECONFIG_CONTENT" > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
 
-      - name: Create Image Pull Secret
+      - name: Deploy
         run: |
-          kubectl create secret docker-registry alkemio-web-secret \
-            --docker-server=${{ secrets.REGISTRY_LOGIN_SERVER }} \
-            --docker-username=${{ secrets.REGISTRY_USERNAME }} \
-            --docker-password=${{ secrets.REGISTRY_PASSWORD }} \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - uses: azure/k8s-deploy@v7.0.0
-        with:
-          manifests: |
-            manifests/26-web-deployment-test.yaml
-            manifests/30-web-service.yaml
-          images: |
-            ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ github.sha }}
-          imagepullsecrets: |
-            alkemio-web-secret
+          kubectl -n default set image deployment/alkemio-web-deployment "alkemio-web=$IMAGE"
+          kubectl -n default rollout status deployment/alkemio-web-deployment --timeout=10m
