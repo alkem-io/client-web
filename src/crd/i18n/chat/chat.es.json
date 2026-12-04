@@ -68,7 +68,10 @@
     "unpin": "Desfijar",
     "pinned": "Fijada",
     "rowOptions": "Opciones de {{name}}",
-    "pinError": "No se pudo actualizar la fijación. Inténtalo de nuevo."
+    "pinError": "No se pudo actualizar la fijación. Inténtalo de nuevo.",
+    "copyLink": "Copiar enlace",
+    "linkCopied": "Enlace copiado al portapapeles",
+    "copyLinkError": "No se pudo copiar el enlace. Inténtalo de nuevo."
   },
   "guidance": {
     "beta": "Beta",

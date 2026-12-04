@@ -68,7 +68,10 @@
     "unpin": "Désépingler",
     "pinned": "Épinglée",
     "rowOptions": "Options pour {{name}}",
-    "pinError": "Impossible de mettre à jour l'épingle. Veuillez réessayer."
+    "pinError": "Impossible de mettre à jour l'épingle. Veuillez réessayer.",
+    "copyLink": "Copier le lien",
+    "linkCopied": "Lien copié dans le presse-papiers",
+    "copyLinkError": "Impossible de copier le lien. Veuillez réessayer."
   },
   "guidance": {
     "beta": "Bêta",
