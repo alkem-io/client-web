@@ -14,7 +14,7 @@ export function FlowStateSearchResultsConnector({ search, calloutsSetId }: FlowS
 
   if (search.status === 'notAvailable') {
     return (
-      <FlowStateSearchResults status="notAvailable" labels={{ notAvailable: t('knowledge.search.notAvailable') }} />
+      <FlowStateSearchResults status={search.status} labels={{ notAvailable: t('knowledge.search.notAvailable') }} />
     );
   }
 
