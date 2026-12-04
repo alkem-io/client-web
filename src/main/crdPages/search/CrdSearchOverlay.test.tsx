@@ -27,7 +27,11 @@ const { overlay, searchContext, resolver, spaceShell, search, notify, legacySear
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../../search/SearchContext', () => ({ useSearch: searchContext }));
-vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({ default: resolver }));
+vi.mock('react-router-dom', () => ({ useLocation: () => ({ pathname: '/root-space' }) }));
+vi.mock('@/core/routing/routeResolutionQuery', () => ({
+  routeResolutionQuery: { useResult: resolver },
+  routeResolutionVariables: (pathname: string) => ({ url: pathname }),
+}));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useSpacePageShellQuery: spaceShell,
   useSearchOverlayQuery: search,
@@ -52,6 +56,14 @@ vi.mock('@/crd/components/search/SearchOverlay', () => ({
 
 type Bucket = SearchOverlayQuery['search'][number];
 type Hit = Bucket['hits'][number];
+
+// The space route's prepared resolution, as the overlay reads it from the root route work.
+const inRootSpace = () => {
+  const root = { __typename: 'Space', id: 'root-space', entityType: 'space', kind: 'SPACE', depth: 0 };
+  resolver.mockReturnValue({
+    data: { resolve: { state: 'OK', remainder: [], node: root, ancestors: [], space: root } },
+  });
+};
 
 const closeSearch = vi.fn();
 const clearInitialQuery = vi.fn();
@@ -138,7 +150,7 @@ const served = (data: SearchOverlayQuery | undefined, fetchMore = vi.fn(() => Pr
 
 beforeEach(() => {
   vi.clearAllMocks();
-  resolver.mockReturnValue({});
+  resolver.mockReturnValue(undefined);
   spaceShell.mockReturnValue({ loading: false });
   searchContext.mockReturnValue({ isOpen: true, closeSearch, clearInitialQuery });
   search.mockReturnValue({ data: undefined, loading: false, error: undefined, fetchMore: vi.fn() });
@@ -158,7 +170,7 @@ describe('CrdSearchOverlay', () => {
   });
 
   it('asks all five buckets once, four hits each, in the current space when scoped to it', () => {
-    resolver.mockReturnValue({ levelZeroSpaceId: 'root-space' });
+    inRootSpace();
     openWith('plan');
     expect(lastSearch()).toEqual({
       variables: {
@@ -248,7 +260,7 @@ describe('CrdSearchOverlay', () => {
   });
 
   it('changing the scope restarts from page one', () => {
-    resolver.mockReturnValue({ levelZeroSpaceId: 'root-space' });
+    inRootSpace();
     spaceShell.mockReturnValue({
       loading: false,
       data: { node: { id: 'root-space', entityType: 'space', about: { displayName: 'Root' } } },
@@ -381,7 +393,7 @@ describe('CrdSearchOverlay', () => {
   });
 
   it('searching everywhere from a space widens the scope, and the space can be chosen again', () => {
-    resolver.mockReturnValue({ levelZeroSpaceId: 'root-space' });
+    inRootSpace();
     openWith('plan');
     act(() => props().onSearchAll?.());
     expect(lastSearch().variables.input.scope).toBeUndefined();
