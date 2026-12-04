@@ -45,17 +45,17 @@ query SomeQuery {
 
 Prefer inlining these in the parent query over separate N+1 ActorDetails calls.
 
-### 4. Role Mutations Use `actorID`
+### 4. Role Mutations
 
-All role assignment/removal mutations (per-type and platform) take `actorID` in their input, not `contributorID`/`userID`/`organizationID`. Variable naming: use `actorId` in TypeScript.
+Phoenix assigns and removes roles with `setRoles(resource, actor, roles)`, which writes the exact final set of roles the actor holds on the resource; an empty set removes the actor. Variable naming: use `actorId` in TypeScript.
 
 ### 5. Role Queries Use `actorID`
 
 `rolesUser`, `rolesOrganization`, `rolesVirtualContributor` all take `RolesActorInput` with `actorID`. Per-type queries still exist (not unified yet).
 
-### 6. Unified Mutations Available but Not Yet Adopted
+### 6. One Role Mutation
 
-The server provides `assignRole`/`removeRole` as unified alternatives to the 6 per-type mutations. New code SHOULD prefer the unified mutations when practical. If using per-type mutations, use `actorID` in the input.
+`setRoles` is the one role mutation for every actor type. `leave(resource, actor, role)`, `joinSpace(actor, space)` and `joinOrganization(actor, organization)` cover leaving and self-joining.
 
 ### 7. Unchanged Input Fields
 
@@ -82,7 +82,6 @@ The server provides `assignRole`/`removeRole` as unified alternatives to the 6 p
 
 ## Deferred Work (contribute to these when touching nearby code)
 
-- Adopt unified `assignRole`/`removeRole` mutations (replace 6 per-type → 2 unified)
 - Inline type-specific fields into parent queries to eliminate N+1 `ActorDetails` calls
 - Remove `agent?: {}` remnant from `UserModel.ts`
 - Minimize actor data fetched per context (only request fields actually rendered)

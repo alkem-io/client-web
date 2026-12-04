@@ -17,7 +17,7 @@ Alkemio Client Web is a React 19 + TypeScript single-page application served by 
 The completed MUI removal is recorded in `specs/111-remove-mui-library/mui-footprint-baseline.md` and `specs/111-remove-mui-library/mui-removal-inventory.md`.
 
 - Repository is large (~18k modules built); main work happens under `src/core`, `src/domain`, and `src/main`
-- Requires Node ≥24.0.0 and pnpm ≥10.17.1 (pinned via Volta to Node 24.14.0)
+- Requires Node ≥24.0.0 and pnpm ≥10.17.1 (pinned via Volta to Node 26.13.1)
 - Always use pnpm; the lockfile is authoritative
 - All commits must be signed
 
@@ -48,7 +48,11 @@ pnpm test
 # Test with coverage
 pnpm test:coverage
 
-# GraphQL codegen (requires running backend at localhost:3000/graphql)
+# GraphQL codegen for the Phoenix operations (*.v2.graphql), against CODEGEN_V2_SCHEMA
+# (default: Phoenix at localhost:8080/api/private/graphql)
+pnpm codegen:v2
+
+# Legacy GraphQL codegen (*.graphql, requires running backend at localhost:3000/graphql)
 pnpm codegen
 
 # Format code
@@ -68,11 +72,11 @@ pnpm serve:dev
 ### Directory Structure
 
 - **`src/core`**: Reusable infrastructure not tied to business domain
-  - `apollo/`: Apollo Client setup, generated GraphQL types/hooks in `generated/`
+  - `apollo/`: Apollo Client setup (`V2ApolloProvider`), generated GraphQL types/hooks for the Phoenix operations in `generated-v2/` and for the legacy documents in `generated/`
   - `auth/`: Authentication logic
   - `i18n/`: Internationalization
   - `ui/`: UI building blocks (buttons, dialogs, layouts)
-  - `state/`: Global XState machines
+  - `state/`: Global state (`GlobalStateProvider`, a reducer holding the notification queue)
   - `routing/`: Route utilities
   - `analytics/`: Analytics and tracking
 
@@ -98,7 +102,8 @@ pnpm serve:dev
 - `src/root.tsx`: Global providers (Sentry, Elastic APM, Apollo, auth, theming, routing)
 - `vite.config.mjs`: Vite build configuration with React Compiler enabled
 - `vite.sentry.config.mjs`: Sentry-enabled build variant
-- `codegen.yml`: GraphQL codegen configuration
+- `codegen.v2.yml`: GraphQL codegen configuration for the Phoenix operations (`src/**/*.v2.graphql`)
+- `codegen.yml`: GraphQL codegen configuration for the legacy documents
 - `buildConfiguration.js`: Generates runtime env config (`public/env-config.js`)
 - `build-utils.mjs`: Generates `public/meta.json` with version info
 
@@ -156,11 +161,15 @@ When in doubt, check [caniuse.com](https://caniuse.com) before introducing a new
 
 ## GraphQL Workflow
 
-1. Add/modify `.graphql` files alongside domain features
-2. Run `pnpm codegen` (requires backend running at `localhost:3000/graphql` — the `CODEGEN_SCHEMA` value in the committed `.env`)
-3. Generated files go to `src/core/apollo/generated/`
+The only Apollo client the app mounts is `V2ApolloProvider`, which sends every operation to Phoenix at `${VITE_APP_ALKEMIO_DOMAIN}/api/private/graphql`.
+
+1. Add/modify `.v2.graphql` files alongside domain features
+2. Run `pnpm codegen:v2` (generates against `CODEGEN_V2_SCHEMA`, which defaults to Phoenix's private endpoint `http://localhost:8080/api/private/graphql`)
+3. Generated files go to `src/core/apollo/generated-v2/`
 4. Commit generated outputs
-5. Always use generated hooks from `src/core/apollo/generated/apollo-hooks.ts`; raw `useQuery` or unchecked responses are prohibited
+5. Always use generated hooks from `src/core/apollo/generated-v2/apollo-hooks.ts`; raw `useQuery` or unchecked responses are prohibited
+
+The legacy `.graphql` documents generate `src/core/apollo/generated/` with `pnpm codegen` (against `CODEGEN_SCHEMA`, `http://localhost:3000/graphql` in the committed `.env`). Their hooks also go through `V2ApolloProvider` to Phoenix.
 
 ### Hard rule — no `schema.graphql` in the repo
 
@@ -185,7 +194,7 @@ If there is genuinely no schema field to discriminate on and `__typename` is the
 
 - **`crd-common`** (default): The default namespace, in `src/crd/i18n/common/`. Eagerly loaded for English. Resolved by every `useTranslation()` call that omits a namespace argument (and the `{ ns: 'crd-common' }` form). Replaced the removed legacy `translation` namespace in story #9885.
 - **`crd-layout`**: Layout UI strings (header/footer) in `src/crd/i18n/layout/`. Eagerly loaded for English. Used by `src/crd/layouts/` via `useTranslation('crd-layout')`.
-- **`crd-exploreSpaces`**: Space explorer UI strings in `src/crd/i18n/exploreSpaces/`. Lazy-loaded on demand. Used by `src/crd/components/space/` via `useTranslation('crd-exploreSpaces')`.
+- **`crd-exploreSpaces`**: Space explorer UI strings in `src/crd/i18n/exploreSpaces/`. Eagerly loaded for English; other languages load on demand. Used by `src/crd/components/space/` via `useTranslation('crd-exploreSpaces')`.
 - **`crd-<feature>`**: Future feature namespaces follow the same pattern: `src/crd/i18n/<feature>/<feature>.<lang>.json`, lazy-loaded, used via `useTranslation('crd-<feature>')`.
 
 When adding strings for CRD components (including page titles), add them to the appropriate `src/crd/i18n/<feature>/<feature>.en.json`. CRD translations are managed manually (AI-assisted), not via Crowdin.
@@ -246,10 +255,12 @@ Results available at `build/stats.html`. See `docs/bundle-analysis.md` for detai
 
 ## Pre-commit Hooks
 
-Husky runs lint-staged on commit:
+The Husky `pre-commit` hook runs these steps in order and stops the commit at the first failure:
 
-- Formats and lints code with Biome (check + format)
-- Runs ESLint (retained for `react-compiler` rule)
+- lint-staged, which formats and lints code with Biome (check + format)
+- `tsc --noEmit`
+- `eslint .` (retained for `react-compiler` rule)
+- `vitest run`
 - Run `pnpm lint` before committing to catch issues early
 
 ## Debugging & Root Cause Analysis
@@ -267,7 +278,7 @@ Adding `fetchPolicy`, `nextFetchPolicy`, debug flags, or other workarounds witho
 
 ### GraphQL Code Generation
 
-- Always regenerate types after editing `.graphql` files with `pnpm codegen`
+- Always regenerate types after editing `.v2.graphql` files with `pnpm codegen:v2`, and after editing legacy `.graphql` files with `pnpm codegen`
 - Codegen requires a running backend server (`CODEGEN_SCHEMA` in `.env`); a local `schema.graphql` snapshot is gitignored and must never be committed
 - Generated files are large; search for specific types instead of opening files wholesale
 - Commit all generated outputs
@@ -276,7 +287,7 @@ Adding `fetchPolicy`, `nextFetchPolicy`, debug flags, or other workarounds witho
 
 - Dev server runs on `localhost:3001`
 - Expects Alkemio backend at `localhost:3000` (Traefik reverse proxy)
-- Without backend, UI shells load but GraphQL calls fail
+- Without the backend, the configuration query fails: the client shows the loading view, retries once after 2 seconds, then shows the maintenance page and re-checks every 30 seconds
 - On Linux, if file watching stops, run `.scripts/fix-dev-vite.sh` (requires sudo)
 
 ### Environment & Runtime Config
@@ -322,7 +333,7 @@ Allows anonymous and authenticated users to view and edit whiteboards without fu
 - Real-time collaboration via WebSocket
 - Full editing capabilities
 - Session persistence via session storage (`alkemio_guest_name` key)
-- GraphQL header injection (`x-guest-name`)
+- Offer exchange at `POST /api/auth/offers/exchange` (the `#offer=` token, or the bare whiteboard id)
 
 **Documentation**: See `specs/005-guest-whiteboard-access/` for full specification and implementation details.
 

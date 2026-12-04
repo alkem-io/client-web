@@ -94,14 +94,8 @@ is produced by `useStorageConfig` (`src/domain/storage/StorageBucket/useStorageC
 `space` · `user` · `virtualContributor` · `organization` · `callout` · `post` · `template` ·
 `innovationPack` · `innovationHub` · `platform` · `account`
 
-Each resolves the entity's own `profile.storageBucket` (queries in
-`src/domain/storage/StorageBucket/StorageConfig.graphql`), with a legacy fallback chain:
-
-```
-profile?.storageBucket
-  ?? account.storageAggregator.directStorageBucket
-  ?? platform.storageAggregator.directStorageBucket
-```
+`useStorageConfig` reads the storage owner through the Phoenix queries `NativeStorageOwner`,
+`NativePlatformStorage` and `SpaceStorage` (`src/domain/storage/StorageBucket/*.v2.graphql`).
 
 `canUpload` is derived as `myPrivileges.includes(FileUpload)` on the resolved bucket. `temporaryLocation`
 defaults to **`false`** in `useStorageConfig` — consumers set `true` explicitly when needed.

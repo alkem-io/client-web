@@ -574,8 +574,8 @@ CRD uses **per-feature i18next namespaces** with atomic translation files in `sr
 |-----------|-------------|----------|---------|
 | `crd-common` (**default**) | `common.<lang>.json` | Shared keys resolved by any `useTranslation()` with no namespace arg | **Eager** (EN), lazy (other langs) |
 | `crd-layout` | `layout.<lang>.json` | `header.*` + `footer.*` keys | **Eager** (EN), lazy (other langs) |
-| `crd-exploreSpaces` | `exploreSpaces.<lang>.json` | `spaces.*` keys | **Lazy** (all langs) |
-| `crd-<feature>` | `<feature>.<lang>.json` | Feature-specific keys | **Lazy** (all langs) |
+| `crd-exploreSpaces` | `exploreSpaces.<lang>.json` | `spaces.*` keys | **Eager** (EN), lazy (other langs) |
+| `crd-<feature>` | `<feature>.<lang>.json` | Feature-specific keys | **Lazy** (all langs), except English `crd-error`, which is eager |
 
 `crd-common` is the **default namespace** (`defaultNS` in `src/core/i18n/config.ts`); it replaced the legacy `translation` namespace, which was removed in story #9885. A component that calls `useTranslation()` with no argument resolves its keys against `crd-common`.
 
@@ -583,8 +583,8 @@ CRD uses **per-feature i18next namespaces** with atomic translation files in `sr
 
 ### How it works
 
-- **Main app** (`src/core/i18n/config.ts`): eagerly imports `common.en.json` (the default `crd-common` namespace) and `layout.en.json` (`'crd-layout'`). Feature namespaces (e.g., `'crd-exploreSpaces'`) are lazy-loaded on demand when a component calls `useTranslation('crd-exploreSpaces')`. Non-English languages — including `crd-common` — are always lazy-loaded via the `crdNamespaceImports` registry.
-- **Standalone app** (`src/crd/app/main.tsx`): eagerly imports all namespace files (dev tool, no lazy loading needed)
+- **Main app** (`src/core/i18n/config.ts`): eagerly imports the English `crd-common` (the default namespace), `crd-layout`, `crd-error` and `crd-exploreSpaces` bundles. Every other feature namespace is lazy-loaded on demand when a component calls `useTranslation('crd-<feature>')`. Non-English languages — including `crd-common` — are always lazy-loaded via the `crdNamespaceImports` registry.
+- **Standalone app** (`src/crd/app/main.tsx`): initialises i18next with 14 bundled English CRD namespaces and `crd-layout` as its default namespace (dev tool, no lazy loading)
 - **CRD components**: call `useTranslation('crd-<feature>')` for their specific namespace. Keys are prefixless within the namespace: `t('spaces.filters')`, `t('header.search')`
 - **Language switching**: When the user changes language via `i18n.changeLanguage()`, all loaded namespaces are fetched for the new language. The lazy backend handles this automatically.
 
@@ -701,8 +701,8 @@ pnpm crd:build  # Production build
 
 CRD translations live in per-feature directories in `src/crd/i18n/` (e.g., `layout/layout.<lang>.json`, `exploreSpaces/exploreSpaces.<lang>.json`).
 
-- **Main app**: `src/core/i18n/config.ts` eagerly imports `layout.en.json` as the `'crd-layout'` namespace. Feature namespaces are lazy-loaded via the `crdNamespaceImports` registry.
-- **Standalone app**: `app/main.tsx` eagerly imports all namespace files (no lazy loading needed for dev tool)
+- **Main app**: `src/core/i18n/config.ts` eagerly imports the English `crd-common`, `crd-layout`, `crd-error` and `crd-exploreSpaces` bundles. Every other namespace is lazy-loaded via the `crdNamespaceImports` registry.
+- **Standalone app**: `app/main.tsx` initialises i18next with 14 bundled English CRD namespaces (no lazy loading in the dev tool)
 - Layout components use `useTranslation('crd-layout')`, feature components use `useTranslation('crd-<feature>')`
 
 ---
