@@ -124,4 +124,4 @@ TBD
 
 Translation should happen in the container components. The presentational components shouldn't know about translation.
 
-- All user-facing copy must live in the CRD namespaces under `src/crd/i18n/<feature>/`; the default namespace is `crd-common` (`src/crd/i18n/common/`). Never pass a string literal as the fallback (second argument) to `t(...)`; doing so skips our localization pipeline. If a key is missing, add it to the English source file instead of hardcoding the text.
+- All user-facing copy must live in the CRD namespaces under `src/crd/i18n/<feature>/`; the default namespace is `crd-common` (`src/crd/i18n/common/`). Never pass a string literal as the fallback (second argument) to `t(...)`; doing so skips our localization pipeline. If a key is missing, add it to all six language files of its namespace (en, nl, es, bg, de, fr) instead of hardcoding the text.

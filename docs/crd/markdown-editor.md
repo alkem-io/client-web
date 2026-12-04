@@ -192,4 +192,4 @@ checklist.
 - CRD layering rules: `src/crd/CLAUDE.md`
 - Migration guide: `docs/crd/migration-guide.md`
 - Storage config implementation: `src/domain/storage/StorageBucket/useStorageConfig.tsx`,
-  `StorageConfig.graphql`
+  `SpaceStorage.v2.graphql`, `NativeStorageOwner.v2.graphql`

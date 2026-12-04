@@ -76,7 +76,7 @@ Phoenix assigns and removes roles with `setRoles(resource, actor, roles)`, which
 
 - Fragment example: `src/domain/community/contributor/graphql/contributorDetails.graphql` (targets `on Actor`)
 - Type-narrowing query: `src/domain/community/contributor/graphql/ActorDetails.graphql` (shows `... on User/Org/VC` pattern)
-- Role mutation pattern: `src/domain/access/RoleSetManager/RolesAssignment/AssignRole.graphql` (uses `actorID`)
+- Role mutation pattern (Phoenix V2): `setRoles` in `src/domain/spaceAdmin/SpaceAdminCommunity/native/SpaceCommunityAdmin.v2.graphql`, called from `src/domain/spaceAdmin/SpaceAdminCommunity/hooks/useCommunityAdmin.ts`
 - Invitation model pattern: `src/domain/access/model/InvitationModel.ts` (derives `contributorType` from `contributor.type`)
 - Enum usage: `src/domain/access/RoleSetManager/useRoleSetManager.ts` (uses `ActorType`)
 

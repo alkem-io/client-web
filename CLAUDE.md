@@ -17,7 +17,7 @@ Alkemio Client Web is a React 19 + TypeScript single-page application served by 
 The completed MUI removal is recorded in `specs/111-remove-mui-library/mui-footprint-baseline.md` and `specs/111-remove-mui-library/mui-removal-inventory.md`.
 
 - Repository is large (~18k modules built); main work happens under `src/core`, `src/domain`, and `src/main`
-- Requires Node ≥24.0.0 and pnpm ≥10.17.1 (pinned via Volta to Node 26.13.1)
+- Requires Node ≥24.0.0 and pnpm ≥12.23.0 (pnpm pinned to 12.23.0 via `packageManager`; Node pinned via Volta to 26.13.1)
 - Always use pnpm; the lockfile is authoritative
 - All commits must be signed
 
@@ -49,7 +49,7 @@ pnpm test
 pnpm test:coverage
 
 # GraphQL codegen for the Phoenix operations (*.v2.graphql), against CODEGEN_V2_SCHEMA
-# (default: Phoenix at localhost:8080/api/private/graphql)
+# (default: Phoenix, the server-go core, at localhost:8080/api/private/graphql)
 pnpm codegen:v2
 
 # Legacy GraphQL codegen (*.graphql, requires running backend at localhost:3000/graphql)
@@ -164,7 +164,7 @@ When in doubt, check [caniuse.com](https://caniuse.com) before introducing a new
 The only Apollo client the app mounts is `V2ApolloProvider`, which sends every operation to Phoenix at `${VITE_APP_ALKEMIO_DOMAIN}/api/private/graphql`.
 
 1. Add/modify `.v2.graphql` files alongside domain features
-2. Run `pnpm codegen:v2` (generates against `CODEGEN_V2_SCHEMA`, which defaults to Phoenix's private endpoint `http://localhost:8080/api/private/graphql`)
+2. Run `pnpm codegen:v2` (generates against `CODEGEN_V2_SCHEMA`, which defaults to the private endpoint of Phoenix, the server-go core, `http://localhost:8080/api/private/graphql`)
 3. Generated files go to `src/core/apollo/generated-v2/`
 4. Commit generated outputs
 5. Always use generated hooks from `src/core/apollo/generated-v2/apollo-hooks.ts`; raw `useQuery` or unchecked responses are prohibited
