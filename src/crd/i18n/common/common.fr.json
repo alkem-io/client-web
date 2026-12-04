@@ -1425,7 +1425,8 @@
       "unavailable": "La déconnexion n’a pas pu être effectuée. Veuillez réessayer.",
       "unknown": "La déconnexion n’a pas pu être confirmée. La session du fournisseur d’identité est peut-être encore active.",
       "cleanupUnavailable": "Vous êtes déconnecté, mais les données locales n’ont pas pu être effacées. Veuillez réessayer.",
-      "pushCleanupUnavailable": "Vous êtes déconnecté, mais le nettoyage des notifications sur cet appareil est incomplet."
+      "pushCleanupUnavailable": "Vous êtes déconnecté, mais le nettoyage des notifications sur cet appareil est incomplet.",
+      "continue": "Continuer"
     },
     "recovery": {
       "cooldown": {

@@ -59,7 +59,7 @@ async function cleanupPushSubscription(unsubscribe: (id: string) => Promise<unkn
     let browserBinding = subscriptionId !== null;
     if ('serviceWorker' in navigator) {
       const registration = await navigator.serviceWorker.getRegistration();
-      const subscription = await registration?.pushManager.getSubscription();
+      const subscription = await registration?.pushManager?.getSubscription();
       if (!subscription || (await subscription.unsubscribe())) {
         localStorage.removeItem(PUSH_SUBSCRIPTION_ID_KEY);
         localStorage.removeItem(PUSH_USER_DISABLED_KEY);
@@ -73,6 +73,14 @@ async function cleanupPushSubscription(unsubscribe: (id: string) => Promise<unkn
     return true;
   }
 }
+
+// A cleared logout lands on the sign-in when it was asked to (signInAgain), else on the public home page.
+const clearedDestination = ({ signInAgain, returnTo }: { signInAgain?: boolean; returnTo?: string }) =>
+  !signInAgain
+    ? ROUTE_HOME
+    : returnTo
+      ? `${_AUTH_LOGIN_PATH}?${new URLSearchParams({ [PARAM_NAME_RETURN_URL]: returnTo })}`
+      : _AUTH_LOGIN_PATH;
 
 const LogoutPage = () => {
   const { t } = useTranslation();
@@ -97,6 +105,11 @@ const LogoutPage = () => {
     !invalidSession && !factorRequired && (foundation.error || (!foundation.loading && !foundation.data));
   const session = invalidSession ? 'invalid-session' : factorRequired || foundation.data?.viewer.session.authenticated;
 
+  const leave = async (destination: string) => {
+    await Promise.allSettled([retireForNavigation()]);
+    window.location.replace(destination);
+  };
+
   const begin = async () => {
     if (foundation.loading || foundationUnavailable || session === undefined) return;
     setStarting(true);
@@ -116,23 +129,13 @@ const LogoutPage = () => {
     setCleanup({ local: localIncomplete, push });
     const next = await getLogoutUrl(session, signInAgain, returnTo ?? undefined);
     setStarting(false);
-    const login =
-      next?.kind === 'cleared' && next.returnTo
-        ? `${_AUTH_LOGIN_PATH}?${new URLSearchParams({ [PARAM_NAME_RETURN_URL]: next.returnTo })}`
-        : _AUTH_LOGIN_PATH;
     const destination =
       next?.kind === 'redirect'
         ? next.url
         : next?.kind === 'cleared' && !localIncomplete && !push
-          ? // Land on the sign-in when the logout was asked to (signInAgain), else on the public home page.
-            next.signInAgain
-            ? login
-            : ROUTE_HOME
+          ? clearedDestination(next)
           : undefined;
-    if (destination) {
-      await Promise.allSettled([retireForNavigation()]);
-      window.location.replace(destination);
-    }
+    if (destination) await leave(destination);
   };
 
   useEffect(() => {
@@ -158,20 +161,27 @@ const LogoutPage = () => {
                     : 'pages.logout.cleanupUnavailable'
             )}
           </p>
-          {outcome?.kind !== 'unknown' && (
-            <Button
-              onClick={() => {
-                if (foundationUnavailable) {
-                  started.current = false;
-                  void foundation.refetch().catch(() => undefined);
-                } else {
-                  void begin();
-                }
-              }}
-            >
-              {t('apollo.errors.network.retry')}
-            </Button>
-          )}
+          <div className="flex gap-2">
+            {/* Once the logout is cleared the session is gone, so a retried unbind cannot succeed: only local cleanup
+                is worth retrying. */}
+            {outcome?.kind !== 'unknown' && (outcome?.kind !== 'cleared' || cleanup.local) && (
+              <Button
+                onClick={() => {
+                  if (foundationUnavailable) {
+                    started.current = false;
+                    void foundation.refetch().catch(() => undefined);
+                  } else {
+                    void begin();
+                  }
+                }}
+              >
+                {t('apollo.errors.network.retry')}
+              </Button>
+            )}
+            {outcome?.kind === 'cleared' && (cleanup.local || cleanup.push) && (
+              <Button onClick={() => void leave(clearedDestination(outcome))}>{t('pages.logout.continue')}</Button>
+            )}
+          </div>
         </AuthCard>
       ) : (
         <Loading text={t('pages.logout.loading')} />

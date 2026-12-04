@@ -1425,7 +1425,8 @@
       "unavailable": "No se pudo completar el cierre de sesión. Inténtalo de nuevo.",
       "unknown": "No se pudo confirmar el cierre de sesión. La sesión del proveedor de identidad puede seguir activa.",
       "cleanupUnavailable": "Has cerrado la sesión, pero no se pudieron borrar los datos locales. Inténtalo de nuevo.",
-      "pushCleanupUnavailable": "Has cerrado la sesión, pero la limpieza de notificaciones en este dispositivo está incompleta."
+      "pushCleanupUnavailable": "Has cerrado la sesión, pero la limpieza de notificaciones en este dispositivo está incompleta.",
+      "continue": "Continuar"
     },
     "recovery": {
       "cooldown": {
