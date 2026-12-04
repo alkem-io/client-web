@@ -1159,6 +1159,7 @@ export type MutationKeySpecifier = (
   | 'movePost'
   | 'moveSpace'
   | 'openDocument'
+  | 'ops'
   | 'parkActor'
   | 'pinSubspace'
   | 'react'
@@ -1254,6 +1255,7 @@ export type MutationFieldPolicy = {
   movePost?: FieldPolicy<any> | FieldReadFunction<any>;
   moveSpace?: FieldPolicy<any> | FieldReadFunction<any>;
   openDocument?: FieldPolicy<any> | FieldReadFunction<any>;
+  ops?: FieldPolicy<any> | FieldReadFunction<any>;
   parkActor?: FieldPolicy<any> | FieldReadFunction<any>;
   pinSubspace?: FieldPolicy<any> | FieldReadFunction<any>;
   react?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1381,6 +1383,13 @@ export type NotificationKindInfoFieldPolicy = {
   locked?: FieldPolicy<any> | FieldReadFunction<any>;
   payloadSchema?: FieldPolicy<any> | FieldReadFunction<any>;
   type?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type OpsResultKeySpecifier = ('auditEntryId' | 'command' | 'ok' | 'output' | OpsResultKeySpecifier)[];
+export type OpsResultFieldPolicy = {
+  auditEntryId?: FieldPolicy<any> | FieldReadFunction<any>;
+  command?: FieldPolicy<any> | FieldReadFunction<any>;
+  ok?: FieldPolicy<any> | FieldReadFunction<any>;
+  output?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type OrganizationKeySpecifier = (
   | 'about'
@@ -2798,6 +2807,10 @@ export type StrictTypedTypePolicies = {
   NotificationKindInfo?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | NotificationKindInfoKeySpecifier | (() => undefined | NotificationKindInfoKeySpecifier);
     fields?: NotificationKindInfoFieldPolicy;
+  };
+  OpsResult?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | OpsResultKeySpecifier | (() => undefined | OpsResultKeySpecifier);
+    fields?: OpsResultFieldPolicy;
   };
   Organization?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | OrganizationKeySpecifier | (() => undefined | OrganizationKeySpecifier);
