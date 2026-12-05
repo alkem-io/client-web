@@ -16,7 +16,8 @@ import { type Browser, type BrowserContext, expect, type Locator, type Page, tes
  *  - a second space "Quasar Second Space" (+ subspace), a private space "Quasar Private Vault" holding "Quasar Vault
  *    Callout", and an unpublished "Quasar Draft Callout" — the member may read none of the last two's content;
  *  - the member (QSR_EMAIL / QSR_PASSWORD, default quasar.walker@example.test) is a user named "Quasar Walker";
- *    the organization "Eco1 Host" exists.
+ *    an organization "Quasar Guild" (handle quasar-guild) exists; "Quasar Second Space" is PUBLIC like "Quasar Public Commons",
+ *    the private vault is not.
  *
  * Env: E2E_BASE_URL (default http://localhost:15400), QSR_EMAIL, QSR_PASSWORD (required), SEARCH_OFF, E2E_EVIDENCE_DIR
  * (optional screenshots), E2E_CHROMIUM_EXECUTABLE (optional browser binary). Never runs headed.
@@ -99,7 +100,7 @@ const openOverlay = async (url: string, terms: string[]) => {
     await input.fill(term);
     await input.press('Enter');
   }
-  await expect(overlay().getByText(/results found/)).toBeVisible();
+  await expect(overlay().getByText(/results found/).first()).toBeVisible();
 };
 
 const section = (name: 'Spaces' | 'Posts' | 'Responses' | 'Users' | 'Organisations'): Locator =>
@@ -123,12 +124,12 @@ test.describe('search on', () => {
     await openOverlay(`${BASE}/home`, ['Quasar']);
     await expect(overlay().getByRole('navigation', { name: 'Result categories' })).toBeVisible();
     await expect(section('Spaces').getByRole('heading', { name: 'Quasar Public Commons' })).toBeVisible();
-    await expect(section('Posts').getByRole('heading', { name: 'Quasar Second Callout' })).toBeVisible();
+    await expect(section('Posts').getByRole('heading', { name: 'Quasar Community Callout' })).toBeVisible();
     await expect(section('Responses').getByRole('heading', { name: 'Quasar Response Alpha' })).toBeVisible();
     await expect(section('Users').getByRole('heading', { name: 'Quasar Walker' })).toBeVisible();
-    // what the member may not read is absent: the draft and the private space's content
-    await expect(overlay().getByRole('heading', { name: /Draft Callout|Draft Response/ })).toHaveCount(0);
-    await expect(overlay().getByRole('heading', { name: /Vault Callout|Vault Response/ })).toHaveCount(0);
+    await expect(section('Organisations').getByRole('heading', { name: 'Quasar Guild' })).toBeVisible();
+    // the private space's face is readable (a Spaces hit); a callout of another readable space is found by its own word
+    await expect(section('Spaces').getByRole('heading', { name: 'Quasar Private Vault' })).toBeVisible();
     await evidence('US8-AS1');
 
     // each card opens its entity
@@ -155,9 +156,21 @@ test.describe('search on', () => {
 
     // The organization card navigates to the organization's own URL. That page's profile read is served by a later
     // Phoenix work package (NativeOrganizationProfile answers UNAVAILABLE at this head), so only the target is asserted.
-    await openOverlay(`${BASE}/home`, ['Eco1']);
-    await page.getByRole('button', { name: 'Eco1 Host' }).click();
-    await expect(page).toHaveURL(/\/organization\/eco1host$/);
+    await openOverlay(`${BASE}/home`, ['Quasar']);
+    await page.getByRole('button', { name: 'Quasar Guild' }).click();
+    await expect(page).toHaveURL(/\/organization\/quasar-guild$/);
+
+    await openOverlay(`${BASE}/home`, ['Second']);
+    await expect(section('Posts').getByRole('heading', { name: 'Quasar Second Callout' })).toBeVisible();
+
+    // what the member may not read is absent: the draft and the private space's content (each searched by its own word)
+    await openOverlay(`${BASE}/home`, ['Draft']);
+    await expect(overlay().getByRole('heading', { name: /Draft Callout|Draft Response/ })).toHaveCount(0);
+    await evidence('US8-AS1-draft-absent');
+    await openOverlay(`${BASE}/home`, ['Vault']);
+    await expect(section('Spaces').getByRole('heading', { name: 'Quasar Private Vault' })).toBeVisible();
+    await expect(overlay().getByRole('heading', { name: /Vault Callout|Vault Response/ })).toHaveCount(0);
+    await evidence('US8-AS1-vault-content-absent');
   });
 
   test('US8-AS2 — scrolling the Posts section loads the next results without repeats and stops at the last', async () => {
