@@ -1,4 +1,4 @@
-import { ApolloError } from '@apollo/client';
+import { ApolloError, NetworkStatus } from '@apollo/client';
 import { Building2, FileText, Globe, MessageSquare, Users } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -99,7 +99,7 @@ export function CrdSearchOverlay() {
     currentSearchKey.current = searchKey;
   }, [searchKey]);
 
-  const { data, loading, error, fetchMore } = useSearchOverlayQuery({
+  const { data, loading, networkStatus, error, fetchMore } = useSearchOverlayQuery({
     variables: searchInput([...CATEGORIES]),
     fetchPolicy: 'no-cache',
     skip: !isOpen || terms.length === 0,
@@ -255,7 +255,9 @@ export function CrdSearchOverlay() {
       unavailableMessage = isSearchRefused(error)
         ? tCommon(NOT_AVAILABLE_YET_KEY)
         : serverErrorMessage(error, tCommon(NOT_AVAILABLE_YET_KEY));
-    } else if (loading || !data) {
+    } else if (!data || (loading && networkStatus !== NetworkStatus.fetchMore)) {
+      // A next page never hides the results. Apollo leaves the status at fetchMore after a page fails, so a later
+      // page that succeeds still reports loading.
       state = 'loading';
     } else {
       // The Spaces section stays while its Type filter is narrowed, so the filter can be widened again.

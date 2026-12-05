@@ -87,7 +87,9 @@ const shell = {
   host: null,
 };
 
-function mount(path: string) {
+type SearchAnswer = (input: { cursors?: Record<string, string> }) => object | Error;
+
+function mount(path: string, searchAnswer: SearchAnswer = () => ({ search: [] })) {
   const requests: Array<{ name: string; variables: Record<string, unknown> }> = [];
   const client = new ApolloClient({
     cache: createV2Cache(),
@@ -97,10 +99,19 @@ function mount(path: string) {
           requests.push({ name: operation.operationName, variables: operation.variables });
           // The landing page's own read stays in flight: it is not the overlay's.
           if (operation.operationName === 'SpacePage') return;
+          if (operation.operationName === 'SearchOverlay') {
+            const answer = searchAnswer(operation.variables.input);
+            if (answer instanceof Error) {
+              observer.error(answer);
+              return;
+            }
+            observer.next({ data: answer });
+            observer.complete();
+            return;
+          }
           const answers: Record<string, object> = {
             NativeRouteResolution: { resolve: resolution },
             SpacePageShell: { node: shell },
-            SearchOverlay: { search: [] },
           };
           observer.next({ data: answers[operation.operationName] ?? null });
           observer.complete();
@@ -144,5 +155,63 @@ describe('the search overlay where the layout mounts it', () => {
     expect(named('SearchOverlay')[0].variables.input).toMatchObject({ terms: ['plan'], scope: undefined });
     expect(props().scope).toBeUndefined();
     expect(named('SpacePageShell')).toEqual([]);
+  });
+});
+
+const hit = (id: string, entityType: 'post' | 'user') => ({
+  __typename: 'SearchHit',
+  matched: ['plan'],
+  space: null,
+  parentPost: null,
+  node:
+    entityType === 'post'
+      ? {
+          __typename: 'Post',
+          id,
+          entityType,
+          url: `/${id}`,
+          createdAt: '2026-11-01T00:00:00Z',
+          about: { __typename: 'About', displayName: id, description: null },
+          author: null,
+        }
+      : {
+          __typename: 'User',
+          id,
+          entityType,
+          url: `/user/${id}`,
+          about: { __typename: 'About', displayName: id, tagline: null, avatar: [] },
+        },
+});
+const bucket = (category: string, hits: object[], cursor: string | null) => ({
+  __typename: 'SearchBucket',
+  category,
+  total: null,
+  cursor,
+  hits,
+});
+
+describe('the search overlay paging against Apollo', () => {
+  it('keeps the results in view when a page succeeds after another page failed', async () => {
+    mount('/spaces', ({ cursors }) => {
+      if (cursors?.CONTRIBUTIONS) return new Error('network');
+      if (cursors?.CONTRIBUTORS) return { search: [bucket('CONTRIBUTORS', [hit('u2', 'user')], null)] };
+      return {
+        search: [
+          bucket('CONTRIBUTIONS', [hit('r1', 'post')], 'c-responses'),
+          bucket('CONTRIBUTORS', [hit('u1', 'user')], 'c-actors'),
+        ],
+      };
+    });
+    act(() => props().onTagAdd('plan'));
+    await waitFor(() => expect(props().state).toBe('results'));
+    const section = (id: string) => props().categories.find(category => category.id === id);
+
+    await act(async () => section('responses')?.onLoadMore());
+    await waitFor(() => expect(section('responses')?.hasMore).toBe(false));
+    await act(async () => section('users')?.onLoadMore());
+
+    await waitFor(() => expect(section('users')?.count).toBe(2));
+    expect(props().state).toBe('results');
+    expect(section('responses')?.count).toBe(1);
   });
 });
