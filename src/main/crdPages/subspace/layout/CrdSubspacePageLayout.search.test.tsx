@@ -1,3 +1,4 @@
+import { ApolloError } from '@apollo/client';
 import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -21,6 +22,15 @@ const useSpaceTagsQuery = vi.fn((_options: { variables: { space: string; stage?:
   loading: false,
   error: undefined,
 }));
+const flowStateSearch = vi.fn(
+  (_options: { variables: { input: { stage?: string; terms: string[] } }; skip?: boolean }) => ({
+    data: undefined as unknown,
+    loading: false,
+    error: undefined as unknown,
+    fetchMore: vi.fn(),
+    refetch: vi.fn(),
+  })
+);
 const useCrdCommunityUpdates = vi.fn((_communityId: string | undefined, _skip?: boolean) => ({
   latest: undefined,
   total: 0,
@@ -86,6 +96,8 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<object>()),
   useSpaceTagsQuery: (options: { variables: { space: string; stage?: string }; skip?: boolean }) =>
     useSpaceTagsQuery(options),
+  useFlowStateSearchQuery: (options: { variables: { input: { stage?: string; terms: string[] } }; skip?: boolean }) =>
+    flowStateSearch(options),
 }));
 vi.mock('@/core/auth/authentication/hooks/useAuthenticationContext', () => ({
   useAuthenticationContext: () => ({ isAuthenticated }),
@@ -190,6 +202,7 @@ describe('CrdSubspacePageLayout sidebar search', () => {
     lastSidebarProps = undefined;
     lastOutletContext = undefined;
     useSpaceTagsQuery.mockClear();
+    flowStateSearch.mockClear();
     notify.mockClear();
     useCrdCommunityUpdates.mockClear();
     inviteDialogMounts.mockClear();
@@ -197,12 +210,58 @@ describe('CrdSubspacePageLayout sidebar search', () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   });
 
-  test('keeps the configured search control and signals when the feed should show the availability message', () => {
+  test('a served search of the active phase hands its callouts to the callouts page', () => {
+    flowStateSearch.mockImplementation(options => ({
+      data: options.skip
+        ? undefined
+        : {
+            search: [
+              {
+                category: 'COLLABORATION_TOOLS',
+                cursor: null,
+                hits: [{ node: { id: 'callout-a' }, parentPost: null }],
+              },
+            ],
+          },
+      loading: false,
+      error: undefined,
+      fetchMore: vi.fn(),
+      refetch: vi.fn(),
+    }));
     render(<CrdSubspacePageLayout />);
     expect(lastOutletContext?.search?.isSearching).toBe(false);
-    act(() => lastSidebarProps?.search?.onTextChange('climate'));
-    expect(lastOutletContext?.search?.isSearching).toBe(true);
+    act(() => lastSidebarProps?.search?.onToggleTag('climate'));
+    expect(flowStateSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        variables: expect.objectContaining({
+          input: expect.objectContaining({ stage: 'phase-a', terms: ['climate'] }),
+        }),
+        skip: false,
+      })
+    );
+    expect(lastOutletContext?.search).toMatchObject({
+      isSearching: true,
+      status: 'results',
+      calloutIds: ['callout-a'],
+    });
+    expect(lastSidebarProps?.search?.matchCount).toBe(1);
+  });
+
+  test('a refused search makes the callouts page show the availability message', () => {
+    flowStateSearch.mockImplementation(() => ({
+      data: undefined,
+      loading: false,
+      error: new ApolloError({
+        graphQLErrors: [{ message: 'unavailable', path: ['search'], extensions: { code: 'UNAVAILABLE' } }],
+      }),
+      fetchMore: vi.fn(),
+      refetch: vi.fn(),
+    }));
+    render(<CrdSubspacePageLayout />);
+    act(() => lastSidebarProps?.search?.onToggleTag('climate'));
+    expect(lastOutletContext?.search).toMatchObject({ isSearching: true, status: 'notAvailable', calloutIds: [] });
     expect(lastSidebarProps?.search?.matchCount).toBeUndefined();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   test("the tag chips are the subspace's own spaceTags for the active phase, with no toast", () => {
@@ -218,6 +277,7 @@ describe('CrdSubspacePageLayout sidebar search', () => {
   test('switching phase clears the field and loads the new phase tags', () => {
     const { rerender } = render(<CrdSubspacePageLayout />);
     act(() => lastSidebarProps?.search?.onTextChange('climate'));
+    act(() => lastSidebarProps?.search?.onToggleTag('climate'));
     expect(lastOutletContext?.search?.isSearching).toBe(true);
 
     activePhaseId = 'phase-b';
