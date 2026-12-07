@@ -319,7 +319,7 @@ const legacyPhases = mapInnovationFlowPhases([
 ]);
 
 describe('useCrdSubspace (021 T019, from D1 and D2 only)', () => {
-  test('L1 parity with the legacy mappers, and no request of its own', async () => {
+  test("L1 parity with the legacy mappers, and only the active phase's stage feed request", async () => {
     const { result, sent } = renderSubspace({ id: 'l1', depth: 1, ancestors: [face('root', 0)] });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -336,7 +336,8 @@ describe('useCrdSubspace (021 T019, from D1 and D2 only)', () => {
     expect(result.current.phases).toEqual(legacyPhases);
     expect(result.current.currentPhaseId).toBe('stage-b');
     expect(result.current.subspaceAvatarUrl).toBe('/api/files/avatar-l1');
-    expect(sent).toEqual([]);
+    // The stage feed revalidates its cached page (cache-and-network); D1, D2 and the space tree come from the cache.
+    expect(sent).toEqual(['SpaceStageFeed']);
   });
 
   test('L2 parity: L0 card banner and L1 avatar hops, the root banner', async () => {
