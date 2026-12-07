@@ -26,9 +26,13 @@ export function noticeContent(payload: unknown) {
   const value = payload && typeof payload === 'object' ? payload : {};
   const refs = 'refs' in value && value.refs && typeof value.refs === 'object' ? value.refs : {};
   const actor = ref(refs, 'actors');
-  const destination = ref(refs, 'posts') ?? ref(refs, 'organizations') ?? ref(refs, 'spaces') ?? actor;
+  const room = ref(refs, 'rooms');
+  const place = ref(refs, 'posts') ?? ref(refs, 'organizations') ?? ref(refs, 'spaces');
+  // A room with no post, organization or space is a conversation: the notice opens it, not its author.
+  const chat = place ? undefined : room;
+  const destination = place ?? (chat ? undefined : actor);
   const contact = 'message' in value && typeof value.message === 'string' ? value.message.trim() : undefined;
-  return { face: actor ?? destination, destination, room: ref(refs, 'rooms'), message: ref(refs, 'messages'), contact };
+  return { face: actor ?? destination, destination, chat, room, message: ref(refs, 'messages'), contact };
 }
 
 export function notificationItem(

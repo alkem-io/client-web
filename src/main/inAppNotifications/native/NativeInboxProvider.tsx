@@ -19,6 +19,7 @@ import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider'
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import useNavigate from '@/core/routing/useNavigate';
 import { NotificationsPanel } from '@/crd/components/notifications/NotificationsPanel';
+import { CHAT_DEEP_LINK_PARAM } from '@/main/crdPages/unifiedChat/useChatDeepLink';
 import { buildUserNotificationSettingsUrl } from '@/main/routing/urlBuilders';
 import { noticeContent, notificationItem } from './notificationItem';
 
@@ -209,7 +210,9 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
           onNotificationClick={item => {
             if (item.isUnread) void update(NotificationState.Read, item.id);
             setPanel({ ...actorPanel, open: false });
-            const id = notices.find(({ node }) => node.id === item.id)?.content.destination;
+            const content = notices.find(({ node }) => node.id === item.id)?.content;
+            if (content?.chat) return navigate({ search: `?${CHAT_DEEP_LINK_PARAM}=${content.chat}` });
+            const id = content?.destination;
             if (!id) return;
             void apollo
               .query<V2InboxDestinationQuery>({

@@ -305,3 +305,21 @@ it.each([
   expect(screen.queryByText('private-filename.pdf')).not.toBeInTheDocument();
   expect(fetchRoomEvent).toHaveBeenCalledExactlyOnceWith(`!${room}:matrix.test`, `$${message}`);
 });
+
+it('opens a conversation notice in its chat and a comment notice at its post', () => {
+  const [actor, room, message, post] = [
+    '0b5b2f7e-6c1f-4a8e-9a43-2f4f0c7d1a11',
+    '1c6c3f8f-7d2a-4b9f-8b54-3a5a1d8e2b22',
+    '2d7d4a9a-8e3b-4caa-9c65-4b6b2e9f3c33',
+    '3e8e5bab-9f4c-4dbb-8d76-5c7c3faa4d44',
+  ];
+  expect(noticeContent({ refs: { actors: [actor], rooms: [room], messages: [message] } })).toMatchObject({
+    face: actor,
+    destination: undefined,
+    chat: room,
+  });
+  expect(noticeContent({ refs: { actors: [actor], rooms: [room], messages: [message], posts: [post] } })).toMatchObject(
+    { face: actor, destination: post, chat: undefined }
+  );
+  expect(noticeContent({ refs: { actors: [actor] } })).toMatchObject({ destination: actor, chat: undefined });
+});
