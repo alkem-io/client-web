@@ -23,6 +23,9 @@ const state = vi.hoisted(() => ({
   live: new Map<string, { participants: string[] }>(),
 }));
 
+vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
+  useMentionableContributors: () => ({ searchMentions: async () => [], mentionedUsers: () => [] }),
+}));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));

@@ -10,6 +10,9 @@ const pin = vi.hoisted(() => ({
   notify: vi.fn(),
   conversations: [] as UnifiedConversation[],
 }));
+vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
+  useMentionableContributors: () => ({ searchMentions: async () => [], mentionedUsers: () => [] }),
+}));
 vi.mock('@/core/matrix/activeClient', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/matrix/activeClient')>()),
   useMatrixClient: () => pin.client,
