@@ -16,7 +16,7 @@ import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { MentionSuggestionItem } from './MentionSuggestionItem';
-import { countMentionsOf, MENTION_MARKUP, mapPlainIndexToMarkupIndex } from './mentionMarkup';
+import { countMentionsOf, MENTION_MARKUP, mapPlainIndexToMarkupIndex, mentionsAsPlainText } from './mentionMarkup';
 import type { CommentAuthor, ComposerAttachment, CrdMentionSearch, CrdMentionSuggestion } from './types';
 
 type CommentInputProps = {
@@ -203,8 +203,9 @@ export function CommentInput({
     !disabled &&
     !(attachmentsEnabled && anyUploading) &&
     (trimmedContent.length > 0 || (attachmentsEnabled && attachments.length > 0));
-  const showCharCount = content.length >= Math.floor(maxLength * 0.8);
   const mentionsEnabled = Boolean(mentionSearch);
+  const characterCount = (mentionsEnabled ? mentionsAsPlainText(content) : content).length;
+  const showCharCount = characterCount >= Math.floor(maxLength * 0.8);
   // TEMP: VCs disabled (#10398) — ids of suggestions that cannot be picked; a change that adds one is rejected.
   const unavailableMentionIdsRef = useRef(new Set<string>());
   const addsUnavailableMention = (next: string) =>
@@ -323,7 +324,7 @@ export function CommentInput({
 
     const next = `${content.slice(0, start.markupIndex)}${insertion}${content.slice(end.markupIndex)}`;
 
-    if (next.length > maxLength) return;
+    if ((mentionsEnabled ? mentionsAsPlainText(next) : next).length > maxLength) return;
 
     setContent(next);
 
@@ -471,7 +472,12 @@ export function CommentInput({
                   // fixed overlay just above the input, or just below it when
                   // there is too little room above, so it stays near the text
                   // the user is typing while still being fully tappable.
-                  let mobileStyle: CSSProperties | undefined;
+                  // On a wider screen react-mentions anchors the list at the caret, or, when it would
+                  // overflow the input, at the input's right edge. A list wider than a narrow input (the
+                  // chat panel's) then sticks out past its left edge, where the panel clips it, so it is
+                  // never wider than the input.
+                  const inputWidth = textareaRef.current?.offsetWidth;
+                  let listStyle: CSSProperties | undefined = inputWidth ? { maxWidth: `${inputWidth}px` } : undefined;
                   if (isSmallScreen) {
                     const input = textareaRef.current;
                     const inputRect = input?.getBoundingClientRect();
@@ -494,7 +500,7 @@ export function CommentInput({
                       listTop -
                       MOBILE_LIST_INPUT_GAP;
                     const opensAbove = roomAbove >= MOBILE_LIST_MIN_HEIGHT || roomAbove >= roomBelow;
-                    mobileStyle = {
+                    listStyle = {
                       position: 'fixed',
                       left: '0.5rem',
                       right: '0.5rem',
@@ -510,7 +516,7 @@ export function CommentInput({
                         'overflow-y-auto rounded-md border border-border bg-popover shadow-md',
                         !isSmallScreen && 'max-h-72 w-72 max-w-[calc(100vw-1rem)]'
                       )}
-                      style={mobileStyle}
+                      style={listStyle}
                     >
                       {children}
                     </div>
@@ -615,7 +621,7 @@ export function CommentInput({
 
         {showCharCount && (
           <div className="mt-1 text-right text-caption text-muted-foreground">
-            {t('comments.charCount', { count: content.length, max: maxLength })}
+            {t('comments.charCount', { count: characterCount, max: maxLength })}
           </div>
         )}
 

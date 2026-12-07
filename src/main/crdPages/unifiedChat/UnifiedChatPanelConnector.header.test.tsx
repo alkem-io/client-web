@@ -21,6 +21,9 @@ const chatSound: { enabled: boolean; setEnabled: ReturnType<typeof vi.fn> | unde
   enabled: true,
   setEnabled: vi.fn(),
 };
+vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
+  useMentionableContributors: () => ({ searchMentions: async () => [], mentionedUsers: () => [] }),
+}));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
 vi.mock('@/main/userMessaging/useChatSound', () => ({ useChatSound: () => chatSound }));
 vi.mock('react-i18next', () => ({
