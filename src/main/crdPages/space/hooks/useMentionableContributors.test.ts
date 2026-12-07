@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { expect, it, vi } from 'vitest';
+import { readDraftMentions } from '@/crd/components/comment/mentionMarkup';
+import { clearMessagingDrafts, readMessagingDrafts, writeMessagingDrafts } from '@/main/userMessaging/messagingDrafts';
 import { useMentionableContributors } from './useMentionableContributors';
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
@@ -65,7 +67,7 @@ it('keeps a picked mention’s Matrix identity when the thread is left and reope
   ]);
 });
 
-it('drops a reply that arrives after the user has left the room', async () => {
+it('drops a reply from before the user left, even after reopening that room', async () => {
   const client = { getUserId: () => '@viewer:matrix.test' } as MatrixClient;
   let reply: (value: unknown) => void = () => {};
   query.mockReturnValue(new Promise(resolve => (reply = resolve)));
@@ -79,6 +81,7 @@ it('drops a reply that arrives after the user has left the room', async () => {
   });
 
   rerender({ current: 'room-b' });
+  rerender({ current: 'room-a' });
   await act(async () => {
     reply({
       data: {
@@ -99,4 +102,26 @@ it('drops a reply that arrives after the user has left the room', async () => {
     await expect(suggestions).resolves.toEqual([]);
   });
   expect(result.current.mentionedUsers('[@Bo](/user/bo)')).toEqual([]);
+});
+
+it('preserves a group draft mention across a reload without rerunning the candidate lookup', async () => {
+  const actor = '0b6f5a1e-2c3d-4e5f-8a9b-0c1d2e3f4a5b';
+  const client = { getUserId: () => '@viewer:matrix.test' } as MatrixClient;
+  query.mockResolvedValue({
+    data: { mentionCandidates: { edges: [{ node: { id: actor, url: '/user/ann', about: { displayName: 'Ann' } } }] } },
+  });
+  const { result, unmount } = renderHook(() => useMentionableContributors('group', client, true));
+  try {
+    await act(async () => {
+      const [ann] = await result.current.searchMentions('An');
+      writeMessagingDrafts({ viewer: { group: `hi [@${ann.displayName}](${ann.id})` } });
+    });
+    unmount();
+    expect(readDraftMentions(readMessagingDrafts().viewer.group)).toEqual({
+      body: 'hi [@Ann](/user/ann)',
+      actors: [actor],
+    });
+  } finally {
+    clearMessagingDrafts();
+  }
 });

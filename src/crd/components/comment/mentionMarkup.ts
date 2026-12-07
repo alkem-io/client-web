@@ -13,6 +13,22 @@ export const MENTION_MARKUP = '[@__display__](__id__)';
 
 const buildMentionPattern = () => /\[@([^\]]+?)\]\(([^)]+?)\)/g;
 
+const draftActorSuffix = /#alkemio-mention=([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/;
+
+/** Keep the selected actor in the stored draft. Messages carry the clean profile link and Matrix mention. */
+export const draftMentionTarget = (target: string, actorId: string): string => `${target}#alkemio-mention=${actorId}`;
+
+export function readDraftMentions(value: string) {
+  const actors = new Set<string>();
+  const body = value.replace(buildMentionPattern(), (token: string, name: string, target: string) => {
+    const identity = target.match(draftActorSuffix);
+    if (!identity) return token;
+    actors.add(identity[1]);
+    return `[@${name}](${target.slice(0, -identity[0].length)})`;
+  });
+  return { body, actors: [...actors] };
+}
+
 /** The id of every `[@name](id)` mention token in `value`, in order. */
 export const mentionIds = (value: string): string[] =>
   Array.from(value.matchAll(buildMentionPattern()), match => match[2]);
