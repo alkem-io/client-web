@@ -6,24 +6,34 @@ import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
 import type { SearchOverlayProps } from '@/crd/components/search/SearchOverlay';
 import { CrdSearchOverlay } from './CrdSearchOverlay';
 
-const { overlay, searchContext, resolver, spaceShell, search, notify, legacySearch, navigate, card } = vi.hoisted(
-  () => ({
-    // A result card reduced to a button that opens its href.
-    card: (testId: string, key: string) => (props: Record<string, { href: string }> & { onClick: () => void }) => (
-      <button type="button" data-testid={testId} onClick={props.onClick}>
-        {props[key].href}
-      </button>
-    ),
-    navigate: vi.fn(),
-    overlay: vi.fn(),
-    searchContext: vi.fn(),
-    resolver: vi.fn(),
-    spaceShell: vi.fn(),
-    search: vi.fn(),
-    notify: vi.fn(),
-    legacySearch: vi.fn(),
-  })
-);
+const {
+  overlay,
+  searchContext,
+  resolver,
+  spaceShell,
+  search,
+  notify,
+  legacySearch,
+  navigate,
+  card,
+  serverErrorMessage,
+} = vi.hoisted(() => ({
+  // A result card reduced to a button that opens its href.
+  card: (testId: string, key: string) => (props: Record<string, { href: string }> & { onClick: () => void }) => (
+    <button type="button" data-testid={testId} onClick={props.onClick}>
+      {props[key].href}
+    </button>
+  ),
+  navigate: vi.fn(),
+  overlay: vi.fn(),
+  searchContext: vi.fn(),
+  resolver: vi.fn(),
+  spaceShell: vi.fn(),
+  search: vi.fn(),
+  notify: vi.fn(),
+  serverErrorMessage: vi.fn((_error: unknown, fallback: string) => `server message (${fallback})`),
+  legacySearch: vi.fn(),
+}));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../../search/SearchContext', () => ({ useSearch: searchContext }));
@@ -38,7 +48,7 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
 }));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({ useSearchQuery: legacySearch }));
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({
-  useServerErrorMessage: () => (_error: unknown, fallback: string) => `server message (${fallback})`,
+  useServerErrorMessage: () => serverErrorMessage,
 }));
 vi.mock('@/core/routing/useNavigate', () => ({ default: () => navigate }));
 vi.mock('@/crd/components/space/SpaceCard', () => ({ SpaceCard: card('card', 'space') }));
@@ -245,6 +255,19 @@ describe('CrdSearchOverlay', () => {
     ]);
   });
 
+  it('can continue a section whose first page has no mappable cards', () => {
+    const fetchMore = vi.fn(() => Promise.resolve());
+    served({ search: [bucket('FRAMINGS', [], 'next-framing')] }, fetchMore);
+    openWith('plan');
+
+    expect(section('posts')?.hasMore).toBe(true);
+    act(() => section('posts')?.onLoadMore());
+    expect(fetchMore.mock.calls[0]).toMatchObject([
+      { variables: { input: { categories: ['FRAMINGS'], cursors: { FRAMINGS: 'next-framing' } } } },
+    ]);
+    expect(section('responses')).toBeUndefined();
+  });
+
   it('rejects an old page when returning to the same terms and allows its cursor again', () => {
     const fetchMore = vi.fn(() => Promise.resolve());
     served(fiveBuckets, fetchMore);
@@ -302,20 +325,27 @@ describe('CrdSearchOverlay', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it('any other failure shows the server message in place, without a toast', () => {
+  it('a mixed HTTP GraphQL error reports the ordinary failure instead of the refusal', () => {
+    const internal = { message: 'internal', path: ['search'], extensions: { code: 'INTERNAL' } };
     search.mockReturnValue({
       data: undefined,
       loading: false,
       fetchMore: vi.fn(),
       error: new ApolloError({
-        graphQLErrors: [{ message: 'internal', path: ['search'], extensions: { code: 'INTERNAL' } }],
+        networkError: Object.assign(new Error('HTTP error'), {
+          result: { errors: [{ message: 'unavailable', extensions: { code: 'UNAVAILABLE' } }, internal] },
+        }),
       }),
     });
     openWith('plan');
     expect(props()).toMatchObject({
       state: 'unavailable',
-      unavailableMessage: `server message (${NOT_AVAILABLE_YET_KEY})`,
+      unavailableMessage: 'server message (apollo.errors.generic)',
     });
+    expect(serverErrorMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ graphQLErrors: [internal] }),
+      'apollo.errors.generic'
+    );
     expect(notify).not.toHaveBeenCalled();
   });
 

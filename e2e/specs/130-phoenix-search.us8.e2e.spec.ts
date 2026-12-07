@@ -51,8 +51,13 @@ const recordOperation = (target: Page, operation: string): GraphqlCall[] => {
   const calls: GraphqlCall[] = [];
   target.on('response', async response => {
     if (!response.url().includes('graphql')) return;
-    const body = JSON.parse(response.request().postData() ?? '{}');
-    if (body.operationName !== operation) return;
+    let body: Pick<GraphqlCall, 'operationName' | 'variables'> | null;
+    try {
+      body = response.request().postDataJSON();
+    } catch {
+      return;
+    }
+    if (body?.operationName !== operation) return;
     const answer = await response.json().catch(() => ({}));
     calls.push({
       operationName: body.operationName,
@@ -320,7 +325,7 @@ test.describe('search off', () => {
 
     // each refusal arrived as UNAVAILABLE exactly once: nothing retried it
     for (const calls of [overlayCalls, widgetCalls, explorerCalls]) {
-      expect(calls).toHaveLength(1);
+      await expect.poll(() => calls.length).toBe(1);
       expect(calls[0].errorCodes).toEqual(['UNAVAILABLE']);
     }
   });

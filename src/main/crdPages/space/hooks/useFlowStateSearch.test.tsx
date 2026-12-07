@@ -196,6 +196,7 @@ describe('useFlowStateSearch', () => {
     expect(requests).toHaveLength(2);
     expect(result.current.calloutIds).toEqual(['callout-a']);
     expect(result.current.status).toBe('results');
+    expect(result.current.hasMore).toBe(true);
   });
 
   test('returning to the same terms rejects the old page and lets the new search use the same cursor', async () => {

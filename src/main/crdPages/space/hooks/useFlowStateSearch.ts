@@ -94,7 +94,7 @@ export function useFlowStateSearch({ flowStateId, terms, skip }: UseFlowStateSea
 
   const buckets = data?.search ?? [];
   const calloutIds = foldToCalloutIds(buckets);
-  const hasMore = pageState !== 'failed' && Object.keys(nextCursors(buckets)).length > 0;
+  const hasMore = Object.keys(nextCursors(buckets)).length > 0;
   const { ref: sentinelRef, inView } = useInView({ rootMargin: '200px', delay: 100 });
 
   useEffect(() => {

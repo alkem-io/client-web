@@ -57,7 +57,8 @@ export function useSidebarFlowStateSearch({
   const [text, setText] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   // A search never leaks across flow states.
-  if (searchedFlowStateId !== flowStateId) {
+  const stageChanged = searchedFlowStateId !== flowStateId;
+  if (stageChanged) {
     setSearchedFlowStateId(flowStateId);
     setText('');
     setTags([]);
@@ -74,7 +75,7 @@ export function useSidebarFlowStateSearch({
     .slice()
     .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
     .map(({ tag }) => tag);
-  const terms = buildFlowStateSearchTerms(appliedText, tags);
+  const terms = stageChanged ? [] : buildFlowStateSearchTerms(appliedText, tags);
   const isSearching = enabled && terms.length > 0;
   const search = useFlowStateSearch({ flowStateId, terms, skip: !enabled });
 

@@ -24,7 +24,7 @@ import { SpaceCard } from '@/crd/components/space/SpaceCard';
 import { shellSpace } from '@/domain/space/context/spacePageShellMapper';
 import { nativeRouteData } from '@/main/routing/urlResolver/native/nativeRouteDataMapper';
 import { useSearch } from '../../search/SearchContext';
-import { isSearchRefused } from './isSearchRefused';
+import { classifySearchErrors } from './isSearchRefused';
 import { mapOrgHits, mapPostHits, mapResponseHits, mapSpaceHits, mapUserHits } from './searchDataMapper';
 import { toSearchTerm } from './searchTerm';
 
@@ -42,6 +42,7 @@ const spaceTypes = (filter: SpaceFilter) =>
 export function CrdSearchOverlay() {
   const { t } = useTranslation('crd-search');
   const { t: tCommon } = useTranslation('crd-common');
+  const { t: tErrors } = useTranslation();
   const { isOpen, closeSearch, initialQuery, clearInitialQuery } = useSearch();
   const navigate = useNavigate();
   const notify = useNotification();
@@ -110,6 +111,12 @@ export function CrdSearchOverlay() {
     return cursor && !failedCursors.includes(JSON.stringify([category, cursor])) ? cursor : undefined;
   };
   const countOf = (category: Category) => bucket(category)?.total ?? hitsOf(category).length;
+  const errorMessage = (cause: unknown) => {
+    const fallback = tErrors('apollo.errors.generic');
+    const { refused, unexpected } = classifySearchErrors(cause instanceof ApolloError ? cause : undefined);
+    if (refused) return tCommon(NOT_AVAILABLE_YET_KEY);
+    return unexpected.length ? serverErrorMessage(new ApolloError({ graphQLErrors: unexpected }), fallback) : fallback;
+  };
 
   const loadMore = (category: Category) => {
     const cursor = cursorOf(category);
@@ -132,11 +139,7 @@ export function CrdSearchOverlay() {
     }).catch((cause: unknown) => {
       if (execution !== requestedPages.current) return;
       setFailedCursors(current => [...current, page]);
-      const refused = cause instanceof ApolloError && isSearchRefused(cause);
-      notify(
-        refused ? tCommon(NOT_AVAILABLE_YET_KEY) : serverErrorMessage(cause, tCommon(NOT_AVAILABLE_YET_KEY)),
-        'error'
-      );
+      notify(errorMessage(cause), 'error');
     });
   };
 
@@ -168,7 +171,7 @@ export function CrdSearchOverlay() {
       onFilterChange: value => setSpaceFilter(value as SpaceFilter),
       hasMore: !!cursorOf('SPACES'),
       onLoadMore: () => loadMore('SPACES'),
-      shown: spaces.length > 0 || spaceFilter !== 'all',
+      shown: spaces.length > 0 || spaceFilter !== 'all' || !!cursorOf('SPACES'),
       children: spaces.map(space => (
         <li key={space.id}>
           <SpaceCard space={space} onClick={() => handleCardClick(space.href)} />
@@ -186,7 +189,7 @@ export function CrdSearchOverlay() {
         loadMore('COLLABORATION_TOOLS');
         loadMore('FRAMINGS');
       },
-      shown: posts.length > 0,
+      shown: posts.length > 0 || !!cursorOf('COLLABORATION_TOOLS') || !!cursorOf('FRAMINGS'),
       children: posts.map(post => (
         <li key={post.id}>
           <PostResultCard post={post} onClick={() => handleCardClick(post.href)} />
@@ -201,7 +204,7 @@ export function CrdSearchOverlay() {
       ...noFilter,
       hasMore: !!cursorOf('CONTRIBUTIONS'),
       onLoadMore: () => loadMore('CONTRIBUTIONS'),
-      shown: responses.length > 0,
+      shown: responses.length > 0 || !!cursorOf('CONTRIBUTIONS'),
       children: responses.map(response => (
         <li key={response.id}>
           <ResponseResultCard response={response} onClick={() => handleCardClick(response.href)} />
@@ -216,7 +219,7 @@ export function CrdSearchOverlay() {
       ...noFilter,
       hasMore: !!cursorOf('CONTRIBUTORS'),
       onLoadMore: () => loadMore('CONTRIBUTORS'),
-      shown: users.length > 0,
+      shown: users.length > 0 || !!cursorOf('CONTRIBUTORS'),
       children: users.map(user => (
         <li key={user.id}>
           <UserResultCard user={user} onClick={() => handleCardClick(user.href)} />
@@ -231,7 +234,7 @@ export function CrdSearchOverlay() {
       ...noFilter,
       hasMore: !!cursorOf('CONTRIBUTORS'),
       onLoadMore: () => loadMore('CONTRIBUTORS'),
-      shown: organizations.length > 0,
+      shown: organizations.length > 0 || !!cursorOf('CONTRIBUTORS'),
       children: organizations.map(organization => (
         <li key={organization.id}>
           <OrgResultCard org={organization} onClick={() => handleCardClick(organization.href)} />
@@ -252,9 +255,7 @@ export function CrdSearchOverlay() {
   if (terms.length > 0) {
     if (error) {
       state = 'unavailable';
-      unavailableMessage = isSearchRefused(error)
-        ? tCommon(NOT_AVAILABLE_YET_KEY)
-        : serverErrorMessage(error, tCommon(NOT_AVAILABLE_YET_KEY));
+      unavailableMessage = errorMessage(error);
     } else if (!data || (loading && networkStatus !== NetworkStatus.fetchMore)) {
       // A next page never hides the results. Apollo leaves the status at fetchMore after a page fails, so a later
       // page that succeeds still reports loading.

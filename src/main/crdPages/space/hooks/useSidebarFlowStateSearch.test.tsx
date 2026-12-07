@@ -139,6 +139,25 @@ describe('useSidebarFlowStateSearch search', () => {
     expect(result.current.isSearching).toBe(false);
   });
 
+  test('changing stage clears a selected tag before Apollo can search the new stage', async () => {
+    const operations: string[] = [];
+    const { result, rerender } = renderHook(
+      (props: typeof params) =>
+        useSidebarFlowStateSearch({ ...props, feedTags: { loading: false, unavailable: false } }),
+      {
+        initialProps: params,
+        wrapper: wrapper([searchFor('climate', { data: { search: [calloutBucket('callout-a')] } })], operations),
+      }
+    );
+    act(() => result.current.section.onToggleTag('climate'));
+    await waitFor(() => expect(result.current.calloutIds).toEqual(['callout-a']));
+
+    rerender({ ...params, flowStateId: 'flow-2' });
+    expect(result.current.section.selectedTags).toEqual([]);
+    expect(result.current.isSearching).toBe(false);
+    expect(operations).toEqual(['FlowStateSearch']);
+  });
+
   test('a refused search shows the not-available state, without a toast and without a count', async () => {
     const refusal = new GraphQLError('unavailable', { path: ['search'], extensions: { code: 'UNAVAILABLE' } });
     const mocks = [tags('climate'), searchFor('climate', { errors: [refusal] })];
