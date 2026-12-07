@@ -1,6 +1,6 @@
 import { useApolloClient } from '@apollo/client';
 import type { ReactNode } from 'react';
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useNativeCreateManagedTemplateMutation,
@@ -274,10 +274,27 @@ export function useTemplateForms({
     Extract<TemplateContent, { type: 'space' }> | undefined
   >(undefined);
   const [refreshSource, setRefreshSource] = useState<string>();
+  const spaceSourceRequest = useRef(0);
 
   const client = useApolloClient();
   const [createTemplate] = useNativeCreateManagedTemplateMutation({ update: dropCachedTemplateLists });
-  const [updateTemplate] = useNativeUpdateManagedTemplateMutation({ update: dropCachedTemplateLists });
+  const [updateTemplate] = useNativeUpdateManagedTemplateMutation({
+    update(cache, { data }, { variables }) {
+      if (variables?.source && data?.updateTemplate) {
+        cache.modify({
+          id: 'ROOT_QUERY',
+          fields: {
+            subtree(existing, { storeFieldName, DELETE }) {
+              if (!storeFieldName.startsWith('subtree(')) return existing;
+              const { root } = JSON.parse(storeFieldName.slice('subtree('.length, -1));
+              return root === variables.id ? DELETE : existing;
+            },
+          },
+        });
+      }
+      dropCachedTemplateLists(cache);
+    },
+  });
   const [captureTemplate] = useSettingsCaptureTemplateMutation({ update: dropCachedTemplateLists });
   const [updateTemplatePost] = useSettingsUpdateTemplatePostMutation();
   const [resolveUrl] = useSettingsSaveAsResolveSourceLazyQuery();
@@ -321,6 +338,7 @@ export function useTemplateForms({
   };
 
   const resetSpaceSourceState = () => {
+    spaceSourceRequest.current++;
     setSpaceSourceUrl('');
     setSpaceSourceUrlError(undefined);
     setSpaceSourceResolving(false);
@@ -375,6 +393,7 @@ export function useTemplateForms({
     else calloutForm.reset();
     setErrors({});
     setPristine(true);
+    resetSpaceSourceState();
     setOpen(true);
   };
   const openEditCallout: UseTemplateFormsResult['openEditCallout'] = (
@@ -391,6 +410,7 @@ export function useTemplateForms({
     calloutForm.prefill(body);
     setErrors({});
     setPristine(true);
+    resetSpaceSourceState();
     setOpen(true);
   };
   const close = () => {
@@ -424,9 +444,11 @@ export function useTemplateForms({
       setSpaceSourceUrlError(t('form.space.urlLoader.errors.required'));
       return;
     }
+    const request = ++spaceSourceRequest.current;
     setSpaceSourceResolving(true);
     try {
       const { data, error } = await resolveUrl({ variables: { url: trimmed } });
+      if (spaceSourceRequest.current !== request) return;
       if (error) {
         setSpaceSourceUrlError(error.message);
         return;
@@ -438,6 +460,7 @@ export function useTemplateForms({
       }
       const resolvedSpaceId = result.node.id;
       const details = await loadLiveTemplateSource(client, resolvedSpaceId);
+      if (spaceSourceRequest.current !== request) return;
       if (!details?.canSaveAsTemplate) {
         setSpaceSourceUrlError(t('form.space.urlLoader.errors.noRights'));
         return;
@@ -448,9 +471,9 @@ export function useTemplateForms({
       setPristine(false);
       setSpaceSourceUrl('');
     } catch (cause) {
-      report(cause);
+      if (spaceSourceRequest.current === request) report(cause);
     } finally {
-      setSpaceSourceResolving(false);
+      if (spaceSourceRequest.current === request) setSpaceSourceResolving(false);
     }
   };
 

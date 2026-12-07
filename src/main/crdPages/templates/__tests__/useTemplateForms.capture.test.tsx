@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // "Save as template" (WP-W5A): a subspace or callout is captured by the native createTemplate(scope, kind, source).
 const harness = vi.hoisted(() => ({
   capture: vi.fn(),
   tag: vi.fn(),
+  updateOptions: vi.fn(),
   updatePost: vi.fn(),
   resolveSource: vi.fn(),
   sourceDetails: vi.fn(),
@@ -28,7 +29,10 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   usePollAddOptionMutation: () => [vi.fn(), {}],
   usePollUpdateOptionsMutation: () => [vi.fn(), {}],
   useNativeCreateManagedTemplateMutation: () => [vi.fn()],
-  useNativeUpdateManagedTemplateMutation: () => [harness.tag],
+  useNativeUpdateManagedTemplateMutation: (options: unknown) => {
+    harness.updateOptions(options);
+    return [harness.tag];
+  },
   useSettingsSaveAsResolveSourceLazyQuery: () => [harness.resolveSource, {}],
   useSettingsCaptureTemplateMutation: () => [harness.capture],
   useSettingsUpdateSpaceTemplateMutation: () => [harness.tag],
@@ -100,6 +104,8 @@ vi.mock('@/main/crdPages/templates/CalloutTemplateForm', () => ({
 }));
 vi.mock('@/crd/forms/markdown/MarkdownEditor', () => ({ MarkdownEditor: () => null }));
 
+import { CreateSpaceTemplateContentDocument } from '@/core/apollo/generated-v2/apollo-hooks';
+import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { EMPTY_CALLOUT_FORM_VALUES } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
 import { useTemplateForms } from '../useTemplateForms';
 
@@ -138,20 +144,23 @@ function Harness({ scopeId }: { scopeId?: string }) {
       >
         Save subspace
       </button>
-      <button
-        type="button"
-        onClick={() =>
-          forms.openEdit('tpl-existing', {
-            type: 'space',
-            name: 'Existing',
-            description: 'Existing template',
-            tags: ['existing'],
-            recursive: false,
-          })
-        }
-      >
-        Edit space template
-      </button>
+      {['tpl-existing', 'tpl-other'].map(id => (
+        <button
+          key={id}
+          type="button"
+          onClick={() =>
+            forms.openEdit(id, {
+              type: 'space',
+              name: 'Existing',
+              description: 'Existing template',
+              tags: ['existing'],
+              recursive: false,
+            })
+          }
+        >
+          {id === 'tpl-existing' ? 'Edit space template' : 'Edit another space template'}
+        </button>
+      ))}
       <button
         type="button"
         onClick={() => forms.onCommonChange({ name: 'Ideas template', description: 'D', tags: [] })}
@@ -163,6 +172,9 @@ function Harness({ scopeId }: { scopeId?: string }) {
       <button type="button" onClick={forms.onSubmit}>
         Save
       </button>
+      <button type="button" onClick={forms.onCancel}>
+        Cancel
+      </button>
     </>
   );
 }
@@ -171,32 +183,59 @@ const captured = (id: string, omissions: { path: string; code: string }[] = []) 
   data: { createTemplate: { node: { id, body: { id: 'body-1' } }, omissions } },
 });
 
+const resolvedSource = {
+  data: { resolve: { state: 'OK', remainder: [], node: { id: 'source-1', entityType: 'space' } } },
+};
+const sourceDetails = { canSaveAsTemplate: true, displayName: 'Selected space' };
+const pickSource = () => {
+  fireEvent.change(screen.getByRole('textbox', { name: 'form.space.urlLoader.description' }), {
+    target: { value: '/spaces/selected' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'form.space.urlLoader.use' }));
+};
+
 describe('useTemplateForms — save as template captures the live source', () => {
   beforeEach(() => {
     for (const fn of Object.values(harness)) fn.mockReset();
     harness.capture.mockResolvedValue(captured('tpl-1'));
-    harness.tag.mockResolvedValue({ data: {} });
+    harness.tag.mockImplementation(async ({ variables }) => ({
+      data: { updateTemplate: { node: { id: variables.id }, omissions: [] } },
+    }));
     harness.updatePost.mockResolvedValue({ data: {} });
     harness.sourceDetails.mockResolvedValue(undefined);
   });
 
-  it('refreshes the existing template only when the editor chooses a source', async () => {
-    harness.resolveSource.mockResolvedValue({
-      data: { resolve: { state: 'OK', remainder: [], node: { id: 'source-1', entityType: 'space' } } },
+  it('refreshes the existing template only for a chosen source and drops all its cached preview pages', async () => {
+    const cache = createV2Cache();
+    const pages = [
+      { template: 'tpl-existing' },
+      { template: 'tpl-existing', after: 'cursor' },
+      { template: 'tpl-other' },
+    ];
+    const query = CreateSpaceTemplateContentDocument;
+    for (const variables of pages) {
+      cache.writeQuery({
+        query,
+        variables,
+        data: { subtree: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } },
+      });
+    }
+    harness.resolveSource.mockResolvedValue(resolvedSource);
+    harness.sourceDetails.mockResolvedValue(sourceDetails);
+    harness.tag.mockImplementation(async ({ variables }) => {
+      const result = { data: { updateTemplate: { node: { id: variables.id }, omissions: [] } } };
+      harness.updateOptions.mock.lastCall?.[0].update(cache, result, { variables });
+      return result;
     });
-    harness.sourceDetails.mockResolvedValue({ canSaveAsTemplate: true, displayName: 'Selected space' });
-    harness.tag.mockResolvedValue({ data: { updateTemplate: { node: { id: 'tpl-existing' }, omissions: [] } } });
     render(<Harness scopeId="root-1" />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit space template' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.getByTestId('dialog-open')).toHaveTextContent('false'));
     expect(harness.tag.mock.calls[0][0].variables).not.toHaveProperty('source');
+    expect(pages.map(variables => !!cache.readQuery({ query, variables }))).toEqual([true, true, true]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit space template' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'form.space.urlLoader.description' }), {
-      target: { value: '/spaces/selected' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'form.space.urlLoader.use' }));
+    pickSource();
     await screen.findByText('Selected space');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.getByTestId('dialog-open')).toHaveTextContent('false'));
@@ -207,7 +246,36 @@ describe('useTemplateForms — save as template captures the live source', () =>
       source: 'source-1',
       recursive: false,
     });
+    expect(pages.map(variables => !!cache.readQuery({ query, variables }))).toEqual([false, false, true]);
     expect(harness.capture).not.toHaveBeenCalled();
+  });
+
+  it.each(['resolve', 'preview'])('discards a late %s result when another editor is open', async pending => {
+    const resolution = Promise.withResolvers<typeof resolvedSource>();
+    const preview = Promise.withResolvers<typeof sourceDetails>();
+    harness.resolveSource.mockReturnValue(resolution.promise);
+    harness.sourceDetails.mockReturnValue(preview.promise);
+    render(<Harness scopeId="root-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit space template' }));
+    pickSource();
+    if (pending === 'preview') {
+      await act(async () => resolution.resolve(resolvedSource));
+      expect(harness.sourceDetails).toHaveBeenCalledOnce();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.getByTestId('dialog-open')).toHaveTextContent('false'));
+      fireEvent.click(screen.getByRole('button', { name: 'Edit space template' }));
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'Edit another space template' }));
+    }
+    await act(async () => {
+      resolution.resolve(resolvedSource);
+      preview.resolve(sourceDetails);
+    });
+    expect(harness.sourceDetails).toHaveBeenCalledTimes(pending === 'resolve' ? 0 : 1);
+    expect(screen.queryByText('Selected space')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByTestId('dialog-open')).toHaveTextContent('false'));
+    expect(harness.tag.mock.lastCall?.[0].variables).not.toHaveProperty('source');
   });
 
   it('captures an unchanged callout by id as a POST template and writes nothing else', async () => {
