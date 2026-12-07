@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useDragScroll } from '@/crd/hooks/useDragScroll';
 import { useMediaQuery } from '@/crd/hooks/useMediaQuery';
+import { scrollIntoViewHorizontally } from '@/crd/lib/scrollIntoViewHorizontally';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/crd/primitives/sheet';
@@ -181,7 +182,7 @@ function DesktopFlowStrip({
   const dragScroll = useDragScroll<HTMLDivElement>();
 
   useEffect(() => {
-    activeTabRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    scrollIntoViewHorizontally(activeTabRef.current);
   }, [activePhaseId]);
 
   return (
@@ -284,7 +285,7 @@ function MobileFlowBar({
   const activeTabRef = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
-    activeTabRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    scrollIntoViewHorizontally(activeTabRef.current);
   }, [activePhaseId]);
 
   if (!hasMobileFlowBar(phases.length, !!onMobileMenuOpenChange)) {

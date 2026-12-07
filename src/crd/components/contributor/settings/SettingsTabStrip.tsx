@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { scrollIntoViewHorizontally } from '@/crd/lib/scrollIntoViewHorizontally';
 import { cn } from '@/crd/lib/utils';
 
 export type SettingsTabDescriptor<TTabId extends string> = {
@@ -46,7 +47,7 @@ export function SettingsTabStrip<TTabId extends string>({
     const button = activeTabRef.current;
     const strip = stripRef.current;
     if (!button || !strip) return;
-    button.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    scrollIntoViewHorizontally(button, { align: 'nearest' });
   }, [activeTab]);
 
   return (

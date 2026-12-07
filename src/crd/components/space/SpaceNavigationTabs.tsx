@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDragScroll } from '@/crd/hooks/useDragScroll';
 import { MAIN_CONTENT_ID } from '@/crd/lib/mainContent';
+import { scrollIntoViewHorizontally } from '@/crd/lib/scrollIntoViewHorizontally';
 import { cn } from '@/crd/lib/utils';
 
 type TabItem = {
@@ -111,9 +112,9 @@ function DesktopTabs({
 
   useEffect(() => {
     if (dragScroll.ref.current) {
-      const activeTab = dragScroll.ref.current.querySelector('[data-active="true"]');
+      const activeTab = dragScroll.ref.current.querySelector<HTMLElement>('[data-active="true"]');
       if (activeTab) {
-        activeTab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        scrollIntoViewHorizontally(activeTab);
       }
     }
   }, [activeIndex]);
@@ -200,7 +201,7 @@ function MobileTabBar({
   const activeTabRef = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
-    activeTabRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    scrollIntoViewHorizontally(activeTabRef.current);
   }, [activeIndex]);
 
   return (
