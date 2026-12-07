@@ -130,7 +130,9 @@ export const useConversationView = (
   const handleSendMessage = async (
     message: string,
     attachmentUpload?: UploadedRoomAttachment,
-    replyToEventId?: string
+    replyToEventId?: string,
+    /** Matrix ids of the people the message mentions; sent as `m.mentions`, the only place the server reads them. */
+    mentionedUserIds: readonly string[] = []
   ) => {
     const text = message.trim();
     if (!conversation?.roomId || (!text && !attachmentUpload)) return;
@@ -144,6 +146,7 @@ export const useConversationView = (
       text,
       replyToEventId,
       attachmentUpload?.externalReference,
+      mentionedUserIds,
     ]);
     let attempt = pendingText.current;
     if (attempt?.key !== key) {
@@ -162,6 +165,7 @@ export const useConversationView = (
       const content = {
         ...(media ?? { msgtype: TEXT }),
         body: text,
+        ...(mentionedUserIds.length > 0 && { 'm.mentions': { user_ids: [...mentionedUserIds] } }),
         ...(replyToEventId ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyToEventId } } } : {}),
       };
       await sendDirect(

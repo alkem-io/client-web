@@ -2,6 +2,7 @@ import { createEvent, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { draftMentionTarget } from './mentionMarkup';
 import type { ComposerAttachment } from './types';
 
 const screenSize = vi.hoisted(() => ({ isSmallScreen: false, isMediumScreen: false, isLargeScreen: true }));
@@ -13,7 +14,8 @@ vi.mock('@/crd/hooks/useMediaQuery', async importOriginal => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, opts?: { name?: string }) => (opts?.name ? `${key}:${opts.name}` : key),
+    t: (key: string, opts?: { name?: string; count?: number; max?: number }) =>
+      key === 'comments.charCount' ? `${opts?.count}/${opts?.max}` : opts?.name ? `${key}:${opts.name}` : key,
   }),
 }));
 
@@ -32,6 +34,26 @@ vi.mock('@/crd/primitives/avatar', () => ({
 const { CommentInput } = await import('./CommentInput');
 
 const getTextarea = () => screen.getByRole('textbox') as HTMLTextAreaElement;
+
+test('mention markup keeps its actor ID without consuming visible characters', () => {
+  const target = draftMentionTarget('/user/ann', '11111111-1111-4111-8111-111111111111');
+  const draft = `hi [@Ann](${target})`;
+  const onValueChange = vi.fn();
+  const props = { onSubmit: vi.fn(), onValueChange, mentionSearch: vi.fn(), maxLength: 8 };
+  const { rerender } = render(<CommentInput {...props} value={draft} />);
+
+  expect(screen.getByText('7/8')).toBeInTheDocument();
+  getTextarea().setSelectionRange(7, 7);
+  const insertMention = screen.getByRole('button', { name: 'comments.mention' });
+  fireEvent.click(insertMention);
+  expect(onValueChange).toHaveBeenCalledExactlyOnceWith(`${draft}@`);
+
+  rerender(<CommentInput {...props} value={`${draft}@`} />);
+  getTextarea().setSelectionRange(8, 8);
+  fireEvent.click(insertMention);
+  expect(screen.getByText('8/8')).toBeInTheDocument();
+  expect(onValueChange).toHaveBeenCalledTimes(1);
+});
 
 const typeAndSubmitWithEnter = (text: string) => {
   const textarea = getTextarea();
@@ -633,5 +655,15 @@ describe('CommentInput mention list placement', () => {
     expect(list.getAttribute('style')).toBeNull();
     expect(list).toHaveClass('max-h-72', 'w-72');
     expect(list.parentElement?.style.zIndex).toBe('1');
+  });
+
+  test('from 640px up the list is never wider than a narrow input, so a chat panel does not clip it', async () => {
+    screenSize.isSmallScreen = false;
+    vi.spyOn(HTMLTextAreaElement.prototype, 'offsetWidth', 'get').mockReturnValue(190);
+    render(<CommentInput onSubmit={vi.fn()} mentionSearch={mentionSearch} />);
+
+    const list = await openList();
+
+    expect(list.style.maxWidth).toBe('190px');
   });
 });
