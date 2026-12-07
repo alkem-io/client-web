@@ -135,6 +135,7 @@
     "joinVideo": "Rejoindre avec la vidéo",
     "joinAudio": "Rejoindre en audio uniquement",
     "joinedOnThisDevice": "Déjà rejoint sur cet appareil",
+    "webRtcUnavailable": "Les appels nécessitent WebRTC, qui est désactivé dans ce navigateur. Vérifiez les paramètres de confidentialité et les extensions de votre navigateur, ou utilisez un autre navigateur.",
     "banner": {
       "inProgress": "Appel en cours",
       "participantsTwo": "{{first}} et {{second}}",

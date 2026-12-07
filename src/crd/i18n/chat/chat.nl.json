@@ -135,6 +135,7 @@
     "joinVideo": "Deelnemen met video",
     "joinAudio": "Alleen met audio deelnemen",
     "joinedOnThisDevice": "Al deelgenomen op dit apparaat",
+    "webRtcUnavailable": "Bellen heeft WebRTC nodig, en dat staat uit in deze browser. Controleer de privacy-instellingen en extensies van je browser, of gebruik een andere browser.",
     "banner": {
       "inProgress": "Gesprek bezig",
       "participantsTwo": "{{first}} en {{second}}",

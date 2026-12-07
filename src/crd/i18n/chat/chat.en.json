@@ -135,6 +135,7 @@
     "joinVideo": "Join with video",
     "joinAudio": "Join with audio only",
     "joinedOnThisDevice": "Already joined on this device",
+    "webRtcUnavailable": "Calls need WebRTC, which is switched off in this browser. Check your browser's privacy settings and extensions, or use another browser.",
     "banner": {
       "inProgress": "Call in progress",
       "participantsTwo": "{{first}} and {{second}}",
