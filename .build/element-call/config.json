@@ -1,3 +1,9 @@
 {
-  "matrix_rtc_mode": "compatibility"
+  "matrix_rtc_mode": "compatibility",
+  "matrix_rtc_session": {
+    "delegated_delayed_leave": {
+      "delay_ms": 18000,
+      "restart_ms": 4000
+    }
+  }
 }

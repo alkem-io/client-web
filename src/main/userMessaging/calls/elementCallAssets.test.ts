@@ -62,6 +62,14 @@ describe('call UI static files', () => {
     }
   });
 
+  // The call-token service offers to send a vanished participant's leave itself, and the call UI then
+  // waits an hour before its own. The offer only works where the media server reports disconnects to the
+  // token service, which no environment does, so the wait stays at the call UI's ordinary one.
+  it('keeps a vanished participant in the call for seconds, not the delegated hour', () => {
+    const config = JSON.parse(readFileSync(path.join(repoRoot, '.build/element-call/config.json'), 'utf8'));
+    expect(config.matrix_rtc_session.delegated_delayed_leave).toEqual({ delay_ms: 18_000, restart_ms: 4_000 });
+  });
+
   it('is part of both the development and the release Vite configuration', () => {
     for (const config of ['vite.config.mjs', 'vite.sentry.config.mjs']) {
       const text = readFileSync(path.join(repoRoot, config), 'utf8');
