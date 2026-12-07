@@ -84,7 +84,7 @@ export function NotificationsPanel({
     <Dialog open={open} onOpenChange={isOpen => !isOpen && onClose()}>
       <DialogContent
         className={cn(
-          'max-w-none h-[100dvh] sm:h-[560px] md:h-[600px] sm:max-w-lg md:max-w-xl rounded-none sm:rounded-lg p-0 gap-0 overflow-hidden flex flex-col',
+          'max-w-none h-[100dvh] max-h-[100dvh] sm:h-[560px] md:h-[600px] sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg md:max-w-xl rounded-none sm:rounded-lg p-0 gap-0 overflow-hidden flex flex-col',
           // Full screen on a small screen, like the chat panel: pinned to the edges, no panel border.
           isSmallScreen && 'inset-0 translate-x-0 translate-y-0 border-none'
         )}
@@ -144,7 +144,7 @@ export function NotificationsPanel({
         )}
 
         {/* Notification list */}
-        <div ref={listRef} className="flex-1 overflow-y-auto">
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
           {/* New notifications: offered, never pushed in above what the user is reading */}
           <div aria-live="polite" className="sticky top-0 z-10">
             {hasNewNotifications && onShowNewNotifications && (
