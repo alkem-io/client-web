@@ -12,6 +12,7 @@ import type { CrdNotificationItemData } from '@/crd/layouts/types';
 import { getInitials } from '@/crd/lib/getInitials';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { formatTimeElapsed } from '@/domain/shared/utils/formatTimeElapsed';
+import { CHAT_DEEP_LINK_PARAM } from '@/main/crdPages/unifiedChat/useChatDeepLink';
 import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
 
 type Notice = NonNullable<V2InboxQuery['notifications']>['edges'][number]['node'];
@@ -21,6 +22,13 @@ const ref = (refs: object, key: string) => {
   const ids = (refs as Record<string, unknown>)[key];
   return Array.isArray(ids) && ids.length === 1 && typeof ids[0] === 'string' && isUUID(ids[0]) ? ids[0] : undefined;
 };
+
+/** The current page's query with the chat deep link set, so opening a chat keeps the page's own state (such as its phase). */
+export function chatSearch(search: string, room: string) {
+  const params = new URLSearchParams(search);
+  params.set(CHAT_DEEP_LINK_PARAM, room);
+  return `?${params}`;
+}
 
 export function noticeContent(payload: unknown) {
   const value = payload && typeof payload === 'object' ? payload : {};

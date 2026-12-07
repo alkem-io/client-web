@@ -1,6 +1,7 @@
 import { useApolloClient } from '@apollo/client';
 import { createContext, type ReactNode, useContext, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import {
   useV2InboxFacesQuery,
   useV2InboxQuery,
@@ -19,9 +20,8 @@ import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider'
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import useNavigate from '@/core/routing/useNavigate';
 import { NotificationsPanel } from '@/crd/components/notifications/NotificationsPanel';
-import { CHAT_DEEP_LINK_PARAM } from '@/main/crdPages/unifiedChat/useChatDeepLink';
 import { buildUserNotificationSettingsUrl } from '@/main/routing/urlBuilders';
-import { noticeContent, notificationItem } from './notificationItem';
+import { chatSearch, noticeContent, notificationItem } from './notificationItem';
 
 const NativeInbox = createContext<{ unread: number; open: () => void; refresh: () => void } | undefined>(undefined);
 
@@ -36,6 +36,7 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
   const client = useMatrixClient();
   const apollo = useApolloClient();
   const navigate = useNavigate();
+  const { search } = useLocation();
   const [panel, setPanel] = useState<{ actorId: string; open: boolean; category?: NotificationCategory }>();
   const actorPanel = panel?.actorId === actorId ? panel : undefined;
   const category = actorPanel?.category;
@@ -211,7 +212,7 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
             if (item.isUnread) void update(NotificationState.Read, item.id);
             setPanel({ ...actorPanel, open: false });
             const content = notices.find(({ node }) => node.id === item.id)?.content;
-            if (content?.chat) return navigate({ search: `?${CHAT_DEEP_LINK_PARAM}=${content.chat}` });
+            if (content?.chat) return navigate({ search: chatSearch(search, content.chat) });
             const id = content?.destination;
             if (!id) return;
             void apollo

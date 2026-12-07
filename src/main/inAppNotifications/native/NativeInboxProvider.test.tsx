@@ -7,7 +7,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { NotificationCategory, NotificationState } from '@/core/apollo/generated-v2/graphql-schema';
 import { NativeInboxProvider, useNativeInbox } from './NativeInboxProvider';
-import { noticeContent, notificationItem } from './notificationItem';
+import { chatSearch, noticeContent, notificationItem } from './notificationItem';
 
 const state = vi.hoisted(() => ({
   actorId: '7bd8d84a-6019-4be2-bc27-290847b93f89',
@@ -322,4 +322,11 @@ it('opens a conversation notice in its chat and a comment notice at its post', (
     { face: actor, destination: post, chat: undefined }
   );
   expect(noticeContent({ refs: { actors: [actor] } })).toMatchObject({ destination: actor, chat: undefined });
+});
+
+it('opens the chat without dropping the page query, such as the selected phase', () => {
+  const room = '0193a0c4-7b1e-7c2a-9d3f-5e6a7b8c9d0e';
+  expect(chatSearch('?phase=B', room)).toBe(`?phase=B&chat=${room}`);
+  expect(chatSearch('?chat=other&phase=B', room)).toBe(`?chat=${room}&phase=B`);
+  expect(chatSearch('', room)).toBe(`?chat=${room}`);
 });
