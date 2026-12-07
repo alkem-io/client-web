@@ -1,20 +1,31 @@
+# On every push to develop, or by hand for any branch, tag or commit: builds the client and moves
+# `alkemio-web-deployment` on the dev cluster to it. That deployment (manifest, configuration, routes) is set up from
+# alkem-io/dev-orchestration, phoenix/; nothing of it is applied here: one deployment, the same name on every environment.
 name: Build & Deploy to Dev on Hetzner
 
 on:
-  # By hand: builds the given branch, tag or commit and deploys it to dev. Run it from develop; the code
-  # that is built comes from the input, so the other branch does not need this trigger in its own copy.
+  push:
+    branches: [develop]
+  # Run it from develop: the code that is built comes from the input, not from the branch it is started on.
   workflow_dispatch:
     inputs:
       ref:
         description: Branch, tag or commit to build and deploy to dev
         required: true
         default: develop
-  push:
-    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dev-phoenix
+  cancel-in-progress: false
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    env:
+      IMAGE_REPOSITORY: ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web
     steps:
       - name: 'Checkout github Action'
         uses: actions/checkout@v7
@@ -22,8 +33,8 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
 
       # The image is tagged with the commit that was built, which on a manual run is not github.sha.
-      - id: rev
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Set image tag
+        run: echo "IMAGE=$IMAGE_REPOSITORY:$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: 'Build and push image'
         uses: azure/docker-login@v2
@@ -32,34 +43,23 @@ jobs:
           username: ${{ secrets.REGISTRY_USERNAME }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
       - run: |
-          docker build -f Dockerfile . -t ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ steps.rev.outputs.sha }} -t ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:latest
-          docker push ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ steps.rev.outputs.sha }}
+          docker build -f Dockerfile . -t "$IMAGE"
+          docker push "$IMAGE"
 
       - name: Install Kubectl
-        uses: azure/setup-kubectl@v5.1.0
+        uses: azure/setup-kubectl@v5.2.0
         with:
           version: 'v1.27.6' # Ensure this matches the version used in your cluster
 
       - name: Set up Kubeconfig for Hetzner k3s
+        env:
+          KUBECONFIG_CONTENT: ${{ secrets.KUBECONFIG_SECRET_HETZNER_DEV }}
         run: |
-          mkdir -p $HOME/.kube  # Ensure the .kube directory exists
-          echo "${{ secrets.KUBECONFIG_SECRET_HETZNER_DEV }}" > $HOME/.kube/config
-          chmod 600 $HOME/.kube/config
+          mkdir -p "$HOME/.kube"
+          printf '%s\n' "$KUBECONFIG_CONTENT" > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
 
-      - name: Create Image Pull Secret
+      - name: Deploy
         run: |
-          kubectl create secret docker-registry alkemio-web-secret \
-            --docker-server=${{ secrets.REGISTRY_LOGIN_SERVER }} \
-            --docker-username=${{ secrets.REGISTRY_USERNAME }} \
-            --docker-password=${{ secrets.REGISTRY_PASSWORD }} \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - uses: azure/k8s-deploy@v7.0.0
-        with:
-          manifests: |
-            manifests/26-web-deployment-test.yaml
-            manifests/30-web-service.yaml
-          images: |
-            ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ steps.rev.outputs.sha }}
-          imagepullsecrets: |
-            alkemio-web-secret
+          kubectl -n default set image deployment/alkemio-web-deployment "alkemio-web=$IMAGE"
+          kubectl -n default rollout status deployment/alkemio-web-deployment --timeout=10m
