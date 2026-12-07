@@ -2,13 +2,9 @@ import { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  useCalloutLookupQuery,
-  useCalloutUrlResolveQuery,
-  useSpaceCalloutsSetLookupQuery,
-  useSpaceUrlResolveQuery,
-  useTransferCalloutMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege, UrlResolverResultState } from '@/core/apollo/generated/graphql-schema';
+  useNativeCalloutTransferRouteQuery,
+  useNativeTransferCalloutMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -24,116 +20,74 @@ const useTransferCallout = () => {
   const handleApolloError = useApolloErrorHandler();
   const [calloutUrl, setCalloutUrl] = useState('');
   const [spaceUrl, setSpaceUrl] = useState('');
-  const [mutationCompleted, setMutationCompleted] = useState(false);
 
-  // Resolve callout URL
-  const { data: calloutResolveData, loading: calloutResolveLoading } = useCalloutUrlResolveQuery({
+  const source = useNativeCalloutTransferRouteQuery({
     variables: { url: calloutUrl },
     skip: !calloutUrl,
+    fetchPolicy: 'network-only',
   });
-
-  const calloutResolved = calloutResolveData?.urlResolver;
-  const resolvedCalloutId = calloutResolved?.space?.collaboration?.calloutsSet?.calloutId;
-  const sourceCalloutsSetId = calloutResolved?.space?.collaboration?.calloutsSet?.id;
-
-  // Fetch callout details and source calloutsSet privileges
-  const { data: calloutData, loading: calloutLoading } = useCalloutLookupQuery({
-    variables: { calloutId: resolvedCalloutId!, sourceCalloutsSetId: sourceCalloutsSetId! },
-    skip: !resolvedCalloutId || !sourceCalloutsSetId,
-  });
-
-  const callout = calloutData?.lookup.callout;
-  const hasTransferOffer = calloutData?.lookup.calloutsSet?.authorization?.myPrivileges?.includes(
-    AuthorizationPrivilege.TransferResourceOffer
-  );
-
-  // Resolve space URL
-  const { data: spaceResolveData, loading: spaceResolveLoading } = useSpaceUrlResolveQuery({
+  const destination = useNativeCalloutTransferRouteQuery({
     variables: { url: spaceUrl },
     skip: !spaceUrl,
+    fetchPolicy: 'network-only',
   });
+  const [movePost, { loading: transferLoading }] = useNativeTransferCalloutMutation();
 
-  const spaceResolved = spaceResolveData?.urlResolver;
-  const resolvedSpaceId = spaceResolved?.space?.id;
-
-  // Fetch space details
-  const { data: spaceData, loading: spaceLoading } = useSpaceCalloutsSetLookupQuery({
-    variables: { spaceId: resolvedSpaceId! },
-    skip: !resolvedSpaceId,
-  });
-
-  const space = spaceData?.lookup.space;
-  const calloutsSetId = space?.collaboration?.calloutsSet?.id;
-  const hasTransferAccept = space?.collaboration?.calloutsSet?.authorization?.myPrivileges?.includes(
-    AuthorizationPrivilege.TransferResourceAccept
-  );
-
-  const [transferCalloutMutation, { loading: transferLoading }] = useTransferCalloutMutation();
-
+  const sourceRoute = source.loading || !calloutUrl ? undefined : source.data?.resolve;
+  const destinationRoute = destination.loading || !spaceUrl ? undefined : destination.data?.resolve;
+  const callout =
+    sourceRoute?.state === 'OK' && sourceRoute.remainder.length === 0 && sourceRoute.node?.entityType === 'post'
+      ? sourceRoute.node
+      : undefined;
+  const space =
+    destinationRoute?.state === 'OK' &&
+    destinationRoute.remainder.length === 0 &&
+    destinationRoute.node?.entityType === 'space'
+      ? destinationRoute.node
+      : undefined;
   const calloutError =
-    calloutResolveLoading || calloutLoading
-      ? undefined
-      : calloutResolved?.state === UrlResolverResultState.NotFound
-        ? ('pages.admin.transferCallout.urlNotFound' as const)
-        : calloutResolved && !resolvedCalloutId
-          ? ('pages.admin.transferCallout.urlNotCallout' as const)
-          : undefined;
-
+    sourceRoute && !callout
+      ? sourceRoute.state === 'OK'
+        ? ('pages.admin.transferCallout.urlNotCallout' as const)
+        : ('pages.admin.transferCallout.urlNotFound' as const)
+      : undefined;
   const spaceError =
-    spaceResolveLoading || spaceLoading
-      ? undefined
-      : spaceResolved?.state === UrlResolverResultState.NotFound
-        ? ('pages.admin.transferCallout.urlNotFound' as const)
-        : spaceResolved && !resolvedSpaceId
-          ? ('pages.admin.transferCallout.urlNotSpace' as const)
-          : undefined;
-
-  const handleCalloutSubmit = (url: string) => {
-    setMutationCompleted(false);
-    setCalloutUrl(toFullUrl(url));
-  };
-
-  const handleSpaceSubmit = (url: string) => {
-    setMutationCompleted(false);
-    setSpaceUrl(toFullUrl(url));
-  };
+    destinationRoute && !space
+      ? destinationRoute.state === 'OK'
+        ? ('pages.admin.transferCallout.urlNotSpace' as const)
+        : ('pages.admin.transferCallout.urlNotFound' as const)
+      : undefined;
 
   const handleTransfer = async () => {
-    if (!callout?.id || !calloutsSetId) return;
-    let result: Awaited<ReturnType<typeof transferCalloutMutation>>;
+    if (!callout || !space) return;
     try {
-      result = await transferCalloutMutation({
-        variables: { calloutId: callout.id, targetCalloutsSetId: calloutsSetId },
-        // Handled below, so a Form rejection gets its own message instead of the generic one.
+      const { data } = await movePost({
+        variables: { id: callout.id, parent: space.id },
         context: OWN_ERROR_HANDLING,
       });
+      // A caller can lose READ after a successful move. The result still exists (S07-L109-MOVE-RESULT-DISCLOSURE).
+      if (!data?.movePost) throw new ApolloError({ errorMessage: 'Transfer failed' });
+      setCalloutUrl('');
+      setSpaceUrl('');
     } catch (error) {
       if (getCalloutFormErrorCode(error) === CalloutFormErrorCode.FORM_TRANSFER_NOT_ALLOWED) {
         notify(t('pages.admin.transferCallout.formNotAllowed'), 'error');
       } else if (error instanceof ApolloError) {
         handleApolloError(error);
       }
-      return;
     }
-    if (!result.data?.transferCallout?.id) {
-      throw new Error('Transfer failed');
-    }
-    setMutationCompleted(true);
   };
 
   return {
-    callout: mutationCompleted ? undefined : callout,
-    space: mutationCompleted ? undefined : space,
-    calloutsSetId,
-    hasTransferOffer,
-    hasTransferAccept,
-    calloutLoading: calloutResolveLoading || calloutLoading,
-    spaceLoading: spaceResolveLoading || spaceLoading,
+    callout,
+    space,
+    calloutLoading: source.loading,
+    spaceLoading: destination.loading,
     transferLoading,
     calloutError,
     spaceError,
-    handleCalloutSubmit,
-    handleSpaceSubmit,
+    handleCalloutSubmit: (url: string) => setCalloutUrl(toFullUrl(url)),
+    handleSpaceSubmit: (url: string) => setSpaceUrl(toFullUrl(url)),
     handleTransfer,
   };
 };

@@ -1123,7 +1123,7 @@ export type MovePostResult = {
   __typename?: 'MovePostResult';
   from?: Maybe<Stage>;
   fromParent?: Maybe<Post>;
-  post: Post;
+  post?: Maybe<Post>;
   to?: Maybe<Stage>;
 };
 
@@ -12333,6 +12333,44 @@ export type V2MoveSpaceMutation = {
   moveSpace: { __typename?: 'Space'; id: string; url?: string | null };
 };
 
+export type NativeCalloutTransferRouteQueryVariables = Exact<{
+  url: Scalars['String']['input'];
+}>;
+
+export type NativeCalloutTransferRouteQuery = {
+  __typename?: 'Query';
+  resolve: {
+    __typename?: 'ResolveResult';
+    state: ResolveState;
+    remainder: Array<string>;
+    node?:
+      | { __typename?: 'Agent'; id: string; entityType: string }
+      | { __typename?: 'Classification'; id: string; entityType: string }
+      | { __typename?: 'Document'; id: string; entityType: string }
+      | { __typename?: 'Forum'; id: string; entityType: string }
+      | { __typename?: 'ForumCategory'; id: string; entityType: string }
+      | { __typename?: 'GenericActor'; id: string; entityType: string }
+      | { __typename?: 'GenericNode'; id: string; entityType: string }
+      | { __typename?: 'InnovationHub'; id: string; entityType: string }
+      | { __typename?: 'InnovationPack'; id: string; entityType: string }
+      | { __typename?: 'Member'; id: string; entityType: string }
+      | { __typename?: 'Organization'; id: string; entityType: string }
+      | { __typename?: 'Post'; id: string; entityType: string }
+      | { __typename?: 'Room'; id: string; entityType: string }
+      | { __typename?: 'Space'; id: string; entityType: string }
+      | { __typename?: 'Template'; id: string; entityType: string }
+      | { __typename?: 'User'; id: string; entityType: string }
+      | null;
+  };
+};
+
+export type NativeTransferCalloutMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  parent: Scalars['UUID']['input'];
+}>;
+
+export type NativeTransferCalloutMutation = { __typename?: 'Mutation'; movePost: { __typename: 'MovePostResult' } };
+
 export type V2VcConversionUrlResolveQueryVariables = Exact<{
   url: Scalars['String']['input'];
 }>;
@@ -13400,7 +13438,7 @@ export type SpaceMoveLayoutPostMutation = {
   __typename?: 'Mutation';
   movePost: {
     __typename?: 'MovePostResult';
-    post: { __typename?: 'Post'; id: string; stage?: { __typename?: 'Stage'; id: string } | null };
+    post?: { __typename?: 'Post'; id: string; stage?: { __typename?: 'Stage'; id: string } | null } | null;
   };
 };
 
@@ -21174,7 +21212,7 @@ export type PostContributionMoveMutation = {
   __typename?: 'Mutation';
   movePost: {
     __typename?: 'MovePostResult';
-    post: { __typename?: 'Post'; id: string; parentPost?: { __typename?: 'Post'; id: string } | null };
+    post?: { __typename?: 'Post'; id: string; parentPost?: { __typename?: 'Post'; id: string } | null } | null;
   };
 };
 
@@ -23478,7 +23516,7 @@ export type ForumMoveDiscussionMutationVariables = Exact<{
 
 export type ForumMoveDiscussionMutation = {
   __typename?: 'Mutation';
-  movePost: { __typename?: 'MovePostResult'; post: { __typename?: 'Post'; id: string; url?: string | null } };
+  movePost: { __typename?: 'MovePostResult'; post?: { __typename?: 'Post'; id: string; url?: string | null } | null };
 };
 
 export type ForumDeleteDiscussionMutationVariables = Exact<{

@@ -1,0 +1,11 @@
+query NativeCalloutTransferRoute($url: String!) {
+  resolve(url: $url) {
+    state
+    remainder
+    node { id entityType }
+  }
+}
+
+mutation NativeTransferCallout($id: UUID!, $parent: UUID!) {
+  movePost(id: $id, parent: $parent) { __typename }
+}
