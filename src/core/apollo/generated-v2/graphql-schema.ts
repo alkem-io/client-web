@@ -1687,7 +1687,9 @@ export type MutationUpdateTemplateArgs = {
   about?: InputMaybe<UpdateAboutInput>;
   id: Scalars['UUID']['input'];
   init?: InputMaybe<TemplateInitInput>;
+  recursive?: InputMaybe<Scalars['Boolean']['input']>;
   settings?: InputMaybe<Scalars['JSON']['input']>;
+  source?: InputMaybe<Scalars['UUID']['input']>;
   tags?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
@@ -21901,6 +21903,8 @@ export type NativeCreateManagedTemplateMutation = {
 
 export type NativeUpdateManagedTemplateMutationVariables = Exact<{
   id: Scalars['UUID']['input'];
+  source?: InputMaybe<Scalars['UUID']['input']>;
+  recursive?: InputMaybe<Scalars['Boolean']['input']>;
   about?: InputMaybe<UpdateAboutInput>;
   tags?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
   init?: InputMaybe<TemplateInitInput>;
@@ -21927,6 +21931,7 @@ export type NativeUpdateManagedTemplateMutation = {
       | { __typename?: 'Space'; id: string }
       | { __typename?: 'Template'; id: string }
       | { __typename?: 'User'; id: string };
+    omissions: Array<{ __typename?: 'BlueprintOmission'; path: string; code: BlueprintOmissionCode }>;
   };
 };
 
