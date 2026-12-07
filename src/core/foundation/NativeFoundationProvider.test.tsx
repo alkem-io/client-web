@@ -6,11 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createV2ApolloLifetime } from '@/core/apollo/v2/createV2ApolloClient';
 import { RouteWorkProviders } from '@/core/routing/RouteWorkProviders';
 import { routeResolutionQuery, routeResolutionVariables } from '@/core/routing/routeResolutionQuery';
-import { spaceRoute } from '@/domain/space/routing/spaceRouteDefinitions';
-import { NativeConfigProvider } from '@/domain/platform/config/native/NativeConfigProvider';
 import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
+import { NativeConfigProvider } from '@/domain/platform/config/native/NativeConfigProvider';
 import { useConfig } from '@/domain/platform/config/useConfig';
 import { spacePageQuery, spacePageVariables } from '@/domain/space/hooks/spacePageQueries';
+import { spaceRoute } from '@/domain/space/routing/spaceRouteDefinitions';
 import { anonymousContext, foundationTestData, memberContext, memberFoundationTestData } from './foundationTestData';
 import { NativeFoundationProvider, useNativeFoundation } from './NativeFoundationProvider';
 
