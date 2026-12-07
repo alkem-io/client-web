@@ -1,12 +1,12 @@
 # The phoenix counterpart of build-deploy-k8s-dev-hetzner.yml (disabled: dev runs the Phoenix stack). On every push
-# to phoenix it builds the client and moves `alkemio-web-deployment` on the dev cluster to that commit. The deployment
-# itself (manifest, configuration, routes) is set up from alkem-io/dev-orchestration, phoenix/; nothing of it is
-# applied here, so this sets the image instead of applying manifests/.
+# to develop (the former phoenix branch) it builds the client and moves `alkemio-web-deployment` on the dev cluster to
+# that commit. The deployment itself (manifest, configuration, routes) is set up from alkem-io/dev-orchestration,
+# phoenix/; nothing of it is applied here, so this sets the image instead of applying manifests/.
 name: Build & Deploy to Dev on Hetzner (phoenix)
 
 on:
   push:
-    branches: [phoenix]
+    branches: [develop]
   workflow_dispatch:
 
 permissions:
