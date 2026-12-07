@@ -5,11 +5,17 @@ import { useTranslation } from 'react-i18next';
 import {
   useNativeCreateManagedTemplateMutation,
   useNativeUpdateManagedTemplateMutation,
+  useRequestVisualUploadMutation,
   useSettingsCaptureTemplateMutation,
   useSettingsSaveAsResolveSourceLazyQuery,
   useSettingsUpdateTemplatePostMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import { type TemplateInitInput, TemplateKind } from '@/core/apollo/generated-v2/graphql-schema';
+import {
+  DocDraftPurpose,
+  DocType,
+  type TemplateInitInput,
+  TemplateKind,
+} from '@/core/apollo/generated-v2/graphql-schema';
 import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ClassificationTemplateForm } from '@/crd/components/templates/forms/ClassificationTemplateForm';
@@ -27,9 +33,14 @@ import type {
 import type { MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
 import { fileIdFromUrl } from '@/crd/lib/utils';
 import { useWhiteboardDraft } from '@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft';
+import {
+  useCalloutDocumentDraft,
+  useOfficeDocumentImport,
+} from '@/main/crdPages/space/callout/useOfficeDocumentImport';
 import { type CalloutFormValues, useCrdCalloutForm } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
+import { uploadNativeFileId } from '@/main/crdPages/utils/uploadNativeFile';
 import { CalloutTemplateForm } from './CalloutTemplateForm';
-import { calloutEditsToPostUpdate } from './calloutTemplateEdits';
+import { calloutEditsToPostUpdate, capturedTemplatePostUpdate } from './calloutTemplateEdits';
 import { useReportTemplateFailure } from './settingsTemplates/useReportTemplateFailure';
 import { dropCachedTemplateLists, loadLiveTemplateSource } from './settingsTemplates/useSettingsSaveSpaceAsTemplate';
 import { WhiteboardTemplateFormConnector } from './WhiteboardTemplateFormConnector';
@@ -282,6 +293,9 @@ export function useTemplateForms({
   const [updateTemplate] = useNativeUpdateManagedTemplateMutation({ update: dropCachedTemplateLists });
   const [captureTemplate] = useSettingsCaptureTemplateMutation({ update: dropCachedTemplateLists });
   const [updateTemplatePost] = useSettingsUpdateTemplatePostMutation();
+  const createDraft = useCalloutDocumentDraft();
+  const [requestUpload] = useRequestVisualUploadMutation();
+  const importOffice = useOfficeDocumentImport();
   const [resolveUrl] = useSettingsSaveAsResolveSourceLazyQuery();
   const notify = useNotification();
   const { t: translate } = useTranslation();
@@ -473,8 +487,21 @@ export function useTemplateForms({
     };
   }, [open, editingSpaceSourceSpaceId, spaceSourceDisplayName, client]);
 
-  const applyCalloutEdits = async (body: string | undefined) => {
-    const { edit, unsaved } = calloutEditsToPostUpdate(calloutForm.values, calloutForm.initialValues);
+  const applyCalloutEdits = async (body: string | undefined, scope?: string) => {
+    const { edit, unsaved } = scope
+      ? {
+          edit: await capturedTemplatePostUpdate(calloutForm.values, calloutForm.initialValues, {
+            gallery: file => uploadNativeFileId(requestUpload, { owner: scope, destination: 'attachment' }, file),
+            office: file => importOffice(scope, file, undefined, DocDraftPurpose.TemplateDraft),
+            memo: (displayName, initialMarkdown) =>
+              createDraft(
+                { parent: scope, docType: DocType.Richtext, displayName, initialMarkdown },
+                DocDraftPurpose.TemplateDraft
+              ),
+          }),
+          unsaved: [],
+        }
+      : calloutEditsToPostUpdate(calloutForm.values, calloutForm.initialValues);
     if (Object.keys(edit).length > 0) {
       if (!body) throw new Error('The template has no body post');
       await updateTemplatePost({ variables: { id: body, ...edit } });
@@ -509,7 +536,7 @@ export function useTemplateForms({
       if (omissions.length > 0) notify(t('saveAs.omitted', { count: omissions.length }), 'warning');
     }
     if (current.tags.length > 0) await updateTemplate({ variables: { id: target.id, tags: current.tags } });
-    if (current.type === 'callout') await applyCalloutEdits(target.body);
+    if (current.type === 'callout') await applyCalloutEdits(target.body, scope);
   };
 
   const createInitializedTemplate = async (current: TemplateFormValues, scope: string) => {

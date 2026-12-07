@@ -2,11 +2,20 @@ import {
   useCalloutCopyDocumentDraftMutation,
   useRequestVisualUploadMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import { DocDraftPurpose, type DocType } from '@/core/apollo/generated-v2/graphql-schema';
+import { type CreateDocumentInput, DocDraftPurpose, type DocType } from '@/core/apollo/generated-v2/graphql-schema';
 import { collaboraDocumentTypeFromFilename } from '@/domain/collaboration/calloutContributions/collaboraDocument/collaboraDocumentTypeFromFile';
 import { COLLABORA_TYPE } from '@/main/crdPages/space/dataMappers/calloutDataMapper';
 import { uploadNativeFileId } from '@/main/crdPages/utils/uploadNativeFile';
 import { replacementMIME } from './CollaboraFramingReplaceConnector';
+
+export function useCalloutDocumentDraft() {
+  const [create] = useCalloutCopyDocumentDraftMutation();
+  return async (input: CreateDocumentInput, draftPurpose: DocDraftPurpose = DocDraftPurpose.CalloutDraft) => {
+    const { data } = await create({ variables: { input: { ...input, draft: true, draftPurpose } } });
+    if (!data) throw new Error('The document draft could not be created.');
+    return data.createDocument.node.id;
+  };
+}
 
 /**
  * Legacy importCollaboraDocument (a document created from the uploaded file, never a blank; an office file or a PDF):
@@ -17,8 +26,8 @@ import { replacementMIME } from './CollaboraFramingReplaceConnector';
  */
 export function useOfficeDocumentImport() {
   const [requestUpload] = useRequestVisualUploadMutation();
-  const [createDraft] = useCalloutCopyDocumentDraftMutation();
-  return async (space: string, file: File, displayName?: string) => {
+  const createDraft = useCalloutDocumentDraft();
+  return async (space: string, file: File, displayName?: string, draftPurpose?: DocDraftPurpose) => {
     const collaboraType = collaboraDocumentTypeFromFilename(file.name);
     const docType = (Object.keys(COLLABORA_TYPE) as DocType[]).find(type => COLLABORA_TYPE[type] === collaboraType);
     if (!docType) throw new Error(`${file.name} is not an importable office document`);
@@ -27,19 +36,6 @@ export function useOfficeDocumentImport() {
       type: replacementMIME[file.name.slice(file.name.lastIndexOf('.')).toLowerCase()],
     });
     const uploaded = await uploadNativeFileId(requestUpload, { owner: space, destination: 'attachment' }, typed);
-    const { data } = await createDraft({
-      variables: {
-        input: {
-          parent: space,
-          docType,
-          draft: true,
-          draftPurpose: DocDraftPurpose.CalloutDraft,
-          file: uploaded,
-          displayName,
-        },
-      },
-    });
-    if (!data) throw new Error(`The import of ${file.name} created no draft`);
-    return data.createDocument.node.id;
+    return createDraft({ parent: space, docType, file: uploaded, displayName }, draftPurpose);
   };
 }
