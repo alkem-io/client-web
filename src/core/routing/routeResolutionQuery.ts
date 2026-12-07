@@ -26,12 +26,14 @@ const spaceRouteVariables = (variables?: NativeRouteResolutionQueryVariables) =>
 
 // The existing Space preparation owns the full route document. During cold startup its watch adopts the shared result.
 export const routeResolutionQuery = {
-  Provider({ variables, fetchPolicy, ...props }: ComponentProps<typeof preparedSpaceRoute.Provider>) {
+  Provider({ variables, fetchPolicy = 'cache-first', ...props }: ComponentProps<typeof preparedSpaceRoute.Provider>) {
     const foundation = useContext(NativeFoundationContext);
     const preparing = variables && foundation?.preparingRoute === variables.url;
     return createElement(preparedSpaceRoute.Provider, {
       ...props,
       variables: spaceRouteVariables(variables),
+      // Name the later policy: with none given, the watch keeps the one it started with. A startup that did not
+      // deliver the route would then leave it with neither data nor an error.
       fetchPolicy: preparing ? 'cache-only' : fetchPolicy,
     });
   },
