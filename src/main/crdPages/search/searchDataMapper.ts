@@ -48,11 +48,6 @@ function formatDate(date: string): string {
   return new Date(date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-function truncate(text: string, maxLength = 200): string {
-  if (text.length <= maxLength) return text;
-  return `${text.slice(0, maxLength).trimEnd()}...`;
-}
-
 const spaceName = (hit: SearchOverlayHit) => hit.space?.about.displayName ?? '';
 
 // A post or a document hit as a card; the Go API serves no author for a document, so its author stays empty.
@@ -100,6 +95,8 @@ export function mapSpaceHits(hits: SearchOverlayHit[]): SpaceCardData[] {
     return [
       {
         ...nativeSpaceCard(space),
+        depth: space.depth,
+        hideAvatar: space.depth === 0,
         leads: [],
         matchedTerms: hit.matched.length > 0,
         parent: root?.url
@@ -132,7 +129,7 @@ export function mapResponseHits(contributionHits: SearchOverlayHit[]): ResponseR
     return [
       {
         ...response,
-        snippet: truncate(post?.about.description ?? ''),
+        snippet: post?.about.description ?? '',
         parentPostTitle: hit.parentPost?.about.displayName ?? '',
       },
     ];

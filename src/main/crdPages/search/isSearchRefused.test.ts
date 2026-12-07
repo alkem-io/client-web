@@ -11,6 +11,10 @@ describe('isSearchRefused', () => {
 
   test('the server not serving the operation is a refusal', () => {
     expect(isSearchRefused(new ApolloError({ graphQLErrors: [graphQLError('UNAVAILABLE')] }))).toBe(true);
+    const schema = { ...graphQLError('VALIDATION'), locations: [{ line: 1, column: 1 }] };
+    const networkError = Object.assign(new Error('schema refused the operation'), { result: { errors: [schema] } });
+    expect(isSearchRefused(new ApolloError({ networkError }))).toBe(true);
+    expect(isSearchRefused(new ApolloError({ networkError, graphQLErrors: [graphQLError('INTERNAL')] }))).toBe(false);
   });
 
   test('any other code is not a refusal', () => {
@@ -21,6 +25,10 @@ describe('isSearchRefused', () => {
         new ApolloError({ graphQLErrors: [graphQLError('UNAVAILABLE', ['search']), graphQLError('INTERNAL')] })
       )
     ).toBe(false);
+    expect(
+      isSearchRefused(new ApolloError({ graphQLErrors: [graphQLError('UNAVAILABLE'), graphQLError('INTERNAL')] }))
+    ).toBe(false);
+    expect(isSearchRefused(new ApolloError({ graphQLErrors: [graphQLError('UNAVAILABLE', ['viewer'])] }))).toBe(false);
   });
 
   test('a network failure without GraphQL errors, or no error, is not a refusal', () => {

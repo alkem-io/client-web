@@ -48,6 +48,8 @@ const resolution = {
   remainder: [],
   node: space,
   ancestors: [],
+  shellAncestors: [],
+  spacePage: null,
   closestReadable: null,
   space,
   homepage: null,

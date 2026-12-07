@@ -138,6 +138,23 @@ describe('useFlowStateSearch', () => {
     expect(requests).toHaveLength(2);
   });
 
+  test('a cursor-only page keeps the sentinel available until a callout is found', async () => {
+    const { result, requests, rerender } = setup(
+      [
+        answer(firstPage(['climate']), [bucket('FRAMINGS', [childHit('orphan', null)], 'c-framings')]),
+        answer(input => input.cursors?.FRAMINGS === 'c-framings', [bucket('FRAMINGS', [childHit('framing', 'hit')])]),
+      ],
+      params
+    );
+    await waitFor(() => expect(result.current.hasMore).toBe(true));
+    expect(result.current.status).toBe('results');
+    expect(result.current.calloutIds).toEqual([]);
+    inView = true;
+    rerender({ ...params });
+    await waitFor(() => expect(result.current.calloutIds).toEqual(['hit']));
+    expect(requests).toHaveLength(2);
+  });
+
   test('a refused search is not available and is not asked again', async () => {
     inView = true;
     const refusal = new GraphQLError('unavailable', { path: ['search'], extensions: { code: 'UNAVAILABLE' } });
@@ -181,12 +198,14 @@ describe('useFlowStateSearch', () => {
     expect(result.current.status).toBe('results');
   });
 
-  test('a page in flight when the terms change is discarded', async () => {
+  test('returning to the same terms rejects the old page and lets the new search use the same cursor', async () => {
     const { result, requests, rerender } = setup(
       [
         answer(firstPage(['climate']), [bucket('COLLABORATION_TOOLS', [calloutHit('callout-a')], 'c-tools')]),
-        answer(input => !!input.cursors, [bucket('COLLABORATION_TOOLS', [calloutHit('stale')])], 50),
+        answer(input => !!input.cursors, [bucket('COLLABORATION_TOOLS', [calloutHit('stale')])], 200),
         answer(firstPage(['energy']), [bucket('COLLABORATION_TOOLS', [calloutHit('callout-energy')])]),
+        answer(firstPage(['climate']), [bucket('COLLABORATION_TOOLS', [calloutHit('fresh')], 'c-tools')]),
+        answer(input => !!input.cursors, [bucket('COLLABORATION_TOOLS', [calloutHit('fresh-next')])]),
       ],
       params
     );
@@ -197,7 +216,13 @@ describe('useFlowStateSearch', () => {
     inView = false;
     rerender({ flowStateId: 'flow-1', terms: ['energy'] });
     await waitFor(() => expect(result.current.calloutIds).toEqual(['callout-energy']));
-    await new Promise(resolve => setTimeout(resolve, 80));
-    expect(result.current.calloutIds).toEqual(['callout-energy']);
+    rerender({ ...params });
+    await waitFor(() => expect(result.current.calloutIds).toEqual(['fresh']));
+    await act(async () => new Promise(resolve => setTimeout(resolve, 210)));
+    expect(result.current.calloutIds).toEqual(['fresh']);
+    inView = true;
+    rerender({ ...params });
+    await waitFor(() => expect(result.current.calloutIds).toEqual(['fresh', 'fresh-next']));
+    expect(requests.filter(request => request.cursors?.COLLABORATION_TOOLS === 'c-tools')).toHaveLength(2);
   });
 });

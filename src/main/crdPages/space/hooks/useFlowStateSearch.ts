@@ -77,13 +77,13 @@ const searchInput = (stage: string | undefined, terms: string[], cursors?: Recor
 export function useFlowStateSearch({ flowStateId, terms, skip }: UseFlowStateSearchParams): UseFlowStateSearchResult {
   const shouldSkip = skip || !flowStateId || terms.length === 0;
   const requestKey = JSON.stringify([flowStateId ?? null, terms]);
-  const currentRequestKey = useRef(requestKey);
+  // An execution owns its last requested page even when a later search uses the same terms.
+  const pagination = useRef<{ lastPage?: string }>({});
+  const [pageState, setPageState] = useState<'idle' | 'loading' | 'failed'>('idle');
   useLayoutEffect(() => {
-    currentRequestKey.current = requestKey;
-  }, [requestKey]);
-  // The page last asked, per term set: never asked twice, so a failed page is not retried in a loop.
-  const lastRequestedPage = useRef<string | undefined>(undefined);
-  const [appending, setAppending] = useState(false);
+    pagination.current = {};
+    setPageState('idle');
+  }, [requestKey, shouldSkip]);
 
   const { data, loading, error, fetchMore, refetch } = useFlowStateSearchQuery({
     variables: searchInput(flowStateId, terms),
@@ -92,57 +92,62 @@ export function useFlowStateSearch({ flowStateId, terms, skip }: UseFlowStateSea
     skip: shouldSkip,
   });
 
-  useEffect(() => {
-    setAppending(false);
-  }, [requestKey]);
-
   const buckets = data?.search ?? [];
   const calloutIds = foldToCalloutIds(buckets);
-  const hasMore = Object.keys(nextCursors(buckets)).length > 0;
+  const hasMore = pageState !== 'failed' && Object.keys(nextCursors(buckets)).length > 0;
   const { ref: sentinelRef, inView } = useInView({ rootMargin: '200px', delay: 100 });
 
   useEffect(() => {
-    if (shouldSkip || !inView || appending || !data) return;
+    if (shouldSkip || !inView || pageState !== 'idle' || !data) return;
     const cursors = nextCursors(data.search);
-    const page = JSON.stringify([requestKey, cursors]);
-    if (Object.keys(cursors).length === 0 || lastRequestedPage.current === page) return;
-    lastRequestedPage.current = page;
-    const requestedFor = requestKey;
-    setAppending(true);
+    const page = JSON.stringify(cursors);
+    const execution = pagination.current;
+    if (Object.keys(cursors).length === 0 || execution.lastPage === page) return;
+    execution.lastPage = page;
+    setPageState('loading');
     fetchMore({
       variables: searchInput(flowStateId, terms, cursors),
       updateQuery: (previous, { fetchMoreResult }) =>
-        requestedFor === currentRequestKey.current
-          ? { search: [...previous.search, ...fetchMoreResult.search] }
-          : previous,
-    })
-      .catch(() => {
-        // The loaded callouts stay; the failed page is not asked again for this term set.
-      })
-      .finally(() => {
-        if (requestedFor === currentRequestKey.current) setAppending(false);
-      });
-  }, [shouldSkip, inView, appending, data, requestKey, flowStateId, terms, fetchMore]);
+        execution === pagination.current ? { search: [...previous.search, ...fetchMoreResult.search] } : previous,
+    }).then(
+      () => {
+        if (execution === pagination.current) setPageState('idle');
+      },
+      () => {
+        if (execution === pagination.current) setPageState('failed');
+      }
+    );
+  }, [shouldSkip, inView, pageState, data, flowStateId, terms, fetchMore]);
 
   let status: FlowStateSearchStatus = 'results';
   if (error && isSearchRefused(error)) {
     status = 'notAvailable';
-  } else if (error && calloutIds.length === 0) {
+  } else if ((error || pageState === 'failed') && calloutIds.length === 0) {
     status = 'error';
-  } else if (loading && calloutIds.length === 0) {
+  } else if (loading && calloutIds.length === 0 && !hasMore) {
     status = 'loading';
-  } else if (calloutIds.length === 0) {
+  } else if (calloutIds.length === 0 && !hasMore) {
     status = 'empty';
   }
 
   return {
     status,
     calloutIds,
-    appending,
+    appending: pageState === 'loading',
     hasMore,
     sentinelRef,
     retry: () => {
-      void refetch();
+      const execution = pagination.current;
+      void refetch().then(
+        () => {
+          if (execution !== pagination.current) return;
+          pagination.current = {};
+          setPageState('idle');
+        },
+        () => {
+          if (execution === pagination.current) setPageState('failed');
+        }
+      );
     },
   };
 }

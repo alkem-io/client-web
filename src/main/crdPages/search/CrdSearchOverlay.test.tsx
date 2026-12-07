@@ -245,18 +245,22 @@ describe('CrdSearchOverlay', () => {
     ]);
   });
 
-  it('a page that arrives after the terms changed is dropped', () => {
+  it('rejects an old page when returning to the same terms and allows its cursor again', () => {
     const fetchMore = vi.fn(() => Promise.resolve());
     served(fiveBuckets, fetchMore);
     openWith('plan');
     act(() => section('spaces')?.onLoadMore());
     act(() => props().onTagAdd('energy'));
     expect(lastSearch().variables.input.terms).toEqual(['plan', 'energy']);
+    act(() => props().onTagRemove(1));
+    expect(lastSearch().variables.input.terms).toEqual(['plan']);
     const [{ updateQuery }] = fetchMore.mock.calls[0] as unknown as [
       { updateQuery: (p: SearchOverlayQuery, r: { fetchMoreResult: SearchOverlayQuery }) => SearchOverlayQuery },
     ];
     const next = { search: [bucket('SPACES', [space('stale')])] };
     expect(updateQuery(fiveBuckets, { fetchMoreResult: next })).toBe(fiveBuckets);
+    act(() => section('spaces')?.onLoadMore());
+    expect(fetchMore).toHaveBeenCalledTimes(2);
   });
 
   it('changing the scope restarts from page one', () => {
@@ -327,6 +331,10 @@ describe('CrdSearchOverlay', () => {
     expect(section('spaces')?.hasMore).toBe(false);
     act(() => section('spaces')?.onLoadMore());
     expect(fetchMore).toHaveBeenCalledOnce();
+    act(() => section('spaces')?.onFilterChange('subspace'));
+    expect(section('spaces')?.hasMore).toBe(true);
+    await act(async () => section('spaces')?.onLoadMore());
+    expect(fetchMore).toHaveBeenCalledTimes(2);
   });
 
   it('preserves the opened term and clears it from the context', () => {

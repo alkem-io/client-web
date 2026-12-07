@@ -105,7 +105,7 @@ const orgHit = hit(
 );
 
 describe('mapSpaceHits', () => {
-  test('a top-level space has no parent; a subspace shows its top-level space as parent', () => {
+  test('a top-level space hides its avatar; a subspace shows its avatar and parent', () => {
     const root = spaceNode('root', 0);
     const child = spaceNode('child', 1);
     const cards = mapSpaceHits([
@@ -113,10 +113,19 @@ describe('mapSpaceHits', () => {
       hit(child, { matched: [], space: engineering }),
     ]);
     expect(cards.map(card => card.id)).toEqual(['root', 'child']);
-    expect(cards[0]).toMatchObject({ name: 'Space root', href: '/root', parent: undefined, matchedTerms: true });
+    expect(cards[0]).toMatchObject({
+      name: 'Space root',
+      href: '/root',
+      parent: undefined,
+      matchedTerms: true,
+      depth: 0,
+      hideAvatar: true,
+    });
     expect(cards[0].leads).toEqual([]);
     expect(cards[1]).toMatchObject({
       matchedTerms: false,
+      depth: 1,
+      hideAvatar: false,
       parent: { name: 'Engineering', href: '/eng', avatarUrl: '/api/files/eng-avatar', initials: 'E' },
     });
   });
@@ -162,7 +171,7 @@ describe('mapPostHits', () => {
 });
 
 describe('mapResponseHits', () => {
-  test('a response names its parent post and shows its own description, truncated', () => {
+  test('a response names its parent post and keeps the description intact for the Markdown renderer', () => {
     const [card] = mapResponseHits([responsePostHit(roadmap)]);
     expect(card).toMatchObject({
       id: 'response-1',
@@ -172,7 +181,7 @@ describe('mapResponseHits', () => {
       spaceName: 'Engineering',
       href: '/eng/collaboration/roadmap/response-1',
     });
-    expect(card.snippet).toHaveLength(203);
+    expect(card.snippet).toBe('x'.repeat(250));
     expect(card).not.toHaveProperty('bannerUrl');
   });
 

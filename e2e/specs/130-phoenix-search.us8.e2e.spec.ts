@@ -139,7 +139,7 @@ test.describe('search on', () => {
 
     await openOverlay(`${BASE}/home`, ['Alpha']);
     await page.getByRole('button', { name: 'Quasar Callout Alpha' }).click();
-    await expect(page).toHaveURL(/\/quasar-public\/collaboration\/quasar-callout-alpha$/);
+    await expect(page).toHaveURL(`${BASE}/${SPACE_NAMEID}/collaboration/quasar-callout-alpha`);
     await expect(page.getByRole('heading', { level: 1, name: 'Quasar Callout Alpha' })).toBeVisible();
 
     await openOverlay(`${BASE}/home`, ['Alpha']);

@@ -65,7 +65,7 @@ export function CrdSearchOverlay() {
   const [spaceFilter, setSpaceFilter] = useState<SpaceFilter>('all');
   // A page that failed is not asked again for this search; a page is asked once while it is in flight.
   const [failedCursors, setFailedCursors] = useState<string[]>([]);
-  const requestedCursors = useRef(new Set<string>());
+  const requestedPages = useRef(new Set<string>());
 
   useEffect(() => {
     if (isOpen && initialQuery) {
@@ -80,8 +80,6 @@ export function CrdSearchOverlay() {
       setInput('');
       setScope(undefined);
       setSpaceFilter('all');
-      setFailedCursors([]);
-      requestedCursors.current.clear();
     }
   }, [isOpen]);
 
@@ -92,11 +90,11 @@ export function CrdSearchOverlay() {
     input: { terms, scope: scopeId, categories, types, size: PAGE_SIZE, cursors },
   });
 
-  // A page asked for earlier terms, scope or Type can arrive after a new search started; it is not merged into it.
-  const searchKey = JSON.stringify([terms, scopeId ?? null, types ?? null]);
-  const currentSearchKey = useRef(searchKey);
+  // Each execution owns its page keys. Returning to the same terms is a new execution.
+  const searchKey = JSON.stringify([isOpen, terms, scopeId ?? null, types ?? null]);
   useLayoutEffect(() => {
-    currentSearchKey.current = searchKey;
+    requestedPages.current = new Set<string>();
+    setFailedCursors([]);
   }, [searchKey]);
 
   const { data, loading, networkStatus, error, fetchMore } = useSearchOverlayQuery({
@@ -109,20 +107,22 @@ export function CrdSearchOverlay() {
   const hitsOf = (category: Category) => bucket(category)?.hits ?? [];
   const cursorOf = (category: Category) => {
     const cursor = bucket(category)?.cursor;
-    return cursor && !failedCursors.includes(cursor) ? cursor : undefined;
+    return cursor && !failedCursors.includes(JSON.stringify([category, cursor])) ? cursor : undefined;
   };
   const countOf = (category: Category) => bucket(category)?.total ?? hitsOf(category).length;
 
   const loadMore = (category: Category) => {
     const cursor = cursorOf(category);
-    if (!cursor || requestedCursors.current.has(cursor)) return;
-    requestedCursors.current.add(cursor);
-    const requestedFor = searchKey;
+    if (!cursor) return;
+    const page = JSON.stringify([category, cursor]);
+    const execution = requestedPages.current;
+    if (execution.has(page)) return;
+    execution.add(page);
     fetchMore({
       variables: searchInput([category], { [category]: cursor }),
       updateQuery: (previous, { fetchMoreResult }) => {
         const next = fetchMoreResult.search.find(found => found.category === category);
-        if (!next || requestedFor !== currentSearchKey.current) return previous;
+        if (!next || execution !== requestedPages.current) return previous;
         return {
           search: previous.search.map(found =>
             found.category === category ? { ...found, cursor: next.cursor, hits: [...found.hits, ...next.hits] } : found
@@ -130,8 +130,8 @@ export function CrdSearchOverlay() {
         };
       },
     }).catch((cause: unknown) => {
-      if (requestedFor !== currentSearchKey.current) return;
-      setFailedCursors(current => [...current, cursor]);
+      if (execution !== requestedPages.current) return;
+      setFailedCursors(current => [...current, page]);
       const refused = cause instanceof ApolloError && isSearchRefused(cause);
       notify(
         refused ? tCommon(NOT_AVAILABLE_YET_KEY) : serverErrorMessage(cause, tCommon(NOT_AVAILABLE_YET_KEY)),
