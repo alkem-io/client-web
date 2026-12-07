@@ -1,6 +1,8 @@
 import { act, render } from '@testing-library/react';
+import { createClient, type MatrixClient } from 'matrix-js-sdk';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { draftMentionTarget } from '@/crd/components/comment/mentionMarkup';
 import { UnifiedChatPanelConnector } from './UnifiedChatPanelConnector';
 
 const notifyMock = vi.fn();
@@ -11,6 +13,12 @@ const state = {
   conversations: [conversation],
   draft: '',
 };
+const activeMatrix = vi.hoisted(() => ({ client: null as MatrixClient | null }));
+vi.mock('@/core/matrix/activeClient', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/matrix/activeClient')>()),
+  useMatrixClient: () => activeMatrix.client,
+}));
+vi.mock('@/main/userMessaging/calls/useActiveCallRooms', () => ({ useLiveCalls: () => new Map() }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notifyMock }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
@@ -42,6 +50,16 @@ vi.mock('./useChatDeepLink', () => ({ useChatDeepLinkSelect: vi.fn() }));
 vi.mock('./useGroupSettings', () => ({ useGroupSettings: () => ({}) }));
 vi.mock('./useGuidanceResponseState', () => ({ useGuidanceResponseState: () => ({ awaiting: false }) }));
 vi.mock('./useNewChat', () => ({ useNewChat: () => ({}) }));
+const mentions = vi.hoisted(() => ({
+  rooms: [] as (string | undefined)[],
+  search: async () => [],
+}));
+vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
+  useMentionableContributors: (room: string | undefined) => {
+    mentions.rooms.push(room);
+    return { searchMentions: mentions.search };
+  },
+}));
 vi.mock('./useUnifiedConversations', () => ({
   useUnifiedConversations: () => ({
     conversations: state.conversations,
@@ -98,6 +116,7 @@ type ThreadProps = {
   isSending: boolean;
   draft: string;
   canReply?: boolean;
+  mentionSearch?: unknown;
   sendEvent: (text: string, attachmentUpload?: unknown, replyToEventId?: string) => Promise<boolean | undefined>;
   onAddReaction: (id: string, emoji: string) => void;
   onRemoveReaction: (id: string, e: string) => void;
@@ -212,9 +231,47 @@ describe('UnifiedChatPanelConnector replies', () => {
       await threadProps.sendEvent('and also');
     });
 
+    // The fourth argument is the mentioned members' Matrix ids.
     expect(view.handleSendMessage.mock.calls).toEqual([
-      ['yes', undefined, 'm1'],
-      ['and also', undefined, undefined],
+      ['yes', undefined, 'm1', []],
+      ['and also', undefined, undefined, []],
     ]);
+  });
+});
+
+describe('UnifiedChatPanelConnector mentions', () => {
+  beforeEach(() => {
+    mentions.rooms.length = 0;
+    view.handleSendMessage.mockClear();
+    activeMatrix.client = null;
+  });
+
+  it('sends a restored group draft with its selected actor and the original profile link', async () => {
+    state.conversations = [{ ...conversation, isGroup: true }];
+    const actor = '0b6f5a1e-2c3d-4e5f-8a9b-0c1d2e3f4a5b';
+    const restored = `hi [@Ann](${draftMentionTarget('/user/ann', actor)})`;
+    activeMatrix.client = createClient({ baseUrl: 'https://matrix.test', userId: '@me:hs' });
+    render(<UnifiedChatPanelConnector />);
+
+    expect(mentions.rooms[mentions.rooms.length - 1]).toBe('room-1');
+    expect(threadProps.mentionSearch).toBe(mentions.search);
+    await act(async () => {
+      await threadProps.sendEvent(restored);
+    });
+    expect(view.handleSendMessage).toHaveBeenLastCalledWith('hi [@Ann](/user/ann)', undefined, undefined, [
+      `@${actor}:hs`,
+    ]);
+  });
+
+  it('a 1:1 thread offers and sends no mentions even with a known profile link', async () => {
+    state.conversations = [conversation];
+    render(<UnifiedChatPanelConnector />);
+
+    expect(mentions.rooms[mentions.rooms.length - 1]).toBeUndefined();
+    expect(threadProps.mentionSearch).toBeUndefined();
+    await act(async () => {
+      await threadProps.sendEvent('hi [@Ann](/user/ann)');
+    });
+    expect(view.handleSendMessage).toHaveBeenLastCalledWith('hi [@Ann](/user/ann)', undefined, undefined, []);
   });
 });

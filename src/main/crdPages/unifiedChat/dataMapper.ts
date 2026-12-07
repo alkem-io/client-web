@@ -1,5 +1,6 @@
 import { ActorType } from '@/core/apollo/generated/graphql-schema';
 import type { ChatCall, ChatListItem, ChatMessage, GroupMember } from '@/crd/components/chat/types';
+import { mentionsAsPlainText } from '@/crd/components/comment/mentionMarkup';
 import type { CommentAuthor, CommentReaction } from '@/crd/components/comment/types';
 import type { RingingRing } from '@/main/userMessaging/matrix/matrixEvents';
 import type {
@@ -162,7 +163,7 @@ export const mapConversationToListItem = (
     isGroup: conv.isGroup,
     isGuidance: conv.isGuidance,
     memberAvatars: otherMembers.map(m => ({ id: m.id, name: m.displayName, avatarUrl: m.avatarUri })),
-    lastMessagePreview: conv.lastMessage?.message,
+    lastMessagePreview: conv.lastMessage && mentionsAsPlainText(conv.lastMessage.message),
     // A media-only message carries no body text, so the row needs the attachment
     // count to render something instead of an empty preview line.
     lastMessageAttachmentCount: conv.lastMessage?.attachments.length,
