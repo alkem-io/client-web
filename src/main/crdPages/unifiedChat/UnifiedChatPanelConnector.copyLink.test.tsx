@@ -27,6 +27,9 @@ vi.mock('@/core/routing/useNavigate', () => ({ default: () => vi.fn() }));
 vi.mock('@/main/userMessaging/useChatSound', () => ({
   useChatSound: () => ({ enabled: true, setEnabled: vi.fn() }),
 }));
+vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
+  useMentionableContributors: () => ({ searchMentions: async () => [], mentionedUsers: () => [] }),
+}));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({ userModel: { id: 'me' } }),
 }));

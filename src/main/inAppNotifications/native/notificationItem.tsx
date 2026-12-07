@@ -12,6 +12,7 @@ import type { CrdNotificationItemData } from '@/crd/layouts/types';
 import { getInitials } from '@/crd/lib/getInitials';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { formatTimeElapsed } from '@/domain/shared/utils/formatTimeElapsed';
+import { CHAT_DEEP_LINK_PARAM } from '@/main/crdPages/unifiedChat/useChatDeepLink';
 import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
 
 type Notice = NonNullable<V2InboxQuery['notifications']>['edges'][number]['node'];
@@ -22,13 +23,24 @@ const ref = (refs: object, key: string) => {
   return Array.isArray(ids) && ids.length === 1 && typeof ids[0] === 'string' && isUUID(ids[0]) ? ids[0] : undefined;
 };
 
+/** The current page's query with the chat deep link set, so opening a chat keeps the page's own state (such as its phase). */
+export function chatSearch(search: string, room: string) {
+  const params = new URLSearchParams(search);
+  params.set(CHAT_DEEP_LINK_PARAM, room);
+  return `?${params}`;
+}
+
 export function noticeContent(payload: unknown) {
   const value = payload && typeof payload === 'object' ? payload : {};
   const refs = 'refs' in value && value.refs && typeof value.refs === 'object' ? value.refs : {};
   const actor = ref(refs, 'actors');
-  const destination = ref(refs, 'posts') ?? ref(refs, 'organizations') ?? ref(refs, 'spaces') ?? actor;
+  const room = ref(refs, 'rooms');
+  const place = ref(refs, 'posts') ?? ref(refs, 'organizations') ?? ref(refs, 'spaces');
+  // A room with no post, organization or space is a conversation: the notice opens it, not its author.
+  const chat = place ? undefined : room;
+  const destination = place ?? (chat ? undefined : actor);
   const contact = 'message' in value && typeof value.message === 'string' ? value.message.trim() : undefined;
-  return { face: actor ?? destination, destination, room: ref(refs, 'rooms'), message: ref(refs, 'messages'), contact };
+  return { face: actor ?? destination, destination, chat, room, message: ref(refs, 'messages'), contact };
 }
 
 export function notificationItem(

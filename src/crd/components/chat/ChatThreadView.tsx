@@ -3,7 +3,7 @@ import { type PointerEvent, type ReactElement, useEffect, useRef, useState } fro
 import { useTranslation } from 'react-i18next';
 import { CommentInput } from '@/crd/components/comment/CommentInput';
 import { hasRenderableText } from '@/crd/components/comment/messageText';
-import type { CommentAuthor, ComposerAttachment } from '@/crd/components/comment/types';
+import type { CommentAuthor, ComposerAttachment, CrdMentionSearch } from '@/crd/components/comment/types';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import type { NewTabLinks } from '@/crd/components/common/MarkdownContent';
 import { claimEscape } from '@/crd/lib/claimEscape';
@@ -44,6 +44,8 @@ type ChatThreadViewProps = {
    */
   draft?: string;
   onDraftChange?: (value: string) => void;
+  /** `@`-lookup for the composer; omit for a plain composer (1:1 and guidance threads). */
+  mentionSearch?: CrdMentionSearch;
   onSendMessage?: (content: string) => void;
   /** Whether the reader is at the latest message; false once they scroll up to read older ones. */
   onFollowingChange?: (following: boolean) => void;
@@ -93,6 +95,7 @@ export function ChatThreadView({
   isAwaitingGuidanceResponse,
   draft,
   onDraftChange,
+  mentionSearch,
   onSendMessage,
   onFollowingChange,
   onAddReaction,
@@ -434,6 +437,7 @@ export function ChatThreadView({
             refocusAfterSubmit={true}
             value={draft}
             onValueChange={onDraftChange}
+            mentionSearch={mentionSearch}
             attachmentsEnabled={attachmentsEnabled}
             attachments={attachments}
             onAttachFiles={onAttachFiles}
