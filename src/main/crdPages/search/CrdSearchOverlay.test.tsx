@@ -198,7 +198,31 @@ describe('CrdSearchOverlay', () => {
     });
   });
 
-  it('shows the five sections of one answer, counted by the bucket total when given', () => {
+  it('waits for the prepared space route before starting the default scoped search', () => {
+    resolver.mockReturnValue({ loading: true });
+    const mounted = render(<CrdSearchOverlay />);
+    act(() => props().onTagAdd('plan'));
+    expect(props().state).toBe('loading');
+
+    resolver.mockReturnValue({ loading: false });
+    mounted.rerender(<CrdSearchOverlay />);
+    expect(search.mock.calls.every(([options]) => options.skip)).toBe(true);
+
+    inRootSpace();
+    mounted.rerender(<CrdSearchOverlay />);
+
+    expect(lastSearch()).toMatchObject({ skip: false, variables: { input: { scope: 'root-space' } } });
+  });
+
+  it('can search the entire platform when that scope was explicitly selected', () => {
+    resolver.mockReturnValue({ loading: true });
+    openWith('plan');
+    act(() => props().onScopeChange?.('all'));
+
+    expect(lastSearch()).toMatchObject({ skip: false, variables: { input: { scope: undefined } } });
+  });
+
+  it('uses each server total once and keeps the separate user and organization sections', () => {
     served(fiveBuckets);
     openWith('plan');
     expect(props().state).toBe('results');
@@ -209,6 +233,7 @@ describe('CrdSearchOverlay', () => {
       ['users', 1, true],
       ['organizations', 1, true],
     ]);
+    expect(props().totalResults).toBe(19);
     expect(section('posts')?.filterOptions).toBeUndefined();
     expect(section('spaces')?.filterOptions?.map(option => option.value)).toEqual(['all', 'space', 'subspace']);
   });

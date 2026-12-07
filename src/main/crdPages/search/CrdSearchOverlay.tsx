@@ -50,7 +50,8 @@ export function CrdSearchOverlay() {
   // The overlay is mounted by the layout, above the route's UrlResolverProvider, so it reads the route resolution the
   // space route prepares at the root: the same result that provider adopts, with no request of its own.
   const { pathname } = useLocation();
-  const resolution = routeResolutionQuery.useResult(routeResolutionVariables(pathname))?.data?.resolve;
+  const preparedRoute = routeResolutionQuery.useResult(routeResolutionVariables(pathname));
+  const resolution = preparedRoute?.data?.resolve;
   const levelZeroSpaceId =
     resolution?.state === ResolveState.Ok ? nativeRouteData(resolution).levelZeroSpaceId : undefined;
   const { data: shell, loading: shellLoading } = useSpacePageShellQuery({
@@ -61,6 +62,8 @@ export function CrdSearchOverlay() {
   // Undefined until the user picks a scope: the current space when there is one, else everywhere.
   const [chosenScope, setScope] = useState<'space' | 'all'>();
   const scope = chosenScope ?? (levelZeroSpaceId ? 'space' : 'all');
+  // The cold route's cache-only watch can also lack data while Foundation prepares it.
+  const scopePending = chosenScope !== 'all' && !!preparedRoute && (preparedRoute.loading || !resolution);
   const [tags, setTags] = useState<string[]>([]);
   const [input, setInput] = useState('');
   const [spaceFilter, setSpaceFilter] = useState<SpaceFilter>('all');
@@ -101,7 +104,7 @@ export function CrdSearchOverlay() {
   const { data, loading, networkStatus, error, fetchMore } = useSearchOverlayQuery({
     variables: searchInput([...CATEGORIES]),
     fetchPolicy: 'no-cache',
-    skip: !isOpen || terms.length === 0,
+    skip: !isOpen || terms.length === 0 || scopePending,
   });
 
   const bucket = (category: Category) => data?.search.find(found => found.category === category);
@@ -253,10 +256,11 @@ export function CrdSearchOverlay() {
   let state: SearchOverlayState = 'empty';
   let unavailableMessage: string | undefined;
   if (terms.length > 0) {
-    if (error) {
+    const failure = scopePending ? preparedRoute?.error : error;
+    if (failure) {
       state = 'unavailable';
-      unavailableMessage = errorMessage(error);
-    } else if (!data || (loading && networkStatus !== NetworkStatus.fetchMore)) {
+      unavailableMessage = errorMessage(failure);
+    } else if (scopePending || !data || (loading && networkStatus !== NetworkStatus.fetchMore)) {
       // A next page never hides the results. Apollo leaves the status at fetchMore after a page fails, so a later
       // page that succeeds still reports loading.
       state = 'loading';
@@ -286,6 +290,7 @@ export function CrdSearchOverlay() {
       onSearchAll={levelZeroSpaceId && scope === 'space' ? () => setScope('all') : undefined}
       categories={categories}
       allSidebarCategories={allSidebarCategories}
+      totalResults={CATEGORIES.reduce((sum, category) => sum + countOf(category), 0)}
       disclaimer={t('search.disclaimer')}
       noResultsTerms={tags.join(', ')}
       unavailableMessage={unavailableMessage}
