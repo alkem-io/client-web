@@ -39,7 +39,7 @@ const setup = (respond: (operation: Operation) => Record<string, unknown>) => {
   client.writeQuery({
     query: V2FoundationDocument,
     variables: FOUNDATION_VARIABLES,
-    data: { viewer: memberFoundationTestData().viewer },
+    data: memberFoundationTestData(),
   });
   const wrapper = ({ children }: PropsWithChildren) => <ApolloProvider client={client}>{children}</ApolloProvider>;
   const hook = renderHook(

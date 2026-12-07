@@ -14,6 +14,7 @@ vi.mock('@/domain/community/userCurrent/native/useNativeUserSettings', async imp
 }));
 // Leave is the native leave(resource, actor) (server membership.graphql:34).
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  NativeRouteResolutionDocument: {},
   useV2LeaveMutation: () => [mockLeave, { loading: false }],
 }));
 // The legacy client is never used by the tab.

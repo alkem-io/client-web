@@ -38,11 +38,12 @@ const setup = (respond: (operation: Operation) => Record<string, unknown>, viewe
       })
   );
   const client = new ApolloClient({ cache: createV2Cache(), link });
-  const { viewer } = memberFoundationTestData();
+  const { config, viewer } = memberFoundationTestData();
   client.writeQuery({
     query: V2FoundationDocument,
     variables: FOUNDATION_VARIABLES,
     data: {
+      config,
       viewer: {
         ...viewer,
         actor: viewer.actor && { ...viewer.actor, notificationPrefs: viewerPrefs },
