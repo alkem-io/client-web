@@ -21,7 +21,7 @@ import { PresenceIndicator } from '@/crd/components/chat/PresenceIndicator';
 import { SetStatusDialog } from '@/crd/components/chat/SetStatusDialog';
 import type { ChatThreadHeader } from '@/crd/components/chat/types';
 import { UserPresencePopover } from '@/crd/components/chat/UserPresencePopover';
-import { mentionsAsPlainText } from '@/crd/components/comment/mentionMarkup';
+import { mentionsAsPlainText, readDraftMentions } from '@/crd/components/comment/mentionMarkup';
 import type { CommentAuthor } from '@/crd/components/comment/types';
 import { ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
@@ -44,6 +44,7 @@ import { useRoomCallSession } from '@/main/userMessaging/calls/useRoomCallSessio
 import { type CallAction, type CallMedia, callIntentFor } from '@/main/userMessaging/calls/widgetUrl';
 import { storeFor } from '@/main/userMessaging/matrix/conversationSummaryStore';
 import { actorIdOf } from '@/main/userMessaging/matrix/matrixEvents';
+import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
 import { useActorProfiles } from '@/main/userMessaging/matrix/useActorProfiles';
 import { useOwnStatusMessage } from '@/main/userMessaging/matrix/useMatrixPresence';
 import { useShowOnlinePreference } from '@/main/userMessaging/matrix/useShowOnlinePreference';
@@ -193,10 +194,8 @@ export const UnifiedChatPanelConnector = ({
 
   const matrixClient = useMatrixClient();
   // A group thread offers mentions of the people who can read it, the room's members, as comments do (FC-D19).
-  const { searchMentions, mentionedUsers } = useMentionableContributors(
-    selectedConversation?.isGroup && !isGuidanceThread ? selectedConversation.roomId : undefined,
-    matrixClient
-  );
+  const mentionRoom = selectedConversation?.isGroup && !isGuidanceThread ? selectedConversation.roomId : undefined;
+  const { searchMentions } = useMentionableContributors(mentionRoom, matrixClient, true);
   const handleTogglePin = (id: string) => {
     const conversation = conversations.find(item => item.id === id);
     if (!conversation) {
@@ -626,10 +625,16 @@ export const UnifiedChatPanelConnector = ({
                 setDraft(selectedConversationId, value);
               }
             }}
-            mentionSearch={selectedConversation?.isGroup && !isGuidanceThread ? searchMentions : undefined}
+            mentionSearch={mentionRoom ? searchMentions : undefined}
             sendEvent={async (message, attachmentUpload, replyToEventId) => {
               if (isGuidanceThread) guidanceResponse.markSent();
-              return handleSendMessage(message, attachmentUpload, replyToEventId, mentionedUsers(message));
+              if (!mentionRoom) return handleSendMessage(message, attachmentUpload, replyToEventId, []);
+              const { body, actors } = readDraftMentions(message);
+              const mentionedUsers = matrixClient
+                ? actors.flatMap(actor => nativeMatrixId(actor, '@', matrixClient) ?? [])
+                : [];
+              if (mentionedUsers.length !== actors.length) return false;
+              return handleSendMessage(body, attachmentUpload, replyToEventId, mentionedUsers);
             }}
             onClearDraft={() => clearDraft(selectedConversationId)}
             onRestoreDraft={text => setDraft(selectedConversationId, text)}

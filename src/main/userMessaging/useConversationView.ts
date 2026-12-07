@@ -146,6 +146,7 @@ export const useConversationView = (
       text,
       replyToEventId,
       attachmentUpload?.externalReference,
+      mentionedUserIds,
     ]);
     let attempt = pendingText.current;
     if (attempt?.key !== key) {

@@ -1,7 +1,7 @@
 import type { MatrixClient } from 'matrix-js-sdk';
 import { useEffect, useRef } from 'react';
 import { useRoomMentionCandidatesLazyQuery } from '@/core/apollo/generated-v2/apollo-hooks';
-import { mentionIds } from '@/crd/components/comment/mentionMarkup';
+import { draftMentionTarget, mentionIds } from '@/crd/components/comment/mentionMarkup';
 import type { CrdMentionSearch, CrdMentionSuggestion } from '@/crd/components/comment/types';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
@@ -14,19 +14,19 @@ const MENTION_DEBOUNCE_MS = 300;
 
 const hasExcessiveSpaces = (searchTerm: string) => searchTerm.trim().split(' ').length > MAX_SPACES_IN_MENTION + 1;
 
-/** FC-D19: space and forum comments search only the readers of the actual room. */
-export function useMentionableContributors(room: string | undefined, client: MatrixClient | null) {
+/** FC-D19: mentions search only the readers of the actual room. */
+export function useMentionableContributors(
+  room: string | undefined,
+  client: MatrixClient | null,
+  storeInDraft = false
+) {
   const [query] = useRoomMentionCandidatesLazyQuery({ fetchPolicy: 'network-only' });
-  // A profile link names the same Matrix user in every room, so the map outlives a room change: a draft picked in a
-  // chat, left and reopened (the room goes undefined and back), must still send its m.mentions.
   const actorIdsByTarget = useRef(new Map<string, string>());
-  const roomRef = useRef(room);
   const emptyQueriesRef = useRef<string[]>([]);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingResolversRef = useRef<Array<(suggestions: CrdMentionSuggestion[]) => void>>([]);
 
   useEffect(() => {
-    roomRef.current = room;
     emptyQueriesRef.current = [];
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
@@ -69,16 +69,16 @@ export function useMentionableContributors(room: string | undefined, client: Mat
             variables: { room, prefix: search, first: MAX_USERS_LISTED },
           });
           // A reply for a room the user has since left is dropped.
-          const edges = room === roomRef.current ? (data?.mentionCandidates.edges ?? []) : [];
+          const edges = emptyQueries === emptyQueriesRef.current ? (data?.mentionCandidates.edges ?? []) : [];
           const suggestions: CrdMentionSuggestion[] = edges.flatMap(({ node: actor }) => {
             const actorId = client && nativeMatrixId(actor.id, '@', client);
             const target = actor.url || (actorId ? `https://matrix.to/#/${encodeURIComponent(actorId)}` : undefined);
             if (!target) return [];
-            if (actorId) actorIdsByTarget.current.set(target, actorId);
+            if (actorId && !storeInDraft) actorIdsByTarget.current.set(target, actorId);
             const location = actor.about?.location as { city?: string; country?: string } | null | undefined;
             return [
               {
-                id: target,
+                id: storeInDraft ? draftMentionTarget(target, actor.id) : target,
                 displayName: actor.about?.displayName ?? '',
                 avatarUrl: aboutImage(actor.about, 'avatar')?.uri,
                 ...(actor.actorType === 'virtual_contributor'
