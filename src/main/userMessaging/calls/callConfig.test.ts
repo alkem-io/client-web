@@ -39,7 +39,7 @@ describe('isWebRtcAvailable', () => {
     expect(isWebRtcAvailable()).toBe(true);
   });
 
-  it('fails where WebRTC is switched off', () => {
+  it('fails where the browser has none', () => {
     vi.stubGlobal('RTCPeerConnection', undefined);
     expect(isWebRtcAvailable()).toBe(false);
   });

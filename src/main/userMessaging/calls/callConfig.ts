@@ -13,8 +13,9 @@ const getCallConfig = (): CallConfig => ({
 const isCallsConfigured = (): boolean => getCallConfig().livekitServiceUrl !== '';
 
 /**
- * Whether this browser can carry a call. With WebRTC switched off (a privacy setting or an extension)
- * the browser has no peer connections, and the call UI fails with an error that names no cause.
+ * Whether this browser can carry a call. Without WebRTC (switched off by a privacy setting or an
+ * extension, or not implemented) the browser has no peer connections, and the call UI fails with an
+ * error that names no cause.
  */
 const isWebRtcAvailable = (): boolean => typeof globalThis.RTCPeerConnection === 'function';
 

@@ -235,7 +235,7 @@ describe('UnifiedChatPanelConnector calls', () => {
     vi.stubGlobal('RTCPeerConnection', class {});
   });
 
-  it('says that calls need WebRTC where the browser has it switched off, and opens no call', async () => {
+  it('says that calls need WebRTC where the browser has none, and opens no call', async () => {
     eligible();
     vi.stubGlobal('RTCPeerConnection', undefined);
     const user = userEvent.setup({ pointerEventsCheck: 0 });

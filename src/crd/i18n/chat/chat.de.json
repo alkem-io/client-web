@@ -135,7 +135,7 @@
     "joinVideo": "Mit Video beitreten",
     "joinAudio": "Nur mit Audio beitreten",
     "joinedOnThisDevice": "Auf diesem Gerät bereits beigetreten",
-    "webRtcUnavailable": "Anrufe benötigen WebRTC, das in diesem Browser deaktiviert ist. Prüfen Sie die Datenschutzeinstellungen und Erweiterungen Ihres Browsers oder verwenden Sie einen anderen Browser.",
+    "webRtcUnavailable": "Anrufe benötigen WebRTC, das in diesem Browser nicht verfügbar ist. Prüfen Sie die Datenschutzeinstellungen und Erweiterungen Ihres Browsers oder verwenden Sie einen anderen Browser.",
     "banner": {
       "inProgress": "Anruf läuft",
       "participantsTwo": "{{first}} und {{second}}",
