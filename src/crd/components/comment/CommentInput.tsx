@@ -16,7 +16,7 @@ import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { MentionSuggestionItem } from './MentionSuggestionItem';
-import { countMentionsOf, MENTION_MARKUP, mapPlainIndexToMarkupIndex } from './mentionMarkup';
+import { countMentionsOf, MENTION_MARKUP, mapPlainIndexToMarkupIndex, mentionsAsPlainText } from './mentionMarkup';
 import type { CommentAuthor, ComposerAttachment, CrdMentionSearch, CrdMentionSuggestion } from './types';
 
 type CommentInputProps = {
@@ -203,8 +203,9 @@ export function CommentInput({
     !disabled &&
     !(attachmentsEnabled && anyUploading) &&
     (trimmedContent.length > 0 || (attachmentsEnabled && attachments.length > 0));
-  const showCharCount = content.length >= Math.floor(maxLength * 0.8);
   const mentionsEnabled = Boolean(mentionSearch);
+  const characterCount = (mentionsEnabled ? mentionsAsPlainText(content) : content).length;
+  const showCharCount = characterCount >= Math.floor(maxLength * 0.8);
   // TEMP: VCs disabled (#10398) — ids of suggestions that cannot be picked; a change that adds one is rejected.
   const unavailableMentionIdsRef = useRef(new Set<string>());
   const addsUnavailableMention = (next: string) =>
@@ -323,7 +324,7 @@ export function CommentInput({
 
     const next = `${content.slice(0, start.markupIndex)}${insertion}${content.slice(end.markupIndex)}`;
 
-    if (next.length > maxLength) return;
+    if ((mentionsEnabled ? mentionsAsPlainText(next) : next).length > maxLength) return;
 
     setContent(next);
 
@@ -620,7 +621,7 @@ export function CommentInput({
 
         {showCharCount && (
           <div className="mt-1 text-right text-caption text-muted-foreground">
-            {t('comments.charCount', { count: content.length, max: maxLength })}
+            {t('comments.charCount', { count: characterCount, max: maxLength })}
           </div>
         )}
 
