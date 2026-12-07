@@ -233,7 +233,7 @@ export type UseTemplateFormsResult = {
  * Post / Community Guidelines / Whiteboard / Space carry their values in `TemplateFormValues`; the
  * **Callout** body is large and reuses the live callout-authoring stack, so it lives in a dedicated
  * `useCrdCalloutForm` instance (rendered via `CalloutTemplateForm`). Space edit is profile-only
- * (re-capture isn't wired); CG edit can't add new references via that mutation (existing rows only).
+ * unless the editor selects a source to refresh; CG edit can't add new references via that mutation (existing rows only).
  */
 export function useTemplateForms({
   scopeId,
@@ -273,9 +273,7 @@ export function useTemplateForms({
   const [spaceCapturedStructure, setSpaceCapturedStructure] = useState<
     Extract<TemplateContent, { type: 'space' }> | undefined
   >(undefined);
-  // The Space template's `sourceSpaceId` at edit-open time — used on submit to decide whether to
-  // re-capture content from a new source (`updateTemplateFromSpace`) or just update the profile.
-  const [spaceSourceInitialSpaceId, setSpaceSourceInitialSpaceId] = useState<string | undefined>(undefined);
+  const [refreshSource, setRefreshSource] = useState<string>();
 
   const client = useApolloClient();
   const [createTemplate] = useNativeCreateManagedTemplateMutation({ update: dropCachedTemplateLists });
@@ -329,7 +327,7 @@ export function useTemplateForms({
     setSpaceSourceDisplayName(undefined);
     setSpaceSourceAvatarUrl(undefined);
     setSpaceCapturedStructure(undefined);
-    setSpaceSourceInitialSpaceId(undefined);
+    setRefreshSource(undefined);
   };
 
   const reset = (type: TemplateType, initial?: TemplateFormValues) => {
@@ -341,7 +339,6 @@ export function useTemplateForms({
     setErrors({});
     setPristine(true);
     resetSpaceSourceState();
-    if (initial && initial.type === 'space') setSpaceSourceInitialSpaceId(initial.sourceSpaceId);
     setOpen(true);
   };
   const openEdit = (
@@ -360,7 +357,6 @@ export function useTemplateForms({
     setPristine(true);
     resetSpaceSourceState();
     if (initial.type === 'space') {
-      setSpaceSourceInitialSpaceId(initial.sourceSpaceId);
       // Seed the captured-structure preview from the template's own contentSpace — no live-space
       // fetch (the back-fill effect only runs when `sourceSpaceId` is a real space, e.g. after the
       // user re-selects a source via the URL picker).
@@ -448,6 +444,7 @@ export function useTemplateForms({
       }
       setSourceDetails(details);
       setValues(prev => (prev.type === 'space' ? { ...prev, sourceSpaceId: resolvedSpaceId } : prev));
+      setRefreshSource(resolvedSpaceId);
       setPristine(false);
       setSpaceSourceUrl('');
     } catch (cause) {
@@ -538,14 +535,18 @@ export function useTemplateForms({
 
   const submitEdit = async (current: TemplateFormValues, id: string) => {
     const input = nativeTemplateInit(current);
-    await updateTemplate({
+    const source = current.type === 'space' && current.sourceSpaceId === refreshSource ? refreshSource : undefined;
+    const { data } = await updateTemplate({
       variables: {
         id,
         about: { displayName: current.name, description: current.description },
         tags: current.tags,
         init: input?.init,
+        ...(source && current.type === 'space' ? { source, recursive: current.recursive } : {}),
       },
     });
+    const omissions = data?.updateTemplate.omissions ?? [];
+    if (omissions.length > 0) notify(t('saveAs.omitted', { count: omissions.length }), 'warning');
     if (current.type === 'callout') await applyCalloutEdits(editCalloutId ?? undefined);
   };
 
@@ -600,14 +601,10 @@ export function useTemplateForms({
     const current = values;
     const editId = editTemplateId;
     if (
-      (intent === 'create' &&
-        !capturing &&
-        !nativeTemplateInit(current) &&
-        !(current.type === 'communityGuidelines' && createGuidelines)) ||
-      (intent === 'edit' &&
-        current.type === 'space' &&
-        current.sourceSpaceId &&
-        current.sourceSpaceId !== spaceSourceInitialSpaceId)
+      intent === 'create' &&
+      !capturing &&
+      !nativeTemplateInit(current) &&
+      !(current.type === 'communityGuidelines' && createGuidelines)
     ) {
       unavailable();
       return;

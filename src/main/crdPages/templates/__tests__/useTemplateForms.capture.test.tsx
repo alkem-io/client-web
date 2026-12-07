@@ -7,6 +7,8 @@ const harness = vi.hoisted(() => ({
   capture: vi.fn(),
   tag: vi.fn(),
   updatePost: vi.fn(),
+  resolveSource: vi.fn(),
+  sourceDetails: vi.fn(),
   legacyCreate: vi.fn(),
   legacyCreateFromSpace: vi.fn(),
   notify: vi.fn(),
@@ -27,10 +29,14 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   usePollUpdateOptionsMutation: () => [vi.fn(), {}],
   useNativeCreateManagedTemplateMutation: () => [vi.fn()],
   useNativeUpdateManagedTemplateMutation: () => [harness.tag],
-  useSettingsSaveAsResolveSourceLazyQuery: () => [vi.fn(), {}],
+  useSettingsSaveAsResolveSourceLazyQuery: () => [harness.resolveSource, {}],
   useSettingsCaptureTemplateMutation: () => [harness.capture],
   useSettingsUpdateSpaceTemplateMutation: () => [harness.tag],
   useSettingsUpdateTemplatePostMutation: () => [harness.updatePost],
+}));
+vi.mock('../settingsTemplates/useSettingsSaveSpaceAsTemplate', async importOriginal => ({
+  ...(await importOriginal<typeof import('../settingsTemplates/useSettingsSaveSpaceAsTemplate')>()),
+  loadLiveTemplateSource: harness.sourceDetails,
 }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -134,6 +140,20 @@ function Harness({ scopeId }: { scopeId?: string }) {
       </button>
       <button
         type="button"
+        onClick={() =>
+          forms.openEdit('tpl-existing', {
+            type: 'space',
+            name: 'Existing',
+            description: 'Existing template',
+            tags: ['existing'],
+            recursive: false,
+          })
+        }
+      >
+        Edit space template
+      </button>
+      <button
+        type="button"
         onClick={() => forms.onCommonChange({ name: 'Ideas template', description: 'D', tags: [] })}
       >
         Name it
@@ -157,6 +177,37 @@ describe('useTemplateForms — save as template captures the live source', () =>
     harness.capture.mockResolvedValue(captured('tpl-1'));
     harness.tag.mockResolvedValue({ data: {} });
     harness.updatePost.mockResolvedValue({ data: {} });
+    harness.sourceDetails.mockResolvedValue(undefined);
+  });
+
+  it('refreshes the existing template only when the editor chooses a source', async () => {
+    harness.resolveSource.mockResolvedValue({
+      data: { resolve: { state: 'OK', remainder: [], node: { id: 'source-1', entityType: 'space' } } },
+    });
+    harness.sourceDetails.mockResolvedValue({ canSaveAsTemplate: true, displayName: 'Selected space' });
+    harness.tag.mockResolvedValue({ data: { updateTemplate: { node: { id: 'tpl-existing' }, omissions: [] } } });
+    render(<Harness scopeId="root-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit space template' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByTestId('dialog-open')).toHaveTextContent('false'));
+    expect(harness.tag.mock.calls[0][0].variables).not.toHaveProperty('source');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit space template' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'form.space.urlLoader.description' }), {
+      target: { value: '/spaces/selected' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'form.space.urlLoader.use' }));
+    await screen.findByText('Selected space');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByTestId('dialog-open')).toHaveTextContent('false'));
+    expect(harness.tag.mock.calls[1][0].variables).toMatchObject({
+      id: 'tpl-existing',
+      about: { displayName: 'Existing', description: 'Existing template' },
+      tags: ['existing'],
+      source: 'source-1',
+      recursive: false,
+    });
+    expect(harness.capture).not.toHaveBeenCalled();
   });
 
   it('captures an unchanged callout by id as a POST template and writes nothing else', async () => {

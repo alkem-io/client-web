@@ -20,12 +20,15 @@ mutation NativeCreateManagedTemplate(
 
 mutation NativeUpdateManagedTemplate(
   $id: UUID!
+  $source: UUID
+  $recursive: Boolean
   $about: UpdateAboutInput
   $tags: [String!]
   $init: TemplateInitInput
 ) {
-  updateTemplate(id: $id, about: $about, tags: $tags, init: $init) {
+  updateTemplate(id: $id, source: $source, recursive: $recursive, about: $about, tags: $tags, init: $init) {
     node { id }
+    omissions { path code }
   }
 }
 
