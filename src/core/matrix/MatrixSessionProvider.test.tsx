@@ -63,9 +63,11 @@ it('keeps the running session when the platform session is renewed and its expir
   bootstrap.mockImplementation(async (_, __, signal) => {
     await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
   });
-  const { rerender } = render(mount({ viewer: { ...viewer, matrix } }));
+  const { rerender } = render(mount({ ...foundationTestData(), viewer: { ...viewer, matrix } }));
   await waitFor(() => expect(bootstrap).toHaveBeenCalledTimes(1));
-  rerender(mount({ viewer: { ...viewer, matrix: { ...matrix, expiresAt: '2099-01-08T00:00:00Z' } } }));
+  rerender(
+    mount({ ...foundationTestData(), viewer: { ...viewer, matrix: { ...matrix, expiresAt: '2099-01-08T00:00:00Z' } } })
+  );
   expect(bootstrap).toHaveBeenCalledTimes(1);
   expect(bootstrap.mock.calls[0][2].aborted).toBe(false);
 });

@@ -108,7 +108,10 @@ function renderCalendar(
   const mocks: MockedResponse[] = [
     { request: { query: NativeSpaceEventsDocument, variables }, result: result([], true, 'first') },
     {
-      request: { query: NativeSpaceEventsDocument, variables: { ...variables, after: 'first', withCalendarSpace: false } },
+      request: {
+        query: NativeSpaceEventsDocument,
+        variables: { ...variables, after: 'first', withCalendarSpace: false },
+      },
       result: result(
         [
           {

@@ -12,8 +12,8 @@ import { routeResolutionVariables } from '@/core/routing/routeResolutionQuery';
 
 import { NativeFoundationContext } from './NativeFoundationContext';
 
-export { NativeFoundationContext } from './NativeFoundationContext';
 export type { NativeFoundationState } from './NativeFoundationContext';
+export { NativeFoundationContext } from './NativeFoundationContext';
 
 export const useNativeFoundation = () => {
   const state = useContext(NativeFoundationContext);

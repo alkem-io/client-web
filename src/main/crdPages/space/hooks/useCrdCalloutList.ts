@@ -1,6 +1,6 @@
 import { LicenseEntitlementType } from '@/core/apollo/generated/graphql-schema';
-import { useSpace } from '@/domain/space/context/useSpace';
 import { useCalloutsSetAuthorization } from '@/domain/collaboration/calloutsSet/authorization/useCalloutsSetAuthorization';
+import { useSpace } from '@/domain/space/context/useSpace';
 import { useSpaceStageRows } from '@/domain/space/hooks/useSpacePage';
 import useSpaceTabProvider from '@/domain/space/layout/tabbedLayout/SpaceTabProvider';
 import { resolveSidebarPlan } from '../layout/sidebarWidgetPlan';

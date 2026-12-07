@@ -33,7 +33,7 @@ jobs:
           docker push "$IMAGE"
 
       - name: Install Kubectl
-        uses: azure/setup-kubectl@v5.1.0
+        uses: azure/setup-kubectl@v5.2.0
         with:
           version: 'v1.27.6' # Ensure this matches the version used in your cluster
 
