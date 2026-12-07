@@ -66,4 +66,15 @@ describe('mentionsAsPlainText', () => {
       'hi @Ann Lee, see [docs](https://x/docs)'
     );
   });
+
+  it('preserves malformed tokens and recognizes the next valid mention', () => {
+    expect(mentionsAsPlainText('[@]() [@Bo]() [@unfinished] then [@Ann](id)')).toBe(
+      '[@]() [@Bo]() [@unfinished] then @Ann'
+    );
+  });
+
+  it('preserves a long tail of unclosed openers', () => {
+    const tail = '[@'.repeat(16_384);
+    expect(mentionsAsPlainText(`[@Ann](id) ${tail}`)).toBe(`@Ann ${tail}`);
+  });
 });
