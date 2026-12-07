@@ -26,17 +26,15 @@ beforeEach(() => {
       if (!options?.body) return new Response(null, { status: 401 });
       const body = JSON.parse(String(options.body));
       const data =
-        body.operationName === 'NativeConfiguration'
-          ? { config: foundationTestData().config }
-          : body.operationName === 'V2Foundation'
-            ? foundationTestData()
-            : {
-                spaces: {
-                  __typename: 'SpaceConnection',
-                  edges: [],
-                  pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: null },
-                },
-              };
+        body.operationName === 'V2Foundation'
+          ? foundationTestData()
+          : {
+              spaces: {
+                __typename: 'SpaceConnection',
+                edges: [],
+                pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: null },
+              },
+            };
       return new Response(JSON.stringify({ data, extensions: { requestContext: anonymousContext } }), {
         headers: { 'Content-Type': 'application/json' },
       });
@@ -52,13 +50,9 @@ const traffic = () =>
     .mock.calls.map(([url, options]) =>
       options?.body ? `POST ${JSON.parse(String(options.body)).operationName}` : `GET ${String(url)}`
     );
-// The startup traffic: the three native documents and the restored OIDC session status read.
-const STARTUP = [
-  'GET /api/auth/oidc/id-token-hint',
-  'POST ExplorerRootSpaces',
-  'POST NativeConfiguration',
-  'POST V2Foundation',
-];
+// The startup traffic: the two native documents and the restored OIDC session status read. V2Foundation carries the
+// public configuration, so NativeConfiguration is answered from the cache.
+const STARTUP = ['GET /api/auth/oidc/id-token-hint', 'POST ExplorerRootSpaces', 'POST V2Foundation'];
 // Exactly these, once each.
 const startupSettled = () => waitFor(() => expect([...traffic()].sort()).toEqual(STARTUP));
 

@@ -18,6 +18,7 @@ vi.mock('@/domain/community/organization/hooks/useOrganizationContext', () => ({
 }));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   NativeOrganizationProfileDocument: {},
+  NativeRouteResolutionDocument: {},
   useV2OrganizationSettingsQuery: mocks.query,
   useV2SaveOrganizationSettingsMutation: () => [mocks.save],
   useV2SetOrganizationSecondFactorMutation: () => [mocks.setSecondFactor],
