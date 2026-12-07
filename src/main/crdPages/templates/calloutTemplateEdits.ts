@@ -1,6 +1,11 @@
 import { isEqual } from 'lodash-es';
-import { CalloutAllowedActors } from '@/core/apollo/generated/graphql-schema';
-import { allowedActorsToServer } from '@/main/crdPages/space/callout/calloutFormMapper';
+import { CalloutAllowedActors, CalloutVisibility } from '@/core/apollo/generated/graphql-schema';
+import { fileIdFromUrl } from '@/crd/lib/utils';
+import {
+  calloutBlueprint,
+  OFFICE_DOC_TYPE,
+} from '@/domain/collaboration/calloutsSet/useCalloutCreation/calloutBlueprint';
+import { allowedActorsToServer, mapFormToCalloutCreationInput } from '@/main/crdPages/space/callout/calloutFormMapper';
 import type { CalloutFormValues } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
 
 /** The native updatePost arguments (posts.graphql:81) a captured callout's save-dialog edits become. */
@@ -127,4 +132,121 @@ export const calloutEditsToPostUpdate = (
     key => edited(key) && !written.has(key) && !IGNORED.has(key)
   );
   return { edit, unsaved };
+};
+
+/** Save-as edits reuse the creation form's encodings, but send only the carriers the user edited. */
+export const capturedTemplatePostUpdate = async (
+  values: CalloutFormValues,
+  initial: CalloutFormValues,
+  upload: {
+    gallery: (file: File) => Promise<string>;
+    memo: (name: string, markdown: string) => Promise<string>;
+    office: (file: File) => Promise<string>;
+  }
+): Promise<CapturedCalloutEdit> => {
+  const changed = (...keys: (keyof CalloutFormValues)[]) => keys.some(key => !isEqual(values[key], initial[key]));
+  const framingChanged = changed('framingChip');
+  const { edit } = calloutEditsToPostUpdate(values, initial);
+  const { input } = mapFormToCalloutCreationInput(values, {
+    visibility: CalloutVisibility.Draft,
+    whiteboardFallbackDisplayName: values.title,
+    collaboraFallbackDisplayName: values.title,
+  });
+  const { blueprint, post: data } = calloutBlueprint(input);
+  const body: Record<string, unknown> = {};
+  if (framingChanged) body.kind = data.content_kind;
+  const content = { ...edit.content };
+
+  if (
+    values.framingChip === 'poll' &&
+    (framingChanged ||
+      changed(
+        'pollQuestion',
+        'pollOptions',
+        'pollAllowMultiple',
+        'pollAllowCustomOptions',
+        'pollHideResultsUntilVoted',
+        'pollShowVoterAvatars'
+      ))
+  ) {
+    const poll = blueprint.choiceSets.find(set => set.type === 'core.poll_option');
+    if (!poll) throw new Error('The template poll has no options');
+    body.poll = { settings: poll.settings, values: poll.values };
+    delete content.question;
+  }
+  if (values.framingChip === 'cta' && (framingChanged || changed('linkUrl', 'linkDisplayName'))) {
+    body.cta = { uri: input.framing.link?.uri, title: input.framing.link?.profile.displayName };
+    delete content.uri;
+    delete content.title;
+  }
+  if (values.framingChip === 'image' && (framingChanged || changed('mediaGalleryVisuals'))) {
+    body.gallery = await Promise.all(
+      values.mediaGalleryVisuals.map(async visual => {
+        const file = visual.file ? await upload.gallery(visual.file) : (visual.id ?? fileIdFromUrl(visual.uri));
+        if (!file) throw new Error('The template image has no uploaded file');
+        return { file, displayName: visual.file?.name, alt: visual.altText };
+      })
+    );
+  }
+  if (changed('referenceRows')) {
+    body.links =
+      input.framing.profile.referencesData?.map(({ name, uri = '', description }) => ({
+        uri,
+        title: name,
+        description,
+        file: fileIdFromUrl(uri),
+      })) ?? [];
+  }
+  if (framingChanged && (values.framingChip === 'contributors' || values.framingChip === 'spaces')) {
+    edit.settings = data.settings as Record<string, unknown>;
+  }
+
+  const displayName = values.title;
+  if (values.framingChip === 'whiteboard' && (framingChanged || changed('framingWhiteboardDraft'))) {
+    content.document = {
+      docType: 'EXCALIDRAW',
+      displayName,
+      sourceDocument: values.framingWhiteboardDraft?.whiteboardID,
+    };
+  }
+  if (values.framingChip === 'memo' && (framingChanged || changed('memoMarkdown'))) {
+    const sourceDocument = values.memoMarkdown.trim() ? await upload.memo(displayName, values.memoMarkdown) : undefined;
+    content.document = { docType: 'RICHTEXT', displayName, sourceDocument };
+  }
+  if (
+    values.framingChip === 'document' &&
+    (framingChanged || changed('collaboraUploadFile', 'collaboraDocumentType'))
+  ) {
+    const sourceDocument = values.collaboraUploadFile ? await upload.office(values.collaboraUploadFile) : undefined;
+    content.document = { docType: OFFICE_DOC_TYPE[values.collaboraDocumentType], displayName, sourceDocument };
+  }
+
+  const formChanged =
+    values.framingChip === 'form' &&
+    (framingChanged || changed('formTitle', 'formDescription', 'formQuestions', 'formSettings'));
+  if (formChanged || (framingChanged && initial.framingChip === 'form') || changed('responseType')) {
+    body.responses = {
+      kind: values.framingChip === 'form' ? 'form_response' : (data.response_kind ?? null),
+      policy: data.response_policy,
+    };
+    delete edit.responsePolicy;
+    edit.responseDefaults = (data.response_defaults as Record<string, unknown> | undefined) ?? {};
+  }
+  const { defaultDisplayName, postDescription, whiteboardDraft, sourceWhiteboardId, clearWhiteboardContent } =
+    values.contributionDefaults;
+  if (
+    values.framingChip !== 'form' &&
+    (changed('contributionDefaults') || changed('responseType')) &&
+    ['post', 'memo', 'whiteboard'].includes(values.responseType)
+  ) {
+    edit.responseDefaults = { display_name: defaultDisplayName, description: postDescription };
+    const board = whiteboardDraft?.whiteboardID ?? sourceWhiteboardId;
+    if (values.responseType === 'whiteboard' && (board || clearWhiteboardContent)) {
+      edit.responseDefaults.document = clearWhiteboardContent ? null : { docType: 'EXCALIDRAW', sourceDocument: board };
+    }
+  }
+  if (Object.keys(body).length > 0) content.templateBody = body;
+  if (Object.keys(content).length > 0) edit.content = content;
+  else delete edit.content;
+  return edit;
 };
