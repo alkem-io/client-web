@@ -11,7 +11,44 @@
  */
 export const MENTION_MARKUP = '[@__display__](__id__)';
 
-const buildMentionPattern = () => /\[@([^\]]+?)\]\(([^)]+?)\)/g;
+type MentionToken = { start: number; end: number; name: string; target: string };
+
+function* mentionTokens(value: string): Generator<MentionToken> {
+  let cursor = 0;
+  while (cursor < value.length) {
+    const start = value.indexOf('[@', cursor);
+    if (start < 0) return;
+    const labelEnd = value.indexOf(']', start + 2);
+    if (labelEnd < 0) return;
+
+    // Every opener before this bracket shares the same closing delimiter.
+    cursor = labelEnd + 1;
+    if (labelEnd === start + 2 || value[cursor] !== '(') continue;
+    const targetEnd = value.indexOf(')', cursor + 1);
+    if (targetEnd < 0) return;
+    if (targetEnd === cursor + 1) continue;
+
+    yield {
+      start,
+      end: targetEnd + 1,
+      name: value.slice(start + 2, labelEnd),
+      target: value.slice(cursor + 1, targetEnd),
+    };
+    cursor = targetEnd + 1;
+  }
+}
+
+function replaceMentions(value: string, render: (token: MentionToken) => string): string {
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const token of mentionTokens(value)) {
+    parts.push(value.slice(cursor, token.start), render(token));
+    cursor = token.end;
+  }
+  if (cursor === 0) return value;
+  parts.push(value.slice(cursor));
+  return parts.join('');
+}
 
 const draftActorSuffix = /#alkemio-mention=([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/;
 
@@ -20,9 +57,9 @@ export const draftMentionTarget = (target: string, actorId: string): string => `
 
 export function readDraftMentions(value: string) {
   const actors = new Set<string>();
-  const body = value.replace(buildMentionPattern(), (token: string, name: string, target: string) => {
+  const body = replaceMentions(value, ({ start, end, name, target }) => {
     const identity = target.match(draftActorSuffix);
-    if (!identity) return token;
+    if (!identity) return value.slice(start, end);
     actors.add(identity[1]);
     return `[@${name}](${target.slice(0, -identity[0].length)})`;
   });
@@ -30,11 +67,10 @@ export function readDraftMentions(value: string) {
 }
 
 /** The id of every `[@name](id)` mention token in `value`, in order. */
-export const mentionIds = (value: string): string[] =>
-  Array.from(value.matchAll(buildMentionPattern()), match => match[2]);
+export const mentionIds = (value: string): string[] => Array.from(mentionTokens(value), token => token.target);
 
 /** `value` with every `[@name](id)` mention token reduced to the `@name` a reader sees, for plain-text previews. */
-export const mentionsAsPlainText = (value: string): string => value.replace(buildMentionPattern(), '@$1');
+export const mentionsAsPlainText = (value: string): string => replaceMentions(value, ({ name }) => `@${name}`);
 
 /** TEMP: VCs disabled (#10398) — number of `[@name](id)` mention tokens in `value` that point at `id`. */
 export const countMentionsOf = (value: string, id: string): number =>
@@ -59,13 +95,11 @@ export type MappedIndex = {
  * markup: inserting there would otherwise corrupt the display name or the id.
  */
 export const mapPlainIndexToMarkupIndex = (value: string, indexInPlainText: number): MappedIndex => {
-  const pattern = buildMentionPattern();
   let markupCursor = 0;
   let plainCursor = 0;
-  let match: RegExpExecArray | null;
 
-  while ((match = pattern.exec(value)) !== null) {
-    const textBefore = match.index - markupCursor;
+  for (const { start, end, name } of mentionTokens(value)) {
+    const textBefore = start - markupCursor;
 
     if (plainCursor + textBefore >= indexInPlainText) {
       return { markupIndex: markupCursor + (indexInPlainText - plainCursor), plainIndex: indexInPlainText };
@@ -74,14 +108,14 @@ export const mapPlainIndexToMarkupIndex = (value: string, indexInPlainText: numb
     plainCursor += textBefore;
 
     // `displayTransform` prefixes the captured display name with '@'.
-    const displayLength = match[1].length + 1;
+    const displayLength = name.length + 1;
 
     if (plainCursor + displayLength > indexInPlainText) {
-      return { markupIndex: match.index, plainIndex: plainCursor };
+      return { markupIndex: start, plainIndex: plainCursor };
     }
 
     plainCursor += displayLength;
-    markupCursor = match.index + match[0].length;
+    markupCursor = end;
   }
 
   const markupIndex = Math.min(markupCursor + (indexInPlainText - plainCursor), value.length);
