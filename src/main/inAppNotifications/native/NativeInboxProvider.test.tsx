@@ -7,7 +7,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { NotificationCategory, NotificationState } from '@/core/apollo/generated-v2/graphql-schema';
 import { NativeInboxProvider, useNativeInbox } from './NativeInboxProvider';
-import { noticeContent, notificationItem } from './notificationItem';
+import { chatSearch, noticeContent, notificationItem } from './notificationItem';
 
 const state = vi.hoisted(() => ({
   actorId: '7bd8d84a-6019-4be2-bc27-290847b93f89',
@@ -304,4 +304,29 @@ it.each([
   expect(await screen.findByText(shown)).toBeVisible();
   expect(screen.queryByText('private-filename.pdf')).not.toBeInTheDocument();
   expect(fetchRoomEvent).toHaveBeenCalledExactlyOnceWith(`!${room}:matrix.test`, `$${message}`);
+});
+
+it('opens a conversation notice in its chat and a comment notice at its post', () => {
+  const [actor, room, message, post] = [
+    '0b5b2f7e-6c1f-4a8e-9a43-2f4f0c7d1a11',
+    '1c6c3f8f-7d2a-4b9f-8b54-3a5a1d8e2b22',
+    '2d7d4a9a-8e3b-4caa-9c65-4b6b2e9f3c33',
+    '3e8e5bab-9f4c-4dbb-8d76-5c7c3faa4d44',
+  ];
+  expect(noticeContent({ refs: { actors: [actor], rooms: [room], messages: [message] } })).toMatchObject({
+    face: actor,
+    destination: undefined,
+    chat: room,
+  });
+  expect(noticeContent({ refs: { actors: [actor], rooms: [room], messages: [message], posts: [post] } })).toMatchObject(
+    { face: actor, destination: post, chat: undefined }
+  );
+  expect(noticeContent({ refs: { actors: [actor] } })).toMatchObject({ destination: actor, chat: undefined });
+});
+
+it('opens the chat without dropping the page query, such as the selected phase', () => {
+  const room = '0193a0c4-7b1e-7c2a-9d3f-5e6a7b8c9d0e';
+  expect(chatSearch('?phase=B', room)).toBe(`?phase=B&chat=${room}`);
+  expect(chatSearch('?chat=other&phase=B', room)).toBe(`?chat=${room}&phase=B`);
+  expect(chatSearch('', room)).toBe(`?chat=${room}`);
 });
