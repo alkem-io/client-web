@@ -187,10 +187,40 @@ describe('MessageAttachments', () => {
       const { unmount } = render(<MessageAttachments attachments={[{ ...image, url: undefined, load }]} />);
       const preview = await screen.findByRole('img');
       expect(preview).toHaveAttribute('src', url);
-      expect(load).toHaveBeenCalledWith(image.id, expect.any(AbortSignal));
+      expect(load).toHaveBeenCalledWith(image.id, expect.any(AbortSignal), 'screen');
       expect(objectURL).toHaveBeenCalledWith(blob);
       unmount();
       await waitFor(() => expect(revoke).toHaveBeenCalledWith(url));
+    } finally {
+      URL.createObjectURL = create;
+      URL.revokeObjectURL = cleanup;
+    }
+  });
+
+  test('a Matrix image requests a thumbnail first and its original only when needed', async () => {
+    const user = userEvent.setup();
+    const thumbnail = new Blob(['preview'], { type: 'image/png' });
+    const original = new Blob(['full resolution'], { type: 'image/png' });
+    const load = vi.fn((_id, _signal, rendition) => Promise.resolve(rendition ? thumbnail : original));
+    const create = URL.createObjectURL;
+    const cleanup = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(blob => (blob === thumbnail ? 'blob:screen' : 'blob:original'));
+    URL.revokeObjectURL = vi.fn();
+    try {
+      render(<MessageAttachments attachments={[{ ...image, url: undefined, load }]} />);
+      await user.click(
+        await screen.findByRole('button', { name: `messageAttachments.openMedia:${image.displayName}` })
+      );
+      const dialog = within(screen.getByRole('dialog'));
+      expect(load).toHaveBeenCalledExactlyOnceWith(image.id, expect.any(AbortSignal), 'screen');
+      const preview = dialog.getByRole('img');
+      Object.defineProperties(preview, { offsetWidth: { value: 300 }, naturalWidth: { value: 400 } });
+      preview.style.width = '300px';
+      await user.click(dialog.getByRole('button', { name: 'mediaGallery.zoomIn' }));
+      await waitFor(() => expect(load).toHaveBeenLastCalledWith(image.id, expect.any(AbortSignal)));
+      const full = document.querySelector('img[src="blob:original"]') as HTMLImageElement;
+      fireEvent.load(full);
+      expect(dialog.getByRole('img')).toHaveAttribute('src', 'blob:original');
     } finally {
       URL.createObjectURL = create;
       URL.revokeObjectURL = cleanup;

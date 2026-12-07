@@ -8,26 +8,42 @@ const harness = vi.hoisted(() => ({
 }));
 
 // The conversations are the joined native rooms the chat session knows: `!<room id>:<homeserver>`.
-const { client, a, b } = vi.hoisted(() => {
+const { client, rooms, a, b } = vi.hoisted(() => {
   const [a, b, c] = ['a', 'b', 'c'].map(n => `00000000-0000-4000-8000-00000000000${n}`);
-  const rooms = [a, b, c].map(id => ({ roomId: `!${id}:hs`, getMyMembership: () => 'join' }));
+  const rooms = [a, b, c].map(id => {
+    const unreadListeners = new Set<() => void>();
+    return {
+      roomId: `!${id}:hs`,
+      getMyMembership: () => 'join',
+      getUnreadNotificationCount: () => harness.unread[id] ?? 0,
+      getLiveTimeline: () => ({ getEvents: () => [] }),
+      tags: {},
+      on: (event: string, listener: () => void) => {
+        if (event === 'Room.UnreadNotifications') unreadListeners.add(listener);
+      },
+      off: (event: string, listener: () => void) => {
+        if (event === 'Room.UnreadNotifications') unreadListeners.delete(listener);
+      },
+      setUnreadCount: (count: number) => {
+        harness.unread[id] = count;
+        for (const listener of unreadListeners) listener();
+      },
+    };
+  });
   const client = {
     getUserId: () => '@me:hs',
     getRooms: () => rooms,
+    getRoom: (id: string) => rooms.find(room => room.roomId === id),
     getAccountData: () => undefined,
+    createMessagesRequest: vi.fn(async () => ({ chunk: [], start: 'recent' })),
     on: () => {},
     off: () => {},
   };
-  return { client, a, b };
+  return { client, rooms, a, b };
 });
 vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => client }));
 vi.mock('./UserMessagingContext', () => ({
   useUserMessagingContext: () => ({ isEnabled: true, isOpen: harness.isOpen, selectedRoomId: harness.selectedRoomId }),
-}));
-vi.mock('./matrix/conversationSummaryStore', () => ({
-  useConversationSummaries: () => null,
-  displayedUnreadCount: (_summaries: unknown, roomId: string, selectedRoomId?: string) =>
-    roomId === selectedRoomId ? 0 : (harness.unread[roomId] ?? 0),
 }));
 
 import { setIncomingCallRooms } from './calls/incomingCallStore';
@@ -39,6 +55,7 @@ describe('useUnreadConversationsCount', () => {
     harness.unread = {};
     harness.selectedRoomId = undefined;
     harness.isOpen = true;
+    client.createMessagesRequest.mockClear();
     vi.useRealTimers();
   });
 
@@ -59,11 +76,24 @@ describe('useUnreadConversationsCount', () => {
     act(() => {
       vi.advanceTimersByTime(1000);
     });
+    expect(client.createMessagesRequest).not.toHaveBeenCalled();
     expect(header.result.current).toBe(2);
     expect(homeRow.result.current).toBe(2);
 
     const later = renderHook(() => useUnreadConversationsCount());
     expect(later.result.current).toBe(2);
+  });
+
+  it('updates from the SDK unread event with an empty timeline and suppresses the viewed room', () => {
+    harness.selectedRoomId = a;
+    const { result } = renderHook(() => useUnreadConversationsCount());
+    act(() => rooms[0].setUnreadCount(2));
+    expect(result.current).toBe(0);
+    act(() => rooms[1].setUnreadCount(4));
+    expect(result.current).toBe(1);
+    act(() => rooms[1].setUnreadCount(0));
+    expect(result.current).toBe(0);
+    expect(client.createMessagesRequest).not.toHaveBeenCalled();
   });
 
   it('counts a conversation with a call the user is not in, once even when it also has unread messages', () => {

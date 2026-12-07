@@ -10,13 +10,13 @@
  * detection (tier #4). The caller gates the offer on full eligibility checking
  * inside resolveOfferLanguage (suggestion not in eligible → ignored per FR-018).
  *
- * Native read: Viewer.pendingInvitations[].language (V2InvitationSuggestedLanguage); upstream read
+ * Native read: Viewer.pendingInvitations[].language (V2PendingMemberships); upstream read
  * me.communityInvitations through UserPendingMemberships, which the native server does not serve. The server seeds the
  * invitation's language into the account itself only when the invitation is accepted (SeedInvitationLanguage), so
  * the offer is what suggests it before then.
  */
 
-import { useV2InvitationSuggestedLanguageQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useV2PendingMembershipsQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 
 export function useInvitationSuggestedLanguage(): string | null {
@@ -26,7 +26,7 @@ export function useInvitationSuggestedLanguage(): string | null {
   const skip =
     !isAuthenticated || userModel?.settings?.language != null || userModel?.settings?.languageOfferAnswered === true;
 
-  const { data } = useV2InvitationSuggestedLanguageQuery({
+  const { data } = useV2PendingMembershipsQuery({
     skip,
     fetchPolicy: 'cache-first',
   });

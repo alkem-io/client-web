@@ -2,7 +2,7 @@ import { Bot, FileBox, Home, Layers, type LucideIcon, MoreVertical, Plus } from 
 import { useTranslation } from 'react-i18next';
 import { SettingsSection, type SettingsSectionIconColor } from '@/crd/components/common/SettingsSection';
 import { VcPausedNotice } from '@/crd/components/virtualContributor/VcPausedNotice';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
@@ -152,7 +152,7 @@ function SpaceResourceCard({ item }: { item: AccountResourceCardItem }) {
         >
           {item.avatarUrl ? (
             <img
-              src={item.avatarUrl}
+              src={fileImageSize(item.avatarUrl, 'card')}
               alt={item.displayName}
               className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
             />

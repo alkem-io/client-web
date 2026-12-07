@@ -1,4 +1,4 @@
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 
 export type StackedAvatarItem = {
   initials: string;
@@ -25,7 +25,7 @@ export function StackedAvatars({ primary, secondary, className, loading }: Stack
         >
           {secondary.avatarUrl ? (
             <img
-              src={secondary.avatarUrl}
+              src={fileImageSize(secondary.avatarUrl, 'small')}
               alt={secondary.name ?? ''}
               loading={loading}
               className="w-full h-full object-cover"
@@ -41,7 +41,7 @@ export function StackedAvatars({ primary, secondary, className, loading }: Stack
         >
           {primary.avatarUrl ? (
             <img
-              src={primary.avatarUrl}
+              src={fileImageSize(primary.avatarUrl, 'small')}
               alt={primary.name ?? ''}
               loading={loading}
               className="w-full h-full object-cover"
@@ -64,7 +64,7 @@ export function StackedAvatars({ primary, secondary, className, loading }: Stack
     >
       {primary.avatarUrl ? (
         <img
-          src={primary.avatarUrl}
+          src={fileImageSize(primary.avatarUrl, 'small')}
           alt={primary.name ?? ''}
           loading={loading}
           className="w-full h-full object-cover"

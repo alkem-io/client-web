@@ -20,18 +20,28 @@ fragment NativeCalendarEvent on Post {
 
 # The calendar's own space carries the calendar verdicts: legacy read CREATE, UPDATE and DELETE on the calendar
 # (16f797efe useCalendarEvents.ts:121-126), whose policy only inherits its space's (calendar.service.authorization.ts:40-44).
-query NativeSpaceEvents($space: UUID!, $includeSubspaces: Boolean!, $after: String) {
-  calendarSpace: node(id: $space) { id entityType ... on Space { can { createEvent update delete } } }
-  spaceEvents(space: $space, includeSubspaces: $includeSubspaces, first: 500, after: $after) {
-    edges {
-      cursor
-      node {
-        ...NativeCalendarEvent
-        space { id url about { displayName } }
-      }
-    }
-    pageInfo { hasNextPage endCursor }
+fragment CalendarSpaceCan on Space {
+  can { createEvent update delete }
+}
+
+query NativeSpaceEvents($space: UUID!, $includeSubspaces: Boolean!, $after: String, $withCalendarSpace: Boolean! = true) {
+  calendarSpace: node(id: $space) @include(if: $withCalendarSpace) {
+    id
+    entityType
+    ...CalendarSpaceCan
   }
+  spaceEvents(space: $space, includeSubspaces: $includeSubspaces, first: 500, after: $after) { ...NativeCalendarWindow }
+}
+
+fragment NativeCalendarWindow on PostConnection {
+  edges {
+    cursor
+    node {
+      ...NativeCalendarEvent
+      space { id url about { displayName } }
+    }
+  }
+  pageInfo { hasNextPage endCursor }
 }
 
 query NativeCalendarEventDetail($id: UUID!) {

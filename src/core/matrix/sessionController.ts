@@ -51,12 +51,25 @@ export async function establishSession(
   const controller = new AbortController();
   const stop = () => controller.abort();
   const signal = AbortSignal.any([lifetime, controller.signal]);
+  let tabInstance: string | undefined;
+  const release = () => {
+    if (lifetime.reason !== 'pagehide' || !tabInstance) return;
+    // The release must outlive the SDK requests aborted on pagehide.
+    void fetch(`${baseUrl}/api/auth/matrix/instance`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: { 'X-Alkemio-Client': 'web', 'X-Alkemio-Client-Instance': tabInstance },
+    }).catch(() => undefined);
+  };
+  lifetime.addEventListener('abort', release, { once: true });
   registerActiveSession(stop);
   setSessionEstablishing(true);
   try {
     await quietSdkLogging();
     const { ClientEvent, HttpApiEvent, SyncState, createClient } = await import('matrix-js-sdk');
     await withTabInstance(signal, async instance => {
+      tabInstance = instance;
       const fetchFn = matrixSessionFetch(baseUrl, instance, signal);
       const probe = createClient({ baseUrl, fetchFn, disableVoip: true });
       const identity = await probe.whoami();
@@ -123,6 +136,7 @@ export async function establishSession(
   } catch (error) {
     if (!sessionRefused(error)) throw error;
   } finally {
+    lifetime.removeEventListener('abort', release);
     stop();
     unregisterActiveSession(stop);
     if (!lifetime.aborted) setSessionEstablishing(false);

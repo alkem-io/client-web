@@ -1,5 +1,5 @@
 import '@/core/i18n/config';
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { CookiesProvider } from 'react-cookie';
 import { BrowserRouter, createRoutesFromElements, matchRoutes, useLocation } from 'react-router-dom';
 import { Error40XBoundary } from '@/core/40XErrorHandler/ErrorBoundary';
@@ -18,7 +18,7 @@ import { lazyWithGlobalErrorHandler } from '@/core/lazyLoading/lazyWithGlobalErr
 import sentryBootstrap from '@/core/logging/sentry/bootstrap';
 import { MatrixSession } from '@/core/matrix/MatrixSessionProvider';
 import { NavigationHistoryTracker } from '@/core/routing/NavigationHistory';
-import { RouteWorkProviders } from '@/core/routing/RouteWorkProviders';
+import { preparedMatches, RouteWorkProviders } from '@/core/routing/RouteWorkProviders';
 import ScrollToTop from '@/core/routing/ScrollToTop';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import { FullscreenEditorProvider, useIsFullscreenEditorOpen } from '@/core/ui/fullscreen/FullscreenEditorContext';
@@ -28,6 +28,7 @@ import { PendingMembershipsDialogProvider } from '@/domain/community/pendingMemb
 import { NativeCurrentUserProvider } from '@/domain/community/userCurrent/native/NativeCurrentUserProvider';
 import { NativeConfigProvider } from '@/domain/platform/config/native/NativeConfigProvider';
 import { useConfig } from '@/domain/platform/config/useConfig';
+import { spaceRoute } from '@/domain/space/routing/spaceRouteDefinitions';
 import { privateGraphQLEndpoint } from '@/main/constants/endpoints';
 import { CookieSettingsProvider } from '@/main/cookies/CookieSettingsProvider';
 import { CrdAwareErrorComponent } from '@/main/crdPages/error/CrdAwareErrorComponent';
@@ -108,6 +109,10 @@ function SentryBootstrap() {
 }
 
 export default function Root() {
+  const [coldSpacePath] = useState(() => {
+    const path = window.location.pathname;
+    return preparedMatches(topLevelRoutes, path).includes(spaceRoute) ? path : undefined;
+  });
   return (
     <CookiesProvider>
       <V2ApolloProvider uri={privateGraphQLEndpoint}>
@@ -119,8 +124,8 @@ export default function Root() {
                 <BrowserRouter>
                   <NativePushTapRouter />
                   <AppDownloadInterceptor />
-                  <RouteWorkProviders routes={topLevelRoutes}>
-                    <NativeFoundationProvider>
+                  <NativeFoundationProvider coldSpacePath={coldSpacePath}>
+                    <RouteWorkProviders routes={topLevelRoutes}>
                       <FullscreenEditorProvider>
                         <NavigationHistoryTracker />
                         <ScrollToTop />
@@ -187,8 +192,8 @@ export default function Root() {
                           </AuthenticationProvider>
                         </NativeConfigProvider>
                       </FullscreenEditorProvider>
-                    </NativeFoundationProvider>
-                  </RouteWorkProviders>
+                    </RouteWorkProviders>
+                  </NativeFoundationProvider>
                 </BrowserRouter>
               </GlobalErrorProvider>
             </GlobalStateProvider>

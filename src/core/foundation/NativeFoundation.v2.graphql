@@ -1,5 +1,15 @@
 query V2Foundation($origin: String!, $resolveHomepage: Boolean!) {
-  resolve(url: $origin) @include(if: $resolveHomepage) { homepage { id } }
+  resolve(url: $origin) @include(if: $resolveHomepage) { homepage { id about { displayName } } }
+  ...NativeViewerStartup
+}
+
+query V2SpaceStartup($url: String!, $withSpacePage: Boolean! = true) {
+  resolve(url: $url) { ...NativeResolvedRoute }
+  ...NativeViewerStartup
+}
+
+fragment NativeViewerStartup on Query {
+  config { ...NativeStartupConfig }
   viewer {
     id
     actor {
@@ -17,6 +27,12 @@ query V2Foundation($origin: String!, $resolveHomepage: Boolean!) {
     homeSpace { id url }
     # CurrentUserContext (surface.graphql Viewer :88-96): one viewer document serves every current-user observer.
     account { id canCreate { kind allowed reason } entitlements { name limit usage } }
+    pageStatus {
+      unread { notifications byCategory { category count } }
+      pendingInvitations { ...V2PendingMembershipRequest language }
+      pendingApplications { ...V2PendingMembershipRequest }
+      secondFactorRequirement { covered deadline satisfied secondWayNeeded }
+    }
     platformRoles
     platformPrivileges
   }

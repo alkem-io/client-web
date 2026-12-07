@@ -5,6 +5,7 @@ import { ApolloClient, ApolloLink, ApolloProvider, gql, Observable, useQuery } f
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { V2MembershipSnapshotDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useRefreshOnMembershipChange } from './useRefreshOnMembershipChange';
 import { createV2Cache } from './v2/createV2ApolloClient';
 
@@ -23,6 +24,12 @@ const ProbeDocument = gql`
   }
 `;
 
+const CacheOnlyProbe = gql`
+  query CacheOnlyProbe {
+    platform { id }
+  }
+`;
+
 let visibility: DocumentVisibilityState = 'hidden';
 
 const fireVisibilityChange = (state: DocumentVisibilityState) => {
@@ -30,9 +37,28 @@ const fireVisibilityChange = (state: DocumentVisibilityState) => {
   act(() => void document.dispatchEvent(new Event('visibilitychange')));
 };
 
-const setup = ({ failChecks = false } = {}) => {
+const setup = ({ cached = true, failChecks = false } = {}) => {
   const server = { membershipIds: ['membership-1'], roles: ['member'], invitations: 0, failChecks, failProbe: false };
   const operations: string[] = [];
+  const snapshot = () => ({
+    viewer: {
+      __typename: 'Viewer',
+      id: 'viewer',
+      actor: {
+        __typename: 'User',
+        id: 'user-1',
+        memberships: server.membershipIds.map(id => ({
+          __typename: 'SpaceMembership',
+          roles: server.roles,
+          space: { __typename: 'Space', id },
+        })),
+      },
+      pendingInvitations: Array.from({ length: server.invitations }, (_, i) => ({
+        __typename: 'MembershipRequest',
+        id: `invitation-${i + 1}`,
+      })),
+    },
+  });
   const link = new ApolloLink(
     operation =>
       new Observable(observer => {
@@ -41,69 +67,22 @@ const setup = ({ failChecks = false } = {}) => {
           observer.error(new Error('network down'));
           return;
         }
-        const space = (id: string) => ({
-          __typename: 'Space',
-          id,
-          url: `/${id}`,
-          depth: 0,
-          isContentPublic: true,
-          activityScore: null,
-          parent: null,
-          about: { __typename: 'About', displayName: id, tagline: null, avatar: [], card: [] },
+        observer.next({
+          data:
+            operation.operationName === 'V2MembershipSnapshot'
+              ? snapshot()
+              : { platform: { __typename: 'Platform', id: 'platform-1' } },
         });
-        const invitation = (id: string) => ({
-          __typename: 'MembershipRequest',
-          id,
-          state: 'INVITED',
-          createdAt: '2026-11-30T00:00:00Z',
-          message: null,
-          roles: ['member'],
-          availableEvents: [],
-          wouldJoin: [],
-          resource: null,
-          space: null,
-          actor: null,
-          createdBy: null,
-        });
-        // The native Viewer reads the dashboard and the pending-memberships dialog already make.
-        const data =
-          operation.operationName === 'V2DashboardMemberships'
-            ? {
-                viewer: {
-                  __typename: 'Viewer',
-                  id: 'viewer',
-                  actor: {
-                    __typename: 'User',
-                    id: 'user-1',
-                    memberships: server.membershipIds.map(id => ({
-                      __typename: 'SpaceMembership',
-                      roles: server.roles,
-                      space: space(id),
-                    })),
-                  },
-                },
-              }
-            : operation.operationName === 'V2PendingMemberships'
-              ? {
-                  viewer: {
-                    __typename: 'Viewer',
-                    id: 'viewer',
-                    pendingInvitations: Array.from({ length: server.invitations }, (_, index) =>
-                      invitation(`invitation-${index + 1}`)
-                    ),
-                    pendingApplications: [],
-                  },
-                }
-              : { platform: { __typename: 'Platform', id: 'platform-1' } };
-        observer.next({ data });
         observer.complete();
       })
   );
   const client = new ApolloClient({ link, cache: createV2Cache() });
+  if (cached) client.writeQuery({ query: V2MembershipSnapshotDocument, data: snapshot() });
   const wrapper = ({ children }: { children: ReactNode }) => createElement(ApolloProvider, { client, children });
   const { result } = renderHook(
     () => {
       useRefreshOnMembershipChange();
+      useQuery(CacheOnlyProbe, { fetchPolicy: 'cache-only' });
       return useQuery(ProbeDocument);
     },
     { wrapper }
@@ -126,19 +105,20 @@ afterEach(() => {
 describe('useRefreshOnMembershipChange', () => {
   it('refetches what is on screen when a membership was added while away', async () => {
     const { server, result, fetches } = setup();
-    await waitFor(() => expect(fetches('V2DashboardMemberships')).toBe(1));
+    expect(fetches('V2MembershipSnapshot')).toBe(0);
     await waitFor(() => expect(result.current.data).toBeDefined());
 
     server.membershipIds = ['membership-1', 'membership-2'];
     fireVisibilityChange('visible');
 
     await waitFor(() => expect(fetches('ActiveProbe')).toBe(2));
+    expect(fetches('CacheOnlyProbe')).toBe(0);
     expect(result.current.data).toBeDefined();
   });
 
   it('notices a second membership change after its own refresh dropped the cache', async () => {
     const { server, result, fetches } = setup();
-    await waitFor(() => expect(fetches('V2DashboardMemberships')).toBe(1));
+    expect(fetches('V2MembershipSnapshot')).toBe(0);
     await waitFor(() => expect(result.current.data).toBeDefined());
     vi.useFakeTimers({ toFake: ['Date'] });
 
@@ -156,7 +136,7 @@ describe('useRefreshOnMembershipChange', () => {
 
   it('notices a membership change after an accept dropped the cache', async () => {
     const { server, client, result, fetches } = setup();
-    await waitFor(() => expect(fetches('V2DashboardMemberships')).toBe(1));
+    expect(fetches('V2MembershipSnapshot')).toBe(0);
     await waitFor(() => expect(result.current.data).toBeDefined());
 
     // What accepting an invitation does (useInvitationActions).
@@ -175,12 +155,28 @@ describe('useRefreshOnMembershipChange', () => {
     await waitFor(() => expect(fetches('ActiveProbe')).toBe(3));
   });
 
-  it('refreshes on the first successful check when the state at start-up could not be read', async () => {
-    const { server, result, fetches } = setup({ failChecks: true });
+  it('skips the initial membership read and refreshes on the first foreground when it has no cached snapshot', async () => {
+    const { result, fetches } = setup({ cached: false });
     await waitFor(() => expect(result.current.data).toBeDefined());
-    await waitFor(() => expect(fetches('V2PendingMemberships')).toBe(1));
+    expect(fetches('V2MembershipSnapshot')).toBe(0);
+
+    fireVisibilityChange('visible');
+
+    await waitFor(() => expect(fetches('ActiveProbe')).toBe(2));
+    expect(fetches('V2MembershipSnapshot')).toBe(1);
+  });
+
+  it('refreshes on the first successful check after a failed foreground check without a cached snapshot', async () => {
+    const { server, result, fetches } = setup({ cached: false, failChecks: true });
+    await waitFor(() => expect(result.current.data).toBeDefined());
+    vi.useFakeTimers({ toFake: ['Date'] });
+    fireVisibilityChange('visible');
+    await waitFor(() => expect(fetches('V2MembershipSnapshot')).toBe(1));
+    expect(fetches('ActiveProbe')).toBe(1);
 
     server.failChecks = false;
+    fireVisibilityChange('hidden');
+    vi.advanceTimersByTime(5_000);
     fireVisibilityChange('visible');
 
     await waitFor(() => expect(fetches('ActiveProbe')).toBe(2));
@@ -188,7 +184,7 @@ describe('useRefreshOnMembershipChange', () => {
 
   it('retries a refresh that failed, even when nothing changed since', async () => {
     const { server, result, fetches } = setup();
-    await waitFor(() => expect(fetches('V2DashboardMemberships')).toBe(1));
+    expect(fetches('V2MembershipSnapshot')).toBe(0);
     await waitFor(() => expect(result.current.data).toBeDefined());
     vi.useFakeTimers({ toFake: ['Date'] });
 
@@ -207,7 +203,7 @@ describe('useRefreshOnMembershipChange', () => {
 
   it('refetches what is on screen when a role on an existing membership changed while away', async () => {
     const { server, result, fetches } = setup();
-    await waitFor(() => expect(fetches('V2DashboardMemberships')).toBe(1));
+    expect(fetches('V2MembershipSnapshot')).toBe(0);
     await waitFor(() => expect(result.current.data).toBeDefined());
 
     server.roles = ['member', 'lead'];
@@ -218,7 +214,7 @@ describe('useRefreshOnMembershipChange', () => {
 
   it('refetches what is on screen when an invitation arrived while away', async () => {
     const { server, result, fetches } = setup();
-    await waitFor(() => expect(fetches('V2PendingMemberships')).toBe(1));
+    expect(fetches('V2MembershipSnapshot')).toBe(0);
     await waitFor(() => expect(result.current.data).toBeDefined());
 
     server.invitations = 1;
@@ -229,41 +225,40 @@ describe('useRefreshOnMembershipChange', () => {
 
   it('checks but leaves the screen alone when nothing changed', async () => {
     const { result, fetches } = setup();
-    await waitFor(() => expect(fetches('V2PendingMemberships')).toBe(1));
+    expect(fetches('V2MembershipSnapshot')).toBe(0);
     await waitFor(() => expect(result.current.data).toBeDefined());
 
     fireVisibilityChange('visible');
 
-    await waitFor(() => expect(fetches('V2PendingMemberships')).toBe(2));
-    await waitFor(() => expect(fetches('V2DashboardMemberships')).toBe(2));
+    await waitFor(() => expect(fetches('V2MembershipSnapshot')).toBe(1));
     expect(fetches('ActiveProbe')).toBe(1);
   });
 
   it('checks at most once per 5 s', async () => {
     const { fetches } = setup();
-    await waitFor(() => expect(fetches('V2PendingMemberships')).toBe(1));
+    expect(fetches('V2MembershipSnapshot')).toBe(0);
     vi.useFakeTimers({ toFake: ['Date'] });
 
     fireVisibilityChange('visible');
     fireVisibilityChange('hidden');
     vi.advanceTimersByTime(4_000);
     fireVisibilityChange('visible');
-    await waitFor(() => expect(fetches('V2PendingMemberships')).toBe(2));
+    await waitFor(() => expect(fetches('V2MembershipSnapshot')).toBe(1));
 
     fireVisibilityChange('hidden');
     vi.advanceTimersByTime(1_000);
     fireVisibilityChange('visible');
-    await waitFor(() => expect(fetches('V2PendingMemberships')).toBe(3));
+    await waitFor(() => expect(fetches('V2MembershipSnapshot')).toBe(2));
   });
 
   it('does nothing while the page is hidden', async () => {
     const { fetches } = setup();
-    await waitFor(() => expect(fetches('V2PendingMemberships')).toBe(1));
+    expect(fetches('V2MembershipSnapshot')).toBe(0);
 
     fireVisibilityChange('hidden');
     await new Promise(resolve => setTimeout(resolve, 20));
 
-    expect(fetches('V2PendingMemberships')).toBe(1);
+    expect(fetches('V2MembershipSnapshot')).toBe(0);
   });
 
   it('does nothing for anonymous users', async () => {
@@ -273,7 +268,6 @@ describe('useRefreshOnMembershipChange', () => {
     fireVisibilityChange('visible');
     await new Promise(resolve => setTimeout(resolve, 20));
 
-    expect(fetches('V2PendingMemberships')).toBe(0);
-    expect(fetches('V2DashboardMemberships')).toBe(0);
+    expect(fetches('V2MembershipSnapshot')).toBe(0);
   });
 });

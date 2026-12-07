@@ -41,6 +41,7 @@ const can = Object.fromEntries(
     'delete',
     'archive',
     'createPost',
+    'createEvent',
     'createSubspace',
     'createDocument',
     'invite',
@@ -103,6 +104,12 @@ const settingsClient = (requests: string[], remainder: string[], answer?: Settin
                   tags: [],
                   videoCallUrl: null,
                   memberCount: 1,
+                  storage: {
+                    __typename: 'StorageSummary',
+                    maxFileSize: 1024,
+                    allowedMimeTypes: ['image/png'],
+                    can: { __typename: 'StorageCan', upload: true },
+                  },
                   about,
                   links: [],
                   classifications: [],
@@ -169,29 +176,14 @@ test("a top-level space's settings mount in the space layout with the shell prov
   expect(document.querySelector('header [data-slot="breadcrumb-link"][href="/root"]')).not.toBeNull();
 }, 20000);
 
-// Round-3 finding 2: the restored reference upload reads the storage context the space layout mounts again
-// (16f797efe CrdSpacePageLayout.tsx:240); its space storage read is sent and the server's refusal does not crash the page.
-test("a top-level space's About settings render under the space storage provider and send its storage read", async () => {
+test("the About settings' upload provider reuses the space page's storage fields", async () => {
   const requests: string[] = [];
-  const client = settingsClient(requests, ['settings', 'about'], (operationName, observer) => {
-    if (operationName !== 'SpaceStorage') return false;
-    // The native server's schema refusal of a read it does not serve yet (422, no field path).
-    observer.next({
-      errors: [
-        {
-          message: 'Cannot query field "lookup"',
-          locations: [{ line: 1, column: 1 }],
-          extensions: { code: 'VALIDATION' },
-        },
-      ],
-    });
-    observer.complete();
-    return true;
-  });
+  const client = settingsClient(requests, ['settings', 'about']);
   renderTopLevelRoutes(client, '/root/settings/about');
 
   expect(await screen.findByRole('tablist', {}, { timeout: 8000 })).toBeInTheDocument();
-  await waitFor(() => expect(requests).toContain('SpaceStorage'));
+  expect(requests).toContain('SpacePage');
+  expect(requests).not.toContain('SpaceStorage');
   expect(screen.queryByText(/No StorageConfigContext provided/)).not.toBeInTheDocument();
 }, 20000);
 

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useFragment } from '@apollo/client';
+import { useContext, useEffect, useRef, useState } from 'react';
 import {
   type CalendarEvent,
   type CalendarEventInfoFragment,
@@ -6,6 +7,7 @@ import {
   TagsetType,
 } from '@/core/apollo/generated/graphql-schema';
 import {
+  CalendarSpaceCanFragmentDoc,
   refetchNativeCalendarEventDetailQuery,
   refetchNativeSpaceEventsQuery,
   useCalendarCreateEventMutation,
@@ -14,12 +16,17 @@ import {
   useCalendarUpdateEventAboutMutation,
   useNativeSpaceEventsQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import type { EventInput, NativeCalendarEventFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import type {
+  CalendarSpaceCanFragment,
+  EventInput,
+  NativeCalendarEventFragment,
+} from '@/core/apollo/generated-v2/graphql-schema';
 import { isSameDay } from '@/core/utils/time/utils';
 import { toWholeDayWire, wholeDaySpanMinutes } from '@/core/utils/time/wholeDayDate';
 import type { LocationModel } from '@/domain/common/location/LocationModel';
 import type { ReferenceModel } from '@/domain/common/reference/ReferenceModel';
 import type { TagsetModel } from '@/domain/common/tagset/TagsetModel';
+import { SpaceStageWidgets } from '@/domain/space/hooks/useSpacePage';
 import { useCalendarReadError } from './useCalendarReadError';
 
 export interface CalendarEventFormData
@@ -207,9 +214,18 @@ const eventUrl = (spaceUrl: string, handle: string) => `${spaceUrl}/calendar/${e
 
 const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams): UseCalendarEventsResult => {
   const includeSubspaces = !parentSpaceId;
+  const sidebar = useContext(SpaceStageWidgets);
+  const waiting = includeSubspaces && sidebar?.space === spaceId && sidebar?.calendar;
+  const cachedSpace = useFragment<CalendarSpaceCanFragment>({
+    fragment: CalendarSpaceCanFragmentDoc,
+    from: spaceId ? { __typename: 'Space', id: spaceId } : null,
+  });
+  const cachedCan = cachedSpace.complete ? cachedSpace.data?.can : undefined;
+  const variables = { space: spaceId ?? '', includeSubspaces, ...(cachedCan ? { withCalendarSpace: false } : {}) };
   const { data, loading, error, fetchMore } = useNativeSpaceEventsQuery({
-    variables: { space: spaceId ?? '', includeSubspaces },
+    variables,
     skip: !spaceId,
+    fetchPolicy: waiting ? 'cache-only' : 'cache-first',
   });
   const connection = spaceId ? data?.spaceEvents : undefined;
   const cursor = connection?.pageInfo.hasNextPage ? connection.pageInfo.endCursor : undefined;
@@ -264,7 +280,7 @@ const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams):
     ];
   });
   const calendarSpace = spaceId ? data?.calendarSpace : undefined;
-  const spaceCan = calendarSpace && 'can' in calendarSpace ? calendarSpace.can : undefined;
+  const spaceCan = cachedCan ?? (calendarSpace && 'can' in calendarSpace ? calendarSpace.can : undefined);
   const privileges = {
     canCreateEvents: Boolean(spaceCan?.createEvent),
     canEditEvents: Boolean(spaceCan?.update),
@@ -287,7 +303,7 @@ const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams):
   const [updatingCalendarEvent, setUpdatingCalendarEvent] = useState(false);
 
   // The calendars that show the event: this space's own read and, inside a subspace, its parent's rolled-up read.
-  const refetchQueriesList = [refetchNativeSpaceEventsQuery({ space: spaceId ?? '', includeSubspaces })];
+  const refetchQueriesList = [refetchNativeSpaceEventsQuery(variables)];
   if (parentSpaceId) {
     refetchQueriesList.push(refetchNativeSpaceEventsQuery({ space: parentSpaceId, includeSubspaces: true }));
   }
@@ -360,7 +376,7 @@ const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams):
     entities: { events, privileges },
     actions: { createEvent, updateEvent, deleteEvent },
     state: {
-      loading: Boolean(spaceId && !readError && (loading || cursor)),
+      loading: Boolean(spaceId && !readError && (loading || waiting || cursor)),
       readError,
       creatingCalendarEvent,
       updatingCalendarEvent,

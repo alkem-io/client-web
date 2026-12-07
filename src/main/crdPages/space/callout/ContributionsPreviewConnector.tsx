@@ -13,7 +13,7 @@ import { ContributionsPreviewSkeleton } from '@/crd/components/contribution/Cont
 import { ContributionWhiteboardCard } from '@/crd/components/contribution/ContributionWhiteboardCard';
 import { useGridColumnCount } from '@/crd/hooks/useGridColumnCount';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { CroppedMarkdown } from '@/crd/primitives/croppedMarkdown';
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
@@ -394,7 +394,9 @@ function OverlayMoreCard({
       }
       onClick={onClick}
     >
-      {showImage && <img src={lastContribution.previewUrl} alt="" className="w-full h-full object-cover" />}
+      {showImage && (
+        <img src={fileImageSize(lastContribution.previewUrl, 'card')} alt="" className="w-full h-full object-cover" />
+      )}
       {isMemo && memoMarkdown && (
         <div className="p-4 h-full text-left">
           <CroppedMarkdown content={memoMarkdown} maxHeight="180px" />

@@ -4,7 +4,7 @@ import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useS
 import { GripVertical, ImagePlus, X } from 'lucide-react';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { type MediaFileConstraints, validateMediaFile } from './validateMediaFile';
 
@@ -68,7 +68,7 @@ function SortableTile({
     >
       {preview && (
         <img
-          src={preview}
+          src={fileImageSize(preview, 'small')}
           alt={altText ?? ''}
           draggable={false}
           className="w-full h-full object-cover pointer-events-none select-none"

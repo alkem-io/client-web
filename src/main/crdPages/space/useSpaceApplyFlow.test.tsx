@@ -24,7 +24,7 @@ vi.mock('@/main/routing/urlResolver/native/useNativeRouteSpace', () => ({
 
 const flags = (enabled: string[]) =>
   Object.fromEntries(
-    ['read', 'update', 'delete', 'archive', 'createPost', 'createSubspace', 'createDocument', 'invite']
+    ['read', 'update', 'delete', 'archive', 'createPost', 'createEvent', 'createSubspace', 'createDocument', 'invite']
       .concat(['manageMembers', 'manageTemplates', 'upload', 'readActivity', 'saveAsTemplate', 'join', 'apply'])
       .map(flag => [flag, enabled.includes(flag)])
   );
@@ -42,6 +42,7 @@ const node = (status: string, can: string[], parentStatus: string, parentCan: st
   settings: null,
   videoCallUrl: null,
   memberCount: null,
+  storage: null,
   about: {
     __typename: 'About',
     displayName: 'Child space',

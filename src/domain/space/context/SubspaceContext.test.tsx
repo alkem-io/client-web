@@ -58,6 +58,7 @@ const flags = (read: boolean) => ({
   read,
   update: read,
   createPost: read,
+  createEvent: read,
   createSubspace: false,
 });
 
@@ -76,6 +77,7 @@ const document = (reader: boolean, depth = 2) => ({
   settings: null,
   videoCallUrl: null,
   memberCount: reader ? 7 : null,
+  storage: null,
   about: {
     __typename: 'About',
     displayName: 'Deep',

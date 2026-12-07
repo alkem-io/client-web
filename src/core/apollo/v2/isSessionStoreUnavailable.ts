@@ -18,7 +18,7 @@ export const isInvalidSession = (error: ApolloError | undefined): boolean => {
 };
 
 // A failed session lookup is not an anonymous viewer or an expired session.
-export const isSessionStoreUnavailable = (error: ApolloError | undefined): boolean => {
+export const isSessionStoreUnavailable = (error: Pick<ApolloError, 'networkError'> | undefined): boolean => {
   const network = error?.networkError;
   if (!network || !('statusCode' in network) || network.statusCode !== 503 || !('result' in network)) return false;
   const result = network.result;

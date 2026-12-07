@@ -956,6 +956,33 @@
     },
     "generation": "Stock codegen:v2 from the composed SDL."
   },
+  "allPagesRequestAudit": {
+    "decision": "OPS-WAVE3A-REQUESTS-PER-PAGE-AUDIT. Read the forum and licensing pointers and platform upload limits in the startup configuration already mounted on those pages.",
+    "serverCommit": "1391a6d4a9d35c0db849c3c910721a8a9690fe6c",
+    "composedSDL": {
+      "sha256": "9ac1025236405dd451f9b3d217ce7e83c0af2b101ca339438b7b3b7507def728",
+      "source": "Served SDL at serverCommit plus the existing deleteSpace overlay from schemaComposition.heldWriteOverlay. The audit fields are served without overlays."
+    },
+    "operationFiles": {
+      "src/domain/platform/config/native/NativeConfig.v2.graphql": "0f753ec068f49cab155e4c5bd6b4f678b042cd311e163b4f0b0ad0dda938a754"
+    }
+  },
+  "spaceFirstLoadRequestAudit": {
+    "decision": "S03-SPACE-PAGE-REQUESTS and OPS-WAVE3A-REQUESTS-PER-PAGE-AUDIT. Share the space storage and push fields with their parent reads. Serve the invitation count and language offer from the existing pending-memberships document. Read a lean membership snapshot only on return to the foreground.",
+    "serverCommit": "8a6b484180509a381810232f847d4a0b1b01e495",
+    "composedSDL": {
+      "sha256": "afd507dfdd34151538ce3057fce8dd6da492aaac99d12bb6b2552b301ee3f46f",
+      "source": "Served SDL at serverCommit and two existing held mutations for unrelated client generation. Add the deleteSpace overlay from schemaComposition.heldWriteOverlay and type RetireResult { id: UUID! } plus extend type Mutation { retireVirtualContributor(id: UUID!): RetireResult! } in zz-client-held-retire.graphql. The audit operations use only served fields."
+    },
+    "operationFiles": {
+      "src/domain/community/pendingMembership/PendingMemberships.v2.graphql": "162478bf4ff8d83f63853425004e62eaf2d476affa5baa464964637fe0546f04",
+      "src/domain/platform/config/native/NativeConfig.v2.graphql": "0df671fe865be6b7aaa4792daa85881e4c3986b19b8c1c7fabecb5743b48f673",
+      "src/domain/space/queries/SpacePage.v2.graphql": "3c4b57794816432fbf0068b78661c612b6a4764943583b6e4959ec9eeba36eb3",
+      "src/domain/storage/StorageBucket/SpaceStorage.v2.graphql": "7cc725346fec11febca0ae13d703b92e022a2af63aa6eb1640b6b55273b2a660",
+      "src/main/pushNotifications/NativePush.v2.graphql": "761d37792dd8cf4c59fd5bd52da32e6f2099061d87360fdf1b1a3936aaead549"
+    },
+    "generation": "Run pnpm run codegen:v2 over that SDL. The schema digest concatenates files in sorted filename order."
+  },
   "nativeDocumentDraftPurpose": {
     "decision": "S20-WHITEBOARD-DRAFT-CONTEXTS",
     "serverCommit": "8c4acedd2a235b0f324ba2b0ea5ec301e901f9a8"
@@ -968,5 +995,64 @@
       "src/main/crdPages/topLevelPages/userPages/settings/assistant/UserAssistantTab.v2.graphql": "15ba48156147cf7afea98f62c66eb918dd04cf89f6c778d844d7da01dbd83989"
     },
     "generation": "Stock codegen:way-back on the collector SDL at 48052ce78b86e420afe5bdad2401a7db95a3bef1 with the held write and argument overlays and the serverCommit SDL change (setSpaceStatus, retireVirtualContributor, RetireResult). The replaced legacy documents and their generated bindings are removed."
+  },
+  "nativeAccountTransfers": {
+    "decision": "WP-W2T / S03-W2T-TRANSFERS-WAVE3A (L069/L126): one native account transfer for root spaces, innovation packs, innovation hubs and virtual contributors.",
+    "serverCommit": "f496ee95f0dac4bb21021ea0126ec2ca9d5a5b05",
+    "composedSDL": {
+      "sha256": "02dab02bc44436541f2e408e7d070cd4224fa4af67441c869c21ccd4b148be46",
+      "source": "Served SDL from serverCommit plus the existing deleteSpace held-write extension, with files concatenated in name order for the hash."
+    },
+    "operationFiles": {
+      "src/domain/platformAdmin/management/transfer/shared/AccountTransfer.v2.graphql": "1174666673fd4f0913ea6183081d865ae8a64fbee1e48a86a415129049bec28c"
+    },
+    "generation": "Stock codegen:v2 from the composed SDL. The deleted legacy documents' operation bindings were removed from the previous generated outputs."
+  },
+  "wave3aPageRequestCollapse": {
+    "decision": "OPS-WAVE3A-REQUESTS-PER-PAGE-AUDIT. Share viewer shell, Space route and active tab reads while preserving standalone selections.",
+    "serverCommit": "e3d2f5fb24b7d18583fde6d4b72af517b8441a0f",
+    "composedSDL": {
+      "sha256": "289e0db58c3cf546c4d2b834168f5d91cacac418db2adc852ad761b57510e22f",
+      "source": "Served SDL at serverCommit and the existing schemaComposition.heldWriteOverlay. Concatenate the SDL files in sorted filename order."
+    },
+    "operationFiles": {
+      "src/core/foundation/NativeFoundation.v2.graphql": "a2b77dede96f61206690ce861a564fce428909ebf42b58afc297aa3bac2d8af3",
+      "src/domain/platform/config/native/NativeConfig.v2.graphql": "bd6e571de5f09e5d7bc988acffbd5f4e53ecbec9b0123caa991fbec2ae84d0b5",
+      "src/domain/space/context/SpacePageShell.v2.graphql": "e37816f63cc66bd38190ef209dbb9bd5eea68ec54440083e10caca3652f74006",
+      "src/domain/space/queries/SpacePage.v2.graphql": "c71591978bf3059ed36b4bc5da0bf046d5b6512c627e218587771e16df7aaa41",
+      "src/main/crdPages/dashboard/v2/V2Dashboard.v2.graphql": "255f19c9bdc5ac6d55614105cd81d4b702f6e58c1f88f2e705ba8be06e2e3a06",
+      "src/main/routing/urlResolver/native/NativeRouteResolution.v2.graphql": "8c33c02d281ebae1d65a2269ae518eff4e7be45747c53a8effa699f02e2c9a16"
+    },
+    "generation": "Run pnpm run codegen:v2 against the composed SDL."
+  },
+  "wave3aSpaceFirstView": {
+    "decision": "OPS-WAVE3A-REQUESTS-PER-PAGE-AUDIT. Share startup configuration and calendar verdicts while keeping the keyed lists and viewport boundary.",
+    "serverCommit": "4691759f9f385179e29eabae837040e7ed980569",
+    "composedSDL": {
+      "sha256": "757737e71dfb6f4e176d3d0ff682d4a212a41710f49f361034af64f71c1922f5",
+      "source": "Served SDL at serverCommit and the existing schemaComposition.heldWriteOverlay. Concatenate the SDL files in sorted filename order."
+    },
+    "operationFiles": {
+      "src/core/foundation/NativeFoundation.v2.graphql": "193c2b67a13c705e8bcb7135dd85aaf25bc74363b66dd06e0b91e877bedb8e8e",
+      "src/domain/platform/config/native/NativeConfig.v2.graphql": "d45d6e0bedd2339fd62de042e2720b4e6b87fcfbfb2c71ec7a7722f4ae4c66b6",
+      "src/domain/space/queries/SpacePage.v2.graphql": "021079c53905624c8533f61983bb8da4c4457b9eec3fe091860db1b01d1dc9ce",
+      "src/domain/timeline/calendar/CalendarEvents.v2.graphql": "63d185999948099a651196ab66f0d28fd768bb577e222e3ade3654b762a6854d"
+    },
+    "generation": "Run pnpm run codegen:v2 against the composed SDL."
+  },
+  "wave3aSpaceThreeRequests": {
+    "decision": "OPS-WAVE3A-SPACE-PAGE-REQUESTS. Combine the cold route with the viewer and the configured first sidebar windows with the active stage. Retain the viewport body boundary.",
+    "serverCommit": "3864ada23328672ee404be53e35eebc98b3db557",
+    "composedSDL": {
+      "sha256": "757737e71dfb6f4e176d3d0ff682d4a212a41710f49f361034af64f71c1922f5",
+      "source": "Served SDL at serverCommit and the existing schemaComposition.heldWriteOverlay. Concatenate the SDL files in sorted filename order."
+    },
+    "operationFiles": {
+      "src/core/foundation/NativeFoundation.v2.graphql": "26e81d14a99e0809a1bbe88d021eb3a8367e69d34ae33b6a4e84482f29f8198d",
+      "src/domain/space/queries/SpacePage.v2.graphql": "776c38823fbed795423aa354bfb8bc3be635d1ef35772fc70b31bc444d50435e",
+      "src/domain/timeline/calendar/CalendarEvents.v2.graphql": "d326d371ef41dda1bc1358bc685619f2e4de881cee795b233c9ab69740f1a990",
+      "src/main/routing/urlResolver/native/NativeRouteResolution.v2.graphql": "a29c3e2c1ebdae129c33593e7a6770fe7941974e042ce69acb9649837336f8c0"
+    },
+    "generation": "Run pnpm run codegen:v2 against the composed SDL."
   }
 }

@@ -15,6 +15,7 @@ import type { ComponentType, SVGProps } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
+import { fileImageSize } from '@/crd/lib/utils';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/crd/primitives/accordion';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
@@ -120,7 +121,9 @@ export function SpaceTemplatePreview({ content }: { content: SpaceContent }) {
             {content.subspaceTemplates.map(sub => (
               <li key={sub.id} className="overflow-hidden rounded-lg border bg-card">
                 <div className="aspect-video bg-muted">
-                  {sub.bannerUrl && <img src={sub.bannerUrl} alt="" className="size-full object-cover" />}
+                  {sub.bannerUrl && (
+                    <img src={fileImageSize(sub.bannerUrl, 'card')} alt="" className="size-full object-cover" />
+                  )}
                 </div>
                 <div className="flex items-center justify-between gap-2 px-3 py-2">
                   <span className="truncate text-control">{sub.name}</span>

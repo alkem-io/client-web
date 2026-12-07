@@ -4,7 +4,7 @@ import { toLegacyConfiguration } from './legacyConfigDataMapper';
 const input = {
   languages: ['en', 'nl'],
   defaultLanguage: 'nl',
-  features: { subscriptions: true, 'landing-page': false, malformed: 'true' },
+  features: { subscriptions: true, 'landing-page': false, 'hub-subdomains': true, malformed: 'true' },
   links: [
     { key: 'domain', url: 'http://localhost:18081' },
     { key: 'support', url: 'https://support.example' },
@@ -22,6 +22,7 @@ describe('legacy config props from declared native data', () => {
     expect(result.featureFlags).toEqual([
       { name: 'SUBSCRIPTIONS', enabled: true },
       { name: 'LANDING_PAGE', enabled: false },
+      { name: 'HUB_SUBDOMAINS', enabled: true },
     ]);
   });
 

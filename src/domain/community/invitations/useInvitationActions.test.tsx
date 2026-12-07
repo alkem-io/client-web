@@ -31,7 +31,6 @@ const refetchReplies: NativeReplies = {
   V2PendingMemberships: () => ({
     viewer: { __typename: 'Viewer', id: 'user-1', pendingInvitations: [], pendingApplications: [] },
   }),
-  V2DashboardMembershipProbe: () => ({ spaces: { __typename: 'SpaceConnection', edges: [] } }),
   V2DashboardFeedSpaces: () => ({ spaces: { __typename: 'SpaceConnection', edges: [] } }),
 };
 
@@ -63,7 +62,7 @@ describe('useInvitationActions → Mutation.respondToRequest (screens-dispositio
         .slice(1)
         .map(r => r.operationName)
         .sort()
-    ).toEqual(['V2DashboardFeedSpaces', 'V2DashboardMembershipProbe', 'V2PendingMemberships']);
+    ).toEqual(['V2DashboardFeedSpaces', 'V2PendingMemberships']);
     expect(onAccept).toHaveBeenCalledWith('/space-1', expect.objectContaining({ id: 'request-1', state: 'ACCEPTING' }));
   });
 

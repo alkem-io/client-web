@@ -66,7 +66,7 @@ const actor = (id: string, actorType: string, city: string | null) => ({
   can: { __typename: 'ActorCan' as const, message: actorType === 'user' },
 });
 const can = Object.fromEntries(
-  ['read', 'update', 'delete', 'archive', 'createPost', 'createSubspace', 'createDocument', 'invite']
+  ['read', 'update', 'delete', 'archive', 'createPost', 'createEvent', 'createSubspace', 'createDocument', 'invite']
     .concat(['manageMembers', 'manageTemplates', 'upload', 'readActivity', 'saveAsTemplate', 'join', 'apply'])
     .map(flag => [flag, false])
 ) as unknown as SpaceDocumentFragment['can'];

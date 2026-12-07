@@ -1,6 +1,6 @@
 import { Presentation } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 
 type ContributionWhiteboardCardProps = {
   title: string;
@@ -30,7 +30,7 @@ export function ContributionWhiteboardCard({
     >
       {previewUrl ? (
         <img
-          src={previewUrl}
+          src={fileImageSize(previewUrl, 'card')}
           alt={title}
           className="w-full h-full object-cover transition-transform duration-500 group-hover/wb:scale-105"
         />

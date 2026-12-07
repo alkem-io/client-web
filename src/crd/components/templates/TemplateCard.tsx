@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { CollapsibleTagList } from '@/crd/components/common/CollapsibleTagList';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
 import {
@@ -120,7 +120,7 @@ export function TemplateCard({
           </div>
         ) : template.bannerUrl ? (
           <img
-            src={template.bannerUrl}
+            src={fileImageSize(template.bannerUrl, 'card')}
             alt=""
             className="size-full object-cover transition-transform group-hover:scale-105"
           />

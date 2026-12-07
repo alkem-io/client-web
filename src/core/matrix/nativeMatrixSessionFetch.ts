@@ -3,24 +3,53 @@ import { appendMatrixSyncRooms } from './matrixSyncRooms';
 
 const tabKey = 'alkemio-matrix-client-instance';
 const instancePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+let tabInstance: Promise<string> | undefined;
+
+function claimTabInstance(): Promise<string> {
+  const ready = Promise.withResolvers<string>();
+  const released = Promise.withResolvers<void>();
+  const lifetime = new AbortController();
+  const release = () => {
+    lifetime.abort();
+    released.resolve();
+    ready.reject(lifetime.signal.reason);
+    if (tabInstance === ready.promise) tabInstance = undefined;
+  };
+  window.addEventListener('pagehide', release, { once: true });
+
+  void (async () => {
+    const stored = sessionStorage.getItem(tabKey);
+    let candidate = stored && instancePattern.test(stored) ? stored : uuid();
+    while (!lifetime.signal.aborted) {
+      const claimed = await navigator.locks.request(
+        `alkemio-matrix-instance:${candidate}`,
+        { ifAvailable: true },
+        async lock => {
+          if (!lock || lifetime.signal.aborted) return false;
+          sessionStorage.setItem(tabKey, candidate);
+          ready.resolve(candidate);
+          await released.promise;
+          return true;
+        }
+      );
+      if (claimed) return;
+      candidate = uuid();
+    }
+  })().catch(error => {
+    ready.reject(error);
+    window.removeEventListener('pagehide', release);
+    release();
+  });
+  return ready.promise;
+}
 
 export async function withTabInstance(signal: AbortSignal, run: (id: string) => Promise<void>) {
-  const stored = sessionStorage.getItem(tabKey);
-  let candidate = stored && instancePattern.test(stored) ? stored : uuid();
-  while (!signal.aborted) {
-    const ran = await navigator.locks.request(
-      `alkemio-matrix-instance:${candidate}`,
-      { ifAvailable: true },
-      async lock => {
-        if (!lock || signal.aborted) return false;
-        sessionStorage.setItem(tabKey, candidate);
-        await run(candidate);
-        return true;
-      }
-    );
-    if (ran) return;
-    candidate = uuid();
-  }
+  if (signal.aborted) return;
+  // All Matrix operations in this document share the claim, even while it is being acquired.
+  tabInstance ??= claimTabInstance();
+  const claim = tabInstance;
+  const instance = await claim;
+  if (!signal.aborted && claim === tabInstance) await run(instance);
 }
 
 export function sessionEndpoint(value: string): string {

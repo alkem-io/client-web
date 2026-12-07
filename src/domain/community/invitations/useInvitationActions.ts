@@ -1,7 +1,6 @@
 import { type ApolloError, type DefaultContext, useApolloClient } from '@apollo/client';
 import {
   refetchV2DashboardFeedSpacesQuery,
-  refetchV2DashboardMembershipProbeQuery,
   refetchV2PendingMembershipsQuery,
   useV2RespondToRequestMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
@@ -60,7 +59,7 @@ const useInvitationActions = ({
         context: mutationContext,
         refetchQueries: [
           refetchV2PendingMembershipsQuery(),
-          ...(accepting ? [refetchV2DashboardMembershipProbeQuery(), refetchV2DashboardFeedSpacesQuery()] : []),
+          ...(accepting ? [refetchV2DashboardFeedSpacesQuery()] : []),
         ],
       });
       // Membership changes verdicts across many reads (upstream #10611): every accept drops what is cached, so nothing

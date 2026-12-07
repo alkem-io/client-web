@@ -48,7 +48,7 @@ it('starts a platform-session client only for the admitted viewer and aborts its
   const signedOut = foundationTestData();
   const { rerender } = render(mount(signedOut));
   expect(bootstrap).not.toHaveBeenCalled();
-  rerender(mount({ viewer: { ...viewer, matrix } }));
+  rerender(mount({ ...foundationTestData(), viewer: { ...viewer, matrix } }));
   await waitFor(() => expect(bootstrap).toHaveBeenCalledTimes(1));
 
   const [base, access, signal] = bootstrap.mock.calls[0];
@@ -71,7 +71,7 @@ it('keeps the running session when the platform session is renewed and its expir
 });
 
 it('does not start a session again when the authenticated browser is already on the logout route', () => {
-  render(mount({ viewer: { ...viewer, matrix } }, '/logout'));
+  render(mount({ ...foundationTestData(), viewer: { ...viewer, matrix } }, '/logout'));
   expect(bootstrap).not.toHaveBeenCalled();
 });
 
@@ -79,13 +79,14 @@ it('aborts the session on pagehide and restarts it only on a history-cache resto
   bootstrap.mockImplementation(async (_, __, signal) => {
     await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
   });
-  const { unmount } = render(mount({ viewer: { ...viewer, matrix } }));
+  const { unmount } = render(mount({ ...foundationTestData(), viewer: { ...viewer, matrix } }));
   expect(bootstrap).toHaveBeenCalledOnce();
   const first = bootstrap.mock.calls[0][2];
   expect(first.aborted).toBe(false);
 
   act(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
   expect(first.aborted).toBe(true);
+  expect(first.reason).toBe('pagehide');
   act(() => window.dispatchEvent(new PageTransitionEvent('pageshow')));
   expect(bootstrap).toHaveBeenCalledOnce();
 
@@ -103,7 +104,7 @@ it('aborts the session on pagehide and restarts it only on a history-cache resto
 });
 
 describe('restarting an ended or failed session', () => {
-  const admitted = { viewer: { ...viewer, matrix } };
+  const admitted = { ...foundationTestData(), viewer: { ...viewer, matrix } };
   const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
   // 0.5 makes the spread factor exactly 1, so the delays below are the nominal ones.
   beforeEach(() => void vi.spyOn(Math, 'random').mockReturnValue(0.5));

@@ -47,7 +47,7 @@ const vcs = (from: number, to: number, hasNextPage: boolean) => ({
   pageInfo: { __typename: 'PageInfo', hasNextPage, endCursor: `c${to}` },
 });
 const can = Object.fromEntries(
-  ['read', 'update', 'delete', 'archive', 'createPost', 'createSubspace', 'createDocument', 'invite']
+  ['read', 'update', 'delete', 'archive', 'createPost', 'createEvent', 'createSubspace', 'createDocument', 'invite']
     .concat(['manageMembers', 'manageTemplates', 'upload', 'readActivity', 'saveAsTemplate', 'join', 'apply'])
     .map(flag => [flag, false])
 );
@@ -65,6 +65,7 @@ const node = {
   settings: null,
   videoCallUrl: null,
   memberCount: null,
+  storage: null,
   about: {
     __typename: 'About',
     displayName: 'Space',
@@ -130,6 +131,14 @@ describe('useCrdSpaceCommunity (021 T009)', () => {
     expect(result.current.virtualContributors).toEqual([]);
     expect(result.current.guidelines).toMatchObject({ references: [], loading: false });
     expect(sent.map(operation => operation.operationName)).toEqual([]);
+  });
+
+  test('contacting leads needs no VC roster even with the entitlement', () => {
+    entitlements = [LicenseEntitlementType.SpaceFlagVirtualContributorAccess];
+    const { sent, wrapper } = setup();
+    const { result } = renderHook(() => useCrdSpaceCommunity({ skipVirtualContributors: true }), { wrapper });
+    expect(result.current.leadUsers.map(lead => lead.id)).toEqual(['lead-user']);
+    expect(sent).toEqual([]);
   });
 
   test('with the VC entitlement, 501 virtual contributors show from the members read and one continuation', async () => {

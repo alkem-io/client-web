@@ -97,6 +97,7 @@ const spaceDocument = (id: string, depth: number, overrides: Record<string, unkn
     ...base,
     createdAt: '2026-01-01T00:00:00Z',
     memberCount: 3,
+    storage: null,
     about: {
       ...base.about,
       location: null,
@@ -122,6 +123,7 @@ const spaceDocument = (id: string, depth: number, overrides: Record<string, unkn
       delete: false,
       archive: false,
       createPost: true,
+      createEvent: true,
       createDocument: false,
       invite: false,
       manageMembers: false,

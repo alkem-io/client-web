@@ -11,16 +11,6 @@ fragment V2DashboardSpaceCard on Space {
   }
 }
 
-query V2DashboardMembershipProbe {
-  spaces(filter: {membership: true}, first: 1) {
-    edges {
-      node {
-        id
-      }
-    }
-  }
-}
-
 # screens-dispositions.tsv:19303 (L011 Viewer.recentSpaces) and :19297 (home space card = Viewer.homeSpace).
 query V2DashboardRecentSpaces($first: Int!) {
   viewer {

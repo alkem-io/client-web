@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MarkdownEditor, type MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
 import { TagsInput } from '@/crd/forms/tags-input';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Input } from '@/crd/primitives/input';
 import { Label } from '@/crd/primitives/label';
@@ -201,7 +201,7 @@ export const InnovationHubAboutTab = ({
           <div className="group relative h-48 w-full overflow-hidden rounded-xl border border-border bg-muted/50">
             {values.bannerImageUrl && (
               <img
-                src={values.bannerImageUrl}
+                src={fileImageSize(values.bannerImageUrl, 'screen')}
                 alt={values.name}
                 className="h-full w-full object-cover transition-opacity group-hover:opacity-75"
               />

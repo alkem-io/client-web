@@ -43,6 +43,29 @@ describe('CalloutMediaGalleryCarousel', () => {
     vi.restoreAllMocks();
   });
 
+  test('uses the small file for a thumbnail and keeps the slide and download at their requested sizes', () => {
+    const file = '/api/files/01940000-0000-7000-8000-000000000001';
+    const external = 'https://images.example.org/second.png';
+    render(
+      <CalloutMediaGalleryCarousel
+        items={[
+          { id: 'one', uri: file, alternativeText: 'First image', download: { href: file, fileName: 'first.png' } },
+          { id: 'two', uri: external, alternativeText: 'External image' },
+        ]}
+      />
+    );
+    expect(screen.getByAltText('First image')).toHaveAttribute('src', `${file}?size=screen`);
+    expect(screen.getByRole('tab', { name: 'mediaGallery.goToImage:1' }).querySelector('img')).toHaveAttribute(
+      'src',
+      `${file}?size=small`
+    );
+    expect(screen.getByRole('tab', { name: 'mediaGallery.goToImage:2' }).querySelector('img')).toHaveAttribute(
+      'src',
+      external
+    );
+    expect(screen.getByRole('link', { name: 'mediaGallery.download' })).toHaveAttribute('href', file);
+  });
+
   test('pauses a video once the carousel moves off its slide', async () => {
     const paused: string[] = [];
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) {

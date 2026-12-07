@@ -7,6 +7,7 @@ import {
 } from '@/crd/components/callout/formStyles';
 import { ReferencesAndTagsStrip } from '@/crd/components/callout/ReferencesAndTagsStrip';
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
+import { fileImageSize } from '@/crd/lib/utils';
 import { Badge } from '@/crd/primitives/badge';
 import type { TemplateContent, TemplateFormPreview } from '../types';
 
@@ -94,7 +95,7 @@ function FramingBody({ content }: { content: CalloutContent }) {
           {content.framingMediaImages.map((img, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: read-only preview list, never reordered
             <li key={`${img.uri}-${i}`} className="aspect-video overflow-hidden rounded-md border">
-              <img src={img.uri} alt={img.alt ?? ''} className="size-full object-cover" />
+              <img src={fileImageSize(img.uri, 'card')} alt={img.alt ?? ''} className="size-full object-cover" />
             </li>
           ))}
         </ul>
@@ -132,7 +133,7 @@ function FramingBody({ content }: { content: CalloutContent }) {
       return content.framingWhiteboardPreviewImageUrl ? (
         <div className="overflow-hidden rounded-md border bg-muted">
           <img
-            src={content.framingWhiteboardPreviewImageUrl}
+            src={fileImageSize(content.framingWhiteboardPreviewImageUrl, 'screen')}
             alt={content.framingTitle || t('framingKind.whiteboard')}
             className="w-full object-contain"
           />

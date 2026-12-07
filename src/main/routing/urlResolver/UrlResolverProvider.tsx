@@ -7,7 +7,11 @@ import { AUTH_REQUIRED_PATH } from '@/core/auth/authentication/constants/authent
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import { log404NotFound } from '@/core/logging/sentry/log';
 import { setNavigationHistoryError } from '@/core/routing/NavigationHistory';
-import { routeResolutionQuery, routeResolutionVariables } from '@/core/routing/routeResolutionQuery';
+import {
+  routeResolutionQuery,
+  routeResolutionVariables,
+  settingsRouteSuffix,
+} from '@/core/routing/routeResolutionQuery';
 import Loading from '@/core/ui/loading/Loading';
 import { ROUTE_USER_ME } from '@/domain/platform/routes/constants';
 import { AncestorRedirectDispatcher } from '@/main/crdPages/error/AncestorRedirectDispatcher';
@@ -136,7 +140,7 @@ function UnresolvedRoute({
   );
 }
 
-const UrlResolverProvider = ({ children }: { children: ReactNode }) => {
+const UrlResolverProvider = ({ children, withSpacePage }: { children: ReactNode; withSpacePage?: boolean }) => {
   const { data: foundation, loading: loadingViewer } = useNativeFoundation();
   const isAuthenticated = !!foundation?.viewer.session.authenticated;
   const location = useLocation();
@@ -146,11 +150,16 @@ const UrlResolverProvider = ({ children }: { children: ReactNode }) => {
     path === `/${TopLevelRoutePath.InnovationLibrary}` ||
     path === ROUTE_USER_ME ||
     path.startsWith(`${ROUTE_USER_ME}/`);
-  const variables = routeResolutionVariables(location.pathname);
+  const variables = routeResolutionVariables(location.pathname, withSpacePage);
   const prepared = routeResolutionQuery.useResult(skip ? undefined : variables);
   const query = useNativeRouteResolutionQuery({ variables, skip: skip || !!prepared });
   const { data, error, loading } = prepared ?? query;
-  const resolution = !skip && !loading ? data?.resolve : undefined;
+  const resolvedOwner = !skip && !loading ? data?.resolve : undefined;
+  const suffix = settingsRouteSuffix(path);
+  const resolution =
+    resolvedOwner && suffix && resolvedOwner.state === ResolveState.Ok
+      ? { ...resolvedOwner, remainder: [...resolvedOwner.remainder, ...suffix.split('/').filter(Boolean)] }
+      : resolvedOwner;
 
   if (!skip && error) throw error;
   if (loadingViewer && (resolution?.state === ResolveState.NotFound || resolution?.state === ResolveState.Forbidden))

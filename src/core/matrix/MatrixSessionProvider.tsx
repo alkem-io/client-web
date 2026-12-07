@@ -55,8 +55,8 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
         () => settle(false)
       );
     };
-    const stop = () => {
-      active?.abort();
+    const stop = (reason?: 'pagehide') => {
+      active?.abort(reason);
       active = undefined;
       cancelRestart();
       setSessionEstablishing(false);
@@ -67,11 +67,12 @@ export function MatrixSession({ sessionBaseUrl }: { sessionBaseUrl: string }) {
       start();
     };
     // A document navigation doesn't unmount React before the browser cancels its in-flight requests.
-    window.addEventListener('pagehide', stop);
+    const hide = () => stop('pagehide');
+    window.addEventListener('pagehide', hide);
     window.addEventListener('pageshow', restore);
     start();
     return () => {
-      window.removeEventListener('pagehide', stop);
+      window.removeEventListener('pagehide', hide);
       window.removeEventListener('pageshow', restore);
       stop();
     };

@@ -35,9 +35,13 @@ const config = {
   platformId: '00000000-0000-0000-0000-000000000001',
   matrix: { __typename: 'ConfigMatrix', sessionBaseUrl: '/', serverName: 'matrix.example.test' },
   activityKinds: [],
+  visualConstraints: [],
   languages: ['en', 'nl'],
   defaultLanguage: 'en',
   authProviders: ['ory'],
+  vapidPublicKey: null,
+  pointers: { __typename: 'ConfigPointers', forumSpace: null, releasesCategory: null, licensing: 'licensing' },
+  storage: { __typename: 'StorageLimits', maxFileSize: 5_000_000, allowedMime: ['image/png'] },
   features: { 'landing-page': true },
   authentication: {
     __typename: 'ConfigAuthentication',
@@ -167,7 +171,10 @@ describe('foundation configuration through the existing context', () => {
     expect(options?.credentials).toBe('omit');
     expect(body.operationName).toBe('NativeConfiguration');
     expect(body.query).toMatch(/\bmatrix\s*\{\s*sessionBaseUrl\b/);
-    expect(body.query).not.toMatch(/\b(?:storage|vapidPublicKey|assistantCapabilities|notificationKinds)\b/);
+    expect(body.query).toMatch(/\bvapidPublicKey\b/);
+    expect(body.query).toMatch(/\bpointers\s*\{\s*forumSpace\s+releasesCategory\s+licensing\b/);
+    expect(body.query).toMatch(/\bstorage\s*\{\s*maxFileSize\s+allowedMime\b/);
+    expect(body.query).not.toMatch(/\b(?:assistantCapabilities|notificationKinds)\b/);
     first.unmount();
     render(<Probe />, { wrapper: Wrapper });
     await screen.findByTestId('config');

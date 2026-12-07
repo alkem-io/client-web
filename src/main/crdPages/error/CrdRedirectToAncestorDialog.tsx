@@ -5,6 +5,7 @@ import { UrlType } from '@/core/apollo/generated/graphql-schema';
 import { useNativeSpaceCardQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import useNavigate from '@/core/routing/useNavigate';
 import { CrdRedirectDialog } from '@/crd/components/error/CrdRedirectDialog';
+import { fileImageSize } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Skeleton } from '@/crd/primitives/skeleton';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
@@ -50,7 +51,7 @@ function AncestorSpaceCardSlot({ spaceId }: AncestorSpaceCardSlotProps) {
       className="flex items-center gap-3 rounded-md border bg-card p-3 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       {cardBannerUrl ? (
-        <img alt="" src={cardBannerUrl} className="size-12 rounded-md object-cover" />
+        <img alt="" src={fileImageSize(cardBannerUrl, 'small')} className="size-12 rounded-md object-cover" />
       ) : (
         <Avatar className="size-12 rounded-md">
           <AvatarImage src={avatarUrl} alt="" />

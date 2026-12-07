@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type CollaboraDocumentPreviewType, colorByType, iconByType } from '@/crd/lib/collaboraDocumentPreview';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 
 type ContributionDocumentCardProps = {
   title: string;
@@ -58,7 +58,7 @@ export function ContributionDocumentCard({
         <Icon className={cn('w-8 h-8', accentColor)} aria-hidden="true" />
         {showImage && (
           <img
-            src={previewUrl}
+            src={fileImageSize(previewUrl, 'card')}
             // Empty alt: this image is decorative — the title/author overlay
             // below and the button's own accessible name already identify
             // the card, and the type icon (still mounted underneath) plus

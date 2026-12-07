@@ -9,6 +9,7 @@ export type UseSidebarFlowStateSearchParams = {
   tagsSpaceId: string | undefined;
   /** Changing the flow state clears the text and selected tags. */
   flowStateId: string | undefined;
+  feedTags?: { data?: readonly { tag: string; count: number }[] | null; loading: boolean; unavailable: boolean };
 };
 
 export type UseSidebarFlowStateSearchResult = {
@@ -26,6 +27,7 @@ export function useSidebarFlowStateSearch({
   enabled,
   tagsSpaceId,
   flowStateId,
+  feedTags,
 }: UseSidebarFlowStateSearchParams): UseSidebarFlowStateSearchResult {
   const [searchedFlowStateId, setSearchedFlowStateId] = useState(flowStateId);
   const [text, setText] = useState('');
@@ -40,9 +42,9 @@ export function useSidebarFlowStateSearch({
   // spaceTags reads the current flow state's tags directly (021 DEP-021-SEARCH).
   const spaceTags = useSpaceTagsQuery({
     variables: { space: tagsSpaceId ?? '', stage: flowStateId },
-    skip: !enabled || !tagsSpaceId,
+    skip: !enabled || !tagsSpaceId || !!feedTags,
   });
-  const allTags = (spaceTags.data?.spaceTags ?? [])
+  const allTags = (feedTags?.data ?? spaceTags.data?.spaceTags ?? [])
     .slice()
     .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
     .map(({ tag }) => tag);
@@ -52,8 +54,8 @@ export function useSidebarFlowStateSearch({
       onTextChange: setText,
       appliedText,
       allTags,
-      tagsLoading: spaceTags.loading,
-      tagsUnavailable: spaceTags.error !== undefined,
+      tagsLoading: feedTags?.loading ?? spaceTags.loading,
+      tagsUnavailable: feedTags?.unavailable ?? spaceTags.error !== undefined,
       selectedTags: tags,
       onToggleTag: (tag: string) =>
         setTags(prev => (prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])),

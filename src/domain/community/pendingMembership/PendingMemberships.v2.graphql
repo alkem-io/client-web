@@ -55,9 +55,22 @@ query V2PendingMemberships {
     id
     pendingInvitations {
       ...V2PendingMembershipRequest
+      language
     }
     pendingApplications {
       ...V2PendingMembershipRequest
     }
+  }
+}
+
+# Foreground revalidation compares authority, without hydrating the dashboard or invitation dialog.
+query V2MembershipSnapshot {
+  viewer {
+    id
+    actor {
+      id
+      ... on User { memberships { roles space { id } } }
+    }
+    pendingInvitations { id }
   }
 }

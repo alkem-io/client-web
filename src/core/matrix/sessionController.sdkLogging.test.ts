@@ -8,7 +8,10 @@ const { quietSdkLogging, createClient } = vi.hoisted(() => ({
 vi.mock('matrix-js-sdk', () => ({ ClientEvent: {}, HttpApiEvent: {}, SyncState: {}, createClient }));
 vi.mock('./sdkLogging', () => ({ quietSdkLogging }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  window.dispatchEvent(new Event('pagehide'));
+  vi.unstubAllGlobals();
+});
 
 it('quiets SDK diagnostics before a session can issue its identity request', async () => {
   const expected = new Error('identity service unavailable');

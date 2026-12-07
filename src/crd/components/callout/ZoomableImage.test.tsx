@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { clampZoom, MAX_ZOOM, ZoomableImage, type ZoomableImageHandle } from './ZoomableImage';
@@ -29,6 +29,64 @@ describe('clampZoom', () => {
 });
 
 describe('ZoomableImage', () => {
+  test('loads the original only beyond the preview resolution, retaining the transform after it decodes', () => {
+    const handle = createRef<ZoomableImageHandle>();
+    const { container } = render(
+      <ZoomableImage ref={handle} src="/screen.png" original="/original.png" alt="picture" active={true} />
+    );
+    const preview = screen.getByRole('img', { name: 'picture' });
+    Object.defineProperties(preview, {
+      offsetWidth: { value: 300 },
+      naturalWidth: { value: 450 },
+      naturalHeight: { value: 300 },
+    });
+    preview.style.width = '300px';
+    preview.style.height = '200px';
+    fireEvent.load(preview);
+    act(() => handle.current?.zoomIn());
+    expect(container.querySelector('img[src="/original.png"]')).toBeNull();
+
+    act(() => handle.current?.zoomIn());
+    act(() => handle.current?.pan(1, 0));
+    const transform = preview.style.transform;
+    const original = container.querySelector('img[src="/original.png"]') as HTMLImageElement;
+    expect(original).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'picture' })).toBe(preview);
+    fireEvent.load(original);
+    expect(screen.getByRole('img', { name: 'picture' })).toBe(original);
+    expect(original.style.transform).toBe(transform);
+    act(() => handle.current?.zoomOut());
+    expect(screen.getByRole('img', { name: 'picture' })).toBe(original);
+  });
+
+  test('checks fullscreen and device pixels and keeps the preview if the original fails to decode', () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    try {
+      const { container } = render(
+        <ZoomableImage src="/screen.png" original="/original.heic" alt="picture" active={true} />
+      );
+      const preview = screen.getByRole('img', { name: 'picture' });
+      Object.defineProperties(preview, {
+        offsetWidth: { value: 250 },
+        naturalWidth: { value: 500 },
+        naturalHeight: { value: 500 },
+      });
+      preview.style.width = '250px';
+      preview.style.height = '250px';
+      fireEvent.load(preview);
+      expect(container.querySelector('img[src="/original.heic"]')).toBeNull();
+      preview.style.height = '251px';
+      fireEvent(document, new Event('fullscreenchange'));
+      const original = container.querySelector('img[src="/original.heic"]') as HTMLImageElement;
+      expect(original).toBeInTheDocument();
+      fireEvent.error(original);
+      fireEvent(window, new Event('resize'));
+      expect(screen.getByRole('img', { name: 'picture' })).toBe(preview);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   // jsdom (ours, newer than upstream's) serializes translate(Xpx, 0px) as translate(Xpx); compare the value, not the form.
   const transformOf = (element: HTMLElement) =>
     element.style.transform.replace(/translate\(([^,)]+)\)/, 'translate($1, 0px)');
@@ -36,7 +94,7 @@ describe('ZoomableImage', () => {
   const setup = (active = true) => {
     const view = render(<ZoomableImage src="https://alkem.io/i.png" alt="picture" active={active} />);
     const image = screen.getByRole('img', { name: 'picture' });
-    const frame = image.parentElement as HTMLElement;
+    const frame = image.parentElement?.parentElement as HTMLElement;
     // jsdom lays nothing out, so give the image and its frame a size.
     Object.defineProperty(image, 'offsetWidth', { configurable: true, value: 300 });
     Object.defineProperty(image, 'offsetHeight', { configurable: true, value: 200 });
@@ -167,7 +225,7 @@ describe('ZoomableImage', () => {
       />
     );
     const image = screen.getByRole('img', { name: 'picture' });
-    const frame = image.parentElement as HTMLElement;
+    const frame = image.parentElement?.parentElement as HTMLElement;
     Object.defineProperty(image, 'offsetWidth', { configurable: true, value: 300 });
     Object.defineProperty(image, 'offsetHeight', { configurable: true, value: 200 });
     Object.defineProperty(frame, 'clientWidth', { configurable: true, value: 300 });

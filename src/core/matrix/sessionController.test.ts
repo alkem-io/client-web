@@ -33,6 +33,7 @@ describe('the Matrix platform session', () => {
   });
   afterEach(() => {
     stopActiveSession();
+    window.dispatchEvent(new Event('pagehide'));
     vi.unstubAllGlobals();
     sessionStorage.clear();
   });
@@ -79,8 +80,19 @@ describe('the Matrix platform session', () => {
     expect(first).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
     expect(sync.makeTxnId()).not.toBe(first);
 
-    expect(stopActiveSession()).toBe(true);
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetch);
+    lifetime.abort('pagehide');
     await running;
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(new URL('/api/auth/matrix/instance', location.href).href, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: {
+        'X-Alkemio-Client': 'web',
+        'X-Alkemio-Client-Instance': sessionStorage.getItem('alkemio-matrix-client-instance'),
+      },
+    });
     expect(getActiveClient()).toBe(null);
     expect(sync.stopClient).toHaveBeenCalledOnce();
   });

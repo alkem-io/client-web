@@ -8,6 +8,8 @@ import { usePageTitle } from '@/core/routing/usePageTitle';
 import Loading from '@/core/ui/loading/Loading';
 import type { BreadcrumbTrailItem } from '@/crd/components/common/BreadcrumbsTrail';
 import { InnovationHubHome } from '@/crd/components/innovationHub/InnovationHubHome';
+import { useConfig } from '@/domain/platform/config/useConfig';
+import usePlatformOrigin from '@/domain/platform/routes/usePlatformOrigin';
 import { buildInnovationHubUrl } from '@/main/routing/urlBuilders';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { useSetBreadcrumbs } from '@/main/ui/breadcrumbs/BreadcrumbsContext';
@@ -26,31 +28,10 @@ type CrdInnovationHubHomePageProps = {
   innovationHubIdFromSubdomain?: string;
 };
 
-/**
- * On production, when the visitor lands on the path-based `/hub/<slug>` route,
- * redirect them to the hub's dedicated subdomain so the URL bar reflects the
- * brand they're on. On development we skip the redirect (no real subdomains
- * exist on `localhost`).
- *
- * The subdomain branch (server already resolved the hub from the host header)
- * never triggers this effect because `innovationHubIdFromSubdomain` is set.
- */
-function useRedirectToHubSubdomain(hubSubdomain: string | undefined, isPathEntry: boolean, ready: boolean) {
-  useEffect(() => {
-    if (!ready || !isPathEntry || !hubSubdomain) return;
-    if (import.meta.env.MODE !== 'production') return;
-    const { hostname } = window.location;
-    // Skip if we're already on the right subdomain. Heuristic: the hostname
-    // starts with `${subdomain}.`. Conservative — we only redirect when the
-    // current host clearly isn't the subdomain.
-    if (hostname.startsWith(`${hubSubdomain}.`)) return;
-    // Subdomain origin building lives in urlBuilders (buildInnovationHubUrl).
-    window.location.replace(buildInnovationHubUrl(hubSubdomain));
-  }, [hubSubdomain, isPathEntry, ready]);
-}
-
 const CrdInnovationHubHomePage = ({ innovationHubIdFromSubdomain }: CrdInnovationHubHomePageProps) => {
   const { innovationHubId, loading: resolverLoading } = useUrlResolver();
+  const { isFeatureEnabled } = useConfig();
+  const platformOrigin = usePlatformOrigin();
   useEnableSpaceFullWidth();
   // Mirror the Spaces home: a banner-overlay topbar that goes transparent over
   // the banner until the user scrolls. The page slides under by `-mt-16`.
@@ -69,7 +50,14 @@ const CrdInnovationHubHomePage = ({ innovationHubIdFromSubdomain }: CrdInnovatio
   // so it must NOT block on `resolverLoading` — on a real hub subdomain the resolver
   // never resolves `/home` to a handled type and its `loading` stays true forever.
   const isPathEntry = !innovationHubIdFromSubdomain;
-  useRedirectToHubSubdomain(hub?.subdomain ?? undefined, isPathEntry, !loading && !resolverLoading);
+  const redirectToHubHost = isFeatureEnabled('HUB_SUBDOMAINS');
+  const subdomain = hub?.subdomain ?? undefined;
+  useEffect(() => {
+    if (!redirectToHubHost || !isPathEntry || loading || resolverLoading || import.meta.env.MODE !== 'production')
+      return;
+    const target = buildInnovationHubUrl(subdomain, platformOrigin);
+    if (target && target !== window.location.origin) window.location.replace(target);
+  }, [isPathEntry, loading, resolverLoading, subdomain, platformOrigin, redirectToHubHost]);
 
   // Browser tab title: "[Hub Name] | Alkemio". Covers both entry points —
   // the subdomain branch (data from `innovationHubIdFromSubdomain`) and the

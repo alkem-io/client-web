@@ -38,7 +38,7 @@ it('takes the Updates room from the existing tree and opens its Matrix timeline'
   const { result, rerender } = renderHook(({ open }) => useCrdCommunityUpdates('space', false, open), {
     initialProps: { open: false },
   });
-  expect(useSpaceNavigation).toHaveBeenCalledWith('space');
+  expect(useSpaceNavigation).toHaveBeenCalledWith('space', undefined);
   expect(useNativeRoomTimeline).toHaveBeenCalledWith('updates', true);
   expect(result.current.roomId).toBe('updates');
   expect(result.current.total).toBe(12);
@@ -48,7 +48,7 @@ it('takes the Updates room from the existing tree and opens its Matrix timeline'
 
 it('leaves the room unselected when the configured sidebar has no Updates widget', () => {
   renderHook(() => useCrdCommunityUpdates('space', true));
-  expect(useSpaceNavigation).toHaveBeenCalledWith(undefined);
+  expect(useSpaceNavigation).toHaveBeenCalledWith(undefined, undefined);
   expect(useNativeRoomTimeline).toHaveBeenCalledWith(undefined, true);
 });
 

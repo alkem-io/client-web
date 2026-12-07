@@ -1,118 +1,22 @@
-import { ApolloError } from '@apollo/client';
-import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import {
-  useSpaceTransferLookupQuery,
-  useSpaceTransferUrlResolveQuery,
-  useTransferSpaceToAccountMutation,
-} from '@/core/apollo/generated/apollo-hooks';
-import { AuthorizationPrivilege, SpaceLevel, UrlResolverResultState } from '@/core/apollo/generated/graphql-schema';
-import { useNotification } from '@/core/ui/notifications/useNotification';
 import useAccountOwnerByUrl from '../shared/useAccountOwnerByUrl';
-import toFullUrl from '../toFullUrl';
+import { useTransferResource } from '../shared/useTransferResource';
 
-const useTransferSpace = () => {
-  const { t } = useTranslation('crd-common');
-  const notify = useNotification();
-  const [spaceUrl, setSpaceUrl] = useState('');
-  const [mutationCompleted, setMutationCompleted] = useState(false);
-
-  // Resolve space URL
-  const { data: spaceResolveData, loading: spaceResolveLoading } = useSpaceTransferUrlResolveQuery({
-    variables: { url: spaceUrl },
-    skip: !spaceUrl,
-  });
-
-  const spaceResolved = spaceResolveData?.urlResolver;
-  const resolvedSpaceId = spaceResolved?.space?.id;
-  const resolvedSpaceLevel = spaceResolved?.space?.level;
-
-  // Fetch space details
-  const { data: spaceData, loading: spaceLoading } = useSpaceTransferLookupQuery({
-    variables: { spaceId: resolvedSpaceId! },
-    skip: !resolvedSpaceId,
-  });
-
-  const space = spaceData?.lookup.space;
-  const hasSpaceTransferOffer = space?.account?.authorization?.myPrivileges?.includes(
-    AuthorizationPrivilege.TransferResourceOffer
-  );
-
-  // Resolve account owner URL — extracted into a shared hook (client-1) so
-  // `AccountTargetTransfer` can reuse the same URL → owner resolution as a
-  // fallback when the account search is denied.
-  const {
-    accountOwner,
-    ownerError,
-    ownerLoading: ownerIsLoading,
-    submit: handleAccountOwnerSubmit,
-  } = useAccountOwnerByUrl();
-
-  const hasAccountTransferAccept = accountOwner?.accountAuthorization?.myPrivileges?.includes(
-    AuthorizationPrivilege.TransferResourceAccept
-  );
-
-  const [transferSpaceMutation, { loading: transferLoading }] = useTransferSpaceToAccountMutation();
-
-  const isLoading = spaceResolveLoading || spaceLoading;
-
-  const spaceError = isLoading
-    ? undefined
-    : spaceResolved?.state === UrlResolverResultState.NotFound
-      ? ('pages.admin.transferSpace.urlNotFound' as const)
-      : spaceResolved && !resolvedSpaceId
-        ? ('pages.admin.transferSpace.urlNotSpace' as const)
-        : resolvedSpaceLevel !== undefined && resolvedSpaceLevel !== SpaceLevel.L0
-          ? ('pages.admin.transferSpace.notL0Space' as const)
-          : undefined;
-
-  const handleSpaceSubmit = (url: string) => {
-    setMutationCompleted(false);
-    setSpaceUrl(toFullUrl(url));
-  };
-
-  const handleOwnerSubmit = (url: string) => {
-    setMutationCompleted(false);
-    handleAccountOwnerSubmit(url);
-  };
-
-  // Never throws: the page has nowhere to render a thrown error for this hook. A rejected
-  // mutation is reported by the global error handler, with the server's reason.
-  const handleTransfer = async () => {
-    if (!space?.id || !accountOwner?.accountId) return;
-    try {
-      const result = await transferSpaceMutation({
-        variables: { spaceId: space.id, targetAccountId: accountOwner.accountId },
-      });
-      if (!result.data?.transferSpaceToAccount?.id) {
-        throw new Error('Transfer failed');
-      }
-      setMutationCompleted(true);
-      notify(t('pages.admin.transferSpace.successMessage'), 'success');
-    } catch (error) {
-      if (!(error instanceof ApolloError)) {
-        notify(t('pages.admin.transferSpace.errorMessage'), 'error');
-      }
-    }
-  };
-
-  const isL0Space = resolvedSpaceLevel === SpaceLevel.L0;
-
+export default function useTransferSpace() {
+  const source = useTransferResource('Space');
+  const owner = useAccountOwnerByUrl();
   return {
-    space: mutationCompleted ? undefined : space,
-    accountOwner: mutationCompleted ? undefined : accountOwner,
-    isL0Space,
-    hasSpaceTransferOffer,
-    hasAccountTransferAccept,
-    spaceLoading: isLoading,
-    ownerLoading: ownerIsLoading,
-    transferLoading,
-    spaceError,
-    ownerError,
-    handleSpaceSubmit,
-    handleAccountOwnerSubmit: handleOwnerSubmit,
-    handleTransfer,
+    space: source.resource,
+    accountOwner: owner.accountOwner,
+    spaceError: source.error,
+    ownerError: owner.ownerError,
+    spaceLoading: source.loading,
+    ownerLoading: owner.ownerLoading,
+    transferLoading: source.transferLoading,
+    handleSpaceSubmit: source.handleResolve,
+    handleAccountOwnerSubmit: owner.submit,
+    handleTransfer: async () => {
+      const account = owner.accountOwner?.accountId;
+      if (account && (await source.handleTransfer(account))) owner.reset();
+    },
   };
-};
-
-export default useTransferSpace;
+}

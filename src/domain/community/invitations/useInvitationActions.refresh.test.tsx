@@ -54,7 +54,6 @@ const setup = ({
     V2PendingMemberships: () => ({
       viewer: { __typename: 'Viewer', id: 'user-1', pendingInvitations: [], pendingApplications: [] },
     }),
-    V2DashboardMembershipProbe: () => ({ spaces: { __typename: 'SpaceConnection', edges: [] } }),
     V2DashboardFeedSpaces: () => ({ spaces: { __typename: 'SpaceConnection', edges: [] } }),
     ActiveProbe: () => {
       probeCalls += 1;
@@ -164,7 +163,6 @@ describe('useInvitationActions refresh after an answer (upstream #10611, native)
       V2PendingMemberships: () => ({
         viewer: { __typename: 'Viewer', id: 'user-1', pendingInvitations: [], pendingApplications: [] },
       }),
-      V2DashboardMembershipProbe: () => ({ spaces: { __typename: 'SpaceConnection', edges: [] } }),
       V2DashboardFeedSpaces: () => ({ spaces: { __typename: 'SpaceConnection', edges: [] } }),
       SpaceShell: () => ({ space: { __typename: 'Space', id: 'space-1' } }),
       SpacePrivilegesProbe: () => ({ space: { __typename: 'Space', id: 'space-1', myPrivileges: privileges } }),

@@ -1,91 +1,41 @@
 import { useState } from 'react';
-import {
-  useAccountOwnerUrlResolveQuery,
-  useOrganizationAccountLookupQuery,
-  useUserAccountLookupQuery,
-} from '@/core/apollo/generated/apollo-hooks';
-import { UrlResolverResultState } from '@/core/apollo/generated/graphql-schema';
+import { useNativeTransferOwnerQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import type TranslationKey from '@/core/i18n/utils/TranslationKey';
 import toFullUrl from '../toFullUrl';
 
 export type AccountOwner = {
   name: string | undefined;
   accountId: string | undefined;
-  accountAuthorization: { myPrivileges?: string[] | null } | null | undefined;
-  type: 'user' | 'organization';
 };
 
-/**
- * client-1: resolves an account owner (user or organization) from a
- * URL — extracted out of `useTransferSpace` so the same URL → owner
- * resolution can be reused by `AccountTargetTransfer`'s search-denied
- * fallback (client-1). Behaviour is unchanged from the original inline
- * logic in `useTransferSpace.ts:39-85`.
- */
-const useAccountOwnerByUrl = () => {
-  const [accountOwnerUrl, setAccountOwnerUrl] = useState('');
+export default function useAccountOwnerByUrl() {
+  const [url, setUrl] = useState('');
+  const { data, error, loading } = useNativeTransferOwnerQuery({ variables: { url }, skip: !url });
+  const result = data?.resolve;
+  const node = result?.node;
+  const isOwner =
+    result?.state === 'OK' &&
+    result.remainder.length === 0 &&
+    (node?.__typename === 'User' || node?.__typename === 'Organization');
+  const accountOwner: AccountOwner | undefined =
+    url && !loading && !error && isOwner && node.account?.canAcceptTransfer
+      ? { name: node.about.displayName ?? undefined, accountId: node.account.id }
+      : undefined;
 
-  const { data: ownerResolveData, loading: ownerResolveLoading } = useAccountOwnerUrlResolveQuery({
-    variables: { url: accountOwnerUrl },
-    skip: !accountOwnerUrl,
-  });
+  let ownerError: TranslationKey | undefined;
+  if (!loading && url) {
+    if (error) ownerError = 'apollo.errors.generic' as const;
+    else if (result?.state === 'NOT_FOUND') ownerError = 'pages.admin.transferSpace.urlNotFound' as const;
+    else if (result?.state === 'FORBIDDEN' || (isOwner && !accountOwner)) {
+      ownerError = 'pages.admin.transferSpace.accountNotAccessible' as const;
+    } else if (result && !isOwner) ownerError = 'pages.admin.transferSpace.urlNotUserOrOrg' as const;
+  }
 
-  const ownerResolved = ownerResolveData?.urlResolver;
-  const resolvedUserId = ownerResolved?.userId;
-  const resolvedOrganizationId = ownerResolved?.organizationId;
-
-  const { data: userData, loading: userLoading } = useUserAccountLookupQuery({
-    variables: { userId: resolvedUserId! },
-    skip: !resolvedUserId,
-  });
-
-  const { data: orgData, loading: orgLoading } = useOrganizationAccountLookupQuery({
-    variables: { organizationId: resolvedOrganizationId! },
-    skip: !resolvedOrganizationId,
-  });
-
-  const accountOwner: AccountOwner | undefined = (() => {
-    if (resolvedUserId) {
-      const user = userData?.lookup.user;
-      return {
-        name: user?.profile?.displayName,
-        accountId: user?.account?.id,
-        accountAuthorization: user?.account?.authorization,
-        type: 'user' as const,
-      };
-    }
-    if (resolvedOrganizationId) {
-      const org = orgData?.lookup.organization;
-      return {
-        name: org?.profile?.displayName,
-        accountId: org?.account?.id,
-        accountAuthorization: org?.account?.authorization,
-        type: 'organization' as const,
-      };
-    }
-    return undefined;
-  })();
-
-  const ownerLoading = ownerResolveLoading || userLoading || orgLoading;
-
-  const ownerError = ownerLoading
-    ? undefined
-    : ownerResolved?.state === UrlResolverResultState.NotFound
-      ? ('pages.admin.transferSpace.urlNotFound' as const)
-      : ownerResolved && !resolvedUserId && !resolvedOrganizationId
-        ? ('pages.admin.transferSpace.urlNotUserOrOrg' as const)
-        : // client-1: the URL resolved to a real user/organization, but that
-          // owner has no accessible account (e.g. the operator lacks the
-          // privilege to see it) — distinct from "not found"/"not a
-          // user-or-org", so it gets its own, more accurate message.
-          accountOwner && !accountOwner.accountId
-          ? ('pages.admin.transferSpace.accountNotAccessible' as const)
-          : undefined;
-
-  const submit = (url: string) => {
-    setAccountOwnerUrl(toFullUrl(url));
+  return {
+    accountOwner,
+    ownerError,
+    ownerLoading: loading,
+    submit: (value: string) => setUrl(toFullUrl(value)),
+    reset: () => setUrl(''),
   };
-
-  return { accountOwner, ownerError, ownerLoading, submit };
-};
-
-export default useAccountOwnerByUrl;
+}

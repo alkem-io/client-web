@@ -22,8 +22,9 @@ query SpacePageWithPost($space: UUID!, $withSpace: Boolean!, $post: UUID!) {
 }
 
 # Legacy loads the active tab's ordered list before observing the cards.
-query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, $phaseMetadata: Boolean! = false) {
+query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, $phaseMetadata: Boolean! = false, $withTags: Boolean! = false, $withNavigation: Boolean! = false, $treeFirst: Int! = 500, $withCalendar: Boolean! = false, $withVirtualContributors: Boolean! = false, $membersFirst: Int! = 500) {
   spacePosts(space: $space, stage: $stage, order: MANUAL, first: $first, after: $after) {
+    tagCounts @include(if: $withTags) { tag count }
     edges {
       cursor
       node {
@@ -39,6 +40,20 @@ query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, 
     }
     pageInfo { hasNextPage endCursor }
   }
+  spaceEvents(space: $space, includeSubspaces: true, first: 500) @include(if: $withCalendar) {
+    ...NativeCalendarWindow
+  }
+  members(resource: $space, actorType: "virtual_contributor", first: $membersFirst) @include(if: $withVirtualContributors) {
+    ...SpaceVirtualContributorWindow
+  }
+  tree: subtree(
+    root: $space
+    maxDepth: 1
+    types: ["space", "room"]
+    kinds: ["updates"]
+    kindTypes: ["room"]
+    first: $treeFirst
+  ) @include(if: $withNavigation) { ...SpaceNavigationRows }
 }
 
 # Sidebar navigation and Updates need direct child spaces and rooms only.
@@ -51,19 +66,21 @@ query SpaceNavigation($space: UUID!, $treeFirst: Int!, $after: String) {
     kindTypes: ["room"]
     first: $treeFirst
     after: $after
-  ) {
-    edges {
-      cursor
-      node {
-        id entityType
-        ...NativeSubspaceCard
-        ... on Space { subspaceSortOrder: sortOrder }
-        ... on Room { kind messageCount }
-      }
+  ) { ...SpaceNavigationRows }
+}
+
+fragment SpaceNavigationRows on NodeConnection {
+  edges {
+    cursor
+    node {
+      id entityType
+      ...NativeSubspaceCard
+      ... on Space { subspaceSortOrder: sortOrder }
+      ... on Room { kind messageCount }
     }
-    pageInfo { hasNextPage endCursor }
-    totalCount
   }
+  pageInfo { hasNextPage endCursor }
+  totalCount
 }
 
 query SpacePostResponses($post: UUID!, $first: Int!, $after: String, $mine: Boolean! = false, $order: PostOrder! = MANUAL) {
@@ -120,9 +137,13 @@ query SpaceTree($space: UUID!, $treeFirst: Int!, $after: String) {
 # does not serve it the widget says "not available yet" in place. Continued with `after`.
 query SpaceVirtualContributors($space: UUID!, $membersFirst: Int!, $after: String) {
   members(resource: $space, actorType: "virtual_contributor", first: $membersFirst, after: $after) {
-    edges { cursor node { id actor { ...ActorIdentity } } }
-    pageInfo { hasNextPage endCursor }
+    ...SpaceVirtualContributorWindow
   }
+}
+
+fragment SpaceVirtualContributorWindow on MemberConnection {
+  edges { cursor node { id actor { ...ActorIdentity } } }
+  pageInfo { hasNextPage endCursor }
 }
 
 fragment SpacePageRoots on Query {
@@ -161,6 +182,7 @@ fragment SpaceDocument on Space {
   settings
   videoCallUrl
   memberCount
+  ...SpaceUploadSettings
   about {
     displayName
     tagline
@@ -180,10 +202,9 @@ fragment SpaceDocument on Space {
   membership { roles status request { id state direction message createdAt createdBy { ...ActorIdentity } } }
   parent { id url can { join apply } membership { status } }
   entitlements { name }
+  ...CalendarSpaceCan
   can {
     read
-    update
-    delete
     archive
     createPost
     createSubspace

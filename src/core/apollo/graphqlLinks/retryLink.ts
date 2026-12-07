@@ -1,6 +1,7 @@
 import type { Operation } from '@apollo/client';
 import { RetryLink } from '@apollo/client/link/retry';
 import { getMainDefinition } from '@apollo/client/utilities';
+import { isSessionStoreUnavailable } from '../v2/isSessionStoreUnavailable';
 
 // any is in Apollo types
 export const retryIf = (error: any, operation: Operation) => {
@@ -15,6 +16,13 @@ export const retryIf = (error: any, operation: Operation) => {
   if (definition.kind === 'OperationDefinition' && definition.operation === 'mutation') {
     return false;
   }
+
+  // Let the configuration provider load without credentials while the session store is down.
+  if (
+    ['V2Foundation', 'V2SpaceStartup'].includes(operation.operationName) &&
+    isSessionStoreUnavailable({ networkError: error })
+  )
+    return false;
 
   // 422: the native server's schema validation refused the operation (a field or argument it does not declare yet);
   // the same request is refused again, so a read it does not serve yet is asked once (spaces 2026-11-26, no retries).

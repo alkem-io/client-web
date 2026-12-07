@@ -1174,7 +1174,6 @@ export type MutationKeySpecifier = (
   | 'resetPushBadgeCount'
   | 'respondToRequest'
   | 'restoreActor'
-  | 'retireVirtualContributor'
   | 'revokeApiKey'
   | 'revokeOffer'
   | 'revokePlan'
@@ -1196,6 +1195,7 @@ export type MutationKeySpecifier = (
   | 'setSpaceStatus'
   | 'setTemplateDefault'
   | 'subscribePush'
+  | 'transfer'
   | 'unsubscribePush'
   | 'updateActor'
   | 'updateAgent'
@@ -1269,7 +1269,6 @@ export type MutationFieldPolicy = {
   resetPushBadgeCount?: FieldPolicy<any> | FieldReadFunction<any>;
   respondToRequest?: FieldPolicy<any> | FieldReadFunction<any>;
   restoreActor?: FieldPolicy<any> | FieldReadFunction<any>;
-  retireVirtualContributor?: FieldPolicy<any> | FieldReadFunction<any>;
   revokeApiKey?: FieldPolicy<any> | FieldReadFunction<any>;
   revokeOffer?: FieldPolicy<any> | FieldReadFunction<any>;
   revokePlan?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1291,6 +1290,7 @@ export type MutationFieldPolicy = {
   setSpaceStatus?: FieldPolicy<any> | FieldReadFunction<any>;
   setTemplateDefault?: FieldPolicy<any> | FieldReadFunction<any>;
   subscribePush?: FieldPolicy<any> | FieldReadFunction<any>;
+  transfer?: FieldPolicy<any> | FieldReadFunction<any>;
   unsubscribePush?: FieldPolicy<any> | FieldReadFunction<any>;
   updateActor?: FieldPolicy<any> | FieldReadFunction<any>;
   updateAgent?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1646,10 +1646,17 @@ export type PostCanFieldPolicy = {
   update?: FieldPolicy<any> | FieldReadFunction<any>;
   vote?: FieldPolicy<any> | FieldReadFunction<any>;
 };
-export type PostConnectionKeySpecifier = ('edges' | 'pageInfo' | 'totalCount' | PostConnectionKeySpecifier)[];
+export type PostConnectionKeySpecifier = (
+  | 'edges'
+  | 'pageInfo'
+  | 'tagCounts'
+  | 'totalCount'
+  | PostConnectionKeySpecifier
+)[];
 export type PostConnectionFieldPolicy = {
   edges?: FieldPolicy<any> | FieldReadFunction<any>;
   pageInfo?: FieldPolicy<any> | FieldReadFunction<any>;
+  tagCounts?: FieldPolicy<any> | FieldReadFunction<any>;
   totalCount?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type PostEdgeKeySpecifier = ('cursor' | 'node' | PostEdgeKeySpecifier)[];
@@ -1843,10 +1850,6 @@ export type ResolveResultFieldPolicy = {
   remainder?: FieldPolicy<any> | FieldReadFunction<any>;
   space?: FieldPolicy<any> | FieldReadFunction<any>;
   state?: FieldPolicy<any> | FieldReadFunction<any>;
-};
-export type RetireResultKeySpecifier = ('id' | RetireResultKeySpecifier)[];
-export type RetireResultFieldPolicy = {
-  id?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type RolePolicyKeySpecifier = (
   | 'actorType'
@@ -2327,6 +2330,7 @@ export type ViewerKeySpecifier = (
   | 'id'
   | 'language'
   | 'matrix'
+  | 'pageStatus'
   | 'pendingApplications'
   | 'pendingInvitations'
   | 'platformPrivileges'
@@ -2346,6 +2350,7 @@ export type ViewerFieldPolicy = {
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   language?: FieldPolicy<any> | FieldReadFunction<any>;
   matrix?: FieldPolicy<any> | FieldReadFunction<any>;
+  pageStatus?: FieldPolicy<any> | FieldReadFunction<any>;
   pendingApplications?: FieldPolicy<any> | FieldReadFunction<any>;
   pendingInvitations?: FieldPolicy<any> | FieldReadFunction<any>;
   platformPrivileges?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -2354,6 +2359,19 @@ export type ViewerFieldPolicy = {
   recentSpaces?: FieldPolicy<any> | FieldReadFunction<any>;
   secondFactorRequirement?: FieldPolicy<any> | FieldReadFunction<any>;
   session?: FieldPolicy<any> | FieldReadFunction<any>;
+  unread?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ViewerPageStatusKeySpecifier = (
+  | 'pendingApplications'
+  | 'pendingInvitations'
+  | 'secondFactorRequirement'
+  | 'unread'
+  | ViewerPageStatusKeySpecifier
+)[];
+export type ViewerPageStatusFieldPolicy = {
+  pendingApplications?: FieldPolicy<any> | FieldReadFunction<any>;
+  pendingInvitations?: FieldPolicy<any> | FieldReadFunction<any>;
+  secondFactorRequirement?: FieldPolicy<any> | FieldReadFunction<any>;
   unread?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type VisualConstraintKeySpecifier = (
@@ -2898,10 +2916,6 @@ export type StrictTypedTypePolicies = {
     keyFields?: false | ResolveResultKeySpecifier | (() => undefined | ResolveResultKeySpecifier);
     fields?: ResolveResultFieldPolicy;
   };
-  RetireResult?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
-    keyFields?: false | RetireResultKeySpecifier | (() => undefined | RetireResultKeySpecifier);
-    fields?: RetireResultFieldPolicy;
-  };
   RolePolicy?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | RolePolicyKeySpecifier | (() => undefined | RolePolicyKeySpecifier);
     fields?: RolePolicyFieldPolicy;
@@ -3033,6 +3047,10 @@ export type StrictTypedTypePolicies = {
   Viewer?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | ViewerKeySpecifier | (() => undefined | ViewerKeySpecifier);
     fields?: ViewerFieldPolicy;
+  };
+  ViewerPageStatus?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | ViewerPageStatusKeySpecifier | (() => undefined | ViewerPageStatusKeySpecifier);
+    fields?: ViewerPageStatusFieldPolicy;
   };
   VisualConstraint?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | VisualConstraintKeySpecifier | (() => undefined | VisualConstraintKeySpecifier);

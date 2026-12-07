@@ -58,6 +58,7 @@ const space = (sortMode: string) => ({
   settings: { sort_mode: sortMode },
   videoCallUrl: null,
   memberCount: null,
+  storage: null,
   about: {
     __typename: 'About',
     displayName: 'Space',
@@ -86,6 +87,7 @@ const space = (sortMode: string) => ({
         'delete',
         'archive',
         'createPost',
+        'createEvent',
         'createSubspace',
         'createDocument',
         'invite',

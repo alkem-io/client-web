@@ -1,4 +1,4 @@
-import type { MatrixClient, MatrixEvent, Room, RoomEvent } from 'matrix-js-sdk';
+import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import {
@@ -27,6 +27,7 @@ import {
   ROOM_TAGS,
   ROOM_TIMELINE,
   ROOM_TIMELINE_RESET,
+  ROOM_UNREAD_NOTIFICATIONS,
 } from './matrixRooms';
 
 type RoomSummary = {
@@ -291,7 +292,7 @@ class ConversationSummaryStore {
     // The SDK emits count changes on the Room, including syncs with no timeline events.
     if (!this.unreadListeners.has(room)) {
       this.unreadListeners.add(room);
-      room.on('Room.UnreadNotifications' as RoomEvent.UnreadNotifications, () => {
+      room.on(ROOM_UNREAD_NOTIFICATIONS, () => {
         const summary = this.summaries.get(alkemioRoomId);
         const unreadCount = notificationCount(room);
         if (summary && summary.unreadCount !== unreadCount) {

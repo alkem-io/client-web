@@ -52,6 +52,8 @@ const resolution = {
   ancestors: [],
   closestReadable: null,
   space: node,
+  spacePage: null,
+  shellAncestors: [],
   homepage: null,
 };
 
@@ -101,7 +103,7 @@ test('prepares the Space shell and leaves the tree to the consumer', async () =>
   const { rerender } = render(view(false));
   await waitFor(() => expect(requests).toHaveLength(2));
   expect(requests).toEqual([
-    ['NativeRouteResolution', { url: new URL('/space', location.origin).href }],
+    ['NativeRouteResolution', { url: new URL('/space', location.origin).href, withSpacePage: true }],
     ['SpacePage', { space: 'space', withSpace: true }],
   ]);
   await act(() => finishPage());

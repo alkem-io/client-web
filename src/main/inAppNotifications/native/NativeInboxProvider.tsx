@@ -44,7 +44,7 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
     skip: !actorId,
     variables: { showInbox: !!actorPanel, categories },
     notifyOnNetworkStatusChange: true,
-    fetchPolicy: 'network-only',
+    fetchPolicy: actorPanel ? 'network-only' : 'cache-first',
   });
   const [mark, { loading: marking }] = useV2MarkInboxMutation();
 

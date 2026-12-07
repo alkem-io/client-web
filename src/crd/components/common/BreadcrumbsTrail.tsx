@@ -1,5 +1,5 @@
 import { type ComponentType, Fragment } from 'react';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -42,7 +42,11 @@ export function CrumbVisual({ avatar, icon: Icon, className }: CrumbVisualProps)
           className
         )}
       >
-        {avatar.src ? <img src={avatar.src} alt="" className="size-full object-cover" /> : avatar.initials}
+        {avatar.src ? (
+          <img src={fileImageSize(avatar.src, 'small')} alt="" className="size-full object-cover" />
+        ) : (
+          avatar.initials
+        )}
       </span>
     );
   }

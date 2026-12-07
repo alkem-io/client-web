@@ -1,5 +1,5 @@
 import { contentColumnClass } from '@/crd/lib/contentColumn';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 
 export type SpaceSettingsHeaderProps = {
   title: string;
@@ -52,7 +52,11 @@ export function SpaceSettingsHeader({
                   aria-hidden="true"
                   className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border-2 border-border bg-muted text-card-title text-muted-foreground"
                 >
-                  {visual.src ? <img src={visual.src} alt="" className="size-full object-cover" /> : visual.initials}
+                  {visual.src ? (
+                    <img src={fileImageSize(visual.src, 'small')} alt="" className="size-full object-cover" />
+                  ) : (
+                    visual.initials
+                  )}
                 </div>
               )}
               <div className="min-w-0">

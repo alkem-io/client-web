@@ -20,6 +20,7 @@ import type {
   PhaseLayoutInput,
 } from '@/crd/components/space/settings/SpaceSettingsLayoutView.types';
 import { pageSpace } from '@/domain/space/context/spacePageShellMapper';
+import { refreshSpacePostWindows } from '@/domain/space/hooks/spacePostWindows';
 import {
   orderedStages,
   reloadSpaceTree,
@@ -404,6 +405,13 @@ export function useLayoutTabData(spaceId: string): UseLayoutTabDataResult {
     const snap = snapshotRef.current;
     if (!snap) return true;
     setSaveBar({ kind: 'saving' });
+    const changedStages = new Set<string>();
+    const refreshChangedPosts = async () => {
+      if (!changedStages.size) return;
+      const refresh = refreshSpacePostWindows(client, spaceId, changedStages);
+      changedStages.clear();
+      await refresh;
+    };
 
     try {
       const priorOrder = snap.columns.map(column => column.id);
@@ -420,12 +428,13 @@ export function useLayoutTabData(spaceId: string): UseLayoutTabDataResult {
       }
 
       const priorStages = new Map(snap.columns.flatMap(column => column.callouts.map(post => [post.id, column.id])));
-      let postsChanged = false;
       for (const column of columns) {
         for (const post of column.callouts) {
-          if (priorStages.get(post.id) !== column.id) {
+          const previousStage = priorStages.get(post.id);
+          if (previousStage !== column.id) {
             await movePost({ variables: { id: post.id, stage: column.id } });
-            postsChanged = true;
+            if (previousStage) changedStages.add(previousStage);
+            changedStages.add(column.id);
           }
         }
       }
@@ -434,16 +443,18 @@ export function useLayoutTabData(spaceId: string): UseLayoutTabDataResult {
         const initial = snap.columns.find(item => item.id === column.id)?.callouts;
         if (ids.length && (ids.length !== initial?.length || ids.some((id, index) => id !== initial[index].id))) {
           await reorderPosts({ variables: { input: { parent: column.id, ids } } });
-          postsChanged = true;
+          changedStages.add(column.id);
         }
       }
 
-      if (postsChanged) await reloadTree();
+      await refreshChangedPosts();
       snapshotRef.current = toSnapshot(columns);
       setIsDirty(false);
       setSaveBar({ kind: 'clean' });
       return true;
     } catch (err) {
+      // Earlier writes in this save may already have committed.
+      await refreshChangedPosts().catch(() => undefined);
       setSaveBar({
         kind: 'saveError',
         message: serverErrorMessage(err, errorMessage(err)),

@@ -18,6 +18,8 @@ const nativeRoom = {
     return harness.isDirect ? 'Ana' : 'Team';
   },
   getMyMembership: () => 'join',
+  on: () => {},
+  off: () => {},
   getJoinedMembers: () => [
     { userId: '@me:hs', rawDisplayName: 'Me' },
     { userId: '@ana:hs', rawDisplayName: 'Ana' },
@@ -49,6 +51,8 @@ vi.mock('@/main/userMessaging/matrix/useActorProfiles', async () => {
 vi.mock('@/main/userMessaging/matrix/matrixRooms', () => ({
   CLIENT_ROOM: 'Room',
   CLIENT_SYNC: 'sync',
+  ROOM_UNREAD_NOTIFICATIONS: 'Room.UnreadNotifications',
+  notificationCount: () => 0,
   resolveMatrixRoomId: async (_client: unknown, alkemioRoomId: string) => `!${alkemioRoomId}:hs`,
   // The header count lists the joined native rooms: `!<alkemio room id>:<homeserver>`.
   nativeEntityId: (matrixId: string) => matrixId.slice(1, matrixId.indexOf(':')),

@@ -7,6 +7,7 @@ import {
   NativeRouteResolutionDocument,
   SpaceNavigationDocument,
   SpacePageDocument,
+  SpaceStageFeedDocument,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { getInitials } from '@/crd/lib/getInitials';
@@ -112,6 +113,7 @@ const can = (flags: Record<string, boolean>) => ({
       'delete',
       'archive',
       'createPost',
+      'createEvent',
       'createSubspace',
       'createDocument',
       'invite',
@@ -136,6 +138,7 @@ const spaceDocument = (id: string, depth: number, settings: Settings, overrides:
   settings,
   videoCallUrl: null,
   memberCount: 4,
+  storage: null,
   about: {
     ...face(id, depth).about,
     description: `Description ${id}`,
@@ -188,6 +191,11 @@ type Fixture = {
   children?: ReturnType<typeof child>[] | 'not served';
 };
 
+const stageFeed = {
+  __typename: 'PostConnection',
+  edges: [],
+  pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: null },
+};
 const NOT_SERVED = {
   errors: [
     { message: 'Unknown argument "stopAt"', extensions: { code: 'VALIDATION' }, locations: [{ line: 1, column: 1 }] },
@@ -202,7 +210,7 @@ function renderSubspace({ id, depth, ancestors, settings = {}, document = {}, ch
       operation =>
         new Observable(observer => {
           sent.push(operation.operationName);
-          if (operation.operationName === 'SpaceNavigation' && children === 'not served') {
+          if (children === 'not served') {
             observer.next(NOT_SERVED);
             observer.complete();
           }
@@ -220,6 +228,15 @@ function renderSubspace({ id, depth, ancestors, settings = {}, document = {}, ch
     variables: spacePageVariables(id, ['space']),
     data: { node: spaceDocument(id, depth, settings, document) },
   });
+  if (children !== 'not served') {
+    for (const stage of stages) {
+      client.writeQuery({
+        query: SpaceStageFeedDocument,
+        variables: { space: id, stage: stage.id, first: 100, phaseMetadata: true },
+        data: { spacePosts: stageFeed },
+      });
+    }
+  }
   // The page's space tree, cached by its sections (served by default).
   if (children !== 'not served') {
     client.writeQuery({
@@ -442,6 +459,6 @@ describe('useCrdSubspace (021 T019, from D1 and D2 only)', () => {
     });
     await waitFor(() => expect(result.current.subspacesUnavailable).toBe(true));
     expect(result.current.subspaces).toEqual([]);
-    expect(sent).toEqual(['SpaceNavigation']);
+    expect(sent).toEqual(['SpaceStageFeed', 'SpaceNavigation']);
   });
 });

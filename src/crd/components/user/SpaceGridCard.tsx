@@ -1,6 +1,6 @@
 import { Globe, Lock } from 'lucide-react';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Card, CardContent, CardHeader } from '@/crd/primitives/card';
 
 export type SpaceGridCardData = {
@@ -29,7 +29,9 @@ export type SpaceGridCardProps = {
 };
 
 export function SpaceGridCard({ space, labels, className }: SpaceGridCardProps) {
-  const banner = space.imageUrl ? { backgroundImage: `url(${space.imageUrl})` } : backgroundGradient(space.color);
+  const banner = space.imageUrl
+    ? { backgroundImage: `url(${fileImageSize(space.imageUrl, 'card')})` }
+    : backgroundGradient(space.color);
   const privacyLabel = space.isPrivate ? labels.privacyPrivate : labels.privacyPublic;
 
   return (

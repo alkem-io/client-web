@@ -1,23 +1,29 @@
 query NativeConfiguration {
-  config {
-    platformId
-    matrix { sessionBaseUrl serverName }
-    languages
-    defaultLanguage
-    activityKinds { type }
-    features
-    authProviders
-    authentication { kratosPublicUrl }
-    links { key url }
-    iframeAllowlist
-    telemetry {
-      environment
-      sentry { enabled endpoint submitPII environment }
-      apm { rumEnabled endpoint }
-    }
-    geo { enabled endpoint }
-    versions { server }
+  config { ...NativeStartupConfig }
+}
+
+fragment NativeStartupConfig on Config {
+  platformId
+  matrix { sessionBaseUrl serverName }
+  languages
+  defaultLanguage
+  activityKinds { type }
+  features
+  authProviders
+  vapidPublicKey
+  pointers { forumSpace releasesCategory licensing }
+  storage { maxFileSize allowedMime }
+  visualConstraints { name minWidth maxWidth minHeight maxHeight aspectRatio minAspectRatio maxAspectRatio allowedTypes }
+  authentication { kratosPublicUrl }
+  links { key url }
+  iframeAllowlist
+  telemetry {
+    environment
+    sentry { enabled endpoint submitPII environment }
+    apm { rumEnabled endpoint }
   }
+  geo { enabled endpoint }
+  versions { server }
 }
 
 query NativeGuidancePointer {

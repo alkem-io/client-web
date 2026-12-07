@@ -11,6 +11,11 @@ Navigate to an Innovation Hub home (`/hub/<slug>`, or a hub subdomain). The Spac
 section should show compact cards, a search box (when the hub has Spaces), a
 "Showing N Spaces" counter, and a "Load more" button when the hub has > 12 Spaces.
 
+The `/hub/<slug>` page renders on the platform host by default. To redirect
+visitors to hub subdomains in a production build, enable
+`core.public.features.hub-subdomains` in Core's YAML on deployments with
+wildcard DNS, routing and TLS under the configured platform origin.
+
 ## Standalone CRD preview (no backend)
 
 ```bash

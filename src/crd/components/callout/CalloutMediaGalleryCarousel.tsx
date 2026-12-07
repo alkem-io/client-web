@@ -12,11 +12,12 @@ import {
   CarouselPrevious,
   isMediaControlTarget,
 } from '@/crd/primitives/carousel';
-import { MAX_ZOOM, ZoomableImage, type ZoomableImageHandle } from './ZoomableImage';
+import { type ImageOriginal, MAX_ZOOM, ZoomableImage, type ZoomableImageHandle } from './ZoomableImage';
 
 export type CalloutMediaGalleryCarouselItem = {
   id: string;
   uri: string;
+  original?: ImageOriginal;
   alternativeText?: string;
   /** Defaults to an image. A video slide plays inline with native controls. */
   kind?: 'image' | 'video';
@@ -380,37 +381,42 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
           }}
         >
           <CarouselContent className={cn('-ml-4', isFullscreen && 'h-full')}>
-            {items.map((item, index) => (
-              <CarouselItem key={item.id} className={cn('flex items-center justify-center pl-4 basis-[100%]')}>
-                {item.kind === 'video' ? (
-                  // Uploaded clips carry no caption track.
-                  // biome-ignore lint/a11y/useMediaCaption: no caption track is available for uploaded media
-                  <video
-                    src={item.uri}
-                    controls={true}
-                    playsInline={true}
-                    preload="metadata"
-                    aria-label={item.alternativeText}
-                    className={cn(
-                      'block mx-auto rounded-md bg-black object-contain',
-                      isFullscreen ? 'max-h-[calc(100vh-8rem)] max-w-full' : 'max-h-[60vh] max-w-full'
-                    )}
-                  />
-                ) : (
-                  <ZoomableImage
-                    src={fileImageSize(item.uri, 'screen') ?? item.uri}
-                    alt={item.alternativeText ?? ''}
-                    active={index === currentIndex}
-                    ref={index === currentIndex ? imageRef : undefined}
-                    onScaleChange={index === currentIndex ? setImageScale : undefined}
-                    className={cn(
-                      'block mx-auto object-contain rounded-md',
-                      isFullscreen ? 'max-h-[calc(100vh-8rem)] max-w-full' : 'max-h-[60vh] max-w-full'
-                    )}
-                  />
-                )}
-              </CarouselItem>
-            ))}
+            {items.map((item, index) => {
+              const preview = fileImageSize(item.uri, 'screen') ?? item.uri;
+              return (
+                <CarouselItem key={item.id} className={cn('flex items-center justify-center pl-4 basis-[100%]')}>
+                  {item.kind === 'video' ? (
+                    // Uploaded clips carry no caption track.
+                    // biome-ignore lint/a11y/useMediaCaption: no caption track is available for uploaded media
+                    <video
+                      src={item.uri}
+                      controls={true}
+                      playsInline={true}
+                      preload="metadata"
+                      aria-label={item.alternativeText}
+                      className={cn(
+                        'block mx-auto rounded-md bg-black object-contain',
+                        isFullscreen ? 'max-h-[calc(100vh-8rem)] max-w-full' : 'max-h-[60vh] max-w-full'
+                      )}
+                    />
+                  ) : (
+                    <ZoomableImage
+                      key={preview}
+                      src={preview}
+                      original={item.original ?? (preview === item.uri ? undefined : item.uri)}
+                      alt={item.alternativeText ?? ''}
+                      active={index === currentIndex}
+                      ref={index === currentIndex ? imageRef : undefined}
+                      onScaleChange={index === currentIndex ? setImageScale : undefined}
+                      className={cn(
+                        'block mx-auto object-contain rounded-md',
+                        isFullscreen ? 'max-h-[calc(100vh-8rem)] max-w-full' : 'max-h-[60vh] max-w-full'
+                      )}
+                    />
+                  )}
+                </CarouselItem>
+              );
+            })}
           </CarouselContent>
           {items.length > 1 && (
             <>
@@ -453,7 +459,7 @@ export function CalloutMediaGalleryCarousel<Item extends CalloutMediaGalleryCaro
                   </span>
                 ) : (
                   <img
-                    src={item.uri}
+                    src={fileImageSize(item.uri, 'small')}
                     alt=""
                     draggable={false}
                     className="w-full h-full object-cover pointer-events-none"

@@ -47,14 +47,16 @@ export async function uploadNativeRoomMedia(client: MatrixClient, file: File, si
   return result.content_uri;
 }
 
-export const nativeRoomMediaPath = (server: string, id: string) =>
-  `/media/download/${encodeURIComponent(server)}/${encodeURIComponent(id)}`;
+export const nativeRoomScreenThumbnail = { width: '2560', height: '1440', method: 'scale' };
 
-export function downloadNativeRoomMedia(client: MatrixClient, id: string, signal: AbortSignal) {
+export const nativeRoomMediaPath = (server: string, id: string, rendition?: 'screen') =>
+  `/media/${rendition ? 'thumbnail' : 'download'}/${encodeURIComponent(server)}/${encodeURIComponent(id)}`;
+
+export function downloadNativeRoomMedia(client: MatrixClient, id: string, signal: AbortSignal, rendition?: 'screen') {
   return client.http.authedRequest<Blob>(
     Method.Get,
-    nativeRoomMediaPath(homeserverOf(client), id),
-    undefined,
+    nativeRoomMediaPath(homeserverOf(client), id, rendition),
+    rendition ? nativeRoomScreenThumbnail : undefined,
     undefined,
     { prefix: '/_matrix/client/v1', rawResponseBody: true, abortSignal: signal }
   );

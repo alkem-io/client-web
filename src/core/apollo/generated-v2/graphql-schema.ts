@@ -1185,7 +1185,6 @@ export type Mutation = {
   resetPushBadgeCount: Scalars['Boolean']['output'];
   respondToRequest: MembershipResult;
   restoreActor: Actor;
-  retireVirtualContributor: RetireResult;
   revokeApiKey: ApiKey;
   revokeOffer: MembershipResult;
   revokePlan: Scalars['Boolean']['output'];
@@ -1208,6 +1207,7 @@ export type Mutation = {
   setSpaceStatus: Space;
   setTemplateDefault: Array<TemplateDefault>;
   subscribePush: PushSubscription;
+  transfer: Node;
   unsubscribePush: Scalars['Boolean']['output'];
   updateActor: Actor;
   updateAgent: Agent;
@@ -1500,10 +1500,6 @@ export type MutationRestoreActorArgs = {
   id: Scalars['UUID']['input'];
 };
 
-export type MutationRetireVirtualContributorArgs = {
-  id: Scalars['UUID']['input'];
-};
-
 export type MutationRevokeApiKeyArgs = {
   id: Scalars['UUID']['input'];
 };
@@ -1614,6 +1610,11 @@ export type MutationSubscribePushArgs = {
   keys?: InputMaybe<Scalars['JSON']['input']>;
   transport: Scalars['String']['input'];
   userAgent?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type MutationTransferArgs = {
+  account: Scalars['UUID']['input'];
+  id: Scalars['UUID']['input'];
 };
 
 export type MutationUnsubscribePushArgs = {
@@ -2009,6 +2010,8 @@ export type PostConnection = {
   __typename?: 'PostConnection';
   edges: Array<PostEdge>;
   pageInfo: PageInfo;
+  /** Tag counts across the readable posts and responses before pagination, when using the unfiltered manual stage feed. */
+  tagCounts?: Maybe<Array<TagCount>>;
   totalCount?: Maybe<Scalars['Int']['output']>;
 };
 
@@ -2386,11 +2389,6 @@ export const ResolveState = {
 } as const;
 
 export type ResolveState = (typeof ResolveState)[keyof typeof ResolveState];
-export type RetireResult = {
-  __typename?: 'RetireResult';
-  id: Scalars['UUID']['output'];
-};
-
 export type RolePolicy = {
   __typename?: 'RolePolicy';
   actorType: Scalars['String']['output'];
@@ -2900,6 +2898,7 @@ export type Viewer = {
   id: Scalars['UUID']['output'];
   language?: Maybe<Scalars['String']['output']>;
   matrix?: Maybe<MatrixAccess>;
+  pageStatus?: Maybe<ViewerPageStatus>;
   pendingApplications: Array<MembershipRequest>;
   pendingInvitations: Array<MembershipRequest>;
   platformPrivileges: Array<Scalars['String']['output']>;
@@ -2913,6 +2912,14 @@ export type Viewer = {
 
 export type ViewerRecentSpacesArgs = {
   first?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type ViewerPageStatus = {
+  __typename?: 'ViewerPageStatus';
+  pendingApplications?: Maybe<Array<MembershipRequest>>;
+  pendingInvitations?: Maybe<Array<MembershipRequest>>;
+  secondFactorRequirement?: Maybe<SecondFactorRequirement>;
+  unread?: Maybe<UnreadCounts>;
 };
 
 export type VisualConstraint = {
@@ -2949,7 +2956,61 @@ export type V2FoundationQueryVariables = Exact<{
 
 export type V2FoundationQuery = {
   __typename?: 'Query';
-  resolve?: { __typename?: 'ResolveResult'; homepage?: { __typename?: 'InnovationHub'; id: string } | null };
+  resolve?: {
+    __typename?: 'ResolveResult';
+    homepage?: {
+      __typename?: 'InnovationHub';
+      id: string;
+      about: { __typename?: 'About'; displayName?: string | null };
+    } | null;
+  };
+  config: {
+    __typename?: 'Config';
+    platformId: string;
+    languages: Array<string>;
+    defaultLanguage: string;
+    features: unknown;
+    authProviders: Array<string>;
+    vapidPublicKey?: string | null;
+    iframeAllowlist: Array<string>;
+    matrix: { __typename?: 'ConfigMatrix'; sessionBaseUrl: string; serverName: string };
+    activityKinds: Array<{ __typename?: 'ActivityKindInfo'; type: string }>;
+    pointers: {
+      __typename?: 'ConfigPointers';
+      forumSpace?: string | null;
+      releasesCategory?: string | null;
+      licensing: string;
+    };
+    storage: { __typename?: 'StorageLimits'; maxFileSize: number; allowedMime: Array<string> };
+    visualConstraints: Array<{
+      __typename?: 'VisualConstraint';
+      name: string;
+      minWidth: number;
+      maxWidth: number;
+      minHeight: number;
+      maxHeight: number;
+      aspectRatio: number;
+      minAspectRatio: number;
+      maxAspectRatio: number;
+      allowedTypes: Array<string>;
+    }>;
+    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+    links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
+    telemetry?: {
+      __typename?: 'ConfigTelemetry';
+      environment?: string | null;
+      sentry?: {
+        __typename?: 'SentryConfig';
+        enabled: boolean;
+        endpoint?: string | null;
+        submitPII: boolean;
+        environment?: string | null;
+      } | null;
+      apm?: { __typename?: 'ApmConfig'; rumEnabled: boolean; endpoint?: string | null } | null;
+    } | null;
+    geo?: { __typename?: 'ConfigGeo'; enabled: boolean; endpoint?: string | null } | null;
+    versions?: { __typename?: 'ConfigVersions'; server?: string | null } | null;
+  };
   viewer: {
     __typename?: 'Viewer';
     id: string;
@@ -3035,6 +3096,1270 @@ export type V2FoundationQuery = {
         limit?: number | null;
         usage?: number | null;
       }> | null;
+    } | null;
+    pageStatus?: {
+      __typename?: 'ViewerPageStatus';
+      unread?: {
+        __typename?: 'UnreadCounts';
+        notifications: number;
+        byCategory: Array<{ __typename?: 'CategoryCount'; category: NotificationCategory; count: number }>;
+      } | null;
+      pendingInvitations?: Array<{
+        __typename?: 'MembershipRequest';
+        language?: string | null;
+        id: string;
+        state?: RequestState | null;
+        createdAt: string;
+        message?: string | null;
+        roles: Array<string>;
+        availableEvents: Array<string>;
+        wouldJoin?: Array<{ __typename?: 'JoiningSpace'; displayName: string; url: string }> | null;
+        resource:
+          | { __typename?: 'Agent'; id: string; entityType: string }
+          | { __typename?: 'Classification'; id: string; entityType: string }
+          | { __typename?: 'Document'; id: string; entityType: string }
+          | { __typename?: 'Forum'; id: string; entityType: string }
+          | { __typename?: 'ForumCategory'; id: string; entityType: string }
+          | { __typename?: 'GenericActor'; id: string; entityType: string }
+          | { __typename?: 'GenericNode'; id: string; entityType: string }
+          | { __typename?: 'InnovationHub'; id: string; entityType: string }
+          | { __typename?: 'InnovationPack'; id: string; entityType: string }
+          | { __typename?: 'Member'; id: string; entityType: string }
+          | {
+              __typename?: 'Organization';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | { __typename?: 'Post'; id: string; entityType: string }
+          | { __typename?: 'Room'; id: string; entityType: string }
+          | { __typename?: 'Space'; id: string; entityType: string }
+          | { __typename?: 'Template'; id: string; entityType: string }
+          | { __typename?: 'User'; id: string; entityType: string };
+        space?: {
+          __typename?: 'Space';
+          id: string;
+          url?: string | null;
+          depth: number;
+          tags: Array<string>;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        } | null;
+        actor?:
+          | {
+              __typename?: 'Agent';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              actorType: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | null;
+        createdBy?:
+          | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | null;
+      }> | null;
+      pendingApplications?: Array<{
+        __typename?: 'MembershipRequest';
+        id: string;
+        state?: RequestState | null;
+        createdAt: string;
+        message?: string | null;
+        roles: Array<string>;
+        availableEvents: Array<string>;
+        wouldJoin?: Array<{ __typename?: 'JoiningSpace'; displayName: string; url: string }> | null;
+        resource:
+          | { __typename?: 'Agent'; id: string; entityType: string }
+          | { __typename?: 'Classification'; id: string; entityType: string }
+          | { __typename?: 'Document'; id: string; entityType: string }
+          | { __typename?: 'Forum'; id: string; entityType: string }
+          | { __typename?: 'ForumCategory'; id: string; entityType: string }
+          | { __typename?: 'GenericActor'; id: string; entityType: string }
+          | { __typename?: 'GenericNode'; id: string; entityType: string }
+          | { __typename?: 'InnovationHub'; id: string; entityType: string }
+          | { __typename?: 'InnovationPack'; id: string; entityType: string }
+          | { __typename?: 'Member'; id: string; entityType: string }
+          | {
+              __typename?: 'Organization';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | { __typename?: 'Post'; id: string; entityType: string }
+          | { __typename?: 'Room'; id: string; entityType: string }
+          | { __typename?: 'Space'; id: string; entityType: string }
+          | { __typename?: 'Template'; id: string; entityType: string }
+          | { __typename?: 'User'; id: string; entityType: string };
+        space?: {
+          __typename?: 'Space';
+          id: string;
+          url?: string | null;
+          depth: number;
+          tags: Array<string>;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        } | null;
+        actor?:
+          | {
+              __typename?: 'Agent';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              actorType: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | null;
+        createdBy?:
+          | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | null;
+      }> | null;
+      secondFactorRequirement?: {
+        __typename?: 'SecondFactorRequirement';
+        covered: boolean;
+        deadline?: string | null;
+        satisfied: boolean;
+        secondWayNeeded: boolean;
+      } | null;
+    } | null;
+  };
+};
+
+export type V2SpaceStartupQueryVariables = Exact<{
+  url: Scalars['String']['input'];
+  withSpacePage?: Scalars['Boolean']['input'];
+}>;
+
+export type V2SpaceStartupQuery = {
+  __typename?: 'Query';
+  resolve: {
+    __typename?: 'ResolveResult';
+    matchedPrefix?: string | null;
+    remainder: Array<string>;
+    state: ResolveState;
+    node?:
+      | { __typename: 'Agent'; id: string; entityType: string }
+      | { __typename: 'Classification'; id: string; entityType: string }
+      | { __typename: 'Document'; id: string; entityType: string }
+      | { __typename: 'Forum'; id: string; entityType: string }
+      | { __typename: 'ForumCategory'; id: string; entityType: string }
+      | { __typename: 'GenericActor'; id: string; entityType: string }
+      | { __typename: 'GenericNode'; id: string; entityType: string }
+      | { __typename: 'InnovationHub'; id: string; entityType: string }
+      | { __typename: 'InnovationPack'; id: string; entityType: string }
+      | { __typename: 'Member'; id: string; entityType: string }
+      | { __typename: 'Organization'; id: string; entityType: string }
+      | {
+          __typename: 'Post';
+          url?: string | null;
+          contentKind: string;
+          id: string;
+          entityType: string;
+          parentPost?: { __typename?: 'Post'; id: string } | null;
+        }
+      | { __typename: 'Room'; id: string; entityType: string }
+      | {
+          __typename: 'Space';
+          kind: SpaceKind;
+          id: string;
+          entityType: string;
+          depth: number;
+          url?: string | null;
+          settings?: unknown | null;
+          stages?: Array<{ __typename?: 'Stage'; id: string; sortOrder: number }> | null;
+        }
+      | { __typename: 'Template'; id: string; entityType: string }
+      | { __typename: 'User'; id: string; entityType: string }
+      | null;
+    ancestors: Array<
+      | { __typename: 'Agent'; id: string; entityType: string }
+      | { __typename: 'Classification'; id: string; entityType: string }
+      | { __typename: 'Document'; id: string; entityType: string }
+      | { __typename: 'Forum'; id: string; entityType: string }
+      | { __typename: 'ForumCategory'; id: string; entityType: string }
+      | { __typename: 'GenericActor'; id: string; entityType: string }
+      | { __typename: 'GenericNode'; id: string; entityType: string }
+      | { __typename: 'InnovationHub'; id: string; entityType: string }
+      | { __typename: 'InnovationPack'; id: string; entityType: string }
+      | { __typename: 'Member'; id: string; entityType: string }
+      | { __typename: 'Organization'; id: string; entityType: string }
+      | {
+          __typename: 'Post';
+          url?: string | null;
+          contentKind: string;
+          id: string;
+          entityType: string;
+          parentPost?: { __typename?: 'Post'; id: string } | null;
+        }
+      | { __typename: 'Room'; id: string; entityType: string }
+      | {
+          __typename: 'Space';
+          kind: SpaceKind;
+          depth: number;
+          url?: string | null;
+          id: string;
+          entityType: string;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }
+      | { __typename: 'Template'; id: string; entityType: string }
+      | { __typename: 'User'; id: string; entityType: string }
+    >;
+    shellAncestors?: Array<
+      | { __typename?: 'Agent'; id: string; entityType: string }
+      | { __typename?: 'Classification'; id: string; entityType: string }
+      | { __typename?: 'Document'; id: string; entityType: string }
+      | { __typename?: 'Forum'; id: string; entityType: string }
+      | { __typename?: 'ForumCategory'; id: string; entityType: string }
+      | { __typename?: 'GenericActor'; id: string; entityType: string }
+      | { __typename?: 'GenericNode'; id: string; entityType: string }
+      | { __typename?: 'InnovationHub'; id: string; entityType: string }
+      | { __typename?: 'InnovationPack'; id: string; entityType: string }
+      | { __typename?: 'Member'; id: string; entityType: string }
+      | { __typename?: 'Organization'; id: string; entityType: string }
+      | { __typename?: 'Post'; id: string; entityType: string }
+      | { __typename?: 'Room'; id: string; entityType: string }
+      | {
+          __typename?: 'Space';
+          id: string;
+          entityType: string;
+          handle: string;
+          url?: string | null;
+          depth: number;
+          status: SpaceStatus;
+          isContentPublic: boolean;
+          tags: Array<string>;
+          settings?: unknown | null;
+          videoCallUrl?: string | null;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            description?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+          can: {
+            __typename?: 'SpaceCan';
+            read: boolean;
+            update: boolean;
+            createSubspace: boolean;
+            manageTemplates: boolean;
+            saveAsTemplate: boolean;
+          };
+          membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
+          entitlements?: Array<{ __typename?: 'Entitlement'; name: string }> | null;
+          host?:
+            | { __typename?: 'Agent'; id: string; account?: { __typename?: 'AccountSummary'; id: string } | null }
+            | {
+                __typename?: 'GenericActor';
+                id: string;
+                account?: { __typename?: 'AccountSummary'; id: string } | null;
+              }
+            | {
+                __typename?: 'Organization';
+                id: string;
+                account?: { __typename?: 'AccountSummary'; id: string } | null;
+              }
+            | { __typename?: 'User'; id: string; account?: { __typename?: 'AccountSummary'; id: string } | null }
+            | null;
+        }
+      | { __typename?: 'Template'; id: string; entityType: string }
+      | { __typename?: 'User'; id: string; entityType: string }
+    >;
+    closestReadable?:
+      | { __typename: 'Agent'; id: string; entityType: string }
+      | { __typename: 'Classification'; id: string; entityType: string }
+      | { __typename: 'Document'; id: string; entityType: string }
+      | { __typename: 'Forum'; id: string; entityType: string }
+      | { __typename: 'ForumCategory'; id: string; entityType: string }
+      | { __typename: 'GenericActor'; id: string; entityType: string }
+      | { __typename: 'GenericNode'; id: string; entityType: string }
+      | { __typename: 'InnovationHub'; id: string; entityType: string }
+      | { __typename: 'InnovationPack'; id: string; entityType: string }
+      | { __typename: 'Member'; id: string; entityType: string }
+      | { __typename: 'Organization'; id: string; entityType: string }
+      | { __typename: 'Post'; id: string; entityType: string }
+      | { __typename: 'Room'; id: string; entityType: string }
+      | { __typename: 'Space'; url?: string | null; id: string; entityType: string }
+      | { __typename: 'Template'; id: string; entityType: string }
+      | { __typename: 'User'; id: string; entityType: string }
+      | null;
+    space?: {
+      __typename?: 'Space';
+      id: string;
+      entityType: string;
+      kind: SpaceKind;
+      depth: number;
+      url?: string | null;
+      settings?: unknown | null;
+      stages?: Array<{ __typename?: 'Stage'; id: string; sortOrder: number }> | null;
+    } | null;
+    spacePage?: {
+      __typename?: 'Space';
+      id: string;
+      entityType: string;
+      handle: string;
+      url?: string | null;
+      depth: number;
+      status: SpaceStatus;
+      createdAt: string;
+      tags: Array<string>;
+      isContentPublic: boolean;
+      settings?: unknown | null;
+      videoCallUrl?: string | null;
+      memberCount?: number | null;
+      guidelines?: unknown | null;
+      applicationForm?: unknown | null;
+      about: {
+        __typename?: 'About';
+        displayName?: string | null;
+        tagline?: string | null;
+        description?: string | null;
+        location?: unknown | null;
+        avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        facets: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+      };
+      host?:
+        | {
+            __typename?: 'Agent';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            account?: { __typename?: 'AccountSummary'; id: string } | null;
+            about: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | {
+            __typename?: 'GenericActor';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            account?: { __typename?: 'AccountSummary'; id: string } | null;
+            about?: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            } | null;
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | {
+            __typename?: 'Organization';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            account?: { __typename?: 'AccountSummary'; id: string } | null;
+            about: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | {
+            __typename?: 'User';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            account?: { __typename?: 'AccountSummary'; id: string } | null;
+            about: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | null;
+      leads?: Array<
+        | {
+            __typename?: 'Agent';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | {
+            __typename?: 'GenericActor';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            about?: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            } | null;
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | {
+            __typename?: 'Organization';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | {
+            __typename?: 'User';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+      > | null;
+      stages?: Array<{
+        __typename?: 'Stage';
+        id: string;
+        name: string;
+        description?: string | null;
+        sortOrder: number;
+        settings?: unknown | null;
+      }> | null;
+      currentStage?: { __typename?: 'Stage'; id: string } | null;
+      membership?: {
+        __typename?: 'Membership';
+        roles: Array<string>;
+        status: MembershipStatus;
+        request?: {
+          __typename?: 'MembershipRequest';
+          id: string;
+          state?: RequestState | null;
+          direction: RequestDirection;
+          message?: string | null;
+          createdAt: string;
+          createdBy?:
+            | {
+                __typename?: 'Agent';
+                id: string;
+                actorType: string;
+                url?: string | null;
+                about: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                };
+              }
+            | {
+                __typename?: 'GenericActor';
+                id: string;
+                actorType: string;
+                url?: string | null;
+                about?: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                } | null;
+              }
+            | {
+                __typename?: 'Organization';
+                id: string;
+                actorType: string;
+                url?: string | null;
+                about: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                };
+              }
+            | {
+                __typename?: 'User';
+                id: string;
+                actorType: string;
+                url?: string | null;
+                about: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                };
+              }
+            | null;
+        } | null;
+      } | null;
+      parent?: {
+        __typename?: 'Space';
+        id: string;
+        url?: string | null;
+        can: { __typename?: 'SpaceCan'; join: boolean; apply: boolean };
+        membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
+      } | null;
+      entitlements?: Array<{ __typename?: 'Entitlement'; name: string }> | null;
+      can: {
+        __typename?: 'SpaceCan';
+        read: boolean;
+        archive: boolean;
+        createPost: boolean;
+        createSubspace: boolean;
+        createDocument: boolean;
+        invite: boolean;
+        manageMembers: boolean;
+        manageTemplates: boolean;
+        upload: boolean;
+        readActivity: boolean;
+        saveAsTemplate: boolean;
+        join: boolean;
+        apply: boolean;
+        createEvent: boolean;
+        update: boolean;
+        delete: boolean;
+      };
+      storage?: {
+        __typename?: 'StorageSummary';
+        maxFileSize: number;
+        allowedMimeTypes: Array<string>;
+        can: { __typename?: 'StorageCan'; upload: boolean };
+      } | null;
+    } | null;
+    homepage?: { __typename?: 'InnovationHub'; id: string } | null;
+  };
+  config: {
+    __typename?: 'Config';
+    platformId: string;
+    languages: Array<string>;
+    defaultLanguage: string;
+    features: unknown;
+    authProviders: Array<string>;
+    vapidPublicKey?: string | null;
+    iframeAllowlist: Array<string>;
+    matrix: { __typename?: 'ConfigMatrix'; sessionBaseUrl: string; serverName: string };
+    activityKinds: Array<{ __typename?: 'ActivityKindInfo'; type: string }>;
+    pointers: {
+      __typename?: 'ConfigPointers';
+      forumSpace?: string | null;
+      releasesCategory?: string | null;
+      licensing: string;
+    };
+    storage: { __typename?: 'StorageLimits'; maxFileSize: number; allowedMime: Array<string> };
+    visualConstraints: Array<{
+      __typename?: 'VisualConstraint';
+      name: string;
+      minWidth: number;
+      maxWidth: number;
+      minHeight: number;
+      maxHeight: number;
+      aspectRatio: number;
+      minAspectRatio: number;
+      maxAspectRatio: number;
+      allowedTypes: Array<string>;
+    }>;
+    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+    links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
+    telemetry?: {
+      __typename?: 'ConfigTelemetry';
+      environment?: string | null;
+      sentry?: {
+        __typename?: 'SentryConfig';
+        enabled: boolean;
+        endpoint?: string | null;
+        submitPII: boolean;
+        environment?: string | null;
+      } | null;
+      apm?: { __typename?: 'ApmConfig'; rumEnabled: boolean; endpoint?: string | null } | null;
+    } | null;
+    geo?: { __typename?: 'ConfigGeo'; enabled: boolean; endpoint?: string | null } | null;
+    versions?: { __typename?: 'ConfigVersions'; server?: string | null } | null;
+  };
+  viewer: {
+    __typename?: 'Viewer';
+    id: string;
+    language?: string | null;
+    platformRoles: Array<string>;
+    platformPrivileges: Array<string>;
+    actor?:
+      | {
+          __typename?: 'Agent';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          settings?: unknown | null;
+          notificationPrefs?: unknown | null;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }
+      | {
+          __typename?: 'GenericActor';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          settings?: unknown | null;
+          notificationPrefs?: unknown | null;
+          about?: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          } | null;
+        }
+      | {
+          __typename?: 'Organization';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          settings?: unknown | null;
+          notificationPrefs?: unknown | null;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }
+      | {
+          __typename?: 'User';
+          firstName?: string | null;
+          lastName?: string | null;
+          id: string;
+          actorType: string;
+          url?: string | null;
+          settings?: unknown | null;
+          notificationPrefs?: unknown | null;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }
+      | null;
+    session: {
+      __typename?: 'SessionInfo';
+      authenticated: boolean;
+      issuedAt?: string | null;
+      fresh: boolean;
+      authMethods: Array<string>;
+    };
+    matrix?: { __typename?: 'MatrixAccess'; userId: string; sessionBaseUrl: string; expiresAt: string } | null;
+    homeSpace?: { __typename?: 'Space'; id: string; url?: string | null } | null;
+    account?: {
+      __typename?: 'AccountSummary';
+      id: string;
+      canCreate: Array<{ __typename?: 'CanCreate'; kind: string; allowed: boolean; reason?: CanCreateReason | null }>;
+      entitlements?: Array<{
+        __typename?: 'Entitlement';
+        name: string;
+        limit?: number | null;
+        usage?: number | null;
+      }> | null;
+    } | null;
+    pageStatus?: {
+      __typename?: 'ViewerPageStatus';
+      unread?: {
+        __typename?: 'UnreadCounts';
+        notifications: number;
+        byCategory: Array<{ __typename?: 'CategoryCount'; category: NotificationCategory; count: number }>;
+      } | null;
+      pendingInvitations?: Array<{
+        __typename?: 'MembershipRequest';
+        language?: string | null;
+        id: string;
+        state?: RequestState | null;
+        createdAt: string;
+        message?: string | null;
+        roles: Array<string>;
+        availableEvents: Array<string>;
+        wouldJoin?: Array<{ __typename?: 'JoiningSpace'; displayName: string; url: string }> | null;
+        resource:
+          | { __typename?: 'Agent'; id: string; entityType: string }
+          | { __typename?: 'Classification'; id: string; entityType: string }
+          | { __typename?: 'Document'; id: string; entityType: string }
+          | { __typename?: 'Forum'; id: string; entityType: string }
+          | { __typename?: 'ForumCategory'; id: string; entityType: string }
+          | { __typename?: 'GenericActor'; id: string; entityType: string }
+          | { __typename?: 'GenericNode'; id: string; entityType: string }
+          | { __typename?: 'InnovationHub'; id: string; entityType: string }
+          | { __typename?: 'InnovationPack'; id: string; entityType: string }
+          | { __typename?: 'Member'; id: string; entityType: string }
+          | {
+              __typename?: 'Organization';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | { __typename?: 'Post'; id: string; entityType: string }
+          | { __typename?: 'Room'; id: string; entityType: string }
+          | { __typename?: 'Space'; id: string; entityType: string }
+          | { __typename?: 'Template'; id: string; entityType: string }
+          | { __typename?: 'User'; id: string; entityType: string };
+        space?: {
+          __typename?: 'Space';
+          id: string;
+          url?: string | null;
+          depth: number;
+          tags: Array<string>;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        } | null;
+        actor?:
+          | {
+              __typename?: 'Agent';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              actorType: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | null;
+        createdBy?:
+          | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | null;
+      }> | null;
+      pendingApplications?: Array<{
+        __typename?: 'MembershipRequest';
+        id: string;
+        state?: RequestState | null;
+        createdAt: string;
+        message?: string | null;
+        roles: Array<string>;
+        availableEvents: Array<string>;
+        wouldJoin?: Array<{ __typename?: 'JoiningSpace'; displayName: string; url: string }> | null;
+        resource:
+          | { __typename?: 'Agent'; id: string; entityType: string }
+          | { __typename?: 'Classification'; id: string; entityType: string }
+          | { __typename?: 'Document'; id: string; entityType: string }
+          | { __typename?: 'Forum'; id: string; entityType: string }
+          | { __typename?: 'ForumCategory'; id: string; entityType: string }
+          | { __typename?: 'GenericActor'; id: string; entityType: string }
+          | { __typename?: 'GenericNode'; id: string; entityType: string }
+          | { __typename?: 'InnovationHub'; id: string; entityType: string }
+          | { __typename?: 'InnovationPack'; id: string; entityType: string }
+          | { __typename?: 'Member'; id: string; entityType: string }
+          | {
+              __typename?: 'Organization';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | { __typename?: 'Post'; id: string; entityType: string }
+          | { __typename?: 'Room'; id: string; entityType: string }
+          | { __typename?: 'Space'; id: string; entityType: string }
+          | { __typename?: 'Template'; id: string; entityType: string }
+          | { __typename?: 'User'; id: string; entityType: string };
+        space?: {
+          __typename?: 'Space';
+          id: string;
+          url?: string | null;
+          depth: number;
+          tags: Array<string>;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        } | null;
+        actor?:
+          | {
+              __typename?: 'Agent';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              actorType: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | null;
+        createdBy?:
+          | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | null;
+      }> | null;
+      secondFactorRequirement?: {
+        __typename?: 'SecondFactorRequirement';
+        covered: boolean;
+        deadline?: string | null;
+        satisfied: boolean;
+        secondWayNeeded: boolean;
+      } | null;
+    } | null;
+  };
+};
+
+export type NativeViewerStartupFragment = {
+  __typename?: 'Query';
+  config: {
+    __typename?: 'Config';
+    platformId: string;
+    languages: Array<string>;
+    defaultLanguage: string;
+    features: unknown;
+    authProviders: Array<string>;
+    vapidPublicKey?: string | null;
+    iframeAllowlist: Array<string>;
+    matrix: { __typename?: 'ConfigMatrix'; sessionBaseUrl: string; serverName: string };
+    activityKinds: Array<{ __typename?: 'ActivityKindInfo'; type: string }>;
+    pointers: {
+      __typename?: 'ConfigPointers';
+      forumSpace?: string | null;
+      releasesCategory?: string | null;
+      licensing: string;
+    };
+    storage: { __typename?: 'StorageLimits'; maxFileSize: number; allowedMime: Array<string> };
+    visualConstraints: Array<{
+      __typename?: 'VisualConstraint';
+      name: string;
+      minWidth: number;
+      maxWidth: number;
+      minHeight: number;
+      maxHeight: number;
+      aspectRatio: number;
+      minAspectRatio: number;
+      maxAspectRatio: number;
+      allowedTypes: Array<string>;
+    }>;
+    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+    links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
+    telemetry?: {
+      __typename?: 'ConfigTelemetry';
+      environment?: string | null;
+      sentry?: {
+        __typename?: 'SentryConfig';
+        enabled: boolean;
+        endpoint?: string | null;
+        submitPII: boolean;
+        environment?: string | null;
+      } | null;
+      apm?: { __typename?: 'ApmConfig'; rumEnabled: boolean; endpoint?: string | null } | null;
+    } | null;
+    geo?: { __typename?: 'ConfigGeo'; enabled: boolean; endpoint?: string | null } | null;
+    versions?: { __typename?: 'ConfigVersions'; server?: string | null } | null;
+  };
+  viewer: {
+    __typename?: 'Viewer';
+    id: string;
+    language?: string | null;
+    platformRoles: Array<string>;
+    platformPrivileges: Array<string>;
+    actor?:
+      | {
+          __typename?: 'Agent';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          settings?: unknown | null;
+          notificationPrefs?: unknown | null;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }
+      | {
+          __typename?: 'GenericActor';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          settings?: unknown | null;
+          notificationPrefs?: unknown | null;
+          about?: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          } | null;
+        }
+      | {
+          __typename?: 'Organization';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          settings?: unknown | null;
+          notificationPrefs?: unknown | null;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }
+      | {
+          __typename?: 'User';
+          firstName?: string | null;
+          lastName?: string | null;
+          id: string;
+          actorType: string;
+          url?: string | null;
+          settings?: unknown | null;
+          notificationPrefs?: unknown | null;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        }
+      | null;
+    session: {
+      __typename?: 'SessionInfo';
+      authenticated: boolean;
+      issuedAt?: string | null;
+      fresh: boolean;
+      authMethods: Array<string>;
+    };
+    matrix?: { __typename?: 'MatrixAccess'; userId: string; sessionBaseUrl: string; expiresAt: string } | null;
+    homeSpace?: { __typename?: 'Space'; id: string; url?: string | null } | null;
+    account?: {
+      __typename?: 'AccountSummary';
+      id: string;
+      canCreate: Array<{ __typename?: 'CanCreate'; kind: string; allowed: boolean; reason?: CanCreateReason | null }>;
+      entitlements?: Array<{
+        __typename?: 'Entitlement';
+        name: string;
+        limit?: number | null;
+        usage?: number | null;
+      }> | null;
+    } | null;
+    pageStatus?: {
+      __typename?: 'ViewerPageStatus';
+      unread?: {
+        __typename?: 'UnreadCounts';
+        notifications: number;
+        byCategory: Array<{ __typename?: 'CategoryCount'; category: NotificationCategory; count: number }>;
+      } | null;
+      pendingInvitations?: Array<{
+        __typename?: 'MembershipRequest';
+        language?: string | null;
+        id: string;
+        state?: RequestState | null;
+        createdAt: string;
+        message?: string | null;
+        roles: Array<string>;
+        availableEvents: Array<string>;
+        wouldJoin?: Array<{ __typename?: 'JoiningSpace'; displayName: string; url: string }> | null;
+        resource:
+          | { __typename?: 'Agent'; id: string; entityType: string }
+          | { __typename?: 'Classification'; id: string; entityType: string }
+          | { __typename?: 'Document'; id: string; entityType: string }
+          | { __typename?: 'Forum'; id: string; entityType: string }
+          | { __typename?: 'ForumCategory'; id: string; entityType: string }
+          | { __typename?: 'GenericActor'; id: string; entityType: string }
+          | { __typename?: 'GenericNode'; id: string; entityType: string }
+          | { __typename?: 'InnovationHub'; id: string; entityType: string }
+          | { __typename?: 'InnovationPack'; id: string; entityType: string }
+          | { __typename?: 'Member'; id: string; entityType: string }
+          | {
+              __typename?: 'Organization';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | { __typename?: 'Post'; id: string; entityType: string }
+          | { __typename?: 'Room'; id: string; entityType: string }
+          | { __typename?: 'Space'; id: string; entityType: string }
+          | { __typename?: 'Template'; id: string; entityType: string }
+          | { __typename?: 'User'; id: string; entityType: string };
+        space?: {
+          __typename?: 'Space';
+          id: string;
+          url?: string | null;
+          depth: number;
+          tags: Array<string>;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        } | null;
+        actor?:
+          | {
+              __typename?: 'Agent';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              actorType: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | null;
+        createdBy?:
+          | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | null;
+      }> | null;
+      pendingApplications?: Array<{
+        __typename?: 'MembershipRequest';
+        id: string;
+        state?: RequestState | null;
+        createdAt: string;
+        message?: string | null;
+        roles: Array<string>;
+        availableEvents: Array<string>;
+        wouldJoin?: Array<{ __typename?: 'JoiningSpace'; displayName: string; url: string }> | null;
+        resource:
+          | { __typename?: 'Agent'; id: string; entityType: string }
+          | { __typename?: 'Classification'; id: string; entityType: string }
+          | { __typename?: 'Document'; id: string; entityType: string }
+          | { __typename?: 'Forum'; id: string; entityType: string }
+          | { __typename?: 'ForumCategory'; id: string; entityType: string }
+          | { __typename?: 'GenericActor'; id: string; entityType: string }
+          | { __typename?: 'GenericNode'; id: string; entityType: string }
+          | { __typename?: 'InnovationHub'; id: string; entityType: string }
+          | { __typename?: 'InnovationPack'; id: string; entityType: string }
+          | { __typename?: 'Member'; id: string; entityType: string }
+          | {
+              __typename?: 'Organization';
+              url?: string | null;
+              id: string;
+              entityType: string;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | { __typename?: 'Post'; id: string; entityType: string }
+          | { __typename?: 'Room'; id: string; entityType: string }
+          | { __typename?: 'Space'; id: string; entityType: string }
+          | { __typename?: 'Template'; id: string; entityType: string }
+          | { __typename?: 'User'; id: string; entityType: string };
+        space?: {
+          __typename?: 'Space';
+          id: string;
+          url?: string | null;
+          depth: number;
+          tags: Array<string>;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+        } | null;
+        actor?:
+          | {
+              __typename?: 'Agent';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              actorType: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              actorType: string;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | null;
+        createdBy?:
+          | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | null;
+      }> | null;
+      secondFactorRequirement?: {
+        __typename?: 'SecondFactorRequirement';
+        covered: boolean;
+        deadline?: string | null;
+        satisfied: boolean;
+        secondWayNeeded: boolean;
+      } | null;
     } | null;
   };
 };
@@ -8072,6 +9397,7 @@ export type V2PendingMembershipsQuery = {
     id: string;
     pendingInvitations: Array<{
       __typename?: 'MembershipRequest';
+      language?: string | null;
       id: string;
       state?: RequestState | null;
       createdAt: string;
@@ -8244,6 +9570,31 @@ export type V2PendingMembershipsQuery = {
         | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
         | null;
     }>;
+  };
+};
+
+export type V2MembershipSnapshotQueryVariables = Exact<{ [key: string]: never }>;
+
+export type V2MembershipSnapshotQuery = {
+  __typename?: 'Query';
+  viewer: {
+    __typename?: 'Viewer';
+    id: string;
+    actor?:
+      | { __typename?: 'Agent'; id: string }
+      | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'Organization'; id: string }
+      | {
+          __typename?: 'User';
+          id: string;
+          memberships: Array<{
+            __typename?: 'SpaceMembership';
+            roles: Array<string>;
+            space: { __typename?: 'Space'; id: string };
+          }>;
+        }
+      | null;
+    pendingInvitations: Array<{ __typename?: 'MembershipRequest'; id: string }>;
   };
 };
 
@@ -9718,22 +11069,6 @@ export type NativeHubResourceUrlQuery = {
   };
 };
 
-export type V2InvitationSuggestedLanguageQueryVariables = Exact<{ [key: string]: never }>;
-
-export type V2InvitationSuggestedLanguageQuery = {
-  __typename?: 'Query';
-  viewer: {
-    __typename?: 'Viewer';
-    id: string;
-    pendingInvitations: Array<{
-      __typename?: 'MembershipRequest';
-      id: string;
-      createdAt: string;
-      language?: string | null;
-    }>;
-  };
-};
-
 export type NativeConfigurationQueryVariables = Exact<{ [key: string]: never }>;
 
 export type NativeConfigurationQuery = {
@@ -9745,9 +11080,29 @@ export type NativeConfigurationQuery = {
     defaultLanguage: string;
     features: unknown;
     authProviders: Array<string>;
+    vapidPublicKey?: string | null;
     iframeAllowlist: Array<string>;
     matrix: { __typename?: 'ConfigMatrix'; sessionBaseUrl: string; serverName: string };
     activityKinds: Array<{ __typename?: 'ActivityKindInfo'; type: string }>;
+    pointers: {
+      __typename?: 'ConfigPointers';
+      forumSpace?: string | null;
+      releasesCategory?: string | null;
+      licensing: string;
+    };
+    storage: { __typename?: 'StorageLimits'; maxFileSize: number; allowedMime: Array<string> };
+    visualConstraints: Array<{
+      __typename?: 'VisualConstraint';
+      name: string;
+      minWidth: number;
+      maxWidth: number;
+      minHeight: number;
+      maxHeight: number;
+      aspectRatio: number;
+      minAspectRatio: number;
+      maxAspectRatio: number;
+      allowedTypes: Array<string>;
+    }>;
     authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
     links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
     telemetry?: {
@@ -9765,6 +11120,54 @@ export type NativeConfigurationQuery = {
     geo?: { __typename?: 'ConfigGeo'; enabled: boolean; endpoint?: string | null } | null;
     versions?: { __typename?: 'ConfigVersions'; server?: string | null } | null;
   };
+};
+
+export type NativeStartupConfigFragment = {
+  __typename?: 'Config';
+  platformId: string;
+  languages: Array<string>;
+  defaultLanguage: string;
+  features: unknown;
+  authProviders: Array<string>;
+  vapidPublicKey?: string | null;
+  iframeAllowlist: Array<string>;
+  matrix: { __typename?: 'ConfigMatrix'; sessionBaseUrl: string; serverName: string };
+  activityKinds: Array<{ __typename?: 'ActivityKindInfo'; type: string }>;
+  pointers: {
+    __typename?: 'ConfigPointers';
+    forumSpace?: string | null;
+    releasesCategory?: string | null;
+    licensing: string;
+  };
+  storage: { __typename?: 'StorageLimits'; maxFileSize: number; allowedMime: Array<string> };
+  visualConstraints: Array<{
+    __typename?: 'VisualConstraint';
+    name: string;
+    minWidth: number;
+    maxWidth: number;
+    minHeight: number;
+    maxHeight: number;
+    aspectRatio: number;
+    minAspectRatio: number;
+    maxAspectRatio: number;
+    allowedTypes: Array<string>;
+  }>;
+  authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+  links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
+  telemetry?: {
+    __typename?: 'ConfigTelemetry';
+    environment?: string | null;
+    sentry?: {
+      __typename?: 'SentryConfig';
+      enabled: boolean;
+      endpoint?: string | null;
+      submitPII: boolean;
+      environment?: string | null;
+    } | null;
+    apm?: { __typename?: 'ApmConfig'; rumEnabled: boolean; endpoint?: string | null } | null;
+  } | null;
+  geo?: { __typename?: 'ConfigGeo'; enabled: boolean; endpoint?: string | null } | null;
+  versions?: { __typename?: 'ConfigVersions'; server?: string | null } | null;
 };
 
 export type NativeGuidancePointerQueryVariables = Exact<{ [key: string]: never }>;
@@ -10566,6 +11969,161 @@ export type SetPlatformRoleMutationVariables = Exact<{
 
 export type SetPlatformRoleMutation = { __typename?: 'Mutation'; setPlatformRole: string };
 
+export type NativeTransferSourceQueryVariables = Exact<{
+  url: Scalars['String']['input'];
+}>;
+
+export type NativeTransferSourceQuery = {
+  __typename?: 'Query';
+  resolve: {
+    __typename?: 'ResolveResult';
+    state: ResolveState;
+    remainder: Array<string>;
+    node?:
+      | {
+          __typename?: 'Agent';
+          id: string;
+          account?: {
+            __typename?: 'AccountSummary';
+            host?:
+              | { __typename?: 'Agent'; about: { __typename?: 'About'; displayName?: string | null } }
+              | { __typename?: 'GenericActor'; about?: { __typename?: 'About'; displayName?: string | null } | null }
+              | { __typename?: 'Organization'; about: { __typename?: 'About'; displayName?: string | null } }
+              | { __typename?: 'User'; about: { __typename?: 'About'; displayName?: string | null } }
+              | null;
+          } | null;
+        }
+      | { __typename?: 'Classification'; id: string }
+      | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
+      | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
+      | {
+          __typename?: 'InnovationHub';
+          id: string;
+          host?:
+            | { __typename?: 'Agent'; about: { __typename?: 'About'; displayName?: string | null } }
+            | { __typename?: 'GenericActor'; about?: { __typename?: 'About'; displayName?: string | null } | null }
+            | { __typename?: 'Organization'; about: { __typename?: 'About'; displayName?: string | null } }
+            | { __typename?: 'User'; about: { __typename?: 'About'; displayName?: string | null } }
+            | null;
+        }
+      | {
+          __typename?: 'InnovationPack';
+          id: string;
+          host?:
+            | { __typename?: 'Agent'; about: { __typename?: 'About'; displayName?: string | null } }
+            | { __typename?: 'GenericActor'; about?: { __typename?: 'About'; displayName?: string | null } | null }
+            | { __typename?: 'Organization'; about: { __typename?: 'About'; displayName?: string | null } }
+            | { __typename?: 'User'; about: { __typename?: 'About'; displayName?: string | null } }
+            | null;
+        }
+      | { __typename?: 'Member'; id: string }
+      | { __typename?: 'Organization'; id: string }
+      | { __typename?: 'Post'; id: string }
+      | { __typename?: 'Room'; id: string }
+      | { __typename?: 'Space'; depth: number; id: string }
+      | { __typename?: 'Template'; id: string }
+      | { __typename?: 'User'; id: string }
+      | null;
+  };
+};
+
+export type NativeTransferOwnerQueryVariables = Exact<{
+  url: Scalars['String']['input'];
+}>;
+
+export type NativeTransferOwnerQuery = {
+  __typename?: 'Query';
+  resolve: {
+    __typename?: 'ResolveResult';
+    state: ResolveState;
+    remainder: Array<string>;
+    node?:
+      | { __typename?: 'Agent'; id: string }
+      | { __typename?: 'Classification'; id: string }
+      | { __typename?: 'Document'; id: string }
+      | { __typename?: 'Forum'; id: string }
+      | { __typename?: 'ForumCategory'; id: string }
+      | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'GenericNode'; id: string }
+      | { __typename?: 'InnovationHub'; id: string }
+      | { __typename?: 'InnovationPack'; id: string }
+      | { __typename?: 'Member'; id: string }
+      | {
+          __typename?: 'Organization';
+          id: string;
+          about: { __typename?: 'About'; displayName?: string | null };
+          account?: { __typename?: 'AccountSummary'; id: string; canAcceptTransfer: boolean } | null;
+        }
+      | { __typename?: 'Post'; id: string }
+      | { __typename?: 'Room'; id: string }
+      | { __typename?: 'Space'; id: string }
+      | { __typename?: 'Template'; id: string }
+      | {
+          __typename?: 'User';
+          id: string;
+          about: { __typename?: 'About'; displayName?: string | null };
+          account?: { __typename?: 'AccountSummary'; id: string; canAcceptTransfer: boolean } | null;
+        }
+      | null;
+  };
+};
+
+export type NativeTransferAccountsQueryVariables = Exact<{
+  filter: ActorFilter;
+}>;
+
+export type NativeTransferAccountsQuery = {
+  __typename?: 'Query';
+  actors: {
+    __typename?: 'ActorConnection';
+    edges: Array<{
+      __typename?: 'ActorEdge';
+      node:
+        | { __typename?: 'Agent'; about: { __typename?: 'About'; displayName?: string | null } }
+        | { __typename?: 'GenericActor'; about?: { __typename?: 'About'; displayName?: string | null } | null }
+        | {
+            __typename?: 'Organization';
+            account?: { __typename?: 'AccountSummary'; id: string; canAcceptTransfer: boolean } | null;
+            about: { __typename?: 'About'; displayName?: string | null };
+          }
+        | {
+            __typename?: 'User';
+            account?: { __typename?: 'AccountSummary'; id: string; canAcceptTransfer: boolean } | null;
+            about: { __typename?: 'About'; displayName?: string | null };
+          };
+    }>;
+  };
+};
+
+export type NativeTransferResourceMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  account: Scalars['UUID']['input'];
+}>;
+
+export type NativeTransferResourceMutation = {
+  __typename?: 'Mutation';
+  transfer:
+    | { __typename?: 'Agent'; id: string }
+    | { __typename?: 'Classification'; id: string }
+    | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationHub'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string };
+};
+
 export type V2SpaceConversionUrlResolveQueryVariables = Exact<{
   url: Scalars['String']['input'];
 }>;
@@ -10577,22 +12135,22 @@ export type V2SpaceConversionUrlResolveQuery = {
     state: ResolveState;
     remainder: Array<string>;
     node?:
-      | { __typename?: 'Agent'; entityType: string }
-      | { __typename?: 'Classification'; entityType: string }
-      | { __typename?: 'Document'; entityType: string }
-      | { __typename?: 'Forum'; entityType: string }
-      | { __typename?: 'ForumCategory'; entityType: string }
-      | { __typename?: 'GenericActor'; entityType: string }
-      | { __typename?: 'GenericNode'; entityType: string }
-      | { __typename?: 'InnovationHub'; entityType: string }
-      | { __typename?: 'InnovationPack'; entityType: string }
-      | { __typename?: 'Member'; entityType: string }
-      | { __typename?: 'Organization'; entityType: string }
-      | { __typename?: 'Post'; entityType: string }
-      | { __typename?: 'Room'; entityType: string }
-      | { __typename?: 'Space'; id: string; depth: number; entityType: string }
-      | { __typename?: 'Template'; entityType: string }
-      | { __typename?: 'User'; entityType: string }
+      | { __typename?: 'Agent'; id: string; entityType: string }
+      | { __typename?: 'Classification'; id: string; entityType: string }
+      | { __typename?: 'Document'; id: string; entityType: string }
+      | { __typename?: 'Forum'; id: string; entityType: string }
+      | { __typename?: 'ForumCategory'; id: string; entityType: string }
+      | { __typename?: 'GenericActor'; id: string; entityType: string }
+      | { __typename?: 'GenericNode'; id: string; entityType: string }
+      | { __typename?: 'InnovationHub'; id: string; entityType: string }
+      | { __typename?: 'InnovationPack'; id: string; entityType: string }
+      | { __typename?: 'Member'; id: string; entityType: string }
+      | { __typename?: 'Organization'; id: string; entityType: string }
+      | { __typename?: 'Post'; id: string; entityType: string }
+      | { __typename?: 'Room'; id: string; entityType: string }
+      | { __typename?: 'Space'; depth: number; id: string; entityType: string }
+      | { __typename?: 'Template'; id: string; entityType: string }
+      | { __typename?: 'User'; id: string; entityType: string }
       | null;
     ancestors: Array<
       | { __typename?: 'Agent'; id: string }
@@ -10759,51 +12317,6 @@ export type V2MoveSpaceMutationVariables = Exact<{
 export type V2MoveSpaceMutation = {
   __typename?: 'Mutation';
   moveSpace: { __typename?: 'Space'; id: string; url?: string | null };
-};
-
-export type NativePackTransferResolveQueryVariables = Exact<{
-  url: Scalars['String']['input'];
-}>;
-
-export type NativePackTransferResolveQuery = {
-  __typename?: 'Query';
-  resolve: {
-    __typename?: 'ResolveResult';
-    state: ResolveState;
-    remainder: Array<string>;
-    node?:
-      | { __typename?: 'Agent'; id: string }
-      | { __typename?: 'Classification'; id: string }
-      | { __typename?: 'Document'; id: string }
-      | { __typename?: 'Forum'; id: string }
-      | { __typename?: 'ForumCategory'; id: string }
-      | { __typename?: 'GenericActor'; id: string }
-      | { __typename?: 'GenericNode'; id: string }
-      | { __typename?: 'InnovationHub'; id: string }
-      | {
-          __typename?: 'InnovationPack';
-          id: string;
-          about: { __typename?: 'About'; displayName?: string | null };
-          host?:
-            | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
-            | {
-                __typename?: 'GenericActor';
-                id: string;
-                about?: { __typename?: 'About'; displayName?: string | null } | null;
-              }
-            | { __typename?: 'Organization'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
-            | { __typename?: 'User'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
-            | null;
-        }
-      | { __typename?: 'Member'; id: string }
-      | { __typename?: 'Organization'; id: string }
-      | { __typename?: 'Post'; id: string }
-      | { __typename?: 'Room'; id: string }
-      | { __typename?: 'Space'; id: string }
-      | { __typename?: 'Template'; id: string }
-      | { __typename?: 'User'; id: string }
-      | null;
-  };
 };
 
 export type V2VcConversionUrlResolveQueryVariables = Exact<{
@@ -11111,6 +12624,8 @@ export type SpacePageShellQuery = {
     | { __typename?: 'Room'; id: string; entityType: string }
     | {
         __typename?: 'Space';
+        id: string;
+        entityType: string;
         handle: string;
         url?: string | null;
         depth: number;
@@ -11119,8 +12634,6 @@ export type SpacePageShellQuery = {
         tags: Array<string>;
         settings?: unknown | null;
         videoCallUrl?: string | null;
-        id: string;
-        entityType: string;
         about: {
           __typename?: 'About';
           displayName?: string | null;
@@ -11149,6 +12662,43 @@ export type SpacePageShellQuery = {
       }
     | { __typename?: 'Template'; id: string; entityType: string }
     | { __typename?: 'User'; id: string; entityType: string }
+    | null;
+};
+
+export type SpaceShellFieldsFragment = {
+  __typename?: 'Space';
+  handle: string;
+  url?: string | null;
+  depth: number;
+  status: SpaceStatus;
+  isContentPublic: boolean;
+  tags: Array<string>;
+  settings?: unknown | null;
+  videoCallUrl?: string | null;
+  about: {
+    __typename?: 'About';
+    displayName?: string | null;
+    tagline?: string | null;
+    description?: string | null;
+    avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+    banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+    card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+  };
+  can: {
+    __typename?: 'SpaceCan';
+    read: boolean;
+    update: boolean;
+    createSubspace: boolean;
+    manageTemplates: boolean;
+    saveAsTemplate: boolean;
+  };
+  membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
+  entitlements?: Array<{ __typename?: 'Entitlement'; name: string }> | null;
+  host?:
+    | { __typename?: 'Agent'; id: string; account?: { __typename?: 'AccountSummary'; id: string } | null }
+    | { __typename?: 'GenericActor'; id: string; account?: { __typename?: 'AccountSummary'; id: string } | null }
+    | { __typename?: 'Organization'; id: string; account?: { __typename?: 'AccountSummary'; id: string } | null }
+    | { __typename?: 'User'; id: string; account?: { __typename?: 'AccountSummary'; id: string } | null }
     | null;
 };
 
@@ -12154,8 +13704,6 @@ export type SpacePageQuery = {
         can: {
           __typename?: 'SpaceCan';
           read: boolean;
-          update: boolean;
-          delete: boolean;
           archive: boolean;
           createPost: boolean;
           createSubspace: boolean;
@@ -12168,7 +13716,16 @@ export type SpacePageQuery = {
           saveAsTemplate: boolean;
           join: boolean;
           apply: boolean;
+          createEvent: boolean;
+          update: boolean;
+          delete: boolean;
         };
+        storage?: {
+          __typename?: 'StorageSummary';
+          maxFileSize: number;
+          allowedMimeTypes: Array<string>;
+          can: { __typename?: 'StorageCan'; upload: boolean };
+        } | null;
       }
     | { __typename?: 'Template'; id: string; entityType: string }
     | { __typename?: 'User'; id: string; entityType: string }
@@ -12960,8 +14517,6 @@ export type SpacePageWithPostQuery = {
         can: {
           __typename?: 'SpaceCan';
           read: boolean;
-          update: boolean;
-          delete: boolean;
           archive: boolean;
           createPost: boolean;
           createSubspace: boolean;
@@ -12974,7 +14529,16 @@ export type SpacePageWithPostQuery = {
           saveAsTemplate: boolean;
           join: boolean;
           apply: boolean;
+          createEvent: boolean;
+          update: boolean;
+          delete: boolean;
         };
+        storage?: {
+          __typename?: 'StorageSummary';
+          maxFileSize: number;
+          allowedMimeTypes: Array<string>;
+          can: { __typename?: 'StorageCan'; upload: boolean };
+        } | null;
       }
     | { __typename?: 'Template'; id: string; entityType: string }
     | { __typename?: 'User'; id: string; entityType: string }
@@ -12987,12 +14551,19 @@ export type SpaceStageFeedQueryVariables = Exact<{
   first: Scalars['Int']['input'];
   after?: InputMaybe<Scalars['String']['input']>;
   phaseMetadata?: Scalars['Boolean']['input'];
+  withTags?: Scalars['Boolean']['input'];
+  withNavigation?: Scalars['Boolean']['input'];
+  treeFirst?: Scalars['Int']['input'];
+  withCalendar?: Scalars['Boolean']['input'];
+  withVirtualContributors?: Scalars['Boolean']['input'];
+  membersFirst?: Scalars['Int']['input'];
 }>;
 
 export type SpaceStageFeedQuery = {
   __typename?: 'Query';
   spacePosts: {
     __typename?: 'PostConnection';
+    tagCounts?: Array<{ __typename?: 'TagCount'; tag: string; count: number }> | null;
     edges: Array<{
       __typename?: 'PostEdge';
       cursor: string;
@@ -13015,6 +14586,224 @@ export type SpaceStageFeedQuery = {
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
   };
+  spaceEvents?: {
+    __typename?: 'PostConnection';
+    edges: Array<{
+      __typename?: 'PostEdge';
+      cursor: string;
+      node: {
+        __typename?: 'Post';
+        id: string;
+        handle: string;
+        tags: Array<string>;
+        space?: {
+          __typename?: 'Space';
+          id: string;
+          url?: string | null;
+          about: { __typename?: 'About'; displayName?: string | null };
+        } | null;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          description?: string | null;
+          location?: unknown | null;
+        };
+        content?:
+          | { __typename?: 'ContributorsContent' }
+          | { __typename?: 'DocumentContent' }
+          | {
+              __typename?: 'EventContent';
+              allDay: boolean;
+              startsAt?: string | null;
+              endsAt?: string | null;
+              startsOn?: string | null;
+              endsOn?: string | null;
+              type?: string | null;
+              rollUp: boolean;
+            }
+          | { __typename?: 'FormContent' }
+          | { __typename?: 'FormResponseContent' }
+          | { __typename?: 'GalleryContent' }
+          | { __typename?: 'LinkContent' }
+          | { __typename?: 'PollContent' }
+          | { __typename?: 'SpacesContent' }
+          | { __typename?: 'TaskBoardContent' }
+          | null;
+        room?: {
+          __typename?: 'Room';
+          id: string;
+          messageCount: number;
+          can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+        } | null;
+        can: { __typename?: 'PostCan'; comment: boolean };
+      };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+  members?: {
+    __typename?: 'MemberConnection';
+    edges: Array<{
+      __typename?: 'MemberEdge';
+      cursor: string;
+      node: {
+        __typename?: 'Member';
+        id: string;
+        actor:
+          | {
+              __typename?: 'Agent';
+              id: string;
+              actorType: string;
+              url?: string | null;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              actorType: string;
+              url?: string | null;
+              about?: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              actorType: string;
+              url?: string | null;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              actorType: string;
+              url?: string | null;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            };
+      };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+  tree?: {
+    __typename?: 'NodeConnection';
+    totalCount?: number | null;
+    edges: Array<{
+      __typename?: 'NodeEdge';
+      cursor: string;
+      node:
+        | { __typename?: 'Agent'; id: string; entityType: string }
+        | { __typename?: 'Classification'; id: string; entityType: string }
+        | { __typename?: 'Document'; id: string; entityType: string }
+        | { __typename?: 'Forum'; id: string; entityType: string }
+        | { __typename?: 'ForumCategory'; id: string; entityType: string }
+        | { __typename?: 'GenericActor'; id: string; entityType: string }
+        | { __typename?: 'GenericNode'; id: string; entityType: string }
+        | { __typename?: 'InnovationHub'; id: string; entityType: string }
+        | { __typename?: 'InnovationPack'; id: string; entityType: string }
+        | { __typename?: 'Member'; id: string; entityType: string }
+        | { __typename?: 'Organization'; id: string; entityType: string }
+        | { __typename?: 'Post'; id: string; entityType: string }
+        | { __typename?: 'Room'; kind: RoomKind; messageCount: number; id: string; entityType: string }
+        | {
+            __typename?: 'Space';
+            id: string;
+            entityType: string;
+            pinned?: boolean | null;
+            url?: string | null;
+            status: SpaceStatus;
+            isContentPublic: boolean;
+            tags: Array<string>;
+            subspaceSortOrder?: number | null;
+            membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
+            can: { __typename?: 'SpaceCan'; read: boolean };
+            about: {
+              __typename?: 'About';
+              displayName?: string | null;
+              tagline?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            leads?: Array<
+              | {
+                  __typename?: 'Agent';
+                  id: string;
+                  actorType: string;
+                  about: {
+                    __typename?: 'About';
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
+                  };
+                }
+              | {
+                  __typename?: 'GenericActor';
+                  id: string;
+                  actorType: string;
+                  about?: {
+                    __typename?: 'About';
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
+                  } | null;
+                }
+              | {
+                  __typename?: 'Organization';
+                  id: string;
+                  actorType: string;
+                  about: {
+                    __typename?: 'About';
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
+                  };
+                }
+              | {
+                  __typename?: 'User';
+                  id: string;
+                  actorType: string;
+                  about: {
+                    __typename?: 'About';
+                    displayName?: string | null;
+                    avatar: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
+                  };
+                }
+            > | null;
+          }
+        | { __typename?: 'Template'; id: string; entityType: string }
+        | { __typename?: 'User'; id: string; entityType: string };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  } | null;
 };
 
 export type SpaceNavigationQueryVariables = Exact<{
@@ -13132,6 +14921,94 @@ export type SpaceNavigationQuery = {
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
   } | null;
+};
+
+export type SpaceNavigationRowsFragment = {
+  __typename?: 'NodeConnection';
+  totalCount?: number | null;
+  edges: Array<{
+    __typename?: 'NodeEdge';
+    cursor: string;
+    node:
+      | { __typename?: 'Agent'; id: string; entityType: string }
+      | { __typename?: 'Classification'; id: string; entityType: string }
+      | { __typename?: 'Document'; id: string; entityType: string }
+      | { __typename?: 'Forum'; id: string; entityType: string }
+      | { __typename?: 'ForumCategory'; id: string; entityType: string }
+      | { __typename?: 'GenericActor'; id: string; entityType: string }
+      | { __typename?: 'GenericNode'; id: string; entityType: string }
+      | { __typename?: 'InnovationHub'; id: string; entityType: string }
+      | { __typename?: 'InnovationPack'; id: string; entityType: string }
+      | { __typename?: 'Member'; id: string; entityType: string }
+      | { __typename?: 'Organization'; id: string; entityType: string }
+      | { __typename?: 'Post'; id: string; entityType: string }
+      | { __typename?: 'Room'; kind: RoomKind; messageCount: number; id: string; entityType: string }
+      | {
+          __typename?: 'Space';
+          id: string;
+          entityType: string;
+          pinned?: boolean | null;
+          url?: string | null;
+          status: SpaceStatus;
+          isContentPublic: boolean;
+          tags: Array<string>;
+          subspaceSortOrder?: number | null;
+          membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
+          can: { __typename?: 'SpaceCan'; read: boolean };
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+          leads?: Array<
+            | {
+                __typename?: 'Agent';
+                id: string;
+                actorType: string;
+                about: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                };
+              }
+            | {
+                __typename?: 'GenericActor';
+                id: string;
+                actorType: string;
+                about?: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                } | null;
+              }
+            | {
+                __typename?: 'Organization';
+                id: string;
+                actorType: string;
+                about: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                };
+              }
+            | {
+                __typename?: 'User';
+                id: string;
+                actorType: string;
+                about: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                };
+              }
+          > | null;
+        }
+      | { __typename?: 'Template'; id: string; entityType: string }
+      | { __typename?: 'User'; id: string; entityType: string };
+  }>;
+  pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
 };
 
 export type SpacePostResponsesQueryVariables = Exact<{
@@ -14534,6 +16411,64 @@ export type SpaceVirtualContributorsQuery = {
   };
 };
 
+export type SpaceVirtualContributorWindowFragment = {
+  __typename?: 'MemberConnection';
+  edges: Array<{
+    __typename?: 'MemberEdge';
+    cursor: string;
+    node: {
+      __typename?: 'Member';
+      id: string;
+      actor:
+        | {
+            __typename?: 'Agent';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+          }
+        | {
+            __typename?: 'GenericActor';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            about?: {
+              __typename?: 'About';
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            } | null;
+          }
+        | {
+            __typename?: 'Organization';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+          }
+        | {
+            __typename?: 'User';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+          };
+    };
+  }>;
+  pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+};
+
 export type SpacePageRootsFragment = {
   __typename?: 'Query';
   node?:
@@ -14788,8 +16723,6 @@ export type SpacePageRootsFragment = {
         can: {
           __typename?: 'SpaceCan';
           read: boolean;
-          update: boolean;
-          delete: boolean;
           archive: boolean;
           createPost: boolean;
           createSubspace: boolean;
@@ -14802,7 +16735,16 @@ export type SpacePageRootsFragment = {
           saveAsTemplate: boolean;
           join: boolean;
           apply: boolean;
+          createEvent: boolean;
+          update: boolean;
+          delete: boolean;
         };
+        storage?: {
+          __typename?: 'StorageSummary';
+          maxFileSize: number;
+          allowedMimeTypes: Array<string>;
+          can: { __typename?: 'StorageCan'; upload: boolean };
+        } | null;
       }
     | { __typename?: 'Template'; id: string; entityType: string }
     | { __typename?: 'User'; id: string; entityType: string }
@@ -15209,8 +17151,6 @@ export type SpaceDocumentFragment = {
   can: {
     __typename?: 'SpaceCan';
     read: boolean;
-    update: boolean;
-    delete: boolean;
     archive: boolean;
     createPost: boolean;
     createSubspace: boolean;
@@ -15223,7 +17163,16 @@ export type SpaceDocumentFragment = {
     saveAsTemplate: boolean;
     join: boolean;
     apply: boolean;
+    createEvent: boolean;
+    update: boolean;
+    delete: boolean;
   };
+  storage?: {
+    __typename?: 'StorageSummary';
+    maxFileSize: number;
+    allowedMimeTypes: Array<string>;
+    can: { __typename?: 'StorageCan'; upload: boolean };
+  } | null;
 };
 
 export type ResponseCardFragment = {
@@ -17143,6 +19092,16 @@ export type SpaceStorageQuery = {
     | null;
 };
 
+export type SpaceUploadSettingsFragment = {
+  __typename?: 'Space';
+  storage?: {
+    __typename?: 'StorageSummary';
+    maxFileSize: number;
+    allowedMimeTypes: Array<string>;
+    can: { __typename?: 'StorageCan'; upload: boolean };
+  } | null;
+};
+
 export type NativeCalendarEventFragment = {
   __typename?: 'Post';
   id: string;
@@ -17179,10 +19138,16 @@ export type NativeCalendarEventFragment = {
   can: { __typename?: 'PostCan'; comment: boolean };
 };
 
+export type CalendarSpaceCanFragment = {
+  __typename?: 'Space';
+  can: { __typename?: 'SpaceCan'; createEvent: boolean; update: boolean; delete: boolean };
+};
+
 export type NativeSpaceEventsQueryVariables = Exact<{
   space: Scalars['UUID']['input'];
   includeSubspaces: Scalars['Boolean']['input'];
   after?: InputMaybe<Scalars['String']['input']>;
+  withCalendarSpace?: Scalars['Boolean']['input'];
 }>;
 
 export type NativeSpaceEventsQuery = {
@@ -17264,6 +19229,61 @@ export type NativeSpaceEventsQuery = {
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
   };
+};
+
+export type NativeCalendarWindowFragment = {
+  __typename?: 'PostConnection';
+  edges: Array<{
+    __typename?: 'PostEdge';
+    cursor: string;
+    node: {
+      __typename?: 'Post';
+      id: string;
+      handle: string;
+      tags: Array<string>;
+      space?: {
+        __typename?: 'Space';
+        id: string;
+        url?: string | null;
+        about: { __typename?: 'About'; displayName?: string | null };
+      } | null;
+      about: {
+        __typename?: 'About';
+        displayName?: string | null;
+        description?: string | null;
+        location?: unknown | null;
+      };
+      content?:
+        | { __typename?: 'ContributorsContent' }
+        | { __typename?: 'DocumentContent' }
+        | {
+            __typename?: 'EventContent';
+            allDay: boolean;
+            startsAt?: string | null;
+            endsAt?: string | null;
+            startsOn?: string | null;
+            endsOn?: string | null;
+            type?: string | null;
+            rollUp: boolean;
+          }
+        | { __typename?: 'FormContent' }
+        | { __typename?: 'FormResponseContent' }
+        | { __typename?: 'GalleryContent' }
+        | { __typename?: 'LinkContent' }
+        | { __typename?: 'PollContent' }
+        | { __typename?: 'SpacesContent' }
+        | { __typename?: 'TaskBoardContent' }
+        | null;
+      room?: {
+        __typename?: 'Room';
+        id: string;
+        messageCount: number;
+        can: { __typename?: 'RoomCan'; react: boolean; deleteAny: boolean };
+      } | null;
+      can: { __typename?: 'PostCan'; comment: boolean };
+    };
+  }>;
+  pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
 };
 
 export type NativeCalendarEventDetailQueryVariables = Exact<{
@@ -17500,16 +19520,6 @@ export type V2DashboardSpaceCardFragment = {
     tagline?: string | null;
     avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
     card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-  };
-};
-
-export type V2DashboardMembershipProbeQueryVariables = Exact<{ [key: string]: never }>;
-
-export type V2DashboardMembershipProbeQuery = {
-  __typename?: 'Query';
-  spaces: {
-    __typename?: 'SpaceConnection';
-    edges: Array<{ __typename?: 'SpaceEdge'; node: { __typename?: 'Space'; id: string } }>;
   };
 };
 
@@ -23793,6 +25803,7 @@ export type V2VapidPublicKeyQuery = {
 
 export type NativeRouteResolutionQueryVariables = Exact<{
   url: Scalars['String']['input'];
+  withSpacePage?: Scalars['Boolean']['input'];
 }>;
 
 export type NativeRouteResolutionQuery = {
@@ -23876,6 +25887,69 @@ export type NativeRouteResolutionQuery = {
       | { __typename: 'Template'; id: string; entityType: string }
       | { __typename: 'User'; id: string; entityType: string }
     >;
+    shellAncestors?: Array<
+      | { __typename?: 'Agent'; id: string; entityType: string }
+      | { __typename?: 'Classification'; id: string; entityType: string }
+      | { __typename?: 'Document'; id: string; entityType: string }
+      | { __typename?: 'Forum'; id: string; entityType: string }
+      | { __typename?: 'ForumCategory'; id: string; entityType: string }
+      | { __typename?: 'GenericActor'; id: string; entityType: string }
+      | { __typename?: 'GenericNode'; id: string; entityType: string }
+      | { __typename?: 'InnovationHub'; id: string; entityType: string }
+      | { __typename?: 'InnovationPack'; id: string; entityType: string }
+      | { __typename?: 'Member'; id: string; entityType: string }
+      | { __typename?: 'Organization'; id: string; entityType: string }
+      | { __typename?: 'Post'; id: string; entityType: string }
+      | { __typename?: 'Room'; id: string; entityType: string }
+      | {
+          __typename?: 'Space';
+          id: string;
+          entityType: string;
+          handle: string;
+          url?: string | null;
+          depth: number;
+          status: SpaceStatus;
+          isContentPublic: boolean;
+          tags: Array<string>;
+          settings?: unknown | null;
+          videoCallUrl?: string | null;
+          about: {
+            __typename?: 'About';
+            displayName?: string | null;
+            tagline?: string | null;
+            description?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+          can: {
+            __typename?: 'SpaceCan';
+            read: boolean;
+            update: boolean;
+            createSubspace: boolean;
+            manageTemplates: boolean;
+            saveAsTemplate: boolean;
+          };
+          membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
+          entitlements?: Array<{ __typename?: 'Entitlement'; name: string }> | null;
+          host?:
+            | { __typename?: 'Agent'; id: string; account?: { __typename?: 'AccountSummary'; id: string } | null }
+            | {
+                __typename?: 'GenericActor';
+                id: string;
+                account?: { __typename?: 'AccountSummary'; id: string } | null;
+              }
+            | {
+                __typename?: 'Organization';
+                id: string;
+                account?: { __typename?: 'AccountSummary'; id: string } | null;
+              }
+            | { __typename?: 'User'; id: string; account?: { __typename?: 'AccountSummary'; id: string } | null }
+            | null;
+        }
+      | { __typename?: 'Template'; id: string; entityType: string }
+      | { __typename?: 'User'; id: string; entityType: string }
+    >;
     closestReadable?:
       | { __typename: 'Agent'; id: string; entityType: string }
       | { __typename: 'Classification'; id: string; entityType: string }
@@ -23904,8 +25978,655 @@ export type NativeRouteResolutionQuery = {
       settings?: unknown | null;
       stages?: Array<{ __typename?: 'Stage'; id: string; sortOrder: number }> | null;
     } | null;
+    spacePage?: {
+      __typename?: 'Space';
+      id: string;
+      entityType: string;
+      handle: string;
+      url?: string | null;
+      depth: number;
+      status: SpaceStatus;
+      createdAt: string;
+      tags: Array<string>;
+      isContentPublic: boolean;
+      settings?: unknown | null;
+      videoCallUrl?: string | null;
+      memberCount?: number | null;
+      guidelines?: unknown | null;
+      applicationForm?: unknown | null;
+      about: {
+        __typename?: 'About';
+        displayName?: string | null;
+        tagline?: string | null;
+        description?: string | null;
+        location?: unknown | null;
+        avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        facets: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+      };
+      host?:
+        | {
+            __typename?: 'Agent';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            account?: { __typename?: 'AccountSummary'; id: string } | null;
+            about: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | {
+            __typename?: 'GenericActor';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            account?: { __typename?: 'AccountSummary'; id: string } | null;
+            about?: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            } | null;
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | {
+            __typename?: 'Organization';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            account?: { __typename?: 'AccountSummary'; id: string } | null;
+            about: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | {
+            __typename?: 'User';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            account?: { __typename?: 'AccountSummary'; id: string } | null;
+            about: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | null;
+      leads?: Array<
+        | {
+            __typename?: 'Agent';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | {
+            __typename?: 'GenericActor';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            about?: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            } | null;
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | {
+            __typename?: 'Organization';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+        | {
+            __typename?: 'User';
+            id: string;
+            actorType: string;
+            url?: string | null;
+            about: {
+              __typename?: 'About';
+              location?: unknown | null;
+              displayName?: string | null;
+              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            };
+            can: { __typename?: 'ActorCan'; message: boolean };
+          }
+      > | null;
+      stages?: Array<{
+        __typename?: 'Stage';
+        id: string;
+        name: string;
+        description?: string | null;
+        sortOrder: number;
+        settings?: unknown | null;
+      }> | null;
+      currentStage?: { __typename?: 'Stage'; id: string } | null;
+      membership?: {
+        __typename?: 'Membership';
+        roles: Array<string>;
+        status: MembershipStatus;
+        request?: {
+          __typename?: 'MembershipRequest';
+          id: string;
+          state?: RequestState | null;
+          direction: RequestDirection;
+          message?: string | null;
+          createdAt: string;
+          createdBy?:
+            | {
+                __typename?: 'Agent';
+                id: string;
+                actorType: string;
+                url?: string | null;
+                about: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                };
+              }
+            | {
+                __typename?: 'GenericActor';
+                id: string;
+                actorType: string;
+                url?: string | null;
+                about?: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                } | null;
+              }
+            | {
+                __typename?: 'Organization';
+                id: string;
+                actorType: string;
+                url?: string | null;
+                about: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                };
+              }
+            | {
+                __typename?: 'User';
+                id: string;
+                actorType: string;
+                url?: string | null;
+                about: {
+                  __typename?: 'About';
+                  displayName?: string | null;
+                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                };
+              }
+            | null;
+        } | null;
+      } | null;
+      parent?: {
+        __typename?: 'Space';
+        id: string;
+        url?: string | null;
+        can: { __typename?: 'SpaceCan'; join: boolean; apply: boolean };
+        membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
+      } | null;
+      entitlements?: Array<{ __typename?: 'Entitlement'; name: string }> | null;
+      can: {
+        __typename?: 'SpaceCan';
+        read: boolean;
+        archive: boolean;
+        createPost: boolean;
+        createSubspace: boolean;
+        createDocument: boolean;
+        invite: boolean;
+        manageMembers: boolean;
+        manageTemplates: boolean;
+        upload: boolean;
+        readActivity: boolean;
+        saveAsTemplate: boolean;
+        join: boolean;
+        apply: boolean;
+        createEvent: boolean;
+        update: boolean;
+        delete: boolean;
+      };
+      storage?: {
+        __typename?: 'StorageSummary';
+        maxFileSize: number;
+        allowedMimeTypes: Array<string>;
+        can: { __typename?: 'StorageCan'; upload: boolean };
+      } | null;
+    } | null;
     homepage?: { __typename?: 'InnovationHub'; id: string } | null;
   };
+};
+
+export type NativeResolvedRouteFragment = {
+  __typename?: 'ResolveResult';
+  matchedPrefix?: string | null;
+  remainder: Array<string>;
+  state: ResolveState;
+  node?:
+    | { __typename: 'Agent'; id: string; entityType: string }
+    | { __typename: 'Classification'; id: string; entityType: string }
+    | { __typename: 'Document'; id: string; entityType: string }
+    | { __typename: 'Forum'; id: string; entityType: string }
+    | { __typename: 'ForumCategory'; id: string; entityType: string }
+    | { __typename: 'GenericActor'; id: string; entityType: string }
+    | { __typename: 'GenericNode'; id: string; entityType: string }
+    | { __typename: 'InnovationHub'; id: string; entityType: string }
+    | { __typename: 'InnovationPack'; id: string; entityType: string }
+    | { __typename: 'Member'; id: string; entityType: string }
+    | { __typename: 'Organization'; id: string; entityType: string }
+    | {
+        __typename: 'Post';
+        url?: string | null;
+        contentKind: string;
+        id: string;
+        entityType: string;
+        parentPost?: { __typename?: 'Post'; id: string } | null;
+      }
+    | { __typename: 'Room'; id: string; entityType: string }
+    | {
+        __typename: 'Space';
+        kind: SpaceKind;
+        id: string;
+        entityType: string;
+        depth: number;
+        url?: string | null;
+        settings?: unknown | null;
+        stages?: Array<{ __typename?: 'Stage'; id: string; sortOrder: number }> | null;
+      }
+    | { __typename: 'Template'; id: string; entityType: string }
+    | { __typename: 'User'; id: string; entityType: string }
+    | null;
+  ancestors: Array<
+    | { __typename: 'Agent'; id: string; entityType: string }
+    | { __typename: 'Classification'; id: string; entityType: string }
+    | { __typename: 'Document'; id: string; entityType: string }
+    | { __typename: 'Forum'; id: string; entityType: string }
+    | { __typename: 'ForumCategory'; id: string; entityType: string }
+    | { __typename: 'GenericActor'; id: string; entityType: string }
+    | { __typename: 'GenericNode'; id: string; entityType: string }
+    | { __typename: 'InnovationHub'; id: string; entityType: string }
+    | { __typename: 'InnovationPack'; id: string; entityType: string }
+    | { __typename: 'Member'; id: string; entityType: string }
+    | { __typename: 'Organization'; id: string; entityType: string }
+    | {
+        __typename: 'Post';
+        url?: string | null;
+        contentKind: string;
+        id: string;
+        entityType: string;
+        parentPost?: { __typename?: 'Post'; id: string } | null;
+      }
+    | { __typename: 'Room'; id: string; entityType: string }
+    | {
+        __typename: 'Space';
+        kind: SpaceKind;
+        depth: number;
+        url?: string | null;
+        id: string;
+        entityType: string;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          tagline?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+      }
+    | { __typename: 'Template'; id: string; entityType: string }
+    | { __typename: 'User'; id: string; entityType: string }
+  >;
+  shellAncestors?: Array<
+    | { __typename?: 'Agent'; id: string; entityType: string }
+    | { __typename?: 'Classification'; id: string; entityType: string }
+    | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
+    | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
+    | { __typename?: 'InnovationHub'; id: string; entityType: string }
+    | { __typename?: 'InnovationPack'; id: string; entityType: string }
+    | { __typename?: 'Member'; id: string; entityType: string }
+    | { __typename?: 'Organization'; id: string; entityType: string }
+    | { __typename?: 'Post'; id: string; entityType: string }
+    | { __typename?: 'Room'; id: string; entityType: string }
+    | {
+        __typename?: 'Space';
+        id: string;
+        entityType: string;
+        handle: string;
+        url?: string | null;
+        depth: number;
+        status: SpaceStatus;
+        isContentPublic: boolean;
+        tags: Array<string>;
+        settings?: unknown | null;
+        videoCallUrl?: string | null;
+        about: {
+          __typename?: 'About';
+          displayName?: string | null;
+          tagline?: string | null;
+          description?: string | null;
+          avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+        };
+        can: {
+          __typename?: 'SpaceCan';
+          read: boolean;
+          update: boolean;
+          createSubspace: boolean;
+          manageTemplates: boolean;
+          saveAsTemplate: boolean;
+        };
+        membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
+        entitlements?: Array<{ __typename?: 'Entitlement'; name: string }> | null;
+        host?:
+          | { __typename?: 'Agent'; id: string; account?: { __typename?: 'AccountSummary'; id: string } | null }
+          | { __typename?: 'GenericActor'; id: string; account?: { __typename?: 'AccountSummary'; id: string } | null }
+          | { __typename?: 'Organization'; id: string; account?: { __typename?: 'AccountSummary'; id: string } | null }
+          | { __typename?: 'User'; id: string; account?: { __typename?: 'AccountSummary'; id: string } | null }
+          | null;
+      }
+    | { __typename?: 'Template'; id: string; entityType: string }
+    | { __typename?: 'User'; id: string; entityType: string }
+  >;
+  closestReadable?:
+    | { __typename: 'Agent'; id: string; entityType: string }
+    | { __typename: 'Classification'; id: string; entityType: string }
+    | { __typename: 'Document'; id: string; entityType: string }
+    | { __typename: 'Forum'; id: string; entityType: string }
+    | { __typename: 'ForumCategory'; id: string; entityType: string }
+    | { __typename: 'GenericActor'; id: string; entityType: string }
+    | { __typename: 'GenericNode'; id: string; entityType: string }
+    | { __typename: 'InnovationHub'; id: string; entityType: string }
+    | { __typename: 'InnovationPack'; id: string; entityType: string }
+    | { __typename: 'Member'; id: string; entityType: string }
+    | { __typename: 'Organization'; id: string; entityType: string }
+    | { __typename: 'Post'; id: string; entityType: string }
+    | { __typename: 'Room'; id: string; entityType: string }
+    | { __typename: 'Space'; url?: string | null; id: string; entityType: string }
+    | { __typename: 'Template'; id: string; entityType: string }
+    | { __typename: 'User'; id: string; entityType: string }
+    | null;
+  space?: {
+    __typename?: 'Space';
+    id: string;
+    entityType: string;
+    kind: SpaceKind;
+    depth: number;
+    url?: string | null;
+    settings?: unknown | null;
+    stages?: Array<{ __typename?: 'Stage'; id: string; sortOrder: number }> | null;
+  } | null;
+  spacePage?: {
+    __typename?: 'Space';
+    id: string;
+    entityType: string;
+    handle: string;
+    url?: string | null;
+    depth: number;
+    status: SpaceStatus;
+    createdAt: string;
+    tags: Array<string>;
+    isContentPublic: boolean;
+    settings?: unknown | null;
+    videoCallUrl?: string | null;
+    memberCount?: number | null;
+    guidelines?: unknown | null;
+    applicationForm?: unknown | null;
+    about: {
+      __typename?: 'About';
+      displayName?: string | null;
+      tagline?: string | null;
+      description?: string | null;
+      location?: unknown | null;
+      avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+      banner: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+      card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+      facets: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+    };
+    host?:
+      | {
+          __typename?: 'Agent';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          account?: { __typename?: 'AccountSummary'; id: string } | null;
+          about: {
+            __typename?: 'About';
+            location?: unknown | null;
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+          can: { __typename?: 'ActorCan'; message: boolean };
+        }
+      | {
+          __typename?: 'GenericActor';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          account?: { __typename?: 'AccountSummary'; id: string } | null;
+          about?: {
+            __typename?: 'About';
+            location?: unknown | null;
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          } | null;
+          can: { __typename?: 'ActorCan'; message: boolean };
+        }
+      | {
+          __typename?: 'Organization';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          account?: { __typename?: 'AccountSummary'; id: string } | null;
+          about: {
+            __typename?: 'About';
+            location?: unknown | null;
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+          can: { __typename?: 'ActorCan'; message: boolean };
+        }
+      | {
+          __typename?: 'User';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          account?: { __typename?: 'AccountSummary'; id: string } | null;
+          about: {
+            __typename?: 'About';
+            location?: unknown | null;
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+          can: { __typename?: 'ActorCan'; message: boolean };
+        }
+      | null;
+    leads?: Array<
+      | {
+          __typename?: 'Agent';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          about: {
+            __typename?: 'About';
+            location?: unknown | null;
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+          can: { __typename?: 'ActorCan'; message: boolean };
+        }
+      | {
+          __typename?: 'GenericActor';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          about?: {
+            __typename?: 'About';
+            location?: unknown | null;
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          } | null;
+          can: { __typename?: 'ActorCan'; message: boolean };
+        }
+      | {
+          __typename?: 'Organization';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          about: {
+            __typename?: 'About';
+            location?: unknown | null;
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+          can: { __typename?: 'ActorCan'; message: boolean };
+        }
+      | {
+          __typename?: 'User';
+          id: string;
+          actorType: string;
+          url?: string | null;
+          about: {
+            __typename?: 'About';
+            location?: unknown | null;
+            displayName?: string | null;
+            avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+          };
+          can: { __typename?: 'ActorCan'; message: boolean };
+        }
+    > | null;
+    stages?: Array<{
+      __typename?: 'Stage';
+      id: string;
+      name: string;
+      description?: string | null;
+      sortOrder: number;
+      settings?: unknown | null;
+    }> | null;
+    currentStage?: { __typename?: 'Stage'; id: string } | null;
+    membership?: {
+      __typename?: 'Membership';
+      roles: Array<string>;
+      status: MembershipStatus;
+      request?: {
+        __typename?: 'MembershipRequest';
+        id: string;
+        state?: RequestState | null;
+        direction: RequestDirection;
+        message?: string | null;
+        createdAt: string;
+        createdBy?:
+          | {
+              __typename?: 'Agent';
+              id: string;
+              actorType: string;
+              url?: string | null;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              actorType: string;
+              url?: string | null;
+              about?: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              actorType: string;
+              url?: string | null;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              actorType: string;
+              url?: string | null;
+              about: {
+                __typename?: 'About';
+                displayName?: string | null;
+                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              };
+            }
+          | null;
+      } | null;
+    } | null;
+    parent?: {
+      __typename?: 'Space';
+      id: string;
+      url?: string | null;
+      can: { __typename?: 'SpaceCan'; join: boolean; apply: boolean };
+      membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
+    } | null;
+    entitlements?: Array<{ __typename?: 'Entitlement'; name: string }> | null;
+    can: {
+      __typename?: 'SpaceCan';
+      read: boolean;
+      archive: boolean;
+      createPost: boolean;
+      createSubspace: boolean;
+      createDocument: boolean;
+      invite: boolean;
+      manageMembers: boolean;
+      manageTemplates: boolean;
+      upload: boolean;
+      readActivity: boolean;
+      saveAsTemplate: boolean;
+      join: boolean;
+      apply: boolean;
+      createEvent: boolean;
+      update: boolean;
+      delete: boolean;
+    };
+    storage?: {
+      __typename?: 'StorageSummary';
+      maxFileSize: number;
+      allowedMimeTypes: Array<string>;
+      can: { __typename?: 'StorageCan'; upload: boolean };
+    } | null;
+  } | null;
+  homepage?: { __typename?: 'InnovationHub'; id: string } | null;
 };
 
 export type SpaceInputsFragment = {

@@ -63,7 +63,6 @@ import { CrdSubspaceActivityDialogConnector } from '../dialogs/CrdSubspaceActivi
 import { CrdSubspaceEventsDialogConnector } from '../dialogs/CrdSubspaceEventsDialogConnector';
 import { CrdSubspaceIndexDialogConnector } from '../dialogs/CrdSubspaceIndexDialogConnector';
 import { useCrdSubspace } from '../hooks/useCrdSubspace';
-import { useCrdSubspaceFlow } from '../hooks/useCrdSubspaceFlow';
 import { useSubspaceSidebarCollapsed } from '../hooks/useSubspaceSidebarCollapsed';
 import { subspaceHomeColumns } from './subspaceHomeColumns';
 
@@ -82,6 +81,7 @@ export type SubspaceOutletContext = {
    *  flow-tabs row (desktop) so they stay visible on scroll. */
   headerActionIcons?: ReactNode;
   search?: { isSearching: boolean };
+  feed?: ReturnType<typeof useCrdSubspace>['feed'];
 };
 
 export default function CrdSubspacePageLayout() {
@@ -106,7 +106,7 @@ export default function CrdSubspacePageLayout() {
   const [inviteOpen, setInviteOpen] = useState(false);
   // Active flow phase (URL-driven, shared with the callouts page) — the Add Post
   // dialog pre-selects it, exactly as the old flow-tabs button did.
-  const { activePhaseId } = useCrdSubspaceFlow(data.phases, data.currentPhaseId);
+  const { activePhaseId, feed } = data;
   // The phase lives in the query string, which ScrollToTop ignores, so a phase switch resets here.
   useScrollToTopOnChange(activePhaseId);
   const activePhase = data.phases.find(phase => phase.id === activePhaseId);
@@ -118,7 +118,12 @@ export default function CrdSubspacePageLayout() {
   const { isAuthenticated } = useAuthenticationContext();
   // Updates and calendar events require READ on the subspace — a viewer without it is on
   // the About route and must not request them.
-  const communityUpdates = useCrdCommunityUpdates(data.subspaceId, skips.updates || !data.canRead, updatesOpen);
+  const communityUpdates = useCrdCommunityUpdates(
+    data.subspaceId,
+    skips.updates || !data.canRead,
+    updatesOpen,
+    feed?.navigation
+  );
   // Calendar deep links (/calendar, /calendar/:eventId) must keep opening the events dialog
   // even when the `events` widget is not configured.
   const { isAnyCalendarRoute } = useCrdCalendarUrlState();
@@ -126,8 +131,9 @@ export default function CrdSubspacePageLayout() {
   // The desktop and mobile sidebars share search controls and the active phase's tags.
   const hasSearchWidget = data.sidebarPlan.includes('search');
   const { section: searchSection, ...searchOutlet } = useSidebarFlowStateSearch({
-    enabled: hasSearchWidget,
+    enabled: hasSearchWidget && !data.loading,
     tagsSpaceId: data.subspaceId,
+    feedTags: feed?.tags,
     flowStateId: activePhaseId,
   });
   const searchProps: SearchSectionProps | undefined = hasSearchWidget ? searchSection : undefined;
@@ -451,7 +457,15 @@ export default function CrdSubspacePageLayout() {
               />
 
               <Suspense fallback={<LoadingSpinner />}>
-                <Outlet context={{ data, mobileMenu, headerActionIcons, search: searchOutlet }} />
+                <Outlet
+                  context={{
+                    data,
+                    mobileMenu,
+                    headerActionIcons,
+                    search: searchOutlet,
+                    feed,
+                  }}
+                />
               </Suspense>
             </div>
           </div>

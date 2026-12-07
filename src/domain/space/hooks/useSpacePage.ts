@@ -1,9 +1,13 @@
-import { type ApolloClient, useApolloClient } from '@apollo/client';
-import { useEffect, useState } from 'react';
+import { type ApolloClient, ApolloError, NetworkStatus, useApolloClient } from '@apollo/client';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  NativeSpaceEventsDocument,
   PostDetailDocument,
+  SpaceNavigationDocument,
   SpacePageDocument,
+  SpaceStageFeedDocument,
   SpaceTreeDocument,
+  SpaceVirtualContributorsDocument,
   useSpaceNavigationQuery,
   useSpacePageQuery,
   useSpacePageWithPostQuery,
@@ -128,13 +132,23 @@ function useCompletePages(
   if (failure && failure.subject === subject && failure.cursor === after) throw failure.error;
 }
 
-export function useSpaceNavigation(space: string | undefined) {
+// The active stage can carry the widget's first navigation page. Its observers still own separate cursors.
+type StageNavigation = { space: string; loading: boolean; error?: ApolloError };
+export const SpaceStageNavigation = createContext<StageNavigation | undefined>(undefined);
+
+export function useSpaceNavigation(space: string | undefined, stageNavigation?: StageNavigation) {
+  const sidebarRead = useContext(SpaceStageNavigation);
+  const initialRead = stageNavigation ?? sidebarRead;
+  const startedWithStage = initialRead?.space === space ? initialRead : undefined;
+  const waiting = startedWithStage?.loading === true;
   const refused = useWasNotServed('navigation', space);
   const { data, fetchMore, error, loading } = useSpaceNavigationQuery({
     variables: spaceTreeVariables(space ?? ''),
     skip: !space || refused,
+    fetchPolicy: waiting ? 'cache-only' : 'cache-first',
   });
-  const notServed = useNotServed('navigation', space, error);
+  const navigationError = startedWithStage?.error ?? error;
+  const notServed = useNotServed('navigation', space, navigationError);
   const tree = data?.tree ?? undefined;
   useCompletePages('navigation', space, tree?.pageInfo, after =>
     fetchMore({
@@ -146,25 +160,168 @@ export function useSpaceNavigation(space: string | undefined) {
       },
     })
   );
-  if (error && !notServed) throw error;
-  return { tree, notServed, loading: !notServed && (loading || Boolean(tree?.pageInfo.hasNextPage)) };
+  if (navigationError && !notServed) throw navigationError;
+  return { tree, notServed, loading: !notServed && (waiting || loading || Boolean(tree?.pageInfo.hasNextPage)) };
 }
 
-export function useSpaceStageRows(space: string | undefined, stage: string | undefined, phaseMetadata = false) {
-  const refused = useWasNotServed('stage-feed', space);
-  const { data, fetchMore, error, loading } = useSpaceStageFeedQuery({
-    variables: { space: space ?? '', stage, first: POST_CONNECTION_FIRST, phaseMetadata },
-    skip: !space || refused,
-  });
-  const notServed = useNotServed('stage-feed', space, error);
-  const connection = data?.spacePosts;
-  useCompletePages('stage-feed', space && JSON.stringify([space, stage, phaseMetadata]), connection?.pageInfo, after =>
-    fetchMore({ variables: { after } }).then(({ data }) => {
-      if (data.spacePosts.pageInfo.endCursor === after) throw new Error('The Space feed cursor did not advance');
-    })
+export const SpaceStageWidgets = createContext<
+  | {
+      space: string;
+      calendar: boolean;
+      virtualContributors: boolean;
+    }
+  | undefined
+>(undefined);
+
+export function useSpaceStageRows(
+  space: string | undefined,
+  stage: string | undefined,
+  phaseMetadata = false,
+  withTags = false,
+  withNavigation = false,
+  widgets?: { calendar: boolean; virtualContributors: boolean }
+) {
+  const client = useApolloClient();
+  const { cache } = client;
+  const tree = spaceTreeVariables(space ?? '');
+  const needsNavigation =
+    withNavigation && !!space && !cache.readQuery({ query: SpaceNavigationDocument, variables: tree });
+  const [navigation, setNavigation] = useState({ space, include: needsNavigation });
+  if (navigation.space !== space || (!navigation.include && needsNavigation)) {
+    setNavigation({ space, include: needsNavigation });
+  }
+  const includeNavigation = withNavigation && (needsNavigation || (navigation.space === space && navigation.include));
+  const widgetScope = JSON.stringify([space, stage]);
+  const needsCalendar = Boolean(
+    space &&
+      widgets?.calendar &&
+      !cache.readQuery({
+        query: NativeSpaceEventsDocument,
+        variables: { space, includeSubspaces: true, withCalendarSpace: false },
+      })
   );
-  if (error && !notServed) throw error;
-  return { posts: connection?.edges.map(({ node }) => node) ?? [], loading: !notServed && loading, notServed };
+  const needsVirtualContributors = Boolean(
+    space &&
+      widgets?.virtualContributors &&
+      !cache.readQuery({
+        query: SpaceVirtualContributorsDocument,
+        variables: { space, membersFirst: MEMBERS_FIRST },
+      })
+  );
+  const [sidebar, setSidebar] = useState({
+    scope: widgetScope,
+    calendar: needsCalendar,
+    virtualContributors: needsVirtualContributors,
+    failed: false,
+  });
+  const sameSidebar = sidebar.scope === widgetScope;
+  if (!sameSidebar) {
+    setSidebar({
+      scope: widgetScope,
+      calendar: needsCalendar,
+      virtualContributors: needsVirtualContributors,
+      failed: false,
+    });
+  }
+  const includeCalendar = Boolean(
+    widgets?.calendar && (sameSidebar ? !sidebar.failed && sidebar.calendar : needsCalendar)
+  );
+  const includeVirtualContributors = Boolean(
+    widgets?.virtualContributors &&
+      (sameSidebar ? !sidebar.failed && sidebar.virtualContributors : needsVirtualContributors)
+  );
+  const refused = useWasNotServed('stage-feed', space);
+  const feedVariables = useMemo(
+    () => ({
+      space: space ?? '',
+      stage,
+      first: POST_CONNECTION_FIRST,
+      phaseMetadata,
+      ...(withTags ? { withTags } : {}),
+    }),
+    [space, stage, phaseMetadata, withTags]
+  );
+  const { data, fetchMore, error, loading, networkStatus } = useSpaceStageFeedQuery({
+    variables: {
+      ...feedVariables,
+      ...(includeNavigation ? { withNavigation: true, treeFirst: tree.treeFirst } : {}),
+      ...(includeCalendar ? { withCalendar: true } : {}),
+      ...(includeVirtualContributors ? { withVirtualContributors: true, membersFirst: MEMBERS_FIRST } : {}),
+    },
+    skip: !space || refused,
+    fetchPolicy: 'cache-and-network',
+    nextFetchPolicy: 'cache-first',
+    notifyOnNetworkStatusChange: true,
+    errorPolicy: includeNavigation || includeCalendar || includeVirtualContributors ? 'all' : 'none',
+  });
+  useEffect(() => {
+    if (!feedVariables.space || refused || loading) return;
+    let refreshing = false;
+    const refreshVisibleFeed = () => {
+      if (document.visibilityState !== 'visible' || refreshing) return;
+      refreshing = true;
+      void client
+        .query({ query: SpaceStageFeedDocument, variables: feedVariables, fetchPolicy: 'network-only' })
+        .catch(() => undefined)
+        .finally(() => {
+          refreshing = false;
+        });
+    };
+    document.addEventListener('visibilitychange', refreshVisibleFeed);
+    return () => document.removeEventListener('visibilitychange', refreshVisibleFeed);
+  }, [client, feedVariables, refused, loading]);
+  const retryWithoutWidgets =
+    (includeCalendar || includeVirtualContributors) &&
+    !data?.spacePosts &&
+    error?.graphQLErrors.some(({ path }) => path?.[0] === 'spaceEvents' || path?.[0] === 'members');
+  // A non-null API root can fail the grouped response. Each widget keeps its standalone error behaviour.
+  if (retryWithoutWidgets) setSidebar({ ...sidebar, scope: widgetScope, failed: true });
+
+  const feedErrors = error?.graphQLErrors.filter(({ path }) => path?.[0] !== 'tree');
+  const feedError =
+    error?.networkError || feedErrors?.length === error?.graphQLErrors.length
+      ? error
+      : feedErrors?.length
+        ? new ApolloError({ graphQLErrors: feedErrors })
+        : undefined;
+  const treeErrors = error?.graphQLErrors.filter(({ path }) => path?.[0] === 'tree');
+  const notServed = useNotServed('stage-feed', space, retryWithoutWidgets ? undefined : feedError);
+  const connection = data?.spacePosts;
+  useCompletePages(
+    'stage-feed',
+    space && JSON.stringify([space, stage, phaseMetadata]),
+    loading && networkStatus !== NetworkStatus.fetchMore ? undefined : connection?.pageInfo,
+    after =>
+      fetchMore({
+        variables: {
+          after,
+          withTags: false,
+          withNavigation: false,
+          withCalendar: false,
+          withVirtualContributors: false,
+        },
+      }).then(({ data }) => {
+        if (data.spacePosts.pageInfo.endCursor === after) throw new Error('The Space feed cursor did not advance');
+      })
+  );
+  if (feedError && !retryWithoutWidgets && !notServed) throw feedError;
+  return {
+    sidebar:
+      space && !refused && loading
+        ? { space, calendar: includeCalendar, virtualContributors: includeVirtualContributors }
+        : undefined,
+    navigation:
+      space && includeNavigation && !refused
+        ? { space, loading, error: treeErrors?.length ? new ApolloError({ graphQLErrors: treeErrors }) : undefined }
+        : undefined,
+    posts: connection?.edges.map(({ node }) => node) ?? [],
+    tags:
+      withTags && space
+        ? { data: connection?.tagCounts, loading: !connection?.tagCounts && loading, unavailable: notServed }
+        : undefined,
+    loading: !notServed && !connection && loading,
+    notServed,
+  };
 }
 
 /**
@@ -174,10 +331,13 @@ export function useSpaceStageRows(space: string | undefined, stage: string | und
  */
 export function useSpaceVirtualContributors(space: string | undefined) {
   const client = useApolloClient();
+  const sidebar = useContext(SpaceStageWidgets);
+  const waiting = sidebar?.space === space && sidebar?.virtualContributors;
   const alreadyRefused = useWasNotServed('vcs', space);
   const { data, error, fetchMore } = useSpaceVirtualContributorsQuery({
     variables: { space: space ?? '', membersFirst: MEMBERS_FIRST },
     skip: !space || alreadyRefused,
+    fetchPolicy: waiting ? 'cache-only' : 'cache-first',
   });
   const notServed = useNotServed('vcs', space, error);
   const members = data?.members;
@@ -215,7 +375,7 @@ export function useSpacePageLoad(
   if (error) throw error;
 }
 
-/** One need's part of the page, read from the cache the page's load fills; undefined until it arrives. */
+/** A page reader observes the same node fields whether the route or a direct node request filled them. */
 export const useSpacePageData = (space: string | undefined, need: SpacePageNeed) =>
   useSpacePageQuery({
     variables: spacePageVariables(space ?? '', [need]),

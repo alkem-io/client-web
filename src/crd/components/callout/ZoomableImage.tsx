@@ -1,4 +1,4 @@
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from 'react';
 import { cn } from '@/crd/lib/utils';
 
 export const MAX_ZOOM = 4;
@@ -37,8 +37,11 @@ export type ZoomableImageHandle = {
   pan: (stepsX: number, stepsY: number) => void;
 };
 
+export type ImageOriginal = string | ((signal: AbortSignal) => Promise<Blob>);
+
 type ZoomableImageProps = {
   src: string;
+  original?: ImageOriginal;
   alt: string;
   /** Zoom is dropped when the image stops being the one on show. */
   active: boolean;
@@ -53,9 +56,12 @@ type ZoomableImageProps = {
  * and back out, drag to move around while zoomed. While zoomed the frame carries `data-zoomed`,
  * which a host that has its own drag gesture (a carousel) can read to stand down.
  */
-export function ZoomableImage({ src, alt, active, ref, onScaleChange, className }: ZoomableImageProps) {
+export function ZoomableImage({ src, original, alt, active, ref, onScaleChange, className }: ZoomableImageProps) {
   const [zoom, setZoom] = useState<Zoom>(UNZOOMED);
   const [gesturing, setGesturing] = useState(false);
+  const [wantsOriginal, setWantsOriginal] = useState(false);
+  const [originalBlobUrl, setOriginalBlobUrl] = useState<string>();
+  const [originalReady, setOriginalReady] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const pointers = useRef(new Map<number, Point>());
@@ -90,13 +96,51 @@ export function ZoomableImage({ src, alt, active, ref, onScaleChange, className 
     );
   };
 
+  const checkResolution = (image: HTMLImageElement) => {
+    if (!active || !original || wantsOriginal || !image.naturalWidth || !image.offsetWidth) return;
+    const { width, height } = getComputedStyle(image);
+    const density = zoom.scale * window.devicePixelRatio;
+    if (parseFloat(width) * density > image.naturalWidth || parseFloat(height) * density > image.naturalHeight) {
+      setWantsOriginal(true);
+    }
+  };
+  const measureResolution = useEffectEvent(() => {
+    if (imageRef.current) checkResolution(imageRef.current);
+  });
+  useEffect(() => {
+    measureResolution();
+  }, [zoom.scale, active, original]);
+
+  const loadOriginal = useEffectEvent((signal: AbortSignal) =>
+    typeof original === 'function' ? original(signal) : undefined
+  );
+  useEffect(() => {
+    if (!wantsOriginal) return;
+    const controller = new AbortController();
+    let url: string | undefined;
+    void loadOriginal(controller.signal)
+      ?.then(blob => {
+        // Only a raster image can get an object URL on this origin.
+        if (controller.signal.aborted || !/^image\/(jpeg|png|gif|webp|avif|bmp|heic|heif|tiff)$/i.test(blob.type))
+          return;
+        url = URL.createObjectURL(blob);
+        setOriginalBlobUrl(url);
+      })
+      .catch(() => undefined); // Keep the decoded preview when the original cannot be read.
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [wantsOriginal]);
+
   // A resize or a turn of the phone changes how far the image overflows its frame, so what was
   // a valid position can leave a blank strip at an edge: fit it again.
   useEffect(() => {
     const image = imageRef.current;
     const frame = frameRef.current;
     if (!image || !frame) return;
-    const observer = new ResizeObserver(() =>
+    const observer = new ResizeObserver(() => {
+      measureResolution();
       setZoom(current => {
         const fitted = clampZoom(
           current,
@@ -104,11 +148,18 @@ export function ZoomableImage({ src, alt, active, ref, onScaleChange, className 
           { width: frame.clientWidth, height: frame.clientHeight }
         );
         return fitted.x === current.x && fitted.y === current.y ? current : fitted;
-      })
-    );
+      });
+    });
     observer.observe(image);
     observer.observe(frame);
-    return () => observer.disconnect();
+    const remeasure = () => measureResolution();
+    window.addEventListener('resize', remeasure);
+    document.addEventListener('fullscreenchange', remeasure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', remeasure);
+      document.removeEventListener('fullscreenchange', remeasure);
+    };
   }, []);
 
   useImperativeHandle(ref, () => ({
@@ -193,6 +244,13 @@ export function ZoomableImage({ src, alt, active, ref, onScaleChange, className 
   };
 
   const zoomed = zoom.scale > 1;
+  const fullSource = wantsOriginal ? (typeof original === 'string' ? original : originalBlobUrl) : undefined;
+  const transform = `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`;
+  const imageClassName = cn(
+    'pointer-events-none',
+    !gesturing && 'transition-transform duration-150 motion-reduce:transition-none',
+    className
+  );
 
   return (
     <div
@@ -208,18 +266,30 @@ export function ZoomableImage({ src, alt, active, ref, onScaleChange, className 
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
     >
-      <img
-        ref={imageRef}
-        src={src}
-        alt={alt}
-        draggable={false}
-        style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` }}
-        className={cn(
-          'pointer-events-none',
-          !gesturing && 'transition-transform duration-150 motion-reduce:transition-none',
-          className
+      <div className="relative min-w-0 max-w-full">
+        <img
+          ref={imageRef}
+          src={src}
+          alt={alt}
+          aria-hidden={originalReady || undefined}
+          draggable={false}
+          onLoad={event => checkResolution(event.currentTarget)}
+          style={{ transform, visibility: originalReady ? 'hidden' : undefined }}
+          className={imageClassName}
+        />
+        {fullSource && (
+          <img
+            src={fullSource}
+            alt={alt}
+            aria-hidden={!originalReady || undefined}
+            draggable={false}
+            onLoad={() => setOriginalReady(true)}
+            onError={() => setOriginalReady(false)}
+            style={{ transform, visibility: originalReady ? undefined : 'hidden' }}
+            className={cn(imageClassName, 'absolute inset-0 size-full object-contain')}
+          />
         )}
-      />
+      </div>
     </div>
   );
 }

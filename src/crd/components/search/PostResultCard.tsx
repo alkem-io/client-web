@@ -1,6 +1,6 @@
 import { FileSpreadsheet, FileText, Presentation, StickyNote } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 
 export type PostType = 'post' | 'whiteboard' | 'memo' | 'collaboraDocument';
@@ -54,7 +54,7 @@ export function PostResultCard({ post, onClick }: PostResultCardProps) {
       <div className="overflow-hidden aspect-video">
         {post.bannerUrl ? (
           <img
-            src={post.bannerUrl}
+            src={fileImageSize(post.bannerUrl, 'card')}
             alt=""
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />

@@ -36,7 +36,7 @@ import { type CSSProperties, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SettingsSection } from '@/crd/components/common/SettingsSection';
 import { isSubspaceDragDisabled, type SubspaceSortMode } from '@/crd/lib/subspaceDrag';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
 import {
@@ -466,7 +466,7 @@ function SubspaceGridCard({
       <div className="h-32 bg-muted relative overflow-hidden">
         {subspace.bannerUrl ? (
           <img
-            src={subspace.bannerUrl}
+            src={fileImageSize(subspace.bannerUrl, 'card')}
             alt=""
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />
@@ -553,7 +553,7 @@ function SubspaceListItem({
       {sortable && <DragHandle sortable={sortable} />}
       <div className="w-16 h-12 rounded bg-muted overflow-hidden shrink-0">
         {subspace.bannerUrl ? (
-          <img src={subspace.bannerUrl} alt="" className="w-full h-full object-cover" />
+          <img src={fileImageSize(subspace.bannerUrl, 'small')} alt="" className="w-full h-full object-cover" />
         ) : (
           <div
             className="w-full h-full"

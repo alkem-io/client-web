@@ -1,10 +1,11 @@
 import type { ApolloError } from '@apollo/client';
-import { type PropsWithChildren, type ReactNode, useEffect, useState } from 'react';
+import { type PropsWithChildren, type ReactNode, useContext, useEffect, useState } from 'react';
 import { matchPath, useLocation } from 'react-router-dom';
 import { useNativeConfigurationQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { isInvalidSession, isSessionStoreUnavailable } from '@/core/apollo/v2/isSessionStoreUnavailable';
 import { AUTH_LOGOUT_PATH } from '@/core/auth/authentication/constants/authentication.constants';
 import { KratosPublicUrlContext } from '@/core/auth/authentication/hooks/KratosPublicUrlContext';
+import { NativeFoundationContext } from '@/core/foundation/NativeFoundationProvider';
 import Loading from '@/core/ui/loading/Loading';
 import { SessionStoreUnavailableNotice } from '@/crd/components/common/SessionStoreUnavailableNotice';
 import { PlatformOriginContext } from '@/domain/platform/routes/PlatformOriginContext';
@@ -42,7 +43,10 @@ export function NativeConfigProvider({
   children,
   matrixSession,
 }: PropsWithChildren<{ matrixSession?: (sessionBaseUrl: string) => ReactNode }>) {
+  const foundation = useContext(NativeFoundationContext);
   const query = useNativeConfigurationQuery({
+    // The usual startup includes public configuration. A refused session can still load it anonymously.
+    skip: Boolean(foundation?.loading && !foundation.data?.config),
     context: { credentials: 'omit', fetchOptions: { timeoutMs: CONFIG_TIMEOUT_MS } },
     notifyOnNetworkStatusChange: true,
   });

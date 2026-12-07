@@ -1,91 +1,40 @@
-import { ApolloError } from '@apollo/client';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import useTransferSpace from './useTransferSpace';
 
-let mockSpaceResolveData: Record<string, unknown> | undefined;
-let mockSpaceData: Record<string, unknown> | undefined;
-const mockTransferMutation = vi.fn();
-const mockTransferMutationOptions = vi.fn();
+const { transfer, reset } = vi.hoisted(() => ({ transfer: vi.fn(), reset: vi.fn() }));
+let accountOwner: { name: string; accountId: string } | undefined;
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useSpaceTransferUrlResolveQuery: () => ({ data: mockSpaceResolveData, loading: false }),
-  useSpaceTransferLookupQuery: () => ({ data: mockSpaceData, loading: false }),
-  useTransferSpaceToAccountMutation: (options: unknown) => {
-    mockTransferMutationOptions(options);
-    return [mockTransferMutation, { loading: false }];
-  },
+vi.mock('../shared/useTransferResource', () => ({
+  useTransferResource: () => ({ resource: { id: 'space-1' }, handleTransfer: transfer }),
 }));
-
-let mockAccountOwner: { name?: string; accountId?: string } | undefined;
-const mockOwnerSubmit = vi.fn();
-
 vi.mock('../shared/useAccountOwnerByUrl', () => ({
-  default: () => ({
-    accountOwner: mockAccountOwner,
-    ownerError: undefined,
-    ownerLoading: false,
-    submit: mockOwnerSubmit,
-  }),
-}));
-
-const mockNotify = vi.fn();
-vi.mock('@/core/ui/notifications/useNotification', () => ({
-  useNotification: () => mockNotify,
-}));
-
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  default: () => ({ accountOwner, reset }),
 }));
 
 describe('useTransferSpace', () => {
-  test('handleTransfer does nothing without a resolved space and a target account', async () => {
-    mockSpaceResolveData = undefined;
-    mockSpaceData = undefined;
-    mockAccountOwner = undefined;
-    const { result } = renderHook(() => useTransferSpace());
-    await act(async () => {
-      await result.current.handleTransfer();
-    });
-    expect(mockTransferMutation).not.toHaveBeenCalled();
-    expect(mockNotify).not.toHaveBeenCalled();
+  test('does not send a transfer without an eligible target', async () => {
+    accountOwner = undefined;
+    const { result } = renderHook(useTransferSpace);
+    await act(result.current.handleTransfer);
+    expect(transfer).not.toHaveBeenCalled();
   });
 
-  test('a successful transfer calls notify with the success message', async () => {
-    mockSpaceResolveData = { urlResolver: { state: 'Resolved', space: { id: 'space-1', level: 'L0' } } };
-    mockSpaceData = { lookup: { space: { id: 'space-1', account: { authorization: { myPrivileges: [] } } } } };
-    mockAccountOwner = { name: 'Alice', accountId: 'acc-1' };
-    mockTransferMutation.mockResolvedValueOnce({ data: { transferSpaceToAccount: { id: 'space-1' } } });
-
-    const { result } = renderHook(() => useTransferSpace());
-    await act(async () => {
-      await result.current.handleTransfer();
-    });
-
-    expect(mockTransferMutation).toHaveBeenCalledWith({
-      variables: { spaceId: 'space-1', targetAccountId: 'acc-1' },
-    });
-    expect(mockNotify).toHaveBeenCalledWith('pages.admin.transferSpace.successMessage', 'success');
+  test('clears the target after a successful transfer', async () => {
+    accountOwner = { name: 'Alice', accountId: 'account-1' };
+    transfer.mockResolvedValueOnce(true);
+    const { result } = renderHook(useTransferSpace);
+    await act(result.current.handleTransfer);
+    expect(transfer).toHaveBeenCalledWith('account-1');
+    expect(reset).toHaveBeenCalledTimes(1);
   });
 
-  // The page has nowhere to catch a thrown error, so a rejected transfer must resolve.
-  test("a rejected transfer resolves and is left to the global error handler, so the server's reason is the one message", async () => {
-    mockSpaceResolveData = { urlResolver: { state: 'Resolved', space: { id: 'space-1', level: 'L0' } } };
-    mockSpaceData = { lookup: { space: { id: 'space-1', account: { authorization: { myPrivileges: [] } } } } };
-    mockAccountOwner = { name: 'Alice', accountId: 'acc-1' };
-    mockNotify.mockClear();
-    mockTransferMutation.mockRejectedValueOnce(
-      new ApolloError({ graphQLErrors: [{ message: 'Not available', extensions: { code: 'FORBIDDEN_POLICY' } }] })
-    );
-
-    const { result } = renderHook(() => useTransferSpace());
-    await expect(
-      act(async () => {
-        await result.current.handleTransfer();
-      })
-    ).resolves.not.toThrow();
-
-    expect(mockTransferMutationOptions).toHaveBeenCalledWith(undefined);
-    expect(mockNotify).not.toHaveBeenCalled();
+  test('keeps the target after a refused transfer', async () => {
+    accountOwner = { name: 'Alice', accountId: 'account-1' };
+    transfer.mockResolvedValueOnce(undefined);
+    reset.mockClear();
+    const { result } = renderHook(useTransferSpace);
+    await act(result.current.handleTransfer);
+    expect(reset).not.toHaveBeenCalled();
   });
 });

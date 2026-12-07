@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { Header } from './Header';
 
@@ -26,4 +27,28 @@ it('turns the messages icon into a ringing phone named after the call', () => {
   );
   expect(screen.getByRole('button', { name: 'Maria is calling you. header.messages' })).toBeInTheDocument();
   expect(screen.getByTestId('header-call-ringing')).toBeInTheDocument();
+});
+
+it('preserves deep links while routing an ordinary header click in the same document', () => {
+  const Location = () => <output>{useLocation().pathname}</output>;
+  const links = {
+    home: `${window.location.origin}/home`,
+    spaces: '/spaces',
+    admin: '/admin',
+    login: '/api/auth/oidc/login?returnTo=%2F',
+  };
+  render(
+    <MemoryRouter initialEntries={['/space-a']}>
+      <Header authenticated={false} navigationHrefs={links} />
+      <Location />
+    </MemoryRouter>
+  );
+  const home = screen.getByRole('link', { name: 'header.home' });
+  expect(home).toHaveAttribute('href', links.home);
+  expect(screen.getByRole('link', { name: 'header.login' })).toHaveAttribute('href', links.login);
+  document.addEventListener('click', event => event.preventDefault(), { once: true });
+  fireEvent.click(home, { ctrlKey: true });
+  expect(screen.getByText('/space-a')).toBeInTheDocument();
+  fireEvent.click(home);
+  expect(screen.getByText('/home')).toBeInTheDocument();
 });

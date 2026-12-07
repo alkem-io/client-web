@@ -12,7 +12,7 @@ import {
   nativeMatrixIdForServer,
   readRoomHistory,
 } from './matrixRooms';
-import { downloadNativeRoomMedia, nativeRoomMediaPath } from './nativeRoomMedia';
+import { downloadNativeRoomMedia, nativeRoomMediaPath, nativeRoomScreenThumbnail } from './nativeRoomMedia';
 import { useConversationTimeline } from './useConversationTimeline';
 
 type PublicHistory = { roomId: string; messages: ParsedMessage[]; error?: Error };
@@ -92,10 +92,10 @@ export function useNativeRoomTimeline(roomId: string | undefined, newestOnly = f
     });
   }, [active, client, matrixRoomId, newest]);
 
-  const loadMedia = async (id: string, signal: AbortSignal): Promise<Blob> => {
+  const loadMedia = async (id: string, signal: AbortSignal, rendition?: 'screen'): Promise<Blob> => {
     const prefix = '/_matrix/client/v1';
     if (client && isAuthenticated) {
-      return downloadNativeRoomMedia(client, id, signal);
+      return downloadNativeRoomMedia(client, id, signal, rendition);
     }
     const base = matrix?.sessionBaseUrl;
     const server = matrix?.serverName;
@@ -103,7 +103,10 @@ export function useNativeRoomTimeline(roomId: string | undefined, newestOnly = f
     let blob: Blob | undefined;
     await withTabInstance(signal, async instance => {
       const request = matrixSessionFetch(base, instance, signal);
-      const response = await request(`${sessionEndpoint(base)}${prefix}${nativeRoomMediaPath(server, id)}`);
+      const query = rendition ? `?${new URLSearchParams(nativeRoomScreenThumbnail)}` : '';
+      const response = await request(
+        `${sessionEndpoint(base)}${prefix}${nativeRoomMediaPath(server, id, rendition)}${query}`
+      );
       if (!response.ok) throw new Error(`Matrix media failed with HTTP ${response.status}`);
       blob = await response.blob();
     });

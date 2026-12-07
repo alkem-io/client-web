@@ -2,6 +2,7 @@ import { Pencil } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
+import { fileImageSize } from '@/crd/lib/utils';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
@@ -67,7 +68,7 @@ export function TemplatePreviewDialog({
               <div className="space-y-4">
                 <div className="aspect-video w-full overflow-hidden rounded-md border">
                   {header.bannerUrl ? (
-                    <img src={header.bannerUrl} alt="" className="size-full object-cover" />
+                    <img src={fileImageSize(header.bannerUrl, 'card')} alt="" className="size-full object-cover" />
                   ) : (
                     <div
                       className="size-full flex items-center justify-center"

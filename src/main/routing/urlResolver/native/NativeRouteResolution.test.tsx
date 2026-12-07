@@ -100,6 +100,8 @@ const resolved = (id: string, path: string) => ({
   closestReadable: null,
   homepage: null,
   space: { __typename: 'Space', entityType: 'space', id, depth: 4, kind: 'SPACE' },
+  spacePage: null,
+  shellAncestors: [],
 });
 
 const topLevel = {

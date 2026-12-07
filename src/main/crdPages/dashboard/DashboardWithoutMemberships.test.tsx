@@ -137,7 +137,7 @@ const named = (id: string) => ({
   },
 });
 
-const typed = <T extends object>(request: T) => ({ __typename: 'MembershipRequest', ...request });
+const typed = <T extends object>(request: T) => ({ __typename: 'MembershipRequest', language: null, ...request });
 
 const replies = (welcome: 'found' | 'missing', pending = true): NativeReplies => ({
   V2PendingMemberships: () => ({
@@ -214,7 +214,6 @@ const replies = (welcome: 'found' | 'missing', pending = true): NativeReplies =>
       },
     },
   }),
-  V2DashboardMembershipProbe: () => ({ spaces: { __typename: 'SpaceConnection', edges: [] } }),
   V2DashboardFeedSpaces: () => ({ spaces: { __typename: 'SpaceConnection', edges: [] } }),
 });
 

@@ -103,7 +103,9 @@ export const toCurrentUserModel = (viewer: NativeViewer | undefined, loading: bo
  */
 export function NativeCurrentUserProvider({ children }: PropsWithChildren) {
   const { data, loading, error } = useNativeFoundation();
-  const awaitingAdmission = loading || (!data?.viewer && isSessionStoreUnavailable(error));
+  // A background viewer refresh must keep the admitted user's route mounted.
+  const awaitingAdmission =
+    (loading && !data?.viewer.session.authenticated) || (!data?.viewer && isSessionStoreUnavailable(error));
   return (
     <CurrentUserContext value={toCurrentUserModel(data?.viewer, awaitingAdmission)}>{children}</CurrentUserContext>
   );

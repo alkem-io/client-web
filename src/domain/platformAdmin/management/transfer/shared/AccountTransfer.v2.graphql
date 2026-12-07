@@ -1,0 +1,41 @@
+query NativeTransferSource($url: String!) {
+  resolve(url: $url) {
+    state
+    remainder
+    node {
+      id
+      ... on Space { depth }
+      ... on InnovationPack { host { about { displayName } } }
+      ... on InnovationHub { host { about { displayName } } }
+      ... on Agent { account { host { about { displayName } } } }
+    }
+  }
+}
+
+query NativeTransferOwner($url: String!) {
+  resolve(url: $url) {
+    state
+    remainder
+    node {
+      id
+      ... on User { about { displayName } account { id canAcceptTransfer } }
+      ... on Organization { about { displayName } account { id canAcceptTransfer } }
+    }
+  }
+}
+
+query NativeTransferAccounts($filter: ActorFilter!) {
+  actors(filter: $filter, first: 20) {
+    edges {
+      node {
+        about { displayName }
+        ... on User { account { id canAcceptTransfer } }
+        ... on Organization { account { id canAcceptTransfer } }
+      }
+    }
+  }
+}
+
+mutation NativeTransferResource($id: UUID!, $account: UUID!) {
+  transfer(id: $id, account: $account) { id }
+}

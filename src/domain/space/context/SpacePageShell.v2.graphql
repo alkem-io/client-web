@@ -10,29 +10,31 @@ query SpacePageShell($id: UUID!) {
   node(id: $id) {
     id
     entityType
-    ... on Space {
-      handle
-      url
-      depth
-      status
-      isContentPublic
-      tags
-      settings
-      videoCallUrl
-      about {
-        displayName
-        tagline
-        description
-        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
-        banner: facets(namespace: "profile", names: ["banner"]) { namespace name value }
-        card: facets(namespace: "profile", names: ["card"]) { namespace name value }
-      }
-      can { read update createSubspace manageTemplates saveAsTemplate }
-      membership { status }
-      entitlements { name }
-      host { id account { id } }
-    }
+    ...SpaceShellFields
   }
+}
+
+fragment SpaceShellFields on Space {
+  handle
+  url
+  depth
+  status
+  isContentPublic
+  tags
+  settings
+  videoCallUrl
+  about {
+    displayName
+    tagline
+    description
+    avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+    banner: facets(namespace: "profile", names: ["banner"]) { namespace name value }
+    card: facets(namespace: "profile", names: ["card"]) { namespace name value }
+  }
+  can { read update createSubspace manageTemplates saveAsTemplate }
+  membership { status }
+  entitlements { name }
+  host { id account { id } }
 }
 
 query SpaceGuidelines($id: UUID!) {

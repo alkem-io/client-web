@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useV2DashboardMembershipProbeQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useV2DashboardFeedSpacesQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useReportedQueryError } from '@/core/apollo/hooks/useReportedQueryError';
 import { lazyWithGlobalErrorHandler } from '@/core/lazyLoading/lazyWithGlobalErrorHandler';
 import Loading from '@/core/ui/loading/Loading';
@@ -33,7 +33,7 @@ function DashboardContent() {
     data: spacesData,
     loading: areSpacesLoading,
     error: spacesError,
-  } = useV2DashboardMembershipProbeQuery({
+  } = useV2DashboardFeedSpacesQuery({
     skip: hasNotAuthorized,
   });
   useReportedQueryError(spacesError);

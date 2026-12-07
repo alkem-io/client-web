@@ -39,7 +39,7 @@ export type MessageAttachment = {
   /** Authorized bucket/reference resource URL. */
   url?: string;
   /** Fetch bytes for a private media locator through its authorised transport. */
-  load?: (id: string, signal: AbortSignal) => Promise<Blob>;
+  load?: (id: string, signal: AbortSignal, rendition?: 'screen') => Promise<Blob>;
   /** Filename / display name. */
   displayName: string;
   mimeType?: string;

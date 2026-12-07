@@ -1,5 +1,5 @@
 import { Trans, useTranslation } from 'react-i18next';
-import { useNativeHubRibbonQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import type TranslationKey from '@/core/i18n/utils/TranslationKey';
 import PageContentRibbon from '@/crd/components/common/PageContentRibbon';
 
@@ -11,8 +11,8 @@ import PageContentRibbon from '@/crd/components/common/PageContentRibbon';
 const CrdInnovationHubOutsideRibbon = ({ label }: { label: TranslationKey }) => {
   const { t } = useTranslation();
 
-  const { data } = useNativeHubRibbonQuery({ variables: { origin: window.location.origin } });
-  const innovationHub = data?.resolve.homepage;
+  const { data } = useNativeFoundation();
+  const innovationHub = data?.resolve?.homepage;
 
   if (!innovationHub) {
     return null;

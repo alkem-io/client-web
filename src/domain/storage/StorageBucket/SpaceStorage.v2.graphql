@@ -4,7 +4,12 @@ query SpaceStorage($space: UUID!) {
   node(id: $space) {
     id
     ... on Space {
-      storage { maxFileSize allowedMimeTypes can { upload } }
+      ...SpaceUploadSettings
     }
   }
+}
+
+# SpacePage carries the same fields for the upload controls in its layout.
+fragment SpaceUploadSettings on Space {
+  storage { maxFileSize allowedMimeTypes can { upload } }
 }

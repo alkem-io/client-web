@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { ClientEvent, createClient, EventType, MatrixEvent, Room } from 'matrix-js-sdk';
+import { ClientEvent, createClient, EventType, MatrixEvent, NotificationCountType, Room } from 'matrix-js-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ActorType } from '@/core/apollo/generated/graphql-schema';
 import { setActiveClient, setSessionEstablishing } from '@/core/matrix/activeClient';
@@ -109,8 +109,11 @@ describe('useUnifiedConversations', () => {
   it('lists joined native rooms and updates direct identity, previews and badges from sync', () => {
     const client = makeClient();
     const direct = storeRoom(client, directId, 'join');
-    storeRoom(client, groupId, 'join', 'Project group');
-    storeRoom(client, pendingId, 'invite');
+    const group = storeRoom(client, groupId, 'join', 'Project group');
+    const pending = storeRoom(client, pendingId, 'invite');
+    direct.setUnreadNotificationCount(NotificationCountType.Total, 3);
+    group.setUnreadNotificationCount(NotificationCountType.Total, 1);
+    pending.setUnreadNotificationCount(NotificationCountType.Total, 9);
     storeRoom(client, '7f9ca40e-53db-4934-8408-717dfd44917e', 'join', 'Remote', 'remote.example');
     setActiveClient(client);
     mocks.summaries.set(directId, {

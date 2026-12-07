@@ -244,7 +244,7 @@ export function SpaceCardLeads({ leads, className, lazyLoading }: SpaceCardLeads
             {lead.avatarUrl && (
               <img
                 key={lead.avatarUrl}
-                src={lead.avatarUrl}
+                src={fileImageSize(lead.avatarUrl, 'small')}
                 alt=""
                 loading={lazyLoading ? 'lazy' : undefined}
                 className="peer invisible absolute inset-0 aspect-square size-full data-[loaded=true]:visible"

@@ -56,6 +56,7 @@ function setup(id = 'l1', served = true, phaseNames = ['Explore', 'Build']) {
         settings: null,
         videoCallUrl: null,
         memberCount: null,
+        storage: null,
         about: {
           __typename: 'About',
           displayName: 'Subspace',
@@ -82,6 +83,7 @@ function setup(id = 'l1', served = true, phaseNames = ['Explore', 'Build']) {
               'delete',
               'archive',
               'createPost',
+              'createEvent',
               'createSubspace',
               'createDocument',
               'invite',

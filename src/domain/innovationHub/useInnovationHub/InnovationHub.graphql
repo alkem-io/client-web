@@ -1,12 +1,3 @@
-query InnovationHub($subdomain: String) {
-  platform {
-    id
-    innovationHub(subdomain: $subdomain) {
-      ...InnovationHubHomeInnovationHub
-    }
-  }
-}
-
 fragment InnovationHubHomeInnovationHub on InnovationHub {
   id
   nameID

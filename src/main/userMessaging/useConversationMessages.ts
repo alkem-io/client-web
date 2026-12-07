@@ -27,7 +27,7 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
   const otherProfiles = useActorProfiles(nonMemberActorIds(parsed, members));
 
   const loadMedia = client
-    ? (id: string, signal: AbortSignal) => downloadNativeRoomMedia(client, id, signal)
+    ? (id: string, signal: AbortSignal, rendition?: 'screen') => downloadNativeRoomMedia(client, id, signal, rendition)
     : undefined;
   const messages = parsed
     .map(message => {
@@ -39,7 +39,7 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
       return {
         ...mapped,
         attachments: mapped.attachments.map(attachment =>
-          attachment.url ? attachment : { ...attachment, load: loadMedia }
+          attachment.url && !attachment.mimeType?.startsWith('image/') ? attachment : { ...attachment, load: loadMedia }
         ),
       };
     })

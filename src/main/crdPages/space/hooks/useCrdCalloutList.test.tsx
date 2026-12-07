@@ -2,7 +2,15 @@ import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/cl
 import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { describe, expect, test, vi } from 'vitest';
+import { CalendarSpaceCanFragmentDoc } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import {
+  SpaceStageNavigation,
+  SpaceStageWidgets,
+  useSpaceNavigation,
+  useSpaceVirtualContributors,
+} from '@/domain/space/hooks/useSpacePage';
+import useCalendarEvents from '@/domain/timeline/calendar/useCalendarEvents';
 import { CalloutListConnector } from '../callout/CalloutListConnector';
 import { nativePost, nativeResponseRow } from '../dataMappers/nativePostFixtures.test-utils';
 import { useSpaceFeed } from './useCrdCalloutList';
@@ -45,8 +53,13 @@ const rows = (first: number, last: number) =>
     sortOrder: first + i,
   }));
 
-function setup({ many = false, refused = false } = {}) {
+function setup({ many = false, refused = false, withheldWidget = false } = {}) {
   const operations: Array<{ name: string; variables: Record<string, unknown> }> = [];
+  const members = {
+    __typename: 'MemberConnection',
+    edges: [],
+    pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: null },
+  };
   const client = new ApolloClient({
     cache: createV2Cache(),
     link: new ApolloLink(
@@ -58,14 +71,34 @@ function setup({ many = false, refused = false } = {}) {
               observer.next(
                 refused
                   ? NOT_SERVED
-                  : {
-                      data: {
-                        spacePosts: operation.variables.after
-                          ? connection(rows(100, 101))
-                          : connection(rows(0, many ? 100 : 1), many),
-                      },
-                    }
+                  : withheldWidget && operation.variables.withVirtualContributors
+                    ? { data: null, errors: [{ message: 'Roster refused', path: ['members'] }] }
+                    : {
+                        data: {
+                          spacePosts: {
+                            ...(operation.variables.after
+                              ? connection(rows(100, 101))
+                              : connection(rows(0, many ? 100 : 1), many)),
+                            ...(operation.variables.withTags ? { tagCounts: [{ tag: 'shared', count: 2 }] } : {}),
+                          },
+                          ...(operation.variables.withCalendar ? { spaceEvents: connection([]) } : {}),
+                          ...(operation.variables.withVirtualContributors ? { members } : {}),
+                          ...(operation.variables.withNavigation
+                            ? {
+                                tree: {
+                                  __typename: 'NodeConnection',
+                                  edges: [],
+                                  totalCount: 0,
+                                  pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: null },
+                                },
+                              }
+                            : {}),
+                        },
+                      }
               );
+              break;
+            case 'SpaceVirtualContributors':
+              observer.next({ data: { members } });
               break;
             case 'PostDetail':
               observer.next({
@@ -94,6 +127,11 @@ function setup({ many = false, refused = false } = {}) {
         })
     ),
   });
+  client.cache.writeFragment({
+    id: client.cache.identify({ __typename: 'Space', id: SPACE }),
+    fragment: CalendarSpaceCanFragmentDoc,
+    data: { __typename: 'Space', can: { __typename: 'SpaceCan', createEvent: false, update: false, delete: false } },
+  });
   const wrapper = ({ children }: PropsWithChildren) => <ApolloProvider client={client}>{children}</ApolloProvider>;
   return { operations, wrapper };
 }
@@ -105,8 +143,37 @@ describe('Space feed load boundaries', () => {
     await waitFor(() => expect(result.current.posts).toHaveLength(101));
     expect(result.current.posts[100].id).toBe('post-100');
     expect(operations).toEqual([
-      { name: 'SpaceStageFeed', variables: { space: SPACE, stage, first: 100, phaseMetadata: false } },
-      { name: 'SpaceStageFeed', variables: { space: SPACE, stage, first: 100, phaseMetadata: false, after: 'next' } },
+      {
+        name: 'SpaceStageFeed',
+        variables: {
+          space: SPACE,
+          stage,
+          first: 100,
+          phaseMetadata: false,
+          withTags: false,
+          withNavigation: false,
+          treeFirst: 500,
+          withCalendar: false,
+          withVirtualContributors: false,
+          membersFirst: 500,
+        },
+      },
+      {
+        name: 'SpaceStageFeed',
+        variables: {
+          space: SPACE,
+          stage,
+          first: 100,
+          phaseMetadata: false,
+          after: 'next',
+          withTags: false,
+          withNavigation: false,
+          treeFirst: 500,
+          withCalendar: false,
+          withVirtualContributors: false,
+          membersFirst: 500,
+        },
+      },
     ]);
   });
 
@@ -128,6 +195,82 @@ describe('Space feed load boundaries', () => {
     const again = renderHook(() => useSpaceFeed(SPACE, stage), { wrapper });
     expect(again.result.current).toMatchObject({ posts: [], loading: false, notServed: true });
     expect(operations).toHaveLength(1);
+  });
+
+  test('shares tags and the sidebar navigation with the first feed page', async () => {
+    const { operations, wrapper } = setup({ many: true });
+    function Navigation() {
+      const { tree } = useSpaceNavigation(SPACE);
+      return <output>Navigation {tree?.totalCount}</output>;
+    }
+    function Feed() {
+      const feed = useSpaceFeed(SPACE, stage, false, true, true);
+      return (
+        <SpaceStageNavigation value={feed.navigation}>
+          <Navigation />
+          <output>
+            {feed.posts.length} posts, {feed.tags?.data?.[0]?.tag}
+          </output>
+        </SpaceStageNavigation>
+      );
+    }
+    render(<Feed />, { wrapper });
+    expect(await screen.findByText('101 posts, shared')).toBeInTheDocument();
+    expect(screen.getByText('Navigation 0')).toBeInTheDocument();
+    expect(operations).toMatchObject([
+      { name: 'SpaceStageFeed', variables: { withTags: true, withNavigation: true } },
+      { name: 'SpaceStageFeed', variables: { after: 'next', withTags: false, withNavigation: false } },
+    ]);
+  });
+
+  test('takes the two configured widgets from the first stage request and leaves its continuation lean', async () => {
+    const { operations, wrapper } = setup({ many: true });
+    function Widgets() {
+      const { members } = useSpaceVirtualContributors(SPACE);
+      const { state } = useCalendarEvents({ spaceId: SPACE, parentSpaceId: undefined });
+      return <output>{!state.loading && members ? 'widgets ready' : 'waiting'}</output>;
+    }
+    function Feed() {
+      const feed = useSpaceFeed(SPACE, stage, false, false, false, { calendar: true, virtualContributors: true });
+      return (
+        <SpaceStageWidgets value={feed.sidebar}>
+          <Widgets />
+          <output>{feed.posts.length} posts</output>
+        </SpaceStageWidgets>
+      );
+    }
+    render(<Feed />, { wrapper });
+    await screen.findByText('101 posts');
+    await screen.findByText('widgets ready');
+    expect(operations).toMatchObject([
+      { name: 'SpaceStageFeed', variables: { withCalendar: true, withVirtualContributors: true } },
+      { name: 'SpaceStageFeed', variables: { after: 'next', withCalendar: false, withVirtualContributors: false } },
+    ]);
+  });
+
+  test('an unsuccessful grouped roster leaves the feed and standalone roster usable', async () => {
+    const { operations, wrapper } = setup({ withheldWidget: true });
+    function Roster() {
+      const { members } = useSpaceVirtualContributors(SPACE);
+      return <output>{members ? 'roster ready' : 'waiting'}</output>;
+    }
+    function Feed() {
+      const feed = useSpaceFeed(SPACE, stage, false, false, false, { calendar: false, virtualContributors: true });
+      return (
+        <SpaceStageWidgets value={feed.sidebar}>
+          <Roster />
+          <output>{feed.posts.length} posts</output>
+        </SpaceStageWidgets>
+      );
+    }
+    render(<Feed />, { wrapper });
+    await screen.findByText('1 posts');
+    await screen.findByText('roster ready');
+    expect(operations.map(({ name }) => name).sort()).toEqual([
+      'SpaceStageFeed',
+      'SpaceStageFeed',
+      'SpaceVirtualContributors',
+    ]);
   });
 
   test('the body and six-response preview load on the first viewport intersection', async () => {

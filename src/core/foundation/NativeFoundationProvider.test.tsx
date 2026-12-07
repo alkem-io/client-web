@@ -1,11 +1,16 @@
 import { ApolloProvider } from '@apollo/client';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { getOperationAST, parse } from 'graphql';
+import { parse } from 'graphql';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createV2ApolloLifetime } from '@/core/apollo/v2/createV2ApolloClient';
+import { RouteWorkProviders } from '@/core/routing/RouteWorkProviders';
+import { routeResolutionQuery, routeResolutionVariables } from '@/core/routing/routeResolutionQuery';
+import { spaceRoute } from '@/domain/space/routing/spaceRouteDefinitions';
 import { NativeConfigProvider } from '@/domain/platform/config/native/NativeConfigProvider';
+import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { useConfig } from '@/domain/platform/config/useConfig';
+import { spacePageQuery, spacePageVariables } from '@/domain/space/hooks/spacePageQueries';
 import { anonymousContext, foundationTestData, memberContext, memberFoundationTestData } from './foundationTestData';
 import { NativeFoundationProvider, useNativeFoundation } from './NativeFoundationProvider';
 
@@ -40,8 +45,11 @@ describe('one foundation observation', () => {
       expect(body.operationName).toBe('V2Foundation');
       expect(body.query).toMatch(/actor\s*\{[\s\S]*actorType/);
       expect(body.query).toMatch(/session\s*\{[\s\S]*authMethods/);
-      const operation = getOperationAST(parse(body.query));
-      const viewer = operation?.selectionSet.selections.find(
+      const operation = parse(body.query).definitions.find(
+        definition => definition.kind === 'FragmentDefinition' && definition.name.value === 'NativeViewerStartup'
+      );
+      if (operation?.kind !== 'FragmentDefinition') throw new Error('The startup fragment is missing');
+      const viewer = operation.selectionSet.selections.find(
         selection => selection.kind === 'Field' && selection.name.value === 'viewer'
       );
       if (viewer?.kind !== 'Field') throw new Error('Viewer selection is missing');
@@ -99,7 +107,160 @@ describe('one foundation observation', () => {
     client.stop();
   });
 
-  it('keeps configuration independent while isolating conditional homepage variables and cached revisit', async () => {
+  it('preserves the admitted viewer when a shell status read fails', async () => {
+    const data = memberFoundationTestData();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: { ...data, viewer: { ...data.viewer, pageStatus: { ...data.viewer.pageStatus, unread: null } } },
+              errors: [{ message: 'Unread unavailable', path: ['viewer', 'pageStatus', 'unread'] }],
+              extensions: { requestContext: memberContext },
+            }),
+            { headers: { 'Content-Type': 'application/json' } }
+          )
+      )
+    );
+    function Viewer() {
+      const foundation = useNativeFoundation();
+      return <output>{foundation.error?.message ?? foundation.data?.viewer.id}</output>;
+    }
+    const { client } = createV2ApolloLifetime('/graphql').getSnapshot();
+    const view = render(
+      <ApolloProvider client={client}>
+        <MemoryRouter initialEntries={['/spaces']}>
+          <NativeFoundationProvider>
+            <Viewer />
+          </NativeFoundationProvider>
+        </MemoryRouter>
+      </ApolloProvider>
+    );
+    expect(await screen.findByText(data.viewer.id)).toBeInTheDocument();
+    view.unmount();
+    client.stop();
+  });
+
+  it('shares the cold Space route document with the viewer preparation', async () => {
+    const path = '/example-space';
+    const input = {
+      __typename: 'Space',
+      id: 'example-space',
+      entityType: 'space',
+      kind: 'SPACE',
+      depth: 0,
+      url: path,
+      settings: {},
+      stages: [],
+    };
+    const space = {
+      ...input,
+      handle: 'example-space',
+      status: 'ACTIVE',
+      createdAt: '2026-01-01T00:00:00Z',
+      tags: [],
+      isContentPublic: true,
+      videoCallUrl: null,
+      memberCount: null,
+      storage: null,
+      about: {
+        ...aboutFacetFixture(),
+        __typename: 'About',
+        displayName: 'Example Space',
+        tagline: null,
+        description: null,
+        location: null,
+      },
+      guidelines: null,
+      applicationForm: null,
+      host: null,
+      leads: [],
+      currentStage: null,
+      membership: null,
+      parent: null,
+      entitlements: [],
+      can: {
+        __typename: 'SpaceCan',
+        read: true,
+        createEvent: false,
+        update: false,
+        delete: false,
+        archive: false,
+        createPost: false,
+        createSubspace: false,
+        createDocument: false,
+        invite: false,
+        manageMembers: false,
+        manageTemplates: false,
+        upload: false,
+        readActivity: false,
+        saveAsTemplate: false,
+        join: false,
+        apply: false,
+      },
+    };
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+        const { operationName } = JSON.parse(String(options?.body));
+        calls.push(operationName);
+        return new Response(
+          JSON.stringify({
+            data: {
+              ...foundationTestData(),
+              resolve: {
+                __typename: 'ResolveResult',
+                state: 'OK',
+                matchedPrefix: path,
+                remainder: [],
+                ancestors: [],
+                shellAncestors: [],
+                node: input,
+                closestReadable: null,
+                space: input,
+                spacePage: space,
+                homepage: null,
+              },
+            },
+            extensions: { requestContext: anonymousContext },
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
+      })
+    );
+    function Prepared() {
+      const prepared = routeResolutionQuery.useResult(routeResolutionVariables(path));
+      const page = spacePageQuery.useResult(spacePageVariables(input.id, ['space']));
+      return (
+        <output>
+          {prepared?.data?.resolve.state} {page?.data?.node?.id}
+        </output>
+      );
+    }
+    const { client } = createV2ApolloLifetime('/graphql').getSnapshot();
+    const view = render(
+      <ApolloProvider client={client}>
+        <MemoryRouter initialEntries={[path]}>
+          <NativeFoundationProvider coldSpacePath={path}>
+            <RouteWorkProviders routes={[{ path: '*', handle: { preparation: spaceRoute } }]}>
+              <NativeConfigProvider>
+                <Consumer />
+                <Prepared />
+              </NativeConfigProvider>
+            </RouteWorkProviders>
+          </NativeFoundationProvider>
+        </MemoryRouter>
+      </ApolloProvider>
+    );
+    await screen.findByText('OK example-space');
+    expect(calls).toEqual(['V2SpaceStartup']);
+    view.unmount();
+    client.stop();
+  });
+
+  it('loads configuration with the viewer and reuses both on revisit', async () => {
     const requests: Array<{
       operationName: string;
       variables: { origin: string; resolveHomepage: boolean };
@@ -130,17 +291,17 @@ describe('one foundation observation', () => {
       </ApolloProvider>
     );
     await screen.findByText('not requested');
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(1);
     const initial = requests.find(request => request.operationName === 'V2Foundation');
     expect(initial?.variables).toEqual({
       origin: new URL('/', window.location.origin).href,
       resolveHomepage: false,
     });
     expect(initial?.query).not.toMatch(/\bspaces\b/);
-    expect(initial?.query).not.toMatch(/\b(?:config|me|lookup|storage|notificationKinds)\b/);
+    expect(initial?.query).toMatch(/config\s*\{\s*\.\.\.NativeStartupConfig/);
     fireEvent.click(screen.getByText('Home'));
     await screen.findByText('supported no homepage');
-    expect(requests).toHaveLength(3);
+    expect(requests).toHaveLength(2);
     expect(requests.filter(request => request.operationName === 'V2Foundation')[1].variables.resolveHomepage).toBe(
       true
     );
@@ -148,7 +309,55 @@ describe('one foundation observation', () => {
     await screen.findByText('not requested');
     fireEvent.click(screen.getByText('Home'));
     await screen.findByText('supported no homepage');
-    await waitFor(() => expect(requests).toHaveLength(3));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    view.unmount();
+    client.stop();
+  });
+
+  it('retries public configuration without credentials when the viewer admission is unavailable', async () => {
+    const calls: [string, RequestCredentials | undefined][] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+        const { operationName } = JSON.parse(String(options?.body));
+        calls.push([operationName, options?.credentials]);
+        if (operationName === 'V2Foundation') {
+          return new Response(
+            JSON.stringify({
+              errors: [{ message: 'Session store unavailable', extensions: { code: 'SESSION_STORE_UNAVAILABLE' } }],
+            }),
+            {
+              status: 503,
+              headers: { 'Content-Type': 'application/json', 'Retry-After': '5' },
+            }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            data: { config: foundationTestData().config },
+            extensions: { requestContext: anonymousContext },
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
+      })
+    );
+    const { client } = createV2ApolloLifetime('/graphql').getSnapshot();
+    const view = render(
+      <ApolloProvider client={client}>
+        <MemoryRouter initialEntries={['/spaces']}>
+          <NativeFoundationProvider>
+            <NativeConfigProvider>
+              <Consumer />
+            </NativeConfigProvider>
+          </NativeFoundationProvider>
+        </MemoryRouter>
+      </ApolloProvider>
+    );
+    expect(await screen.findByText('en')).toBeInTheDocument();
+    expect(calls).toEqual([
+      ['V2Foundation', 'include'],
+      ['NativeConfiguration', 'omit'],
+    ]);
     view.unmount();
     client.stop();
   });

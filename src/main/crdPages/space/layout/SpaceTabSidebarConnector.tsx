@@ -206,11 +206,7 @@ export function SpaceTabSidebarConnector({
 
   const communityUpdates = useCrdCommunityUpdates(space.id, skips.updates, updatesOpen);
 
-  // Per-widget query gating: contactLeads + virtualContributors genuinely share
-  // the one contributor-roster fetch (useRoleSetManager), so that query is gated
-  // on exactly those two; guidelines gates its own content query. The addUser
-  // widget needs no query at all — canInvite/roleSetId/communityId all come from
-  // the space context.
+  // The contact action uses the Space's cached leads; only the VC widget needs the roster.
   const {
     leadUsers,
     virtualContributors,
@@ -222,7 +218,8 @@ export function SpaceTabSidebarConnector({
     guidelines,
     loading: communityLoading,
   } = useCrdSpaceCommunity({
-    skipContributors: skips.contactLeads && skips.virtualContributors,
+    skipLeads: skips.contactLeads,
+    skipVirtualContributors: skips.virtualContributors,
     skipGuidelines: skips.guidelines,
   });
   const canContactLeads = leadUsers.length > 0 && Boolean(communityId);

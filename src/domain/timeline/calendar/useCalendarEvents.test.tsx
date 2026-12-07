@@ -8,6 +8,7 @@ import {
   CalendarCreateEventDocument,
   CalendarDeleteEventDocument,
   CalendarSetEventDocument,
+  CalendarSpaceCanFragmentDoc,
   CalendarUpdateEventAboutDocument,
   NativeCalendarEventDetailDocument,
   NativeSpaceEventsDocument,
@@ -73,16 +74,27 @@ const eventPost = () => ({
   can: { __typename: 'PostCan', comment: true },
 });
 
-const spaceEvents = (createEvent: boolean, can = { update: false, delete: false }): MockedResponse => ({
-  request: { query: NativeSpaceEventsDocument, variables: { space: spaceId, includeSubspaces: true } },
+const spaceEvents = (
+  createEvent: boolean,
+  can = { update: false, delete: false },
+  withCalendarSpace = true
+): MockedResponse => ({
+  request: {
+    query: NativeSpaceEventsDocument,
+    variables: { space: spaceId, includeSubspaces: true, withCalendarSpace },
+  },
   result: {
     data: {
-      calendarSpace: {
-        __typename: 'Space',
-        id: spaceId,
-        entityType: 'space',
-        can: { __typename: 'SpaceCan', createEvent, ...can },
-      },
+      ...(withCalendarSpace
+        ? {
+            calendarSpace: {
+              __typename: 'Space',
+              id: spaceId,
+              entityType: 'space',
+              can: { __typename: 'SpaceCan', createEvent, ...can },
+            },
+          }
+        : {}),
       spaceEvents: {
         __typename: 'PostConnection',
         edges: [
@@ -162,6 +174,29 @@ describe('nativeEventInput', () => {
 });
 
 describe('useCalendarEvents', () => {
+  it('uses the Space route verdicts while reading the event window', async () => {
+    const cache = new InMemoryCache({ typePolicies: v2TypePolicies });
+    cache.writeFragment({
+      id: cache.identify({ __typename: 'Space', id: spaceId }),
+      fragment: CalendarSpaceCanFragmentDoc,
+      data: { __typename: 'Space', can: { __typename: 'SpaceCan', createEvent: true, update: false, delete: true } },
+    });
+    const mock = spaceEvents(false, undefined, false);
+    const { result } = renderHook(() => useCalendarEvents({ spaceId, parentSpaceId: undefined }), {
+      wrapper: ({ children }) => (
+        <MockedProvider cache={cache} mocks={[mock]}>
+          {children}
+        </MockedProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.entities.events).toHaveLength(1));
+    expect(result.current.entities.privileges).toEqual({
+      canCreateEvents: true,
+      canEditEvents: false,
+      canDeleteEvents: true,
+    });
+  });
+
   it.each([
     { update: true, delete: false },
     { update: false, delete: true },
@@ -220,7 +255,7 @@ describe('useCalendarEvents', () => {
       },
     }));
     const scheduled = vi.fn(() => setEventResult);
-    const refetched = vi.fn(() => spaceEvents(true).result as { data: Record<string, unknown> });
+    const refetched = vi.fn(() => spaceEvents(true, undefined, false).result as { data: Record<string, unknown> });
     const { result } = render([
       spaceEvents(true),
       {
@@ -242,7 +277,7 @@ describe('useCalendarEvents', () => {
         result: tagged,
       },
       { request: { query: CalendarSetEventDocument, variables: { post: eventId, input } }, result: scheduled },
-      { ...spaceEvents(true), result: refetched },
+      { ...spaceEvents(true, undefined, false), result: refetched },
     ]);
     await waitFor(() => expect(result.current.entities.events).toHaveLength(1));
 
@@ -317,7 +352,7 @@ describe('useCalendarEvents', () => {
         request: { query: CalendarSetEventDocument, variables: { post: eventId, input: nativeEventInput(formData()) } },
         result: scheduled,
       },
-      spaceEvents(true),
+      spaceEvents(true, undefined, false),
       { ...detail, result: links },
     ]);
     await waitFor(() => expect(result.current.entities.events).toHaveLength(1));
@@ -340,11 +375,11 @@ describe('useCalendarEvents', () => {
     const deleted = vi.fn(() => ({
       data: { deletePost: { __typename: 'DeleteResult', deletedId: eventId } },
     }));
-    const refetched = vi.fn(() => spaceEvents(true).result as { data: Record<string, unknown> });
+    const refetched = vi.fn(() => spaceEvents(true, undefined, false).result as { data: Record<string, unknown> });
     const { result } = render([
       spaceEvents(true),
       { request: { query: CalendarDeleteEventDocument, variables: { id: eventId } }, result: deleted },
-      { ...spaceEvents(true), result: refetched },
+      { ...spaceEvents(true, undefined, false), result: refetched },
     ]);
     await waitFor(() => expect(result.current.entities.events).toHaveLength(1));
 

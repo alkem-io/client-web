@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { FlowStateSearchResults } from '@/crd/components/search/FlowStateSearchResults';
 import { TabStateHeader } from '@/crd/components/space/TabStateHeader';
 import { useSpace } from '@/domain/space/context/useSpace';
+import { SpaceStageNavigation, SpaceStageWidgets } from '@/domain/space/hooks/useSpacePage';
 import { CreateSubspaceDialogs } from '@/main/crdPages/topLevelPages/spaceSettings/subspaces/CreateSubspaceDialogs';
 import { useCreateSubspace } from '@/main/crdPages/topLevelPages/spaceSettings/subspaces/useCreateSubspace';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
@@ -27,6 +28,9 @@ export default function CrdSpaceTabPage({ tabPosition, onOpenAbout }: CrdSpaceTa
 
   const {
     callouts,
+    tagCounts,
+    navigation,
+    sidebar,
     calloutsSetId,
     classificationTagsets,
     canCreateCallout,
@@ -58,24 +62,29 @@ export default function CrdSpaceTabPage({ tabPosition, onOpenAbout }: CrdSpaceTa
   const search = useSidebarFlowStateSearch({
     enabled: sidebarPlan.includes('search'),
     tagsSpaceId: space.id,
+    feedTags: tagCounts,
     flowStateId: flowStateForNewCallouts?.id,
   });
 
   return (
     <>
-      <Suspense fallback={null}>
-        <SpaceTabSidebarConnector
-          sidebar={sidebarWire}
-          calloutsSetId={calloutsSetId}
-          classificationTagsets={classificationTagsets}
-          tabPosition={tabPosition}
-          canCreatePost={canCreateCallout}
-          onCreatePost={() => setCreateOpen(true)}
-          onAboutClick={onOpenAbout}
-          onCreateSubspace={createSubspace.openDialog}
-          search={search.section}
-        />
-      </Suspense>
+      <SpaceStageWidgets value={sidebar}>
+        <SpaceStageNavigation value={navigation}>
+          <Suspense fallback={null}>
+            <SpaceTabSidebarConnector
+              sidebar={sidebarWire}
+              calloutsSetId={calloutsSetId}
+              classificationTagsets={classificationTagsets}
+              tabPosition={tabPosition}
+              canCreatePost={canCreateCallout}
+              onCreatePost={() => setCreateOpen(true)}
+              onAboutClick={onOpenAbout}
+              onCreateSubspace={createSubspace.openDialog}
+              search={search.section}
+            />
+          </Suspense>
+        </SpaceStageNavigation>
+      </SpaceStageWidgets>
 
       <div className="space-y-6">
         <TabStateHeader description={tabDescription} />

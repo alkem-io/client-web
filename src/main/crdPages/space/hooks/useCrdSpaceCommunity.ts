@@ -11,16 +11,19 @@ import {
 import { actorProfile, actorsOfType, nativeGuidelines } from '../dataMappers/spacePageDataMapper';
 
 type UseCrdSpaceCommunityParams = {
-  /** Suppresses the contributor-roster fetch (roleSet leads + virtual
-   *  contributors). The sidebar connector passes this when NEITHER
-   *  contactLeads NOR virtualContributors is configured on the active tab
-   *  (FR-019) — those two widgets genuinely share this one query. */
-  skipContributors?: boolean;
+  /** The contact action reads the leads already carried by the Space. */
+  skipLeads?: boolean;
+  /** Only the virtual-contributors widget needs this membership list. */
+  skipVirtualContributors?: boolean;
   /** Suppresses the guidelines mapping when the widget is absent. */
   skipGuidelines?: boolean;
 };
 
-export function useCrdSpaceCommunity({ skipContributors, skipGuidelines }: UseCrdSpaceCommunityParams = {}) {
+export function useCrdSpaceCommunity({
+  skipLeads,
+  skipVirtualContributors,
+  skipGuidelines,
+}: UseCrdSpaceCommunityParams = {}) {
   const { space, permissions, entitlements } = useSpace();
 
   const roleSetId = space.about.membership?.roleSetID;
@@ -28,7 +31,7 @@ export function useCrdSpaceCommunity({ skipContributors, skipGuidelines }: UseCr
   // their widget's members read (SpaceVirtualContributors).
   const spaceId = space.id || undefined;
   const doc = pageSpace(useSpacePageData(spaceId, 'space')?.node, spaceId);
-  const leads = skipContributors ? undefined : doc?.leads;
+  const leads = skipLeads ? undefined : doc?.leads;
 
   const leadUsers: SidebarLeadData[] = actorsOfType(leads, 'user')
     .map(u => mapRoleSetMemberToSidebarLead(u, 'person'))
@@ -42,7 +45,7 @@ export function useCrdSpaceCommunity({ skipContributors, skipGuidelines }: UseCr
   // with no control (S23-LIST-PAGE-500).
   const hasVcEntitlement = entitlements?.includes(LicenseEntitlementType.SpaceFlagVirtualContributorAccess) ?? false;
   const { members: vcs, notServed: vcsNotServed } = useSpaceVirtualContributors(
-    skipContributors || !hasVcEntitlement ? undefined : spaceId
+    skipVirtualContributors || !hasVcEntitlement ? undefined : spaceId
   );
 
   const virtualContributors: SidebarVirtualContributorData[] = (vcs?.edges ?? [])
@@ -68,6 +71,6 @@ export function useCrdSpaceCommunity({ skipContributors, skipGuidelines }: UseCr
     roleSetId,
     communityId: space.about.membership?.communityID,
     canInvite: permissions.canUpdate,
-    loading: !skipContributors && !doc,
+    loading: !skipLeads && !doc,
   };
 }

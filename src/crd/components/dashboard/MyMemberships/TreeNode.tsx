@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { ChevronRight, Globe, Lock } from 'lucide-react';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Badge } from '@/crd/primitives/badge';
 import type { MembershipItem, MembershipRole } from './types';
@@ -52,7 +52,7 @@ function PrivacyIcon({ isPrivate, t }: { isPrivate: boolean; t: TFunction<'crd-d
 
 function BannerThumbnail({ image, color }: { image?: string; color: string }) {
   if (image) {
-    return <img src={image} alt="" className="w-16 h-10 rounded-md object-cover shrink-0" />;
+    return <img src={fileImageSize(image, 'small')} alt="" className="w-16 h-10 rounded-md object-cover shrink-0" />;
   }
 
   return <div className="w-16 h-10 rounded-md shrink-0" style={backgroundGradient(color)} aria-hidden="true" />;

@@ -1,6 +1,6 @@
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
 import { contentColumnClass } from '@/crd/lib/contentColumn';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 
 /**
  * Aspect ratio of the Innovation Hub banner — used by the crop dialog config
@@ -74,7 +74,7 @@ export const InnovationHubBanner = ({
             SpaceHeader: LCP discoverability plus a genuine alt attribute. */}
         {imageUrl ? (
           <img
-            src={imageUrl}
+            src={fileImageSize(imageUrl, 'screen')}
             alt={alt}
             className="absolute inset-0 size-full object-cover object-center"
             fetchPriority="high"

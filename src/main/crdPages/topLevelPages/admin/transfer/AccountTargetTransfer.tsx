@@ -39,6 +39,7 @@ export function AccountTargetTransfer({
   onTransfer,
 }: AccountTargetTransferProps) {
   const { t } = useTranslation('crd-admin');
+  const { t: tApp } = useTranslation();
   const { results, loading: searchLoading, handleSearch, denied } = useAccountSearch();
   const [targetAccountId, setTargetAccountId] = useState<string>();
 
@@ -55,7 +56,7 @@ export function AccountTargetTransfer({
   // resolve the source entity but lacks TRANSFER_RESOURCE_ACCEPT visibility
   // over the account directory), fall back to resolving the owner directly
   // by URL — the owner's own account, if accessible, becomes the target.
-  const { accountOwner, ownerLoading, submit: resolveOwnerByUrl } = useAccountOwnerByUrl();
+  const { accountOwner, ownerError, ownerLoading, submit: resolveOwnerByUrl } = useAccountOwnerByUrl();
   const effectiveTargetId = denied ? accountOwner?.accountId : targetAccountId;
 
   const options = results.map(result => ({ id: result.accountId, name: result.name }));
@@ -103,12 +104,15 @@ export function AccountTargetTransfer({
             errorText={denied ? t('transfer.accountSearchDenied') : undefined}
           />
           {denied && (
-            <UrlResolveField
-              label={t('transfer.targetOwnerUrlLabel')}
-              buttonLabel={t('transfer.resolve')}
-              onResolve={resolveOwnerByUrl}
-              loading={ownerLoading}
-            />
+            <>
+              <UrlResolveField
+                label={t('transfer.targetOwnerUrlLabel')}
+                buttonLabel={t('transfer.resolve')}
+                onResolve={resolveOwnerByUrl}
+                loading={ownerLoading}
+              />
+              {ownerError && <p role="alert">{tApp(ownerError)}</p>}
+            </>
           )}
         </>
       )}

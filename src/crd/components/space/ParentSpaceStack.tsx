@@ -2,7 +2,7 @@ import { ArrowUpLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback } from '@/crd/primitives/avatar';
 
 export type ParentSpaceStackItem = {
@@ -84,7 +84,7 @@ export function ParentSpaceStack({ parents, children, className }: ParentSpaceSt
             <div className="flex-1 min-h-16 overflow-hidden">
               {parent.bannerUrl ? (
                 <img
-                  src={parent.bannerUrl}
+                  src={fileImageSize(parent.bannerUrl, 'card')}
                   alt=""
                   className="block w-full h-full object-cover transition-[filter] duration-300 group-hover:brightness-105"
                 />

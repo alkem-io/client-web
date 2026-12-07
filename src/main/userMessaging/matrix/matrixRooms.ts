@@ -1,4 +1,4 @@
-import type { IEvent, MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk';
+import type { IEvent, MatrixClient, MatrixEvent, Room, RoomEvent } from 'matrix-js-sdk';
 import type { IContextResponse } from 'matrix-js-sdk/lib/@types/requests';
 import { Method } from 'matrix-js-sdk/lib/http-api/method';
 import type { RawEvent } from './matrixEvents';
@@ -10,6 +10,7 @@ const ROOM_TIMELINE_RESET = 'Room.timelineReset';
 const ROOM_REDACTION = 'Room.redaction';
 const ROOM_LOCAL_ECHO_UPDATED = 'Room.localEchoUpdated';
 const ROOM_TAGS = 'Room.tags';
+const ROOM_UNREAD_NOTIFICATIONS = 'Room.UnreadNotifications' as RoomEvent.UnreadNotifications;
 const CLIENT_ROOM = 'Room';
 const CLIENT_SYNC = 'sync';
 const DIRECTION_BACKWARD = 'b';
@@ -142,6 +143,7 @@ export {
   ROOM_TAGS,
   ROOM_TIMELINE,
   ROOM_TIMELINE_RESET,
+  ROOM_UNREAD_NOTIFICATIONS,
   readReplyContext,
   readRoomHistory,
   resolveMatrixRoomId,

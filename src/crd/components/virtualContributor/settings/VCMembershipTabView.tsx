@@ -2,6 +2,7 @@ import { ExternalLink, LogOut, Mail } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SettingsCard } from '@/crd/components/contributor/settings/SettingsCard';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
+import { fileImageSize } from '@/crd/lib/utils';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
 import { Skeleton } from '@/crd/primitives/skeleton';
@@ -107,7 +108,7 @@ export function VCMembershipTabView(props: VcMembershipViewProps) {
 function MembershipCard({ row, onLeave }: { row: VcMembershipRow; onLeave: () => void }) {
   const { t } = useTranslation('crd-contributorSettings');
   const banner = row.bannerUrl
-    ? { backgroundImage: `url(${row.bannerUrl})` }
+    ? { backgroundImage: `url(${fileImageSize(row.bannerUrl, 'card')})` }
     : { background: `linear-gradient(135deg, ${row.color}, color-mix(in srgb, ${row.color} 70%, black))` };
 
   return (

@@ -33,7 +33,7 @@ mutation V2EnablePush($id: UUID!) {
 }
 
 # The platform's VAPID public key (server public.graphql Config.vapidPublicKey); null means push is off on the server.
-# Its own read, as the startup config stays lean (NativeConfiguration).
+# The startup configuration also supplies the key, so the shell's observer uses the cached value.
 query V2VapidPublicKey {
   config {
     vapidPublicKey

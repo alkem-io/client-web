@@ -2,15 +2,16 @@ import { ApolloClient, ApolloLink, ApolloProvider, Observable, type Operation, u
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { Error40XBoundary } from '@/core/40XErrorHandler/ErrorBoundary';
-import { SpaceTreeDocument } from '@/core/apollo/generated-v2/apollo-hooks';
+import { SpaceStageFeedDocument, SpaceTreeDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { SpaceTreeQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { dropCachedQueries } from '@/core/apollo/utils/dropCachedQueries';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { spaceTreeLink } from '@/core/apollo/v2/spaceTreeLink';
 import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { nativePost, treeOf } from '@/main/crdPages/space/dataMappers/nativePostFixtures.test-utils';
+import { refreshSpacePostWindows } from './spacePostWindows';
 import {
   reloadSpaceTree,
   type SpacePageNeed,
@@ -18,6 +19,7 @@ import {
   treePosts,
   useSpacePageData,
   useSpacePageLoad,
+  useSpaceStageRows,
   useSpaceTree,
   useSpaceVirtualContributors,
 } from './useSpacePage';
@@ -37,6 +39,7 @@ const space = (withSpace: boolean) => ({
     settings: null,
     videoCallUrl: null,
     memberCount: null,
+    storage: null,
     about: {
       __typename: 'About',
       displayName: 'Space',
@@ -63,6 +66,7 @@ const space = (withSpace: boolean) => ({
           'delete',
           'archive',
           'createPost',
+          'createEvent',
           'createSubspace',
           'createDocument',
           'invite',
@@ -120,6 +124,7 @@ function setup({
   treeFailure?: 'first' | 'continuation';
 } = {}) {
   const sent: Operation[] = [];
+  const stageRows = new Map<string, string[]>();
   let activeTreeFailure = treeFailure;
   const client = new ApolloClient({
     cache: createV2Cache(),
@@ -137,7 +142,23 @@ function setup({
                 data: { ...(v.withSpace && { node: space(true) }), post: { ...post, parentPost: null } },
               });
             } else if (!served.includes(name)) observer.next(SCHEMA);
-            else if (name === 'SpaceTree') {
+            else if (name === 'SpaceStageFeed') {
+              const ids = stageRows.get(v.stage) ?? [];
+              observer.next({
+                data: {
+                  spacePosts: {
+                    __typename: 'PostConnection',
+                    edges: ids.map((id, sortOrder) => ({
+                      __typename: 'PostEdge',
+                      cursor: id,
+                      node: { __typename: 'Post', id, sortOrder },
+                    })),
+                    pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: ids.at(-1) ?? null },
+                    ...(v.withTags && { tagCounts: [] }),
+                  },
+                },
+              });
+            } else if (name === 'SpaceTree') {
               if (activeTreeFailure === (v.after ? 'continuation' : 'first')) {
                 observer.next({
                   errors: [{ message: 'Tree resolver failed', path: ['tree'], extensions: { code: 'UNAVAILABLE' } }],
@@ -159,7 +180,9 @@ function setup({
     <ApolloProvider client={client}>{content}</ApolloProvider>
   );
   return {
+    client,
     sent,
+    stageRows,
     wrapper,
     recoverTree: () => {
       activeTreeFailure = undefined;
@@ -169,6 +192,74 @@ function setup({
     },
   };
 }
+
+describe('active Space feed freshness', () => {
+  test('shows cached rows on remount and reads only the visible feed on return to the foreground', async () => {
+    const app = setup({ served: ['SpaceStageFeed'] });
+    const open = () => renderHook(() => useSpaceStageRows('space', 'stage-a', false, true), { wrapper: app.wrapper });
+    app.stageRows.set('stage-a', ['first']);
+    const initial = open();
+    await waitFor(() => expect(initial.result.current.posts.map(post => post.id)).toEqual(['first']));
+    initial.unmount();
+    app.stageRows.set('stage-a', ['first', 'remote']);
+    const revisited = open();
+    expect(revisited.result.current.posts.map(post => post.id)).toEqual(['first']);
+    await waitFor(() => expect(revisited.result.current.posts.map(post => post.id)).toEqual(['first', 'remote']));
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      app.stageRows.set('stage-a', ['remote', 'first']);
+      act(() => document.dispatchEvent(new Event('visibilitychange')));
+      expect(app.sent).toHaveLength(2);
+      visibility.mockReturnValue('visible');
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await waitFor(() => expect(revisited.result.current.posts.map(post => post.id)).toEqual(['remote', 'first']));
+      expect(app.sent).toHaveLength(3);
+      expect(app.sent[2].variables).toMatchObject({ stage: 'stage-a', withNavigation: false, withTags: true });
+    } finally {
+      visibility.mockRestore();
+      revisited.unmount();
+      app.client.stop();
+    }
+  });
+
+  test('invalidates old and new stage windows and refetches only the mounted affected window', async () => {
+    const { client, sent, stageRows } = setup({ served: ['SpaceStageFeed'] });
+    const variables = (space: string, stage?: string) => ({ space, stage, first: 100 });
+    const read = (space: string, stage?: string) =>
+      client.readQuery({ query: SpaceStageFeedDocument, variables: variables(space, stage) });
+    stageRows.set('source', ['moved']);
+    stageRows.set('target', ['existing']);
+    for (const [space, stage] of [
+      ['space', 'source'],
+      ['space', 'target'],
+      ['space', undefined],
+      ['space', 'untouched'],
+      ['other-space', 'target'],
+    ] as const) {
+      await client.query({ query: SpaceStageFeedDocument, variables: variables(space, stage) });
+    }
+    const observe = client.watchQuery({ query: SpaceStageFeedDocument, variables: variables('space', 'target') });
+    const watch = observe.subscribe(() => undefined);
+    await waitFor(() => expect(observe.getCurrentResult().data?.spacePosts.edges).toHaveLength(1));
+    try {
+      stageRows.set('target', ['moved', 'existing']);
+      await refreshSpacePostWindows(client, 'space', new Set(['source', 'target']));
+      expect(sent).toHaveLength(6);
+      expect(sent[5].variables.stage).toBe('target');
+      expect(read('space', 'source')).toBeNull();
+      expect(read('space')).toBeNull();
+      expect(read('space', 'untouched')).toBeTruthy();
+      expect(read('other-space', 'target')).toBeTruthy();
+      expect(observe.getCurrentResult().data.spacePosts.edges.map(edge => edge.node.id)).toEqual(['moved', 'existing']);
+    } finally {
+      watch.unsubscribe();
+      client.stop();
+    }
+  });
+});
 
 const names = (sent: Operation[]) => sent.map(operation => operation.operationName);
 

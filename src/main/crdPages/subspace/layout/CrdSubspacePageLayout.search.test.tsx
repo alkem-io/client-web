@@ -59,6 +59,10 @@ const subspaceData = () => ({
     { id: 'phase-b', label: 'Phase B' },
   ],
   currentPhaseId: 'phase-a',
+  activePhaseId,
+  feed: sidebarPlan.includes('search')
+    ? { posts: [], tags: { data: [{ tag: 'climate', count: 3 }], loading: false, unavailable: false } }
+    : undefined,
   canEditFlow: false,
   canRead,
   canUpdate,
@@ -205,11 +209,9 @@ describe('CrdSubspacePageLayout sidebar search', () => {
     expect(lastSidebarProps?.search?.matchCount).toBeUndefined();
   });
 
-  test("the tag chips are the subspace's own spaceTags for the active phase, with no toast", () => {
+  test('the tag chips share the subspace feed for the active phase, with no toast', () => {
     render(<CrdSubspacePageLayout />);
-    expect(useSpaceTagsQuery).toHaveBeenLastCalledWith(
-      expect.objectContaining({ variables: { space: 'L1-ID', stage: 'phase-a' }, skip: false })
-    );
+    expect(useSpaceTagsQuery).toHaveBeenLastCalledWith(expect.objectContaining({ skip: true }));
     expect(lastSidebarProps?.search?.allTags).toEqual(['climate']);
     expect(lastSidebarProps?.search?.tagsUnavailable).toBe(false);
     expect(notify).not.toHaveBeenCalled();
@@ -224,10 +226,7 @@ describe('CrdSubspacePageLayout sidebar search', () => {
     rerender(<CrdSubspacePageLayout />);
 
     expect(lastSidebarProps?.search?.text).toBe('');
-    expect(useSpaceTagsQuery).toHaveBeenLastCalledWith({
-      variables: { space: 'L1-ID', stage: 'phase-b' },
-      skip: false,
-    });
+    expect(useSpaceTagsQuery).toHaveBeenLastCalledWith(expect.objectContaining({ skip: true }));
     expect(lastOutletContext?.search?.isSearching).toBe(false);
   });
 

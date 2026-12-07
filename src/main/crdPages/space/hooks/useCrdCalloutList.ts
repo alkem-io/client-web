@@ -1,6 +1,9 @@
+import { LicenseEntitlementType } from '@/core/apollo/generated/graphql-schema';
+import { useSpace } from '@/domain/space/context/useSpace';
 import { useCalloutsSetAuthorization } from '@/domain/collaboration/calloutsSet/authorization/useCalloutsSetAuthorization';
 import { useSpaceStageRows } from '@/domain/space/hooks/useSpacePage';
 import useSpaceTabProvider from '@/domain/space/layout/tabbedLayout/SpaceTabProvider';
+import { resolveSidebarPlan } from '../layout/sidebarWidgetPlan';
 
 type UseCrdCalloutListParams = {
   tabPosition: number;
@@ -18,11 +21,28 @@ export function useCrdCalloutList({ tabPosition, skip }: UseCrdCalloutListParams
     skip,
   });
   const { canCreateCallout, canMoveCallouts } = useCalloutsSetAuthorization({ calloutsSetId, skip });
+  const { entitlements } = useSpace();
   const stageId = flowStateForNewCallouts?.id;
-  const feed = useSpaceFeed(skip || !stageId ? undefined : calloutsSetId, stageId);
+  const sidebar = resolveSidebarPlan(flowStateForNewCallouts?.settings.sidebar ?? []);
+  const feed = useSpaceFeed(
+    skip || !stageId ? undefined : calloutsSetId,
+    stageId,
+    false,
+    sidebar.includes('search'),
+    sidebar.includes('updates') || sidebar.includes('subspaceLinks'),
+    {
+      calendar: sidebar.includes('events'),
+      virtualContributors:
+        sidebar.includes('virtualContributors') &&
+        Boolean(entitlements?.includes(LicenseEntitlementType.SpaceFlagVirtualContributorAccess)),
+    }
+  );
 
   return {
     callouts: feed.posts,
+    tagCounts: feed.tags,
+    navigation: feed.navigation,
+    sidebar: feed.sidebar,
     calloutsSetId,
     classificationTagsets,
     canCreateCallout,

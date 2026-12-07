@@ -6,6 +6,7 @@ import { ShareButton } from '@/crd/components/common/ShareButton';
 import { TemplatesManagerView } from '@/crd/components/templates/TemplatesManagerView';
 import type { TemplateCategorySection } from '@/crd/components/templates/types';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
+import { fileImageSize } from '@/crd/lib/utils';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
 import { Separator } from '@/crd/primitives/separator';
@@ -132,7 +133,7 @@ export function InnovationPackProfileView({
         <div className="flex min-w-0 items-start gap-4">
           <div className="hidden size-16 shrink-0 overflow-hidden rounded-lg border sm:block">
             {pack.bannerUrl ? (
-              <img src={pack.bannerUrl} alt="" className="size-full object-cover" />
+              <img src={fileImageSize(pack.bannerUrl, 'small')} alt="" className="size-full object-cover" />
             ) : (
               <div className="flex size-full items-center justify-center" style={backgroundGradient(pack.color)}>
                 <Package aria-hidden="true" className="size-7 text-white/80" />

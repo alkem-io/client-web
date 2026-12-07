@@ -1,9 +1,47 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { retainMatrixSyncRoom } from './matrixSyncRooms';
-import { matrixSessionFetch } from './nativeMatrixSessionFetch';
+import { matrixSessionFetch, withTabInstance } from './nativeMatrixSessionFetch';
 
 describe('Matrix platform session transport', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('shares the tab claim while operations overlap and reuses the saved ID after pagehide', async () => {
+    const key = 'alkemio-matrix-client-instance';
+    const pending = Promise.withResolvers<void>();
+    const released = vi.fn();
+    const request = vi.fn(async (name: string, _options: LockOptions, callback: LockGrantedCallback<boolean>) => {
+      await pending.promise;
+      const result = await callback({ name, mode: 'exclusive' });
+      released(name);
+      return result;
+    });
+    vi.stubGlobal('navigator', { locks: { request } });
+
+    const { signal } = new AbortController();
+    const first = vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined);
+    const second = vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined);
+    try {
+      const operations = [withTabInstance(signal, first), withTabInstance(signal, second)];
+      expect(request).toHaveBeenCalledOnce();
+      pending.resolve();
+      await Promise.all(operations);
+      const id = sessionStorage.getItem(key);
+      expect(id).toBeTruthy();
+      expect(first).toHaveBeenCalledWith(id);
+      expect(second).toHaveBeenCalledWith(id);
+      expect(released).not.toHaveBeenCalled();
+
+      window.dispatchEvent(new Event('pagehide'));
+      await vi.waitFor(() => expect(released).toHaveBeenCalledWith(`alkemio-matrix-instance:${id}`));
+      const restored = vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined);
+      await withTabInstance(signal, restored);
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(restored).toHaveBeenCalledWith(id);
+    } finally {
+      window.dispatchEvent(new Event('pagehide'));
+      sessionStorage.removeItem(key);
+    }
+  });
 
   it('sends browser credentials and one tab instance only to the issued Matrix path', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('{}'));

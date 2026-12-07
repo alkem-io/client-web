@@ -31,14 +31,12 @@ export type InlineMarkdownProps = {
   disableLinks?: boolean;
   /**
    * How raw HTML embedded in the markdown source is handled. Defaults to `'sanitize'`,
-   * the existing behaviour: raw HTML is parsed and its attributes/styles sanitized, and
-   * images/iframes are present in the DOM but CSS-hidden.
+   * where raw HTML is parsed and its attributes/styles are sanitized.
    *
    * Pass `'skip'` when content authored in one administrative scope is rendered inside
    * another (e.g. a subspace's About text excerpted onto the host space's page): raw HTML
    * is not interpreted at all (no author-supplied element, attribute or style reaches the
-   * page — text inside inline tags still survives as plain text), and images are not
-   * merely hidden but absent from the DOM, so the browser never requests them.
+   * page — text inside inline tags still survives as plain text).
    */
   rawHtml?: 'sanitize' | 'skip';
   className?: string;
@@ -104,7 +102,6 @@ export function InlineMarkdown({
         '[&_blockquote]:inline [&_blockquote]:p-0 [&_blockquote]:m-0 [&_blockquote]:border-0',
         '[&_pre]:inline [&_pre]:m-0 [&_pre]:p-0 [&_pre]:bg-transparent',
         '[&_code]:bg-transparent [&_code]:p-0',
-        '[&_img]:hidden',
         '[&_iframe]:hidden',
         '[&_hr]:hidden',
         // Keep inline emphasis visible.
@@ -112,8 +109,7 @@ export function InlineMarkdown({
         '[&_em]:italic',
         '[&_a]:text-primary [&_a]:no-underline hover:[&_a]:underline',
         className,
-        // Card-safe-only additions — never present in default ('sanitize') mode, whose class
-        // list must stay byte-identical to the pre-076 behaviour for its ten existing consumers.
+        // Flatten additional block elements in card-safe mode.
         isCardSafe && [
           '[&_h5]:text-inherit [&_h5]:font-inherit [&_h5]:m-0 [&_h5]:inline',
           '[&_h6]:text-inherit [&_h6]:font-inherit [&_h6]:m-0 [&_h6]:inline',
@@ -132,11 +128,9 @@ export function InlineMarkdown({
           isCardSafe ? [] : [[rehypeRaw, { passThrough: [] }], [rehypeSanitize, sanitizeSchema], rehypeSanitizeStyles]
         }
         skipHtml={isCardSafe}
-        // Card-safe mode renders inline text only: no images, no task-list checkboxes
-        // (`input`), no footnote block (`section`) or footnote marker (`sup`) — each of
-        // those either breaks the inline flow the clamp relies on or, for footnotes,
-        // emits page-global ids that would collide across cards.
-        disallowedElements={isCardSafe ? ['img', 'input', 'section', 'sup'] : undefined}
+        // Omit invisible images so the browser never fetches them. Card-safe previews
+        // also omit checkboxes and footnotes to preserve inline flow and avoid duplicate ids.
+        disallowedElements={isCardSafe ? ['img', 'input', 'section', 'sup'] : ['img']}
         components={components}
       >
         {content}

@@ -134,9 +134,21 @@ const resolution = () => ({
   ],
   closestReadable: null,
   space: inputs(),
+  spacePage: spaceDocument(),
+  shellAncestors: [],
   homepage: null,
 });
-const flags = ['read', 'update', 'delete', 'archive', 'createPost', 'createSubspace', 'createDocument', 'invite'];
+const flags = [
+  'read',
+  'update',
+  'delete',
+  'archive',
+  'createPost',
+  'createEvent',
+  'createSubspace',
+  'createDocument',
+  'invite',
+];
 const spaceDocument = () => ({
   ...inputs(),
   handle: 'l1',
@@ -146,6 +158,7 @@ const spaceDocument = () => ({
   isContentPublic: true,
   videoCallUrl: null,
   memberCount: 1,
+  storage: null,
   about: { ...about('Subspace'), description: null, location: null, ...aboutFacetFixture() },
   links: [],
   classifications: [],
@@ -208,11 +221,20 @@ function setup(initialPath = PATH) {
           const reply =
             operation.operationName === 'NativeRouteResolution'
               ? { data: { resolve: resolution() } }
-              : operation.operationName === 'SpaceNavigation'
-                ? treeServed
-                  ? { data: { tree } }
-                  : NOT_SERVED
-                : { data: { ...(v.withSpace && { node: spaceDocument() }) } };
+              : operation.operationName === 'SpaceStageFeed'
+                ? v.withNavigation && !treeServed
+                  ? NOT_SERVED
+                  : {
+                      data: {
+                        spacePosts: { __typename: 'PostConnection', edges: [], pageInfo },
+                        ...(v.withNavigation ? { tree } : {}),
+                      },
+                    }
+                : operation.operationName === 'SpaceNavigation'
+                  ? treeServed
+                    ? { data: { tree } }
+                    : NOT_SERVED
+                  : { data: { ...(v.withSpace && { node: spaceDocument() }) } };
           setTimeout(() => {
             observer.next(reply);
             observer.complete();
@@ -223,7 +245,7 @@ function setup(initialPath = PATH) {
   render(
     <MemoryRouter initialEntries={[initialPath]}>
       <ApolloProvider client={client}>
-        <UrlResolverProvider>
+        <UrlResolverProvider withSpacePage={true}>
           <SubspaceContextProvider>
             <Link to="?phase=stage-b">phase b</Link>
             <CrdSubspacePageLayout />
@@ -266,36 +288,44 @@ describe('CrdSubspacePageLayout page request (021 FR-003/FR-005, T020)', () => {
   });
   afterEach(() => window.localStorage.clear());
 
-  test('cold = [NativeRouteResolution, SpacePage, SpaceNavigation]: the links read the space tree, a toggle sends nothing', async () => {
+  test('cold = [NativeRouteResolution, SpaceStageFeed]: the links read the space tree, a toggle sends nothing', async () => {
     window.localStorage.setItem('menuState', 'collapsed');
     const sent = setup();
     await waitFor(() => expect(desktopSidebar?.subspaces).toHaveLength(1));
-    expect(sent.map(shape)).toEqual([['NativeRouteResolution'], ['SpacePage', 'withSpace'], ['SpaceNavigation']]);
-    expect(sent[2].variables).toEqual({ space: 'l1', treeFirst: 500 });
+    expect(sent.map(shape)).toEqual([
+      ['NativeRouteResolution', 'withSpacePage'],
+      ['SpaceStageFeed', 'withNavigation'],
+    ]);
+    expect(sent[1].variables).toMatchObject({ space: 'l1', treeFirst: 500, phaseMetadata: true });
 
     // expand, collapse again: the tree is cached
     act(() => desktopSidebar?.onToggleCollapse?.());
     act(() => desktopSidebar?.onToggleCollapse?.());
     await settle();
-    expect(sent).toHaveLength(3);
+    expect(sent).toHaveLength(2);
   });
 
   test('the phase switch leaves shell and unconfigured navigation reads alone', async () => {
     sidebar = ['intent', 'updates'];
     const sent = setup();
     await waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent.map(shape)).toEqual([['NativeRouteResolution'], ['SpacePage', 'withSpace']]);
+    expect(sent.map(shape)).toEqual([
+      ['NativeRouteResolution', 'withSpacePage'],
+      ['SpaceStageFeed', 'withNavigation'],
+    ]);
 
     fireEvent.click(screen.getByText('phase b'));
     await settle();
-    expect(sent).toHaveLength(2);
+    expect(sent).toHaveLength(3);
+    expect(sent[2].operationName).toBe('SpaceStageFeed');
+    expect(sent[2].variables.stage).toBe('stage-b');
   });
 
-  test('a cold phase URL with no navigation widget fetches only the shell in the layout', async () => {
+  test('a cold phase URL with no navigation widget fetches the selected phase beside its route document', async () => {
     sidebar = [];
     const sent = setup(`${PATH}?phase=stage-a`);
     await waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent.map(shape)).toEqual([['NativeRouteResolution'], ['SpacePage', 'withSpace']]);
+    expect(sent.map(shape)).toEqual([['NativeRouteResolution', 'withSpacePage'], ['SpaceStageFeed']]);
   });
 
   test('without the create verdict one readable child shows the links widget without Create', async () => {
@@ -309,7 +339,7 @@ describe('CrdSubspacePageLayout page request (021 FR-003/FR-005, T020)', () => {
     expect(renderedSidebar.getByText('Child one')).toBeInTheDocument();
     expect(renderedSidebar.getByText('sidebar.showAll')).toBeInTheDocument();
     expect(renderedSidebar.queryByText('subspaces.createSubspace')).not.toBeInTheDocument();
-    expect(sent).toHaveLength(3);
+    expect(sent).toHaveLength(2);
   });
 
   test('with the create verdict the create-subspace widget and callback follow it', async () => {
@@ -331,6 +361,10 @@ describe('CrdSubspacePageLayout page request (021 FR-003/FR-005, T020)', () => {
     const renderedSidebar = renderRealSidebar();
     expect(renderedSidebar.getByText('tabs.unavailable')).toBeInTheDocument();
     await settle();
-    expect(sent.map(shape)).toEqual([['NativeRouteResolution'], ['SpacePage', 'withSpace'], ['SpaceNavigation']]);
+    expect(sent.map(shape)).toEqual([
+      ['NativeRouteResolution', 'withSpacePage'],
+      ['SpaceStageFeed', 'withNavigation'],
+      ['SpaceNavigation'],
+    ]);
   });
 });

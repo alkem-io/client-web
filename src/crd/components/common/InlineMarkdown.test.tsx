@@ -35,10 +35,14 @@ describe('InlineMarkdown default mode — unchanged behaviour (characterisation)
     expect(container.textContent).toContain('click');
   });
 
-  test('an <img> element is present in the DOM (today’s CSS-hidden behaviour)', () => {
-    const { container } = render(<InlineMarkdown content="![alt](https://example.org/x.png)" />);
-    expect(container.querySelector('img')).not.toBeNull();
-  });
+  test.each(['![alt](https://example.org/x.png)', '<img src="https://example.org/x.png" alt="alt">'])(
+    'does not mount an image in a text preview (%s)',
+    image => {
+      const { container } = render(<InlineMarkdown content={`before ${image} after`} />);
+      expect(container.querySelector('img')).toBeNull();
+      expect(container.textContent).toMatch(/before\s+after/);
+    }
+  );
 
   test.each([
     [0, ''],
@@ -157,11 +161,9 @@ describe('InlineMarkdown card-safe mode (rawHtml="skip") — cross-scope content
     expect(container.querySelector('strong')).not.toBeNull();
   });
 
-  test('every default-mode assertion still passes when rawHtml is omitted (byte-identical default)', () => {
+  test('raw HTML is sanitized when rawHtml is omitted', () => {
     const { container: skipDefault } = render(<InlineMarkdown content="text <b>x</b> more" />);
     expect(skipDefault.querySelector('b')?.textContent).toBe('x');
-    const { container: imgDefault } = render(<InlineMarkdown content="![alt](https://example.org/x.png)" />);
-    expect(imgDefault.querySelector('img')).not.toBeNull();
   });
 
   // The council's objection to a CSS line-clamp: it does not bound multi-block markdown unless

@@ -127,7 +127,7 @@ export function useCreateSpace({
   // canCreate (its usage changed), re-read.
   const { createSpace, loading: submitting } = useSpaceCreation({
     refetchQueries: [
-      'V2DashboardMembershipProbe',
+      'V2DashboardFeedSpaces',
       'ExplorerRootSpaces',
       'CreateSpaceViewerAccount',
       'CreateSpaceOrganizationAccount',

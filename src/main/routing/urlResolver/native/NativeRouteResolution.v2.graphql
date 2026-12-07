@@ -1,45 +1,51 @@
 # replaces: UrlResolver's entity/hierarchy facts, not its legacy layouts.
 # specs/021-space-pages data-model.md D1: the owning space's page inputs and the ancestors' faces ride the resolution.
-query NativeRouteResolution($url: String!) {
+query NativeRouteResolution($url: String!, $withSpacePage: Boolean! = false) {
   resolve(url: $url) {
-    matchedPrefix
-    remainder
-    state
-    node {
-      id
-      entityType
-      __typename
-      ... on Space { kind ...SpaceInputs }
-      ... on Post { url contentKind parentPost { id } }
-    }
-    ancestors {
-      id
-      entityType
-      __typename
-      # a document's own post: the signing return lands on a document URL and reopens its post (spec 027 FR-045)
-      ... on Post { url contentKind parentPost { id } }
-      ... on Space {
-        kind
-        depth
-        url
-        about {
-          displayName
-          tagline
-          avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
-          banner: facets(namespace: "profile", names: ["banner"]) { namespace name value }
-          card: facets(namespace: "profile", names: ["card"]) { namespace name value }
-        }
+    ...NativeResolvedRoute
+  }
+}
+
+fragment NativeResolvedRoute on ResolveResult {
+  matchedPrefix
+  remainder
+  state
+  node {
+    id
+    entityType
+    __typename
+    ... on Space { kind ...SpaceInputs }
+    ... on Post { url contentKind parentPost { id } }
+  }
+  ancestors {
+    id
+    entityType
+    __typename
+    # a document's own post: the signing return lands on a document URL and reopens its post (spec 027 FR-045)
+    ... on Post { url contentKind parentPost { id } }
+    ... on Space {
+      kind
+      depth
+      url
+      about {
+        displayName
+        tagline
+        avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+        banner: facets(namespace: "profile", names: ["banner"]) { namespace name value }
+        card: facets(namespace: "profile", names: ["card"]) { namespace name value }
       }
     }
-    closestReadable {
-      id
-      entityType
-      __typename
-      ... on Space { url }
-    }
-    space { id entityType kind ...SpaceInputs }
-    homepage { id }
   }
+  shellAncestors: ancestors @include(if: $withSpacePage) { id entityType ...SpaceShellFields }
+  closestReadable {
+    id
+    entityType
+    __typename
+    ... on Space { url }
+  }
+  space { id entityType kind ...SpaceInputs }
+  spacePage: space @include(if: $withSpacePage) { id entityType ...SpaceDocument }
+  homepage { id }
 }
 
 fragment SpaceInputs on Space {

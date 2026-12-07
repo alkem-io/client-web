@@ -28,7 +28,7 @@ vi.mock('@/domain/space/context/useSpace', () => ({
 }));
 
 const can = Object.fromEntries(
-  ['read', 'update', 'delete', 'archive', 'createPost', 'createSubspace', 'createDocument', 'invite']
+  ['read', 'update', 'delete', 'archive', 'createPost', 'createEvent', 'createSubspace', 'createDocument', 'invite']
     .concat(['manageMembers', 'manageTemplates', 'upload', 'readActivity', 'saveAsTemplate', 'join', 'apply'])
     .map(flag => [flag, flag === 'read'])
 );
@@ -59,6 +59,7 @@ const node = {
   settings: null,
   videoCallUrl: null,
   memberCount: 7,
+  storage: null,
   about: {
     __typename: 'About',
     displayName: 'Green Space',

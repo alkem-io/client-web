@@ -2,7 +2,7 @@ import { ArrowDown, Check, Eye, Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
 import { TYPE_ICON } from './TemplateCard';
@@ -40,7 +40,7 @@ export function TemplatePickerCard(props: TemplatePickerCardProps) {
     >
       <div className="relative aspect-video w-full overflow-hidden">
         {template.bannerUrl ? (
-          <img src={template.bannerUrl} alt="" className="size-full object-cover" />
+          <img src={fileImageSize(template.bannerUrl, 'card')} alt="" className="size-full object-cover" />
         ) : (
           <div className="size-full flex items-center justify-center" style={backgroundGradient(template.color)}>
             <TypeIcon aria-hidden="true" className="size-8 text-white/70" />

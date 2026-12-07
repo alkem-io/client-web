@@ -43,31 +43,24 @@ const refuseRestored = (options?: RequestInit): Response | undefined => {
       : new Response(null, { status: 401 });
   const { operationName } = JSON.parse(String(options.body)) as { operationName: string };
   if (NATIVE_OPERATIONS.has(operationName)) return undefined;
-  // The restored pending-invitations badge, membership-change refresh and language-offer invitation tier read served
-  // native documents: nothing pending.
-  const viewer = { __typename: 'Viewer', id: memberFoundationTestData().viewer.id };
-  if (
-    operationName === 'V2PendingMemberships' ||
-    operationName === 'V2DashboardMemberships' ||
-    operationName === 'V2InvitationSuggestedLanguage'
-  )
+  // The pending list also feeds the invitation badge and language offer.
+  if (operationName === 'V2PendingMemberships') {
+    requests.push({ operationName, variables: {}, credentials: options.credentials });
     return new Response(
       JSON.stringify({
         data: {
-          viewer:
-            operationName === 'V2PendingMemberships'
-              ? { ...viewer, pendingInvitations: [], pendingApplications: [] }
-              : operationName === 'V2InvitationSuggestedLanguage'
-                ? { ...viewer, pendingInvitations: [] }
-                : {
-                    ...viewer,
-                    actor: { __typename: 'User', id: memberContext.effective, memberships: [] },
-                  },
+          viewer: {
+            __typename: 'Viewer',
+            id: memberFoundationTestData().viewer.id,
+            pendingInvitations: [],
+            pendingApplications: [],
+          },
         },
         extensions: { requestContext: memberContext },
       }),
       { headers: { 'Content-Type': 'application/json' } }
     );
+  }
   refused.push(operationName);
   return new Response(
     JSON.stringify({ errors: [{ message: 'Unserved operation', extensions: { code: 'VALIDATION' } }] }),
@@ -163,11 +156,7 @@ describe('foundation root composition', () => {
     expect(await screen.findByText('error.notFound.title', undefined, { timeout: 20_000 })).toBeVisible();
     expect(screen.getByText('error.notFound.message')).toBeVisible();
     expect(exchanges).toEqual([{ body: { whiteboard: 'example' }, credentials: 'same-origin' }]);
-    expect(requests.map(request => request.operationName).sort()).toEqual([
-      'NativeConfiguration',
-      'PublicWhiteboardDocument',
-      'V2Foundation',
-    ]);
+    expect(requests.map(request => request.operationName).sort()).toEqual(['PublicWhiteboardDocument', 'V2Foundation']);
   }, 30_000);
 
   it('opens a redeemed public whiteboard in the editor under the root providers (AssistantProvider for every editor)', async () => {
@@ -233,6 +222,7 @@ describe('foundation root composition', () => {
           credentials: options?.credentials,
         });
         const foundation = memberFoundationTestData();
+        if (foundation.viewer.pageStatus?.unread) foundation.viewer.pageStatus.unread.notifications = 2;
         const data =
           body.operationName === 'NativeConfiguration'
             ? { config: foundation.config }
@@ -278,23 +268,12 @@ describe('foundation root composition', () => {
     expect(screen.queryByRole('link', { name: 'header.login' })).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await screen.findByText('header.unreadNotifications');
-    expect(requests.map(request => request.operationName).sort()).toEqual([
-      'ExplorerRootSpaces',
-      'NativeConfiguration',
-      'V2Foundation',
-      'V2Inbox',
-      'V2SecondFactorRequirement',
-    ]);
+    expect(requests.map(request => request.operationName).sort()).toEqual(['ExplorerRootSpaces', 'V2Foundation']);
     expect(refused).toEqual([]);
-    expect(requests.find(request => request.operationName === 'V2Inbox')?.variables).toEqual({ showInbox: false });
-    expect(
-      requests.every(
-        request => request.credentials === (request.operationName === 'NativeConfiguration' ? 'omit' : 'include')
-      )
-    ).toBe(true);
+    expect(requests.every(request => request.credentials === 'include')).toBe(true);
   });
 
-  it('loads independent configuration and foundation with the actual layout and cached explorer', async () => {
+  it('loads shared configuration and foundation with the actual layout and cached explorer', async () => {
     window.history.replaceState({}, '', '/spaces');
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const isGrid = this.tagName === 'OUTPUT' || this.tagName === 'UL';
@@ -328,7 +307,7 @@ describe('foundation root composition', () => {
     );
     render(<Root />);
     await screen.findByRole('link', { name: /Example root/ });
-    expect(requests).toHaveLength(3);
+    expect(requests).toHaveLength(2);
     expect(requests.find(request => request.operationName === 'V2Foundation')?.variables).toEqual({
       origin: new URL('/', window.location.origin).href,
       resolveHomepage: false,
@@ -358,7 +337,7 @@ describe('foundation root composition', () => {
     expect(screen.queryByText('spaces.locked')).not.toBeInTheDocument();
     expect(screen.queryByText('crd-common:public')).not.toBeInTheDocument();
     expect(screen.getByText('crd-common:private')).toBeVisible();
-    await waitFor(() => expect(requests).toHaveLength(3));
+    await waitFor(() => expect(requests).toHaveLength(2));
   });
 
   it('renders signed-in spaces while the requested Viewer failure stays visible', async () => {
@@ -383,7 +362,7 @@ describe('foundation root composition', () => {
         if (body.operationName === 'V2Foundation') {
           expect(body.query).toMatch(/viewer\s*\{/);
           expect(body.query).toMatch(/\bsettings\b/);
-          expect(body.query).not.toMatch(/\bconfig\s*\{/);
+          expect(body.query).toMatch(/\bconfig\s*\{/);
           return new Response(
             JSON.stringify({
               data: null,
@@ -417,19 +396,24 @@ describe('foundation root composition', () => {
     });
     expect(await screen.findByRole('link', { name: /Example root/ })).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('Viewer is unavailable');
-    expect(requests.filter(request => request.operationName === 'V2Foundation')).toHaveLength(1);
-    expect(requests.filter(request => request.operationName === 'NativeConfiguration')).toHaveLength(1);
+    expect(requests.map(request => request.operationName).sort()).toEqual([
+      'ExplorerRootSpaces',
+      'NativeConfiguration',
+      'V2Foundation',
+      'V2Foundation',
+    ]);
+    expect(requests.find(request => request.operationName === 'NativeConfiguration')?.credentials).toBe('omit');
   });
 
   it.each(['/', '/home'])('keeps %s explicit when deployed homepage resolution is unsupported', async path => {
-    let native = 0;
+    const native: string[] = [];
     window.history.replaceState({}, '', path + '?returnTo=work#cards');
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const fetch = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
       const refusal = refuseRestored(options);
       if (refusal) return refusal;
-      native += 1;
       const body = JSON.parse(String(options?.body));
+      native.push(body.operationName);
       if (body.operationName === 'NativeConfiguration')
         return new Response(
           JSON.stringify({
@@ -454,7 +438,8 @@ describe('foundation root composition', () => {
     expect(window.location.pathname + window.location.search + window.location.hash).toBe(
       path + '?returnTo=work#cards'
     );
-    expect(native).toBe(2);
+    // The fallback fills the public fields in the cache. The watching Foundation query then retries its missing fields.
+    expect(native).toEqual(['V2Foundation', 'NativeConfiguration', 'V2Foundation']);
     expect(screen.queryByRole('link', { name: /Example root/ })).not.toBeInTheDocument();
   });
 
@@ -505,6 +490,6 @@ describe('foundation root composition', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root />);
     expect(await screen.findByText('notFound.title')).toBeVisible();
-    expect(native).toBe(2);
+    expect(native).toBe(1);
   });
 });

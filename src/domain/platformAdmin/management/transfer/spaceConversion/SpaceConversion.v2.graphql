@@ -2,7 +2,7 @@ query V2SpaceConversionUrlResolve($url: String!) {
   resolve(url: $url) {
     state
     remainder
-    node { entityType ... on Space { id depth } }
+    node { id entityType ... on Space { depth } }
     ancestors { id ... on Space { depth } }
   }
 }

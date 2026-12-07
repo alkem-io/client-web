@@ -4,6 +4,217 @@ import { gql } from '@apollo/client';
 import type * as SchemaTypes from './graphql-schema';
 
 const defaultOptions = {} as const;
+export const NativeStartupConfigFragmentDoc = gql`
+    fragment NativeStartupConfig on Config {
+  platformId
+  matrix {
+    sessionBaseUrl
+    serverName
+  }
+  languages
+  defaultLanguage
+  activityKinds {
+    type
+  }
+  features
+  authProviders
+  vapidPublicKey
+  pointers {
+    forumSpace
+    releasesCategory
+    licensing
+  }
+  storage {
+    maxFileSize
+    allowedMime
+  }
+  visualConstraints {
+    name
+    minWidth
+    maxWidth
+    minHeight
+    maxHeight
+    aspectRatio
+    minAspectRatio
+    maxAspectRatio
+    allowedTypes
+  }
+  authentication {
+    kratosPublicUrl
+  }
+  links {
+    key
+    url
+  }
+  iframeAllowlist
+  telemetry {
+    environment
+    sentry {
+      enabled
+      endpoint
+      submitPII
+      environment
+    }
+    apm {
+      rumEnabled
+      endpoint
+    }
+  }
+  geo {
+    enabled
+    endpoint
+  }
+  versions {
+    server
+  }
+}
+    `;
+export const V2PendingMembershipRequestFragmentDoc = gql`
+    fragment V2PendingMembershipRequest on MembershipRequest {
+  id
+  state
+  createdAt
+  message
+  roles
+  availableEvents
+  wouldJoin {
+    displayName
+    url
+  }
+  resource {
+    id
+    entityType
+    ... on Organization {
+      url
+      about {
+        displayName
+        avatar: facets(namespace: "profile", names: ["avatar"]) {
+          namespace
+          name
+          value
+        }
+      }
+    }
+  }
+  space {
+    id
+    url
+    depth
+    tags
+    about {
+      displayName
+      tagline
+      avatar: facets(namespace: "profile", names: ["avatar"]) {
+        namespace
+        name
+        value
+      }
+      card: facets(namespace: "profile", names: ["card"]) {
+        namespace
+        name
+        value
+      }
+    }
+  }
+  actor {
+    id
+    actorType
+    about {
+      displayName
+    }
+  }
+  createdBy {
+    id
+    about {
+      displayName
+    }
+  }
+}
+    `;
+export const NativeViewerStartupFragmentDoc = gql`
+    fragment NativeViewerStartup on Query {
+  config {
+    ...NativeStartupConfig
+  }
+  viewer {
+    id
+    actor {
+      id
+      actorType
+      url
+      about {
+        displayName
+        tagline
+        avatar: facets(namespace: "profile", names: ["avatar"]) {
+          namespace
+          name
+          value
+        }
+      }
+      settings
+      notificationPrefs
+      ... on User {
+        firstName
+        lastName
+      }
+    }
+    session {
+      authenticated
+      issuedAt
+      fresh
+      authMethods
+    }
+    matrix {
+      userId
+      sessionBaseUrl
+      expiresAt
+    }
+    language
+    homeSpace {
+      id
+      url
+    }
+    account {
+      id
+      canCreate {
+        kind
+        allowed
+        reason
+      }
+      entitlements {
+        name
+        limit
+        usage
+      }
+    }
+    pageStatus {
+      unread {
+        notifications
+        byCategory {
+          category
+          count
+        }
+      }
+      pendingInvitations {
+        ...V2PendingMembershipRequest
+        language
+      }
+      pendingApplications {
+        ...V2PendingMembershipRequest
+      }
+      secondFactorRequirement {
+        covered
+        deadline
+        satisfied
+        secondWayNeeded
+      }
+    }
+    platformRoles
+    platformPrivileges
+  }
+}
+    ${NativeStartupConfigFragmentDoc}
+${V2PendingMembershipRequestFragmentDoc}`;
 export const MembershipRequestRowFragmentDoc = gql`
     fragment MembershipRequestRow on MembershipRequest {
   id
@@ -97,68 +308,6 @@ export const PublicProfileHostedResourcesFragmentDoc = gql`
   }
 }
     ${OrganizationHostedItemFragmentDoc}`;
-export const V2PendingMembershipRequestFragmentDoc = gql`
-    fragment V2PendingMembershipRequest on MembershipRequest {
-  id
-  state
-  createdAt
-  message
-  roles
-  availableEvents
-  wouldJoin {
-    displayName
-    url
-  }
-  resource {
-    id
-    entityType
-    ... on Organization {
-      url
-      about {
-        displayName
-        avatar: facets(namespace: "profile", names: ["avatar"]) {
-          namespace
-          name
-          value
-        }
-      }
-    }
-  }
-  space {
-    id
-    url
-    depth
-    tags
-    about {
-      displayName
-      tagline
-      avatar: facets(namespace: "profile", names: ["avatar"]) {
-        namespace
-        name
-        value
-      }
-      card: facets(namespace: "profile", names: ["card"]) {
-        namespace
-        name
-        value
-      }
-    }
-  }
-  actor {
-    id
-    actorType
-    about {
-      displayName
-    }
-  }
-  createdBy {
-    id
-    about {
-      displayName
-    }
-  }
-}
-    `;
 export const NativeSpaceCardFragmentDoc = gql`
     fragment NativeSpaceCard on Space {
   id
@@ -333,18 +482,6 @@ export const CreateSpaceAccountFragmentDoc = gql`
   }
 }
     `;
-export const NativeSubspaceCardFragmentDoc = gql`
-    fragment NativeSubspaceCard on Space {
-  ...NativeSpaceCard
-  pinned
-  membership {
-    roles
-  }
-  can {
-    read
-  }
-}
-    ${NativeSpaceCardFragmentDoc}`;
 export const SpaceLayoutAfterStageWriteFragmentDoc = gql`
     fragment SpaceLayoutAfterStageWrite on Space {
   id
@@ -362,6 +499,42 @@ export const SpaceLayoutAfterStageWriteFragmentDoc = gql`
   }
 }
     `;
+export const NativeSubspaceCardFragmentDoc = gql`
+    fragment NativeSubspaceCard on Space {
+  ...NativeSpaceCard
+  pinned
+  membership {
+    roles
+  }
+  can {
+    read
+  }
+}
+    ${NativeSpaceCardFragmentDoc}`;
+export const SpaceNavigationRowsFragmentDoc = gql`
+    fragment SpaceNavigationRows on NodeConnection {
+  edges {
+    cursor
+    node {
+      id
+      entityType
+      ...NativeSubspaceCard
+      ... on Space {
+        subspaceSortOrder: sortOrder
+      }
+      ... on Room {
+        kind
+        messageCount
+      }
+    }
+  }
+  pageInfo {
+    hasNextPage
+    endCursor
+  }
+  totalCount
+}
+    ${NativeSubspaceCardFragmentDoc}`;
 export const ActorIdentityFragmentDoc = gql`
     fragment ActorIdentity on Actor {
   id
@@ -377,6 +550,34 @@ export const ActorIdentityFragmentDoc = gql`
   }
 }
     `;
+export const SpaceVirtualContributorWindowFragmentDoc = gql`
+    fragment SpaceVirtualContributorWindow on MemberConnection {
+  edges {
+    cursor
+    node {
+      id
+      actor {
+        ...ActorIdentity
+      }
+    }
+  }
+  pageInfo {
+    hasNextPage
+    endCursor
+  }
+}
+    ${ActorIdentityFragmentDoc}`;
+export const SpaceUploadSettingsFragmentDoc = gql`
+    fragment SpaceUploadSettings on Space {
+  storage {
+    maxFileSize
+    allowedMimeTypes
+    can {
+      upload
+    }
+  }
+}
+    `;
 export const LeadFaceFragmentDoc = gql`
     fragment LeadFace on Actor {
   ...ActorIdentity
@@ -388,6 +589,15 @@ export const LeadFaceFragmentDoc = gql`
   }
 }
     ${ActorIdentityFragmentDoc}`;
+export const CalendarSpaceCanFragmentDoc = gql`
+    fragment CalendarSpaceCan on Space {
+  can {
+    createEvent
+    update
+    delete
+  }
+}
+    `;
 export const SpaceDocumentFragmentDoc = gql`
     fragment SpaceDocument on Space {
   id
@@ -401,6 +611,7 @@ export const SpaceDocumentFragmentDoc = gql`
   settings
   videoCallUrl
   memberCount
+  ...SpaceUploadSettings
   about {
     displayName
     tagline
@@ -476,10 +687,9 @@ export const SpaceDocumentFragmentDoc = gql`
   entitlements {
     name
   }
+  ...CalendarSpaceCan
   can {
     read
-    update
-    delete
     archive
     createPost
     createSubspace
@@ -494,8 +704,10 @@ export const SpaceDocumentFragmentDoc = gql`
     apply
   }
 }
-    ${LeadFaceFragmentDoc}
-${ActorIdentityFragmentDoc}`;
+    ${SpaceUploadSettingsFragmentDoc}
+${LeadFaceFragmentDoc}
+${ActorIdentityFragmentDoc}
+${CalendarSpaceCanFragmentDoc}`;
 export const SpacePageRootsFragmentDoc = gql`
     fragment SpacePageRoots on Query {
   node(id: $space) @include(if: $withSpace) {
@@ -878,6 +1090,27 @@ export const NativeCalendarEventFragmentDoc = gql`
   }
 }
     `;
+export const NativeCalendarWindowFragmentDoc = gql`
+    fragment NativeCalendarWindow on PostConnection {
+  edges {
+    cursor
+    node {
+      ...NativeCalendarEvent
+      space {
+        id
+        url
+        about {
+          displayName
+        }
+      }
+    }
+  }
+  pageInfo {
+    hasNextPage
+    endCursor
+  }
+}
+    ${NativeCalendarEventFragmentDoc}`;
 export const NativeActivityFeedItemFragmentDoc = gql`
     fragment NativeActivityFeedItem on Activity {
   id
@@ -1233,18 +1466,92 @@ export const SpaceInputsFragmentDoc = gql`
   }
 }
     `;
-export const V2FoundationDocument = gql`
-    query V2Foundation($origin: String!, $resolveHomepage: Boolean!) {
-  resolve(url: $origin) @include(if: $resolveHomepage) {
-    homepage {
+export const SpaceShellFieldsFragmentDoc = gql`
+    fragment SpaceShellFields on Space {
+  handle
+  url
+  depth
+  status
+  isContentPublic
+  tags
+  settings
+  videoCallUrl
+  about {
+    displayName
+    tagline
+    description
+    avatar: facets(namespace: "profile", names: ["avatar"]) {
+      namespace
+      name
+      value
+    }
+    banner: facets(namespace: "profile", names: ["banner"]) {
+      namespace
+      name
+      value
+    }
+    card: facets(namespace: "profile", names: ["card"]) {
+      namespace
+      name
+      value
+    }
+  }
+  can {
+    read
+    update
+    createSubspace
+    manageTemplates
+    saveAsTemplate
+  }
+  membership {
+    status
+  }
+  entitlements {
+    name
+  }
+  host {
+    id
+    account {
       id
     }
   }
-  viewer {
+}
+    `;
+export const NativeResolvedRouteFragmentDoc = gql`
+    fragment NativeResolvedRoute on ResolveResult {
+  matchedPrefix
+  remainder
+  state
+  node {
     id
-    actor {
-      id
-      actorType
+    entityType
+    __typename
+    ... on Space {
+      kind
+      ...SpaceInputs
+    }
+    ... on Post {
+      url
+      contentKind
+      parentPost {
+        id
+      }
+    }
+  }
+  ancestors {
+    id
+    entityType
+    __typename
+    ... on Post {
+      url
+      contentKind
+      parentPost {
+        id
+      }
+    }
+    ... on Space {
+      kind
+      depth
       url
       about {
         displayName
@@ -1254,48 +1561,65 @@ export const V2FoundationDocument = gql`
           name
           value
         }
+        banner: facets(namespace: "profile", names: ["banner"]) {
+          namespace
+          name
+          value
+        }
+        card: facets(namespace: "profile", names: ["card"]) {
+          namespace
+          name
+          value
+        }
       }
-      settings
-      notificationPrefs
-      ... on User {
-        firstName
-        lastName
-      }
     }
-    session {
-      authenticated
-      issuedAt
-      fresh
-      authMethods
-    }
-    matrix {
-      userId
-      sessionBaseUrl
-      expiresAt
-    }
-    language
-    homeSpace {
-      id
+  }
+  shellAncestors: ancestors @include(if: $withSpacePage) {
+    id
+    entityType
+    ...SpaceShellFields
+  }
+  closestReadable {
+    id
+    entityType
+    __typename
+    ... on Space {
       url
     }
-    account {
-      id
-      canCreate {
-        kind
-        allowed
-        reason
-      }
-      entitlements {
-        name
-        limit
-        usage
-      }
-    }
-    platformRoles
-    platformPrivileges
+  }
+  space {
+    id
+    entityType
+    kind
+    ...SpaceInputs
+  }
+  spacePage: space @include(if: $withSpacePage) {
+    id
+    entityType
+    ...SpaceDocument
+  }
+  homepage {
+    id
   }
 }
-    `;
+    ${SpaceInputsFragmentDoc}
+${SpaceShellFieldsFragmentDoc}
+${SpaceDocumentFragmentDoc}`;
+export const V2FoundationDocument = gql`
+    query V2Foundation($origin: String!, $resolveHomepage: Boolean!) {
+  resolve(url: $origin) @include(if: $resolveHomepage) {
+    homepage {
+      id
+      about {
+        displayName
+      }
+    }
+  }
+  ...NativeViewerStartup
+}
+    ${NativeViewerStartupFragmentDoc}
+${NativeStartupConfigFragmentDoc}
+${V2PendingMembershipRequestFragmentDoc}`;
 
 /**
  * __useV2FoundationQuery__
@@ -1362,6 +1686,94 @@ export type V2FoundationQueryResult = Apollo.QueryResult<
 >;
 export function refetchV2FoundationQuery(variables: SchemaTypes.V2FoundationQueryVariables) {
   return { query: V2FoundationDocument, variables: variables };
+}
+export const V2SpaceStartupDocument = gql`
+    query V2SpaceStartup($url: String!, $withSpacePage: Boolean! = true) {
+  resolve(url: $url) {
+    ...NativeResolvedRoute
+  }
+  ...NativeViewerStartup
+}
+    ${NativeResolvedRouteFragmentDoc}
+${SpaceInputsFragmentDoc}
+${SpaceShellFieldsFragmentDoc}
+${SpaceDocumentFragmentDoc}
+${SpaceUploadSettingsFragmentDoc}
+${LeadFaceFragmentDoc}
+${ActorIdentityFragmentDoc}
+${CalendarSpaceCanFragmentDoc}
+${NativeViewerStartupFragmentDoc}
+${NativeStartupConfigFragmentDoc}
+${V2PendingMembershipRequestFragmentDoc}`;
+
+/**
+ * __useV2SpaceStartupQuery__
+ *
+ * To run a query within a React component, call `useV2SpaceStartupQuery` and pass it any options that fit your needs.
+ * When your component renders, `useV2SpaceStartupQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useV2SpaceStartupQuery({
+ *   variables: {
+ *      url: // value for 'url'
+ *      withSpacePage: // value for 'withSpacePage'
+ *   },
+ * });
+ */
+export function useV2SpaceStartupQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.V2SpaceStartupQuery, SchemaTypes.V2SpaceStartupQueryVariables> &
+    ({ variables: SchemaTypes.V2SpaceStartupQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.V2SpaceStartupQuery, SchemaTypes.V2SpaceStartupQueryVariables>(
+    V2SpaceStartupDocument,
+    options
+  );
+}
+export function useV2SpaceStartupLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<SchemaTypes.V2SpaceStartupQuery, SchemaTypes.V2SpaceStartupQueryVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.V2SpaceStartupQuery, SchemaTypes.V2SpaceStartupQueryVariables>(
+    V2SpaceStartupDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useV2SpaceStartupSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.V2SpaceStartupQuery,
+    SchemaTypes.V2SpaceStartupQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<SchemaTypes.V2SpaceStartupQuery, SchemaTypes.V2SpaceStartupQueryVariables>;
+export function useV2SpaceStartupSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.V2SpaceStartupQuery, SchemaTypes.V2SpaceStartupQueryVariables>
+): Apollo.UseSuspenseQueryResult<SchemaTypes.V2SpaceStartupQuery | undefined, SchemaTypes.V2SpaceStartupQueryVariables>;
+export function useV2SpaceStartupSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.V2SpaceStartupQuery, SchemaTypes.V2SpaceStartupQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.V2SpaceStartupQuery, SchemaTypes.V2SpaceStartupQueryVariables>(
+    V2SpaceStartupDocument,
+    options
+  );
+}
+export type V2SpaceStartupQueryHookResult = ReturnType<typeof useV2SpaceStartupQuery>;
+export type V2SpaceStartupLazyQueryHookResult = ReturnType<typeof useV2SpaceStartupLazyQuery>;
+export type V2SpaceStartupSuspenseQueryHookResult = ReturnType<typeof useV2SpaceStartupSuspenseQuery>;
+export type V2SpaceStartupQueryResult = Apollo.QueryResult<
+  SchemaTypes.V2SpaceStartupQuery,
+  SchemaTypes.V2SpaceStartupQueryVariables
+>;
+export function refetchV2SpaceStartupQuery(variables: SchemaTypes.V2SpaceStartupQueryVariables) {
+  return { query: V2SpaceStartupDocument, variables: variables };
 }
 export const NativeInnovationPackProfileDocument = gql`
     query NativeInnovationPackProfile($id: UUID!) {
@@ -4952,6 +5364,7 @@ export const V2PendingMembershipsDocument = gql`
     id
     pendingInvitations {
       ...V2PendingMembershipRequest
+      language
     }
     pendingApplications {
       ...V2PendingMembershipRequest
@@ -5040,6 +5453,109 @@ export type V2PendingMembershipsQueryResult = Apollo.QueryResult<
 >;
 export function refetchV2PendingMembershipsQuery(variables?: SchemaTypes.V2PendingMembershipsQueryVariables) {
   return { query: V2PendingMembershipsDocument, variables: variables };
+}
+export const V2MembershipSnapshotDocument = gql`
+    query V2MembershipSnapshot {
+  viewer {
+    id
+    actor {
+      id
+      ... on User {
+        memberships {
+          roles
+          space {
+            id
+          }
+        }
+      }
+    }
+    pendingInvitations {
+      id
+    }
+  }
+}
+    `;
+
+/**
+ * __useV2MembershipSnapshotQuery__
+ *
+ * To run a query within a React component, call `useV2MembershipSnapshotQuery` and pass it any options that fit your needs.
+ * When your component renders, `useV2MembershipSnapshotQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useV2MembershipSnapshotQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useV2MembershipSnapshotQuery(
+  baseOptions?: Apollo.QueryHookOptions<
+    SchemaTypes.V2MembershipSnapshotQuery,
+    SchemaTypes.V2MembershipSnapshotQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.V2MembershipSnapshotQuery, SchemaTypes.V2MembershipSnapshotQueryVariables>(
+    V2MembershipSnapshotDocument,
+    options
+  );
+}
+export function useV2MembershipSnapshotLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.V2MembershipSnapshotQuery,
+    SchemaTypes.V2MembershipSnapshotQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.V2MembershipSnapshotQuery, SchemaTypes.V2MembershipSnapshotQueryVariables>(
+    V2MembershipSnapshotDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useV2MembershipSnapshotSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.V2MembershipSnapshotQuery,
+    SchemaTypes.V2MembershipSnapshotQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<SchemaTypes.V2MembershipSnapshotQuery, SchemaTypes.V2MembershipSnapshotQueryVariables>;
+export function useV2MembershipSnapshotSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.V2MembershipSnapshotQuery,
+        SchemaTypes.V2MembershipSnapshotQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.V2MembershipSnapshotQuery | undefined,
+  SchemaTypes.V2MembershipSnapshotQueryVariables
+>;
+export function useV2MembershipSnapshotSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.V2MembershipSnapshotQuery,
+        SchemaTypes.V2MembershipSnapshotQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.V2MembershipSnapshotQuery, SchemaTypes.V2MembershipSnapshotQueryVariables>(
+    V2MembershipSnapshotDocument,
+    options
+  );
+}
+export type V2MembershipSnapshotQueryHookResult = ReturnType<typeof useV2MembershipSnapshotQuery>;
+export type V2MembershipSnapshotLazyQueryHookResult = ReturnType<typeof useV2MembershipSnapshotLazyQuery>;
+export type V2MembershipSnapshotSuspenseQueryHookResult = ReturnType<typeof useV2MembershipSnapshotSuspenseQuery>;
+export type V2MembershipSnapshotQueryResult = Apollo.QueryResult<
+  SchemaTypes.V2MembershipSnapshotQuery,
+  SchemaTypes.V2MembershipSnapshotQueryVariables
+>;
+export function refetchV2MembershipSnapshotQuery(variables?: SchemaTypes.V2MembershipSnapshotQueryVariables) {
+  return { query: V2MembershipSnapshotDocument, variables: variables };
 }
 export const V2UserSettingsFaceDocument = gql`
     query V2UserSettingsFace($id: UUID!) {
@@ -6419,155 +6935,13 @@ export type NativeHubResourceUrlQueryResult = Apollo.QueryResult<
 export function refetchNativeHubResourceUrlQuery(variables: SchemaTypes.NativeHubResourceUrlQueryVariables) {
   return { query: NativeHubResourceUrlDocument, variables: variables };
 }
-export const V2InvitationSuggestedLanguageDocument = gql`
-    query V2InvitationSuggestedLanguage {
-  viewer {
-    id
-    pendingInvitations {
-      id
-      createdAt
-      language
-    }
-  }
-}
-    `;
-
-/**
- * __useV2InvitationSuggestedLanguageQuery__
- *
- * To run a query within a React component, call `useV2InvitationSuggestedLanguageQuery` and pass it any options that fit your needs.
- * When your component renders, `useV2InvitationSuggestedLanguageQuery` returns an object from Apollo Client that contains loading, error, and data properties
- * you can use to render your UI.
- *
- * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
- *
- * @example
- * const { data, loading, error } = useV2InvitationSuggestedLanguageQuery({
- *   variables: {
- *   },
- * });
- */
-export function useV2InvitationSuggestedLanguageQuery(
-  baseOptions?: Apollo.QueryHookOptions<
-    SchemaTypes.V2InvitationSuggestedLanguageQuery,
-    SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
-  >
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useQuery<
-    SchemaTypes.V2InvitationSuggestedLanguageQuery,
-    SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
-  >(V2InvitationSuggestedLanguageDocument, options);
-}
-export function useV2InvitationSuggestedLanguageLazyQuery(
-  baseOptions?: Apollo.LazyQueryHookOptions<
-    SchemaTypes.V2InvitationSuggestedLanguageQuery,
-    SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
-  >
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useLazyQuery<
-    SchemaTypes.V2InvitationSuggestedLanguageQuery,
-    SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
-  >(V2InvitationSuggestedLanguageDocument, options);
-}
-// @ts-expect-error
-export function useV2InvitationSuggestedLanguageSuspenseQuery(
-  baseOptions?: Apollo.SuspenseQueryHookOptions<
-    SchemaTypes.V2InvitationSuggestedLanguageQuery,
-    SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
-  >
-): Apollo.UseSuspenseQueryResult<
-  SchemaTypes.V2InvitationSuggestedLanguageQuery,
-  SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
->;
-export function useV2InvitationSuggestedLanguageSuspenseQuery(
-  baseOptions?:
-    | Apollo.SkipToken
-    | Apollo.SuspenseQueryHookOptions<
-        SchemaTypes.V2InvitationSuggestedLanguageQuery,
-        SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
-      >
-): Apollo.UseSuspenseQueryResult<
-  SchemaTypes.V2InvitationSuggestedLanguageQuery | undefined,
-  SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
->;
-export function useV2InvitationSuggestedLanguageSuspenseQuery(
-  baseOptions?:
-    | Apollo.SkipToken
-    | Apollo.SuspenseQueryHookOptions<
-        SchemaTypes.V2InvitationSuggestedLanguageQuery,
-        SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
-      >
-) {
-  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
-  return Apollo.useSuspenseQuery<
-    SchemaTypes.V2InvitationSuggestedLanguageQuery,
-    SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
-  >(V2InvitationSuggestedLanguageDocument, options);
-}
-export type V2InvitationSuggestedLanguageQueryHookResult = ReturnType<typeof useV2InvitationSuggestedLanguageQuery>;
-export type V2InvitationSuggestedLanguageLazyQueryHookResult = ReturnType<
-  typeof useV2InvitationSuggestedLanguageLazyQuery
->;
-export type V2InvitationSuggestedLanguageSuspenseQueryHookResult = ReturnType<
-  typeof useV2InvitationSuggestedLanguageSuspenseQuery
->;
-export type V2InvitationSuggestedLanguageQueryResult = Apollo.QueryResult<
-  SchemaTypes.V2InvitationSuggestedLanguageQuery,
-  SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
->;
-export function refetchV2InvitationSuggestedLanguageQuery(
-  variables?: SchemaTypes.V2InvitationSuggestedLanguageQueryVariables
-) {
-  return { query: V2InvitationSuggestedLanguageDocument, variables: variables };
-}
 export const NativeConfigurationDocument = gql`
     query NativeConfiguration {
   config {
-    platformId
-    matrix {
-      sessionBaseUrl
-      serverName
-    }
-    languages
-    defaultLanguage
-    activityKinds {
-      type
-    }
-    features
-    authProviders
-    authentication {
-      kratosPublicUrl
-    }
-    links {
-      key
-      url
-    }
-    iframeAllowlist
-    telemetry {
-      environment
-      sentry {
-        enabled
-        endpoint
-        submitPII
-        environment
-      }
-      apm {
-        rumEnabled
-        endpoint
-      }
-    }
-    geo {
-      enabled
-      endpoint
-    }
-    versions {
-      server
-    }
+    ...NativeStartupConfig
   }
 }
-    `;
+    ${NativeStartupConfigFragmentDoc}`;
 
 /**
  * __useNativeConfigurationQuery__
@@ -9217,15 +9591,409 @@ export type SetPlatformRoleMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.SetPlatformRoleMutation,
   SchemaTypes.SetPlatformRoleMutationVariables
 >;
+export const NativeTransferSourceDocument = gql`
+    query NativeTransferSource($url: String!) {
+  resolve(url: $url) {
+    state
+    remainder
+    node {
+      id
+      ... on Space {
+        depth
+      }
+      ... on InnovationPack {
+        host {
+          about {
+            displayName
+          }
+        }
+      }
+      ... on InnovationHub {
+        host {
+          about {
+            displayName
+          }
+        }
+      }
+      ... on Agent {
+        account {
+          host {
+            about {
+              displayName
+            }
+          }
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useNativeTransferSourceQuery__
+ *
+ * To run a query within a React component, call `useNativeTransferSourceQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNativeTransferSourceQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNativeTransferSourceQuery({
+ *   variables: {
+ *      url: // value for 'url'
+ *   },
+ * });
+ */
+export function useNativeTransferSourceQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.NativeTransferSourceQuery,
+    SchemaTypes.NativeTransferSourceQueryVariables
+  > &
+    ({ variables: SchemaTypes.NativeTransferSourceQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.NativeTransferSourceQuery, SchemaTypes.NativeTransferSourceQueryVariables>(
+    NativeTransferSourceDocument,
+    options
+  );
+}
+export function useNativeTransferSourceLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.NativeTransferSourceQuery,
+    SchemaTypes.NativeTransferSourceQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.NativeTransferSourceQuery, SchemaTypes.NativeTransferSourceQueryVariables>(
+    NativeTransferSourceDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useNativeTransferSourceSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.NativeTransferSourceQuery,
+    SchemaTypes.NativeTransferSourceQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<SchemaTypes.NativeTransferSourceQuery, SchemaTypes.NativeTransferSourceQueryVariables>;
+export function useNativeTransferSourceSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeTransferSourceQuery,
+        SchemaTypes.NativeTransferSourceQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.NativeTransferSourceQuery | undefined,
+  SchemaTypes.NativeTransferSourceQueryVariables
+>;
+export function useNativeTransferSourceSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeTransferSourceQuery,
+        SchemaTypes.NativeTransferSourceQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.NativeTransferSourceQuery, SchemaTypes.NativeTransferSourceQueryVariables>(
+    NativeTransferSourceDocument,
+    options
+  );
+}
+export type NativeTransferSourceQueryHookResult = ReturnType<typeof useNativeTransferSourceQuery>;
+export type NativeTransferSourceLazyQueryHookResult = ReturnType<typeof useNativeTransferSourceLazyQuery>;
+export type NativeTransferSourceSuspenseQueryHookResult = ReturnType<typeof useNativeTransferSourceSuspenseQuery>;
+export type NativeTransferSourceQueryResult = Apollo.QueryResult<
+  SchemaTypes.NativeTransferSourceQuery,
+  SchemaTypes.NativeTransferSourceQueryVariables
+>;
+export function refetchNativeTransferSourceQuery(variables: SchemaTypes.NativeTransferSourceQueryVariables) {
+  return { query: NativeTransferSourceDocument, variables: variables };
+}
+export const NativeTransferOwnerDocument = gql`
+    query NativeTransferOwner($url: String!) {
+  resolve(url: $url) {
+    state
+    remainder
+    node {
+      id
+      ... on User {
+        about {
+          displayName
+        }
+        account {
+          id
+          canAcceptTransfer
+        }
+      }
+      ... on Organization {
+        about {
+          displayName
+        }
+        account {
+          id
+          canAcceptTransfer
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useNativeTransferOwnerQuery__
+ *
+ * To run a query within a React component, call `useNativeTransferOwnerQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNativeTransferOwnerQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNativeTransferOwnerQuery({
+ *   variables: {
+ *      url: // value for 'url'
+ *   },
+ * });
+ */
+export function useNativeTransferOwnerQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.NativeTransferOwnerQuery,
+    SchemaTypes.NativeTransferOwnerQueryVariables
+  > &
+    ({ variables: SchemaTypes.NativeTransferOwnerQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.NativeTransferOwnerQuery, SchemaTypes.NativeTransferOwnerQueryVariables>(
+    NativeTransferOwnerDocument,
+    options
+  );
+}
+export function useNativeTransferOwnerLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.NativeTransferOwnerQuery,
+    SchemaTypes.NativeTransferOwnerQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.NativeTransferOwnerQuery, SchemaTypes.NativeTransferOwnerQueryVariables>(
+    NativeTransferOwnerDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useNativeTransferOwnerSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.NativeTransferOwnerQuery,
+    SchemaTypes.NativeTransferOwnerQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<SchemaTypes.NativeTransferOwnerQuery, SchemaTypes.NativeTransferOwnerQueryVariables>;
+export function useNativeTransferOwnerSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeTransferOwnerQuery,
+        SchemaTypes.NativeTransferOwnerQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.NativeTransferOwnerQuery | undefined,
+  SchemaTypes.NativeTransferOwnerQueryVariables
+>;
+export function useNativeTransferOwnerSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeTransferOwnerQuery,
+        SchemaTypes.NativeTransferOwnerQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.NativeTransferOwnerQuery, SchemaTypes.NativeTransferOwnerQueryVariables>(
+    NativeTransferOwnerDocument,
+    options
+  );
+}
+export type NativeTransferOwnerQueryHookResult = ReturnType<typeof useNativeTransferOwnerQuery>;
+export type NativeTransferOwnerLazyQueryHookResult = ReturnType<typeof useNativeTransferOwnerLazyQuery>;
+export type NativeTransferOwnerSuspenseQueryHookResult = ReturnType<typeof useNativeTransferOwnerSuspenseQuery>;
+export type NativeTransferOwnerQueryResult = Apollo.QueryResult<
+  SchemaTypes.NativeTransferOwnerQuery,
+  SchemaTypes.NativeTransferOwnerQueryVariables
+>;
+export function refetchNativeTransferOwnerQuery(variables: SchemaTypes.NativeTransferOwnerQueryVariables) {
+  return { query: NativeTransferOwnerDocument, variables: variables };
+}
+export const NativeTransferAccountsDocument = gql`
+    query NativeTransferAccounts($filter: ActorFilter!) {
+  actors(filter: $filter, first: 20) {
+    edges {
+      node {
+        about {
+          displayName
+        }
+        ... on User {
+          account {
+            id
+            canAcceptTransfer
+          }
+        }
+        ... on Organization {
+          account {
+            id
+            canAcceptTransfer
+          }
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useNativeTransferAccountsQuery__
+ *
+ * To run a query within a React component, call `useNativeTransferAccountsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNativeTransferAccountsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNativeTransferAccountsQuery({
+ *   variables: {
+ *      filter: // value for 'filter'
+ *   },
+ * });
+ */
+export function useNativeTransferAccountsQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.NativeTransferAccountsQuery,
+    SchemaTypes.NativeTransferAccountsQueryVariables
+  > &
+    ({ variables: SchemaTypes.NativeTransferAccountsQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.NativeTransferAccountsQuery, SchemaTypes.NativeTransferAccountsQueryVariables>(
+    NativeTransferAccountsDocument,
+    options
+  );
+}
+export function useNativeTransferAccountsLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.NativeTransferAccountsQuery,
+    SchemaTypes.NativeTransferAccountsQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.NativeTransferAccountsQuery, SchemaTypes.NativeTransferAccountsQueryVariables>(
+    NativeTransferAccountsDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useNativeTransferAccountsSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.NativeTransferAccountsQuery,
+    SchemaTypes.NativeTransferAccountsQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.NativeTransferAccountsQuery,
+  SchemaTypes.NativeTransferAccountsQueryVariables
+>;
+export function useNativeTransferAccountsSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeTransferAccountsQuery,
+        SchemaTypes.NativeTransferAccountsQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.NativeTransferAccountsQuery | undefined,
+  SchemaTypes.NativeTransferAccountsQueryVariables
+>;
+export function useNativeTransferAccountsSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeTransferAccountsQuery,
+        SchemaTypes.NativeTransferAccountsQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.NativeTransferAccountsQuery,
+    SchemaTypes.NativeTransferAccountsQueryVariables
+  >(NativeTransferAccountsDocument, options);
+}
+export type NativeTransferAccountsQueryHookResult = ReturnType<typeof useNativeTransferAccountsQuery>;
+export type NativeTransferAccountsLazyQueryHookResult = ReturnType<typeof useNativeTransferAccountsLazyQuery>;
+export type NativeTransferAccountsSuspenseQueryHookResult = ReturnType<typeof useNativeTransferAccountsSuspenseQuery>;
+export type NativeTransferAccountsQueryResult = Apollo.QueryResult<
+  SchemaTypes.NativeTransferAccountsQuery,
+  SchemaTypes.NativeTransferAccountsQueryVariables
+>;
+export function refetchNativeTransferAccountsQuery(variables: SchemaTypes.NativeTransferAccountsQueryVariables) {
+  return { query: NativeTransferAccountsDocument, variables: variables };
+}
+export const NativeTransferResourceDocument = gql`
+    mutation NativeTransferResource($id: UUID!, $account: UUID!) {
+  transfer(id: $id, account: $account) {
+    id
+  }
+}
+    `;
+export type NativeTransferResourceMutationFn = Apollo.MutationFunction<
+  SchemaTypes.NativeTransferResourceMutation,
+  SchemaTypes.NativeTransferResourceMutationVariables
+>;
+
+/**
+ * __useNativeTransferResourceMutation__
+ *
+ * To run a mutation, you first call `useNativeTransferResourceMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useNativeTransferResourceMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [nativeTransferResourceMutation, { data, loading, error }] = useNativeTransferResourceMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      account: // value for 'account'
+ *   },
+ * });
+ */
+export function useNativeTransferResourceMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.NativeTransferResourceMutation,
+    SchemaTypes.NativeTransferResourceMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.NativeTransferResourceMutation,
+    SchemaTypes.NativeTransferResourceMutationVariables
+  >(NativeTransferResourceDocument, options);
+}
+export type NativeTransferResourceMutationHookResult = ReturnType<typeof useNativeTransferResourceMutation>;
+export type NativeTransferResourceMutationResult = Apollo.MutationResult<SchemaTypes.NativeTransferResourceMutation>;
+export type NativeTransferResourceMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.NativeTransferResourceMutation,
+  SchemaTypes.NativeTransferResourceMutationVariables
+>;
 export const V2SpaceConversionUrlResolveDocument = gql`
     query V2SpaceConversionUrlResolve($url: String!) {
   resolve(url: $url) {
     state
     remainder
     node {
+      id
       entityType
       ... on Space {
-        id
         depth
       }
     }
@@ -9855,117 +10623,6 @@ export type V2MoveSpaceMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.V2MoveSpaceMutation,
   SchemaTypes.V2MoveSpaceMutationVariables
 >;
-export const NativePackTransferResolveDocument = gql`
-    query NativePackTransferResolve($url: String!) {
-  resolve(url: $url) {
-    state
-    remainder
-    node {
-      id
-      ... on InnovationPack {
-        about {
-          displayName
-        }
-        host {
-          id
-          about {
-            displayName
-          }
-        }
-      }
-    }
-  }
-}
-    `;
-
-/**
- * __useNativePackTransferResolveQuery__
- *
- * To run a query within a React component, call `useNativePackTransferResolveQuery` and pass it any options that fit your needs.
- * When your component renders, `useNativePackTransferResolveQuery` returns an object from Apollo Client that contains loading, error, and data properties
- * you can use to render your UI.
- *
- * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
- *
- * @example
- * const { data, loading, error } = useNativePackTransferResolveQuery({
- *   variables: {
- *      url: // value for 'url'
- *   },
- * });
- */
-export function useNativePackTransferResolveQuery(
-  baseOptions: Apollo.QueryHookOptions<
-    SchemaTypes.NativePackTransferResolveQuery,
-    SchemaTypes.NativePackTransferResolveQueryVariables
-  > &
-    ({ variables: SchemaTypes.NativePackTransferResolveQueryVariables; skip?: boolean } | { skip: boolean })
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useQuery<
-    SchemaTypes.NativePackTransferResolveQuery,
-    SchemaTypes.NativePackTransferResolveQueryVariables
-  >(NativePackTransferResolveDocument, options);
-}
-export function useNativePackTransferResolveLazyQuery(
-  baseOptions?: Apollo.LazyQueryHookOptions<
-    SchemaTypes.NativePackTransferResolveQuery,
-    SchemaTypes.NativePackTransferResolveQueryVariables
-  >
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useLazyQuery<
-    SchemaTypes.NativePackTransferResolveQuery,
-    SchemaTypes.NativePackTransferResolveQueryVariables
-  >(NativePackTransferResolveDocument, options);
-}
-// @ts-expect-error
-export function useNativePackTransferResolveSuspenseQuery(
-  baseOptions?: Apollo.SuspenseQueryHookOptions<
-    SchemaTypes.NativePackTransferResolveQuery,
-    SchemaTypes.NativePackTransferResolveQueryVariables
-  >
-): Apollo.UseSuspenseQueryResult<
-  SchemaTypes.NativePackTransferResolveQuery,
-  SchemaTypes.NativePackTransferResolveQueryVariables
->;
-export function useNativePackTransferResolveSuspenseQuery(
-  baseOptions?:
-    | Apollo.SkipToken
-    | Apollo.SuspenseQueryHookOptions<
-        SchemaTypes.NativePackTransferResolveQuery,
-        SchemaTypes.NativePackTransferResolveQueryVariables
-      >
-): Apollo.UseSuspenseQueryResult<
-  SchemaTypes.NativePackTransferResolveQuery | undefined,
-  SchemaTypes.NativePackTransferResolveQueryVariables
->;
-export function useNativePackTransferResolveSuspenseQuery(
-  baseOptions?:
-    | Apollo.SkipToken
-    | Apollo.SuspenseQueryHookOptions<
-        SchemaTypes.NativePackTransferResolveQuery,
-        SchemaTypes.NativePackTransferResolveQueryVariables
-      >
-) {
-  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
-  return Apollo.useSuspenseQuery<
-    SchemaTypes.NativePackTransferResolveQuery,
-    SchemaTypes.NativePackTransferResolveQueryVariables
-  >(NativePackTransferResolveDocument, options);
-}
-export type NativePackTransferResolveQueryHookResult = ReturnType<typeof useNativePackTransferResolveQuery>;
-export type NativePackTransferResolveLazyQueryHookResult = ReturnType<typeof useNativePackTransferResolveLazyQuery>;
-export type NativePackTransferResolveSuspenseQueryHookResult = ReturnType<
-  typeof useNativePackTransferResolveSuspenseQuery
->;
-export type NativePackTransferResolveQueryResult = Apollo.QueryResult<
-  SchemaTypes.NativePackTransferResolveQuery,
-  SchemaTypes.NativePackTransferResolveQueryVariables
->;
-export function refetchNativePackTransferResolveQuery(variables: SchemaTypes.NativePackTransferResolveQueryVariables) {
-  return { query: NativePackTransferResolveDocument, variables: variables };
-}
 export const V2VcConversionUrlResolveDocument = gql`
     query V2VcConversionUrlResolve($url: String!) {
   resolve(url: $url) {
@@ -10911,58 +11568,10 @@ export const SpacePageShellDocument = gql`
   node(id: $id) {
     id
     entityType
-    ... on Space {
-      handle
-      url
-      depth
-      status
-      isContentPublic
-      tags
-      settings
-      videoCallUrl
-      about {
-        displayName
-        tagline
-        description
-        avatar: facets(namespace: "profile", names: ["avatar"]) {
-          namespace
-          name
-          value
-        }
-        banner: facets(namespace: "profile", names: ["banner"]) {
-          namespace
-          name
-          value
-        }
-        card: facets(namespace: "profile", names: ["card"]) {
-          namespace
-          name
-          value
-        }
-      }
-      can {
-        read
-        update
-        createSubspace
-        manageTemplates
-        saveAsTemplate
-      }
-      membership {
-        status
-      }
-      entitlements {
-        name
-      }
-      host {
-        id
-        account {
-          id
-        }
-      }
-    }
+    ...SpaceShellFields
   }
 }
-    `;
+    ${SpaceShellFieldsFragmentDoc}`;
 
 /**
  * __useSpacePageShellQuery__
@@ -12124,8 +12733,10 @@ export const SpacePageDocument = gql`
 }
     ${SpacePageRootsFragmentDoc}
 ${SpaceDocumentFragmentDoc}
+${SpaceUploadSettingsFragmentDoc}
 ${LeadFaceFragmentDoc}
-${ActorIdentityFragmentDoc}`;
+${ActorIdentityFragmentDoc}
+${CalendarSpaceCanFragmentDoc}`;
 
 /**
  * __useSpacePageQuery__
@@ -12198,8 +12809,10 @@ export const SpacePageWithPostDocument = gql`
 }
     ${SpacePageRootsFragmentDoc}
 ${SpaceDocumentFragmentDoc}
+${SpaceUploadSettingsFragmentDoc}
 ${LeadFaceFragmentDoc}
 ${ActorIdentityFragmentDoc}
+${CalendarSpaceCanFragmentDoc}
 ${PostDetailFragmentDoc}
 ${PostBodyFragmentDoc}
 ${ResponseCardFragmentDoc}`;
@@ -12284,7 +12897,7 @@ export function refetchSpacePageWithPostQuery(variables: SchemaTypes.SpacePageWi
   return { query: SpacePageWithPostDocument, variables: variables };
 }
 export const SpaceStageFeedDocument = gql`
-    query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, $phaseMetadata: Boolean! = false) {
+    query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, $phaseMetadata: Boolean! = false, $withTags: Boolean! = false, $withNavigation: Boolean! = false, $treeFirst: Int! = 500, $withCalendar: Boolean! = false, $withVirtualContributors: Boolean! = false, $membersFirst: Int! = 500) {
   spacePosts(
     space: $space
     stage: $stage
@@ -12292,6 +12905,10 @@ export const SpaceStageFeedDocument = gql`
     first: $first
     after: $after
   ) {
+    tagCounts @include(if: $withTags) {
+      tag
+      count
+    }
     edges {
       cursor
       node {
@@ -12324,8 +12941,34 @@ export const SpaceStageFeedDocument = gql`
       endCursor
     }
   }
+  spaceEvents(space: $space, includeSubspaces: true, first: 500) @include(if: $withCalendar) {
+    ...NativeCalendarWindow
+  }
+  members(
+    resource: $space
+    actorType: "virtual_contributor"
+    first: $membersFirst
+  ) @include(if: $withVirtualContributors) {
+    ...SpaceVirtualContributorWindow
+  }
+  tree: subtree(
+    root: $space
+    maxDepth: 1
+    types: ["space", "room"]
+    kinds: ["updates"]
+    kindTypes: ["room"]
+    first: $treeFirst
+  ) @include(if: $withNavigation) {
+    ...SpaceNavigationRows
+  }
 }
-    `;
+    ${NativeCalendarWindowFragmentDoc}
+${NativeCalendarEventFragmentDoc}
+${SpaceVirtualContributorWindowFragmentDoc}
+${ActorIdentityFragmentDoc}
+${SpaceNavigationRowsFragmentDoc}
+${NativeSubspaceCardFragmentDoc}
+${NativeSpaceCardFragmentDoc}`;
 
 /**
  * __useSpaceStageFeedQuery__
@@ -12344,6 +12987,12 @@ export const SpaceStageFeedDocument = gql`
  *      first: // value for 'first'
  *      after: // value for 'after'
  *      phaseMetadata: // value for 'phaseMetadata'
+ *      withTags: // value for 'withTags'
+ *      withNavigation: // value for 'withNavigation'
+ *      treeFirst: // value for 'treeFirst'
+ *      withCalendar: // value for 'withCalendar'
+ *      withVirtualContributors: // value for 'withVirtualContributors'
+ *      membersFirst: // value for 'membersFirst'
  *   },
  * });
  */
@@ -12410,29 +13059,11 @@ export const SpaceNavigationDocument = gql`
     first: $treeFirst
     after: $after
   ) {
-    edges {
-      cursor
-      node {
-        id
-        entityType
-        ...NativeSubspaceCard
-        ... on Space {
-          subspaceSortOrder: sortOrder
-        }
-        ... on Room {
-          kind
-          messageCount
-        }
-      }
-    }
-    pageInfo {
-      hasNextPage
-      endCursor
-    }
-    totalCount
+    ...SpaceNavigationRows
   }
 }
-    ${NativeSubspaceCardFragmentDoc}
+    ${SpaceNavigationRowsFragmentDoc}
+${NativeSubspaceCardFragmentDoc}
 ${NativeSpaceCardFragmentDoc}`;
 
 /**
@@ -12831,22 +13462,11 @@ export const SpaceVirtualContributorsDocument = gql`
     first: $membersFirst
     after: $after
   ) {
-    edges {
-      cursor
-      node {
-        id
-        actor {
-          ...ActorIdentity
-        }
-      }
-    }
-    pageInfo {
-      hasNextPage
-      endCursor
-    }
+    ...SpaceVirtualContributorWindow
   }
 }
-    ${ActorIdentityFragmentDoc}`;
+    ${SpaceVirtualContributorWindowFragmentDoc}
+${ActorIdentityFragmentDoc}`;
 
 /**
  * __useSpaceVirtualContributorsQuery__
@@ -13882,17 +14502,11 @@ export const SpaceStorageDocument = gql`
   node(id: $space) {
     id
     ... on Space {
-      storage {
-        maxFileSize
-        allowedMimeTypes
-        can {
-          upload
-        }
-      }
+      ...SpaceUploadSettings
     }
   }
 }
-    `;
+    ${SpaceUploadSettingsFragmentDoc}`;
 
 /**
  * __useSpaceStorageQuery__
@@ -13960,17 +14574,11 @@ export function refetchSpaceStorageQuery(variables: SchemaTypes.SpaceStorageQuer
   return { query: SpaceStorageDocument, variables: variables };
 }
 export const NativeSpaceEventsDocument = gql`
-    query NativeSpaceEvents($space: UUID!, $includeSubspaces: Boolean!, $after: String) {
-  calendarSpace: node(id: $space) {
+    query NativeSpaceEvents($space: UUID!, $includeSubspaces: Boolean!, $after: String, $withCalendarSpace: Boolean! = true) {
+  calendarSpace: node(id: $space) @include(if: $withCalendarSpace) {
     id
     entityType
-    ... on Space {
-      can {
-        createEvent
-        update
-        delete
-      }
-    }
+    ...CalendarSpaceCan
   }
   spaceEvents(
     space: $space
@@ -13978,26 +14586,12 @@ export const NativeSpaceEventsDocument = gql`
     first: 500
     after: $after
   ) {
-    edges {
-      cursor
-      node {
-        ...NativeCalendarEvent
-        space {
-          id
-          url
-          about {
-            displayName
-          }
-        }
-      }
-    }
-    pageInfo {
-      hasNextPage
-      endCursor
-    }
+    ...NativeCalendarWindow
   }
 }
-    ${NativeCalendarEventFragmentDoc}`;
+    ${CalendarSpaceCanFragmentDoc}
+${NativeCalendarWindowFragmentDoc}
+${NativeCalendarEventFragmentDoc}`;
 
 /**
  * __useNativeSpaceEventsQuery__
@@ -14014,6 +14608,7 @@ export const NativeSpaceEventsDocument = gql`
  *      space: // value for 'space'
  *      includeSubspaces: // value for 'includeSubspaces'
  *      after: // value for 'after'
+ *      withCalendarSpace: // value for 'withCalendarSpace'
  *   },
  * });
  */
@@ -14419,106 +15014,6 @@ export type CalendarDeleteEventMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.CalendarDeleteEventMutation,
   SchemaTypes.CalendarDeleteEventMutationVariables
 >;
-export const V2DashboardMembershipProbeDocument = gql`
-    query V2DashboardMembershipProbe {
-  spaces(filter: {membership: true}, first: 1) {
-    edges {
-      node {
-        id
-      }
-    }
-  }
-}
-    `;
-
-/**
- * __useV2DashboardMembershipProbeQuery__
- *
- * To run a query within a React component, call `useV2DashboardMembershipProbeQuery` and pass it any options that fit your needs.
- * When your component renders, `useV2DashboardMembershipProbeQuery` returns an object from Apollo Client that contains loading, error, and data properties
- * you can use to render your UI.
- *
- * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
- *
- * @example
- * const { data, loading, error } = useV2DashboardMembershipProbeQuery({
- *   variables: {
- *   },
- * });
- */
-export function useV2DashboardMembershipProbeQuery(
-  baseOptions?: Apollo.QueryHookOptions<
-    SchemaTypes.V2DashboardMembershipProbeQuery,
-    SchemaTypes.V2DashboardMembershipProbeQueryVariables
-  >
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useQuery<
-    SchemaTypes.V2DashboardMembershipProbeQuery,
-    SchemaTypes.V2DashboardMembershipProbeQueryVariables
-  >(V2DashboardMembershipProbeDocument, options);
-}
-export function useV2DashboardMembershipProbeLazyQuery(
-  baseOptions?: Apollo.LazyQueryHookOptions<
-    SchemaTypes.V2DashboardMembershipProbeQuery,
-    SchemaTypes.V2DashboardMembershipProbeQueryVariables
-  >
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useLazyQuery<
-    SchemaTypes.V2DashboardMembershipProbeQuery,
-    SchemaTypes.V2DashboardMembershipProbeQueryVariables
-  >(V2DashboardMembershipProbeDocument, options);
-}
-// @ts-expect-error
-export function useV2DashboardMembershipProbeSuspenseQuery(
-  baseOptions?: Apollo.SuspenseQueryHookOptions<
-    SchemaTypes.V2DashboardMembershipProbeQuery,
-    SchemaTypes.V2DashboardMembershipProbeQueryVariables
-  >
-): Apollo.UseSuspenseQueryResult<
-  SchemaTypes.V2DashboardMembershipProbeQuery,
-  SchemaTypes.V2DashboardMembershipProbeQueryVariables
->;
-export function useV2DashboardMembershipProbeSuspenseQuery(
-  baseOptions?:
-    | Apollo.SkipToken
-    | Apollo.SuspenseQueryHookOptions<
-        SchemaTypes.V2DashboardMembershipProbeQuery,
-        SchemaTypes.V2DashboardMembershipProbeQueryVariables
-      >
-): Apollo.UseSuspenseQueryResult<
-  SchemaTypes.V2DashboardMembershipProbeQuery | undefined,
-  SchemaTypes.V2DashboardMembershipProbeQueryVariables
->;
-export function useV2DashboardMembershipProbeSuspenseQuery(
-  baseOptions?:
-    | Apollo.SkipToken
-    | Apollo.SuspenseQueryHookOptions<
-        SchemaTypes.V2DashboardMembershipProbeQuery,
-        SchemaTypes.V2DashboardMembershipProbeQueryVariables
-      >
-) {
-  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
-  return Apollo.useSuspenseQuery<
-    SchemaTypes.V2DashboardMembershipProbeQuery,
-    SchemaTypes.V2DashboardMembershipProbeQueryVariables
-  >(V2DashboardMembershipProbeDocument, options);
-}
-export type V2DashboardMembershipProbeQueryHookResult = ReturnType<typeof useV2DashboardMembershipProbeQuery>;
-export type V2DashboardMembershipProbeLazyQueryHookResult = ReturnType<typeof useV2DashboardMembershipProbeLazyQuery>;
-export type V2DashboardMembershipProbeSuspenseQueryHookResult = ReturnType<
-  typeof useV2DashboardMembershipProbeSuspenseQuery
->;
-export type V2DashboardMembershipProbeQueryResult = Apollo.QueryResult<
-  SchemaTypes.V2DashboardMembershipProbeQuery,
-  SchemaTypes.V2DashboardMembershipProbeQueryVariables
->;
-export function refetchV2DashboardMembershipProbeQuery(
-  variables?: SchemaTypes.V2DashboardMembershipProbeQueryVariables
-) {
-  return { query: V2DashboardMembershipProbeDocument, variables: variables };
-}
 export const V2DashboardRecentSpacesDocument = gql`
     query V2DashboardRecentSpaces($first: Int!) {
   viewer {
@@ -25869,83 +26364,19 @@ export function refetchV2VapidPublicKeyQuery(variables?: SchemaTypes.V2VapidPubl
   return { query: V2VapidPublicKeyDocument, variables: variables };
 }
 export const NativeRouteResolutionDocument = gql`
-    query NativeRouteResolution($url: String!) {
+    query NativeRouteResolution($url: String!, $withSpacePage: Boolean! = false) {
   resolve(url: $url) {
-    matchedPrefix
-    remainder
-    state
-    node {
-      id
-      entityType
-      __typename
-      ... on Space {
-        kind
-        ...SpaceInputs
-      }
-      ... on Post {
-        url
-        contentKind
-        parentPost {
-          id
-        }
-      }
-    }
-    ancestors {
-      id
-      entityType
-      __typename
-      ... on Post {
-        url
-        contentKind
-        parentPost {
-          id
-        }
-      }
-      ... on Space {
-        kind
-        depth
-        url
-        about {
-          displayName
-          tagline
-          avatar: facets(namespace: "profile", names: ["avatar"]) {
-            namespace
-            name
-            value
-          }
-          banner: facets(namespace: "profile", names: ["banner"]) {
-            namespace
-            name
-            value
-          }
-          card: facets(namespace: "profile", names: ["card"]) {
-            namespace
-            name
-            value
-          }
-        }
-      }
-    }
-    closestReadable {
-      id
-      entityType
-      __typename
-      ... on Space {
-        url
-      }
-    }
-    space {
-      id
-      entityType
-      kind
-      ...SpaceInputs
-    }
-    homepage {
-      id
-    }
+    ...NativeResolvedRoute
   }
 }
-    ${SpaceInputsFragmentDoc}`;
+    ${NativeResolvedRouteFragmentDoc}
+${SpaceInputsFragmentDoc}
+${SpaceShellFieldsFragmentDoc}
+${SpaceDocumentFragmentDoc}
+${SpaceUploadSettingsFragmentDoc}
+${LeadFaceFragmentDoc}
+${ActorIdentityFragmentDoc}
+${CalendarSpaceCanFragmentDoc}`;
 
 /**
  * __useNativeRouteResolutionQuery__
@@ -25960,6 +26391,7 @@ export const NativeRouteResolutionDocument = gql`
  * const { data, loading, error } = useNativeRouteResolutionQuery({
  *   variables: {
  *      url: // value for 'url'
+ *      withSpacePage: // value for 'withSpacePage'
  *   },
  * });
  */

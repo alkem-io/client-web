@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 import { SpaceLevel, type SpaceVisibility } from '@/core/apollo/generated/graphql-schema';
 import type { BreadcrumbTrailItem } from '@/crd/components/common/BreadcrumbsTrail';
 import type { ParentSpaceStackItem } from '@/crd/components/space/ParentSpaceStack';
@@ -9,6 +10,7 @@ import {
   type SidebarWidgetId,
 } from '@/crd/components/space/settings/SpaceSettingsLayoutView.types';
 import { getInitials } from '@/crd/lib/getInitials';
+import { toRoutePath } from '@/crd/lib/toRoutePath';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { pageSpace, rootFaceAbout } from '@/domain/space/context/spacePageShellMapper';
 import {
@@ -17,6 +19,7 @@ import {
   treeSubspaces,
   useSpaceNavigation,
   useSpacePageData,
+  useSpaceStageRows,
 } from '@/domain/space/hooks/useSpacePage';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
 import { useNativeRouteSpace } from '@/main/routing/urlResolver/native/useNativeRouteSpace';
@@ -36,6 +39,7 @@ import {
   mapSubspaceSidebar,
   type SubspaceBannerProps,
 } from '../dataMappers/subspacePageDataMapper';
+import { useCrdSubspaceFlow } from './useCrdSubspaceFlow';
 
 export type CrdSubspacePageData = {
   loading: boolean;
@@ -80,6 +84,8 @@ export type CrdSubspacePageData = {
   /** The visible phases in stored stage order (021 FR-006). */
   phases: SubspaceFlowPhase[];
   currentPhaseId: string | undefined;
+  activePhaseId: string | undefined;
+  feed?: ReturnType<typeof useSpaceStageRows>;
   canEditFlow: boolean;
 
   /** The subspace sidebar is `settings.subspace_sidebar`, resolved with the subspace vocabulary at every depth:
@@ -115,8 +121,35 @@ export function useCrdSubspace(): CrdSubspacePageData {
   );
   const sidebarSkips = deriveWidgetSkips(sidebarPlan);
 
-  // The collapsed rail and the 7 rows read the subspaces of the page's space tree.
-  const spaceTree = useSpaceNavigation(sidebarSkips.subspaceLinks ? undefined : subspaceId);
+  const phases = mapInnovationFlowPhases(
+    orderedStages(space?.stages)
+      .filter(stage => stageSettings(stage.settings).visible !== false)
+      .map(stage => ({ id: stage.id, displayName: stage.name, description: stage.description }))
+  );
+  const currentPhaseId = space?.currentStage?.id;
+  const { activePhaseId } = useCrdSubspaceFlow(phases, currentPhaseId);
+  const { pathname } = useLocation();
+  const rootPath = toRoutePath(subspace.about.profile.url).replace(/\/$/, '');
+  const section = pathname.replace(/\/$/, '').slice(rootPath.length);
+  const showsFeed =
+    rootPath.startsWith('/') &&
+    pathname.startsWith(rootPath) &&
+    permissions.canRead &&
+    !subspaceContextLoading &&
+    (section === '' || /^\/(calendar|collaboration)(\/|$)/.test(section));
+  const feed = useSpaceStageRows(
+    showsFeed && activePhaseId ? subspaceId : undefined,
+    activePhaseId,
+    true,
+    !sidebarSkips.search,
+    !sidebarSkips.subspaceLinks || !sidebarSkips.updates
+  );
+
+  // The collapsed rail and the 7 rows share the active phase's first navigation page.
+  const spaceTree = useSpaceNavigation(
+    subspaceContextLoading || sidebarSkips.subspaceLinks ? undefined : subspaceId,
+    feed.navigation
+  );
   const showPins = settings?.sort_mode !== 'custom';
   const subspaces = (treeSubspaces(spaceTree.tree, !showPins) ?? []).map(child => ({
     name: child.about.displayName ?? '',
@@ -179,16 +212,10 @@ export function useCrdSubspace(): CrdSubspacePageData {
     // The status notice is the space's own status (SpaceStatus shares the legacy SpaceVisibility values).
     visibility: mapSpaceVisibility(space?.status as SpaceVisibility | undefined),
 
-    phases: mapInnovationFlowPhases(
-      orderedStages(space?.stages)
-        .filter(stage => stageSettings(stage.settings).visible !== false)
-        .map(stage => ({
-          id: stage.id,
-          displayName: stage.name,
-          description: stage.description,
-        }))
-    ),
-    currentPhaseId: space?.currentStage?.id,
+    phases,
+    currentPhaseId,
+    activePhaseId,
+    feed: showsFeed ? feed : undefined,
     canEditFlow: permissions.canUpdate,
 
     level: subspace.level === SpaceLevel.L2 ? 'L2' : 'L1',

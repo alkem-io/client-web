@@ -1,5 +1,6 @@
 import { LayoutGrid } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { HeaderLink } from '@/crd/layouts/components/HeaderLink';
 import type { CrdPlatformNavigationItem } from '@/crd/layouts/types';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
@@ -31,7 +32,7 @@ export function PlatformNavigationMenu({ items, currentPath }: PlatformNavigatio
             const isActive = currentPath?.startsWith(item.href);
             return (
               <li key={item.href}>
-                <a
+                <HeaderLink
                   href={item.href}
                   className={cn(
                     'flex items-center gap-2 rounded-md px-2 py-2 text-sm transition-colors cursor-pointer',
@@ -50,7 +51,7 @@ export function PlatformNavigationMenu({ items, currentPath }: PlatformNavigatio
                   >
                     {item.label}
                   </span>
-                </a>
+                </HeaderLink>
               </li>
             );
           })}

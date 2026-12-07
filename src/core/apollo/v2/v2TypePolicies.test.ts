@@ -1,8 +1,260 @@
 import { ApolloClient, ApolloLink, gql, Observable } from '@apollo/client';
 import { describe, expect, test } from 'vitest';
+import {
+  ForumPointersDocument,
+  NativeConfigurationDocument,
+  NativeGuidancePointerDocument,
+  NativeLicensingPointerDocument,
+  NativePlatformStorageDocument,
+  V2FoundationDocument,
+  V2InboxDocument,
+  V2PendingMembershipsDocument,
+  V2SecondFactorRequirementDocument,
+  V2VapidPublicKeyDocument,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import { foundationTestData, memberFoundationTestData } from '@/core/foundation/foundationTestData';
 import { createV2Cache } from './createV2ApolloClient';
 
 describe('v2TypePolicies', () => {
+  test('the foundation supplies the three signed-in shell observers through their existing documents', () => {
+    const cache = createV2Cache();
+    const data = memberFoundationTestData();
+    const variables = { origin: 'https://platform.example.test/', resolveHomepage: false };
+    cache.writeQuery({ query: V2FoundationDocument, variables, data });
+    const status = data.viewer.pageStatus;
+    expect(cache.readQuery({ query: V2InboxDocument, variables: { showInbox: false } })).toMatchObject({
+      viewer: { id: data.viewer.id, unread: status?.unread },
+    });
+    expect(cache.readQuery({ query: V2PendingMembershipsDocument })).toMatchObject({
+      viewer: { id: data.viewer.id, pendingInvitations: [], pendingApplications: [] },
+    });
+    expect(cache.readQuery({ query: V2SecondFactorRequirementDocument })).toMatchObject({
+      viewer: { id: data.viewer.id, secondFactorRequirement: status?.secondFactorRequirement },
+    });
+    cache.writeQuery({
+      query: V2FoundationDocument,
+      variables,
+      data: {
+        ...data,
+        viewer: { ...data.viewer, pageStatus: { ...status, unread: null } },
+      },
+    });
+    expect(cache.readQuery({ query: V2InboxDocument, variables: { showInbox: false } })).toBeNull();
+    expect(cache.readQuery({ query: V2PendingMembershipsDocument })).toBeTruthy();
+  });
+
+  test('a fresh status write supersedes the older source, while a refusal is retried by the standalone query', () => {
+    const cache = createV2Cache();
+    const data = memberFoundationTestData();
+    const viewer = { __typename: 'Viewer' as const, id: data.viewer.id };
+    const variables = { origin: 'https://platform.example.test/', resolveHomepage: false };
+    const inboxVariables = { showInbox: false };
+    const unread = (notifications: number) => ({ __typename: 'UnreadCounts' as const, notifications, byCategory: [] });
+    const foundation = (value: ReturnType<typeof unread> | null) =>
+      cache.writeQuery({
+        query: V2FoundationDocument,
+        variables,
+        data: { ...data, viewer: { ...data.viewer, pageStatus: { ...data.viewer.pageStatus, unread: value } } },
+      });
+    const direct = (count: number) =>
+      cache.writeQuery({
+        query: V2InboxDocument,
+        variables: inboxVariables,
+        data: { viewer: { ...viewer, unread: unread(count) } },
+      });
+    const readUnread = () => cache.readQuery({ query: V2InboxDocument, variables: inboxVariables });
+
+    direct(4);
+    foundation(unread(5));
+    expect(readUnread()).toMatchObject({ viewer: { unread: { notifications: 5 } } });
+    direct(6);
+    expect(readUnread()).toMatchObject({ viewer: { unread: { notifications: 6 } } });
+    foundation(null);
+    expect(readUnread()).toBeNull();
+    expect(cache.readQuery({ query: V2PendingMembershipsDocument })).toBeTruthy();
+    direct(7);
+    expect(readUnread()).toMatchObject({ viewer: { unread: { notifications: 7 } } });
+  });
+
+  test('the same actor keeps its own membership roles and date in each resource', () => {
+    const cache = createV2Cache();
+    const query = gql`
+      query Roster($resource: UUID!) {
+        members(resource: $resource, first: 20) {
+          edges { cursor node { id roles joinedAt actor { id about { displayName } } } }
+          pageInfo { endCursor hasNextPage }
+        }
+      }
+    `;
+    const write = (resource: string, role: string, joinedAt: string, displayName: string) =>
+      cache.writeQuery({
+        query,
+        variables: { resource },
+        data: {
+          members: {
+            __typename: 'MemberConnection',
+            edges: [
+              {
+                __typename: 'MemberEdge',
+                cursor: 'member',
+                node: {
+                  __typename: 'Member',
+                  id: 'actor',
+                  roles: [role],
+                  joinedAt,
+                  actor: { __typename: 'User', id: 'actor', about: { __typename: 'About', displayName } },
+                },
+              },
+            ],
+            pageInfo: { __typename: 'PageInfo', endCursor: 'member', hasNextPage: false },
+          },
+        },
+      });
+    write('space-a', 'admin', '2026-02-01', 'Original name');
+    write('space-b', 'member', '2026-03-01', 'Updated name');
+    expect(cache.readQuery({ query, variables: { resource: 'space-a' } })).toMatchObject({
+      members: {
+        edges: [
+          { node: { roles: ['admin'], joinedAt: '2026-02-01', actor: { about: { displayName: 'Updated name' } } } },
+        ],
+      },
+    });
+    expect(cache.readQuery({ query, variables: { resource: 'space-b' } })).toMatchObject({
+      members: { edges: [{ node: { roles: ['member'], joinedAt: '2026-03-01' } }] },
+    });
+    expect(cache.extract()).not.toHaveProperty('Member:actor');
+  });
+
+  test('space ordering has separate windows and continuations stay in their order', () => {
+    const cache = createV2Cache();
+    const query = gql`
+      query Lists($order: SpaceOrder, $after: String) {
+        spaces(filter: { depths: [0] }, order: $order, first: 1, after: $after) {
+          edges { cursor node { id } }
+          pageInfo { endCursor hasNextPage }
+        }
+      }
+    `;
+    const write = (order: string, id: string, after?: string) =>
+      cache.writeQuery({
+        query,
+        variables: { order, after },
+        data: {
+          spaces: {
+            __typename: 'SpaceConnection',
+            edges: [{ __typename: 'SpaceEdge', cursor: id, node: { __typename: 'Space', id } }],
+            pageInfo: { __typename: 'PageInfo', endCursor: id, hasNextPage: !after },
+          },
+        },
+      });
+    write('NEWEST', 'recent');
+    expect(cache.readQuery({ query, variables: { order: 'PROMOTED_OLDEST' } })).toBeNull();
+    write('PROMOTED_OLDEST', 'promoted');
+    write('NEWEST', 'older', 'recent');
+    type Window = { spaces: { edges: { node: { id: string } }[] } };
+    const ids = (order: string) =>
+      cache.readQuery<Window>({ query, variables: { order } })?.spaces.edges.map(({ node }) => node.id);
+    expect(ids('NEWEST')).toEqual(['recent', 'older']);
+    expect(ids('PROMOTED_OLDEST')).toEqual(['promoted']);
+  });
+
+  test('merges compatible selections by URL and discards results after a target or visibility change', () => {
+    const cache = createV2Cache();
+    const rich = gql`query Rich($url: String!) { resolve(url: $url) { state node { id } space { id } } }`;
+    const narrow = gql`query Narrow($url: String!) { resolve(url: $url) { state node { id } } }`;
+    const ribbon = gql`query Ribbon($url: String!) { resolve(url: $url) { homepage { id } } }`;
+    const variables = { url: '/space' };
+    const space = { __typename: 'Space', id: 'first' };
+    const route = { __typename: 'ResolveResult', state: 'OK', node: space };
+    cache.writeQuery({ query: rich, variables, data: { resolve: { ...route, space } } });
+    cache.writeQuery({ query: ribbon, variables, data: { resolve: { __typename: 'ResolveResult', homepage: null } } });
+    cache.writeQuery({ query: narrow, variables, data: { resolve: route } });
+    expect(cache.readQuery({ query: rich, variables })).toMatchObject({ resolve: { space } });
+    expect(cache.readQuery({ query: ribbon, variables })).toMatchObject({ resolve: { homepage: null } });
+
+    const other = { url: '/other' };
+    cache.writeQuery({
+      query: narrow,
+      variables: other,
+      data: { resolve: { ...route, node: { ...space, id: 'other' } } },
+    });
+    expect(cache.readQuery({ query: rich, variables })).toMatchObject({ resolve: { space } });
+
+    const moved = { ...route, node: { ...space, id: 'moved' } };
+    cache.writeQuery({ query: narrow, variables, data: { resolve: moved } });
+    expect(cache.readQuery({ query: rich, variables })).toBeNull();
+    cache.writeQuery({ query: rich, variables, data: { resolve: { ...moved, space: moved.node } } });
+    cache.writeQuery({ query: narrow, variables, data: { resolve: { ...moved, state: 'FORBIDDEN', node: null } } });
+    expect(cache.readQuery({ query: rich, variables })).toBeNull();
+    expect(cache.readQuery({ query: narrow, variables })).toMatchObject({
+      resolve: { state: 'FORBIDDEN', node: null },
+    });
+  });
+
+  test('the space route fills direct node observers in the same Apollo lifecycle', () => {
+    const cache = createV2Cache();
+    const route = gql`query Route { resolve(url: "/home-space") {
+      spacePage: space { id about { displayName } can { read } }
+    } }`;
+    const node = gql`query Node { node(id: "space-1") { id ... on Space { about { displayName } } } }`;
+    cache.writeQuery({
+      query: route,
+      data: {
+        resolve: {
+          __typename: 'ResolveResult',
+          spacePage: {
+            __typename: 'Space',
+            id: 'space-1',
+            about: { __typename: 'About', displayName: 'Home space' },
+            can: { __typename: 'SpaceCan', read: true },
+          },
+        },
+      },
+    });
+    expect(cache.readQuery({ query: node })).toMatchObject({ node: { about: { displayName: 'Home space' } } });
+    cache.writeQuery({ query: node, data: { node: null } });
+    expect(cache.readQuery({ query: node })).toEqual({ node: null });
+  });
+
+  test('the web-push observer can read the key from the startup configuration', () => {
+    const cache = createV2Cache();
+    cache.writeQuery({
+      query: NativeConfigurationDocument,
+      data: { config: { ...foundationTestData().config, vapidPublicKey: 'fixture-public-key' } },
+    });
+
+    expect(cache.readQuery({ query: V2VapidPublicKeyDocument })).toEqual({
+      config: { __typename: 'Config', vapidPublicKey: 'fixture-public-key' },
+    });
+  });
+
+  test('the forum, licensing and platform upload observers share the startup configuration', () => {
+    const cache = createV2Cache();
+    const config = foundationTestData().config;
+    const pointers = { __typename: 'ConfigPointers' as const, forumSpace: 'forum', releasesCategory: 'releases' };
+    cache.writeQuery({
+      query: NativeConfigurationDocument,
+      data: { config: { ...config, pointers: { ...pointers, licensing: 'licensing' } } },
+    });
+    cache.writeQuery({
+      query: NativeGuidancePointerDocument,
+      data: {
+        config: {
+          __typename: 'Config',
+          pointers: { __typename: 'ConfigPointers', guidanceVirtualContributor: 'guide' },
+        },
+      },
+    });
+
+    expect(cache.readQuery({ query: ForumPointersDocument })).toEqual({ config: { __typename: 'Config', pointers } });
+    expect(cache.readQuery({ query: NativeLicensingPointerDocument })).toEqual({
+      config: { __typename: 'Config', pointers: { __typename: 'ConfigPointers', licensing: 'licensing' } },
+    });
+    expect(cache.readQuery({ query: NativePlatformStorageDocument })).toEqual({
+      config: { __typename: 'Config', platformId: config.platformId, storage: config.storage },
+    });
+  });
+
   test('keeps fields from separate Room capability selections', () => {
     const cache = createV2Cache();
     const room = { __typename: 'Room', id: 'comments-room', entityType: 'room' };

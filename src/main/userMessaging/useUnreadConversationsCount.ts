@@ -1,9 +1,14 @@
 import type { ClientEvent, EventType, MatrixClient, MatrixEvent, Room, RoomEvent } from 'matrix-js-sdk';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import { useIncomingCallRooms } from './calls/incomingCallStore';
-import { displayedUnreadCount, useConversationSummaries } from './matrix/conversationSummaryStore';
-import { CLIENT_ROOM, CLIENT_SYNC, nativeEntityId } from './matrix/matrixRooms';
+import {
+  CLIENT_ROOM,
+  CLIENT_SYNC,
+  nativeEntityId,
+  notificationCount,
+  ROOM_UNREAD_NOTIFICATIONS,
+} from './matrix/matrixRooms';
 import { useUserMessagingContext } from './UserMessagingContext';
 
 // Keep SDK values out of the eager bundle.
@@ -53,9 +58,7 @@ export const useNativeConversationRooms = (isEnabled: boolean) => {
 
 const DELAY_MS = 2000;
 
-// The delay keeps the conversation list, and the summary of each of its rooms, out of the app's first load. It runs
-// once for the whole app, shared by every instance of the hook: the header badge and the phone Home row become ready
-// together, and a hook mounted after the delay counts on its first render.
+// The header badge and the phone Home row share one startup delay.
 let startupDelayPassed = false;
 let startupTimer: ReturnType<typeof setTimeout> | undefined;
 const readyListeners = new Set<() => void>();
@@ -84,11 +87,26 @@ export const useUnreadConversationsCount = () => {
   }, [isEnabled]);
 
   const { rooms } = useNativeConversationRooms(isEnabled && (ready || isOpen));
-  const roomIds = rooms.map(({ id }) => id);
-  const summaries = useConversationSummaries(roomIds);
-  // Conversations with unread messages or a call the user has not dealt with yet, not messages.
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      for (const { room } of rooms) {
+        room.on(ROOM_UNREAD_NOTIFICATIONS, listener);
+      }
+      return () => {
+        for (const { room } of rooms) {
+          room.off(ROOM_UNREAD_NOTIFICATIONS, listener);
+        }
+      };
+    },
+    [rooms]
+  );
   const incomingCallRooms = useIncomingCallRooms();
-  return roomIds.filter(
-    roomId => displayedUnreadCount(summaries, roomId, selectedRoomId) > 0 || incomingCallRooms.has(roomId)
-  ).length;
+  // Badges need the count already delivered by sync. The open chat panel owns preview history.
+  return useSyncExternalStore(
+    subscribe,
+    () =>
+      rooms.filter(
+        ({ id, room }) => (id !== selectedRoomId && notificationCount(room) > 0) || incomingCallRooms.has(id)
+      ).length
+  );
 };

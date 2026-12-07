@@ -1,6 +1,7 @@
 import { Download, FileText, Loader2, Maximize2 } from 'lucide-react';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import {
   CalloutMediaGalleryCarousel,
   type CalloutMediaGalleryCarouselItem,
@@ -31,6 +32,20 @@ const isHttpUrl = (url: string | undefined): url is string => typeof url === 'st
 const loadAttemptKey = (attachment: MessageAttachment, index: number) =>
   `${attachment.id ?? `unavailable-${index}`}:${attachment.retryKey ?? 0}:${attachment.url ?? ''}`;
 
+function authenticatedOriginal({ id, load, mimeType }: MessageAttachment) {
+  return id && load && isImage(mimeType) ? (signal: AbortSignal) => load(id, signal) : undefined;
+}
+
+async function downloadOriginal(load: (signal: AbortSignal) => Promise<Blob>, name: string) {
+  const blob = await load(new AbortController().signal);
+  const url = URL.createObjectURL(new Blob([blob], { type: 'application/octet-stream' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 /**
  * Renders the media attachments on a message. Images show an inline preview
  * that opens the message's media in an in-page viewer; videos use native
@@ -53,22 +68,34 @@ export function MessageAttachments({ attachments, align = 'start', className }: 
     return null;
   }
 
+  const saveOriginal = (load: (signal: AbortSignal) => Promise<Blob>, name: string) => {
+    void downloadOriginal(load, name).catch(() => toast.error(t('messageAttachments.unavailableHint')));
+  };
+
   // The viewer swipes through this message's images and videos only, and only
   // those with a URL we are willing to render and that did not fail to load inline.
-  const galleryItems: CalloutMediaGalleryCarouselItem[] = [];
+  const galleryItems: (CalloutMediaGalleryCarouselItem & { downloadOriginal?: () => void })[] = [];
   const galleryIdByAttachment = new Map<number, string>();
   attachments.forEach((attachment, index) => {
     const kind = isImage(attachment.mimeType) ? 'image' : isVideo(attachment.mimeType) ? 'video' : undefined;
     const uri =
       resolvedUrls.get(loadAttemptKey(attachment, index)) ?? (isHttpUrl(attachment.url) ? attachment.url : undefined);
-    if (!kind || !uri || failedAttempts.has(loadAttemptKey(attachment, index))) return;
+    const original = authenticatedOriginal(attachment);
+    if (
+      !kind ||
+      !uri ||
+      (original && !resolvedUrls.has(loadAttemptKey(attachment, index))) ||
+      failedAttempts.has(loadAttemptKey(attachment, index))
+    )
+      return;
     galleryIdByAttachment.set(index, `${attachment.id ?? `media-${index}`}:${index}`);
     galleryItems.push({
       id: `${attachment.id ?? `media-${index}`}:${index}`,
       uri,
       kind,
-      // Same-origin attachment URL, so `download` is honoured — the same link as the inline download control.
-      download: { href: uri, fileName: attachment.displayName },
+      original,
+      download: original ? undefined : { href: uri, fileName: attachment.displayName },
+      downloadOriginal: original ? () => saveOriginal(original, attachment.displayName) : undefined,
       alternativeText: t(kind === 'image' ? 'messageAttachments.imageAlt' : 'messageAttachments.videoLabel', {
         name: attachment.displayName,
       }),
@@ -102,6 +129,7 @@ export function MessageAttachments({ attachments, align = 'start', className }: 
               onOpen={openGalleryAt(index)}
               onFailed={markFailed(attachment, index)}
               onResolved={markResolved(attachment, index)}
+              saveOriginal={saveOriginal}
             />
           </li>
         ))}
@@ -123,7 +151,13 @@ export function MessageAttachments({ attachments, align = 'start', className }: 
           <Suspense
             fallback={<Loader2 aria-hidden="true" className="mx-auto size-6 animate-spin text-muted-foreground" />}
           >
-            {galleryIndex !== -1 && <CalloutMediaGalleryCarousel items={galleryItems} initialIndex={galleryIndex} />}
+            {galleryIndex !== -1 && (
+              <CalloutMediaGalleryCarousel
+                items={galleryItems}
+                initialIndex={galleryIndex}
+                onDownload={item => item.downloadOriginal?.()}
+              />
+            )}
           </Suspense>
         </DialogContent>
       </Dialog>
@@ -131,22 +165,33 @@ export function MessageAttachments({ attachments, align = 'start', className }: 
   );
 }
 
-type InlineMediaProps = { attachment: MessageAttachment; onOpen: () => void; onFailed: () => void };
+type InlineMediaProps = {
+  attachment: MessageAttachment;
+  onOpen: () => void;
+  onFailed: () => void;
+  onDownload?: () => void;
+};
 
 function AttachmentResource({
   attachment,
   onOpen,
   onFailed,
   onResolved,
-}: InlineMediaProps & { onResolved: (url: string) => void }) {
+  saveOriginal,
+}: InlineMediaProps & {
+  onResolved: (url: string) => void;
+  saveOriginal: (load: (signal: AbortSignal) => Promise<Blob>, name: string) => void;
+}) {
   const { t } = useTranslation('crd-common');
   const { id, load } = attachment;
+  const original = authenticatedOriginal(attachment);
+  const rendition = isImage(attachment.mimeType) ? 'screen' : undefined;
   const [resource, setResource] = useState<{ id: string; load: MessageAttachment['load']; url?: string }>();
   useEffect(() => {
     if (!id || !load) return;
     const controller = new AbortController();
     let url: string | undefined;
-    void load(id, controller.signal).then(
+    void load(id, controller.signal, rendition).then(
       blob => {
         if (controller.signal.aborted) return;
         // A local object URL must not turn an active file type into a page on our origin.
@@ -163,7 +208,7 @@ function AttachmentResource({
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [id, load]);
+  }, [id, load, rendition]);
 
   if (id && load && (resource?.id !== id || resource.load !== load)) {
     return (
@@ -173,12 +218,21 @@ function AttachmentResource({
 
   const url = id && load ? resource?.url : isHttpUrl(attachment.url) ? attachment.url : undefined;
   const resolved = { ...attachment, url };
-  if (isImage(resolved.mimeType)) return <AttachmentImage attachment={resolved} onOpen={onOpen} onFailed={onFailed} />;
+  if (isImage(resolved.mimeType)) {
+    return (
+      <AttachmentImage
+        attachment={resolved}
+        onOpen={onOpen}
+        onFailed={onFailed}
+        onDownload={original ? () => saveOriginal(original, attachment.displayName) : undefined}
+      />
+    );
+  }
   if (isVideo(resolved.mimeType)) return <AttachmentVideo attachment={resolved} onOpen={onOpen} onFailed={onFailed} />;
   return <AttachmentFileChip attachment={resolved} />;
 }
 
-function AttachmentImage({ attachment, onOpen, onFailed }: InlineMediaProps) {
+function AttachmentImage({ attachment, onOpen, onFailed, onDownload }: InlineMediaProps) {
   const { t } = useTranslation('crd-common');
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
 
@@ -191,7 +245,13 @@ function AttachmentImage({ attachment, onOpen, onFailed }: InlineMediaProps) {
   // fall back to the same downloadable chip the non-image branch uses, with an
   // explanatory hint (FR-017). Guards the `href`/`src` below.
   if (status === 'error' || !attachment.url) {
-    return <AttachmentFileChip attachment={attachment} hint={t('messageAttachments.unavailableHint')} />;
+    return (
+      <AttachmentFileChip
+        attachment={attachment}
+        hint={t('messageAttachments.unavailableHint')}
+        onDownload={onDownload}
+      />
+    );
   }
 
   // The image's own intrinsic ratio reserves the final height *before* the bytes
@@ -240,7 +300,7 @@ function AttachmentImage({ attachment, onOpen, onFailed }: InlineMediaProps) {
           style={aspectStyle}
         />
       </button>
-      <AttachmentDownload attachment={attachment} />
+      <AttachmentDownload attachment={attachment} onDownload={onDownload} />
     </div>
   );
 }
@@ -304,27 +364,36 @@ function AttachmentVideo({ attachment, onOpen, onFailed }: InlineMediaProps) {
 const MEDIA_ACTION_CLASS =
   'absolute top-2 z-10 flex size-8 items-center justify-center rounded-md border border-border bg-background text-foreground opacity-100 shadow-md transition-opacity hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [@media(hover:hover)]:opacity-0 group-hover/media:opacity-100 group-focus-within/media:opacity-100 focus-visible:opacity-100';
 
-function AttachmentDownload({ attachment }: { attachment: MessageAttachment }) {
+function AttachmentDownload({ attachment, onDownload }: { attachment: MessageAttachment; onDownload?: () => void }) {
   const { t } = useTranslation('crd-common');
-
-  return (
-    <a
-      href={attachment.url}
-      download={attachment.displayName}
-      aria-label={t('messageAttachments.download', { name: attachment.displayName })}
-      className={cn(MEDIA_ACTION_CLASS, 'right-2')}
-    >
-      <Download aria-hidden="true" className="size-4" />
+  const label = t('messageAttachments.download', { name: attachment.displayName });
+  const className = cn(MEDIA_ACTION_CLASS, 'right-2');
+  const icon = <Download aria-hidden="true" className="size-4" />;
+  return onDownload ? (
+    <button type="button" onClick={onDownload} aria-label={label} className={className}>
+      {icon}
+    </button>
+  ) : (
+    <a href={attachment.url} download={attachment.displayName} aria-label={label} className={className}>
+      {icon}
     </a>
   );
 }
 
-function AttachmentFileChip({ attachment, hint }: { attachment: MessageAttachment; hint?: string }) {
+function AttachmentFileChip({
+  attachment,
+  hint,
+  onDownload,
+}: {
+  attachment: MessageAttachment;
+  hint?: string;
+  onDownload?: () => void;
+}) {
   const { t } = useTranslation('crd-common');
   const formattedSize = attachment.size === undefined ? '' : formatBytes(attachment.size);
   // The resolved URL is an http(s) URL or a local object URL; anything else
   // arrives without one and is surfaced as an unavailable, non-interactive chip.
-  const downloadable = Boolean(attachment.url);
+  const downloadable = Boolean(attachment.url || onDownload);
   // A non-downloadable chip renders as a non-interactive <span> with no link to
   // follow, so it must never carry a "download it to view" hint — not even the
   // one the image fallback passes explicitly, which assumes a usable document
@@ -351,6 +420,19 @@ function AttachmentFileChip({ attachment, hint }: { attachment: MessageAttachmen
 
   if (!downloadable) {
     return <span className={chipClassName}>{body}</span>;
+  }
+
+  if (onDownload) {
+    return (
+      <button
+        type="button"
+        onClick={onDownload}
+        aria-label={t('messageAttachments.download', { name: attachment.displayName })}
+        className={cn(chipClassName, 'text-left hover:bg-accent')}
+      >
+        {body}
+      </button>
+    );
   }
 
   return (

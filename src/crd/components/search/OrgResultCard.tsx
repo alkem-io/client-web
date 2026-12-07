@@ -1,5 +1,5 @@
 import { Building2 } from 'lucide-react';
-import { cn } from '@/crd/lib/utils';
+import { cn, fileImageSize } from '@/crd/lib/utils';
 
 export type OrgResultCardData = {
   id: string;
@@ -33,7 +33,7 @@ export function OrgResultCard({ org, onClick }: OrgResultCardProps) {
         {/* Logo */}
         <div className="size-14 rounded-lg bg-secondary border-2 border-border mb-3 flex items-center justify-center overflow-hidden">
           {org.logoUrl ? (
-            <img src={org.logoUrl} alt="" className="w-full h-full object-cover rounded-lg" />
+            <img src={fileImageSize(org.logoUrl, 'small')} alt="" className="w-full h-full object-cover rounded-lg" />
           ) : (
             <Building2 aria-hidden="true" className="size-6 text-muted-foreground" />
           )}

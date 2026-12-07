@@ -10,7 +10,7 @@
  *  - two eligible suggestions: latest createdDate wins (DL-7)
  *  - latest invitation ineligible (null suggestedLanguage) → next-latest eligible wins
  *
- * Native read: Viewer.pendingInvitations[].language (V2InvitationSuggestedLanguage); the legacy UserPendingMemberships
+ * Native read: Viewer.pendingInvitations[].language (V2PendingMemberships); the legacy UserPendingMemberships
  * operation is not served and is never called.
  */
 import { renderHook } from '@testing-library/react';
@@ -25,7 +25,7 @@ vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
 
 const mockUseInvitationLanguageQuery = vi.fn();
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
-  useV2InvitationSuggestedLanguageQuery: (opts: unknown) => mockUseInvitationLanguageQuery(opts),
+  useV2PendingMembershipsQuery: (opts: unknown) => mockUseInvitationLanguageQuery(opts),
 }));
 // The legacy client is never used in the language flow.
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
