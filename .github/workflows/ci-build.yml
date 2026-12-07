@@ -9,9 +9,13 @@ on:
 permissions:
   contents: read
 
+# Push CI runs on hosted runners for now (routing rollback, agents-hq specs/027 runbook). The trusted lane's
+# runner image (actions-runner 2.338.2) has no libatomic.so.1, which Node 25+ needs, so setup-node fails there
+# with exit code 127. Restore the lane expression once platform pins a runner image that includes
+# actions/runner#4640.
 jobs:
   build:
-    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop')) && 'arc-trusted-linux-x64' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
