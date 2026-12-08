@@ -102,6 +102,19 @@ DEEP_STATUS="$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$HOST_PO
   fail "expected SPA fallback 200 for a deep link, got $DEEP_STATUS"
 pass "SPA deep-link fallback works"
 
+# --- the map's worker is built and served as JavaScript --------------------
+# maplibre-gl loads its worker from a separate file. If the build stops emitting
+# it, or nginx answers it with the SPA page, the contributors map is a blank box.
+WORKER_ASSET="$(docker exec "$CONTAINER" sh -c 'ls /usr/share/nginx/html/assets/maplibre-gl-worker-*.js 2>/dev/null | head -n 1')"
+[ -n "$WORKER_ASSET" ] ||
+  fail "no assets/maplibre-gl-worker-*.js in the image — the map cannot load its worker"
+WORKER_TYPE="$(curl -fsS -o /dev/null -w '%{content_type}' "http://localhost:$HOST_PORT/assets/${WORKER_ASSET##*/}")"
+case "$WORKER_TYPE" in
+  *javascript*) ;;
+  *) fail "map worker is served as '$WORKER_TYPE', not JavaScript" ;;
+esac
+pass "map worker asset is in the image and served as JavaScript"
+
 # --- US1-AS3: env.sh injection still works --------------------------------
 ENV_CONFIG="$(curl -fsS "http://localhost:$HOST_PORT/env-config.js")"
 echo "$ENV_CONFIG" | grep -q 'window._env_' ||
