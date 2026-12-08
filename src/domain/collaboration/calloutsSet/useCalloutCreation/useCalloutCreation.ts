@@ -22,17 +22,19 @@ import {
   CalloutVisibility as Visibility,
 } from '@/core/apollo/generated/graphql-schema';
 import {
-  useCalloutCopyDocumentDraftMutation,
   useCalloutCreatePostMutation,
   useSettingsUpdateTemplatePostMutation,
   useSpaceSettingsUpsertLinkMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import { DocDraftPurpose, DocType } from '@/core/apollo/generated-v2/graphql-schema';
+import { DocType } from '@/core/apollo/generated-v2/graphql-schema';
 import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type { MemoFieldSubmittedValues } from '@/domain/collaboration/memo/model/MemoFieldSubmittedValues';
 import { useSpacePageData } from '@/domain/space/hooks/useSpacePage';
-import { useOfficeDocumentImport } from '@/main/crdPages/space/callout/useOfficeDocumentImport';
+import {
+  useCalloutDocumentDraft,
+  useOfficeDocumentImport,
+} from '@/main/crdPages/space/callout/useOfficeDocumentImport';
 import type { LinkFramingFieldSubmittedValues } from '../../callout/CalloutFramings/LinkFramingFieldSubmittedValues';
 import type { ContributionDefaultsModel } from '../../callout/models/ContributionDefaultsModel';
 import { linkResponseBlueprint } from '../../calloutContributions/documentResponseBlueprint';
@@ -137,7 +139,7 @@ export const useCalloutCreation = ({ calloutsSetId }: CalloutCreationParams): Ca
 
   const client = useApolloClient();
   const [createPost] = useCalloutCreatePostMutation();
-  const [createDocument] = useCalloutCopyDocumentDraftMutation();
+  const documentDraft = useCalloutDocumentDraft();
   const [updatePost] = useSettingsUpdateTemplatePostMutation();
   const [upsertLink] = useSpaceSettingsUpsertLinkMutation();
   const importDocument = useOfficeDocumentImport();
@@ -151,26 +153,11 @@ export const useCalloutCreation = ({ calloutsSetId }: CalloutCreationParams): Ca
 
     setIsCreating(true);
     try {
-      const createDraft = async (
+      const createDraft = (
         source: { sourceDocument: string } | { initialMarkdown: string },
         docType: DocType,
         displayName: string
-      ) => {
-        const { data } = await createDocument({
-          variables: {
-            input: {
-              parent: calloutsSetId,
-              docType,
-              displayName,
-              ...source,
-              draft: true,
-              draftPurpose: DocDraftPurpose.CalloutDraft,
-            },
-          },
-        });
-        if (!data) throw new Error('The document draft could not be created.');
-        return data.createDocument.node.id;
-      };
+      ) => documentDraft({ parent: calloutsSetId, docType, displayName, ...source });
       const { framing, contributionDefaults: defaults } = callout;
       let content: string | undefined;
       let responseDefault: string | undefined;

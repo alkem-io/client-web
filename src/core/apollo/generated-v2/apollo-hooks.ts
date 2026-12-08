@@ -10623,6 +10623,161 @@ export type V2MoveSpaceMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.V2MoveSpaceMutation,
   SchemaTypes.V2MoveSpaceMutationVariables
 >;
+export const NativeCalloutTransferRouteDocument = gql`
+    query NativeCalloutTransferRoute($url: String!, $includeAncestors: Boolean! = false) {
+  resolve(url: $url) {
+    state
+    remainder
+    node {
+      id
+      entityType
+    }
+    ancestors @include(if: $includeAncestors) {
+      entityType
+    }
+  }
+}
+    `;
+
+/**
+ * __useNativeCalloutTransferRouteQuery__
+ *
+ * To run a query within a React component, call `useNativeCalloutTransferRouteQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNativeCalloutTransferRouteQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNativeCalloutTransferRouteQuery({
+ *   variables: {
+ *      url: // value for 'url'
+ *      includeAncestors: // value for 'includeAncestors'
+ *   },
+ * });
+ */
+export function useNativeCalloutTransferRouteQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.NativeCalloutTransferRouteQuery,
+    SchemaTypes.NativeCalloutTransferRouteQueryVariables
+  > &
+    ({ variables: SchemaTypes.NativeCalloutTransferRouteQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    SchemaTypes.NativeCalloutTransferRouteQuery,
+    SchemaTypes.NativeCalloutTransferRouteQueryVariables
+  >(NativeCalloutTransferRouteDocument, options);
+}
+export function useNativeCalloutTransferRouteLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.NativeCalloutTransferRouteQuery,
+    SchemaTypes.NativeCalloutTransferRouteQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.NativeCalloutTransferRouteQuery,
+    SchemaTypes.NativeCalloutTransferRouteQueryVariables
+  >(NativeCalloutTransferRouteDocument, options);
+}
+// @ts-expect-error
+export function useNativeCalloutTransferRouteSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.NativeCalloutTransferRouteQuery,
+    SchemaTypes.NativeCalloutTransferRouteQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.NativeCalloutTransferRouteQuery,
+  SchemaTypes.NativeCalloutTransferRouteQueryVariables
+>;
+export function useNativeCalloutTransferRouteSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeCalloutTransferRouteQuery,
+        SchemaTypes.NativeCalloutTransferRouteQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.NativeCalloutTransferRouteQuery | undefined,
+  SchemaTypes.NativeCalloutTransferRouteQueryVariables
+>;
+export function useNativeCalloutTransferRouteSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeCalloutTransferRouteQuery,
+        SchemaTypes.NativeCalloutTransferRouteQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.NativeCalloutTransferRouteQuery,
+    SchemaTypes.NativeCalloutTransferRouteQueryVariables
+  >(NativeCalloutTransferRouteDocument, options);
+}
+export type NativeCalloutTransferRouteQueryHookResult = ReturnType<typeof useNativeCalloutTransferRouteQuery>;
+export type NativeCalloutTransferRouteLazyQueryHookResult = ReturnType<typeof useNativeCalloutTransferRouteLazyQuery>;
+export type NativeCalloutTransferRouteSuspenseQueryHookResult = ReturnType<
+  typeof useNativeCalloutTransferRouteSuspenseQuery
+>;
+export type NativeCalloutTransferRouteQueryResult = Apollo.QueryResult<
+  SchemaTypes.NativeCalloutTransferRouteQuery,
+  SchemaTypes.NativeCalloutTransferRouteQueryVariables
+>;
+export function refetchNativeCalloutTransferRouteQuery(
+  variables: SchemaTypes.NativeCalloutTransferRouteQueryVariables
+) {
+  return { query: NativeCalloutTransferRouteDocument, variables: variables };
+}
+export const NativeTransferCalloutDocument = gql`
+    mutation NativeTransferCallout($id: UUID!, $parent: UUID!) {
+  movePost(id: $id, parent: $parent) {
+    __typename
+  }
+}
+    `;
+export type NativeTransferCalloutMutationFn = Apollo.MutationFunction<
+  SchemaTypes.NativeTransferCalloutMutation,
+  SchemaTypes.NativeTransferCalloutMutationVariables
+>;
+
+/**
+ * __useNativeTransferCalloutMutation__
+ *
+ * To run a mutation, you first call `useNativeTransferCalloutMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useNativeTransferCalloutMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [nativeTransferCalloutMutation, { data, loading, error }] = useNativeTransferCalloutMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      parent: // value for 'parent'
+ *   },
+ * });
+ */
+export function useNativeTransferCalloutMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.NativeTransferCalloutMutation,
+    SchemaTypes.NativeTransferCalloutMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.NativeTransferCalloutMutation,
+    SchemaTypes.NativeTransferCalloutMutationVariables
+  >(NativeTransferCalloutDocument, options);
+}
+export type NativeTransferCalloutMutationHookResult = ReturnType<typeof useNativeTransferCalloutMutation>;
+export type NativeTransferCalloutMutationResult = Apollo.MutationResult<SchemaTypes.NativeTransferCalloutMutation>;
+export type NativeTransferCalloutMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.NativeTransferCalloutMutation,
+  SchemaTypes.NativeTransferCalloutMutationVariables
+>;
 export const V2VcConversionUrlResolveDocument = gql`
     query V2VcConversionUrlResolve($url: String!) {
   resolve(url: $url) {
@@ -18544,10 +18699,21 @@ export type NativeCreateManagedTemplateMutationOptions = Apollo.BaseMutationOpti
   SchemaTypes.NativeCreateManagedTemplateMutationVariables
 >;
 export const NativeUpdateManagedTemplateDocument = gql`
-    mutation NativeUpdateManagedTemplate($id: UUID!, $about: UpdateAboutInput, $tags: [String!], $init: TemplateInitInput) {
-  updateTemplate(id: $id, about: $about, tags: $tags, init: $init) {
+    mutation NativeUpdateManagedTemplate($id: UUID!, $source: UUID, $recursive: Boolean, $about: UpdateAboutInput, $tags: [String!], $init: TemplateInitInput) {
+  updateTemplate(
+    id: $id
+    source: $source
+    recursive: $recursive
+    about: $about
+    tags: $tags
+    init: $init
+  ) {
     node {
       id
+    }
+    omissions {
+      path
+      code
     }
   }
 }
@@ -18571,6 +18737,8 @@ export type NativeUpdateManagedTemplateMutationFn = Apollo.MutationFunction<
  * const [nativeUpdateManagedTemplateMutation, { data, loading, error }] = useNativeUpdateManagedTemplateMutation({
  *   variables: {
  *      id: // value for 'id'
+ *      source: // value for 'source'
+ *      recursive: // value for 'recursive'
  *      about: // value for 'about'
  *      tags: // value for 'tags'
  *      init: // value for 'init'

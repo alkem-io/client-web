@@ -1054,5 +1054,29 @@
       "src/main/routing/urlResolver/native/NativeRouteResolution.v2.graphql": "a29c3e2c1ebdae129c33593e7a6770fe7941974e042ce69acb9649837336f8c0"
     },
     "generation": "Run pnpm run codegen:v2 against the composed SDL."
+  },
+  "nativeAdminCalloutTransfer": {
+    "decision": "L109 and 008 FR-018; S07-L109-MOVE-RESULT-DISCLOSURE. Resolve both transfer URLs and use the native post move, whose post result may be unreadable after the move.",
+    "serverCommit": "f3a86e1cb77ae029cf06eee1d0f24acf4bc3469d",
+    "composedSDL": {
+      "sha256": "57e44433163ceef6d96f5aa50175abaf3d98ac9cfc6e5ad82335d1ba74603b9c",
+      "source": "Start with wave3aSpaceThreeRequests.composedSDL, then replace posts.graphql with the served file at serverCommit. Both transfer operations validate against the served schema without an overlay."
+    },
+    "operationFiles": {
+      "src/domain/platformAdmin/management/transfer/transferCallout/TransferCallout.v2.graphql": "b6574b1d33f545c1de6e757f695a3f325fe93a425a559066671ad014669a9745"
+    },
+    "generation": "Run pnpm run codegen:v2 against the composed SDL. Remove only the five retired operations and their operation-specific legacy bindings."
+  },
+  "nativeTemplateRefresh": {
+    "decision": "017 FR-002/003 and FC-D11 (A6.14). Refresh the selected template body through the existing update mutation.",
+    "serverCommit": "54e111a0ff5885366347da63f00bc86a8d94fd59",
+    "composedSDL": {
+      "sha256": "63c8dadbaaf445be1dd0d24ce2c7440b160056e53b1d0901e0d5de31a2c6e09e",
+      "source": "Start with wave3aSpaceThreeRequests.composedSDL, then replace templates.graphql with the served file at serverCommit. This operation validates against the served template arguments without an overlay."
+    },
+    "operationFiles": {
+      "src/main/crdPages/templates/ManagedTemplates.v2.graphql": "f6e86738d76bb2a238ba2cf51237ccec41e4b8c52d7324721cd7daccf6526050"
+    },
+    "generation": "Run pnpm run codegen:v2 against the composed SDL."
   }
 }

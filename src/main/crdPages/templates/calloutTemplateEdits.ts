@@ -1,6 +1,11 @@
 import { isEqual } from 'lodash-es';
-import { CalloutAllowedActors } from '@/core/apollo/generated/graphql-schema';
-import { allowedActorsToServer } from '@/main/crdPages/space/callout/calloutFormMapper';
+import { CalloutAllowedActors, CalloutVisibility } from '@/core/apollo/generated/graphql-schema';
+import { fileIdFromUrl } from '@/crd/lib/utils';
+import {
+  calloutBlueprint,
+  OFFICE_DOC_TYPE,
+} from '@/domain/collaboration/calloutsSet/useCalloutCreation/calloutBlueprint';
+import { allowedActorsToServer, mapFormToCalloutCreationInput } from '@/main/crdPages/space/callout/calloutFormMapper';
 import type { CalloutFormValues } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
 
 /** The native updatePost arguments (posts.graphql:81) a captured callout's save-dialog edits become. */
@@ -22,6 +27,17 @@ const CONTRIBUTOR_TYPE = {
 
 // Not template content: the dialog's create-time notification switch.
 const IGNORED = new Set<keyof CalloutFormValues>(['notifyMembers']);
+
+// Omission keeps the captured default. A changed draft or an explicit clear edits the document slot.
+function responseDefaultDocument(values: CalloutFormValues, initial: CalloutFormValues) {
+  if (values.responseType !== 'whiteboard') return {};
+  const defaults = values.contributionDefaults;
+  const before = initial.responseType === 'whiteboard' ? initial.contributionDefaults : undefined;
+  if (defaults.clearWhiteboardContent && !before?.clearWhiteboardContent) return { document: null };
+  const source = defaults.whiteboardDraft?.whiteboardID ?? defaults.sourceWhiteboardId;
+  const previous = before?.whiteboardDraft?.whiteboardID ?? before?.sourceWhiteboardId;
+  return source && source !== previous ? { document: { docType: 'EXCALIDRAW', sourceDocument: source } } : {};
+}
 
 /**
  * Maps the save dialog's edits onto the captured body post (USER 2026-12-03, "Keep it editable": text, settings and
@@ -69,13 +85,6 @@ export const calloutEditsToPostUpdate = (
   // A whiteboard default is the post's RESPONSE_DEFAULT document: a draft or chosen whiteboard is copied into it and a
   // cleared one removed (server post_update.go takePostDocumentEdits, e363757dc).
   const whiteboard = values.responseType === 'whiteboard';
-  const source = defaults.whiteboardDraft?.whiteboardID ?? defaults.sourceWhiteboardId;
-  const document =
-    whiteboard && source && source !== (before.whiteboardDraft?.whiteboardID ?? before.sourceWhiteboardId)
-      ? { document: { docType: 'EXCALIDRAW', sourceDocument: source } }
-      : whiteboard && defaults.clearWhiteboardContent && !before.clearWhiteboardContent
-        ? { document: null }
-        : {};
   // The defaults without the fields this edit carries: anything else edited stays unsaved.
   const unwritten = (fields: typeof defaults) => ({
     ...fields,
@@ -96,7 +105,10 @@ export const calloutEditsToPostUpdate = (
     (values.responseType === 'post' || values.responseType === 'link' || whiteboard)
   ) {
     written.add('contributionDefaults');
-    const responseDefaults = { ...(whiteboard && !textEdited ? {} : textDefaults), ...document };
+    const responseDefaults = {
+      ...(whiteboard && !textEdited ? {} : textDefaults),
+      ...responseDefaultDocument(values, initial),
+    };
     if (Object.keys(responseDefaults).length > 0) edit.responseDefaults = responseDefaults;
   }
 
@@ -127,4 +139,120 @@ export const calloutEditsToPostUpdate = (
     key => edited(key) && !written.has(key) && !IGNORED.has(key)
   );
   return { edit, unsaved };
+};
+
+/** Save-as edits reuse the creation form's encodings, but send only the carriers the user edited. */
+export const capturedTemplatePostUpdate = async (
+  values: CalloutFormValues,
+  initial: CalloutFormValues,
+  upload: {
+    gallery: (file: File) => Promise<string>;
+    memo: (name: string, markdown: string) => Promise<string>;
+    office: (file: File) => Promise<string>;
+  }
+): Promise<CapturedCalloutEdit> => {
+  const changed = (...keys: (keyof CalloutFormValues)[]) => keys.some(key => !isEqual(values[key], initial[key]));
+  const framingChanged = changed('framingChip');
+  const { edit } = calloutEditsToPostUpdate(values, initial);
+  const { input } = mapFormToCalloutCreationInput(values, {
+    visibility: CalloutVisibility.Draft,
+    whiteboardFallbackDisplayName: values.title,
+    collaboraFallbackDisplayName: values.title,
+  });
+  const { blueprint, post: data } = calloutBlueprint(input);
+  const body: Record<string, unknown> = {};
+  if (framingChanged) body.kind = data.content_kind;
+  const content = { ...edit.content };
+
+  if (
+    values.framingChip === 'poll' &&
+    (framingChanged ||
+      changed(
+        'pollQuestion',
+        'pollOptions',
+        'pollAllowMultiple',
+        'pollAllowCustomOptions',
+        'pollHideResultsUntilVoted',
+        'pollShowVoterAvatars'
+      ))
+  ) {
+    const poll = blueprint.choiceSets.find(set => set.type === 'core.poll_option');
+    if (!poll) throw new Error('The template poll has no options');
+    body.poll = { settings: poll.settings, values: poll.values };
+    delete content.question;
+  }
+  if (values.framingChip === 'cta' && (framingChanged || changed('linkUrl', 'linkDisplayName'))) {
+    body.cta = { uri: input.framing.link?.uri, title: input.framing.link?.profile.displayName };
+    delete content.uri;
+    delete content.title;
+  }
+  if (values.framingChip === 'image' && (framingChanged || changed('mediaGalleryVisuals'))) {
+    body.gallery = await Promise.all(
+      values.mediaGalleryVisuals.map(async visual => {
+        const file = visual.file ? await upload.gallery(visual.file) : (visual.id ?? fileIdFromUrl(visual.uri));
+        if (!file) throw new Error('The template image has no uploaded file');
+        return { file, displayName: visual.file?.name, alt: visual.altText };
+      })
+    );
+  }
+  if (changed('referenceRows')) {
+    body.links =
+      input.framing.profile.referencesData?.map(({ name, uri = '', description }) => ({
+        uri,
+        title: name,
+        description,
+        file: fileIdFromUrl(uri),
+      })) ?? [];
+  }
+  if (framingChanged && (values.framingChip === 'contributors' || values.framingChip === 'spaces')) {
+    edit.settings = data.settings as Record<string, unknown>;
+  }
+
+  const displayName = values.title;
+  if (values.framingChip === 'whiteboard' && (framingChanged || changed('framingWhiteboardDraft'))) {
+    content.document = {
+      docType: 'EXCALIDRAW',
+      displayName,
+      sourceDocument: values.framingWhiteboardDraft?.whiteboardID,
+    };
+  }
+  if (values.framingChip === 'memo' && (framingChanged || changed('memoMarkdown'))) {
+    const sourceDocument = values.memoMarkdown.trim() ? await upload.memo(displayName, values.memoMarkdown) : undefined;
+    content.document = { docType: 'RICHTEXT', displayName, sourceDocument };
+  }
+  if (
+    values.framingChip === 'document' &&
+    (framingChanged || changed('collaboraUploadFile', 'collaboraDocumentType'))
+  ) {
+    const sourceDocument = values.collaboraUploadFile ? await upload.office(values.collaboraUploadFile) : undefined;
+    content.document = { docType: OFFICE_DOC_TYPE[values.collaboraDocumentType], displayName, sourceDocument };
+  }
+
+  const formChanged =
+    values.framingChip === 'form' &&
+    (framingChanged || changed('formTitle', 'formDescription', 'formQuestions', 'formSettings'));
+  if (formChanged || (framingChanged && initial.framingChip === 'form') || changed('responseType')) {
+    body.responses = {
+      kind: values.framingChip === 'form' ? 'form_response' : (data.response_kind ?? null),
+      policy: data.response_policy,
+    };
+    delete edit.responsePolicy;
+    edit.responseDefaults = (data.response_defaults as Record<string, unknown> | undefined) ?? {};
+  }
+  const { defaultDisplayName, postDescription } = values.contributionDefaults;
+  if (
+    values.framingChip !== 'form' &&
+    (changed('contributionDefaults') || changed('responseType')) &&
+    ['post', 'memo', 'whiteboard'].includes(values.responseType)
+  ) {
+    edit.responseDefaults = {
+      display_name: defaultDisplayName,
+      description: postDescription,
+      ...responseDefaultDocument(values, initial),
+    };
+  }
+  if (Object.keys(body).length > 0) content.templateBody = body;
+  if (Object.keys(content).length > 0) edit.content = content;
+  else delete edit.content;
+  return edit;
 };

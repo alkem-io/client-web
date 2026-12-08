@@ -76,7 +76,7 @@ const spaceTransferHook = {
 };
 const calloutTransferHook = {
   callout: undefined as unknown,
-  calloutsSetId: undefined as unknown,
+  space: undefined as unknown,
   calloutError: undefined,
   spaceError: undefined,
   calloutLoading: false,
@@ -151,7 +151,7 @@ beforeEach(() => {
   spaceTransferHook.space = undefined;
   spaceTransferHook.accountOwner = undefined;
   calloutTransferHook.callout = undefined;
-  calloutTransferHook.calloutsSetId = undefined;
+  calloutTransferHook.space = undefined;
   spaceConversionHook.space = undefined;
   spaceConversionHook.resolvedLevel = undefined;
 });

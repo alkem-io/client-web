@@ -9,6 +9,7 @@ import {
   PollResultsVisibility,
 } from '@/core/apollo/generated/graphql-schema';
 import { ensureHttps } from '@/crd/lib/ensureHttps';
+import { fileIdFromUrl } from '@/crd/lib/utils';
 import type { CalloutCreationType } from '@/domain/collaboration/calloutsSet/useCalloutCreation/useCalloutCreation';
 import type { MemoFieldSubmittedValues } from '@/domain/collaboration/memo/model/MemoFieldSubmittedValues';
 import { mapFormValuesToCreateInput } from '@/main/crdPages/space/callout/calloutFormDefinitionMapper';
@@ -154,7 +155,7 @@ export const mapFormToCalloutCreationInput = (values: CalloutFormValues, options
     .filter(row => row.name.trim() && row.uri.trim())
     .map(row => ({
       name: row.name.trim(),
-      uri: ensureHttps(row.uri),
+      uri: fileIdFromUrl(row.uri.trim()) ? row.uri.trim() : ensureHttps(row.uri),
       description: row.description?.trim() || undefined,
     }));
 

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type CalloutFormValues, EMPTY_CALLOUT_FORM_VALUES } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
-import { calloutEditsToPostUpdate } from '../calloutTemplateEdits';
+import { calloutEditsToPostUpdate, capturedTemplatePostUpdate } from '../calloutTemplateEdits';
 
 const base = (patch: Partial<CalloutFormValues> = {}): CalloutFormValues => ({
   ...EMPTY_CALLOUT_FORM_VALUES,
@@ -97,6 +97,36 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
     );
     expect(edit.responseDefaults).toBeUndefined();
     expect(unsaved).toEqual(['contributionDefaults']);
+  });
+
+  it('only updates the captured whiteboard default when replaced or cleared', async () => {
+    const initial = base({
+      title: 'Callout',
+      responseType: 'whiteboard',
+      contributionDefaults: {
+        ...base().contributionDefaults,
+        sourceWhiteboardId: 'original-board',
+        whiteboardContentAvailable: true,
+      },
+    });
+    const defaults = { ...initial.contributionDefaults, defaultDisplayName: 'Renamed' };
+    const upload = { gallery: vi.fn(), memo: vi.fn(), office: vi.fn() };
+    const renamed = await capturedTemplatePostUpdate({ ...initial, contributionDefaults: defaults }, initial, upload);
+    expect(renamed.responseDefaults).toEqual({ display_name: 'Renamed', description: '' });
+
+    const replaced = await capturedTemplatePostUpdate(
+      { ...initial, contributionDefaults: { ...defaults, sourceWhiteboardId: 'replacement-board' } },
+      initial,
+      upload
+    );
+    expect(replaced.responseDefaults?.document).toEqual({ docType: 'EXCALIDRAW', sourceDocument: 'replacement-board' });
+
+    const cleared = await capturedTemplatePostUpdate(
+      { ...initial, contributionDefaults: { ...defaults, clearWhiteboardContent: true } },
+      initial,
+      upload
+    );
+    expect(cleared.responseDefaults?.document).toBeNull();
   });
 
   it("copies an edited framing whiteboard's draft into the content document", () => {

@@ -260,5 +260,5 @@ export const calloutBlueprint = (
     artifacts: {},
     bindings: { assets: {}, documents: {} },
   };
-  return { blueprint, unsupported };
+  return { blueprint, unsupported, post: data };
 };
