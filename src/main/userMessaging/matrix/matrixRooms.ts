@@ -15,6 +15,7 @@ const CLIENT_ROOM = 'Room';
 const CLIENT_SYNC = 'sync';
 const DIRECTION_BACKWARD = 'b';
 const NOTIFICATION_TOTAL = 'total';
+const SPACE_PARENT = 'm.space.parent';
 // A pin is the user's own favourite tag on the room, so every client of the
 // account sees it; other members of the room do not.
 const FAVOURITE_TAG = 'm.favourite';
@@ -62,6 +63,12 @@ const nativeEntityId = (matrixId: string, sigil: '@' | '!', client: MatrixClient
 };
 
 const isFavourite = (room: Room): boolean => FAVOURITE_TAG in room.tags;
+
+// The platform places a Space's own rooms (its updates, the comments of its posts and forum discussions) in that
+// Space with a parent edge; a direct or group conversation never has one. A page showing such a room keeps it in the
+// chat session's sync, and the SDK holds on to it after that page is gone, so the room itself has to tell.
+const isConversationRoom = (room: Room): boolean =>
+  !room.currentState.getStateEvents(SPACE_PARENT).some(parent => Array.isArray(parent.getContent().via));
 
 type MatrixHistoryResponse = Awaited<ReturnType<MatrixClient['createMessagesRequest']>>;
 
@@ -130,6 +137,7 @@ export {
   HISTORY_PAGE_SIZE,
   historyPage,
   homeserverOf,
+  isConversationRoom,
   isFavourite,
   liveEvents,
   type MatrixHistoryResponse,

@@ -17,6 +17,7 @@ const { client, rooms, a, b } = vi.hoisted(() => {
       getMyMembership: () => 'join',
       getUnreadNotificationCount: () => harness.unread[id] ?? 0,
       getLiveTimeline: () => ({ getEvents: () => [] }),
+      currentState: { getStateEvents: () => [] },
       tags: {},
       on: (event: string, listener: () => void) => {
         if (event === 'Room.UnreadNotifications') unreadListeners.add(listener);

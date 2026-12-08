@@ -5,6 +5,7 @@ import { useIncomingCallRooms } from './calls/incomingCallStore';
 import {
   CLIENT_ROOM,
   CLIENT_SYNC,
+  isConversationRoom,
   nativeEntityId,
   notificationCount,
   ROOM_UNREAD_NOTIFICATIONS,
@@ -37,7 +38,7 @@ export const useNativeConversationRooms = (isEnabled: boolean) => {
     const updateRooms = () => {
       const rooms = client.getRooms().flatMap(room => {
         const id = nativeEntityId(room.roomId, '!', client);
-        return id && room.getMyMembership() === 'join' ? [{ id, room }] : [];
+        return id && room.getMyMembership() === 'join' && isConversationRoom(room) ? [{ id, room }] : [];
       });
       setSnapshot({ client, rooms, direct: client.getAccountData('m.direct' as EventType.Direct) });
     };
