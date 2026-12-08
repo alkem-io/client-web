@@ -55,7 +55,10 @@ import { InviteMembersDialogConnector } from '../../space/dialogs/InviteMembersD
 import { SubspacesDialogConnector } from '../../space/dialogs/SubspacesDialogConnector';
 import { useCrdCommunityUpdates } from '../../space/hooks/useCrdCommunityUpdates';
 import { useCrdSpaceLocale } from '../../space/hooks/useCrdSpaceLocale';
-import { useSidebarFlowStateSearch } from '../../space/hooks/useSidebarFlowStateSearch';
+import {
+  type UseSidebarFlowStateSearchResult,
+  useSidebarFlowStateSearch,
+} from '../../space/hooks/useSidebarFlowStateSearch';
 import { SpaceApplyButtonConnector } from '../../space/SpaceApplyButtonConnector';
 import { useCrdCalendarUrlState } from '../../space/timeline/useCrdCalendarUrlState';
 import { CrdSubspaceAbout } from '../about/CrdSubspaceAbout';
@@ -80,8 +83,9 @@ export type SubspaceOutletContext = {
   /** The gray header action icons — the page renders them on the sticky
    *  flow-tabs row (desktop) so they stay visible on scroll. */
   headerActionIcons?: ReactNode;
-  search?: { isSearching: boolean };
   feed?: ReturnType<typeof useCrdSubspace>['feed'];
+  /** The sidebar search's results, which the callouts page renders in place of the feed while it searches. */
+  search?: Omit<UseSidebarFlowStateSearchResult, 'section'>;
 };
 
 export default function CrdSubspacePageLayout() {

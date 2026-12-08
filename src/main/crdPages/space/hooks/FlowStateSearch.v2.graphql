@@ -1,0 +1,14 @@
+query FlowStateSearch($input: SearchInput!) {
+  search(input: $input) {
+    category
+    cursor
+    hits {
+      node {
+        id
+      }
+      parentPost {
+        id
+      }
+    }
+  }
+}
