@@ -1,27 +1,75 @@
-import { useEffect, useState } from 'react';
+import { ApolloError, NetworkStatus } from '@apollo/client';
+import { Building2, FileText, Globe, MessageSquare, Users } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSpacePageShellQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useLocation } from 'react-router-dom';
+import { useSearchOverlayQuery, useSpacePageShellQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { ResolveState, SearchResultType } from '@/core/apollo/generated-v2/graphql-schema';
 import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
-import { SearchOverlay } from '@/crd/components/search/SearchOverlay';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { routeResolutionQuery, routeResolutionVariables } from '@/core/routing/routeResolutionQuery';
+import useNavigate from '@/core/routing/useNavigate';
+import { useNotification } from '@/core/ui/notifications/useNotification';
+import { OrgResultCard } from '@/crd/components/search/OrgResultCard';
+import { PostResultCard } from '@/crd/components/search/PostResultCard';
+import { ResponseResultCard } from '@/crd/components/search/ResponseResultCard';
+import type { SidebarCategory } from '@/crd/components/search/SearchCategorySidebar';
+import {
+  SearchOverlay,
+  type SearchOverlayCategory,
+  type SearchOverlayState,
+} from '@/crd/components/search/SearchOverlay';
+import { UserResultCard } from '@/crd/components/search/UserResultCard';
+import { SpaceCard } from '@/crd/components/space/SpaceCard';
 import { shellSpace } from '@/domain/space/context/spacePageShellMapper';
-import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
+import { nativeRouteData } from '@/main/routing/urlResolver/native/nativeRouteDataMapper';
 import { useSearch } from '../../search/SearchContext';
+import { classifySearchErrors } from './isSearchRefused';
+import { mapOrgHits, mapPostHits, mapResponseHits, mapSpaceHits, mapUserHits } from './searchDataMapper';
+import { toSearchTerm } from './searchTerm';
 
 const MAX_TAGS = 5;
+const PAGE_SIZE = 4;
+const CATEGORIES = ['SPACES', 'COLLABORATION_TOOLS', 'FRAMINGS', 'CONTRIBUTIONS', 'CONTRIBUTORS'] as const;
+type Category = (typeof CATEGORIES)[number];
+type SpaceFilter = 'all' | 'space' | 'subspace';
+
+const toTerms = (tags: string[]) => tags.map(toSearchTerm).filter(Boolean).slice(0, MAX_TAGS);
+
+const spaceTypes = (filter: SpaceFilter) =>
+  filter === 'space' ? [SearchResultType.Space] : filter === 'subspace' ? [SearchResultType.Subspace] : undefined;
 
 export function CrdSearchOverlay() {
   const { t } = useTranslation('crd-search');
   const { t: tCommon } = useTranslation('crd-common');
+  const { t: tErrors } = useTranslation();
   const { isOpen, closeSearch, initialQuery, clearInitialQuery } = useSearch();
-  const { levelZeroSpaceId } = useUrlResolver();
-  const { data, loading } = useSpacePageShellQuery({
+  const navigate = useNavigate();
+  const notify = useNotification();
+  const serverErrorMessage = useServerErrorMessage();
+  // The overlay is mounted by the layout, above the route's UrlResolverProvider, so it reads the route resolution the
+  // space route prepares at the root: the same result that provider adopts, with no request of its own.
+  const { pathname } = useLocation();
+  const preparedRoute = routeResolutionQuery.useResult(routeResolutionVariables(pathname));
+  const resolution = preparedRoute?.data?.resolve;
+  const levelZeroSpaceId =
+    resolution?.state === ResolveState.Ok ? nativeRouteData(resolution).levelZeroSpaceId : undefined;
+  const { data: shell, loading: shellLoading } = useSpacePageShellQuery({
     variables: { id: levelZeroSpaceId ?? '' },
     skip: !isOpen || !levelZeroSpaceId,
   });
-  const spaceName = shellSpace(data?.node, levelZeroSpaceId)?.about.displayName;
-  const [scope, setScope] = useState<'space' | 'all'>(levelZeroSpaceId ? 'space' : 'all');
+  const spaceName = shellSpace(shell?.node, levelZeroSpaceId)?.about.displayName;
+  // Undefined until the user picks a scope: the current space when there is one, else everywhere.
+  const [chosenScope, setScope] = useState<'space' | 'all'>();
+  const scope = chosenScope ?? (levelZeroSpaceId ? 'space' : 'all');
+  // The cold route's cache-only watch can also lack data while Foundation prepares it.
+  const scopePending = chosenScope !== 'all' && !!preparedRoute && (preparedRoute.loading || !resolution);
   const [tags, setTags] = useState<string[]>([]);
   const [input, setInput] = useState('');
+  const [spaceFilter, setSpaceFilter] = useState<SpaceFilter>('all');
+  // A page that failed is not asked again for this search; a page is asked once while it is in flight.
+  const [failedCursors, setFailedCursors] = useState<string[]>([]);
+  const requestedPages = useRef(new Set<string>());
 
   useEffect(() => {
     if (isOpen && initialQuery) {
@@ -34,15 +82,199 @@ export function CrdSearchOverlay() {
     if (!isOpen) {
       setTags([]);
       setInput('');
-      setScope(levelZeroSpaceId ? 'space' : 'all');
+      setScope(undefined);
+      setSpaceFilter('all');
     }
-  }, [isOpen, levelZeroSpaceId]);
+  }, [isOpen]);
+
+  const terms = toTerms(tags);
+  const scopeId = scope === 'space' ? levelZeroSpaceId : undefined;
+  const types = spaceTypes(spaceFilter);
+  const searchInput = (categories: Category[], cursors?: Partial<Record<Category, string>>) => ({
+    input: { terms, scope: scopeId, categories, types, size: PAGE_SIZE, cursors },
+  });
+
+  // Each execution owns its page keys. Returning to the same terms is a new execution.
+  const searchKey = JSON.stringify([isOpen, terms, scopeId ?? null, types ?? null]);
+  useLayoutEffect(() => {
+    requestedPages.current = new Set<string>();
+    setFailedCursors([]);
+  }, [searchKey]);
+
+  const { data, loading, networkStatus, error, fetchMore } = useSearchOverlayQuery({
+    variables: searchInput([...CATEGORIES]),
+    fetchPolicy: 'no-cache',
+    skip: !isOpen || terms.length === 0 || scopePending,
+  });
+
+  const bucket = (category: Category) => data?.search.find(found => found.category === category);
+  const hitsOf = (category: Category) => bucket(category)?.hits ?? [];
+  const cursorOf = (category: Category) => {
+    const cursor = bucket(category)?.cursor;
+    return cursor && !failedCursors.includes(JSON.stringify([category, cursor])) ? cursor : undefined;
+  };
+  const countOf = (category: Category) => bucket(category)?.total ?? hitsOf(category).length;
+  const errorMessage = (cause: unknown) => {
+    const fallback = tErrors('apollo.errors.generic');
+    const { refused, unexpected } = classifySearchErrors(cause instanceof ApolloError ? cause : undefined);
+    if (refused) return tCommon(NOT_AVAILABLE_YET_KEY);
+    return unexpected.length ? serverErrorMessage(new ApolloError({ graphQLErrors: unexpected }), fallback) : fallback;
+  };
+
+  const loadMore = (category: Category) => {
+    const cursor = cursorOf(category);
+    if (!cursor) return;
+    const page = JSON.stringify([category, cursor]);
+    const execution = requestedPages.current;
+    if (execution.has(page)) return;
+    execution.add(page);
+    fetchMore({
+      variables: searchInput([category], { [category]: cursor }),
+      updateQuery: (previous, { fetchMoreResult }) => {
+        const next = fetchMoreResult.search.find(found => found.category === category);
+        if (!next || execution !== requestedPages.current) return previous;
+        return {
+          search: previous.search.map(found =>
+            found.category === category ? { ...found, cursor: next.cursor, hits: [...found.hits, ...next.hits] } : found
+          ),
+        };
+      },
+    }).catch((cause: unknown) => {
+      if (execution !== requestedPages.current) return;
+      setFailedCursors(current => [...current, page]);
+      notify(errorMessage(cause), 'error');
+    });
+  };
+
+  const spaces = mapSpaceHits(hitsOf('SPACES'));
+  const posts = mapPostHits(hitsOf('COLLABORATION_TOOLS'), hitsOf('FRAMINGS'));
+  const responses = mapResponseHits(hitsOf('CONTRIBUTIONS'));
+  const users = mapUserHits(hitsOf('CONTRIBUTORS'));
+  const organizations = mapOrgHits(hitsOf('CONTRIBUTORS'), { organization: t('search.fallback.organization') });
+
+  const handleCardClick = (href: string) => {
+    closeSearch();
+    navigate(href);
+  };
+  const noFilter = { activeFilter: 'all', onFilterChange: () => {} };
+
+  // Users and organizations share one bucket, whose total cannot be split: they count what is loaded.
+  const sections: (SearchOverlayCategory & { shown: boolean })[] = [
+    {
+      id: 'spaces',
+      label: t('search.categories.spaces'),
+      icon: Globe,
+      count: countOf('SPACES'),
+      filterOptions: [
+        { value: 'all', label: t('search.filters.all') },
+        { value: 'space', label: t('search.filters.spacesOnly') },
+        { value: 'subspace', label: t('search.filters.subspacesOnly') },
+      ],
+      activeFilter: spaceFilter,
+      onFilterChange: value => setSpaceFilter(value as SpaceFilter),
+      hasMore: !!cursorOf('SPACES'),
+      onLoadMore: () => loadMore('SPACES'),
+      shown: spaces.length > 0 || spaceFilter !== 'all' || !!cursorOf('SPACES'),
+      children: spaces.map(space => (
+        <li key={space.id}>
+          <SpaceCard space={space} onClick={() => handleCardClick(space.href)} />
+        </li>
+      )),
+    },
+    {
+      id: 'posts',
+      label: t('search.categories.posts'),
+      icon: FileText,
+      count: countOf('COLLABORATION_TOOLS') + countOf('FRAMINGS'),
+      ...noFilter,
+      hasMore: !!cursorOf('COLLABORATION_TOOLS') || !!cursorOf('FRAMINGS'),
+      onLoadMore: () => {
+        loadMore('COLLABORATION_TOOLS');
+        loadMore('FRAMINGS');
+      },
+      shown: posts.length > 0 || !!cursorOf('COLLABORATION_TOOLS') || !!cursorOf('FRAMINGS'),
+      children: posts.map(post => (
+        <li key={post.id}>
+          <PostResultCard post={post} onClick={() => handleCardClick(post.href)} />
+        </li>
+      )),
+    },
+    {
+      id: 'responses',
+      label: t('search.categories.responses'),
+      icon: MessageSquare,
+      count: countOf('CONTRIBUTIONS'),
+      ...noFilter,
+      hasMore: !!cursorOf('CONTRIBUTIONS'),
+      onLoadMore: () => loadMore('CONTRIBUTIONS'),
+      shown: responses.length > 0 || !!cursorOf('CONTRIBUTIONS'),
+      children: responses.map(response => (
+        <li key={response.id}>
+          <ResponseResultCard response={response} onClick={() => handleCardClick(response.href)} />
+        </li>
+      )),
+    },
+    {
+      id: 'users',
+      label: t('search.categories.users'),
+      icon: Users,
+      count: users.length,
+      ...noFilter,
+      hasMore: !!cursorOf('CONTRIBUTORS'),
+      onLoadMore: () => loadMore('CONTRIBUTORS'),
+      shown: users.length > 0 || !!cursorOf('CONTRIBUTORS'),
+      children: users.map(user => (
+        <li key={user.id}>
+          <UserResultCard user={user} onClick={() => handleCardClick(user.href)} />
+        </li>
+      )),
+    },
+    {
+      id: 'organizations',
+      label: t('search.categories.organizations'),
+      icon: Building2,
+      count: organizations.length,
+      ...noFilter,
+      hasMore: !!cursorOf('CONTRIBUTORS'),
+      onLoadMore: () => loadMore('CONTRIBUTORS'),
+      shown: organizations.length > 0 || !!cursorOf('CONTRIBUTORS'),
+      children: organizations.map(organization => (
+        <li key={organization.id}>
+          <OrgResultCard org={organization} onClick={() => handleCardClick(organization.href)} />
+        </li>
+      )),
+    },
+  ];
+  const categories = sections.filter(section => section.shown).map(({ shown: _shown, ...section }) => section);
+  const allSidebarCategories: SidebarCategory[] = sections.map(({ id, label, icon, count }) => ({
+    id,
+    label,
+    icon,
+    count,
+  }));
+
+  let state: SearchOverlayState = 'empty';
+  let unavailableMessage: string | undefined;
+  if (terms.length > 0) {
+    const failure = scopePending ? preparedRoute?.error : error;
+    if (failure) {
+      state = 'unavailable';
+      unavailableMessage = errorMessage(failure);
+    } else if (scopePending || !data || (loading && networkStatus !== NetworkStatus.fetchMore)) {
+      // A next page never hides the results. Apollo leaves the status at fetchMore after a page fails, so a later
+      // page that succeeds still reports loading.
+      state = 'loading';
+    } else {
+      // The Spaces section stays while its Type filter is narrowed, so the filter can be widened again.
+      state = categories.length > 0 ? 'results' : 'no-results';
+    }
+  }
 
   return (
     <SearchOverlay
       isOpen={isOpen}
       onClose={closeSearch}
-      state="unavailable"
+      state={state}
       tags={tags}
       inputValue={input}
       onInputChange={setInput}
@@ -50,15 +282,18 @@ export function CrdSearchOverlay() {
       onTagRemove={index => setTags(current => current.filter((_, position) => position !== index))}
       maxTags={MAX_TAGS}
       scope={
-        spaceName && !loading
+        spaceName && !shellLoading
           ? { currentSpaceName: spaceName, activeScope: scope === 'all' ? 'all' : spaceName }
           : undefined
       }
       onScopeChange={next => setScope(next === 'all' ? 'all' : 'space')}
-      categories={[]}
+      onSearchAll={levelZeroSpaceId && scope === 'space' ? () => setScope('all') : undefined}
+      categories={categories}
+      allSidebarCategories={allSidebarCategories}
+      totalResults={CATEGORIES.reduce((sum, category) => sum + countOf(category), 0)}
       disclaimer={t('search.disclaimer')}
       noResultsTerms={tags.join(', ')}
-      unavailableMessage={tCommon(NOT_AVAILABLE_YET_KEY)}
+      unavailableMessage={unavailableMessage}
     />
   );
 }

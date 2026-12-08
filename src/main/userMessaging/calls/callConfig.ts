@@ -12,5 +12,12 @@ const getCallConfig = (): CallConfig => ({
 /** Calls exist only where the environment names a call-token service; an empty value switches every call surface off. */
 const isCallsConfigured = (): boolean => getCallConfig().livekitServiceUrl !== '';
 
+/**
+ * Whether this browser can carry a call. Without WebRTC (switched off by a privacy setting or an
+ * extension, or not implemented) the browser has no peer connections, and the call UI fails with an
+ * error that names no cause.
+ */
+const isWebRtcAvailable = (): boolean => typeof globalThis.RTCPeerConnection === 'function';
+
 export type { CallConfig };
-export { getCallConfig, isCallsConfigured };
+export { getCallConfig, isCallsConfigured, isWebRtcAvailable };
