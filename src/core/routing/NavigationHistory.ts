@@ -22,18 +22,22 @@ const addHistoryEntry = (path: string) => {
 export const getNavigationHistory = () => [...history];
 
 /**
- * Returns a previous path in the navigation history that is not marked as an error.
- * @param steps - How many steps back to go (1 = previous page, 2 = two pages back, etc.)
- * Returns undefined if there's no path at that position (e.g., user landed directly on this page).
+ * Returns the most recently visited path that is safe to send the user back to: not marked as an error, and not
+ * `leavingPath` or a page below it.
+ * Returns undefined if there is none (e.g., user landed directly on this page).
+ *
+ * The page being left is recognised by its path, not by its position in the history. The history also records going
+ * back, so after "page, elsewhere, back to the page" the page is its own earlier entry, and returning it would send
+ * the user to where they already are.
  */
-export const getPreviousSafePath = (minSteps: number = 1): string | undefined => {
-  // history[history.length - 1] is current
-  // history[history.length - 2] is 1 step back (previous)
-  // history[history.length - 3] is 2 steps back, etc.
+export const getPreviousSafePath = (leavingPath: string): string | undefined => {
+  const left = leavingPath.replace(/\/+$/, '');
 
-  for (let i = history.length - minSteps - 1; i >= 0; i--) {
+  for (let i = history.length - 1; i >= 0; i--) {
     const path = history[i];
-    if (!historyErrors.includes(path)) {
+    const pathname = path.split(/[?#]/, 1)[0];
+    const isLeft = pathname === left || pathname.startsWith(`${left}/`);
+    if (!isLeft && !historyErrors.includes(path)) {
       return path;
     }
   }
