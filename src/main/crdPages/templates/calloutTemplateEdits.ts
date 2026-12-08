@@ -28,6 +28,17 @@ const CONTRIBUTOR_TYPE = {
 // Not template content: the dialog's create-time notification switch.
 const IGNORED = new Set<keyof CalloutFormValues>(['notifyMembers']);
 
+// Omission keeps the captured default. A changed draft or an explicit clear edits the document slot.
+function responseDefaultDocument(values: CalloutFormValues, initial: CalloutFormValues) {
+  if (values.responseType !== 'whiteboard') return {};
+  const defaults = values.contributionDefaults;
+  const before = initial.responseType === 'whiteboard' ? initial.contributionDefaults : undefined;
+  if (defaults.clearWhiteboardContent && !before?.clearWhiteboardContent) return { document: null };
+  const source = defaults.whiteboardDraft?.whiteboardID ?? defaults.sourceWhiteboardId;
+  const previous = before?.whiteboardDraft?.whiteboardID ?? before?.sourceWhiteboardId;
+  return source && source !== previous ? { document: { docType: 'EXCALIDRAW', sourceDocument: source } } : {};
+}
+
 /**
  * Maps the save dialog's edits onto the captured body post (USER 2026-12-03, "Keep it editable": text, settings and
  * response options carry over). Each JSON follows the server's declared shape: settings the post kind's schema
@@ -74,13 +85,6 @@ export const calloutEditsToPostUpdate = (
   // A whiteboard default is the post's RESPONSE_DEFAULT document: a draft or chosen whiteboard is copied into it and a
   // cleared one removed (server post_update.go takePostDocumentEdits, e363757dc).
   const whiteboard = values.responseType === 'whiteboard';
-  const source = defaults.whiteboardDraft?.whiteboardID ?? defaults.sourceWhiteboardId;
-  const document =
-    whiteboard && source && source !== (before.whiteboardDraft?.whiteboardID ?? before.sourceWhiteboardId)
-      ? { document: { docType: 'EXCALIDRAW', sourceDocument: source } }
-      : whiteboard && defaults.clearWhiteboardContent && !before.clearWhiteboardContent
-        ? { document: null }
-        : {};
   // The defaults without the fields this edit carries: anything else edited stays unsaved.
   const unwritten = (fields: typeof defaults) => ({
     ...fields,
@@ -101,7 +105,10 @@ export const calloutEditsToPostUpdate = (
     (values.responseType === 'post' || values.responseType === 'link' || whiteboard)
   ) {
     written.add('contributionDefaults');
-    const responseDefaults = { ...(whiteboard && !textEdited ? {} : textDefaults), ...document };
+    const responseDefaults = {
+      ...(whiteboard && !textEdited ? {} : textDefaults),
+      ...responseDefaultDocument(values, initial),
+    };
     if (Object.keys(responseDefaults).length > 0) edit.responseDefaults = responseDefaults;
   }
 
@@ -232,18 +239,17 @@ export const capturedTemplatePostUpdate = async (
     delete edit.responsePolicy;
     edit.responseDefaults = (data.response_defaults as Record<string, unknown> | undefined) ?? {};
   }
-  const { defaultDisplayName, postDescription, whiteboardDraft, sourceWhiteboardId, clearWhiteboardContent } =
-    values.contributionDefaults;
+  const { defaultDisplayName, postDescription } = values.contributionDefaults;
   if (
     values.framingChip !== 'form' &&
     (changed('contributionDefaults') || changed('responseType')) &&
     ['post', 'memo', 'whiteboard'].includes(values.responseType)
   ) {
-    edit.responseDefaults = { display_name: defaultDisplayName, description: postDescription };
-    const board = whiteboardDraft?.whiteboardID ?? sourceWhiteboardId;
-    if (values.responseType === 'whiteboard' && (board || clearWhiteboardContent)) {
-      edit.responseDefaults.document = clearWhiteboardContent ? null : { docType: 'EXCALIDRAW', sourceDocument: board };
-    }
+    edit.responseDefaults = {
+      display_name: defaultDisplayName,
+      description: postDescription,
+      ...responseDefaultDocument(values, initial),
+    };
   }
   if (Object.keys(body).length > 0) content.templateBody = body;
   if (Object.keys(content).length > 0) edit.content = content;
