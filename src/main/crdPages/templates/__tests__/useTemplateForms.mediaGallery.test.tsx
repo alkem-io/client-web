@@ -19,6 +19,8 @@ vi.mock('@apollo/client', async importOriginal => ({
 }));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useCalloutCopyDocumentDraftMutation: () => [vi.fn()],
+  useRequestVisualUploadMutation: () => [vi.fn()],
   useWhiteboardCreateDraftMutation: () => [vi.fn()],
   useWhiteboardDeleteDocumentMutation: () => [vi.fn()],
   useWhiteboardDraftSourceDefaultLazyQuery: () => [vi.fn()],

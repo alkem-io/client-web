@@ -1,15 +1,21 @@
 import { useApolloClient } from '@apollo/client';
 import type { ReactNode } from 'react';
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useNativeCreateManagedTemplateMutation,
   useNativeUpdateManagedTemplateMutation,
+  useRequestVisualUploadMutation,
   useSettingsCaptureTemplateMutation,
   useSettingsSaveAsResolveSourceLazyQuery,
   useSettingsUpdateTemplatePostMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import { type TemplateInitInput, TemplateKind } from '@/core/apollo/generated-v2/graphql-schema';
+import {
+  DocDraftPurpose,
+  DocType,
+  type TemplateInitInput,
+  TemplateKind,
+} from '@/core/apollo/generated-v2/graphql-schema';
 import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ClassificationTemplateForm } from '@/crd/components/templates/forms/ClassificationTemplateForm';
@@ -27,9 +33,14 @@ import type {
 import type { MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
 import { fileIdFromUrl } from '@/crd/lib/utils';
 import { useWhiteboardDraft } from '@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft';
+import {
+  useCalloutDocumentDraft,
+  useOfficeDocumentImport,
+} from '@/main/crdPages/space/callout/useOfficeDocumentImport';
 import { type CalloutFormValues, useCrdCalloutForm } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
+import { uploadNativeFileId } from '@/main/crdPages/utils/uploadNativeFile';
 import { CalloutTemplateForm } from './CalloutTemplateForm';
-import { calloutEditsToPostUpdate } from './calloutTemplateEdits';
+import { calloutEditsToPostUpdate, capturedTemplatePostUpdate } from './calloutTemplateEdits';
 import { useReportTemplateFailure } from './settingsTemplates/useReportTemplateFailure';
 import { dropCachedTemplateLists, loadLiveTemplateSource } from './settingsTemplates/useSettingsSaveSpaceAsTemplate';
 import { WhiteboardTemplateFormConnector } from './WhiteboardTemplateFormConnector';
@@ -233,7 +244,7 @@ export type UseTemplateFormsResult = {
  * Post / Community Guidelines / Whiteboard / Space carry their values in `TemplateFormValues`; the
  * **Callout** body is large and reuses the live callout-authoring stack, so it lives in a dedicated
  * `useCrdCalloutForm` instance (rendered via `CalloutTemplateForm`). Space edit is profile-only
- * (re-capture isn't wired); CG edit can't add new references via that mutation (existing rows only).
+ * unless the editor selects a source to refresh; CG edit can't add new references via that mutation (existing rows only).
  */
 export function useTemplateForms({
   scopeId,
@@ -273,15 +284,33 @@ export function useTemplateForms({
   const [spaceCapturedStructure, setSpaceCapturedStructure] = useState<
     Extract<TemplateContent, { type: 'space' }> | undefined
   >(undefined);
-  // The Space template's `sourceSpaceId` at edit-open time — used on submit to decide whether to
-  // re-capture content from a new source (`updateTemplateFromSpace`) or just update the profile.
-  const [spaceSourceInitialSpaceId, setSpaceSourceInitialSpaceId] = useState<string | undefined>(undefined);
+  const [refreshSource, setRefreshSource] = useState<string>();
+  const spaceSourceRequest = useRef(0);
 
   const client = useApolloClient();
   const [createTemplate] = useNativeCreateManagedTemplateMutation({ update: dropCachedTemplateLists });
-  const [updateTemplate] = useNativeUpdateManagedTemplateMutation({ update: dropCachedTemplateLists });
+  const [updateTemplate] = useNativeUpdateManagedTemplateMutation({
+    update(cache, { data }, { variables }) {
+      if (variables?.source && data?.updateTemplate) {
+        cache.modify({
+          id: 'ROOT_QUERY',
+          fields: {
+            subtree(existing, { storeFieldName, DELETE }) {
+              if (!storeFieldName.startsWith('subtree(')) return existing;
+              const { root } = JSON.parse(storeFieldName.slice('subtree('.length, -1));
+              return root === variables.id ? DELETE : existing;
+            },
+          },
+        });
+      }
+      dropCachedTemplateLists(cache);
+    },
+  });
   const [captureTemplate] = useSettingsCaptureTemplateMutation({ update: dropCachedTemplateLists });
   const [updateTemplatePost] = useSettingsUpdateTemplatePostMutation();
+  const createDraft = useCalloutDocumentDraft();
+  const [requestUpload] = useRequestVisualUploadMutation();
+  const importOffice = useOfficeDocumentImport();
   const [resolveUrl] = useSettingsSaveAsResolveSourceLazyQuery();
   const notify = useNotification();
   const { t: translate } = useTranslation();
@@ -323,13 +352,14 @@ export function useTemplateForms({
   };
 
   const resetSpaceSourceState = () => {
+    spaceSourceRequest.current++;
     setSpaceSourceUrl('');
     setSpaceSourceUrlError(undefined);
     setSpaceSourceResolving(false);
     setSpaceSourceDisplayName(undefined);
     setSpaceSourceAvatarUrl(undefined);
     setSpaceCapturedStructure(undefined);
-    setSpaceSourceInitialSpaceId(undefined);
+    setRefreshSource(undefined);
   };
 
   const reset = (type: TemplateType, initial?: TemplateFormValues) => {
@@ -341,7 +371,6 @@ export function useTemplateForms({
     setErrors({});
     setPristine(true);
     resetSpaceSourceState();
-    if (initial && initial.type === 'space') setSpaceSourceInitialSpaceId(initial.sourceSpaceId);
     setOpen(true);
   };
   const openEdit = (
@@ -360,7 +389,6 @@ export function useTemplateForms({
     setPristine(true);
     resetSpaceSourceState();
     if (initial.type === 'space') {
-      setSpaceSourceInitialSpaceId(initial.sourceSpaceId);
       // Seed the captured-structure preview from the template's own contentSpace — no live-space
       // fetch (the back-fill effect only runs when `sourceSpaceId` is a real space, e.g. after the
       // user re-selects a source via the URL picker).
@@ -379,6 +407,7 @@ export function useTemplateForms({
     else calloutForm.reset();
     setErrors({});
     setPristine(true);
+    resetSpaceSourceState();
     setOpen(true);
   };
   const openEditCallout: UseTemplateFormsResult['openEditCallout'] = (
@@ -395,6 +424,7 @@ export function useTemplateForms({
     calloutForm.prefill(body);
     setErrors({});
     setPristine(true);
+    resetSpaceSourceState();
     setOpen(true);
   };
   const close = () => {
@@ -428,9 +458,11 @@ export function useTemplateForms({
       setSpaceSourceUrlError(t('form.space.urlLoader.errors.required'));
       return;
     }
+    const request = ++spaceSourceRequest.current;
     setSpaceSourceResolving(true);
     try {
       const { data, error } = await resolveUrl({ variables: { url: trimmed } });
+      if (spaceSourceRequest.current !== request) return;
       if (error) {
         setSpaceSourceUrlError(error.message);
         return;
@@ -442,18 +474,20 @@ export function useTemplateForms({
       }
       const resolvedSpaceId = result.node.id;
       const details = await loadLiveTemplateSource(client, resolvedSpaceId);
+      if (spaceSourceRequest.current !== request) return;
       if (!details?.canSaveAsTemplate) {
         setSpaceSourceUrlError(t('form.space.urlLoader.errors.noRights'));
         return;
       }
       setSourceDetails(details);
       setValues(prev => (prev.type === 'space' ? { ...prev, sourceSpaceId: resolvedSpaceId } : prev));
+      setRefreshSource(resolvedSpaceId);
       setPristine(false);
       setSpaceSourceUrl('');
     } catch (cause) {
-      report(cause);
+      if (spaceSourceRequest.current === request) report(cause);
     } finally {
-      setSpaceSourceResolving(false);
+      if (spaceSourceRequest.current === request) setSpaceSourceResolving(false);
     }
   };
 
@@ -473,8 +507,21 @@ export function useTemplateForms({
     };
   }, [open, editingSpaceSourceSpaceId, spaceSourceDisplayName, client]);
 
-  const applyCalloutEdits = async (body: string | undefined) => {
-    const { edit, unsaved } = calloutEditsToPostUpdate(calloutForm.values, calloutForm.initialValues);
+  const applyCalloutEdits = async (body: string | undefined, scope?: string) => {
+    const { edit, unsaved } = scope
+      ? {
+          edit: await capturedTemplatePostUpdate(calloutForm.values, calloutForm.initialValues, {
+            gallery: file => uploadNativeFileId(requestUpload, { owner: scope, destination: 'attachment' }, file),
+            office: file => importOffice(scope, file, undefined, DocDraftPurpose.TemplateDraft),
+            memo: (displayName, initialMarkdown) =>
+              createDraft(
+                { parent: scope, docType: DocType.Richtext, displayName, initialMarkdown },
+                DocDraftPurpose.TemplateDraft
+              ),
+          }),
+          unsaved: [],
+        }
+      : calloutEditsToPostUpdate(calloutForm.values, calloutForm.initialValues);
     if (Object.keys(edit).length > 0) {
       if (!body) throw new Error('The template has no body post');
       await updateTemplatePost({ variables: { id: body, ...edit } });
@@ -509,7 +556,7 @@ export function useTemplateForms({
       if (omissions.length > 0) notify(t('saveAs.omitted', { count: omissions.length }), 'warning');
     }
     if (current.tags.length > 0) await updateTemplate({ variables: { id: target.id, tags: current.tags } });
-    if (current.type === 'callout') await applyCalloutEdits(target.body);
+    if (current.type === 'callout') await applyCalloutEdits(target.body, scope);
   };
 
   const createInitializedTemplate = async (current: TemplateFormValues, scope: string) => {
@@ -538,14 +585,18 @@ export function useTemplateForms({
 
   const submitEdit = async (current: TemplateFormValues, id: string) => {
     const input = nativeTemplateInit(current);
-    await updateTemplate({
+    const source = current.type === 'space' && current.sourceSpaceId === refreshSource ? refreshSource : undefined;
+    const { data } = await updateTemplate({
       variables: {
         id,
         about: { displayName: current.name, description: current.description },
         tags: current.tags,
         init: input?.init,
+        ...(source && current.type === 'space' ? { source, recursive: current.recursive } : {}),
       },
     });
+    const omissions = data?.updateTemplate.omissions ?? [];
+    if (omissions.length > 0) notify(t('saveAs.omitted', { count: omissions.length }), 'warning');
     if (current.type === 'callout') await applyCalloutEdits(editCalloutId ?? undefined);
   };
 
@@ -600,14 +651,10 @@ export function useTemplateForms({
     const current = values;
     const editId = editTemplateId;
     if (
-      (intent === 'create' &&
-        !capturing &&
-        !nativeTemplateInit(current) &&
-        !(current.type === 'communityGuidelines' && createGuidelines)) ||
-      (intent === 'edit' &&
-        current.type === 'space' &&
-        current.sourceSpaceId &&
-        current.sourceSpaceId !== spaceSourceInitialSpaceId)
+      intent === 'create' &&
+      !capturing &&
+      !nativeTemplateInit(current) &&
+      !(current.type === 'communityGuidelines' && createGuidelines)
     ) {
       unavailable();
       return;

@@ -189,7 +189,7 @@ const CalloutTransferPanel = () => {
   const { t: tApp } = useTranslation();
   const {
     callout,
-    calloutsSetId,
+    space,
     calloutError,
     spaceError,
     calloutLoading,
@@ -213,11 +213,11 @@ const CalloutTransferPanel = () => {
       target={{
         label: t('transfer.calloutTransfer.targetLabel'),
         error: spaceError ? tApp(spaceError) : undefined,
-        resolved: Boolean(calloutsSetId),
+        resolved: Boolean(space),
         loading: spaceLoading,
         onResolve: handleSpaceSubmit,
       }}
-      canTransfer={Boolean(callout && calloutsSetId)}
+      canTransfer={Boolean(callout && space)}
       transferLoading={transferLoading}
       onTransfer={() => {
         void handleTransfer();

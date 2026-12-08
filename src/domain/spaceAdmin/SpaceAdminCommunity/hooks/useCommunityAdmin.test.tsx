@@ -4,22 +4,18 @@ import { GraphQLError } from 'graphql';
 import type { PropsWithChildren } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { downloadCsv } from '@/core/utils/csv/downloadCsv';
 import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
+import { useCommunityCsvExport } from '@/main/crdPages/topLevelPages/spaceSettings/community/useCommunityCsvExport';
+import { useCommunityTabData } from '@/main/crdPages/topLevelPages/spaceSettings/community/useCommunityTabData';
 
-// The applications/invitations lists are not repointed (requests); they stay mocked here.
-vi.mock('@/domain/access/ApplicationsAndInvitations/useRoleSetApplicationsAndInvitations', () => ({
-  default: vi.fn(() => ({
-    applications: [],
-    invitations: [],
-    platformInvitations: [],
-    applicationStateChange: vi.fn(),
-    invitationStateChange: vi.fn(),
-    deleteInvitation: vi.fn(),
-    deletePlatformInvitation: vi.fn(),
-    resendPlatformInvitation: vi.fn(),
-    loading: false,
-    errored: false,
-  })),
+vi.mock('@/core/utils/csv/downloadCsv', () => ({ downloadCsv: vi.fn() }));
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => vi.fn() }));
+vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
+  useCurrentUserContext: () => ({ userModel: undefined }),
+}));
+vi.mock('@/domain/access/ApplicationsAndInvitations/useResendPlatformInvitationAction', () => ({
+  useResendPlatformInvitationAction: () => ({ onResend: vi.fn(), resendingIds: new Set() }),
 }));
 
 import useCommunityAdmin from './useCommunityAdmin';
@@ -68,6 +64,29 @@ const membersPage = (members: Array<[Record<string, unknown>, string[]]>, endCur
     pageInfo: { __typename: 'PageInfo', hasNextPage: endCursor !== null, endCursor },
   },
 });
+const applicationsPage = (ids: string[], endCursor: string | null) => ({
+  requests: {
+    __typename: 'MembershipRequestConnection',
+    edges: ids.map(id => ({
+      __typename: 'MembershipRequestEdge',
+      node: {
+        __typename: 'MembershipRequest',
+        id,
+        direction: 'INBOUND',
+        state: 'NEW',
+        roles: ['member'],
+        email: null,
+        message: null,
+        answers: id === 'app-101' ? [{ question: 'Later question', value: 'Last answer' }] : [],
+        createdAt: '2026-01-01T00:00:00Z',
+        decidedAt: null,
+        availableEvents: [],
+        actor: { ...user(id), about: { ...about(id), location: null } },
+      },
+    })),
+    pageInfo: { __typename: 'PageInfo', hasNextPage: endCursor !== null, endCursor },
+  },
+});
 const adminReply = (can: { invite: boolean; manageMembers: boolean }, privileges: string[] = ['ASSIGN']) => ({
   node: {
     __typename: 'Space',
@@ -89,7 +108,7 @@ const setRolesReply = {
   },
 };
 
-function setup(replies: Record<string, Reply[]>) {
+function communityFixture(replies: Record<string, Reply[]>) {
   const requests: Request[] = [];
   const client = new ApolloClient({
     cache: createV2Cache(),
@@ -97,7 +116,12 @@ function setup(replies: Record<string, Reply[]>) {
       operation =>
         new Observable(observer => {
           requests.push({ operationName: operation.operationName, variables: operation.variables });
-          const reply = replies[operation.operationName]?.shift();
+          const pages = replies[operation.operationName];
+          const reply = pages
+            ? pages.shift()
+            : operation.operationName === 'MembershipRequests'
+              ? applicationsPage([], null)
+              : undefined;
           const timer = setTimeout(() => {
             if (!reply) observer.error(new Error(`Unexpected ${operation.operationName}`));
             else if ('errors' in reply) {
@@ -113,9 +137,14 @@ function setup(replies: Record<string, Reply[]>) {
     ),
   });
   const wrapper = ({ children }: PropsWithChildren) => <ApolloProvider client={client}>{children}</ApolloProvider>;
-  const hook = renderHook(() => useCommunityAdmin({ spaceId: 'space-1', roleSetId: 'rs-1' }), { wrapper });
   const named = (name: string) => requests.filter(r => r.operationName === name);
-  return { ...hook, requests, named };
+  return { wrapper, named };
+}
+
+function setup(replies: Record<string, Reply[]>) {
+  const { wrapper, named } = communityFixture(replies);
+  const hook = renderHook(() => useCommunityAdmin({ spaceId: 'space-1', roleSetId: 'rs-1' }), { wrapper });
+  return { ...hook, named };
 }
 
 const ROSTER: Array<[Record<string, unknown>, string[]]> = [
@@ -138,6 +167,65 @@ const standardReplies = (extra: Record<string, Reply[]> = {}) => ({
 });
 
 describe('useCommunityAdmin — roster (Query.members)', () => {
+  it('exports complete members, organizations and applications across server pages', async () => {
+    const firstMembers: Array<[Record<string, unknown>, string[]]> = Array.from({ length: 99 }, (_, index) => [
+      user(`u-${index + 1}`),
+      ['member'],
+    ]);
+    const { wrapper } = communityFixture({
+      ...standardReplies(),
+      SpaceCommunityMembers: [
+        membersPage([...firstMembers, [organization('o-1'), ['member']]], 'members-next'),
+        membersPage(
+          [
+            [user('u-100'), ['member']],
+            [organization('o-2'), ['member', 'lead']],
+          ],
+          null
+        ),
+      ],
+      MembershipRequests: [
+        applicationsPage(
+          Array.from({ length: 100 }, (_, index) => `app-${index + 1}`),
+          'requests-next'
+        ),
+        applicationsPage(['app-101'], null),
+      ],
+    });
+    const { result } = renderHook(
+      () => {
+        const community = useCommunityTabData('space-1', 'space-1');
+        return useCommunityCsvExport({ ...community, spaceDisplayName: 'Test space' });
+      },
+      { wrapper }
+    );
+
+    expect(result.current.exportDisabled).toBe(true);
+    await waitFor(() => expect(result.current.exportDisabled).toBe(false));
+    result.current.exportMembers();
+    result.current.exportOrganizations();
+    result.current.exportApplications();
+
+    const [members, organizations, applications] = vi
+      .mocked(downloadCsv)
+      .mock.calls.map(([csv]) => csv.trim().split('\r\n'));
+    expect(members).toEqual([
+      'displayName,email',
+      'u-1,u-1@example.org',
+      ...Array.from({ length: 99 }, (_, index) => `u-${index + 2},`),
+    ]);
+    expect(organizations).toEqual([
+      'displayName,role,url',
+      'o-1,member,/organization/o-1',
+      'o-2,lead,/organization/o-2',
+    ]);
+    expect(applications).toEqual([
+      'displayName,email,Later question,createdDate',
+      ...Array.from({ length: 100 }, (_, index) => `app-${index + 1},,,2026-01-01T00:00:00.000Z`),
+      'app-101,,Last answer,2026-01-01T00:00:00.000Z',
+    ]);
+  });
+
   it('reads every members page of the space and splits the roster by actorType', async () => {
     const fixture = setup({
       ...standardReplies(),

@@ -1,0 +1,75 @@
+query SearchOverlay($input: SearchInput!) {
+  search(input: $input) {
+    category
+    total
+    cursor
+    hits {
+      matched
+      node {
+        id
+        entityType
+        ... on Space {
+          ...NativeSpaceCard
+          depth
+        }
+        ... on Post {
+          url
+          createdAt
+          about {
+            displayName
+            description
+          }
+          author {
+            id
+            about {
+              displayName
+              avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+            }
+          }
+        }
+        ... on Document {
+          url
+          docType
+          updatedAt
+          documentAbout: about {
+            displayName
+          }
+          preview {
+            url
+          }
+        }
+        ... on User {
+          url
+          about {
+            displayName
+            tagline
+            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+          }
+        }
+        ... on Organization {
+          url
+          about {
+            displayName
+            tagline
+            avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+          }
+        }
+      }
+      space {
+        id
+        url
+        about {
+          displayName
+          avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
+        }
+      }
+      parentPost {
+        id
+        url
+        about {
+          displayName
+        }
+      }
+    }
+  }
+}
