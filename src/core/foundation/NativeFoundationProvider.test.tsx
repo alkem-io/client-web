@@ -260,6 +260,85 @@ describe('one foundation observation', () => {
     client.stop();
   });
 
+  // The server refuses a document with a field it does not declare yet (422), and that answer is not retried.
+  it.each([
+    { routeRead: 'answers', shown: 'OK' },
+    { routeRead: 'is refused too', shown: 'Response not successful: Received status code 422' },
+  ])(
+    'reads the cold Space route on its own after a refused startup, when that read $routeRead',
+    async ({ routeRead, shown }) => {
+      const path = '/example-space';
+      const space = {
+        __typename: 'Space',
+        id: 'example-space',
+        entityType: 'space',
+        kind: 'SPACE',
+        depth: 0,
+        url: path,
+        settings: {},
+        stages: [],
+      };
+      const refused = () =>
+        new Response(JSON.stringify({ errors: [{ message: 'invalid', extensions: { code: 'VALIDATION' } }] }), {
+          status: 422,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      const calls: string[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+          const { operationName } = JSON.parse(String(options?.body));
+          calls.push(operationName);
+          if (operationName === 'V2SpaceStartup') return refused();
+          if (operationName === 'NativeRouteResolution' && routeRead !== 'answers') return refused();
+          const data =
+            operationName === 'NativeRouteResolution'
+              ? {
+                  resolve: {
+                    __typename: 'ResolveResult',
+                    state: 'OK',
+                    matchedPrefix: path,
+                    remainder: [],
+                    ancestors: [],
+                    shellAncestors: [],
+                    node: space,
+                    closestReadable: null,
+                    space,
+                    spacePage: null,
+                    homepage: null,
+                  },
+                }
+              : foundationTestData();
+          return new Response(JSON.stringify({ data, extensions: { requestContext: anonymousContext } }), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        })
+      );
+      function Route() {
+        const route = routeResolutionQuery.useResult(routeResolutionVariables(path));
+        return <output>{route?.error?.message ?? route?.data?.resolve.state}</output>;
+      }
+      const { client } = createV2ApolloLifetime('/graphql').getSnapshot();
+      const view = render(
+        <ApolloProvider client={client}>
+          <MemoryRouter initialEntries={[path]}>
+            <NativeFoundationProvider coldSpacePath={path}>
+              {/* The route read alone: the page's own reads follow a resolved route. */}
+              <RouteWorkProviders routes={[{ path: '*', handle: { preparation: { ...spaceRoute, children: [] } } }]}>
+                <Route />
+              </RouteWorkProviders>
+            </NativeFoundationProvider>
+          </MemoryRouter>
+        </ApolloProvider>
+      );
+      // Without its own read the route keeps neither data nor an error, and the page keeps its loader.
+      expect(await screen.findByText(shown)).toBeInTheDocument();
+      expect(calls).toEqual(['V2SpaceStartup', 'V2Foundation', 'NativeRouteResolution']);
+      view.unmount();
+      client.stop();
+    }
+  );
+
   it('loads configuration with the viewer and reuses both on revisit', async () => {
     const requests: Array<{
       operationName: string;

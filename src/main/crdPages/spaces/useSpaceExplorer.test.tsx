@@ -626,9 +626,75 @@ describe('the native explorer search', () => {
     expect(result.current.hasMore).toBe(false);
   });
 
+  it('shows the not-available notice when search is off, sending the search once and keeping the page', async () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const requests: string[] = [];
+    const client = new ApolloClient({
+      cache: createV2Cache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            requests.push(operation.operationName);
+            if (operation.operationName === 'NativeConfiguration') {
+              observer.next({ data: { config: foundationTestData().config } });
+            } else if (operation.operationName === 'NativeSpaceExplorerSearch') {
+              // Search off: the root field answers UNAVAILABLE on its own path, with a 200.
+              observer.next({
+                data: null,
+                errors: [{ message: 'unavailable', path: ['search'], extensions: { code: 'UNAVAILABLE' } }],
+              });
+            } else {
+              observer.next({ data: rootSpaces([space('one', 0)]) });
+            }
+            observer.complete();
+          })
+      ),
+    });
+    render(
+      <ApolloProvider client={client}>
+        <NativeFoundationContext
+          value={{
+            data: memberFoundationTestData(),
+            loading: false,
+            error: undefined,
+            refetch: async () => ({}) as never,
+          }}
+        >
+          <MemoryRouter initialEntries={['/spaces']}>
+            <Error40XBoundary errorComponent={() => <p>Unexpected failure</p>}>
+              <SpaceExplorerPage />
+            </Error40XBoundary>
+          </MemoryRouter>
+        </NativeFoundationContext>
+      </ApolloProvider>
+    );
+    await screen.findByRole('heading', { name: 'Name one' });
+
+    const input = screen.getByPlaceholderText('spaces.searchPlaceholder');
+    fireEvent.change(input, { target: { value: 'energie' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await screen.findByText('tabs.unavailable');
+    expect(screen.queryByText('Unexpected failure')).not.toBeInTheDocument();
+    expect(requests.filter(name => name === 'NativeSpaceExplorerSearch')).toHaveLength(1);
+  });
+
   it('shows the not-available state when the server refuses the search, without failing the page', async () => {
     const refused = new ApolloError({
-      graphQLErrors: [{ message: 'Cannot query field "search"', extensions: { code: 'VALIDATION' } }],
+      graphQLErrors: [
+        {
+          message: 'Cannot query field "search"',
+          locations: [{ line: 2, column: 3 }],
+          extensions: { code: 'VALIDATION' },
+        },
+      ],
     });
     const { result } = searchSetup([tree([space('one', 0)]), refused]);
     await waitFor(() => expect(result.current.spaces).toHaveLength(1));

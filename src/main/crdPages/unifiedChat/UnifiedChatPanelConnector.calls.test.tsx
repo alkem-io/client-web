@@ -231,6 +231,21 @@ describe('UnifiedChatPanelConnector calls', () => {
     state.selectedConversationId = 'group';
     listProps = undefined;
     menuProps = undefined;
+    // The test browser has no WebRTC of its own.
+    vi.stubGlobal('RTCPeerConnection', class {});
+  });
+
+  it('says that calls need WebRTC where the browser has none, and opens no call', async () => {
+    eligible();
+    vi.stubGlobal('RTCPeerConnection', undefined);
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<UnifiedChatPanelConnector />);
+
+    await user.click(screen.getByRole('button', { name: 'call.startVideo' }));
+    await user.click(screen.getByRole('button', { name: 'call.startAudio' }));
+    expect(calls.openCall).not.toHaveBeenCalled();
+    expect(calls.notify).toHaveBeenCalledTimes(2);
+    expect(calls.notify).toHaveBeenLastCalledWith('call.webRtcUnavailable', 'error');
   });
 
   it('offers start-call controls before the options menu in an eligible group with no call', async () => {

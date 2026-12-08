@@ -17484,6 +17484,165 @@ export type PostContributionDeleteLinkMutationOptions = Apollo.BaseMutationOptio
   SchemaTypes.PostContributionDeleteLinkMutation,
   SchemaTypes.PostContributionDeleteLinkMutationVariables
 >;
+export const SearchOverlayDocument = gql`
+    query SearchOverlay($input: SearchInput!) {
+  search(input: $input) {
+    category
+    total
+    cursor
+    hits {
+      matched
+      node {
+        id
+        entityType
+        ... on Space {
+          ...NativeSpaceCard
+          depth
+        }
+        ... on Post {
+          url
+          createdAt
+          about {
+            displayName
+            description
+          }
+          author {
+            id
+            about {
+              displayName
+              avatar: facets(namespace: "profile", names: ["avatar"]) {
+                namespace
+                name
+                value
+              }
+            }
+          }
+        }
+        ... on Document {
+          url
+          docType
+          updatedAt
+          documentAbout: about {
+            displayName
+          }
+          preview {
+            url
+          }
+        }
+        ... on User {
+          url
+          about {
+            displayName
+            tagline
+            avatar: facets(namespace: "profile", names: ["avatar"]) {
+              namespace
+              name
+              value
+            }
+          }
+        }
+        ... on Organization {
+          url
+          about {
+            displayName
+            tagline
+            avatar: facets(namespace: "profile", names: ["avatar"]) {
+              namespace
+              name
+              value
+            }
+          }
+        }
+      }
+      space {
+        id
+        url
+        about {
+          displayName
+          avatar: facets(namespace: "profile", names: ["avatar"]) {
+            namespace
+            name
+            value
+          }
+        }
+      }
+      parentPost {
+        id
+        url
+        about {
+          displayName
+        }
+      }
+    }
+  }
+}
+    ${NativeSpaceCardFragmentDoc}`;
+
+/**
+ * __useSearchOverlayQuery__
+ *
+ * To run a query within a React component, call `useSearchOverlayQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSearchOverlayQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSearchOverlayQuery({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useSearchOverlayQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.SearchOverlayQuery, SchemaTypes.SearchOverlayQueryVariables> &
+    ({ variables: SchemaTypes.SearchOverlayQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.SearchOverlayQuery, SchemaTypes.SearchOverlayQueryVariables>(
+    SearchOverlayDocument,
+    options
+  );
+}
+export function useSearchOverlayLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<SchemaTypes.SearchOverlayQuery, SchemaTypes.SearchOverlayQueryVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.SearchOverlayQuery, SchemaTypes.SearchOverlayQueryVariables>(
+    SearchOverlayDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useSearchOverlaySuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<SchemaTypes.SearchOverlayQuery, SchemaTypes.SearchOverlayQueryVariables>
+): Apollo.UseSuspenseQueryResult<SchemaTypes.SearchOverlayQuery, SchemaTypes.SearchOverlayQueryVariables>;
+export function useSearchOverlaySuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.SearchOverlayQuery, SchemaTypes.SearchOverlayQueryVariables>
+): Apollo.UseSuspenseQueryResult<SchemaTypes.SearchOverlayQuery | undefined, SchemaTypes.SearchOverlayQueryVariables>;
+export function useSearchOverlaySuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.SearchOverlayQuery, SchemaTypes.SearchOverlayQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.SearchOverlayQuery, SchemaTypes.SearchOverlayQueryVariables>(
+    SearchOverlayDocument,
+    options
+  );
+}
+export type SearchOverlayQueryHookResult = ReturnType<typeof useSearchOverlayQuery>;
+export type SearchOverlayLazyQueryHookResult = ReturnType<typeof useSearchOverlayLazyQuery>;
+export type SearchOverlaySuspenseQueryHookResult = ReturnType<typeof useSearchOverlaySuspenseQuery>;
+export type SearchOverlayQueryResult = Apollo.QueryResult<
+  SchemaTypes.SearchOverlayQuery,
+  SchemaTypes.SearchOverlayQueryVariables
+>;
+export function refetchSearchOverlayQuery(variables: SchemaTypes.SearchOverlayQueryVariables) {
+  return { query: SearchOverlayDocument, variables: variables };
+}
 export const CalloutReactDocument = gql`
     mutation CalloutReact($post: UUID!, $emoji: String) {
   react(post: $post, emoji: $emoji) {
@@ -17875,6 +18034,94 @@ export type RequestOfficeReplacementMutationOptions = Apollo.BaseMutationOptions
   SchemaTypes.RequestOfficeReplacementMutation,
   SchemaTypes.RequestOfficeReplacementMutationVariables
 >;
+export const FlowStateSearchDocument = gql`
+    query FlowStateSearch($input: SearchInput!) {
+  search(input: $input) {
+    category
+    cursor
+    hits {
+      node {
+        id
+      }
+      parentPost {
+        id
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useFlowStateSearchQuery__
+ *
+ * To run a query within a React component, call `useFlowStateSearchQuery` and pass it any options that fit your needs.
+ * When your component renders, `useFlowStateSearchQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useFlowStateSearchQuery({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useFlowStateSearchQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.FlowStateSearchQuery, SchemaTypes.FlowStateSearchQueryVariables> &
+    ({ variables: SchemaTypes.FlowStateSearchQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.FlowStateSearchQuery, SchemaTypes.FlowStateSearchQueryVariables>(
+    FlowStateSearchDocument,
+    options
+  );
+}
+export function useFlowStateSearchLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<SchemaTypes.FlowStateSearchQuery, SchemaTypes.FlowStateSearchQueryVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.FlowStateSearchQuery, SchemaTypes.FlowStateSearchQueryVariables>(
+    FlowStateSearchDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useFlowStateSearchSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.FlowStateSearchQuery,
+    SchemaTypes.FlowStateSearchQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<SchemaTypes.FlowStateSearchQuery, SchemaTypes.FlowStateSearchQueryVariables>;
+export function useFlowStateSearchSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.FlowStateSearchQuery, SchemaTypes.FlowStateSearchQueryVariables>
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.FlowStateSearchQuery | undefined,
+  SchemaTypes.FlowStateSearchQueryVariables
+>;
+export function useFlowStateSearchSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.FlowStateSearchQuery, SchemaTypes.FlowStateSearchQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.FlowStateSearchQuery, SchemaTypes.FlowStateSearchQueryVariables>(
+    FlowStateSearchDocument,
+    options
+  );
+}
+export type FlowStateSearchQueryHookResult = ReturnType<typeof useFlowStateSearchQuery>;
+export type FlowStateSearchLazyQueryHookResult = ReturnType<typeof useFlowStateSearchLazyQuery>;
+export type FlowStateSearchSuspenseQueryHookResult = ReturnType<typeof useFlowStateSearchSuspenseQuery>;
+export type FlowStateSearchQueryResult = Apollo.QueryResult<
+  SchemaTypes.FlowStateSearchQuery,
+  SchemaTypes.FlowStateSearchQueryVariables
+>;
+export function refetchFlowStateSearchQuery(variables: SchemaTypes.FlowStateSearchQueryVariables) {
+  return { query: FlowStateSearchDocument, variables: variables };
+}
 export const ExplorerRootSpacesDocument = gql`
     query ExplorerRootSpaces($first: Int!, $after: String) {
   spaces(
