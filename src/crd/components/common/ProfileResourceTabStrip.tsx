@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { scrollIntoViewHorizontally } from '@/crd/lib/scrollIntoViewHorizontally';
 import { cn } from '@/crd/lib/utils';
 
 /**
@@ -41,7 +42,7 @@ export function ProfileResourceTabStrip({
   useEffect(() => {
     const active = buttonRefs.current[activeTab];
     if (active && scrollRef.current) {
-      active.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      scrollIntoViewHorizontally(active);
     }
   }, [activeTab]);
 
