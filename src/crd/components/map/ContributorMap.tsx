@@ -6,6 +6,9 @@ import { useTranslation } from 'react-i18next';
 import { AttributionControl, Map as MapLibreMap, type MapRef, Marker, Popup } from 'react-map-gl/maplibre';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
+import { type ContributorMapFixedView, isRenderableMapView } from './contributorMapView';
+
+export type { ContributorMapFixedView } from './contributorMapView';
 
 /**
  * Lazy MapLibre map for the contributor-collection callout (feature 008, R1/T013).
@@ -19,8 +22,10 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
  * the caller lists the rest under "no location data".
  *
  * Adds optional `fixedView` (admin-chosen camera) and `onViewChange`
- * (capture callback). `isRenderableMapView` and `resolveView` are exported pure
- * functions for use in tests and the capture UI.
+ * (capture callback). `resolveView` is an exported pure function for use in
+ * tests. `isRenderableMapView` lives in `contributorMapView.ts`: code outside
+ * the map uses it, and importing it from here would pull this file, and the
+ * map with it, into that code's chunk.
  */
 
 const POSITRON_STYLE = 'https://tiles.openfreemap.org/styles/positron';
@@ -74,43 +79,6 @@ export function groupOverlappingPins(pins: ContributorMapPin[], zoom: number): C
     }
   }
   return groups.map(({ group }) => group);
-}
-
-/**
- * Admin-fixed initial map view. Absent/null ⇒ automatic framing.
- * Mirrors the server shape (longitude, latitude, zoom) — three floats.
- */
-export type ContributorMapFixedView = {
-  longitude: number;
-  latitude: number;
-  zoom: number;
-};
-
-/**
- * Guard predicate. Returns true ONLY when all three
- * values are finite numbers within MapLibre's safe ranges:
- *  - latitude ∈ [−90, 90]
- *  - longitude ∈ [−180, 180]
- *  - zoom ∈ [0, 22]
- *
- * MapLibre throws at mount on any out-of-range value (especially lat > ±90),
- * which would crash the map for every viewer — including anonymous ones. An
- * invalid stored view always falls back to automatic framing; no clamping.
- */
-export function isRenderableMapView(v: ContributorMapFixedView | null | undefined): v is ContributorMapFixedView {
-  if (!v) return false;
-  const { longitude, latitude, zoom } = v;
-  return (
-    Number.isFinite(longitude) &&
-    Number.isFinite(latitude) &&
-    Number.isFinite(zoom) &&
-    latitude >= -90 &&
-    latitude <= 90 &&
-    longitude >= -180 &&
-    longitude <= 180 &&
-    zoom >= 0 &&
-    zoom <= 22
-  );
 }
 
 type ContributorMapProps = {
