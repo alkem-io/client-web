@@ -1,5 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { X } from 'lucide-react';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AttributionControl, Map as MapLibreMap, type MapRef, Marker, Popup } from 'react-map-gl/maplibre';
@@ -479,6 +480,10 @@ export default function ContributorMap({
         ref={mapRef}
         initialViewState={resolveView(fixedView, pins)}
         mapStyle={POSITRON_STYLE}
+        // maplibre-gl 6 ships its worker as a separate file; a bundler must be told where it is,
+        // or the library asks for a file no build emits and the map stays blank. Passed as a prop,
+        // not set with a static `maplibre-gl` import, so the library itself stays lazy-loaded.
+        workerUrl={maplibreWorkerUrl}
         style={{ width: '100%', height: '100%' }}
         // Disable the default (expanded) control and add an explicit COMPACT one;
         // `onLoad` then collapses it so the attribution starts as a small "ⓘ"
