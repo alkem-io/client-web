@@ -16,6 +16,7 @@ import { isNotServedYet, useNotServed, useWasNotServed } from '@/core/apollo/v2/
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import type { SpaceCardData } from '@/crd/components/space/SpaceCard';
 import type { SpacesFilterValue, SpaceTypeFilter } from '@/crd/components/space/SpaceExplorer';
+import { isSearchRefused } from '@/main/crdPages/search/isSearchRefused';
 import { nativeSpaceCard } from '@/main/crdPages/space/dataMappers/subspaceCardDataMapper';
 
 /** Legacy's page size when subspaces are shown, for the member view and for search (S:src/main/crdPages/spaces/
@@ -130,7 +131,8 @@ const useSpaceExplorer = () => {
     fetchPolicy: 'no-cache',
     skip: !shouldSearch,
   });
-  const searchNotServed = isNotServedYet(searchQuery.error);
+  // Search off or its index unreachable answers UNAVAILABLE on the search field: the not-available notice, not a failure.
+  const searchNotServed = isSearchRefused(searchQuery.error);
   const searchResults = searchQuery.data?.search.find(bucket => bucket.category === 'SPACES');
   const searchCursor = searchResults?.cursor;
   const searchSpaces = (searchResults?.hits ?? []).flatMap(({ node, matched }) => {

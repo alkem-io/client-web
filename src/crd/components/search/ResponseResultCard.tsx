@@ -1,5 +1,6 @@
 import { FileSpreadsheet, FileText, MessageSquare, Presentation, StickyNote } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import type { PostType } from '@/crd/components/search/PostResultCard';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
@@ -69,7 +70,11 @@ export function ResponseResultCard({ response, onClick }: ResponseResultCardProp
         </h4>
 
         {/* Snippet */}
-        <p className="line-clamp-2 text-caption text-muted-foreground flex-1">{response.snippet}</p>
+        <InlineMarkdown
+          content={response.snippet}
+          rawHtml="skip"
+          className="text-caption text-muted-foreground flex-1"
+        />
 
         {/* Parent context */}
         <div className="border-t border-border pt-2 flex items-center gap-1.5">

@@ -170,7 +170,11 @@ export function SpaceExplorer({
             <fieldset disabled={!onSearchTermsChange} className="min-w-0 flex-1 disabled:opacity-50">
               <TagsInput
                 value={searchTerms}
-                onChange={terms => onSearchTermsChange?.(terms)}
+                onChange={terms => {
+                  // The Type that follows from the new terms goes with them, so the search is sent once, for it.
+                  onTypeFilterChange?.(chosenTypeFilter ?? (terms.length > 0 ? 'all' : 'spaces'));
+                  onSearchTermsChange?.(terms);
+                }}
                 placeholder={t('spaces.searchPlaceholder')}
                 className="flex-1"
                 icon={<Search className="shrink-0 size-4 text-muted-foreground" />}

@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({ env: {} as { VITE_APP_LIVEKIT_SERVICE_URL?: string } }));
 
 vi.mock('@/main/env', () => ({ env: harness.env }));
 
-import { getCallConfig, isCallsConfigured } from './callConfig';
+import { getCallConfig, isCallsConfigured, isWebRtcAvailable } from './callConfig';
 
 describe('callConfig', () => {
   beforeEach(() => {
@@ -26,5 +26,21 @@ describe('callConfig', () => {
     harness.env.VITE_APP_LIVEKIT_SERVICE_URL = ' https://matrix.example.org/livekit/jwt \n';
     expect(getCallConfig().livekitServiceUrl).toBe('https://matrix.example.org/livekit/jwt');
     expect(isCallsConfigured()).toBe(true);
+  });
+});
+
+describe('isWebRtcAvailable', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('holds where the browser has peer connections', () => {
+    vi.stubGlobal('RTCPeerConnection', class {});
+    expect(isWebRtcAvailable()).toBe(true);
+  });
+
+  it('fails where the browser has none', () => {
+    vi.stubGlobal('RTCPeerConnection', undefined);
+    expect(isWebRtcAvailable()).toBe(false);
   });
 });

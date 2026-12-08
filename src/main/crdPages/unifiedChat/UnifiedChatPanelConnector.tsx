@@ -31,6 +31,7 @@ import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrent
 import { useMentionableContributors } from '@/main/crdPages/space/hooks/useMentionableContributors';
 import { buildUserNotificationSettingsUrl } from '@/main/routing/urlBuilders';
 import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
+import { isWebRtcAvailable } from '@/main/userMessaging/calls/callConfig';
 import { dismissCall } from '@/main/userMessaging/calls/callDismissalStore';
 import { openCall } from '@/main/userMessaging/calls/callOverlayStore';
 import { useLiveCalls } from '@/main/userMessaging/calls/useActiveCallRooms';
@@ -162,6 +163,11 @@ export const UnifiedChatPanelConnector = ({
     action: CallAction,
     media: CallMedia
   ) => {
+    if (!isWebRtcAvailable()) {
+      // The call UI would only show an error that names no cause.
+      notify(t('call.webRtcUnavailable'), 'error');
+      return;
+    }
     openCall({ matrixRoomId, intent: callIntentFor({ isGroup: conversation.isGroup, action, media }) });
   };
 
