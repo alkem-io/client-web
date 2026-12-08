@@ -10624,12 +10624,15 @@ export type V2MoveSpaceMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.V2MoveSpaceMutationVariables
 >;
 export const NativeCalloutTransferRouteDocument = gql`
-    query NativeCalloutTransferRoute($url: String!) {
+    query NativeCalloutTransferRoute($url: String!, $includeAncestors: Boolean! = false) {
   resolve(url: $url) {
     state
     remainder
     node {
       id
+      entityType
+    }
+    ancestors @include(if: $includeAncestors) {
       entityType
     }
   }
@@ -10649,6 +10652,7 @@ export const NativeCalloutTransferRouteDocument = gql`
  * const { data, loading, error } = useNativeCalloutTransferRouteQuery({
  *   variables: {
  *      url: // value for 'url'
+ *      includeAncestors: // value for 'includeAncestors'
  *   },
  * });
  */

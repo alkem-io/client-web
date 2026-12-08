@@ -1063,7 +1063,7 @@
       "source": "Start with wave3aSpaceThreeRequests.composedSDL, then replace posts.graphql with the served file at serverCommit. Both transfer operations validate against the served schema without an overlay."
     },
     "operationFiles": {
-      "src/domain/platformAdmin/management/transfer/transferCallout/TransferCallout.v2.graphql": "eb80a8f85fec7b9bf6c336b696cda9c0b53d569e491d0437751f04302b5637bb"
+      "src/domain/platformAdmin/management/transfer/transferCallout/TransferCallout.v2.graphql": "b6574b1d33f545c1de6e757f695a3f325fe93a425a559066671ad014669a9745"
     },
     "generation": "Run pnpm run codegen:v2 against the composed SDL. Remove only the five retired operations and their operation-specific legacy bindings."
   },

@@ -12337,6 +12337,7 @@ export type V2MoveSpaceMutation = {
 
 export type NativeCalloutTransferRouteQueryVariables = Exact<{
   url: Scalars['String']['input'];
+  includeAncestors?: Scalars['Boolean']['input'];
 }>;
 
 export type NativeCalloutTransferRouteQuery = {
@@ -12363,6 +12364,24 @@ export type NativeCalloutTransferRouteQuery = {
       | { __typename?: 'Template'; id: string; entityType: string }
       | { __typename?: 'User'; id: string; entityType: string }
       | null;
+    ancestors?: Array<
+      | { __typename?: 'Agent'; entityType: string }
+      | { __typename?: 'Classification'; entityType: string }
+      | { __typename?: 'Document'; entityType: string }
+      | { __typename?: 'Forum'; entityType: string }
+      | { __typename?: 'ForumCategory'; entityType: string }
+      | { __typename?: 'GenericActor'; entityType: string }
+      | { __typename?: 'GenericNode'; entityType: string }
+      | { __typename?: 'InnovationHub'; entityType: string }
+      | { __typename?: 'InnovationPack'; entityType: string }
+      | { __typename?: 'Member'; entityType: string }
+      | { __typename?: 'Organization'; entityType: string }
+      | { __typename?: 'Post'; entityType: string }
+      | { __typename?: 'Room'; entityType: string }
+      | { __typename?: 'Space'; entityType: string }
+      | { __typename?: 'Template'; entityType: string }
+      | { __typename?: 'User'; entityType: string }
+    >;
   };
 };
 

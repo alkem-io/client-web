@@ -9,11 +9,22 @@ const mockHandleApolloError = vi.fn();
 const mockTransfer = vi.fn();
 const source = { id: 'post-1', entityType: 'post' };
 const target = { id: 'space-2', entityType: 'space' };
-const resolve = (node: { id: string; entityType: string }, remainder: string[] = []) => ({
+const resolve = (
+  node: { id: string; entityType: string },
+  ancestors: { entityType: string }[] = [],
+  remainder: string[] = []
+) => ({
   state: 'OK',
   remainder,
   node,
+  ancestors,
 });
+const routes = new Map([
+  ['/source', resolve(source, [{ entityType: 'platform' }, { entityType: 'space' }])],
+  ['/target', resolve(target)],
+  ['/response', resolve({ id: 'response-1', entityType: 'post' }, [{ entityType: 'space' }, source])],
+  ['/hidden-parent', resolve(source)],
+]);
 
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => mockNotify }));
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({
@@ -24,8 +35,7 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useNativeCalloutTransferRouteQuery: ({ variables, skip }: { variables: { url: string }; skip: boolean }) => {
     const path = new URL(variables.url || '/', globalThis.location.origin).pathname;
     if (skip) return { loading: false };
-    const route =
-      path === '/source' ? resolve(source) : path === '/target' ? resolve(target) : resolve(source, ['wrong']);
+    const route = routes.get(path) ?? resolve(source, [{ entityType: 'space' }], ['wrong']);
     return { data: { resolve: route }, loading: false };
   },
   useNativeTransferCalloutMutation: () => [mockTransfer, { loading: false }],
@@ -92,4 +102,17 @@ describe('useTransferCallout', () => {
     await act(() => result.current.handleTransfer());
     expect(mockTransfer).not.toHaveBeenCalled();
   });
+
+  test.each(['/response', '/hidden-parent'])(
+    'does not transfer a post at %s without a visible non-post parent',
+    async path => {
+      const result = openTransfer();
+      act(() => result.current.handleCalloutSubmit(path));
+      expect(result.current.calloutError).toBe('pages.admin.transferCallout.urlNotCallout');
+      expect(result.current.callout).toBeUndefined();
+      expect(result.current.space).toEqual(target);
+      await act(() => result.current.handleTransfer());
+      expect(mockTransfer).not.toHaveBeenCalled();
+    }
+  );
 });

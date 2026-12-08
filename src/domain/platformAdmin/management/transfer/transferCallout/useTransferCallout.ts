@@ -22,7 +22,7 @@ const useTransferCallout = () => {
   const [spaceUrl, setSpaceUrl] = useState('');
 
   const source = useNativeCalloutTransferRouteQuery({
-    variables: { url: calloutUrl },
+    variables: { url: calloutUrl, includeAncestors: true },
     skip: !calloutUrl,
     fetchPolicy: 'network-only',
   });
@@ -35,8 +35,14 @@ const useTransferCallout = () => {
 
   const sourceRoute = source.loading || !calloutUrl ? undefined : source.data?.resolve;
   const destinationRoute = destination.loading || !spaceUrl ? undefined : destination.data?.resolve;
+  // Resolve lists ancestors root first and stops before a hidden parent.
+  const sourceParent = sourceRoute?.ancestors?.at(-1);
   const callout =
-    sourceRoute?.state === 'OK' && sourceRoute.remainder.length === 0 && sourceRoute.node?.entityType === 'post'
+    sourceRoute?.state === 'OK' &&
+    sourceRoute.remainder.length === 0 &&
+    sourceRoute.node?.entityType === 'post' &&
+    sourceParent &&
+    sourceParent.entityType !== 'post'
       ? sourceRoute.node
       : undefined;
   const space =

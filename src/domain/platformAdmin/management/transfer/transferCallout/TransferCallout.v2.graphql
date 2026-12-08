@@ -1,8 +1,9 @@
-query NativeCalloutTransferRoute($url: String!) {
+query NativeCalloutTransferRoute($url: String!, $includeAncestors: Boolean! = false) {
   resolve(url: $url) {
     state
     remainder
     node { id entityType }
+    ancestors @include(if: $includeAncestors) { entityType }
   }
 }
 
