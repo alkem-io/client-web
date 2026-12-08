@@ -1,4 +1,5 @@
 import { LayoutGrid } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HeaderLink } from '@/crd/layouts/components/HeaderLink';
 import type { CrdPlatformNavigationItem } from '@/crd/layouts/types';
@@ -13,9 +14,11 @@ type PlatformNavigationMenuProps = {
 
 export function PlatformNavigationMenu({ items, currentPath }: PlatformNavigationMenuProps) {
   const { t } = useTranslation('crd-layout');
+  // The links navigate inside the app, so no page load closes the menu: each link closes it.
+  const [open, setOpen] = useState(false);
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild={true}>
         <Button
           variant="ghost"
@@ -34,6 +37,7 @@ export function PlatformNavigationMenu({ items, currentPath }: PlatformNavigatio
               <li key={item.href}>
                 <HeaderLink
                   href={item.href}
+                  onClick={() => setOpen(false)}
                   className={cn(
                     'flex items-center gap-2 rounded-md px-2 py-2 text-sm transition-colors cursor-pointer',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
