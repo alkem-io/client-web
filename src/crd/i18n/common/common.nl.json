@@ -1128,6 +1128,7 @@
       "claim-missing": "Je hebt je Cleverbase identiteit nog niet geverifieerd. Controleer je identiteit en probeer het opnieuw of probeer een andere registratiemethode.",
       "invalid-credentials": "Het ingevoerde e-mailadres of wachtwoord is ongeldig. Controleer je gegevens en probeer het opnieuw. Probeer je je in plaats daarvan aan te melden? Je kunt dit doen door op de link hierboven te klikken.",
       "login-flow-account-exists": "Dit e-mailadres is al verbonden met een $t(common.account). Als je je eerder hebt aangemeld via LinkedIn, GitHub of Microsoft, gebruik dan die inlogmethode. Anders kun je ook je wachtwoord herstellen.",
+      "min-length": "Voer minstens {{min_length}} tekens in.",
       "oidc-account-linking-conflict": "Je probeerde door te gaan met {{provider}}, maar er bestaat al een account met dat e-mailadres. Log hieronder in op dat account om te bevestigen dat jij het bent - {{provider}} wordt dan aan dat account gekoppeld en je kunt voortaan op beide manieren inloggen.",
       "pick-password": "Kies een wachtwoord voor je $t(common.account)",
       "property-missing": "{{field}} is vereist.",

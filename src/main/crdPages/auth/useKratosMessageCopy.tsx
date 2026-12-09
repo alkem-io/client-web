@@ -132,6 +132,11 @@ export function useTranslateDescriptor() {
         default: descriptor.groups.default.map(translateInputMessages),
         password: descriptor.groups.password.map(translateInputMessages),
         rest: descriptor.groups.rest.map(translateInputMessages),
+        totp: { ...descriptor.groups.totp, inputs: descriptor.groups.totp.inputs.map(translateInputMessages) },
+        lookupSecret: {
+          ...descriptor.groups.lookupSecret,
+          inputs: descriptor.groups.lookupSecret.inputs.map(translateInputMessages),
+        },
         submit: descriptor.groups.submit.map(node => ({ ...node, label: translateButtonLabel(node.label) })),
         anchors: descriptor.groups.anchors.map(node => ({ ...node, label: translateButtonLabel(node.label) })),
       },
