@@ -110,6 +110,7 @@ export const v2TypePolicies: StrictTypedTypePolicies = {
       ]),
       spaceEvents: relayStylePagination(['space', 'from', 'to', 'includeSubspaces', 'first']),
       spaceActivity: relayStylePagination(['space', 'types', 'first']),
+      myTasks: relayStylePagination(['first']),
     },
   },
 };

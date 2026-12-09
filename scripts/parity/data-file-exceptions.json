@@ -8,9 +8,11 @@
     "dashboardPendingTestData.ts",
     "DashboardUnauthenticated.test.tsx",
     "nativeActivityFeed.test.ts",
-    "nativeTestClient.ts"
+    "nativeTestClient.ts",
+    "useMyTasks.ts",
+    "useMyTasks.test.tsx"
   ],
-  "src/main/crdPages/dashboard/v2": ["V2Dashboard.v2.graphql"],
+  "src/main/crdPages/dashboard/v2": ["V2Dashboard.v2.graphql", "V2MyTasks.v2.graphql"],
   "src/domain/InnovationPack/InnovationPackProfilePage": ["InnovationPackProfile.v2.graphql"],
   "src/main/crdPages/innovationPack": ["InnovationPackAdmin.v2.graphql"],
   "src/main/crdPages/innovationPack/__tests__": [

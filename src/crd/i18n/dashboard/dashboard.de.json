@@ -40,6 +40,10 @@
     "homeSpaceSettings": "Einstellungen des Home-Space",
     "private": "Privat"
   },
+  "myTasks": {
+    "title": "Meine Aufgaben",
+    "untitled": "Unbenannte Aufgabe"
+  },
   "activity": {
     "spacesTitle": "Letzte Aktivität in meinen Spaces",
     "personalTitle": "Meine letzte Aktivität",

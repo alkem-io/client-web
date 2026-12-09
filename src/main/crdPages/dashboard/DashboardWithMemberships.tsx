@@ -22,6 +22,7 @@ import { CampaignBanner } from '@/crd/components/dashboard/CampaignBanner';
 import { DashboardLayout } from '@/crd/components/dashboard/DashboardLayout';
 import { DashboardSidebar } from '@/crd/components/dashboard/DashboardSidebar';
 import { MyMembershipsPanel } from '@/crd/components/dashboard/MyMemberships/MyMembershipsPanel';
+import { MyTasksBlock } from '@/crd/components/dashboard/MyTasksBlock';
 import { RecentSpaces } from '@/crd/components/dashboard/RecentSpaces';
 import { TipsAndTricksDialog } from '@/crd/components/dashboard/TipsAndTricksDialog';
 import { UnreadSummaryRow } from '@/crd/components/dashboard/UnreadSummaryRow';
@@ -52,6 +53,7 @@ import { isVcCampaignTargeted, isVcCreationAvailable } from './isVcCampaignTarge
 import { NonActivityHomeSections } from './NonActivityHomeSections';
 import type { DashboardDialogType } from './useDashboardDialogs';
 import { useDashboardSidebar } from './useDashboardSidebar';
+import { useMyTasks } from './useMyTasks';
 
 type DashboardWithMembershipsProps = {
   dialogState: {
@@ -84,6 +86,7 @@ export default function DashboardWithMemberships({
   const { data: foundation } = useNativeFoundation();
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const [createVcOpen, setCreateVcOpen] = useState(false);
+  const myTasks = useMyTasks();
 
   // Phone-only unread rows: the same cache-first counts as the header chat badge and bell.
   const unreadMessagesCount = useUnreadConversationsCount();
@@ -359,6 +362,8 @@ export default function DashboardWithMemberships({
         )}
 
         {showCampaign && <CampaignBanner onAction={() => setCreateVcOpen(true)} />}
+
+        <MyTasksBlock {...myTasks} />
 
         {activityEnabled ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
