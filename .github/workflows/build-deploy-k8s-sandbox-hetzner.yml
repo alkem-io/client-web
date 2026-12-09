@@ -17,7 +17,9 @@ jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     env:
-      IMAGE: ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ github.sha }}
+      # Its own tag: the sandbox build bakes ARG_BUILD_ENVIRONMENT=sandbox in, so it must never share the plain sha tag
+      # that dev and test build without it (test reuses that tag when it is already pushed).
+      IMAGE: ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ github.sha }}-sandbox
     steps:
       - name: 'Checkout github Action'
         uses: actions/checkout@v7

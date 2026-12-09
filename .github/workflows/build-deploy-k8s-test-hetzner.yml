@@ -28,9 +28,16 @@ jobs:
           login-server: ${{ secrets.REGISTRY_LOGIN_SERVER }}
           username: ${{ secrets.REGISTRY_USERNAME }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
+      # The tag is the commit sha, and dev builds it with the same arguments: an image already in the registry is this
+      # commit's build (the test nightly redeploys a develop commit the dev deployment already built). Sandbox pushes
+      # its own -sandbox tag, so it is never picked up here.
       - run: |
-          docker build -f Dockerfile . -t "$IMAGE"
-          docker push "$IMAGE"
+          if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "already pushed: alkemio-web:$GITHUB_SHA, build skipped"
+          else
+            docker build -f Dockerfile . -t "$IMAGE"
+            docker push "$IMAGE"
+          fi
 
       - name: Install Kubectl
         uses: azure/setup-kubectl@v5.2.0
