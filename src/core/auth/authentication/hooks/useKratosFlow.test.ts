@@ -322,6 +322,60 @@ describe('useKratosFlow', () => {
     });
   });
 
+  describe('403 — the settings flow needs a fresher session', () => {
+    const loginUrl =
+      'http://localhost:3400/ory/kratos/public/self-service/login/browser?aal=aal2&return_to=http%3A%2F%2Flocalhost%3A3400%2Fself-service%2Fsettings%2Fbrowser%3Freturn_to%3D%252Fuser%252Fx%252Fsettings%252Fsecurity';
+    const pageUrl = 'http://localhost:3400/user/x/settings/security';
+
+    const rejectWith403 = (id: string) =>
+      mockCreateBrowserSettingsFlow.mockRejectedValue({
+        response: {
+          status: 403,
+          data: {
+            error: { id, code: 403, status: 'Forbidden', details: { redirect_browser_to: loginUrl } },
+            redirect_browser_to: loginUrl,
+          },
+        },
+        message: 'Request failed with status code 403',
+      });
+
+    it('returns to the current page after a second step asked by session_aal2_required', async () => {
+      const originalLocation = window.location;
+      const replaceMock = vi.fn();
+      Object.defineProperty(window, 'location', { value: { href: pageUrl, replace: replaceMock }, writable: true });
+      rejectWith403('session_aal2_required');
+
+      renderHook(() => useKratosFlow(FlowTypeName.Settings, undefined));
+
+      await waitFor(() => {
+        expect(replaceMock).toHaveBeenCalledTimes(1);
+      });
+      const target = new URL(replaceMock.mock.calls[0][0]);
+      expect(`${target.origin}${target.pathname}`).toBe(
+        'http://localhost:3400/ory/kratos/public/self-service/login/browser'
+      );
+      expect(target.searchParams.get('aal')).toBe('aal2');
+      expect(target.searchParams.get('return_to')).toBe(pageUrl);
+
+      Object.defineProperty(window, 'location', { value: originalLocation, writable: true });
+    });
+
+    it('follows any other 403 target unchanged (session_refresh_required)', async () => {
+      const originalLocation = window.location;
+      const replaceMock = vi.fn();
+      Object.defineProperty(window, 'location', { value: { href: pageUrl, replace: replaceMock }, writable: true });
+      rejectWith403('session_refresh_required');
+
+      renderHook(() => useKratosFlow(FlowTypeName.Settings, undefined));
+
+      await waitFor(() => {
+        expect(replaceMock).toHaveBeenCalledWith(loginUrl);
+      });
+
+      Object.defineProperty(window, 'location', { value: originalLocation, writable: true });
+    });
+  });
+
   // A failure with no HTTP response at all — CORS rejection, DNS/network
   // failure, aborted request — used to take no branch whatsoever: no error was
   // stored and nothing structured was logged, so the consumer only failed

@@ -159,6 +159,47 @@ describe('adaptTwoStepVerification', () => {
     });
   });
 
+  describe('lastRealFactor', () => {
+    const withoutKey = (flow: SettingsFlow): SettingsFlow =>
+      ({
+        ...flow,
+        ui: {
+          ...flow.ui,
+          nodes: flow.ui.nodes.filter(
+            (node: UiNode) => (node.attributes as UiNodeInputAttributes).name !== 'webauthn_remove'
+          ),
+        },
+      }) as SettingsFlow;
+    const withoutAuthenticator = (flow: SettingsFlow): SettingsFlow =>
+      ({
+        ...flow,
+        ui: { ...flow.ui, nodes: flow.ui.nodes.filter((node: UiNode) => node.group !== 'totp') },
+      }) as SettingsFlow;
+    const confirmedCodes = (flow: SettingsFlow) =>
+      withLookup(flow, ['lookup_secret_regenerate', 'lookup_secret_disable']);
+
+    it('is true for one authenticator, or one key, beside confirmed recovery codes', () => {
+      expect(
+        adaptTwoStepVerification(confirmedCodes(withoutKey(enrolledSecondFactorSettingsFlow))).lastRealFactor
+      ).toBe(true);
+      expect(
+        adaptTwoStepVerification(confirmedCodes(withoutAuthenticator(enrolledSecondFactorSettingsFlow))).lastRealFactor
+      ).toBe(true);
+    });
+
+    it('is false while another authenticator or key remains', () => {
+      expect(adaptTwoStepVerification(confirmedCodes(enrolledSecondFactorSettingsFlow)).lastRealFactor).toBe(false);
+    });
+
+    it('is false without confirmed recovery codes', () => {
+      const model = adaptTwoStepVerification(
+        withLookup(withoutKey(enrolledSecondFactorSettingsFlow), ['lookup_secret_regenerate'])
+      );
+
+      expect(model.lastRealFactor).toBe(false);
+    });
+  });
+
   it('keeps flow messages only when a second-factor method produced them', () => {
     const message = { id: 1050001, type: 'success', text: 'Your changes have been saved!' };
     const flow = (active: string) =>

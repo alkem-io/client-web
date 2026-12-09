@@ -118,7 +118,17 @@ const useKratosFlow = <Name extends FlowTypeName>(
         // `error.id === 'session_refresh_required'` and a login-flow URL in
         // `redirect_browser_to`. Follow the redirect so the user re-authenticates;
         // Kratos will then return to the Settings flow.
-        window.location.replace(redirectTarget);
+        //
+        // A missing second step (`session_aal2_required`) is the exception: its
+        // `return_to` is Kratos's own settings-flow URL with the gateway prefix
+        // stripped, a path the client does not serve. Return to this page instead.
+        if (flowTypeName === FlowTypeName.Settings && response.data.error?.id === 'session_aal2_required') {
+          const target = new URL(redirectTarget);
+          target.searchParams.set('return_to', window.location.href);
+          window.location.replace(target.toString());
+        } else {
+          window.location.replace(redirectTarget);
+        }
       } else if (response.status === 401 && flowTypeName === FlowTypeName.Settings) {
         // The identity provider's session has lapsed (`session_inactive`)
         // while the platform's BFF session is still alive and renewing itself.

@@ -25,6 +25,7 @@ export const kratosMessageTranslationKeys: Record<string, string> = {
   '4000007': 'login-flow-account-exists',
   '4000006': 'invalid-credentials',
   '4000002': 'claim-missing',
+  '4000003': 'min-length',
   '1040009': 'pick-password',
   '1010016': 'oidc-account-linking-conflict',
   '4010011': 'account-disabled',

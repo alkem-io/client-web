@@ -55,10 +55,11 @@ export function NativeFoundationProvider({ children, coldSpacePath }: PropsWithC
         ? new ApolloError({ graphQLErrors: errors })
         : undefined;
   const retained = isSessionStoreUnavailable(error);
-  const startupData = startup.data ?? (retained ? startup.previousData : undefined);
+  // A failed refetch can answer data without its viewer: that counts as no data.
+  const startupData = [startup.data, retained ? startup.previousData : undefined].find(result => result?.viewer);
   const data = shareStartup
     ? startupData && { viewer: startupData.viewer, config: startupData.config }
-    : (viewer.data ?? (retained ? viewer.previousData : undefined));
+    : [viewer.data, retained ? viewer.previousData : undefined].find(result => result?.viewer);
   return (
     <NativeFoundationContext
       value={{
