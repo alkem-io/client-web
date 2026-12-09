@@ -1,9 +1,9 @@
 # The storage of an upload owner that is not a space, on server-go (map dispositions about-meta-screens and
 # actor-credential-screens: requestUpload names the owner, whose bucket is its nearest ancestor-or-self with one; no
 # bucket id is served, hard rule 14). The limits are the platform's (Config.storage, the ticket carries the bucket's
-# own); the upload verdict is the owner's FILE_UPLOAD privilege where its face serves one (PostCan, TemplateCan,
-# ActorCan.privileges). Packs, hubs, the platform and an account serve no upload verdict (H-platform-d1), so the
-# server's requestUpload decides and its refusal shows.
+# own); the upload verdict is the owner's FILE_UPLOAD privilege where its face serves one (TemplateCan,
+# ActorCan.privileges; a post's is read by NativeStoragePostOwner). Packs, hubs, the platform and an account serve
+# no upload verdict (H-platform-d1), so the server's requestUpload decides and its refusal shows.
 query NativeStorageOwner($id: UUID!) {
   config {
     storage {
@@ -13,11 +13,6 @@ query NativeStorageOwner($id: UUID!) {
   }
   node(id: $id) {
     id
-    ... on Post {
-      can {
-        privileges
-      }
-    }
     ... on Template {
       can {
         privileges
@@ -37,6 +32,24 @@ query NativeStorageOwner($id: UUID!) {
       can {
         privileges
       }
+    }
+  }
+}
+
+# The storage of a post or callout owner (a callout is a post). node(id) answers a post as a card, whose
+# PostCan.privileges server-go refuses (UNAVAILABLE): a card carries only the privileges its face rules selected.
+# post(id) reads the post itself, whose PostCan.privileges is its whole privilege set.
+query NativeStoragePostOwner($id: UUID!) {
+  config {
+    storage {
+      maxFileSize
+      allowedMime
+    }
+  }
+  post(id: $id) {
+    id
+    can {
+      privileges
     }
   }
 }
