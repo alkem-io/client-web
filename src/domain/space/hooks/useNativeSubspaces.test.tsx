@@ -15,6 +15,7 @@ const child = (id: string): NativeSubspaceCardFragment => ({
   url: `/spaces/${id}`,
   status: 'ACTIVE',
   isContentPublic: false,
+  audience: 'RESTRICTED',
   pinned: true,
   tags: ['shared'],
   about: {

@@ -24,6 +24,7 @@ const card = (index: number, pinned = index === 1, sortOrder = index, name = `Ch
   pinned,
   subspaceSortOrder: sortOrder,
   isContentPublic: index !== 2,
+  audience: 'PUBLIC',
   status: 'ACTIVE',
   tags: [],
   about: { ...aboutFacetFixture(), __typename: 'About', displayName: name, tagline: null },
