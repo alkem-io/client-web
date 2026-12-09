@@ -16,7 +16,8 @@
  */
 import { describe, expect, test } from 'vitest';
 import type { ContributorMapPin } from './ContributorMap';
-import { groupOverlappingPins, isRenderableMapView, resolveView } from './ContributorMap';
+import { groupOverlappingPins, resolveView } from './ContributorMap';
+import { isRenderableMapView } from './contributorMapView';
 
 // ---------------------------------------------------------------------------
 // Helpers

@@ -53,6 +53,7 @@ vi.mock('@/main/userMessaging/matrix/matrixRooms', () => ({
   CLIENT_SYNC: 'sync',
   ROOM_UNREAD_NOTIFICATIONS: 'Room.UnreadNotifications',
   notificationCount: () => 0,
+  isConversationRoom: () => true,
   resolveMatrixRoomId: async (_client: unknown, alkemioRoomId: string) => `!${alkemioRoomId}:hs`,
   // The header count lists the joined native rooms: `!<alkemio room id>:<homeserver>`.
   nativeEntityId: (matrixId: string) => matrixId.slice(1, matrixId.indexOf(':')),

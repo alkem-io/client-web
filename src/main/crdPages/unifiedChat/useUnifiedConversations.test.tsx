@@ -35,6 +35,8 @@ const matrixPeer = `@${peer}:test.example`;
 const directId = 'e72ccb1f-a775-4558-beed-8c9065c02e56';
 const groupId = 'ac7bab56-b8be-4632-b0bd-9f9bb2d502b3';
 const pendingId = '9d2eaab3-94e1-4254-8e07-9b24bbdc494b';
+const contentId = '3b0e5a4c-6d1f-4c6e-9a57-2f1c8f0d7b11';
+const spaceId = '5c9d2f7e-8a31-4b6d-b0c4-7e2a9d1f3c55';
 const at = Date.parse('2026-01-01T00:00:00Z');
 
 const makeClient = () => createClient({ baseUrl: 'https://test.example', userId: me });
@@ -160,6 +162,54 @@ describe('useUnifiedConversations', () => {
     rerender();
     expect(result.current.list.totalUnreadCount).toBe(1);
     expect(result.current.badge).toBe(1);
+  });
+
+  it('lists only conversations: a room of a Space that a page keeps in sync is not one', () => {
+    const client = makeClient();
+    const direct = storeRoom(client, directId, 'join');
+    const group = storeRoom(client, groupId, 'join', 'Project group');
+    // The updates room of the open Space, as the platform serves it: named after the Space and placed in it.
+    const content = storeRoom(client, contentId, 'join', 'TEST Space Phoenix');
+    const space = `!${spaceId}:test.example`;
+    content.currentState.setStateEvents([
+      new MatrixEvent({
+        type: EventType.SpaceParent,
+        room_id: content.roomId,
+        state_key: space,
+        content: { via: ['test.example'], canonical: true },
+      }),
+      new MatrixEvent({
+        type: 'io.alkemio.room_context',
+        room_id: content.roomId,
+        state_key: '',
+        content: { owning_space_id: space },
+      }),
+    ]);
+    for (const room of [direct, group, content]) room.setUnreadNotificationCount(NotificationCountType.Total, 1);
+    const event = new MatrixEvent({ type: EventType.Direct, content: { [matrixPeer]: [direct.roomId] } });
+    client.store.storeAccountDataEvents([event]);
+    setActiveClient(client);
+    for (const id of [directId, groupId, contentId]) mocks.summaries.set(id, { unreadCount: 1 });
+
+    const { result } = renderHook(() => ({
+      list: useUnifiedConversations(),
+      badge: useUnreadConversationsCount(),
+    }));
+
+    expect(result.current.list.conversations.map(({ id, isGroup }) => ({ id, isGroup }))).toEqual([
+      { id: directId, isGroup: false },
+      { id: groupId, isGroup: true },
+    ]);
+    expect(result.current.list.totalUnreadCount).toBe(2);
+    expect(result.current.badge).toBe(2);
+
+    // The SDK keeps the room after the page that showed it is gone, and a later sync still reaches the list.
+    act(() => {
+      content.setUnreadNotificationCount(NotificationCountType.Total, 5);
+      client.emit(ClientEvent.Room, content);
+    });
+    expect(result.current.list.conversations.map(({ id }) => id)).toEqual([directId, groupId]);
+    expect(result.current.badge).toBe(2);
   });
 
   it('shows a group avatar through the authenticated v1 media request (PX-GAP-18)', async () => {

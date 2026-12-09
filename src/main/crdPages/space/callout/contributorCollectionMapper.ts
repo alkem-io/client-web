@@ -4,7 +4,7 @@ import {
   ContributorCollectionView,
   type CreateCalloutContributorsSettingsInput,
 } from '@/core/apollo/generated/graphql-schema';
-import { isRenderableMapView } from '@/crd/components/map/ContributorMap';
+import { isRenderableMapView } from '@/crd/components/map/contributorMapView';
 import type {
   ContributorCollectionConfig,
   ContributorMapFixedViewConfig,
