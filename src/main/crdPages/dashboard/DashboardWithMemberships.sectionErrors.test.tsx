@@ -92,6 +92,13 @@ test('a failing section is reported and the rest of the dashboard still renders'
       viewer: { __typename: 'Viewer', id: 'user-1', actor: { __typename: 'User', id: 'user-1', memberships: [] } },
     }),
     V2DashboardFeedSpaces: () => ({ spaces: { __typename: 'SpaceConnection', edges: [] } }),
+    V2MyTasks: () => ({
+      myTasks: {
+        __typename: 'PostConnection',
+        edges: [],
+        pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: null },
+      },
+    }),
   });
   render(
     <ApolloProvider client={native.client}>

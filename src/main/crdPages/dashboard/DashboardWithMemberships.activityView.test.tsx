@@ -44,6 +44,7 @@ vi.mock('@/domain/community/userCurrent/useHomeSpaceSettings', () => ({
   useHomeSpaceSettings: () => ({ homeSpaceId: undefined, membershipSettingsUrl: '/settings/membership' }),
 }));
 
+vi.mock('./useMyTasks', () => ({ useMyTasks: () => ({ tasks: [], hasMore: false, onShowMore: () => {} }) }));
 vi.mock('./useDashboardSidebar', () => ({
   useDashboardSidebar: () => ({ menuItems: [], resourceSections: [] }),
 }));

@@ -20378,6 +20378,34 @@ export type V2DashboardWelcomeSpaceQuery = {
   };
 };
 
+export type V2MyTasksQueryVariables = Exact<{
+  first: Scalars['Int']['input'];
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+export type V2MyTasksQuery = {
+  __typename?: 'Query';
+  myTasks: {
+    __typename?: 'PostConnection';
+    edges: Array<{
+      __typename?: 'PostEdge';
+      cursor: string;
+      node: {
+        __typename?: 'Post';
+        id: string;
+        url?: string | null;
+        about: { __typename?: 'About'; displayName?: string | null };
+        space?: {
+          __typename?: 'Space';
+          id: string;
+          about: { __typename?: 'About'; displayName?: string | null };
+        } | null;
+      };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+};
+
 export type V2HomepageQueryVariables = Exact<{
   id: Scalars['UUID']['input'];
 }>;

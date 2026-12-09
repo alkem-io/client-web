@@ -16192,6 +16192,93 @@ export type V2DashboardWelcomeSpaceQueryResult = Apollo.QueryResult<
 export function refetchV2DashboardWelcomeSpaceQuery(variables: SchemaTypes.V2DashboardWelcomeSpaceQueryVariables) {
   return { query: V2DashboardWelcomeSpaceDocument, variables: variables };
 }
+export const V2MyTasksDocument = gql`
+    query V2MyTasks($first: Int!, $after: String) {
+  myTasks(first: $first, after: $after) {
+    edges {
+      cursor
+      node {
+        id
+        url
+        about {
+          displayName
+        }
+        space {
+          id
+          about {
+            displayName
+          }
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+    `;
+
+/**
+ * __useV2MyTasksQuery__
+ *
+ * To run a query within a React component, call `useV2MyTasksQuery` and pass it any options that fit your needs.
+ * When your component renders, `useV2MyTasksQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useV2MyTasksQuery({
+ *   variables: {
+ *      first: // value for 'first'
+ *      after: // value for 'after'
+ *   },
+ * });
+ */
+export function useV2MyTasksQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables> &
+    ({ variables: SchemaTypes.V2MyTasksQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>(V2MyTasksDocument, options);
+}
+export function useV2MyTasksLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>(
+    V2MyTasksDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useV2MyTasksSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>
+): Apollo.UseSuspenseQueryResult<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>;
+export function useV2MyTasksSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>
+): Apollo.UseSuspenseQueryResult<SchemaTypes.V2MyTasksQuery | undefined, SchemaTypes.V2MyTasksQueryVariables>;
+export function useV2MyTasksSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>(
+    V2MyTasksDocument,
+    options
+  );
+}
+export type V2MyTasksQueryHookResult = ReturnType<typeof useV2MyTasksQuery>;
+export type V2MyTasksLazyQueryHookResult = ReturnType<typeof useV2MyTasksLazyQuery>;
+export type V2MyTasksSuspenseQueryHookResult = ReturnType<typeof useV2MyTasksSuspenseQuery>;
+export type V2MyTasksQueryResult = Apollo.QueryResult<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>;
+export function refetchV2MyTasksQuery(variables: SchemaTypes.V2MyTasksQueryVariables) {
+  return { query: V2MyTasksDocument, variables: variables };
+}
 export const V2HomepageDocument = gql`
     query V2Homepage($id: UUID!) {
   node(id: $id) {

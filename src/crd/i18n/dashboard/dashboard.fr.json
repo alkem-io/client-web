@@ -40,6 +40,10 @@
     "homeSpaceSettings": "Paramètres de l'espace d'accueil",
     "private": "Privé"
   },
+  "myTasks": {
+    "title": "Mes tâches",
+    "untitled": "Tâche sans titre"
+  },
   "activity": {
     "spacesTitle": "Dernière activité dans mes Espaces",
     "personalTitle": "Ma dernière activité",
