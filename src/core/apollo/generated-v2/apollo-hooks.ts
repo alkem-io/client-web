@@ -14450,11 +14450,6 @@ export const NativeStorageOwnerDocument = gql`
   }
   node(id: $id) {
     id
-    ... on Post {
-      can {
-        privileges
-      }
-    }
     ... on Template {
       can {
         privileges
@@ -14555,6 +14550,109 @@ export type NativeStorageOwnerQueryResult = Apollo.QueryResult<
 >;
 export function refetchNativeStorageOwnerQuery(variables: SchemaTypes.NativeStorageOwnerQueryVariables) {
   return { query: NativeStorageOwnerDocument, variables: variables };
+}
+export const NativeStoragePostOwnerDocument = gql`
+    query NativeStoragePostOwner($id: UUID!) {
+  config {
+    storage {
+      maxFileSize
+      allowedMime
+    }
+  }
+  post(id: $id) {
+    id
+    can {
+      privileges
+    }
+  }
+}
+    `;
+
+/**
+ * __useNativeStoragePostOwnerQuery__
+ *
+ * To run a query within a React component, call `useNativeStoragePostOwnerQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNativeStoragePostOwnerQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNativeStoragePostOwnerQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useNativeStoragePostOwnerQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.NativeStoragePostOwnerQuery,
+    SchemaTypes.NativeStoragePostOwnerQueryVariables
+  > &
+    ({ variables: SchemaTypes.NativeStoragePostOwnerQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.NativeStoragePostOwnerQuery, SchemaTypes.NativeStoragePostOwnerQueryVariables>(
+    NativeStoragePostOwnerDocument,
+    options
+  );
+}
+export function useNativeStoragePostOwnerLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.NativeStoragePostOwnerQuery,
+    SchemaTypes.NativeStoragePostOwnerQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.NativeStoragePostOwnerQuery, SchemaTypes.NativeStoragePostOwnerQueryVariables>(
+    NativeStoragePostOwnerDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useNativeStoragePostOwnerSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.NativeStoragePostOwnerQuery,
+    SchemaTypes.NativeStoragePostOwnerQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.NativeStoragePostOwnerQuery,
+  SchemaTypes.NativeStoragePostOwnerQueryVariables
+>;
+export function useNativeStoragePostOwnerSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeStoragePostOwnerQuery,
+        SchemaTypes.NativeStoragePostOwnerQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.NativeStoragePostOwnerQuery | undefined,
+  SchemaTypes.NativeStoragePostOwnerQueryVariables
+>;
+export function useNativeStoragePostOwnerSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NativeStoragePostOwnerQuery,
+        SchemaTypes.NativeStoragePostOwnerQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.NativeStoragePostOwnerQuery,
+    SchemaTypes.NativeStoragePostOwnerQueryVariables
+  >(NativeStoragePostOwnerDocument, options);
+}
+export type NativeStoragePostOwnerQueryHookResult = ReturnType<typeof useNativeStoragePostOwnerQuery>;
+export type NativeStoragePostOwnerLazyQueryHookResult = ReturnType<typeof useNativeStoragePostOwnerLazyQuery>;
+export type NativeStoragePostOwnerSuspenseQueryHookResult = ReturnType<typeof useNativeStoragePostOwnerSuspenseQuery>;
+export type NativeStoragePostOwnerQueryResult = Apollo.QueryResult<
+  SchemaTypes.NativeStoragePostOwnerQuery,
+  SchemaTypes.NativeStoragePostOwnerQueryVariables
+>;
+export function refetchNativeStoragePostOwnerQuery(variables: SchemaTypes.NativeStoragePostOwnerQueryVariables) {
+  return { query: NativeStoragePostOwnerDocument, variables: variables };
 }
 export const NativePlatformStorageDocument = gql`
     query NativePlatformStorage {

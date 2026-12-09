@@ -19115,12 +19115,25 @@ export type NativeStorageOwnerQuery = {
     | { __typename?: 'InnovationPack'; id: string }
     | { __typename?: 'Member'; id: string }
     | { __typename?: 'Organization'; id: string; can: { __typename?: 'ActorCan'; privileges: Array<string> } }
-    | { __typename?: 'Post'; id: string; can: { __typename?: 'PostCan'; privileges: Array<string> } }
+    | { __typename?: 'Post'; id: string }
     | { __typename?: 'Room'; id: string }
     | { __typename?: 'Space'; id: string }
     | { __typename?: 'Template'; id: string; can: { __typename?: 'TemplateCan'; privileges: Array<string> } }
     | { __typename?: 'User'; id: string; can: { __typename?: 'ActorCan'; privileges: Array<string> } }
     | null;
+};
+
+export type NativeStoragePostOwnerQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type NativeStoragePostOwnerQuery = {
+  __typename?: 'Query';
+  config: {
+    __typename?: 'Config';
+    storage: { __typename?: 'StorageLimits'; maxFileSize: number; allowedMime: Array<string> };
+  };
+  post?: { __typename?: 'Post'; id: string; can: { __typename?: 'PostCan'; privileges: Array<string> } } | null;
 };
 
 export type NativePlatformStorageQueryVariables = Exact<{ [key: string]: never }>;

@@ -2,6 +2,7 @@ import type { ApolloError } from '@apollo/client';
 import {
   useNativePlatformStorageQuery,
   useNativeStorageOwnerQuery,
+  useNativeStoragePostOwnerQuery,
   useSpaceStorageQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { isNotServedYet } from '@/core/apollo/hooks/nativeErrorWording';
@@ -146,6 +147,9 @@ const WITH_VERDICT: ReadonlySet<StorageConfigLocation> = new Set([
   'organization',
 ]);
 
+/** Locations whose owner is a post (a callout is one): read through post(id), since node(id) refuses a post card's privileges. */
+const POST_OWNER: ReadonlySet<StorageConfigLocation> = new Set(['callout', 'post']);
+
 const refused = (error: ApolloError): StorageConfigProvided => ({
   storageConfig: {
     storageBucketId: '',
@@ -173,9 +177,14 @@ const useStorageConfig = ({ locationType, skip, ...options }: StorageConfigOptio
 
   const owner = ownerOf(locationType, options as Partial<Record<string, unknown>>);
   const withVerdict = WITH_VERDICT.has(locationType);
-  const { data: ownerData, error: ownerError } = useNativeStorageOwnerQuery({
+  const postOwner = POST_OWNER.has(locationType);
+  const { data: nodeOwnerData, error: nodeOwnerError } = useNativeStorageOwnerQuery({
     variables: { id: owner ?? '' },
-    skip: skip || !withVerdict || !owner,
+    skip: skip || !withVerdict || postOwner || !owner,
+  });
+  const { data: postOwnerData, error: postOwnerError } = useNativeStoragePostOwnerQuery({
+    variables: { id: owner ?? '' },
+    skip: skip || !postOwner || !owner,
   });
   const { data: platformData, error: platformError } = useNativePlatformStorageQuery({
     skip: skip || locationType === 'space' || withVerdict || (locationType !== 'platform' && !owner),
@@ -199,7 +208,9 @@ const useStorageConfig = ({ locationType, skip, ...options }: StorageConfigOptio
   }
 
   if (withVerdict) {
-    const node = ownerData?.node;
+    const ownerData = postOwner ? postOwnerData : nodeOwnerData;
+    const ownerError = postOwner ? postOwnerError : nodeOwnerError;
+    const node = postOwner ? postOwnerData?.post : nodeOwnerData?.node;
     const can = node && 'can' in node ? node.can : undefined;
     if (owner && ownerData && can) {
       return {
