@@ -441,6 +441,70 @@ describe('one foundation observation', () => {
     client.stop();
   });
 
+  // A failed refetch whose body still carries data (errorPolicy 'all') can leave the viewer out; no reader may get it.
+  // The session store's own 503 carries no data, so the earlier result stays.
+  it.each([
+    { failure: 'a server error', status: 500, code: 'INTERNAL', partial: true, shown: 'no data' },
+    {
+      failure: 'a session-store outage',
+      status: 503,
+      code: 'SESSION_STORE_UNAVAILABLE',
+      partial: false,
+      shown: '00000000-0000-0000-0000-000000000051',
+    },
+  ])('never hands out data without a viewer after $failure', async ({ status, code, partial, shown }) => {
+    const data = memberFoundationTestData();
+    let failing = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        failing
+          ? new Response(
+              JSON.stringify({
+                data: partial ? { config: data.config, viewer: null } : undefined,
+                errors: [{ message: 'Failed', extensions: { code } }],
+                extensions: { requestContext: memberContext },
+              }),
+              { status, headers: { 'Content-Type': 'application/json' } }
+            )
+          : new Response(JSON.stringify({ data, extensions: { requestContext: memberContext } }), {
+              headers: { 'Content-Type': 'application/json' },
+            })
+      )
+    );
+    function Viewer() {
+      const foundation = useNativeFoundation();
+      return (
+        <>
+          <output>
+            {foundation.loading ? 'pending' : `${foundation.data?.viewer.id ?? 'no data'} ${foundation.error?.message}`}
+          </output>
+          <button type="button" onClick={() => void foundation.refetch().catch(() => undefined)}>
+            Retry
+          </button>
+        </>
+      );
+    }
+    const { client } = createV2ApolloLifetime('/graphql').getSnapshot();
+    const view = render(
+      <ApolloProvider client={client}>
+        <MemoryRouter initialEntries={['/spaces']}>
+          <NativeFoundationProvider>
+            <Viewer />
+          </NativeFoundationProvider>
+        </MemoryRouter>
+      </ApolloProvider>
+    );
+    expect(await screen.findByText(`${data.viewer.id} undefined`)).toBeInTheDocument();
+    failing = true;
+    fireEvent.click(screen.getByText('Retry'));
+    expect(
+      await screen.findByText(`${shown} Response not successful: Received status code ${status}`)
+    ).toBeInTheDocument();
+    view.unmount();
+    client.stop();
+  });
+
   it('keeps unsupported homepage authorization as an error rather than a null homepage', async () => {
     const fetch = vi.fn(
       async () =>
