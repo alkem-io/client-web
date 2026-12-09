@@ -215,8 +215,7 @@
     "orgInvitationDialog": {
       "title": "Uitnodiging voor {{organizationName}}",
       "accept": "Accepteren",
-      "role": "Rol",
-      "spacesToJoin": "Bij acceptatie wordt de organisatie lid van: {{spaces}}"
+      "role": "Rol"
     },
     "orgAssociateInvitationsSection": "Uitnodigingen als betrokkene",
     "orgAssociateApplicationsSection": "Aanvragen als betrokkene",

@@ -219,7 +219,7 @@ export type UseTemplateFormsResult = {
    * Fire the create mutation directly for an arbitrary values object (used by duplicate / import-from-library).
    * Not validated, not wrapped in a transition — the caller owns the spinner. Rejects on failure. Not for callout.
    */
-  submitValues: (values: TemplateFormValues) => Promise<void>;
+  createInitializedTemplate: (values: TemplateFormValues, scope: string) => Promise<string | undefined>;
   // ── Callout-specific (the callout body lives in a dedicated `useCrdCalloutForm` instance) ──
   /** Open the create dialog for a Callout template, optionally pre-filled (used by Duplicate and "save callout as template"). */
   openCreateCallout: (prefill?: {
@@ -330,18 +330,24 @@ export function useTemplateForms({
 
   const [deleteDraft] = useWhiteboardDeleteDocumentMutation();
   const framingDraft = calloutForm.values.framingWhiteboardDraft;
-  const committedDraft = useRef<string>(undefined);
+  const committedCallout = useRef<CalloutFormValues>(undefined);
   const discardFraming = async () => {
     if (framingDraft) await deleteDraft({ variables: { id: framingDraft.whiteboardID } });
     calloutForm.setField('framingWhiteboardDraft', undefined);
-    committedDraft.current = undefined;
     return true;
   };
   const [openFraming, loadingFraming] = useLoadingState(async () => {
     const memo = calloutForm.values.framingChip === 'memo';
     const sourceDocument = memo ? calloutForm.values.editMeta?.memoId : calloutForm.values.editMeta?.whiteboardId;
     const sourceKey = `${calloutForm.values.framingChip}:${sourceDocument ?? ''}`;
-    if (sourceKey === framingDraft?.sourceKey) return framingDraft;
+    if (framingDraft && sourceKey === framingDraft.sourceKey) {
+      const committed = committedCallout.current;
+      if (committed?.framingWhiteboardDraft?.whiteboardID === framingDraft.whiteboardID) {
+        // The editor can save new content under the same draft ID.
+        committedCallout.current = { ...committed, framingWhiteboardDraft: undefined };
+      }
+      return framingDraft;
+    }
     if (!scopeId) return undefined;
     if (framingDraft) await discardFraming();
     const id = await createDraft(
@@ -557,19 +563,21 @@ export function useTemplateForms({
   }, [open, editingSpaceSourceSpaceId, spaceSourceDisplayName, client]);
 
   const applyCalloutEdits = async (body: string | undefined, scope?: string) => {
+    const values = calloutForm.values;
     const { edit, unsaved } = scope
       ? {
-          edit: await capturedTemplatePostUpdate(calloutForm.values, calloutForm.initialValues, {
+          edit: await capturedTemplatePostUpdate(values, committedCallout.current ?? calloutForm.initialValues, {
             gallery: file => uploadNativeFileId(requestUpload, { owner: scope, destination: 'attachment' }, file),
             office: file => importOffice(scope, file, undefined, DocDraftPurpose.TemplateDraft),
           }),
           unsaved: [],
         }
-      : calloutEditsToPostUpdate(calloutForm.values, calloutForm.initialValues);
+      : calloutEditsToPostUpdate(values, calloutForm.initialValues);
     if (Object.keys(edit).length > 0) {
       if (!body) throw new Error('The template has no body post');
       await updateTemplatePost({ variables: { id: body, ...edit } });
     }
+    if (scope) committedCallout.current = values;
     if (unsaved.length > 0) {
       notify(intent === 'create' ? t('saveAs.calloutEditsNotSaved') : translate(NOT_AVAILABLE_YET_KEY), 'warning');
     }
@@ -596,15 +604,15 @@ export function useTemplateForms({
       if (!data) throw new Error('createTemplate returned no result');
       const { node, omissions } = data.createTemplate;
       target = { id: node.id, body: 'body' in node ? node.body?.id : undefined };
+      committedCallout.current = undefined;
       setCaptured(target);
       if (omissions.length > 0) notify(t('saveAs.omitted', { count: omissions.length }), 'warning');
     }
     if (current.tags.length > 0) await updateTemplate({ variables: { id: target.id, tags: current.tags } });
-    if (current.type === 'callout' && (!framingDraft || committedDraft.current !== framingDraft.whiteboardID)) {
+    if (current.type === 'callout') {
       await applyCalloutEdits(target.body, scope);
-      committedDraft.current = framingDraft?.whiteboardID;
+      if (framingDraft) await discardFraming();
     }
-    if (current.type === 'callout' && framingDraft) await discardFraming();
   };
 
   const createInitializedTemplate = async (current: TemplateFormValues, scope: string) => {
@@ -619,16 +627,6 @@ export function useTemplateForms({
     });
     if (!data) throw new Error('createTemplate returned no result');
     return data.createTemplate.node.id;
-  };
-
-  const submitValues = async (current: TemplateFormValues) => {
-    if (!scopeId) throw new Error('No template catalogue');
-    const id = await createInitializedTemplate(current, scopeId);
-    if (!id) {
-      unavailable();
-      return;
-    }
-    if (current.tags.length) await updateTemplate({ variables: { id, tags: current.tags } });
   };
 
   const submitEdit = async (current: TemplateFormValues, id: string) => {
@@ -853,7 +851,7 @@ export function useTemplateForms({
     openCreate: type => (type === 'callout' ? openCreateCallout() : reset(type)),
     openCreatePrefilled: initial => reset(initial.type, initial),
     openEdit,
-    submitValues,
+    createInitializedTemplate,
     openCreateCallout,
     openEditCallout,
     submitCalloutCopy: async () => {

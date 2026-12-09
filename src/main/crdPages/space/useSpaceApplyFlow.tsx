@@ -134,7 +134,7 @@ export function useSpaceApplyFlow({
       const { data } = await readJoinPreview({ variables: { id: spaceId } });
       const node = data?.node;
       if (!node || !('membership' in node) || !node.membership) {
-        notify(t('apollo.errors.userMessages.operations.notAvailableYet'), 'error');
+        notify(t('components.application-button.joinPreviewUnavailable'), 'error');
         return;
       }
       const spaces = node.membership.wouldJoin;

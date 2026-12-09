@@ -1,5 +1,5 @@
 import { defer } from 'lodash-es';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActorType, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import {
@@ -273,12 +273,7 @@ const InvitationDetailContainer = ({
           {t('pendingMemberships.orgInvitationDialog.role')}: {roleText}
         </p>
       )}
-      {(isOrg || isVC) && (
-        <JoiningSpaceLinks
-          label={t('pendingMemberships.orgInvitationDialog.spacesToJoin', { spaces: '' }).trim()}
-          spaces={spacesToJoin}
-        />
-      )}
+      {(isOrg || isVC) && <JoiningSpaceLinks spaces={spacesToJoin} />}
     </div>
   );
 
@@ -335,15 +330,10 @@ const CrdPendingMembershipsDialog = () => {
   const isDialogOpen = Object.values(PendingMembershipsDialogType).includes(openDialog?.type ?? '');
   const isPendingMembershipsList = openDialog?.type === PendingMembershipsDialogType.PendingMembershipsList;
 
-  const { invitations, applications, orgInvitations, orgApplications, loading, refetch } = usePendingMemberships({
+  const { invitations, applications, orgInvitations, orgApplications, loading } = usePendingMemberships({
     skip: !isDialogOpen,
+    fetchPolicy: 'cache-and-network',
   });
-
-  useEffect(() => {
-    if (isPendingMembershipsList) {
-      refetch();
-    }
-  }, [isPendingMembershipsList, refetch]);
 
   // Organization invitations (062) — their own dialog, not the Space InvitationDetailContainer
   // below (which hydrates a Space and has no organization-shaped equivalent).

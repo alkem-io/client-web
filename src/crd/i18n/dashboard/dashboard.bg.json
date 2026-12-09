@@ -215,8 +215,7 @@
     "orgInvitationDialog": {
       "title": "Покана за {{organizationName}}",
       "accept": "Приеми",
-      "role": "Роля",
-      "spacesToJoin": "При приемане се присъединява към: {{spaces}}"
+      "role": "Роля"
     },
     "orgAssociateInvitationsSection": "Покани за асоцииран",
     "orgAssociateApplicationsSection": "Кандидатури за асоцииран",

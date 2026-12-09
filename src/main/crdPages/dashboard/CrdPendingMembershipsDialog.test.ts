@@ -1,5 +1,35 @@
-import { describe, expect, it } from 'vitest';
-import { classifyInvitations, resolveInvitationSpaceUri } from './CrdPendingMembershipsDialog';
+import { ApolloClient, ApolloLink, ApolloProvider, InMemoryCache, Observable } from '@apollo/client';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { createElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import { V2PendingMembershipsDocument } from '@/core/apollo/generated-v2/apollo-hooks';
+import type { V2PendingMembershipsQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import {
+  PendingMembershipsDialogProvider,
+  PendingMembershipsDialogType,
+  usePendingMembershipsDialog,
+} from '@/domain/community/pendingMembership/PendingMembershipsDialogContext';
+import CrdPendingMembershipsDialog, {
+  classifyInvitations,
+  resolveInvitationSpaceUri,
+} from './CrdPendingMembershipsDialog';
+import { pendingSpaceRequest } from './dashboardPendingTestData';
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, values?: { space?: string }) => values?.space ?? key,
+    i18n: { language: 'en' },
+  }),
+}));
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
+vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
+  useCurrentUserContext: () => ({ isAuthenticated: true }),
+}));
+vi.mock('@/crd/components/dashboard/InvitationDetailDialog', () => ({
+  InvitationDetailDialog: ({ open, title }: { open: boolean; title: string }) =>
+    open ? createElement('h2', null, title) : null,
+}));
 
 // MembershipRequest.actor.actorType is the invited actor's type (user | organization | virtual_contributor).
 type Fixture = { id: string; actor: { actorType: string } | null };
@@ -47,4 +77,65 @@ describe('resolveInvitationSpaceUri (T014 — org accept does not navigate)', ()
   it('returns undefined when the space has no route for the viewer', () => {
     expect(resolveInvitationSpaceUri('user', null)).toBeUndefined();
   });
+});
+
+it('loads a direct invitation detail when the cached pending list does not include it', async () => {
+  const cached: V2PendingMembershipsQuery = {
+    viewer: { __typename: 'Viewer', id: 'viewer', pendingInvitations: [], pendingApplications: [] },
+  };
+  const request = pendingSpaceRequest('fresh-invitation', {}, { availableEvents: ['accept', 'reject'] });
+  const cache = new InMemoryCache();
+  cache.writeQuery({ query: V2PendingMembershipsDocument, data: cached });
+  const reads = vi.fn();
+  const client = new ApolloClient({
+    cache,
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          if (operation.operationName === 'V2PendingMemberships') {
+            reads();
+            observer.next({ data: { viewer: { ...cached.viewer, pendingInvitations: [request] } } });
+          } else {
+            expect(operation.operationName).toBe('SpaceGuidelines');
+            observer.next({ data: { node: null } });
+          }
+          observer.complete();
+        })
+    ),
+  });
+  function OpenFromInbox() {
+    const { setOpenDialog } = usePendingMembershipsDialog();
+    return createElement(
+      'button',
+      {
+        type: 'button',
+        onClick: () => setOpenDialog({ type: PendingMembershipsDialogType.InvitationView, invitationId: request.id }),
+      },
+      'Open invitation'
+    );
+  }
+  const mounted = render(
+    createElement(ApolloProvider, {
+      client,
+      children: createElement(
+        MemoryRouter,
+        null,
+        createElement(PendingMembershipsDialogProvider, {
+          children: [
+            createElement(OpenFromInbox, { key: 'open' }),
+            createElement(CrdPendingMembershipsDialog, { key: 'dialog' }),
+          ],
+        })
+      ),
+    })
+  );
+  try {
+    expect(reads).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Open invitation' }));
+    expect(await screen.findByRole('heading', { name: 'A Space' })).toBeVisible();
+    expect(reads).toHaveBeenCalledTimes(1);
+  } finally {
+    mounted.unmount();
+    client.stop();
+  }
 });

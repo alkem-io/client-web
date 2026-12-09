@@ -10,6 +10,7 @@ import {
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
+import { membershipRoleLabel } from '@/crd/components/contributor/settings/MembershipRoleMenu';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { type OrgRowData, UserOrganizationsTabView } from '@/crd/components/user/settings/UserOrganizationsTabView';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
@@ -105,7 +106,7 @@ const CrdUserOrganizationsTab = () => {
         description={
           pendingDisassociate?.role
             ? t('user.membership.leave.roleDescription', {
-                role: pendingDisassociate.role,
+                role: membershipRoleLabel(t, pendingDisassociate.role, 'organizations'),
                 spaceName: pendingDisassociate.displayName,
               })
             : t('user.organizations.disassociate.dialogDescription', { name: pendingDisassociate?.displayName ?? '' })

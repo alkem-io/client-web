@@ -1,6 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createInstance } from 'i18next';
+import { I18nextProvider } from 'react-i18next';
 import { describe, expect, it, vi } from 'vitest';
+import contributorSettingsEn from '@/crd/i18n/contributorSettings/contributorSettings.en.json';
 import { MembershipsSection } from '../MembershipsSection';
 import type { MembershipRowData, MembershipsSectionLabels } from '../MembershipsSection.types';
 
@@ -64,6 +67,39 @@ const renderSection = (overrides: Partial<Parameters<typeof MembershipsSection>[
   render(<MembershipsSection {...props} />);
   return props;
 };
+
+describe('MembershipsSection role actions', () => {
+  it('names the step-down action for each space and displays role labels while submitting the original role', async () => {
+    const i18n = createInstance();
+    await i18n.init({ lng: 'en', resources: { en: { 'crd-contributorSettings': contributorSettingsEn } } });
+    const onLeave = vi.fn();
+    const rows = ROWS.map(row => ({ ...row, heldRoles: ['admin', 'custom-role'] }));
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MembershipsSection
+          rows={rows}
+          totalShown={rows.length}
+          totalUnfiltered={rows.length}
+          search=""
+          filter="all"
+          onSearchChange={vi.fn()}
+          onFilterChange={vi.fn()}
+          onClearFilters={vi.fn()}
+          onLeave={onLeave}
+          labels={buildLabels('user')}
+          canStepDown={true}
+        />
+      </I18nextProvider>
+    );
+
+    const user = userEvent.setup();
+    expect(screen.getByRole('button', { name: 'Step down from a role in Garden Space' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Step down from a role in Garden Patch' }));
+    expect(screen.getByRole('menuitem', { name: 'custom-role' })).toBeVisible();
+    await user.click(screen.getByRole('menuitem', { name: 'Admin' }));
+    expect(onLeave).toHaveBeenCalledExactlyOnceWith(rows[1], 'admin');
+  });
+});
 
 describe('MembershipsSection', () => {
   it.each(['user', 'organisation'] as const)('renders every row with its role label (%s labels)', owner => {

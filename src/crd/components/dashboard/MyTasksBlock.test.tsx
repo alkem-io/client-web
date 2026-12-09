@@ -28,8 +28,8 @@ describe('MyTasksBlock', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  test('a task without a name is labelled as untitled', () => {
-    render(<MyTasksBlock tasks={[{ id: 'c', href: '/c' }]} hasMore={false} onShowMore={vi.fn()} />);
+  test.each([undefined, ''])('a task with name %s is labelled as untitled', name => {
+    render(<MyTasksBlock tasks={[{ id: 'c', name, href: '/c' }]} hasMore={false} onShowMore={vi.fn()} />);
     expect(screen.getByRole('link', { name: 'myTasks.untitled' }).getAttribute('href')).toBe('/c');
   });
 

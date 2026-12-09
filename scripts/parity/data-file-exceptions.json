@@ -186,6 +186,7 @@
   "src/main/crdPages/topLevelPages/common": ["usePublicProfileHosted.ts"],
   "src/main/crdPages/topLevelPages/organizationPages/settings/membership": ["OrganizationMemberships.v2.graphql"],
   "src/main/crdPages/topLevelPages/vcPages/creationWizard": ["VcWizardSpaces.v2.graphql"],
+  "src/main/crdPages/topLevelPages/vcPages/settings/membership": ["useVcMembershipTabData.test.ts"],
   "src/main/crdPages/topLevelPages/admin/_shared/__tests__": ["useAdminCatalogues.test.tsx"],
   "src/main/crdPages/topLevelPages/admin/_shared": ["useAdminCatalogues.ts", "usePromotion.ts"],
   "src/main/crdPages/topLevelPages/admin/authorizationPolicies": ["NativeAccessInspection.v2.graphql"],

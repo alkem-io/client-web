@@ -697,6 +697,7 @@
       "formerMember": "Voormalig lid"
     },
     "application-button": {
+      "joinPreviewUnavailable": "De Spaces waarvan je lid zou worden, konden niet worden geladen. Probeer het opnieuw.",
       "acceptInvitation": {
         "full": "Je bent uitgenodigd om $t(common.member) te worden van deze $t(common.space). Klik hier om te accepteren",
         "short": "Uitnodiging accepteren"
@@ -734,7 +735,7 @@
       "goToSpace": "Ga naar $t(common.space)",
       "goToSubspace": "Ga naar $t(common.subspace)",
       "join": "Word lid",
-      "joinSpacesPreview": "Je wordt lid van deze ruimtes.",
+      "joinSpacesPreview": "Je wordt lid van deze Spaces.",
       "joinSpaceFirst": {
         "full": "Om $t(common.member) van deze $t(common.subspace) te worden, word je eerst $t(common.member) van de bovenliggende $t(common.space)",
         "short": "Wordt eerst $t(common.member) van de bovenliggende $t(common.space)"

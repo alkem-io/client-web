@@ -215,8 +215,7 @@
     "orgInvitationDialog": {
       "title": "Invitation pour {{organizationName}}",
       "accept": "Accepter",
-      "role": "Rôle",
-      "spacesToJoin": "L'acceptation entraîne l'adhésion à : {{spaces}}"
+      "role": "Rôle"
     },
     "orgAssociateInvitationsSection": "Invitations en tant qu’Associé",
     "orgAssociateApplicationsSection": "Candidatures en tant qu’Associé",

@@ -22,6 +22,7 @@ import type {
 import { RoleName } from '@/core/apollo/generated-v2/legacy-vocabulary';
 import { markdownToPlainText } from '@/core/ui/markdown/utils/markdownToPlainText';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
+import type { ActivityItemData } from '@/crd/components/dashboard/ActivityItem';
 import type { ApplicationCardData } from '@/crd/components/dashboard/ApplicationsBlock';
 import type { MembershipItem } from '@/crd/components/dashboard/MyMemberships/types';
 import { getInitials } from '@/crd/lib/getInitials';
@@ -38,21 +39,6 @@ export type CompactSpaceCardData = {
   isHomeSpace: boolean;
   initials: string;
   color: string;
-};
-
-export type ActivityItemData = {
-  id: string;
-  avatarUrl?: string;
-  avatarInitials: string;
-  userName: string;
-  activityIcon: ReactNode;
-  activityIconLabel: string;
-  title: ReactNode;
-  titlePlain?: string;
-  titleHref?: string;
-  contextName?: string;
-  timestamp: string;
-  rawDate?: string;
 };
 
 export type SidebarResourceData = {
@@ -334,6 +320,7 @@ export const mapActivityToFeedItems = (activities: ActivityEntry[], t: TFunction
       avatarUrl: activity.triggeredBy?.profile?.avatar?.uri,
       avatarInitials: displayName ? getInitials(displayName) : '?',
       userName: displayName,
+      showUserName: !activity.triggeredBy,
       activityIcon: resolved.icon,
       activityIconLabel: resolved.iconLabel,
       title: resolved.title,

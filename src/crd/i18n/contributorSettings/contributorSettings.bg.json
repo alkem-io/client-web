@@ -220,6 +220,7 @@
       },
       "leave": {
         "stepDown": "Откажи се от роля",
+        "stepDownAria": "Оттегляне от роля в {{name}}",
         "roleDescription": "Да се откажете ли от ролята {{role}} в {{spaceName}}?",
         "roleSuccess": "Ролята е премахната.",
         "button": "Напускане",
@@ -696,6 +697,9 @@
       }
     }
   },
+  "membershipInvitation": {
+    "spacesToJoin": "При приемане се присъединява към:"
+  },
   "org": {
     "profile": {
       "identity": {
@@ -898,7 +902,6 @@
       "role": "Роля",
       "roleMember": "Член",
       "roleMemberLead": "Член + Lead",
-      "spacesToJoin": "При приемане се присъединява към: {{spaces}}",
       "accept": "Приеми",
       "decline": "Откажи",
       "acceptConfirmTitle": "Да приемете ли тази покана?",
@@ -1086,7 +1089,8 @@
       "declineLabel": "Отказ",
       "acceptInvitationConfirmTitle": "Приемане на поканата?",
       "acceptInvitationConfirmBody": "Приемате ли поканата да се присъедините към {{name}}?",
-      "acceptInvitationConfirmAction": "Приемане"
+      "acceptInvitationConfirmAction": "Приемане",
+      "invitationNoLongerAvailable": "Тази покана вече не е налична."
     },
     "visibility": {
       "title": "Видимост",

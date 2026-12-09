@@ -27,7 +27,7 @@ export function MyTasksBlock({ tasks, hasMore, loadingMore = false, onShowMore, 
               href={task.href}
               className="block px-4 py-3 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
-              <span className="block text-body-emphasis">{task.name ?? t('myTasks.untitled')}</span>
+              <span className="block text-body-emphasis">{task.name || t('myTasks.untitled')}</span>
               {task.spaceName && <span className="block text-caption text-muted-foreground">{task.spaceName}</span>}
             </a>
           </li>

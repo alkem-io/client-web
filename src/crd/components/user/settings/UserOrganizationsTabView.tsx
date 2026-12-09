@@ -187,7 +187,14 @@ function OrganizationRow({
         <Badge variant="secondary">
           {t(`user.organizations.role.${row.role.toLowerCase()}` as 'user.organizations.role.admin')}
         </Badge>
-        {canStepDown && <MembershipRoleMenu roles={row.heldRoles} onSelect={onDisassociate} />}
+        {canStepDown && (
+          <MembershipRoleMenu
+            displayName={row.displayName}
+            roles={row.heldRoles}
+            scope="organizations"
+            onSelect={onDisassociate}
+          />
+        )}
         {row.canDisassociate && (
           <Button
             variant="ghost"

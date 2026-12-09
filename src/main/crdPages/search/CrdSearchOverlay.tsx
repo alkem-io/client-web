@@ -157,7 +157,7 @@ export function CrdSearchOverlay() {
   const bucket = (category: Category) => {
     if (category === 'COLLABORATION_TOOLS' && postFilter !== 'all') return;
     const source = searchFor(category);
-    if (source.loading && source.networkStatus !== NetworkStatus.fetchMore) return;
+    if ((source.loading || source.error) && source.networkStatus !== NetworkStatus.fetchMore) return;
     return source.data?.search.find(found => found.category === category);
   };
   const pageKey = (category: Category, cursor: string) => JSON.stringify([category, sectionFilter(category), cursor]);
@@ -172,6 +172,14 @@ export function CrdSearchOverlay() {
     const { refused, unexpected } = classifySearchErrors(cause instanceof ApolloError ? cause : undefined);
     if (refused) return tCommon(NOT_AVAILABLE_YET_KEY);
     return unexpected.length ? serverErrorMessage(new ApolloError({ graphQLErrors: unexpected }), fallback) : fallback;
+  };
+  const filterStatus = (source: typeof baseSearch) => {
+    if (source.networkStatus === NetworkStatus.fetchMore || (!source.loading && !source.error)) return;
+    return (
+      <li className="col-span-full text-body text-muted-foreground">
+        {source.loading ? <output>{t('search.loading')}</output> : <p role="alert">{errorMessage(source.error)}</p>}
+      </li>
+    );
   };
 
   const loadMore = (category: Category) => {
@@ -255,11 +263,13 @@ export function CrdSearchOverlay() {
         loadMore('FRAMINGS');
       },
       shown: posts.length > 0 || postFilter !== 'all' || !!cursorOf('COLLABORATION_TOOLS') || !!cursorOf('FRAMINGS'),
-      children: posts.map(post => (
-        <li key={post.id}>
-          <PostResultCard post={post} onClick={() => handleCardClick(post.href)} />
-        </li>
-      )),
+      children:
+        (postFilter === 'all' ? undefined : filterStatus(filteredPosts)) ??
+        posts.map(post => (
+          <li key={post.id}>
+            <PostResultCard post={post} onClick={() => handleCardClick(post.href)} />
+          </li>
+        )),
     },
     {
       id: 'responses',
@@ -272,11 +282,13 @@ export function CrdSearchOverlay() {
       hasMore: !!cursorOf('CONTRIBUTIONS'),
       onLoadMore: () => loadMore('CONTRIBUTIONS'),
       shown: responses.length > 0 || responseFilter !== 'all' || !!cursorOf('CONTRIBUTIONS'),
-      children: responses.map(response => (
-        <li key={response.id}>
-          <ResponseResultCard response={response} onClick={() => handleCardClick(response.href)} />
-        </li>
-      )),
+      children:
+        (responseFilter === 'all' ? undefined : filterStatus(filteredResponses)) ??
+        responses.map(response => (
+          <li key={response.id}>
+            <ResponseResultCard response={response} onClick={() => handleCardClick(response.href)} />
+          </li>
+        )),
     },
     {
       id: 'users',
@@ -320,11 +332,7 @@ export function CrdSearchOverlay() {
   let state: SearchOverlayState = 'empty';
   let unavailableMessage: string | undefined;
   if (terms.length > 0) {
-    const failure = scopePending
-      ? preparedRoute?.error
-      : (error ??
-        (postFilter !== 'all' ? filteredPosts.error : undefined) ??
-        (responseFilter !== 'all' ? filteredResponses.error : undefined));
+    const failure = scopePending ? preparedRoute?.error : error;
     if (failure) {
       state = 'unavailable';
       unavailableMessage = errorMessage(failure);

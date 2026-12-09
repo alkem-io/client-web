@@ -1,4 +1,4 @@
-import { ApolloError } from '@apollo/client';
+import { ApolloError, NetworkStatus } from '@apollo/client';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchOverlayQuery } from '@/core/apollo/generated-v2/graphql-schema';
@@ -172,6 +172,42 @@ const openWith = (term: string) => {
 };
 
 describe('CrdSearchOverlay', () => {
+  it.each([
+    { id: 'posts', filter: 'whiteboards', category: 'FRAMINGS', unfilteredCount: 4 },
+    { id: 'responses', filter: 'posts', category: 'CONTRIBUTIONS', unfilteredCount: 1 },
+  ])(
+    'keeps other results and the $id filter available during a narrowed request',
+    ({ id, filter, category, unfilteredCount }) => {
+      const fetchMore = vi.fn();
+      let error: ApolloError | undefined;
+      search.mockImplementation(({ variables, skip }) =>
+        !skip && variables.input.categories.join(',') === category
+          ? { loading: !error, networkStatus: error ? NetworkStatus.error : NetworkStatus.loading, error, fetchMore }
+          : { data: fiveBuckets, loading: false, fetchMore }
+      );
+      const mounted = render(<CrdSearchOverlay />);
+      act(() => props().onTagAdd('plan'));
+      act(() => section(id)?.onFilterChange(filter));
+
+      expect(props().state).toBe('results');
+      expect(section('spaces')?.count).toBe(9);
+      const pending = render(<ul>{section(id)?.children}</ul>);
+      expect(screen.getByRole('status')).toHaveTextContent('search.loading');
+      pending.unmount();
+
+      error = new ApolloError({ graphQLErrors: [{ message: 'unavailable', extensions: { code: 'UNAVAILABLE' } }] });
+      mounted.rerender(<CrdSearchOverlay />);
+
+      expect(props().state).toBe('results');
+      expect(section('spaces')?.count).toBe(9);
+      expect(section(id)?.activeFilter).toBe(filter);
+      render(<ul>{section(id)?.children}</ul>);
+      expect(screen.getByRole('alert')).toHaveTextContent(NOT_AVAILABLE_YET_KEY);
+      act(() => section(id)?.onFilterChange('all'));
+      expect(section(id)).toMatchObject({ activeFilter: 'all', count: unfilteredCount });
+    }
+  );
+
   it('filters posts and responses with independent server requests and continues the narrowed page', () => {
     const fetchMore = vi.fn(() => Promise.resolve());
     search.mockImplementation(({ variables }: { variables: { input: { categories: string[]; types?: string[] } } }) => {

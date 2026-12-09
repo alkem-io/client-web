@@ -697,6 +697,7 @@
       "formerMember": "Бивш член"
     },
     "application-button": {
+      "joinPreviewUnavailable": "Пространствата за присъединяване не можаха да се заредят. Опитайте отново.",
       "acceptInvitation": {
         "full": "Вие сте поканен да станете $t(common.member) на този/тази $t(common.space), моля, кликнете тук, за да приемете",
         "short": "Приеми поканата"

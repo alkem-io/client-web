@@ -480,6 +480,7 @@
       "src/main/crdPages/space/callout/FlowStateSearchResultsConnector.test.tsx": "WP-SRCH1 L019/L106, client #10730 (16c8e4d75), scoped callout results witness.",
       "src/main/crdPages/space/callout/FlowStateSearchResultsConnector.tsx": "WP-SRCH1 L019/L106, client #10730 (16c8e4d75), scoped callout result composition within the existing tab. Source pinned above.",
       "src/main/crdPages/space/hooks/FlowStateSearch.v2.graphql": "WP-SRCH1 L019/L106, client #10730 (16c8e4d75), scoped callout and parent-post search operation.",
+      "src/main/crdPages/topLevelPages/vcPages/settings/membership/useVcMembershipTabData.test.ts": "WP-W6B L080, client #10756, stale VC invitation regression.",
       "src/main/crdPages/unifiedChat/UnifiedChatPanelConnector.copyLink.test.tsx": "L033, client #10729 (dde1fb192) and #10725 (60a80a934), existing conversation copy-link and clipboard refusal witness."
     }
   },

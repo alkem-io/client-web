@@ -697,6 +697,7 @@
       "formerMember": "Ehemaliges Mitglied"
     },
     "application-button": {
+      "joinPreviewUnavailable": "Die Bereiche für den Beitritt konnten nicht geladen werden. Versuche es erneut.",
       "acceptInvitation": {
         "full": "You are invited to become a $t(common.member) of this $t(common.space), please click here to accept",
         "short": "Accept Invitation"

@@ -1,5 +1,5 @@
 import { useApolloClient } from '@apollo/client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useManagedTemplatesQuery,
@@ -155,36 +155,52 @@ export function useTemplatesManager({
   };
 
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const copying = useRef(false);
+  const pendingCopyTags = useRef(new Map<string, string>());
   const [copyTemplate] = useSettingsCaptureTemplateMutation({ update: dropCachedTemplateLists });
   const [updateCopy] = useNativeUpdateManagedTemplateMutation({ update: dropCachedTemplateLists });
   const copy = async (card: TemplateCardData) => {
+    if (copying.current) return;
+    copying.current = true;
     setDuplicatingId(card.id);
     try {
-      if (card.type === 'space' || card.type === 'callout' || card.type === 'whiteboard') {
-        if (!scopeId) throw new Error('No template catalogue');
-        const kinds = { space: TemplateKind.Space, callout: TemplateKind.Post, whiteboard: TemplateKind.Document };
-        const { data } = await copyTemplate({
-          variables: {
-            scope: scopeId,
-            kind: kinds[card.type],
-            source: card.id,
-            recursive: true,
-            about: { displayName: card.name, description: card.description },
-          },
-        });
-        if (!data) throw new Error('createTemplate returned no result');
-        const { node, omissions } = data.createTemplate;
-        if (omissions.length) notify(t('saveAs.omitted', { ns: 'crd-templates', count: omissions.length }), 'warning');
-        if (card.tags.length) await updateCopy({ variables: { id: node.id, tags: card.tags } });
-        return;
+      if (!scopeId) throw new Error('No template catalogue');
+      const key = `${scopeId}:${card.id}`;
+      let id = pendingCopyTags.current.get(key);
+      if (!id) {
+        if (card.type === 'space' || card.type === 'callout' || card.type === 'whiteboard') {
+          const kinds = { space: TemplateKind.Space, callout: TemplateKind.Post, whiteboard: TemplateKind.Document };
+          const { data } = await copyTemplate({
+            variables: {
+              scope: scopeId,
+              kind: kinds[card.type],
+              source: card.id,
+              recursive: true,
+              about: { displayName: card.name, description: card.description },
+            },
+          });
+          if (!data) throw new Error('createTemplate returned no result');
+          const { node, omissions } = data.createTemplate;
+          if (omissions.length)
+            notify(t('saveAs.omitted', { ns: 'crd-templates', count: omissions.length }), 'warning');
+          id = node.id;
+        } else {
+          const content = await readLibraryTemplatePreview(client, card);
+          const values = content && templateContentToFormValues(content, card.name, card.description, card.tags);
+          if (values) id = await form.createInitializedTemplate(values, scopeId);
+        }
       }
-      const content = await readLibraryTemplatePreview(client, card);
-      const values = content && templateContentToFormValues(content, card.name, card.description, card.tags);
-      if (values) await form.submitValues(values);
-      else unavailable();
+      if (!id) return unavailable();
+      if (card.tags.length) {
+        // createTemplate has no tags argument. Retry this write against the existing copy.
+        pendingCopyTags.current.set(key, id);
+        await updateCopy({ variables: { id, tags: card.tags } });
+      }
+      pendingCopyTags.current.delete(key);
     } catch (cause) {
       report(cause);
     } finally {
+      copying.current = false;
       setDuplicatingId(null);
     }
   };
@@ -208,6 +224,9 @@ export function useTemplatesManager({
     setDeletingId(id);
     try {
       await deleteTemplate({ variables: { id } });
+      for (const [key, copy] of pendingCopyTags.current) {
+        if (copy === id) pendingCopyTags.current.delete(key);
+      }
       setPendingDelete(null);
     } catch (cause) {
       report(cause);

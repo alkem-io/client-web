@@ -421,6 +421,43 @@ describe('useTemplateForms — save as template captures the live source', () =>
     await waitFor(() => expect(harness.deleteDraft).toHaveBeenCalledWith({ variables: { id: 'memo-1' } }));
   });
 
+  it.each(['unchanged', 'form edited', 'memo reopened'])(
+    'retries draft cleanup with the form %s after the post edit commits',
+    async change => {
+      harness.deleteDraft.mockRejectedValueOnce(new Error('refused'));
+      render(<Harness scopeId="root-1" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Save callout' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Select memo' }));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Open drawing or memo' })));
+      fireEvent.click(screen.getByRole('button', { name: 'Name it' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(harness.notify).toHaveBeenCalledWith('apollo.errors.generic', 'error'));
+      expect(harness.updatePost).toHaveBeenCalledOnce();
+      if (change === 'form edited') fireEvent.click(screen.getByRole('button', { name: 'Edit body' }));
+      if (change === 'memo reopened') {
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Open drawing or memo' })));
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.getByTestId('dialog-open')).toHaveTextContent('false'));
+      expect(harness.capture).toHaveBeenCalledOnce();
+      expect(harness.draft).toHaveBeenCalledOnce();
+      expect(harness.deleteDraft).toHaveBeenCalledTimes(2);
+      if (change === 'unchanged') {
+        expect(harness.updatePost).toHaveBeenCalledOnce();
+      } else {
+        expect(harness.updatePost).toHaveBeenCalledTimes(2);
+        const { variables } = harness.updatePost.mock.calls[1][0];
+        if (change === 'form edited') {
+          expect(variables.about).toEqual({ displayName: 'Edited title', description: 'Edited description' });
+          expect(variables.content).toBeUndefined();
+        } else {
+          expect(variables.content).toEqual({ document: expect.objectContaining({ sourceDocument: 'memo-1' }) });
+        }
+      }
+    }
+  );
+
   it('keeps one captured template when its edit fails: the retry edits the same body and never captures again', async () => {
     harness.updatePost.mockRejectedValueOnce(new Error('refused'));
     render(<Harness scopeId="root-1" />);

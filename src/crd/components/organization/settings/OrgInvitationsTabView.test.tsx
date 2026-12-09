@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createInstance } from 'i18next';
+import { I18nextProvider } from 'react-i18next';
 import { describe, expect, test, vi } from 'vitest';
+import contributorSettingsNl from '@/crd/i18n/contributorSettings/contributorSettings.nl.json';
 import { OrgInvitationsTabView } from './OrgInvitationsTabView';
 import type { OrgInvitationRow, OrgInvitationsTabViewProps } from './OrgInvitationsTabView.types';
 
@@ -20,7 +23,6 @@ const baseProps: OrgInvitationsTabViewProps = {
   loading: false,
   title: 'Space Invitations',
   rows: [],
-  spacesToJoinLabel: 'Accepting also joins:',
   emptyLabel: 'No pending Space invitations.',
   acceptLabel: 'Accept',
   declineLabel: 'Decline',
@@ -76,23 +78,25 @@ describe('OrgInvitationsTabView (T013)', () => {
     expect(screen.getByText('Come join us!')).toBeInTheDocument();
   });
 
-  test('renders the multi-space list with canonical links', () => {
-    const { rerender } = render(<OrgInvitationsTabView {...baseProps} rows={[row()]} />);
-    expect(screen.queryByText(/also joins/)).not.toBeInTheDocument();
-
-    rerender(
-      <OrgInvitationsTabView
-        {...baseProps}
-        rows={[
-          row({
-            spacesToJoin: [
-              { displayName: 'Root Space', url: '/root' },
-              { displayName: 'Green Energy subspace', url: '/root/challenges/green-energy' },
-            ],
-          }),
-        ]}
-      />
+  test('renders the shared Dutch joining-spaces label with canonical links', async () => {
+    const i18n = createInstance();
+    await i18n.init({ lng: 'nl', resources: { nl: { 'crd-contributorSettings': contributorSettingsNl } } });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <OrgInvitationsTabView
+          {...baseProps}
+          rows={[
+            row({
+              spacesToJoin: [
+                { displayName: 'Root Space', url: '/root' },
+                { displayName: 'Green Energy subspace', url: '/root/challenges/green-energy' },
+              ],
+            }),
+          ]}
+        />
+      </I18nextProvider>
     );
+    expect(screen.getByText(/^Spaces om lid van te worden:/)).toBeVisible();
     expect(screen.getByRole('link', { name: 'Root Space' })).toHaveAttribute('href', '/root');
     expect(screen.getByRole('link', { name: 'Green Energy subspace' })).toHaveAttribute(
       'href',

@@ -1208,6 +1208,7 @@ export type Mutation = {
   setPlatformRoles: Actor;
   setPlatformWellKnownVirtualContributor: PlatformWellKnownVirtualContributors;
   setPollStatus: Post;
+  setPostPublisher?: Maybe<Post>;
   setPostStatus: Post;
   setPromotion: PromoteResult;
   setReferences: Node;
@@ -1577,6 +1578,12 @@ export type MutationSetPlatformWellKnownVirtualContributorArgs = {
 export type MutationSetPollStatusArgs = {
   event: Scalars['String']['input'];
   post: Scalars['UUID']['input'];
+};
+
+export type MutationSetPostPublisherArgs = {
+  id: Scalars['UUID']['input'];
+  publishedAt: Scalars['DateTime']['input'];
+  publishedBy: Scalars['UUID']['input'];
 };
 
 export type MutationSetPostStatusArgs = {

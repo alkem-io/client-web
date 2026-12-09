@@ -220,6 +220,7 @@
       },
       "leave": {
         "stepDown": "Rolle abgeben",
+        "stepDownAria": "Eine Rolle in {{name}} abgeben",
         "roleDescription": "Möchtest du die Rolle {{role}} in {{spaceName}} abgeben?",
         "roleSuccess": "Rolle entfernt.",
         "button": "Verlassen",
@@ -696,6 +697,9 @@
       }
     }
   },
+  "membershipInvitation": {
+    "spacesToJoin": "Beitritt bei Annahme:"
+  },
   "org": {
     "profile": {
       "identity": {
@@ -898,7 +902,6 @@
       "role": "Rolle",
       "roleMember": "Mitglied",
       "roleMemberLead": "Mitglied + Lead",
-      "spacesToJoin": "Bei Annahme wird beigetreten zu: {{spaces}}",
       "accept": "Annehmen",
       "decline": "Ablehnen",
       "acceptConfirmTitle": "Diese Einladung annehmen?",
@@ -1086,7 +1089,8 @@
       "declineLabel": "Ablehnen",
       "acceptInvitationConfirmTitle": "Einladung annehmen?",
       "acceptInvitationConfirmBody": "Möchten Sie die Einladung annehmen, {{name}} beizutreten?",
-      "acceptInvitationConfirmAction": "Annehmen"
+      "acceptInvitationConfirmAction": "Annehmen",
+      "invitationNoLongerAvailable": "Diese Einladung ist nicht mehr verfügbar."
     },
     "visibility": {
       "title": "Sichtbarkeit",

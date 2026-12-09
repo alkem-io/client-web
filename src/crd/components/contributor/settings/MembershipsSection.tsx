@@ -171,7 +171,7 @@ function MembershipRow({
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <Badge variant="secondary">{labels.roleLabel(row.role)}</Badge>
-        {canStepDown && <MembershipRoleMenu roles={row.heldRoles} onSelect={onLeave} />}
+        {canStepDown && <MembershipRoleMenu displayName={row.displayName} roles={row.heldRoles} onSelect={onLeave} />}
         <Button
           variant="ghost"
           size="sm"

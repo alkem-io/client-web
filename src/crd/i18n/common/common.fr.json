@@ -697,6 +697,7 @@
       "formerMember": "Ancien membre"
     },
     "application-button": {
+      "joinPreviewUnavailable": "Impossible de charger les espaces que vous rejoindriez. Réessayez.",
       "acceptInvitation": {
         "full": "You are invited to become a $t(common.member) of this $t(common.space), please click here to accept",
         "short": "Accepter l'invitation"

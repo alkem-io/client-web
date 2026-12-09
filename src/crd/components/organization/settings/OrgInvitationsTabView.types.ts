@@ -35,7 +35,6 @@ export type OrgInvitationsTabViewProps = {
   title: string;
   rows: OrgInvitationRow[];
   emptyLabel: string;
-  spacesToJoinLabel: string;
   acceptLabel: string;
   declineLabel: string;
   onAccept: (id: string) => void;

@@ -4,6 +4,7 @@ import { useV2PendingMembershipsQuery, useV2UserMembershipsTabQuery } from '@/co
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
+import { membershipRoleLabel } from '@/crd/components/contributor/settings/MembershipRoleMenu';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { UserMembershipTabView } from '@/crd/components/user/settings/UserMembershipTabView';
 import {
@@ -117,7 +118,7 @@ const CrdUserMembershipTab = () => {
         description={
           state.pendingLeave?.role
             ? t('user.membership.leave.roleDescription', {
-                role: state.pendingLeave.role,
+                role: membershipRoleLabel(t, state.pendingLeave.role, 'membership'),
                 spaceName: state.pendingLeave.displayName,
               })
             : t('user.membership.leave.dialogDescription', { spaceName: state.pendingLeave?.displayName ?? '' })

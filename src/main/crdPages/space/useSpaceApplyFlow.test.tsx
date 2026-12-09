@@ -12,6 +12,8 @@ import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { spacePageVariables } from '@/domain/space/hooks/useSpacePage';
 import { useSpaceApplyFlow } from './useSpaceApplyFlow';
 
+const { notify } = vi.hoisted(() => ({ notify: vi.fn() }));
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
   Trans: ({ values }: { values?: Record<string, string> }) => <span>{values?.user}</span>,
@@ -75,7 +77,9 @@ const node = (status: string, can: string[], parentStatus: string, parentCan: st
 function renderFlow(
   data: ReturnType<typeof node>,
   writeRefused = false,
-  wouldJoin = [{ displayName: 'Child space', url: '/parent/challenges/space' }]
+  wouldJoin: { displayName: string; url: string }[] | null = [
+    { displayName: 'Child space', url: '/parent/challenges/space' },
+  ]
 ) {
   const sent: string[] = [];
   const writes: Record<string, unknown>[] = [];
@@ -88,8 +92,9 @@ function renderFlow(
           if (operation.operationName === 'SpacePage') {
             observer.next({ data: { node: data } });
           } else if (operation.operationName === 'SpaceJoinPreview') {
+            const membership = wouldJoin && { __typename: 'Membership', wouldJoin };
             observer.next({
-              data: { node: { __typename: 'Space', id: 'space', membership: { __typename: 'Membership', wouldJoin } } },
+              data: { node: { __typename: 'Space', id: 'space', membership } },
             });
           } else {
             writes.push(operation.variables);
@@ -224,6 +229,15 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     await act(async () => result.current.buttonProps.onJoinClick?.());
     await waitFor(() => expect(sent).toEqual(['SpaceJoinPreview', 'JoinSpace', 'SpacePage']));
     expect(writes).toEqual([{ actor: memberContext.effective, space: 'space' }]);
+  });
+
+  test('reports an unavailable preview and does not join', async () => {
+    notify.mockClear();
+    const { sent, writes, result } = renderFlow(node('NONE', ['join'], 'NONE', ['join']), false, null);
+    await act(async () => result.current.buttonProps.onJoinClick?.());
+    expect(notify).toHaveBeenCalledExactlyOnceWith('components.application-button.joinPreviewUnavailable', 'error');
+    expect(sent).toEqual(['SpaceJoinPreview']);
+    expect(writes).toEqual([]);
   });
 
   test('shows linked placements and waits for confirmation when two spaces would be joined', async () => {

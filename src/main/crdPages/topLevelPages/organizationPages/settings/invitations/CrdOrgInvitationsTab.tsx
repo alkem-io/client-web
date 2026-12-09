@@ -53,7 +53,6 @@ const CrdOrgInvitationsTab = () => {
       title={t('org.invitations.title')}
       rows={rows}
       emptyLabel={t('org.invitations.empty')}
-      spacesToJoinLabel={t('org.invitations.spacesToJoin', { spaces: '' }).trim()}
       acceptLabel={t('org.invitations.accept')}
       declineLabel={t('org.invitations.decline')}
       onAccept={data.onRequestAccept}

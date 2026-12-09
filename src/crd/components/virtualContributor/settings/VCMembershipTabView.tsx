@@ -157,7 +157,7 @@ function PendingInvitationRow({
       <Mail aria-hidden="true" className="mt-1 size-5 shrink-0 text-primary" />
       <div className="flex-1">
         <p className="text-card-title">{row.spaceDisplayName}</p>
-        <JoiningSpaceLinks label={t('org.invitations.spacesToJoin', { spaces: '' }).trim()} spaces={row.spacesToJoin} />
+        <JoiningSpaceLinks spaces={row.spacesToJoin} />
         {row.welcomeMessage ? <p className="mt-1 text-caption text-muted-foreground">{row.welcomeMessage}</p> : null}
         <div className="mt-3 flex items-center justify-end gap-2">
           <Button variant="outline" size="sm" onClick={onDecline} disabled={!row.canDecline}>

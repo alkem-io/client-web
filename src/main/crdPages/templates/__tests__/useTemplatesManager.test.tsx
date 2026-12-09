@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   NativeDeleteManagedTemplateDocument,
+  NativeUpdateManagedTemplateDocument,
   SettingsCaptureTemplateDocument,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { TemplateKind } from '@/core/apollo/generated-v2/graphql-schema';
@@ -106,4 +107,58 @@ describe('native templates manager', () => {
       expect(harness.report).not.toHaveBeenCalled();
     }
   );
+
+  it.each(['duplicate', 'import'])('guards rapid %s clicks and retries tags on the same copy', async action => {
+    const original = { ...seed[0], tags: ['planning'] };
+    const copied = nativeTemplate('copy', TemplateKind.Space, 'Seed');
+    const create = vi.fn(() => ({ data: { createTemplate: { node: copied, omissions: [] } } }));
+    const tag = vi.fn(() => ({ data: { updateTemplate: { node: copied, omissions: [] } } }));
+    const update = {
+      query: NativeUpdateManagedTemplateDocument,
+      variables: { id: 'copy', tags: ['planning'] },
+    };
+    const { result } = renderHook(() => useTemplatesManager(options), {
+      wrapper: nativeTemplateWrapper([
+        { ...templatesMock('space', [original]), maxUsageCount: Number.POSITIVE_INFINITY },
+        templateLibraryMock(['SPACE'], [original], 'account'),
+        templateLibraryMock(['SPACE'], []),
+        {
+          request: {
+            query: SettingsCaptureTemplateDocument,
+            variables: {
+              scope: 'space',
+              kind: TemplateKind.Space,
+              source: 'template',
+              recursive: true,
+              about: { displayName: 'Seed', description: 'Seed description' },
+            },
+          },
+          result: create,
+          maxUsageCount: 2,
+        },
+        { request: update, error: new Error('Tag write refused') },
+        { request: update, result: tag },
+      ]),
+    });
+    await waitFor(() => expect(result.current.categories[0].templates).toHaveLength(1));
+    if (action === 'import') {
+      act(() => result.current.onImport('space'));
+      await waitFor(() => expect(result.current.importPicker.sources[0].templates).toHaveLength(1));
+    }
+    const copy = () =>
+      action === 'import'
+        ? result.current.importPicker.onImport('template')
+        : result.current.onTemplateAction('template', 'duplicate');
+    act(() => {
+      copy();
+      copy();
+    });
+    await waitFor(() =>
+      expect(harness.report).toHaveBeenCalledWith(expect.objectContaining({ message: 'Tag write refused' }))
+    );
+    act(copy);
+    await waitFor(() => expect(tag).toHaveBeenCalledOnce());
+    expect(create).toHaveBeenCalledOnce();
+    expect(harness.report).toHaveBeenCalledOnce();
+  });
 });

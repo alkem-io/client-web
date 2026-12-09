@@ -11,15 +11,13 @@ import type { OrgInvitationRow, OrgInvitationsTabViewProps } from './OrgInvitati
  * pending-invitations section of `VCMembershipTabView` — one `SettingsCard`
  * of rows, an always-rendered empty state, and a confirmation dialog for
  * each action — declining is irreversible from here, so it is confirmed too
- * (CRD Golden Rule 9). Pure — all data + i18n resolution happens in the
- * connector.
+ * (CRD Golden Rule 9).
  */
 export function OrgInvitationsTabView({
   loading,
   title,
   rows,
   emptyLabel,
-  spacesToJoinLabel,
   acceptLabel,
   declineLabel,
   onAccept,
@@ -48,7 +46,6 @@ export function OrgInvitationsTabView({
               <InvitationRow
                 key={row.id}
                 row={row}
-                spacesToJoinLabel={spacesToJoinLabel}
                 acceptLabel={acceptLabel}
                 declineLabel={declineLabel}
                 onAccept={onAccept}
@@ -90,7 +87,6 @@ export function OrgInvitationsTabView({
 
 function InvitationRow({
   row,
-  spacesToJoinLabel,
   acceptLabel,
   declineLabel,
   onAccept,
@@ -98,7 +94,6 @@ function InvitationRow({
   busy,
 }: {
   row: OrgInvitationRow;
-  spacesToJoinLabel: string;
   acceptLabel: string;
   declineLabel: string;
   onAccept: (id: string) => void;
@@ -120,7 +115,7 @@ function InvitationRow({
           {row.invitedByText} · {row.dateText} · {row.roleLabel}
         </p>
         {row.welcomeMessage && <p className="mt-1 text-caption text-muted-foreground">{row.welcomeMessage}</p>}
-        <JoiningSpaceLinks label={spacesToJoinLabel} spaces={row.spacesToJoin ?? []} />
+        <JoiningSpaceLinks spaces={row.spacesToJoin ?? []} />
         <div className="mt-3 flex items-center justify-end gap-2">
           <Button variant="outline" size="sm" disabled={!row.canDecline || busy} onClick={() => onDecline(row.id)}>
             {declineLabel}

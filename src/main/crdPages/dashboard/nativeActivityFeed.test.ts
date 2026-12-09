@@ -133,6 +133,7 @@ describe('mapNativeActivityToFeedItems (Query.activity → feed entries)', () =>
     render(createElement(ActivityItem, item));
     expect(screen.getByRole('link', { name: /^Former member/ })).toHaveAttribute('href', '/r');
     expect(screen.getByText('FM')).toBeInTheDocument();
+    expect(screen.getByText('Former member')).toBeVisible();
     expect(screen.queryByRole('img', { name: 'Former member' })).toBeNull();
   });
 

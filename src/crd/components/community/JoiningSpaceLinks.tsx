@@ -1,14 +1,11 @@
-export function JoiningSpaceLinks({
-  label,
-  spaces,
-}: {
-  label: string;
-  spaces: readonly { displayName: string; url: string }[];
-}) {
+import { useTranslation } from 'react-i18next';
+
+export function JoiningSpaceLinks({ spaces }: { spaces: readonly { displayName: string; url: string }[] }) {
+  const { t } = useTranslation('crd-contributorSettings');
   if (spaces.length === 0) return null;
   return (
     <p className="mt-1 text-caption text-muted-foreground">
-      {label}{' '}
+      {t('membershipInvitation.spacesToJoin')}{' '}
       {spaces.map(({ displayName, url }, index) => (
         <span key={url}>
           {index > 0 && ', '}

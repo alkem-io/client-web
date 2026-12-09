@@ -1191,6 +1191,7 @@ export type MutationKeySpecifier = (
   | 'setPlatformRoles'
   | 'setPlatformWellKnownVirtualContributor'
   | 'setPollStatus'
+  | 'setPostPublisher'
   | 'setPostStatus'
   | 'setPromotion'
   | 'setReferences'
@@ -1289,6 +1290,7 @@ export type MutationFieldPolicy = {
   setPlatformRoles?: FieldPolicy<any> | FieldReadFunction<any>;
   setPlatformWellKnownVirtualContributor?: FieldPolicy<any> | FieldReadFunction<any>;
   setPollStatus?: FieldPolicy<any> | FieldReadFunction<any>;
+  setPostPublisher?: FieldPolicy<any> | FieldReadFunction<any>;
   setPostStatus?: FieldPolicy<any> | FieldReadFunction<any>;
   setPromotion?: FieldPolicy<any> | FieldReadFunction<any>;
   setReferences?: FieldPolicy<any> | FieldReadFunction<any>;
