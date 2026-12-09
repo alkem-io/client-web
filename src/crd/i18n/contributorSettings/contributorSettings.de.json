@@ -461,6 +461,7 @@
           "shownOnce": "Bewahren Sie diese Codes jetzt sicher auf. Sie werden nicht noch einmal angezeigt.",
           "title": "Wiederherstellungscodes"
         },
+        "recoveryCodesRemovedToo": "Ihre Wiederherstellungscodes werden ebenfalls entfernt, da sie nicht Ihr einziger zweiter Schritt sein können.",
         "remove": "Entfernen",
         "secondWay": {
           "added": "Ihre zweite Möglichkeit für den zweiten Schritt ist eingerichtet. Melden Sie sich erneut an, damit sie zählt.",

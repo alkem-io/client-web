@@ -461,6 +461,7 @@
           "shownOnce": "Bewaar deze codes nu op een veilige plek. Ze worden niet opnieuw getoond.",
           "title": "Herstelcodes"
         },
+        "recoveryCodesRemovedToo": "Je herstelcodes worden ook verwijderd, omdat ze niet je enige tweede stap kunnen zijn.",
         "remove": "Verwijderen",
         "secondWay": {
           "added": "Je tweede manier om de tweede stap te doorlopen is ingesteld. Log opnieuw in zodat die meetelt.",

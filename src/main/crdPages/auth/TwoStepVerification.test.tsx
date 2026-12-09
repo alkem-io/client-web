@@ -287,6 +287,140 @@ describe('TwoStepVerification', () => {
     });
   });
 
+  describe('removing the last authenticator or key', () => {
+    const named = (node: UiNode) => (node.attributes as { name?: string }).name ?? '';
+    const withoutNodes = (flow: SettingsFlow, names: string[]) =>
+      ({
+        ...flow,
+        ui: { ...flow.ui, nodes: flow.ui.nodes.filter((node: UiNode) => !names.includes(named(node))) },
+      }) as SettingsFlow;
+    // An authenticator and confirmed recovery codes: the codes would be left as the only second step.
+    const lastAuthenticatorFlow = withoutNodes(enrolledSecondFactorSettingsFlow, [
+      'webauthn_remove',
+      'lookup_secret_confirm',
+    ]);
+    // One security key and confirmed recovery codes.
+    const keyAndAuthenticatorFlow = withoutNodes(enrolledSecondFactorSettingsFlow, ['lookup_secret_confirm']);
+    const lastKeyFlow = {
+      ...keyAndAuthenticatorFlow,
+      ui: {
+        ...keyAndAuthenticatorFlow.ui,
+        nodes: keyAndAuthenticatorFlow.ui.nodes.filter((node: UiNode) => node.group !== 'totp'),
+      },
+    } as SettingsFlow;
+    // Kratos answers the removal of the codes on a flow with its own action and anti-CSRF token.
+    const answeredWithoutCodes = (flow: SettingsFlow) =>
+      ({
+        ...flow,
+        state: 'success',
+        ui: {
+          ...flow.ui,
+          action: 'https://identity.example.test/self-service/settings?flow=settings-answered',
+          nodes: withoutNodes(flow, ['lookup_secret_reveal', 'lookup_secret_disable']).ui.nodes.map((node: UiNode) =>
+            named(node) === 'csrf_token'
+              ? ({ ...node, attributes: { ...node.attributes, value: 'csrf-answered' } } as UiNode)
+              : node
+          ),
+        },
+      }) as SettingsFlow;
+
+    const confirmRemoval = async (dialog: HTMLElement) =>
+      userEvent.click(within(dialog).getByRole('button', { name: 'user.security.twoStep.remove' }));
+
+    it('says the codes go too, removes them first, then the authenticator on the flow Kratos answered with', async () => {
+      submitKratosSettings
+        .mockResolvedValueOnce({ kind: 'flow', flow: answeredWithoutCodes(lastAuthenticatorFlow) })
+        .mockResolvedValueOnce({ kind: 'flow', flow: notEnrolledSettingsFlow });
+      render(<TwoStepVerification flow={lastAuthenticatorFlow} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'user.security.twoStep.remove' }));
+      const dialog = await screen.findByRole('alertdialog');
+      expect(dialog).toHaveTextContent('user.security.twoStep.recoveryCodesRemovedToo');
+      await confirmRemoval(dialog);
+
+      await waitFor(() => expect(submitKratosSettings).toHaveBeenCalledTimes(2));
+      expect(submitKratosSettings).toHaveBeenNthCalledWith(1, lastAuthenticatorFlow.ui.action, {
+        csrf_token: 'csrf-value',
+        method: 'lookup_secret',
+        lookup_secret_disable: 'true',
+      });
+      expect(submitKratosSettings).toHaveBeenNthCalledWith(
+        2,
+        'https://identity.example.test/self-service/settings?flow=settings-answered',
+        { csrf_token: 'csrf-answered', method: 'totp', totp_unlink: 'true' }
+      );
+      expect(await screen.findByLabelText('user.security.twoStep.authenticator.codeLabel')).toBeInTheDocument();
+    });
+
+    it('removes the codes first, then the last security key', async () => {
+      submitKratosSettings
+        .mockResolvedValueOnce({ kind: 'flow', flow: answeredWithoutCodes(lastKeyFlow) })
+        .mockResolvedValueOnce({ kind: 'flow', flow: notEnrolledSettingsFlow });
+      render(<TwoStepVerification flow={lastKeyFlow} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'user.security.twoStep.securityKeys.removeNamed' }));
+      await confirmRemoval(await screen.findByRole('alertdialog'));
+
+      await waitFor(() => expect(submitKratosSettings).toHaveBeenCalledTimes(2));
+      expect(submitKratosSettings).toHaveBeenNthCalledWith(
+        1,
+        lastKeyFlow.ui.action,
+        expect.objectContaining({ lookup_secret_disable: 'true' })
+      );
+      expect(submitKratosSettings).toHaveBeenNthCalledWith(
+        2,
+        'https://identity.example.test/self-service/settings?flow=settings-answered',
+        { csrf_token: 'csrf-answered', method: 'webauthn', webauthn_remove: 'key-1' }
+      );
+    });
+
+    it('follows a redirect answering the removal of the codes and submits nothing more', async () => {
+      const assign = vi.fn();
+      vi.stubGlobal('location', { ...window.location, assign });
+      try {
+        submitKratosSettings.mockResolvedValue({ kind: 'redirect', to: 'http://localhost/login?refresh=true' });
+        render(<TwoStepVerification flow={lastAuthenticatorFlow} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'user.security.twoStep.remove' }));
+        await confirmRemoval(await screen.findByRole('alertdialog'));
+
+        await waitFor(() => expect(assign).toHaveBeenCalledWith('http://localhost/login?refresh=true'));
+        expect(submitKratosSettings).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('submits the removal alone, without the sentence, while another authenticator or key remains', async () => {
+      render(<TwoStepVerification flow={keyAndAuthenticatorFlow} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'user.security.twoStep.securityKeys.removeNamed' }));
+      const dialog = await screen.findByRole('alertdialog');
+      expect(dialog).not.toHaveTextContent('user.security.twoStep.recoveryCodesRemovedToo');
+      await confirmRemoval(dialog);
+
+      await waitFor(() => expect(submitKratosSettings).toHaveBeenCalledTimes(1));
+      expect(submitKratosSettings).toHaveBeenCalledWith(
+        keyAndAuthenticatorFlow.ui.action,
+        expect.objectContaining({ webauthn_remove: 'key-1' })
+      );
+    });
+
+    it('warns a covered member that removing the factor ends two-step verification, not when removing the codes alone', async () => {
+      render(<TwoStepVerification flow={lastAuthenticatorFlow} requirementCovered={true} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'user.security.twoStep.remove' }));
+      expect(await screen.findByRole('alertdialog')).toHaveTextContent('user.security.twoStep.lastFactorWarning');
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+      await userEvent.click(screen.getByRole('button', { name: 'user.security.twoStep.recoveryCodes.remove' }));
+      const codesDialog = await screen.findByRole('alertdialog');
+      expect(codesDialog).not.toHaveTextContent('user.security.twoStep.lastFactorWarning');
+      expect(codesDialog).not.toHaveTextContent('user.security.twoStep.recoveryCodesRemovedToo');
+    });
+  });
+
   describe('a second way to pass the second step', () => {
     const secondWayCopy = /user\.security\.twoStep\.secondWay\./;
 

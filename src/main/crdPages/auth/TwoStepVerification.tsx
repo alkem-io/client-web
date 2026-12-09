@@ -6,7 +6,7 @@ import { TwoStepVerificationSection } from '@/crd/components/user/settings/TwoSt
 import { invokePasskeyTrigger, translatePasskeyError } from './passkeyTrigger';
 import { postKratosForm } from './postKratosForm';
 import { submitKratosSettings } from './submitKratosSettings';
-import { adaptTwoStepVerification } from './twoStepVerificationModel';
+import { adaptTwoStepVerification, type TwoStepVerificationModel } from './twoStepVerificationModel';
 import { useKratosMessageCopy } from './useKratosMessageCopy';
 
 const RECOVERY_CODES_FILENAME = 'alkemio-recovery-codes.txt';
@@ -47,23 +47,36 @@ export const TwoStepVerification = ({
   const model = adaptTwoStepVerification(current);
   // Only the latest submission's answer is shown: an older one arriving late is dropped.
   const latest = useRef(0);
-  const post = (fields: Record<string, string>) => {
+  const post = (
+    fields: Record<string, string>,
+    // Submitted next, on the flow Kratos answers with, instead of showing that answer.
+    next?: (answered: TwoStepVerificationModel) => Record<string, string>,
+    action = model.action
+  ) => {
     const submission = ++latest.current;
-    return submitKratosSettings(model.action, fields).then(
+    return submitKratosSettings(action, fields).then(
       outcome => {
         if (submission !== latest.current) return;
         if (outcome.kind === 'redirect') {
           window.location.assign(outcome.to);
           return;
         }
+        if (next) {
+          const answered = adaptTwoStepVerification(outcome.flow);
+          post(next(answered), undefined, answered.action);
+          return;
+        }
         setAnswered({ to: flow, flow: outcome.flow });
         onFlowChange?.(outcome.flow);
       },
       () => {
-        if (submission === latest.current) postKratosForm(model.action, fields);
+        if (submission === latest.current) postKratosForm(action, fields);
       }
     );
   };
+  // Recovery codes never remain as the only second step. They go first, so an interruption leaves the factor alone.
+  const removeFactor = (removal: (on: TwoStepVerificationModel) => Record<string, string>) =>
+    model.lastRealFactor ? post(model.fields.removeRecoveryCodes(), removal) : post(removal(model));
 
   // Kratos's only refusal of a key's name is a missing one; its own text names the form field.
   const registration = model.securityKeys?.registration;
@@ -99,10 +112,11 @@ export const TwoStepVerification = ({
       recoveryCodes={model.recoveryCodes}
       securityKeys={securityKeys}
       messages={messages}
-      warnOnLastFactor={Boolean(requirementCovered) && model.soleFactor}
+      warnOnLastFactor={Boolean(requirementCovered) && (model.soleFactor || model.lastRealFactor)}
+      removesRecoveryCodesWithFactor={model.lastRealFactor}
       secondWayNotice={secondWayNotice}
       onConfirmAuthenticator={code => post(model.fields.confirmAuthenticator(code))}
-      onRemoveAuthenticator={() => post(model.fields.removeAuthenticator())}
+      onRemoveAuthenticator={() => removeFactor(on => on.fields.removeAuthenticator())}
       onGenerateRecoveryCodes={() => post(model.fields.generateRecoveryCodes())}
       onConfirmRecoveryCodes={() => post(model.fields.confirmRecoveryCodes())}
       onCopyRecoveryCodes={navigator.clipboard ? codes => navigator.clipboard.writeText(codes.join('\n')) : undefined}
@@ -112,7 +126,7 @@ export const TwoStepVerification = ({
         post(model.fields.confirmRecoveryCodes());
       }}
       onRemoveRecoveryCodes={() => post(model.fields.removeRecoveryCodes())}
-      onRemoveSecurityKey={id => post(model.fields.removeSecurityKey(id))}
+      onRemoveSecurityKey={id => removeFactor(on => on.fields.removeSecurityKey(id))}
       onAddSecurityKey={value => {
         setSecurityKeyError(undefined);
         invokePasskeyTrigger('oryWebAuthnRegistration', value).catch(error =>

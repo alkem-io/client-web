@@ -65,8 +65,13 @@ export type TwoStepVerificationSectionProps = {
   securityKeys?: TwoStepSecurityKeys;
   /** Outcome messages of the last submission, already translated by the consumer. */
   messages?: { type: 'info' | 'error' | 'success'; text: string }[];
-  /** Removing a factor leaves none while a rule requires one: the removal warns that the rule applies again. */
+  /**
+   * Removing a factor leaves none while a rule requires one: the removal warns that the rule applies again. With
+   * `removesRecoveryCodesWithFactor` only the authenticator's or key's removal does; removing the codes leaves it.
+   */
   warnOnLastFactor?: boolean;
+  /** Removing the authenticator or the security key also removes the recovery codes, and its confirmation says so. */
+  removesRecoveryCodesWithFactor?: boolean;
   secondWayNotice?: TwoStepSecondWayNotice;
   onConfirmAuthenticator: (code: string) => void;
   onRemoveAuthenticator: () => void;
@@ -113,6 +118,7 @@ export function TwoStepVerificationSection({
   securityKeys,
   messages = [],
   warnOnLastFactor = false,
+  removesRecoveryCodesWithFactor = false,
   secondWayNotice,
   onConfirmAuthenticator,
   onRemoveAuthenticator,
@@ -134,23 +140,28 @@ export function TwoStepVerificationSection({
 
   const confirmCopy = (removal: PendingRemoval) => {
     const warning = warnOnLastFactor ? ` ${t('user.security.twoStep.lastFactorWarning')}` : '';
+    // When the codes go with the factor, removing the factor leaves none and removing the codes leaves the factor.
+    const factorConsequence = removesRecoveryCodesWithFactor
+      ? ` ${t('user.security.twoStep.recoveryCodesRemovedToo')}${warning}`
+      : warning;
+    const codesConsequence = removesRecoveryCodesWithFactor ? '' : warning;
     switch (removal.kind) {
       case 'authenticator':
         return {
           title: t('user.security.twoStep.authenticator.removeTitle'),
-          description: `${t('user.security.twoStep.authenticator.removeDescription')}${warning}`,
+          description: `${t('user.security.twoStep.authenticator.removeDescription')}${factorConsequence}`,
           confirmLabel: t('user.security.twoStep.remove'),
         };
       case 'securityKey':
         return {
           title: t('user.security.twoStep.securityKeys.removeTitle', { name: removal.name }),
-          description: `${t('user.security.twoStep.securityKeys.removeDescription')}${warning}`,
+          description: `${t('user.security.twoStep.securityKeys.removeDescription')}${factorConsequence}`,
           confirmLabel: t('user.security.twoStep.remove'),
         };
       case 'recoveryCodes':
         return {
           title: t('user.security.twoStep.recoveryCodes.removeTitle'),
-          description: `${t('user.security.twoStep.recoveryCodes.removeDescription')}${warning}`,
+          description: `${t('user.security.twoStep.recoveryCodes.removeDescription')}${codesConsequence}`,
           confirmLabel: t('user.security.twoStep.recoveryCodes.remove'),
         };
       case 'regenerate':

@@ -461,6 +461,7 @@
           "shownOnce": "Save these codes somewhere safe now. They will not be shown again.",
           "title": "Recovery codes"
         },
+        "recoveryCodesRemovedToo": "Your recovery codes will be removed too, because they cannot be your only second step.",
         "remove": "Remove",
         "secondWay": {
           "added": "Your second way to pass the second step is set up. Sign in again so it counts.",

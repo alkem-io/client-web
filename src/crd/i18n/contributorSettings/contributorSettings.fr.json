@@ -461,6 +461,7 @@
           "shownOnce": "Conservez ces codes en lieu sûr dès maintenant. Ils ne seront plus affichés.",
           "title": "Codes de récupération"
         },
+        "recoveryCodesRemovedToo": "Vos codes de récupération seront également supprimés, car ils ne peuvent pas être votre seule deuxième étape.",
         "remove": "Supprimer",
         "secondWay": {
           "added": "Votre second moyen de passer la deuxième étape est configuré. Reconnectez-vous pour qu'il soit pris en compte.",
