@@ -154,7 +154,7 @@ mutation SettingsUpdateSpaceTemplate(
   $about: UpdateAboutInput
   $tags: [String!]
 ) {
-  updateTemplate(id: $id, about: $about, tags: $tags) {
+  updateTemplate(input: {id: $id, about: $about, tags: $tags}) {
     node { id }
     omissions { path code }
   }
