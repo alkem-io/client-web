@@ -129,7 +129,7 @@ export function SpaceExplorer({
   const displayedSpaces = (() => {
     let result = spaces;
 
-    if (privacyFilter === 'public') result = result.filter(s => s.isPrivate === false);
+    if (privacyFilter === 'public') result = result.filter(s => s.audience === 'PUBLIC');
     if (privacyFilter === 'private') result = result.filter(s => s.isPrivate === true);
 
     if (typeFilter === 'spaces') result = result.filter(s => (s.depth === undefined ? !s.parent : s.depth === 0));

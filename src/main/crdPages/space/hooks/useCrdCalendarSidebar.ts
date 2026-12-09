@@ -27,9 +27,7 @@ export type CrdCalendarSidebar = {
  */
 export function useCrdCalendarSidebar(skip?: boolean): CrdCalendarSidebar {
   const { spaceId, parentSpaceId } = useUrlResolver();
-  // useCalendarEvents internally sets includeSubspace=!parentSpaceId, so at L0
-  // we receive parent events PLUS subspace events flagged visibleOnParentCalendar
-  // (FR-033/035). Apollo dedupes against the dialog connector's identical call.
+  // Every depth uses the same direct-child roll-up window as the calendar dialog.
   const { entities, state } = useCalendarEvents({ spaceId: skip ? undefined : spaceId, parentSpaceId });
 
   const startOfToday = startOfDay(new Date());

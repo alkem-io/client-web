@@ -88,6 +88,8 @@ export function NativeConfigProvider({
       </>
     );
   const config = toLegacyConfiguration(current.config);
+  const { issuer, kratosPublicUrl } = current.config.authentication;
+  if (issuer) config.authentication = { issuer, providers: [] };
   const origin = current.config.links.find(({ key }) => key === 'domain')?.url;
   const version = current.config.versions?.server;
   return (
@@ -100,7 +102,7 @@ export function NativeConfigProvider({
       }}
     >
       <PlatformOriginContext value={origin}>
-        <KratosPublicUrlContext value={current.config.authentication.kratosPublicUrl}>
+        <KratosPublicUrlContext value={kratosPublicUrl}>
           {notice}
           {current.config.matrix?.sessionBaseUrl && matrixSession?.(current.config.matrix.sessionBaseUrl)}
           {children}

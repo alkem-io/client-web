@@ -8,6 +8,7 @@ import { createV2ApolloLifetime } from '@/core/apollo/v2/createV2ApolloClient';
 import { V2ApolloProvider } from '@/core/apollo/v2/V2ApolloProvider';
 import { KratosPublicUrlContext } from '@/core/auth/authentication/hooks/KratosPublicUrlContext';
 import '@/core/i18n/config';
+import useIdentityOrigin from '@/domain/platform/routes/useIdentityOrigin';
 import usePlatformOrigin from '@/domain/platform/routes/usePlatformOrigin';
 import { useConfig } from '../useConfig';
 import { NativeConfigProvider } from './NativeConfigProvider';
@@ -15,6 +16,7 @@ import { NativeConfigProvider } from './NativeConfigProvider';
 function Probe() {
   const { locations, language, isFeatureEnabled, serverMetadata } = useConfig();
   const origin = usePlatformOrigin();
+  const identityOrigin = useIdentityOrigin();
   const kratos = useContext(KratosPublicUrlContext);
   return (
     <pre data-testid="config">
@@ -23,6 +25,7 @@ function Probe() {
         landing: locations?.landing,
         language,
         origin,
+        identityOrigin,
         kratos,
         enabled: isFeatureEnabled('LANDING_PAGE'),
         services: serverMetadata.services,
@@ -46,6 +49,7 @@ const config = {
   authentication: {
     __typename: 'ConfigAuthentication',
     kratosPublicUrl: 'https://platform.example.test/ory/kratos/public',
+    issuer: 'https://identity.example.test/hydra/',
   },
   links: [
     { __typename: 'ConfigLink', key: 'domain', url: 'https://platform.example.test' },
@@ -161,6 +165,7 @@ describe('foundation configuration through the existing context', () => {
       domain: 'platform.example.test',
       landing: 'https://public.example.test/start/',
       origin: 'https://platform.example.test',
+      identityOrigin: 'https://identity.example.test',
       kratos: 'https://platform.example.test/ory/kratos/public',
       language: { eligible: ['en', 'nl'], default: 'en' },
       enabled: true,

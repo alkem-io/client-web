@@ -82,6 +82,7 @@ const payload = {
             status: 'ACTIVE',
             url: '/spaces/example',
             isContentPublic: false,
+            audience: 'RESTRICTED',
             pinned: false,
             tags: [],
             about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Example root', tagline: 'Text card' },

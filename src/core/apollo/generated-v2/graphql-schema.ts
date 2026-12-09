@@ -483,6 +483,7 @@ export type Config = {
 
 export type ConfigAuthentication = {
   __typename?: 'ConfigAuthentication';
+  issuer?: Maybe<Scalars['String']['output']>;
   kratosPublicUrl: Scalars['String']['output'];
 };
 
@@ -3021,7 +3022,7 @@ export type V2FoundationQuery = {
       maxAspectRatio: number;
       allowedTypes: Array<string>;
     }>;
-    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string; issuer?: string | null };
     links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
     telemetry?: {
       __typename?: 'ConfigTelemetry';
@@ -3767,7 +3768,7 @@ export type V2SpaceStartupQuery = {
       maxAspectRatio: number;
       allowedTypes: Array<string>;
     }>;
-    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string; issuer?: string | null };
     links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
     telemetry?: {
       __typename?: 'ConfigTelemetry';
@@ -4095,7 +4096,7 @@ export type NativeViewerStartupFragment = {
       maxAspectRatio: number;
       allowedTypes: Array<string>;
     }>;
-    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string; issuer?: string | null };
     links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
     telemetry?: {
       __typename?: 'ConfigTelemetry';
@@ -10217,6 +10218,7 @@ export type NativeHubDetailsFragment = {
           url?: string | null;
           status: SpaceStatus;
           isContentPublic: boolean;
+          audience?: Audience | null;
           tags: Array<string>;
           host?:
             | { __typename?: 'Agent'; about: { __typename?: 'About'; displayName?: string | null } }
@@ -10436,6 +10438,7 @@ export type NativeHubByIdQuery = {
                 url?: string | null;
                 status: SpaceStatus;
                 isContentPublic: boolean;
+                audience?: Audience | null;
                 tags: Array<string>;
                 host?:
                   | { __typename?: 'Agent'; about: { __typename?: 'About'; displayName?: string | null } }
@@ -10564,6 +10567,7 @@ export type NativeHubSpacesQuery = {
         url?: string | null;
         status: SpaceStatus;
         isContentPublic: boolean;
+        audience?: Audience | null;
         tags: Array<string>;
         about: {
           __typename?: 'About';
@@ -10971,6 +10975,7 @@ export type NativeHubSetCuratedMutation = {
                 url?: string | null;
                 status: SpaceStatus;
                 isContentPublic: boolean;
+                audience?: Audience | null;
                 tags: Array<string>;
                 host?:
                   | { __typename?: 'Agent'; about: { __typename?: 'About'; displayName?: string | null } }
@@ -11130,7 +11135,7 @@ export type NativeConfigurationQuery = {
       maxAspectRatio: number;
       allowedTypes: Array<string>;
     }>;
-    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string; issuer?: string | null };
     links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
     telemetry?: {
       __typename?: 'ConfigTelemetry';
@@ -11179,7 +11184,7 @@ export type NativeStartupConfigFragment = {
     maxAspectRatio: number;
     allowedTypes: Array<string>;
   }>;
-  authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+  authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string; issuer?: string | null };
   links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
   telemetry?: {
     __typename?: 'ConfigTelemetry';
@@ -12885,6 +12890,7 @@ export type NativeSpaceCardFragment = {
   url?: string | null;
   status: SpaceStatus;
   isContentPublic: boolean;
+  audience?: Audience | null;
   tags: Array<string>;
   about: {
     __typename?: 'About';
@@ -12944,6 +12950,7 @@ export type NativeSubspaceCardFragment = {
   url?: string | null;
   status: SpaceStatus;
   isContentPublic: boolean;
+  audience?: Audience | null;
   tags: Array<string>;
   membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
   can: { __typename?: 'SpaceCan'; read: boolean };
@@ -13037,6 +13044,7 @@ export type NativeSubspacesQuery = {
         url?: string | null;
         status: SpaceStatus;
         isContentPublic: boolean;
+        audience?: Audience | null;
         tags: Array<string>;
         membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
         can: { __typename?: 'SpaceCan'; read: boolean };
@@ -14809,6 +14817,7 @@ export type SpaceStageFeedQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
+            audience?: Audience | null;
             tags: Array<string>;
             subspaceSortOrder?: number | null;
             membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
@@ -14926,6 +14935,7 @@ export type SpaceNavigationQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
+            audience?: Audience | null;
             tags: Array<string>;
             subspaceSortOrder?: number | null;
             membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
@@ -15035,6 +15045,7 @@ export type SpaceNavigationRowsFragment = {
           url?: string | null;
           status: SpaceStatus;
           isContentPublic: boolean;
+          audience?: Audience | null;
           tags: Array<string>;
           subspaceSortOrder?: number | null;
           membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
@@ -16347,6 +16358,7 @@ export type SpaceTreeQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
+            audience?: Audience | null;
             tags: Array<string>;
             subspaceSortOrder?: number | null;
             membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
@@ -21448,6 +21460,7 @@ export type SearchOverlayQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
+            audience?: Audience | null;
             tags: Array<string>;
             about: {
               __typename?: 'About';
@@ -21760,6 +21773,7 @@ export type ExplorerRootSpacesQuery = {
         url?: string | null;
         status: SpaceStatus;
         isContentPublic: boolean;
+        audience?: Audience | null;
         tags: Array<string>;
         parent?: { __typename?: 'Space'; id: string } | null;
         about: {
@@ -21849,6 +21863,7 @@ export type ExplorerSpaceTreeQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
+            audience?: Audience | null;
             tags: Array<string>;
             parent?: { __typename?: 'Space'; id: string } | null;
             about: {
@@ -21945,6 +21960,7 @@ export type ExplorerMemberSpacesQuery = {
         url?: string | null;
         status: SpaceStatus;
         isContentPublic: boolean;
+        audience?: Audience | null;
         tags: Array<string>;
         parent?: { __typename?: 'Space'; id: string } | null;
         about: {
@@ -22037,6 +22053,7 @@ export type NativeSpaceExplorerSearchQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
+            audience?: Audience | null;
             tags: Array<string>;
             membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
             about: {
@@ -25598,6 +25615,7 @@ export type V2UserProfileTabQuery = {
         firstName?: string | null;
         lastName?: string | null;
         email?: string | null;
+        phone?: string | null;
         skills: Array<string>;
         keywords: Array<string>;
         id: string;

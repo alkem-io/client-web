@@ -137,13 +137,13 @@ const detail: MockedResponse = {
   },
 };
 
-function render(mocks: MockedResponse[]) {
+function render(mocks: MockedResponse[], parentSpaceId?: string) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <MockedProvider mocks={mocks} cache={new InMemoryCache({ typePolicies: v2TypePolicies })}>
       {children}
     </MockedProvider>
   );
-  return renderHook(() => useCalendarEvents({ spaceId, parentSpaceId: undefined }), { wrapper });
+  return renderHook(() => useCalendarEvents({ spaceId, parentSpaceId }), { wrapper });
 }
 
 describe('nativeEventInput', () => {
@@ -371,16 +371,30 @@ describe('useCalendarEvents', () => {
     expect(result.current.state.updatingCalendarEvent).toBe(false);
   });
 
-  it('deletes the event post and refetches the calendar', async () => {
+  it('refetches the same subspace window and its parent after deleting an event', async () => {
     const deleted = vi.fn(() => ({
       data: { deletePost: { __typename: 'DeleteResult', deletedId: eventId } },
     }));
     const refetched = vi.fn(() => spaceEvents(true, undefined, false).result as { data: Record<string, unknown> });
-    const { result } = render([
-      spaceEvents(true),
-      { request: { query: CalendarDeleteEventDocument, variables: { id: eventId } }, result: deleted },
-      { ...spaceEvents(true, undefined, false), result: refetched },
-    ]);
+    const parentSpaceId = 'parent-space';
+    const parent = spaceEvents(true);
+    const parentRefetched = vi.fn(() => parent.result as { data: Record<string, unknown> });
+    const { result } = render(
+      [
+        spaceEvents(true),
+        { request: { query: CalendarDeleteEventDocument, variables: { id: eventId } }, result: deleted },
+        { ...spaceEvents(true, undefined, false), result: refetched },
+        {
+          ...parent,
+          request: {
+            ...parent.request,
+            variables: { space: parentSpaceId, includeSubspaces: true, withCalendarSpace: true },
+          },
+          result: parentRefetched,
+        },
+      ],
+      parentSpaceId
+    );
     await waitFor(() => expect(result.current.entities.events).toHaveLength(1));
 
     await act(async () => {
@@ -389,6 +403,7 @@ describe('useCalendarEvents', () => {
 
     expect(deleted).toHaveBeenCalledTimes(1);
     expect(refetched).toHaveBeenCalledTimes(1);
+    expect(parentRefetched).toHaveBeenCalledTimes(1);
   });
 
   it('refuses to create before the calendar space is known', async () => {

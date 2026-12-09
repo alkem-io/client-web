@@ -18,6 +18,7 @@ const baseUser = {
   firstName: 'Ada',
   lastName: 'Lovelace',
   email: 'ada@example.test',
+  phone: '+31201234567',
   skills: ['typescript', 'react'],
   keywords: ['math', 'cs'],
   about: {
@@ -76,7 +77,7 @@ describe('mapUserToProfileFormValues', () => {
     expect(values.avatar).toEqual({ id: '', uri: null, altText: null });
   });
 
-  it('reads the names, email and location; the phone is null, as this face has no phone read', () => {
+  it('reads the names, email, phone and location', () => {
     const values = mapUserToProfileFormValues(baseUser);
     expect(values).toMatchObject({
       profileId: 'user-1',
@@ -85,7 +86,7 @@ describe('mapUserToProfileFormValues', () => {
       email: 'ada@example.test',
       city: 'London',
       country: 'GB',
-      phone: null,
+      phone: '+31201234567',
     });
   });
 
@@ -93,6 +94,7 @@ describe('mapUserToProfileFormValues', () => {
     const values = mapUserToProfileFormValues({
       ...baseUser,
       email: null,
+      phone: null,
       about: { ...baseUser.about, location: null },
     });
     expect(values.email).toBe('');

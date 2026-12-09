@@ -69,7 +69,6 @@ export type UseUserProfileTabDataResult = {
   uploadLimits: NativeUploadLimits | undefined;
 };
 
-// The phone is not among them: this schema has no phone read, so the tab never writes one (it shows unavailable).
 const SCALAR_FIELDS = ['displayName', 'firstName', 'lastName', 'tagline', 'city', 'country', 'bio'] as const;
 const TAGSET_FIELDS = ['skills', 'keywords'] as const;
 
@@ -228,13 +227,15 @@ export const useUserProfileTabData = (userId: string | undefined): UseUserProfil
   // ────────────────── Save / Discard (the unsaved-changes bar) ──────────────────
 
   const changedScalars = values && saved ? SCALAR_FIELDS.filter(f => values[f] !== saved[f]) : [];
+  const phoneChanged = values?.phone != null && saved?.phone != null && values.phone !== saved.phone;
   const changedTagsets =
     values && saved ? TAGSET_FIELDS.filter(f => JSON.stringify(values[f].tags) !== JSON.stringify(saved[f].tags)) : [];
   const referenceChanges =
     values && saved
       ? diffProfileReferences<UserProfileReference>(allReferences(values), allReferences(saved))
       : { created: [], edited: [], removed: [] };
-  const unsavedCount = changedScalars.length + changedTagsets.length + countReferenceChanges(referenceChanges);
+  const unsavedCount =
+    changedScalars.length + Number(phoneChanged) + changedTagsets.length + countReferenceChanges(referenceChanges);
 
   // The phone field sits in the collapsed Social Links section, so its error may be out of sight.
   const saveBlockedReason = (() => {
@@ -266,6 +267,7 @@ export const useUserProfileTabData = (userId: string | undefined): UseUserProfil
     const fields: Record<string, string> = {};
     if (current.firstName !== saved.firstName) fields.firstName = current.firstName;
     if (current.lastName !== saved.lastName) fields.lastName = current.lastName;
+    if (saved.phone !== null && current.phone !== null && current.phone !== saved.phone) fields.phone = current.phone;
     if (current.displayName !== saved.displayName) about.displayName = current.displayName;
     if (current.tagline !== saved.tagline) about.tagline = current.tagline;
     if (current.bio !== saved.bio) about.description = current.bio;
@@ -339,6 +341,7 @@ export const useUserProfileTabData = (userId: string | undefined): UseUserProfil
       const next: UserProfileFormValues = { ...fresh, avatar: current.avatar };
       if (result.coreFailed) {
         for (const f of SCALAR_FIELDS) next[f] = current[f];
+        if (fresh.phone !== null) next.phone = current.phone;
       }
       for (const f of TAGSET_FIELDS) {
         if (result.failedTagsets.includes(f)) next[f] = current[f];
