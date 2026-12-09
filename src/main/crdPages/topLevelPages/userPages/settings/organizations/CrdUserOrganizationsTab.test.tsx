@@ -6,6 +6,7 @@ const read = vi.hoisted(() => ({
   value: { data: undefined as unknown, loading: false, error: undefined as Error | undefined, refetch: vi.fn() },
 }));
 const disassociate = vi.hoisted(() => vi.fn());
+const leave = vi.hoisted(() => vi.fn());
 const view = vi.hoisted(() => ({ props: undefined as Record<string, unknown> | undefined }));
 const dialog = vi.hoisted(() => ({ props: undefined as Record<string, unknown> | undefined }));
 const handleError = vi.hoisted(() => vi.fn());
@@ -14,6 +15,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 // The native read and Associate-only action.
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2UserOrganizationsTabQuery: () => read.value,
+  useV2LeaveMutation: () => [leave, { loading: false }],
   useV2DisassociateMutation: () => [disassociate, { loading: false }],
 }));
 // The legacy client is never used by the tab.
@@ -77,6 +79,7 @@ const readOf = (organizations: unknown[]) => ({
 });
 
 beforeEach(() => {
+  leave.mockReset().mockResolvedValue({ data: {} });
   disassociate.mockReset().mockResolvedValue({ data: {} });
   handleError.mockReset();
   viewer.id = 'user-1';
@@ -154,4 +157,16 @@ describe('CrdUserOrganizationsTab', () => {
     });
     expect(handleError).toHaveBeenCalledExactlyOnceWith(refusal);
   });
+});
+
+it('steps down from the selected organization role while retaining disassociation as its own action', async () => {
+  read.value = readOf([organization('o1', ['owner', 'admin', 'associate'])]);
+  render(<CrdUserOrganizationsTab />);
+  expect(view.props?.canStepDown).toBe(true);
+  const onDisassociate = view.props?.onDisassociate as (row: { id: string; displayName: string }, role: string) => void;
+  act(() => onDisassociate({ id: 'o1', displayName: 'Org o1' }, 'admin'));
+  const confirm = dialog.props?.onConfirm as () => Promise<void>;
+  await act(confirm);
+  expect(leave).toHaveBeenCalledExactlyOnceWith({ variables: { resource: 'o1', role: 'admin' } });
+  expect(disassociate).not.toHaveBeenCalled();
 });

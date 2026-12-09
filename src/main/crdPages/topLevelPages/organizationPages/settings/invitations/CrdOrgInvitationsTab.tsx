@@ -38,11 +38,9 @@ const CrdOrgInvitationsTab = () => {
     dateText: formatShortDate(row.createdDate, locale) ?? '',
     roleLabel: roleLabel(row.role),
     welcomeMessage: row.welcomeMessage,
-    spacesToJoinText:
-      row.spacesToJoin.length > 1
-        ? t('org.invitations.spacesToJoin', { spaces: row.spacesToJoin.map(space => space.displayName).join(', ') })
-        : undefined,
-    canAct: row.canAct,
+    spacesToJoin: row.spacesToJoin,
+    canAccept: row.canAccept,
+    canDecline: row.canDecline,
   }));
 
   if (data.error) return <ContentUnavailable />;
@@ -55,6 +53,7 @@ const CrdOrgInvitationsTab = () => {
       title={t('org.invitations.title')}
       rows={rows}
       emptyLabel={t('org.invitations.empty')}
+      spacesToJoinLabel={t('org.invitations.spacesToJoin', { spaces: '' }).trim()}
       acceptLabel={t('org.invitations.accept')}
       declineLabel={t('org.invitations.decline')}
       onAccept={data.onRequestAccept}

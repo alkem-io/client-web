@@ -219,6 +219,9 @@
         "member": "Член"
       },
       "leave": {
+        "stepDown": "Откажи се от роля",
+        "roleDescription": "Да се откажете ли от ролята {{role}} в {{spaceName}}?",
+        "roleSuccess": "Ролята е премахната.",
         "button": "Напускане",
         "buttonAria": "Напускане на {{name}}",
         "dialogTitle": "Напускане на това членство?",

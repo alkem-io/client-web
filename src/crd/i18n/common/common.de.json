@@ -733,6 +733,7 @@
       "goToSpace": "Go to $t(common.space)",
       "goToSubspace": "Go to $t(common.subspace)",
       "join": "Beitreten",
+      "joinSpacesPreview": "Du trittst diesen Spaces bei.",
       "joinSpaceFirst": {
         "full": "To become a $t(common.member) of this $t(common.subspace), first become a $t(common.member) of the parent $t(common.space)",
         "short": "Please join parent $t(common.space) first"

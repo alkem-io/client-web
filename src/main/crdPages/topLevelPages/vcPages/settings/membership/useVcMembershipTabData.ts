@@ -59,7 +59,7 @@ export const useVcMembershipTabData = (vcId: string | undefined) => {
 
   const onRequestAccept = (invitationId: string) => {
     const row = pendingInvitations.find(r => r.id === invitationId);
-    if (!row) return;
+    if (!row?.canAccept) return;
     setPendingAccept({
       invitationId,
       spaceDisplayName: row.spaceDisplayName,
@@ -71,7 +71,7 @@ export const useVcMembershipTabData = (vcId: string | undefined) => {
 
   const onConfirmAccept = async () => {
     const pending = pendingAccept;
-    if (!pending) return;
+    if (!pending || !pendingInvitations.some(row => row.id === pending.invitationId && row.canAccept)) return;
     try {
       await respondToRequest({ variables: { event: 'ACCEPT', id: pending.invitationId } });
       setPendingAccept(null);
@@ -82,6 +82,7 @@ export const useVcMembershipTabData = (vcId: string | undefined) => {
   };
 
   const onRequestDecline = async (invitationId: string) => {
+    if (!pendingInvitations.some(row => row.id === invitationId && row.canDecline)) return;
     try {
       await respondToRequest({ variables: { event: 'REJECT', id: invitationId } });
       await refetch();

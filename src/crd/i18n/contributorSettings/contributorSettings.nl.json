@@ -219,6 +219,9 @@
         "member": "Lid"
       },
       "leave": {
+        "stepDown": "Rol neerleggen",
+        "roleDescription": "Wil je de rol {{role}} neerleggen bij {{spaceName}}?",
+        "roleSuccess": "Rol verwijderd.",
         "button": "Verlaten",
         "buttonAria": "{{name}} verlaten",
         "dialogTitle": "Dit lidmaatschap verlaten?",

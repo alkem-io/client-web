@@ -34,8 +34,10 @@ type InvitationDetailDialogProps = {
   guidelinesSlot?: ReactNode;
   onAccept: () => void;
   accepting: boolean;
+  canAccept?: boolean;
   onReject: () => void;
   rejecting: boolean;
+  canReject?: boolean;
   updating: boolean;
   className?: string;
 };
@@ -53,8 +55,10 @@ function InvitationDetailDialog({
   guidelinesSlot,
   onAccept,
   accepting,
+  canAccept = true,
   onReject,
   rejecting,
+  canReject = true,
   updating,
   className,
 }: InvitationDetailDialogProps) {
@@ -139,14 +143,19 @@ function InvitationDetailDialog({
           <Button
             variant="outline"
             onClick={onReject}
-            disabled={updating}
+            disabled={updating || !canReject}
             aria-busy={rejecting}
             aria-label={rejectAriaLabel}
           >
             <X className="size-4 mr-1" aria-hidden="true" />
             {rejectLabel}
           </Button>
-          <Button onClick={onAccept} disabled={updating} aria-busy={accepting} aria-label={acceptAriaLabel}>
+          <Button
+            onClick={onAccept}
+            disabled={updating || !canAccept}
+            aria-busy={accepting}
+            aria-label={acceptAriaLabel}
+          >
             <Check className="size-4 mr-1" aria-hidden="true" />
             {acceptLabel}
           </Button>

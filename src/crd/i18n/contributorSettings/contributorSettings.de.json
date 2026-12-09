@@ -219,6 +219,9 @@
         "member": "Mitglied"
       },
       "leave": {
+        "stepDown": "Rolle abgeben",
+        "roleDescription": "Möchtest du die Rolle {{role}} in {{spaceName}} abgeben?",
+        "roleSuccess": "Rolle entfernt.",
         "button": "Verlassen",
         "buttonAria": "{{name}} verlassen",
         "dialogTitle": "Diese Mitgliedschaft verlassen?",

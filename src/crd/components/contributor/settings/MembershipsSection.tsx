@@ -5,6 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
 import { Input } from '@/crd/primitives/input';
+import { MembershipRoleMenu } from './MembershipRoleMenu';
 import type {
   MembershipFilter,
   MembershipRowData,
@@ -34,6 +35,7 @@ export function MembershipsSection({
   onFilterChange,
   onClearFilters,
   onLeave,
+  canStepDown,
   labels,
 }: MembershipsSectionProps) {
   if (totalUnfiltered === 0) {
@@ -67,7 +69,13 @@ export function MembershipsSection({
       ) : (
         <ul className="space-y-2">
           {rows.map(row => (
-            <MembershipRow key={row.id} row={row} onLeave={() => onLeave(row)} labels={labels} />
+            <MembershipRow
+              key={row.id}
+              row={row}
+              onLeave={role => (role ? onLeave(row, role) : onLeave(row))}
+              canStepDown={canStepDown}
+              labels={labels}
+            />
           ))}
         </ul>
       )}
@@ -114,10 +122,12 @@ function SegmentedFilter({
 function MembershipRow({
   row,
   onLeave,
+  canStepDown,
   labels,
 }: {
   row: MembershipRowData;
-  onLeave: () => void;
+  onLeave: (role?: string) => void;
+  canStepDown?: boolean;
   labels: MembershipsSectionLabels;
 }) {
   return (
@@ -161,11 +171,12 @@ function MembershipRow({
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <Badge variant="secondary">{labels.roleLabel(row.role)}</Badge>
+        {canStepDown && <MembershipRoleMenu roles={row.heldRoles} onSelect={onLeave} />}
         <Button
           variant="ghost"
           size="sm"
           className="text-muted-foreground hover:text-destructive"
-          onClick={onLeave}
+          onClick={() => onLeave()}
           aria-label={labels.leaveAriaLabel(row.displayName)}
         >
           {labels.leave}

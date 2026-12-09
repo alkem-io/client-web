@@ -987,6 +987,15 @@
     "decision": "S20-WHITEBOARD-DRAFT-CONTEXTS",
     "serverCommit": "8c4acedd2a235b0f324ba2b0ea5ec301e901f9a8"
   },
+  "w6bMembershipPreviewAndStepDown": {
+    "decision": "WP-W6B L071/L072/L076/L077/L078/L168, 005 FR-012/023, FC-C4 and S03-LEAVE-ANY-DECLARED-ROLE.",
+    "serverCommit": "9102a11bb1bb0383f9ae3b18e5eabdd89dfe10d5",
+    "operationFiles": {
+      "src/domain/access/ApplicationsAndInvitations/MembershipRequests.v2.graphql": "d9fac78176344a6f67665dcd16cbbe5a51d2972d7876e5566a87a14d12f36aec",
+      "src/main/crdPages/topLevelPages/userPages/settings/membership/UserMembershipTab.v2.graphql": "9ff6b4cee1718b5d0dcd82e387afd2617ddfcf389f49cf8ebc58b0cf499c22cd"
+    },
+    "generation": "Run codegen:v2 against the served SDL and schemaComposition.heldWriteOverlay, applying only the delta for these two operation documents."
+  },
   "nativeLastSixOperations": {
     "decision": "The last six legacy operations outside transfers move to the native API: admin space visibility is setSpaceStatus with the declared lifecycle event (L046), platform admin access and the assistant gate read the foundation viewer's platformPrivileges and platformRoles, the user's assistant grant reads User.assistantCapabilities, the account's own deletion is parkActor in SCRUB mode (FC-I3), and a hosted VC's delete is retireVirtualContributor (L128, S19-DELETE-TOMBSTONE). USER 2026-12-03: \"delete user and VC goes to wave4\" and \"and Platform assistant access\": those three stay on their legacy calls until wave 4.",
     "serverCommit": "c0c86b4da9eee6fbd7b603c2ff0b7af9a2ea7e23",

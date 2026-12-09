@@ -1,4 +1,5 @@
 import { Building2 } from 'lucide-react';
+import { JoiningSpaceLinks } from '@/crd/components/community/JoiningSpaceLinks';
 import { SettingsCard } from '@/crd/components/contributor/settings/SettingsCard';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { Button } from '@/crd/primitives/button';
@@ -18,6 +19,7 @@ export function OrgInvitationsTabView({
   title,
   rows,
   emptyLabel,
+  spacesToJoinLabel,
   acceptLabel,
   declineLabel,
   onAccept,
@@ -46,6 +48,7 @@ export function OrgInvitationsTabView({
               <InvitationRow
                 key={row.id}
                 row={row}
+                spacesToJoinLabel={spacesToJoinLabel}
                 acceptLabel={acceptLabel}
                 declineLabel={declineLabel}
                 onAccept={onAccept}
@@ -87,6 +90,7 @@ export function OrgInvitationsTabView({
 
 function InvitationRow({
   row,
+  spacesToJoinLabel,
   acceptLabel,
   declineLabel,
   onAccept,
@@ -94,6 +98,7 @@ function InvitationRow({
   busy,
 }: {
   row: OrgInvitationRow;
+  spacesToJoinLabel: string;
   acceptLabel: string;
   declineLabel: string;
   onAccept: (id: string) => void;
@@ -115,12 +120,12 @@ function InvitationRow({
           {row.invitedByText} · {row.dateText} · {row.roleLabel}
         </p>
         {row.welcomeMessage && <p className="mt-1 text-caption text-muted-foreground">{row.welcomeMessage}</p>}
-        {row.spacesToJoinText && <p className="mt-1 text-caption text-muted-foreground">{row.spacesToJoinText}</p>}
+        <JoiningSpaceLinks label={spacesToJoinLabel} spaces={row.spacesToJoin ?? []} />
         <div className="mt-3 flex items-center justify-end gap-2">
-          <Button variant="outline" size="sm" disabled={!row.canAct || busy} onClick={() => onDecline(row.id)}>
+          <Button variant="outline" size="sm" disabled={!row.canDecline || busy} onClick={() => onDecline(row.id)}>
             {declineLabel}
           </Button>
-          <Button size="sm" disabled={!row.canAct || busy} onClick={() => onAccept(row.id)}>
+          <Button size="sm" disabled={!row.canAccept || busy} onClick={() => onAccept(row.id)}>
             {acceptLabel}
           </Button>
         </div>

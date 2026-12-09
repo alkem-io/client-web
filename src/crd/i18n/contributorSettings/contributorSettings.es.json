@@ -219,6 +219,9 @@
         "member": "Miembro"
       },
       "leave": {
+        "stepDown": "Dejar el rol",
+        "roleDescription": "¿Quieres dejar el rol {{role}} en {{spaceName}}?",
+        "roleSuccess": "Rol eliminado.",
         "button": "Salir",
         "buttonAria": "Salir de {{name}}",
         "dialogTitle": "¿Salir de esta membresía?",

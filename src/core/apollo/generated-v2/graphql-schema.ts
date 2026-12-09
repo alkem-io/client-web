@@ -4645,6 +4645,39 @@ export type NativeInnovationPackTemplatesQuery = {
   }>;
 };
 
+export type SpaceJoinPreviewQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type SpaceJoinPreviewQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string }
+    | { __typename?: 'Classification'; id: string }
+    | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationHub'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | {
+        __typename?: 'Space';
+        id: string;
+        membership?: {
+          __typename?: 'Membership';
+          wouldJoin: Array<{ __typename?: 'JoiningSpace'; displayName: string; url: string }>;
+        } | null;
+      }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string }
+    | null;
+};
+
 export type JoinSpaceMutationVariables = Exact<{
   actor: Scalars['UUID']['input'];
   space: Scalars['UUID']['input'];
@@ -25505,6 +25538,7 @@ export type SettingsMembershipSpaceFragment = {
 export type V2LeaveMutationVariables = Exact<{
   resource: Scalars['UUID']['input'];
   actor?: InputMaybe<Scalars['UUID']['input']>;
+  role?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 export type V2LeaveMutation = {

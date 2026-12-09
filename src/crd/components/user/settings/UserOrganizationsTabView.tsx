@@ -1,6 +1,7 @@
 import { Building2, CheckCircle2, Plus, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SettingsSection } from '@/crd/components/common/SettingsSection';
+import { MembershipRoleMenu } from '@/crd/components/contributor/settings/MembershipRoleMenu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
@@ -19,6 +20,7 @@ export type OrgRowData = {
   /** Deterministic accent colour — the avatar fallback background. */
   color: string;
   role: OrgRowRole;
+  heldRoles?: readonly string[];
   canDisassociate: boolean;
   verified: boolean;
   /** Public organization profile URL. Empty when enrichment hasn't resolved yet. */
@@ -38,7 +40,8 @@ export type UserOrganizationsTabViewProps = {
   /** Visible only when the viewer has the `CreateOrganization` platform privilege. */
   showCreateButton: boolean;
   onCreateOrganization: () => void;
-  onDisassociate: (row: OrgRowData) => void;
+  canStepDown?: boolean;
+  onDisassociate: (row: OrgRowData, role?: string) => void;
 };
 
 /**
@@ -97,7 +100,12 @@ export function UserOrganizationsTabView(props: UserOrganizationsTabViewProps) {
             ) : (
               <ul className="space-y-2">
                 {props.rows.map(row => (
-                  <OrganizationRow key={row.id} row={row} onDisassociate={() => props.onDisassociate(row)} />
+                  <OrganizationRow
+                    key={row.id}
+                    row={row}
+                    canStepDown={props.canStepDown}
+                    onDisassociate={role => (role ? props.onDisassociate(row, role) : props.onDisassociate(row))}
+                  />
                 ))}
               </ul>
             )}
@@ -128,7 +136,15 @@ export function UserOrganizationsTabView(props: UserOrganizationsTabViewProps) {
 
 // ─── Organization row ────────────────────────────────────────────────────
 
-function OrganizationRow({ row, onDisassociate }: { row: OrgRowData; onDisassociate: () => void }) {
+function OrganizationRow({
+  row,
+  canStepDown,
+  onDisassociate,
+}: {
+  row: OrgRowData;
+  canStepDown?: boolean;
+  onDisassociate: (role?: string) => void;
+}) {
   const { t } = useTranslation(NS);
   const details = [
     row.associatesCount !== undefined
@@ -171,12 +187,13 @@ function OrganizationRow({ row, onDisassociate }: { row: OrgRowData; onDisassoci
         <Badge variant="secondary">
           {t(`user.organizations.role.${row.role.toLowerCase()}` as 'user.organizations.role.admin')}
         </Badge>
+        {canStepDown && <MembershipRoleMenu roles={row.heldRoles} onSelect={onDisassociate} />}
         {row.canDisassociate && (
           <Button
             variant="ghost"
             size="sm"
             className="text-muted-foreground hover:text-destructive"
-            onClick={onDisassociate}
+            onClick={() => onDisassociate()}
             aria-label={t('user.organizations.disassociate.buttonAria', { name: row.displayName })}
           >
             {t('user.organizations.disassociate.button')}

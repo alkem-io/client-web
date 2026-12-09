@@ -11,7 +11,8 @@ const row = (overrides: Partial<OrgInvitationRow> = {}): OrgInvitationRow => ({
   invitedByText: 'Invited by Alice',
   dateText: '01/01/2026',
   roleLabel: 'Member',
-  canAct: true,
+  canAccept: true,
+  canDecline: true,
   ...overrides,
 });
 
@@ -19,6 +20,7 @@ const baseProps: OrgInvitationsTabViewProps = {
   loading: false,
   title: 'Space Invitations',
   rows: [],
+  spacesToJoinLabel: 'Accepting also joins:',
   emptyLabel: 'No pending Space invitations.',
   acceptLabel: 'Accept',
   declineLabel: 'Decline',
@@ -74,24 +76,40 @@ describe('OrgInvitationsTabView (T013)', () => {
     expect(screen.getByText('Come join us!')).toBeInTheDocument();
   });
 
-  test('renders the multi-space list only when spacesToJoinText is provided', () => {
+  test('renders the multi-space list with canonical links', () => {
     const { rerender } = render(<OrgInvitationsTabView {...baseProps} rows={[row()]} />);
     expect(screen.queryByText(/also joins/)).not.toBeInTheDocument();
 
     rerender(
       <OrgInvitationsTabView
         {...baseProps}
-        rows={[row({ spacesToJoinText: 'Accepting also joins: Root Space, Green Energy' })]}
+        rows={[
+          row({
+            spacesToJoin: [
+              { displayName: 'Root Space', url: '/root' },
+              { displayName: 'Green Energy subspace', url: '/root/challenges/green-energy' },
+            ],
+          }),
+        ]}
       />
     );
-    expect(screen.getByText('Accepting also joins: Root Space, Green Energy')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Root Space' })).toHaveAttribute('href', '/root');
+    expect(screen.getByRole('link', { name: 'Green Energy subspace' })).toHaveAttribute(
+      'href',
+      '/root/challenges/green-energy'
+    );
   });
 
-  test('Accept/Decline are disabled when canAct is false, and clicking them does nothing', async () => {
+  test('Accept/Decline are disabled when admission is false, and clicking them does nothing', async () => {
     const onAccept = vi.fn();
     const onDecline = vi.fn();
     render(
-      <OrgInvitationsTabView {...baseProps} rows={[row({ canAct: false })]} onAccept={onAccept} onDecline={onDecline} />
+      <OrgInvitationsTabView
+        {...baseProps}
+        rows={[row({ canAccept: false, canDecline: false })]}
+        onAccept={onAccept}
+        onDecline={onDecline}
+      />
     );
 
     const accept = screen.getByRole('button', { name: 'Accept' });
@@ -100,7 +118,7 @@ describe('OrgInvitationsTabView (T013)', () => {
     expect(decline).toBeDisabled();
   });
 
-  test('clicking Accept/Decline calls the handlers with the row id when canAct is true', async () => {
+  test('clicking Accept/Decline calls the handlers with the row id when admission is true', async () => {
     const onAccept = vi.fn();
     const onDecline = vi.fn();
     render(<OrgInvitationsTabView {...baseProps} rows={[row()]} onAccept={onAccept} onDecline={onDecline} />);
