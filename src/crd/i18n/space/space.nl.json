@@ -1,4 +1,13 @@
 {
+  "spaceDeletion": {
+    "checking": "Controleren of deze ruimte kan worden verwijderd…",
+    "unavailable": "Kan niet controleren of deze ruimte kan worden verwijderd. Sluit het venster en probeer het opnieuw.",
+    "children": "Subruimten die je eerst moet verwijderen of verplaatsen",
+    "knowledgeUsers": "Virtuele bijdragers die worden gedeactiveerd met behoud van hun gegevens",
+    "knowledgeBlockers": "Virtuele bijdragers die deze ruimte als enige kennisbron gebruiken",
+    "other": "Overige blokkades voor verwijderen",
+    "denied": "Je kunt deze bijdrager niet deactiveren"
+  },
   "common": {
     "Callout": "Post",
     "callout": "Post",

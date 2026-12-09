@@ -1582,8 +1582,8 @@ export type MutationSetPollStatusArgs = {
 
 export type MutationSetPostPublisherArgs = {
   id: Scalars['UUID']['input'];
-  publishedAt: Scalars['DateTime']['input'];
-  publishedBy: Scalars['UUID']['input'];
+  publishedAt?: InputMaybe<Scalars['DateTime']['input']>;
+  publishedBy?: InputMaybe<Scalars['UUID']['input']>;
 };
 
 export type MutationSetPostStatusArgs = {
@@ -23910,6 +23910,46 @@ export type V2SaveOrganizationSettingsMutation = {
     | { __typename?: 'User'; id: string; settings?: unknown | null };
 };
 
+export type SpaceDeletePreflightQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type SpaceDeletePreflightQuery = {
+  __typename?: 'Query';
+  deletePreflight: {
+    __typename?: 'DeletePreflight';
+    allowed: boolean;
+    blockers: Array<{
+      __typename?: 'DeleteBlocker';
+      kind: DeleteBlockerKind;
+      resourceKind: string;
+      count: number;
+      samples: Array<{
+        __typename?: 'DeleteBlockerSample';
+        url: string;
+        selfResolvable: boolean;
+        node:
+          | { __typename?: 'Agent'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | { __typename?: 'Classification'; id: string }
+          | { __typename?: 'Document'; id: string }
+          | { __typename?: 'Forum'; id: string }
+          | { __typename?: 'ForumCategory'; id: string }
+          | { __typename?: 'GenericActor'; id: string }
+          | { __typename?: 'GenericNode'; id: string }
+          | { __typename?: 'InnovationHub'; id: string }
+          | { __typename?: 'InnovationPack'; id: string }
+          | { __typename?: 'Member'; id: string }
+          | { __typename?: 'Organization'; id: string }
+          | { __typename?: 'Post'; id: string }
+          | { __typename?: 'Room'; id: string }
+          | { __typename?: 'Space'; id: string; about: { __typename?: 'About'; displayName?: string | null } }
+          | { __typename?: 'Template'; id: string }
+          | { __typename?: 'User'; id: string };
+      }>;
+    }>;
+  };
+};
+
 export type SpaceSettingsAboutQueryVariables = Exact<{
   id: Scalars['UUID']['input'];
 }>;
@@ -24492,15 +24532,6 @@ export type SpaceSettingsDeleteGateQuery = {
     | null;
 };
 
-export type SpaceSettingsDeleteSpaceMutationVariables = Exact<{
-  id: Scalars['UUID']['input'];
-}>;
-
-export type SpaceSettingsDeleteSpaceMutation = {
-  __typename?: 'Mutation';
-  deleteSpace: { __typename?: 'DeleteResult'; deletedId: string };
-};
-
 export type SpaceSettingsSettingsQueryVariables = Exact<{
   id: Scalars['UUID']['input'];
 }>;
@@ -24785,15 +24816,6 @@ export type ReorderSpaceSettingsSubspacesMutation = {
   reorderSubspaces: { __typename?: 'Space'; id: string };
 };
 
-export type DeleteSpaceSettingsSubspaceMutationVariables = Exact<{
-  id: Scalars['UUID']['input'];
-}>;
-
-export type DeleteSpaceSettingsSubspaceMutation = {
-  __typename?: 'Mutation';
-  deleteSpace: { __typename?: 'DeleteResult'; deletedId: string };
-};
-
 export type UpdateSpaceSettingsSubspacesSortModeMutationVariables = Exact<{
   id: Scalars['UUID']['input'];
   settings: Scalars['JSON']['input'];
@@ -24833,6 +24855,15 @@ export type SetSpaceSettingsSubspaceDefaultTemplateMutation = {
       about: { __typename?: 'About'; displayName?: string | null };
     } | null;
   }>;
+};
+
+export type V2ParkActorMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type V2ParkActorMutation = {
+  __typename?: 'Mutation';
+  parkActor: { __typename?: 'ParkResult'; id: string; mode: ParkMode };
 };
 
 export type V2UserAccountTabQueryVariables = Exact<{
@@ -26868,13 +26899,4 @@ export type MessageAuthorFacesQuery = {
           };
     }>;
   };
-};
-
-export type V2ParkActorMutationVariables = Exact<{
-  id: Scalars['UUID']['input'];
-}>;
-
-export type V2ParkActorMutation = {
-  __typename?: 'Mutation';
-  parkActor: { __typename?: 'ParkResult'; id: string; mode: ParkMode };
 };

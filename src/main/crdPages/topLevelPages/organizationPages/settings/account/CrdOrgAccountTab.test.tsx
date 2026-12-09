@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 const parkActor = vi.hoisted(() => vi.fn().mockResolvedValue({ data: { parkActor: { id: 'vc-1' } } }));
 
 const deleteMutationHooks = vi.hoisted(() => ({
-  space: vi.fn((_options?: unknown) => [vi.fn(), { loading: false }]),
   virtualContributor: vi.fn((_options?: unknown) => [parkActor, { loading: false }]),
   catalogue: vi.fn((_options?: unknown) => [vi.fn(), { loading: false }]),
 }));
@@ -17,7 +16,6 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2OrganizationAccountTabQuery: readAccount,
-  useV2DeleteHostedSpaceMutation: deleteMutationHooks.space,
   useV2DeleteHostedCatalogueMutation: deleteMutationHooks.catalogue,
   useV2ParkActorMutation: deleteMutationHooks.virtualContributor,
 }));

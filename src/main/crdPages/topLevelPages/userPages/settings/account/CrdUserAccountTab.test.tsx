@@ -20,10 +20,11 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
     return [deleteVc, { loading: false }];
   },
   useV2DeleteHostedCatalogueMutation: () => [deleteCatalogue, { loading: false }],
-  useV2DeleteHostedSpaceMutation: (options: { onError?: (error: Error) => void }) => {
-    mutationOptions.space = options;
-    return [deleteSpace, { loading: false }];
-  },
+  useV2DeleteHostedSpaceMutation: () => [deleteSpace, { loading: false }],
+  useSpaceDeletePreflightQuery: () => ({
+    data: { deletePreflight: { allowed: true, blockers: [] } },
+    refetch: () => Promise.resolve(),
+  }),
 }));
 // The legacy account reads are never used.
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
@@ -47,7 +48,7 @@ vi.mock('@/crd/components/contributor/settings/ContributorAccountView', () => ({
     return null;
   },
 }));
-type DialogProps = { open: boolean; title: string; onConfirm: () => void };
+type DialogProps = { open: boolean; title: string; onConfirm: (event?: { preventDefault: () => void }) => void };
 const dialogs = vi.hoisted(() => vi.fn<(props: DialogProps) => void>());
 vi.mock('@/crd/components/dialogs/ConfirmationDialog', () => ({
   ConfirmationDialog: (props: DialogProps) => {
@@ -210,11 +211,11 @@ describe('CrdUserAccountTab', () => {
     deleteFrom(0);
     const dialog = lastDialog('user.account.deleteDialog.title');
     expect(dialog?.open).toBe(true);
-    await act(async () => dialog?.onConfirm());
+    const refusal = new Error('conflict');
+    deleteSpace.mockRejectedValueOnce(refusal);
+    await act(async () => dialog?.onConfirm({ preventDefault: vi.fn() }));
     expect(deleteSpace).toHaveBeenCalledWith({ variables: { id: 'space-1' } });
     expect(deleteVc).not.toHaveBeenCalled();
-    const refusal = new Error('not available yet');
-    mutationOptions.space.onError?.(refusal);
     expect(handleError).toHaveBeenCalledExactlyOnceWith(refusal);
     expect(notify).not.toHaveBeenCalled();
   });

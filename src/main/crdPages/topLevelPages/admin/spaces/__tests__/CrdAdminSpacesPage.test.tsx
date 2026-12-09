@@ -30,6 +30,7 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   useSetPromotionMutation: () => usePromoteMutationMock(),
   usePlatformAdminSpacesListQuery: (options: unknown) => useSpacesListMock(options),
   useV2DeleteHostedSpaceMutation: () => [deleteSpaceMock, { loading: false }],
+  useSpaceDeletePreflightQuery: () => ({ data: { deletePreflight: { allowed: true, blockers: [] } } }),
   useNativeAdminUpdateSpaceHandleMutation: () => [updateSpaceNameIdMock, { loading: false }],
   useV2SetSpaceStatusMutation: () => [updateSpaceVisibilityMock, { loading: false }],
 }));

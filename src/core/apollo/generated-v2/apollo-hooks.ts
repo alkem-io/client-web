@@ -22190,6 +22190,119 @@ export type V2SaveOrganizationSettingsMutationOptions = Apollo.BaseMutationOptio
   SchemaTypes.V2SaveOrganizationSettingsMutation,
   SchemaTypes.V2SaveOrganizationSettingsMutationVariables
 >;
+export const SpaceDeletePreflightDocument = gql`
+    query SpaceDeletePreflight($id: UUID!) {
+  deletePreflight(id: $id) {
+    allowed
+    blockers {
+      kind
+      resourceKind
+      count
+      samples {
+        url
+        selfResolvable
+        node {
+          id
+          ... on Space {
+            about {
+              displayName
+            }
+          }
+          ... on Agent {
+            about {
+              displayName
+            }
+          }
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useSpaceDeletePreflightQuery__
+ *
+ * To run a query within a React component, call `useSpaceDeletePreflightQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSpaceDeletePreflightQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSpaceDeletePreflightQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useSpaceDeletePreflightQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.SpaceDeletePreflightQuery,
+    SchemaTypes.SpaceDeletePreflightQueryVariables
+  > &
+    ({ variables: SchemaTypes.SpaceDeletePreflightQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.SpaceDeletePreflightQuery, SchemaTypes.SpaceDeletePreflightQueryVariables>(
+    SpaceDeletePreflightDocument,
+    options
+  );
+}
+export function useSpaceDeletePreflightLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.SpaceDeletePreflightQuery,
+    SchemaTypes.SpaceDeletePreflightQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.SpaceDeletePreflightQuery, SchemaTypes.SpaceDeletePreflightQueryVariables>(
+    SpaceDeletePreflightDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useSpaceDeletePreflightSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.SpaceDeletePreflightQuery,
+    SchemaTypes.SpaceDeletePreflightQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<SchemaTypes.SpaceDeletePreflightQuery, SchemaTypes.SpaceDeletePreflightQueryVariables>;
+export function useSpaceDeletePreflightSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.SpaceDeletePreflightQuery,
+        SchemaTypes.SpaceDeletePreflightQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.SpaceDeletePreflightQuery | undefined,
+  SchemaTypes.SpaceDeletePreflightQueryVariables
+>;
+export function useSpaceDeletePreflightSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.SpaceDeletePreflightQuery,
+        SchemaTypes.SpaceDeletePreflightQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.SpaceDeletePreflightQuery, SchemaTypes.SpaceDeletePreflightQueryVariables>(
+    SpaceDeletePreflightDocument,
+    options
+  );
+}
+export type SpaceDeletePreflightQueryHookResult = ReturnType<typeof useSpaceDeletePreflightQuery>;
+export type SpaceDeletePreflightLazyQueryHookResult = ReturnType<typeof useSpaceDeletePreflightLazyQuery>;
+export type SpaceDeletePreflightSuspenseQueryHookResult = ReturnType<typeof useSpaceDeletePreflightSuspenseQuery>;
+export type SpaceDeletePreflightQueryResult = Apollo.QueryResult<
+  SchemaTypes.SpaceDeletePreflightQuery,
+  SchemaTypes.SpaceDeletePreflightQueryVariables
+>;
+export function refetchSpaceDeletePreflightQuery(variables: SchemaTypes.SpaceDeletePreflightQueryVariables) {
+  return { query: SpaceDeletePreflightDocument, variables: variables };
+}
 export const SpaceSettingsAboutDocument = gql`
     query SpaceSettingsAbout($id: UUID!) {
   node(id: $id) {
@@ -23559,54 +23672,6 @@ export type SpaceSettingsDeleteGateQueryResult = Apollo.QueryResult<
 export function refetchSpaceSettingsDeleteGateQuery(variables: SchemaTypes.SpaceSettingsDeleteGateQueryVariables) {
   return { query: SpaceSettingsDeleteGateDocument, variables: variables };
 }
-export const SpaceSettingsDeleteSpaceDocument = gql`
-    mutation SpaceSettingsDeleteSpace($id: UUID!) {
-  deleteSpace(id: $id) {
-    deletedId
-  }
-}
-    `;
-export type SpaceSettingsDeleteSpaceMutationFn = Apollo.MutationFunction<
-  SchemaTypes.SpaceSettingsDeleteSpaceMutation,
-  SchemaTypes.SpaceSettingsDeleteSpaceMutationVariables
->;
-
-/**
- * __useSpaceSettingsDeleteSpaceMutation__
- *
- * To run a mutation, you first call `useSpaceSettingsDeleteSpaceMutation` within a React component and pass it any options that fit your needs.
- * When your component renders, `useSpaceSettingsDeleteSpaceMutation` returns a tuple that includes:
- * - A mutate function that you can call at any time to execute the mutation
- * - An object with fields that represent the current status of the mutation's execution
- *
- * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
- *
- * @example
- * const [spaceSettingsDeleteSpaceMutation, { data, loading, error }] = useSpaceSettingsDeleteSpaceMutation({
- *   variables: {
- *      id: // value for 'id'
- *   },
- * });
- */
-export function useSpaceSettingsDeleteSpaceMutation(
-  baseOptions?: Apollo.MutationHookOptions<
-    SchemaTypes.SpaceSettingsDeleteSpaceMutation,
-    SchemaTypes.SpaceSettingsDeleteSpaceMutationVariables
-  >
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useMutation<
-    SchemaTypes.SpaceSettingsDeleteSpaceMutation,
-    SchemaTypes.SpaceSettingsDeleteSpaceMutationVariables
-  >(SpaceSettingsDeleteSpaceDocument, options);
-}
-export type SpaceSettingsDeleteSpaceMutationHookResult = ReturnType<typeof useSpaceSettingsDeleteSpaceMutation>;
-export type SpaceSettingsDeleteSpaceMutationResult =
-  Apollo.MutationResult<SchemaTypes.SpaceSettingsDeleteSpaceMutation>;
-export type SpaceSettingsDeleteSpaceMutationOptions = Apollo.BaseMutationOptions<
-  SchemaTypes.SpaceSettingsDeleteSpaceMutation,
-  SchemaTypes.SpaceSettingsDeleteSpaceMutationVariables
->;
 export const SpaceSettingsSettingsDocument = gql`
     query SpaceSettingsSettings($id: UUID!) {
   node(id: $id) {
@@ -24264,54 +24329,6 @@ export type ReorderSpaceSettingsSubspacesMutationOptions = Apollo.BaseMutationOp
   SchemaTypes.ReorderSpaceSettingsSubspacesMutation,
   SchemaTypes.ReorderSpaceSettingsSubspacesMutationVariables
 >;
-export const DeleteSpaceSettingsSubspaceDocument = gql`
-    mutation DeleteSpaceSettingsSubspace($id: UUID!) {
-  deleteSpace(id: $id) {
-    deletedId
-  }
-}
-    `;
-export type DeleteSpaceSettingsSubspaceMutationFn = Apollo.MutationFunction<
-  SchemaTypes.DeleteSpaceSettingsSubspaceMutation,
-  SchemaTypes.DeleteSpaceSettingsSubspaceMutationVariables
->;
-
-/**
- * __useDeleteSpaceSettingsSubspaceMutation__
- *
- * To run a mutation, you first call `useDeleteSpaceSettingsSubspaceMutation` within a React component and pass it any options that fit your needs.
- * When your component renders, `useDeleteSpaceSettingsSubspaceMutation` returns a tuple that includes:
- * - A mutate function that you can call at any time to execute the mutation
- * - An object with fields that represent the current status of the mutation's execution
- *
- * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
- *
- * @example
- * const [deleteSpaceSettingsSubspaceMutation, { data, loading, error }] = useDeleteSpaceSettingsSubspaceMutation({
- *   variables: {
- *      id: // value for 'id'
- *   },
- * });
- */
-export function useDeleteSpaceSettingsSubspaceMutation(
-  baseOptions?: Apollo.MutationHookOptions<
-    SchemaTypes.DeleteSpaceSettingsSubspaceMutation,
-    SchemaTypes.DeleteSpaceSettingsSubspaceMutationVariables
-  >
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useMutation<
-    SchemaTypes.DeleteSpaceSettingsSubspaceMutation,
-    SchemaTypes.DeleteSpaceSettingsSubspaceMutationVariables
-  >(DeleteSpaceSettingsSubspaceDocument, options);
-}
-export type DeleteSpaceSettingsSubspaceMutationHookResult = ReturnType<typeof useDeleteSpaceSettingsSubspaceMutation>;
-export type DeleteSpaceSettingsSubspaceMutationResult =
-  Apollo.MutationResult<SchemaTypes.DeleteSpaceSettingsSubspaceMutation>;
-export type DeleteSpaceSettingsSubspaceMutationOptions = Apollo.BaseMutationOptions<
-  SchemaTypes.DeleteSpaceSettingsSubspaceMutation,
-  SchemaTypes.DeleteSpaceSettingsSubspaceMutationVariables
->;
 export const UpdateSpaceSettingsSubspacesSortModeDocument = gql`
     mutation UpdateSpaceSettingsSubspacesSortMode($id: UUID!, $settings: JSON!) {
   updateSpace(id: $id, settings: $settings) {
@@ -24523,6 +24540,51 @@ export type SetSpaceSettingsSubspaceDefaultTemplateMutationResult =
 export type SetSpaceSettingsSubspaceDefaultTemplateMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.SetSpaceSettingsSubspaceDefaultTemplateMutation,
   SchemaTypes.SetSpaceSettingsSubspaceDefaultTemplateMutationVariables
+>;
+export const V2ParkActorDocument = gql`
+    mutation V2ParkActor($id: UUID!) {
+  parkActor(id: $id, mode: KEPT) {
+    id
+    mode
+  }
+}
+    `;
+export type V2ParkActorMutationFn = Apollo.MutationFunction<
+  SchemaTypes.V2ParkActorMutation,
+  SchemaTypes.V2ParkActorMutationVariables
+>;
+
+/**
+ * __useV2ParkActorMutation__
+ *
+ * To run a mutation, you first call `useV2ParkActorMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useV2ParkActorMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [v2ParkActorMutation, { data, loading, error }] = useV2ParkActorMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useV2ParkActorMutation(
+  baseOptions?: Apollo.MutationHookOptions<SchemaTypes.V2ParkActorMutation, SchemaTypes.V2ParkActorMutationVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.V2ParkActorMutation, SchemaTypes.V2ParkActorMutationVariables>(
+    V2ParkActorDocument,
+    options
+  );
+}
+export type V2ParkActorMutationHookResult = ReturnType<typeof useV2ParkActorMutation>;
+export type V2ParkActorMutationResult = Apollo.MutationResult<SchemaTypes.V2ParkActorMutation>;
+export type V2ParkActorMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.V2ParkActorMutation,
+  SchemaTypes.V2ParkActorMutationVariables
 >;
 export const V2UserAccountTabDocument = gql`
     query V2UserAccountTab($id: UUID!) {
@@ -27511,49 +27573,3 @@ export type MessageAuthorFacesQueryResult = Apollo.QueryResult<
 export function refetchMessageAuthorFacesQuery(variables: SchemaTypes.MessageAuthorFacesQueryVariables) {
   return { query: MessageAuthorFacesDocument, variables: variables };
 }
-
-export const V2ParkActorDocument = gql`
-    mutation V2ParkActor($id: UUID!) {
-  parkActor(id: $id, mode: KEPT) {
-    id
-    mode
-  }
-}
-    `;
-export type V2ParkActorMutationFn = Apollo.MutationFunction<
-  SchemaTypes.V2ParkActorMutation,
-  SchemaTypes.V2ParkActorMutationVariables
->;
-
-/**
- * __useV2ParkActorMutation__
- *
- * To run a mutation, you first call `useV2ParkActorMutation` within a React component and pass it any options that fit your needs.
- * When your component renders, `useV2ParkActorMutation` returns a tuple that includes:
- * - A mutate function that you can call at any time to execute the mutation
- * - An object with fields that represent the current status of the mutation's execution
- *
- * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
- *
- * @example
- * const [v2ParkActorMutation, { data, loading, error }] = useV2ParkActorMutation({
- *   variables: {
- *      id: // value for 'id'
- *   },
- * });
- */
-export function useV2ParkActorMutation(
-  baseOptions?: Apollo.MutationHookOptions<SchemaTypes.V2ParkActorMutation, SchemaTypes.V2ParkActorMutationVariables>
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useMutation<SchemaTypes.V2ParkActorMutation, SchemaTypes.V2ParkActorMutationVariables>(
-    V2ParkActorDocument,
-    options
-  );
-}
-export type V2ParkActorMutationHookResult = ReturnType<typeof useV2ParkActorMutation>;
-export type V2ParkActorMutationResult = Apollo.MutationResult<SchemaTypes.V2ParkActorMutation>;
-export type V2ParkActorMutationOptions = Apollo.BaseMutationOptions<
-  SchemaTypes.V2ParkActorMutation,
-  SchemaTypes.V2ParkActorMutationVariables
->;

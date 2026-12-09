@@ -11,9 +11,3 @@ query SpaceSettingsDeleteGate($id: UUID!) {
     }
   }
 }
-
-mutation SpaceSettingsDeleteSpace($id: UUID!) {
-  deleteSpace(id: $id) {
-    deletedId
-  }
-}

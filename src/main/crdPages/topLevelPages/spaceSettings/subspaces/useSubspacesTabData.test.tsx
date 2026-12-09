@@ -109,14 +109,13 @@ describe('useSubspacesTabData (native)', () => {
     expect(fixture.result.current.defaultTemplateId).toBe('tpl-default');
   });
 
-  it('pins, reorders, switches sort mode and deletes through the designed mutations, re-reading the list', async () => {
+  it('pins, reorders and switches sort mode through native mutations, and selects the space to delete', async () => {
     const fixture = setup({
       NativeSubspaces: [
         subspaces('alphabetical', [child('a'), child('b')]),
         subspaces('alphabetical', [child('a', true), child('b')]),
         subspaces('custom', [child('b'), child('a', true)]),
         subspaces('custom', [child('b'), child('a', true)]),
-        subspaces('custom', [child('a', true)]),
       ],
       CreateSubspaceTemplateDefault: [templateDefaults],
       PinSpaceSettingsSubspace: [
@@ -126,7 +125,6 @@ describe('useSubspacesTabData (native)', () => {
         v => ({ data: { updateSpace: { __typename: 'Space', id: v.id, settings: v.settings } } }),
       ],
       ReorderSpaceSettingsSubspaces: [v => ({ data: { reorderSubspaces: { __typename: 'Space', id: v.parent } } })],
-      DeleteSpaceSettingsSubspace: [v => ({ data: { deleteSpace: { __typename: 'DeleteResult', deletedId: v.id } } })],
     });
     await waitFor(() => expect(fixture.result.current.subspaces).toHaveLength(2));
 
@@ -138,8 +136,8 @@ describe('useSubspacesTabData (native)', () => {
     await waitFor(() => expect(ops(fixture.sent, 'NativeSubspaces')).toHaveLength(4));
     act(() => fixture.result.current.onKebabAction('b', 'delete'));
     expect(fixture.result.current.pendingDelete).toEqual({ id: 'b', name: 'Space b' });
-    act(() => fixture.result.current.confirmDelete());
-    await waitFor(() => expect(fixture.result.current.subspaces.map(s => s.id)).toEqual(['a']));
+    act(() => fixture.result.current.cancelDelete());
+    expect(fixture.result.current.pendingDelete).toBeNull();
 
     expect(ops(fixture.sent, 'PinSpaceSettingsSubspace')[0].variables).toEqual({ id: 'a', pinned: true });
     expect(ops(fixture.sent, 'UpdateSpaceSettingsSubspacesSortMode')[0].variables).toEqual({
@@ -150,7 +148,6 @@ describe('useSubspacesTabData (native)', () => {
       parent: 'parent',
       ids: ['b', 'a'],
     });
-    expect(ops(fixture.sent, 'DeleteSpaceSettingsSubspace')[0].variables).toEqual({ id: 'b' });
     expect(handleError).not.toHaveBeenCalled();
   });
 
@@ -202,20 +199,5 @@ describe('useSubspacesTabData (native)', () => {
     const write = ops(fixture.sent, 'SetSpaceSettingsSubspaceDefaultTemplate')[0];
     expect(write.variables).toEqual({ scope: 'parent', template: 'tpl-1' });
     expect(write.query).toContain('slot: "subspace_default"');
-  });
-
-  it('shows a refused delete through useApolloErrorHandler', async () => {
-    const fixture = setup({
-      NativeSubspaces: [subspaces('custom', [child('a')])],
-      CreateSubspaceTemplateDefault: [templateDefaults],
-      DeleteSpaceSettingsSubspace: [
-        () => ({ errors: [{ message: 'has subspaces', extensions: { code: 'FORBIDDEN' } }] }),
-      ],
-    });
-    await waitFor(() => expect(fixture.result.current.subspaces).toHaveLength(1));
-
-    act(() => fixture.result.current.onKebabAction('a', 'delete'));
-    act(() => fixture.result.current.confirmDelete());
-    await waitFor(() => expect(handleError).toHaveBeenCalledTimes(1));
   });
 });

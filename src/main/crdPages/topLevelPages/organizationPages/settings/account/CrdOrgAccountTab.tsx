@@ -3,7 +3,6 @@ import { useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useV2DeleteHostedCatalogueMutation,
-  useV2DeleteHostedSpaceMutation,
   useV2OrganizationAccountTabQuery,
   useV2ParkActorMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
@@ -17,10 +16,11 @@ import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog'
 import { useOrganizationContext } from '@/domain/community/organization/hooks/useOrganizationContext';
 import { CrdCreateInnovationHubDialog } from '@/main/crdPages/innovationHub/CrdCreateInnovationHubDialog';
 import { CrdCreateInnovationPackDialog } from '@/main/crdPages/innovationPack/CrdCreateInnovationPackDialog';
+import { CrdCreateSpaceDialog } from '@/main/crdPages/topLevelPages/createSpace/CrdCreateSpaceDialog';
 // TEMP fallback: the VC creation wizard still opens the existing flow until its
 // CRD port lands (spec 097-crd-user-settings). Create Space / Innovation Pack /
 // Innovation Hub are migrated to CRD dialogs (specs 105 + 109).
-import { CrdCreateSpaceDialog } from '@/main/crdPages/topLevelPages/createSpace/CrdCreateSpaceDialog';
+import { SpaceDeleteConfirmation } from '@/main/crdPages/topLevelPages/spaceSettings/SpaceDeleteConfirmation';
 import { CrdVCCreationWizardDialog } from '@/main/crdPages/topLevelPages/vcPages/creationWizard/CrdVCCreationWizardDialog';
 import { type AccountResourceKind, mapOrgAccountToViewProps, type OrgAccountMapperCallbacks } from './orgAccountMapper';
 
@@ -55,12 +55,6 @@ const CrdOrgAccountTab = () => {
   const handleError = useApolloErrorHandler();
   const reportedByGlobalHandler = (error: ApolloError) => handleError(error);
 
-  // This held native write returns unavailable until WP-W2 serves it.
-  const [deleteSpace, { loading: deletingSpace }] = useV2DeleteHostedSpaceMutation({
-    refetchQueries: refetchAccount,
-    onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
-    onError: reportedByGlobalHandler,
-  });
   const [deleteVc, { loading: deletingVc }] = useV2ParkActorMutation({
     refetchQueries: refetchAccount,
     onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
@@ -72,7 +66,7 @@ const CrdOrgAccountTab = () => {
     onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
     onError: reportedByGlobalHandler,
   });
-  const deletingAny = deletingSpace || deletingVc || deletingCatalogue;
+  const deletingAny = deletingVc || deletingCatalogue;
 
   const tryCreate = (resourceKey: AccountResourceGroupId, openDialog: () => void) => () => {
     if (!props.groups.find(group => group.groupId === resourceKey)?.isEntitled) {
@@ -94,13 +88,10 @@ const CrdOrgAccountTab = () => {
   };
 
   const handleConfirmDelete = () => {
-    if (!pendingDelete) return;
+    if (!pendingDelete || pendingDelete.kind === 'space') return;
     const { kind, id } = pendingDelete;
     startTransition(() => {
       switch (kind) {
-        case 'space':
-          void deleteSpace({ variables: { id } }).finally(() => setPendingDelete(null));
-          return;
         case 'virtualContributor':
           void deleteVc({ variables: { id } }).finally(() => setPendingDelete(null));
           return;
@@ -135,19 +126,31 @@ const CrdOrgAccountTab = () => {
   return (
     <>
       <ContributorAccountView {...props} />
-      <ConfirmationDialog
-        open={Boolean(pendingDelete)}
-        onOpenChange={open => {
-          if (!open && !deletingAny) setPendingDelete(null);
-        }}
-        variant="destructive"
-        title={t('org.account.deleteDialog.title')}
-        description={t('org.account.deleteDialog.description', { name: pendingDelete?.name ?? '' })}
-        confirmLabel={t('org.account.deleteDialog.confirm')}
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setPendingDelete(null)}
-        loading={deletingAny}
-      />
+      {pendingDelete?.kind === 'space' ? (
+        <SpaceDeleteConfirmation
+          spaceId={pendingDelete.id}
+          title={t('org.account.deleteDialog.title')}
+          description={t('org.account.deleteDialog.description', { name: pendingDelete.name })}
+          confirmLabel={t('org.account.deleteDialog.confirm')}
+          refetchQueries={refetchAccount}
+          onClose={() => setPendingDelete(null)}
+          onDeleted={() => notify(t('shared.account.deleteSuccess'), 'success')}
+        />
+      ) : (
+        <ConfirmationDialog
+          open={Boolean(pendingDelete)}
+          onOpenChange={open => {
+            if (!open && !deletingAny) setPendingDelete(null);
+          }}
+          variant="destructive"
+          title={t('org.account.deleteDialog.title')}
+          description={t('org.account.deleteDialog.description', { name: pendingDelete?.name ?? '' })}
+          confirmLabel={t('org.account.deleteDialog.confirm')}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setPendingDelete(null)}
+          loading={deletingAny}
+        />
+      )}
       <ConfirmationDialog
         open={Boolean(noEntitlementResource)}
         onOpenChange={open => {
