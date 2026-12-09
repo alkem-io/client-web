@@ -457,7 +457,7 @@ export function useCreateSpace({
       }
     } catch {
       // Keep the dialog open with the user's input intact so they can retry.
-      // Apollo's error link surfaces the server message as a notification.
+      // useSpaceCreation already showed the server message through useApolloErrorHandler.
     }
   };
 
