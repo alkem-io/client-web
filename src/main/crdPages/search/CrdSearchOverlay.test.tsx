@@ -172,6 +172,53 @@ const openWith = (term: string) => {
 };
 
 describe('CrdSearchOverlay', () => {
+  it('filters posts and responses with independent server requests and continues the narrowed page', () => {
+    const fetchMore = vi.fn(() => Promise.resolve());
+    search.mockImplementation(({ variables }: { variables: { input: { categories: string[]; types?: string[] } } }) => {
+      const { categories, types } = variables.input;
+      const data =
+        types?.[0] === 'WHITEBOARD' && categories[0] === 'FRAMINGS'
+          ? { search: [bucket('FRAMINGS', [document('board')], 'filtered-posts', 2)] }
+          : types?.[0] === 'POST'
+            ? { search: [bucket('CONTRIBUTIONS', [post('response')], 'filtered-responses', 3)] }
+            : fiveBuckets;
+      return { data, fetchMore, loading: false };
+    });
+    openWith('plan');
+    act(() => section('posts')?.onFilterChange('whiteboards'));
+    act(() => section('responses')?.onFilterChange('posts'));
+    expect(section('posts')).toMatchObject({ activeFilter: 'whiteboards', count: 2 });
+    expect(section('responses')).toMatchObject({ activeFilter: 'posts', count: 3 });
+    expect(section('posts')?.filterOptions).toContainEqual({
+      value: 'whiteboards',
+      label: 'search.filters.whiteboards',
+    });
+    act(() => section('posts')?.onLoadMore());
+    expect(fetchMore).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        variables: {
+          input: expect.objectContaining({
+            categories: ['FRAMINGS'],
+            types: ['WHITEBOARD'],
+            cursors: { FRAMINGS: 'filtered-posts' },
+          }),
+        },
+      })
+    );
+    act(() => section('responses')?.onLoadMore());
+    expect(fetchMore).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        variables: {
+          input: expect.objectContaining({
+            categories: ['CONTRIBUTIONS'],
+            types: ['POST'],
+            cursors: { CONTRIBUTIONS: 'filtered-responses' },
+          }),
+        },
+      })
+    );
+  });
+
   it('asks nothing while there is no tag', () => {
     render(<CrdSearchOverlay />);
     expect(props().state).toBe('empty');
@@ -234,7 +281,12 @@ describe('CrdSearchOverlay', () => {
       ['organizations', 1, true],
     ]);
     expect(props().totalResults).toBe(19);
-    expect(section('posts')?.filterOptions).toBeUndefined();
+    expect(section('posts')?.filterOptions?.map(option => option.value)).toEqual([
+      'all',
+      'whiteboards',
+      'memos',
+      'documents',
+    ]);
     expect(section('spaces')?.filterOptions?.map(option => option.value)).toEqual(['all', 'space', 'subspace']);
   });
 
