@@ -26069,28 +26069,39 @@ export type V2InboxFacesQuery = {
 
 export type V2InboxDestinationQueryVariables = Exact<{
   id: Scalars['UUID']['input'];
+  pendingInvite?: Scalars['Boolean']['input'];
+  settings?: Scalars['Boolean']['input'];
 }>;
 
 export type V2InboxDestinationQuery = {
   __typename?: 'Query';
-  viewer: { __typename?: 'Viewer'; id: string };
+  viewer: {
+    __typename?: 'Viewer';
+    id: string;
+    pendingInvitations?: Array<{
+      __typename?: 'MembershipRequest';
+      id: string;
+      availableEvents: Array<string>;
+      space?: { __typename?: 'Space'; url?: string | null } | null;
+    }>;
+  };
   node?:
-    | { __typename?: 'Agent'; url?: string | null }
+    | { __typename?: 'Agent'; url?: string | null; actorCan?: { __typename?: 'ActorCan'; update: boolean } }
     | { __typename?: 'Classification' }
     | { __typename?: 'Document' }
     | { __typename?: 'Forum' }
     | { __typename?: 'ForumCategory' }
-    | { __typename?: 'GenericActor'; url?: string | null }
+    | { __typename?: 'GenericActor'; url?: string | null; actorCan?: { __typename?: 'ActorCan'; update: boolean } }
     | { __typename?: 'GenericNode' }
     | { __typename?: 'InnovationHub' }
     | { __typename?: 'InnovationPack' }
     | { __typename?: 'Member' }
-    | { __typename?: 'Organization'; url?: string | null }
+    | { __typename?: 'Organization'; url?: string | null; actorCan?: { __typename?: 'ActorCan'; update: boolean } }
     | { __typename?: 'Post'; url?: string | null }
     | { __typename?: 'Room' }
-    | { __typename?: 'Space'; url?: string | null }
+    | { __typename?: 'Space'; url?: string | null; spaceCan?: { __typename?: 'SpaceCan'; manageMembers: boolean } }
     | { __typename?: 'Template' }
-    | { __typename?: 'User'; url?: string | null }
+    | { __typename?: 'User'; url?: string | null; actorCan?: { __typename?: 'ActorCan'; update: boolean } }
     | null;
 };
 

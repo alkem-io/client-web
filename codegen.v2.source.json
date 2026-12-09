@@ -1078,5 +1078,13 @@
       "src/main/crdPages/templates/ManagedTemplates.v2.graphql": "f6e86738d76bb2a238ba2cf51237ccec41e4b8c52d7324721cd7daccf6526050"
     },
     "generation": "Run pnpm run codegen:v2 against the composed SDL."
+  },
+  "nativeInboxGroups": {
+    "decision": "WP-NOT2 and FC-N6. Keep the existing inbox category API and resolve notification destinations under current authority.",
+    "serverBase": "9102a11bb1bb0383f9ae3b18e5eabdd89dfe10d5",
+    "operationFiles": {
+      "src/main/inAppNotifications/native/V2Inbox.v2.graphql": "95461faef5ae49d60abb093e16be0366e1570e7cbc8a66478cd9b922faeb9246"
+    },
+    "generation": "Generate the inbox destination operation against the native SDL plus the existing held deleteSpace overlay. Keep unrelated client bindings from develop."
   }
 }

@@ -6,6 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { NotificationCategory, NotificationState } from '@/core/apollo/generated-v2/graphql-schema';
+import {
+  PendingMembershipsDialogProvider,
+  usePendingMembershipsDialog,
+} from '@/domain/community/pendingMembership/PendingMembershipsDialogContext';
 import { NativeInboxProvider, useNativeInbox } from './NativeInboxProvider';
 import { chatSearch, noticeContent, notificationItem } from './notificationItem';
 
@@ -85,9 +89,11 @@ it('refreshes the closed inbox on each pushed unread count and keeps the open li
   const mounted = render(
     <ApolloProvider client={apollo}>
       <MemoryRouter>
-        <NativeInboxProvider>
-          <Bell />
-        </NativeInboxProvider>
+        <PendingMembershipsDialogProvider>
+          <NativeInboxProvider>
+            <Bell />
+          </NativeInboxProvider>
+        </PendingMembershipsDialogProvider>
       </MemoryRouter>
     </ApolloProvider>
   );
@@ -151,9 +157,11 @@ it('offers newer notifications on the open panel and shows them only when asked 
   const mounted = render(
     <ApolloProvider client={apollo}>
       <MemoryRouter>
-        <NativeInboxProvider>
-          <Bell />
-        </NativeInboxProvider>
+        <PendingMembershipsDialogProvider>
+          <NativeInboxProvider>
+            <Bell />
+          </NativeInboxProvider>
+        </PendingMembershipsDialogProvider>
       </MemoryRouter>
     </ApolloProvider>
   );
@@ -255,10 +263,12 @@ it('renders contact text with a permitted face and opens its current destination
   const mounted = render(
     <ApolloProvider client={apollo}>
       <MemoryRouter>
-        <NativeInboxProvider>
-          <Bell />
-          <Location />
-        </NativeInboxProvider>
+        <PendingMembershipsDialogProvider>
+          <NativeInboxProvider>
+            <Bell />
+            <Location />
+          </NativeInboxProvider>
+        </PendingMembershipsDialogProvider>
       </MemoryRouter>
     </ApolloProvider>
   );
@@ -329,4 +339,182 @@ it('opens the chat without dropping the page query, such as the selected phase',
   expect(chatSearch('?phase=B', room)).toBe(`?phase=B&chat=${room}`);
   expect(chatSearch('?chat=other&phase=B', room)).toBe(`?chat=${room}&phase=B`);
   expect(chatSearch('', room)).toBe(`?chat=${room}`);
+});
+
+it('uses the Space tab for organization and VC items and sends its selector to Mark All', async () => {
+  const listVariables: unknown[] = [];
+  const marked: unknown[] = [];
+  const viewer = {
+    id: state.actorId,
+    unread: {
+      notifications: 3,
+      byCategory: [
+        { category: NotificationCategory.Organization, count: 1 },
+        { category: NotificationCategory.VirtualContributor, count: 1 },
+        { category: NotificationCategory.Platform, count: 1 },
+      ],
+    },
+  };
+  const apollo = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          if (operation.operationName === 'V2Inbox') {
+            listVariables.push(operation.variables.categories);
+            observer.next({
+              data: {
+                viewer,
+                ...(operation.variables.showInbox && {
+                  notifications: { edges: [], pageInfo: { hasNextPage: true, endCursor: 'next' } },
+                }),
+              },
+            });
+          } else if (operation.operationName === 'V2MarkInbox') {
+            marked.push(operation.variables);
+            observer.next({
+              data: {
+                markNotifications: {
+                  id: state.actorId,
+                  unread: { notifications: 1, byCategory: [{ category: NotificationCategory.Platform, count: 1 }] },
+                },
+              },
+            });
+          }
+          observer.complete();
+        })
+    ),
+  });
+  const mounted = render(
+    <ApolloProvider client={apollo}>
+      <MemoryRouter>
+        <PendingMembershipsDialogProvider>
+          <NativeInboxProvider>
+            <Bell />
+          </NativeInboxProvider>
+        </PendingMembershipsDialogProvider>
+      </MemoryRouter>
+    </ApolloProvider>
+  );
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: 'Unread 3' }));
+    const filter = await screen.findByRole('button', { name: 'components.inAppNotifications.filters.space' });
+    expect(filter.querySelector('[aria-hidden=true]')).not.toBeNull();
+    fireEvent.click(filter);
+    const space = [
+      NotificationCategory.SpaceMember,
+      NotificationCategory.SpaceAdmin,
+      NotificationCategory.Organization,
+      NotificationCategory.VirtualContributor,
+    ];
+    await waitFor(() => expect(listVariables.at(-1)).toEqual(space));
+    fireEvent.click(screen.getByRole('button', { name: 'notifications.markAllRead' }));
+    await waitFor(() => expect(marked).toEqual([{ categories: space, state: NotificationState.Read }]));
+    await waitFor(() => expect(filter.querySelector('[aria-hidden=true]')).toBeNull());
+    expect(
+      screen
+        .getByRole('button', { name: 'components.inAppNotifications.filters.platform' })
+        .querySelector('[aria-hidden=true]')
+    ).not.toBeNull();
+  } finally {
+    mounted.unmount();
+    apollo.stop();
+  }
+});
+
+it.each([true, false])('opens the current invitation or uses the historical Space link (pending=%s)', async pending => {
+  const request = 'cf689cbd-6a91-4ff3-a579-26d1b878cc7a';
+  const space = '8a9236b2-bd69-426f-8bf5-6d89139b000d';
+  const viewer = { id: state.actorId, unread: { notifications: 1, byCategory: [] } };
+  const apollo = new ApolloClient({
+    cache: new InMemoryCache({ possibleTypes: { Node: ['Space'] } }),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          switch (operation.operationName) {
+            case 'V2Inbox':
+              observer.next({
+                data: {
+                  viewer,
+                  ...(operation.variables.showInbox && {
+                    notifications: {
+                      edges: [
+                        {
+                          cursor: 'first',
+                          node: {
+                            id: request,
+                            type: 'invitation_received',
+                            category: NotificationCategory.SpaceMember,
+                            state: NotificationState.Read,
+                            createdAt: '2026-12-01T00:00:00Z',
+                            payload: { refs: { requests: [request], spaces: [space] } },
+                          },
+                        },
+                      ],
+                      pageInfo: { hasNextPage: false, endCursor: null },
+                    },
+                  }),
+                },
+              });
+              break;
+            case 'V2InboxFaces':
+              observer.next({ data: { viewer, readMeta: [] } });
+              break;
+            case 'V2InboxDestination':
+              expect(operation.variables).toMatchObject({ id: space, pendingInvite: true, settings: false });
+              observer.next({
+                data: {
+                  viewer: {
+                    id: state.actorId,
+                    pendingInvitations: pending
+                      ? [
+                          {
+                            id: request,
+                            availableEvents: ['ACCEPT'],
+                            space: { url: '/spaces/notice' },
+                          },
+                        ]
+                      : [],
+                  },
+                  node: { __typename: 'Space', url: '/spaces/notice' },
+                },
+              });
+              break;
+            default:
+              throw new Error(operation.operationName);
+          }
+          observer.complete();
+        })
+    ),
+  });
+  const CurrentInvitation = () => {
+    const { openDialog } = usePendingMembershipsDialog();
+    return 'invitationId' in (openDialog ?? {}) ? <output>{JSON.stringify(openDialog)}</output> : null;
+  };
+  const mounted = render(
+    <ApolloProvider client={apollo}>
+      <MemoryRouter>
+        <PendingMembershipsDialogProvider>
+          <NativeInboxProvider>
+            <Bell />
+            <Location />
+            <CurrentInvitation />
+          </NativeInboxProvider>
+        </PendingMembershipsDialogProvider>
+      </MemoryRouter>
+    </ApolloProvider>
+  );
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: 'Unread 1' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'notifications.purposes.invitation_received' }));
+    if (pending) {
+      expect(await screen.findByText(text => text.includes(`"invitationId":"${request}"`))).toBeVisible();
+    } else {
+      expect(await screen.findByText('/spaces/notice')).toBeVisible();
+      expect(screen.queryByText(text => text.includes(`"invitationId":"${request}"`))).not.toBeInTheDocument();
+    }
+  } finally {
+    mounted.unmount();
+    apollo.stop();
+  }
 });
