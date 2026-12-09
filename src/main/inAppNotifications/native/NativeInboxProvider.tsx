@@ -244,7 +244,7 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
                 ({ data }) => {
                   if (!data || activeActor.current !== actorId || data.viewer.id !== actorId) return;
                   const request = data.viewer.pendingInvitations?.find(
-                    entry => entry.id === content.request && entry.availableEvents.includes('ACCEPT')
+                    entry => entry.id === content.request && entry.availableEvents.includes('accept')
                   );
                   if (request) {
                     setOpenDialog({
