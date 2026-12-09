@@ -1,6 +1,10 @@
+import { render, screen } from '@testing-library/react';
 import type { TFunction } from 'i18next';
+import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { V2DashboardActivityQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import { ActivityItem } from '@/crd/components/dashboard/ActivityItem';
+import commonEn from '@/crd/i18n/common/common.en.json';
 import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { mapNativeActivityToFeedItems } from './dashboardDataMappers';
 
@@ -114,5 +118,48 @@ describe('mapNativeActivityToFeedItems (Query.activity → feed entries)', () =>
       titleHref: '/space-1',
       contextName: 'Space one',
     });
+  });
+
+  it("an actor the reader cannot read (actor null) shows as legacy's Former member, with no avatar and no profile link", () => {
+    const tEn = ((key: string) =>
+      key === 'components.activityLogView.formerMember'
+        ? commonEn.components.activityLogView.formerMember
+        : key) as unknown as TFunction;
+    const [item] = mapNativeActivityToFeedItems(
+      [{ ...activity('post-comment', post('/r', 'Response')), actor: null }],
+      tEn
+    );
+    expect(item).toMatchObject({ userName: 'Former member', avatarInitials: 'FM', avatarUrl: undefined });
+    render(createElement(ActivityItem, item));
+    expect(screen.getByRole('link', { name: /^Former member/ })).toHaveAttribute('href', '/r');
+    expect(screen.getByText('FM')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Former member' })).toBeNull();
+  });
+
+  it('a present actor with a null display name keeps its own presentation and avatar, never Former member', () => {
+    const avatar = { namespace: 'profile', name: 'avatar', value: { file_id: 'face' } };
+    const [item] = mapNativeActivityToFeedItems(
+      [
+        {
+          ...activity('post-comment', post('/r', 'Response')),
+          actor: { __typename: 'User', id: 'nameless', about: { displayName: null, ...aboutFacetFixture([avatar]) } },
+        },
+      ],
+      t
+    );
+    expect(item).toMatchObject({ userName: '', avatarInitials: '?', avatarUrl: '/api/files/face' });
+  });
+
+  it('a present actor whose about is null keeps its own presentation, never Former member', () => {
+    const [item] = mapNativeActivityToFeedItems(
+      [
+        {
+          ...activity('post-comment', post('/r', 'Response')),
+          actor: { __typename: 'GenericActor', id: 'hidden', about: null },
+        },
+      ],
+      t
+    );
+    expect(item).toMatchObject({ userName: '', avatarInitials: '?', avatarUrl: undefined });
   });
 });

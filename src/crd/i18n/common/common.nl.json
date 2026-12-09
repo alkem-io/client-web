@@ -693,7 +693,8 @@
       },
       "detailedDescription": {
         "parentLink": " in <parentlink><parenticon /> {{spaceDisplayName}}</parentlink>"
-      }
+      },
+      "formerMember": "Voormalig lid"
     },
     "application-button": {
       "acceptInvitation": {

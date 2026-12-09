@@ -693,7 +693,8 @@
       },
       "detailedDescription": {
         "parentLink": " in <parentlink><parenticon /> {{spaceDisplayName}}</parentlink>"
-      }
+      },
+      "formerMember": "Former member"
     },
     "application-button": {
       "acceptInvitation": {
