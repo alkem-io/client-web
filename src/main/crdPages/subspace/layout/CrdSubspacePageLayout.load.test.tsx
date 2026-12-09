@@ -188,6 +188,7 @@ const childSpace = {
   url: `${PATH}/opportunities/c1`,
   status: 'ACTIVE',
   isContentPublic: true,
+  audience: 'PUBLIC',
   pinned: false,
   subspaceSortOrder: 0,
   tags: [],

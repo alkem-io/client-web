@@ -167,6 +167,7 @@ const child = (id: string, pinned: boolean) => ({
   url: `/child-${id}`,
   status: 'ACTIVE',
   isContentPublic: false,
+  audience: 'RESTRICTED',
   pinned,
   subspaceSortOrder: 0,
   tags: [],

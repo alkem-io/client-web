@@ -51,9 +51,16 @@ export type AccessInspection = {
   actor: Scalars['UUID']['output'];
   privileges: Array<Scalars['String']['output']>;
   proofs?: Maybe<Array<AuthorizationProof>>;
+  subjectReason?: Maybe<AccessInspectionReason>;
   target: Scalars['UUID']['output'];
 };
 
+export const AccessInspectionReason = {
+  Inactive: 'INACTIVE',
+  Parked: 'PARKED',
+} as const;
+
+export type AccessInspectionReason = (typeof AccessInspectionReason)[keyof typeof AccessInspectionReason];
 export type AccountSummary = {
   __typename?: 'AccountSummary';
   canAcceptTransfer: Scalars['Boolean']['output'];
@@ -1191,6 +1198,7 @@ export type Mutation = {
   revokeOffer: MembershipResult;
   revokePlan: Scalars['Boolean']['output'];
   sendContactMessage: Scalars['Boolean']['output'];
+  setAttribute: Node;
   setCurrentStage: Space;
   setEvent: Post;
   setLabels: Node;
@@ -1198,6 +1206,7 @@ export type Mutation = {
   /** Change one platform holding using that role's declared grant or revoke privilege. */
   setPlatformRole: Scalars['UUID']['output'];
   setPlatformRoles: Actor;
+  setPlatformWellKnownVirtualContributor: PlatformWellKnownVirtualContributors;
   setPollStatus: Post;
   setPostStatus: Post;
   setPromotion: PromoteResult;
@@ -1525,6 +1534,10 @@ export type MutationSendContactMessageArgs = {
   onBehalfOf?: InputMaybe<Scalars['UUID']['input']>;
 };
 
+export type MutationSetAttributeArgs = {
+  input: SetAttributeInput;
+};
+
 export type MutationSetCurrentStageArgs = {
   space: Scalars['UUID']['input'];
   stage: Scalars['UUID']['input'];
@@ -1553,6 +1566,10 @@ export type MutationSetPlatformRoleArgs = {
 export type MutationSetPlatformRolesArgs = {
   actor: Scalars['UUID']['input'];
   roles: Array<Scalars['String']['input']>;
+};
+
+export type MutationSetPlatformWellKnownVirtualContributorArgs = {
+  mappingData: SetPlatformWellKnownVirtualContributorInput;
 };
 
 export type MutationSetPollStatusArgs = {
@@ -1796,6 +1813,30 @@ export type NotificationKindInfoDebounceArgs = {
   channel: Scalars['String']['input'];
 };
 
+export type NotificationRecipientFace = {
+  __typename?: 'NotificationRecipientFace';
+  displayName?: Maybe<Scalars['String']['output']>;
+  id: Scalars['UUID']['output'];
+};
+
+export type NotificationRecipientResult = {
+  __typename?: 'NotificationRecipientResult';
+  emailRecipients: Array<NotificationRecipientFace>;
+  endCursor?: Maybe<Scalars['String']['output']>;
+  hasNextPage: Scalars['Boolean']['output'];
+  inAppRecipients: Array<NotificationRecipientFace>;
+  pushRecipients: Array<NotificationRecipientFace>;
+  triggeredBy?: Maybe<NotificationRecipientFace>;
+};
+
+export type NotificationRecipientsInput = {
+  context?: InputMaybe<Scalars['JSON']['input']>;
+  entityId: Scalars['UUID']['input'];
+  purpose?: InputMaybe<Scalars['String']['input']>;
+  sourceKind: Scalars['String']['input'];
+  triggeredBy?: InputMaybe<Scalars['UUID']['input']>;
+};
+
 export const NotificationState = {
   Archived: 'ARCHIVED',
   Read: 'READ',
@@ -1919,6 +1960,17 @@ export const PlanScope = {
 } as const;
 
 export type PlanScope = (typeof PlanScope)[keyof typeof PlanScope];
+export type PlatformWellKnownVirtualContributorMapping = {
+  __typename?: 'PlatformWellKnownVirtualContributorMapping';
+  virtualContributorID: Scalars['UUID']['output'];
+  wellKnown: VirtualContributorWellKnown;
+};
+
+export type PlatformWellKnownVirtualContributors = {
+  __typename?: 'PlatformWellKnownVirtualContributors';
+  mappings: Array<PlatformWellKnownVirtualContributorMapping>;
+};
+
 export type PollContent = {
   __typename?: 'PollContent';
   deadline?: Maybe<Scalars['DateTime']['output']>;
@@ -2121,7 +2173,9 @@ export type Query = {
   members: MemberConnection;
   /** Find actors eligible to read the room, filtered by display-name prefix. */
   mentionCandidates: ActorConnection;
+  myTasks: PostConnection;
   node?: Maybe<Node>;
+  notificationRecipients: NotificationRecipientResult;
   notifications: NotificationConnection;
   plans: Array<Plan>;
   post?: Maybe<Post>;
@@ -2217,8 +2271,19 @@ export type QueryMentionCandidatesArgs = {
   room: Scalars['UUID']['input'];
 };
 
+export type QueryMyTasksArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+};
+
 export type QueryNodeArgs = {
   id: Scalars['UUID']['input'];
+};
+
+export type QueryNotificationRecipientsArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  eventData: NotificationRecipientsInput;
+  first?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type QueryNotificationsArgs = {
@@ -2509,11 +2574,24 @@ export type SessionInfo = {
   issuedAt?: Maybe<Scalars['DateTime']['output']>;
 };
 
+export type SetAttributeInput = {
+  entity: Scalars['UUID']['input'];
+  key?: InputMaybe<Scalars['String']['input']>;
+  name: Scalars['String']['input'];
+  namespace: Scalars['String']['input'];
+  value?: InputMaybe<Scalars['JSON']['input']>;
+};
+
 export type SetLabelsInput = {
   choiceSet?: InputMaybe<Scalars['UUID']['input']>;
   entity: Scalars['UUID']['input'];
   name?: InputMaybe<Scalars['String']['input']>;
   values: Array<Scalars['String']['input']>;
+};
+
+export type SetPlatformWellKnownVirtualContributorInput = {
+  virtualContributorID: Scalars['UUID']['input'];
+  wellKnown: VirtualContributorWellKnown;
 };
 
 export type SignatureSession = {
@@ -2950,6 +3028,13 @@ export type ViewerPageStatus = {
   unread?: Maybe<UnreadCounts>;
 };
 
+export const VirtualContributorWellKnown = {
+  ChatGuidance: 'CHAT_GUIDANCE',
+  StewardOwnershipExpert: 'STEWARD_OWNERSHIP_EXPERT',
+} as const;
+
+export type VirtualContributorWellKnown =
+  (typeof VirtualContributorWellKnown)[keyof typeof VirtualContributorWellKnown];
 export type VisualConstraint = {
   __typename?: 'VisualConstraint';
   allowedTypes: Array<Scalars['String']['output']>;

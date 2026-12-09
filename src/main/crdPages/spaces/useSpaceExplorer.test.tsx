@@ -371,7 +371,7 @@ describe('the explorer as one subtree read under the platform', () => {
       [tree([root, firstChild], 'public-cursor'), tree([secondChild, space('private-child', 1, root.id)])],
       authenticated
     );
-    const publicIds = () => result.current.spaces.filter(card => card.audience === 'PUBLIC').map(card => card.id);
+    const publicIds = () => result.current.spaces.filter(card => card.isPublicAudience === true).map(card => card.id);
     await waitFor(() => expect(result.current.spaces).toHaveLength(2));
     expect(publicIds()).toEqual([firstChild.id]);
     expect(result.current.spaces.find(card => card.id === firstChild.id)).toMatchObject({

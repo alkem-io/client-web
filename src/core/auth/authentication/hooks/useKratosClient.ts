@@ -74,7 +74,7 @@ export const useKratosClient = (): FrontendApi | undefined => {
 
   const axiosClient = useRef(once(createAxiosClient)).current();
 
-  const config = authentication?.providers.map(x => x.config).find(x => isOryConfig(x));
+  const config = authentication?.providers?.map(x => x.config).find(x => isOryConfig(x));
   const basePath = kratosPublicUrl ?? config?.kratosPublicBaseURL;
 
   const clientRef = useRef<{ basePath: string | undefined; client: FrontendApi } | null>(null);

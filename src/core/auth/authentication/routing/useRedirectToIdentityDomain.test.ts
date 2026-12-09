@@ -4,7 +4,7 @@ import { useIdTokenHintUrl } from '../hooks/useIdTokenHintUrl';
 import useRedirectToIdentityDomain from './useRedirectToIdentityDomain';
 
 vi.mock('@/domain/platform/config/useConfig', () => ({
-  useConfig: () => ({ authentication: { issuer: 'https://identity.example.test/hydra/', providers: [] } }),
+  useConfig: () => ({ authentication: { issuer: 'https://identity.example.test/hydra/' } }),
 }));
 
 afterEach(() => {

@@ -138,7 +138,7 @@ export function nativeSpaceCard(space: NativeSpaceCardFragment): SpaceCardData {
     initials: getInitials(space.about.displayName ?? ''),
     avatarColor: pickColorFromId(space.id),
     href: space.url,
-    audience: space.audience,
+    isPublicAudience: space.audience === 'PUBLIC',
     isPrivate: !space.isContentPublic,
     visibility: space.status.toLowerCase() as SpaceCardData['visibility'],
     tags: space.tags,
