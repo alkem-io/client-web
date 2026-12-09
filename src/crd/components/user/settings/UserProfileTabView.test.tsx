@@ -71,7 +71,7 @@ describe('UserProfileTabView — contact fields (spec 097 FR-021a)', () => {
     expect(within(sectionOf('Identity')).getByDisplayValue('ada@example.com')).toHaveAttribute('readonly');
   });
 
-  it('shows the phone unavailable, read-only and empty, when the server offers no phone read', () => {
+  it('shows the phone unavailable, read-only and empty, when the phone is masked', () => {
     render(
       <I18nextProvider i18n={i18n}>
         <UserProfileTabView

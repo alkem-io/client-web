@@ -15,7 +15,9 @@ const NonIdentity = ({ children }: PropsWithChildren) => {
 
   const identityOrigin = useIdentityOrigin();
 
-  const isIdentityOrigin = window.location.origin === identityOrigin;
+  const isIdentityOrigin = Boolean(
+    platformOrigin && identityOrigin !== platformOrigin && window.location.origin === identityOrigin
+  );
 
   const isLoading = config.loading || loadingAuthentication;
 
@@ -26,23 +28,11 @@ const NonIdentity = ({ children }: PropsWithChildren) => {
       const { pathname, search } = window.location;
       window.location.replace(`${platformOrigin}${pathname}${search}`);
     }
-  }, [isLoading, shouldRedirectToNonIdentity]);
+  }, [platformOrigin, shouldRedirectToNonIdentity]);
 
-  if (isLoading) {
-    return <Loading />;
-  }
-
-  if (shouldRedirectToNonIdentity) {
-    // When a User is logged and tries to access a non-identity route from the identity subdomain
-    // we have to render something while the browser redirects to the platform domain.
-    return <Loading />;
-  }
-
-  if (isIdentityOrigin) {
-    return <CrdNotFoundView />;
-  }
-
-  return <>{children}</>;
+  if (!isIdentityOrigin) return <>{children}</>;
+  if (isLoading || shouldRedirectToNonIdentity) return <Loading />;
+  return <CrdNotFoundView />;
 };
 
 export default NonIdentity;

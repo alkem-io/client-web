@@ -1078,5 +1078,19 @@
       "src/main/crdPages/templates/ManagedTemplates.v2.graphql": "f6e86738d76bb2a238ba2cf51237ccec41e4b8c52d7324721cd7daccf6526050"
     },
     "generation": "Run pnpm run codegen:v2 against the composed SDL."
+  },
+  "c5fProfileCalendarExplorerIdentity": {
+    "decision": "WP-C5F L001/L117/L204 and S28-PARENT-RIGHTS-POLICY: select the configured Hydra issuer, phone and local space audience through existing reads.",
+    "serverCommit": "9102a11bb1bb0383f9ae3b18e5eabdd89dfe10d5",
+    "composedSDL": {
+      "sha256": "bca4c87aa9f2e7ba8dc0f3e16932597a78587934efa7f2519ad8946bfcf6de45",
+      "source": "Served SDL at serverCommit with the WP-C5F ConfigAuthentication.issuer addition and the existing schemaComposition.heldWriteOverlay."
+    },
+    "operationFiles": {
+      "src/domain/platform/config/native/NativeConfig.v2.graphql": "c95f13ace1d5291782d185726d2c952975da76e31ccc925735452b5f54dda3f4",
+      "src/domain/space/queries/NativeSubspaces.v2.graphql": "5727c0c68544bb267683acc52b4e4348b213f482581add5b8aff9d4db26bbdd9",
+      "src/main/crdPages/topLevelPages/userPages/settings/profile/UserProfileTab.v2.graphql": "36ecc42aadbc29f6b399d600c817e311f8202760636a71a0e45a47af423fbe9a"
+    },
+    "generation": "Run codegen:v2 before and after the C5F SDL and document changes, then apply their generated delta to the committed bindings."
   }
 }

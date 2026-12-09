@@ -522,8 +522,9 @@ export type ConfigFieldPolicy = {
   versions?: FieldPolicy<any> | FieldReadFunction<any>;
   visualConstraints?: FieldPolicy<any> | FieldReadFunction<any>;
 };
-export type ConfigAuthenticationKeySpecifier = ('kratosPublicUrl' | ConfigAuthenticationKeySpecifier)[];
+export type ConfigAuthenticationKeySpecifier = ('issuer' | 'kratosPublicUrl' | ConfigAuthenticationKeySpecifier)[];
 export type ConfigAuthenticationFieldPolicy = {
+  issuer?: FieldPolicy<any> | FieldReadFunction<any>;
   kratosPublicUrl?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type ConfigGeoKeySpecifier = ('enabled' | 'endpoint' | ConfigGeoKeySpecifier)[];

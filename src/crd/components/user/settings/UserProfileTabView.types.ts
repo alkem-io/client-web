@@ -58,7 +58,7 @@ export type UserProfileFormValues = {
   firstName: string;
   lastName: string;
   email: string;
-  /** null when the server offers no phone read: the field shows unavailable. */
+  /** null when the phone is masked: the field shows unavailable. */
   phone: string | null;
   tagline: string;
   city: string;

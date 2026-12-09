@@ -31,8 +31,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
 /**
  * Map the native User face to the plain CRD form values `useUserProfileTabData` consumes. This is the only place
- * GraphQL types meet CRD prop types (FR-006). Skills and keywords are whole label sets, so they carry no id. This
- * schema has no phone read, so the phone is null (shown unavailable), never an empty number.
+ * GraphQL types meet CRD prop types (FR-006). Skills and keywords are whole label sets. Email and phone share READ_USER_PII.
  */
 export const mapUserToProfileFormValues = (user: UserProfileQueryUser): UserProfileFormValues => {
   const about = user.about;
@@ -55,7 +54,7 @@ export const mapUserToProfileFormValues = (user: UserProfileQueryUser): UserProf
     firstName: user.firstName ?? '',
     lastName: user.lastName ?? '',
     email: user.email ?? '',
-    phone: null,
+    phone: user.phone ?? (user.email != null ? '' : null),
     tagline: about.tagline ?? '',
     city: text(location.city),
     country: text(location.country),

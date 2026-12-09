@@ -3,6 +3,7 @@ fragment NativeSpaceCard on Space {
   url
   status
   isContentPublic
+  audience
   tags
   about {
     displayName

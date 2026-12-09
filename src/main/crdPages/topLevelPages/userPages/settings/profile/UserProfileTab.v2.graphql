@@ -1,7 +1,7 @@
-# Profile tab read: the native User face (actors.graphql extend type User): names and email (READ_USER_PII), about
+# Profile tab read: the native User face (actors.graphql extend type User): names, email and phone (READ_USER_PII), about
 # (location JSON, the profile.avatar facet), the core.skills and core.keywords labels and the links (role linkedin, bsky,
-# github or reference; importer about/source.sql:12). This schema has no phone read, so the tab shows the phone
-# unavailable. The avatar limits come from Config.visualConstraints, the reference file limits from Config.storage.
+# github or reference; importer about/source.sql:12). The avatar limits come from Config.visualConstraints,
+# the reference file limits from Config.storage.
 query V2UserProfileTab($id: UUID!) {
   node(id: $id) {
     id
@@ -10,6 +10,7 @@ query V2UserProfileTab($id: UUID!) {
       firstName
       lastName
       email
+      phone
       skills
       keywords
       about {
@@ -45,7 +46,7 @@ query V2UserProfileTab($id: UUID!) {
   }
 }
 
-# Names travel as identity fields (the user type's identity_fields firstName/lastName); the rest is about.
+# Changed names and phone travel as identity fields; profile details travel as about.
 mutation V2UpdateUserProfile($id: UUID!, $about: UpdateAboutInput, $fields: JSON) {
   updateActor(id: $id, about: $about, fields: $fields) {
     id

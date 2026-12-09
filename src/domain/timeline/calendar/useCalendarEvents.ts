@@ -213,15 +213,18 @@ export function eventBlueprint(displayName: string, description: string, input: 
 const eventUrl = (spaceUrl: string, handle: string) => `${spaceUrl}/calendar/${encodeURIComponent(handle)}`;
 
 const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams): UseCalendarEventsResult => {
-  const includeSubspaces = !parentSpaceId;
   const sidebar = useContext(SpaceStageWidgets);
-  const waiting = includeSubspaces && sidebar?.space === spaceId && sidebar?.calendar;
+  const waiting = sidebar?.space === spaceId && sidebar?.calendar;
   const cachedSpace = useFragment<CalendarSpaceCanFragment>({
     fragment: CalendarSpaceCanFragmentDoc,
     from: spaceId ? { __typename: 'Space', id: spaceId } : null,
   });
   const cachedCan = cachedSpace.complete ? cachedSpace.data?.can : undefined;
-  const variables = { space: spaceId ?? '', includeSubspaces, ...(cachedCan ? { withCalendarSpace: false } : {}) };
+  const variables = {
+    space: spaceId ?? '',
+    includeSubspaces: true,
+    ...(cachedCan ? { withCalendarSpace: false } : {}),
+  };
   const { data, loading, error, fetchMore } = useNativeSpaceEventsQuery({
     variables,
     skip: !spaceId,
@@ -231,7 +234,7 @@ const useCalendarEvents = ({ spaceId, parentSpaceId }: UseCalendarEventsParams):
   const cursor = connection?.pageInfo.hasNextPage ? connection.pageInfo.endCursor : undefined;
   const lastRequest = useRef<string | undefined>(undefined);
   const [continuationFailure, setContinuationFailure] = useState<{ scope: string; cause: unknown }>();
-  const scope = JSON.stringify([spaceId, includeSubspaces]);
+  const scope = spaceId ?? '';
 
   useEffect(() => {
     if (!spaceId || !cursor) return;

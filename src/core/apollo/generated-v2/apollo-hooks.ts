@@ -41,6 +41,7 @@ export const NativeStartupConfigFragmentDoc = gql`
   }
   authentication {
     kratosPublicUrl
+    issuer
   }
   links {
     key
@@ -314,6 +315,7 @@ export const NativeSpaceCardFragmentDoc = gql`
   url
   status
   isContentPublic
+  audience
   tags
   about {
     displayName
@@ -25099,6 +25101,7 @@ export const V2UserProfileTabDocument = gql`
       firstName
       lastName
       email
+      phone
       skills
       keywords
       about {

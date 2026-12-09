@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import useIdentityOrigin from './useIdentityOrigin';
 
-type AuthenticationConfig = { providers: { config: { issuer: string } }[] };
+type AuthenticationConfig = { issuer?: string; providers: { config: { issuer: string } }[] };
 
 const harness = vi.hoisted(() => ({
   authentication: { value: undefined as AuthenticationConfig | undefined },
@@ -36,7 +36,7 @@ describe('useIdentityOrigin', () => {
     // `NonIdentity` stops redirecting. `alkemio.yml`'s default issuer
     // (`http://alkemio-server-dev/`) has a trailing slash, so this is reachable
     // without any misconfiguration.
-    harness.authentication.value = { providers: [{ config: { issuer } }] };
+    harness.authentication.value = { issuer, providers: [] };
 
     const { result } = renderHook(() => useIdentityOrigin());
 
