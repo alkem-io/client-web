@@ -18701,12 +18701,7 @@ export type NativeCreateManagedTemplateMutationOptions = Apollo.BaseMutationOpti
 export const NativeUpdateManagedTemplateDocument = gql`
     mutation NativeUpdateManagedTemplate($id: UUID!, $source: UUID, $recursive: Boolean, $about: UpdateAboutInput, $tags: [String!], $init: TemplateInitInput) {
   updateTemplate(
-    id: $id
-    source: $source
-    recursive: $recursive
-    about: $about
-    tags: $tags
-    init: $init
+    input: {id: $id, source: $source, recursive: $recursive, about: $about, tags: $tags, init: $init}
   ) {
     node {
       id
@@ -19685,7 +19680,7 @@ export type SettingsUpdateTemplatePostMutationOptions = Apollo.BaseMutationOptio
 >;
 export const SettingsUpdateSpaceTemplateDocument = gql`
     mutation SettingsUpdateSpaceTemplate($id: UUID!, $about: UpdateAboutInput, $tags: [String!]) {
-  updateTemplate(id: $id, about: $about, tags: $tags) {
+  updateTemplate(input: {id: $id, about: $about, tags: $tags}) {
     node {
       id
     }
@@ -23043,7 +23038,7 @@ export type SpaceSettingsCreateGuidelinesTemplateMutationOptions = Apollo.BaseMu
 >;
 export const SpaceSettingsUpdateGuidelinesTemplateDocument = gql`
     mutation SpaceSettingsUpdateGuidelinesTemplate($id: UUID!, $about: UpdateAboutInput!, $init: TemplateInitInput!, $tags: [String!]!) {
-  updateTemplate(id: $id, about: $about, init: $init, tags: $tags) {
+  updateTemplate(input: {id: $id, about: $about, init: $init, tags: $tags}) {
     node {
       id
     }

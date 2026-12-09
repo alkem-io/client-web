@@ -45,5 +45,5 @@ mutation SpaceSettingsCreateGuidelinesTemplate($scope: UUID!, $about: UpdateAbou
 }
 
 mutation SpaceSettingsUpdateGuidelinesTemplate($id: UUID!, $about: UpdateAboutInput!, $init: TemplateInitInput!, $tags: [String!]!) {
-  updateTemplate(id: $id, about: $about, init: $init, tags: $tags) { node { id } }
+  updateTemplate(input: {id: $id, about: $about, init: $init, tags: $tags}) { node { id } }
 }

@@ -1690,13 +1690,7 @@ export type MutationUpdateSpaceArgs = {
 };
 
 export type MutationUpdateTemplateArgs = {
-  about?: InputMaybe<UpdateAboutInput>;
-  id: Scalars['UUID']['input'];
-  init?: InputMaybe<TemplateInitInput>;
-  recursive?: InputMaybe<Scalars['Boolean']['input']>;
-  settings?: InputMaybe<Scalars['JSON']['input']>;
-  source?: InputMaybe<Scalars['UUID']['input']>;
-  tags?: InputMaybe<Array<Scalars['String']['input']>>;
+  input: UpdateTemplateInput;
 };
 
 export type MutationUpsertLinkArgs = {
@@ -2858,6 +2852,16 @@ export const UpdatePolicy = {
 } as const;
 
 export type UpdatePolicy = (typeof UpdatePolicy)[keyof typeof UpdatePolicy];
+export type UpdateTemplateInput = {
+  about?: InputMaybe<UpdateAboutInput>;
+  id: Scalars['UUID']['input'];
+  init?: InputMaybe<TemplateInitInput>;
+  recursive?: InputMaybe<Scalars['Boolean']['input']>;
+  settings?: InputMaybe<Scalars['JSON']['input']>;
+  source?: InputMaybe<Scalars['UUID']['input']>;
+  tags?: InputMaybe<Array<Scalars['String']['input']>>;
+};
+
 export type UploadToken = {
   __typename?: 'UploadToken';
   allowedMime: Array<Scalars['String']['output']>;
