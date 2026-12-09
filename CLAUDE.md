@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Alkemio Client Web is a React 19 + TypeScript single-page application served by Vite. Its design system is **CRD** (shadcn/ui + Tailwind, under `src/crd/`) — the **sole** design system. **CRD is the only runtime path** — every route renders its CRD page. **MUI and Emotion have been fully removed** (epic #1888, story #9885): the `@mui/*` and `@emotion/*` packages are uninstalled, no source file imports them, the legacy `src/core/ui/` MUI design system is deleted, and the `designVersion` toggle is gone. Global styles live in `src/index.css`. Apollo Client is the GraphQL data layer.
+Alkemio Client Web is a React 19 + TypeScript single-page application served by Vite. Its design system is **CRD** (shadcn/ui + Tailwind, under `src/crd/`) — the **sole** design system. **CRD is the only runtime path** — every route renders its CRD page. **MUI and Emotion have been fully removed** (epic #1888, story #9885): the `@mui/*` and `@emotion/*` packages are uninstalled, no source file imports them, the legacy MUI design system that lived in `src/core/ui/` is deleted (the directory now keeps only shared non-MUI helpers such as forms, notifications and markdown), and the `designVersion` toggle is gone. Global styles live in `src/index.css`. Apollo Client is the GraphQL data layer.
 
 > **Hard rule — never reintroduce MUI/Emotion.** Do not add `@mui/*` or `@emotion/*` (or `material-ui`) imports or dependencies anywhere. They are removed; CRD (`src/crd/`) is the only design system. New client-facing features are built in `src/crd/` with their integration glue in `src/main/crdPages/`.
 
@@ -140,7 +140,7 @@ Use `@/` for imports from `src/` (e.g., `import { Button } from '@/core/ui/butto
 ### Component Organization
 
 - Domain-specific components go under `src/domain/<entity>`
-- Reusable UI components go under `src/core/ui`
+- Reusable UI components go under `src/crd/` (see `src/crd/CLAUDE.md`); `src/core/ui` keeps only the remaining shared helpers
 - App-specific layouts go under `src/main/ui`
 - Admin pages go under `src/main/admin`
 - CRD page integration goes under `src/main/crdPages/<pageName>/`
@@ -216,7 +216,7 @@ pnpm test                          # Watch mode
 pnpm test:coverage                 # With coverage (Istanbul provider)
 ```
 
-Execution typically completes in ~9s with 57 files / 595 tests passing.
+The suite has roughly 900 test files (`*.test.ts(x)` and `*.spec.ts(x)` under `src/`), so a full run takes a while; pass a path to run only the tests you need.
 
 ## React 19 & React Compiler
 
@@ -389,5 +389,5 @@ The `Contributors` (`/contributors`) and `InnovationHubs` (`/innovation-hubs/*`)
 
 
 ## Active Technologies
-- TypeScript 5.x / React 19 (React Compiler enabled) / Node 24.14.0 (Volta-pinned) + Apollo Client via generated hooks (`src/core/apollo/generated/apollo-hooks.ts`); react-i18next; CRD design system (`src/crd/`, shadcn/ui + Radix + Tailwind v4), specifically `src/crd/primitives/tooltip.tsx` (Radix Tooltip) and `src/crd/primitives/button.tsx`; existing `useNotification()` at `src/core/ui/notifications/useNotification.ts` (085-authz-admin-guard)
+- TypeScript 5.x / React 19 (React Compiler enabled) / Node 26.13.1 (Volta-pinned; `engines` requires >=24.0.0) + Apollo Client via generated hooks (`src/core/apollo/generated/apollo-hooks.ts`); react-i18next; CRD design system (`src/crd/`, shadcn/ui + Radix + Tailwind v4), specifically `src/crd/primitives/tooltip.tsx` (Radix Tooltip) and `src/crd/primitives/button.tsx`; existing `useNotification()` at `src/core/ui/notifications/useNotification.ts` (085-authz-admin-guard)
 - N/A — client-side only; privileges are read from GraphQL responses already in the Apollo cache (085-authz-admin-guard)

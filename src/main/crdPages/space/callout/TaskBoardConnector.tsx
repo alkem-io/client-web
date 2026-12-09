@@ -59,7 +59,8 @@ function TaskBoardBody({
 }) {
   const { t } = useTranslation('crd-taskBoard');
   // A failed move or reorder reports one message with the server's reason, as upstream's global error link shows it
-  // (#10654; the native client has no global error link), and its optimistic change rolls back.
+  // (#10654; the native client has no global error link). No optimistic response is sent, so the board shows the
+  // server's order once the reorder's refetch settles.
   const handleError = useApolloErrorHandler();
   // A failure that carries no Apollo error gets the generic message.
   const { t: tCore } = useTranslation();
@@ -88,11 +89,9 @@ function TaskBoardBody({
     });
 
   // Persist a card order (every contribution id, in the board's new top-to-bottom
-  // order). The board renders by sortOrder, so the optimistic response reassigns
-  // sortOrder to that order (index-based) and the cards settle in place with no
-  // refetch flicker; the server replaces the values with its own on completion,
-  // preserving the same order. Shared by a within-column reorder and the
-  // position half of a cross-column move.
+  // order). The mutation sends no optimistic response; the board re-renders by
+  // sortOrder when the SpaceTree and PostDetail refetch completes. Shared by a
+  // within-column reorder and the position half of a cross-column move.
   const persistOrder = (orderedCardIds: string[]) => {
     if (orderedCardIds.length === 0) return;
     reorderTasks({ variables: { input: { parent: board.id, ids: orderedCardIds } } }).catch(reportMoveFailure);
