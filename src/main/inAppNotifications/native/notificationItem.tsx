@@ -40,7 +40,18 @@ export function noticeContent(payload: unknown) {
   const chat = place ? undefined : room;
   const destination = place ?? (chat ? undefined : actor);
   const contact = 'message' in value && typeof value.message === 'string' ? value.message.trim() : undefined;
-  return { face: actor ?? destination, destination, chat, room, message: ref(refs, 'messages'), contact };
+  const actors = (refs as Record<string, unknown>).actors;
+  const target = Array.isArray(actors) && typeof actors[1] === 'string' && isUUID(actors[1]) ? actors[1] : undefined;
+  return {
+    face: actor ?? destination,
+    destination,
+    chat,
+    room,
+    message: ref(refs, 'messages'),
+    request: ref(refs, 'requests'),
+    target,
+    contact,
+  };
 }
 
 export function notificationItem(

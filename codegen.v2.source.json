@@ -1092,5 +1092,13 @@
       "src/main/crdPages/topLevelPages/userPages/settings/profile/UserProfileTab.v2.graphql": "36ecc42aadbc29f6b399d600c817e311f8202760636a71a0e45a47af423fbe9a"
     },
     "generation": "Run codegen:v2 before and after the C5F SDL and document changes, then apply their generated delta to the committed bindings."
+  },
+  "nativeInboxGroups": {
+    "decision": "WP-NOT2 and FC-N6. Keep the existing inbox category API and resolve notification destinations under current authority.",
+    "serverBase": "9102a11bb1bb0383f9ae3b18e5eabdd89dfe10d5",
+    "operationFiles": {
+      "src/main/inAppNotifications/native/V2Inbox.v2.graphql": "95461faef5ae49d60abb093e16be0366e1570e7cbc8a66478cd9b922faeb9246"
+    },
+    "generation": "Generate the inbox destination operation against the native SDL plus the existing held deleteSpace overlay. Keep unrelated client bindings from develop."
   }
 }

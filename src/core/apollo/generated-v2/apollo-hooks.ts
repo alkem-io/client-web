@@ -26363,16 +26363,29 @@ export function refetchV2InboxFacesQuery(variables: SchemaTypes.V2InboxFacesQuer
   return { query: V2InboxFacesDocument, variables: variables };
 }
 export const V2InboxDestinationDocument = gql`
-    query V2InboxDestination($id: UUID!) {
+    query V2InboxDestination($id: UUID!, $pendingInvite: Boolean! = false, $settings: Boolean! = false) {
   viewer {
     id
+    pendingInvitations @include(if: $pendingInvite) {
+      id
+      availableEvents
+      space {
+        url
+      }
+    }
   }
   node(id: $id) {
     ... on Actor {
       url
+      actorCan: can @include(if: $settings) {
+        update
+      }
     }
     ... on Space {
       url
+      spaceCan: can @include(if: $settings) {
+        manageMembers
+      }
     }
     ... on Post {
       url
@@ -26394,6 +26407,8 @@ export const V2InboxDestinationDocument = gql`
  * const { data, loading, error } = useV2InboxDestinationQuery({
  *   variables: {
  *      id: // value for 'id'
+ *      pendingInvite: // value for 'pendingInvite'
+ *      settings: // value for 'settings'
  *   },
  * });
  */
