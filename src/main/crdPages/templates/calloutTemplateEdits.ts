@@ -147,7 +147,6 @@ export const capturedTemplatePostUpdate = async (
   initial: CalloutFormValues,
   upload: {
     gallery: (file: File) => Promise<string>;
-    memo: (name: string, markdown: string) => Promise<string>;
     office: (file: File) => Promise<string>;
   }
 ): Promise<CapturedCalloutEdit> => {
@@ -209,16 +208,16 @@ export const capturedTemplatePostUpdate = async (
   }
 
   const displayName = values.title;
-  if (values.framingChip === 'whiteboard' && (framingChanged || changed('framingWhiteboardDraft'))) {
+  if (
+    (values.framingChip === 'whiteboard' || values.framingChip === 'memo') &&
+    (framingChanged || changed('framingWhiteboardDraft'))
+  ) {
+    const draft = values.framingWhiteboardDraft;
     content.document = {
-      docType: 'EXCALIDRAW',
+      docType: values.framingChip === 'memo' ? 'RICHTEXT' : 'EXCALIDRAW',
       displayName,
-      sourceDocument: values.framingWhiteboardDraft?.whiteboardID,
+      sourceDocument: draft?.sourceKey.startsWith(`${values.framingChip}:`) ? draft.whiteboardID : undefined,
     };
-  }
-  if (values.framingChip === 'memo' && (framingChanged || changed('memoMarkdown'))) {
-    const sourceDocument = values.memoMarkdown.trim() ? await upload.memo(displayName, values.memoMarkdown) : undefined;
-    content.document = { docType: 'RICHTEXT', displayName, sourceDocument };
   }
   if (
     values.framingChip === 'document' &&

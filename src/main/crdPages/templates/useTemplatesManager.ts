@@ -4,7 +4,10 @@ import { useTranslation } from 'react-i18next';
 import {
   useManagedTemplatesQuery,
   useNativeDeleteManagedTemplateMutation,
+  useNativeUpdateManagedTemplateMutation,
+  useSettingsCaptureTemplateMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
+import { TemplateKind } from '@/core/apollo/generated-v2/graphql-schema';
 import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
 import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -152,13 +155,29 @@ export function useTemplatesManager({
   };
 
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [copyTemplate] = useSettingsCaptureTemplateMutation({ update: dropCachedTemplateLists });
+  const [updateCopy] = useNativeUpdateManagedTemplateMutation({ update: dropCachedTemplateLists });
   const copy = async (card: TemplateCardData) => {
-    if (card.type === 'space' || card.type === 'callout' || card.type === 'whiteboard') {
-      unavailable();
-      return;
-    }
     setDuplicatingId(card.id);
     try {
+      if (card.type === 'space' || card.type === 'callout' || card.type === 'whiteboard') {
+        if (!scopeId) throw new Error('No template catalogue');
+        const kinds = { space: TemplateKind.Space, callout: TemplateKind.Post, whiteboard: TemplateKind.Document };
+        const { data } = await copyTemplate({
+          variables: {
+            scope: scopeId,
+            kind: kinds[card.type],
+            source: card.id,
+            recursive: true,
+            about: { displayName: card.name, description: card.description },
+          },
+        });
+        if (!data) throw new Error('createTemplate returned no result');
+        const { node, omissions } = data.createTemplate;
+        if (omissions.length) notify(t('saveAs.omitted', { ns: 'crd-templates', count: omissions.length }), 'warning');
+        if (card.tags.length) await updateCopy({ variables: { id: node.id, tags: card.tags } });
+        return;
+      }
       const content = await readLibraryTemplatePreview(client, card);
       const values = content && templateContentToFormValues(content, card.name, card.description, card.tags);
       if (values) await form.submitValues(values);

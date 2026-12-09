@@ -1333,11 +1333,13 @@ export type MutationCreateSpaceArgs = {
 
 export type MutationCreateTemplateArgs = {
   about?: InputMaybe<UpdateAboutInput>;
+  blueprint?: InputMaybe<Scalars['JSON']['input']>;
   handle?: InputMaybe<Scalars['String']['input']>;
   init?: InputMaybe<TemplateInitInput>;
   kind: TemplateKind;
   recursive?: InputMaybe<Scalars['Boolean']['input']>;
   scope: Scalars['UUID']['input'];
+  settings?: InputMaybe<Scalars['JSON']['input']>;
   source?: InputMaybe<Scalars['UUID']['input']>;
 };
 
@@ -2870,6 +2872,17 @@ export type TemplateDefault = {
   template?: Maybe<Template>;
 };
 
+export type TemplateDocumentInit = {
+  blueprint?: InputMaybe<Scalars['JSON']['input']>;
+  displayName?: InputMaybe<Scalars['String']['input']>;
+  docType: DocType;
+  draft?: InputMaybe<Scalars['Boolean']['input']>;
+  file?: InputMaybe<Scalars['UUID']['input']>;
+  handle?: InputMaybe<Scalars['String']['input']>;
+  role?: InputMaybe<DocRole>;
+  sourceDocument?: InputMaybe<Scalars['UUID']['input']>;
+};
+
 export type TemplateEdge = {
   __typename?: 'TemplateEdge';
   cursor: Scalars['String']['output'];
@@ -2878,6 +2891,7 @@ export type TemplateEdge = {
 
 export type TemplateInitInput = {
   choiceSet?: InputMaybe<TemplateChoiceSetInit>;
+  document?: InputMaybe<TemplateDocumentInit>;
   section?: InputMaybe<TemplateSectionInit>;
 };
 
@@ -2940,6 +2954,7 @@ export const UpdatePolicy = {
 export type UpdatePolicy = (typeof UpdatePolicy)[keyof typeof UpdatePolicy];
 export type UpdateTemplateInput = {
   about?: InputMaybe<UpdateAboutInput>;
+  blueprint?: InputMaybe<Scalars['JSON']['input']>;
   id: Scalars['UUID']['input'];
   init?: InputMaybe<TemplateInitInput>;
   recursive?: InputMaybe<Scalars['Boolean']['input']>;
@@ -22402,7 +22417,28 @@ export type NativeCreateManagedTemplateMutation = {
       | { __typename?: 'Post'; id: string }
       | { __typename?: 'Room'; id: string }
       | { __typename?: 'Space'; id: string }
-      | { __typename?: 'Template'; id: string }
+      | {
+          __typename?: 'Template';
+          id: string;
+          body?:
+            | { __typename?: 'Agent'; id: string }
+            | { __typename?: 'Classification'; id: string }
+            | { __typename?: 'Document'; id: string }
+            | { __typename?: 'Forum'; id: string }
+            | { __typename?: 'ForumCategory'; id: string }
+            | { __typename?: 'GenericActor'; id: string }
+            | { __typename?: 'GenericNode'; id: string }
+            | { __typename?: 'InnovationHub'; id: string }
+            | { __typename?: 'InnovationPack'; id: string }
+            | { __typename?: 'Member'; id: string }
+            | { __typename?: 'Organization'; id: string }
+            | { __typename?: 'Post'; id: string }
+            | { __typename?: 'Room'; id: string }
+            | { __typename?: 'Space'; id: string }
+            | { __typename?: 'Template'; id: string }
+            | { __typename?: 'User'; id: string }
+            | null;
+        }
       | { __typename?: 'User'; id: string };
   };
 };
@@ -22411,6 +22447,7 @@ export type NativeUpdateManagedTemplateMutationVariables = Exact<{
   id: Scalars['UUID']['input'];
   source?: InputMaybe<Scalars['UUID']['input']>;
   recursive?: InputMaybe<Scalars['Boolean']['input']>;
+  blueprint?: InputMaybe<Scalars['JSON']['input']>;
   about?: InputMaybe<UpdateAboutInput>;
   tags?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
   init?: InputMaybe<TemplateInitInput>;
