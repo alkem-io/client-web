@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { checkNoNewPages } from './no-new-pages.mjs';
-import { routeDeclarations } from './route-census.mjs';
+import { routeDeclarations, sourceHash } from './route-census.mjs';
 
 const route = 'src/main/routing/Routes.tsx';
 const page = 'src/main/crdPages/home/Home.tsx';
@@ -12,10 +12,11 @@ const baseline = { [route]: source, [page]: 'export default function Home(){retu
 const check = (
   current: Record<string, string>,
   exceptions = {},
-  before = baseline,
+  before: Record<string, string> = baseline,
   routeModules = {},
   retiredModules: string[] = [],
-  componentBindings = {}
+  componentBindings = {},
+  reviewedConnectors = {}
 ) =>
   checkNoNewPages({
     baselineFiles: new Set(Object.keys(before)),
@@ -25,6 +26,7 @@ const check = (
     exceptions,
     routeModules,
     componentBindings,
+    reviewedConnectors,
     retiredModules,
   });
 
@@ -140,6 +142,35 @@ describe('one legacy-page source guard', () => {
         `New protected UI file: ${dir}/${name}`
       );
     }
+  });
+
+  it('accepts a source-pinned connector and refuses changed, unlisted, or page files', () => {
+    const connector = 'src/main/crdPages/home/ResultsConnector.tsx';
+    const extra = 'src/main/crdPages/home/OtherConnector.tsx';
+    const newPage = 'src/main/crdPages/home/NewPage.tsx';
+    const code = 'export const ResultsConnector = () => null;';
+    const reviewed = { [connector]: sourceHash(code), [newPage]: sourceHash(code) };
+    expect(check({ ...baseline, [connector]: code }, {}, baseline, {}, [], {}, reviewed)).toEqual([]);
+    const current = { ...baseline, [connector]: 'export const Changed = () => null;', [extra]: code, [newPage]: code };
+    expect(check(current, {}, baseline, {}, [], {}, reviewed)).toEqual(
+      [connector, extra, newPage].sort().map(file => `New protected UI file: ${file}`)
+    );
+  });
+
+  it('pins the root Outlet binding and refuses a different external component', () => {
+    const top = 'src/main/routing/TopLevelRoutes.tsx';
+    const before = { [top]: source, [page]: baseline[page] };
+    const cut = source.replace('{Route}', '{Route, Outlet}').replace('<Page/>', '<><Outlet/><Page/></>');
+    const current = { ...before, [top]: cut };
+    const declarations = { [top]: routeDeclarations(top, cut) };
+    const bindings = { [top]: { Outlet: 'external:react-router-dom#Outlet' } };
+    expect(check(current, {}, before, declarations, [], bindings)).toEqual([]);
+    const rebound = { ...current, [top]: cut.replace('{Route, Outlet}', '{Route, Navigate as Outlet}') };
+    expect(check(rebound, {}, before, declarations, [], bindings)).toContain(`Route component rebound: ${top}: Outlet`);
+    const wrong = { [top]: { Outlet: 'external:react-router-dom#Navigate' } };
+    expect(check(rebound, {}, before, declarations, [], wrong)).toContain(
+      `Declared route binding is outside the legacy baseline: ${top}: Outlet`
+    );
   });
 
   it('rejects import rebinding with identical JSX, even to an allowed data file', () => {

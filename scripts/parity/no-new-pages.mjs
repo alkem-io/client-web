@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { checkRouteCensus, routeDeclarations } from './route-census.mjs';
+import { checkRouteCensus, routeDeclarations, sourceHash } from './route-census.mjs';
 
 export const LEGACY_COMMIT = '16f797efe267740052628840bad2cfb9b7cf8ef0';
 const compact = text => text.replace(/\s+/g, ' ').trim();
@@ -270,6 +270,7 @@ export function checkNoNewPages({
   exceptions,
   routeModules = {},
   componentBindings = {},
+  reviewedConnectors = {},
   retiredModules = /** @type {string[]} */ ([]),
 }) {
   const findings = [];
@@ -291,7 +292,8 @@ export function checkNoNewPages({
     }
   for (const file of [...currentFiles].sort())
     if (!baselineFiles.has(file) && isProtected(file) && !allowed.has(file)) {
-      findings.push(`New protected UI file: ${file}`);
+      const expected = file.endsWith('Connector.tsx') ? reviewedConnectors[file] : undefined;
+      if (!expected || sourceHash(readCurrent(file)) !== expected) findings.push(`New protected UI file: ${file}`);
     }
   const baselineBindings = importResolver(baselineFiles, readBaseline);
   const currentBindings = importResolver(currentFiles, readCurrent);
@@ -313,7 +315,12 @@ export function checkNoNewPages({
       const declaredBindings = declaredRoutes ? componentBindings[file] : undefined;
       for (const [name, origin] of actual.components) {
         const declared = declaredBindings?.[name];
-        if (declared && !baselineFiles.has(declared.split('#')[0])) {
+        // C5F's pathless route uses the Router's built-in outlet as a layout slot.
+        const isRootOutlet =
+          file === 'src/main/routing/TopLevelRoutes.tsx' &&
+          name === 'Outlet' &&
+          declared === 'external:react-router-dom#Outlet';
+        if (declared && !isRootOutlet && !baselineFiles.has(declared.split('#')[0])) {
           findings.push(`Declared route binding is outside the legacy baseline: ${file}: ${name}`);
         } else if ((declared ?? expected.components.get(name)) !== origin) {
           findings.push(`Route component rebound: ${file}: ${name}`);
@@ -355,6 +362,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       exceptions,
       routeModules: fixture.runtimeIncrement?.routeModules,
       componentBindings: fixture.runtimeIncrement?.componentBindings,
+      reviewedConnectors: fixture.runtimeIncrement?.reviewedConnectors,
       retiredModules: fixture.policy.retiredComponents,
     }),
   ];
