@@ -403,6 +403,7 @@
         "confirm": {
           "title": "Account verwijderen?",
           "description": "Dit verwijdert je Alkemio-account permanent. Dit kan niet ongedaan worden gemaakt.",
+          "dataRemovalNotice": "Het wissen van gegevens is tijdelijk uitgeschakeld en is over ongeveer een week weer beschikbaar.",
           "instructions": "Typ je naam - {{name}} - om te bevestigen.",
           "namePlaceholder": "Typ je naam om te bevestigen",
           "subscriptionNotice": "Aan je account is een actief abonnement gekoppeld. Verwijdering gaat door; facturering wordt apart afgehandeld.",

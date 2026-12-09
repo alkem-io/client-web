@@ -20,7 +20,7 @@ vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () 
 beforeEach(() => vi.clearAllMocks());
 
 describe('useAdminGlobalUserList on server-go', () => {
-  test('deleting a user parks it in SCRUB mode and refreshes the list (FC-I3)', () => {
+  test('deleting a user parks it in KEPT mode and refreshes the list (FC-I3)', () => {
     const { result } = renderHook(() => useAdminGlobalUserList());
     result.current.onDelete({ id: 'user-1', value: 'Ada', url: '' });
     expect(park).toHaveBeenCalledWith({ variables: { id: 'user-1' } });

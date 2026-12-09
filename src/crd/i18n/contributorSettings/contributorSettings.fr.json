@@ -403,6 +403,7 @@
         "confirm": {
           "title": "Supprimer votre compte ?",
           "description": "Cette action supprime définitivement votre compte Alkemio. Elle est irréversible.",
+          "dataRemovalNotice": "La suppression des données est temporairement désactivée et sera de nouveau disponible dans environ une semaine.",
           "instructions": "Saisissez votre nom - {{name}} - pour confirmer.",
           "namePlaceholder": "Saisissez votre nom pour confirmer",
           "subscriptionNotice": "Un abonnement actif est associé à votre compte. La suppression se poursuivra ; la facturation est régularisée séparément.",

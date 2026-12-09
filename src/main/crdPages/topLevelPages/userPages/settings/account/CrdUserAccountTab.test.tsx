@@ -15,18 +15,18 @@ const deleteCatalogue = vi.hoisted(() => vi.fn());
 const mutationOptions = vi.hoisted(() => ({}) as Record<string, { onError?: (error: Error) => void }>);
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2UserAccountTabQuery: () => ({ data: mockData, loading: false, error: mockError }),
+  useV2ParkActorMutation: (options: { onError?: (error: Error) => void }) => {
+    mutationOptions.vc = options;
+    return [deleteVc, { loading: false }];
+  },
   useV2DeleteHostedCatalogueMutation: () => [deleteCatalogue, { loading: false }],
   useV2DeleteHostedSpaceMutation: (options: { onError?: (error: Error) => void }) => {
     mutationOptions.space = options;
     return [deleteSpace, { loading: false }];
   },
 }));
-// A virtual contributor has no native delete yet (WP-W7): its legacy call stays; the legacy reads are never used.
+// The legacy account reads are never used.
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useDeleteVirtualContributorOnAccountMutation: (options: { onError?: (error: Error) => void }) => {
-    mutationOptions.vc = options;
-    return [deleteVc, { loading: false }];
-  },
   useUserAccountQuery: () => {
     throw new Error('Unserved query');
   },
@@ -234,7 +234,7 @@ describe('CrdUserAccountTab', () => {
     render(<CrdUserAccountTab />);
     deleteFrom(1);
     await act(async () => lastDialog('user.account.deleteDialog.title')?.onConfirm());
-    expect(deleteVc).toHaveBeenCalledWith({ variables: { virtualContributorData: { ID: 'vc-1' } } });
+    expect(deleteVc).toHaveBeenCalledWith({ variables: { id: 'vc-1' } });
     expect(deleteSpace).not.toHaveBeenCalled();
   });
 

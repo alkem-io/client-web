@@ -403,6 +403,7 @@
         "confirm": {
           "title": "Delete your account?",
           "description": "This permanently deletes your Alkemio account. This cannot be undone.",
+          "dataRemovalNotice": "Data removal is temporarily disabled and will return in about a week.",
           "instructions": "Type your name - {{name}} - to confirm.",
           "namePlaceholder": "Type your name to confirm",
           "subscriptionNotice": "Your account has an active subscription linked to it. Deletion will proceed; billing is reconciled separately.",

@@ -11,16 +11,14 @@ const mockUseDeleteUserMutation = vi.fn();
 const mockNavigate = vi.fn();
 const mockEndKratosSsoSession = vi.fn();
 
-// The pre-flight is the native deletePreflight on the user; the account deletion stays legacy's deleteUser (no native
-// account deletion yet, WP-W7).
-vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
-  useV2DeleteAccountPreflightLazyQuery: () => [mockRunPreflight],
-}));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
   useAccountDeletionPreflightLazyQuery: () => {
     throw new Error('Unserved query');
   },
-  useDeleteUserMutation: (options?: unknown) => {
+}));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2DeleteAccountPreflightLazyQuery: () => [mockRunPreflight],
+  useV2ParkActorMutation: (options?: unknown) => {
     mockUseDeleteUserMutation(options);
     return [mockDeleteUserMutation];
   },
@@ -371,7 +369,7 @@ describe('useDeleteAccount', () => {
 
   it('on success, deletes and navigates to the logout path', async () => {
     mockRunPreflight.mockResolvedValue({ data: { deletePreflight: freshCanDelete } });
-    mockDeleteUserMutation.mockResolvedValue({ data: { deleteUser: { id: 'user-1' } } });
+    mockDeleteUserMutation.mockResolvedValue({ data: { parkActor: { id: 'user-1' } } });
     const { result } = renderHook(() => useHarness('user-1', '/user/me/settings/account'), {
       wrapper: wrapperWithUrl('/user/me/settings/account'),
     });
@@ -379,7 +377,7 @@ describe('useDeleteAccount', () => {
     await act(async () => result.current.result.onOpen());
     await act(async () => result.current.result.onConfirm());
 
-    expect(mockDeleteUserMutation).toHaveBeenCalledWith({ variables: { input: { ID: 'user-1' } } });
+    expect(mockDeleteUserMutation).toHaveBeenCalledWith({ variables: { id: 'user-1' } });
     expect(mockNavigate).toHaveBeenCalledWith('/logout');
   });
 

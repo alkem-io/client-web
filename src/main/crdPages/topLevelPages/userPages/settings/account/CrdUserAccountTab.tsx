@@ -1,10 +1,10 @@
 import type { ApolloError } from '@apollo/client';
 import { useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useDeleteVirtualContributorOnAccountMutation } from '@/core/apollo/generated/apollo-hooks';
 import {
   useV2DeleteHostedCatalogueMutation,
   useV2DeleteHostedSpaceMutation,
+  useV2ParkActorMutation,
   useV2UserAccountTabQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
@@ -71,7 +71,7 @@ const CrdUserAccountTab = () => {
     onCompleted: deleted,
     onError: reportError,
   });
-  const [deleteVc, { loading: deletingVc }] = useDeleteVirtualContributorOnAccountMutation({
+  const [deleteVc, { loading: deletingVc }] = useV2ParkActorMutation({
     refetchQueries: ['V2UserAccountTab'],
     onCompleted: deleted,
     onError: reportError,
@@ -109,7 +109,7 @@ const CrdUserAccountTab = () => {
     const done = () => setPendingDelete(null);
     startTransition(() => {
       if (kind === 'virtualContributor') {
-        void deleteVc({ variables: { virtualContributorData: { ID: id } } }).finally(done);
+        void deleteVc({ variables: { id } }).finally(done);
         return;
       }
       const remove = kind === 'space' ? deleteSpace : deleteCatalogue;

@@ -1,11 +1,11 @@
 import type { ApolloError } from '@apollo/client';
 import { useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useDeleteVirtualContributorOnAccountMutation } from '@/core/apollo/generated/apollo-hooks';
 import {
   useV2DeleteHostedCatalogueMutation,
   useV2DeleteHostedSpaceMutation,
   useV2OrganizationAccountTabQuery,
+  useV2ParkActorMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import useNavigate from '@/core/routing/useNavigate';
@@ -61,7 +61,7 @@ const CrdOrgAccountTab = () => {
     onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
     onError: reportedByGlobalHandler,
   });
-  const [deleteVc, { loading: deletingVc }] = useDeleteVirtualContributorOnAccountMutation({
+  const [deleteVc, { loading: deletingVc }] = useV2ParkActorMutation({
     refetchQueries: refetchAccount,
     onCompleted: () => notify(t('shared.account.deleteSuccess'), 'success'),
     onError: reportedByGlobalHandler,
@@ -102,7 +102,7 @@ const CrdOrgAccountTab = () => {
           void deleteSpace({ variables: { id } }).finally(() => setPendingDelete(null));
           return;
         case 'virtualContributor':
-          void deleteVc({ variables: { virtualContributorData: { ID: id } } }).finally(() => setPendingDelete(null));
+          void deleteVc({ variables: { id } }).finally(() => setPendingDelete(null));
           return;
         case 'innovationPack':
         case 'innovationHub':

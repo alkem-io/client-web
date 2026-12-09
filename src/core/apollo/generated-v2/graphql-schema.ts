@@ -26869,3 +26869,12 @@ export type MessageAuthorFacesQuery = {
     }>;
   };
 };
+
+export type V2ParkActorMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type V2ParkActorMutation = {
+  __typename?: 'Mutation';
+  parkActor: { __typename?: 'ParkResult'; id: string; mode: ParkMode };
+};

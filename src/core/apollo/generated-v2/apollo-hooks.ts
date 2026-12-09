@@ -8140,7 +8140,7 @@ export function refetchNativeAdminOrganizationsQuery(variables: SchemaTypes.Nati
 }
 export const NativeAdminParkOrganizationDocument = gql`
     mutation NativeAdminParkOrganization($id: UUID!) {
-  parkActor(id: $id, mode: SCRUB) {
+  parkActor(id: $id, mode: KEPT) {
     id
   }
 }
@@ -9066,7 +9066,7 @@ export type NativeAdminRevokeAccountPlanMutationOptions = Apollo.BaseMutationOpt
 >;
 export const NativeAdminParkUserDocument = gql`
     mutation NativeAdminParkUser($id: UUID!) {
-  parkActor(id: $id, mode: SCRUB) {
+  parkActor(id: $id, mode: KEPT) {
     id
   }
 }
@@ -27511,3 +27511,49 @@ export type MessageAuthorFacesQueryResult = Apollo.QueryResult<
 export function refetchMessageAuthorFacesQuery(variables: SchemaTypes.MessageAuthorFacesQueryVariables) {
   return { query: MessageAuthorFacesDocument, variables: variables };
 }
+
+export const V2ParkActorDocument = gql`
+    mutation V2ParkActor($id: UUID!) {
+  parkActor(id: $id, mode: KEPT) {
+    id
+    mode
+  }
+}
+    `;
+export type V2ParkActorMutationFn = Apollo.MutationFunction<
+  SchemaTypes.V2ParkActorMutation,
+  SchemaTypes.V2ParkActorMutationVariables
+>;
+
+/**
+ * __useV2ParkActorMutation__
+ *
+ * To run a mutation, you first call `useV2ParkActorMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useV2ParkActorMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [v2ParkActorMutation, { data, loading, error }] = useV2ParkActorMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useV2ParkActorMutation(
+  baseOptions?: Apollo.MutationHookOptions<SchemaTypes.V2ParkActorMutation, SchemaTypes.V2ParkActorMutationVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.V2ParkActorMutation, SchemaTypes.V2ParkActorMutationVariables>(
+    V2ParkActorDocument,
+    options
+  );
+}
+export type V2ParkActorMutationHookResult = ReturnType<typeof useV2ParkActorMutation>;
+export type V2ParkActorMutationResult = Apollo.MutationResult<SchemaTypes.V2ParkActorMutation>;
+export type V2ParkActorMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.V2ParkActorMutation,
+  SchemaTypes.V2ParkActorMutationVariables
+>;

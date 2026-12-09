@@ -403,6 +403,7 @@
         "confirm": {
           "title": "¿Eliminar tu cuenta?",
           "description": "Esto elimina tu cuenta de Alkemio de forma permanente. Esta acción no se puede deshacer.",
+          "dataRemovalNotice": "La eliminación de datos está desactivada temporalmente y volverá a estar disponible dentro de aproximadamente una semana.",
           "instructions": "Escribe tu nombre - {{name}} - para confirmar.",
           "namePlaceholder": "Escribe tu nombre para confirmar",
           "subscriptionNotice": "Tu cuenta tiene una suscripción activa vinculada. La eliminación continuará; la facturación se concilia por separado.",

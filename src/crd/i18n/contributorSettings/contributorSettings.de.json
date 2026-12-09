@@ -403,6 +403,7 @@
         "confirm": {
           "title": "Konto löschen?",
           "description": "Dies löscht dein Alkemio-Konto dauerhaft. Dies kann nicht rückgängig gemacht werden.",
+          "dataRemovalNotice": "Die Datenlöschung ist vorübergehend deaktiviert und steht in etwa einer Woche wieder zur Verfügung.",
           "instructions": "Gib deinen Namen - {{name}} - ein, um zu bestätigen.",
           "namePlaceholder": "Gib deinen Namen zur Bestätigung ein",
           "subscriptionNotice": "Mit deinem Konto ist ein aktives Abonnement verknüpft. Die Löschung wird fortgesetzt; die Abrechnung erfolgt separat.",

@@ -878,7 +878,7 @@
       "src/domain/timeline/calendar/CalendarEvents.v2.graphql": "ae7bf02870e3744ef689e5318bc50165db0a930c988256a4f6d1936d85d4a361",
       "src/main/crdPages/post/PostContribution.v2.graphql": "6c50175fc1e9fc5a105a381645aeb50df55577790aea351580639992f340092a"
     },
-    "generation": "Stock codegen:way-back on the composed SDL. The replaced legacy documents and their generated bindings are removed."
+    "generation": "Stock codegen:way-back on the composed SDL. WP-W7C generates the shared KEPT operation directly from the served SDL."
   },
   "calloutResponsesNative": {
     "decision": "User 2026-12-03 (\"callouts are URGENT\", \"I DID NOT mean do some of it\"): callout responses are created natively by createPost under the callout post (memo/whiteboard/office document responses, form responses), an office import creates the blank response and replaces its content through the existing office replacement upload, a document rename is updateDocument, form summaries and response pages read the form post (can.readAllResponses/moderateResponses, FormContent counts, responses), and a callouts set is the space feed; link creation shows not available yet until the server resolves the link role by name.",
@@ -1012,7 +1012,7 @@
     "serverCommit": "8a6b484180509a381810232f847d4a0b1b01e495",
     "composedSDL": {
       "sha256": "afd507dfdd34151538ce3057fce8dd6da492aaac99d12bb6b2552b301ee3f46f",
-      "source": "Served SDL at serverCommit and two existing held mutations for unrelated client generation. Add the deleteSpace overlay from schemaComposition.heldWriteOverlay and type RetireResult { id: UUID! } plus extend type Mutation { retireVirtualContributor(id: UUID!): RetireResult! } in zz-client-held-retire.graphql. The audit operations use only served fields."
+      "source": "Historical audit generation used the served SDL and the client deleteSpace and retireVirtualContributor overlays. WP-W7C serves hosted VC parking through parkActor directly."
     },
     "operationFiles": {
       "src/domain/community/pendingMembership/PendingMemberships.v2.graphql": "162478bf4ff8d83f63853425004e62eaf2d476affa5baa464964637fe0546f04",
@@ -1037,13 +1037,13 @@
     "generation": "Run codegen:v2 against the served SDL and schemaComposition.heldWriteOverlay, applying only the delta for these two operation documents."
   },
   "nativeLastSixOperations": {
-    "decision": "The last six legacy operations outside transfers move to the native API: admin space visibility is setSpaceStatus with the declared lifecycle event (L046), platform admin access and the assistant gate read the foundation viewer's platformPrivileges and platformRoles, the user's assistant grant reads User.assistantCapabilities, the account's own deletion is parkActor in SCRUB mode (FC-I3), and a hosted VC's delete is retireVirtualContributor (L128, S19-DELETE-TOMBSTONE). USER 2026-12-03: \"delete user and VC goes to wave4\" and \"and Platform assistant access\": those three stay on their legacy calls until wave 4.",
+    "decision": "The last six legacy operations outside transfers move to the native API: admin space visibility is setSpaceStatus with the declared lifecycle event (L046), platform admin access and the assistant gate read the foundation viewer's platformPrivileges and platformRoles, the user's assistant grant reads User.assistantCapabilities, self-deletion and hosted VC deletion now use parkActor in KEPT mode (WP-W7C, L119/L128, FC-I3, S08-ACTOR-DELETION-PARKING).",
     "serverCommit": "c0c86b4da9eee6fbd7b603c2ff0b7af9a2ea7e23",
     "operationFiles": {
       "src/domain/platformAdmin/domain/space/adminSpaceNative.v2.graphql": "b9251abd47cbf447c5c95d308943e153b3cc57408b5da67e5abada6458d669b7",
       "src/main/crdPages/topLevelPages/userPages/settings/assistant/UserAssistantTab.v2.graphql": "15ba48156147cf7afea98f62c66eb918dd04cf89f6c778d844d7da01dbd83989"
     },
-    "generation": "Stock codegen:way-back on the collector SDL at 48052ce78b86e420afe5bdad2401a7db95a3bef1 with the held write and argument overlays and the serverCommit SDL change (setSpaceStatus, retireVirtualContributor, RetireResult). The replaced legacy documents and their generated bindings are removed."
+    "generation": "Stock codegen:way-back on the collector SDL at 48052ce78b86e420afe5bdad2401a7db95a3bef1 with the held write and argument overlays and the serverCommit SDL change (setSpaceStatus, retireVirtualContributor, RetireResult). WP-W7C generates the shared KEPT operation directly from the served SDL."
   },
   "nativeAccountTransfers": {
     "decision": "WP-W2T / S03-W2T-TRANSFERS-WAVE3A (L069/L126): one native account transfer for root spaces, innovation packs, innovation hubs and virtual contributors.",
@@ -1161,5 +1161,13 @@
       "src/main/crdPages/templates/ManagedTemplates.v2.graphql": "df9fe0203c910482d22a926d7d174e302e4e1132a9c7b55b3ebae7735fadc507"
     },
     "generation": "Generate v2 bindings with the old and new template SDL and operation document. Apply the resulting template schema and operation delta to the committed generated-v2 files."
+  },
+  "nativeActorParking": {
+    "decision": "WP-W7C, FC-I3 and S08-ACTOR-DELETION-PARKING. One served KEPT operation for self-deletion and both hosted VC account dialogs.",
+    "serverCommit": "d7d2eb596ef39527697a12df5a14f7034c7092e2",
+    "operationFiles": {
+      "src/main/crdPages/topLevelPages/userPages/settings/account/ParkActor.v2.graphql": "d9f1b1aa68c4a9e82bab6cbc61a326608856716b8535bf23731a293ebf6da8eb"
+    },
+    "generation": "Stock codegen:v2 operation plugins scoped to the served SDL and KEPT document. The parkActor SDL is unchanged."
   }
 }
