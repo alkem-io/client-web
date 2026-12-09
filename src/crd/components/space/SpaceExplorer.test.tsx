@@ -106,7 +106,7 @@ const card = (id: string, isPrivate = false): SpaceCardData => ({
   initials: 'S',
   avatarColor: 'black',
   isPrivate,
-  audience: isPrivate ? 'RESTRICTED' : 'PUBLIC',
+  isPublicAudience: !isPrivate,
   tags: [],
   leads: [],
 });
@@ -248,7 +248,7 @@ describe('explorer search results line', () => {
 
   it('includes an inherit-mode child under a closed root when Public is selected', () => {
     renderFiltered({
-      spaces: [card('root', true), { ...card('child', true), depth: 1, audience: 'PUBLIC' }],
+      spaces: [card('root', true), { ...card('child', true), depth: 1, isPublicAudience: true }],
       searchTerms: ['space'],
     });
     fireEvent.click(within(openFilters()).getByRole('menuitemcheckbox', { name: 'spaces.filterPublicOnly' }));

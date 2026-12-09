@@ -24,6 +24,7 @@ export type AccessInspectionKeySpecifier = (
   | 'actor'
   | 'privileges'
   | 'proofs'
+  | 'subjectReason'
   | 'target'
   | AccessInspectionKeySpecifier
 )[];
@@ -31,6 +32,7 @@ export type AccessInspectionFieldPolicy = {
   actor?: FieldPolicy<any> | FieldReadFunction<any>;
   privileges?: FieldPolicy<any> | FieldReadFunction<any>;
   proofs?: FieldPolicy<any> | FieldReadFunction<any>;
+  subjectReason?: FieldPolicy<any> | FieldReadFunction<any>;
   target?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type AccountSummaryKeySpecifier = (
@@ -1180,12 +1182,14 @@ export type MutationKeySpecifier = (
   | 'revokeOffer'
   | 'revokePlan'
   | 'sendContactMessage'
+  | 'setAttribute'
   | 'setCurrentStage'
   | 'setEvent'
   | 'setLabels'
   | 'setOrganizationVerification'
   | 'setPlatformRole'
   | 'setPlatformRoles'
+  | 'setPlatformWellKnownVirtualContributor'
   | 'setPollStatus'
   | 'setPostStatus'
   | 'setPromotion'
@@ -1276,12 +1280,14 @@ export type MutationFieldPolicy = {
   revokeOffer?: FieldPolicy<any> | FieldReadFunction<any>;
   revokePlan?: FieldPolicy<any> | FieldReadFunction<any>;
   sendContactMessage?: FieldPolicy<any> | FieldReadFunction<any>;
+  setAttribute?: FieldPolicy<any> | FieldReadFunction<any>;
   setCurrentStage?: FieldPolicy<any> | FieldReadFunction<any>;
   setEvent?: FieldPolicy<any> | FieldReadFunction<any>;
   setLabels?: FieldPolicy<any> | FieldReadFunction<any>;
   setOrganizationVerification?: FieldPolicy<any> | FieldReadFunction<any>;
   setPlatformRole?: FieldPolicy<any> | FieldReadFunction<any>;
   setPlatformRoles?: FieldPolicy<any> | FieldReadFunction<any>;
+  setPlatformWellKnownVirtualContributor?: FieldPolicy<any> | FieldReadFunction<any>;
   setPollStatus?: FieldPolicy<any> | FieldReadFunction<any>;
   setPostStatus?: FieldPolicy<any> | FieldReadFunction<any>;
   setPromotion?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1384,6 +1390,28 @@ export type NotificationKindInfoFieldPolicy = {
   locked?: FieldPolicy<any> | FieldReadFunction<any>;
   payloadSchema?: FieldPolicy<any> | FieldReadFunction<any>;
   type?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type NotificationRecipientFaceKeySpecifier = ('displayName' | 'id' | NotificationRecipientFaceKeySpecifier)[];
+export type NotificationRecipientFaceFieldPolicy = {
+  displayName?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type NotificationRecipientResultKeySpecifier = (
+  | 'emailRecipients'
+  | 'endCursor'
+  | 'hasNextPage'
+  | 'inAppRecipients'
+  | 'pushRecipients'
+  | 'triggeredBy'
+  | NotificationRecipientResultKeySpecifier
+)[];
+export type NotificationRecipientResultFieldPolicy = {
+  emailRecipients?: FieldPolicy<any> | FieldReadFunction<any>;
+  endCursor?: FieldPolicy<any> | FieldReadFunction<any>;
+  hasNextPage?: FieldPolicy<any> | FieldReadFunction<any>;
+  inAppRecipients?: FieldPolicy<any> | FieldReadFunction<any>;
+  pushRecipients?: FieldPolicy<any> | FieldReadFunction<any>;
+  triggeredBy?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type OpsResultKeySpecifier = ('auditEntryId' | 'command' | 'ok' | 'output' | OpsResultKeySpecifier)[];
 export type OpsResultFieldPolicy = {
@@ -1513,6 +1541,22 @@ export type PlanAssignmentFieldPolicy = {
   externalRef?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   plan?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type PlatformWellKnownVirtualContributorMappingKeySpecifier = (
+  | 'virtualContributorID'
+  | 'wellKnown'
+  | PlatformWellKnownVirtualContributorMappingKeySpecifier
+)[];
+export type PlatformWellKnownVirtualContributorMappingFieldPolicy = {
+  virtualContributorID?: FieldPolicy<any> | FieldReadFunction<any>;
+  wellKnown?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type PlatformWellKnownVirtualContributorsKeySpecifier = (
+  | 'mappings'
+  | PlatformWellKnownVirtualContributorsKeySpecifier
+)[];
+export type PlatformWellKnownVirtualContributorsFieldPolicy = {
+  mappings?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type PollContentKeySpecifier = (
   | 'deadline'
@@ -1756,7 +1800,9 @@ export type QueryKeySpecifier = (
   | 'library'
   | 'members'
   | 'mentionCandidates'
+  | 'myTasks'
   | 'node'
+  | 'notificationRecipients'
   | 'notifications'
   | 'plans'
   | 'post'
@@ -1789,7 +1835,9 @@ export type QueryFieldPolicy = {
   library?: FieldPolicy<any> | FieldReadFunction<any>;
   members?: FieldPolicy<any> | FieldReadFunction<any>;
   mentionCandidates?: FieldPolicy<any> | FieldReadFunction<any>;
+  myTasks?: FieldPolicy<any> | FieldReadFunction<any>;
   node?: FieldPolicy<any> | FieldReadFunction<any>;
+  notificationRecipients?: FieldPolicy<any> | FieldReadFunction<any>;
   notifications?: FieldPolicy<any> | FieldReadFunction<any>;
   plans?: FieldPolicy<any> | FieldReadFunction<any>;
   post?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -2827,6 +2875,20 @@ export type StrictTypedTypePolicies = {
     keyFields?: false | NotificationKindInfoKeySpecifier | (() => undefined | NotificationKindInfoKeySpecifier);
     fields?: NotificationKindInfoFieldPolicy;
   };
+  NotificationRecipientFace?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | NotificationRecipientFaceKeySpecifier
+      | (() => undefined | NotificationRecipientFaceKeySpecifier);
+    fields?: NotificationRecipientFaceFieldPolicy;
+  };
+  NotificationRecipientResult?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | NotificationRecipientResultKeySpecifier
+      | (() => undefined | NotificationRecipientResultKeySpecifier);
+    fields?: NotificationRecipientResultFieldPolicy;
+  };
   OpsResult?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | OpsResultKeySpecifier | (() => undefined | OpsResultKeySpecifier);
     fields?: OpsResultFieldPolicy;
@@ -2854,6 +2916,20 @@ export type StrictTypedTypePolicies = {
   PlanAssignment?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | PlanAssignmentKeySpecifier | (() => undefined | PlanAssignmentKeySpecifier);
     fields?: PlanAssignmentFieldPolicy;
+  };
+  PlatformWellKnownVirtualContributorMapping?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | PlatformWellKnownVirtualContributorMappingKeySpecifier
+      | (() => undefined | PlatformWellKnownVirtualContributorMappingKeySpecifier);
+    fields?: PlatformWellKnownVirtualContributorMappingFieldPolicy;
+  };
+  PlatformWellKnownVirtualContributors?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | PlatformWellKnownVirtualContributorsKeySpecifier
+      | (() => undefined | PlatformWellKnownVirtualContributorsKeySpecifier);
+    fields?: PlatformWellKnownVirtualContributorsFieldPolicy;
   };
   PollContent?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | PollContentKeySpecifier | (() => undefined | PollContentKeySpecifier);

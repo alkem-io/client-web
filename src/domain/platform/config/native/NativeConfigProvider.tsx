@@ -89,7 +89,7 @@ export function NativeConfigProvider({
     );
   const config = toLegacyConfiguration(current.config);
   const { issuer, kratosPublicUrl } = current.config.authentication;
-  if (issuer) config.authentication = { issuer, providers: [] };
+  if (issuer) config.authentication = { issuer };
   const origin = current.config.links.find(({ key }) => key === 'domain')?.url;
   const version = current.config.versions?.server;
   return (

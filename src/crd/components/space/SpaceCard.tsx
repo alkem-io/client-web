@@ -1,4 +1,3 @@
-import type { Audience } from '@/core/apollo/generated-v2/graphql-schema';
 import type { ExcerptVisibility } from '@/crd/lib/markdownExcerpt';
 import { cn } from '@/crd/lib/utils';
 import { SpaceCardIdentity, SpaceCardLeads } from './SpaceCardIdentity';
@@ -40,7 +39,7 @@ export type SpaceCardData = {
    * canonical visual-fields rule do not show an avatar in cards (cards = title + cardBanner only).
    */
   hideAvatar?: boolean;
-  audience?: Audience | null;
+  isPublicAudience?: boolean;
   isPrivate?: boolean;
   isLocked?: boolean;
   isMember?: boolean;

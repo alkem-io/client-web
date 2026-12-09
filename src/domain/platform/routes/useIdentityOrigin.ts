@@ -2,7 +2,7 @@ import { useConfig } from '../config/useConfig';
 
 const useIdentityOrigin = () => {
   const { authentication } = useConfig();
-  const issuer = authentication?.issuer ?? authentication?.providers[0]?.config.issuer;
+  const issuer = authentication?.issuer;
   if (!issuer) return undefined;
   try {
     const url = new URL(issuer);

@@ -26,7 +26,7 @@ const useRedirectToIdentityDomain = () => {
   useLayoutEffect(() => {
     if (identityOrigin && !isOnIdentityOrigin) {
       const { pathname, search } = window.location;
-      if (IdentityLocations.some(location => pathname === location || pathname.startsWith(`${location}/`))) {
+      if (IdentityLocations.some(location => pathname.startsWith(location))) {
         window.location.replace(`${identityOrigin}${pathname}${search}`);
       }
     }

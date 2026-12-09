@@ -4,7 +4,7 @@ import NonIdentity from './NonIdentity';
 
 const config = vi.hoisted(() => ({ issuer: undefined as string | undefined }));
 vi.mock('../config/useConfig', () => ({
-  useConfig: () => ({ loading: false, authentication: { issuer: config.issuer, providers: [] } }),
+  useConfig: () => ({ loading: false, authentication: { issuer: config.issuer } }),
 }));
 vi.mock('./usePlatformOrigin', () => ({ default: () => 'https://platform.example.test' }));
 vi.mock('@/core/auth/authentication/hooks/useAuthenticationContext', () => ({
