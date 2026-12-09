@@ -219,6 +219,9 @@
         "member": "Member"
       },
       "leave": {
+        "stepDown": "Step down",
+        "roleDescription": "Step down from {{role}} in {{spaceName}}?",
+        "roleSuccess": "Role removed.",
         "button": "Leave",
         "buttonAria": "Leave {{name}}",
         "dialogTitle": "Leave this membership?",

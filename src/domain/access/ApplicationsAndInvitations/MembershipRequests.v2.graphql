@@ -4,6 +4,13 @@
 # revoke-pending :183 (Mutation.respondToRequest; revoke = CANCEL, B2.6), resend-invitation :181
 # (Mutation.resendInvitation), csv-export :166 (answers, createdAt; the client pages to the end, A5.17).
 
+query SpaceJoinPreview($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Space { membership { wouldJoin { displayName url } } }
+  }
+}
+
 mutation JoinSpace($actor: UUID!, $space: UUID!) {
   joinSpace(actor: $actor, space: $space) { node { id } }
 }

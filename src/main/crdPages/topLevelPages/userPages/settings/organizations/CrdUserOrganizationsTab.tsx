@@ -2,7 +2,11 @@ import type { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
-import { useV2DisassociateMutation, useV2UserOrganizationsTabQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import {
+  useV2DisassociateMutation,
+  useV2LeaveMutation,
+  useV2UserOrganizationsTabQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
@@ -13,7 +17,7 @@ import CreateOrganizationDialog from '@/main/crdPages/topLevelPages/organization
 import useUserPageRouteContext from '../../useUserPageRouteContext';
 import { filterOrganizations, mapUserOrganizations, type OrgRow } from './userOrganizationsMapper';
 
-type PendingDisassociate = { id: string; displayName: string };
+type PendingDisassociate = { id: string; displayName: string; role?: string };
 
 /**
  * Integration page for the User Organizations tab. Wires the native reads and write:
@@ -41,26 +45,28 @@ const CrdUserOrganizationsTab = () => {
 
   const [search, setSearch] = useState('');
   const [pendingDisassociate, setPendingDisassociate] = useState<PendingDisassociate | null>(null);
-  const [disassociate, { loading: isDisassociating }] = useV2DisassociateMutation();
+  const [disassociate, { loading: disassociating }] = useV2DisassociateMutation();
+  const [leave, { loading: steppingDown }] = useV2LeaveMutation();
+  const own = Boolean(userId) && userId === viewer?.id;
+  const isDisassociating = disassociating || steppingDown;
 
   const allRows: OrgRow[] = mapUserOrganizations(user?.organizations);
   const visible = filterOrganizations(allRows, search);
 
   const onClearFilters = () => setSearch('');
 
-  const onDisassociate = (row: OrgRowData) => {
-    setPendingDisassociate({ id: row.id, displayName: row.displayName });
+  const onDisassociate = (row: OrgRowData, role?: string) => {
+    setPendingDisassociate({ id: row.id, displayName: row.displayName, role });
   };
 
   const handleConfirmDisassociate = async () => {
     if (!pendingDisassociate || !userId) return;
     try {
-      // Leaving as an Associate keeps the other organization roles.
-      await disassociate({
-        variables: { resource: pendingDisassociate.id, actor: userId === viewer?.id ? undefined : userId },
-      });
+      const { id: resource, role } = pendingDisassociate;
+      if (role && own) await leave({ variables: { resource, role } });
+      else await disassociate({ variables: { resource, actor: own ? undefined : userId } });
       await refetch();
-      notify(t('user.organizations.disassociate.success'), 'success');
+      notify(t(role ? 'user.membership.leave.roleSuccess' : 'user.organizations.disassociate.success'), 'success');
     } catch (error) {
       // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
       handleError(error as ApolloError);
@@ -83,6 +89,7 @@ const CrdUserOrganizationsTab = () => {
         onClearFilters={onClearFilters}
         showCreateButton={showCreateButton}
         onCreateOrganization={() => setCreateOpen(true)}
+        canStepDown={own}
         onDisassociate={onDisassociate}
       />
       <CreateOrganizationDialog open={createOpen} onOpenChange={setCreateOpen} />
@@ -92,11 +99,20 @@ const CrdUserOrganizationsTab = () => {
           if (!open && !isDisassociating) setPendingDisassociate(null);
         }}
         variant="destructive"
-        title={t('user.organizations.disassociate.dialogTitle')}
-        description={t('user.organizations.disassociate.dialogDescription', {
-          name: pendingDisassociate?.displayName ?? '',
-        })}
-        confirmLabel={t('user.organizations.disassociate.dialogConfirm')}
+        title={t(
+          pendingDisassociate?.role ? 'user.membership.leave.stepDown' : 'user.organizations.disassociate.dialogTitle'
+        )}
+        description={
+          pendingDisassociate?.role
+            ? t('user.membership.leave.roleDescription', {
+                role: pendingDisassociate.role,
+                spaceName: pendingDisassociate.displayName,
+              })
+            : t('user.organizations.disassociate.dialogDescription', { name: pendingDisassociate?.displayName ?? '' })
+        }
+        confirmLabel={t(
+          pendingDisassociate?.role ? 'user.membership.leave.stepDown' : 'user.organizations.disassociate.dialogConfirm'
+        )}
         onConfirm={handleConfirmDisassociate}
         onCancel={() => setPendingDisassociate(null)}
         loading={isDisassociating}

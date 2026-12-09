@@ -19,6 +19,7 @@ export type MembershipRowData = {
   color: string;
   type: 'Space' | 'Subspace';
   role: 'Admin' | 'Lead' | 'Member';
+  heldRoles?: readonly string[];
   /** Public space URL — the row's name links to it when non-empty. */
   spaceUrl: string;
   /** Users who lead this space — the row's "Led by:" avatars. Empty array hides the line. */
@@ -60,6 +61,7 @@ export type MembershipsSectionProps = {
   onSearchChange: (term: string) => void;
   onFilterChange: (filter: MembershipFilter) => void;
   onClearFilters: () => void;
-  onLeave: (row: MembershipRowData) => void;
+  canStepDown?: boolean;
+  onLeave: (row: MembershipRowData, role?: string) => void;
   labels: MembershipsSectionLabels;
 };

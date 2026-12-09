@@ -1,5 +1,4 @@
 import { RequestState, type V2PendingMembershipsQuery } from '@/core/apollo/generated-v2/graphql-schema';
-import { InvitationEvent } from '@/domain/community/invitations/InvitationApplicationConstants';
 
 export type OrgPendingInvitationRow = {
   id: string;
@@ -12,8 +11,8 @@ export type OrgPendingInvitationRow = {
   welcomeMessage?: string;
   /** Root → target, target last (D7) — every Space the organization joins on accept. */
   spacesToJoin: { displayName: string; url: string }[];
-  /** Actions are only offered while the invitation is still `invited` (`nextEvents` contains `ACCEPT`). */
-  canAct: boolean;
+  canAccept: boolean;
+  canDecline: boolean;
 };
 
 export function mapOrgInvitations(
@@ -41,7 +40,8 @@ export function mapOrgInvitations(
         role: invitation.roles.includes('lead') ? 'memberLead' : 'member',
         welcomeMessage: invitation.message ?? undefined,
         spacesToJoin: invitation.wouldJoin ?? [],
-        canAct: invitation.availableEvents.includes(InvitationEvent.ACCEPT),
+        canAccept: invitation.availableEvents.includes('accept'),
+        canDecline: invitation.availableEvents.includes('reject'),
       },
     ];
   });

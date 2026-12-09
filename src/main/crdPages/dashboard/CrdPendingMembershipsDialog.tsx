@@ -12,6 +12,7 @@ import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ReferencesAndTagsStrip } from '@/crd/components/callout/ReferencesAndTagsStrip';
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
+import { JoiningSpaceLinks } from '@/crd/components/community/JoiningSpaceLinks';
 import { InvitationDetailDialog } from '@/crd/components/dashboard/InvitationDetailDialog';
 import { OrgPendingApplicationCard } from '@/crd/components/dashboard/OrgPendingApplicationCard';
 import { OrgPendingInvitationCard } from '@/crd/components/dashboard/OrgPendingInvitationCard';
@@ -270,11 +271,13 @@ const InvitationDetailContainer = ({
       {isOrg && (
         <p className="mt-1">
           {t('pendingMemberships.orgInvitationDialog.role')}: {roleText}
-          {spacesToJoin.length > 1 &&
-            ` · ${t('pendingMemberships.orgInvitationDialog.spacesToJoin', {
-              spaces: spacesToJoin.map(joining => joining.displayName).join(', '),
-            })}`}
         </p>
+      )}
+      {(isOrg || isVC) && (
+        <JoiningSpaceLinks
+          label={t('pendingMemberships.orgInvitationDialog.spacesToJoin', { spaces: '' }).trim()}
+          spaces={spacesToJoin}
+        />
       )}
     </div>
   );
@@ -308,8 +311,10 @@ const InvitationDetailContainer = ({
         ) : undefined
       }
       onAccept={() => props.acceptInvitation(currentInvitation.id, detailData.spaceHref)}
+      canAccept={currentInvitation.availableEvents.includes('accept')}
       accepting={props.accepting}
       onReject={() => props.rejectInvitation(currentInvitation.id)}
+      canReject={currentInvitation.availableEvents.includes('reject')}
       rejecting={props.rejecting}
       updating={props.updating}
     />

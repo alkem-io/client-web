@@ -10,7 +10,7 @@ const fixture = (patch: Partial<Invitation> = {}): Invitation => ({
   createdAt: '2026-01-01T10:00:00Z',
   message: 'Welcome!',
   roles: ['member', 'lead'],
-  availableEvents: ['ACCEPT', 'REJECT'],
+  availableEvents: ['accept', 'reject'],
   resource: { __typename: 'Space', id: 'sub', entityType: 'space' },
   actor: { id: 'org-1', actorType: 'organization' },
   createdBy: { id: 'admin', about: { displayName: 'Ada' } },
@@ -44,7 +44,8 @@ test('only space invitations addressed to this organization are shown', () => {
 test('uses the server join path and offered roles when the target face is unreadable', () => {
   expect(mapOrgInvitations(payload(fixture({ space: null })), 'org-1')[0]).toMatchObject({
     role: 'memberLead',
-    canAct: true,
+    canAccept: true,
+    canDecline: true,
     spaceDisplayName: 'Research',
     spaceUrl: '/space/green-energy/research',
     invitedBy: 'Ada',
@@ -54,7 +55,8 @@ test('uses the server join path and offered roles when the target face is unread
 
 test('only the viewer-specific events allow a response', () => {
   expect(mapOrgInvitations(payload(fixture({ availableEvents: [], roles: ['member'] })), 'org-1')[0]).toMatchObject({
-    canAct: false,
+    canAccept: false,
+    canDecline: false,
     role: 'member',
   });
 });

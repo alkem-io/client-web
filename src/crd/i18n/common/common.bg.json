@@ -733,6 +733,7 @@
       "goToSpace": "Отиди към $t(common.space)",
       "goToSubspace": "Отиди към $t(common.subspace)",
       "join": "Присъедини се",
+      "joinSpacesPreview": "Ще се присъедините към тези пространства.",
       "joinSpaceFirst": {
         "full": "За да станете $t(common.member) на този/тази $t(common.subspace), първо станете $t(common.member) на родителския $t(common.space)",
         "short": "Моля, присъединете се първо към родителския $t(common.space)"

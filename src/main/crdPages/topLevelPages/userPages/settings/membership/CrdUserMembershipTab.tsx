@@ -62,7 +62,10 @@ const CrdUserMembershipTab = () => {
   const handleConfirmLeave = async () => {
     try {
       await state.onConfirmLeave();
-      notify(t('user.membership.leave.success'), 'success');
+      notify(
+        t(state.pendingLeave?.role ? 'user.membership.leave.roleSuccess' : 'user.membership.leave.success'),
+        'success'
+      );
     } catch (error) {
       // One message with the server's reason, as upstream's global error link shows it (#10654); the native client has no global error link.
       handleError(error as ApolloError);
@@ -89,7 +92,8 @@ const CrdUserMembershipTab = () => {
         onSearchChange={state.onSearchChange}
         onFilterChange={state.onFilterChange}
         onClearFilters={state.onClearFilters}
-        onLeave={row => {
+        canStepDown={own}
+        onLeave={(row, role) => {
           // The view passes back the row it owns; recover the original
           // mapper row by id to get the correct `spaceId` (subspaces have
           // their own role-set scoped to the subspace itself, not the L0).
@@ -98,6 +102,7 @@ const CrdUserMembershipTab = () => {
             membershipId: row.id,
             spaceId: originalRow?.spaceId ?? row.id,
             displayName: row.displayName,
+            role,
           });
         }}
         pendingApplications={mapped.pendingApplications}
@@ -108,9 +113,18 @@ const CrdUserMembershipTab = () => {
           if (!open && !state.isLeaving) state.onCancelLeave();
         }}
         variant="destructive"
-        title={t('user.membership.leave.dialogTitle')}
-        description={t('user.membership.leave.dialogDescription', { spaceName: state.pendingLeave?.displayName ?? '' })}
-        confirmLabel={t('user.membership.leave.dialogConfirm')}
+        title={t(state.pendingLeave?.role ? 'user.membership.leave.stepDown' : 'user.membership.leave.dialogTitle')}
+        description={
+          state.pendingLeave?.role
+            ? t('user.membership.leave.roleDescription', {
+                role: state.pendingLeave.role,
+                spaceName: state.pendingLeave.displayName,
+              })
+            : t('user.membership.leave.dialogDescription', { spaceName: state.pendingLeave?.displayName ?? '' })
+        }
+        confirmLabel={t(
+          state.pendingLeave?.role ? 'user.membership.leave.stepDown' : 'user.membership.leave.dialogConfirm'
+        )}
         onConfirm={handleConfirmLeave}
         onCancel={state.onCancelLeave}
         loading={state.isLeaving}

@@ -72,7 +72,11 @@ const node = (status: string, can: string[], parentStatus: string, parentCan: st
   ...extra,
 });
 
-function renderFlow(data: ReturnType<typeof node>, writeRefused = false) {
+function renderFlow(
+  data: ReturnType<typeof node>,
+  writeRefused = false,
+  wouldJoin = [{ displayName: 'Child space', url: '/parent/challenges/space' }]
+) {
   const sent: string[] = [];
   const writes: Record<string, unknown>[] = [];
   const client = new ApolloClient({
@@ -83,6 +87,10 @@ function renderFlow(data: ReturnType<typeof node>, writeRefused = false) {
           sent.push(operation.operationName);
           if (operation.operationName === 'SpacePage') {
             observer.next({ data: { node: data } });
+          } else if (operation.operationName === 'SpaceJoinPreview') {
+            observer.next({
+              data: { node: { __typename: 'Space', id: 'space', membership: { __typename: 'Membership', wouldJoin } } },
+            });
           } else {
             writes.push(operation.variables);
             const result =
@@ -129,6 +137,9 @@ function renderFlow(data: ReturnType<typeof node>, writeRefused = false) {
       <>
         <button type="button" onClick={buttonProps.onAcceptInvitationClick}>
           accept
+        </button>
+        <button type="button" onClick={buttonProps.onJoinClick}>
+          start join
         </button>
         <button type="button" onClick={buttonProps.onApplyClick}>
           apply
@@ -211,8 +222,22 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
   test('joins with the Viewer actor and refreshes the shared Space page once', async () => {
     const { sent, writes, result } = renderFlow(node('NONE', ['join'], 'MEMBER', []));
     await act(async () => result.current.buttonProps.onJoinClick?.());
-    await waitFor(() => expect(sent).toEqual(['JoinSpace', 'SpacePage']));
+    await waitFor(() => expect(sent).toEqual(['SpaceJoinPreview', 'JoinSpace', 'SpacePage']));
     expect(writes).toEqual([{ actor: memberContext.effective, space: 'space' }]);
+  });
+
+  test('shows linked placements and waits for confirmation when two spaces would be joined', async () => {
+    const { sent, renderDialogs } = renderFlow(node('NONE', ['join'], 'NONE', ['join']), false, [
+      { displayName: 'Parent space', url: '/parent' },
+      { displayName: 'Child space', url: '/parent/challenges/space' },
+    ]);
+    renderDialogs();
+    fireEvent.click(screen.getByRole('button', { name: 'start join' }));
+    expect(await screen.findByRole('link', { name: 'Parent space' })).toHaveAttribute('href', '/parent');
+    expect(screen.getByRole('link', { name: 'Child space' })).toHaveAttribute('href', '/parent/challenges/space');
+    expect(sent).toEqual(['SpaceJoinPreview']);
+    fireEvent.click(screen.getByRole('button', { name: 'components.application-button.join' }));
+    await waitFor(() => expect(sent).toEqual(['SpaceJoinPreview', 'JoinSpace', 'SpacePage']));
   });
 
   test.each([false, true])('submits the authored answer and handles refusal (refused=%s)', async refused => {

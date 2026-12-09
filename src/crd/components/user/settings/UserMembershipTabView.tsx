@@ -46,7 +46,8 @@ export type UserMembershipTabViewProps = {
   onSearchChange: (term: string) => void;
   onFilterChange: (filter: MembershipFilter) => void;
   onClearFilters: () => void;
-  onLeave: (row: MembershipRowData) => void;
+  canStepDown?: boolean;
+  onLeave: (row: MembershipRowData, role?: string) => void;
 
   // Pending applications
   pendingApplications: PendingApplicationRowData[];
@@ -128,6 +129,7 @@ export function UserMembershipTabView(props: UserMembershipTabViewProps) {
           onSearchChange={props.onSearchChange}
           onFilterChange={props.onFilterChange}
           onClearFilters={props.onClearFilters}
+          canStepDown={props.canStepDown}
           onLeave={props.onLeave}
           labels={membershipLabels}
         />

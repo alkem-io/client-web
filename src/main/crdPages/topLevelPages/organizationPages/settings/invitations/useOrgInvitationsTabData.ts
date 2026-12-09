@@ -21,14 +21,14 @@ export const useOrgInvitationsTabData = (organizationId: string | undefined) => 
 
   const onRequestAccept = (invitationId: string) => {
     const row = rows.find(r => r.id === invitationId);
-    if (!row?.canAct) return;
+    if (!row?.canAccept) return;
     setPendingAccept({ invitationId, spaceDisplayName: row.spaceDisplayName });
   };
 
   const onCancelAccept = () => setPendingAccept(null);
 
   const onConfirmAccept = async () => {
-    if (pendingAccept && rows.some(row => row.id === pendingAccept.invitationId && row.canAct)) {
+    if (pendingAccept && rows.some(row => row.id === pendingAccept.invitationId && row.canAccept)) {
       await response.onAccept(pendingAccept.invitationId);
     }
     setPendingAccept(null);
@@ -36,14 +36,14 @@ export const useOrgInvitationsTabData = (organizationId: string | undefined) => 
 
   const onRequestDecline = (invitationId: string) => {
     const row = rows.find(r => r.id === invitationId);
-    if (!row?.canAct) return;
+    if (!row?.canDecline) return;
     setPendingDecline({ invitationId, spaceDisplayName: row.spaceDisplayName });
   };
 
   const onCancelDecline = () => setPendingDecline(null);
 
   const onConfirmDecline = async () => {
-    if (pendingDecline && rows.some(row => row.id === pendingDecline.invitationId && row.canAct)) {
+    if (pendingDecline && rows.some(row => row.id === pendingDecline.invitationId && row.canDecline)) {
       await response.onDecline(pendingDecline.invitationId);
     }
     setPendingDecline(null);

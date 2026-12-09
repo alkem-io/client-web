@@ -18,6 +18,7 @@ export type OrgRow = {
   /** Deterministic accent colour — the avatar fallback background. */
   color: string;
   role: OrgRowRole;
+  heldRoles: readonly string[];
   canDisassociate: boolean;
   verified: boolean;
   /** Public organization profile URL. */
@@ -40,6 +41,7 @@ export const mapUserOrganizations = (memberships: ReadonlyArray<NativeOrganizati
     location: locationOf(organization.about.location),
     color: pickColorFromId(organization.id),
     role: roles.some(role => ['admin', 'owner'].includes(role.toLowerCase())) ? 'Admin' : 'Associate',
+    heldRoles: roles,
     canDisassociate: roles.some(role => role.toLowerCase() === 'associate'),
     verified: organization.verification === 'VERIFIED',
     profileUrl: organization.url ?? '',

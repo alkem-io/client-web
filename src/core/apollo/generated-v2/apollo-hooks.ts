@@ -2094,6 +2094,96 @@ export function refetchNativeInnovationPackTemplatesQuery(
 ) {
   return { query: NativeInnovationPackTemplatesDocument, variables: variables };
 }
+export const SpaceJoinPreviewDocument = gql`
+    query SpaceJoinPreview($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Space {
+      membership {
+        wouldJoin {
+          displayName
+          url
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useSpaceJoinPreviewQuery__
+ *
+ * To run a query within a React component, call `useSpaceJoinPreviewQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSpaceJoinPreviewQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSpaceJoinPreviewQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useSpaceJoinPreviewQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables> &
+    ({ variables: SchemaTypes.SpaceJoinPreviewQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables>(
+    SpaceJoinPreviewDocument,
+    options
+  );
+}
+export function useSpaceJoinPreviewLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.SpaceJoinPreviewQuery,
+    SchemaTypes.SpaceJoinPreviewQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables>(
+    SpaceJoinPreviewDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useSpaceJoinPreviewSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.SpaceJoinPreviewQuery,
+    SchemaTypes.SpaceJoinPreviewQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables>;
+export function useSpaceJoinPreviewSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables>
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.SpaceJoinPreviewQuery | undefined,
+  SchemaTypes.SpaceJoinPreviewQueryVariables
+>;
+export function useSpaceJoinPreviewSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables>(
+    SpaceJoinPreviewDocument,
+    options
+  );
+}
+export type SpaceJoinPreviewQueryHookResult = ReturnType<typeof useSpaceJoinPreviewQuery>;
+export type SpaceJoinPreviewLazyQueryHookResult = ReturnType<typeof useSpaceJoinPreviewLazyQuery>;
+export type SpaceJoinPreviewSuspenseQueryHookResult = ReturnType<typeof useSpaceJoinPreviewSuspenseQuery>;
+export type SpaceJoinPreviewQueryResult = Apollo.QueryResult<
+  SchemaTypes.SpaceJoinPreviewQuery,
+  SchemaTypes.SpaceJoinPreviewQueryVariables
+>;
+export function refetchSpaceJoinPreviewQuery(variables: SchemaTypes.SpaceJoinPreviewQueryVariables) {
+  return { query: SpaceJoinPreviewDocument, variables: variables };
+}
 export const JoinSpaceDocument = gql`
     mutation JoinSpace($actor: UUID!, $space: UUID!) {
   joinSpace(actor: $actor, space: $space) {
@@ -24882,8 +24972,8 @@ export function refetchV2UserMembershipsTabQuery(variables: SchemaTypes.V2UserMe
   return { query: V2UserMembershipsTabDocument, variables: variables };
 }
 export const V2LeaveDocument = gql`
-    mutation V2Leave($resource: UUID!, $actor: UUID) {
-  leave(resource: $resource, actor: $actor) {
+    mutation V2Leave($resource: UUID!, $actor: UUID, $role: String) {
+  leave(resource: $resource, actor: $actor, role: $role) {
     node {
       id
     }
@@ -24910,6 +25000,7 @@ export type V2LeaveMutationFn = Apollo.MutationFunction<
  *   variables: {
  *      resource: // value for 'resource'
  *      actor: // value for 'actor'
+ *      role: // value for 'role'
  *   },
  * });
  */

@@ -494,7 +494,7 @@ describe('InviteMembersDialogConnector — user invite', () => {
 });
 
 describe('InviteMembersDialogConnector — virtual contributors', () => {
-  const vcFixture = () =>
+  const vcFixture = (outcome: SpaceCommunityInviteOutcome['outcome'] = 'SENT') =>
     setup(({ operationName, variables }) => {
       if (operationName === 'SpaceCommunityInviteTarget') return inviteTarget;
       if (operationName === 'SpaceCommunityCandidates')
@@ -513,7 +513,7 @@ describe('InviteMembersDialogConnector — virtual contributors', () => {
               __typename: 'InviteOutcome',
               actor: 'vc-library',
               email: null,
-              outcome: 'SENT',
+              outcome,
               noOrganizationAdmin: false,
               request: { __typename: 'MembershipRequest', id: 'req-vc' },
             },
@@ -592,6 +592,21 @@ describe('InviteMembersDialogConnector — virtual contributors', () => {
       { space: 'space-1', input: { actors: ['vc-library'], message: 'Welcome!' } },
     ]);
     expect(notify).toHaveBeenCalledWith('inviteMembers.dialog.virtualContributor.invitedNotice', 'success');
+  });
+
+  test.each([
+    ['ALREADY_INVITED', 'alreadyInvited', 'info'],
+    ['PARENT_NOT_AUTHORIZED', 'parentNotAuthorized', 'error'],
+  ] as const)('shows the specific library VC result %s', async (outcome, key, severity) => {
+    const fixture = vcFixture(outcome);
+    const onClose = vi.fn();
+    render(<InviteMembersDialogConnector open={true} kind="virtualContributor" spaceId="space-1" onClose={onClose} />, {
+      wrapper: fixture.wrapper,
+    });
+    await waitFor(() => expect(latestProps().vcLibraryItems).toHaveLength(1));
+    await act(() => latestProps().onInviteLibraryVc('vc-library', 'Welcome'));
+    expect(notify).toHaveBeenCalledWith(`inviteMembers.results.${key}`, severity);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 

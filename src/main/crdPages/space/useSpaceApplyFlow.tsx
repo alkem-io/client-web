@@ -1,7 +1,11 @@
 import { type ApolloError, useApolloClient } from '@apollo/client';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SpacePageDocument, useJoinSpaceMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import {
+  SpacePageDocument,
+  useJoinSpaceMutation,
+  useSpaceJoinPreviewLazyQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { MembershipStatus, RequestDirection, RequestState } from '@/core/apollo/generated-v2/graphql-schema';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
@@ -10,6 +14,7 @@ import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ApplicationSubmittedDialog } from '@/crd/components/community/ApplicationSubmittedDialog';
 import { PreApplicationDialog } from '@/crd/components/community/PreApplicationDialog';
 import { PreJoinParentDialog } from '@/crd/components/community/PreJoinParentDialog';
+import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import type { SpaceAboutApplyButtonProps } from '@/crd/components/space/SpaceAboutApplyButton';
 import { pageSpace, shellSpaceLevel } from '@/domain/space/context/spacePageShellMapper';
 import { spacePageVariables, useSpacePageData } from '@/domain/space/hooks/useSpacePage';
@@ -63,6 +68,8 @@ export function useSpaceApplyFlow({
   const viewer = foundation?.viewer;
   const actor = viewer?.actor?.id;
   const [joinSpace, { loading: joining }] = useJoinSpaceMutation();
+  const [readJoinPreview, { loading: previewing }] = useSpaceJoinPreviewLazyQuery({ fetchPolicy: 'no-cache' });
+  const [joinPreview, setJoinPreview] = useState<{ spaceId: string; spaces: { displayName: string; url: string }[] }>();
 
   const [isApplyDialogOpen, setIsApplyDialogOpen] = useState(false);
   const [isInvitationDialogOpen, setIsInvitationDialogOpen] = useState(false);
@@ -121,7 +128,25 @@ export function useSpaceApplyFlow({
     return true;
   };
 
-  const loading = loadingViewer || joining || (!skip && !space);
+  const startJoin = async () => {
+    if (!actor || !spaceId || previewing || joining) return;
+    try {
+      const { data } = await readJoinPreview({ variables: { id: spaceId } });
+      const node = data?.node;
+      if (!node || !('membership' in node) || !node.membership) {
+        notify(t('apollo.errors.userMessages.operations.notAvailableYet'), 'error');
+        return;
+      }
+      const spaces = node.membership.wouldJoin;
+      if (spaces.length > 1) setJoinPreview({ spaceId, spaces });
+      else await handleJoin();
+    } catch (error) {
+      handleError(error as ApolloError);
+    }
+  };
+
+  const joiningSpaces = joinPreview?.spaceId === spaceId ? joinPreview.spaces : [];
+  const loading = loadingViewer || previewing || joining || (!skip && !space);
   const applicationButtonProps = {
     isAuthenticated: viewer?.session.authenticated ?? false,
     isMember: status === MembershipStatus.Member,
@@ -163,10 +188,7 @@ export function useSpaceApplyFlow({
     loading,
     onLoginClick: () => navigate(buildLoginUrl(applicationButtonProps.applyUrl ?? spaceProfileUrl)),
     onApplyClick: () => setIsApplyDialogOpen(true),
-    // Joining is a direct, non-destructive action (the user already has join
-    // rights), so skip the confirmation dialog and join immediately — the empty
-    // "You're about to join" step added nothing. Apply still opens its form dialog.
-    onJoinClick: () => void handleJoin(),
+    onJoinClick: () => void startJoin(),
     onAcceptInvitationClick: () => setIsInvitationDialogOpen(true),
     onApplyParentClick: () => setIsPreAppDialogOpen(true),
     onJoinParentClick: () => setIsPreJoinDialogOpen(true),
@@ -208,6 +230,32 @@ export function useSpaceApplyFlow({
         applyUrl={applicationButtonProps.applyUrl}
         parentApplyUrl={applicationButtonProps.parentUrl}
       />
+      <ConfirmationDialog
+        open={joiningSpaces.length > 1}
+        onOpenChange={open => {
+          if (!open) setJoinPreview(undefined);
+        }}
+        title={t('components.application-button.join')}
+        description={t('components.application-button.joinSpacesPreview')}
+        confirmLabel={t('components.application-button.join')}
+        loading={joining}
+        onConfirm={event => {
+          event.preventDefault();
+          void handleJoin().then(joined => {
+            if (joined) setJoinPreview(undefined);
+          });
+        }}
+      >
+        <ul className="list-disc pl-5">
+          {joiningSpaces.map(space => (
+            <li key={space.url}>
+              <a href={space.url} className="underline">
+                {space.displayName}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </ConfirmationDialog>
       <PreJoinParentDialog
         open={isPreJoinDialogOpen}
         onOpenChange={setIsPreJoinDialogOpen}
