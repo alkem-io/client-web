@@ -320,7 +320,11 @@ function resolveActivity(activity: ActivityEntry, t: TFunction): ResolvedActivit
 
 export const mapActivityToFeedItems = (activities: ActivityEntry[], t: TFunction): ActivityItemData[] => {
   return activities.map(activity => {
-    const displayName = activity.triggeredBy?.profile?.displayName ?? '';
+    // An absent actor (the reader cannot read it) shows as legacy's sentinel (server@29f3090c8 activity.log.service.ts:119-162,
+    // deleted.user.sentinel.ts:12): 'Former member', no avatar, no link.
+    const displayName = activity.triggeredBy
+      ? (activity.triggeredBy.profile?.displayName ?? '')
+      : (t('components.activityLogView.formerMember') as string);
     const rawDate =
       activity.createdDate instanceof Date ? activity.createdDate.toISOString() : (activity.createdDate ?? '');
     const resolved = resolveActivity(activity, t);
@@ -395,10 +399,10 @@ const toActivityEntry = (activity: NativeActivity): ActivityEntry => {
   const entry: ActivityEntry = {
     id: activity.id,
     type,
-    triggeredBy: activity.actor?.about
+    triggeredBy: activity.actor
       ? {
           profile: {
-            displayName: activity.actor.about.displayName ?? '',
+            displayName: activity.actor.about?.displayName ?? '',
             avatar: aboutImage(activity.actor.about, 'avatar'),
           },
         }

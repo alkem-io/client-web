@@ -693,7 +693,8 @@
       },
       "detailedDescription": {
         "parentLink": " в <parentlink><parenticon /> {{spaceDisplayName}}</parentlink>"
-      }
+      },
+      "formerMember": "Бивш член"
     },
     "application-button": {
       "acceptInvitation": {
