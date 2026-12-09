@@ -17,8 +17,11 @@ jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     env:
-      # Its own tag: the sandbox build bakes ARG_BUILD_ENVIRONMENT=sandbox in, so it must never share the plain sha tag
-      # that dev and test build without it (test reuses that tag when it is already pushed).
+      # Its own tag. The sandbox build passes ARG_BUILD_ENVIRONMENT=sandbox (build:sentry instead of build:dev) and a
+      # sandbox version, so it bakes a different bundle than dev and test, which build with no arguments under the plain
+      # <sha> tag. Sharing that tag let a sandbox build overwrite the dev/test image of the same commit, and test now
+      # reuses the plain tag when it is already pushed, so it would deploy the sandbox bundle. Same build arguments may
+      # share a tag; different ones get their own.
       IMAGE: ${{ secrets.REGISTRY_LOGIN_SERVER }}/alkemio-web:${{ github.sha }}-sandbox
     steps:
       - name: 'Checkout github Action'

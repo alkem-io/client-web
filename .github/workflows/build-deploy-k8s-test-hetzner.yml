@@ -28,9 +28,13 @@ jobs:
           login-server: ${{ secrets.REGISTRY_LOGIN_SERVER }}
           username: ${{ secrets.REGISTRY_USERNAME }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
-      # The tag is the commit sha, and dev builds it with the same arguments: an image already in the registry is this
-      # commit's build (the test nightly redeploys a develop commit the dev deployment already built). Sandbox pushes
-      # its own -sandbox tag, so it is never picked up here.
+      # Reuse the image when this commit's tag is already in the registry. The test-suites nightly runs this workflow
+      # on develop's head every night, and the dev deployment has already built and pushed that commit on its push to
+      # develop. Rebuilding it only overwrote the tag with an identical image (~1m45s a night).
+      # Reusing is safe only because dev and test build the same bundle: no build arguments, so the Dockerfile's
+      # defaults (ARG_BUILD_ENVIRONMENT=development -> build:dev). An environment that passes different build
+      # arguments bakes a different bundle and must push its own tag: sandbox pushes <sha>-sandbox
+      # (ARG_BUILD_ENVIRONMENT=sandbox -> build:sentry), so it is never picked up here. Keep that rule when adding one.
       - run: |
           if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
             echo "already pushed: alkemio-web:$GITHUB_SHA, build skipped"
