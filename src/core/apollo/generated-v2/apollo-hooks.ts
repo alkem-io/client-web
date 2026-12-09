@@ -18650,6 +18650,11 @@ export const NativeCreateManagedTemplateDocument = gql`
   createTemplate(scope: $scope, kind: $kind, init: $init, about: $about) {
     node {
       id
+      ... on Template {
+        body {
+          id
+        }
+      }
     }
   }
 }
@@ -18699,9 +18704,9 @@ export type NativeCreateManagedTemplateMutationOptions = Apollo.BaseMutationOpti
   SchemaTypes.NativeCreateManagedTemplateMutationVariables
 >;
 export const NativeUpdateManagedTemplateDocument = gql`
-    mutation NativeUpdateManagedTemplate($id: UUID!, $source: UUID, $recursive: Boolean, $about: UpdateAboutInput, $tags: [String!], $init: TemplateInitInput) {
+    mutation NativeUpdateManagedTemplate($id: UUID!, $source: UUID, $recursive: Boolean, $blueprint: JSON, $about: UpdateAboutInput, $tags: [String!], $init: TemplateInitInput) {
   updateTemplate(
-    input: {id: $id, source: $source, recursive: $recursive, about: $about, tags: $tags, init: $init}
+    input: {id: $id, source: $source, recursive: $recursive, blueprint: $blueprint, about: $about, tags: $tags, init: $init}
   ) {
     node {
       id
@@ -18734,6 +18739,7 @@ export type NativeUpdateManagedTemplateMutationFn = Apollo.MutationFunction<
  *      id: // value for 'id'
  *      source: // value for 'source'
  *      recursive: // value for 'recursive'
+ *      blueprint: // value for 'blueprint'
  *      about: // value for 'about'
  *      tags: // value for 'tags'
  *      init: // value for 'init'

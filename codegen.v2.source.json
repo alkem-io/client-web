@@ -1078,5 +1078,17 @@
       "src/main/crdPages/templates/ManagedTemplates.v2.graphql": "f6e86738d76bb2a238ba2cf51237ccec41e4b8c52d7324721cd7daccf6526050"
     },
     "generation": "Run pnpm run codegen:v2 against the composed SDL."
+  },
+  "nativeTemplateResidue": {
+    "decision": "WP-W5B, 017 FR-004–010 and user 2026-12-09: “Keep it in W5B, raise cap”.",
+    "serverCommit": "9b893bbb6d72b7c2b89df7a29315fddd2b4d61a5",
+    "composedSDL": {
+      "sha256": "0c92728151697950c0507a5be896acd7b38f882197d04d71222d1d7cd26c0d3f",
+      "source": "Served SDL at serverCommit and the existing held deleteSpace overlay. Hash the files concatenated in sorted filename order. The changed template operations validate against the served SDL."
+    },
+    "operationFiles": {
+      "src/main/crdPages/templates/ManagedTemplates.v2.graphql": "df9fe0203c910482d22a926d7d174e302e4e1132a9c7b55b3ebae7735fadc507"
+    },
+    "generation": "Generate v2 bindings with the old and new template SDL and operation document. Apply the resulting template schema and operation delta to the committed generated-v2 files."
   }
 }

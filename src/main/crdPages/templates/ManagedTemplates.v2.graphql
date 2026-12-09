@@ -14,7 +14,7 @@ mutation NativeCreateManagedTemplate(
   $about: UpdateAboutInput!
 ) {
   createTemplate(scope: $scope, kind: $kind, init: $init, about: $about) {
-    node { id }
+    node { id ... on Template { body { id } } }
   }
 }
 
@@ -22,11 +22,12 @@ mutation NativeUpdateManagedTemplate(
   $id: UUID!
   $source: UUID
   $recursive: Boolean
+  $blueprint: JSON
   $about: UpdateAboutInput
   $tags: [String!]
   $init: TemplateInitInput
 ) {
-  updateTemplate(input: {id: $id, source: $source, recursive: $recursive, about: $about, tags: $tags, init: $init}) {
+  updateTemplate(input: {id: $id, source: $source, recursive: $recursive, blueprint: $blueprint, about: $about, tags: $tags, init: $init}) {
     node { id }
     omissions { path code }
   }

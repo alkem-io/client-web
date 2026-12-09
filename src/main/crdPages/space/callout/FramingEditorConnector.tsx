@@ -516,14 +516,15 @@ export function FramingEditorConnector({
     }
 
     case 'memo':
-      if (mode === 'edit') {
+      if (mode === 'edit' || whiteboardDraft) {
         // Same reasoning as the whiteboard branch above: in edit mode without
         // a memo id we can't open `CrdMemoDialog`, and falling through to the
         // create-mode `MemoFramingEditor` would be a write-loss trap because
         // the update mapper omits memoContent.
-        if (!editMemoId) {
+        if (mode === 'edit' && !editMemoId) {
           return <Loading />;
         }
+        const memoId = editMemoId ?? whiteboardDraft?.handle?.whiteboardID;
         return (
           <>
             <div className="p-4 border rounded-xl bg-muted/30 flex items-center justify-between animate-in fade-in">
@@ -542,16 +543,26 @@ export function FramingEditorConnector({
                   <p className="text-caption text-muted-foreground">{t('framing.memoOpenHint')}</p>
                 </div>
               </div>
-              <Button variant="outline" size="sm" className="h-8" onClick={() => setMemoDialogOpen(true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8"
+                disabled={whiteboardDraft?.loading}
+                onClick={async () => {
+                  if (editMemoId || (await whiteboardDraft?.materialize())) setMemoDialogOpen(true);
+                }}
+              >
                 {t('framing.openMemo')}
               </Button>
             </div>
-            <CrdMemoDialog
-              open={memoDialogOpen}
-              memoId={editMemoId}
-              signingOrigin={calloutId ? { kind: 'framing', calloutId } : undefined}
-              onClose={() => setMemoDialogOpen(false)}
-            />
+            {memoId && (
+              <CrdMemoDialog
+                open={memoDialogOpen}
+                memoId={memoId}
+                signingOrigin={calloutId ? { kind: 'framing', calloutId } : undefined}
+                onClose={() => setMemoDialogOpen(false)}
+              />
+            )}
           </>
         );
       }
