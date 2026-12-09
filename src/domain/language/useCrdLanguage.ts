@@ -58,8 +58,8 @@ export function useCrdLanguage(): CrdLanguageResult {
   });
 
   // Step 2a: anonymous → account carry (T010). Runs after reconciliation.
-  // clearAnonymousChoice (not discardOnAuth) is passed so the persisted localStorage key
-  // is removed on BOTH branches — carry-consumed and kiosk-discard (corr-client-1 fix).
+  // clearAnonymousChoice (not discardOnAuth) is passed so the in-memory anonymous choice
+  // is reset on BOTH branches — carry-consumed and kiosk-discard (corr-client-1 fix).
   // carryComplete gates the banner so it does not show while the carry write is in flight
   // (qual-client-2 fix: a fresh-signup user who already answered anonymously must not see
   // the banner before their carry write settles — FR-013c / DL-11 / R-4).

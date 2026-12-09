@@ -332,8 +332,8 @@ i18n
     // does not need navigator and must not touch display.
     //
     // The querystring source is kept for the in-context-translation tooling only.
-    // ALL browser writes are handled explicitly by the language-offer subsystem
-    // behind the new `preference` consent category.
+    // The language-offer subsystem handles any language choice explicitly; i18next
+    // caches nothing in the browser (`caches: []`).
     detection: {
       order: ['querystring'] as const,
       caches: [] as string[],

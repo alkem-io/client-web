@@ -34,7 +34,7 @@ This folder is **purely presentational**. Components here render UI and manage s
 - `@/domain/*` — no domain logic
 - `@/core/auth/*` — no authentication
 - `@/core/state/*` — no global state machines
-- `react-router-dom` — no routing (accept `href` or `onClick` as props instead)
+- `react-router-dom` — no routing (accept `href` or `onClick` as props instead). One file outside `app/` imports it today, `layouts/components/HeaderLink.tsx`; no lint rule enforces this ban.
 - `formik` — no form state management (accept `value`/`onChange` as props)
 
 **Allowed state:** `useState` for visual toggles only (e.g., `isOpen`, `isExpanded`, `activeTab`). If a component needs data from the server, permissions, or routing, that logic belongs in a container component in `src/domain/` or `src/main/`, not here.
@@ -691,7 +691,7 @@ pnpm crd:build  # Production build
 
 ### Rules for `app/`
 
-- `app/` is the **only** directory in `src/crd/` that may use `react-router-dom` (for standalone routing)
+- `app/` is the **only** directory in `src/crd/` that may use `react-router-dom` (for standalone routing); the one existing exception is `layouts/components/HeaderLink.tsx`, and nothing enforces the rule mechanically
 - `app/` may import from anywhere in `src/crd/` (components, layouts, primitives, forms, styles)
 - `app/` MUST NOT be imported by any file outside `app/` — it is a standalone entry point
 - Mock data in `app/data/` uses the same types as CRD components (`SpaceCardData`, etc.)
