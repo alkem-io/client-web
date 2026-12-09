@@ -2465,8 +2465,15 @@ export type SearchInput = {
 };
 
 export const SearchResultType = {
+  Callout: 'CALLOUT',
+  CollaboraDocument: 'COLLABORA_DOCUMENT',
+  Memo: 'MEMO',
+  Organization: 'ORGANIZATION',
+  Post: 'POST',
   Space: 'SPACE',
   Subspace: 'SUBSPACE',
+  User: 'USER',
+  Whiteboard: 'WHITEBOARD',
 } as const;
 
 export type SearchResultType = (typeof SearchResultType)[keyof typeof SearchResultType];
