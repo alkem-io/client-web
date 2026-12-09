@@ -41,6 +41,8 @@ const EMAIL_NOT_VERIFIED_MESSAGE_ID = 4000010;
 const ACCOUNT_LOCKOUT_MESSAGE_ID = 9000429;
 // Client-side message id for a passkey ceremony failure.
 const PASSKEY_ERROR_MESSAGE_ID = -1;
+// Kratos's flow-level refusals of a recovery code: not valid, already used.
+const RECOVERY_CODE_ERROR_MESSAGE_IDS = [4000016, 4000012];
 
 // The closed set of `?app_signin=` reasons the native shell and the server's
 // /app-handoff route emit (FR-012). Written as quoted literals on purpose: this
@@ -196,8 +198,12 @@ function CrdLoginPage({ flow }: { flow?: string }) {
   const isSecondFactorStep = loginFlow?.requested_aal === 'aal2';
   const hasAuthenticatorCode = (descriptor?.groups.totp.inputs.length ?? 0) > 0;
   const hasRecoveryCode = (descriptor?.groups.lookupSecret.inputs.length ?? 0) > 0;
-  // A submitted recovery code comes back with the flow on its method, so the page reopens on it.
-  const showRecoveryCode = recoveryCodeChoice ?? loginFlow?.active === 'lookup_secret';
+  // A refused recovery code comes back with `active` unset (Kratos v26.2.0), so the refusal itself
+  // reopens the page on it: a message on the recovery code node, or a flow-level recovery-code error.
+  const recoveryCodeRefused =
+    loginFlow?.ui.nodes.some(node => node.group === 'lookup_secret' && node.messages.length > 0) ||
+    loginFlow?.ui.messages?.some(message => RECOVERY_CODE_ERROR_MESSAGE_IDS.includes(message.id));
+  const showRecoveryCode = recoveryCodeChoice ?? recoveryCodeRefused;
   const showingRecoveryCode = hasRecoveryCode && (showRecoveryCode || !hasAuthenticatorCode);
   const stepDescriptor =
     descriptor && isSecondFactorStep

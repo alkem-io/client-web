@@ -105,10 +105,16 @@ vi.mock('@/core/auth/authentication/utils/useSignUpReturnUrl', () => ({
 }));
 vi.mock('@/core/analytics/SentryTransactionScopeContext', () => ({ useTransactionScope: () => {} }));
 vi.mock('@/core/routing/usePageTitle', () => ({ usePageTitle: () => {} }));
-vi.mock('./useKratosMessageCopy', () => ({
-  useTranslateDescriptor: () => (descriptor: unknown) => descriptor,
-  useKratosMessageCopy: () => (messages: unknown) => messages,
-}));
+vi.mock('./useKratosMessageCopy', async importOriginal => {
+  const actual = await importOriginal<typeof import('./useKratosMessageCopy')>();
+  return {
+    useTranslateDescriptor: () => {
+      const translate = actual.useTranslateDescriptor();
+      return (descriptor: Parameters<typeof translate>[0]) => (mockRealFlow ? translate(descriptor) : descriptor);
+    },
+    useKratosMessageCopy: () => (messages: unknown) => messages,
+  };
+});
 vi.mock('./flowDescriptorAdapter', async importOriginal => {
   const actual = await importOriginal<typeof import('./flowDescriptorAdapter')>();
   return {
@@ -122,9 +128,11 @@ vi.mock('./passkeyTrigger', () => ({
 }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    // Surfaces the interpolated `duration` so the lockout copy can be asserted on.
-    t: (key: string, options?: Record<string, unknown>) =>
-      options?.duration === undefined ? key : `${key}:${String(options.duration)}`,
+    // Surfaces the interpolated `duration` (lockout) or `min_length` (short code) so the copy can be asserted on.
+    t: (key: string, options?: Record<string, unknown>) => {
+      const value = options?.duration ?? options?.min_length;
+      return value === undefined ? key : `${key}:${String(value)}`;
+    },
     i18n: { language: 'en' },
   }),
 }));
@@ -544,6 +552,63 @@ describe('LoginCrdRoute', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'secondFactor.useAuthenticator' }));
       expect(codeInput(container, 'totp_code')).not.toBeNull();
+    });
+
+    it('reopens on the recovery code when the refused one comes back without an active method', () => {
+      // Kratos v26.2.0: a wrong recovery code returns `active` unset and one flow-level message.
+      mockSearch = 'flow=login-aal2';
+      mockFlowState = {
+        flow: {
+          ...aal2LoginFlow,
+          state: 'choose_method',
+          ui: {
+            ...aal2LoginFlow.ui,
+            messages: [{ id: 4000016, type: 'error', text: 'The backup recovery code is not valid.' }],
+          },
+        },
+        error: undefined,
+        loading: false,
+      };
+
+      const { container } = renderRoute();
+
+      expect(codeInput(container, 'lookup_secret')).not.toBeNull();
+      expect(codeInput(container, 'totp_code')).toBeNull();
+      expect(screen.getAllByText('The backup recovery code is not valid.')).toHaveLength(1);
+    });
+
+    it('shows Alkemio copy, once, for a code that is too short', () => {
+      mockSearch = 'flow=login-aal2';
+      mockFlowState = {
+        flow: {
+          ...aal2LoginFlow,
+          ui: {
+            ...aal2LoginFlow.ui,
+            nodes: aal2LoginFlow.ui.nodes.map(node =>
+              'name' in node.attributes && node.attributes.name === 'totp_code'
+                ? {
+                    ...node,
+                    messages: [
+                      {
+                        id: 4000003,
+                        type: 'error',
+                        text: 'length must be >= 6, but got 3',
+                        context: { min_length: 6, actual_length: 3 },
+                      },
+                    ],
+                  }
+                : node
+            ),
+          },
+        },
+        error: undefined,
+        loading: false,
+      };
+
+      renderRoute();
+
+      expect(screen.getAllByText('kratos.messages.min-length:6')).toHaveLength(1);
+      expect(screen.queryByText(/length must be/)).not.toBeInTheDocument();
     });
 
     it('starts the code entry empty again after switching away and back, with its submit disabled', async () => {

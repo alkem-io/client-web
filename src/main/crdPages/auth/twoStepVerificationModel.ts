@@ -12,7 +12,7 @@ const SECOND_FACTOR_METHODS = new Set<string>(Object.keys(SECOND_FACTOR_GROUPS))
 /** The hidden input Ory's script writes the registration ceremony's result into. */
 const WEBAUTHN_RESULT_FIELD = 'webauthn_register';
 
-type TwoStepVerificationModel = Pick<
+export type TwoStepVerificationModel = Pick<
   TwoStepVerificationSectionProps,
   'authenticator' | 'recoveryCodes' | 'securityKeys'
 > & {
@@ -21,6 +21,8 @@ type TwoStepVerificationModel = Pick<
   enrolled: boolean;
   /** The person holds exactly one such factor, so removing it leaves none. */
   soleFactor: boolean;
+  /** One authenticator or security key in all, beside confirmed recovery codes: removing it would leave the codes alone. */
+  lastRealFactor: boolean;
   /** Fields of each settings submission, anti-CSRF token included, POSTed to `action`. */
   action: string;
   fields: {
@@ -92,17 +94,17 @@ export const adaptTwoStepVerification = (flow: SettingsFlow): TwoStepVerificatio
   const codesNode = lookupSecret.texts.find(node => node.id === 'lookup_secret_codes');
   const secrets = codesNode?.context?.secrets as { text: string }[] | undefined;
   const codes = secrets?.map(secret => secret.text) ?? [];
-  const hasOtherFactor = authenticator.kind === 'enrolled' || keys.length > 0;
-  const factorCount =
-    (authenticator.kind === 'enrolled' ? 1 : 0) + keys.length + (lookupNames.has('lookup_secret_disable') ? 1 : 0);
+  const realFactorCount = (authenticator.kind === 'enrolled' ? 1 : 0) + keys.length;
+  const codesConfirmed = lookupNames.has('lookup_secret_disable');
+  const factorCount = realFactorCount + (codesConfirmed ? 1 : 0);
   const recoveryCodes: TwoStepRecoveryCodes =
     lookupNames.size === 0
       ? { kind: 'unavailable' }
       : lookupNames.has('lookup_secret_confirm')
         ? { kind: 'unconfirmed', codes }
-        : lookupNames.has('lookup_secret_disable')
+        : codesConfirmed
           ? { kind: 'confirmed' }
-          : hasOtherFactor
+          : realFactorCount > 0
             ? { kind: 'none' }
             : { kind: 'disabled' };
 
@@ -113,6 +115,7 @@ export const adaptTwoStepVerification = (flow: SettingsFlow): TwoStepVerificatio
     messages: descriptor.messages,
     enrolled: factorCount > 0,
     soleFactor: factorCount === 1,
+    lastRealFactor: codesConfirmed && realFactorCount === 1,
     action: descriptor.action,
     fields: {
       confirmAuthenticator: code => withCsrf({ method: 'totp', totp_code: code }),

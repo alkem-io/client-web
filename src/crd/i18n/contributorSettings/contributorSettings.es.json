@@ -464,6 +464,7 @@
           "shownOnce": "Guarda estos códigos en un lugar seguro ahora. No se volverán a mostrar.",
           "title": "Códigos de recuperación"
         },
+        "recoveryCodesRemovedToo": "Tus códigos de recuperación también se eliminarán, porque no pueden ser tu único segundo paso.",
         "remove": "Eliminar",
         "secondWay": {
           "added": "Tu segunda forma de superar el segundo paso está configurada. Vuelve a iniciar sesión para que cuente.",

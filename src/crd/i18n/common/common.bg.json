@@ -1130,6 +1130,7 @@
       "claim-missing": "You haven't verified your Cleverbase identity. Please verify your identity and try again or try another sign up method.",
       "invalid-credentials": "Въведеният имейл адрес или парола е невалиден. Моля, проверете вашите идентификационни данни и опитайте отново. Искате ли вместо това да се регистрирате? Можете да го направите, като кликнете върху връзката по-горе.",
       "login-flow-account-exists": "Този имейл вече е свързан с $t(common.account). Ако преди това сте се регистрирали през LinkedIn, GitHub или Microsoft, моля използвайте този метод за вход. В противен случай, нулирайте паролата си.",
+      "min-length": "Въведете поне {{min_length}} знака.",
       "oidc-account-linking-conflict": "Опитахте да продължите с {{provider}}, но вече съществува акаунт с този имейл. Влезте в този акаунт по-долу, за да потвърдите, че сте вие - {{provider}} ще бъде свързан към него и занапред ще можете да влизате и по двата начина.",
       "pick-password": "Изберете парола за вашия $t(common.account)",
       "property-missing": "{{field}} is required.",

@@ -1130,6 +1130,7 @@
       "claim-missing": "You haven't verified your Cleverbase identity. Please verify your identity and try again or try another sign up method.",
       "invalid-credentials": "The email address or password you inserted is invalid. Please check your credentials and try again. Are you trying to sign up instead? You can do so by clicking the link above.",
       "login-flow-account-exists": "This email is already associated with an $t(common.account). If you previously signed up via LinkedIn, GitHub, or Microsoft, please use that login method. Otherwise, reset your password.",
+      "min-length": "Gib mindestens {{min_length}} Zeichen ein.",
       "oidc-account-linking-conflict": "Du hast versucht, mit {{provider}} fortzufahren, aber es existiert bereits ein Konto mit dieser E-Mail-Adresse. Melde dich unten bei diesem Konto an, um zu bestätigen, dass du es bist - {{provider}} wird dann mit dem Konto verbunden und du kannst dich künftig auf beide Arten anmelden.",
       "pick-password": "Pick a password for your $t(common.account)",
       "property-missing": "{{field}} is required.",
