@@ -470,7 +470,7 @@ it.each([true, false])('opens the current invitation or uses the historical Spac
                       ? [
                           {
                             id: request,
-                            availableEvents: ['ACCEPT'],
+                            availableEvents: ['accept', 'reject'],
                             space: { url: '/spaces/notice' },
                           },
                         ]
