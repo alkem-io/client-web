@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { AccountTargetTransfer } from './AccountTargetTransfer';
 
 vi.mock('react-i18next', () => ({
@@ -44,6 +44,12 @@ const baseProps = {
 };
 
 describe('AccountTargetTransfer', () => {
+  beforeEach(() => {
+    mockDenied = false;
+    mockResults.length = 0;
+    mockAccountOwner = undefined;
+  });
+
   test('shows the normal account picker when the search is not denied', () => {
     mockDenied = false;
     render(<AccountTargetTransfer {...baseProps} />);
@@ -75,5 +81,21 @@ describe('AccountTargetTransfer', () => {
     const dialog = screen.getByRole('alertdialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'transfer.transfer' }));
     expect(onTransfer).toHaveBeenCalledWith('acc-9');
+  });
+
+  test('keeps eligible accounts selectable when the other directory is denied', async () => {
+    mockDenied = true;
+    mockResults.push({ id: 'acc-1', accountId: 'acc-1', name: 'Alice (User)' });
+    mockAccountOwner = { name: 'Alpha Corp', accountId: 'acc-2' };
+    const onTransfer = vi.fn();
+    const user = userEvent.setup();
+    render(<AccountTargetTransfer {...baseProps} onTransfer={onTransfer} />);
+
+    await user.type(screen.getByPlaceholderText('transfer.accountSearchPlaceholder'), 'Al');
+    expect(screen.getByLabelText('transfer.targetOwnerUrlLabel')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Alice (User)' }));
+    await user.click(screen.getByRole('button', { name: 'transfer.transfer' }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'transfer.transfer' }));
+    expect(onTransfer).toHaveBeenCalledWith('acc-1');
   });
 });

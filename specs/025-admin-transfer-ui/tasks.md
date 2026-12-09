@@ -260,3 +260,8 @@ Recommended order: Phase 1 → Phase 2 → Phase 3 (US1) → Phase 4 (US2) → P
 - Existing `TransferSpaceSection` and `TransferCalloutSection` must remain unchanged
 - All confirmation dialogs must list operation-specific consequences (SC-006) — no generic warnings
 - All user-visible strings must use `t()` with keys in `translation.en.json` — no hardcoded text
+
+## Wave 4 qualification (WP-C8B)
+
+- [x] Reproduce the partial account directory refusal and apply FR-033a. In Chromium against the Wave 4 Core, confirm account transfers for a top-level space, innovation pack, innovation hub, and virtual contributor. Confirm callout transfer, a cross-space subspace move, a subspace promotion, and virtual contributor knowledge conversion. Verify each destination in PostgreSQL. Receipt: `browser-replay.log` at the root of `wp-c8b-transfer-final.tar.gz` (SHA-256 `259bc953669abce9f1744120720c3511daee1114df8b015ecc9af2f642895876` for the log).
+- [x] Verify that the transfer directory carries only native v2 operation documents. The superseded per-type documents were removed by `22a76cc7f`, `e74c8b93a`, and `04c3e4abf`. The four current documents validate against the Wave 4 server schema.

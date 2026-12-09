@@ -52,12 +52,10 @@ export function AccountTargetTransfer({
     handleSearchRef.current(debouncedSearch);
   }, [debouncedSearch]);
 
-  // client-1: when the account search itself is denied (the operator can
-  // resolve the source entity but lacks TRANSFER_RESOURCE_ACCEPT visibility
-  // over the account directory), fall back to resolving the owner directly
-  // by URL — the owner's own account, if accessible, becomes the target.
+  // User and organization directories are authorized separately. Keep eligible
+  // results and allow a direct owner URL when either directory is denied.
   const { accountOwner, ownerError, ownerLoading, submit: resolveOwnerByUrl } = useAccountOwnerByUrl();
-  const effectiveTargetId = denied ? accountOwner?.accountId : targetAccountId;
+  const effectiveTargetId = targetAccountId ?? (denied ? accountOwner?.accountId : undefined);
 
   const options = results.map(result => ({ id: result.accountId, name: result.name }));
 
@@ -101,14 +99,17 @@ export function AccountTargetTransfer({
             loading={searchLoading}
             selectedId={targetAccountId}
             onSelect={setTargetAccountId}
-            errorText={denied ? t('transfer.accountSearchDenied') : undefined}
+            errorText={denied && options.length === 0 ? t('transfer.accountSearchDenied') : undefined}
           />
           {denied && (
             <>
               <UrlResolveField
                 label={t('transfer.targetOwnerUrlLabel')}
                 buttonLabel={t('transfer.resolve')}
-                onResolve={resolveOwnerByUrl}
+                onResolve={url => {
+                  setTargetAccountId(undefined);
+                  resolveOwnerByUrl(url);
+                }}
                 loading={ownerLoading}
               />
               {ownerError && <p role="alert">{tApp(ownerError)}</p>}
