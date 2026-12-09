@@ -23,12 +23,12 @@ reviews:
     - path: "**/*"
       instructions: |
         Repository overview:
-        - React 19 + TypeScript single-page app for the Alkemio platform. Uses Vite 5, Apollo Client 3, Vitest. CRD (shadcn/ui + Tailwind, `src/crd/`) is the only design system. MUI/Emotion were fully removed (story #9885) and must never be reintroduced.
+        - React 19 + TypeScript single-page app for the Alkemio platform. Uses Vite 8, Apollo Client 3, Vitest. CRD (shadcn/ui + Tailwind, `src/crd/`) is the only design system. MUI/Emotion were fully removed (story #9885) and must never be reintroduced.
         - Large surface (production build transforms ~18k modules). Core implementation lives in src/core, src/domain, and src/main; generated GraphQL hooks reside in src/core/apollo/generated.
         - Authoritative docs: README.md, docs/development-setup.md, .specify/memory/constitution.md, agents.md, .github/copilot-instructions.md.
 
         Environment & bootstrap:
-        1. Ensure Node >=24.0.0 (Volta pins 24.14.0) and pnpm >=10.17.1.
+        1. Ensure Node >=24.0.0 (Volta pins 26.13.1) and pnpm >=10.17.1.
         2. Keep .env (checked in) present; override locally via .env.local.
         3. `pnpm install` (validated 2025-10-30, ~1s with cached deps). pnpm warns about ignored build scripts (@sentry/cli, esbuild, husky, msw); ignore or run `pnpm approve-builds` if required.
 

@@ -457,7 +457,8 @@ export function useCreateSpace({
       }
     } catch {
       // Keep the dialog open with the user's input intact so they can retry.
-      // Apollo's error link surfaces the server message as a notification.
+      // useSpaceCreation reports a failed createSpace mutation through useApolloErrorHandler (silent while the
+      // browser is offline); a failure after the space is created is not reported here.
     }
   };
 
