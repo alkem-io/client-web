@@ -1,3 +1,4 @@
+import { fileIdFromUrl } from '@/crd/lib/utils';
 import type { LinkDetails } from '@/domain/collaboration/calloutContributions/link/models/LinkDetails';
 
 export type CallToActionProps = {
@@ -27,7 +28,8 @@ export function mapLinkToCallToActionProps(link: LinkDetails | undefined): CallT
   const displayName = link.profile.displayName.trim() || uri;
 
   try {
-    const parsed = new URL(uri);
+    // An uploaded file's own address (/api/files/<id>) is a same-origin path.
+    const parsed = new URL(uri, fileIdFromUrl(uri) ? window.location.origin : undefined);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return { url: uri, displayName, isExternal: false, isValid: false };
     }

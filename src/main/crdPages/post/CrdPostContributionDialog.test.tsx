@@ -90,6 +90,14 @@ vi.mock('@/crd/forms/references/ReferencesEditor', () => ({
       >
         add-reference
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          onChange([...rows, { name: 'New file', uri: '/api/files/0f8fad5b-d9cb-469f-a165-70867728950e' }])
+        }
+      >
+        add-file-reference
+      </button>
       <button type="button" onClick={() => onChange(rows.slice(1))}>
         remove-first-reference
       </button>
@@ -481,6 +489,32 @@ describe('CrdPostContributionDialog — native edit (post, updatePost, links)', 
     expect(state.deleteLink).toHaveBeenCalledWith({ variables: { id: 'link-1' } });
     expect(state.upsertLink).toHaveBeenCalledWith({
       variables: { owner: 'post-1', title: 'New ref', uri: 'https://example.org', description: undefined },
+    });
+  });
+
+  test('an unchanged file reference is neither deleted nor recreated, and a new one keeps its file address', async () => {
+    state.post = nativePost({
+      links: [
+        { id: 'link-1', title: 'Old file', uri: '/api/files/7c9e6679-7425-40de-944b-e07fc1f90ae7', description: null },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<CrdPostContributionDialog {...editProps} open={true} onOpenChange={vi.fn()} />);
+
+    await screen.findByDisplayValue('Original title');
+    await user.click(screen.getByRole('button', { name: 'add-file-reference' }));
+    await user.click(screen.getByRole('button', { name: 'callout.postSave' }));
+
+    await waitFor(() => expect(state.updatePost).toHaveBeenCalledTimes(1));
+    expect(state.deleteLink).not.toHaveBeenCalled();
+    expect(state.upsertLink).toHaveBeenCalledTimes(1);
+    expect(state.upsertLink).toHaveBeenCalledWith({
+      variables: {
+        owner: 'post-1',
+        title: 'New file',
+        uri: '/api/files/0f8fad5b-d9cb-469f-a165-70867728950e',
+        description: undefined,
+      },
     });
   });
 
