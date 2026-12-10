@@ -242,6 +242,7 @@ export default function DashboardWithMemberships({
   const isActivityDialogOpen =
     dialogState.openDialog === 'my-activity' || dialogState.openDialog === 'my-space-activity';
   const needsActivityData = activityEnabled || isActivityDialogOpen;
+  const skipActivity = !needsActivityData || flatSpaces.length === 0;
 
   // Query.activity (L015/L176): no space = the viewer's member spaces and their readable descendants, as legacy's
   // all-spaces list; mine false = others' activity (legacy excludeMyActivity), true = own (legacy myActivity).
@@ -263,9 +264,10 @@ export default function DashboardWithMemberships({
     loading: spaceActivityLoading,
     error: spaceActivityError,
     fetchMore: fetchMoreSpaceActivity,
+    refetch: refetchSpaceActivity,
   } = useV2DashboardActivityQuery({
     variables: { first: ACTIVITY_PAGE_SIZE, ...spaceActivityFilter_ },
-    skip: !needsActivityData || flatSpaces.length === 0,
+    skip: skipActivity,
     notifyOnNetworkStatusChange: true,
   });
   useReportedQueryError(spaceActivityError);
@@ -275,12 +277,21 @@ export default function DashboardWithMemberships({
     loading: personalActivityLoading,
     error: personalActivityError,
     fetchMore: fetchMorePersonalActivity,
+    refetch: refetchPersonalActivity,
   } = useV2DashboardActivityQuery({
     variables: { first: ACTIVITY_PAGE_SIZE, ...personalActivityFilter_ },
-    skip: !needsActivityData || flatSpaces.length === 0,
+    skip: skipActivity,
     notifyOnNetworkStatusChange: true,
   });
   useReportedQueryError(personalActivityError);
+
+  // Comment text comes with the page, so opening an activity dialog reads the page again and shows edits made since.
+  const openDialog = dialogState.openDialog;
+  useEffect(() => {
+    if (skipActivity) return;
+    if (openDialog === 'my-space-activity') void refetchSpaceActivity();
+    if (openDialog === 'my-activity') void refetchPersonalActivity();
+  }, [openDialog, skipActivity, refetchSpaceActivity, refetchPersonalActivity]);
 
   const spaceActivityItems = mapNativeActivityToFeedItems(
     spaceActivityData?.activity.edges.map(edge => edge.node) ?? [],

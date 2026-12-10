@@ -64,6 +64,24 @@ it.each([
     'accepted',
     'Ada Admin accepted the invitation to associate with Garden',
   ],
+  [
+    'associate application with no outcome',
+    'user_membership_organization_associate_application_decided',
+    undefined,
+    'Your application to associate with Garden has been decided.',
+  ],
+  [
+    'accepted associate application',
+    'user_membership_organization_associate_application_decided',
+    'accepted',
+    'Your application to associate with Garden was accepted.',
+  ],
+  [
+    'declined associate application',
+    'user_membership_organization_associate_application_decided',
+    'declined',
+    'Your application to associate with Garden was declined.',
+  ],
 ])('reads actors in performer-then-subject order for %s', async (scenario, type, outcome, expected) => {
   const i18n = createInstance();
   await i18n.init({
@@ -77,8 +95,7 @@ it.each([
     '2d7d4a9a-8e3b-4caa-9c65-4b6b2e9f3c33',
     '3e8e5bab-9f4c-4dbb-8d76-5c7c3faa4d44',
   ];
-  const place =
-    type === 'organization_admin_associate_invitation_response' ? { organizations: [space] } : { spaces: [space] };
+  const place = type.includes('organization') ? { organizations: [space] } : { spaces: [space] };
   const requests =
     type === 'user_membership_space_community_joined' && scenario !== 'plain join' ? { requests: [request] } : {};
   const payload = { refs: { actors: [admin, member], ...place, ...requests }, ...(outcome ? { outcome } : {}) };

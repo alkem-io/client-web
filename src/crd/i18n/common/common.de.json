@@ -816,6 +816,12 @@
         "NATIVE_ASSOCIATE_APPLICATION_DECIDED": {
           "subject": "Über deinen Antrag auf Mitarbeit bei {{organizationName}} wurde entschieden."
         },
+        "NATIVE_ASSOCIATE_APPLICATION_ACCEPTED": {
+          "subject": "Dein Antrag auf Mitarbeit bei {{organizationName}} wurde angenommen."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_DECLINED": {
+          "subject": "Dein Antrag auf Mitarbeit bei {{organizationName}} wurde abgelehnt."
+        },
         "ORGANIZATION_ADMIN_MENTIONED": {
           "description": "{{message}}",
           "subject": "{{triggeredByName}} mentioned your $t(common.organization) in {{spaceName}}"

@@ -223,7 +223,6 @@ test('displays comment text from the page and live entries, and falls back when 
 
   rerender(dialog(false));
   text = null;
-  cache.evict({ fieldName: 'spaceActivity' });
   rerender(dialog(true));
   await waitFor(() =>
     expect(rows()).toEqual(['activity.iconLabel.CALLOUT_POST_COMMENT', 'activity.iconLabel.UPDATE_SENT'])

@@ -811,10 +811,16 @@
           "subject": "{{triggeredByName}} añadió un evento al calendario de {{spaceName}}."
         },
         "NATIVE_TEMPLATE_DEFAULTS_CLEARED": {
-          "subject": "Se eliminaron las plantillas predeterminadas."
+          "subject": "Se borró la configuración de las plantillas predeterminadas."
         },
         "NATIVE_ASSOCIATE_APPLICATION_DECIDED": {
           "subject": "Se ha tomado una decisión sobre tu solicitud para asociarte con {{organizationName}}."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_ACCEPTED": {
+          "subject": "Tu solicitud para asociarte con {{organizationName}} fue aceptada."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_DECLINED": {
+          "subject": "Tu solicitud para asociarte con {{organizationName}} fue rechazada."
         },
         "ORGANIZATION_ADMIN_MENTIONED": {
           "description": "{{message}}",

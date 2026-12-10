@@ -816,6 +816,12 @@
         "NATIVE_ASSOCIATE_APPLICATION_DECIDED": {
           "subject": "Your application to associate with {{organizationName}} has been decided."
         },
+        "NATIVE_ASSOCIATE_APPLICATION_ACCEPTED": {
+          "subject": "Your application to associate with {{organizationName}} was accepted."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_DECLINED": {
+          "subject": "Your application to associate with {{organizationName}} was declined."
+        },
         "ORGANIZATION_ADMIN_MENTIONED": {
           "description": "{{message}}",
           "subject": "{{triggeredByName}} mentioned your $t(common.organization) in {{spaceName}}"

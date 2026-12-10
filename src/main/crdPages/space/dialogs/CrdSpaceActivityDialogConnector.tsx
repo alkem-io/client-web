@@ -27,6 +27,8 @@ export function CrdSpaceActivityDialogConnector({ open, onOpenChange, spaceId }:
   const { data, error, loading, fetchMore, subscribeToMore } = useSpaceRecentActivityQuery({
     variables: { space: spaceId ?? '', types },
     skip: skip || !types,
+    // Comment text comes with the page, so each opening reads it again and shows edits made since the last one.
+    fetchPolicy: 'cache-and-network',
     notifyOnNetworkStatusChange: true,
   });
   useActivityOnCollaborationSubscription(spaceId ?? '', { types })(

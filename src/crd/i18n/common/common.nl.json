@@ -787,10 +787,10 @@
           "subject": "{{triggeredByName}} heeft je organisatie genoemd."
         },
         "NATIVE_REACTION": {
-          "subject": "{{triggeredByName}} heeft op je bericht gereageerd."
+          "subject": "{{triggeredByName}} heeft op je post gereageerd."
         },
         "NATIVE_SPACE_CREATED": {
-          "subject": "{{triggeredByName}} heeft de ruimte ‘{{spaceName}}’ gemaakt."
+          "subject": "{{triggeredByName}} heeft de Space ‘{{spaceName}}’ gemaakt."
         },
         "NATIVE_GLOBAL_ROLE_CHANGED": {
           "subject": "{{triggeredByName}} heeft een rol van {{userName}} gewijzigd."
@@ -815,6 +815,12 @@
         },
         "NATIVE_ASSOCIATE_APPLICATION_DECIDED": {
           "subject": "Er is een besluit genomen over je aanvraag om je bij {{organizationName}} aan te sluiten."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_ACCEPTED": {
+          "subject": "Je aanvraag om je bij {{organizationName}} aan te sluiten is geaccepteerd."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_DECLINED": {
+          "subject": "Je aanvraag om je bij {{organizationName}} aan te sluiten is afgewezen."
         },
         "ORGANIZATION_ADMIN_MENTIONED": {
           "description": "{{message}}",

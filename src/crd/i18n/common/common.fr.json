@@ -811,10 +811,16 @@
           "subject": "{{triggeredByName}} a ajouté un événement au calendrier de {{spaceName}}."
         },
         "NATIVE_TEMPLATE_DEFAULTS_CLEARED": {
-          "subject": "Les modèles par défaut ont été supprimés."
+          "subject": "Les paramètres des modèles par défaut ont été effacés."
         },
         "NATIVE_ASSOCIATE_APPLICATION_DECIDED": {
           "subject": "Une décision a été prise concernant votre demande d’association avec {{organizationName}}."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_ACCEPTED": {
+          "subject": "Votre demande d’association avec {{organizationName}} a été acceptée."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_DECLINED": {
+          "subject": "Votre demande d’association avec {{organizationName}} a été refusée."
         },
         "ORGANIZATION_ADMIN_MENTIONED": {
           "description": "{{message}}",

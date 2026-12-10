@@ -91,10 +91,15 @@ export function notificationItem(
       accepted: 'ORGANIZATION_ADMIN_ASSOCIATE_INVITATION_ACCEPTED',
       declined: 'ORGANIZATION_ADMIN_ASSOCIATE_INVITATION_DECLINED',
     },
+    user_membership_organization_associate_application_decided: {
+      accepted: 'NATIVE_ASSOCIATE_APPLICATION_ACCEPTED',
+      declined: 'NATIVE_ASSOCIATE_APPLICATION_DECLINED',
+    },
   } as const;
   const invitation =
     notice.type === 'space_admin_community_invitation_response' ||
-    notice.type === 'organization_admin_associate_invitation_response'
+    notice.type === 'organization_admin_associate_invitation_response' ||
+    notice.type === 'user_membership_organization_associate_application_decided'
       ? invitationSubjects[notice.type]
       : undefined;
   const subject =

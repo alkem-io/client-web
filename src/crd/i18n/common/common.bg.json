@@ -816,6 +816,12 @@
         "NATIVE_ASSOCIATE_APPLICATION_DECIDED": {
           "subject": "Има решение по заявката ви за присъединяване към {{organizationName}}."
         },
+        "NATIVE_ASSOCIATE_APPLICATION_ACCEPTED": {
+          "subject": "Заявката ви за присъединяване към {{organizationName}} беше приета."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_DECLINED": {
+          "subject": "Заявката ви за присъединяване към {{organizationName}} беше отхвърлена."
+        },
         "ORGANIZATION_ADMIN_MENTIONED": {
           "description": "{{message}}",
           "subject": "{{triggeredByName}} спомена Вашата $t(common.organization) в {{spaceName}}"
