@@ -52,12 +52,12 @@ export function CommunityGuidelinesBlock({
     );
   }
 
-  // Empty + can edit → admins-only caption + edit pencil, under the stored title only: the caption names the section
+  // Empty + can edit → admins-only caption + edit pencil
   if (!hasContent && canEdit) {
     return (
       <section className={cn('space-y-3', className)}>
         <Header
-          title={displayName ?? ''}
+          title={title}
           icon={<Shield className="w-5 h-5 text-primary" aria-hidden="true" />}
           canEdit={canEdit}
           onEditClick={onEditClick}
