@@ -16,19 +16,50 @@ vi.mock('@/domain/community/userCurrent/native/useNativeUserSettings', async imp
   useNativeUserSettingsWriter: () => ({ updateNotificationPrefs: vi.fn(), updateUserSettings: vi.fn() }),
 }));
 // The legacy client is never used for the notification settings.
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUserSettingsQuery: () => {
-    throw new Error('Unserved query');
-  },
-}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, ready: true }) }));
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({
   useApolloErrorHandler: () => vi.fn(),
   useServerErrorMessage: () => vi.fn(),
 }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
+// The viewer as the native foundation serves it: only the privileges the server still has, and its platform roles.
+const viewer = vi.hoisted(() => ({
+  platformPrivileges: [] as string[],
+  platformRoles: [] as string[],
+  roles: undefined as
+    | {
+        memberships: { roles: string[]; space: { id: string } }[];
+        organizations: { roles: string[]; organization: { id: string } }[];
+      }
+    | undefined,
+  queryOptions: undefined as Record<string, unknown> | undefined,
+}));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
-  useCurrentUserContext: () => ({ platformPrivilegeWrapper: { hasPlatformPrivilege: () => false } }),
+  useCurrentUserContext: () => ({
+    isAuthenticated: true,
+    platformRoles: viewer.platformRoles,
+    platformPrivilegeWrapper: {
+      hasPlatformPrivilege: (privilege: string) => viewer.platformPrivileges.includes(privilege),
+    },
+  }),
+}));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useNotificationGroupsViewerRolesQuery: (options: Record<string, unknown>) => {
+    viewer.queryOptions = options;
+    return {
+      data: viewer.roles
+        ? {
+            viewer: {
+              __typename: 'Viewer',
+              id: 'viewer',
+              actor: { __typename: 'User', id: 'viewer-user', ...viewer.roles },
+            },
+          }
+        : undefined,
+      loading: !viewer.roles,
+    };
+  },
 }));
 vi.mock('@/main/pushNotifications/PushNotificationProvider', () => ({ usePushNotificationContext: () => ({}) }));
 vi.mock('../../../useUserPageRouteContext', () => ({ default: () => ({ userId: 'user-1' }) }));
@@ -47,6 +78,9 @@ type SoundGroup = { rows: { property: string; enabled: boolean }[] };
 
 beforeEach(() => {
   viewProps.value = undefined;
+  viewer.platformPrivileges = [];
+  viewer.platformRoles = [];
+  viewer.roles = { memberships: [], organizations: [] };
 });
 
 describe('CrdUserNotificationsTab — native read', () => {
@@ -79,5 +113,69 @@ describe('CrdUserNotificationsTab — native read', () => {
 
     expect(screen.queryByTestId('notifications-view')).not.toBeInTheDocument();
     expect(screen.getByText('tabs.unavailable')).toBeInTheDocument();
+  });
+});
+
+describe('CrdUserNotificationsTab — role-based groups follow the viewer', () => {
+  const ROLE_GROUPS = ['spaceAdmin', 'organization', 'platformAdmin'];
+  const space = (...roles: string[]) => ({ roles, space: { id: `space-${roles.join('-')}` } });
+  const organization = (...roles: string[]) => ({ roles, organization: { id: `org-${roles.join('-')}` } });
+
+  const shownRoleGroups = () => {
+    face.value = { settings: undefined, notificationPrefs: {}, loading: false, error: undefined };
+    render(<CrdUserNotificationsTab />);
+    return ((viewProps.value?.groups ?? []) as Group[])
+      .map(group => group.groupId)
+      .filter(groupId => ROLE_GROUPS.includes(groupId))
+      .sort();
+  };
+
+  it('a plain member sees none of the role-based groups', () => {
+    viewer.roles = { memberships: [space('member')], organizations: [organization('associate')] };
+    expect(shownRoleGroups()).toEqual([]);
+  });
+
+  it.each([['admin'], ['lead']])('a space %s without platform privileges sees Space Admin', role => {
+    viewer.roles = { memberships: [space('member'), space('member', role)], organizations: [] };
+    expect(shownRoleGroups()).toEqual(['spaceAdmin']);
+  });
+
+  it('an organization admin sees Organisation', () => {
+    viewer.roles = { memberships: [], organizations: [organization('associate', 'admin')] };
+    expect(shownRoleGroups()).toEqual(['organization']);
+  });
+
+  it('an organization owner who is not admin does not see Organisation', () => {
+    viewer.roles = { memberships: [], organizations: [organization('associate', 'owner')] };
+    expect(shownRoleGroups()).toEqual([]);
+  });
+
+  it.each([['support'], ['license-manager'], ['roles-admin'], ['users-admin']])(
+    'the %s platform role sees Platform Admin',
+    role => {
+      viewer.platformRoles = [role];
+      expect(shownRoleGroups()).toContain('platformAdmin');
+    }
+  );
+
+  it('another platform role does not see Platform Admin', () => {
+    viewer.platformRoles = ['audit-reader', 'feature-beta-tester'];
+    expect(shownRoleGroups()).toEqual([]);
+  });
+
+  it('a Platform Users Admin also sees Space Admin and Organisation', () => {
+    viewer.platformRoles = ['users-admin'];
+    viewer.platformPrivileges = ['PLATFORM_USERS_ADMIN'];
+    expect(shownRoleGroups()).toEqual(['organization', 'platformAdmin', 'spaceAdmin']);
+  });
+
+  it('reads the roles from the server each time the tab opens, so a changed organization role shows', () => {
+    shownRoleGroups();
+    expect(viewer.queryOptions?.fetchPolicy).toBe('cache-and-network');
+  });
+
+  it('shows no role-based group while the roles load', () => {
+    viewer.roles = undefined;
+    expect(shownRoleGroups()).toEqual([]);
   });
 });

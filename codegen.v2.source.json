@@ -18,33 +18,33 @@
     "homeData": "61086fe425274f70344f4b786c206e98b53fc92e",
     "settings": "320228189ed758e1ba21d95b66cd9607e695f221 source changes already present in newer exact71f8; never overwrite those pages with older WIP"
   },
-  "serverCommit": "7ba1012f07e8ba3b5fc4d9348ec7311662fd628e",
-  "schemaPath": "internal/adapter/graphql/schema/*.graphql as served by the server named in schemaComposition.served",
+  "serverCommit": "175f7465b977146a8e7d7ce657deb8cc2248ae91",
+  "schemaPath": "internal/adapter/graphql/schema/*.graphql from alkem-io/server-go as served at schemaComposition.served",
   "schemaFiles": {
-    "internal/adapter/graphql/schema/actors.graphql": "a938c9074521a072afcd0f7c8933ca7ce8f7cee4b82a53f86347efa416006645",
-    "internal/adapter/graphql/schema/admin.graphql": "60f5d356616ebf8d16ea93b418b25dea53a631c76591b52117a0a22a85cdd9bf",
-    "internal/adapter/graphql/schema/boot.graphql": "5ba9e40484111f88a6552b7039cdfbb9c2e64f0bbd6a88ab0b861bfdde776966",
+    "internal/adapter/graphql/schema/actors.graphql": "5f06fab5cbc8af350e933bb4e3f7b1bfa21b96cf3af408a56a729ae7b89aa3ec",
+    "internal/adapter/graphql/schema/admin.graphql": "546b34568b0c2c00833f45ca32f37858864e743e4d718cdfc09eb557a0f5720e",
+    "internal/adapter/graphql/schema/boot.graphql": "b5d624d1aa89c410d155005baeeca02d9de8d8e98554d04e4dfc093e355eed55",
     "internal/adapter/graphql/schema/catalogue_writes.graphql": "e49760a8fe843a8264249d674b21f9c8fdd87a38057c418dc796b7c7240f780a",
     "internal/adapter/graphql/schema/connections.gen.graphql": "ab3ce5f308396adb3b33fd078f401e235541a534dc72c2e272836290b4539ca8",
-    "internal/adapter/graphql/schema/creations.graphql": "d50a13f125d1cd02c6600fcf581561760935a84d740117cec1ec14a55de6ac14",
-    "internal/adapter/graphql/schema/document_faces.graphql": "ff8ed0ae8e20c96af59dfa9b7ee2c21639b5d591ddd8222e11cbb8b596dfdf03",
-    "internal/adapter/graphql/schema/files.graphql": "a762f89b53014c806991a4164d35a720d015e6d1b2ebc7e39692ec49fdd7ea5a",
-    "internal/adapter/graphql/schema/forums.graphql": "07f1beb73500721bdc8d4f45f2479be336a2f99ea83f639ff751dcabfb46a113",
-    "internal/adapter/graphql/schema/membership.graphql": "d298ede4fcdcab81c3ba43c87a55451a6c47cf44defc0a773c2970a5b17af5d5",
-    "internal/adapter/graphql/schema/membership_invite.graphql": "56229af0a7730e2ed9af74fde03ef66fbcfa9a62b9b540c59fb03a5f5efa3e32",
+    "internal/adapter/graphql/schema/creations.graphql": "aa67459ff351b8d307a0472691fcf15930c8a82d1f66746f6da4d22af61e9004",
+    "internal/adapter/graphql/schema/document_faces.graphql": "5a86f327e2b5a83e9ddd9c2f73eb68b805fc39fc2beb7d5be6f7f849c55f49aa",
+    "internal/adapter/graphql/schema/files.graphql": "880742b581a9ed4d484a33c290fc9d8f301f582485e8c41a0763901a56e1d09a",
+    "internal/adapter/graphql/schema/forums.graphql": "6fea58e3e863feb0abf0850e6a496b5a99e64af67016aeef013b79d7854dc34b",
+    "internal/adapter/graphql/schema/membership.graphql": "e3a091f43f22c3f517225c9994504054c30df39824a5965f80c95adec0b3a768",
+    "internal/adapter/graphql/schema/membership_invite.graphql": "3ad442a7d2f849380db85d1e5ed837f269958d604ed1448d986e4b1e65e9306b",
     "internal/adapter/graphql/schema/native_comments.graphql": "88e145722905f914ac7816c0ffbdcd34737c522d4eee47c85ea8b385ec78a813",
-    "internal/adapter/graphql/schema/notifications.graphql": "1836a3d53683704a6aa088deae68edcf06132f9e7eec1ca9b4d6b9db36e50200",
+    "internal/adapter/graphql/schema/notifications.graphql": "da4412f6f6287d515ecc6d4ebe02a578bc39b2dda983fc507470945104237aef",
     "internal/adapter/graphql/schema/plan.graphql": "bf45f071deca0b0d734becae7ca0d6346483471f90385cc67ebb714bb513b5e5",
-    "internal/adapter/graphql/schema/posts.graphql": "103ef1cb9c80d4bb712f9b33bdf5b61b13b350b8ce5832ee1aae4f68feae6c16",
+    "internal/adapter/graphql/schema/posts.graphql": "a89f797918f816049aa3c71c2a02876e60dc6dd3ef1230d9f2653935147a5000",
     "internal/adapter/graphql/schema/public.graphql": "7d26790fa9189ffb751429013219448f2580a7a750c69bc15fcbb514c301ca14",
     "internal/adapter/graphql/schema/search.graphql": "a53d3b3d858e023e2f74baa4d5c5c06fbbad7288536370be77145a5dd06cdfe2",
-    "internal/adapter/graphql/schema/space_writes.graphql": "3e8d6b8bbeb83e0e6ff97d19d0d4b7a175c1c6911b5dc146338ce1b95601377a",
+    "internal/adapter/graphql/schema/space_writes.graphql": "07665ce22da675615d4b09527dad11732dac5ed2fb5f259b9ddd0412d572ff96",
     "internal/adapter/graphql/schema/spaces_move.graphql": "6f9257a2179fc8a48f75e923fe64f4a7da7945e0341deeb4b4a379ecb374d1d9",
     "internal/adapter/graphql/schema/stages.graphql": "653a6f1b8ebb85945cc17f0fb9df04e475467b7010027baaa7db140e961ca578",
-    "internal/adapter/graphql/schema/subscription.graphql": "6d584ee682d839a962474f29e4eefff0e86959bc442a7f4b984b284047f5c820",
-    "internal/adapter/graphql/schema/templates.graphql": "b4335262553de6716a030754b59eee0bf25c2fba4950523f78824956c561b124",
-    "internal/adapter/graphql/schema/transfer.graphql": "1a80e731abd7e9468c6be1e2c45ad53d311d288b9a4520d6bf85e18619749247",
-    "internal/adapter/graphql/schema/viewer.graphql": "dd29e00343e2613a20e0903df8292480a4587e8927d8f8e8a084935e785e94a8"
+    "internal/adapter/graphql/schema/subscription.graphql": "4643ba5aecafa92b3cf69e429ef29768f98ac5a49e4a275fe840647ec29c19db",
+    "internal/adapter/graphql/schema/templates.graphql": "b6f0b3050190ff8539bd8a2e2ec8d68da551adf0454a0683baf0e3b3fbac8c28",
+    "internal/adapter/graphql/schema/transfer.graphql": "04b7f030e5089b1f05bc2aabbe7b411a6332b947ac60ed0184274d6d8d378aef",
+    "internal/adapter/graphql/schema/viewer.graphql": "977d4a73f728e0d06d06d03992525424c1ca58a21746e46bc0f898744c772902"
   },
   "documents": {
     "src/domain/platformAdmin/domain/virtual-contributors/NativeAdminVirtualContributors.v2.graphql": "61702b8f538f3dfb87a1ad811f5edf3e69ed692fcfd8ab84f3beb6e69fe2151a",
@@ -91,7 +91,7 @@
     "src/domain/space/queries/SpaceTags.v2.graphql": "648e11618116b2cdea51cffd8d081dc653d87c17797d844943a92b8a2756c49e",
     "src/domain/spaceAdmin/SpaceAdminCommunity/native/SpaceCommunityAdmin.v2.graphql": "27ef922791d58fe3151c520cac341a065ff1719a04310d3d458ac587cf867145",
     "src/domain/timeline/calendar/CalendarEvents.v2.graphql": "d326d371ef41dda1bc1358bc685619f2e4de881cee795b233c9ab69740f1a990",
-    "src/main/crdPages/dashboard/v2/V2Dashboard.v2.graphql": "255f19c9bdc5ac6d55614105cd81d4b702f6e58c1f88f2e705ba8be06e2e3a06",
+    "src/main/crdPages/dashboard/v2/V2Dashboard.v2.graphql": "aaea35736b944b306a445081cf2aa3d7f9227f5736d6c921fc36729f600b768a",
     "src/main/crdPages/dashboard/v2/V2MyTasks.v2.graphql": "2b0c9a0dc6d5b0bd7a249d8243bbecf129302b216c01cba93af55cbda9e3f362",
     "src/main/crdPages/innovationHub/v2/V2Homepage.v2.graphql": "027be0696c0e2024885d56d07b79fb48a55879f6ccb3835da7f5cc821808e5de",
     "src/main/crdPages/innovationLibrary/InnovationLibrary.v2.graphql": "59fdc64eb9dc4faedef924478a6d19a707abfcd8998df4595de8d2f51e50794c",
@@ -161,16 +161,17 @@
     "src/main/crdPages/topLevelPages/userPages/settings/security/NativeMcpApiKeys.v2.graphql": "140d877848964cba9e75f42e09d131e15d1d16c9cae5bf0ed5101385ecac49b7",
     "src/main/crdPages/topLevelPages/vcPages/creationWizard/VcWizardSpaces.v2.graphql": "540a0ad9d396aab4b8bdc838b5c4bbc993bb9a79ee184478420c91233369c7f5",
     "src/main/ui/layout/SecondFactorRequirement.v2.graphql": "b18a28a525a0977a7ac51468db18c9374eab5dc36fb27bfce7623933b7bc8998",
-    "src/main/userMessaging/ResetGuidanceConversation.v2.graphql": "c75721c536de71b3599c7cf54ae817c486c8c7c2298a6aafd6402175010103ae"
+    "src/main/userMessaging/ResetGuidanceConversation.v2.graphql": "c75721c536de71b3599c7cf54ae817c486c8c7c2298a6aafd6402175010103ae",
+    "src/main/crdPages/topLevelPages/userPages/settings/notifications/NotificationGroupsViewerRoles.v2.graphql": "21e07010f49e3f609f55a68c0ec4c51cbefd0a01ea856ca2ce00ae82c8b78b87"
   },
   "outputs": {
     "src/core/apollo/generated-v2/apollo-helpers.ts": "0382ad985b58d92b87ffa13a00ff574a9268715ca6ddbdfe376c85e29efacd67",
-    "src/core/apollo/generated-v2/apollo-hooks.ts": "4eb640f4b0b61ce2797688ebbf1be8cc054de36a7c513c72cc959474c10f23ab",
-    "src/core/apollo/generated-v2/graphql-schema.ts": "4f294ce0eca360230b02cde3979333ef4c0bcfd28d02528aecb50731eb87ea84",
+    "src/core/apollo/generated-v2/apollo-hooks.ts": "c7534ed2be9756f753c738ad2b1431efba6a070443f687d8eb7d6576891a6927",
+    "src/core/apollo/generated-v2/graphql-schema.ts": "b9464a508690cba1ae2d31ef98e215a4e8bd05c344038716dde19fc09aee2d20",
     "src/core/apollo/generated-v2/legacy-vocabulary.ts": "6a27a8f49ac14e150b8df9451f38a1ec38eba1b4af9a23943cfbeda716a102d2",
     "src/core/apollo/generated-v2/possible-types.ts": "636ea3a8ac57a5fdf259d5f48067de112b64550697699eb5de037e9548af74a9"
   },
-  "recipe": "Run pnpm run codegen:v2 against the server named in schemaComposition.served: running (codegen.v2.yml introspects it by default) or with CODEGEN_V2_SCHEMA set to its internal/adapter/graphql/schema/*.graphql. The otherServers and heldArgumentOverlay entries are historical and are not inputs to this recipe.",
+  "recipe": "Set CODEGEN_V2_SCHEMA to the 24 served SDL files identified by schemaComposition.served and run pnpm run codegen:way-back. The otherServers and heldArgumentOverlay entries are historical.",
   "runtime": {
     "node": "26.13.1",
     "pnpm": "12.23.0"
@@ -428,7 +429,7 @@
   },
   "schemaComposition": {
     "status": "No held extension: WP-W2D serves deleteSpace (see nativeSpaceDeletion). The updateTemplate argument overlay and server-file overrides below describe historical generation inputs only.",
-    "served": "server-go (alkem-io/phoenix) Wave 5 (Wave 4 batch 2 with WP-W7C and WP-W2D): the 24 internal/adapter/graphql/schema/*.graphql files listed in schemaFiles. Authoritative revision: sha256 89765e29a3d82db798d9622590c451a5c98d98fc39a84f32e36fd5fad508baa4 of those files concatenated in sorted filename order. Phoenix wave-5 commit 858d1a13946497f2eec815b3fd7d0126f2310573 produces it (informational: that branch is rebased, the content hashes identify the schema). The top-level serverCommit is the earlier Wave 4 tip pin, not this served revision.",
+    "served": "alkem-io/server-go wave-5 (PR #7), informational commit 175f7465b977146a8e7d7ce657deb8cc2248ae91. The authoritative SHA-256 is 577d5f52ebb9f535f59c2518b0bce7feb3a968a909847588262d93ef8a1c737f, computed from the 24 files in schemaFiles concatenated in sorted filename order.",
     "otherServers": {
       "Forum read (rf1-forum-read)": {
         "serverCommit": "8f5509aa6cd3d38e8890434f461932413a2e9b99",
@@ -1170,6 +1171,6 @@
       "src/main/crdPages/topLevelPages/spaceSettings/SpaceDeletePreflight.v2.graphql": "94461b0f9ea00a7a7cd3faeccdefe81775cf8a70ff58395cc066cc76df15e17f",
       "src/main/crdPages/topLevelPages/userPages/settings/account/UserAccountTab.v2.graphql": "40f93068b59c48964903146b1528fa176a8cf02d16e9af0ed90ced26d3d0c535"
     },
-    "generation": "Generate against the served SDL in schemaComposition.served (phoenix wave-5 858d1a13946497f2eec815b3fd7d0126f2310573 when written). The held deleteSpace overlay is retired."
+    "generation": "Generate against the served Wave 5 SDL identified by schemaComposition.served. The deleteSpace mutation is served directly."
   }
 }

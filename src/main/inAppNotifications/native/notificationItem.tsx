@@ -71,8 +71,9 @@ export function notificationItem(
     avatarFallback: getInitials(face?.displayName ?? ''),
     isUnread: notice.state === NotificationState.Unread,
     timestamp: formatTimeElapsed(notice.createdAt, tCommon),
-    description: content.contact ? (
-      <InlineMarkdown content={content.contact} disableLinks={true} />
+    // The message text is the notice's comment: italic, with mentions and other links kept as links.
+    comment: content.contact ? (
+      <InlineMarkdown content={content.contact} clampLines={2} className="text-body" />
     ) : client && room && content.message ? (
       <RoomNoticePreview key={content.message} client={client} room={room} eventId={`$${content.message}`} />
     ) : undefined,
@@ -108,5 +109,5 @@ function RoomNoticePreview({ client, room, eventId }: { client: MatrixClient; ro
       active = false;
     };
   }, [client, room, eventId]);
-  return preview ? <InlineMarkdown content={preview} disableLinks={true} /> : null;
+  return preview ? <InlineMarkdown content={preview} clampLines={2} className="text-body" /> : null;
 }

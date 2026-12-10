@@ -26,15 +26,6 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
     refetch: () => Promise.resolve(),
   }),
 }));
-// The legacy account reads are never used.
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUserAccountQuery: () => {
-    throw new Error('Unserved query');
-  },
-  useAccountInformationQuery: () => {
-    throw new Error('Unserved query');
-  },
-}));
 const handleError = vi.hoisted(() => vi.fn());
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => handleError }));
 

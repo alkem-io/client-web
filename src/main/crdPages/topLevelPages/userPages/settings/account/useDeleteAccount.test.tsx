@@ -11,11 +11,6 @@ const mockUseDeleteUserMutation = vi.fn();
 const mockNavigate = vi.fn();
 const mockEndKratosSsoSession = vi.fn();
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useAccountDeletionPreflightLazyQuery: () => {
-    throw new Error('Unserved query');
-  },
-}));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2DeleteAccountPreflightLazyQuery: () => [mockRunPreflight],
   useV2ParkActorMutation: (options?: unknown) => {

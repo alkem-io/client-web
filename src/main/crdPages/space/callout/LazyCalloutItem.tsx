@@ -13,7 +13,7 @@ import { isTaskBoardEnabled } from '@/crd/components/callout/task-board/taskBoar
 import { PostCard } from '@/crd/components/space/PostCard';
 import { PostCardSkeleton } from '@/crd/components/space/PostCardSkeleton';
 import { canRenameCollaboraDocument } from '@/domain/collaboration/calloutContributions/collaboraDocument/canRenameCollaboraDocument';
-import { useResponseCreatedSubscription } from '@/domain/collaboration/calloutContributions/post/useCalloutPostCreatedSubscription';
+import { useResponseCreatedSubscription } from '@/domain/collaboration/calloutContributions/post/useResponseCreatedSubscription';
 import type { FlowStateLayout } from '@/domain/collaboration/InnovationFlow/utils/resolveFlowStateLayout';
 import buildGuestShareUrl from '@/domain/collaboration/whiteboard/utils/buildGuestShareUrl';
 import { isPostNode, usePostResponses } from '@/domain/space/hooks/useSpacePage';

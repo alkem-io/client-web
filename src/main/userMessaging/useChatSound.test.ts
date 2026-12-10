@@ -15,12 +15,6 @@ vi.mock('@/domain/community/userCurrent/native/useNativeUserSettings', async imp
   ...(await importOriginal<typeof import('@/domain/community/userCurrent/native/useNativeUserSettings')>()),
   useNativeUserSettingsWriter: () => ({ updateUserSettings: harness.updateUserSettings }),
 }));
-// The legacy client is never used for the chat sound.
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: () => {
-    throw new Error('Unserved mutation');
-  },
-}));
 
 import { chatSoundStorageKey } from './chatSoundPreference';
 import { useChatSound, useChatSoundEnabled } from './useChatSound';

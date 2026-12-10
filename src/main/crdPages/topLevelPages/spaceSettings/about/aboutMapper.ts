@@ -78,7 +78,8 @@ export function mapSpaceToAboutFormValues(space: AboutSpace): AboutFormValues {
     cardBanner: mapVisual(about, 'card'),
     // Tags are Space.tags and links are owned by the space itself: no tagset or profile wrapper ids.
     tagsetId: '',
-    tags: space.tags,
+    // Unique: the tag lists key each tag by its text, and a Space can be served the same tag twice.
+    tags: [...new Set(space.tags)],
     profileId: space.id,
     references: [...(space.links ?? [])]
       .sort((a, b) => a.sortOrder - b.sortOrder)

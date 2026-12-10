@@ -32,11 +32,6 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2EnablePushMutation: () => [enableMutation],
   useV2UnsubscribePushMutation: () => [unsubscribeMutation],
 }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useVapidPublicKeyQuery: () => {
-    throw new Error('Unserved query');
-  },
-}));
 
 import { usePushNotifications } from './usePushNotifications';
 

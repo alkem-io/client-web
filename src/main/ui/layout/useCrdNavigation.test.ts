@@ -10,11 +10,6 @@ vi.mock('react-router-dom', () => ({
 }));
 vi.mock('@/core/i18n/config', () => ({ supportedLngs: ['en', 'nl'] }));
 // The legacy client is never used: the header's choice is stored natively.
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: () => {
-    throw new Error('Unserved mutation');
-  },
-}));
 const currentUser = vi.hoisted(() => ({
   value: { isAuthenticated: false, userModel: undefined } as {
     isAuthenticated: boolean;
