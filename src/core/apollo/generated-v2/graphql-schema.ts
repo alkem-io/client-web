@@ -25481,6 +25481,35 @@ export type V2DisassociateMutation = {
   leave: { __typename?: 'MembershipResult'; viewer: { __typename?: 'Viewer'; id: string } };
 };
 
+export type NotificationGroupsViewerRolesQueryVariables = Exact<{ [key: string]: never }>;
+
+export type NotificationGroupsViewerRolesQuery = {
+  __typename?: 'Query';
+  viewer: {
+    __typename?: 'Viewer';
+    id: string;
+    actor?:
+      | { __typename?: 'Agent'; id: string }
+      | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'Organization'; id: string }
+      | {
+          __typename?: 'User';
+          id: string;
+          memberships: Array<{
+            __typename?: 'SpaceMembership';
+            roles: Array<string>;
+            space: { __typename?: 'Space'; id: string };
+          }>;
+          organizations: Array<{
+            __typename?: 'OrganizationMembership';
+            roles: Array<string>;
+            organization: { __typename?: 'Organization'; id: string };
+          }>;
+        }
+      | null;
+  };
+};
+
 export type V2UserProfileTabQueryVariables = Exact<{
   id: Scalars['UUID']['input'];
 }>;
