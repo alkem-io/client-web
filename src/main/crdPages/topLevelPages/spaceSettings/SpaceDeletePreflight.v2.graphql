@@ -1,0 +1,19 @@
+query SpaceDeletePreflight($id: UUID!) {
+  deletePreflight(id: $id) {
+    allowed
+    blockers {
+      kind
+      resourceKind
+      count
+      samples {
+        url
+        selfResolvable
+        node {
+          id
+          ... on Space { about { displayName } }
+          ... on Agent { about { displayName } }
+        }
+      }
+    }
+  }
+}

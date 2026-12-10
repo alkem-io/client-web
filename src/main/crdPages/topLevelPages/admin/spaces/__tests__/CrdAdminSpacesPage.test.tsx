@@ -30,6 +30,7 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   useSetPromotionMutation: () => usePromoteMutationMock(),
   usePlatformAdminSpacesListQuery: (options: unknown) => useSpacesListMock(options),
   useV2DeleteHostedSpaceMutation: () => [deleteSpaceMock, { loading: false }],
+  useSpaceDeletePreflightQuery: () => ({ data: { deletePreflight: { allowed: true, blockers: [] } } }),
   useNativeAdminUpdateSpaceHandleMutation: () => [updateSpaceNameIdMock, { loading: false }],
   useV2SetSpaceStatusMutation: () => [updateSpaceVisibilityMock, { loading: false }],
 }));
@@ -116,7 +117,7 @@ describe('CrdAdminSpacesPage', () => {
     expect(deleteSpaceMock).not.toHaveBeenCalled();
     const dialog = screen.getByRole('alertdialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'table.delete' }));
-    expect(deleteSpaceMock).toHaveBeenCalledWith({ variables: { id: 's1' } });
+    expect(deleteSpaceMock).toHaveBeenCalledWith({ variables: { id: 's1' }, update: expect.any(Function) });
   });
 
   test('license-plans action opens the space license dialog', async () => {

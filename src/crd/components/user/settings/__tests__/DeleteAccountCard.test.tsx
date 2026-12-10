@@ -42,6 +42,8 @@ describe('DeleteAccountCard', () => {
     // Scoped to <p> so an ancestor wrapper (whose concatenated text also
     // contains this substring) can never produce an ambiguous match.
     expect(screen.getByText(/immediate and permanent/i, { selector: 'p' })).toBeInTheDocument();
+    // The card promises no data removal while it is disabled: it carries the same restriction as the confirm dialog.
+    expect(screen.getByText(/Data removal is temporarily disabled/i, { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete account' })).toBeInTheDocument();
   });
 

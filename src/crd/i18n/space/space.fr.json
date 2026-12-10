@@ -1,4 +1,13 @@
 {
+  "spaceDeletion": {
+    "checking": "Vérification de la possibilité de supprimer cet espace…",
+    "unavailable": "Impossible de vérifier si cet espace peut être supprimé. Fermez la boîte de dialogue et réessayez.",
+    "children": "Sous-espaces à supprimer ou à déplacer en premier",
+    "knowledgeUsers": "Contributeurs virtuels qui seront désactivés et dont les données seront conservées",
+    "knowledgeBlockers": "Contributeurs virtuels qui utilisent cet espace comme seule source de connaissances",
+    "other": "Autres obstacles à la suppression",
+    "denied": "Vous ne pouvez pas désactiver ce contributeur"
+  },
   "common": {
     "Callout": "Publication",
     "callout": "publication",

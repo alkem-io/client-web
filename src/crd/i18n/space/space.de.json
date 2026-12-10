@@ -1,4 +1,13 @@
 {
+  "spaceDeletion": {
+    "checking": "Es wird geprüft, ob dieser Space gelöscht werden kann…",
+    "unavailable": "Es konnte nicht geprüft werden, ob dieser Space gelöscht werden kann. Schließen Sie den Dialog und versuchen Sie es erneut.",
+    "children": "Subspaces, die zuerst gelöscht oder verschoben werden müssen",
+    "knowledgeUsers": "Virtual Contributors, die deaktiviert werden und deren Daten erhalten bleiben",
+    "knowledgeBlockers": "Virtual Contributors, die diesen Space als einzige Wissensquelle nutzen",
+    "other": "Weitere Hindernisse für das Löschen",
+    "denied": "Sie können diesen Beitragenden nicht deaktivieren"
+  },
   "common": {
     "Callout": "Beitrag",
     "callout": "Beitrag",

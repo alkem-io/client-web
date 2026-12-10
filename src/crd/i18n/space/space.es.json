@@ -1,4 +1,13 @@
 {
+  "spaceDeletion": {
+    "checking": "Comprobando si se puede eliminar este espacio…",
+    "unavailable": "No se pudo comprobar si se puede eliminar este espacio. Cierra el diálogo e inténtalo de nuevo.",
+    "children": "Subespacios que debes eliminar o mover primero",
+    "knowledgeUsers": "Colaboradores virtuales que se desactivarán y conservarán sus datos",
+    "knowledgeBlockers": "Colaboradores virtuales que usan este espacio como única fuente de conocimiento",
+    "other": "Otros impedimentos para la eliminación",
+    "denied": "No puedes desactivar a este colaborador"
+  },
   "common": {
     "Callout": "Publicación",
     "callout": "publicación",
