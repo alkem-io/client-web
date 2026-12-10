@@ -1,3 +1,6 @@
+# Fail fast when Node does not match package.json engines (Node 26): installs and
+# scripts refuse to run on Node 22/24 instead of failing later with odd errors.
+engineStrict: true
 minimumReleaseAgeExclude:
   - "@sentry/browser-utils@11.21.0"
   - "@sentry/browser@11.21.0"
