@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CollaboraDocumentType } from '@/core/apollo/generated/graphql-schema';
 import { useRequestOfficeReplacementMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import { isNativeErrorCode } from '@/core/apollo/hooks/nativeErrorWording';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type { DocumentImportError } from '@/crd/forms/callout/DocumentImportZone';
@@ -60,6 +62,7 @@ export function CollaboraFramingReplaceConnector({
 }: CollaboraFramingReplaceConnectorProps) {
   const { t } = useTranslation('crd-space');
   const notify = useNotification();
+  const describeServerError = useServerErrorMessage();
 
   const [file, setFile] = useState<File | null>(null);
   const [importError, setImportError] = useState<DocumentImportError | null>(null);
@@ -181,9 +184,11 @@ export function CollaboraFramingReplaceConnector({
     // Active-edit block (FR-013) and content/type rejections (FR-006/FR-012) arrive
     // as BAD_USER_INPUT ValidationExceptions carrying a user-readable message — the
     // client can't know lock state itself, so surface the server's message verbatim.
+    // The native server's message can be a machine code (an upload refusal such as FILE_TOO_LARGE), so a native
+    // error is worded by the shared translation instead; its field messages still come through verbatim there.
     const graphQLMessage = graphQLError?.message;
     if (graphQLMessage) {
-      setServerErrorMessage(graphQLMessage);
+      setServerErrorMessage(isNativeErrorCode(code) ? describeServerError(err, graphQLMessage) : graphQLMessage);
       return;
     }
     // Un-coded failure (e.g. a pure networkError, or a non-Apollo throw): show a
