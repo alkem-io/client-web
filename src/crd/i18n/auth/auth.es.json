@@ -47,7 +47,8 @@
   },
   "verification": {
     "title": "Verifica tu correo electrónico",
-    "intro": "Revisa tu bandeja de entrada para ver un correo con instrucciones para verificar tu dirección."
+    "intro": "Revisa tu bandeja de entrada para ver un correo con instrucciones para verificar tu dirección.",
+    "unverifiedNotice": "Tu dirección de correo electrónico aún no está verificada, por lo que no puedes iniciar sesión. Te hemos enviado un nuevo correo con un enlace de verificación. Ábrelo y vuelve a iniciar sesión. Si no ha llegado, revisa tu carpeta de spam o envíalo de nuevo aquí abajo."
   },
   "verificationReminder": {
     "title": "Verifica tu correo electrónico",

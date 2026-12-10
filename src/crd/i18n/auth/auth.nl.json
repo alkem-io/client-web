@@ -47,7 +47,8 @@
   },
   "verification": {
     "title": "Verifieer je e-mail",
-    "intro": "Controleer je inbox voor een e-mail met instructies om je adres te verifiëren."
+    "intro": "Controleer je inbox voor een e-mail met instructies om je adres te verifiëren.",
+    "unverifiedNotice": "Je e-mailadres is nog niet geverifieerd, dus je kunt nog niet inloggen. We hebben je een nieuwe e-mail met een verificatielink gestuurd. Open die en log daarna opnieuw in. Niets ontvangen? Controleer je spammap of verstuur de e-mail hieronder opnieuw."
   },
   "verificationReminder": {
     "title": "Verifieer je e-mail",
