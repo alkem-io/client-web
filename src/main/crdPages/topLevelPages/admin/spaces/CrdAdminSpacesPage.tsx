@@ -1,11 +1,10 @@
-import { Settings2, SlidersHorizontal } from 'lucide-react';
+import { Settings2, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   refetchPlatformAdminSpacesListQuery,
   useNativeAdminUpdateSpaceHandleMutation,
   usePlatformAdminSpacesListQuery,
-  useV2DeleteHostedSpaceMutation,
   useV2SetSpaceStatusMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { SpaceStatus } from '@/core/apollo/generated-v2/graphql-schema';
@@ -17,6 +16,7 @@ import { VisibilityChipCell, type VisibilityChipTone } from '@/crd/components/ad
 import { SpaceSettingsDialog } from '@/crd/components/admin/spaces/SpaceSettingsDialog';
 import { Button } from '@/crd/primitives/button';
 import useCanManageLicensePlans from '@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans';
+import { SpaceDeleteConfirmation } from '@/main/crdPages/topLevelPages/spaceSettings/SpaceDeleteConfirmation';
 import { usePendingRows } from '../_shared/usePendingRows';
 import { usePromotion } from '../_shared/usePromotion';
 import { useAdminListSearch } from '../useAdminListSearch';
@@ -43,12 +43,7 @@ const CrdAdminSpacesPage = () => {
     if (after) fetchMore({ variables: { after } }).catch(() => {});
   }, [after, fetchMore]);
 
-  // The client's held deleteSpace write (WP-W2): refused as not available yet until the server serves it.
-  const [deleteSpace] = useV2DeleteHostedSpaceMutation({
-    refetchQueries: [refetchPlatformAdminSpacesListQuery()],
-    awaitRefetchQueries: true,
-    onCompleted: () => notify(tApp('pages.admin.space.notifications.space-removed'), 'success'),
-  });
+  const [pendingDelete, setPendingDelete] = useState<AdminSpaceRow | null>(null);
 
   // 027-platform-role-redesign (T013, FR-020): the single
   // `updateSpacePlatformSettings` mutation is gone — visibility and alias are
@@ -192,13 +187,33 @@ const CrdAdminSpacesPage = () => {
                 <SlidersHorizontal aria-hidden="true" className="size-4" />
               </Button>
             )}
+            {row.canDelete && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="text-destructive hover:text-destructive"
+                aria-label={t('table.delete')}
+                onClick={() => setPendingDelete(row)}
+              >
+                <Trash2 aria-hidden="true" className="size-4" />
+              </Button>
+            )}
           </>
         )}
-        onDelete={row => {
-          void deleteSpace({ variables: { id: row.id } });
-        }}
-        canDelete={row => row.canDelete}
       />
+
+      {pendingDelete && (
+        <SpaceDeleteConfirmation
+          spaceId={pendingDelete.id}
+          title={t('table.deleteTitle', { name: pendingDelete.name })}
+          description={t('table.deleteDescription')}
+          confirmLabel={t('table.delete')}
+          refetchQueries={[refetchPlatformAdminSpacesListQuery()]}
+          onClose={() => setPendingDelete(null)}
+          onDeleted={() => notify(tApp('pages.admin.space.notifications.space-removed'), 'success')}
+        />
+      )}
 
       <SpaceSettingsDialog
         open={Boolean(settingsSpace)}

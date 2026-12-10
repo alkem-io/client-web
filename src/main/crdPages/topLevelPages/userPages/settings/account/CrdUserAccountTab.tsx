@@ -1,10 +1,9 @@
 import type { ApolloError } from '@apollo/client';
 import { useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useDeleteVirtualContributorOnAccountMutation } from '@/core/apollo/generated/apollo-hooks';
 import {
   useV2DeleteHostedCatalogueMutation,
-  useV2DeleteHostedSpaceMutation,
+  useV2ParkActorMutation,
   useV2UserAccountTabQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
@@ -16,10 +15,11 @@ import type { AccountResourceGroupId } from '@/crd/components/contributor/settin
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { CrdCreateInnovationHubDialog } from '@/main/crdPages/innovationHub/CrdCreateInnovationHubDialog';
 import { CrdCreateInnovationPackDialog } from '@/main/crdPages/innovationPack/CrdCreateInnovationPackDialog';
+import { CrdCreateSpaceDialog } from '@/main/crdPages/topLevelPages/createSpace/CrdCreateSpaceDialog';
 // TEMP fallback: the VC creation wizard still opens the existing flow until its
 // CRD port lands (spec 097-crd-user-settings). Create Space / Innovation Pack /
 // Innovation Hub are migrated to CRD dialogs (specs 105 + 109).
-import { CrdCreateSpaceDialog } from '@/main/crdPages/topLevelPages/createSpace/CrdCreateSpaceDialog';
+import { SpaceDeleteConfirmation } from '@/main/crdPages/topLevelPages/spaceSettings/SpaceDeleteConfirmation';
 import { CrdVCCreationWizardDialog } from '@/main/crdPages/topLevelPages/vcPages/creationWizard/CrdVCCreationWizardDialog';
 import useCanEditUserSettings from '../../useCanEditUserSettings';
 import useUserPageRouteContext from '../../useUserPageRouteContext';
@@ -66,12 +66,7 @@ const CrdUserAccountTab = () => {
   const handleError = useApolloErrorHandler();
   const reportError = (error: ApolloError) => handleError(error);
   const deleted = () => notify(t('shared.account.deleteSuccess'), 'success');
-  const [deleteSpace, { loading: deletingSpace }] = useV2DeleteHostedSpaceMutation({
-    refetchQueries: ['V2UserAccountTab'],
-    onCompleted: deleted,
-    onError: reportError,
-  });
-  const [deleteVc, { loading: deletingVc }] = useDeleteVirtualContributorOnAccountMutation({
+  const [deleteVc, { loading: deletingVc }] = useV2ParkActorMutation({
     refetchQueries: ['V2UserAccountTab'],
     onCompleted: deleted,
     onError: reportError,
@@ -82,7 +77,7 @@ const CrdUserAccountTab = () => {
     onCompleted: deleted,
     onError: reportError,
   });
-  const deletingAny = deletingSpace || deletingVc || deletingCatalogue;
+  const deletingAny = deletingVc || deletingCatalogue;
   // Create opens its dialog while the account still has an available entitlement, else the contact offer.
   const tryCreate = (resourceKey: AccountResourceGroupId, openDialog: () => void) => () => {
     if (!props.groups.find(group => group.groupId === resourceKey)?.isEntitled) {
@@ -104,16 +99,15 @@ const CrdUserAccountTab = () => {
   const props = mapUserAccountToViewProps(account, loading, t, callbacks);
 
   const handleConfirmDelete = () => {
-    if (!pendingDelete) return;
+    if (!pendingDelete || pendingDelete.kind === 'space') return;
     const { kind, id } = pendingDelete;
     const done = () => setPendingDelete(null);
     startTransition(() => {
       if (kind === 'virtualContributor') {
-        void deleteVc({ variables: { virtualContributorData: { ID: id } } }).finally(done);
+        void deleteVc({ variables: { id } }).finally(done);
         return;
       }
-      const remove = kind === 'space' ? deleteSpace : deleteCatalogue;
-      void remove({ variables: { id } }).finally(done);
+      void deleteCatalogue({ variables: { id } }).finally(done);
     });
   };
 
@@ -149,19 +143,31 @@ const CrdUserAccountTab = () => {
           />
         )}
       </div>
-      <ConfirmationDialog
-        open={Boolean(pendingDelete)}
-        onOpenChange={open => {
-          if (!open && !deletingAny) setPendingDelete(null);
-        }}
-        variant="destructive"
-        title={t('user.account.deleteDialog.title')}
-        description={t('user.account.deleteDialog.description', { name: pendingDelete?.name ?? '' })}
-        confirmLabel={t('user.account.deleteDialog.confirm')}
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setPendingDelete(null)}
-        loading={deletingAny}
-      />
+      {pendingDelete?.kind === 'space' ? (
+        <SpaceDeleteConfirmation
+          spaceId={pendingDelete.id}
+          title={t('user.account.deleteDialog.title')}
+          description={t('user.account.deleteDialog.description', { name: pendingDelete.name })}
+          confirmLabel={t('user.account.deleteDialog.confirm')}
+          refetchQueries={['V2UserAccountTab']}
+          onClose={() => setPendingDelete(null)}
+          onDeleted={deleted}
+        />
+      ) : (
+        <ConfirmationDialog
+          open={Boolean(pendingDelete)}
+          onOpenChange={open => {
+            if (!open && !deletingAny) setPendingDelete(null);
+          }}
+          variant="destructive"
+          title={t('user.account.deleteDialog.title')}
+          description={t('user.account.deleteDialog.description', { name: pendingDelete?.name ?? '' })}
+          confirmLabel={t('user.account.deleteDialog.confirm')}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setPendingDelete(null)}
+          loading={deletingAny}
+        />
+      )}
       <ConfirmationDialog
         open={Boolean(noEntitlementResource)}
         onOpenChange={open => {

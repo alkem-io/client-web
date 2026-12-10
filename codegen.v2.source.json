@@ -18,10 +18,10 @@
     "homeData": "61086fe425274f70344f4b786c206e98b53fc92e",
     "settings": "320228189ed758e1ba21d95b66cd9607e695f221 source changes already present in newer exact71f8; never overwrite those pages with older WIP"
   },
-  "serverCommit": "7eac842e3d9706aa061ca1aa928b52cab530fe3b",
-  "schemaPath": "internal/adapter/graphql/schema/*.graphql from alkem-io/server-go, plus schemaComposition.heldWriteOverlay for client generation",
+  "serverCommit": "175f7465b977146a8e7d7ce657deb8cc2248ae91",
+  "schemaPath": "internal/adapter/graphql/schema/*.graphql from alkem-io/server-go as served at schemaComposition.served",
   "schemaFiles": {
-    "internal/adapter/graphql/schema/actors.graphql": "484076e0a587a120196219b08a1f1434b3246edd5ac09a577f2bd9f93db6cd26",
+    "internal/adapter/graphql/schema/actors.graphql": "5f06fab5cbc8af350e933bb4e3f7b1bfa21b96cf3af408a56a729ae7b89aa3ec",
     "internal/adapter/graphql/schema/admin.graphql": "546b34568b0c2c00833f45ca32f37858864e743e4d718cdfc09eb557a0f5720e",
     "internal/adapter/graphql/schema/boot.graphql": "b5d624d1aa89c410d155005baeeca02d9de8d8e98554d04e4dfc093e355eed55",
     "internal/adapter/graphql/schema/catalogue_writes.graphql": "e49760a8fe843a8264249d674b21f9c8fdd87a38057c418dc796b7c7240f780a",
@@ -39,7 +39,7 @@
     "internal/adapter/graphql/schema/public.graphql": "7d26790fa9189ffb751429013219448f2580a7a750c69bc15fcbb514c301ca14",
     "internal/adapter/graphql/schema/search.graphql": "a53d3b3d858e023e2f74baa4d5c5c06fbbad7288536370be77145a5dd06cdfe2",
     "internal/adapter/graphql/schema/space_writes.graphql": "07665ce22da675615d4b09527dad11732dac5ed2fb5f259b9ddd0412d572ff96",
-    "internal/adapter/graphql/schema/spaces_move.graphql": "b6b1d70ac1ff67ec7535faaa5c369b8b2ad1288d322173be4bf0ce9f665a61b0",
+    "internal/adapter/graphql/schema/spaces_move.graphql": "6f9257a2179fc8a48f75e923fe64f4a7da7945e0341deeb4b4a379ecb374d1d9",
     "internal/adapter/graphql/schema/stages.graphql": "653a6f1b8ebb85945cc17f0fb9df04e475467b7010027baaa7db140e961ca578",
     "internal/adapter/graphql/schema/subscription.graphql": "4643ba5aecafa92b3cf69e429ef29768f98ac5a49e4a275fe840647ec29c19db",
     "internal/adapter/graphql/schema/templates.graphql": "b6f0b3050190ff8539bd8a2e2ec8d68da551adf0454a0683baf0e3b3fbac8c28",
@@ -71,7 +71,7 @@
     "src/domain/platformAdmin/domain/licensing/NativeAdminPlans.v2.graphql": "5659a3a9b1d8b88a32e4279dca2d07f676dd7927e1614e375ba5b4c78cdacd23",
     "src/domain/platformAdmin/domain/licensing/NativeLicensingPrivileges.v2.graphql": "31e8cb7375c7832a86c70b0068a6849860ce31238620d419b38e73a572fb1945",
     "src/domain/platformAdmin/domain/space/platformAdminSpacesList.v2.graphql": "5c77eec2fb8ff36b9ecc3035ace8a1a48eb17324c8aa92941d2dd31bc5526124",
-    "src/domain/platformAdmin/domain/users/NativeAdminUsers.v2.graphql": "94ffe00087e674c45989f88c0971b0a89c00df8578a6cdb98879f78d1b86faf2",
+    "src/domain/platformAdmin/domain/users/NativeAdminUsers.v2.graphql": "9055f3c65812322cb27bf7e1327c483f2a379be34461574cbfd1acc1302c1f48",
     "src/domain/platformAdmin/domain/users/emailChange/AdminUserEmailHistory.v2.graphql": "033183266bc44d2b0f768dd5c5ceec5e0b6ce6ed88bb0fcdd78a01f1e485a991",
     "src/domain/platformAdmin/management/authorization/graphql/PlatformRoleReaders.v2.graphql": "33b35287a8c157384efebe9b08f38fe44798d553f07403ce5a97fba3d1f6a996",
     "src/domain/space/components/CreateSpace/hooks/CreateSpaceVisualConstraints.v2.graphql": "24cbbc49bcc6ed185e33ef575ceb5deafdf2d2089503b5d52fc61c5bca66d165",
@@ -85,13 +85,13 @@
     "src/domain/space/queries/SelectionMembers.v2.graphql": "ecfd93f2e85ea0e2468acce75e746e3af66e3e8902c4dd4a16116d42431dda1f",
     "src/domain/space/queries/SpaceCommunity.v2.graphql": "b14b18508a2d89ec13bf6d34bfc68212e005bbf744299703a2aea6c7b81b79ea",
     "src/domain/space/queries/SpaceLayout.v2.graphql": "5c27e64dba2b3881def967fbdca78460675d03c383cbcd42e674ef431b2f5444",
-    "src/domain/space/queries/SpacePage.v2.graphql": "776c38823fbed795423aa354bfb8bc3be635d1ef35772fc70b31bc444d50435e",
+    "src/domain/space/queries/SpacePage.v2.graphql": "102cab327e5b07c8bb0776525c838b5185b78500829e09e3859424f87457cd23",
     "src/main/crdPages/space/callout/CalloutReactions.v2.graphql": "a0f0df528e851c1d316ecbaf188b5aacc4adacc57d9eef2a7c4d86b977b71cc2",
     "src/main/crdPages/space/callout/CalloutWrites.v2.graphql": "5c2ec75c716d5480c66908e3645c5b518ad0f3fd0347d62feb1fa28e59451ff8",
     "src/domain/space/queries/SpaceTags.v2.graphql": "648e11618116b2cdea51cffd8d081dc653d87c17797d844943a92b8a2756c49e",
     "src/domain/spaceAdmin/SpaceAdminCommunity/native/SpaceCommunityAdmin.v2.graphql": "27ef922791d58fe3151c520cac341a065ff1719a04310d3d458ac587cf867145",
     "src/domain/timeline/calendar/CalendarEvents.v2.graphql": "d326d371ef41dda1bc1358bc685619f2e4de881cee795b233c9ab69740f1a990",
-    "src/main/crdPages/dashboard/v2/V2Dashboard.v2.graphql": "255f19c9bdc5ac6d55614105cd81d4b702f6e58c1f88f2e705ba8be06e2e3a06",
+    "src/main/crdPages/dashboard/v2/V2Dashboard.v2.graphql": "aaea35736b944b306a445081cf2aa3d7f9227f5736d6c921fc36729f600b768a",
     "src/main/crdPages/dashboard/v2/V2MyTasks.v2.graphql": "2b0c9a0dc6d5b0bd7a249d8243bbecf129302b216c01cba93af55cbda9e3f362",
     "src/main/crdPages/innovationHub/v2/V2Homepage.v2.graphql": "027be0696c0e2024885d56d07b79fb48a55879f6ccb3835da7f5cc821808e5de",
     "src/main/crdPages/innovationLibrary/InnovationLibrary.v2.graphql": "59fdc64eb9dc4faedef924478a6d19a707abfcd8998df4595de8d2f51e50794c",
@@ -103,12 +103,12 @@
     "src/main/crdPages/topLevelPages/spaceSettings/about/SpaceSettingsAbout.v2.graphql": "1e1961ea3e9ffad13b38c3f753bb2761a3b197e6db4cb99917af39a8f25b22a5",
     "src/main/crdPages/topLevelPages/spaceSettings/account/SpaceSettingsAccount.v2.graphql": "bd5764815dfbff506b4b4c73e1e3ac1c236bca3e81beffdaa8664cc192a25f2d",
     "src/main/crdPages/topLevelPages/spaceSettings/settings/SpaceSettingsApplicationForm.v2.graphql": "f7a7cdce8ca869806782a965bb45f202b6ae7a2f91cd267607083ed358d05401",
-    "src/main/crdPages/topLevelPages/spaceSettings/settings/SpaceSettingsDeleteSpace.v2.graphql": "0a03b30d1b97595ecbf4f1f6d10f1fec89d99d7721a758699364770a0d9fd9c5",
+    "src/main/crdPages/topLevelPages/spaceSettings/settings/SpaceSettingsDeleteSpace.v2.graphql": "7372522807aeab2b0f201e613e0e5f23859a10e4399f547a36ed10947055f9f6",
     "src/main/crdPages/topLevelPages/spaceSettings/settings/SpaceSettingsSettings.v2.graphql": "ab0d18f232f6d4d4e5f9b41ecc6d2338b3e9b9d55150fbb3a2573f46ff49c640",
     "src/domain/storage/StorageBucket/SpaceStorage.v2.graphql": "7cc725346fec11febca0ae13d703b92e022a2af63aa6eb1640b6b55273b2a660",
     "src/main/crdPages/topLevelPages/spaceSettings/storage/SpaceStorageFiles.v2.graphql": "89df990a0d8f47d32327fb3aa2577b14e2397ef16f9da0900480a74f586a2b9c",
     "src/main/crdPages/topLevelPages/spaceSettings/subspaces/CreateSubspaceRoot.v2.graphql": "6363f6566dd49fea23fd8f34352197e93a38fef41df9946cb9e2c7f128ad1c57",
-    "src/main/crdPages/topLevelPages/spaceSettings/subspaces/SpaceSettingsSubspaces.v2.graphql": "26b9cc569f9c32d41b99784efac94bbd4b190743f62d1c3510ede578a1a55af8",
+    "src/main/crdPages/topLevelPages/spaceSettings/subspaces/SpaceSettingsSubspaces.v2.graphql": "ff7b718cadde90fae1351f1828fc050c73e662d637149370121b365bfacd2ed9",
     "src/main/crdPages/topLevelPages/userPages/settings/account/UserAccountTab.v2.graphql": "40f93068b59c48964903146b1528fa176a8cf02d16e9af0ed90ced26d3d0c535",
     "src/main/crdPages/topLevelPages/userPages/settings/assistant/UserAssistantTab.v2.graphql": "15ba48156147cf7afea98f62c66eb918dd04cf89f6c778d844d7da01dbd83989",
     "src/main/crdPages/topLevelPages/userPages/settings/membership/UserMembershipTab.v2.graphql": "9ff6b4cee1718b5d0dcd82e387afd2617ddfcf389f49cf8ebc58b0cf499c22cd",
@@ -136,7 +136,7 @@
     "src/domain/innovationHub/InnovationHubsSettings/NativeHub.v2.graphql": "a959d2b135a3d7fe0e5f3216912d40989206368841a2e994d6315780105ab9e0",
     "src/domain/platformAdmin/domain/NativeAdminCatalogues.v2.graphql": "cba47f399dc1de2ee7256303a3f68f97ed0a0e4ef0885e9050d4543bec3ab599",
     "src/domain/platformAdmin/domain/SetPromotion.v2.graphql": "d26e7775649bc16b7a5d4ba3aa49f9755e717172efd4991bb2f641ced9772841",
-    "src/domain/platformAdmin/domain/organizations/NativeAdminOrganizations.v2.graphql": "408ea2d498cd1697613ff9820379cfee3b7d14433b8c0b5d87cff52b37fe8e8b",
+    "src/domain/platformAdmin/domain/organizations/NativeAdminOrganizations.v2.graphql": "5de0c5a9463231cbcf27a79032e893ffd5330e087722e90bdccbaba86e5cc390",
     "src/domain/platformAdmin/domain/space/adminSpaceNative.v2.graphql": "b9251abd47cbf447c5c95d308943e153b3cc57408b5da67e5abada6458d669b7",
     "src/domain/platformAdmin/domain/users/NativeAdminUser.v2.graphql": "d2e399cfc165dbdf3e511d3131f59d94f7fd67394e4ca424c7bbe3e99924af26",
     "src/domain/platformAdmin/domain/users/emailChange/NativeAdminChangeEmail.v2.graphql": "2280cbebe0147b0653a4e836b929133c5afcbd35a32be3e6d09a94f8fc507813",
@@ -161,16 +161,17 @@
     "src/main/crdPages/topLevelPages/userPages/settings/security/NativeMcpApiKeys.v2.graphql": "140d877848964cba9e75f42e09d131e15d1d16c9cae5bf0ed5101385ecac49b7",
     "src/main/crdPages/topLevelPages/vcPages/creationWizard/VcWizardSpaces.v2.graphql": "540a0ad9d396aab4b8bdc838b5c4bbc993bb9a79ee184478420c91233369c7f5",
     "src/main/ui/layout/SecondFactorRequirement.v2.graphql": "b18a28a525a0977a7ac51468db18c9374eab5dc36fb27bfce7623933b7bc8998",
-    "src/main/userMessaging/ResetGuidanceConversation.v2.graphql": "c75721c536de71b3599c7cf54ae817c486c8c7c2298a6aafd6402175010103ae"
+    "src/main/userMessaging/ResetGuidanceConversation.v2.graphql": "c75721c536de71b3599c7cf54ae817c486c8c7c2298a6aafd6402175010103ae",
+    "src/main/crdPages/topLevelPages/userPages/settings/notifications/NotificationGroupsViewerRoles.v2.graphql": "21e07010f49e3f609f55a68c0ec4c51cbefd0a01ea856ca2ce00ae82c8b78b87"
   },
   "outputs": {
     "src/core/apollo/generated-v2/apollo-helpers.ts": "0382ad985b58d92b87ffa13a00ff574a9268715ca6ddbdfe376c85e29efacd67",
-    "src/core/apollo/generated-v2/apollo-hooks.ts": "ea88901711db7278288421b4f764236f83b661d5e5e7cd9e5636131bce519358",
-    "src/core/apollo/generated-v2/graphql-schema.ts": "6cc707468bbd931fb0b9932dc710c593d514035f9fe8574ea121a7430d45391f",
+    "src/core/apollo/generated-v2/apollo-hooks.ts": "c7534ed2be9756f753c738ad2b1431efba6a070443f687d8eb7d6576891a6927",
+    "src/core/apollo/generated-v2/graphql-schema.ts": "b9464a508690cba1ae2d31ef98e215a4e8bd05c344038716dde19fc09aee2d20",
     "src/core/apollo/generated-v2/legacy-vocabulary.ts": "6a27a8f49ac14e150b8df9451f38a1ec38eba1b4af9a23943cfbeda716a102d2",
     "src/core/apollo/generated-v2/possible-types.ts": "636ea3a8ac57a5fdf259d5f48067de112b64550697699eb5de037e9548af74a9"
   },
-  "recipe": "Copy the 24 served SDL files identified by schemaComposition.served and write schemaComposition.heldWriteOverlay.lines as newline-terminated lines to its extensionFile. Set CODEGEN_V2_SCHEMA to that directory/*.graphql and run pnpm run codegen:way-back. The otherServers and heldArgumentOverlay entries are historical.",
+  "recipe": "Set CODEGEN_V2_SCHEMA to the 24 served SDL files identified by schemaComposition.served and run pnpm run codegen:way-back. The otherServers and heldArgumentOverlay entries are historical.",
   "runtime": {
     "node": "26.13.1",
     "pnpm": "12.23.0"
@@ -427,15 +428,8 @@
     }
   },
   "schemaComposition": {
-    "status": "Wave 4 served SDL with the existing held deleteSpace extension. The updateTemplate argument overlay and server-file overrides below describe historical generation inputs only.",
-    "served": "alkem-io/server-go develop (informational commit 7eac842e3d9706aa061ca1aa928b52cab530fe3b). The authoritative SHA-256 is 34a7cf67a6d7bc61979e3868e20b4c3cf8a881cb803352dfb19c908baf6a0563, computed from the 24 files in schemaFiles concatenated in sorted filename order.",
-    "designAdditionsSha256": "52c356196e4fef5630e2848ce14c0c5a5a63a8124c01199ad5f91d2f974a3fd2",
-    "designAdditionsSource": "schemaComposition.heldWriteOverlay alone",
-    "heldWriteOverlay": {
-      "extensionFile": "zz-client-held-writes.graphql",
-      "operations": ["SpaceSettingsDeleteSpace", "DeleteSpaceSettingsSubspace", "V2DeleteHostedSpace"],
-      "lines": ["extend type Mutation { deleteSpace(id: UUID!): DeleteResult! }"]
-    },
+    "status": "No held extension: WP-W2D serves deleteSpace (see nativeSpaceDeletion). The updateTemplate argument overlay and server-file overrides below describe historical generation inputs only.",
+    "served": "alkem-io/server-go wave-5 (PR #7), informational commit 175f7465b977146a8e7d7ce657deb8cc2248ae91. The authoritative SHA-256 is 577d5f52ebb9f535f59c2518b0bce7feb3a968a909847588262d93ef8a1c737f, computed from the 24 files in schemaFiles concatenated in sorted filename order.",
     "otherServers": {
       "Forum read (rf1-forum-read)": {
         "serverCommit": "8f5509aa6cd3d38e8890434f461932413a2e9b99",
@@ -878,7 +872,7 @@
       "src/domain/timeline/calendar/CalendarEvents.v2.graphql": "ae7bf02870e3744ef689e5318bc50165db0a930c988256a4f6d1936d85d4a361",
       "src/main/crdPages/post/PostContribution.v2.graphql": "6c50175fc1e9fc5a105a381645aeb50df55577790aea351580639992f340092a"
     },
-    "generation": "Stock codegen:way-back on the composed SDL. The replaced legacy documents and their generated bindings are removed."
+    "generation": "Stock codegen:way-back on the composed SDL. WP-W7C generates the shared KEPT operation directly from the served SDL."
   },
   "calloutResponsesNative": {
     "decision": "User 2026-12-03 (\"callouts are URGENT\", \"I DID NOT mean do some of it\"): callout responses are created natively by createPost under the callout post (memo/whiteboard/office document responses, form responses), an office import creates the blank response and replaces its content through the existing office replacement upload, a document rename is updateDocument, form summaries and response pages read the form post (can.readAllResponses/moderateResponses, FormContent counts, responses), and a callouts set is the space feed; link creation shows not available yet until the server resolves the link role by name.",
@@ -1012,7 +1006,7 @@
     "serverCommit": "8a6b484180509a381810232f847d4a0b1b01e495",
     "composedSDL": {
       "sha256": "afd507dfdd34151538ce3057fce8dd6da492aaac99d12bb6b2552b301ee3f46f",
-      "source": "Served SDL at serverCommit and two existing held mutations for unrelated client generation. Add the deleteSpace overlay from schemaComposition.heldWriteOverlay and type RetireResult { id: UUID! } plus extend type Mutation { retireVirtualContributor(id: UUID!): RetireResult! } in zz-client-held-retire.graphql. The audit operations use only served fields."
+      "source": "Historical audit generation used the served SDL and the client deleteSpace and retireVirtualContributor overlays. WP-W7C serves hosted VC parking through parkActor directly."
     },
     "operationFiles": {
       "src/domain/community/pendingMembership/PendingMemberships.v2.graphql": "162478bf4ff8d83f63853425004e62eaf2d476affa5baa464964637fe0546f04",
@@ -1037,13 +1031,13 @@
     "generation": "Run codegen:v2 against the served SDL and schemaComposition.heldWriteOverlay, applying only the delta for these two operation documents."
   },
   "nativeLastSixOperations": {
-    "decision": "The last six legacy operations outside transfers move to the native API: admin space visibility is setSpaceStatus with the declared lifecycle event (L046), platform admin access and the assistant gate read the foundation viewer's platformPrivileges and platformRoles, the user's assistant grant reads User.assistantCapabilities, the account's own deletion is parkActor in SCRUB mode (FC-I3), and a hosted VC's delete is retireVirtualContributor (L128, S19-DELETE-TOMBSTONE). USER 2026-12-03: \"delete user and VC goes to wave4\" and \"and Platform assistant access\": those three stay on their legacy calls until wave 4.",
+    "decision": "The last six legacy operations outside transfers move to the native API: admin space visibility is setSpaceStatus with the declared lifecycle event (L046), platform admin access and the assistant gate read the foundation viewer's platformPrivileges and platformRoles, the user's assistant grant reads User.assistantCapabilities, self-deletion and hosted VC deletion now use parkActor in KEPT mode (WP-W7C, L119/L128, FC-I3, S08-ACTOR-DELETION-PARKING).",
     "serverCommit": "c0c86b4da9eee6fbd7b603c2ff0b7af9a2ea7e23",
     "operationFiles": {
       "src/domain/platformAdmin/domain/space/adminSpaceNative.v2.graphql": "b9251abd47cbf447c5c95d308943e153b3cc57408b5da67e5abada6458d669b7",
       "src/main/crdPages/topLevelPages/userPages/settings/assistant/UserAssistantTab.v2.graphql": "15ba48156147cf7afea98f62c66eb918dd04cf89f6c778d844d7da01dbd83989"
     },
-    "generation": "Stock codegen:way-back on the collector SDL at 48052ce78b86e420afe5bdad2401a7db95a3bef1 with the held write and argument overlays and the serverCommit SDL change (setSpaceStatus, retireVirtualContributor, RetireResult). The replaced legacy documents and their generated bindings are removed."
+    "generation": "Stock codegen:way-back on the collector SDL at 48052ce78b86e420afe5bdad2401a7db95a3bef1 with the held write and argument overlays and the serverCommit SDL change (setSpaceStatus, retireVirtualContributor, RetireResult). WP-W7C generates the shared KEPT operation directly from the served SDL."
   },
   "nativeAccountTransfers": {
     "decision": "WP-W2T / S03-W2T-TRANSFERS-WAVE3A (L069/L126): one native account transfer for root spaces, innovation packs, innovation hubs and virtual contributors.",
@@ -1161,5 +1155,22 @@
       "src/main/crdPages/templates/ManagedTemplates.v2.graphql": "df9fe0203c910482d22a926d7d174e302e4e1132a9c7b55b3ebae7735fadc507"
     },
     "generation": "Generate v2 bindings with the old and new template SDL and operation document. Apply the resulting template schema and operation delta to the committed generated-v2 files."
+  },
+  "nativeActorParking": {
+    "decision": "WP-W7C, FC-I3 and S08-ACTOR-DELETION-PARKING. One served KEPT operation for self-deletion and both hosted VC account dialogs.",
+    "serverCommit": "d7d2eb596ef39527697a12df5a14f7034c7092e2",
+    "operationFiles": {
+      "src/main/crdPages/topLevelPages/userPages/settings/account/ParkActor.v2.graphql": "d9f1b1aa68c4a9e82bab6cbc61a326608856716b8535bf23731a293ebf6da8eb"
+    },
+    "generation": "Stock codegen:v2 operation plugins scoped to the served SDL and KEPT document. The parkActor SDL is unchanged."
+  },
+  "nativeSpaceDeletion": {
+    "decision": "WP-W2D, spec 025 FR-001 and FR-008, FC-R1 and FC-R2: every delete control reads the preflight before one deleteSpace mutation.",
+    "serverBase": "c3dc4d2aaae8f1fdbbf0b699f1d15699a74e3cc6",
+    "operationFiles": {
+      "src/main/crdPages/topLevelPages/spaceSettings/SpaceDeletePreflight.v2.graphql": "94461b0f9ea00a7a7cd3faeccdefe81775cf8a70ff58395cc066cc76df15e17f",
+      "src/main/crdPages/topLevelPages/userPages/settings/account/UserAccountTab.v2.graphql": "40f93068b59c48964903146b1528fa176a8cf02d16e9af0ed90ced26d3d0c535"
+    },
+    "generation": "Generate against the served Wave 5 SDL identified by schemaComposition.served. The deleteSpace mutation is served directly."
   }
 }

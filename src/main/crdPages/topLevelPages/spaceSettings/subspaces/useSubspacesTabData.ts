@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  useDeleteSpaceSettingsSubspaceMutation,
   usePinSpaceSettingsSubspaceMutation,
   useReorderSpaceSettingsSubspacesMutation,
   useSetSpaceSettingsSubspaceDefaultTemplateMutation,
@@ -27,7 +26,6 @@ export type UseSubspacesTabDataResult = {
   onReorder: (subspaceIds: string[]) => void;
   onChangeDefaultTemplate: () => void;
   pendingDelete: { id: string; name: string } | null;
-  confirmDelete: () => void;
   cancelDelete: () => void;
   saveAsTemplateSubspaceId: string | null;
   closeSaveAsTemplate: () => void;
@@ -74,11 +72,6 @@ export function useSubspacesTabData(spaceId: string): UseSubspacesTabDataResult 
   const subspaceTemplateChoices =
     templatesData?.templates.map(template => ({ id: template.id, name: template.about.displayName ?? '' })) ?? [];
 
-  const [deleteSpace] = useDeleteSpaceSettingsSubspaceMutation({
-    refetchQueries: SUBSPACE_LIST,
-    awaitRefetchQueries: true,
-    onError: handleError,
-  });
   const [pinSubspace] = usePinSpaceSettingsSubspaceMutation({
     refetchQueries: SUBSPACE_LIST,
     awaitRefetchQueries: true,
@@ -112,13 +105,6 @@ export function useSubspacesTabData(spaceId: string): UseSubspacesTabDataResult 
     }
   };
 
-  const confirmDelete = () => {
-    if (pendingDelete) {
-      void deleteSpace({ variables: { id: pendingDelete.id } });
-      setPendingDelete(null);
-    }
-  };
-
   const cancelDelete = () => {
     setPendingDelete(null);
   };
@@ -146,7 +132,6 @@ export function useSubspacesTabData(spaceId: string): UseSubspacesTabDataResult 
     onReorder,
     onChangeDefaultTemplate: () => setSelectDefaultTemplateOpen(true),
     pendingDelete,
-    confirmDelete,
     cancelDelete,
     saveAsTemplateSubspaceId,
     closeSaveAsTemplate: () => setSaveAsTemplateSubspaceId(null),
