@@ -27,6 +27,7 @@ import { CrdEmailVerificationRequiredPage } from './CrdEmailVerificationRequired
 import { flowDescriptorAdapter } from './flowDescriptorAdapter';
 import { buildOidcRestartHref } from './oidcRestartHref';
 import { invokePasskeyTrigger } from './passkeyTrigger';
+import { buildPendingSignInFlowHref } from './pendingSignInLinks';
 import { useTranslateDescriptor } from './useKratosMessageCopy';
 
 // Kratos returns this when registration is attempted with an email that already
@@ -272,8 +273,10 @@ function CrdSignUpPage({ lockAcceptedTerms }: CrdSignUpPageProps) {
             // CTA, regardless of arrival origin — only the signpost is FR-014-gated.
             providerContinuation={isProviderArrivalFlow(registrationFlow)}
             signInHref={
-              // Carry the destination into the sign-in link so a user who
-              // switches from sign-up to sign-in keeps it.
+              // A sign-up that is part of a sign-in (it carries the pending sign-in as
+              // `return_to`) goes back to that sign-in; otherwise carry the destination
+              // so a user who switches from sign-up to sign-in keeps it.
+              buildPendingSignInFlowHref('login', registrationFlow?.return_to) ??
               buildLoginUrl(returnUrl ?? storedReturnUrl)
             }
             termsOfUseHref={locations?.terms ?? '#'}

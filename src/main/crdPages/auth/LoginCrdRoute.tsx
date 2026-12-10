@@ -34,6 +34,7 @@ import { AuthFlowContext, AuthShellWrapper } from './AuthShellWrapper';
 import { flowDescriptorAdapter } from './flowDescriptorAdapter';
 import { buildOidcRestartHref } from './oidcRestartHref';
 import { invokePasskeyTrigger, translatePasskeyError } from './passkeyTrigger';
+import { buildPendingSignInFlowHref } from './pendingSignInLinks';
 import { useKratosMessageCopy, useTranslateDescriptor } from './useKratosMessageCopy';
 
 const EMAIL_NOT_VERIFIED_MESSAGE_ID = 4000010;
@@ -100,7 +101,12 @@ function CrdLoginPage({ flow }: { flow?: string }) {
   // show this card in the app's WebView (the shell's degraded fallback, notices)
   // the link would just reopen sign-in. People sign up from the sign-in sheet.
   const signUpReturnUrl = returnUrlFromParam ?? storedReturnUrl;
-  const signUpHref = isAppMode() ? undefined : signUpReturnUrl ? buildSignUpUrl(signUpReturnUrl) : AUTH_SIGN_UP_PATH;
+  // Inside a sign-in, a sign-up keeps the pending sign-in (the flow's `return_to`), so a person who
+  // switches to sign-up still finishes where the sign-in started, the app included.
+  const signUpHref = isAppMode()
+    ? undefined
+    : (buildPendingSignInFlowHref('registration', loginFlow?.return_to) ??
+      (signUpReturnUrl ? buildSignUpUrl(signUpReturnUrl) : AUTH_SIGN_UP_PATH));
   const platformOrigin = usePlatformOrigin();
   // The login-backoff proxy (kratos-webhooks) 303s a locked-out browser to a
   // flow-less `/login?lockout=true&retry_after=N`. Treating that as a fresh

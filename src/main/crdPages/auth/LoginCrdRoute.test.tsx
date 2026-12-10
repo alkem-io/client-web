@@ -198,6 +198,24 @@ describe('LoginCrdRoute', () => {
     expect(screen.getByTestId('crd-login-card')).toHaveAttribute('data-signup-href', 'none');
   });
 
+  it('keeps the pending sign-in in the sign-up link of a sign-in flow', () => {
+    // The flow's return_to is the pending OIDC sign-in; a sign-up started from here must carry it,
+    // or a sign-in started by the app finishes as a web sign-in in the sign-in sheet.
+    const pending = 'https://sandbox-alkem.io/api/oidc/login?login_challenge=abc';
+    mockIsAuthenticated.mockReturnValue(false);
+    mockSearch = 'flow=login-aal1';
+    mockRealFlow = true;
+    mockFlowState = { flow: { ...passkeyLoginFlow, return_to: pending }, error: undefined, loading: false };
+
+    const { container } = renderRoute();
+
+    const hrefs = Array.from(container.querySelectorAll('a'), a => a.getAttribute('href'));
+    expect(hrefs).toContain(
+      `/ory/kratos/public/self-service/registration/browser?return_to=${encodeURIComponent(pending)}`
+    );
+    expect(hrefs).not.toContain('/sign_up');
+  });
+
   it('redirects an authenticated user away when there is no flow id', () => {
     mockIsAuthenticated.mockReturnValue(true);
 

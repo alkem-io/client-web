@@ -29,7 +29,11 @@ vi.mock('@/core/auth/authentication/utils/useSignUpReturnUrl', () => ({
 vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
   useNativeFoundation: () => ({ data: h.viewer && { viewer: h.viewer }, loading: h.loading }),
 }));
-vi.mock('@/crd/components/auth/SignUpCard', () => ({ SignUpCard: () => <div data-testid="crd-signup-card" /> }));
+vi.mock('@/crd/components/auth/SignUpCard', () => ({
+  SignUpCard: ({ signInHref }: { signInHref: string }) => (
+    <div data-testid="crd-signup-card" data-signin-href={signInHref} />
+  ),
+}));
 vi.mock('./CrdEmailVerificationRequiredPage', () => ({
   CrdEmailVerificationRequiredPage: () => <div data-testid="registration-success" />,
 }));
@@ -72,7 +76,10 @@ describe('sign-up routes inside the native app', () => {
     h.viewer = undefined;
     h.loading = false;
     replaceSpy.mockReset();
-    vi.mocked(useKratosFlow).mockClear();
+    vi.mocked(useKratosFlow).mockReset();
+    vi.mocked(useKratosFlow).mockReturnValue({ flow: undefined, loading: true } as unknown as ReturnType<
+      typeof useKratosFlow
+    >);
     vi.stubGlobal('location', {
       origin: 'https://sandbox-alkem.io',
       replace: replaceSpy,
@@ -188,6 +195,30 @@ describe('sign-up routes inside the native app', () => {
 
     expect(replaceSpy).not.toHaveBeenCalled();
     expect(screen.getByTestId('home')).toBeInTheDocument();
+  });
+
+  it('sends the sign-in link of a sign-up that is part of a sign-in back to that sign-in', () => {
+    setAppMode(false);
+    const pending = 'https://sandbox-alkem.io/api/oidc/login?login_challenge=abc';
+    vi.mocked(useKratosFlow).mockReturnValue({
+      flow: { id: 'reg-flow', return_to: pending, ui: { nodes: [], messages: [] } },
+      loading: false,
+    } as unknown as ReturnType<typeof useKratosFlow>);
+
+    renderAt('/registration?flow=reg-flow');
+
+    expect(screen.getByTestId('crd-signup-card')).toHaveAttribute(
+      'data-signin-href',
+      `/ory/kratos/public/self-service/login/browser?return_to=${encodeURIComponent(pending)}`
+    );
+  });
+
+  it('keeps the plain sign-in link when the sign-up carries no pending sign-in', () => {
+    setAppMode(false);
+
+    renderAt('/sign_up?returnUrl=%2Fspaces%2Fdemo');
+
+    expect(screen.getByTestId('crd-signup-card').getAttribute('data-signin-href')).toMatch(/^\/login/);
   });
 
   it.each(['/sign_up?returnUrl=%2Fspaces%2Fdemo', '/registration'])('renders the form on the web for %s', url => {
