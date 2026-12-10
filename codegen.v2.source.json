@@ -428,7 +428,7 @@
   },
   "schemaComposition": {
     "status": "No held extension: WP-W2D serves deleteSpace (see nativeSpaceDeletion). The updateTemplate argument overlay and server-file overrides below describe historical generation inputs only.",
-    "served": "server-go wave-5 (Wave 4 batch 2 with WP-W7C and WP-W2D), internal/adapter/graphql/schema/*.graphql",
+    "served": "server-go (alkem-io/phoenix) Wave 5 (Wave 4 batch 2 with WP-W7C and WP-W2D): the 24 internal/adapter/graphql/schema/*.graphql files listed in schemaFiles. Authoritative revision: sha256 89765e29a3d82db798d9622590c451a5c98d98fc39a84f32e36fd5fad508baa4 of those files concatenated in sorted filename order. Phoenix wave-5 commit 858d1a13946497f2eec815b3fd7d0126f2310573 produces it (informational: that branch is rebased, the content hashes identify the schema). The top-level serverCommit is the earlier Wave 4 tip pin, not this served revision.",
     "otherServers": {
       "Forum read (rf1-forum-read)": {
         "serverCommit": "8f5509aa6cd3d38e8890434f461932413a2e9b99",
@@ -1170,6 +1170,6 @@
       "src/main/crdPages/topLevelPages/spaceSettings/SpaceDeletePreflight.v2.graphql": "94461b0f9ea00a7a7cd3faeccdefe81775cf8a70ff58395cc066cc76df15e17f",
       "src/main/crdPages/topLevelPages/userPages/settings/account/UserAccountTab.v2.graphql": "40f93068b59c48964903146b1528fa176a8cf02d16e9af0ed90ced26d3d0c535"
     },
-    "generation": "Generate against the served SDL of server-go branch w2d-space-deletion. The held deleteSpace overlay is retired."
+    "generation": "Generate against the served SDL in schemaComposition.served (phoenix wave-5 858d1a13946497f2eec815b3fd7d0126f2310573 when written). The held deleteSpace overlay is retired."
   }
 }
