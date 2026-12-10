@@ -17,7 +17,7 @@ Alkemio Client Web is a React 19 + TypeScript single-page application served by 
 The completed MUI removal is recorded in `specs/111-remove-mui-library/mui-footprint-baseline.md` and `specs/111-remove-mui-library/mui-removal-inventory.md`.
 
 - Repository is large (~18k modules built); main work happens under `src/core`, `src/domain`, and `src/main`
-- Requires Node ≥24.0.0 and pnpm ≥12.23.0 (pnpm pinned to 12.23.0 via `packageManager`; Node pinned via Volta to 26.13.1)
+- Requires Node 26 (`engines.node` `^26.13.1`, enforced by pnpm via `engineStrict`) and pnpm ≥12.23.0. Node is pinned to 26.13.1 in Volta, `.nvmrc` and `.node-version`; pnpm is pinned to 12.23.0 via `packageManager`. Keep all of them, the CI workflows and the Dockerfile on the same version
 - Always use pnpm; the lockfile is authoritative
 - All commits must be signed
 
