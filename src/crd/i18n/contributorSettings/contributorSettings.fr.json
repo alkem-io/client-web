@@ -219,6 +219,10 @@
         "member": "Membre"
       },
       "leave": {
+        "stepDown": "Quitter le rôle",
+        "stepDownAria": "Quitter un rôle dans {{name}}",
+        "roleDescription": "Voulez-vous quitter le rôle {{role}} dans {{spaceName}} ?",
+        "roleSuccess": "Rôle retiré.",
         "button": "Quitter",
         "buttonAria": "Quitter {{name}}",
         "dialogTitle": "Quitter cette adhésion ?",
@@ -693,6 +697,9 @@
       }
     }
   },
+  "membershipInvitation": {
+    "spacesToJoin": "L’acceptation entraîne l’adhésion à :"
+  },
   "org": {
     "profile": {
       "identity": {
@@ -895,7 +902,6 @@
       "role": "Rôle",
       "roleMember": "Membre",
       "roleMemberLead": "Membre + Lead",
-      "spacesToJoin": "L'acceptation entraîne l'adhésion à : {{spaces}}",
       "accept": "Accepter",
       "decline": "Refuser",
       "acceptConfirmTitle": "Accepter cette invitation ?",
@@ -1083,7 +1089,8 @@
       "declineLabel": "Refuser",
       "acceptInvitationConfirmTitle": "Accepter l'invitation ?",
       "acceptInvitationConfirmBody": "Accepter l'invitation à rejoindre {{name}} ?",
-      "acceptInvitationConfirmAction": "Accepter"
+      "acceptInvitationConfirmAction": "Accepter",
+      "invitationNoLongerAvailable": "Cette invitation n’est plus disponible."
     },
     "visibility": {
       "title": "Visibilité",

@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react';
-import { useConfig } from '@/domain/platform/config/useConfig';
+import useIdentityOrigin from '@/domain/platform/routes/useIdentityOrigin';
 
 // `/login` and `/logout` removed: with the OIDC BFF on the apex
 // (`/api/auth/oidc/*` routes to alkemio-server only on `sandbox-alkem.io`),
@@ -18,11 +18,8 @@ const IdentityLocations = [
 ];
 
 const useRedirectToIdentityDomain = () => {
-  const config = useConfig();
-
-  // Kratos config for development setup is quite specific, we can't rely on it locally.
-  const identityOrigin =
-    import.meta.env.MODE === 'development' ? undefined : config.authentication?.providers[0].config.issuer;
+  const issuerOrigin = useIdentityOrigin();
+  const identityOrigin = import.meta.env.MODE === 'development' ? undefined : issuerOrigin;
 
   const isOnIdentityOrigin = window.location.origin === identityOrigin;
 
@@ -33,7 +30,7 @@ const useRedirectToIdentityDomain = () => {
         window.location.replace(`${identityOrigin}${pathname}${search}`);
       }
     }
-  }, [isOnIdentityOrigin]);
+  }, [identityOrigin, isOnIdentityOrigin]);
 };
 
 export default useRedirectToIdentityDomain;

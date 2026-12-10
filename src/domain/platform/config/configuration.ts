@@ -8,7 +8,8 @@ export interface LanguageConfig {
 export interface Configuration {
   language?: LanguageConfig;
   authentication: {
-    providers: AuthenticationProvider[];
+    providers?: AuthenticationProvider[];
+    issuer?: string;
   };
   locations: {
     environment: string;

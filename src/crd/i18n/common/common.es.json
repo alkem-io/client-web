@@ -693,9 +693,11 @@
       },
       "detailedDescription": {
         "parentLink": " en <parentlink><parenticon /> {{spaceDisplayName}}</parentlink>"
-      }
+      },
+      "formerMember": "Antiguo miembro"
     },
     "application-button": {
+      "joinPreviewUnavailable": "No se pudieron cargar los espacios a los que te unirías. Inténtalo de nuevo.",
       "acceptInvitation": {
         "full": "Estás invitado/a a convertirte en $t(common.member) de este $t(common.space), haz clic aquí para aceptar",
         "short": "Aceptar invitación"
@@ -733,6 +735,7 @@
       "goToSpace": "Ir al $t(common.space)",
       "goToSubspace": "Ir al $t(common.subspace)",
       "join": "Unirse",
+      "joinSpacesPreview": "Te unirás a estos espacios.",
       "joinSpaceFirst": {
         "full": "Para convertirte en $t(common.member) de este $t(common.subspace), primero conviértete en $t(common.member) del $t(common.space) padre",
         "short": "Primero únete al $t(common.space) padre"

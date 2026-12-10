@@ -1,4 +1,4 @@
-import { ApolloError } from '@apollo/client';
+import { ApolloError, NetworkStatus } from '@apollo/client';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchOverlayQuery } from '@/core/apollo/generated-v2/graphql-schema';
@@ -172,6 +172,89 @@ const openWith = (term: string) => {
 };
 
 describe('CrdSearchOverlay', () => {
+  it.each([
+    { id: 'posts', filter: 'whiteboards', category: 'FRAMINGS', unfilteredCount: 4 },
+    { id: 'responses', filter: 'posts', category: 'CONTRIBUTIONS', unfilteredCount: 1 },
+  ])(
+    'keeps other results and the $id filter available during a narrowed request',
+    ({ id, filter, category, unfilteredCount }) => {
+      const fetchMore = vi.fn();
+      let error: ApolloError | undefined;
+      search.mockImplementation(({ variables, skip }) =>
+        !skip && variables.input.categories.join(',') === category
+          ? { loading: !error, networkStatus: error ? NetworkStatus.error : NetworkStatus.loading, error, fetchMore }
+          : { data: fiveBuckets, loading: false, fetchMore }
+      );
+      const mounted = render(<CrdSearchOverlay />);
+      act(() => props().onTagAdd('plan'));
+      act(() => section(id)?.onFilterChange(filter));
+
+      expect(props().state).toBe('results');
+      expect(section('spaces')?.count).toBe(9);
+      const pending = render(<ul>{section(id)?.children}</ul>);
+      expect(screen.getByRole('status')).toHaveTextContent('search.loading');
+      pending.unmount();
+
+      error = new ApolloError({ graphQLErrors: [{ message: 'unavailable', extensions: { code: 'UNAVAILABLE' } }] });
+      mounted.rerender(<CrdSearchOverlay />);
+
+      expect(props().state).toBe('results');
+      expect(section('spaces')?.count).toBe(9);
+      expect(section(id)?.activeFilter).toBe(filter);
+      render(<ul>{section(id)?.children}</ul>);
+      expect(screen.getByRole('alert')).toHaveTextContent(NOT_AVAILABLE_YET_KEY);
+      act(() => section(id)?.onFilterChange('all'));
+      expect(section(id)).toMatchObject({ activeFilter: 'all', count: unfilteredCount });
+    }
+  );
+
+  it('filters posts and responses with independent server requests and continues the narrowed page', () => {
+    const fetchMore = vi.fn(() => Promise.resolve());
+    search.mockImplementation(({ variables }: { variables: { input: { categories: string[]; types?: string[] } } }) => {
+      const { categories, types } = variables.input;
+      const data =
+        types?.[0] === 'WHITEBOARD' && categories[0] === 'FRAMINGS'
+          ? { search: [bucket('FRAMINGS', [document('board')], 'filtered-posts', 2)] }
+          : types?.[0] === 'POST'
+            ? { search: [bucket('CONTRIBUTIONS', [post('response')], 'filtered-responses', 3)] }
+            : fiveBuckets;
+      return { data, fetchMore, loading: false };
+    });
+    openWith('plan');
+    act(() => section('posts')?.onFilterChange('whiteboards'));
+    act(() => section('responses')?.onFilterChange('posts'));
+    expect(section('posts')).toMatchObject({ activeFilter: 'whiteboards', count: 2 });
+    expect(section('responses')).toMatchObject({ activeFilter: 'posts', count: 3 });
+    expect(section('posts')?.filterOptions).toContainEqual({
+      value: 'whiteboards',
+      label: 'search.filters.whiteboards',
+    });
+    act(() => section('posts')?.onLoadMore());
+    expect(fetchMore).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        variables: {
+          input: expect.objectContaining({
+            categories: ['FRAMINGS'],
+            types: ['WHITEBOARD'],
+            cursors: { FRAMINGS: 'filtered-posts' },
+          }),
+        },
+      })
+    );
+    act(() => section('responses')?.onLoadMore());
+    expect(fetchMore).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        variables: {
+          input: expect.objectContaining({
+            categories: ['CONTRIBUTIONS'],
+            types: ['POST'],
+            cursors: { CONTRIBUTIONS: 'filtered-responses' },
+          }),
+        },
+      })
+    );
+  });
+
   it('asks nothing while there is no tag', () => {
     render(<CrdSearchOverlay />);
     expect(props().state).toBe('empty');
@@ -234,7 +317,12 @@ describe('CrdSearchOverlay', () => {
       ['organizations', 1, true],
     ]);
     expect(props().totalResults).toBe(19);
-    expect(section('posts')?.filterOptions).toBeUndefined();
+    expect(section('posts')?.filterOptions?.map(option => option.value)).toEqual([
+      'all',
+      'whiteboards',
+      'memos',
+      'documents',
+    ]);
     expect(section('spaces')?.filterOptions?.map(option => option.value)).toEqual(['all', 'space', 'subspace']);
   });
 
@@ -390,6 +478,23 @@ describe('CrdSearchOverlay', () => {
     expect(section('spaces')?.hasMore).toBe(true);
     await act(async () => section('spaces')?.onLoadMore());
     expect(fetchMore).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { id: 'posts', filter: 'whiteboards', category: 'FRAMINGS' },
+    { id: 'responses', filter: 'posts', category: 'CONTRIBUTIONS' },
+  ])('a failed $id page is not offered again after a filter round-trip', async ({ id, filter, category }) => {
+    const fetchMore = vi.fn(() => Promise.reject(new Error('network')));
+    served({ search: [bucket(category, [document('d1')], 'next', 3)] }, fetchMore);
+    openWith('plan');
+    await act(async () => section(id)?.onLoadMore());
+    expect(section(id)?.hasMore).toBe(false);
+
+    act(() => section(id)?.onFilterChange(filter));
+    act(() => section(id)?.onFilterChange('all'));
+    // The page was already asked in this search, so offering it again would be a control that does nothing.
+    expect(section(id)?.hasMore).toBe(false);
+    expect(fetchMore).toHaveBeenCalledOnce();
   });
 
   it('preserves the opened term and clears it from the context', () => {

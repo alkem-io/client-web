@@ -219,6 +219,10 @@
         "member": "Lid"
       },
       "leave": {
+        "stepDown": "Rol neerleggen",
+        "stepDownAria": "Een rol neerleggen in {{name}}",
+        "roleDescription": "Wil je de rol {{role}} neerleggen bij {{spaceName}}?",
+        "roleSuccess": "Rol verwijderd.",
         "button": "Verlaten",
         "buttonAria": "{{name}} verlaten",
         "dialogTitle": "Dit lidmaatschap verlaten?",
@@ -693,6 +697,9 @@
       }
     }
   },
+  "membershipInvitation": {
+    "spacesToJoin": "Spaces om lid van te worden:"
+  },
   "org": {
     "profile": {
       "identity": {
@@ -895,7 +902,6 @@
       "role": "Rol",
       "roleMember": "Lid",
       "roleMemberLead": "Lid + Lead",
-      "spacesToJoin": "Bij acceptatie wordt de organisatie lid van: {{spaces}}",
       "accept": "Accepteren",
       "decline": "Afwijzen",
       "acceptConfirmTitle": "Deze uitnodiging accepteren?",
@@ -1083,7 +1089,8 @@
       "declineLabel": "Afwijzen",
       "acceptInvitationConfirmTitle": "Uitnodiging accepteren?",
       "acceptInvitationConfirmBody": "De uitnodiging om {{name}} bij te wonen accepteren?",
-      "acceptInvitationConfirmAction": "Accepteren"
+      "acceptInvitationConfirmAction": "Accepteren",
+      "invitationNoLongerAvailable": "Deze uitnodiging is niet meer beschikbaar."
     },
     "visibility": {
       "title": "Zichtbaarheid",

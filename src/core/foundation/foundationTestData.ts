@@ -23,6 +23,7 @@ export const foundationTestData = (): V2FoundationQuery & NativeConfigurationQue
     authentication: {
       __typename: 'ConfigAuthentication',
       kratosPublicUrl: 'https://platform.example.test/ory/kratos/public',
+      issuer: null,
     },
     links: [
       { __typename: 'ConfigLink', key: 'domain', url: 'https://platform.example.test' },

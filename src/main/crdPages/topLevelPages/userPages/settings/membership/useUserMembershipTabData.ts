@@ -12,6 +12,7 @@ export type PendingLeave = {
   /** The space (or subspace) the user leaves. */
   spaceId: string;
   displayName: string;
+  role?: string;
 };
 
 export type UseUserMembershipTabDataResult = {
@@ -101,7 +102,13 @@ export const useUserMembershipTabData = (
 
   const onConfirmLeave = async () => {
     if (!pendingLeave || !userId) return;
-    await leave({ variables: { resource: pendingLeave.spaceId, actor: own ? undefined : userId } });
+    await leave({
+      variables: {
+        resource: pendingLeave.spaceId,
+        actor: own ? undefined : userId,
+        ...(own && pendingLeave.role ? { role: pendingLeave.role } : {}),
+      },
+    });
     setPendingLeave(null);
     await refetchOnSettingsChange?.();
   };

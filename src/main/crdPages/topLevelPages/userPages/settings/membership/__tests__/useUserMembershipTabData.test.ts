@@ -310,6 +310,15 @@ describe('useUserMembershipTabData — Leave confirmation flow (Rule #9)', () =>
     expect(result.current.pendingLeave).toBeNull();
   });
 
+  it('steps down from the chosen role for self without sending an actor', async () => {
+    const { result } = renderHook(() => useUserMembershipTabData('user-1', true));
+    act(() =>
+      result.current.onRequestLeave({ membershipId: 'm', spaceId: 'space-l1', displayName: 'Subspace', role: 'lead' })
+    );
+    await act(() => result.current.onConfirmLeave());
+    expect(mockLeave).toHaveBeenCalledWith({ variables: { resource: 'space-l1', role: 'lead', actor: undefined } });
+  });
+
   it("an admin on another user's page removes that user (actor named, GRANT on it)", async () => {
     const { result } = renderHook(() => useUserMembershipTabData('user-1', false));
     act(() => {

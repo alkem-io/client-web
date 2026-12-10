@@ -37,6 +37,7 @@ const child = (index: number) => ({
   url: `/space/challenges/child-${index}`,
   status: 'ACTIVE',
   isContentPublic: true,
+  audience: 'PUBLIC',
   pinned: false,
   tags: [],
   about: { ...aboutFacetFixture(), __typename: 'About', displayName: `Child ${index}`, tagline: null },

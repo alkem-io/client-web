@@ -20,8 +20,27 @@ import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider'
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import useNavigate from '@/core/routing/useNavigate';
 import { NotificationsPanel } from '@/crd/components/notifications/NotificationsPanel';
-import { buildUserNotificationSettingsUrl } from '@/main/routing/urlBuilders';
+import {
+  PendingMembershipsDialogType,
+  usePendingMembershipsDialog,
+} from '@/domain/community/pendingMembership/PendingMembershipsDialogContext';
+import { buildSettingsTabUrl, buildUserNotificationSettingsUrl } from '@/main/routing/urlBuilders';
 import { chatSearch, noticeContent, notificationItem } from './notificationItem';
+
+type InboxGroup = 'all' | 'messagesAndReplies' | 'space' | 'platform';
+
+const inboxGroups: Record<InboxGroup, NotificationCategory[] | undefined> = {
+  all: undefined,
+  messagesAndReplies: [NotificationCategory.Messages],
+  space: [
+    NotificationCategory.SpaceMember,
+    NotificationCategory.SpaceAdmin,
+    NotificationCategory.Organization,
+    NotificationCategory.VirtualContributor,
+  ],
+  platform: [NotificationCategory.Platform],
+};
+const inboxGroupKeys = Object.keys(inboxGroups) as InboxGroup[];
 
 const NativeInbox = createContext<{ unread: number; open: () => void; refresh: () => void } | undefined>(undefined);
 
@@ -36,12 +55,15 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
   const client = useMatrixClient();
   const apollo = useApolloClient();
   const navigate = useNavigate();
+  const activeActor = useRef(actorId);
+  activeActor.current = actorId;
+  const { setOpenDialog } = usePendingMembershipsDialog();
   const { search } = useLocation();
-  const [panel, setPanel] = useState<{ actorId: string; open: boolean; category?: NotificationCategory }>();
+  const [panel, setPanel] = useState<{ actorId: string; open: boolean; group: InboxGroup }>();
   const actorPanel = panel?.actorId === actorId ? panel : undefined;
-  const category = actorPanel?.category;
+  const group = actorPanel?.group ?? 'all';
   const [markError, setMarkError] = useState(false);
-  const categories = category ? [category] : undefined;
+  const categories = inboxGroups[group];
   const { data, error, loading, refetch, fetchMore, updateQuery } = useV2InboxQuery({
     skip: !actorId,
     variables: { showInbox: !!actorPanel, categories },
@@ -53,7 +75,7 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
   // #10524: while the panel is open, a pushed unread count leaves the list as the person reads it. The bell and the tab
   // dots update at once, and a first page read beside the list tells whether anything newer than the list arrived for
   // the selected tab: the panel then offers to show it. A closed panel just refreshes, as before.
-  const panelKey = actorPanel?.open ? `${actorId}:${category ?? ''}` : undefined;
+  const panelKey = actorPanel?.open ? `${actorId}:${group}` : undefined;
   const [probe, setProbe] = useState<{ key: string; newest?: { id: string; createdAt: string } }>();
   const shown = useRef({ panelKey, categories });
   shown.current = { panelKey, categories };
@@ -161,7 +183,7 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
         actorId
           ? {
               unread: unread?.notifications ?? 0,
-              open: () => setPanel({ actorId, open: true, category }),
+              open: () => setPanel({ actorId, open: true, group }),
               refresh,
             }
           : undefined
@@ -176,27 +198,20 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
             notificationItem(node, content, content.face ? faceById.get(content.face) : undefined, client, t, tCommon)
           )}
           settingsHref={buildUserNotificationSettingsUrl()}
-          filters={[
-            {
-              key: '',
-              label: t('notifications.all'),
-              hasUnread: (unread?.notifications ?? 0) > 0,
-            },
-            ...Object.values(NotificationCategory).map(kind => ({
-              key: kind,
-              label: t(`notifications.categories.${kind}`, {
-                defaultValue: kind.toLowerCase().replaceAll('_', ' '),
-              }),
-              hasUnread: (unread?.byCategory.find(entry => entry.category === kind)?.count ?? 0) > 0,
-            })),
-          ]}
-          selectedFilter={category ?? ''}
-          onFilterChange={key =>
-            setPanel({
-              ...actorPanel,
-              category: Object.values(NotificationCategory).find(kind => kind === key),
-            })
-          }
+          filters={inboxGroupKeys.map(key => ({
+            key,
+            label: tCommon(`components.inAppNotifications.filters.${key}`),
+            hasUnread:
+              key === 'all'
+                ? (unread?.notifications ?? 0) > 0
+                : (unread?.byCategory.some(entry => inboxGroups[key]?.includes(entry.category) && entry.count > 0) ??
+                  false),
+          }))}
+          selectedFilter={group}
+          onFilterChange={key => {
+            const selected = inboxGroupKeys.find(groupKey => groupKey === key);
+            if (selected) setPanel({ ...actorPanel, group: selected });
+          }}
           loading={loading}
           hasNewNotifications={hasNewNotifications}
           onShowNewNotifications={() => void refetch().catch(() => undefined)}
@@ -211,20 +226,40 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
           onNotificationClick={item => {
             if (item.isUnread) void update(NotificationState.Read, item.id);
             setPanel({ ...actorPanel, open: false });
-            const content = notices.find(({ node }) => node.id === item.id)?.content;
-            if (content?.chat) return navigate({ search: chatSearch(search, content.chat) });
-            const id = content?.destination;
+            const record = notices.find(({ node }) => node.id === item.id);
+            if (!record) return;
+            const { content, node: notice } = record;
+            if (content.chat) return navigate({ search: chatSearch(search, content.chat) });
+            const tab = membershipSettingsTab(notice.type);
+            const id = notice.type === 'vc_invited' ? (content.target ?? content.destination) : content.destination;
+            const pendingInvite = notice.type === 'invitation_received' && !!content.request;
             if (!id) return;
             void apollo
               .query<V2InboxDestinationQuery>({
                 query: V2InboxDestinationDocument,
-                variables: { id },
+                variables: { id, pendingInvite, settings: !!tab },
                 fetchPolicy: 'no-cache',
               })
               .then(
                 ({ data }) => {
-                  const node = data?.node;
-                  if (data?.viewer.id === actorId && node && 'url' in node && node.url) navigate(node.url);
+                  if (!data || activeActor.current !== actorId || data.viewer.id !== actorId) return;
+                  const request = data.viewer.pendingInvitations?.find(
+                    entry => entry.id === content.request && entry.availableEvents.includes('accept')
+                  );
+                  if (request) {
+                    setOpenDialog({
+                      type: PendingMembershipsDialogType.InvitationView,
+                      invitationId: request.id,
+                      spaceUri: request.space?.url ?? undefined,
+                    });
+                    return;
+                  }
+                  const node = data.node;
+                  if (!node || !('url' in node) || !node.url) return;
+                  const mayManage =
+                    ('spaceCan' in node && node.spaceCan?.manageMembers) ||
+                    ('actorCan' in node && node.actorCan?.update);
+                  navigate(tab && mayManage ? buildSettingsTabUrl(node.url, tab) : node.url);
                 },
                 () => undefined
               );
@@ -237,4 +272,22 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
       )}
     </NativeInbox.Provider>
   );
+}
+
+function membershipSettingsTab(purpose: string) {
+  switch (purpose) {
+    case 'membership_requested':
+    case 'space_admin_community_invitation_response':
+      return 'community';
+    case 'organization_invited_to_space':
+      return 'invitations';
+    case 'organization_associate_application':
+    case 'organization_admin_associate_invitation_response':
+    case 'organization_admin_associate_joined':
+      return 'associates';
+    case 'vc_invited':
+      return 'membership';
+    default:
+      return undefined;
+  }
 }

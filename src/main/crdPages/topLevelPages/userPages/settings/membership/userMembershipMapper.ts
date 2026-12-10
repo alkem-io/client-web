@@ -18,6 +18,7 @@ export type MembershipRow = {
   color: string;
   type: 'Space' | 'Subspace';
   role: 'Admin' | 'Lead' | 'Member';
+  heldRoles?: readonly string[];
   /** Public space URL — the row's name links to it. */
   spaceUrl: string;
   /** Users who lead this space's community — rendered as the row's "Led by:" avatars; empty when the space has none. */
@@ -115,6 +116,7 @@ const toRow = ({ space, roles }: NativeMembership): MembershipRow => ({
   color: pickColorFromId(space.id),
   type: space.depth === 0 ? 'Space' : 'Subspace',
   role: resolveRole(roles),
+  heldRoles: roles,
   spaceUrl: space.url ?? '',
   leadUsers: (space.leads ?? []).map(lead => ({
     id: lead.id,

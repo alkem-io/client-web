@@ -52,9 +52,7 @@ export function CrdCalendarDialogConnector({ open, onOpenChange }: CrdCalendarDi
   const urlState = useCrdCalendarUrlState();
   const locale = useCrdSpaceLocale();
 
-  // useCalendarEvents internally sets includeSubspace=!parentSpaceId, so at L0
-  // we receive parent events PLUS subspace events with visibleOnParentCalendar=true
-  // (FR-033/035); inside a subspace we get that subspace's own events only.
+  // Core applies the space setting and visibility to direct-child events at every depth.
   const { entities, actions, state } = useCalendarEvents({ spaceId, parentSpaceId });
   const { events, privileges } = entities;
   const { loading, readError, creatingCalendarEvent, updatingCalendarEvent } = state;

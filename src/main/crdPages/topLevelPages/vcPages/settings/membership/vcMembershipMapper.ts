@@ -30,7 +30,10 @@ export const mapVcPendingInvitationsToRows = (
     .filter(invitation => invitation.actor?.id === vcId && invitation.actor.actorType === 'virtual_contributor')
     .map(invitation => ({
       id: invitation.id,
-      spaceDisplayName: invitation.space?.about.displayName ?? invitation.wouldJoin?.[0]?.displayName ?? '',
+      spaceDisplayName: invitation.space?.about.displayName ?? invitation.wouldJoin?.at(-1)?.displayName ?? '',
+      spacesToJoin: invitation.wouldJoin ?? [],
+      canAccept: invitation.availableEvents.includes('accept'),
+      canDecline: invitation.availableEvents.includes('reject'),
       bannerUrl: aboutImage(invitation.space?.about, 'card')?.uri,
       color: pickColorFromId(invitation.space?.id ?? invitation.resource.id),
       welcomeMessage: invitation.message ?? undefined,

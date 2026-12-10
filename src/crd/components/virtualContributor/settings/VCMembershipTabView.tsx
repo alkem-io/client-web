@@ -1,5 +1,6 @@
 import { ExternalLink, LogOut, Mail } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { JoiningSpaceLinks } from '@/crd/components/community/JoiningSpaceLinks';
 import { SettingsCard } from '@/crd/components/contributor/settings/SettingsCard';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { fileImageSize } from '@/crd/lib/utils';
@@ -156,12 +157,13 @@ function PendingInvitationRow({
       <Mail aria-hidden="true" className="mt-1 size-5 shrink-0 text-primary" />
       <div className="flex-1">
         <p className="text-card-title">{row.spaceDisplayName}</p>
+        <JoiningSpaceLinks spaces={row.spacesToJoin} />
         {row.welcomeMessage ? <p className="mt-1 text-caption text-muted-foreground">{row.welcomeMessage}</p> : null}
         <div className="mt-3 flex items-center justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={onDecline}>
+          <Button variant="outline" size="sm" onClick={onDecline} disabled={!row.canDecline}>
             {t('vc.membership.declineLabel')}
           </Button>
-          <Button size="sm" onClick={onAccept}>
+          <Button size="sm" onClick={onAccept} disabled={!row.canAccept}>
             {t('vc.membership.acceptLabel')}
           </Button>
         </div>

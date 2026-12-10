@@ -8,9 +8,11 @@
     "dashboardPendingTestData.ts",
     "DashboardUnauthenticated.test.tsx",
     "nativeActivityFeed.test.ts",
-    "nativeTestClient.ts"
+    "nativeTestClient.ts",
+    "useMyTasks.ts",
+    "useMyTasks.test.tsx"
   ],
-  "src/main/crdPages/dashboard/v2": ["V2Dashboard.v2.graphql"],
+  "src/main/crdPages/dashboard/v2": ["V2Dashboard.v2.graphql", "V2MyTasks.v2.graphql"],
   "src/domain/InnovationPack/InnovationPackProfilePage": ["InnovationPackProfile.v2.graphql"],
   "src/main/crdPages/innovationPack": ["InnovationPackAdmin.v2.graphql"],
   "src/main/crdPages/innovationPack/__tests__": [
@@ -103,6 +105,7 @@
   "src/main/crdPages/topLevelPages/spaceSettings/updates": ["useUpdatesTabData.test.tsx"],
   "src/main/crdPages/unifiedChat": [
     "ChatRecipientDirectory.v2.graphql",
+    "UnifiedChatPanelConnector.copyLink.test.tsx",
     "useChatRecipientDirectory.test.ts",
     "useChatRecipientDirectory.ts"
   ],
@@ -111,9 +114,17 @@
     "useNativeReferenceFileUpload.test.ts",
     "uploadNativeFile.ts"
   ],
-  "src/main/crdPages/space/about": ["CrdSpaceAbout.test.tsx"],
+  "src/main/crdPages/search": [
+    "CrdSearchOverlay.layout.test.tsx",
+    "SearchOverlay.v2.graphql",
+    "isSearchRefused.test.ts",
+    "isSearchRefused.ts",
+    "searchTerm.ts"
+  ],
+  "src/main/crdPages/space/about": ["CrdSpaceAbout.test.tsx", "CrdSpaceAboutPage.close.test.tsx"],
   "src/main/crdPages/space/callout": [
     "CalloutResponseEditors.test.tsx",
+    "FlowStateSearchResultsConnector.test.tsx",
     "CalloutCommentsConnector.test.tsx",
     "CalloutDetailDialogConnector.window.test.tsx",
     "CrdCalloutDialogFromUrl.test.tsx",
@@ -147,7 +158,8 @@
     "useCrdSpaceTabs.test.tsx",
     "useContactableUsers.test.tsx",
     "useMentionableContributors.test.ts",
-    "useSidebarFlowStateSearch.test.tsx"
+    "useSidebarFlowStateSearch.test.tsx",
+    "FlowStateSearch.v2.graphql"
   ],
   "src/main/crdPages/memo": [
     "memoPreview.ts",
@@ -174,6 +186,7 @@
   "src/main/crdPages/topLevelPages/common": ["usePublicProfileHosted.ts"],
   "src/main/crdPages/topLevelPages/organizationPages/settings/membership": ["OrganizationMemberships.v2.graphql"],
   "src/main/crdPages/topLevelPages/vcPages/creationWizard": ["VcWizardSpaces.v2.graphql"],
+  "src/main/crdPages/topLevelPages/vcPages/settings/membership": ["useVcMembershipTabData.test.ts"],
   "src/main/crdPages/topLevelPages/admin/_shared/__tests__": ["useAdminCatalogues.test.tsx"],
   "src/main/crdPages/topLevelPages/admin/_shared": ["useAdminCatalogues.ts", "usePromotion.ts"],
   "src/main/crdPages/topLevelPages/admin/authorizationPolicies": ["NativeAccessInspection.v2.graphql"],

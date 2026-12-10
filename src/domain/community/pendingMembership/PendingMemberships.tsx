@@ -29,11 +29,11 @@ interface UsePendingMembershipsProvided {
   /** The user's own pending organization applications (062) — never mixed into `applications`, which stays Space-only. */
   orgApplications: PendingMembershipRequest[] | undefined;
   loading: boolean;
-  refetch: () => void;
 }
 
 type PendingMembershipsProps = {
   skip: boolean;
+  fetchPolicy?: 'cache-and-network';
 };
 
 const ofResource = (requests: PendingMembershipRequest[] | undefined, entityType: string) =>
@@ -43,10 +43,14 @@ const ofResource = (requests: PendingMembershipRequest[] | undefined, entityType
  * Viewer.pendingInvitations / Viewer.pendingApplications (screens-dispositions.tsv:10985-10986, :17683): one
  * MembershipRequest list each, split by the requested resource's entity type into the Space and organization sections.
  */
-export const usePendingMemberships = ({ skip = false }: PendingMembershipsProps): UsePendingMembershipsProvided => {
+export const usePendingMemberships = ({
+  skip = false,
+  fetchPolicy,
+}: PendingMembershipsProps): UsePendingMembershipsProvided => {
   const { isAuthenticated } = useCurrentUserContext();
-  const { data, loading, error, refetch } = useV2PendingMembershipsQuery({
+  const { data, loading, error } = useV2PendingMembershipsQuery({
     skip: !isAuthenticated || skip,
+    fetchPolicy,
   });
   useReportedQueryError(error);
 
@@ -56,6 +60,5 @@ export const usePendingMemberships = ({ skip = false }: PendingMembershipsProps)
     orgInvitations: ofResource(data?.viewer.pendingInvitations, 'organization'),
     orgApplications: ofResource(data?.viewer.pendingApplications, 'organization'),
     loading,
-    refetch,
   };
 };

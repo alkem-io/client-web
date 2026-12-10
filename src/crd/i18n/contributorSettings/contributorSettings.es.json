@@ -219,6 +219,10 @@
         "member": "Miembro"
       },
       "leave": {
+        "stepDown": "Dejar el rol",
+        "stepDownAria": "Dejar un rol en {{name}}",
+        "roleDescription": "¿Quieres dejar el rol {{role}} en {{spaceName}}?",
+        "roleSuccess": "Rol eliminado.",
         "button": "Salir",
         "buttonAria": "Salir de {{name}}",
         "dialogTitle": "¿Salir de esta membresía?",
@@ -693,6 +697,9 @@
       }
     }
   },
+  "membershipInvitation": {
+    "spacesToJoin": "Al aceptar se une a:"
+  },
   "org": {
     "profile": {
       "identity": {
@@ -895,7 +902,6 @@
       "role": "Rol",
       "roleMember": "Miembro",
       "roleMemberLead": "Miembro + Lead",
-      "spacesToJoin": "Al aceptar se une a: {{spaces}}",
       "accept": "Aceptar",
       "decline": "Rechazar",
       "acceptConfirmTitle": "¿Aceptar esta invitación?",
@@ -1083,7 +1089,8 @@
       "declineLabel": "Rechazar",
       "acceptInvitationConfirmTitle": "¿Aceptar invitación?",
       "acceptInvitationConfirmBody": "¿Aceptar la invitación para unirse a {{name}}?",
-      "acceptInvitationConfirmAction": "Aceptar"
+      "acceptInvitationConfirmAction": "Aceptar",
+      "invitationNoLongerAvailable": "Esta invitación ya no está disponible."
     },
     "visibility": {
       "title": "Visibilidad",

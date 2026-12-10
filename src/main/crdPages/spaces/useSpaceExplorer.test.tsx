@@ -90,6 +90,7 @@ const space = (id: string, depth: number, parent?: string, status: TreeSpace['st
   url: `/spaces/${id}`,
   status,
   isContentPublic: depth === 0,
+  audience: depth === 0 ? 'PUBLIC' : 'RESTRICTED',
   tags: [`tag-${id}`],
   about: {
     __typename: 'About',
@@ -358,19 +359,25 @@ describe('the explorer as one subtree read under the platform', () => {
     expect(result.current.spaces[0].leads).toEqual([]);
   });
 
-  // The Privacy filter (SpaceExplorer) keeps rows with isPrivate false: each flattened row carries its own flag (011 FR-006).
   it.each([false, true])('marks each public row across the same tree cursor (member: %s)', async authenticated => {
-    const root = { ...space('private-root', 0), isContentPublic: false };
-    const firstChild = { ...space('public-child', 1, root.id), isContentPublic: true };
-    const secondChild = { ...space('public-child-next', 1, root.id), isContentPublic: true };
+    const root: TreeSpace = { ...space('private-root', 0), audience: 'RESTRICTED', isContentPublic: false };
+    const firstChild: TreeSpace = { ...space('public-child', 1, root.id), audience: 'PUBLIC', isContentPublic: false };
+    const secondChild: TreeSpace = {
+      ...space('public-child-next', 1, root.id),
+      audience: 'PUBLIC',
+      isContentPublic: false,
+    };
     const { result, requests } = setup(
       [tree([root, firstChild], 'public-cursor'), tree([secondChild, space('private-child', 1, root.id)])],
       authenticated
     );
-    const publicIds = () => result.current.spaces.filter(card => card.isPrivate === false).map(card => card.id);
+    const publicIds = () => result.current.spaces.filter(card => card.isPublicAudience === true).map(card => card.id);
     await waitFor(() => expect(result.current.spaces).toHaveLength(2));
     expect(publicIds()).toEqual([firstChild.id]);
-    expect(result.current.spaces.find(card => card.id === firstChild.id)?.parent?.name).toBe('Name private-root');
+    expect(result.current.spaces.find(card => card.id === firstChild.id)).toMatchObject({
+      isPrivate: true,
+      parent: { name: 'Name private-root' },
+    });
     await act(() => result.current.fetchMore());
     await waitFor(() => expect(publicIds()).toEqual([firstChild.id, secondChild.id]));
     expect(requests.map(request => request.name)).toEqual([

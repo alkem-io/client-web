@@ -48,7 +48,8 @@ function baseUser() {
     entityType: 'user',
     firstName: 'Ada',
     lastName: 'Lovelace',
-    email: 'ada@example.test',
+    email: 'ada@example.test' as string | null,
+    phone: null as string | null,
     skills: ['typescript', 'react'],
     keywords: ['math', 'cs'],
     about: {
@@ -169,9 +170,9 @@ describe('useUserProfileTabData — initial state', () => {
     });
   });
 
-  it('shows the phone unavailable: the face has no phone read, so it is never an empty number', () => {
+  it('makes an unset phone editable when email is visible at the same tier', () => {
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
-    expect(result.current.values?.phone).toBeNull();
+    expect(result.current.values?.phone).toBe('');
     expect(result.current.unsaved.canSave).toBe(true);
   });
 
@@ -248,6 +249,18 @@ describe('useUserProfileTabData — saveAll', () => {
       },
     });
     expect(result.current.unsaved.error).toBeNull();
+  });
+
+  it.each([
+    ['', '+31201234567'],
+    ['+31201234567', ''],
+  ])('saves a changed phone (%s to %s)', async (before, after) => {
+    mockData = reply({ ...baseUser(), phone: before || null });
+    const { result } = renderHook(() => useUserProfileTabData('user-1'));
+    act(() => result.current.onChange({ phone: after }));
+    expect(await saveAll(result)).toBe(true);
+    expect(mockUpdateProfile).toHaveBeenCalledTimes(1);
+    expect(mockUpdateProfile).toHaveBeenCalledWith({ variables: { id: 'user-1', fields: { phone: after } } });
   });
 
   it('keeps the typed values and reports the error when the update fails', async () => {

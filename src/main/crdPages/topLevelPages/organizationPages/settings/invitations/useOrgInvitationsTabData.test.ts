@@ -13,7 +13,7 @@ vi.mock('./orgInvitationsMapper', () => ({ mapOrgInvitations: mocks.rows }));
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.rows.mockReturnValue([{ id: 'invite-1', spaceDisplayName: 'Space One', canAct: true }]);
+  mocks.rows.mockReturnValue([{ id: 'invite-1', spaceDisplayName: 'Space One', canAccept: true, canDecline: true }]);
 });
 
 test.each(['accept', 'decline'] as const)('requires confirmation before %s', async action => {
@@ -28,7 +28,7 @@ test.each(['accept', 'decline'] as const)('requires confirmation before %s', asy
 });
 
 test('never opens a confirmation when the server does not offer the action', () => {
-  mocks.rows.mockReturnValue([{ id: 'invite-1', canAct: false }]);
+  mocks.rows.mockReturnValue([{ id: 'invite-1', canAccept: false, canDecline: false }]);
   const { result } = renderHook(() => useOrgInvitationsTabData('org-1'));
   act(() => result.current.onRequestAccept('invite-1'));
   expect(result.current.acceptConfirm.pendingId).toBeNull();

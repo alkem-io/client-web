@@ -9,7 +9,7 @@ export const nativeTemplate = (id: string, kind: TemplateKind, displayName: stri
   id,
   kind,
   url: null,
-  tags: [],
+  tags: [] as string[],
   about: {
     __typename: 'About',
     displayName,

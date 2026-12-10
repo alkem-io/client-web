@@ -46,7 +46,8 @@ const CONTRIBUTION_TYPE_TO_RESPONSE: Record<CalloutContributionType, ResponseTyp
  * The same prefill from the page's native callout model, for "Save as template": the native server serves no
  * CalloutContent (it answers 422), so the save-as dialog fills from the callout the page already holds, through this
  * mapper's tables and helpers. Every field calloutEditsToPostUpdate compares is filled, so an untouched field sends
- * nothing and an edited one carries over; the memo body comes along when the page holds it, a whiteboard does not.
+ * nothing and an edited one carries over; the memo body comes along when the page holds it, and the framing memo and
+ * whiteboard ids let an opened framing draft copy the live content instead of starting blank.
  */
 export const mapCalloutModelToFormValues = (callout: CalloutDetailsModel): Partial<CalloutFormValues> => {
   const { framing, settings, contributionDefaults } = callout;
@@ -81,6 +82,12 @@ export const mapCalloutModelToFormValues = (callout: CalloutDetailsModel): Parti
         description: r.description ?? '',
       })) ?? [],
     notifyMembers: false,
+    editMeta: {
+      framingProfileId: framing.profile.id,
+      originalReferenceIds: framing.profile.references?.map(r => r.id) ?? [],
+      memoId: framing.memo?.id,
+      whiteboardId: framing.whiteboard?.id,
+    },
   };
 };
 

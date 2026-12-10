@@ -1,5 +1,5 @@
 import { defer } from 'lodash-es';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActorType, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import {
@@ -12,6 +12,7 @@ import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ReferencesAndTagsStrip } from '@/crd/components/callout/ReferencesAndTagsStrip';
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
+import { JoiningSpaceLinks } from '@/crd/components/community/JoiningSpaceLinks';
 import { InvitationDetailDialog } from '@/crd/components/dashboard/InvitationDetailDialog';
 import { OrgPendingApplicationCard } from '@/crd/components/dashboard/OrgPendingApplicationCard';
 import { OrgPendingInvitationCard } from '@/crd/components/dashboard/OrgPendingInvitationCard';
@@ -270,12 +271,9 @@ const InvitationDetailContainer = ({
       {isOrg && (
         <p className="mt-1">
           {t('pendingMemberships.orgInvitationDialog.role')}: {roleText}
-          {spacesToJoin.length > 1 &&
-            ` · ${t('pendingMemberships.orgInvitationDialog.spacesToJoin', {
-              spaces: spacesToJoin.map(joining => joining.displayName).join(', '),
-            })}`}
         </p>
       )}
+      {(isOrg || isVC) && <JoiningSpaceLinks spaces={spacesToJoin} />}
     </div>
   );
 
@@ -308,8 +306,10 @@ const InvitationDetailContainer = ({
         ) : undefined
       }
       onAccept={() => props.acceptInvitation(currentInvitation.id, detailData.spaceHref)}
+      canAccept={currentInvitation.availableEvents.includes('accept')}
       accepting={props.accepting}
       onReject={() => props.rejectInvitation(currentInvitation.id)}
+      canReject={currentInvitation.availableEvents.includes('reject')}
       rejecting={props.rejecting}
       updating={props.updating}
     />
@@ -330,15 +330,10 @@ const CrdPendingMembershipsDialog = () => {
   const isDialogOpen = Object.values(PendingMembershipsDialogType).includes(openDialog?.type ?? '');
   const isPendingMembershipsList = openDialog?.type === PendingMembershipsDialogType.PendingMembershipsList;
 
-  const { invitations, applications, orgInvitations, orgApplications, loading, refetch } = usePendingMemberships({
+  const { invitations, applications, orgInvitations, orgApplications, loading } = usePendingMemberships({
     skip: !isDialogOpen,
+    fetchPolicy: 'cache-and-network',
   });
-
-  useEffect(() => {
-    if (isPendingMembershipsList) {
-      refetch();
-    }
-  }, [isPendingMembershipsList, refetch]);
 
   // Organization invitations (062) — their own dialog, not the Space InvitationDetailContainer
   // below (which hydrates a Space and has no organization-shaped equivalent).

@@ -1,4 +1,5 @@
 import { Building2 } from 'lucide-react';
+import { JoiningSpaceLinks } from '@/crd/components/community/JoiningSpaceLinks';
 import { SettingsCard } from '@/crd/components/contributor/settings/SettingsCard';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { Button } from '@/crd/primitives/button';
@@ -10,8 +11,7 @@ import type { OrgInvitationRow, OrgInvitationsTabViewProps } from './OrgInvitati
  * pending-invitations section of `VCMembershipTabView` — one `SettingsCard`
  * of rows, an always-rendered empty state, and a confirmation dialog for
  * each action — declining is irreversible from here, so it is confirmed too
- * (CRD Golden Rule 9). Pure — all data + i18n resolution happens in the
- * connector.
+ * (CRD Golden Rule 9).
  */
 export function OrgInvitationsTabView({
   loading,
@@ -115,12 +115,12 @@ function InvitationRow({
           {row.invitedByText} · {row.dateText} · {row.roleLabel}
         </p>
         {row.welcomeMessage && <p className="mt-1 text-caption text-muted-foreground">{row.welcomeMessage}</p>}
-        {row.spacesToJoinText && <p className="mt-1 text-caption text-muted-foreground">{row.spacesToJoinText}</p>}
+        <JoiningSpaceLinks spaces={row.spacesToJoin ?? []} />
         <div className="mt-3 flex items-center justify-end gap-2">
-          <Button variant="outline" size="sm" disabled={!row.canAct || busy} onClick={() => onDecline(row.id)}>
+          <Button variant="outline" size="sm" disabled={!row.canDecline || busy} onClick={() => onDecline(row.id)}>
             {declineLabel}
           </Button>
-          <Button size="sm" disabled={!row.canAct || busy} onClick={() => onAccept(row.id)}>
+          <Button size="sm" disabled={!row.canAccept || busy} onClick={() => onAccept(row.id)}>
             {acceptLabel}
           </Button>
         </div>

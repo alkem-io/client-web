@@ -63,6 +63,7 @@ vi.mock('@/main/userMessaging/UserMessagingContext', () => ({
   useUserMessagingContext: () => ({ setIsOpen: vi.fn() }),
 }));
 vi.mock('@/crd/components/dashboard/UnreadSummaryRow', () => ({ UnreadSummaryRow: () => null }));
+vi.mock('./useMyTasks', () => ({ useMyTasks: () => ({ tasks: [], hasMore: false, onShowMore: () => {} }) }));
 vi.mock('@/main/crdPages/topLevelPages/createSpace/CrdCreateSpaceDialog', () => ({
   CrdCreateSpaceDialog: () => null,
 }));

@@ -4,7 +4,8 @@
   "runtimeIncrement": {
     "componentBindings": {
       "src/main/routing/TopLevelRoutes.tsx": {
-        "DashboardPage": "src/main/crdPages/dashboard/DashboardPage.tsx#default"
+        "DashboardPage": "src/main/crdPages/dashboard/DashboardPage.tsx#default",
+        "Outlet": "external:react-router-dom#Outlet"
       }
     },
     "source": "server-go docs/spaces-deployable-increment@2de32bf759971366dbf2b14fa04dd5ffc2cd4e64 section1.2; Astra dkafwsqsolcd / orchestrator axhdvm2budmp; Astra1x0sdnnicdcb / orchestrator50wnmkm13yfm normal BFF login closure; client foundation 87zzqs475u1q on deployed883, existing logout FC F2 cwceyz5bpdm1/drwq13bi7ysp and F4 imj3angu30yc/2eplhaqfo75q; Meta q9z incremental route/About via T16 message-c96jccq0jhd0; server-go identity-capture.md:384–394 and existing registration UI 61d1a7d03, WP-ID1 Pi signup; WP-RF2 (workpacks.tsv:35), dashboard coverage-ledger.tsv L005, L011–L014, L016 and L246; spaces lead rf2-create-dialogs ruling 2026-11-25 for the native /home mount (b7de8e504); WP-C2/C3 021 FR-003 and spaces lead route-declaration ruling message-bcf9pr2pep3q; WP-OFF1 (workpacks.tsv:53), L081/A7.11, and spaces ruling message-t1eq1impr3uh retain the 71f8 public whiteboard alias with the explicit dependency; WP-C2 user-route restoration, legacy 71f8ddcf7 TopLevelRoutes.tsx:163–174 and CrdUserRoutes.tsx:46–59, Security inventory 382 and MCP rows 386/387; the legacy outer UrlResolverProvider (71f8ddcf7 TopLevelRoutes.tsx:149–274) moves inside the User route so that the native resolver is mounted with that branch; WP-W6 T028 restores the existing Admin and Organization routes from 71f8ddcf7 TopLevelRoutes.tsx:151–162 and :187–196; Organization moves the former outer UrlResolverProvider (:149–274) inside its route and hosts the breadcrumb context used by its pages; WP-C7 forum restores the existing Forum route from 71f8ddcf7 TopLevelRoutes.tsx:232–243 (the pathless CrdLayoutWrapper layout and /forum/* with CrdForumRoute), leaving the former outer NonIdentity and UrlResolverProvider (:146–149) off as for the other restored routes",
@@ -38,7 +39,7 @@
         {
           "path": "{`${TopLevelRoutePath.Docs}/*`}",
           "index": null,
-          "element": "{ <CrdLayoutWrapper> <WithApmTransaction path={`/${TopLevelRoutePath.Docs}`}> <Suspense fallback={<Loading />}> <CrdDocumentationPage /> </Suspense> </WithApmTransaction> </CrdLayoutWrapper> }",
+          "element": "{ <NonIdentity> <CrdLayoutWrapper> <WithApmTransaction path={`/${TopLevelRoutePath.Docs}`}> <Suspense fallback={<Loading />}> <CrdDocumentationPage /> </Suspense> </WithApmTransaction> </CrdLayoutWrapper> </NonIdentity> }",
           "ancestors": [0]
         },
         {
@@ -68,7 +69,7 @@
         {
           "path": "{TopLevelRoutePath.Spaces}",
           "index": null,
-          "element": "{ <CrdLayoutWrapper> <WithApmTransaction path={`/${TopLevelRoutePath.Spaces}`}> <Suspense fallback={<Loading />}> <CrdSpaceExplorerPage /> </Suspense> </WithApmTransaction> </CrdLayoutWrapper> }",
+          "element": "{ <NonIdentity> <CrdLayoutWrapper> <WithApmTransaction path={`/${TopLevelRoutePath.Spaces}`}> <Suspense fallback={<Loading />}> <CrdSpaceExplorerPage /> </Suspense> </WithApmTransaction> </CrdLayoutWrapper> </NonIdentity> }",
           "ancestors": [0]
         },
         {
@@ -78,88 +79,94 @@
           "ancestors": [0]
         },
         {
+          "path": null,
+          "index": null,
+          "element": "{ <NonIdentity> <Outlet /> </NonIdentity> }",
+          "ancestors": [0]
+        },
+        {
           "path": "{`/${TopLevelRoutePath.User}/*`}",
           "index": null,
           "element": "{ <WithApmTransaction path={`:${nameOfUrl.userNameId}/*`}> <NoIdentityRedirect> <Suspense fallback={<Loading />}> <UrlResolverProvider> <CrdUserRoutes /> </UrlResolverProvider> </Suspense> </NoIdentityRedirect> </WithApmTransaction> }",
-          "ancestors": [0]
+          "ancestors": [0, 11]
         },
         {
           "path": "{`/${TopLevelRoutePath.Admin}/*`}",
           "index": null,
           "element": "{ <WithApmTransaction path=\"/admin/*\"> <Suspense fallback={<Loading />}> <CrdLayoutWrapper> <CrdAdminRoutes /> </CrdLayoutWrapper> </Suspense> </WithApmTransaction> }",
-          "ancestors": [0]
+          "ancestors": [0, 11]
         },
         {
           "path": "{`/${TopLevelRoutePath.Organization}/*`}",
           "index": null,
           "element": "{ <WithApmTransaction path={`:${nameOfUrl.organizationNameId}/*`}> <Suspense fallback={<Loading />}> <UrlResolverProvider> <CrdOrganizationRoutes /> </UrlResolverProvider> </Suspense> </WithApmTransaction> }",
-          "ancestors": [0]
+          "ancestors": [0, 11]
         },
         {
           "path": "{`/${TopLevelRoutePath.VirtualContributor}/*`}",
           "index": null,
-          "element": "{ <WithApmTransaction path={`:${nameOfUrl.vcNameId}/*`}> <NonIdentity> <Suspense fallback={<Loading />}> <UrlResolverProvider> <CrdVCRoutes /> </UrlResolverProvider> </Suspense> </NonIdentity> </WithApmTransaction> }",
-          "ancestors": [0]
+          "element": "{ <WithApmTransaction path={`:${nameOfUrl.vcNameId}/*`}> <Suspense fallback={<Loading />}> <UrlResolverProvider> <CrdVCRoutes /> </UrlResolverProvider> </Suspense> </WithApmTransaction> }",
+          "ancestors": [0, 11]
         },
         {
           "path": null,
           "index": null,
           "element": "{<CrdLayoutWrapper />}",
-          "ancestors": [0]
+          "ancestors": [0, 11]
         },
         {
           "path": "{`/${TopLevelRoutePath.InnovationLibrary}`}",
           "index": null,
           "element": "{ <WithApmTransaction path={`/${TopLevelRoutePath.InnovationLibrary}`}> <Suspense fallback={<Loading />}> <UrlResolverProvider> <CrdInnovationLibraryPage /> </UrlResolverProvider> </Suspense> </WithApmTransaction> }",
-          "ancestors": [0, 15]
+          "ancestors": [0, 11, 16]
         },
         {
           "path": "{`${TopLevelRoutePath.InnovationPacks}/*`}",
           "index": null,
           "element": "{ <WithApmTransaction path={TopLevelRoutePath.InnovationPacks}> <Suspense fallback={<Loading />}> <UrlResolverProvider> <InnovationPackRoute /> </UrlResolverProvider> </Suspense> </WithApmTransaction> }",
-          "ancestors": [0]
+          "ancestors": [0, 11]
         },
         {
           "path": null,
           "index": null,
           "element": "{<CrdLayoutWrapper />}",
-          "ancestors": [0]
+          "ancestors": [0, 11]
         },
         {
           "path": "{`${TopLevelRoutePath.Hub}/*`}",
           "index": null,
           "element": "{ <WithApmTransaction path={TopLevelRoutePath.Hub}> <Suspense fallback={<Loading />}> <UrlResolverProvider> <CrdHubRoute /> </UrlResolverProvider> </Suspense> </WithApmTransaction> }",
-          "ancestors": [0, 18]
+          "ancestors": [0, 11, 19]
         },
         {
           "path": null,
           "index": null,
           "element": "{<CrdLayoutWrapper />}",
-          "ancestors": [0]
+          "ancestors": [0, 11]
         },
         {
           "path": "{`/${TopLevelRoutePath.Forum}/*`}",
           "index": null,
           "element": "{ <WithApmTransaction path={`/${TopLevelRoutePath.Forum}`}> <Suspense fallback={<Loading />}> <CrdForumRoute /> </Suspense> </WithApmTransaction> }",
-          "ancestors": [0, 20]
+          "ancestors": [0, 11, 21]
         },
         {
           "path": "{`${path}/*`}",
           "index": null,
           "element": "{<CrdNotFoundBranch />}",
-          "ancestors": [0]
+          "ancestors": [0, 11]
         },
         {
           "path": "\"*\"",
           "index": null,
           "element": "{ <CrdLayoutWrapper> <Suspense fallback={<Loading />}> <UrlResolverProvider> <Routes> <Route path={spaceRoute.path} element={ <WithApmTransaction path={`:${nameOfUrl.spaceNameId}/*`}> <CrdSpaceRoutes /> </WithApmTransaction> } /> </Routes> </UrlResolverProvider> </Suspense> </CrdLayoutWrapper> }",
-          "ancestors": [0]
+          "ancestors": [0, 11]
         },
         {
           "path": "{spaceRoute.path}",
           "index": null,
           "element": "{ <WithApmTransaction path={`:${nameOfUrl.spaceNameId}/*`}> <CrdSpaceRoutes /> </WithApmTransaction> }",
-          "ancestors": [0, 23]
+          "ancestors": [0, 11, 24]
         }
       ],
       "src/core/auth/authentication/routing/IdentityRoute.tsx": [
@@ -458,6 +465,23 @@
           "ancestors": []
         }
       ]
+    },
+    "reviewedConnectors": {
+      "src/main/crdPages/space/callout/FlowStateSearchResultsConnector.tsx": "7c9cda470cbb0a24f728d4a52f3752c52a1dc7347a6c1796057adc82fd3f9235"
+    },
+    "admissionSources": {
+      "src/main/routing/TopLevelRoutes.tsx": "WP-C5F fold 5ca6bdbcb, source bc95ad3f, L020/L021 and L001/L204. The existing Docs and Spaces layouts gain NonIdentity and the root route tree includes the reviewed pathless NonIdentity/Outlet layout. This pins declarations and the Outlet binding.",
+      "src/main/crdPages/search/CrdSearchOverlay.layout.test.tsx": "WP-SRCH1 L019, client #10730 (16c8e4d75), overlay layout and paging witness.",
+      "src/main/crdPages/search/SearchOverlay.v2.graphql": "WP-SRCH1 L019, client #10730 (16c8e4d75), five-bucket search operation.",
+      "src/main/crdPages/search/isSearchRefused.test.ts": "WP-SRCH1 L019, client #10730 (16c8e4d75), refusal classification witness.",
+      "src/main/crdPages/search/isSearchRefused.ts": "WP-SRCH1 L019, client #10730 (16c8e4d75), refusal classifier.",
+      "src/main/crdPages/search/searchTerm.ts": "WP-SRCH1 L019, client #10730 (16c8e4d75), query normalization.",
+      "src/main/crdPages/space/about/CrdSpaceAboutPage.close.test.tsx": "WP-C2 L020, client #10746 (c3b02446f), existing Space About close and browser history witness.",
+      "src/main/crdPages/space/callout/FlowStateSearchResultsConnector.test.tsx": "WP-SRCH1 L019/L106, client #10730 (16c8e4d75), scoped callout results witness.",
+      "src/main/crdPages/space/callout/FlowStateSearchResultsConnector.tsx": "WP-SRCH1 L019/L106, client #10730 (16c8e4d75), scoped callout result composition within the existing tab. Source pinned above.",
+      "src/main/crdPages/space/hooks/FlowStateSearch.v2.graphql": "WP-SRCH1 L019/L106, client #10730 (16c8e4d75), scoped callout and parent-post search operation.",
+      "src/main/crdPages/topLevelPages/vcPages/settings/membership/useVcMembershipTabData.test.ts": "WP-W6B L080, client #10756, stale VC invitation regression.",
+      "src/main/crdPages/unifiedChat/UnifiedChatPanelConnector.copyLink.test.tsx": "L033, client #10729 (dde1fb192) and #10725 (60a80a934), existing conversation copy-link and clipboard refusal witness."
     }
   },
   "routes": [

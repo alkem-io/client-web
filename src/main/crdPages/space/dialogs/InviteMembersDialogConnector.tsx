@@ -429,9 +429,11 @@ export function InviteMembersDialogConnector({
   const handleInviteLibraryVc = async (id: string, message: string) => {
     setVcBusyId(id);
     try {
-      const [outcome] = await invite({ actors: [id], message });
-      if (outcome?.outcome !== 'SENT') {
-        notify(t('inviteMembers.dialog.virtualContributor.error'), 'error');
+      const outcomes = await invite({ actors: [id], message });
+      const target = outcomes.find(outcome => outcome.actor === id);
+      const result = target ? INVITE_OUTCOME_RESULT[target.outcome] : 'error';
+      if (result !== 'sent') {
+        notify(resultOutcomeLabels[result], result === 'error' || result === 'parentNotAuthorized' ? 'error' : 'info');
         return;
       }
       notify(t('inviteMembers.dialog.virtualContributor.invitedNotice'), 'success');

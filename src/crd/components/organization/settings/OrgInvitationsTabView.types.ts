@@ -15,9 +15,10 @@ export type OrgInvitationRow = {
   roleLabel: string;
   welcomeMessage?: string;
   /** Pre-resolved "Accepting also joins: A, B" text — undefined when there is nothing extra to list. */
-  spacesToJoinText?: string;
+  spacesToJoin?: { displayName: string; url: string }[];
   /** Whether Accept/Decline are enabled — false while the invitation is still resolving ('accepting' state). */
-  canAct: boolean;
+  canAccept: boolean;
+  canDecline: boolean;
 };
 
 export type OrgInvitationsConfirm = {

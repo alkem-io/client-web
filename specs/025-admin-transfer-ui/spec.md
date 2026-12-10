@@ -142,11 +142,12 @@ This operation lives in the Transfers area. The existing Transfer Callout subsec
 - **FR-031**: Each space conversion operation MUST display a contextual `Alert` (with `variant="outlined"`) before the action controls, summarizing the key impact. Promote operations use `severity="info"`; the demote (L1→L2) operation uses `severity="warning"` due to its destructive nature.
 - **FR-032**: The `ConfirmationDialog` component MUST provide a default confirm button label (`t('buttons.confirm')`) when no custom text is specified, preventing empty/invisible confirm buttons.
 - **FR-033**: The account search picker MUST distinguish between "no search performed yet" and "search returned no results", showing "Type at least 2 characters to search" before any search and "No accounts found with TransferResourceAccept privilege" only after an actual search.
+- **FR-033a**: If Core refuses either the user or organization directory, eligible accounts from the permitted directory MUST remain selectable. The picker MUST show its permission message only when it lists no eligible accounts. The owner URL field MUST remain available, and submitting an owner URL MUST clear the picker selection.
 
 #### Target Selection
 
 - **FR-026**: For L1 → L2 demotion, the target parent L1 space MUST be selected from a searchable picker component showing only valid L1 spaces within the same L0 space, preventing invalid selections.
-- **FR-027**: For new resource transfer operations (Innovation Hub, Innovation Pack, Virtual Contributor), the target account MUST be selected from a searchable picker component with search capability for larger lists.
+- **FR-027**: For Innovation Hub, Innovation Pack, and Virtual Contributor transfers, the target account MUST be selectable through a searchable picker or through the owner URL fallback in FR-033a.
 - **FR-028**: The existing Transfer Space and Transfer Callout subsections MUST retain their current URL-based interaction pattern without modification.
 
 #### Confirmation Dialogs

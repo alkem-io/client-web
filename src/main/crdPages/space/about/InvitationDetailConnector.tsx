@@ -14,7 +14,7 @@ import { nativeGuidelines } from '../dataMappers/spacePageDataMapper';
 type InvitationDetailConnectorProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  invitation: PendingInvitationItem | undefined;
+  invitation: (PendingInvitationItem & { userDisplayName: string }) | undefined;
 };
 
 export function InvitationDetailConnector({ open, onOpenChange, invitation }: InvitationDetailConnectorProps) {
@@ -23,14 +23,13 @@ export function InvitationDetailConnector({ open, onOpenChange, invitation }: In
 
   const close = () => onOpenChange(false);
 
-  // The invited space's D2 document from the page cache stands in for legacy's hydration queries, the inviter included
-  // (its membership request's createdBy).
+  // The invited space's D2 document from the page cache stands in for legacy's hydration queries; the inviter comes with
+  // the invitation.
   const spaceId = invitation?.spacePendingMembershipInfo.id;
   const space = pageSpace(useSpacePageData(spaceId, 'space')?.node, spaceId);
   const hydrated = invitation &&
     space && {
       ...invitation,
-      userDisplayName: space.membership?.request?.createdBy?.about?.displayName ?? '',
       space: { id: space.id, level: invitation.spacePendingMembershipInfo.level, about: shellSpaceAbout(space) },
     };
   const guidelines = nativeGuidelines(space);

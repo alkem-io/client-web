@@ -40,6 +40,10 @@
     "homeSpaceSettings": "Instellingen Home Space",
     "private": "Privé"
   },
+  "myTasks": {
+    "title": "Mijn taken",
+    "untitled": "Naamloze taak"
+  },
   "activity": {
     "spacesTitle": "Laatste activiteit in mijn Spaces",
     "personalTitle": "Mijn laatste activiteit",
@@ -211,8 +215,7 @@
     "orgInvitationDialog": {
       "title": "Uitnodiging voor {{organizationName}}",
       "accept": "Accepteren",
-      "role": "Rol",
-      "spacesToJoin": "Bij acceptatie wordt de organisatie lid van: {{spaces}}"
+      "role": "Rol"
     },
     "orgAssociateInvitationsSection": "Uitnodigingen als betrokkene",
     "orgAssociateApplicationsSection": "Aanvragen als betrokkene",

@@ -39,6 +39,7 @@ export type SpaceCardData = {
    * canonical visual-fields rule do not show an avatar in cards (cards = title + cardBanner only).
    */
   hideAvatar?: boolean;
+  isPublicAudience?: boolean;
   isPrivate?: boolean;
   isLocked?: boolean;
   isMember?: boolean;

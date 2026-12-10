@@ -26,6 +26,9 @@ export type VcMembershipRow = {
 export type VcPendingInvitationRow = {
   id: string;
   spaceDisplayName: string;
+  spacesToJoin: { displayName: string; url: string }[];
+  canAccept: boolean;
+  canDecline: boolean;
   bannerUrl?: string;
   color: string;
   welcomeMessage?: string;

@@ -4,11 +4,13 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useNativeCreateManagedTemplateMutation,
+  useNativeDeleteManagedTemplateMutation,
   useNativeUpdateManagedTemplateMutation,
   useRequestVisualUploadMutation,
   useSettingsCaptureTemplateMutation,
   useSettingsSaveAsResolveSourceLazyQuery,
   useSettingsUpdateTemplatePostMutation,
+  useWhiteboardDeleteDocumentMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import {
   DocDraftPurpose,
@@ -32,7 +34,11 @@ import type {
 } from '@/crd/components/templates/types';
 import type { MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
 import { fileIdFromUrl } from '@/crd/lib/utils';
-import { useWhiteboardDraft } from '@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft';
+import {
+  useWhiteboardDraft,
+  type WhiteboardDraftLifecycle,
+} from '@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft';
+import useLoadingState from '@/domain/shared/utils/useLoadingState';
 import {
   useCalloutDocumentDraft,
   useOfficeDocumentImport,
@@ -213,7 +219,7 @@ export type UseTemplateFormsResult = {
    * Fire the create mutation directly for an arbitrary values object (used by duplicate / import-from-library).
    * Not validated, not wrapped in a transition — the caller owns the spinner. Rejects on failure. Not for callout.
    */
-  submitValues: (values: TemplateFormValues) => Promise<void>;
+  createInitializedTemplate: (values: TemplateFormValues, scope: string) => Promise<string | undefined>;
   // ── Callout-specific (the callout body lives in a dedicated `useCrdCalloutForm` instance) ──
   /** Open the create dialog for a Callout template, optionally pre-filled (used by Duplicate and "save callout as template"). */
   openCreateCallout: (prefill?: {
@@ -288,7 +294,10 @@ export function useTemplateForms({
   const spaceSourceRequest = useRef(0);
 
   const client = useApolloClient();
-  const [createTemplate] = useNativeCreateManagedTemplateMutation({ update: dropCachedTemplateLists });
+  const [createTemplate, createTemplateState] = useNativeCreateManagedTemplateMutation({
+    update: dropCachedTemplateLists,
+  });
+  const [deleteTemplate] = useNativeDeleteManagedTemplateMutation({ update: dropCachedTemplateLists });
   const [updateTemplate] = useNativeUpdateManagedTemplateMutation({
     update(cache, { data }, { variables }) {
       if (variables?.source && data?.updateTemplate) {
@@ -306,7 +315,9 @@ export function useTemplateForms({
       dropCachedTemplateLists(cache);
     },
   });
-  const [captureTemplate] = useSettingsCaptureTemplateMutation({ update: dropCachedTemplateLists });
+  const [captureTemplate, captureTemplateState] = useSettingsCaptureTemplateMutation({
+    update: dropCachedTemplateLists,
+  });
   const [updateTemplatePost] = useSettingsUpdateTemplatePostMutation();
   const createDraft = useCalloutDocumentDraft();
   const [requestUpload] = useRequestVisualUploadMutation();
@@ -317,12 +328,52 @@ export function useTemplateForms({
   const unavailable = () => notify(translate(NOT_AVAILABLE_YET_KEY), 'error');
   const report = useReportTemplateFailure();
 
-  const calloutFramingDraft = useWhiteboardDraft({
-    scope: { type: 'templatesSet', id: scopeId },
-    handle: calloutForm.values.framingWhiteboardDraft,
-    onHandleChange: handle => calloutForm.setField('framingWhiteboardDraft', handle),
-    source: { sourceWhiteboardID: calloutForm.values.editMeta?.whiteboardId },
+  const [deleteDraft] = useWhiteboardDeleteDocumentMutation();
+  const framingDraft = calloutForm.values.framingWhiteboardDraft;
+  const committedCallout = useRef<CalloutFormValues>(undefined);
+  const discardFraming = async () => {
+    if (framingDraft) await deleteDraft({ variables: { id: framingDraft.whiteboardID } });
+    calloutForm.setField('framingWhiteboardDraft', undefined);
+    return true;
+  };
+  const [openFraming, loadingFraming] = useLoadingState(async () => {
+    const memo = calloutForm.values.framingChip === 'memo';
+    const sourceDocument = memo ? calloutForm.values.editMeta?.memoId : calloutForm.values.editMeta?.whiteboardId;
+    const sourceKey = `${calloutForm.values.framingChip}:${sourceDocument ?? ''}`;
+    if (framingDraft && sourceKey === framingDraft.sourceKey) {
+      const committed = committedCallout.current;
+      if (committed?.framingWhiteboardDraft?.whiteboardID === framingDraft.whiteboardID) {
+        // The editor can save new content under the same draft ID.
+        committedCallout.current = { ...committed, framingWhiteboardDraft: undefined };
+      }
+      return framingDraft;
+    }
+    if (!scopeId) return undefined;
+    if (framingDraft) await discardFraming();
+    const id = await createDraft(
+      {
+        parent: scopeId,
+        docType: memo ? DocType.Richtext : DocType.Excalidraw,
+        sourceDocument,
+        displayName: calloutForm.values.title.trim() || t(memo ? 'framingKind.memo' : 'framingKind.whiteboard'),
+      },
+      DocDraftPurpose.TemplateDraft
+    );
+    const handle = { whiteboardID: id, sourceKey };
+    calloutForm.setField('framingWhiteboardDraft', handle);
+    return handle;
   });
+  const calloutFramingDraft: WhiteboardDraftLifecycle = {
+    handle: framingDraft?.sourceKey.startsWith(`${calloutForm.values.framingChip}:`) ? framingDraft : undefined,
+    loading: loadingFraming,
+    discard: discardFraming,
+    materialize: () =>
+      openFraming().catch(error => {
+        report(error);
+        return undefined;
+      }),
+    consumed: () => calloutForm.setField('framingWhiteboardDraft', undefined),
+  };
   const calloutDefaultDraft = useWhiteboardDraft({
     scope: { type: 'templatesSet', id: scopeId },
     handle: calloutForm.values.contributionDefaults.whiteboardDraft,
@@ -382,6 +433,7 @@ export function useTemplateForms({
     spacePreview?: Extract<TemplateContent, { type: 'space' }>
   ) => {
     setIntent('edit');
+    setCaptured(null);
     setEditTemplateId(templateId);
     setEditCalloutId(null);
     setValues(initial);
@@ -429,16 +481,20 @@ export function useTemplateForms({
   };
   const close = () => {
     setOpen(false);
+    setCaptured(null);
     setErrors({});
     resetSpaceSourceState();
   };
-  const cancel = () => {
-    void Promise.all([calloutFramingDraft.discard(), calloutDefaultDraft.discard()])
-      .then(discarded => {
-        if (discarded.every(Boolean)) close();
+  // Cancelling is busy until it settles, so Save cannot race the deletion of a started drawing's template.
+  const [cancel, cancelling] = useLoadingState(() =>
+    Promise.all([calloutFramingDraft.discard(), calloutDefaultDraft.discard()])
+      .then(async discarded => {
+        if (!discarded.every(Boolean)) return;
+        if (values.type === 'whiteboard' && captured?.body) await deleteTemplate({ variables: { id: captured.id } });
+        close();
       })
-      .catch(report);
-  };
+      .catch(report)
+  );
 
   const setSourceDetails = (details: Awaited<ReturnType<typeof loadLiveTemplateSource>>) => {
     if (!details) return;
@@ -508,24 +564,21 @@ export function useTemplateForms({
   }, [open, editingSpaceSourceSpaceId, spaceSourceDisplayName, client]);
 
   const applyCalloutEdits = async (body: string | undefined, scope?: string) => {
+    const values = calloutForm.values;
     const { edit, unsaved } = scope
       ? {
-          edit: await capturedTemplatePostUpdate(calloutForm.values, calloutForm.initialValues, {
+          edit: await capturedTemplatePostUpdate(values, committedCallout.current ?? calloutForm.initialValues, {
             gallery: file => uploadNativeFileId(requestUpload, { owner: scope, destination: 'attachment' }, file),
             office: file => importOffice(scope, file, undefined, DocDraftPurpose.TemplateDraft),
-            memo: (displayName, initialMarkdown) =>
-              createDraft(
-                { parent: scope, docType: DocType.Richtext, displayName, initialMarkdown },
-                DocDraftPurpose.TemplateDraft
-              ),
           }),
           unsaved: [],
         }
-      : calloutEditsToPostUpdate(calloutForm.values, calloutForm.initialValues);
+      : calloutEditsToPostUpdate(values, calloutForm.initialValues);
     if (Object.keys(edit).length > 0) {
       if (!body) throw new Error('The template has no body post');
       await updateTemplatePost({ variables: { id: body, ...edit } });
     }
+    if (scope) committedCallout.current = values;
     if (unsaved.length > 0) {
       notify(intent === 'create' ? t('saveAs.calloutEditsNotSaved') : translate(NOT_AVAILABLE_YET_KEY), 'warning');
     }
@@ -552,11 +605,15 @@ export function useTemplateForms({
       if (!data) throw new Error('createTemplate returned no result');
       const { node, omissions } = data.createTemplate;
       target = { id: node.id, body: 'body' in node ? node.body?.id : undefined };
+      committedCallout.current = undefined;
       setCaptured(target);
       if (omissions.length > 0) notify(t('saveAs.omitted', { count: omissions.length }), 'warning');
     }
     if (current.tags.length > 0) await updateTemplate({ variables: { id: target.id, tags: current.tags } });
-    if (current.type === 'callout') await applyCalloutEdits(target.body, scope);
+    if (current.type === 'callout') {
+      await applyCalloutEdits(target.body, scope);
+      if (framingDraft) await discardFraming();
+    }
   };
 
   const createInitializedTemplate = async (current: TemplateFormValues, scope: string) => {
@@ -571,16 +628,6 @@ export function useTemplateForms({
     });
     if (!data) throw new Error('createTemplate returned no result');
     return data.createTemplate.node.id;
-  };
-
-  const submitValues = async (current: TemplateFormValues) => {
-    if (!scopeId) throw new Error('No template catalogue');
-    const id = await createInitializedTemplate(current, scopeId);
-    if (!id) {
-      unavailable();
-      return;
-    }
-    if (current.tags.length) await updateTemplate({ variables: { id, tags: current.tags } });
   };
 
   const submitEdit = async (current: TemplateFormValues, id: string) => {
@@ -598,6 +645,28 @@ export function useTemplateForms({
     const omissions = data?.updateTemplate.omissions ?? [];
     if (omissions.length > 0) notify(t('saveAs.omitted', { count: omissions.length }), 'warning');
     if (current.type === 'callout') await applyCalloutEdits(editCalloutId ?? undefined);
+  };
+
+  const materializeWhiteboard = async () => {
+    if (captured?.body) return captured;
+    if (values.type !== 'whiteboard' || !scopeId) return;
+    const about = { displayName: values.name, description: values.description };
+    const base = { scope: scopeId, kind: TemplateKind.Document, about };
+    try {
+      const result = values.sourceWhiteboardId
+        ? await captureTemplate({ variables: { ...base, source: values.sourceWhiteboardId, recursive: true } })
+        : await createTemplate({ variables: { ...base, init: { document: { docType: DocType.Excalidraw } } } });
+      const node = result.data?.createTemplate.node;
+      if (!node || !('body' in node) || !node.body) throw new Error('The template has no Whiteboard');
+      const target = { id: node.id, body: node.body.id };
+      setCaptured(target);
+      setEditTemplateId(node.id);
+      setIntent('edit');
+      setPristine(false);
+      return target;
+    } catch (error) {
+      report(error);
+    }
   };
 
   const onSubmit = () => {
@@ -653,6 +722,7 @@ export function useTemplateForms({
     if (
       intent === 'create' &&
       !capturing &&
+      current.type !== 'whiteboard' &&
       !nativeTemplateInit(current) &&
       !(current.type === 'communityGuidelines' && createGuidelines)
     ) {
@@ -667,6 +737,10 @@ export function useTemplateForms({
           await submitCapture(current, scopeId, captureSource);
         } else if (current.type === 'communityGuidelines' && createGuidelines) {
           await createGuidelines(current);
+        } else if (current.type === 'whiteboard') {
+          const target = await materializeWhiteboard();
+          if (!target) return;
+          if (current.tags.length) await updateTemplate({ variables: { id: target.id, tags: current.tags } });
         } else if (scopeId) {
           const id = captured?.id ?? (await createInitializedTemplate(current, scopeId));
           if (!id) {
@@ -691,6 +765,7 @@ export function useTemplateForms({
   // listing / tests) so the editor simply renders without the upload affordance.
   const markdownUploadProps: MarkdownUploadProps = markdownUpload?.[intent] ?? {};
 
+  const writingTemplate = submitting || cancelling || !!createTemplateState?.loading || !!captureTemplateState?.loading;
   let perTypeFormSlot: ReactNode = null;
   switch (values.type) {
     case 'classification':
@@ -718,12 +793,9 @@ export function useTemplateForms({
       perTypeFormSlot = (
         <WhiteboardTemplateFormConnector
           value={values}
-          editableWhiteboardId={intent === 'edit' ? values.sourceWhiteboardId : undefined}
-          onMaterialize={async () => {
-            unavailable();
-            return false;
-          }}
-          disabled={submitting || !values.name.trim() || !values.description.trim()}
+          editableWhiteboardId={intent === 'edit' ? (captured?.body ?? values.sourceWhiteboardId) : undefined}
+          onMaterialize={intent === 'create' ? async () => Boolean(await materializeWhiteboard()) : undefined}
+          disabled={writingTemplate || !values.name.trim() || !values.description.trim()}
         />
       );
       break;
@@ -772,15 +844,15 @@ export function useTemplateForms({
     commonErrors: errors,
     onCommonChange,
     perTypeFormSlot,
-    submitting: submitting || calloutFramingDraft.loading || calloutDefaultDraft.loading,
+    submitting: writingTemplate || calloutFramingDraft.loading || calloutDefaultDraft.loading,
     uploading: referenceUpload?.uploading ?? false,
     isDirty: !pristine || (values.type === 'callout' && calloutForm.dirty),
     onSubmit,
-    onCancel: cancel,
+    onCancel: () => void cancel(),
     openCreate: type => (type === 'callout' ? openCreateCallout() : reset(type)),
     openCreatePrefilled: initial => reset(initial.type, initial),
     openEdit,
-    submitValues,
+    createInitializedTemplate,
     openCreateCallout,
     openEditCallout,
     submitCalloutCopy: async () => {

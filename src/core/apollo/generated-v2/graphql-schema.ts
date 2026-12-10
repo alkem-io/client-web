@@ -51,9 +51,16 @@ export type AccessInspection = {
   actor: Scalars['UUID']['output'];
   privileges: Array<Scalars['String']['output']>;
   proofs?: Maybe<Array<AuthorizationProof>>;
+  subjectReason?: Maybe<AccessInspectionReason>;
   target: Scalars['UUID']['output'];
 };
 
+export const AccessInspectionReason = {
+  Inactive: 'INACTIVE',
+  Parked: 'PARKED',
+} as const;
+
+export type AccessInspectionReason = (typeof AccessInspectionReason)[keyof typeof AccessInspectionReason];
 export type AccountSummary = {
   __typename?: 'AccountSummary';
   canAcceptTransfer: Scalars['Boolean']['output'];
@@ -483,6 +490,7 @@ export type Config = {
 
 export type ConfigAuthentication = {
   __typename?: 'ConfigAuthentication';
+  issuer?: Maybe<Scalars['String']['output']>;
   kratosPublicUrl: Scalars['String']['output'];
 };
 
@@ -1190,6 +1198,7 @@ export type Mutation = {
   revokeOffer: MembershipResult;
   revokePlan: Scalars['Boolean']['output'];
   sendContactMessage: Scalars['Boolean']['output'];
+  setAttribute: Node;
   setCurrentStage: Space;
   setEvent: Post;
   setLabels: Node;
@@ -1197,7 +1206,9 @@ export type Mutation = {
   /** Change one platform holding using that role's declared grant or revoke privilege. */
   setPlatformRole: Scalars['UUID']['output'];
   setPlatformRoles: Actor;
+  setPlatformWellKnownVirtualContributor: PlatformWellKnownVirtualContributors;
   setPollStatus: Post;
+  setPostPublisher?: Maybe<Post>;
   setPostStatus: Post;
   setPromotion: PromoteResult;
   setReferences: Node;
@@ -1323,11 +1334,13 @@ export type MutationCreateSpaceArgs = {
 
 export type MutationCreateTemplateArgs = {
   about?: InputMaybe<UpdateAboutInput>;
+  blueprint?: InputMaybe<Scalars['JSON']['input']>;
   handle?: InputMaybe<Scalars['String']['input']>;
   init?: InputMaybe<TemplateInitInput>;
   kind: TemplateKind;
   recursive?: InputMaybe<Scalars['Boolean']['input']>;
   scope: Scalars['UUID']['input'];
+  settings?: InputMaybe<Scalars['JSON']['input']>;
   source?: InputMaybe<Scalars['UUID']['input']>;
 };
 
@@ -1524,6 +1537,10 @@ export type MutationSendContactMessageArgs = {
   onBehalfOf?: InputMaybe<Scalars['UUID']['input']>;
 };
 
+export type MutationSetAttributeArgs = {
+  input: SetAttributeInput;
+};
+
 export type MutationSetCurrentStageArgs = {
   space: Scalars['UUID']['input'];
   stage: Scalars['UUID']['input'];
@@ -1554,9 +1571,19 @@ export type MutationSetPlatformRolesArgs = {
   roles: Array<Scalars['String']['input']>;
 };
 
+export type MutationSetPlatformWellKnownVirtualContributorArgs = {
+  mappingData: SetPlatformWellKnownVirtualContributorInput;
+};
+
 export type MutationSetPollStatusArgs = {
   event: Scalars['String']['input'];
   post: Scalars['UUID']['input'];
+};
+
+export type MutationSetPostPublisherArgs = {
+  id: Scalars['UUID']['input'];
+  publishedAt: Scalars['DateTime']['input'];
+  publishedBy: Scalars['UUID']['input'];
 };
 
 export type MutationSetPostStatusArgs = {
@@ -1795,6 +1822,30 @@ export type NotificationKindInfoDebounceArgs = {
   channel: Scalars['String']['input'];
 };
 
+export type NotificationRecipientFace = {
+  __typename?: 'NotificationRecipientFace';
+  displayName?: Maybe<Scalars['String']['output']>;
+  id: Scalars['UUID']['output'];
+};
+
+export type NotificationRecipientResult = {
+  __typename?: 'NotificationRecipientResult';
+  emailRecipients: Array<NotificationRecipientFace>;
+  endCursor?: Maybe<Scalars['String']['output']>;
+  hasNextPage: Scalars['Boolean']['output'];
+  inAppRecipients: Array<NotificationRecipientFace>;
+  pushRecipients: Array<NotificationRecipientFace>;
+  triggeredBy?: Maybe<NotificationRecipientFace>;
+};
+
+export type NotificationRecipientsInput = {
+  context?: InputMaybe<Scalars['JSON']['input']>;
+  entityId: Scalars['UUID']['input'];
+  purpose?: InputMaybe<Scalars['String']['input']>;
+  sourceKind: Scalars['String']['input'];
+  triggeredBy?: InputMaybe<Scalars['UUID']['input']>;
+};
+
 export const NotificationState = {
   Archived: 'ARCHIVED',
   Read: 'READ',
@@ -1918,6 +1969,17 @@ export const PlanScope = {
 } as const;
 
 export type PlanScope = (typeof PlanScope)[keyof typeof PlanScope];
+export type PlatformWellKnownVirtualContributorMapping = {
+  __typename?: 'PlatformWellKnownVirtualContributorMapping';
+  virtualContributorID: Scalars['UUID']['output'];
+  wellKnown: VirtualContributorWellKnown;
+};
+
+export type PlatformWellKnownVirtualContributors = {
+  __typename?: 'PlatformWellKnownVirtualContributors';
+  mappings: Array<PlatformWellKnownVirtualContributorMapping>;
+};
+
 export type PollContent = {
   __typename?: 'PollContent';
   deadline?: Maybe<Scalars['DateTime']['output']>;
@@ -2120,7 +2182,9 @@ export type Query = {
   members: MemberConnection;
   /** Find actors eligible to read the room, filtered by display-name prefix. */
   mentionCandidates: ActorConnection;
+  myTasks: PostConnection;
   node?: Maybe<Node>;
+  notificationRecipients: NotificationRecipientResult;
   notifications: NotificationConnection;
   plans: Array<Plan>;
   post?: Maybe<Post>;
@@ -2216,8 +2280,19 @@ export type QueryMentionCandidatesArgs = {
   room: Scalars['UUID']['input'];
 };
 
+export type QueryMyTasksArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+};
+
 export type QueryNodeArgs = {
   id: Scalars['UUID']['input'];
+};
+
+export type QueryNotificationRecipientsArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  eventData: NotificationRecipientsInput;
+  first?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type QueryNotificationsArgs = {
@@ -2465,8 +2540,15 @@ export type SearchInput = {
 };
 
 export const SearchResultType = {
+  Callout: 'CALLOUT',
+  CollaboraDocument: 'COLLABORA_DOCUMENT',
+  Memo: 'MEMO',
+  Organization: 'ORGANIZATION',
+  Post: 'POST',
   Space: 'SPACE',
   Subspace: 'SUBSPACE',
+  User: 'USER',
+  Whiteboard: 'WHITEBOARD',
 } as const;
 
 export type SearchResultType = (typeof SearchResultType)[keyof typeof SearchResultType];
@@ -2501,11 +2583,24 @@ export type SessionInfo = {
   issuedAt?: Maybe<Scalars['DateTime']['output']>;
 };
 
+export type SetAttributeInput = {
+  entity: Scalars['UUID']['input'];
+  key?: InputMaybe<Scalars['String']['input']>;
+  name: Scalars['String']['input'];
+  namespace: Scalars['String']['input'];
+  value?: InputMaybe<Scalars['JSON']['input']>;
+};
+
 export type SetLabelsInput = {
   choiceSet?: InputMaybe<Scalars['UUID']['input']>;
   entity: Scalars['UUID']['input'];
   name?: InputMaybe<Scalars['String']['input']>;
   values: Array<Scalars['String']['input']>;
+};
+
+export type SetPlatformWellKnownVirtualContributorInput = {
+  virtualContributorID: Scalars['UUID']['input'];
+  wellKnown: VirtualContributorWellKnown;
 };
 
 export type SignatureSession = {
@@ -2784,6 +2879,17 @@ export type TemplateDefault = {
   template?: Maybe<Template>;
 };
 
+export type TemplateDocumentInitInput = {
+  blueprint?: InputMaybe<Scalars['JSON']['input']>;
+  displayName?: InputMaybe<Scalars['String']['input']>;
+  docType: DocType;
+  draft?: InputMaybe<Scalars['Boolean']['input']>;
+  file?: InputMaybe<Scalars['UUID']['input']>;
+  handle?: InputMaybe<Scalars['String']['input']>;
+  role?: InputMaybe<DocRole>;
+  sourceDocument?: InputMaybe<Scalars['UUID']['input']>;
+};
+
 export type TemplateEdge = {
   __typename?: 'TemplateEdge';
   cursor: Scalars['String']['output'];
@@ -2792,6 +2898,7 @@ export type TemplateEdge = {
 
 export type TemplateInitInput = {
   choiceSet?: InputMaybe<TemplateChoiceSetInit>;
+  document?: InputMaybe<TemplateDocumentInitInput>;
   section?: InputMaybe<TemplateSectionInit>;
 };
 
@@ -2854,6 +2961,7 @@ export const UpdatePolicy = {
 export type UpdatePolicy = (typeof UpdatePolicy)[keyof typeof UpdatePolicy];
 export type UpdateTemplateInput = {
   about?: InputMaybe<UpdateAboutInput>;
+  blueprint?: InputMaybe<Scalars['JSON']['input']>;
   id: Scalars['UUID']['input'];
   init?: InputMaybe<TemplateInitInput>;
   recursive?: InputMaybe<Scalars['Boolean']['input']>;
@@ -2942,6 +3050,13 @@ export type ViewerPageStatus = {
   unread?: Maybe<UnreadCounts>;
 };
 
+export const VirtualContributorWellKnown = {
+  ChatGuidance: 'CHAT_GUIDANCE',
+  StewardOwnershipExpert: 'STEWARD_OWNERSHIP_EXPERT',
+} as const;
+
+export type VirtualContributorWellKnown =
+  (typeof VirtualContributorWellKnown)[keyof typeof VirtualContributorWellKnown];
 export type VisualConstraint = {
   __typename?: 'VisualConstraint';
   allowedTypes: Array<Scalars['String']['output']>;
@@ -3014,7 +3129,7 @@ export type V2FoundationQuery = {
       maxAspectRatio: number;
       allowedTypes: Array<string>;
     }>;
-    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string; issuer?: string | null };
     links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
     telemetry?: {
       __typename?: 'ConfigTelemetry';
@@ -3635,65 +3750,7 @@ export type V2SpaceStartupQuery = {
         settings?: unknown | null;
       }> | null;
       currentStage?: { __typename?: 'Stage'; id: string } | null;
-      membership?: {
-        __typename?: 'Membership';
-        roles: Array<string>;
-        status: MembershipStatus;
-        request?: {
-          __typename?: 'MembershipRequest';
-          id: string;
-          state?: RequestState | null;
-          direction: RequestDirection;
-          message?: string | null;
-          createdAt: string;
-          createdBy?:
-            | {
-                __typename?: 'Agent';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                };
-              }
-            | {
-                __typename?: 'GenericActor';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about?: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                } | null;
-              }
-            | {
-                __typename?: 'Organization';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                };
-              }
-            | {
-                __typename?: 'User';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                };
-              }
-            | null;
-        } | null;
-      } | null;
+      membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
       parent?: {
         __typename?: 'Space';
         id: string;
@@ -3760,7 +3817,7 @@ export type V2SpaceStartupQuery = {
       maxAspectRatio: number;
       allowedTypes: Array<string>;
     }>;
-    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string; issuer?: string | null };
     links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
     telemetry?: {
       __typename?: 'ConfigTelemetry';
@@ -4088,7 +4145,7 @@ export type NativeViewerStartupFragment = {
       maxAspectRatio: number;
       allowedTypes: Array<string>;
     }>;
-    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string; issuer?: string | null };
     links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
     telemetry?: {
       __typename?: 'ConfigTelemetry';
@@ -4635,6 +4692,39 @@ export type NativeInnovationPackTemplatesQuery = {
       | { __typename?: 'User'; id: string }
       | null;
   }>;
+};
+
+export type SpaceJoinPreviewQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type SpaceJoinPreviewQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string }
+    | { __typename?: 'Classification'; id: string }
+    | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationHub'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | {
+        __typename?: 'Space';
+        id: string;
+        membership?: {
+          __typename?: 'Membership';
+          wouldJoin: Array<{ __typename?: 'JoiningSpace'; displayName: string; url: string }>;
+        } | null;
+      }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string }
+    | null;
 };
 
 export type JoinSpaceMutationVariables = Exact<{
@@ -10210,6 +10300,7 @@ export type NativeHubDetailsFragment = {
           url?: string | null;
           status: SpaceStatus;
           isContentPublic: boolean;
+          audience?: Audience | null;
           tags: Array<string>;
           host?:
             | { __typename?: 'Agent'; about: { __typename?: 'About'; displayName?: string | null } }
@@ -10429,6 +10520,7 @@ export type NativeHubByIdQuery = {
                 url?: string | null;
                 status: SpaceStatus;
                 isContentPublic: boolean;
+                audience?: Audience | null;
                 tags: Array<string>;
                 host?:
                   | { __typename?: 'Agent'; about: { __typename?: 'About'; displayName?: string | null } }
@@ -10557,6 +10649,7 @@ export type NativeHubSpacesQuery = {
         url?: string | null;
         status: SpaceStatus;
         isContentPublic: boolean;
+        audience?: Audience | null;
         tags: Array<string>;
         about: {
           __typename?: 'About';
@@ -10964,6 +11057,7 @@ export type NativeHubSetCuratedMutation = {
                 url?: string | null;
                 status: SpaceStatus;
                 isContentPublic: boolean;
+                audience?: Audience | null;
                 tags: Array<string>;
                 host?:
                   | { __typename?: 'Agent'; about: { __typename?: 'About'; displayName?: string | null } }
@@ -11123,7 +11217,7 @@ export type NativeConfigurationQuery = {
       maxAspectRatio: number;
       allowedTypes: Array<string>;
     }>;
-    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+    authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string; issuer?: string | null };
     links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
     telemetry?: {
       __typename?: 'ConfigTelemetry';
@@ -11172,7 +11266,7 @@ export type NativeStartupConfigFragment = {
     maxAspectRatio: number;
     allowedTypes: Array<string>;
   }>;
-  authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string };
+  authentication: { __typename?: 'ConfigAuthentication'; kratosPublicUrl: string; issuer?: string | null };
   links: Array<{ __typename?: 'ConfigLink'; key: string; url: string }>;
   telemetry?: {
     __typename?: 'ConfigTelemetry';
@@ -12878,6 +12972,7 @@ export type NativeSpaceCardFragment = {
   url?: string | null;
   status: SpaceStatus;
   isContentPublic: boolean;
+  audience?: Audience | null;
   tags: Array<string>;
   about: {
     __typename?: 'About';
@@ -12937,6 +13032,7 @@ export type NativeSubspaceCardFragment = {
   url?: string | null;
   status: SpaceStatus;
   isContentPublic: boolean;
+  audience?: Audience | null;
   tags: Array<string>;
   membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
   can: { __typename?: 'SpaceCan'; read: boolean };
@@ -13030,6 +13126,7 @@ export type NativeSubspacesQuery = {
         url?: string | null;
         status: SpaceStatus;
         isContentPublic: boolean;
+        audience?: Audience | null;
         tags: Array<string>;
         membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
         can: { __typename?: 'SpaceCan'; read: boolean };
@@ -13691,85 +13788,7 @@ export type SpacePageQuery = {
           settings?: unknown | null;
         }> | null;
         currentStage?: { __typename?: 'Stage'; id: string } | null;
-        membership?: {
-          __typename?: 'Membership';
-          roles: Array<string>;
-          status: MembershipStatus;
-          request?: {
-            __typename?: 'MembershipRequest';
-            id: string;
-            state?: RequestState | null;
-            direction: RequestDirection;
-            message?: string | null;
-            createdAt: string;
-            createdBy?:
-              | {
-                  __typename?: 'Agent';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | {
-                  __typename?: 'GenericActor';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about?: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  } | null;
-                }
-              | {
-                  __typename?: 'Organization';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | {
-                  __typename?: 'User';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | null;
-          } | null;
-        } | null;
+        membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
         parent?: {
           __typename?: 'Space';
           id: string;
@@ -14504,85 +14523,7 @@ export type SpacePageWithPostQuery = {
           settings?: unknown | null;
         }> | null;
         currentStage?: { __typename?: 'Stage'; id: string } | null;
-        membership?: {
-          __typename?: 'Membership';
-          roles: Array<string>;
-          status: MembershipStatus;
-          request?: {
-            __typename?: 'MembershipRequest';
-            id: string;
-            state?: RequestState | null;
-            direction: RequestDirection;
-            message?: string | null;
-            createdAt: string;
-            createdBy?:
-              | {
-                  __typename?: 'Agent';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | {
-                  __typename?: 'GenericActor';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about?: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  } | null;
-                }
-              | {
-                  __typename?: 'Organization';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | {
-                  __typename?: 'User';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | null;
-          } | null;
-        } | null;
+        membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
         parent?: {
           __typename?: 'Space';
           id: string;
@@ -14616,6 +14557,37 @@ export type SpacePageWithPostQuery = {
           allowedMimeTypes: Array<string>;
           can: { __typename?: 'StorageCan'; upload: boolean };
         } | null;
+      }
+    | { __typename?: 'Template'; id: string; entityType: string }
+    | { __typename?: 'User'; id: string; entityType: string }
+    | null;
+};
+
+export type SpaceViewerStandingQueryVariables = Exact<{
+  space: Scalars['UUID']['input'];
+}>;
+
+export type SpaceViewerStandingQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string; entityType: string }
+    | { __typename?: 'Classification'; id: string; entityType: string }
+    | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
+    | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
+    | { __typename?: 'InnovationHub'; id: string; entityType: string }
+    | { __typename?: 'InnovationPack'; id: string; entityType: string }
+    | { __typename?: 'Member'; id: string; entityType: string }
+    | { __typename?: 'Organization'; id: string; entityType: string }
+    | { __typename?: 'Post'; id: string; entityType: string }
+    | { __typename?: 'Room'; id: string; entityType: string }
+    | {
+        __typename?: 'Space';
+        id: string;
+        entityType: string;
+        membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
       }
     | { __typename?: 'Template'; id: string; entityType: string }
     | { __typename?: 'User'; id: string; entityType: string }
@@ -14802,6 +14774,7 @@ export type SpaceStageFeedQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
+            audience?: Audience | null;
             tags: Array<string>;
             subspaceSortOrder?: number | null;
             membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
@@ -14919,6 +14892,7 @@ export type SpaceNavigationQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
+            audience?: Audience | null;
             tags: Array<string>;
             subspaceSortOrder?: number | null;
             membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
@@ -15028,6 +15002,7 @@ export type SpaceNavigationRowsFragment = {
           url?: string | null;
           status: SpaceStatus;
           isContentPublic: boolean;
+          audience?: Audience | null;
           tags: Array<string>;
           subspaceSortOrder?: number | null;
           membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
@@ -16340,6 +16315,7 @@ export type SpaceTreeQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
+            audience?: Audience | null;
             tags: Array<string>;
             subspaceSortOrder?: number | null;
             membership?: { __typename?: 'Membership'; roles: Array<string> } | null;
@@ -16710,85 +16686,7 @@ export type SpacePageRootsFragment = {
           settings?: unknown | null;
         }> | null;
         currentStage?: { __typename?: 'Stage'; id: string } | null;
-        membership?: {
-          __typename?: 'Membership';
-          roles: Array<string>;
-          status: MembershipStatus;
-          request?: {
-            __typename?: 'MembershipRequest';
-            id: string;
-            state?: RequestState | null;
-            direction: RequestDirection;
-            message?: string | null;
-            createdAt: string;
-            createdBy?:
-              | {
-                  __typename?: 'Agent';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | {
-                  __typename?: 'GenericActor';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about?: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  } | null;
-                }
-              | {
-                  __typename?: 'Organization';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | {
-                  __typename?: 'User';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | null;
-          } | null;
-        } | null;
+        membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
         parent?: {
           __typename?: 'Space';
           id: string;
@@ -17158,65 +17056,7 @@ export type SpaceDocumentFragment = {
     settings?: unknown | null;
   }> | null;
   currentStage?: { __typename?: 'Stage'; id: string } | null;
-  membership?: {
-    __typename?: 'Membership';
-    roles: Array<string>;
-    status: MembershipStatus;
-    request?: {
-      __typename?: 'MembershipRequest';
-      id: string;
-      state?: RequestState | null;
-      direction: RequestDirection;
-      message?: string | null;
-      createdAt: string;
-      createdBy?:
-        | {
-            __typename?: 'Agent';
-            id: string;
-            actorType: string;
-            url?: string | null;
-            about: {
-              __typename?: 'About';
-              displayName?: string | null;
-              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-            };
-          }
-        | {
-            __typename?: 'GenericActor';
-            id: string;
-            actorType: string;
-            url?: string | null;
-            about?: {
-              __typename?: 'About';
-              displayName?: string | null;
-              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-            } | null;
-          }
-        | {
-            __typename?: 'Organization';
-            id: string;
-            actorType: string;
-            url?: string | null;
-            about: {
-              __typename?: 'About';
-              displayName?: string | null;
-              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-            };
-          }
-        | {
-            __typename?: 'User';
-            id: string;
-            actorType: string;
-            url?: string | null;
-            about: {
-              __typename?: 'About';
-              displayName?: string | null;
-              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-            };
-          }
-        | null;
-    } | null;
-  } | null;
+  membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
   parent?: {
     __typename?: 'Space';
     id: string;
@@ -20254,6 +20094,34 @@ export type V2DashboardWelcomeSpaceQuery = {
   };
 };
 
+export type V2MyTasksQueryVariables = Exact<{
+  first: Scalars['Int']['input'];
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+export type V2MyTasksQuery = {
+  __typename?: 'Query';
+  myTasks: {
+    __typename?: 'PostConnection';
+    edges: Array<{
+      __typename?: 'PostEdge';
+      cursor: string;
+      node: {
+        __typename?: 'Post';
+        id: string;
+        url?: string | null;
+        about: { __typename?: 'About'; displayName?: string | null };
+        space?: {
+          __typename?: 'Space';
+          id: string;
+          about: { __typename?: 'About'; displayName?: string | null };
+        } | null;
+      };
+    }>;
+    pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
+  };
+};
+
 export type V2HomepageQueryVariables = Exact<{
   id: Scalars['UUID']['input'];
 }>;
@@ -21454,6 +21322,7 @@ export type SearchOverlayQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
+            audience?: Audience | null;
             tags: Array<string>;
             about: {
               __typename?: 'About';
@@ -21766,6 +21635,7 @@ export type ExplorerRootSpacesQuery = {
         url?: string | null;
         status: SpaceStatus;
         isContentPublic: boolean;
+        audience?: Audience | null;
         tags: Array<string>;
         parent?: { __typename?: 'Space'; id: string } | null;
         about: {
@@ -21855,6 +21725,7 @@ export type ExplorerSpaceTreeQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
+            audience?: Audience | null;
             tags: Array<string>;
             parent?: { __typename?: 'Space'; id: string } | null;
             about: {
@@ -21951,6 +21822,7 @@ export type ExplorerMemberSpacesQuery = {
         url?: string | null;
         status: SpaceStatus;
         isContentPublic: boolean;
+        audience?: Audience | null;
         tags: Array<string>;
         parent?: { __typename?: 'Space'; id: string } | null;
         about: {
@@ -22043,6 +21915,7 @@ export type NativeSpaceExplorerSearchQuery = {
             url?: string | null;
             status: SpaceStatus;
             isContentPublic: boolean;
+            audience?: Audience | null;
             tags: Array<string>;
             membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
             about: {
@@ -22245,7 +22118,28 @@ export type NativeCreateManagedTemplateMutation = {
       | { __typename?: 'Post'; id: string }
       | { __typename?: 'Room'; id: string }
       | { __typename?: 'Space'; id: string }
-      | { __typename?: 'Template'; id: string }
+      | {
+          __typename?: 'Template';
+          id: string;
+          body?:
+            | { __typename?: 'Agent'; id: string }
+            | { __typename?: 'Classification'; id: string }
+            | { __typename?: 'Document'; id: string }
+            | { __typename?: 'Forum'; id: string }
+            | { __typename?: 'ForumCategory'; id: string }
+            | { __typename?: 'GenericActor'; id: string }
+            | { __typename?: 'GenericNode'; id: string }
+            | { __typename?: 'InnovationHub'; id: string }
+            | { __typename?: 'InnovationPack'; id: string }
+            | { __typename?: 'Member'; id: string }
+            | { __typename?: 'Organization'; id: string }
+            | { __typename?: 'Post'; id: string }
+            | { __typename?: 'Room'; id: string }
+            | { __typename?: 'Space'; id: string }
+            | { __typename?: 'Template'; id: string }
+            | { __typename?: 'User'; id: string }
+            | null;
+        }
       | { __typename?: 'User'; id: string };
   };
 };
@@ -22254,6 +22148,7 @@ export type NativeUpdateManagedTemplateMutationVariables = Exact<{
   id: Scalars['UUID']['input'];
   source?: InputMaybe<Scalars['UUID']['input']>;
   recursive?: InputMaybe<Scalars['Boolean']['input']>;
+  blueprint?: InputMaybe<Scalars['JSON']['input']>;
   about?: InputMaybe<UpdateAboutInput>;
   tags?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
   init?: InputMaybe<TemplateInitInput>;
@@ -25494,6 +25389,7 @@ export type SettingsMembershipSpaceFragment = {
 export type V2LeaveMutationVariables = Exact<{
   resource: Scalars['UUID']['input'];
   actor?: InputMaybe<Scalars['UUID']['input']>;
+  role?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 export type V2LeaveMutation = {
@@ -25604,6 +25500,7 @@ export type V2UserProfileTabQuery = {
         firstName?: string | null;
         lastName?: string | null;
         email?: string | null;
+        phone?: string | null;
         skills: Array<string>;
         keywords: Array<string>;
         id: string;
@@ -26082,28 +25979,39 @@ export type V2InboxFacesQuery = {
 
 export type V2InboxDestinationQueryVariables = Exact<{
   id: Scalars['UUID']['input'];
+  pendingInvite?: Scalars['Boolean']['input'];
+  settings?: Scalars['Boolean']['input'];
 }>;
 
 export type V2InboxDestinationQuery = {
   __typename?: 'Query';
-  viewer: { __typename?: 'Viewer'; id: string };
+  viewer: {
+    __typename?: 'Viewer';
+    id: string;
+    pendingInvitations?: Array<{
+      __typename?: 'MembershipRequest';
+      id: string;
+      availableEvents: Array<string>;
+      space?: { __typename?: 'Space'; url?: string | null } | null;
+    }>;
+  };
   node?:
-    | { __typename?: 'Agent'; url?: string | null }
+    | { __typename?: 'Agent'; url?: string | null; actorCan?: { __typename?: 'ActorCan'; update: boolean } }
     | { __typename?: 'Classification' }
     | { __typename?: 'Document' }
     | { __typename?: 'Forum' }
     | { __typename?: 'ForumCategory' }
-    | { __typename?: 'GenericActor'; url?: string | null }
+    | { __typename?: 'GenericActor'; url?: string | null; actorCan?: { __typename?: 'ActorCan'; update: boolean } }
     | { __typename?: 'GenericNode' }
     | { __typename?: 'InnovationHub' }
     | { __typename?: 'InnovationPack' }
     | { __typename?: 'Member' }
-    | { __typename?: 'Organization'; url?: string | null }
+    | { __typename?: 'Organization'; url?: string | null; actorCan?: { __typename?: 'ActorCan'; update: boolean } }
     | { __typename?: 'Post'; url?: string | null }
     | { __typename?: 'Room' }
-    | { __typename?: 'Space'; url?: string | null }
+    | { __typename?: 'Space'; url?: string | null; spaceCan?: { __typename?: 'SpaceCan'; manageMembers: boolean } }
     | { __typename?: 'Template' }
-    | { __typename?: 'User'; url?: string | null }
+    | { __typename?: 'User'; url?: string | null; actorCan?: { __typename?: 'ActorCan'; update: boolean } }
     | null;
 };
 
@@ -26480,65 +26388,7 @@ export type NativeRouteResolutionQuery = {
         settings?: unknown | null;
       }> | null;
       currentStage?: { __typename?: 'Stage'; id: string } | null;
-      membership?: {
-        __typename?: 'Membership';
-        roles: Array<string>;
-        status: MembershipStatus;
-        request?: {
-          __typename?: 'MembershipRequest';
-          id: string;
-          state?: RequestState | null;
-          direction: RequestDirection;
-          message?: string | null;
-          createdAt: string;
-          createdBy?:
-            | {
-                __typename?: 'Agent';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                };
-              }
-            | {
-                __typename?: 'GenericActor';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about?: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                } | null;
-              }
-            | {
-                __typename?: 'Organization';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                };
-              }
-            | {
-                __typename?: 'User';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                };
-              }
-            | null;
-        } | null;
-      } | null;
+      membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
       parent?: {
         __typename?: 'Space';
         id: string;
@@ -26887,65 +26737,7 @@ export type NativeResolvedRouteFragment = {
       settings?: unknown | null;
     }> | null;
     currentStage?: { __typename?: 'Stage'; id: string } | null;
-    membership?: {
-      __typename?: 'Membership';
-      roles: Array<string>;
-      status: MembershipStatus;
-      request?: {
-        __typename?: 'MembershipRequest';
-        id: string;
-        state?: RequestState | null;
-        direction: RequestDirection;
-        message?: string | null;
-        createdAt: string;
-        createdBy?:
-          | {
-              __typename?: 'Agent';
-              id: string;
-              actorType: string;
-              url?: string | null;
-              about: {
-                __typename?: 'About';
-                displayName?: string | null;
-                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-              };
-            }
-          | {
-              __typename?: 'GenericActor';
-              id: string;
-              actorType: string;
-              url?: string | null;
-              about?: {
-                __typename?: 'About';
-                displayName?: string | null;
-                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-              } | null;
-            }
-          | {
-              __typename?: 'Organization';
-              id: string;
-              actorType: string;
-              url?: string | null;
-              about: {
-                __typename?: 'About';
-                displayName?: string | null;
-                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-              };
-            }
-          | {
-              __typename?: 'User';
-              id: string;
-              actorType: string;
-              url?: string | null;
-              about: {
-                __typename?: 'About';
-                displayName?: string | null;
-                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-              };
-            }
-          | null;
-      } | null;
-    } | null;
+    membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
     parent?: {
       __typename?: 'Space';
       id: string;

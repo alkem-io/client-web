@@ -28,6 +28,7 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   useWhiteboardCreateDraftMutation: () => [vi.fn()],
   useWhiteboardDeleteDocumentMutation: () => [vi.fn()],
   useWhiteboardDraftSourceDefaultLazyQuery: () => [vi.fn()],
+  useNativeDeleteManagedTemplateMutation: () => [vi.fn()],
   useNativeCreateManagedTemplateMutation: () => [vi.fn()],
   useNativeUpdateManagedTemplateMutation: () => [harness.updateTemplate],
   useSettingsSaveAsResolveSourceLazyQuery: () => [vi.fn(), {}],

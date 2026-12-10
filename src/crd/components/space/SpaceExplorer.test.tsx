@@ -106,6 +106,7 @@ const card = (id: string, isPrivate = false): SpaceCardData => ({
   initials: 'S',
   avatarColor: 'black',
   isPrivate,
+  isPublicAudience: !isPrivate,
   tags: [],
   leads: [],
 });
@@ -243,6 +244,16 @@ describe('explorer search results line', () => {
   it('reports the default Type it shows, every type while searching', () => {
     const input = renderFiltered({ searchTerms: ['energie'], onTypeFilterChange: vi.fn() });
     expect(input.onTypeFilterChange).toHaveBeenLastCalledWith('all');
+  });
+
+  it('includes an inherit-mode child under a closed root when Public is selected', () => {
+    renderFiltered({
+      spaces: [card('root', true), { ...card('child', true), depth: 1, isPublicAudience: true }],
+      searchTerms: ['space'],
+    });
+    fireEvent.click(within(openFilters()).getByRole('menuitemcheckbox', { name: 'spaces.filterPublicOnly' }));
+    expect(screen.getByText('Space child')).toBeVisible();
+    expect(screen.queryByText('Space root')).not.toBeInTheDocument();
   });
 
   it('drops the number while a Privacy filter applied here hides part of the total', () => {

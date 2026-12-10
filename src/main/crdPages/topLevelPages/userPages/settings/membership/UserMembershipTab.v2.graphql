@@ -32,8 +32,8 @@ fragment SettingsMembershipSpace on Space {
 
 # Leave a space or an organization: the page user leaves (actor omitted, SELF_LEAVE) or an admin removes them (actor
 # named, GRANT on it) (server membership.graphql:34); upstream's removeRoleFromUser on a role set is not served.
-mutation V2Leave($resource: UUID!, $actor: UUID) {
-  leave(resource: $resource, actor: $actor) {
+mutation V2Leave($resource: UUID!, $actor: UUID, $role: String) {
+  leave(resource: $resource, actor: $actor, role: $role) {
     node {
       id
     }

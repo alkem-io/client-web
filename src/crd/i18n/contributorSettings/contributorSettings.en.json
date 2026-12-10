@@ -219,6 +219,10 @@
         "member": "Member"
       },
       "leave": {
+        "stepDown": "Step down",
+        "stepDownAria": "Step down from a role in {{name}}",
+        "roleDescription": "Step down from {{role}} in {{spaceName}}?",
+        "roleSuccess": "Role removed.",
         "button": "Leave",
         "buttonAria": "Leave {{name}}",
         "dialogTitle": "Leave this membership?",
@@ -693,6 +697,9 @@
       }
     }
   },
+  "membershipInvitation": {
+    "spacesToJoin": "Accepting joins:"
+  },
   "org": {
     "profile": {
       "identity": {
@@ -895,7 +902,6 @@
       "role": "Role",
       "roleMember": "Member",
       "roleMemberLead": "Member + Lead",
-      "spacesToJoin": "Accepting joins: {{spaces}}",
       "accept": "Accept",
       "decline": "Decline",
       "acceptConfirmTitle": "Accept this invitation?",
@@ -1083,7 +1089,8 @@
       "declineLabel": "Decline",
       "acceptInvitationConfirmTitle": "Accept invitation?",
       "acceptInvitationConfirmBody": "Accept the invitation to join {{name}}?",
-      "acceptInvitationConfirmAction": "Accept"
+      "acceptInvitationConfirmAction": "Accept",
+      "invitationNoLongerAvailable": "This invitation is no longer available."
     },
     "visibility": {
       "title": "Visibility",

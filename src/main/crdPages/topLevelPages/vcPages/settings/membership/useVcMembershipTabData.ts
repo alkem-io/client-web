@@ -1,11 +1,13 @@
 import type { ApolloError } from '@apollo/client';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   useRemoveVcCommunityMembershipMutation,
   useV2RespondToRequestMutation,
   useV2VcMembershipsQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useNotification } from '@/core/ui/notifications/useNotification';
 import { mapVcMembershipsToRows, mapVcPendingInvitationsToRows } from './vcMembershipMapper';
 
 type PendingLeave = {
@@ -24,6 +26,8 @@ type PendingAccept = {
 export const useVcMembershipTabData = (vcId: string | undefined) => {
   const { data, error, loading, refetch } = useV2VcMembershipsQuery({ variables: { id: vcId ?? '' }, skip: !vcId });
   const handleError = useApolloErrorHandler();
+  const { t } = useTranslation('crd-contributorSettings');
+  const notify = useNotification();
   const [leave] = useRemoveVcCommunityMembershipMutation();
   const [respondToRequest] = useV2RespondToRequestMutation();
   const memberships = mapVcMembershipsToRows(data);
@@ -59,7 +63,7 @@ export const useVcMembershipTabData = (vcId: string | undefined) => {
 
   const onRequestAccept = (invitationId: string) => {
     const row = pendingInvitations.find(r => r.id === invitationId);
-    if (!row) return;
+    if (!row?.canAccept) return;
     setPendingAccept({
       invitationId,
       spaceDisplayName: row.spaceDisplayName,
@@ -72,6 +76,11 @@ export const useVcMembershipTabData = (vcId: string | undefined) => {
   const onConfirmAccept = async () => {
     const pending = pendingAccept;
     if (!pending) return;
+    if (!pendingInvitations.some(row => row.id === pending.invitationId && row.canAccept)) {
+      setPendingAccept(null);
+      notify(t('vc.membership.invitationNoLongerAvailable'), 'warning');
+      return;
+    }
     try {
       await respondToRequest({ variables: { event: 'ACCEPT', id: pending.invitationId } });
       setPendingAccept(null);
@@ -82,6 +91,7 @@ export const useVcMembershipTabData = (vcId: string | undefined) => {
   };
 
   const onRequestDecline = async (invitationId: string) => {
+    if (!pendingInvitations.some(row => row.id === invitationId && row.canDecline)) return;
     try {
       await respondToRequest({ variables: { event: 'REJECT', id: invitationId } });
       await refetch();

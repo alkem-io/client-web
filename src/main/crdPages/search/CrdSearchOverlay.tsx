@@ -34,9 +34,19 @@ const CATEGORIES = ['SPACES', 'COLLABORATION_TOOLS', 'FRAMINGS', 'CONTRIBUTIONS'
 type Category = (typeof CATEGORIES)[number];
 type SpaceFilter = 'all' | 'space' | 'subspace';
 
+const contentTypes = {
+  whiteboards: SearchResultType.Whiteboard,
+  memos: SearchResultType.Memo,
+  documents: SearchResultType.CollaboraDocument,
+  posts: SearchResultType.Post,
+};
+type ContentFilter = 'all' | keyof typeof contentTypes;
+const postFilters: ContentFilter[] = ['all', 'whiteboards', 'memos', 'documents'];
+const responseFilters: ContentFilter[] = ['all', 'posts', 'whiteboards', 'memos', 'documents'];
+
 const toTerms = (tags: string[]) => tags.map(toSearchTerm).filter(Boolean).slice(0, MAX_TAGS);
 
-const spaceTypes = (filter: SpaceFilter) =>
+const spaceTypes = (filter: SpaceFilter): SearchResultType[] | undefined =>
   filter === 'space' ? [SearchResultType.Space] : filter === 'subspace' ? [SearchResultType.Subspace] : undefined;
 
 export function CrdSearchOverlay() {
@@ -67,9 +77,11 @@ export function CrdSearchOverlay() {
   const [tags, setTags] = useState<string[]>([]);
   const [input, setInput] = useState('');
   const [spaceFilter, setSpaceFilter] = useState<SpaceFilter>('all');
+  const [postFilter, setPostFilter] = useState<ContentFilter>('all');
+  const [responseFilter, setResponseFilter] = useState<ContentFilter>('all');
   // A page that failed is not asked again for this search; a page is asked once while it is in flight.
   const [failedCursors, setFailedCursors] = useState<string[]>([]);
-  const requestedPages = useRef(new Set<string>());
+  const requestedPages = useRef({ base: new Set<string>(), posts: new Set<string>(), responses: new Set<string>() });
 
   useEffect(() => {
     if (isOpen && initialQuery) {
@@ -84,34 +96,81 @@ export function CrdSearchOverlay() {
       setInput('');
       setScope(undefined);
       setSpaceFilter('all');
+      setPostFilter('all');
+      setResponseFilter('all');
     }
   }, [isOpen]);
 
   const terms = toTerms(tags);
   const scopeId = scope === 'space' ? levelZeroSpaceId : undefined;
   const types = spaceTypes(spaceFilter);
-  const searchInput = (categories: Category[], cursors?: Partial<Record<Category, string>>) => ({
-    input: { terms, scope: scopeId, categories, types, size: PAGE_SIZE, cursors },
+  const searchInput = (categories: Category[], cursors?: Partial<Record<Category, string>>, selectedTypes = types) => ({
+    input: { terms, scope: scopeId, categories, types: selectedTypes, size: PAGE_SIZE, cursors },
   });
 
   // Each execution owns its page keys. Returning to the same terms is a new execution.
   const searchKey = JSON.stringify([isOpen, terms, scopeId ?? null, types ?? null]);
   useLayoutEffect(() => {
-    requestedPages.current = new Set<string>();
+    requestedPages.current = { base: new Set<string>(), posts: new Set<string>(), responses: new Set<string>() };
     setFailedCursors([]);
   }, [searchKey]);
 
-  const { data, loading, networkStatus, error, fetchMore } = useSearchOverlayQuery({
+  // A section filter restarts only its narrowed pages. The unfiltered results stay, and so does their failed page,
+  // which `requestedPages.base` still holds as asked.
+  const forgetNarrowedFailures = (category: Category) => {
+    const section = `["${category}",`;
+    setFailedCursors(current => current.filter(key => !key.startsWith(section) || key.startsWith(`${section}"all",`)));
+  };
+  useLayoutEffect(() => {
+    requestedPages.current.posts = new Set<string>();
+    forgetNarrowedFailures('FRAMINGS');
+  }, [postFilter]);
+  useLayoutEffect(() => {
+    requestedPages.current.responses = new Set<string>();
+    forgetNarrowedFailures('CONTRIBUTIONS');
+  }, [responseFilter]);
+
+  const skip = !isOpen || terms.length === 0 || scopePending;
+  const filteredPosts = useSearchOverlayQuery({
+    variables: searchInput(['FRAMINGS'], undefined, postFilter === 'all' ? undefined : [contentTypes[postFilter]]),
+    fetchPolicy: 'no-cache',
+    skip: skip || postFilter === 'all',
+  });
+  const filteredResponses = useSearchOverlayQuery({
+    variables: searchInput(
+      ['CONTRIBUTIONS'],
+      undefined,
+      responseFilter === 'all' ? undefined : [contentTypes[responseFilter]]
+    ),
+    fetchPolicy: 'no-cache',
+    skip: skip || responseFilter === 'all',
+  });
+  const baseSearch = useSearchOverlayQuery({
     variables: searchInput([...CATEGORIES]),
     fetchPolicy: 'no-cache',
-    skip: !isOpen || terms.length === 0 || scopePending,
+    skip,
   });
-
-  const bucket = (category: Category) => data?.search.find(found => found.category === category);
+  const { data, loading, networkStatus, error } = baseSearch;
+  const sectionFilter = (category: Category) => {
+    if (category === 'FRAMINGS') return postFilter;
+    if (category === 'CONTRIBUTIONS') return responseFilter;
+    return 'all';
+  };
+  const searchFor = (category: Category) => {
+    if (sectionFilter(category) === 'all') return baseSearch;
+    return category === 'FRAMINGS' ? filteredPosts : filteredResponses;
+  };
+  const bucket = (category: Category) => {
+    if (category === 'COLLABORATION_TOOLS' && postFilter !== 'all') return;
+    const source = searchFor(category);
+    if ((source.loading || source.error) && source.networkStatus !== NetworkStatus.fetchMore) return;
+    return source.data?.search.find(found => found.category === category);
+  };
+  const pageKey = (category: Category, cursor: string) => JSON.stringify([category, sectionFilter(category), cursor]);
   const hitsOf = (category: Category) => bucket(category)?.hits ?? [];
   const cursorOf = (category: Category) => {
     const cursor = bucket(category)?.cursor;
-    return cursor && !failedCursors.includes(JSON.stringify([category, cursor])) ? cursor : undefined;
+    return cursor && !failedCursors.includes(pageKey(category, cursor)) ? cursor : undefined;
   };
   const countOf = (category: Category) => bucket(category)?.total ?? hitsOf(category).length;
   const errorMessage = (cause: unknown) => {
@@ -120,30 +179,44 @@ export function CrdSearchOverlay() {
     if (refused) return tCommon(NOT_AVAILABLE_YET_KEY);
     return unexpected.length ? serverErrorMessage(new ApolloError({ graphQLErrors: unexpected }), fallback) : fallback;
   };
+  const filterStatus = (source: typeof baseSearch) => {
+    if (source.networkStatus === NetworkStatus.fetchMore || (!source.loading && !source.error)) return;
+    return (
+      <li className="col-span-full text-body text-muted-foreground">
+        {source.loading ? <output>{t('search.loading')}</output> : <p role="alert">{errorMessage(source.error)}</p>}
+      </li>
+    );
+  };
 
   const loadMore = (category: Category) => {
     const cursor = cursorOf(category);
     if (!cursor) return;
-    const page = JSON.stringify([category, cursor]);
-    const execution = requestedPages.current;
+    const page = pageKey(category, cursor);
+    const filter = sectionFilter(category);
+    const slot = filter === 'all' ? 'base' : category === 'FRAMINGS' ? 'posts' : 'responses';
+    const execution = requestedPages.current[slot];
     if (execution.has(page)) return;
     execution.add(page);
-    fetchMore({
-      variables: searchInput([category], { [category]: cursor }),
-      updateQuery: (previous, { fetchMoreResult }) => {
-        const next = fetchMoreResult.search.find(found => found.category === category);
-        if (!next || execution !== requestedPages.current) return previous;
-        return {
-          search: previous.search.map(found =>
-            found.category === category ? { ...found, cursor: next.cursor, hits: [...found.hits, ...next.hits] } : found
-          ),
-        };
-      },
-    }).catch((cause: unknown) => {
-      if (execution !== requestedPages.current) return;
-      setFailedCursors(current => [...current, page]);
-      notify(errorMessage(cause), 'error');
-    });
+    searchFor(category)
+      .fetchMore({
+        variables: searchInput([category], { [category]: cursor }, filter === 'all' ? types : [contentTypes[filter]]),
+        updateQuery: (previous, { fetchMoreResult }) => {
+          const next = fetchMoreResult.search.find(found => found.category === category);
+          if (!next || execution !== requestedPages.current[slot]) return previous;
+          return {
+            search: previous.search.map(found =>
+              found.category === category
+                ? { ...found, cursor: next.cursor, hits: [...found.hits, ...next.hits] }
+                : found
+            ),
+          };
+        },
+      })
+      .catch((cause: unknown) => {
+        if (execution !== requestedPages.current[slot]) return;
+        setFailedCursors(current => [...current, page]);
+        notify(errorMessage(cause), 'error');
+      });
   };
 
   const spaces = mapSpaceHits(hitsOf('SPACES'));
@@ -157,6 +230,7 @@ export function CrdSearchOverlay() {
     navigate(href);
   };
   const noFilter = { activeFilter: 'all', onFilterChange: () => {} };
+  const options = (values: ContentFilter[]) => values.map(value => ({ value, label: t(`search.filters.${value}`) }));
 
   // Users and organizations share one bucket, whose total cannot be split: they count what is loaded.
   const sections: (SearchOverlayCategory & { shown: boolean })[] = [
@@ -186,33 +260,41 @@ export function CrdSearchOverlay() {
       label: t('search.categories.posts'),
       icon: FileText,
       count: countOf('COLLABORATION_TOOLS') + countOf('FRAMINGS'),
-      ...noFilter,
+      filterOptions: options(postFilters),
+      activeFilter: postFilter,
+      onFilterChange: value => setPostFilter(value as ContentFilter),
       hasMore: !!cursorOf('COLLABORATION_TOOLS') || !!cursorOf('FRAMINGS'),
       onLoadMore: () => {
         loadMore('COLLABORATION_TOOLS');
         loadMore('FRAMINGS');
       },
-      shown: posts.length > 0 || !!cursorOf('COLLABORATION_TOOLS') || !!cursorOf('FRAMINGS'),
-      children: posts.map(post => (
-        <li key={post.id}>
-          <PostResultCard post={post} onClick={() => handleCardClick(post.href)} />
-        </li>
-      )),
+      shown: posts.length > 0 || postFilter !== 'all' || !!cursorOf('COLLABORATION_TOOLS') || !!cursorOf('FRAMINGS'),
+      children:
+        (postFilter === 'all' ? undefined : filterStatus(filteredPosts)) ??
+        posts.map(post => (
+          <li key={post.id}>
+            <PostResultCard post={post} onClick={() => handleCardClick(post.href)} />
+          </li>
+        )),
     },
     {
       id: 'responses',
       label: t('search.categories.responses'),
       icon: MessageSquare,
       count: countOf('CONTRIBUTIONS'),
-      ...noFilter,
+      filterOptions: options(responseFilters),
+      activeFilter: responseFilter,
+      onFilterChange: value => setResponseFilter(value as ContentFilter),
       hasMore: !!cursorOf('CONTRIBUTIONS'),
       onLoadMore: () => loadMore('CONTRIBUTIONS'),
-      shown: responses.length > 0 || !!cursorOf('CONTRIBUTIONS'),
-      children: responses.map(response => (
-        <li key={response.id}>
-          <ResponseResultCard response={response} onClick={() => handleCardClick(response.href)} />
-        </li>
-      )),
+      shown: responses.length > 0 || responseFilter !== 'all' || !!cursorOf('CONTRIBUTIONS'),
+      children:
+        (responseFilter === 'all' ? undefined : filterStatus(filteredResponses)) ??
+        responses.map(response => (
+          <li key={response.id}>
+            <ResponseResultCard response={response} onClick={() => handleCardClick(response.href)} />
+          </li>
+        )),
     },
     {
       id: 'users',

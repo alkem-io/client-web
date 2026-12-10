@@ -41,6 +41,7 @@ export const NativeStartupConfigFragmentDoc = gql`
   }
   authentication {
     kratosPublicUrl
+    issuer
   }
   links {
     key
@@ -314,6 +315,7 @@ export const NativeSpaceCardFragmentDoc = gql`
   url
   status
   isContentPublic
+  audience
   tags
   about {
     displayName
@@ -660,18 +662,7 @@ export const SpaceDocumentFragmentDoc = gql`
     id
   }
   membership {
-    roles
     status
-    request {
-      id
-      state
-      direction
-      message
-      createdAt
-      createdBy {
-        ...ActorIdentity
-      }
-    }
   }
   parent {
     id
@@ -706,7 +697,6 @@ export const SpaceDocumentFragmentDoc = gql`
 }
     ${SpaceUploadSettingsFragmentDoc}
 ${LeadFaceFragmentDoc}
-${ActorIdentityFragmentDoc}
 ${CalendarSpaceCanFragmentDoc}`;
 export const SpacePageRootsFragmentDoc = gql`
     fragment SpacePageRoots on Query {
@@ -2091,6 +2081,96 @@ export function refetchNativeInnovationPackTemplatesQuery(
   variables: SchemaTypes.NativeInnovationPackTemplatesQueryVariables
 ) {
   return { query: NativeInnovationPackTemplatesDocument, variables: variables };
+}
+export const SpaceJoinPreviewDocument = gql`
+    query SpaceJoinPreview($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Space {
+      membership {
+        wouldJoin {
+          displayName
+          url
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useSpaceJoinPreviewQuery__
+ *
+ * To run a query within a React component, call `useSpaceJoinPreviewQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSpaceJoinPreviewQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSpaceJoinPreviewQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useSpaceJoinPreviewQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables> &
+    ({ variables: SchemaTypes.SpaceJoinPreviewQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables>(
+    SpaceJoinPreviewDocument,
+    options
+  );
+}
+export function useSpaceJoinPreviewLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.SpaceJoinPreviewQuery,
+    SchemaTypes.SpaceJoinPreviewQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables>(
+    SpaceJoinPreviewDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useSpaceJoinPreviewSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.SpaceJoinPreviewQuery,
+    SchemaTypes.SpaceJoinPreviewQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables>;
+export function useSpaceJoinPreviewSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables>
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.SpaceJoinPreviewQuery | undefined,
+  SchemaTypes.SpaceJoinPreviewQueryVariables
+>;
+export function useSpaceJoinPreviewSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.SpaceJoinPreviewQuery, SchemaTypes.SpaceJoinPreviewQueryVariables>(
+    SpaceJoinPreviewDocument,
+    options
+  );
+}
+export type SpaceJoinPreviewQueryHookResult = ReturnType<typeof useSpaceJoinPreviewQuery>;
+export type SpaceJoinPreviewLazyQueryHookResult = ReturnType<typeof useSpaceJoinPreviewLazyQuery>;
+export type SpaceJoinPreviewSuspenseQueryHookResult = ReturnType<typeof useSpaceJoinPreviewSuspenseQuery>;
+export type SpaceJoinPreviewQueryResult = Apollo.QueryResult<
+  SchemaTypes.SpaceJoinPreviewQuery,
+  SchemaTypes.SpaceJoinPreviewQueryVariables
+>;
+export function refetchSpaceJoinPreviewQuery(variables: SchemaTypes.SpaceJoinPreviewQueryVariables) {
+  return { query: SpaceJoinPreviewDocument, variables: variables };
 }
 export const JoinSpaceDocument = gql`
     mutation JoinSpace($actor: UUID!, $space: UUID!) {
@@ -13051,6 +13131,103 @@ export type SpacePageWithPostQueryResult = Apollo.QueryResult<
 export function refetchSpacePageWithPostQuery(variables: SchemaTypes.SpacePageWithPostQueryVariables) {
   return { query: SpacePageWithPostDocument, variables: variables };
 }
+export const SpaceViewerStandingDocument = gql`
+    query SpaceViewerStanding($space: UUID!) {
+  node(id: $space) {
+    id
+    entityType
+    ... on Space {
+      membership {
+        status
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useSpaceViewerStandingQuery__
+ *
+ * To run a query within a React component, call `useSpaceViewerStandingQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSpaceViewerStandingQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSpaceViewerStandingQuery({
+ *   variables: {
+ *      space: // value for 'space'
+ *   },
+ * });
+ */
+export function useSpaceViewerStandingQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.SpaceViewerStandingQuery,
+    SchemaTypes.SpaceViewerStandingQueryVariables
+  > &
+    ({ variables: SchemaTypes.SpaceViewerStandingQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.SpaceViewerStandingQuery, SchemaTypes.SpaceViewerStandingQueryVariables>(
+    SpaceViewerStandingDocument,
+    options
+  );
+}
+export function useSpaceViewerStandingLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.SpaceViewerStandingQuery,
+    SchemaTypes.SpaceViewerStandingQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.SpaceViewerStandingQuery, SchemaTypes.SpaceViewerStandingQueryVariables>(
+    SpaceViewerStandingDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useSpaceViewerStandingSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.SpaceViewerStandingQuery,
+    SchemaTypes.SpaceViewerStandingQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<SchemaTypes.SpaceViewerStandingQuery, SchemaTypes.SpaceViewerStandingQueryVariables>;
+export function useSpaceViewerStandingSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.SpaceViewerStandingQuery,
+        SchemaTypes.SpaceViewerStandingQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.SpaceViewerStandingQuery | undefined,
+  SchemaTypes.SpaceViewerStandingQueryVariables
+>;
+export function useSpaceViewerStandingSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.SpaceViewerStandingQuery,
+        SchemaTypes.SpaceViewerStandingQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.SpaceViewerStandingQuery, SchemaTypes.SpaceViewerStandingQueryVariables>(
+    SpaceViewerStandingDocument,
+    options
+  );
+}
+export type SpaceViewerStandingQueryHookResult = ReturnType<typeof useSpaceViewerStandingQuery>;
+export type SpaceViewerStandingLazyQueryHookResult = ReturnType<typeof useSpaceViewerStandingLazyQuery>;
+export type SpaceViewerStandingSuspenseQueryHookResult = ReturnType<typeof useSpaceViewerStandingSuspenseQuery>;
+export type SpaceViewerStandingQueryResult = Apollo.QueryResult<
+  SchemaTypes.SpaceViewerStandingQuery,
+  SchemaTypes.SpaceViewerStandingQueryVariables
+>;
+export function refetchSpaceViewerStandingQuery(variables: SchemaTypes.SpaceViewerStandingQueryVariables) {
+  return { query: SpaceViewerStandingDocument, variables: variables };
+}
 export const SpaceStageFeedDocument = gql`
     query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, $phaseMetadata: Boolean! = false, $withTags: Boolean! = false, $withNavigation: Boolean! = false, $treeFirst: Int! = 500, $withCalendar: Boolean! = false, $withVirtualContributors: Boolean! = false, $membersFirst: Int! = 500) {
   spacePosts(
@@ -16198,6 +16375,93 @@ export type V2DashboardWelcomeSpaceQueryResult = Apollo.QueryResult<
 export function refetchV2DashboardWelcomeSpaceQuery(variables: SchemaTypes.V2DashboardWelcomeSpaceQueryVariables) {
   return { query: V2DashboardWelcomeSpaceDocument, variables: variables };
 }
+export const V2MyTasksDocument = gql`
+    query V2MyTasks($first: Int!, $after: String) {
+  myTasks(first: $first, after: $after) {
+    edges {
+      cursor
+      node {
+        id
+        url
+        about {
+          displayName
+        }
+        space {
+          id
+          about {
+            displayName
+          }
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+    `;
+
+/**
+ * __useV2MyTasksQuery__
+ *
+ * To run a query within a React component, call `useV2MyTasksQuery` and pass it any options that fit your needs.
+ * When your component renders, `useV2MyTasksQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useV2MyTasksQuery({
+ *   variables: {
+ *      first: // value for 'first'
+ *      after: // value for 'after'
+ *   },
+ * });
+ */
+export function useV2MyTasksQuery(
+  baseOptions: Apollo.QueryHookOptions<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables> &
+    ({ variables: SchemaTypes.V2MyTasksQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>(V2MyTasksDocument, options);
+}
+export function useV2MyTasksLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>(
+    V2MyTasksDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useV2MyTasksSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>
+): Apollo.UseSuspenseQueryResult<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>;
+export function useV2MyTasksSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>
+): Apollo.UseSuspenseQueryResult<SchemaTypes.V2MyTasksQuery | undefined, SchemaTypes.V2MyTasksQueryVariables>;
+export function useV2MyTasksSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>(
+    V2MyTasksDocument,
+    options
+  );
+}
+export type V2MyTasksQueryHookResult = ReturnType<typeof useV2MyTasksQuery>;
+export type V2MyTasksLazyQueryHookResult = ReturnType<typeof useV2MyTasksLazyQuery>;
+export type V2MyTasksSuspenseQueryHookResult = ReturnType<typeof useV2MyTasksSuspenseQuery>;
+export type V2MyTasksQueryResult = Apollo.QueryResult<SchemaTypes.V2MyTasksQuery, SchemaTypes.V2MyTasksQueryVariables>;
+export function refetchV2MyTasksQuery(variables: SchemaTypes.V2MyTasksQueryVariables) {
+  return { query: V2MyTasksDocument, variables: variables };
+}
 export const V2HomepageDocument = gql`
     query V2Homepage($id: UUID!) {
   node(id: $id) {
@@ -18748,6 +19012,11 @@ export const NativeCreateManagedTemplateDocument = gql`
   createTemplate(scope: $scope, kind: $kind, init: $init, about: $about) {
     node {
       id
+      ... on Template {
+        body {
+          id
+        }
+      }
     }
   }
 }
@@ -18797,9 +19066,9 @@ export type NativeCreateManagedTemplateMutationOptions = Apollo.BaseMutationOpti
   SchemaTypes.NativeCreateManagedTemplateMutationVariables
 >;
 export const NativeUpdateManagedTemplateDocument = gql`
-    mutation NativeUpdateManagedTemplate($id: UUID!, $source: UUID, $recursive: Boolean, $about: UpdateAboutInput, $tags: [String!], $init: TemplateInitInput) {
+    mutation NativeUpdateManagedTemplate($id: UUID!, $source: UUID, $recursive: Boolean, $blueprint: JSON, $about: UpdateAboutInput, $tags: [String!], $init: TemplateInitInput) {
   updateTemplate(
-    input: {id: $id, source: $source, recursive: $recursive, about: $about, tags: $tags, init: $init}
+    input: {id: $id, source: $source, recursive: $recursive, blueprint: $blueprint, about: $about, tags: $tags, init: $init}
   ) {
     node {
       id
@@ -18832,6 +19101,7 @@ export type NativeUpdateManagedTemplateMutationFn = Apollo.MutationFunction<
  *      id: // value for 'id'
  *      source: // value for 'source'
  *      recursive: // value for 'recursive'
+ *      blueprint: // value for 'blueprint'
  *      about: // value for 'about'
  *      tags: // value for 'tags'
  *      init: // value for 'init'
@@ -24978,8 +25248,8 @@ export function refetchV2UserMembershipsTabQuery(variables: SchemaTypes.V2UserMe
   return { query: V2UserMembershipsTabDocument, variables: variables };
 }
 export const V2LeaveDocument = gql`
-    mutation V2Leave($resource: UUID!, $actor: UUID) {
-  leave(resource: $resource, actor: $actor) {
+    mutation V2Leave($resource: UUID!, $actor: UUID, $role: String) {
+  leave(resource: $resource, actor: $actor, role: $role) {
     node {
       id
     }
@@ -25006,6 +25276,7 @@ export type V2LeaveMutationFn = Apollo.MutationFunction<
  *   variables: {
  *      resource: // value for 'resource'
  *      actor: // value for 'actor'
+ *      role: // value for 'role'
  *   },
  * });
  */
@@ -25197,6 +25468,7 @@ export const V2UserProfileTabDocument = gql`
       firstName
       lastName
       email
+      phone
       skills
       keywords
       about {
@@ -26458,16 +26730,29 @@ export function refetchV2InboxFacesQuery(variables: SchemaTypes.V2InboxFacesQuer
   return { query: V2InboxFacesDocument, variables: variables };
 }
 export const V2InboxDestinationDocument = gql`
-    query V2InboxDestination($id: UUID!) {
+    query V2InboxDestination($id: UUID!, $pendingInvite: Boolean! = false, $settings: Boolean! = false) {
   viewer {
     id
+    pendingInvitations @include(if: $pendingInvite) {
+      id
+      availableEvents
+      space {
+        url
+      }
+    }
   }
   node(id: $id) {
     ... on Actor {
       url
+      actorCan: can @include(if: $settings) {
+        update
+      }
     }
     ... on Space {
       url
+      spaceCan: can @include(if: $settings) {
+        manageMembers
+      }
     }
     ... on Post {
       url
@@ -26489,6 +26774,8 @@ export const V2InboxDestinationDocument = gql`
  * const { data, loading, error } = useV2InboxDestinationQuery({
  *   variables: {
  *      id: // value for 'id'
+ *      pendingInvite: // value for 'pendingInvite'
+ *      settings: // value for 'settings'
  *   },
  * });
  */

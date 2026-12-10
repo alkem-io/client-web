@@ -23,6 +23,7 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   useRequestVisualUploadMutation: () => [harness.uploadFile],
   usePollAddOptionMutation: () => [vi.fn(), {}],
   usePollUpdateOptionsMutation: () => [vi.fn(), {}],
+  useNativeDeleteManagedTemplateMutation: () => [vi.fn()],
   useNativeCreateManagedTemplateMutation: () => [vi.fn()],
   useNativeUpdateManagedTemplateMutation: () => [harness.updateTemplate],
   useSettingsSaveAsResolveSourceLazyQuery: () => [vi.fn(), {}],

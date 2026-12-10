@@ -8,8 +8,10 @@ export type ActivityItemData = {
   avatarUrl?: string;
   /** Actor initials (avatar fallback). */
   avatarInitials: string;
-  /** Actor display name — used for avatar `alt` and the row's accessible name. Not rendered as visible text. */
+  /** Actor display name used for the avatar and the row's accessible name. */
   userName: string;
+  /** Show the actor label alongside the activity when the source actor is absent. */
+  showUserName?: boolean;
   /**
    * Small lucide icon overlaid as a badge on the avatar — conveys the type of activity
    * (post created, comment, whiteboard, etc.) so the user doesn't need a verb in the title.
@@ -46,6 +48,7 @@ export function ActivityItem({
   avatarUrl,
   avatarInitials,
   userName,
+  showUserName,
   activityIcon,
   activityIconLabel,
   title,
@@ -78,6 +81,7 @@ export function ActivityItem({
             {timestamp}
           </time>
         </div>
+        {showUserName && <div className="text-caption text-muted-foreground truncate">{userName}</div>}
         {contextName && <div className="text-caption text-muted-foreground truncate mt-0.5">{contextName}</div>}
       </div>
     </>

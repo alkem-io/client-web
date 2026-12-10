@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createInstance } from 'i18next';
+import { I18nextProvider } from 'react-i18next';
 import { describe, expect, test, vi } from 'vitest';
+import contributorSettingsNl from '@/crd/i18n/contributorSettings/contributorSettings.nl.json';
 import { OrgInvitationsTabView } from './OrgInvitationsTabView';
 import type { OrgInvitationRow, OrgInvitationsTabViewProps } from './OrgInvitationsTabView.types';
 
@@ -11,7 +14,8 @@ const row = (overrides: Partial<OrgInvitationRow> = {}): OrgInvitationRow => ({
   invitedByText: 'Invited by Alice',
   dateText: '01/01/2026',
   roleLabel: 'Member',
-  canAct: true,
+  canAccept: true,
+  canDecline: true,
   ...overrides,
 });
 
@@ -74,24 +78,46 @@ describe('OrgInvitationsTabView (T013)', () => {
     expect(screen.getByText('Come join us!')).toBeInTheDocument();
   });
 
-  test('renders the multi-space list only when spacesToJoinText is provided', () => {
-    const { rerender } = render(<OrgInvitationsTabView {...baseProps} rows={[row()]} />);
-    expect(screen.queryByText(/also joins/)).not.toBeInTheDocument();
-
-    rerender(
-      <OrgInvitationsTabView
-        {...baseProps}
-        rows={[row({ spacesToJoinText: 'Accepting also joins: Root Space, Green Energy' })]}
-      />
+  test('renders the shared Dutch joining-spaces label with canonical links', async () => {
+    const i18n = createInstance();
+    await i18n.init({ lng: 'nl', resources: { nl: { 'crd-contributorSettings': contributorSettingsNl } } });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <OrgInvitationsTabView
+          {...baseProps}
+          rows={[
+            row({
+              spacesToJoin: [
+                { displayName: 'Root Space', url: '/root' },
+                { displayName: 'Green Energy subspace', url: '/root/challenges/green-energy' },
+              ],
+            }),
+          ]}
+        />
+      </I18nextProvider>
     );
-    expect(screen.getByText('Accepting also joins: Root Space, Green Energy')).toBeInTheDocument();
+    expect(screen.getByText(/^Spaces om lid van te worden:/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Root Space' })).toHaveAttribute('href', '/root');
+    expect(screen.getByRole('link', { name: 'Root Space' })).toHaveClass(
+      'focus-visible:ring-2',
+      'focus-visible:ring-ring'
+    );
+    expect(screen.getByRole('link', { name: 'Green Energy subspace' })).toHaveAttribute(
+      'href',
+      '/root/challenges/green-energy'
+    );
   });
 
-  test('Accept/Decline are disabled when canAct is false, and clicking them does nothing', async () => {
+  test('Accept/Decline are disabled when admission is false, and clicking them does nothing', async () => {
     const onAccept = vi.fn();
     const onDecline = vi.fn();
     render(
-      <OrgInvitationsTabView {...baseProps} rows={[row({ canAct: false })]} onAccept={onAccept} onDecline={onDecline} />
+      <OrgInvitationsTabView
+        {...baseProps}
+        rows={[row({ canAccept: false, canDecline: false })]}
+        onAccept={onAccept}
+        onDecline={onDecline}
+      />
     );
 
     const accept = screen.getByRole('button', { name: 'Accept' });
@@ -100,7 +126,7 @@ describe('OrgInvitationsTabView (T013)', () => {
     expect(decline).toBeDisabled();
   });
 
-  test('clicking Accept/Decline calls the handlers with the row id when canAct is true', async () => {
+  test('clicking Accept/Decline calls the handlers with the row id when admission is true', async () => {
     const onAccept = vi.fn();
     const onDecline = vi.fn();
     render(<OrgInvitationsTabView {...baseProps} rows={[row()]} onAccept={onAccept} onDecline={onDecline} />);

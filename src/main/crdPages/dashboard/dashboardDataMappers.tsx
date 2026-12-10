@@ -22,6 +22,7 @@ import type {
 import { RoleName } from '@/core/apollo/generated-v2/legacy-vocabulary';
 import { markdownToPlainText } from '@/core/ui/markdown/utils/markdownToPlainText';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
+import type { ActivityItemData } from '@/crd/components/dashboard/ActivityItem';
 import type { ApplicationCardData } from '@/crd/components/dashboard/ApplicationsBlock';
 import type { MembershipItem } from '@/crd/components/dashboard/MyMemberships/types';
 import { getInitials } from '@/crd/lib/getInitials';
@@ -38,21 +39,6 @@ export type CompactSpaceCardData = {
   isHomeSpace: boolean;
   initials: string;
   color: string;
-};
-
-export type ActivityItemData = {
-  id: string;
-  avatarUrl?: string;
-  avatarInitials: string;
-  userName: string;
-  activityIcon: ReactNode;
-  activityIconLabel: string;
-  title: ReactNode;
-  titlePlain?: string;
-  titleHref?: string;
-  contextName?: string;
-  timestamp: string;
-  rawDate?: string;
 };
 
 export type SidebarResourceData = {
@@ -320,7 +306,11 @@ function resolveActivity(activity: ActivityEntry, t: TFunction): ResolvedActivit
 
 export const mapActivityToFeedItems = (activities: ActivityEntry[], t: TFunction): ActivityItemData[] => {
   return activities.map(activity => {
-    const displayName = activity.triggeredBy?.profile?.displayName ?? '';
+    // An absent actor (the reader cannot read it) shows as legacy's sentinel (server@29f3090c8 activity.log.service.ts:119-162,
+    // deleted.user.sentinel.ts:12): 'Former member', no avatar, no link.
+    const displayName = activity.triggeredBy
+      ? (activity.triggeredBy.profile?.displayName ?? '')
+      : (t('components.activityLogView.formerMember') as string);
     const rawDate =
       activity.createdDate instanceof Date ? activity.createdDate.toISOString() : (activity.createdDate ?? '');
     const resolved = resolveActivity(activity, t);
@@ -330,6 +320,7 @@ export const mapActivityToFeedItems = (activities: ActivityEntry[], t: TFunction
       avatarUrl: activity.triggeredBy?.profile?.avatar?.uri,
       avatarInitials: displayName ? getInitials(displayName) : '?',
       userName: displayName,
+      showUserName: !activity.triggeredBy,
       activityIcon: resolved.icon,
       activityIconLabel: resolved.iconLabel,
       title: resolved.title,
@@ -395,10 +386,10 @@ const toActivityEntry = (activity: NativeActivity): ActivityEntry => {
   const entry: ActivityEntry = {
     id: activity.id,
     type,
-    triggeredBy: activity.actor?.about
+    triggeredBy: activity.actor
       ? {
           profile: {
-            displayName: activity.actor.about.displayName ?? '',
+            displayName: activity.actor.about?.displayName ?? '',
             avatar: aboutImage(activity.actor.about, 'avatar'),
           },
         }

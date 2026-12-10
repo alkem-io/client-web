@@ -40,6 +40,10 @@
     "homeSpaceSettings": "Home space settings",
     "private": "Private"
   },
+  "myTasks": {
+    "title": "My tasks",
+    "untitled": "Untitled task"
+  },
   "activity": {
     "spacesTitle": "Latest Activity in my Spaces",
     "personalTitle": "My Latest Activity",
@@ -211,8 +215,7 @@
     "orgInvitationDialog": {
       "title": "Invitation for {{organizationName}}",
       "accept": "Accept",
-      "role": "Role",
-      "spacesToJoin": "Accepting joins: {{spaces}}"
+      "role": "Role"
     },
     "orgAssociateInvitationsSection": "Associate Invitations",
     "orgAssociateApplicationsSection": "Associate Applications",

@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import useIdentityOrigin from './useIdentityOrigin';
 
-type AuthenticationConfig = { providers: { config: { issuer: string } }[] };
+type AuthenticationConfig = { issuer?: string };
 
 const harness = vi.hoisted(() => ({
   authentication: { value: undefined as AuthenticationConfig | undefined },
@@ -14,12 +14,10 @@ vi.mock('../config/useConfig', () => ({
 
 describe('useIdentityOrigin', () => {
   beforeEach(() => {
-    harness.authentication.value = {
-      providers: [{ config: { issuer: 'https://identity.alkem.io' } }],
-    };
+    harness.authentication.value = { issuer: 'https://identity.alkem.io' };
   });
 
-  it('is the configured provider issuer', () => {
+  it('uses the configured issuer', () => {
     const { result } = renderHook(() => useIdentityOrigin());
 
     expect(result.current).toBe('https://identity.alkem.io');
@@ -36,7 +34,7 @@ describe('useIdentityOrigin', () => {
     // `NonIdentity` stops redirecting. `alkemio.yml`'s default issuer
     // (`http://alkemio-server-dev/`) has a trailing slash, so this is reachable
     // without any misconfiguration.
-    harness.authentication.value = { providers: [{ config: { issuer } }] };
+    harness.authentication.value = { issuer };
 
     const { result } = renderHook(() => useIdentityOrigin());
 
@@ -46,19 +44,15 @@ describe('useIdentityOrigin', () => {
   it('is undefined for a malformed issuer rather than throwing', () => {
     // `new URL` throws on this. The hook runs on every route via `NonIdentity`,
     // so an escaping throw is a white screen, not a missing Matrix session.
-    harness.authentication.value = { providers: [{ config: { issuer: 'not-a-url' } }] };
+    harness.authentication.value = { issuer: 'not-a-url' };
 
     const { result } = renderHook(() => useIdentityOrigin());
 
     expect(result.current).toBeUndefined();
   });
 
-  it('is undefined when the config carries no provider at all', () => {
-    // The array can arrive empty. `providers[0]` is then undefined, and reading
-    // `.config` off it threw before this case existed — in a hook `NonIdentity`
-    // calls on every route, so the symptom was a white screen rather than a
-    // missing Matrix session.
-    harness.authentication.value = { providers: [] };
+  it('is undefined when the config carries no issuer', () => {
+    harness.authentication.value = {};
 
     const { result } = renderHook(() => useIdentityOrigin());
 
