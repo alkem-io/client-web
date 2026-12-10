@@ -16,11 +16,6 @@ vi.mock('@/domain/community/userCurrent/native/useNativeUserSettings', async imp
   useNativeUserSettingsWriter: () => ({ updateNotificationPrefs: vi.fn(), updateUserSettings: vi.fn() }),
 }));
 // The legacy client is never used for the notification settings.
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUserSettingsQuery: () => {
-    throw new Error('Unserved query');
-  },
-}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, ready: true }) }));
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({
   useApolloErrorHandler: () => vi.fn(),

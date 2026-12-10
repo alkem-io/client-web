@@ -17,15 +17,8 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   NativeRouteResolutionDocument: {},
   useV2LeaveMutation: () => [mockLeave, { loading: false }],
 }));
+
 // The legacy client is never used by the tab.
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useRemoveRoleFromUserMutation: () => {
-    throw new Error('Unserved mutation');
-  },
-  useSpaceContributionDetailsLazyQuery: () => {
-    throw new Error('Unserved query');
-  },
-}));
 
 import useUserMembershipTabData from '../useUserMembershipTabData';
 

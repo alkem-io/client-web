@@ -23,14 +23,6 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2PushSubscriptionsLazyQuery,
   useV2SubscribePushMutation,
 }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useMyPushSubscriptionsLazyQuery: () => {
-    throw new Error('Unserved query');
-  },
-  useSubscribeToPushNotificationsMutation: () => {
-    throw new Error('Unserved mutation');
-  },
-}));
 
 import { PushNotificationProvider, usePushNotificationContext } from './PushNotificationProvider';
 

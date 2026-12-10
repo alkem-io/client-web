@@ -23,12 +23,6 @@ vi.mock('react-i18next', () => ({
 // A failed contribution delete reports through the Apollo error handler (the native client has no global error link).
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => vi.fn() }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCalloutCommentsRevalidateQuery: () => ({}),
-  useCalloutContributionQuery: () => ({ data: undefined, loading: false }),
-  useDeleteContributionMutation: () => [vi.fn()],
-  useMemoMarkdownLazyQuery: () => [vi.fn()],
-}));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
   useCalloutDeletePostMutation: () => [vi.fn()],

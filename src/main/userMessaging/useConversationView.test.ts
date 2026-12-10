@@ -29,12 +29,7 @@ const matrixClient = {
 };
 const session = vi.hoisted(() => ({ client: null as unknown }));
 
-const actorDetailsMock = vi.fn((..._args: unknown[]): Promise<unknown> => Promise.resolve({ data: { actor: null } }));
 const notifyMock = vi.fn();
-
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useActorDetailsLazyQuery: () => [actorDetailsMock],
-}));
 
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notifyMock }));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
@@ -86,8 +81,6 @@ beforeEach(() => {
   redactEventMock.mockClear();
   cancelPendingEventMock.mockClear();
   leaveMock.mockClear();
-  actorDetailsMock.mockReset();
-  actorDetailsMock.mockResolvedValue({ data: { actor: null } });
   notifyMock.mockClear();
   pendingEvents.length = 0;
   session.client = matrixClient;
@@ -241,7 +234,6 @@ describe('useConversationView — plain Matrix replies', () => {
       ['!matrix-room-1', 'm.room.message', content, 'reply-2'],
     ]);
     expect(makeTxn).toHaveBeenCalledTimes(2);
-    expect(actorDetailsMock).not.toHaveBeenCalled();
   });
 
   it('allocates a different transaction when the reply target changes', async () => {
@@ -449,7 +441,6 @@ describe('useConversationView — local echoes on a real matrix-js-sdk Room', ()
     });
 
     expect(await outcome).toBe(false);
-    expect(actorDetailsMock).not.toHaveBeenCalled();
     expect(echo.status).toBe('not_sent');
 
     await act(async () => {

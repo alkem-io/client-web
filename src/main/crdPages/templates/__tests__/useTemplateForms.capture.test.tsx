@@ -52,17 +52,13 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCreateReferenceOnProfileMutation: () => [vi.fn()],
   useCreateTemplateFromSpaceMutation: () => [harness.legacyCreateFromSpace],
   useCreateTemplateMutation: () => [harness.legacyCreate],
-  useDeleteReferenceMutation: () => [vi.fn()],
   useDeleteTemplateMutation: () => [vi.fn()],
   useSpaceTemplateContentLazyQuery: () => [vi.fn(async () => ({ data: undefined }))],
   useUpdateCalloutTemplateMutation: () => [vi.fn()],
-  useUpdateCommunityGuidelinesMutation: () => [vi.fn()],
   useUpdateTemplateFromSpaceMutation: () => [vi.fn()],
   useUpdateTemplateMutation: () => [vi.fn()],
-  useUrlResolverLazyQuery: () => [vi.fn()],
 }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => harness.notify }));
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', async importOriginal => ({

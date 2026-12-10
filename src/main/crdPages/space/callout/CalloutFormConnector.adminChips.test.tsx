@@ -52,16 +52,6 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
     return [vi.fn()];
   },
 }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCreateReferenceOnProfileMutation: (options: unknown) => {
-    mocks.mutationHookOptions('createReferenceOnProfile', options);
-    return [vi.fn()];
-  },
-  useDeleteReferenceMutation: (options: unknown) => {
-    mocks.mutationHookOptions('deleteReference', options);
-    return [vi.fn()];
-  },
-}));
 vi.mock('@/main/crdPages/templates/loadCalloutTemplateFormValues', () => ({
   useLoadCalloutTemplateFormValues: () => async () => null,
 }));

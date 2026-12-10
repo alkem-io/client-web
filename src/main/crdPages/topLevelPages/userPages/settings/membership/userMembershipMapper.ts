@@ -1,8 +1,8 @@
 import type { TFunction } from 'i18next';
 import type { V2PendingMembershipsQuery, V2UserMembershipsTabQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import type { MembershipLeadUserData } from '@/crd/components/contributor/settings/MembershipsSection.types';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
-import type { LeadUser, MembershipEnrichment } from './useMembershipEnrichment';
 
 /** Translator scoped to the contributor-settings namespace. */
 export type ContributorSettingsTranslator = TFunction<'crd-contributorSettings'>;
@@ -22,7 +22,7 @@ export type MembershipRow = {
   /** Public space URL — the row's name links to it. */
   spaceUrl: string;
   /** Users who lead this space's community — rendered as the row's "Led by:" avatars; empty when the space has none. */
-  leadUsers: LeadUser[];
+  leadUsers: (MembershipLeadUserData & { profileUrl: string })[];
 };
 
 export type HomeSpaceOption = { value: string; label: string };
@@ -131,60 +131,6 @@ export const resolveRole = (roles: ReadonlyArray<string>): MembershipRow['role']
   if (lower.includes('admin')) return 'Admin';
   if (lower.includes('lead')) return 'Lead';
   return 'Member';
-};
-
-// The organization and VC membership tabs (organizationPages, vcPages) still map their upstream reads through these.
-type MembershipSpace<TSubspace> = {
-  id: string;
-  displayName: string;
-  roles: ReadonlyArray<string>;
-  subspaces: ReadonlyArray<TSubspace>;
-};
-
-/**
- * Shared row loop for the user and organization Membership tabs: each L0
- * space yields a Space row followed by one Subspace row per subspace the
- * contributor holds a role in. Leave is scoped to each row's own role set, so
- * a subspace row's `spaceId` is the subspace's id, never its parent's.
- */
-export const mapMembershipRows = <TSubspace extends { id: string; roles: ReadonlyArray<string> }>(
-  spaces: ReadonlyArray<MembershipSpace<TSubspace>>,
-  enrichment: Map<string, MembershipEnrichment>,
-  subspaceName: (subspace: TSubspace) => string
-): MembershipRow[] => {
-  const rows: MembershipRow[] = [];
-  for (const space of spaces) {
-    rows.push(toEnrichedRow(space.id, space.displayName, space.roles, 'Space', enrichment));
-    for (const subspace of space.subspaces) {
-      rows.push(toEnrichedRow(subspace.id, subspaceName(subspace), subspace.roles, 'Subspace', enrichment));
-    }
-  }
-  return rows;
-};
-
-/** Every L0 + subspace id, in display order — drives `useMembershipEnrichment`. */
-export const collectSpaceIds = (spaces: ReadonlyArray<MembershipSpace<{ id: string }>>): string[] =>
-  spaces.flatMap(space => [space.id, ...space.subspaces.map(subspace => subspace.id)]);
-
-const toEnrichedRow = (
-  id: string,
-  fallbackName: string,
-  roles: ReadonlyArray<string>,
-  type: MembershipRow['type'],
-  enrichment: Map<string, MembershipEnrichment>
-): MembershipRow => {
-  const enrich = enrichment.get(id);
-  return {
-    id,
-    spaceId: id,
-    displayName: enrich?.displayName ?? fallbackName,
-    avatarUrl: enrich?.avatarUrl,
-    color: pickColorFromId(id),
-    type,
-    role: resolveRole(roles),
-    spaceUrl: enrich?.spaceUrl ?? '',
-    leadUsers: enrich?.leadUsers ?? [],
-  };
 };
 
 /**

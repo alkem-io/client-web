@@ -6,7 +6,7 @@ import { rememberEditedMemoMarkdown } from '@/main/crdPages/memo/memoPreview';
 import { LazyCalloutItem } from './LazyCalloutItem';
 
 // The card subscribes to its new responses once on screen (WP-LIVE1); these tests do not exercise the push.
-vi.mock('@/domain/collaboration/calloutContributions/post/useCalloutPostCreatedSubscription', () => ({
+vi.mock('@/domain/collaboration/calloutContributions/post/useResponseCreatedSubscription', () => ({
   useResponseCreatedSubscription: () => undefined,
 }));
 // Assigned, not stubbed: the memo tests unstub their own globals.

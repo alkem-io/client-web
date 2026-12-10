@@ -15,12 +15,8 @@ vi.mock('@/domain/community/userCurrent/native/useNativeUserSettings', async imp
     updateUserSettings: mockUpdateUserSettings,
   }),
 }));
+
 // The legacy client is never used for the notification settings.
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: () => {
-    throw new Error('Unserved mutation');
-  },
-}));
 
 import useUserNotificationsTabData from '../useUserNotificationsTabData';
 

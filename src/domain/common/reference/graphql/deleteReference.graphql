@@ -1,5 +1,0 @@
-mutation deleteReference($input: DeleteReferenceInput!) {
-  deleteReference(deleteData: $input) {
-    id
-  }
-}

@@ -7,6 +7,7 @@ overwrite: true
 schema: '${CODEGEN_SCHEMA:http://localhost:3000/graphql}'
 documents:
   - 'src/**/*.graphql'
+  - '!src/**/*.v2.graphql'
 hooks:
   afterAllFileWrite:
     - biome check --fix --unsafe

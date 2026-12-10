@@ -28,11 +28,6 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2PendingMembershipsQuery: (opts: unknown) => mockUseInvitationLanguageQuery(opts),
 }));
 // The legacy client is never used in the language flow.
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUserPendingMembershipsQuery: () => {
-    throw new Error('Unserved legacy query');
-  },
-}));
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 

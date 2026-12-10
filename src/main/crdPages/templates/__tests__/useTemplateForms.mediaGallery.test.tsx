@@ -33,17 +33,13 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   useSettingsUpdateTemplatePostMutation: () => [harness.updateCalloutTemplate],
 }));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCreateReferenceOnProfileMutation: () => [vi.fn()],
   useCreateTemplateFromSpaceMutation: () => [vi.fn()],
   useCreateTemplateMutation: () => [vi.fn()],
   useDeleteTemplateMutation: () => [vi.fn()],
-  useDeleteReferenceMutation: () => [vi.fn()],
   useSpaceTemplateContentLazyQuery: () => [vi.fn()],
   useUpdateCalloutTemplateMutation: () => [harness.updateCalloutTemplate],
-  useUpdateCommunityGuidelinesMutation: () => [vi.fn()],
   useUpdateTemplateFromSpaceMutation: () => [vi.fn()],
   useUpdateTemplateMutation: () => [harness.updateTemplate],
-  useUrlResolverLazyQuery: () => [vi.fn()],
 }));
 
 vi.mock('@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals', () => ({

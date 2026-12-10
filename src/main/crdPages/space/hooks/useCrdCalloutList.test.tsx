@@ -17,7 +17,7 @@ import { useSpaceFeed } from './useCrdCalloutList';
 
 const viewport = vi.hoisted(() => ({ visible: false }));
 vi.mock('react-intersection-observer', () => ({ useInView: () => ({ ref: vi.fn(), inView: viewport.visible }) }));
-vi.mock('@/domain/collaboration/calloutContributions/post/useCalloutPostCreatedSubscription', () => ({
+vi.mock('@/domain/collaboration/calloutContributions/post/useResponseCreatedSubscription', () => ({
   useResponseCreatedSubscription: () => undefined,
 }));
 vi.mock('react-i18next', () => ({

@@ -21,13 +21,6 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUrlResolverQuery: (options: { skip: boolean; variables: { url: string } }) => {
-    state.urlResolverQuery(options);
-    return { data: undefined, error: undefined, loading: state.urlResolverLoading };
-  },
-}));
-
 // The URL resolver resolves through the native route resolution with the signed-in Viewer of the foundation.
 vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
   useNativeFoundation: () => ({ data: { viewer: { session: { authenticated: true } } }, loading: false }),

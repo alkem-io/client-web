@@ -17,9 +17,6 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2DeleteAccountPreflightLazyQuery: () => [mockRunPreflight],
 }));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useAccountDeletionPreflightLazyQuery: () => {
-    throw new Error('Unserved query');
-  },
   useDeleteUserMutation: (options?: unknown) => {
     mockUseDeleteUserMutation(options);
     return [mockDeleteUserMutation];

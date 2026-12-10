@@ -103,15 +103,6 @@ vi.mock('@/core/apollo/hooks/useApolloErrorHandler', async importOriginal => ({
   useApolloErrorHandler: () => mockHandleError,
 }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => mockNotify }));
-// The legacy client is never used by the tab.
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUserQuery: () => {
-    throw new Error('Unserved query');
-  },
-  useUpdateUserMutation: () => {
-    throw new Error('Unserved mutation');
-  },
-}));
 
 // Import AFTER the mock so the hook captures the mocked module.
 import useUserProfileTabData from '../useUserProfileTabData';

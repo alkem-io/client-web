@@ -1,6 +1,0 @@
-mutation resetConversationVc($input: ConversationVcResetInput!) {
-  resetConversationVc(input: $input) {
-    id
-  }
-}
-

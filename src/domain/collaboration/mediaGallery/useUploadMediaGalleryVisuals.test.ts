@@ -25,9 +25,6 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useGalleryDetachFileMutation: () => [harness.detachFile],
   useGalleryReorderFileMutation: () => [harness.reorderFile],
 }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUploadVisualMutation: () => [harness.uploadVisual],
-}));
 
 import useUploadMediaGalleryVisuals from './useUploadMediaGalleryVisuals';
 
