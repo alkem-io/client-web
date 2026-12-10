@@ -47,7 +47,8 @@
   },
   "verification": {
     "title": "Vérifiez votre e-mail",
-    "intro": "Veuillez consulter votre boîte de réception pour un e-mail contenant les instructions de vérification de votre adresse."
+    "intro": "Veuillez consulter votre boîte de réception pour un e-mail contenant les instructions de vérification de votre adresse.",
+    "unverifiedNotice": "Votre adresse e-mail n'a pas encore été vérifiée, vous ne pouvez donc pas vous connecter. Nous vous avons envoyé un nouvel e-mail contenant un lien de vérification. Ouvrez-le, puis reconnectez-vous. S'il n'est pas arrivé, vérifiez votre dossier de courrier indésirable ou renvoyez-le ci-dessous."
   },
   "verificationReminder": {
     "title": "Vérifiez votre e-mail",

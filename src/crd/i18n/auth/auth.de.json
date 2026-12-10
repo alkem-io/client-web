@@ -47,7 +47,8 @@
   },
   "verification": {
     "title": "E-Mail bestätigen",
-    "intro": "Bitte prüfe deinen Posteingang auf eine E-Mail mit Anweisungen zur Bestätigung deiner Adresse."
+    "intro": "Bitte prüfe deinen Posteingang auf eine E-Mail mit Anweisungen zur Bestätigung deiner Adresse.",
+    "unverifiedNotice": "Deine E-Mail-Adresse wurde noch nicht bestätigt, deshalb kannst du dich nicht anmelden. Wir haben dir eine neue E-Mail mit einem Bestätigungslink geschickt. Öffne ihn und melde dich dann erneut an. Falls nichts angekommen ist, prüfe deinen Spam-Ordner oder sende die E-Mail unten erneut."
   },
   "verificationReminder": {
     "title": "E-Mail bestätigen",
