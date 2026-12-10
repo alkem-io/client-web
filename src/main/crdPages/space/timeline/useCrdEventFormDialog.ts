@@ -1,6 +1,8 @@
+import type { ApolloError } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type CalendarEventInfoFragment, CalendarEventType } from '@/core/apollo/generated/graphql-schema';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { fromWholeDayWire } from '@/core/utils/time/wholeDayDate';
 import type { CalendarEventFormData } from '@/domain/timeline/calendar/useCalendarEvents';
 import type { EventFormValues } from '../dataMappers/calendarEventDataMapper';
@@ -122,6 +124,9 @@ export function useCrdEventFormDialog({
   onExitEdit,
 }: UseCrdEventFormDialogParams): UseCrdEventFormDialogResult {
   const { t } = useTranslation('crd-space');
+  // The app has no global error link, so a refused save or delete is reported here: one message, and the dialog
+  // stays as it is so nothing the user typed is lost.
+  const handleError = useApolloErrorHandler();
 
   const editingEvent = editingEventId ? events.find(e => e.id === editingEventId) : undefined;
 
@@ -146,7 +151,13 @@ export function useCrdEventFormDialog({
     if (!form.validate()) return;
     const payload = toDomainPayload(form.values);
     if (!payload) return;
-    const eventUrl = await actions.createEvent(payload);
+    let eventUrl: string | undefined;
+    try {
+      eventUrl = await actions.createEvent(payload);
+    } catch (error) {
+      handleError(error as ApolloError);
+      return;
+    }
     form.clearForm();
     if (eventUrl) {
       urlState.navigateToEvent(eventUrl);
@@ -160,7 +171,12 @@ export function useCrdEventFormDialog({
     const payload = toDomainPayload(form.values);
     if (!payload) return;
 
-    await actions.updateEvent(editingEvent.id, payload, editingEvent.profile.tagset);
+    try {
+      await actions.updateEvent(editingEvent.id, payload, editingEvent.profile.tagset);
+    } catch (error) {
+      handleError(error as ApolloError);
+      return;
+    }
     onExitEdit();
     // Return to detail view via the existing event URL (no need to refetch).
     urlState.navigateToEvent(editingEvent.profile.url);
@@ -189,6 +205,8 @@ export function useCrdEventFormDialog({
       setIsDeleteOpen(false);
       onExitEdit();
       urlState.navigateToList();
+    } catch (error) {
+      handleError(error as ApolloError);
     } finally {
       setIsDeleting(false);
     }
