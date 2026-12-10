@@ -123,6 +123,10 @@ const mentionsInputStyle = {
     overflow: 'hidden',
   } satisfies CSSProperties,
   suggestions: {
+    // react-mentions' default for this wrapper is zIndex 1, so the `relative
+    // z-10` author links of a post and its comments would paint over the list
+    // and take its clicks. Stays below the site header (z-50).
+    zIndex: 30,
     list: {
       backgroundColor: 'transparent',
       listStyle: 'none',
@@ -133,14 +137,6 @@ const mentionsInputStyle = {
       padding: 0,
     } satisfies CSSProperties,
   },
-};
-
-// react-mentions' suggestions wrapper is only zIndex 1, so the `relative z-10`
-// links in a post and its comments would paint over the small-screen list and
-// take its taps. Stays below the site header (z-50).
-const smallScreenMentionsInputStyle = {
-  ...mentionsInputStyle,
-  suggestions: { ...mentionsInputStyle.suggestions, zIndex: 30 },
 };
 
 // `react-mentions` paints the styled mention chip in an overlay layer on top
@@ -462,7 +458,7 @@ export function CommentInput({
                 aria-label={t('comments.addComment')}
                 allowSpaceInQuery={true}
                 forceSuggestionsAboveCursor={true}
-                style={isSmallScreen ? smallScreenMentionsInputStyle : mentionsInputStyle}
+                style={mentionsInputStyle}
                 inputRef={(input: HTMLTextAreaElement | null) => {
                   textareaRef.current = input;
                 }}

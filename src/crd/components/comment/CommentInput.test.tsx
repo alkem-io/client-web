@@ -637,7 +637,11 @@ describe('CommentInput mention list placement', () => {
     expect(style.maxHeight).toBe('min(14rem, 112px)');
   });
 
-  test('on a small screen the list wrapper sits above the z-10 links in a post', async () => {
+  test.each([
+    ['on a small screen', true],
+    ['from 640px up', false],
+  ])('%s the list wrapper sits above the z-10 author links of a post and its comments', async (_name, small) => {
+    screenSize.isSmallScreen = small;
     stubTop(HTMLTextAreaElement.prototype, 400);
     render(<CommentInput onSubmit={vi.fn()} mentionSearch={mentionSearch} />);
 
@@ -654,7 +658,6 @@ describe('CommentInput mention list placement', () => {
 
     expect(list.getAttribute('style')).toBeNull();
     expect(list).toHaveClass('max-h-72', 'w-72');
-    expect(list.parentElement?.style.zIndex).toBe('1');
   });
 
   test('from 640px up the list is never wider than a narrow input, so a chat panel does not clip it', async () => {
