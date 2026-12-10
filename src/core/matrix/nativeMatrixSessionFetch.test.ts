@@ -235,6 +235,20 @@ describe('Matrix platform session transport', () => {
       expect(signalOf(1).aborted).toBe(false);
     });
 
+    it('does not watch the rooms for an instance that has sent no sync', async () => {
+      const { answers, send, retain } = setUp();
+      const media = send('/_matrix/client/v1/media/download/matrix.test/media');
+      answers[0].resolve(new Response('image'));
+      await media;
+
+      retain(room);
+      expect(vi.getTimerCount()).toBe(0);
+
+      send(syncUrl);
+      retain(other);
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
     it('still rejects when the caller or the session aborts, before or after a replacement', async () => {
       const { fetch, lifetime, sdk, send, retain } = setUp();
       const byCaller = send(syncUrl, { signal: sdk.signal });

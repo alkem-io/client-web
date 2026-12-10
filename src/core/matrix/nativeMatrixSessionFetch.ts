@@ -124,22 +124,28 @@ export function matrixSessionFetch(
   };
 
   let roomChange: ReturnType<typeof setTimeout> | undefined;
-  const stopListening = onMatrixSyncRoomsChange(() => {
-    // One comparison per window: mounting a page changes many rooms at once, and
-    // an unmount followed by a remount leaves the set as it was.
-    roomChange ??= setTimeout(() => {
-      roomChange = undefined;
-      if (waiting && waiting.rooms !== roomsFor(waiting.url).search) waiting.replace();
-    }, roomChangeWindowMs);
-  });
-  lifetime.addEventListener(
-    'abort',
-    () => {
-      stopListening();
-      clearTimeout(roomChange);
-    },
-    { once: true }
-  );
+  let listening = false;
+  // Started by the first `/sync`: an instance made for one media or history read never listens.
+  const listenForRoomChanges = () => {
+    if (listening || lifetime.aborted) return;
+    listening = true;
+    const stopListening = onMatrixSyncRoomsChange(() => {
+      // One comparison per window: mounting a page changes many rooms at once, and
+      // an unmount followed by a remount leaves the set as it was.
+      roomChange ??= setTimeout(() => {
+        roomChange = undefined;
+        if (waiting && waiting.rooms !== roomsFor(waiting.url).search) waiting.replace();
+      }, roomChangeWindowMs);
+    });
+    lifetime.addEventListener(
+      'abort',
+      () => {
+        stopListening();
+        clearTimeout(roomChange);
+      },
+      { once: true }
+    );
+  };
 
   const send: typeof fetch = (input, init) => {
     const request = input instanceof Request ? input : undefined;
@@ -160,6 +166,7 @@ export function matrixSessionFetch(
     const options: RequestInit = { ...init, headers, credentials: 'same-origin', redirect: 'error' };
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
     if (method === 'GET' && url.pathname === syncPath) {
+      listenForRoomChanges();
       return sendSync(input, url, options, signals);
     }
     return fetch(input, { ...options, signal: AbortSignal.any(signals) });
