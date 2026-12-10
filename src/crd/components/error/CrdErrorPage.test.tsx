@@ -49,6 +49,22 @@ describe('CrdErrorPage', () => {
     expect(screen.getByText('at foo (bar.ts:1:1)')).toBeInTheDocument();
   });
 
+  test('offers "go back" beside reload and calls onGoBack on click', () => {
+    const onGoBack = vi.fn();
+    render(<CrdErrorPage {...baseProps} goBackLabel="Go back" onGoBack={onGoBack} />);
+
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+    screen.getByRole('button', { name: 'Go back' }).click();
+
+    expect(onGoBack).toHaveBeenCalledTimes(1);
+  });
+
+  test('hides "go back" when onGoBack is not provided', () => {
+    render(<CrdErrorPage {...baseProps} goBackLabel="Go back" />);
+
+    expect(screen.queryByRole('button', { name: 'Go back' })).not.toBeInTheDocument();
+  });
+
   test('omits code, contact slot and details when not provided', () => {
     render(<CrdErrorPage {...baseProps} />);
 

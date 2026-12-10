@@ -67,6 +67,7 @@ describe('crd-error i18n parity', () => {
     expect(enKeys.has('genericError.contactSupport')).toBe(true);
     expect(enKeys.has('genericError.code')).toBe(true);
     expect(enKeys.has('genericError.actions.reload')).toBe(true);
+    expect(enKeys.has('genericError.actions.goBack')).toBe(true);
   });
 
   it('declares the chunkLoad.* keys in en.json', () => {

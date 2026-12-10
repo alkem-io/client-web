@@ -32,7 +32,8 @@
     "contactSupport": "Ако грешката продължава, моля <contact>свържете се с поддръжката</contact>.",
     "code": "Код на грешка: {{code}}",
     "actions": {
-      "reload": "Презареди"
+      "reload": "Презареди",
+      "goBack": "Назад"
     }
   },
   "chunkLoad": {
