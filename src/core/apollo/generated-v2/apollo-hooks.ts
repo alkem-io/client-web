@@ -723,8 +723,12 @@ export const ContributorCardFragmentDoc = gql`
   }
   ... on Organization {
     tags
+    capabilities
     associateCount
     website
+  }
+  ... on Agent {
+    keywords
   }
 }
     ${ActorIdentityFragmentDoc}`;

@@ -15706,6 +15706,7 @@ export type SpaceContributorCardsQuery = {
             actor:
               | {
                   __typename?: 'Agent';
+                  keywords: Array<string>;
                   id: string;
                   actorType: string;
                   url?: string | null;
@@ -15743,6 +15744,7 @@ export type SpaceContributorCardsQuery = {
               | {
                   __typename?: 'Organization';
                   tags: Array<string>;
+                  capabilities: Array<string>;
                   associateCount?: number | null;
                   website?: string | null;
                   id: string;
@@ -16930,6 +16932,7 @@ export type LeadFaceFragment =
 
 type ContributorCard_Agent_Fragment = {
   __typename?: 'Agent';
+  keywords: Array<string>;
   id: string;
   actorType: string;
   url?: string | null;
@@ -16959,6 +16962,7 @@ type ContributorCard_GenericActor_Fragment = {
 type ContributorCard_Organization_Fragment = {
   __typename?: 'Organization';
   tags: Array<string>;
+  capabilities: Array<string>;
   associateCount?: number | null;
   website?: string | null;
   id: string;

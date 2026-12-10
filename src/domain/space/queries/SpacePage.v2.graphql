@@ -173,7 +173,9 @@ fragment ContributorCard on Actor {
   ...ActorIdentity
   about { tagline location }
   ... on User { skills keywords }
-  ... on Organization { tags associateCount website }
+  # An organisation's keywords are its `tags` set, as on its profile and settings pages.
+  ... on Organization { tags capabilities associateCount website }
+  ... on Agent { keywords }
 }
 
 fragment SpaceDocument on Space {
