@@ -1,10 +1,6 @@
 import { useState } from 'react';
-import {
-  useSpaceSettingsDeleteGateQuery,
-  useSpaceSettingsDeleteSpaceMutation,
-} from '@/core/apollo/generated-v2/apollo-hooks';
+import { useSpaceSettingsDeleteGateQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { SpaceSettingsDeleteGateQuery } from '@/core/apollo/generated-v2/graphql-schema';
-import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { ROUTE_HOME } from '@/domain/platform/routes/constants';
 
 type DeleteGateSpace = Extract<NonNullable<SpaceSettingsDeleteGateQuery['node']>, { __typename?: 'Space' }>;
@@ -13,7 +9,7 @@ export type UseSubspaceDangerZoneResult = {
   canDelete: boolean;
   pendingDelete: boolean;
   onDelete: () => void;
-  confirmDelete: () => void;
+  onDeleted: () => void;
   cancelDelete: () => void;
 };
 
@@ -32,7 +28,7 @@ export function useSubspaceDangerZone(args: {
   enabled: boolean;
 }): UseSubspaceDangerZoneResult {
   const { spaceId, parentUrl, enabled } = args;
-  const [pendingDelete, setPendingDelete] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string>();
 
   const { data, error } = useSpaceSettingsDeleteGateQuery({
     variables: { id: spaceId },
@@ -43,24 +39,11 @@ export function useSubspaceDangerZone(args: {
     data?.node?.id === spaceId && data.node.entityType === 'space' ? (data.node as DeleteGateSpace) : undefined;
   const canDelete = space?.can.delete ?? false;
 
-  const handleError = useApolloErrorHandler();
-  const [deleteSpace] = useSpaceSettingsDeleteSpaceMutation({
-    onCompleted: () => {
-      // `parentUrl` can be '' if the L0 space context is still resolving — fall back to home so we
-      // never reload the just-deleted subspace route (which would 404).
-      window.location.replace(parentUrl || ROUTE_HOME);
-    },
-    onError: handleError,
-  });
-
   return {
     canDelete,
-    pendingDelete,
-    onDelete: () => setPendingDelete(true),
-    confirmDelete: () => {
-      void deleteSpace({ variables: { id: spaceId } });
-      setPendingDelete(false);
-    },
-    cancelDelete: () => setPendingDelete(false),
+    pendingDelete: pendingDeleteId === spaceId,
+    onDelete: () => setPendingDeleteId(spaceId),
+    onDeleted: () => window.location.replace(parentUrl || ROUTE_HOME),
+    cancelDelete: () => setPendingDeleteId(undefined),
   };
 }

@@ -1,4 +1,13 @@
 {
+  "spaceDeletion": {
+    "checking": "Checking whether this space can be deleted…",
+    "unavailable": "Could not check whether this space can be deleted. Close the dialog and try again.",
+    "children": "Subspaces that must be deleted or moved first",
+    "knowledgeUsers": "Virtual contributors who will be deactivated with their data retained",
+    "knowledgeBlockers": "Virtual contributors using this space as their only knowledge source",
+    "other": "Other deletion blockers",
+    "denied": "You cannot deactivate this contributor"
+  },
   "common": {
     "Callout": "Post",
     "callout": "Post",

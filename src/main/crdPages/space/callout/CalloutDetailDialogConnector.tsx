@@ -99,6 +99,8 @@ type CalloutDetailDialogConnectorProps = {
   initialMemoId?: string;
   /** For post contributions only: the underlying post id (the contribution wrapper id goes into `initialContributionId`). */
   initialPostId?: string;
+  /** Media-gallery framing only: the image the gallery carousel opens on. Defaults to the first. */
+  initialMediaGalleryIndex?: number;
   /** Move-action prop bag forwarded from the feed (plan T064) so the detail-dialog's 3-dots menu offers the same Move items as the card's. */
   moveActions?: CalloutMoveActions;
   /**
@@ -370,6 +372,7 @@ function CalloutDetailDialogLayer({
   initialContributionId,
   initialMemoId,
   initialPostId,
+  initialMediaGalleryIndex,
   moveActions,
   elevated = false,
   taskBoardView,
@@ -655,7 +658,11 @@ function CalloutDetailDialogLayer({
   // "Add images" goes straight to the OS file picker, not through the edit dialog.
   const canEditMediaGallery = callout.authorization?.myPrivileges?.includes(AuthorizationPrivilege.Update) ?? false;
   const mediaGalleryFramingSlot = hasMediaGalleryFraming ? (
-    <MediaGalleryFramingConnector callout={callout} canEdit={canEditMediaGallery} />
+    <MediaGalleryFramingConnector
+      callout={callout}
+      initialIndex={initialMediaGalleryIndex}
+      canEdit={canEditMediaGallery}
+    />
   ) : undefined;
 
   const hasCollaboraFraming =

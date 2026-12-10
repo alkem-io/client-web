@@ -20,7 +20,6 @@ function setup(canDelete: boolean, enabled = true) {
         can: { __typename: 'SpaceCan', delete: canDelete },
       },
     },
-    SpaceSettingsDeleteSpace: { deleteSpace: { __typename: 'DeleteResult', deletedId: 'sub-1' } },
   };
   const client = new ApolloClient({
     cache: createV2Cache(),
@@ -69,17 +68,15 @@ describe('useSubspaceDangerZone — native delete verdict and deleteSpace', () =
     expect(fixture.result.current.canDelete).toBe(false);
   });
 
-  it('deletes after confirmation and replaces the location with the parent space', async () => {
+  it('replaces the location with the parent space after deletion', async () => {
     const replace = vi.fn();
     vi.stubGlobal('location', { ...window.location, replace });
     const fixture = setup(true);
     await waitFor(() => expect(fixture.result.current.canDelete).toBe(true));
     act(() => fixture.result.current.onDelete());
     expect(fixture.result.current.pendingDelete).toBe(true);
-    act(() => fixture.result.current.confirmDelete());
+    act(() => fixture.result.current.onDeleted());
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/parent'));
-    expect(fixture.requests.find(r => r.operationName === 'SpaceSettingsDeleteSpace')?.variables).toEqual({
-      id: 'sub-1',
-    });
+    expect(fixture.requests).toHaveLength(1);
   });
 });

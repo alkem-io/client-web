@@ -18,12 +18,6 @@ mutation ReorderSpaceSettingsSubspaces($parent: UUID!, $ids: [UUID!]!) {
   }
 }
 
-# "delete space/subspace" → deleteSpace(id) (L068; A5.2: refused while the subspace has children).
-mutation DeleteSpaceSettingsSubspace($id: UUID!) {
-  deleteSpace(id: $id) {
-    deletedId
-  }
-}
 
 # "settings tab write (… sortMode-only write from subspaces tab)" → updateSpace(id, settings), key sort_mode.
 mutation UpdateSpaceSettingsSubspacesSortMode($id: UUID!, $settings: JSON!) {

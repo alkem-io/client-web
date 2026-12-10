@@ -179,6 +179,45 @@ describe('PostCard signed memo copies', () => {
   });
 });
 
+describe('PostCard media gallery preview', () => {
+  const thumbnails = ['a', 'b', 'c', 'd'].map(id => ({ id, url: `https://example.com/${id}.jpg` }));
+  const galleryPost = (totalCount: number) =>
+    ({ ...basePost, type: 'mediaGallery', framingMediaGallery: { thumbnails, totalCount } }) as PostCardData;
+
+  it('reports the index of the clicked image instead of opening the post', async () => {
+    const onClick = vi.fn();
+    const onOpenMediaGalleryAt = vi.fn();
+    const user = userEvent.setup();
+    render(<PostCard post={galleryPost(4)} onClick={onClick} onOpenMediaGalleryAt={onOpenMediaGalleryAt} />);
+
+    await user.click(screen.getAllByRole('button', { name: 'Open image' })[2]);
+
+    expect(onOpenMediaGalleryAt).toHaveBeenCalledExactlyOnceWith(2);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('opens the gallery without an index from the "+N more" tile', async () => {
+    const onOpenMediaGalleryAt = vi.fn();
+    const user = userEvent.setup();
+    render(<PostCard post={galleryPost(9)} onOpenMediaGalleryAt={onOpenMediaGalleryAt} />);
+
+    expect(screen.getAllByRole('button', { name: 'Open image' })).toHaveLength(3);
+    await user.click(screen.getByRole('button', { name: /more/i }));
+
+    expect(onOpenMediaGalleryAt).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('falls back to opening the post when no gallery handler is wired', async () => {
+    const onClick = vi.fn();
+    const user = userEvent.setup();
+    render(<PostCard post={galleryPost(4)} onClick={onClick} />);
+
+    await user.click(screen.getAllByRole('button', { name: 'Open image' })[1]);
+
+    expect(onClick).toHaveBeenCalledExactlyOnceWith();
+  });
+});
+
 describe('PostCard reactionsSlot placement', () => {
   const reactions = <div data-testid="reactions">R</div>;
 

@@ -19,7 +19,7 @@ export type MarkdownUploadProps = {
   /** Upload callback. When provided, the image toolbar dialog shows an upload button.
    *  Must resolve to a public URL for the uploaded file. */
   onImageUpload?: (file: File) => Promise<string>;
-  /** Allowed iframe origins for the embed dialog. When unset/empty, no origin check is performed. */
+  /** Allowed iframe origins for the embed dialog. An empty list accepts no embed; when unset, no origin check is performed. */
   iframeAllowedUrls?: string[];
   /** Called with a user-facing error message when image / embed insertion fails validation. */
   onError?: (message: string) => void;

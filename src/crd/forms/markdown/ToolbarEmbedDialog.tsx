@@ -9,7 +9,7 @@ import { isEditorReady } from './isEditorReady';
 
 type ToolbarEmbedDialogProps = {
   editor: Editor;
-  /** Allowed iframe origins. When provided, the embed src must match one of them. When empty/undefined, any http(s) iframe is accepted (non-http(s) schemes are always rejected). */
+  /** Allowed iframe origins. When provided, the embed src must match one of them, so an empty list accepts nothing. When undefined, any http(s) iframe is accepted (non-http(s) schemes are always rejected). */
   iframeAllowedUrls?: string[];
   /** Called when user submits an invalid embed (parse failure or disallowed origin). */
   onError?: (message: string) => void;
@@ -53,7 +53,9 @@ export function ToolbarEmbedDialog({ editor, iframeAllowedUrls, onError, disable
       return;
     }
     const origin = parsedUrl.origin;
-    if (iframeAllowedUrls && iframeAllowedUrls.length > 0) {
+    // An empty list allows nothing, as it does when the content is rendered:
+    // an embed accepted here and stripped there would vanish after saving.
+    if (iframeAllowedUrls) {
       const allowed = iframeAllowedUrls.some(allowedUrl => allowedUrl === origin);
       if (!allowed) {
         onError?.(t('editor.embed.invalid'));
