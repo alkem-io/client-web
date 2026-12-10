@@ -24,7 +24,7 @@ import type { CalloutMoveActions } from '@/main/crdPages/space/hooks/useCrdCallo
 import { useSaveAsTemplate } from '@/main/crdPages/templates/useSaveAsTemplate';
 import { CalloutEditConnector } from './CalloutEditConnector';
 import { CollaboraFramingReplaceConnector } from './CollaboraFramingReplaceConnector';
-import { mapCalloutModelToFormValues } from './dataMappers/mapCalloutDetailsToFormValues';
+import { mapCalloutModelToEditFormValues } from './dataMappers/mapCalloutDetailsToFormValues';
 import { mapCalloutToDeletionSummary } from './dataMappers/mapCalloutToDeletionSummary';
 import { deriveCalloutMenuVisibility } from './deriveCalloutMenuVisibility';
 import { TaskBoardColumnsConnector } from './TaskBoardColumnsConnector';
@@ -216,7 +216,12 @@ export function CalloutSettingsConnector({
   // Save as template: the dialog opens prefilled from the page's callout and stays editable (WP-W5A).
   const handleSaveAsTemplate = () => {
     // The page's native callout fills the dialog; the native server serves no legacy CalloutContent (422).
-    const body: Partial<CalloutFormValues> = mapCalloutModelToFormValues(callout);
+    // The edit prefill carries the poll options and settings and the form definition, which the dialog validates
+    // before it saves; it leaves the memo body to the live editor, so the body is put back here.
+    const body: Partial<CalloutFormValues> = {
+      ...mapCalloutModelToEditFormValues(callout),
+      memoMarkdown: callout.framing.memo?.markdown ?? '',
+    };
     body.selectionMode = 'auto';
     body.selectedIds = [];
     saveAs.openSaveAs({

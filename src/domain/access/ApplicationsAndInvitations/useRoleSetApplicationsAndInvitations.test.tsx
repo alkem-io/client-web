@@ -11,7 +11,8 @@ import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 const handleError = vi.fn();
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => handleError }));
 
-import useRoleSetApplicationsAndInvitations from './useRoleSetApplicationsAndInvitations';
+import { ApplicationEvent } from '@/domain/community/invitations/InvitationApplicationConstants';
+import useRoleSetApplicationsAndInvitations, { REQUEST_CANCEL_EVENT } from './useRoleSetApplicationsAndInvitations';
 
 type Sent = { operationName: string; variables: Record<string, unknown>; query: string };
 type Reply = (variables: Record<string, unknown>) => { data?: unknown; errors?: unknown[] };
@@ -87,7 +88,7 @@ describe('useRoleSetApplicationsAndInvitations (native requests)', () => {
               row({
                 id: 'app-1',
                 actor: user('u1', 'applicant@example.org'),
-                availableEvents: ['APPROVE', 'REJECT'],
+                availableEvents: ['approve', 'reject'],
                 answers: [
                   { question: 'Why?', value: 'Because', sort_order: 2 },
                   { question: 'Who?', value: 'Me', sort_order: 1 },
@@ -107,8 +108,15 @@ describe('useRoleSetApplicationsAndInvitations (native requests)', () => {
               roles: ['member', 'lead'],
               actor: user('u3'),
               decidedAt: null,
+              availableEvents: ['cancel'],
             }),
-            row({ id: 'pi-1', direction: 'OUTBOUND', state: 'INVITED', email: 'new@example.org' }),
+            row({
+              id: 'pi-1',
+              direction: 'OUTBOUND',
+              state: 'INVITED',
+              email: 'new@example.org',
+              availableEvents: ['cancel'],
+            }),
             row({ id: 'pi-cancelled', direction: 'OUTBOUND', state: null, email: 'gone@example.org' }),
           ]),
         }),
@@ -129,9 +137,10 @@ describe('useRoleSetApplicationsAndInvitations (native requests)', () => {
       ['app-1', 'new'],
       ['app-archived', 'archived'],
     ]);
+    // The server serves the events in lower case; the pending tables gate on the upper-case lifecycle names.
     expect(applications[0]).toMatchObject({
       contributorType: ActorType.User,
-      nextEvents: ['APPROVE', 'REJECT'],
+      nextEvents: [ApplicationEvent.APPROVE, ApplicationEvent.REJECT],
       actor: { id: 'u1', profile: { displayName: 'User u1', url: '/user/u1', email: 'applicant@example.org' } },
       user: { id: 'u1', email: 'applicant@example.org' },
       questions: [
@@ -142,9 +151,17 @@ describe('useRoleSetApplicationsAndInvitations (native requests)', () => {
     expect(applications[1].actor.profile?.email).toBeUndefined();
     expect(applications[1].user).toBeNull();
     expect(invitations).toEqual([
-      expect.objectContaining({ id: 'inv-1', state: 'invited', extraRoles: ['lead'], contributorType: ActorType.User }),
+      expect.objectContaining({
+        id: 'inv-1',
+        state: 'invited',
+        extraRoles: ['lead'],
+        contributorType: ActorType.User,
+        nextEvents: [REQUEST_CANCEL_EVENT],
+      }),
     ]);
-    expect(platformInvitations).toEqual([expect.objectContaining({ id: 'pi-1', email: 'new@example.org' })]);
+    expect(platformInvitations).toEqual([
+      expect.objectContaining({ id: 'pi-1', email: 'new@example.org', nextEvents: [REQUEST_CANCEL_EVENT] }),
+    ]);
   });
 
   // Upstream #10654 (actorDetails.test.ts): an actor whose details are not available is treated like one with no

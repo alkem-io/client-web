@@ -5,7 +5,7 @@ import useNavigate from '@/core/routing/useNavigate';
 import { SpaceCollection } from '@/crd/components/callout/SpaceCollection/SpaceCollection';
 import type { SpaceCardData } from '@/crd/components/space/SpaceCard';
 import { useCachedPost } from '@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails';
-import { nativeSubspaceCard } from '@/main/crdPages/space/dataMappers/subspaceCardDataMapper';
+import { nativeSubspaceCard, nativeSubspaceExcerpt } from '@/main/crdPages/space/dataMappers/subspaceCardDataMapper';
 
 type SpacesContent = Extract<NonNullable<PostBodyFragment['content']>, { __typename: 'SpacesContent' }>;
 
@@ -56,16 +56,18 @@ export function SpaceCollectionConnector({
       Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
       (a.about.displayName ?? '').localeCompare(b.about.displayName ?? '')
   );
-  const subspaces = spaces.map(space =>
-    nativeSubspaceCard(
+  const subspaces = spaces.map(space => ({
+    ...nativeSubspaceCard(
       {
         ...space,
         membership: { roles: space.membership?.status === MembershipStatus.Member ? ['member'] : [] },
         can: { read: true },
       },
       !isCustom
-    )
-  );
+    ),
+    // Only the expanded card shows the What, Why and Who excerpts; a compact card never reads them.
+    ...(cardVariant === 'expanded' ? nativeSubspaceExcerpt(space.about) : undefined),
+  }));
   const hasHiddenSpaces = content?.hasHiddenSpaces ?? false;
   const loading = !post;
 
