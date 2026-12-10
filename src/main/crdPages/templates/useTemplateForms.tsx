@@ -294,9 +294,10 @@ export function useTemplateForms({
   const spaceSourceRequest = useRef(0);
 
   const client = useApolloClient();
-  const [createTemplate, createTemplateState] = useNativeCreateManagedTemplateMutation({
-    update: dropCachedTemplateLists,
-  });
+  // A create does not drop the cached lists itself: a tags write may follow it, and a list read started in between
+  // would answer without the tags and still be rendered. The lists are dropped once, after the last write.
+  const refreshTemplateLists = () => dropCachedTemplateLists(client.cache);
+  const [createTemplate, createTemplateState] = useNativeCreateManagedTemplateMutation();
   const [deleteTemplate] = useNativeDeleteManagedTemplateMutation({ update: dropCachedTemplateLists });
   const [updateTemplate] = useNativeUpdateManagedTemplateMutation({
     update(cache, { data }, { variables }) {
@@ -318,9 +319,7 @@ export function useTemplateForms({
       dropCachedTemplateLists(cache);
     },
   });
-  const [captureTemplate, captureTemplateState] = useSettingsCaptureTemplateMutation({
-    update: dropCachedTemplateLists,
-  });
+  const [captureTemplate, captureTemplateState] = useSettingsCaptureTemplateMutation();
   const [updateTemplatePost] = useSettingsUpdateTemplatePostMutation();
   const createDraft = useCalloutDocumentDraft();
   const [requestUpload] = useRequestVisualUploadMutation();
@@ -759,6 +758,8 @@ export function useTemplateForms({
         onSaved?.();
       } catch (cause) {
         report(cause);
+      } finally {
+        refreshTemplateLists();
       }
     });
   };
@@ -797,7 +798,15 @@ export function useTemplateForms({
         <WhiteboardTemplateFormConnector
           value={values}
           editableWhiteboardId={intent === 'edit' ? (captured?.body ?? values.sourceWhiteboardId) : undefined}
-          onMaterialize={intent === 'create' ? async () => Boolean(await materializeWhiteboard()) : undefined}
+          onMaterialize={
+            intent === 'create'
+              ? async () => {
+                  const target = await materializeWhiteboard();
+                  refreshTemplateLists();
+                  return Boolean(target);
+                }
+              : undefined
+          }
           disabled={writingTemplate || !values.name.trim() || !values.description.trim()}
         />
       );

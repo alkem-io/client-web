@@ -153,7 +153,8 @@ export function useTemplatesManager({
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const copying = useRef(false);
   const pendingCopyTags = useRef(new Map<string, string>());
-  const [copyTemplate] = useSettingsCaptureTemplateMutation({ update: dropCachedTemplateLists });
+  // The copy does not drop the cached lists itself: its tags are written afterwards. See the `finally` below.
+  const [copyTemplate] = useSettingsCaptureTemplateMutation();
   const [updateCopy] = useNativeUpdateManagedTemplateMutation({ update: dropCachedTemplateLists });
   const copy = async (card: TemplateCardData) => {
     if (copying.current) return;
@@ -196,6 +197,7 @@ export function useTemplatesManager({
     } catch (cause) {
       report(cause);
     } finally {
+      dropCachedTemplateLists(client.cache);
       copying.current = false;
       setDuplicatingId(null);
     }
