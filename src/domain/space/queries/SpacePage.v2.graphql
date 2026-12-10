@@ -173,7 +173,9 @@ fragment ContributorCard on Actor {
   ...ActorIdentity
   about { tagline location }
   ... on User { skills keywords }
-  ... on Organization { tags associateCount website }
+  # An organisation's keywords are its `tags` set, as on its profile and settings pages.
+  ... on Organization { tags capabilities associateCount website }
+  ... on Agent { keywords }
 }
 
 fragment SpaceDocument on Space {
@@ -203,7 +205,8 @@ fragment SpaceDocument on Space {
   applicationForm
   host { ...LeadFace account { id } }
   leads { ...LeadFace }
-  stages { id name description sortOrder settings }
+  # defaultTemplate: the phase default post template that Add Post opens with.
+  stages { id name description sortOrder settings defaultTemplate { id about { displayName } } }
   currentStage { id }
   # status alone: the server admits a viewer without READ to membership only for exactly this selection.
   membership { status }

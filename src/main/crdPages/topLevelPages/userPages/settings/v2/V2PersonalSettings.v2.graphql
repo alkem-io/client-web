@@ -3,6 +3,8 @@ query NativeUserPageFace($id: UUID!, $details: Boolean!) {
     id
     ... on User {
       url
+      skills @include(if: $details)
+      keywords @include(if: $details)
       can @include(if: $details) { message }
       memberships @include(if: $details) {
         roles

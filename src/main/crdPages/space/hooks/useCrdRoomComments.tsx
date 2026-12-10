@@ -174,7 +174,13 @@ export function useCrdRoomComments({
       const userIds = mentionedUsers(body);
       const content = {
         ...(upload?.externalReference
-          ? { msgtype: 'm.image' as MsgType.Image, url: upload.externalReference, filename: upload.displayName }
+          ? {
+              msgtype: 'm.image' as MsgType.Image,
+              url: upload.externalReference,
+              filename: upload.displayName,
+              // The sender's own copy is drawn from this content until sync returns the server's; without the type it is a file chip.
+              info: { mimetype: upload.mimeType },
+            }
           : { msgtype: 'm.text' as MsgType.Text }),
         body,
         ...(userIds.length ? { 'm.mentions': { user_ids: userIds } } : {}),

@@ -312,6 +312,9 @@ export function useTemplateForms({
           },
         });
       }
+      // The preview and the edit dialog read the template's own fields cache-first: drop the saved template so their
+      // next read asks the server.
+      if (variables) cache.evict({ id: cache.identify({ __typename: 'Template', id: variables.id }) });
       dropCachedTemplateLists(cache);
     },
   });

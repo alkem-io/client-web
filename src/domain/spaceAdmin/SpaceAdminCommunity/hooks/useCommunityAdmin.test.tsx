@@ -1,4 +1,4 @@
-import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
+import { ApolloClient, ApolloError, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { GraphQLError } from 'graphql';
 import type { PropsWithChildren } from 'react';
@@ -10,7 +10,8 @@ import { useCommunityCsvExport } from '@/main/crdPages/topLevelPages/spaceSettin
 import { useCommunityTabData } from '@/main/crdPages/topLevelPages/spaceSettings/community/useCommunityTabData';
 
 vi.mock('@/core/utils/csv/downloadCsv', () => ({ downloadCsv: vi.fn() }));
-vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => vi.fn() }));
+const { handleError } = vi.hoisted(() => ({ handleError: vi.fn() }));
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => handleError }));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({ userModel: undefined }),
 }));
@@ -151,6 +152,7 @@ const ROSTER: Array<[Record<string, unknown>, string[]]> = [
   [user('u-member'), ['member']],
   [user('u-lead'), ['member', 'lead']],
   [user('u-admin'), ['member', 'admin', 'invitee']],
+  [user('u-lead-admin'), ['member', 'lead', 'admin']],
   [organization('o-member'), ['member']],
   [organization('o-lead'), ['member', 'lead']],
   [agent('vc-member'), ['member']],
@@ -320,22 +322,41 @@ describe('useCommunityAdmin — setRoles sends the exact desired role set', () =
   }> = [
     {
       name: 'lead on',
-      act: a => a.userAdmin.onLeadChange('u-member', true),
+      act: a => a.userAdmin.onRolesChange('u-member', { isLead: true, isAdmin: false }),
       actor: 'u-member',
       roles: ['member', 'lead'],
     },
-    { name: 'lead off', act: a => a.userAdmin.onLeadChange('u-lead', false), actor: 'u-lead', roles: ['member'] },
+    {
+      name: 'lead off',
+      act: a => a.userAdmin.onRolesChange('u-lead', { isLead: false, isAdmin: false }),
+      actor: 'u-lead',
+      roles: ['member'],
+    },
     {
       name: 'admin on (other roles kept)',
-      act: a => a.userAdmin.onAuthorizationChange('u-lead', true),
+      act: a => a.userAdmin.onRolesChange('u-lead', { isLead: true, isAdmin: true }),
       actor: 'u-lead',
       roles: ['member', 'lead', 'admin'],
     },
     {
       name: 'admin off (a non-community role kept)',
-      act: a => a.userAdmin.onAuthorizationChange('u-admin', false),
+      act: a => a.userAdmin.onRolesChange('u-admin', { isLead: false, isAdmin: false }),
       actor: 'u-admin',
       roles: ['member', 'invitee'],
+    },
+    {
+      // Two writes built from the same roster would undo each other: the admin-off write would
+      // send Lead back. Both roles leave in the one write the case asserts below.
+      name: 'lead and admin off together',
+      act: a => a.userAdmin.onRolesChange('u-lead-admin', { isLead: false, isAdmin: false }),
+      actor: 'u-lead-admin',
+      roles: ['member'],
+    },
+    {
+      name: 'lead and admin on together',
+      act: a => a.userAdmin.onRolesChange('u-member', { isLead: true, isAdmin: true }),
+      actor: 'u-member',
+      roles: ['member', 'lead', 'admin'],
     },
     { name: 'remove user', act: a => a.userAdmin.onRemove('u-admin'), actor: 'u-admin', roles: [] },
     {
@@ -378,4 +399,49 @@ describe('useCommunityAdmin — setRoles sends the exact desired role set', () =
       expect(fixture.named('SpaceCommunityAdmin')).toHaveLength(2);
     });
   }
+});
+
+describe('useCommunityAdmin — a refused setRoles is reported once and still rejects', () => {
+  const cases: Array<{
+    name: string;
+    act: (admin: ReturnType<typeof useCommunityAdmin>) => Promise<unknown>;
+  }> = [
+    { name: 'role change', act: a => a.organizationAdmin.onLeadChange('o-member', true) },
+    { name: 'remove user', act: a => a.userAdmin.onRemove('u-lead') },
+    { name: 'remove organization', act: a => a.organizationAdmin.onRemove('o-lead') },
+    { name: 'add VC', act: a => a.virtualContributorAdmin.onAdd('vc-new') },
+    { name: 'remove VC', act: a => a.virtualContributorAdmin.onRemove('vc-member') },
+  ];
+
+  for (const testCase of cases) {
+    it(testCase.name, async () => {
+      // The refusal as the native server sends it: no data, one error carrying the FORBIDDEN code.
+      const fixture = setup(standardReplies({ SetSpaceCommunityRoles: [forbidden] }));
+      await waitFor(() => expect(fixture.result.current.loading).toBe(false));
+      handleError.mockClear();
+
+      let rejection: unknown;
+      await act(async () => {
+        rejection = await testCase.act(fixture.result.current).catch((cause: unknown) => cause);
+      });
+
+      // The caller still sees the failure, so its dialog stays open.
+      expect(rejection).toBeInstanceOf(ApolloError);
+      expect(handleError).toHaveBeenCalledTimes(1);
+      expect(handleError).toHaveBeenCalledWith(rejection);
+      expect((rejection as ApolloError).graphQLErrors.map(error => error.extensions?.code)).toEqual(['FORBIDDEN']);
+    });
+  }
+
+  it('reports nothing for a committed change', async () => {
+    const fixture = setup(standardReplies({ SetSpaceCommunityRoles: [setRolesReply] }));
+    await waitFor(() => expect(fixture.result.current.loading).toBe(false));
+    handleError.mockClear();
+
+    await act(async () => {
+      await fixture.result.current.organizationAdmin.onLeadChange('o-member', true);
+    });
+
+    expect(handleError).not.toHaveBeenCalled();
+  });
 });

@@ -6,15 +6,42 @@ import {
   NativeUpdateManagedTemplateDocument,
   SettingsCaptureTemplateDocument,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import { TemplateKind } from '@/core/apollo/generated-v2/graphql-schema';
+import { DocType, type PostCardFragment, TemplateKind } from '@/core/apollo/generated-v2/graphql-schema';
+import { nativePost } from '@/main/crdPages/space/dataMappers/nativePostFixtures.test-utils';
+import { calloutTemplateContentToFormValues } from '../calloutTemplateMapper';
 import { useTemplatesManager } from '../useTemplatesManager';
 import { nativeTemplate, nativeTemplateWrapper, templateLibraryMock, templatesMock } from './nativeTemplateMocks';
 
-const harness = vi.hoisted(() => ({ report: vi.fn(), notify: vi.fn() }));
+const harness = vi.hoisted(() => ({
+  report: vi.fn(),
+  notify: vi.fn(),
+  openEditCallout: vi.fn(),
+  bodyPost: undefined as unknown,
+}));
 vi.mock('../settingsTemplates/useReportTemplateFailure', () => ({ useReportTemplateFailure: () => harness.report }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => harness.notify }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('../useTemplateForms', () => ({ useTemplateForms: () => ({ openCreate: vi.fn() }) }));
+vi.mock('../useTemplateForms', () => ({
+  useTemplateForms: () => ({ openCreate: vi.fn(), openEditCallout: harness.openEditCallout }),
+}));
+vi.mock('@/main/crdPages/innovationLibrary/innovationLibraryPreview', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/main/crdPages/innovationLibrary/innovationLibraryPreview')>()),
+  // The lossy preview of a callout template: no response type, no framing document id.
+  readLibraryTemplatePreview: async () => ({
+    type: 'callout',
+    framingKind: 'none',
+    framingTitle: 'Preview title',
+    allowedContributionTypes: [],
+    commentsEnabled: true,
+  }),
+}));
+// The loader's reads are covered by its own test: here it answers the mapped body post the test sets.
+vi.mock('../loadCalloutTemplateFormValues', () => ({
+  loadCalloutTemplateFormValues: async () =>
+    harness.bodyPost
+      ? calloutTemplateContentToFormValues(harness.bodyPost as PostCardFragment, { documents: [] })
+      : null,
+}));
 vi.mock('../settingsTemplates/useSettingsSaveSpaceAsTemplate', () => ({
   dropCachedTemplateLists: (cache: { evict: (args: unknown) => void; gc: () => void }) => {
     cache.evict({ id: 'ROOT_QUERY', fieldName: 'templates' });
@@ -160,5 +187,64 @@ describe('native templates manager', () => {
     await waitFor(() => expect(tag).toHaveBeenCalledOnce());
     expect(create).toHaveBeenCalledOnce();
     expect(harness.report).toHaveBeenCalledOnce();
+  });
+
+  describe('editing a collaboration-tool template', () => {
+    const template = {
+      ...nativeTemplate('template', TemplateKind.Post, 'Seed'),
+      body: { __typename: 'Post', id: 'body-1', tags: [] },
+    };
+    const openEdit = async (bodyPost: PostCardFragment | undefined) => {
+      harness.bodyPost = bodyPost;
+      const { result } = renderHook(() => useTemplatesManager(options), {
+        wrapper: nativeTemplateWrapper([templatesMock('space', [template as never])]),
+      });
+      await waitFor(() => expect(result.current.categories[1].templates).toHaveLength(1));
+      act(() => result.current.onTemplateAction('template', 'edit'));
+    };
+    const common = { name: 'Seed', description: 'Seed description', tags: [] };
+
+    it('opens the form with the response type of a Documents template', async () => {
+      await openEdit(
+        nativePost('body-1', { responseKind: 'document', responsePolicy: { allowed_document_types: ['office_text'] } })
+      );
+      await waitFor(() => expect(harness.openEditCallout).toHaveBeenCalledOnce());
+      expect(harness.openEditCallout).toHaveBeenCalledWith(
+        'template',
+        'body-1',
+        common,
+        expect.objectContaining({ title: 'Post body-1', framingChip: 'none', responseType: 'document' })
+      );
+    });
+
+    it('opens the form with the memo of a Memo template', async () => {
+      const memo = {
+        __typename: 'DocumentContent',
+        document: {
+          __typename: 'Document',
+          id: 'memo-1',
+          docType: DocType.Richtext,
+          url: null,
+          preview: null,
+          about: { __typename: 'About', displayName: 'Memo' },
+          can: { __typename: 'DocumentCan', read: true, edit: true, share: false },
+          attestations: [],
+        },
+      } as unknown as NonNullable<PostCardFragment['content']>;
+      await openEdit(nativePost('body-1', { contentKind: 'document', content: memo }));
+      await waitFor(() => expect(harness.openEditCallout).toHaveBeenCalledOnce());
+      expect(harness.openEditCallout).toHaveBeenCalledWith(
+        'template',
+        'body-1',
+        common,
+        expect.objectContaining({ framingChip: 'memo', editMeta: expect.objectContaining({ memoId: 'memo-1' }) })
+      );
+    });
+
+    it('opens nothing when the body post cannot be read', async () => {
+      await openEdit(undefined);
+      await waitFor(() => expect(harness.notify).toHaveBeenCalledWith(expect.any(String), 'error'));
+      expect(harness.openEditCallout).not.toHaveBeenCalled();
+    });
   });
 });
