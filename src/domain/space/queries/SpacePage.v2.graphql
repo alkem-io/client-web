@@ -21,6 +21,12 @@ query SpacePageWithPost($space: UUID!, $withSpace: Boolean!, $post: UUID!) {
   post: node(id: $post) { id entityType ...PostDetail }
 }
 
+# The viewer's standing for the apply control, as legacy's button read its own: the route read (`resolve`) carries no
+# membership for a viewer who cannot READ the space, node(id) answers its status.
+query SpaceViewerStanding($space: UUID!) {
+  node(id: $space) { id entityType ... on Space { membership { status } } }
+}
+
 # Legacy loads the active tab's ordered list before observing the cards.
 query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, $phaseMetadata: Boolean! = false, $withTags: Boolean! = false, $withNavigation: Boolean! = false, $treeFirst: Int! = 500, $withCalendar: Boolean! = false, $withVirtualContributors: Boolean! = false, $membersFirst: Int! = 500) {
   spacePosts(space: $space, stage: $stage, order: MANUAL, first: $first, after: $after) {
@@ -199,7 +205,8 @@ fragment SpaceDocument on Space {
   leads { ...LeadFace }
   stages { id name description sortOrder settings }
   currentStage { id }
-  membership { roles status request { id state direction message createdAt createdBy { ...ActorIdentity } } }
+  # status alone: the server admits a viewer without READ to membership only for exactly this selection.
+  membership { status }
   parent { id url can { join apply } membership { status } }
   entitlements { name }
   ...CalendarSpaceCan

@@ -24,7 +24,8 @@ export function useActivityContinuation(
 
   const hasMore = open && Boolean(cursor) && failed !== key;
   const loadMore = async () => {
-    if (!hasMore || !cursor || pending.current) return;
+    // A failed cursor drops `hasMore`, which stops scroll-driven loading; an explicit call may still retry it.
+    if (!open || !cursor || pending.current) return;
     pending.current = true;
     setLoadingMore(true);
     try {

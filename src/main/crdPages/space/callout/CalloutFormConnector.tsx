@@ -545,7 +545,7 @@ function CalloutFormConnectorInner({
   // surface. FORMAT_NOT_SUPPORTED + STORAGE_UPLOAD_FAILED render inline near the
   // upload zone (same i18n keys as the client pre-check). STORAGE_SERVICE_UNAVAILABLE
   // is a transport-level concern → dialog-level toast (FR-011, no auto-retry).
-  // Anything else falls through to the existing dialog-level error toast.
+  // Anything else is reported here as one error toast.
   // Decisions are driven by the structured `extensions.code` on each
   // `graphQLError` — never by the error's combined message.
   const handleSubmitError = (err: unknown) => {
@@ -573,9 +573,11 @@ function CalloutFormConnectorInner({
       notify(t('callout.documentImportErrorServiceUnavailable'), 'error');
       return;
     }
-    // Generic fall-through — log + let the existing dialog-level toast surface
-    // whatever the connector previously showed for unknown errors.
+    // Generic fall-through: log, and one message with the server's reason. The native client has no global
+    // error link, which is what showed it in legacy.
     logError(new Error('Callout creation mutation failed', { cause: err as Error }));
+    if (err instanceof ApolloError) handleError(err);
+    else notify(tCore('apollo.errors.generic'), 'error');
   };
 
   // --- Create path -------------------------------------------------------

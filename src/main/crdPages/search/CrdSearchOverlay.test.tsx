@@ -480,6 +480,23 @@ describe('CrdSearchOverlay', () => {
     expect(fetchMore).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    { id: 'posts', filter: 'whiteboards', category: 'FRAMINGS' },
+    { id: 'responses', filter: 'posts', category: 'CONTRIBUTIONS' },
+  ])('a failed $id page is not offered again after a filter round-trip', async ({ id, filter, category }) => {
+    const fetchMore = vi.fn(() => Promise.reject(new Error('network')));
+    served({ search: [bucket(category, [document('d1')], 'next', 3)] }, fetchMore);
+    openWith('plan');
+    await act(async () => section(id)?.onLoadMore());
+    expect(section(id)?.hasMore).toBe(false);
+
+    act(() => section(id)?.onFilterChange(filter));
+    act(() => section(id)?.onFilterChange('all'));
+    // The page was already asked in this search, so offering it again would be a control that does nothing.
+    expect(section(id)?.hasMore).toBe(false);
+    expect(fetchMore).toHaveBeenCalledOnce();
+  });
+
   it('preserves the opened term and clears it from the context', () => {
     searchContext.mockReturnValue({ isOpen: true, initialQuery: 'climate', closeSearch, clearInitialQuery });
     render(<CrdSearchOverlay />);

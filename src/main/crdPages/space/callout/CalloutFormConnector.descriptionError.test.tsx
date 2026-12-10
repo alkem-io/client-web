@@ -4,7 +4,8 @@
  * aborted inside `validate()`, and nothing was rendered — `description` was the
  * only error key the form could produce that this connector never displayed.
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { ApolloError } from '@apollo/client';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { LONG_MARKDOWN_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
@@ -16,6 +17,7 @@ import { LONG_MARKDOWN_TEXT_LENGTH } from '@/core/ui/forms/field-length.constant
 const MAX_LENGTH_MESSAGE = 'crd-common:components.wysiwyg-editor.validation.maxLength';
 
 const handleCreateCallout = vi.fn();
+const { notify } = vi.hoisted(() => ({ notify: vi.fn() }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -75,7 +77,7 @@ vi.mock('@/domain/storage/StorageBucket/StorageConfigContext', () => ({
   useStorageConfigContext: () => ({ storageBucketId: 'bucket-1' }),
 }));
 
-vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
 
 vi.mock('@/main/crdPages/markdown/useMarkdownEditorIntegration', () => ({
   useMarkdownEditorIntegration: () => ({
@@ -150,6 +152,25 @@ describe('CalloutFormConnector — over-long description feedback', () => {
   beforeEach(() => {
     handleCreateCallout.mockClear();
     markdownEditorProps.mockClear();
+    notify.mockClear();
+  });
+
+  // The native client has no global error link: a refused create must be reported by the dialog itself.
+  test('a refused create shows the error instead of failing silently', async () => {
+    handleCreateCallout.mockRejectedValueOnce(
+      new ApolloError({
+        graphQLErrors: [{ message: 'invalid', path: ['createPost'], extensions: { code: 'VALIDATION' } }],
+      })
+    );
+    openForm().publish();
+
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledExactlyOnceWith(
+        'apollo.errors.userMessages.validation.inputValidation',
+        'error',
+        undefined
+      )
+    );
   });
 
   test('the error appears live as soon as the limit is crossed, before any submit', () => {

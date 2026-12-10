@@ -153,6 +153,12 @@ function Harness({ scopeId }: { scopeId?: string }) {
               title: 'Ideas',
               description: 'Ideas post',
               framingCommentsEnabled: true,
+              editMeta: {
+                framingProfileId: 'profile-1',
+                originalReferenceIds: [],
+                memoId: 'live-memo',
+                whiteboardId: 'live-board',
+              },
             },
             sourceId: 'callout-1',
           })
@@ -403,6 +409,7 @@ describe('useTemplateForms — save as template captures the live source', () =>
       draft: true,
       draftPurpose: 'TEMPLATE_DRAFT',
       docType,
+      sourceDocument: framing === 'memo' ? 'live-memo' : 'live-board',
     });
     expect(harness.deleteDraft).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Name it' }));

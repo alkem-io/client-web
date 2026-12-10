@@ -157,6 +157,7 @@ function Harness() {
         Submit form
       </button>
       <span data-testid="form-open">{String(form.open)}</span>
+      <span data-testid="form-submitting">{String(form.submitting)}</span>
       {form.perTypeFormSlot}
     </>
   );
@@ -197,6 +198,23 @@ describe('useTemplateForms native whiteboard templates', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel form' }));
     await waitFor(() => expect(screen.getByTestId('form-open')).toHaveTextContent('false'));
     expect(harness.deleteTemplate).toHaveBeenCalledWith({ variables: { id: 'template-1' } });
+  });
+
+  it('stays busy until cancelling a started drawing has deleted its template', async () => {
+    let deleted!: () => void;
+    harness.deleteTemplate.mockReturnValueOnce(new Promise(resolve => (deleted = () => resolve({}))));
+    render(<Harness />);
+    openValidWhiteboardCreate();
+    fireEvent.click(screen.getByRole('button', { name: 'form.whiteboard.startDrawing' }));
+    await waitFor(() => expect(screen.getByTestId('editable-whiteboard-id')).toHaveTextContent('owned-board-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close drawing' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel form' }));
+    await waitFor(() => expect(harness.deleteTemplate).toHaveBeenCalledOnce());
+    expect(screen.getByTestId('form-submitting')).toHaveTextContent('true');
+    expect(screen.getByTestId('form-open')).toHaveTextContent('true');
+    deleted();
+    await waitFor(() => expect(screen.getByTestId('form-open')).toHaveTextContent('false'));
+    expect(screen.getByTestId('form-submitting')).toHaveTextContent('false');
   });
 
   it('opens the copied body for a source-backed drawing and saves metadata on the same template', async () => {

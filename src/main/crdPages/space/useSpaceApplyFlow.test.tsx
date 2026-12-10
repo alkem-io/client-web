@@ -1,5 +1,6 @@
 import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { type DocumentNode, Kind, visit } from 'graphql';
 import type { PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, test, vi } from 'vitest';
@@ -8,6 +9,7 @@ import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { memberContext, memberFoundationTestData } from '@/core/foundation/foundationTestData';
 import { NativeFoundationContext } from '@/core/foundation/NativeFoundationProvider';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
+import { SpaceAboutApplyButton } from '@/crd/components/space/SpaceAboutApplyButton';
 import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 import { spacePageVariables } from '@/domain/space/hooks/useSpacePage';
 import { useSpaceApplyFlow } from './useSpaceApplyFlow';
@@ -61,7 +63,7 @@ const node = (status: string, can: string[], parentStatus: string, parentCan: st
   leads: [],
   stages: [],
   currentStage: null,
-  membership: { __typename: 'Membership', roles: [], status, request: null },
+  membership: { __typename: 'Membership', status },
   parent: {
     __typename: 'Space',
     id: 'parent',
@@ -74,12 +76,64 @@ const node = (status: string, can: string[], parentStatus: string, parentCan: st
   ...extra,
 });
 
+const invitation = (id: string, actorId: string, inviter: string) => ({
+  __typename: 'MembershipRequest',
+  id,
+  state: 'INVITED',
+  createdAt: '2026-11-20T10:00:00Z',
+  message: 'Join us!',
+  roles: [],
+  availableEvents: [],
+  wouldJoin: [],
+  language: null,
+  resource: { __typename: 'Space', id: 'space', entityType: 'space' },
+  space: {
+    __typename: 'Space',
+    id: 'space',
+    url: '/parent/challenges/space',
+    depth: 1,
+    tags: [],
+    about: { __typename: 'About', displayName: 'Child space', tagline: null, avatar: [], card: [] },
+  },
+  actor: { __typename: 'User', id: actorId, actorType: 'user', about: { __typename: 'About', displayName: 'Invitee' } },
+  createdBy: { __typename: 'User', id: `inviter-of-${id}`, about: { __typename: 'About', displayName: inviter } },
+});
+// The list also carries invitations of the organizations and VCs the viewer administers; only their own counts here.
+const pendingMemberships = {
+  viewer: {
+    __typename: 'Viewer',
+    id: memberContext.effective,
+    pendingInvitations: [
+      invitation('request-org', 'organization-1', 'Other Inviter'),
+      invitation('request-1', memberContext.effective, 'Inviter Name'),
+    ],
+    pendingApplications: [],
+  },
+};
+
+// The server's gate (server-go field_gate.go): a viewer with READ_META only is admitted to a space's `membership` by
+// node(id) when exactly `status` is selected, and gets null for the whole field otherwise. Its route read (`resolve`),
+// which fills the page, never carries it for this viewer.
+const selectsOnlyStatus = (query: DocumentNode) => {
+  let only = true;
+  visit(query, {
+    Field(field) {
+      if (field.name.value !== 'membership') return;
+      only &&= !!field.selectionSet?.selections.every(
+        selected => selected.kind === Kind.FIELD && ['status', '__typename'].includes(selected.name.value)
+      );
+    },
+  });
+  return only;
+};
+
 function renderFlow(
   data: ReturnType<typeof node>,
   writeRefused = false,
   wouldJoin: { displayName: string; url: string }[] | null = [
     { displayName: 'Child space', url: '/parent/challenges/space' },
-  ]
+  ],
+  { readMetaOnly = false, invitations = pendingMemberships.viewer.pendingInvitations } = {}
 ) {
   const sent: string[] = [];
   const writes: Record<string, unknown>[] = [];
@@ -91,6 +145,13 @@ function renderFlow(
           sent.push(operation.operationName);
           if (operation.operationName === 'SpacePage') {
             observer.next({ data: { node: data } });
+          } else if (operation.operationName === 'SpaceViewerStanding') {
+            const membership = selectsOnlyStatus(operation.query)
+              ? { __typename: 'Membership', status: data.membership.status }
+              : null;
+            observer.next({ data: { node: { __typename: 'Space', id: 'space', entityType: 'space', membership } } });
+          } else if (operation.operationName === 'V2PendingMemberships') {
+            observer.next({ data: { viewer: { ...pendingMemberships.viewer, pendingInvitations: invitations } } });
           } else if (operation.operationName === 'SpaceJoinPreview') {
             const membership = wouldJoin && { __typename: 'Membership', wouldJoin };
             observer.next({
@@ -112,10 +173,11 @@ function renderFlow(
         })
     ),
   });
+  // The route reads the page and the flow reads it from the cache, so it holds what the server answers this viewer.
   client.writeQuery({
     query: SpacePageDocument,
     variables: spacePageVariables('space', ['space']),
-    data: { node: data },
+    data: { node: readMetaOnly ? { ...data, membership: null } : data },
   });
   const wrapper = ({ children }: PropsWithChildren) => (
     <ApolloProvider client={client}>
@@ -181,34 +243,57 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     });
   });
 
-  test('an INBOUND INVITED request opens its detail: welcome message and inviter from D2', () => {
-    const request = {
-      __typename: 'MembershipRequest',
-      id: 'request-1',
-      state: 'INVITED',
-      direction: 'INBOUND',
-      message: 'Join us!',
-      createdAt: '2026-11-20T10:00:00Z',
-      createdBy: {
-        __typename: 'User',
-        id: 'inviter',
-        actorType: 'user',
-        url: '/user/inviter',
-        about: { ...aboutFacetFixture(), __typename: 'About', displayName: 'Inviter Name' },
-      },
-    };
-    const membership = { __typename: 'Membership', roles: [], status: 'INVITED', request };
-    const { sent, result, renderDialogs } = renderFlow(node('INVITED', [], 'MEMBER', [], { membership }));
-    expect(result.current.buttonProps.canAcceptInvitation).toBe(true);
+  test('an invited viewer who may only see the face is offered the invitation, not Apply', async () => {
+    const { result, renderDialogs } = renderFlow(node('INVITED', ['apply'], 'NONE', []), false, null, {
+      readMetaOnly: true,
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const button = render(<SpaceAboutApplyButton {...result.current.buttonProps} />);
+    expect(button.getByRole('button', { name: 'about.acceptInvitation' })).toBeEnabled();
+    expect(button.queryByRole('button', { name: 'about.apply' })).not.toBeInTheDocument();
+    button.unmount();
+
     expect(result.current.buttonProps.userInvitation).toMatchObject({
       id: 'request-1',
       invitation: { welcomeMessage: 'Join us!', createdDate: '2026-11-20T10:00:00Z', state: 'invited' },
     });
     renderDialogs();
     fireEvent.click(screen.getByRole('button', { name: 'accept' }));
-    expect(screen.getByText('Join us!')).toBeInTheDocument();
+    expect(await screen.findByText('Join us!')).toBeInTheDocument();
     expect(screen.getAllByText('Inviter Name').length).toBeGreaterThan(0);
-    expect(sent).toEqual([]);
+    expect(screen.getByText('pendingMemberships.detail.join')).toBeInTheDocument();
+    expect(screen.getByText('pendingMemberships.detail.reject')).toBeInTheDocument();
+  });
+
+  test.each([
+    { status: 'NONE', label: 'about.apply', enabled: true },
+    { status: 'APPLIED', label: 'about.applyPending', enabled: false },
+  ])('a viewer who may only see the face and is $status gets "$label"', async ({ status, label, enabled }) => {
+    const { sent, result } = renderFlow(node(status, ['apply'], 'NONE', []), false, null, { readMetaOnly: true });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const button = render(<SpaceAboutApplyButton {...result.current.buttonProps} />);
+    expect(button.getByRole('button', { name: label })).toHaveProperty('disabled', !enabled);
+    expect(sent).not.toContain('V2PendingMemberships');
+  });
+
+  test('an invitation no longer pending leaves no Accept button behind', async () => {
+    // Declining refetches the pending list only, so the status can still read INVITED.
+    const { sent, result } = renderFlow(node('INVITED', [], 'NONE', []), false, null, {
+      readMetaOnly: true,
+      invitations: [],
+    });
+    await waitFor(() => expect(sent).toContain('V2PendingMemberships'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.buttonProps.canAcceptInvitation).toBe(false);
+  });
+
+  test('the page query itself keeps to what node(id) admits for such a viewer', () => {
+    expect(selectsOnlyStatus(SpacePageDocument)).toBe(true);
+  });
+
+  test('a viewer who is not invited asks for no pending invitations', () => {
+    const { sent } = renderFlow(node('NONE', ['apply'], 'NONE', []));
+    expect(sent).not.toContain('V2PendingMemberships');
   });
 
   test('the apply dialog renders Space.applicationForm: description and questions', () => {

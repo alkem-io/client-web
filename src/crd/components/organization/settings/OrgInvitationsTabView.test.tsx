@@ -98,6 +98,10 @@ describe('OrgInvitationsTabView (T013)', () => {
     );
     expect(screen.getByText(/^Spaces om lid van te worden:/)).toBeVisible();
     expect(screen.getByRole('link', { name: 'Root Space' })).toHaveAttribute('href', '/root');
+    expect(screen.getByRole('link', { name: 'Root Space' })).toHaveClass(
+      'focus-visible:ring-2',
+      'focus-visible:ring-ring'
+    );
     expect(screen.getByRole('link', { name: 'Green Energy subspace' })).toHaveAttribute(
       'href',
       '/root/challenges/green-energy'

@@ -115,13 +115,19 @@ export function CrdSearchOverlay() {
     setFailedCursors([]);
   }, [searchKey]);
 
+  // A section filter restarts only its narrowed pages. The unfiltered results stay, and so does their failed page,
+  // which `requestedPages.base` still holds as asked.
+  const forgetNarrowedFailures = (category: Category) => {
+    const section = `["${category}",`;
+    setFailedCursors(current => current.filter(key => !key.startsWith(section) || key.startsWith(`${section}"all",`)));
+  };
   useLayoutEffect(() => {
     requestedPages.current.posts = new Set<string>();
-    setFailedCursors(current => current.filter(key => !key.startsWith('["FRAMINGS",')));
+    forgetNarrowedFailures('FRAMINGS');
   }, [postFilter]);
   useLayoutEffect(() => {
     requestedPages.current.responses = new Set<string>();
-    setFailedCursors(current => current.filter(key => !key.startsWith('["CONTRIBUTIONS",')));
+    forgetNarrowedFailures('CONTRIBUTIONS');
   }, [responseFilter]);
 
   const skip = !isOpen || terms.length === 0 || scopePending;

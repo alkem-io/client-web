@@ -485,15 +485,16 @@ export function useTemplateForms({
     setErrors({});
     resetSpaceSourceState();
   };
-  const cancel = () => {
-    void Promise.all([calloutFramingDraft.discard(), calloutDefaultDraft.discard()])
+  // Cancelling is busy until it settles, so Save cannot race the deletion of a started drawing's template.
+  const [cancel, cancelling] = useLoadingState(() =>
+    Promise.all([calloutFramingDraft.discard(), calloutDefaultDraft.discard()])
       .then(async discarded => {
         if (!discarded.every(Boolean)) return;
         if (values.type === 'whiteboard' && captured?.body) await deleteTemplate({ variables: { id: captured.id } });
         close();
       })
-      .catch(report);
-  };
+      .catch(report)
+  );
 
   const setSourceDetails = (details: Awaited<ReturnType<typeof loadLiveTemplateSource>>) => {
     if (!details) return;
@@ -764,7 +765,7 @@ export function useTemplateForms({
   // listing / tests) so the editor simply renders without the upload affordance.
   const markdownUploadProps: MarkdownUploadProps = markdownUpload?.[intent] ?? {};
 
-  const writingTemplate = submitting || !!createTemplateState?.loading || !!captureTemplateState?.loading;
+  const writingTemplate = submitting || cancelling || !!createTemplateState?.loading || !!captureTemplateState?.loading;
   let perTypeFormSlot: ReactNode = null;
   switch (values.type) {
     case 'classification':
@@ -847,7 +848,7 @@ export function useTemplateForms({
     uploading: referenceUpload?.uploading ?? false,
     isDirty: !pristine || (values.type === 'callout' && calloutForm.dirty),
     onSubmit,
-    onCancel: cancel,
+    onCancel: () => void cancel(),
     openCreate: type => (type === 'callout' ? openCreateCallout() : reset(type)),
     openCreatePrefilled: initial => reset(initial.type, initial),
     openEdit,

@@ -21,7 +21,10 @@ import {
   type PostCardFragment,
 } from '@/core/apollo/generated-v2/graphql-schema';
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
-import { mapCalloutModelToEditFormValues } from '../callout/dataMappers/mapCalloutDetailsToFormValues';
+import {
+  mapCalloutModelToEditFormValues,
+  mapCalloutModelToFormValues,
+} from '../callout/dataMappers/mapCalloutDetailsToFormValues';
 import { type CrdSpaceTranslator, mapCalloutDetailsToPostCard, mapPostToCallout } from './calloutDataMapper';
 import { mapAnyContributionToCardData, mapResponseToCardData } from './contributionDataMapper';
 import { nativePost, nativeResponse } from './nativePostFixtures.test-utils';
@@ -524,5 +527,15 @@ describe('native post index mapper parity (021 D9)', () => {
       settings: { contribution: { allowedTypes: [CalloutContributionType.Post] } },
     };
     expect(mapPostIndexRowsToListItems([row], 2, t)).toEqual(mapPostIndexToListItems([legacy as never], 2, t));
+  });
+});
+
+describe('native save-as prefill', () => {
+  test.each([
+    [DocType.Richtext, { memoId: 'd1', whiteboardId: undefined }],
+    [DocType.Excalidraw, { memoId: undefined, whiteboardId: 'd1' }],
+  ])('carries the live %s framing id so an opened framing draft copies its content', (docType, editMeta) => {
+    const callout = mapPostToCallout(post({ contentKind: 'document', content: document(docType) }), []);
+    expect(mapCalloutModelToFormValues(callout).editMeta).toMatchObject(editMeta);
   });
 });

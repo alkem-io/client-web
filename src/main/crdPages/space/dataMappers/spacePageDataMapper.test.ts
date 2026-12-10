@@ -102,7 +102,7 @@ const reader = doc({
   },
   host: { ...actor('host-org', 'organization', 'Utrecht'), account: null },
   leads: [actor('ann', 'user', 'Delft'), actor('org', 'organization', null), actor('bob', 'user', null)],
-  membership: { roles: ['member'], status: MembershipStatus.Member },
+  membership: { status: MembershipStatus.Member },
 });
 const legacyProfile = (id: string, city?: string): LegacyProfile => ({
   displayName: id.toUpperCase(),

@@ -180,7 +180,8 @@ export const calloutBlueprint = (
         types: collection?.contributorTypes.map(type => type.toLowerCase()),
         default_type: lower(collection?.defaultContributorType),
         view: lower(collection?.defaultView),
-        map: collection?.mapView,
+        // Absent for an automatic view: the server refuses null for an object attribute.
+        ...(collection?.mapView ? { map: collection.mapView } : {}),
         selection,
       };
       break;

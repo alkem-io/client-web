@@ -10,6 +10,7 @@ const leave = vi.hoisted(() => vi.fn());
 const view = vi.hoisted(() => ({ props: undefined as Record<string, unknown> | undefined }));
 const dialog = vi.hoisted(() => ({ props: undefined as Record<string, unknown> | undefined }));
 const handleError = vi.hoisted(() => vi.fn());
+const route = vi.hoisted(() => ({ userId: 'user-1' }));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, ready: true }) }));
 // The native read and Associate-only action.
@@ -48,7 +49,7 @@ vi.mock('@/crd/components/user/settings/UserOrganizationsTabView', () => ({
 vi.mock('@/main/crdPages/topLevelPages/organizationPages/form/CreateOrganizationDialog', () => ({
   default: () => null,
 }));
-vi.mock('../../useUserPageRouteContext', () => ({ default: () => ({ userId: 'user-1' }) }));
+vi.mock('../../useUserPageRouteContext', () => ({ default: () => ({ userId: route.userId }) }));
 
 import CrdUserOrganizationsTab from './CrdUserOrganizationsTab';
 
@@ -83,6 +84,7 @@ beforeEach(() => {
   disassociate.mockReset().mockResolvedValue({ data: {} });
   handleError.mockReset();
   viewer.id = 'user-1';
+  route.userId = 'user-1';
   view.props = undefined;
 });
 
@@ -168,5 +170,19 @@ it('steps down from the selected organization role while retaining disassociatio
   const confirm = dialog.props?.onConfirm as () => Promise<void>;
   await act(confirm);
   expect(leave).toHaveBeenCalledExactlyOnceWith({ variables: { resource: 'o1', role: 'admin' } });
+  expect(disassociate).not.toHaveBeenCalled();
+});
+
+it('discards a pending step-down when the page user changes, so a role intent never runs as disassociate', async () => {
+  read.value = readOf([organization('o1', ['owner', 'admin', 'associate'])]);
+  const { rerender } = render(<CrdUserOrganizationsTab />);
+  const onDisassociate = view.props?.onDisassociate as (row: { id: string; displayName: string }, role: string) => void;
+  act(() => onDisassociate({ id: 'o1', displayName: 'Org o1' }, 'admin'));
+  expect(dialog.props?.open).toBe(true);
+  route.userId = 'user-2'; // the named-user route reuses the tab for another page user
+  rerender(<CrdUserOrganizationsTab />);
+  expect(dialog.props?.open).toBe(false);
+  await act(dialog.props?.onConfirm as () => Promise<void>);
+  expect(leave).not.toHaveBeenCalled();
   expect(disassociate).not.toHaveBeenCalled();
 });

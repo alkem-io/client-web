@@ -33,6 +33,16 @@ describe('MyTasksBlock', () => {
     expect(screen.getByRole('link', { name: 'myTasks.untitled' }).getAttribute('href')).toBe('/c');
   });
 
+  // An anchor without an href looks clickable but cannot be focused or followed.
+  test('a task without a url is listed as text, not as an anchor', () => {
+    const { container } = render(
+      <MyTasksBlock tasks={[{ id: 'd', name: 'Unrouted', spaceName: 'Green' }]} hasMore={false} onShowMore={vi.fn()} />
+    );
+    expect(screen.getByText('Unrouted')).toBeTruthy();
+    expect(screen.getByText('Green')).toBeTruthy();
+    expect(container.querySelector('a')).toBeNull();
+  });
+
   test('show more calls back, and is busy and disabled while the next page loads', () => {
     const onShowMore = vi.fn();
     const tasks = [{ id: 'a', name: 'Write report', href: '/a' }];

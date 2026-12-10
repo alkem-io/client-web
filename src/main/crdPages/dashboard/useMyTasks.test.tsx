@@ -115,13 +115,13 @@ describe('useMyTasks', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  test('a refused next page is reported, keeps the rows already shown and ends paging at that cursor', async () => {
+  test('a refused next page is reported, keeps the rows already shown and show more retries it', async () => {
     const refusedNext: MockedResponse = {
       request: { query: V2MyTasksDocument, variables: { first: PAGE, after: `c${PAGE}` } },
       error: new Error('continuation refused'),
     };
     render(
-      <MockedProvider mocks={[pages[0], refusedNext]} cache={createV2Cache()}>
+      <MockedProvider mocks={[pages[0], refusedNext, pages[1]]} cache={createV2Cache()}>
         <MyTasks />
       </MockedProvider>
     );
@@ -131,6 +131,10 @@ describe('useMyTasks', () => {
     expect(String(handleError.mock.calls[0][0])).toContain('continuation refused');
     const hrefs = screen.getAllByRole('link').map(link => link.getAttribute('href'));
     expect(hrefs).toEqual(Array.from({ length: PAGE }, (_, i) => `/tasks/${i + 1}`));
-    expect(screen.queryByRole('button', { name: 'activity.showMore' })).toBeNull();
+    const retry = screen.getByRole('button', { name: 'activity.showMore' }) as HTMLButtonElement;
+    await waitFor(() => expect(retry.disabled).toBe(false));
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(2 * PAGE));
+    expect(handleError).toHaveBeenCalledTimes(1);
   });
 });

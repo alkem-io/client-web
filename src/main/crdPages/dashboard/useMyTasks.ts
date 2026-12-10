@@ -12,7 +12,7 @@ export function useMyTasks() {
   // A failed read is reported through the shared handler while the block stays hidden, as the other sections are.
   useReportedQueryError(error);
   const connection = data?.myTasks;
-  // A refused next page is reported once and ends paging at that cursor; the rows already shown stay.
+  // A refused next page is reported and the rows already shown stay.
   const continuation = useActivityContinuation(connection?.pageInfo, 'myTasks', true, after =>
     fetchMore({ variables: { after } })
   );
@@ -24,7 +24,8 @@ export function useMyTasks() {
   }));
   return {
     tasks,
-    hasMore: continuation.hasMore,
+    // Show more is a button, so it stays while the server has a next page and a refused one can be retried.
+    hasMore: Boolean(connection?.pageInfo.hasNextPage),
     loadingMore: continuation.loadingMore,
     onShowMore: continuation.loadMore,
   };

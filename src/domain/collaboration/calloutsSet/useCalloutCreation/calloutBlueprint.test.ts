@@ -6,6 +6,10 @@ import {
   PollResultsDetail,
   PollResultsVisibility,
 } from '@/core/apollo/generated/graphql-schema';
+import {
+  contributorCollectionToServer,
+  DEFAULT_CONTRIBUTOR_COLLECTION,
+} from '@/main/crdPages/space/callout/contributorCollectionMapper';
 import { calloutBlueprint } from './calloutBlueprint';
 
 const profile = { displayName: 'Title', description: 'Body' };
@@ -48,6 +52,22 @@ describe('calloutBlueprint', () => {
       },
     ]);
     expect(blueprint.bindings).toEqual({ assets: {}, documents: {} });
+  });
+
+  it.each([
+    { stored: 'no fixed map view', mapView: null },
+    { stored: 'a fixed map view', mapView: { longitude: 4.9, latitude: 52.4, zoom: 6 } },
+  ])('sends the contributors map setting only when there is a view: $stored', ({ mapView }) => {
+    const { blueprint } = calloutBlueprint({
+      framing: { type: CalloutFramingType.Contributors, profile },
+      settings: {
+        framing: { contributors: contributorCollectionToServer({ ...DEFAULT_CONTRIBUTOR_COLLECTION, mapView }) },
+      },
+    });
+    // The server refuses null for an object attribute, so an automatic view is the setting's absence.
+    const { settings } = blueprint.nodes[0].data as { settings: Record<string, unknown> };
+    expect('map' in settings).toBe(mapView !== null);
+    expect(settings.map).toEqual(mapView ?? undefined);
   });
 
   it('maps a poll onto its core.poll_option choice set', () => {

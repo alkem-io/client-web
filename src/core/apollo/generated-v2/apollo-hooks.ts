@@ -662,18 +662,7 @@ export const SpaceDocumentFragmentDoc = gql`
     id
   }
   membership {
-    roles
     status
-    request {
-      id
-      state
-      direction
-      message
-      createdAt
-      createdBy {
-        ...ActorIdentity
-      }
-    }
   }
   parent {
     id
@@ -708,7 +697,6 @@ export const SpaceDocumentFragmentDoc = gql`
 }
     ${SpaceUploadSettingsFragmentDoc}
 ${LeadFaceFragmentDoc}
-${ActorIdentityFragmentDoc}
 ${CalendarSpaceCanFragmentDoc}`;
 export const SpacePageRootsFragmentDoc = gql`
     fragment SpacePageRoots on Query {
@@ -13142,6 +13130,103 @@ export type SpacePageWithPostQueryResult = Apollo.QueryResult<
 >;
 export function refetchSpacePageWithPostQuery(variables: SchemaTypes.SpacePageWithPostQueryVariables) {
   return { query: SpacePageWithPostDocument, variables: variables };
+}
+export const SpaceViewerStandingDocument = gql`
+    query SpaceViewerStanding($space: UUID!) {
+  node(id: $space) {
+    id
+    entityType
+    ... on Space {
+      membership {
+        status
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useSpaceViewerStandingQuery__
+ *
+ * To run a query within a React component, call `useSpaceViewerStandingQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSpaceViewerStandingQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSpaceViewerStandingQuery({
+ *   variables: {
+ *      space: // value for 'space'
+ *   },
+ * });
+ */
+export function useSpaceViewerStandingQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.SpaceViewerStandingQuery,
+    SchemaTypes.SpaceViewerStandingQueryVariables
+  > &
+    ({ variables: SchemaTypes.SpaceViewerStandingQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.SpaceViewerStandingQuery, SchemaTypes.SpaceViewerStandingQueryVariables>(
+    SpaceViewerStandingDocument,
+    options
+  );
+}
+export function useSpaceViewerStandingLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.SpaceViewerStandingQuery,
+    SchemaTypes.SpaceViewerStandingQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<SchemaTypes.SpaceViewerStandingQuery, SchemaTypes.SpaceViewerStandingQueryVariables>(
+    SpaceViewerStandingDocument,
+    options
+  );
+}
+// @ts-expect-error
+export function useSpaceViewerStandingSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.SpaceViewerStandingQuery,
+    SchemaTypes.SpaceViewerStandingQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<SchemaTypes.SpaceViewerStandingQuery, SchemaTypes.SpaceViewerStandingQueryVariables>;
+export function useSpaceViewerStandingSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.SpaceViewerStandingQuery,
+        SchemaTypes.SpaceViewerStandingQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.SpaceViewerStandingQuery | undefined,
+  SchemaTypes.SpaceViewerStandingQueryVariables
+>;
+export function useSpaceViewerStandingSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.SpaceViewerStandingQuery,
+        SchemaTypes.SpaceViewerStandingQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<SchemaTypes.SpaceViewerStandingQuery, SchemaTypes.SpaceViewerStandingQueryVariables>(
+    SpaceViewerStandingDocument,
+    options
+  );
+}
+export type SpaceViewerStandingQueryHookResult = ReturnType<typeof useSpaceViewerStandingQuery>;
+export type SpaceViewerStandingLazyQueryHookResult = ReturnType<typeof useSpaceViewerStandingLazyQuery>;
+export type SpaceViewerStandingSuspenseQueryHookResult = ReturnType<typeof useSpaceViewerStandingSuspenseQuery>;
+export type SpaceViewerStandingQueryResult = Apollo.QueryResult<
+  SchemaTypes.SpaceViewerStandingQuery,
+  SchemaTypes.SpaceViewerStandingQueryVariables
+>;
+export function refetchSpaceViewerStandingQuery(variables: SchemaTypes.SpaceViewerStandingQueryVariables) {
+  return { query: SpaceViewerStandingDocument, variables: variables };
 }
 export const SpaceStageFeedDocument = gql`
     query SpaceStageFeed($space: UUID!, $stage: UUID, $first: Int!, $after: String, $phaseMetadata: Boolean! = false, $withTags: Boolean! = false, $withNavigation: Boolean! = false, $treeFirst: Int! = 500, $withCalendar: Boolean! = false, $withVirtualContributors: Boolean! = false, $membersFirst: Int! = 500) {

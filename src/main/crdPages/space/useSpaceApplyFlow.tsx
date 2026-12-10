@@ -5,9 +5,12 @@ import {
   SpacePageDocument,
   useJoinSpaceMutation,
   useSpaceJoinPreviewLazyQuery,
+  useSpaceViewerStandingQuery,
+  useV2PendingMembershipsQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import { MembershipStatus, RequestDirection, RequestState } from '@/core/apollo/generated-v2/graphql-schema';
+import { MembershipStatus } from '@/core/apollo/generated-v2/graphql-schema';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { useReportedQueryError } from '@/core/apollo/hooks/useReportedQueryError';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -82,25 +85,49 @@ export function useSpaceApplyFlow({
   const space = pageSpace(useSpacePageData(skip ? undefined : spaceId, 'space')?.node, spaceId);
   const parent = space?.parent;
   const parentFace = useNativeRouteSpace().ancestors.find(ancestor => ancestor.id === (parent?.id ?? parentSpaceId));
-  const status = space?.membership?.status;
-  const request = space?.membership?.request;
-  // The viewer's own pending invitation to this space (legacy's UserPendingMemberships item), for its detail dialog.
-  const isInvitation = request?.direction === RequestDirection.Inbound && request.state === RequestState.Invited;
+  // no-cache: the cache would answer node(id) from the page's own Space, whose membership is the one missing.
+  const {
+    data: standing,
+    loading: loadingStanding,
+    error: standingError,
+  } = useSpaceViewerStandingQuery({
+    variables: { space: spaceId },
+    skip: skip || !actor || !space || !!space.membership,
+    fetchPolicy: 'no-cache',
+  });
+  useReportedQueryError(standingError);
+  const standingNode = standing?.node;
+  const status =
+    space?.membership?.status ??
+    (standingNode && 'membership' in standingNode ? standingNode.membership?.status : undefined);
+  // Only the status is read there: the invitation itself comes from the viewer's pending memberships, as in legacy's
+  // useApplicationButton. That list also holds invitations of the organizations and VCs the viewer administers.
+  const {
+    data: pending,
+    loading: loadingInvitation,
+    error: pendingError,
+  } = useV2PendingMembershipsQuery({ skip: skip || status !== MembershipStatus.Invited });
+  useReportedQueryError(pendingError);
+  const invitation = pending?.viewer.pendingInvitations.find(
+    item => item.space?.id === spaceId && item.actor?.id === actor
+  );
+  // For the detail dialog (legacy's UserPendingMemberships item).
   const userInvitation =
-    space && request && isInvitation
+    space && invitation && status === MembershipStatus.Invited
       ? {
-          id: request.id,
+          id: invitation.id,
+          userDisplayName: invitation.createdBy?.about?.displayName ?? '',
           spacePendingMembershipInfo: {
             id: space.id,
             level: shellSpaceLevel(space.depth),
             about: { profile: { displayName: space.about.displayName ?? '', url: space.url ?? '' } },
           },
           invitation: {
-            id: request.id,
-            createdBy: request.createdBy ?? undefined,
-            welcomeMessage: request.message ?? undefined,
-            createdDate: request.createdAt,
-            state: request.state?.toLowerCase(),
+            id: invitation.id,
+            createdBy: invitation.createdBy ?? undefined,
+            welcomeMessage: invitation.message ?? undefined,
+            createdDate: invitation.createdAt,
+            state: invitation.state?.toLowerCase(),
           },
         }
       : undefined;
@@ -146,7 +173,8 @@ export function useSpaceApplyFlow({
   };
 
   const joiningSpaces = joinPreview?.spaceId === spaceId ? joinPreview.spaces : [];
-  const loading = loadingViewer || previewing || joining || (!skip && !space);
+  // The invitation is awaited too, so that accepting never opens an empty dialog.
+  const loading = loadingViewer || previewing || joining || loadingStanding || loadingInvitation || (!skip && !space);
   const applicationButtonProps = {
     isAuthenticated: viewer?.session.authenticated ?? false,
     isMember: status === MembershipStatus.Member,
@@ -158,7 +186,8 @@ export function useSpaceApplyFlow({
     subspaceName: space?.about.displayName ?? '',
     userInvitation,
     canJoinCommunity: space?.can.join ?? false,
-    canAcceptInvitation: status === MembershipStatus.Invited,
+    // Not once the invitation is gone from the list (declined): the button would open nothing.
+    canAcceptInvitation: status === MembershipStatus.Invited && (!!userInvitation || loadingInvitation),
     canApplyToCommunity: space?.can.apply ?? false,
     canJoinParentCommunity: parent?.can.join ?? false,
     canApplyToParentCommunity: parent?.can.apply ?? false,

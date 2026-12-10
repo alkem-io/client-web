@@ -2879,7 +2879,7 @@ export type TemplateDefault = {
   template?: Maybe<Template>;
 };
 
-export type TemplateDocumentInit = {
+export type TemplateDocumentInitInput = {
   blueprint?: InputMaybe<Scalars['JSON']['input']>;
   displayName?: InputMaybe<Scalars['String']['input']>;
   docType: DocType;
@@ -2898,7 +2898,7 @@ export type TemplateEdge = {
 
 export type TemplateInitInput = {
   choiceSet?: InputMaybe<TemplateChoiceSetInit>;
-  document?: InputMaybe<TemplateDocumentInit>;
+  document?: InputMaybe<TemplateDocumentInitInput>;
   section?: InputMaybe<TemplateSectionInit>;
 };
 
@@ -3750,65 +3750,7 @@ export type V2SpaceStartupQuery = {
         settings?: unknown | null;
       }> | null;
       currentStage?: { __typename?: 'Stage'; id: string } | null;
-      membership?: {
-        __typename?: 'Membership';
-        roles: Array<string>;
-        status: MembershipStatus;
-        request?: {
-          __typename?: 'MembershipRequest';
-          id: string;
-          state?: RequestState | null;
-          direction: RequestDirection;
-          message?: string | null;
-          createdAt: string;
-          createdBy?:
-            | {
-                __typename?: 'Agent';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                };
-              }
-            | {
-                __typename?: 'GenericActor';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about?: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                } | null;
-              }
-            | {
-                __typename?: 'Organization';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                };
-              }
-            | {
-                __typename?: 'User';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                };
-              }
-            | null;
-        } | null;
-      } | null;
+      membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
       parent?: {
         __typename?: 'Space';
         id: string;
@@ -13846,85 +13788,7 @@ export type SpacePageQuery = {
           settings?: unknown | null;
         }> | null;
         currentStage?: { __typename?: 'Stage'; id: string } | null;
-        membership?: {
-          __typename?: 'Membership';
-          roles: Array<string>;
-          status: MembershipStatus;
-          request?: {
-            __typename?: 'MembershipRequest';
-            id: string;
-            state?: RequestState | null;
-            direction: RequestDirection;
-            message?: string | null;
-            createdAt: string;
-            createdBy?:
-              | {
-                  __typename?: 'Agent';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | {
-                  __typename?: 'GenericActor';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about?: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  } | null;
-                }
-              | {
-                  __typename?: 'Organization';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | {
-                  __typename?: 'User';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | null;
-          } | null;
-        } | null;
+        membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
         parent?: {
           __typename?: 'Space';
           id: string;
@@ -14659,85 +14523,7 @@ export type SpacePageWithPostQuery = {
           settings?: unknown | null;
         }> | null;
         currentStage?: { __typename?: 'Stage'; id: string } | null;
-        membership?: {
-          __typename?: 'Membership';
-          roles: Array<string>;
-          status: MembershipStatus;
-          request?: {
-            __typename?: 'MembershipRequest';
-            id: string;
-            state?: RequestState | null;
-            direction: RequestDirection;
-            message?: string | null;
-            createdAt: string;
-            createdBy?:
-              | {
-                  __typename?: 'Agent';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | {
-                  __typename?: 'GenericActor';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about?: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  } | null;
-                }
-              | {
-                  __typename?: 'Organization';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | {
-                  __typename?: 'User';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | null;
-          } | null;
-        } | null;
+        membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
         parent?: {
           __typename?: 'Space';
           id: string;
@@ -14771,6 +14557,37 @@ export type SpacePageWithPostQuery = {
           allowedMimeTypes: Array<string>;
           can: { __typename?: 'StorageCan'; upload: boolean };
         } | null;
+      }
+    | { __typename?: 'Template'; id: string; entityType: string }
+    | { __typename?: 'User'; id: string; entityType: string }
+    | null;
+};
+
+export type SpaceViewerStandingQueryVariables = Exact<{
+  space: Scalars['UUID']['input'];
+}>;
+
+export type SpaceViewerStandingQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string; entityType: string }
+    | { __typename?: 'Classification'; id: string; entityType: string }
+    | { __typename?: 'Document'; id: string; entityType: string }
+    | { __typename?: 'Forum'; id: string; entityType: string }
+    | { __typename?: 'ForumCategory'; id: string; entityType: string }
+    | { __typename?: 'GenericActor'; id: string; entityType: string }
+    | { __typename?: 'GenericNode'; id: string; entityType: string }
+    | { __typename?: 'InnovationHub'; id: string; entityType: string }
+    | { __typename?: 'InnovationPack'; id: string; entityType: string }
+    | { __typename?: 'Member'; id: string; entityType: string }
+    | { __typename?: 'Organization'; id: string; entityType: string }
+    | { __typename?: 'Post'; id: string; entityType: string }
+    | { __typename?: 'Room'; id: string; entityType: string }
+    | {
+        __typename?: 'Space';
+        id: string;
+        entityType: string;
+        membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
       }
     | { __typename?: 'Template'; id: string; entityType: string }
     | { __typename?: 'User'; id: string; entityType: string }
@@ -16869,85 +16686,7 @@ export type SpacePageRootsFragment = {
           settings?: unknown | null;
         }> | null;
         currentStage?: { __typename?: 'Stage'; id: string } | null;
-        membership?: {
-          __typename?: 'Membership';
-          roles: Array<string>;
-          status: MembershipStatus;
-          request?: {
-            __typename?: 'MembershipRequest';
-            id: string;
-            state?: RequestState | null;
-            direction: RequestDirection;
-            message?: string | null;
-            createdAt: string;
-            createdBy?:
-              | {
-                  __typename?: 'Agent';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | {
-                  __typename?: 'GenericActor';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about?: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  } | null;
-                }
-              | {
-                  __typename?: 'Organization';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | {
-                  __typename?: 'User';
-                  id: string;
-                  actorType: string;
-                  url?: string | null;
-                  about: {
-                    __typename?: 'About';
-                    displayName?: string | null;
-                    avatar: Array<{
-                      __typename?: 'AboutFacet';
-                      namespace: string;
-                      name: string;
-                      value?: unknown | null;
-                    }>;
-                  };
-                }
-              | null;
-          } | null;
-        } | null;
+        membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
         parent?: {
           __typename?: 'Space';
           id: string;
@@ -17317,65 +17056,7 @@ export type SpaceDocumentFragment = {
     settings?: unknown | null;
   }> | null;
   currentStage?: { __typename?: 'Stage'; id: string } | null;
-  membership?: {
-    __typename?: 'Membership';
-    roles: Array<string>;
-    status: MembershipStatus;
-    request?: {
-      __typename?: 'MembershipRequest';
-      id: string;
-      state?: RequestState | null;
-      direction: RequestDirection;
-      message?: string | null;
-      createdAt: string;
-      createdBy?:
-        | {
-            __typename?: 'Agent';
-            id: string;
-            actorType: string;
-            url?: string | null;
-            about: {
-              __typename?: 'About';
-              displayName?: string | null;
-              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-            };
-          }
-        | {
-            __typename?: 'GenericActor';
-            id: string;
-            actorType: string;
-            url?: string | null;
-            about?: {
-              __typename?: 'About';
-              displayName?: string | null;
-              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-            } | null;
-          }
-        | {
-            __typename?: 'Organization';
-            id: string;
-            actorType: string;
-            url?: string | null;
-            about: {
-              __typename?: 'About';
-              displayName?: string | null;
-              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-            };
-          }
-        | {
-            __typename?: 'User';
-            id: string;
-            actorType: string;
-            url?: string | null;
-            about: {
-              __typename?: 'About';
-              displayName?: string | null;
-              avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-            };
-          }
-        | null;
-    } | null;
-  } | null;
+  membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
   parent?: {
     __typename?: 'Space';
     id: string;
@@ -26707,65 +26388,7 @@ export type NativeRouteResolutionQuery = {
         settings?: unknown | null;
       }> | null;
       currentStage?: { __typename?: 'Stage'; id: string } | null;
-      membership?: {
-        __typename?: 'Membership';
-        roles: Array<string>;
-        status: MembershipStatus;
-        request?: {
-          __typename?: 'MembershipRequest';
-          id: string;
-          state?: RequestState | null;
-          direction: RequestDirection;
-          message?: string | null;
-          createdAt: string;
-          createdBy?:
-            | {
-                __typename?: 'Agent';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                };
-              }
-            | {
-                __typename?: 'GenericActor';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about?: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                } | null;
-              }
-            | {
-                __typename?: 'Organization';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                };
-              }
-            | {
-                __typename?: 'User';
-                id: string;
-                actorType: string;
-                url?: string | null;
-                about: {
-                  __typename?: 'About';
-                  displayName?: string | null;
-                  avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-                };
-              }
-            | null;
-        } | null;
-      } | null;
+      membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
       parent?: {
         __typename?: 'Space';
         id: string;
@@ -27114,65 +26737,7 @@ export type NativeResolvedRouteFragment = {
       settings?: unknown | null;
     }> | null;
     currentStage?: { __typename?: 'Stage'; id: string } | null;
-    membership?: {
-      __typename?: 'Membership';
-      roles: Array<string>;
-      status: MembershipStatus;
-      request?: {
-        __typename?: 'MembershipRequest';
-        id: string;
-        state?: RequestState | null;
-        direction: RequestDirection;
-        message?: string | null;
-        createdAt: string;
-        createdBy?:
-          | {
-              __typename?: 'Agent';
-              id: string;
-              actorType: string;
-              url?: string | null;
-              about: {
-                __typename?: 'About';
-                displayName?: string | null;
-                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-              };
-            }
-          | {
-              __typename?: 'GenericActor';
-              id: string;
-              actorType: string;
-              url?: string | null;
-              about?: {
-                __typename?: 'About';
-                displayName?: string | null;
-                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-              } | null;
-            }
-          | {
-              __typename?: 'Organization';
-              id: string;
-              actorType: string;
-              url?: string | null;
-              about: {
-                __typename?: 'About';
-                displayName?: string | null;
-                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-              };
-            }
-          | {
-              __typename?: 'User';
-              id: string;
-              actorType: string;
-              url?: string | null;
-              about: {
-                __typename?: 'About';
-                displayName?: string | null;
-                avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
-              };
-            }
-          | null;
-      } | null;
-    } | null;
+    membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
     parent?: {
       __typename?: 'Space';
       id: string;
