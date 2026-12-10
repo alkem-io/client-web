@@ -1,4 +1,4 @@
-import { type ApolloError, useApolloClient } from '@apollo/client';
+import { type ApolloError, useApolloClient, useFragment } from '@apollo/client';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -7,8 +7,9 @@ import {
   useSpaceJoinPreviewLazyQuery,
   useSpaceViewerStandingQuery,
   useV2PendingMembershipsQuery,
+  V2PendingMembershipRequestFragmentDoc,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import { MembershipStatus } from '@/core/apollo/generated-v2/graphql-schema';
+import { MembershipStatus, RequestState } from '@/core/apollo/generated-v2/graphql-schema';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useReportedQueryError } from '@/core/apollo/hooks/useReportedQueryError';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
@@ -81,7 +82,13 @@ export function useSpaceApplyFlow({
   const [isPreJoinDialogOpen, setIsPreJoinDialogOpen] = useState(false);
   const [isSubmittedDialogOpen, setIsSubmittedDialogOpen] = useState(false);
   // Reflect the successful application while SpacePage refreshes the pending state.
-  const [appliedHere, setAppliedHere] = useState<{ spaceId: string; actor: string | undefined }>();
+  const [appliedHere, setAppliedHere] = useState<{ spaceId: string; actor: string | undefined; requestId: string }>();
+  const requestId = appliedHere?.spaceId === spaceId && appliedHere.actor === actor ? appliedHere.requestId : undefined;
+  const { data: submitted } = useFragment<{ state?: RequestState | null }>({
+    fragment: V2PendingMembershipRequestFragmentDoc,
+    fragmentName: 'V2PendingMembershipRequest',
+    from: requestId ? { __typename: 'MembershipRequest', id: requestId } : null,
+  });
 
   const space = pageSpace(useSpacePageData(skip ? undefined : spaceId, 'space')?.node, spaceId);
   const parent = space?.parent;
@@ -101,8 +108,9 @@ export function useSpaceApplyFlow({
   const status =
     space?.membership?.status ??
     (standingNode && 'membership' in standingNode ? standingNode.membership?.status : undefined);
-  const isPending =
-    (appliedHere?.spaceId === spaceId && appliedHere.actor === actor) || status === MembershipStatus.Applied;
+  // The submit and withdrawal mutations update the same request in the cache across all mounted panels.
+  const justApplied = submitted.state === RequestState.New || submitted.state === RequestState.Approving;
+  const isPending = justApplied || status === MembershipStatus.Applied;
   // The pending list supplies the request ID and the events admitted for this viewer.
   const {
     data: pending,
@@ -218,12 +226,7 @@ export function useSpaceApplyFlow({
     isParentMember: applicationButtonProps.isParentMember,
     isApplicationPending: isPending,
     withdrawApplication: application && (
-      <WithdrawApplicationConnector
-        key={application.id}
-        application={application}
-        className="mt-2 w-full"
-        onWithdrawn={() => setAppliedHere(undefined)}
-      />
+      <WithdrawApplicationConnector key={application.id} application={application} className="mt-2 w-full" />
     ),
     userInvitation: applicationButtonProps.userInvitation,
     isParentApplicationPending: isParentPending,
@@ -250,8 +253,8 @@ export function useSpaceApplyFlow({
         actor={actor}
         canJoinCommunity={applicationButtonProps.canJoinCommunity}
         onJoin={handleJoin}
-        onApplied={() => {
-          setAppliedHere({ spaceId, actor });
+        onApplied={requestId => {
+          if (requestId) setAppliedHere({ spaceId, actor, requestId });
           setIsSubmittedDialogOpen(true);
           void refreshSpace();
         }}

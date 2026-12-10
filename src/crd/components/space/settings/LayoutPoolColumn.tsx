@@ -187,7 +187,9 @@ export function LayoutPoolColumn({
               deleteDisabledReason={deleteDisabledReason}
               onEditDetails={() => setEditDetailsOpen(true)}
               onRequestLayout={() =>
-                setLayoutAtOpen(column.layout ?? { descriptionCollapsed: false, showPublishDetails: true, sidebar: [] })
+                setLayoutAtOpen({
+                  ...(column.layout ?? { descriptionCollapsed: false, showPublishDetails: true, sidebar: [] }),
+                })
               }
               onRequestPostTemplate={() => setPostTemplateDialogOpen(true)}
               onRequestDeletePhase={() => setPendingPhaseDelete(true)}

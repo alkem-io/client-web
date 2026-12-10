@@ -17,11 +17,9 @@ import { spacePageVariables } from '@/domain/space/hooks/useSpacePage';
 
 export function WithdrawApplicationConnector({
   application,
-  onWithdrawn,
   className,
 }: {
   application: PendingMembershipRequest | undefined;
-  onWithdrawn?: () => void;
   className?: string;
 }) {
   const { t } = useTranslation('crd-dashboard');
@@ -68,7 +66,6 @@ export function WithdrawApplicationConnector({
       return;
     }
     setOpen(false);
-    onWithdrawn?.();
     const space = application.resource.id;
     void Promise.all([
       client.query({

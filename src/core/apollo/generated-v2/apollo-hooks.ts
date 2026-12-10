@@ -6149,7 +6149,6 @@ export const V2VcDiscoverySettingsDocument = gql`
       listed
       searchVisibility
       knowledgeKind
-      knowledgeContentsVisible
       engine {
         name
       }
@@ -6301,14 +6300,13 @@ export type V2VcSavePromptGraphPolicyMutationOptions = Apollo.BaseMutationOption
   SchemaTypes.V2VcSavePromptGraphPolicyMutationVariables
 >;
 export const V2VcUpdateAgentDocument = gql`
-    mutation V2VcUpdateAgent($id: UUID!, $config: JSON, $knowledge: UUID, $listed: Boolean, $searchVisibility: SearchVisibility, $knowledgeContentsVisible: Boolean) {
+    mutation V2VcUpdateAgent($id: UUID!, $config: JSON, $knowledge: UUID, $listed: Boolean, $searchVisibility: SearchVisibility) {
   updateAgent(
     id: $id
     config: $config
     knowledge: $knowledge
     listed: $listed
     searchVisibility: $searchVisibility
-    knowledgeContentsVisible: $knowledgeContentsVisible
   ) {
     id
   }
@@ -6337,7 +6335,6 @@ export type V2VcUpdateAgentMutationFn = Apollo.MutationFunction<
  *      knowledge: // value for 'knowledge'
  *      listed: // value for 'listed'
  *      searchVisibility: // value for 'searchVisibility'
- *      knowledgeContentsVisible: // value for 'knowledgeContentsVisible'
  *   },
  * });
  */
@@ -6358,6 +6355,153 @@ export type V2VcUpdateAgentMutationResult = Apollo.MutationResult<SchemaTypes.V2
 export type V2VcUpdateAgentMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.V2VcUpdateAgentMutation,
   SchemaTypes.V2VcUpdateAgentMutationVariables
+>;
+export const V2VcKnowledgeVisibilityDocument = gql`
+    query V2VcKnowledgeVisibility($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Agent {
+      knowledgeContentsVisible
+    }
+  }
+}
+    `;
+
+/**
+ * __useV2VcKnowledgeVisibilityQuery__
+ *
+ * To run a query within a React component, call `useV2VcKnowledgeVisibilityQuery` and pass it any options that fit your needs.
+ * When your component renders, `useV2VcKnowledgeVisibilityQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useV2VcKnowledgeVisibilityQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useV2VcKnowledgeVisibilityQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.V2VcKnowledgeVisibilityQuery,
+    SchemaTypes.V2VcKnowledgeVisibilityQueryVariables
+  > &
+    ({ variables: SchemaTypes.V2VcKnowledgeVisibilityQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.V2VcKnowledgeVisibilityQuery, SchemaTypes.V2VcKnowledgeVisibilityQueryVariables>(
+    V2VcKnowledgeVisibilityDocument,
+    options
+  );
+}
+export function useV2VcKnowledgeVisibilityLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.V2VcKnowledgeVisibilityQuery,
+    SchemaTypes.V2VcKnowledgeVisibilityQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.V2VcKnowledgeVisibilityQuery,
+    SchemaTypes.V2VcKnowledgeVisibilityQueryVariables
+  >(V2VcKnowledgeVisibilityDocument, options);
+}
+// @ts-expect-error
+export function useV2VcKnowledgeVisibilitySuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.V2VcKnowledgeVisibilityQuery,
+    SchemaTypes.V2VcKnowledgeVisibilityQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.V2VcKnowledgeVisibilityQuery,
+  SchemaTypes.V2VcKnowledgeVisibilityQueryVariables
+>;
+export function useV2VcKnowledgeVisibilitySuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.V2VcKnowledgeVisibilityQuery,
+        SchemaTypes.V2VcKnowledgeVisibilityQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.V2VcKnowledgeVisibilityQuery | undefined,
+  SchemaTypes.V2VcKnowledgeVisibilityQueryVariables
+>;
+export function useV2VcKnowledgeVisibilitySuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.V2VcKnowledgeVisibilityQuery,
+        SchemaTypes.V2VcKnowledgeVisibilityQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.V2VcKnowledgeVisibilityQuery,
+    SchemaTypes.V2VcKnowledgeVisibilityQueryVariables
+  >(V2VcKnowledgeVisibilityDocument, options);
+}
+export type V2VcKnowledgeVisibilityQueryHookResult = ReturnType<typeof useV2VcKnowledgeVisibilityQuery>;
+export type V2VcKnowledgeVisibilityLazyQueryHookResult = ReturnType<typeof useV2VcKnowledgeVisibilityLazyQuery>;
+export type V2VcKnowledgeVisibilitySuspenseQueryHookResult = ReturnType<typeof useV2VcKnowledgeVisibilitySuspenseQuery>;
+export type V2VcKnowledgeVisibilityQueryResult = Apollo.QueryResult<
+  SchemaTypes.V2VcKnowledgeVisibilityQuery,
+  SchemaTypes.V2VcKnowledgeVisibilityQueryVariables
+>;
+export function refetchV2VcKnowledgeVisibilityQuery(variables: SchemaTypes.V2VcKnowledgeVisibilityQueryVariables) {
+  return { query: V2VcKnowledgeVisibilityDocument, variables: variables };
+}
+export const V2VcSetKnowledgeVisibilityDocument = gql`
+    mutation V2VcSetKnowledgeVisibility($id: UUID!, $visible: Boolean!) {
+  updateAgent(id: $id, knowledgeContentsVisible: $visible) {
+    id
+    knowledgeContentsVisible
+  }
+}
+    `;
+export type V2VcSetKnowledgeVisibilityMutationFn = Apollo.MutationFunction<
+  SchemaTypes.V2VcSetKnowledgeVisibilityMutation,
+  SchemaTypes.V2VcSetKnowledgeVisibilityMutationVariables
+>;
+
+/**
+ * __useV2VcSetKnowledgeVisibilityMutation__
+ *
+ * To run a mutation, you first call `useV2VcSetKnowledgeVisibilityMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useV2VcSetKnowledgeVisibilityMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [v2VcSetKnowledgeVisibilityMutation, { data, loading, error }] = useV2VcSetKnowledgeVisibilityMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      visible: // value for 'visible'
+ *   },
+ * });
+ */
+export function useV2VcSetKnowledgeVisibilityMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.V2VcSetKnowledgeVisibilityMutation,
+    SchemaTypes.V2VcSetKnowledgeVisibilityMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.V2VcSetKnowledgeVisibilityMutation,
+    SchemaTypes.V2VcSetKnowledgeVisibilityMutationVariables
+  >(V2VcSetKnowledgeVisibilityDocument, options);
+}
+export type V2VcSetKnowledgeVisibilityMutationHookResult = ReturnType<typeof useV2VcSetKnowledgeVisibilityMutation>;
+export type V2VcSetKnowledgeVisibilityMutationResult =
+  Apollo.MutationResult<SchemaTypes.V2VcSetKnowledgeVisibilityMutation>;
+export type V2VcSetKnowledgeVisibilityMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.V2VcSetKnowledgeVisibilityMutation,
+  SchemaTypes.V2VcSetKnowledgeVisibilityMutationVariables
 >;
 export const V2VcCreateAgentDocument = gql`
     mutation V2VcCreateAgent($account: UUID!, $blueprint: JSON!) {

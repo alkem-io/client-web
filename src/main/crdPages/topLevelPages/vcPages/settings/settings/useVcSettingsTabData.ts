@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { AuthorizationPrivilege, type PromptGraph } from '@/core/apollo/generated/graphql-schema';
 import {
   useV2VcDiscoverySettingsQuery,
+  useV2VcKnowledgeVisibilityQuery,
   useV2VcSavePromptGraphPolicyMutation,
+  useV2VcSetKnowledgeVisibilityMutation,
   useV2VcUpdateAgentMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
@@ -81,22 +83,6 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   const serverErrorMessage = useServerErrorMessage();
   const handleError = useApolloErrorHandler();
   const [updateAgent] = useV2VcUpdateAgentMutation();
-  const onRefresh = useKnowledgeUnavailable();
-  const serverContentVisible = discovery?.knowledgeContentsVisible ?? undefined;
-  const [optimisticContentVisible, setOptimisticContentVisible] = useState<boolean>();
-  const onToggleContentVisible = async (next: boolean) => {
-    if (!vcId || serverContentVisible === undefined || optimisticContentVisible !== undefined) return;
-    setOptimisticContentVisible(next);
-    try {
-      await updateAgent({ variables: { id: vcId, knowledgeContentsVisible: next } });
-      await refetchDiscovery();
-    } catch (error) {
-      handleError(error as ApolloError);
-    } finally {
-      setOptimisticContentVisible(undefined);
-    }
-  };
-
   const config = discovery?.config as
     | {
         prompts?: string[];
@@ -161,6 +147,36 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   };
 
   // ────────────────── BoK ──────────────────
+  const onRefresh = useKnowledgeUnavailable();
+  // Keep discovery refetches from overwriting the visibility returned by a successful save.
+  const { data: knowledgeVisibility } = useV2VcKnowledgeVisibilityQuery({
+    variables: { id: vcId ?? '' },
+    skip: !vcId || !cards.showBodyOfKnowledge,
+  });
+  const knowledgeAgent = knowledgeVisibility?.node;
+  const serverContentVisible =
+    knowledgeAgent && knowledgeAgent.id === vcId && 'knowledgeContentsVisible' in knowledgeAgent
+      ? (knowledgeAgent.knowledgeContentsVisible ?? undefined)
+      : undefined;
+  const [setKnowledgeVisibility] = useV2VcSetKnowledgeVisibilityMutation();
+  const [pendingVisibility, setPendingVisibility] = useState(() => new Map<string, boolean>());
+  const optimisticContentVisible = vcId ? pendingVisibility.get(vcId) : undefined;
+
+  const onToggleContentVisible = async (next: boolean) => {
+    if (!vcId || serverContentVisible === undefined || pendingVisibility.has(vcId)) return;
+    setPendingVisibility(previous => new Map(previous).set(vcId, next));
+    try {
+      await setKnowledgeVisibility({ variables: { id: vcId, visible: next } });
+    } catch (error) {
+      handleError(error as ApolloError);
+    } finally {
+      setPendingVisibility(previous => {
+        const pending = new Map(previous);
+        pending.delete(vcId);
+        return pending;
+      });
+    }
+  };
 
   // ────────────────── Prompt (per-section save) ──────────────────
   const [promptDraft, setPromptDraft] = useState<string | null>(null);

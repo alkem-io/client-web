@@ -109,21 +109,29 @@ export function useColumnMenu({
         }
       : undefined;
 
+  const attemptedSettings = useRef(new WeakMap<PhaseLayoutInput, Set<string>>());
   const onSaveLayout: ColumnMenuActions['onSaveLayout'] = async (columnId, layout, layoutAtOpen) => {
     const settings: Record<string, unknown> = {};
-    if (layout.descriptionCollapsed !== layoutAtOpen.descriptionCollapsed) {
+    const attempted = attemptedSettings.current.get(layoutAtOpen);
+    if (
+      attempted?.has('description_display_mode') ||
+      layout.descriptionCollapsed !== layoutAtOpen.descriptionCollapsed
+    ) {
       settings.description_display_mode = layout.descriptionCollapsed ? 'collapsed' : 'expanded';
     }
-    if (layout.showPublishDetails !== layoutAtOpen.showPublishDetails) {
+    if (attempted?.has('show_publish_details') || layout.showPublishDetails !== layoutAtOpen.showPublishDetails) {
       settings.show_publish_details = layout.showPublishDetails;
     }
     if (includeSidebar) {
       const sidebar = nativeSidebarValues(layout.sidebar, layout.sidebarUnknown);
       const previous = nativeSidebarValues(layoutAtOpen.sidebar, layoutAtOpen.sidebarUnknown);
-      if (!isEqual(sidebar, previous)) settings.sidebar = sidebar;
+      if (attempted?.has('sidebar') || !isEqual(sidebar, previous)) settings.sidebar = sidebar;
     }
     if (Object.keys(settings).length === 0) return;
+    // A lost response may follow a committed write. Resend the attempted fields on a retry.
+    attemptedSettings.current.set(layoutAtOpen, new Set(Object.keys(settings)));
     await saveStageSettings(columnId, settings);
+    attemptedSettings.current.delete(layoutAtOpen);
     onLayoutSaved?.(columnId, layout);
   };
 

@@ -23,7 +23,7 @@ type ApplyDialogConnectorProps = {
   actor: string | undefined;
   canJoinCommunity: boolean;
   onJoin: () => Promise<boolean>;
-  onApplied: () => void;
+  onApplied: (requestId?: string) => void;
 };
 
 export function ApplyDialogConnector({
@@ -58,19 +58,18 @@ export function ApplyDialogConnector({
     }
     if (!actor || !space) return;
     try {
-      await submitApplication({
+      const { data } = await submitApplication({
         variables: {
           actor,
           target: space.id,
           answers: answers.map(a => ({ question: a.name, value: a.value, sort_order: a.sortOrder })),
         },
       });
+      onOpenChange(false);
+      onApplied(data?.apply.request?.id);
     } catch (error) {
       handleError(error as ApolloError);
-      return;
     }
-    onOpenChange(false);
-    onApplied();
   };
 
   return (

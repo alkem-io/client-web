@@ -10102,7 +10102,6 @@ export type V2VcDiscoverySettingsQuery = {
         listed: boolean;
         searchVisibility: SearchVisibility;
         knowledgeKind?: string | null;
-        knowledgeContentsVisible?: boolean | null;
         config?: unknown | null;
         settings?: unknown | null;
         entityType: string;
@@ -10146,10 +10145,45 @@ export type V2VcUpdateAgentMutationVariables = Exact<{
   knowledge?: InputMaybe<Scalars['UUID']['input']>;
   listed?: InputMaybe<Scalars['Boolean']['input']>;
   searchVisibility?: InputMaybe<SearchVisibility>;
-  knowledgeContentsVisible?: InputMaybe<Scalars['Boolean']['input']>;
 }>;
 
 export type V2VcUpdateAgentMutation = { __typename?: 'Mutation'; updateAgent: { __typename?: 'Agent'; id: string } };
+
+export type V2VcKnowledgeVisibilityQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type V2VcKnowledgeVisibilityQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; knowledgeContentsVisible?: boolean | null; id: string }
+    | { __typename?: 'Classification'; id: string }
+    | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationHub'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string }
+    | null;
+};
+
+export type V2VcSetKnowledgeVisibilityMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  visible: Scalars['Boolean']['input'];
+}>;
+
+export type V2VcSetKnowledgeVisibilityMutation = {
+  __typename?: 'Mutation';
+  updateAgent: { __typename?: 'Agent'; id: string; knowledgeContentsVisible?: boolean | null };
+};
 
 export type V2VcCreateAgentMutationVariables = Exact<{
   account: Scalars['UUID']['input'];

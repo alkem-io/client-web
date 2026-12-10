@@ -4,7 +4,11 @@ import { type DocumentNode, Kind, visit } from 'graphql';
 import type { PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, test, vi } from 'vitest';
-import { SpacePageDocument, V2PendingMembershipsDocument } from '@/core/apollo/generated-v2/apollo-hooks';
+import {
+  RespondToMembershipRequestDocument,
+  SpacePageDocument,
+  V2PendingMembershipsDocument,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { memberContext, memberFoundationTestData } from '@/core/foundation/foundationTestData';
 import { NativeFoundationContext } from '@/core/foundation/NativeFoundationProvider';
@@ -255,7 +259,7 @@ function renderFlow(
     );
   };
   const renderDialogs = () => render(<Harness />, { wrapper });
-  return { sent, writes, result, renderDialogs };
+  return { client, sent, writes, result, renderDialogs };
 }
 
 describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
@@ -438,5 +442,24 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     } else {
       expect(screen.queryByRole('textbox', { name: 'Why join?' })).not.toBeInTheDocument();
     }
+  });
+
+  test('clears the just-submitted state after withdrawal elsewhere', async () => {
+    const applicationForm = { description: 'Tell us about you', questions: [] };
+    const { client, renderDialogs } = renderFlow(node('NONE', ['apply'], 'MEMBER', [], { applicationForm }));
+    renderDialogs();
+    fireEvent.click(screen.getByRole('button', { name: 'about.apply' }));
+    fireEvent.click(screen.getByRole('button', { name: 'apply.apply' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'about.close' }));
+    expect(await screen.findByRole('button', { name: 'about.applyPending' })).toBeDisabled();
+
+    await act(async () => {
+      await client.mutate({
+        mutation: RespondToMembershipRequestDocument,
+        variables: { id: 'request', event: 'cancel' },
+      });
+    });
+
+    expect(await screen.findByRole('button', { name: 'about.apply' })).toBeEnabled();
   });
 });

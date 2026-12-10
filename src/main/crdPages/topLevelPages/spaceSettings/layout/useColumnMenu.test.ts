@@ -64,3 +64,17 @@ test('does not send untouched presentation fields when only the top-level sideba
   );
   expect(saveStageSettings).toHaveBeenCalledExactlyOnceWith('stage', { sidebar: [] });
 });
+
+test('resends a reverted field after a save with an unknown outcome', async () => {
+  const interruption = new Error('Connection interrupted');
+  const save = vi.fn(async () => {}).mockRejectedValueOnce(interruption);
+  const { actions } = renderMenu(false, save);
+
+  await expect(
+    actions.onSaveLayout('stage', { ...initialLayout, showPublishDetails: false }, initialLayout)
+  ).rejects.toBe(interruption);
+  await actions.onSaveLayout('stage', initialLayout, initialLayout);
+
+  expect(save).toHaveBeenNthCalledWith(1, 'stage', { show_publish_details: false });
+  expect(save).toHaveBeenNthCalledWith(2, 'stage', { show_publish_details: true });
+});

@@ -2,16 +2,17 @@ import { ApolloError } from '@apollo/client';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-const { kb, mutationOptions, recordMutation, updateAgent, notify } = vi.hoisted(() => {
+const { kb, mutationOptions, recordMutation, setKnowledgeVisibility, updateAgent, notify } = vi.hoisted(() => {
   const mutationOptions: Record<string, unknown> = {};
   const updateAgent = vi.fn((): Promise<unknown> => Promise.resolve({}));
+  const setKnowledgeVisibility = vi.fn((): Promise<unknown> => Promise.resolve({}));
   const notify = vi.fn();
   const recordMutation = (name: string, run?: () => Promise<unknown>) => (options: unknown) => {
     mutationOptions[name] = options;
     return [run ?? (() => Promise.resolve({})), { loading: false }];
   };
   const kb = { visible: true as boolean | null };
-  return { kb, mutationOptions, recordMutation, updateAgent, notify };
+  return { kb, mutationOptions, recordMutation, setKnowledgeVisibility, updateAgent, notify };
 });
 
 vi.mock('react-i18next', () => ({
@@ -23,6 +24,10 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2VcUpdateAgentMutation: recordMutation('updateAgent', updateAgent),
+  useV2VcSetKnowledgeVisibilityMutation: () => [setKnowledgeVisibility],
+  useV2VcKnowledgeVisibilityQuery: ({ variables }: { variables: { id: string } }) => ({
+    data: { node: { id: variables.id, knowledgeContentsVisible: kb.visible } },
+  }),
   useV2VcSavePromptGraphPolicyMutation: recordMutation('updatePlatformSettings'),
   useV2VcDiscoverySettingsQuery: () => ({
     data: {
@@ -31,7 +36,6 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
         listed: true,
         searchVisibility: 'HIDDEN',
         knowledgeKind: 'knowledge_base',
-        knowledgeContentsVisible: kb.visible,
         engine: { name: 'generic' },
         config: { prompts: ['old'] },
       },
@@ -116,19 +120,19 @@ describe('useVcSettingsTabData', () => {
 });
 
 it('loads the stored knowledge visibility and sends only that setting when changed', async () => {
-  updateAgent.mockClear();
+  setKnowledgeVisibility.mockClear();
   const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
   expect(result.current.bodyOfKnowledge?.contentVisible).toBe(true);
   await act(async () => {
     await result.current.bodyOfKnowledge?.onToggleContentVisible(false);
   });
-  expect(updateAgent).toHaveBeenCalledExactlyOnceWith({
-    variables: { id: 'vc-1', knowledgeContentsVisible: false },
+  expect(setKnowledgeVisibility).toHaveBeenCalledExactlyOnceWith({
+    variables: { id: 'vc-1', visible: false },
   });
 });
 
 it('cannot change knowledge visibility when the field is unavailable', async () => {
-  updateAgent.mockClear();
+  setKnowledgeVisibility.mockClear();
   kb.visible = null;
   try {
     const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
@@ -136,8 +140,35 @@ it('cannot change knowledge visibility when the field is unavailable', async () 
     await act(async () => {
       await result.current.bodyOfKnowledge?.onToggleContentVisible(true);
     });
-    expect(updateAgent).not.toHaveBeenCalled();
+    expect(setKnowledgeVisibility).not.toHaveBeenCalled();
   } finally {
     kb.visible = true;
   }
+});
+
+it('keeps an in-flight visibility change on the contributor being edited', async () => {
+  let finishSave = () => {};
+  setKnowledgeVisibility.mockImplementationOnce(
+    () =>
+      new Promise<void>(resolve => {
+        finishSave = resolve;
+      })
+  );
+  const { result, rerender } = renderHook(({ vcId }) => useVcSettingsTabData({ vcId }), {
+    initialProps: { vcId: 'vc-1' },
+  });
+  act(() => {
+    result.current.bodyOfKnowledge?.onToggleContentVisible(false);
+  });
+  expect(result.current.bodyOfKnowledge?.contentVisible).toBe(false);
+  expect(result.current.bodyOfKnowledge?.contentVisibleSaving).toBe(true);
+
+  rerender({ vcId: 'vc-2' });
+  expect(result.current.bodyOfKnowledge?.contentVisible).toBe(true);
+  expect(result.current.bodyOfKnowledge?.contentVisibleSaving).toBe(false);
+
+  await act(async () => {
+    finishSave();
+  });
+  expect(result.current.bodyOfKnowledge?.contentVisible).toBe(true);
 });

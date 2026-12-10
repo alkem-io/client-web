@@ -18,7 +18,7 @@
     "homeData": "61086fe425274f70344f4b786c206e98b53fc92e",
     "settings": "320228189ed758e1ba21d95b66cd9607e695f221 source changes already present in newer exact71f8; never overwrite those pages with older WIP"
   },
-  "serverCommit": "7dd7b8ad19100746692c5059244082670f2c2e25",
+  "serverCommit": "2946f1155c252ddda78e158d97cf4a5188a0909c",
   "schemaPath": "internal/adapter/graphql/schema/*.graphql from alkem-io/server-go as served at schemaComposition.served",
   "schemaFiles": {
     "internal/adapter/graphql/schema/actors.graphql": "00b7f546a6a30895eb6cbc9d40a89e717c60deb02169244d90ee1a49311fd210",
@@ -131,7 +131,7 @@
     "src/domain/collaboration/whiteboard/containers/WhiteboardActions.v2.graphql": "5a2ed1ef7a50bb59a0356cebc326e7350ad2e7d09139683a6e4b31024ab4e736",
     "src/domain/community/inviteContributors/components/FormikContributorsSelectorField/ContributorRoster.v2.graphql": "72c2ddebc625e193c5597f7e8ff604203f580997b10a94814177d94cd5d46b0c",
     "src/domain/community/organization/graphql/mutations/CreateOrganization.v2.graphql": "8a35a3f70e297d529fecaffe72e0357a659e929717a1bc8e46eaf7ccd6ee25c9",
-    "src/domain/community/virtualContributor/graphql/VirtualContributor.v2.graphql": "0f08559b527187f996bd1adc64e5e4ff4ce2a0897b0d014abf4455798eaa0fab",
+    "src/domain/community/virtualContributor/graphql/VirtualContributor.v2.graphql": "ed8b440b9040b5cc600050700fac91a51bb2f00f2c8bced13cb36ef512512897",
     "src/domain/community/virtualContributor/knowledgeBase/VirtualContributorKnowledge.v2.graphql": "4e28ee187b8d4fa843a834ed183d6a631ed806581e25f5d7ca9971a019029838",
     "src/domain/innovationHub/InnovationHubsSettings/NativeHub.v2.graphql": "a959d2b135a3d7fe0e5f3216912d40989206368841a2e994d6315780105ab9e0",
     "src/domain/platformAdmin/domain/NativeAdminCatalogues.v2.graphql": "cba47f399dc1de2ee7256303a3f68f97ed0a0e4ef0885e9050d4543bec3ab599",
@@ -167,8 +167,8 @@
   },
   "outputs": {
     "src/core/apollo/generated-v2/apollo-helpers.ts": "c0107718f0e181ed54e2b00a1406c76aa1bb1b629799acf04326f4368fad194f",
-    "src/core/apollo/generated-v2/apollo-hooks.ts": "2b92223683c986581bcea5c25fde9e7d2be3838919cd60f0c6d8480035c1dca5",
-    "src/core/apollo/generated-v2/graphql-schema.ts": "c74e40c5caccf0b98cb86df4afc4111f79a54011eae2ade86376fbf8c9c43ca8",
+    "src/core/apollo/generated-v2/apollo-hooks.ts": "d4bb1597c5182569beca36f1f8c1879193d23e514c06d23e4e1e19a241e05ce1",
+    "src/core/apollo/generated-v2/graphql-schema.ts": "473932a6372c5354b2612a85d205286e274db5d3d0921f746eab5afeed0d4474",
     "src/core/apollo/generated-v2/legacy-vocabulary.ts": "6a27a8f49ac14e150b8df9451f38a1ec38eba1b4af9a23943cfbeda716a102d2",
     "src/core/apollo/generated-v2/possible-types.ts": "636ea3a8ac57a5fdf259d5f48067de112b64550697699eb5de037e9548af74a9"
   },
@@ -430,7 +430,7 @@
   },
   "schemaComposition": {
     "status": "No held extension: WP-W2D serves deleteSpace (see nativeSpaceDeletion). The updateTemplate argument overlay and server-file overrides below describe historical generation inputs only.",
-    "served": "alkem-io/server-go commit 7dd7b8ad19100746692c5059244082670f2c2e25. The authoritative SHA-256 is c6092c54222ace043242e9c0582439609517285e8ae5f45bbec93a7bb22c0417, computed from the 24 files in schemaFiles concatenated in sorted filename order.",
+    "served": "alkem-io/server-go commit 2946f1155c252ddda78e158d97cf4a5188a0909c. The authoritative SHA-256 is c6092c54222ace043242e9c0582439609517285e8ae5f45bbec93a7bb22c0417, computed from the 24 files in schemaFiles concatenated in sorted filename order.",
     "otherServers": {
       "Forum read (rf1-forum-read)": {
         "serverCommit": "8f5509aa6cd3d38e8890434f461932413a2e9b99",

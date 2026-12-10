@@ -50,7 +50,7 @@ export function CalloutEditConnector({
   if (readSelection && loading) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent>
+        <DialogContent closeLabel={t('contribution.close')}>
           <DialogTitle>{t('forms.editPost')}</DialogTitle>
           <DialogDescription role="status">{t('forms.selection.loading')}</DialogDescription>
         </DialogContent>
