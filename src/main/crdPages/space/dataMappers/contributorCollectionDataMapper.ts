@@ -20,6 +20,33 @@ export type ContributorCardModel = Omit<ContributorCardData, 'joinedMonthLabel' 
 // on its own, so a pin needs both as finite numbers.
 type NativeLocation = { city?: string; country?: string; lat?: number; lng?: number } | null | undefined;
 
+/**
+ * The card's tag list: the given lists in order, each in stored order. Tags are
+ * trimmed, blanks are dropped, and duplicates (ignoring case) are kept once, at
+ * their first occurrence and with that spelling.
+ */
+export function mergeContributorTags(...lists: (readonly string[] | null | undefined)[]): string[] {
+  const seen = new Set<string>();
+  const merged: string[] = [];
+  for (const raw of lists.flatMap(list => list ?? [])) {
+    const tag = raw.trim();
+    const key = tag.toLowerCase();
+    if (!tag || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(tag);
+  }
+  return merged;
+}
+
+// Per type: a user's skills then keywords; an organisation's keywords (its
+// `tags` set) then capabilities; a virtual contributor's keywords.
+function contributorTags(actor: ContributorCardFragment): string[] {
+  if ('skills' in actor) return mergeContributorTags(actor.skills, actor.keywords);
+  if ('capabilities' in actor) return mergeContributorTags(actor.tags, actor.capabilities);
+  if ('keywords' in actor) return mergeContributorTags(actor.keywords);
+  return [];
+}
+
 function mapActorToContributorCard(actor: ContributorCardFragment): ContributorCardModel {
   const location = actor.about?.location as NativeLocation;
   const hasValidCoordinates = Number.isFinite(location?.lat) && Number.isFinite(location?.lng);
@@ -34,7 +61,7 @@ function mapActorToContributorCard(actor: ContributorCardFragment): ContributorC
     longitude: hasValidCoordinates ? location?.lng : undefined,
     hasValidCoordinates,
     tagline: actor.about?.tagline ?? undefined,
-    tags: 'tags' in actor ? actor.tags : 'skills' in actor ? actor.skills : [],
+    tags: contributorTags(actor),
     associatesCount: 'associateCount' in actor ? (actor.associateCount ?? undefined) : undefined,
     websiteUrl: 'website' in actor ? (actor.website ?? undefined) : undefined,
   };
