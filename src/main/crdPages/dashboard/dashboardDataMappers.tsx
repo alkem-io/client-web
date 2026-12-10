@@ -29,6 +29,7 @@ import { getInitials } from '@/crd/lib/getInitials';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { formatTimeElapsed } from '@/domain/shared/utils/formatTimeElapsed';
+import type { ActivityMessageRef } from './useNativeActivityFeedItems';
 
 export type CompactSpaceCardData = {
   id: string;
@@ -128,6 +129,21 @@ type ResolvedActivity = {
   href?: string;
 };
 
+/**
+ * The title of a comment or update: its markdown text, or — while the text is not read yet or cannot be read — the
+ * activity's own label ("New comment", "New update"), so the row never opens with a blank line. Text with nothing to
+ * show in a preview (only a rule or an image) keeps the label too.
+ */
+const messageTitle = (markdown: string, iconLabel: string): Pick<ResolvedActivity, 'title' | 'titlePlain'> => {
+  const plain = markdown ? markdownToPlainText(markdown) : '';
+  return plain
+    ? {
+        title: <InlineMarkdown content={markdown} clampLines={2} disableLinks={true} className="text-body" />,
+        titlePlain: plain,
+      }
+    : { title: iconLabel, titlePlain: iconLabel };
+};
+
 function resolveActivity(activity: ActivityEntry, t: TFunction): ResolvedActivity {
   const typeKey = activity.type ?? '';
   // Icon labels live in the crd-dashboard namespace (manually managed in src/crd/i18n/dashboard/,
@@ -171,12 +187,7 @@ function resolveActivity(activity: ActivityEntry, t: TFunction): ResolvedActivit
       return {
         icon: <MessageSquare aria-hidden="true" className={ICON_CLASS} />,
         iconLabel,
-        title: markdown ? (
-          <InlineMarkdown content={markdown} clampLines={2} disableLinks={true} className="text-body" />
-        ) : (
-          ''
-        ),
-        titlePlain: markdownToPlainText(markdown),
+        ...messageTitle(markdown, iconLabel),
         // Legacy shows the post displayName for post-comment context.
         contextName: activity.post?.profile?.displayName,
         href: activity.post?.profile?.url,
@@ -187,12 +198,7 @@ function resolveActivity(activity: ActivityEntry, t: TFunction): ResolvedActivit
       return {
         icon: <MessageSquare aria-hidden="true" className={ICON_CLASS} />,
         iconLabel,
-        title: markdown ? (
-          <InlineMarkdown content={markdown} clampLines={2} disableLinks={true} className="text-body" />
-        ) : (
-          ''
-        ),
-        titlePlain: markdownToPlainText(markdown),
+        ...messageTitle(markdown, iconLabel),
         contextName: calloutContext,
         href: activity.callout?.framing?.profile?.url,
       };
@@ -272,12 +278,7 @@ function resolveActivity(activity: ActivityEntry, t: TFunction): ResolvedActivit
       return {
         icon: <Mic aria-hidden="true" className={ICON_CLASS} />,
         iconLabel,
-        title: markdown ? (
-          <InlineMarkdown content={markdown} clampLines={2} disableLinks={true} className="text-body" />
-        ) : (
-          ''
-        ),
-        titlePlain: markdownToPlainText(markdown),
+        ...messageTitle(markdown, iconLabel),
         contextName: spaceContext,
         // Updates don't have their own URL; link to the space (legacy uses buildUpdatesUrl).
         href: activity.space?.about?.profile?.url,
@@ -333,7 +334,7 @@ export const mapActivityToFeedItems = (activities: ActivityEntry[], t: TFunction
   });
 };
 
-type NativeActivity = V2DashboardActivityQuery['activity']['edges'][number]['node'];
+export type NativeActivity = V2DashboardActivityQuery['activity']['edges'][number]['node'];
 
 /** Structural view of the activity subject union (Post | Document | Space | Actor faces of V2DashboardActivity). */
 type NativeActivitySubject = {
@@ -344,6 +345,7 @@ type NativeActivitySubject = {
   documentAbout?: { displayName: string } | null;
   actorAbout?: { displayName: string } | null;
   parentPost?: { url?: string | null; about: { displayName: string } } | null;
+  room?: { id: string } | null;
 };
 
 // The native activity type is the legacy kebab kind (activity_projection returns options.activity.legacy_kind);
@@ -370,12 +372,31 @@ const toProfile = (displayName: string | undefined, url: string | null | undefin
   displayName === undefined ? undefined : { displayName, url: url ?? undefined };
 
 /**
+ * Where the text of a comment or update activity lives: the message id from its payload, in the comments room of the
+ * commented post, or in the updates room that is the subject of an update. Undefined for every other kind.
+ */
+export const activityMessageRef = (activity: NativeActivity): ActivityMessageRef | undefined => {
+  const messageId = (activity.payload as { message_id?: unknown } | null | undefined)?.message_id;
+  if (typeof messageId !== 'string' || !messageId) return undefined;
+  const subject = activity.subject as NativeActivitySubject | null | undefined;
+  const type = NATIVE_ACTIVITY_TYPES[activity.type];
+  const roomId =
+    type === ActivityEventType.CalloutPostComment || type === ActivityEventType.DiscussionComment
+      ? subject?.room?.id
+      : type === ActivityEventType.UpdateSent
+        ? subject?.id
+        : undefined;
+  return roomId ? { roomId, messageId } : undefined;
+};
+
+/**
  * One native Activity in the feed entry shape. The subject per kind is its declared subject
  * (migrations activity options.activity.subject): the post / document / space / joined actor; the parent callout of a
- * response or link comes from Post.parentPost. Comment and update text (H-activity-2) and the parent of a document
- * (H-activity-4) have no GraphQL carrier, so those entries carry no description and no callout context.
+ * response or link comes from Post.parentPost. Comment and update text never travels through GraphQL: it is read
+ * through Matrix and passed in as `text`. The parent of a document has no carrier yet, so whiteboard and memo entries
+ * carry no callout context.
  */
-const toActivityEntry = (activity: NativeActivity): ActivityEntry => {
+const toActivityEntry = (activity: NativeActivity, text?: string): ActivityEntry => {
   const subject = activity.subject as NativeActivitySubject | null | undefined;
   const type = NATIVE_ACTIVITY_TYPES[activity.type] ?? activity.type;
   const name = subject?.about?.displayName ?? subject?.documentAbout?.displayName ?? subject?.actorAbout?.displayName;
@@ -402,10 +423,18 @@ const toActivityEntry = (activity: NativeActivity): ActivityEntry => {
     case ActivityEventType.CalloutPublished:
       return { ...entry, callout: profile && { framing: { profile } } };
     case ActivityEventType.DiscussionComment:
-      return { ...entry, callout: profile && { framing: { profile } } };
+      return { ...entry, description: text, callout: profile && { framing: { profile } } };
     case ActivityEventType.CalloutPostCreated:
-    case ActivityEventType.CalloutPostComment:
       return { ...entry, post: profile && { profile }, callout: parent && { framing: { profile: parent } } };
+    case ActivityEventType.CalloutPostComment:
+      return {
+        ...entry,
+        description: text,
+        post: profile && { profile },
+        callout: parent && { framing: { profile: parent } },
+      };
+    case ActivityEventType.UpdateSent:
+      return { ...entry, message: text };
     case ActivityEventType.CalloutLinkCreated:
       return { ...entry, link: profile && { profile }, callout: parent && { framing: { profile: parent } } };
     case ActivityEventType.CalloutWhiteboardCreated:
@@ -424,8 +453,19 @@ const toActivityEntry = (activity: NativeActivity): ActivityEntry => {
   }
 };
 
-export const mapNativeActivityToFeedItems = (activities: NativeActivity[], t: TFunction): ActivityItemData[] =>
-  mapActivityToFeedItems(activities.map(toActivityEntry), t);
+/** `messageTexts` holds the comment and update texts read so far, by message id (see useNativeActivityFeedItems). */
+export const mapNativeActivityToFeedItems = (
+  activities: NativeActivity[],
+  t: TFunction,
+  messageTexts?: ReadonlyMap<string, string | null>
+): ActivityItemData[] =>
+  mapActivityToFeedItems(
+    activities.map(activity => {
+      const ref = activityMessageRef(activity);
+      return toActivityEntry(activity, (ref && messageTexts?.get(ref.messageId)) ?? undefined);
+    }),
+    t
+  );
 
 type ProfileShape = {
   displayName: string;
