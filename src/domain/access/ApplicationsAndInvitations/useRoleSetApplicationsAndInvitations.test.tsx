@@ -33,10 +33,11 @@ const row = (overrides: Partial<MembershipRequestRowFragment>): MembershipReques
   ...overrides,
 });
 
-const user = (id: string) => ({
+const user = (id: string, email: string | null = null) => ({
   __typename: 'User' as const,
   id,
   actorType: 'user',
+  email,
   url: `/user/${id}`,
   about: { __typename: 'About' as const, displayName: `User ${id}`, location: null, ...aboutFacetFixture() },
 });
@@ -86,7 +87,7 @@ describe('useRoleSetApplicationsAndInvitations (native requests)', () => {
             [
               row({
                 id: 'app-1',
-                actor: user('u1'),
+                actor: user('u1', 'applicant@example.org'),
                 availableEvents: ['approve', 'reject'],
                 answers: [
                   { question: 'Why?', value: 'Because', sort_order: 2 },
@@ -140,12 +141,15 @@ describe('useRoleSetApplicationsAndInvitations (native requests)', () => {
     expect(applications[0]).toMatchObject({
       contributorType: ActorType.User,
       nextEvents: [ApplicationEvent.APPROVE, ApplicationEvent.REJECT],
-      actor: { id: 'u1', profile: { displayName: 'User u1', url: '/user/u1' } },
+      actor: { id: 'u1', profile: { displayName: 'User u1', url: '/user/u1', email: 'applicant@example.org' } },
+      user: { id: 'u1', email: 'applicant@example.org' },
       questions: [
         { id: '0', name: 'Who?', value: 'Me' },
         { id: '1', name: 'Why?', value: 'Because' },
       ],
     });
+    expect(applications[1].actor.profile?.email).toBeUndefined();
+    expect(applications[1].user).toBeNull();
     expect(invitations).toEqual([
       expect.objectContaining({
         id: 'inv-1',

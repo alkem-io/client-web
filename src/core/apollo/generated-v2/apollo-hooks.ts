@@ -232,6 +232,9 @@ export const MembershipRequestRowFragmentDoc = gql`
     id
     actorType
     url
+    ... on User {
+      email
+    }
     about {
       displayName
       location
@@ -1111,7 +1114,7 @@ export const NativeActivityFeedItemFragmentDoc = gql`
   id
   type
   createdAt
-  payload
+  messageText
   actor {
     id
     about {
@@ -1144,9 +1147,6 @@ export const NativeActivityFeedItemFragmentDoc = gql`
         about {
           displayName
         }
-      }
-      room {
-        id
       }
     }
     ... on Document {
@@ -26714,6 +26714,8 @@ export const V2InboxDocument = gql`
         state
         createdAt
         payload
+        messageText
+        messageMediaKind
       }
     }
     pageInfo {

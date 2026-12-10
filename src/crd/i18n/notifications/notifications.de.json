@@ -17,6 +17,10 @@
     },
     "all": "Alle",
     "retry": "Erneut versuchen",
+    "media": {
+      "image": "Bild",
+      "file": "Anhang"
+    },
     "purposes": {
       "message_received": "Neue Nachricht",
       "mention": "Du wurdest erwähnt",

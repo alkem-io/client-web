@@ -87,7 +87,7 @@ const lifecycleState = (state: RequestState | null | undefined) => state?.toLowe
  */
 const lifecycleEvents = (events: readonly string[]) => events.map(event => event.toUpperCase());
 
-const toActor = (request: MembershipRequestRowFragment) => {
+const toActor = (request: MembershipRequestRowFragment, email = request.email) => {
   const actor = request.actor;
   return {
     id: actor?.id ?? '',
@@ -95,7 +95,7 @@ const toActor = (request: MembershipRequestRowFragment) => {
       ? {
           id: actor.id,
           displayName: actor.about.displayName ?? '',
-          email: request.email ?? undefined,
+          email: email ?? undefined,
           url: actor.url ?? '',
           avatar: aboutImage(actor.about, 'avatar'),
         }
@@ -155,6 +155,8 @@ const useRoleSetApplicationsAndInvitations = ({
         .filter(request => request.direction === RequestDirection.Inbound)
         .map(request => {
           const actorType = request.actor ? ACTOR_TYPE[request.actor.actorType] : undefined;
+          const user = request.actor && 'email' in request.actor ? request.actor : undefined;
+          const email = user ? user.email : request.email;
           return {
             id: request.id,
             createdDate: new Date(request.createdAt),
@@ -163,12 +165,9 @@ const useRoleSetApplicationsAndInvitations = ({
             state: lifecycleState(request.state),
             nextEvents: lifecycleEvents(request.availableEvents),
             contributorType: actorType ?? ActorType.User,
-            actor: toActor(request),
+            actor: toActor(request, email),
             questions: toQuestions(request.answers),
-            user:
-              request.actor && actorType === ActorType.User && request.email
-                ? { id: request.actor.id, email: request.email }
-                : null,
+            user: user && email ? { id: user.id, email } : null,
           };
         })
     : [];

@@ -2,7 +2,7 @@ import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/cl
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { print } from 'graphql';
 import type { PropsWithChildren } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
@@ -23,14 +23,14 @@ const assignment = (
   plan: { __typename: 'Plan', id: `plan-${id}`, name, scope, sortOrder },
 });
 
-function setup(planAssignments: ReturnType<typeof assignment>[]) {
+function setup(planAssignments: ReturnType<typeof assignment>[], url = 'https://alkem.io/space-1') {
   const requests: Array<{ variables: Record<string, unknown>; query: string }> = [];
   const reply = {
     node: {
       __typename: 'Space',
       id: 'space-1',
       entityType: 'space',
-      url: 'https://alkem.io/space-1',
+      url,
       status: 'ACTIVE',
       host: {
         __typename: 'Organization',
@@ -71,6 +71,21 @@ function setup(planAssignments: ReturnType<typeof assignment>[]) {
 }
 
 describe('useAccountTabData — native Space read', () => {
+  it('displays and copies a Space path as an absolute URL', async () => {
+    const path = '/spaces/space-1';
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', Object.create(window.navigator, { clipboard: { value: { writeText } } }));
+    try {
+      const fixture = setup([], path);
+      const url = window.location.origin + path;
+      await waitFor(() => expect(fixture.result.current.url).toBe(url));
+      expect(await fixture.result.current.onCopyUrl()).toBe(true);
+      expect(writeText).toHaveBeenCalledWith(url);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('maps status, host and delete verdict from one space read', async () => {
     const fixture = setup([]);
     await waitFor(() => expect(fixture.result.current.url).toBe('https://alkem.io/space-1'));
