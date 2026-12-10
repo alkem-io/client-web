@@ -101,6 +101,7 @@
         "validation": {
           "badUserInput": "{{message}}",
           "entityNotInitialized": "Entity not initialized.",
+          "fileTooLarge": "Le fichier est trop volumineux.",
           "formatNotSupported": "Format not supported.",
           "forumDiscussionCategory": "Invalid discussion category.",
           "groupNotInitialized": "Group not initialized.",
@@ -108,9 +109,11 @@
           "invalidStateTransition": "Invalid state transition.",
           "invalidTemplateType": "Invalid template type.",
           "invalidUuid": "Invalid identifier format.",
+          "mimeNotAllowed": "Ce type de fichier n'est pas autorisé ici.",
           "notSupported": "Operation not supported.",
           "paginationOutOfBound": "Pagination input out of bounds.",
           "paginationParamNotFound": "Pagination parameter not found.",
+          "quotaExceeded": "Il ne reste pas assez d'espace de stockage pour ce fichier.",
           "relationNotLoaded": "Relation not loaded."
         }
       }
