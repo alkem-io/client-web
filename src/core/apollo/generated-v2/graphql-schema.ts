@@ -3765,6 +3765,11 @@ export type V2SpaceStartupQuery = {
         description?: string | null;
         sortOrder: number;
         settings?: unknown | null;
+        defaultTemplate?: {
+          __typename?: 'Template';
+          id: string;
+          about: { __typename?: 'About'; displayName?: string | null };
+        } | null;
       }> | null;
       currentStage?: { __typename?: 'Stage'; id: string } | null;
       membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
@@ -13854,6 +13859,11 @@ export type SpacePageQuery = {
           description?: string | null;
           sortOrder: number;
           settings?: unknown | null;
+          defaultTemplate?: {
+            __typename?: 'Template';
+            id: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          } | null;
         }> | null;
         currentStage?: { __typename?: 'Stage'; id: string } | null;
         membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
@@ -14595,6 +14605,11 @@ export type SpacePageWithPostQuery = {
           description?: string | null;
           sortOrder: number;
           settings?: unknown | null;
+          defaultTemplate?: {
+            __typename?: 'Template';
+            id: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          } | null;
         }> | null;
         currentStage?: { __typename?: 'Stage'; id: string } | null;
         membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
@@ -16772,6 +16787,11 @@ export type SpacePageRootsFragment = {
           description?: string | null;
           sortOrder: number;
           settings?: unknown | null;
+          defaultTemplate?: {
+            __typename?: 'Template';
+            id: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          } | null;
         }> | null;
         currentStage?: { __typename?: 'Stage'; id: string } | null;
         membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
@@ -17144,6 +17164,11 @@ export type SpaceDocumentFragment = {
     description?: string | null;
     sortOrder: number;
     settings?: unknown | null;
+    defaultTemplate?: {
+      __typename?: 'Template';
+      id: string;
+      about: { __typename?: 'About'; displayName?: string | null };
+    } | null;
   }> | null;
   currentStage?: { __typename?: 'Stage'; id: string } | null;
   membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
@@ -26586,6 +26611,11 @@ export type NativeRouteResolutionQuery = {
         description?: string | null;
         sortOrder: number;
         settings?: unknown | null;
+        defaultTemplate?: {
+          __typename?: 'Template';
+          id: string;
+          about: { __typename?: 'About'; displayName?: string | null };
+        } | null;
       }> | null;
       currentStage?: { __typename?: 'Stage'; id: string } | null;
       membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
@@ -26935,6 +26965,11 @@ export type NativeResolvedRouteFragment = {
       description?: string | null;
       sortOrder: number;
       settings?: unknown | null;
+      defaultTemplate?: {
+        __typename?: 'Template';
+        id: string;
+        about: { __typename?: 'About'; displayName?: string | null };
+      } | null;
     }> | null;
     currentStage?: { __typename?: 'Stage'; id: string } | null;
     membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;

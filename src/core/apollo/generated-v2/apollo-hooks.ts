@@ -660,6 +660,12 @@ export const SpaceDocumentFragmentDoc = gql`
     description
     sortOrder
     settings
+    defaultTemplate {
+      id
+      about {
+        displayName
+      }
+    }
   }
   currentStage {
     id
