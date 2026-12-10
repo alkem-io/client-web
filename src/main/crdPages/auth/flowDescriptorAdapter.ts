@@ -399,7 +399,18 @@ export function flowDescriptorAdapter(
   // link-method submit. Both functionally just re-send a verification email;
   // we keep only the link-method submit. The route layer relabels it to a
   // clearer "Resend verification email" — adapter has no i18n.
+  //
+  // That code-method submit is also the only place Kratos names the address
+  // when a sign-in with an unverified email redirects here: the link-method
+  // email field arrives empty. Carry the address over so the person can resend
+  // without typing it again.
   if (flowType === 'verification') {
+    const address = groups.submit.find(node => node.name === 'email')?.value;
+    if (address) {
+      groups.rest = groups.rest.map(node =>
+        node.name === 'email' && !node.value ? { ...node, value: address } : node
+      );
+    }
     groups.submit = groups.submit.filter(node => node.name === 'method');
   }
 
