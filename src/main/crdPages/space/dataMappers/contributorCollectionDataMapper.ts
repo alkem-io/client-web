@@ -16,11 +16,13 @@ export type ContributorCardModel = Omit<ContributorCardData, 'joinedMonthLabel' 
   joinedDate?: string;
 };
 
-type NativeLocation = { city?: string; country?: string; latitude?: number; longitude?: number } | null | undefined;
+// The server stores and serves coordinates as `lat`/`lng`; each can be redacted
+// on its own, so a pin needs both as finite numbers.
+type NativeLocation = { city?: string; country?: string; lat?: number; lng?: number } | null | undefined;
 
 function mapActorToContributorCard(actor: ContributorCardFragment): ContributorCardModel {
   const location = actor.about?.location as NativeLocation;
-  const hasValidCoordinates = typeof location?.latitude === 'number' && typeof location?.longitude === 'number';
+  const hasValidCoordinates = Number.isFinite(location?.lat) && Number.isFinite(location?.lng);
   return {
     id: actor.id,
     type: contributorTypeFromServer(actor.actorType.toUpperCase() as ActorType),
@@ -28,8 +30,8 @@ function mapActorToContributorCard(actor: ContributorCardFragment): ContributorC
     avatarUrl: aboutImage(actor.about, 'avatar')?.uri,
     href: actor.url ?? undefined,
     locationLabel: [location?.city, location?.country].filter(Boolean).join(', ') || undefined,
-    latitude: hasValidCoordinates ? location?.latitude : undefined,
-    longitude: hasValidCoordinates ? location?.longitude : undefined,
+    latitude: hasValidCoordinates ? location?.lat : undefined,
+    longitude: hasValidCoordinates ? location?.lng : undefined,
     hasValidCoordinates,
     tagline: actor.about?.tagline ?? undefined,
     tags: 'tags' in actor ? actor.tags : 'skills' in actor ? actor.skills : [],

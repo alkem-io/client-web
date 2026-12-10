@@ -191,6 +191,11 @@
     "createSpaceDescription": "Start collaborating by creating your first space"
   },
   "pendingMemberships": {
+    "withdraw": {
+      "action": "Withdraw application",
+      "description": "You can apply to this space again later.",
+      "confirm": "Withdraw"
+    },
     "title": "Pending Memberships",
     "empty": "You don't have any open invitations or applications.",
     "loading": "Loading pending memberships",

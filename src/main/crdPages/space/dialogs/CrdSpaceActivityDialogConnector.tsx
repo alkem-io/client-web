@@ -5,8 +5,10 @@ import { ActivityDialog } from '@/crd/components/dashboard/ActivityDialog';
 import { ActivityFeed } from '@/crd/components/dashboard/ActivityFeed';
 import { useActivityContinuation } from '@/domain/collaboration/activity/useActivityContinuation';
 import { useActivityOnCollaborationSubscription } from '@/domain/collaboration/activity/useActivityLogOnCollaboration/useActivityOnCollaboration';
-import { WHITEBOARD_CONTENT_MODIFIED_ACTIVITY } from '../../dashboard/dashboardDataMappers';
-import { useNativeActivityFeedItems } from '../../dashboard/useNativeActivityFeedItems';
+import {
+  mapNativeActivityToFeedItems,
+  WHITEBOARD_CONTENT_MODIFIED_ACTIVITY,
+} from '../../dashboard/dashboardDataMappers';
 
 type CrdSpaceActivityDialogConnectorProps = {
   open: boolean;
@@ -25,6 +27,8 @@ export function CrdSpaceActivityDialogConnector({ open, onOpenChange, spaceId }:
   const { data, error, loading, fetchMore, subscribeToMore } = useSpaceRecentActivityQuery({
     variables: { space: spaceId ?? '', types },
     skip: skip || !types,
+    // Comment text comes with the page, so each opening reads it again and shows edits made since the last one.
+    fetchPolicy: 'cache-and-network',
     notifyOnNetworkStatusChange: true,
   });
   useActivityOnCollaborationSubscription(spaceId ?? '', { types })(
@@ -35,7 +39,7 @@ export function CrdSpaceActivityDialogConnector({ open, onOpenChange, spaceId }:
   );
   useReportedQueryError(error);
 
-  const items = useNativeActivityFeedItems(data?.spaceActivity.edges.map(edge => edge.node) ?? [], tMain, open);
+  const items = mapNativeActivityToFeedItems(data?.spaceActivity.edges.map(edge => edge.node) ?? [], tMain);
   const continuation = useActivityContinuation(data?.spaceActivity.pageInfo, spaceId ?? '', !skip, after =>
     fetchMore({ variables: { after } })
   );

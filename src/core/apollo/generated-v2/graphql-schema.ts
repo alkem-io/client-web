@@ -78,6 +78,8 @@ export type Activity = {
   actor?: Maybe<Actor>;
   createdAt: Scalars['DateTime']['output'];
   id: Scalars['UUID']['output'];
+  /** The current comment or space update text, if available. */
+  messageText?: Maybe<Scalars['String']['output']>;
   payload: Scalars['JSON']['output'];
   space?: Maybe<Space>;
   subject?: Maybe<Node>;
@@ -194,6 +196,7 @@ export type Agent = Actor &
     keywords: Array<Scalars['String']['output']>;
     kind: AgentKind;
     knowledge?: Maybe<Space>;
+    knowledgeContentsVisible?: Maybe<Scalars['Boolean']['output']>;
     knowledgeDescription?: Maybe<Scalars['String']['output']>;
     knowledgeKind?: Maybe<Scalars['String']['output']>;
     links: Array<Link>;
@@ -545,6 +548,7 @@ export type ContributorsContent = {
   contributorDetails?: Maybe<Array<ContributorDetail>>;
   contributors?: Maybe<Array<Actor>>;
   counts?: Maybe<Array<TypeCount>>;
+  selectedIds?: Maybe<Array<Scalars['UUID']['output']>>;
   settings?: Maybe<Scalars['JSON']['output']>;
 };
 
@@ -1666,6 +1670,7 @@ export type MutationUpdateAgentArgs = {
   config?: InputMaybe<Scalars['JSON']['input']>;
   id: Scalars['UUID']['input'];
   knowledge?: InputMaybe<Scalars['UUID']['input']>;
+  knowledgeContentsVisible?: InputMaybe<Scalars['Boolean']['input']>;
   listed?: InputMaybe<Scalars['Boolean']['input']>;
   searchVisibility?: InputMaybe<SearchVisibility>;
 };
@@ -1772,6 +1777,10 @@ export type Notification = {
   category: NotificationCategory;
   createdAt: Scalars['DateTime']['output'];
   id: Scalars['UUID']['output'];
+  /** The attachment kind for a message that carries media. */
+  messageMediaKind?: Maybe<NotificationMessageMediaKind>;
+  /** The current comment or space update text, if available. */
+  messageText?: Maybe<Scalars['String']['output']>;
   payload: Scalars['JSON']['output'];
   readAt?: Maybe<Scalars['DateTime']['output']>;
   state: NotificationState;
@@ -1822,6 +1831,13 @@ export type NotificationKindInfoDebounceArgs = {
   channel: Scalars['String']['input'];
 };
 
+export const NotificationMessageMediaKind = {
+  File: 'FILE',
+  Image: 'IMAGE',
+} as const;
+
+export type NotificationMessageMediaKind =
+  (typeof NotificationMessageMediaKind)[keyof typeof NotificationMessageMediaKind];
 export type NotificationRecipientFace = {
   __typename?: 'NotificationRecipientFace';
   displayName?: Maybe<Scalars['String']['output']>;
@@ -2741,6 +2757,7 @@ export type SpaceStatus = (typeof SpaceStatus)[keyof typeof SpaceStatus];
 export type SpacesContent = {
   __typename?: 'SpacesContent';
   hasHiddenSpaces: Scalars['Boolean']['output'];
+  selectedIds?: Maybe<Array<Scalars['UUID']['output']>>;
   settings?: Maybe<Scalars['JSON']['output']>;
   spaces: Array<Space>;
 };
@@ -2758,7 +2775,7 @@ export type Stage = {
 export type StageInput = {
   description?: InputMaybe<Scalars['String']['input']>;
   id?: InputMaybe<Scalars['UUID']['input']>;
-  name: Scalars['String']['input'];
+  name?: InputMaybe<Scalars['String']['input']>;
   settings?: InputMaybe<Scalars['JSON']['input']>;
 };
 
@@ -4866,6 +4883,7 @@ export type MembershipRequestRowFragment = {
       }
     | {
         __typename?: 'User';
+        email?: string | null;
         id: string;
         actorType: string;
         url?: string | null;
@@ -4942,6 +4960,7 @@ export type MembershipRequestsQuery = {
             }
           | {
               __typename?: 'User';
+              email?: string | null;
               id: string;
               actorType: string;
               url?: string | null;
@@ -5032,7 +5051,7 @@ export type ActivityCreatedSubscription = {
     id: string;
     type: string;
     createdAt: string;
-    payload: unknown;
+    messageText?: string | null;
     actor?:
       | {
           __typename?: 'Agent';
@@ -5125,7 +5144,6 @@ export type ActivityCreatedSubscription = {
             url?: string | null;
             about: { __typename?: 'About'; displayName?: string | null };
           } | null;
-          room?: { __typename?: 'Room'; id: string } | null;
         }
       | { __typename?: 'Room'; id: string; entityType: string }
       | {
@@ -5687,6 +5705,7 @@ export type ResponseCreatedSubscription = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -6381,6 +6400,7 @@ export type PollVoteMutation = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -6896,6 +6916,7 @@ export type PollAddOptionMutation = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -7411,6 +7432,7 @@ export type PollUpdateOptionsMutation = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -7925,6 +7947,7 @@ export type PollPostChangedSubscription = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -8453,6 +8476,12 @@ export type PostDetailQuery = {
                   description?: string | null;
                   avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                   card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                  purpose: Array<{
+                    __typename?: 'AboutFacet';
+                    namespace: string;
+                    name: string;
+                    value?: unknown | null;
+                  }>;
                 };
                 leads?: Array<
                   | {
@@ -10120,6 +10149,42 @@ export type V2VcUpdateAgentMutationVariables = Exact<{
 
 export type V2VcUpdateAgentMutation = { __typename?: 'Mutation'; updateAgent: { __typename?: 'Agent'; id: string } };
 
+export type V2VcKnowledgeVisibilityQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type V2VcKnowledgeVisibilityQuery = {
+  __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; knowledgeContentsVisible?: boolean | null; id: string }
+    | { __typename?: 'Classification'; id: string }
+    | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationHub'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string }
+    | null;
+};
+
+export type V2VcSetKnowledgeVisibilityMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  visible: Scalars['Boolean']['input'];
+}>;
+
+export type V2VcSetKnowledgeVisibilityMutation = {
+  __typename?: 'Mutation';
+  updateAgent: { __typename?: 'Agent'; id: string; knowledgeContentsVisible?: boolean | null };
+};
+
 export type V2VcCreateAgentMutationVariables = Exact<{
   account: Scalars['UUID']['input'];
   blueprint: Scalars['JSON']['input'];
@@ -11771,6 +11836,7 @@ export type NativeAdminUsersQueryVariables = Exact<{
   first: Scalars['Int']['input'];
   after?: InputMaybe<Scalars['String']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
+  withPlans: Scalars['Boolean']['input'];
 }>;
 
 export type NativeAdminUsersQuery = {
@@ -11807,7 +11873,7 @@ export type NativeAdminUsersQuery = {
             account?: {
               __typename?: 'AccountSummary';
               id: string;
-              planAssignments: Array<{
+              planAssignments?: Array<{
                 __typename?: 'PlanAssignment';
                 id: string;
                 plan: { __typename?: 'Plan'; id: string };
@@ -14158,6 +14224,12 @@ export type SpacePageWithPostQuery = {
                   description?: string | null;
                   avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                   card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                  purpose: Array<{
+                    __typename?: 'AboutFacet';
+                    namespace: string;
+                    name: string;
+                    value?: unknown | null;
+                  }>;
                 };
                 leads?: Array<
                   | {
@@ -15396,6 +15468,12 @@ export type SpacePostResponsesQuery = {
                       value?: unknown | null;
                     }>;
                     card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                    purpose: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                   leads?: Array<
                     | {
@@ -16097,6 +16175,12 @@ export type SpaceTreeQuery = {
                         value?: unknown | null;
                       }>;
                       card: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
+                      purpose: Array<{
                         __typename?: 'AboutFacet';
                         namespace: string;
                         name: string;
@@ -17486,6 +17570,7 @@ export type PostBodyFragment = {
             description?: string | null;
             avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
           leads?: Array<
             | {
@@ -17934,6 +18019,7 @@ export type PostCardFragment = {
             description?: string | null;
             avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
           leads?: Array<
             | {
@@ -18382,6 +18468,7 @@ export type PostDetailFragment = {
             description?: string | null;
             avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
           leads?: Array<
             | {
@@ -19670,7 +19757,7 @@ export type V2DashboardActivityQuery = {
         id: string;
         type: string;
         createdAt: string;
-        payload: unknown;
+        messageText?: string | null;
         actor?:
           | {
               __typename?: 'Agent';
@@ -19763,7 +19850,6 @@ export type V2DashboardActivityQuery = {
                 url?: string | null;
                 about: { __typename?: 'About'; displayName?: string | null };
               } | null;
-              room?: { __typename?: 'Room'; id: string } | null;
             }
           | { __typename?: 'Room'; id: string; entityType: string }
           | {
@@ -19806,7 +19892,7 @@ export type SpaceRecentActivityQuery = {
         id: string;
         type: string;
         createdAt: string;
-        payload: unknown;
+        messageText?: string | null;
         actor?:
           | {
               __typename?: 'Agent';
@@ -19899,7 +19985,6 @@ export type SpaceRecentActivityQuery = {
                 url?: string | null;
                 about: { __typename?: 'About'; displayName?: string | null };
               } | null;
-              room?: { __typename?: 'Room'; id: string } | null;
             }
           | { __typename?: 'Room'; id: string; entityType: string }
           | {
@@ -19929,7 +20014,7 @@ export type NativeActivityFeedItemFragment = {
   id: string;
   type: string;
   createdAt: string;
-  payload: unknown;
+  messageText?: string | null;
   actor?:
     | {
         __typename?: 'Agent';
@@ -20022,7 +20107,6 @@ export type NativeActivityFeedItemFragment = {
           url?: string | null;
           about: { __typename?: 'About'; displayName?: string | null };
         } | null;
-        room?: { __typename?: 'Room'; id: string } | null;
       }
     | { __typename?: 'Room'; id: string; entityType: string }
     | {
@@ -21434,6 +21518,43 @@ export type SearchOverlayQuery = {
       } | null;
     }>;
   }>;
+};
+
+export type CalloutEditableSelectionQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type CalloutEditableSelectionQuery = {
+  __typename?: 'Query';
+  post?: {
+    __typename?: 'Post';
+    id: string;
+    content?:
+      | {
+          __typename?: 'ContributorsContent';
+          selectedIds?: Array<string> | null;
+          contributors?: Array<
+            | { __typename?: 'Agent'; id: string }
+            | { __typename?: 'GenericActor'; id: string }
+            | { __typename?: 'Organization'; id: string }
+            | { __typename?: 'User'; id: string }
+          > | null;
+        }
+      | { __typename?: 'DocumentContent' }
+      | { __typename?: 'EventContent' }
+      | { __typename?: 'FormContent' }
+      | { __typename?: 'FormResponseContent' }
+      | { __typename?: 'GalleryContent' }
+      | { __typename?: 'LinkContent' }
+      | { __typename?: 'PollContent' }
+      | {
+          __typename?: 'SpacesContent';
+          selectedIds?: Array<string> | null;
+          spaces: Array<{ __typename?: 'Space'; id: string }>;
+        }
+      | { __typename?: 'TaskBoardContent' }
+      | null;
+  } | null;
 };
 
 export type CalloutReactMutationVariables = Exact<{
@@ -26002,6 +26123,8 @@ export type V2InboxQuery = {
         state: NotificationState;
         createdAt: string;
         payload: unknown;
+        messageText?: string | null;
+        messageMediaKind?: NotificationMessageMediaKind | null;
       };
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };

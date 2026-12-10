@@ -17,6 +17,10 @@
     },
     "all": "Toutes",
     "retry": "Réessayer",
+    "media": {
+      "image": "Image",
+      "file": "Pièce jointe"
+    },
     "purposes": {
       "message_received": "Nouveau message",
       "mention": "Vous avez été mentionné",

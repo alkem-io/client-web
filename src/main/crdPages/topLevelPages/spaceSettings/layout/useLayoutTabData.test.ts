@@ -7,7 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 // native tab: there is no global error link, so the tab shows its own save failure, with the server's reason, in the
 // unsaved-changes bar and nowhere else.
 
-const { reorderStages, notify, mutation } = vi.hoisted(() => ({
+const { upsertStage, reorderStages, notify, mutation } = vi.hoisted(() => ({
+  upsertStage: vi.fn().mockResolvedValue({}),
   reorderStages: vi.fn(),
   notify: vi.fn(),
   mutation: () => [vi.fn().mockResolvedValue({})],
@@ -23,7 +24,7 @@ vi.mock('@apollo/client', async importOriginal => ({
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   SpaceTreeDocument: {},
   useSpaceLayoutSettingsQuery: () => ({ data: { node: { stagePolicy: {} } } }),
-  useSpaceUpsertStageMutation: mutation,
+  useSpaceUpsertStageMutation: () => [upsertStage],
   useSpaceDeleteStageMutation: mutation,
   useSpaceReorderStagesMutation: () => [reorderStages],
   useSpaceSetCurrentStageMutation: mutation,
@@ -31,7 +32,12 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useSpaceReorderLayoutPostsMutation: mutation,
 }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
-vi.mock('@/domain/space/context/spacePageShellMapper', () => ({ pageSpace: () => ({ id: 'space-1' }) }));
+vi.mock('@/domain/space/context/spacePageShellMapper', () => ({
+  pageSpace: () => ({
+    id: 'space-1',
+    stages: [{ id: 'stage-a', name: 'Old name', description: 'Old description' }],
+  }),
+}));
 vi.mock('@/domain/space/hooks/useSpacePage', () => ({
   appendPage: vi.fn(),
   orderedStages: () => [],
@@ -73,5 +79,16 @@ describe('useLayoutTabData', () => {
       message: 'apollo.errors.generic-with-code Something failed',
     });
     expect(notify).not.toHaveBeenCalled();
+  });
+});
+
+it('sends only the sidebar settings and stage ID when saving the sidebar', async () => {
+  const { result } = renderHook(() => useLayoutTabData('space-1'));
+  await act(async () => {
+    await result.current.saveStageSettings('stage-a', { sidebar: ['intent'] });
+  });
+
+  expect(upsertStage).toHaveBeenCalledExactlyOnceWith({
+    variables: { owner: 'space-1', input: { id: 'stage-a', settings: { sidebar: ['intent'] } } },
   });
 });

@@ -191,6 +191,11 @@
     "createSpaceDescription": "Comienza a colaborar creando tu primer espacio"
   },
   "pendingMemberships": {
+    "withdraw": {
+      "action": "Retirar la solicitud",
+      "description": "Puedes volver a solicitar el acceso a este espacio más adelante.",
+      "confirm": "Retirar"
+    },
     "title": "Membresías Pendientes",
     "empty": "No tienes invitaciones o solicitudes abiertas.",
     "loading": "Cargando membresías pendientes",

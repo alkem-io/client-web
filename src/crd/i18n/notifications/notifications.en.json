@@ -17,6 +17,10 @@
     },
     "all": "All",
     "retry": "Try again",
+    "media": {
+      "image": "Image",
+      "file": "Attachment"
+    },
     "purposes": {
       "message_received": "New message",
       "mention": "You were mentioned",

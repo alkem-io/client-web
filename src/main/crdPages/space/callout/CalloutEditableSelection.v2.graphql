@@ -1,0 +1,15 @@
+query CalloutEditableSelection($id: UUID!) {
+  post(id: $id) {
+    id
+    content {
+      ... on ContributorsContent {
+        selectedIds
+        contributors { id }
+      }
+      ... on SpacesContent {
+        selectedIds
+        spaces { id }
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { Bot, Building2, ExternalLink, MapPin, MoreHorizontal, User, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { CollapsibleTagList } from '@/crd/components/common/CollapsibleTagList';
+import { safeHttpUrl } from '@/crd/lib/safeHttpUrl';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Card, CardContent } from '@/crd/primitives/card';
@@ -67,6 +68,9 @@ export function ContributorCard({ contributor, onContributorClick, onMessage, cl
   const isOrg = contributor.type === 'organization';
   const isVc = contributor.type === 'virtualContributor';
   const href = contributor.href;
+  const websiteUrl = /^https?:\/\//i.test(contributor.websiteUrl ?? '')
+    ? safeHttpUrl(contributor.websiteUrl)
+    : undefined;
 
   const handleClick = (e: React.MouseEvent) => {
     if (href && onContributorClick) {
@@ -144,9 +148,9 @@ export function ContributorCard({ contributor, onContributorClick, onMessage, cl
           {/* Control cluster: website (organisations only), then the "…"
               actions menu — same outermost position on every card type. */}
           <div className="flex shrink-0 items-center gap-1">
-            {isOrg && contributor.websiteUrl && (
+            {isOrg && websiteUrl && (
               <a
-                href={contributor.websiteUrl}
+                href={websiteUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={t('contributors.card.website', { name: contributor.name })}

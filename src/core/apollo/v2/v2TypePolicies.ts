@@ -2,6 +2,7 @@ import type { FieldPolicy } from '@apollo/client';
 import { relayStylePagination, type StoreObject, type StoreValue } from '@apollo/client/utilities';
 import { isEqual } from 'lodash-es';
 import type { StrictTypedTypePolicies } from '@/core/apollo/generated-v2/apollo-helpers';
+import { RequestState } from '@/core/apollo/generated-v2/graphql-schema';
 
 // Id-less value objects embedded in one parent (Space.about, Space.can, Query.config …):
 // queries selecting different fields of the same embed merge instead of replacing each other.
@@ -38,8 +39,14 @@ const viewerStatusField = (field: string): FieldPolicy<StatusWrite, StoreValue> 
     const status = readField<StatusWrite>('pageStatus');
     const snapshot = status?.value as StoreObject | null | undefined;
     const latest = snapshot ? readField(field, snapshot) : snapshot;
-    if (existing && (latest === undefined || !status || existing.sequence > status.sequence)) return existing.value;
-    return latest ?? undefined;
+    const value =
+      existing && (latest === undefined || !status || existing.sequence > status.sequence)
+        ? existing.value
+        : (latest ?? undefined);
+    if (field === 'pendingApplications' && Array.isArray(value)) {
+      return value.filter(request => readField('state', request) !== RequestState.Cancelled);
+    }
+    return value;
   },
 });
 
@@ -69,6 +76,14 @@ const resolve: FieldPolicy<StoreObject | null> = {
 export const v2TypePolicies: StrictTypedTypePolicies = {
   ...Object.fromEntries(V2_MERGED_VALUE_TYPES.map(typeName => [typeName, { merge: true }])),
   Member: { keyFields: false },
+  MembershipRequest: {
+    fields: {
+      state: {
+        // Cancellation is terminal. A pending-list read begun before the mutation may finish after it.
+        merge: (existing, incoming) => (existing === RequestState.Cancelled ? existing : incoming),
+      },
+    },
+  },
   Viewer: {
     fields: {
       pageStatus: {
