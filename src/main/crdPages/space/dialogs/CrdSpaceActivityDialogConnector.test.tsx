@@ -282,4 +282,67 @@ describe('CrdSpaceActivityDialogConnector — comment and update text', () => {
     // One read per message: the live entry adds exactly one; the entries already read are not read again.
     expect(authedRequest).toHaveBeenCalledTimes(3);
   });
+
+  test('a comment deleted since the feed last showed it shows its label when the feed opens again', async () => {
+    const cache = createV2Cache();
+    cache.writeQuery({
+      query: NativeConfigurationDocument,
+      data: {
+        config: {
+          ...foundationTestData().config,
+          activityKinds: [{ __typename: 'ActivityKindInfo', type: 'post-comment' }],
+        },
+      },
+    });
+    const client = new ApolloClient({
+      cache,
+      link: new ApolloLink(
+        () =>
+          new Observable(observer => {
+            observer.next({
+              data: {
+                spaceActivity: {
+                  __typename: 'ActivityConnection',
+                  edges: [
+                    {
+                      __typename: 'ActivityEdge',
+                      cursor: 'a',
+                      node: activityNode('comment', 'post-comment', COMMENT, commentedPost),
+                    },
+                  ],
+                  pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: 'a' },
+                },
+              },
+            });
+            observer.complete();
+          })
+      ),
+    });
+    let redacted = false;
+    const authedRequest = vi.fn(async () => ({
+      event: {
+        ...roomEvent(POST_ROOM, COMMENT, redacted ? {} : { msgtype: 'm.text', body: 'Soon deleted' }),
+        ...(redacted && { unsigned: { redacted_because: { type: 'm.room.redaction' } } }),
+      },
+    }));
+    matrix.client = { getUserId: () => `@me:${HS}`, http: { authedRequest } };
+    onTestFinished(() => {
+      matrix.client = null;
+    });
+    const dialog = () => (
+      <ApolloProvider client={client}>
+        <CrdSpaceActivityDialogConnector open={true} onOpenChange={vi.fn()} spaceId="space" />
+      </ApolloProvider>
+    );
+    const rows = () => screen.queryAllByRole('listitem').map(row => row.textContent);
+
+    const first = render(dialog());
+    await waitFor(() => expect(rows()).toEqual(['Soon deleted']));
+    first.unmount();
+
+    redacted = true;
+    render(dialog());
+    await waitFor(() => expect(rows()).toEqual(['activity.iconLabel.CALLOUT_POST_COMMENT']));
+    expect(authedRequest).toHaveBeenCalledTimes(2);
+  });
 });
