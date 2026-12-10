@@ -64,11 +64,14 @@ export function nativeRouteData(resolution: Resolution): Partial<UrlResolverCont
   };
 }
 
-export function nativeClosestAncestor(resolution: Resolution): ClosestAncestor | undefined {
+// Legacy parity: with no readable space to return to, the redirect goes home.
+export function nativeClosestAncestor(resolution: Resolution): ClosestAncestor {
   const ancestor = resolution.closestReadable;
   const space =
     ancestor?.entityType === 'space'
       ? (ancestor as Extract<NonNullable<Resolution['closestReadable']>, { __typename: 'Space' }>)
       : undefined;
-  return space?.url ? { url: space.url, type: UrlType.Space, space: { id: space.id } } : undefined;
+  return space?.url
+    ? { url: space.url, type: UrlType.Space, space: { id: space.id } }
+    : { url: '/', type: UrlType.Home };
 }

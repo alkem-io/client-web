@@ -130,12 +130,12 @@ function UnresolvedRoute({
     if (notFound) log404NotFound({ logToConsole: false });
   }, [path, notFound]);
 
-  if (!isAuthenticated) return <Navigate to={`${AUTH_REQUIRED_PATH}${buildReturnUrlParam(path)}`} />;
-  const closestAncestor = nativeClosestAncestor(resolution);
+  // As legacy: only FORBIDDEN asks an anonymous visitor to sign in; NOT_FOUND redirects to the closest ancestor.
+  if (!isAuthenticated && !notFound) return <Navigate to={`${AUTH_REQUIRED_PATH}${buildReturnUrlParam(path)}`} />;
   return (
     <>
       <CrdRouteStatusView status={notFound ? 'notFound' : 'forbidden'} />
-      {closestAncestor && <AncestorRedirectDispatcher closestAncestor={closestAncestor} />}
+      <AncestorRedirectDispatcher closestAncestor={nativeClosestAncestor(resolution)} />
     </>
   );
 }

@@ -123,13 +123,15 @@ describe('legacy route context from native resolution', () => {
       })
     ).toMatchObject({ type: UrlType.InnovationPacks, innovationPackId: 'pack', templateId: 'template' });
   });
-  test('closest-ancestor navigation requires its actual returned URL', () => {
+  test('closest-ancestor navigation requires its actual returned URL, else goes home', () => {
+    const home = { url: '/', type: UrlType.Home };
+    expect(nativeClosestAncestor(resolution())).toEqual(home);
     expect(
       nativeClosestAncestor({
         ...resolution(),
         closestReadable: { __typename: 'Space', entityType: 'space', id: 'root', url: null },
       })
-    ).toBeUndefined();
+    ).toEqual(home);
     expect(
       nativeClosestAncestor({
         ...resolution(),
