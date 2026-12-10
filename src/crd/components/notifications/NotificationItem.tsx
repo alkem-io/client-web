@@ -32,7 +32,11 @@ export function NotificationItem({ notification, onClick, onRead, onUnread, onAr
       <button
         type="button"
         className="flex gap-3 flex-1 min-w-0 text-left bg-transparent border-none p-0 cursor-pointer"
-        onClick={() => onClick?.(notification)}
+        onClick={event => {
+          // A link inside the notice (such as a mention in its comment) opens its own target, not the notice's.
+          if (event.target instanceof Element && event.target.closest('a')) return;
+          onClick?.(notification);
+        }}
       >
         {/* Avatar */}
         <div className="shrink-0 mt-0.5 relative">

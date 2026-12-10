@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { NotificationCategory, NotificationState } from '@/core/apollo/generated-v2/graphql-schema';
+import { NotificationItem } from '@/crd/components/notifications/NotificationItem';
 import {
   PendingMembershipsDialogProvider,
   usePendingMembershipsDialog,
@@ -308,12 +309,54 @@ it.each([
   function Item() {
     const { t } = useTranslation('crd-notifications');
     const { t: common } = useTranslation();
-    return <>{notificationItem(notice, noticeContent(payload), undefined, matrix, t, common).description}</>;
+    return <>{notificationItem(notice, noticeContent(payload), undefined, matrix, t, common).comment}</>;
   }
   render(<Item />);
   expect(await screen.findByText(shown)).toBeVisible();
   expect(screen.queryByText('private-filename.pdf')).not.toBeInTheDocument();
   expect(fetchRoomEvent).toHaveBeenCalledExactlyOnceWith(`!${room}:matrix.test`, `$${message}`);
+});
+
+it.each([
+  ['a comment preview from its Matrix event', 'matrix'],
+  ['a contact message', 'contact'],
+])('shows %s as the italic comment, with the mention as a link', async (_, source) => {
+  const body = '[@Ann Lee](/user/ann) hello';
+  const room = '03851ac3-549d-4fce-afad-39237fd6c0e6';
+  const message = '452071d2-4280-46c4-989a-e2e1a05e4fb8';
+  const matrix = createClient({ baseUrl: 'https://matrix.test', userId: `@${state.actorId}:matrix.test` });
+  vi.spyOn(matrix, 'fetchRoomEvent').mockResolvedValue({
+    type: 'm.room.message',
+    content: { msgtype: 'm.text', body },
+  });
+  const payload =
+    source === 'matrix'
+      ? { refs: { rooms: [room], messages: [message] } }
+      : { message: body, refs: { actors: [state.actorId] } };
+  const notice = {
+    id: message,
+    type: 'mention',
+    state: NotificationState.Unread,
+    category: NotificationCategory.Messages,
+    createdAt: '2026-11-29T21:00:00Z',
+    payload,
+  };
+  const onClick = vi.fn();
+  function Item() {
+    const { t } = useTranslation('crd-notifications');
+    const { t: common } = useTranslation();
+    const item = notificationItem(notice, noticeContent(payload), undefined, matrix, t, common);
+    return <NotificationItem notification={item} onClick={onClick} />;
+  }
+  render(<Item />);
+  const link = await screen.findByRole('link', { name: '@Ann Lee' });
+  expect(link).toHaveAttribute('href', '/user/ann');
+  expect(link.closest('.italic')).toHaveTextContent('@Ann Lee hello');
+  link.addEventListener('click', event => event.preventDefault());
+  fireEvent.click(link);
+  expect(onClick).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('hello', { exact: false }));
+  expect(onClick).toHaveBeenCalledOnce();
 });
 
 it('opens a conversation notice in its chat and a comment notice at its post', () => {
