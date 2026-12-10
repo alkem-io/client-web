@@ -1,8 +1,9 @@
 import { Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ParkMode } from '@/core/apollo/generated-v2/graphql-schema';
+import type { ParkMode } from '@/core/apollo/generated-v2/graphql-schema';
 import { EndSentinel } from '@/crd/components/common/EndSentinel';
+import { ActorParkingDialog } from '@/crd/components/dialogs/ActorParkingDialog';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { SearchField } from '@/crd/forms/SearchField';
 import { cn } from '@/crd/lib/utils';
@@ -93,7 +94,6 @@ export function AdminSearchableTable<Row extends AdminTableRow>({
 }: AdminSearchableTableProps<Row>) {
   const { t } = useTranslation('crd-admin');
   const [pendingDelete, setPendingDelete] = useState<Row | null>(null);
-  const [removeActorData, setRemoveActorData] = useState(false);
 
   // Client-side "show more" state — reset only when the query changes (search
   // term / page size / mode), NOT on every render. Consumers pass a freshly
@@ -178,10 +178,7 @@ export function AdminSearchableTable<Row extends AdminTableRow>({
                             size="icon"
                             className="text-destructive hover:text-destructive"
                             aria-label={t('table.delete')}
-                            onClick={() => {
-                              setRemoveActorData(false);
-                              setPendingDelete(row);
-                            }}
+                            onClick={() => setPendingDelete(row)}
                           >
                             <Trash2 aria-hidden="true" className="size-4" />
                           </Button>
@@ -203,42 +200,32 @@ export function AdminSearchableTable<Row extends AdminTableRow>({
 
       <EndSentinel onVisible={canLoadMore && !loading ? handleLoadMore : undefined} />
 
-      <ConfirmationDialog
-        open={Boolean(pendingDelete)}
-        onOpenChange={open => {
-          if (!open) setPendingDelete(null);
-        }}
-        variant="destructive"
-        title={t('table.deleteTitle', { name: pendingDelete?.name ?? '' })}
-        description={t(
-          actorParking === 'admin'
-            ? 'table.parkActorDescription'
-            : actorParking === 'owner'
-              ? 'table.scrubActorDescription'
-              : 'table.deleteDescription'
-        )}
-        confirmLabel={t('table.delete')}
-        onConfirm={() => {
-          if (pendingDelete && actorParking) {
-            onDelete?.(pendingDelete, actorParking === 'owner' || removeActorData ? ParkMode.Scrub : ParkMode.Kept);
-          } else if (pendingDelete) {
-            onDelete?.(pendingDelete);
-          }
-          setPendingDelete(null);
-        }}
-      >
-        {actorParking === 'admin' && (
-          <label className="flex items-center gap-2 text-body">
-            <input
-              type="checkbox"
-              className="accent-primary"
-              checked={removeActorData}
-              onChange={event => setRemoveActorData(event.target.checked)}
-            />
-            {t('table.scrubActorOption')}
-          </label>
-        )}
-      </ConfirmationDialog>
+      {pendingDelete && actorParking ? (
+        <ActorParkingDialog
+          name={pendingDelete.name}
+          canKeepData={actorParking === 'admin'}
+          onClose={() => setPendingDelete(null)}
+          onConfirm={mode => {
+            onDelete?.(pendingDelete, mode);
+            setPendingDelete(null);
+          }}
+        />
+      ) : (
+        <ConfirmationDialog
+          open={Boolean(pendingDelete)}
+          onOpenChange={open => {
+            if (!open) setPendingDelete(null);
+          }}
+          variant="destructive"
+          title={t('table.deleteTitle', { name: pendingDelete?.name ?? '' })}
+          description={t('table.deleteDescription')}
+          confirmLabel={t('table.delete')}
+          onConfirm={() => {
+            if (pendingDelete) onDelete?.(pendingDelete);
+            setPendingDelete(null);
+          }}
+        />
+      )}
     </div>
   );
 }
