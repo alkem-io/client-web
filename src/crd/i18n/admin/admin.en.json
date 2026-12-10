@@ -33,7 +33,10 @@
     "empty": "No results found.",
     "delete": "Delete",
     "deleteTitle": "Delete {{name}}?",
-    "deleteDescription": "This action cannot be undone."
+    "deleteDescription": "This action cannot be undone.",
+    "parkActorDescription": "The user or organization loses access. Their data is kept unless you choose to remove it.",
+    "scrubActorOption": "Permanently remove personal data",
+    "scrubActorDescription": "Personal data will be permanently removed."
   },
   "columns": {
     "listed": "Listed",

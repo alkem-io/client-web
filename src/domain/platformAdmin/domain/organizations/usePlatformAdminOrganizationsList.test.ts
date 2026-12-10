@@ -74,7 +74,7 @@ describe('native organization administration', () => {
       await result.current.assignLicensePlan('account', 'plan');
       await result.current.revokeLicensePlan('account', 'plan');
     });
-    expect(park).toHaveBeenCalledWith({ variables: { id: 'org' } });
+    expect(park).toHaveBeenCalledWith({ variables: { id: 'org', mode: 'SCRUB' } });
     expect(assign).toHaveBeenCalledWith({ variables: { target: 'account', plan: 'plan' } });
     expect(revoke).toHaveBeenCalledWith({ variables: { id: 'assignment' } });
   });

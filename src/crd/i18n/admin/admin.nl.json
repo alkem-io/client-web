@@ -33,7 +33,10 @@
     "empty": "Geen resultaten gevonden.",
     "delete": "Verwijderen",
     "deleteTitle": "{{name}} verwijderen?",
-    "deleteDescription": "Deze actie kan niet ongedaan worden gemaakt."
+    "deleteDescription": "Deze actie kan niet ongedaan worden gemaakt.",
+    "parkActorDescription": "De gebruiker of organisatie verliest toegang. De gegevens blijven bewaard, tenzij je kiest om ze te verwijderen.",
+    "scrubActorOption": "Persoonsgegevens definitief verwijderen",
+    "scrubActorDescription": "Persoonsgegevens worden definitief verwijderd."
   },
   "columns": {
     "listed": "Vermeld",

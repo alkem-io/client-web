@@ -78,6 +78,28 @@ describe('AdminSearchableTable', () => {
     expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: '0' }));
   });
 
+  test('platform administrators can keep data and the next dialog starts with keep selected', async () => {
+    const onDelete = vi.fn();
+    render(
+      <AdminSearchableTable<Row>
+        {...baseProps}
+        rows={makeRows(1)}
+        paginationMode="server"
+        actorParking="admin"
+        onDelete={onDelete}
+      />
+    );
+    const open = () => userEvent.click(screen.getByRole('button', { name: 'table.delete' }));
+    await open();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'table.scrubActorOption' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'table.delete' }));
+    expect(onDelete).toHaveBeenLastCalledWith(expect.objectContaining({ id: '0' }), 'SCRUB');
+    await open();
+    expect(screen.getByRole('checkbox', { name: 'table.scrubActorOption' })).not.toBeChecked();
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'table.delete' }));
+    expect(onDelete).toHaveBeenLastCalledWith(expect.objectContaining({ id: '0' }), 'KEPT');
+  });
+
   test('canDelete gates the delete action per row', () => {
     render(
       <AdminSearchableTable<Row>

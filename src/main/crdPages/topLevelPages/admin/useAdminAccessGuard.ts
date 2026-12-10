@@ -33,7 +33,7 @@ export const useAdminAccessGuard = () => {
    * editor offered to a role that can edit none. (Slice B, T013: the legacy
    * `PLATFORM_ADMIN` catch-all is gone with the privilege.)
    */
-  const canChangeUserEmail = privileges.some(privilege => privilege === AuthorizationPrivilege.PlatformUsersAdmin);
+  const hasUsersAdmin = privileges.includes(AuthorizationPrivilege.PlatformUsersAdmin);
 
   /**
    * May the viewer read a user's email-change history?
@@ -56,5 +56,12 @@ export const useAdminAccessGuard = () => {
    */
   const canCreateOrganization = privileges.includes(AuthorizationPrivilege.CreateOrganization);
 
-  return { loading, isPlatformAdmin, canChangeUserEmail, canReadEmailChangeHistory, canCreateOrganization };
+  return {
+    loading,
+    isPlatformAdmin,
+    canChangeUserEmail: hasUsersAdmin,
+    canParkKeepingData: hasUsersAdmin,
+    canReadEmailChangeHistory,
+    canCreateOrganization,
+  };
 };

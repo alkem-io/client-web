@@ -33,7 +33,10 @@
     "empty": "Keine Ergebnisse gefunden.",
     "delete": "Löschen",
     "deleteTitle": "{{name}} löschen?",
-    "deleteDescription": "Diese Aktion kann nicht rückgängig gemacht werden."
+    "deleteDescription": "Diese Aktion kann nicht rückgängig gemacht werden.",
+    "parkActorDescription": "Der Benutzer oder die Organisation verliert den Zugriff. Die Daten bleiben erhalten, sofern Sie sie nicht löschen.",
+    "scrubActorOption": "Personenbezogene Daten dauerhaft löschen",
+    "scrubActorDescription": "Personenbezogene Daten werden dauerhaft gelöscht."
   },
   "columns": {
     "listed": "Gelistet",

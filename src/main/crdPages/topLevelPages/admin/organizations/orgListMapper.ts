@@ -33,6 +33,6 @@ export const mapOrganizationToRow = (item: SearchableListItem): AdminOrganizatio
     activeLicensePlanIds: item.activeLicensePlanIds ?? [],
     canEdit: orgPrivileges.includes('UPDATE'),
     canVerify: verificationPrivileges.includes('VERIFY_ORGANIZATION'),
-    canDelete: orgPrivileges.includes('DELETE'),
+    canDelete: orgPrivileges.includes('PARK_ACTOR_SCRUB'),
   };
 };

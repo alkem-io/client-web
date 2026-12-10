@@ -8,7 +8,7 @@ import {
   useNativeAdminRevokeAccountPlanMutation,
   useNativeAdminVerifyOrganizationMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import { VerificationState } from '@/core/apollo/generated-v2/graphql-schema';
+import { ParkMode, VerificationState } from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type { SearchableListItem } from '@/domain/shared/components/SearchableList/SearchableListTypes';
@@ -90,7 +90,7 @@ export const usePlatformAdminOrganizationsList = () => {
     organizations,
     searchTerm,
     onSearchTermChange,
-    onDelete: ({ id }: SearchableListItem) => park({ variables: { id } }),
+    onDelete: ({ id }: SearchableListItem, mode: ParkMode = ParkMode.Scrub) => park({ variables: { id, mode } }),
     handleVerification,
     licensePlans: plans.data?.plans ?? [],
     assignLicensePlan: (target: string, plan: string) => assign({ variables: { target, plan } }),
