@@ -1,5 +1,6 @@
+import { useApolloClient } from '@apollo/client';
 import type { EventType, MsgType, RelationType } from 'matrix-js-sdk';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AuthorizationPrivilege, VisualType } from '@/core/apollo/generated/graphql-schema';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
@@ -124,6 +125,17 @@ export function useCrdRoomComments({
       attachments: message.media ? [message.media] : [],
     };
   });
+  // The loaded thread counts what the server counts: comments and replies, without removed ones.
+  const liveCount = !open || timeline.loading || timeline.unavailable ? undefined : messages.length;
+  const apollo = useApolloClient();
+  // Every card and dialog reads this room's count from the cache; the server's value there dates from page load.
+  useEffect(() => {
+    if (liveCount === undefined) return;
+    apollo.cache.modify({
+      id: apollo.cache.identify({ __typename: 'Room', id: roomId }),
+      fields: { messageCount: () => liveCount },
+    });
+  }, [apollo, roomId, liveCount]);
   const mapped = mapRoomToCommentData(
     { messages, authorization: room?.authorization },
     { currentUserId: user?.id, t: tMain }
@@ -197,7 +209,16 @@ export function useCrdRoomComments({
   const [confirmDelete, deleting] = useLoadingState(async () => {
     if (!client || !matrixRoomId || !deleteId) return;
     try {
-      await client.redactEvent(matrixRoomId, deleteId);
+      const { event_id } = await client.redactEvent(matrixRoomId, deleteId);
+      // The removal is confirmed here; the thread shows it now instead of waiting for sync to deliver it.
+      timeline.acceptSentEvent?.({
+        eventId: event_id,
+        type: 'm.room.redaction',
+        sender: client.getUserId() ?? '',
+        timestamp: Date.now(),
+        content: {},
+        redacts: deleteId,
+      });
       setDeleteId(undefined);
     } catch {
       reportFailure();
@@ -320,7 +341,6 @@ export function useCrdRoomComments({
   return {
     thread,
     commentInput,
-    commentCount:
-      !open || timeline.loading || timeline.unavailable ? room?.messagesCount || undefined : comments.length,
+    commentCount: liveCount ?? (room?.messagesCount || undefined),
   };
 }

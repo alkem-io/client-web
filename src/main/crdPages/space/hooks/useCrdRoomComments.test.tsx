@@ -1,3 +1,4 @@
+import { InMemoryCache } from '@apollo/client';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -13,6 +14,7 @@ const sender = `@reader:${host}`;
 const client = {
   getUserId: () => sender,
   sendEvent: vi.fn(),
+  redactEvent: vi.fn(),
   getMediaConfig: vi.fn(),
   http: { authedRequest: vi.fn() },
 };
@@ -31,7 +33,14 @@ const harness = vi.hoisted(() => ({
   profileArgs: vi.fn(),
   mentionedUsers: vi.fn(),
 }));
+// A real cache, so the test reads the room's count the way every card and dialog does.
+const cache = new InMemoryCache();
+const cachedCount = () => (cache.extract()[`Room:${roomId}`] as { messageCount: number }).messageCount;
 
+vi.mock('@apollo/client', async importOriginal => ({
+  ...(await importOriginal<typeof import('@apollo/client')>()),
+  useApolloClient: () => ({ cache }),
+}));
 vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => client }));
 vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
   useNativeFoundation: () => ({
@@ -107,7 +116,7 @@ function Harness({
   privileges?: AuthorizationPrivilege[];
   onMessageContributor?: (contributor: { id: string }) => void;
 } = {}) {
-  const { thread, commentInput } = useCrdRoomComments({
+  const { thread, commentInput, commentCount } = useCrdRoomComments({
     roomId,
     room: { authorization: { myPrivileges: privileges } },
     onMessageContributor,
@@ -116,6 +125,7 @@ function Harness({
     <>
       {thread}
       <div data-testid="top-level">{commentInput}</div>
+      <output data-testid="count">{commentCount}</output>
     </>
   );
 }
@@ -126,6 +136,9 @@ beforeAll(() => {
 beforeEach(() => {
   client.getMediaConfig.mockReset().mockResolvedValue(sizeLimit);
   client.sendEvent.mockReset().mockResolvedValue(acknowledged);
+  client.redactEvent.mockReset().mockResolvedValue({ event_id: '$removal' });
+  // The count the server gave at page load.
+  cache.restore({ [`Room:${roomId}`]: { __typename: 'Room', id: roomId, messageCount: seeded.length } });
   client.http.authedRequest.mockReset().mockResolvedValue(media);
   notify.mockClear();
   harness.events = undefined;
@@ -349,4 +362,57 @@ it('shows your own reaction as soon as Matrix acknowledges it, before the next s
     'm.relates_to': { rel_type: 'm.annotation', event_id: '$root', key: '👍' },
   });
   await waitFor(() => expect(within(card('First comment')).getByRole('button', { name: /👍\s*2/ })).toBeTruthy());
+});
+
+const confirmDelete = async (text: string) => {
+  fireEvent.click(within(card(text)).getByRole('button', { name: 'comments.delete' }));
+  await act(async () =>
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'comments.delete' }))
+  );
+};
+
+it('removes a deleted comment as soon as Matrix confirms the removal, before the next sync', async () => {
+  render(<Harness />);
+  await confirmDelete('First comment');
+
+  expect(client.redactEvent).toHaveBeenCalledExactlyOnceWith(matrixRoomId, '$root');
+  expect(screen.queryByText('First comment')).not.toBeInTheDocument();
+  expect(screen.getByText('Other comment')).toBeVisible();
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+});
+
+it('keeps the comment and reports the failure when Matrix refuses the removal', async () => {
+  client.redactEvent.mockRejectedValueOnce(new Error('refused'));
+  render(<Harness />);
+  await confirmDelete('First comment');
+
+  expect(screen.getByText('First comment')).toBeVisible();
+  expect(notify).toHaveBeenCalledExactlyOnceWith('apollo.errors.network.generic', 'error');
+});
+
+it('updates the room count in the cache when a comment is added or removed', async () => {
+  render(<Harness />);
+  typeText(topLevel(), 'Third comment');
+  await clickSend(topLevel());
+  expect(screen.getByTestId('count')).toHaveTextContent('3');
+  expect(cachedCount()).toBe(3);
+
+  await confirmDelete('Third comment');
+  await confirmDelete('First comment');
+  expect(screen.getByTestId('count')).toHaveTextContent('1');
+  expect(cachedCount()).toBe(1);
+});
+
+it('counts a removed comment that still has replies as removed', async () => {
+  harness.events = [
+    ...seeded,
+    { ...baseEvent('$reply', 'A reply'), content: { msgtype: 'm.text', body: 'A reply', ...relation } },
+  ];
+  render(<Harness />);
+  await confirmDelete('First comment');
+
+  expect(screen.getByText('comments.deleted')).toBeVisible();
+  expect(screen.getByText('A reply')).toBeVisible();
+  expect(screen.getByTestId('count')).toHaveTextContent('2');
+  expect(cachedCount()).toBe(2);
 });
