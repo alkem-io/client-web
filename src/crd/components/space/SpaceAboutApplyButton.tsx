@@ -1,5 +1,5 @@
 import { Loader2, Plus, User } from 'lucide-react';
-import { forwardRef } from 'react';
+import { forwardRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
@@ -9,6 +9,7 @@ export type SpaceAboutApplyButtonProps = {
   isMember: boolean;
   isParentMember: boolean;
   isApplicationPending: boolean;
+  withdrawApplication?: ReactNode;
   userInvitation?: { id: string };
   isParentApplicationPending: boolean;
   canJoinCommunity: boolean;
@@ -35,6 +36,7 @@ export const SpaceAboutApplyButton = forwardRef<HTMLButtonElement, SpaceAboutApp
       isMember,
       isParentMember,
       isApplicationPending,
+      withdrawApplication,
       canJoinCommunity,
       canAcceptInvitation,
       canApplyToCommunity,
@@ -159,6 +161,7 @@ export const SpaceAboutApplyButton = forwardRef<HTMLButtonElement, SpaceAboutApp
     return (
       <div className={cn('w-full', className)}>
         {button}
+        {isApplicationPending && !loading && withdrawApplication}
         {!isAuthenticated && !loading && (
           <p className="text-caption text-muted-foreground mt-2 text-center">{t('about.signInHelper')}</p>
         )}

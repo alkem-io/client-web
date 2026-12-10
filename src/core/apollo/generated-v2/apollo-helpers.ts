@@ -175,6 +175,7 @@ export type AgentKeySpecifier = (
   | 'keywords'
   | 'kind'
   | 'knowledge'
+  | 'knowledgeContentsVisible'
   | 'knowledgeDescription'
   | 'knowledgeKind'
   | 'links'
@@ -201,6 +202,7 @@ export type AgentFieldPolicy = {
   keywords?: FieldPolicy<any> | FieldReadFunction<any>;
   kind?: FieldPolicy<any> | FieldReadFunction<any>;
   knowledge?: FieldPolicy<any> | FieldReadFunction<any>;
+  knowledgeContentsVisible?: FieldPolicy<any> | FieldReadFunction<any>;
   knowledgeDescription?: FieldPolicy<any> | FieldReadFunction<any>;
   knowledgeKind?: FieldPolicy<any> | FieldReadFunction<any>;
   links?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -580,6 +582,7 @@ export type ContributorsContentKeySpecifier = (
   | 'contributorDetails'
   | 'contributors'
   | 'counts'
+  | 'selectedIds'
   | 'settings'
   | ContributorsContentKeySpecifier
 )[];
@@ -587,6 +590,7 @@ export type ContributorsContentFieldPolicy = {
   contributorDetails?: FieldPolicy<any> | FieldReadFunction<any>;
   contributors?: FieldPolicy<any> | FieldReadFunction<any>;
   counts?: FieldPolicy<any> | FieldReadFunction<any>;
+  selectedIds?: FieldPolicy<any> | FieldReadFunction<any>;
   settings?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type CuratedItemKeySpecifier = ('node' | 'role' | 'sortOrder' | CuratedItemKeySpecifier)[];
@@ -2174,9 +2178,16 @@ export type SpaceMembershipFieldPolicy = {
   roles?: FieldPolicy<any> | FieldReadFunction<any>;
   space?: FieldPolicy<any> | FieldReadFunction<any>;
 };
-export type SpacesContentKeySpecifier = ('hasHiddenSpaces' | 'settings' | 'spaces' | SpacesContentKeySpecifier)[];
+export type SpacesContentKeySpecifier = (
+  | 'hasHiddenSpaces'
+  | 'selectedIds'
+  | 'settings'
+  | 'spaces'
+  | SpacesContentKeySpecifier
+)[];
 export type SpacesContentFieldPolicy = {
   hasHiddenSpaces?: FieldPolicy<any> | FieldReadFunction<any>;
+  selectedIds?: FieldPolicy<any> | FieldReadFunction<any>;
   settings?: FieldPolicy<any> | FieldReadFunction<any>;
   spaces?: FieldPolicy<any> | FieldReadFunction<any>;
 };

@@ -320,11 +320,8 @@ export function useLayoutTabData(spaceId: string): UseLayoutTabDataResult {
     id: string,
     patch: { name?: string; description?: string; settings?: Record<string, unknown> }
   ) => {
-    const stage = space?.stages?.find(item => item.id === id);
-    if (!stage) throw new Error('The stage is missing from the space');
-    await upsertStage({
-      variables: { owner: spaceId, input: { id, name: stage.name, description: stage.description, ...patch } },
-    });
+    if (!space?.stages?.some(stage => stage.id === id)) throw new Error('The stage is missing from the space');
+    await upsertStage({ variables: { owner: spaceId, input: { id, ...patch } } });
   };
 
   const saveStageDetails = (id: string, name: string, description: string) => writeStage(id, { name, description });

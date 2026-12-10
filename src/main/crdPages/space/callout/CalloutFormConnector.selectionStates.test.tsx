@@ -13,7 +13,7 @@
  * `mapFormToCalloutCreationInput` — the submitted value is computed in the
  * connector, not in the hook and not in the mapper.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
@@ -45,6 +45,9 @@ const harness = vi.hoisted(() => ({
   /** Which callout the edit dialog loads — the Spaces fixture by default. */
   editedCallout: undefined as unknown,
   contributorCandidatesError: undefined as Error | undefined,
+  editableSelection: undefined as unknown,
+  editableSelectionLoading: false,
+  selectionRead: vi.fn(),
   updatePost: vi.fn(),
   setReferences: vi.fn(),
   createCallout: vi.fn(),
@@ -117,6 +120,10 @@ const editedContributorsCallout = {
 
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
+  useCalloutEditableSelectionQuery: (options: { skip: boolean }) => {
+    harness.selectionRead(options);
+    return { data: harness.editableSelection, loading: !options.skip && harness.editableSelectionLoading };
+  },
   useCalloutFormSummaryQuery: () => ({ data: undefined, refetch: vi.fn() }),
   // the callout edit saves through the callout post's native writes
   useSettingsUpdateTemplatePostMutation: () => [harness.updatePost, { loading: false }],
@@ -303,6 +310,7 @@ vi.mock('./ResponseDefaultsConnector', () => ({ ResponseDefaultsConnector: () =>
 vi.mock('./TemplateImportConnector', () => ({ TemplateImportConnector: () => null }));
 
 const { CalloutFormConnector } = await import('./CalloutFormConnector');
+const { CalloutEditConnector } = await import('./CalloutEditConnector');
 
 // The spaces kind carries its own switch label since 084 T106; the
 // contributors kind keeps `forms.selection.label` (FR-021).
@@ -354,6 +362,9 @@ beforeEach(() => {
   harness.candidatesError = undefined;
   harness.editedCallout = editedCallout;
   harness.contributorCandidatesError = undefined;
+  harness.editableSelection = undefined;
+  harness.editableSelectionLoading = false;
+  harness.selectionRead.mockClear();
   harness.candidateRefetch = vi.fn();
   harness.submittedUpdates = [];
   harness.submittedCreations = [];
@@ -449,24 +460,125 @@ describe('CalloutFormConnector — the spaces selection is submitted unchanged (
   });
 });
 
-/**
- * The contributors chip keeps its client-side strip (the spaces one was deleted
- * outright by 084 T103), so for contributors the "unresolved" predicate is the
- * ONLY thing standing between a failed candidate query and a wiped selection:
- * an errored Apollo query reports `loading: false` with no data, every stored id
- * resolves ineligible against the empty membership map, and the strip submits
- * `[]`. The pair below is the discriminating case — the first test proves the
- * strip is genuinely live (so the second cannot pass by the strip being absent),
- * the second proves it is skipped when the query failed.
- */
-describe('CalloutFormConnector — the contributor selection and a failed candidate query', () => {
-  test('keeps a top-level-only member selected when a subspace callout is saved and reloaded', async () => {
+test.each([
+  {
+    fixture: editedContributorsCallout,
+    type: 'ContributorsContent',
+    collection: 'contributors',
+    visible: MEMBER,
+    stored: STORED_CONTRIBUTORS,
+  },
+  {
+    fixture: editedCallout,
+    type: 'SpacesContent',
+    collection: 'spaces',
+    visible: RESOLVABLE,
+    stored: STORED,
+  },
+])(
+  'fills the editor from the stored $type selection and writes only the explicit removal',
+  async ({ fixture, type, collection, visible, stored }) => {
+    const callout = fixture.lookup.callout;
+    const displayRead = {
+      ...callout,
+      settings: {
+        ...callout.settings,
+        framing: {
+          ...callout.settings.framing,
+          selection: { mode: CalloutSelectionMode.Custom, selectedIds: [visible] },
+        },
+      },
+    };
+    harness.editableSelection = {
+      post: {
+        id: callout.id,
+        content: {
+          __typename: type,
+          selectedIds: stored,
+          [collection]: [{ id: visible }],
+        },
+      },
+    };
+    render(
+      <CalloutEditConnector
+        open={true}
+        onOpenChange={vi.fn()}
+        calloutId={callout.id}
+        calloutsSetId="set-1"
+        editCallout={displayRead as never}
+      />
+    );
+    expect(harness.selectionRead).toHaveBeenLastCalledWith({
+      variables: { id: callout.id },
+      skip: false,
+      fetchPolicy: 'no-cache',
+    });
+
+    const unavailable = await screen.findByText('forms.selection.noLongerAvailable');
+    fireEvent.click(within(unavailable.closest('li') as HTMLElement).getByRole('button'));
+    await save();
+    expect(harness.setReferences).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        variables: { owner: callout.id, role: 'item', targets: [visible] },
+      })
+    );
+  }
+);
+
+test('keeps the editor draft when the callout refresh switches the selection mode to Custom', async () => {
+  const custom = editedCallout.lookup.callout;
+  const automatic = {
+    ...custom,
+    settings: {
+      ...custom.settings,
+      framing: {
+        ...custom.settings.framing,
+        selection: { mode: CalloutSelectionMode.Auto, selectedIds: [] },
+      },
+    },
+  };
+  const editor = (callout: typeof automatic | typeof custom) => (
+    <CalloutEditConnector
+      open={true}
+      onOpenChange={vi.fn()}
+      calloutId={callout.id}
+      calloutsSetId="set-1"
+      editCallout={callout as never}
+    />
+  );
+  const { rerender } = render(editor(automatic));
+  await waitFor(() => expect(screen.getByLabelText('forms.titleLabel')).toHaveValue('Our spaces'));
+  fireEvent.change(screen.getByLabelText('forms.titleLabel'), { target: { value: 'Our draft' } });
+
+  harness.editableSelectionLoading = true;
+  rerender(editor(custom));
+
+  expect(screen.getByLabelText('forms.titleLabel')).toHaveValue('Our draft');
+  expect(screen.queryByText('forms.selection.loading')).not.toBeInTheDocument();
+});
+
+describe('CalloutFormConnector — the saved contributor selection', () => {
+  test('keeps already-selected contributors when saving unrelated changes', async () => {
+    harness.editedCallout = editedContributorsCallout;
+    await renderEdit('Our people');
+    fireEvent.change(screen.getByLabelText('forms.titleLabel'), { target: { value: 'Our renamed roster' } });
+    await save();
+
+    expect(harness.updatePost).toHaveBeenCalledOnce();
+    expect(harness.setReferences).not.toHaveBeenCalled();
+    expect(harness.submittedUpdates[0].selectedIds).toEqual(STORED_CONTRIBUTORS);
+  });
+
+  test('removes only the unavailable contributor the editor removes', async () => {
     harness.subspaceId = 'host-subspace';
     harness.editedCallout = editedContributorsCallout;
     const { unmount } = await renderEdit('Our people');
+    const unavailable = screen.getByText('forms.selection.noLongerAvailable');
+    fireEvent.click(
+      within(unavailable.closest('li') as HTMLElement).getByRole('button', { name: 'forms.selection.removeAriaLabel' })
+    );
     await save();
 
-    expect(harness.updatePost.mock.calls[0][0].variables.settings).toEqual({ selection: { mode: 'custom' } });
     const { targets } = harness.setReferences.mock.calls[0][0].variables;
     expect(harness.setReferences.mock.calls[0][0].variables).toEqual({ owner: 'callout-1', role: 'item', targets });
     expect(targets).toEqual([MEMBER]);
@@ -485,26 +597,15 @@ describe('CalloutFormConnector — the contributor selection and a failed candid
     await renderEdit('Our people');
     expect(screen.getAllByText(MEMBER).length).toBeGreaterThan(0);
     expect(screen.queryByText('forms.selection.noLongerAvailable')).not.toBeInTheDocument();
-    await save();
-    expect(harness.submittedUpdates[1].selectedIds).toEqual([MEMBER]);
   });
 
-  test('a departed contributor IS stripped once the candidate set has resolved', async () => {
-    harness.editedCallout = editedContributorsCallout;
-    await renderEdit('Our people');
-    await save();
-
-    expect(harness.submittedUpdates).toHaveLength(1);
-    expect(harness.submittedUpdates[0].selectedIds).toEqual([MEMBER]);
-  });
-
-  test('but nothing is stripped when the candidate query has errored', async () => {
+  test('keeps the selection if the candidate query fails', async () => {
     harness.editedCallout = editedContributorsCallout;
     harness.contributorCandidatesError = new Error('Forbidden');
     await renderEdit('Our people');
     await save();
 
-    expect(harness.submittedUpdates).toHaveLength(1);
+    expect(harness.setReferences).not.toHaveBeenCalled();
     expect(harness.submittedUpdates[0].selectedIds).toEqual(STORED_CONTRIBUTORS);
   });
 });
