@@ -37,7 +37,7 @@ export function useAccountTabData(spaceId: string): UseAccountTabDataResult {
   // The support location is the native Config.links `support` entry, served through the config context.
   const { locations } = useConfig();
 
-  const url = space?.url ?? '';
+  const url = space?.url ? new URL(space.url, window.location.origin).href : '';
   const visibility = mapAccountVisibility(space?.status);
   const plan = space ? mapAccountPlan(space) : null;
   const host = space ? mapAccountHost(space) : null;

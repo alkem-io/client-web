@@ -77,6 +77,7 @@ describe('MembershipDetailDialogConnector (the requests row, A9.25)', () => {
             __typename: 'User',
             id: 'u1',
             actorType: 'user',
+            email: 'alice@example.org',
             url: '/user/u1',
             about: {
               ...aboutFacetFixture([

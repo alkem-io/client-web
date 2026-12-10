@@ -1,6 +1,5 @@
 import { ApolloClient, ApolloLink, ApolloProvider, InMemoryCache, Observable } from '@apollo/client';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { createClient } from 'matrix-js-sdk';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -16,7 +15,6 @@ import { chatSearch, noticeContent, notificationItem } from './notificationItem'
 
 const state = vi.hoisted(() => ({
   actorId: '7bd8d84a-6019-4be2-bc27-290847b93f89',
-  client: undefined as ReturnType<typeof import('matrix-js-sdk').createClient> | undefined,
   refresh: undefined as (() => void) | undefined,
 }));
 
@@ -25,7 +23,6 @@ vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
     data: { viewer: { actor: { id: state.actorId }, session: { authenticated: true } } },
   }),
 }));
-vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => state.client }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 function Bell() {
@@ -42,8 +39,6 @@ function Bell() {
 }
 
 it('refreshes the closed inbox on each pushed unread count and keeps the open list as it is read', async () => {
-  const matrix = createClient({ baseUrl: 'https://matrix.test' });
-  state.client = matrix;
   let unread = 1;
   let mention = true;
   const calls: boolean[] = [];
@@ -72,6 +67,8 @@ it('refreshes the closed inbox on each pushed unread count and keeps the open li
                                 state: 'UNREAD',
                                 createdAt: '2026-11-29T21:00:00Z',
                                 payload: {},
+                                messageText: null,
+                                messageMediaKind: null,
                               },
                             },
                           ]
@@ -122,7 +119,6 @@ it('refreshes the closed inbox on each pushed unread count and keeps the open li
   } finally {
     mounted.unmount();
     apollo.stop();
-    state.client = undefined;
   }
 });
 
@@ -130,11 +126,18 @@ it('offers newer notifications on the open panel and shows them only when asked 
   // jsdom has no scrolling: the panel scrolls its list back to the top when the offer is taken.
   const scrollTo = vi.fn();
   Object.defineProperty(Element.prototype, 'scrollTo', { configurable: true, value: scrollTo });
-  const matrix = createClient({ baseUrl: 'https://matrix.test' });
-  state.client = matrix;
   const notice = (id: string, createdAt: string) => ({
     cursor: id,
-    node: { id, category: 'MESSAGES', type: 'mention', state: 'UNREAD', createdAt, payload: {} },
+    node: {
+      id,
+      category: 'MESSAGES',
+      type: 'mention',
+      state: 'UNREAD',
+      createdAt,
+      payload: {},
+      messageText: null,
+      messageMediaKind: null,
+    },
   });
   const older = notice('9fd527da-8591-458f-8463-d843709fc089', '2026-11-29T21:00:00Z');
   const newer = notice('b1c5b3a4-5e1b-4f8e-9a52-7c1d2e3f4a5b', '2026-11-29T22:00:00Z');
@@ -184,7 +187,6 @@ it('offers newer notifications on the open panel and shows them only when asked 
   } finally {
     mounted.unmount();
     apollo.stop();
-    state.client = undefined;
     Reflect.deleteProperty(Element.prototype, 'scrollTo');
   }
 });
@@ -193,7 +195,7 @@ function Location() {
   return <output>{useLocation().pathname}</output>;
 }
 
-it('renders contact text with a permitted face and opens its current destination', async () => {
+it('renders page text and contact text with a permitted face and opens the destination', async () => {
   const contact = '03851ac3-549d-4fce-afad-39237fd6c0e6';
   const privateActor = '452071d2-4280-46c4-989a-e2e1a05e4fb8';
   const id = '9fd527da-8591-458f-8463-d843709fc089';
@@ -205,6 +207,8 @@ it('renders contact text with a permitted face and opens its current destination
     type: 'message_received',
     state: 'UNREAD',
     createdAt: '2026-11-29T21:00:00Z',
+    messageText: null,
+    messageMediaKind: null,
   };
   const apollo = new ApolloClient({
     cache: new InMemoryCache({ possibleTypes: { Node: ['User'], Actor: ['User'] } }),
@@ -230,7 +234,13 @@ it('renders contact text with a permitted face and opens its current destination
                         },
                         {
                           cursor: 'second',
-                          node: { ...notice, id: privateActor, payload: { refs: { actors: [privateActor] } } },
+                          node: {
+                            ...notice,
+                            id: privateActor,
+                            payload: { refs: { actors: [privateActor] } },
+                            messageText: 'A **page comment**',
+                            messageMediaKind: null,
+                          },
                         },
                       ],
                     },
@@ -276,6 +286,7 @@ it('renders contact text with a permitted face and opens its current destination
   try {
     fireEvent.click(await screen.findByRole('button', { name: 'Unread 1' }));
     expect((await screen.findByText('contact body')).tagName).toBe('STRONG');
+    expect(screen.getByText('page comment').tagName).toBe('STRONG');
     expect(await screen.findByText('notifications.purposes.message_received · Contact Sender')).toBeVisible();
     expect(screen.getByText('notifications.purposes.message_received')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Contact Sender/ }));
@@ -290,62 +301,36 @@ it('renders contact text with a permitted face and opens its current destination
 });
 
 it.each([
-  [{ msgtype: 'm.file', body: 'private-filename.pdf' }, 'Attachment'],
-  [{ msgtype: 'm.image', body: 'A **meaningful caption**', filename: 'private-filename.pdf' }, 'meaningful caption'],
-])('previews a room attachment through its Matrix event', async (content, shown) => {
-  const room = '03851ac3-549d-4fce-afad-39237fd6c0e6';
-  const message = '452071d2-4280-46c4-989a-e2e1a05e4fb8';
-  const matrix = createClient({ baseUrl: 'https://matrix.test', userId: `@${state.actorId}:matrix.test` });
-  const fetchRoomEvent = vi.spyOn(matrix, 'fetchRoomEvent').mockResolvedValue({ type: 'm.room.message', content });
-  const payload = { refs: { rooms: [room], messages: [message] } };
-  const notice = {
-    id: message,
-    type: 'mention',
-    state: NotificationState.Unread,
-    category: NotificationCategory.Messages,
-    createdAt: '2026-11-29T21:00:00Z',
-    payload,
-  };
-  function Item() {
-    const { t } = useTranslation('crd-notifications');
-    const { t: common } = useTranslation();
-    return <>{notificationItem(notice, noticeContent(payload), undefined, matrix, t, common).comment}</>;
-  }
-  render(<Item />);
-  expect(await screen.findByText(shown)).toBeVisible();
-  expect(screen.queryByText('private-filename.pdf')).not.toBeInTheDocument();
-  expect(fetchRoomEvent).toHaveBeenCalledExactlyOnceWith(`!${room}:matrix.test`, `$${message}`);
-});
-
-it.each([
-  ['a comment preview from its Matrix event', 'matrix'],
-  ['a contact message', 'contact'],
-])('shows %s as the italic comment, with the mention as a link', async (_, source) => {
+  ['mention', 'page'],
+  ['comment_reply', 'page'],
+  ['organization_mention', 'page'],
+  ['user_conversation_message_direct', 'page'],
+  ['user_conversation_message_group', 'page'],
+  ['space_collaboration_callout_comment', 'page'],
+  ['message_received', 'contact'],
+])('shows %s text as the italic comment, with the mention as a link', async (type, source) => {
   const body = '[@Ann Lee](/user/ann) hello';
   const room = '03851ac3-549d-4fce-afad-39237fd6c0e6';
   const message = '452071d2-4280-46c4-989a-e2e1a05e4fb8';
-  const matrix = createClient({ baseUrl: 'https://matrix.test', userId: `@${state.actorId}:matrix.test` });
-  vi.spyOn(matrix, 'fetchRoomEvent').mockResolvedValue({
-    type: 'm.room.message',
-    content: { msgtype: 'm.text', body },
-  });
   const payload =
-    source === 'matrix'
+    source === 'page'
       ? { refs: { rooms: [room], messages: [message] } }
       : { message: body, refs: { actors: [state.actorId] } };
   const notice = {
     id: message,
-    type: 'mention',
+    type,
     state: NotificationState.Unread,
     category: NotificationCategory.Messages,
     createdAt: '2026-11-29T21:00:00Z',
     payload,
+    messageText: source === 'page' ? body : null,
+    messageMediaKind: null,
   };
   const onClick = vi.fn();
   function Item() {
     const { t } = useTranslation('crd-notifications');
     const { t: common } = useTranslation();
-    const item = notificationItem(notice, noticeContent(payload), undefined, matrix, t, common);
+    const item = notificationItem(notice, noticeContent(payload), new Map(), t, common);
     return <NotificationItem notification={item} onClick={onClick} />;
   }
   render(<Item />);
@@ -372,12 +357,12 @@ it('opens a conversation notice in its chat and a comment notice at its post', (
     '3e8e5bab-9f4c-4dbb-8d76-5c7c3faa4d44',
   ];
   expect(noticeContent({ refs: { actors: [actor], rooms: [room], messages: [message] } })).toMatchObject({
-    face: actor,
+    actor,
     destination: undefined,
     chat: room,
   });
   expect(noticeContent({ refs: { actors: [actor], rooms: [room], messages: [message], posts: [post] } })).toMatchObject(
-    { face: actor, destination: post, chat: undefined }
+    { actor, destination: post, chat: undefined }
   );
   expect(noticeContent({ refs: { actors: [actor] } })).toMatchObject({ destination: actor, chat: undefined });
 });
@@ -496,6 +481,8 @@ it.each([true, false])('opens the current invitation or uses the historical Spac
                             state: NotificationState.Read,
                             createdAt: '2026-12-01T00:00:00Z',
                             payload: { refs: { requests: [request], spaces: [space] } },
+                            messageText: null,
+                            messageMediaKind: null,
                           },
                         },
                       ],

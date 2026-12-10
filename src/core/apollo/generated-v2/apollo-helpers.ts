@@ -60,6 +60,7 @@ export type ActivityKeySpecifier = (
   | 'actor'
   | 'createdAt'
   | 'id'
+  | 'messageText'
   | 'payload'
   | 'space'
   | 'subject'
@@ -70,6 +71,7 @@ export type ActivityFieldPolicy = {
   actor?: FieldPolicy<any> | FieldReadFunction<any>;
   createdAt?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
+  messageText?: FieldPolicy<any> | FieldReadFunction<any>;
   payload?: FieldPolicy<any> | FieldReadFunction<any>;
   space?: FieldPolicy<any> | FieldReadFunction<any>;
   subject?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1338,6 +1340,8 @@ export type NotificationKeySpecifier = (
   | 'category'
   | 'createdAt'
   | 'id'
+  | 'messageMediaKind'
+  | 'messageText'
   | 'payload'
   | 'readAt'
   | 'state'
@@ -1348,6 +1352,8 @@ export type NotificationFieldPolicy = {
   category?: FieldPolicy<any> | FieldReadFunction<any>;
   createdAt?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
+  messageMediaKind?: FieldPolicy<any> | FieldReadFunction<any>;
+  messageText?: FieldPolicy<any> | FieldReadFunction<any>;
   payload?: FieldPolicy<any> | FieldReadFunction<any>;
   readAt?: FieldPolicy<any> | FieldReadFunction<any>;
   state?: FieldPolicy<any> | FieldReadFunction<any>;
