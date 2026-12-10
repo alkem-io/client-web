@@ -1,6 +1,7 @@
 import type { ClosestAncestor } from '@/core/40XErrorHandler/40XErrors';
 import { SpaceLevel, UrlType } from '@/core/apollo/generated/graphql-schema';
 import { type NativeRouteResolutionQuery, SpaceKind } from '@/core/apollo/generated-v2/graphql-schema';
+import { ROUTE_HOME } from '@/domain/platform/routes/constants';
 import type { UrlResolverContextValue } from '../UrlResolverProvider';
 
 type Resolution = NativeRouteResolutionQuery['resolve'];
@@ -64,7 +65,7 @@ export function nativeRouteData(resolution: Resolution): Partial<UrlResolverCont
   };
 }
 
-// Legacy parity: with no readable space to return to, the redirect goes home.
+// With no readable space to return to, the redirect goes to the in-app home page (the same target as "Go home").
 export function nativeClosestAncestor(resolution: Resolution): ClosestAncestor {
   const ancestor = resolution.closestReadable;
   const space =
@@ -73,5 +74,5 @@ export function nativeClosestAncestor(resolution: Resolution): ClosestAncestor {
       : undefined;
   return space?.url
     ? { url: space.url, type: UrlType.Space, space: { id: space.id } }
-    : { url: '/', type: UrlType.Home };
+    : { url: ROUTE_HOME, type: UrlType.Home };
 }
