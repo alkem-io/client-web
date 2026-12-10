@@ -67,6 +67,8 @@ describe('MemoContributionAddConnector signing origin', () => {
       expect(state.memoDialogProps).toEqual(
         expect.objectContaining({
           memoId: 'memo-1',
+          // The response's name as typed titles the editor: the document serves none of its own.
+          fallbackTitle: 'callout.defaultMemoName',
           signingOrigin: {
             kind: 'contribution',
             calloutId: 'callout-1',

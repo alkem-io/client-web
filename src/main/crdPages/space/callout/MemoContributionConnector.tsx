@@ -6,6 +6,8 @@ type MemoContributionConnectorProps = {
   calloutId: string;
   contributionId: string;
   memoId: string;
+  /** The response's name, shown as the memo dialog's title. */
+  title?: string;
   onClose: () => void;
   refreshAfterSigningAttemptId?: string;
   editorMountKey?: string;
@@ -17,6 +19,7 @@ export function MemoContributionConnector({
   calloutId,
   contributionId,
   memoId,
+  title,
   onClose,
   refreshAfterSigningAttemptId,
   editorMountKey,
@@ -38,6 +41,7 @@ export function MemoContributionConnector({
     <CrdMemoDialog
       open={open}
       memoId={memoId}
+      fallbackTitle={title}
       isContribution={true}
       refreshAfterSigningAttemptId={refreshAfterSigningAttemptId}
       signingOrigin={{ kind: 'contribution', calloutId, contributionId }}
