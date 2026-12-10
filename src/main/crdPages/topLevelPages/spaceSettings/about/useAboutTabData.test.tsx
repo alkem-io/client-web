@@ -180,6 +180,15 @@ const SDGS_TEMPLATE: ClassificationTemplateOptionData = {
 const spaceResult = { __typename: 'Space', id: SPACE_ID };
 
 describe('useAboutTabData — native read', () => {
+  it('puts a tag the server repeats on the form once', async () => {
+    const served = about([]);
+    const fixture = renderAbout({
+      SpaceSettingsAbout: [{ ...served, node: { ...served.node, tags: ['green', 'blue', 'green'] } } as typeof served],
+    });
+    await waitFor(() => expect(fixture.result.current.values).not.toBeNull());
+    expect(fixture.result.current.values?.tags).toEqual(['green', 'blue']);
+  });
+
   it('maps the one native space read onto the form, the purpose facet and the slot limits included', async () => {
     const fixture = renderAbout(
       { SpaceSettingsAbout: [about([classification('entry-1', { selected: ['entry-1-water'], visible: false })])] },
