@@ -392,6 +392,8 @@
     "empty": {
       "title": "Keine Unterbereiche gefunden",
       "description": "Keine Unterbereiche entsprechen Ihrer aktuellen Suche oder Ihrem Filter.",
+      "noneTitle": "Noch keine Unterbereiche",
+      "noneDescription": "Hier gibt es noch keine Unterbereiche.",
       "clearFilters": "Filter zurücksetzen"
     },
     "expandedCard": {

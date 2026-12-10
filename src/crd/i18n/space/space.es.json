@@ -392,6 +392,8 @@
     "empty": {
       "title": "No se encontraron subespacios",
       "description": "Ningún subespacio coincide con tu búsqueda o filtro actual.",
+      "noneTitle": "Aún no hay subespacios",
+      "noneDescription": "Todavía no hay subespacios que mostrar aquí.",
       "clearFilters": "Borrar filtros"
     },
     "expandedCard": {
