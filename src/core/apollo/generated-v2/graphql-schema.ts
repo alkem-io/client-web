@@ -25932,6 +25932,8 @@ export type NativeUserPageFaceQuery = {
     | {
         __typename?: 'User';
         url?: string | null;
+        skills?: Array<string>;
+        keywords?: Array<string>;
         id: string;
         can?: { __typename?: 'ActorCan'; message: boolean };
         memberships?: Array<{

@@ -26427,6 +26427,8 @@ export const NativeUserPageFaceDocument = gql`
     id
     ... on User {
       url
+      skills @include(if: $details)
+      keywords @include(if: $details)
       can @include(if: $details) {
         message
       }
