@@ -17,7 +17,6 @@ import {
   type V2InboxQueryVariables,
 } from '@/core/apollo/generated-v2/graphql-schema';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
-import { useMatrixClient } from '@/core/matrix/activeClient';
 import useNavigate from '@/core/routing/useNavigate';
 import { NotificationsPanel } from '@/crd/components/notifications/NotificationsPanel';
 import {
@@ -52,7 +51,6 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
   const actorId = !foundation.error && viewer?.session.authenticated ? viewer.actor?.id : undefined;
   const { t } = useTranslation('crd-notifications');
   const { t: tCommon } = useTranslation();
-  const client = useMatrixClient();
   const apollo = useApolloClient();
   const navigate = useNavigate();
   const activeActor = useRef(actorId);
@@ -120,7 +118,15 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
     !!newest &&
     !notices.some(({ node }) => node.id === newest.id) &&
     (!listedNewest || new Date(newest.createdAt).getTime() > new Date(listedNewest).getTime());
-  const faceIds = [...new Set(notices.flatMap(({ content }) => (content.face ? [content.face] : [])))];
+  const faceIds = [
+    ...new Set(
+      notices.flatMap(({ content }) =>
+        [content.actor, content.target, content.post, content.organization, content.space].filter(
+          id => id !== undefined
+        )
+      )
+    ),
+  ];
   const faces = useV2InboxFacesQuery({
     skip: !actorPanel?.open || faceIds.length === 0,
     variables: { ids: faceIds },
@@ -194,9 +200,7 @@ export function NativeInboxProvider({ children }: { children: ReactNode }) {
         <NotificationsPanel
           open={true}
           onClose={() => setPanel({ ...actorPanel, open: false })}
-          items={notices.map(({ node, content }) =>
-            notificationItem(node, content, content.face ? faceById.get(content.face) : undefined, client, t, tCommon)
-          )}
+          items={notices.map(({ node, content }) => notificationItem(node, content, faceById, t, tCommon))}
           settingsHref={buildUserNotificationSettingsUrl()}
           filters={inboxGroupKeys.map(key => ({
             key,

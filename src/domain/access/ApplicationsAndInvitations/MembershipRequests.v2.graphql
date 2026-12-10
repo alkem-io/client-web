@@ -42,6 +42,7 @@ fragment MembershipRequestRow on MembershipRequest {
     id
     actorType
     url
+    ... on User { email }
     about {
       displayName
       location

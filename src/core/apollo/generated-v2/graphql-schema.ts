@@ -78,6 +78,8 @@ export type Activity = {
   actor?: Maybe<Actor>;
   createdAt: Scalars['DateTime']['output'];
   id: Scalars['UUID']['output'];
+  /** The current comment or space update text, if available. */
+  messageText?: Maybe<Scalars['String']['output']>;
   payload: Scalars['JSON']['output'];
   space?: Maybe<Space>;
   subject?: Maybe<Node>;
@@ -1772,6 +1774,10 @@ export type Notification = {
   category: NotificationCategory;
   createdAt: Scalars['DateTime']['output'];
   id: Scalars['UUID']['output'];
+  /** The attachment kind for a message that carries media. */
+  messageMediaKind?: Maybe<NotificationMessageMediaKind>;
+  /** The current comment or space update text, if available. */
+  messageText?: Maybe<Scalars['String']['output']>;
   payload: Scalars['JSON']['output'];
   readAt?: Maybe<Scalars['DateTime']['output']>;
   state: NotificationState;
@@ -1822,6 +1828,13 @@ export type NotificationKindInfoDebounceArgs = {
   channel: Scalars['String']['input'];
 };
 
+export const NotificationMessageMediaKind = {
+  File: 'FILE',
+  Image: 'IMAGE',
+} as const;
+
+export type NotificationMessageMediaKind =
+  (typeof NotificationMessageMediaKind)[keyof typeof NotificationMessageMediaKind];
 export type NotificationRecipientFace = {
   __typename?: 'NotificationRecipientFace';
   displayName?: Maybe<Scalars['String']['output']>;
@@ -4866,6 +4879,7 @@ export type MembershipRequestRowFragment = {
       }
     | {
         __typename?: 'User';
+        email?: string | null;
         id: string;
         actorType: string;
         url?: string | null;
@@ -4942,6 +4956,7 @@ export type MembershipRequestsQuery = {
             }
           | {
               __typename?: 'User';
+              email?: string | null;
               id: string;
               actorType: string;
               url?: string | null;
@@ -5032,7 +5047,7 @@ export type ActivityCreatedSubscription = {
     id: string;
     type: string;
     createdAt: string;
-    payload: unknown;
+    messageText?: string | null;
     actor?:
       | {
           __typename?: 'Agent';
@@ -5125,7 +5140,6 @@ export type ActivityCreatedSubscription = {
             url?: string | null;
             about: { __typename?: 'About'; displayName?: string | null };
           } | null;
-          room?: { __typename?: 'Room'; id: string } | null;
         }
       | { __typename?: 'Room'; id: string; entityType: string }
       | {
@@ -5687,6 +5701,7 @@ export type ResponseCreatedSubscription = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -6381,6 +6396,7 @@ export type PollVoteMutation = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -6896,6 +6912,7 @@ export type PollAddOptionMutation = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -7411,6 +7428,7 @@ export type PollUpdateOptionsMutation = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -7925,6 +7943,7 @@ export type PollPostChangedSubscription = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -8453,6 +8472,12 @@ export type PostDetailQuery = {
                   description?: string | null;
                   avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                   card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                  purpose: Array<{
+                    __typename?: 'AboutFacet';
+                    namespace: string;
+                    name: string;
+                    value?: unknown | null;
+                  }>;
                 };
                 leads?: Array<
                   | {
@@ -11771,6 +11796,7 @@ export type NativeAdminUsersQueryVariables = Exact<{
   first: Scalars['Int']['input'];
   after?: InputMaybe<Scalars['String']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
+  withPlans: Scalars['Boolean']['input'];
 }>;
 
 export type NativeAdminUsersQuery = {
@@ -11807,7 +11833,7 @@ export type NativeAdminUsersQuery = {
             account?: {
               __typename?: 'AccountSummary';
               id: string;
-              planAssignments: Array<{
+              planAssignments?: Array<{
                 __typename?: 'PlanAssignment';
                 id: string;
                 plan: { __typename?: 'Plan'; id: string };
@@ -14158,6 +14184,12 @@ export type SpacePageWithPostQuery = {
                   description?: string | null;
                   avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                   card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                  purpose: Array<{
+                    __typename?: 'AboutFacet';
+                    namespace: string;
+                    name: string;
+                    value?: unknown | null;
+                  }>;
                 };
                 leads?: Array<
                   | {
@@ -15396,6 +15428,12 @@ export type SpacePostResponsesQuery = {
                       value?: unknown | null;
                     }>;
                     card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                    purpose: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                   leads?: Array<
                     | {
@@ -16097,6 +16135,12 @@ export type SpaceTreeQuery = {
                         value?: unknown | null;
                       }>;
                       card: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
+                      purpose: Array<{
                         __typename?: 'AboutFacet';
                         namespace: string;
                         name: string;
@@ -17486,6 +17530,7 @@ export type PostBodyFragment = {
             description?: string | null;
             avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
           leads?: Array<
             | {
@@ -17934,6 +17979,7 @@ export type PostCardFragment = {
             description?: string | null;
             avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
           leads?: Array<
             | {
@@ -18382,6 +18428,7 @@ export type PostDetailFragment = {
             description?: string | null;
             avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
           leads?: Array<
             | {
@@ -19670,7 +19717,7 @@ export type V2DashboardActivityQuery = {
         id: string;
         type: string;
         createdAt: string;
-        payload: unknown;
+        messageText?: string | null;
         actor?:
           | {
               __typename?: 'Agent';
@@ -19763,7 +19810,6 @@ export type V2DashboardActivityQuery = {
                 url?: string | null;
                 about: { __typename?: 'About'; displayName?: string | null };
               } | null;
-              room?: { __typename?: 'Room'; id: string } | null;
             }
           | { __typename?: 'Room'; id: string; entityType: string }
           | {
@@ -19806,7 +19852,7 @@ export type SpaceRecentActivityQuery = {
         id: string;
         type: string;
         createdAt: string;
-        payload: unknown;
+        messageText?: string | null;
         actor?:
           | {
               __typename?: 'Agent';
@@ -19899,7 +19945,6 @@ export type SpaceRecentActivityQuery = {
                 url?: string | null;
                 about: { __typename?: 'About'; displayName?: string | null };
               } | null;
-              room?: { __typename?: 'Room'; id: string } | null;
             }
           | { __typename?: 'Room'; id: string; entityType: string }
           | {
@@ -19929,7 +19974,7 @@ export type NativeActivityFeedItemFragment = {
   id: string;
   type: string;
   createdAt: string;
-  payload: unknown;
+  messageText?: string | null;
   actor?:
     | {
         __typename?: 'Agent';
@@ -20022,7 +20067,6 @@ export type NativeActivityFeedItemFragment = {
           url?: string | null;
           about: { __typename?: 'About'; displayName?: string | null };
         } | null;
-        room?: { __typename?: 'Room'; id: string } | null;
       }
     | { __typename?: 'Room'; id: string; entityType: string }
     | {
@@ -26002,6 +26046,8 @@ export type V2InboxQuery = {
         state: NotificationState;
         createdAt: string;
         payload: unknown;
+        messageText?: string | null;
+        messageMediaKind?: NotificationMessageMediaKind | null;
       };
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };

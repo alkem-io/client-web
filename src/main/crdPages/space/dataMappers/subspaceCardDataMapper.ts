@@ -4,6 +4,7 @@ import type { SpaceCardData, SpaceLead } from '@/crd/components/space/SpaceCard'
 import { excerptVisibility } from '@/crd/lib/markdownExcerpt';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
+import { type AboutFacet, facetPurpose } from '@/domain/space/about/aboutFacets';
 import { getInitials } from './spacePageDataMapper';
 
 type SubspaceQueryData = {
@@ -163,5 +164,24 @@ export function nativeSubspaceCard(space: NativeSubspaceCardFragment, showPins: 
     isMember: space.membership?.roles.includes('member'),
     isPinned: showPins && Boolean(space.pinned),
     status: space.status.toLowerCase(),
+  };
+}
+
+/**
+ * The expanded-card excerpt fields of a natively served space: `what` is the About
+ * description (never the tagline, which the card's `description` slot carries), `why`
+ * and `who` come from the core purpose facet. Section visibility is decided here, once
+ * where the data is shaped, so the expanded list never parses markdown inside a render.
+ */
+export function nativeSubspaceExcerpt(about: {
+  description?: string | null;
+  purpose?: readonly AboutFacet[] | null;
+}): Pick<SpaceCardData, 'what' | 'why' | 'who' | 'sectionVisibility'> {
+  const purpose = facetPurpose(about.purpose);
+  return {
+    what: about.description ?? undefined,
+    why: purpose?.why ?? undefined,
+    who: purpose?.who ?? undefined,
+    sectionVisibility: excerptVisibility(about.description, purpose?.why, purpose?.who),
   };
 }

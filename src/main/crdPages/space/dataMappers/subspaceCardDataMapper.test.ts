@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { SpaceSortMode, SpaceVisibility } from '@/core/apollo/generated/graphql-schema';
-import { mapSubspacesToCardDataList } from './subspaceCardDataMapper';
+import { mapSubspacesToCardDataList, nativeSubspaceExcerpt } from './subspaceCardDataMapper';
 
 const baseSubspace = {
   id: 'sub-1',
@@ -67,5 +67,31 @@ describe('mapSubspacesToCardDataList — expanded-card excerpt fields', () => {
     expect(card.href).toBe('/space/alpha');
     expect(card.status).toBe('active');
     expect(card.leads).toEqual([]);
+  });
+});
+
+describe('nativeSubspaceExcerpt — expanded-card excerpt fields of a natively served space', () => {
+  const purpose = [{ namespace: 'core', name: 'purpose', value: { why: 'WHY', who: 'WHO' } }];
+
+  test('what is the About description; why and who come from the core purpose facet', () => {
+    const excerpt = nativeSubspaceExcerpt({ description: 'WHAT', purpose });
+    expect(excerpt.what).toBe('WHAT');
+    expect(excerpt.why).toBe('WHY');
+    expect(excerpt.who).toBe('WHO');
+    expect(excerpt.sectionVisibility).toEqual({ what: true, why: true, who: true });
+  });
+
+  test('a section with nothing visible is hidden, so an all-empty space falls back to the compact card', () => {
+    const partial = nativeSubspaceExcerpt({
+      description: 'WHAT',
+      purpose: [{ namespace: 'core', name: 'purpose', value: { why: '![only an image](x.png)', who: '' } }],
+    });
+    expect(partial.sectionVisibility).toEqual({ what: true, why: false, who: false });
+
+    const empty = nativeSubspaceExcerpt({ description: null, purpose: [] });
+    expect(empty.what).toBeUndefined();
+    expect(empty.why).toBeUndefined();
+    expect(empty.who).toBeUndefined();
+    expect(empty.sectionVisibility).toEqual({ what: false, why: false, who: false });
   });
 });
