@@ -206,10 +206,20 @@ export async function markdownToHtml(markdown: string): Promise<string> {
   return String(result);
 }
 
-export async function htmlToMarkdown(html: string): Promise<string> {
+/**
+ * Loads the HTML → markdown converter and returns it as a synchronous function.
+ * Only the loading is asynchronous: every plugin in the pipeline is synchronous,
+ * so a caller that has loaded it once can convert without yielding.
+ */
+export async function loadHtmlToMarkdown(): Promise<(html: string) => string> {
   if (!htmlToMdPipeline) {
     htmlToMdPipeline = await buildHtmlToMdPipeline();
   }
-  const result = await htmlToMdPipeline.process(html);
-  return String(result);
+  const pipeline = htmlToMdPipeline;
+  return html => String(pipeline.processSync(html));
+}
+
+export async function htmlToMarkdown(html: string): Promise<string> {
+  const convert = await loadHtmlToMarkdown();
+  return convert(html);
 }

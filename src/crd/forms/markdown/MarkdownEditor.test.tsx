@@ -4,12 +4,6 @@ import type { Editor } from '@tiptap/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { MarkdownEditor } from './MarkdownEditor';
-import { htmlToMarkdown } from './markdownConverter';
-
-vi.mock('./markdownConverter', async importOriginal => {
-  const actual = await importOriginal<typeof import('./markdownConverter')>();
-  return { ...actual, htmlToMarkdown: vi.fn(actual.htmlToMarkdown) };
-});
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -113,6 +107,13 @@ const findEditor = () =>
     return editor as Editor;
   });
 
+const findEditorWithText = (text: string) =>
+  waitFor(() => {
+    const editor = (document.querySelector('.ProseMirror') as EditorDom | null)?.editor;
+    expect(editor?.getText()).toBe(text);
+    return editor as Editor;
+  });
+
 const textAroundCursor = (editor: Editor) => editor.state.selection.$from.parent.textContent;
 
 describe('MarkdownEditor — toolbar keeps the cursor in place', () => {
@@ -169,8 +170,34 @@ describe('MarkdownEditor — toolbar keeps the cursor in place', () => {
     rerender(<MarkdownEditor value="second value" onChange={vi.fn()} />);
     await waitFor(() => expect(document.querySelector('.ProseMirror')?.textContent).toBe('second value'));
   });
+});
 
-  test('an edit still being converted does not overwrite a value set from outside', async () => {
+describe('MarkdownEditor — edits reach the parent at once', () => {
+  test('an edit reaches onChange before anything else can run', async () => {
+    const onChange = vi.fn();
+    render(<ControlledEditor initial="first" onChange={onChange} />);
+    const editor = await findEditorWithText('first');
+
+    act(() => {
+      editor.commands.insertContentAt(1, 'edited ');
+    });
+
+    // No await between the edit and this check: a submit handler running right
+    // after the last keystroke must already find the new markdown in the form.
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('edited first\n');
+  });
+
+  test('the editor cannot be typed in until it has loaded its content and converter', async () => {
+    render(<MarkdownEditor value="first" onChange={vi.fn()} />);
+    // The editor shown while loading is replaced once loading ends, so anything
+    // typed into it would be thrown away.
+    expect(document.querySelector('.ProseMirror')).toHaveAttribute('contenteditable', 'false');
+    const editor = await findEditorWithText('first');
+    expect(editor.isEditable).toBe(true);
+  });
+
+  test('a value set from outside right after an edit is not overwritten by that edit', async () => {
     const onChange = vi.fn();
     function Host() {
       const [value, setValue] = useState('first');
@@ -190,20 +217,7 @@ describe('MarkdownEditor — toolbar keeps the cursor in place', () => {
       );
     }
     render(<Host />);
-    const editor = await waitFor(() => {
-      const mounted = (document.querySelector('.ProseMirror') as EditorDom | null)?.editor;
-      expect(mounted?.getText()).toBe('first');
-      return mounted as Editor;
-    });
-
-    // Hold the conversion of the next edit open, as the first one is while the
-    // converter is still loading.
-    const { htmlToMarkdown: convert } =
-      await vi.importActual<typeof import('./markdownConverter')>('./markdownConverter');
-    vi.mocked(htmlToMarkdown).mockImplementationOnce(async html => {
-      await new Promise(resolve => setTimeout(resolve, 100));
-      return convert(html);
-    });
+    const editor = await findEditorWithText('first');
 
     act(() => {
       editor.commands.insertContentAt(1, 'edited ');
@@ -212,7 +226,7 @@ describe('MarkdownEditor — toolbar keeps the cursor in place', () => {
     await waitFor(() => expect(editor.getText()).toBe('second value'));
 
     await new Promise(resolve => setTimeout(resolve, 200));
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect(editor.getText()).toBe('second value');
   });
 });
