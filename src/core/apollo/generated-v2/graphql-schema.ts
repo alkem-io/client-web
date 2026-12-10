@@ -5032,6 +5032,7 @@ export type ActivityCreatedSubscription = {
     id: string;
     type: string;
     createdAt: string;
+    payload: unknown;
     actor?:
       | {
           __typename?: 'Agent';
@@ -5124,6 +5125,7 @@ export type ActivityCreatedSubscription = {
             url?: string | null;
             about: { __typename?: 'About'; displayName?: string | null };
           } | null;
+          room?: { __typename?: 'Room'; id: string } | null;
         }
       | { __typename?: 'Room'; id: string; entityType: string }
       | {
@@ -19668,6 +19670,7 @@ export type V2DashboardActivityQuery = {
         id: string;
         type: string;
         createdAt: string;
+        payload: unknown;
         actor?:
           | {
               __typename?: 'Agent';
@@ -19760,6 +19763,7 @@ export type V2DashboardActivityQuery = {
                 url?: string | null;
                 about: { __typename?: 'About'; displayName?: string | null };
               } | null;
+              room?: { __typename?: 'Room'; id: string } | null;
             }
           | { __typename?: 'Room'; id: string; entityType: string }
           | {
@@ -19802,6 +19806,7 @@ export type SpaceRecentActivityQuery = {
         id: string;
         type: string;
         createdAt: string;
+        payload: unknown;
         actor?:
           | {
               __typename?: 'Agent';
@@ -19894,6 +19899,7 @@ export type SpaceRecentActivityQuery = {
                 url?: string | null;
                 about: { __typename?: 'About'; displayName?: string | null };
               } | null;
+              room?: { __typename?: 'Room'; id: string } | null;
             }
           | { __typename?: 'Room'; id: string; entityType: string }
           | {
@@ -19923,6 +19929,7 @@ export type NativeActivityFeedItemFragment = {
   id: string;
   type: string;
   createdAt: string;
+  payload: unknown;
   actor?:
     | {
         __typename?: 'Agent';
@@ -20015,6 +20022,7 @@ export type NativeActivityFeedItemFragment = {
           url?: string | null;
           about: { __typename?: 'About'; displayName?: string | null };
         } | null;
+        room?: { __typename?: 'Room'; id: string } | null;
       }
     | { __typename?: 'Room'; id: string; entityType: string }
     | {

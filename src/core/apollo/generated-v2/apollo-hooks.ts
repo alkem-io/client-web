@@ -1106,6 +1106,7 @@ export const NativeActivityFeedItemFragmentDoc = gql`
   id
   type
   createdAt
+  payload
   actor {
     id
     about {
@@ -1138,6 +1139,9 @@ export const NativeActivityFeedItemFragmentDoc = gql`
         about {
           displayName
         }
+      }
+      room {
+        id
       }
     }
     ... on Document {

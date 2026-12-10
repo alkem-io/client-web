@@ -5,10 +5,8 @@ import { ActivityDialog } from '@/crd/components/dashboard/ActivityDialog';
 import { ActivityFeed } from '@/crd/components/dashboard/ActivityFeed';
 import { useActivityContinuation } from '@/domain/collaboration/activity/useActivityContinuation';
 import { useActivityOnCollaborationSubscription } from '@/domain/collaboration/activity/useActivityLogOnCollaboration/useActivityOnCollaboration';
-import {
-  mapNativeActivityToFeedItems,
-  WHITEBOARD_CONTENT_MODIFIED_ACTIVITY,
-} from '../../dashboard/dashboardDataMappers';
+import { WHITEBOARD_CONTENT_MODIFIED_ACTIVITY } from '../../dashboard/dashboardDataMappers';
+import { useNativeActivityFeedItems } from '../../dashboard/useNativeActivityFeedItems';
 
 type CrdSpaceActivityDialogConnectorProps = {
   open: boolean;
@@ -37,7 +35,7 @@ export function CrdSpaceActivityDialogConnector({ open, onOpenChange, spaceId }:
   );
   useReportedQueryError(error);
 
-  const items = mapNativeActivityToFeedItems(data?.spaceActivity.edges.map(edge => edge.node) ?? [], tMain);
+  const items = useNativeActivityFeedItems(data?.spaceActivity.edges.map(edge => edge.node) ?? [], tMain);
   const continuation = useActivityContinuation(data?.spaceActivity.pageInfo, spaceId ?? '', !skip, after =>
     fetchMore({ variables: { after } })
   );
