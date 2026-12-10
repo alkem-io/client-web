@@ -35,11 +35,13 @@ vi.mock('@/crd/components/auth/LoginCard', async importOriginal => {
   const Sentinel = ({
     descriptor,
     notice,
+    signUpHref,
   }: {
     descriptor?: { flowType?: string };
     notice?: { text: string; actionLabel: string; actionHref: string; tone?: string };
+    signUpHref?: string;
   }) => (
-    <div data-testid="crd-login-card">
+    <div data-testid="crd-login-card" data-signup-href={signUpHref ?? 'none'}>
       {descriptor?.flowType ?? 'no-descriptor'}
       {notice ? (
         <div data-testid="card-notice" data-tone={notice.tone ?? 'destructive'}>
@@ -175,6 +177,25 @@ describe('LoginCrdRoute', () => {
     renderRoute();
 
     expect(screen.getByTestId('crd-login-card')).toBeInTheDocument();
+  });
+
+  it('offers the sign-up link on the web', () => {
+    mockIsAuthenticated.mockReturnValue(false);
+
+    renderRoute();
+
+    expect(screen.getByTestId('crd-login-card')).toHaveAttribute('data-signup-href', '/sign_up');
+  });
+
+  it('offers no sign-up link inside the app, where sign-up hands back to sign-in', () => {
+    // Inside the app this card only renders in the WebView in the shell's
+    // degraded fallback; a Sign up link there would loop back to sign-in.
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    mockIsAuthenticated.mockReturnValue(false);
+
+    renderRoute();
+
+    expect(screen.getByTestId('crd-login-card')).toHaveAttribute('data-signup-href', 'none');
   });
 
   it('redirects an authenticated user away when there is no flow id', () => {

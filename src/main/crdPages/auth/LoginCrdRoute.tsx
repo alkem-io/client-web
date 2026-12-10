@@ -3,12 +3,12 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useTransactionScope } from '@/core/analytics/SentryTransactionScopeContext';
+import { isAppMode } from '@/core/appMode/isAppMode';
 import {
   AUTH_LOGOUT_PATH,
   AUTH_REMINDER_PATH,
   AUTH_RESET_PASSWORD_PATH,
   AUTH_SIGN_UP_PATH,
-  OIDC_LOGIN_PATH,
   PARAM_NAME_RETURN_URL,
   STORAGE_KEY_RETURN_URL,
 } from '@/core/auth/authentication/constants/authentication.constants';
@@ -20,7 +20,6 @@ import { useReturnUrl } from '@/core/auth/authentication/utils/useSignUpReturnUr
 import { NotAuthenticatedRoute } from '@/core/routing/NotAuthenticatedRoute';
 import { usePageTitle } from '@/core/routing/usePageTitle';
 import { useQueryParams } from '@/core/routing/useQueryParams';
-import { resolveInternalReturnPath } from '@/core/utils/links';
 import { AppSignInWelcome } from '@/crd/components/auth/AppSignInWelcome';
 import {
   emptySecondFactorGroup,
@@ -33,6 +32,7 @@ import usePlatformOrigin from '@/domain/platform/routes/usePlatformOrigin';
 import { buildSignUpUrl, URL_SPACE_EXPLORER } from '@/main/routing/urlBuilders';
 import { AuthFlowContext, AuthShellWrapper } from './AuthShellWrapper';
 import { flowDescriptorAdapter } from './flowDescriptorAdapter';
+import { buildOidcRestartHref } from './oidcRestartHref';
 import { invokePasskeyTrigger, translatePasskeyError } from './passkeyTrigger';
 import { useKratosMessageCopy, useTranslateDescriptor } from './useKratosMessageCopy';
 
@@ -56,29 +56,6 @@ const APP_SIGN_IN_VALUES = ['required', 'cancelled', 'failed'] as const;
  *  `NotAuthenticatedRoute` guard, once by the page to render the notice. */
 function readAppSignIn(params: URLSearchParams) {
   return APP_SIGN_IN_VALUES.find(value => value === params.get('app_signin'));
-}
-
-/**
- * Absolute URL that restarts sign-in at the OIDC BFF, preserving the pending
- * destination.
- *
- * FR-017a — the server-side validator requires a same-origin, path-only
- * `returnTo`. Resolve it against the apex rather than `window.location.origin`:
- * this page also renders on the identity subdomain (its sign-up / recovery
- * pages link back to /login), where an apex-absolute returnUrl would be judged
- * cross-origin and collapse to '/', dropping the destination on every deployed
- * sign-up.
- *
- * The BFF (/api/auth/oidc/*) is apex-only, so the hand-off must be absolute: a
- * same-origin-relative one on the identity subdomain lands on
- * identity.<domain>/api/auth/oidc/login, which is unrouted (Traefik sends it to
- * the SPA catch-all → no OIDC flow). `platformOrigin` is the apex
- * (`https://<locations.domain>`) and falls back to relative when unknown
- * (single-host dev). Mirrors `LoginPage`.
- */
-function buildOidcRestartHref(rawReturnUrl: string, platformOrigin: string | undefined) {
-  const returnTo = resolveInternalReturnPath(rawReturnUrl, platformOrigin) ?? '/';
-  return `${platformOrigin ?? ''}${OIDC_LOGIN_PATH}?returnTo=${encodeURIComponent(returnTo)}`;
 }
 
 function CrdLoginPage({ flow }: { flow?: string }) {
@@ -116,7 +93,14 @@ function CrdLoginPage({ flow }: { flow?: string }) {
   // render the form as normal (the flow id is opaque state Kratos owns).
   const returnUrlFromParam = params.get(PARAM_NAME_RETURN_URL) ?? undefined;
   const { returnUrl: storedReturnUrl, setReturnUrl } = useReturnUrl();
+  // Forward the pending returnUrl so a first-time visitor who came for a
+  // specific space keeps that destination through sign-up (bare /sign_up
+  // would drop it). Inside the app there is no sign-up link: the app's sign-up
+  // route hands straight back to the OIDC sign-in, so on the only screens that
+  // show this card in the app's WebView (the shell's degraded fallback, notices)
+  // the link would just reopen sign-in. People sign up from the sign-in sheet.
   const signUpReturnUrl = returnUrlFromParam ?? storedReturnUrl;
+  const signUpHref = isAppMode() ? undefined : signUpReturnUrl ? buildSignUpUrl(signUpReturnUrl) : AUTH_SIGN_UP_PATH;
   const platformOrigin = usePlatformOrigin();
   // The login-backoff proxy (kratos-webhooks) 303s a locked-out browser to a
   // flow-less `/login?lockout=true&retry_after=N`. Treating that as a fresh
@@ -241,8 +225,8 @@ function CrdLoginPage({ flow }: { flow?: string }) {
 
   // The app hand-off arrival is the app's sign-in screen: a welcome with room
   // for the brand, sign-in and a way to browse public spaces. It offers no
-  // sign-up: inside the app the shell turns /sign_up into the OIDC sign-in, so
-  // that button would open the sign-in screen. `required` comes before any
+  // sign-up: inside the app the sign-up route hands off to the OIDC sign-in,
+  // so that button would open the sign-in screen. `required` comes before any
   // attempt and needs no message; after a cancelled or failed attempt the
   // reason sits above the buttons on the same screen.
   if (!flow && !isLockedOutArrival && appSignIn) {
@@ -270,7 +254,7 @@ function CrdLoginPage({ flow }: { flow?: string }) {
           descriptor={undefined}
           isLoading={false}
           notice={arrivalNotice}
-          signUpHref={signUpReturnUrl ? buildSignUpUrl(signUpReturnUrl) : AUTH_SIGN_UP_PATH}
+          signUpHref={signUpHref}
           forgotPasswordHref={AUTH_RESET_PASSWORD_PATH}
         />
       </AuthShellWrapper>
@@ -286,12 +270,7 @@ function CrdLoginPage({ flow }: { flow?: string }) {
         <LoginCard
           descriptor={undefined}
           isLoading={true}
-          signUpHref={
-            // Forward the pending returnUrl so a first-time visitor who came
-            // for a specific space/subspace keeps that destination through
-            // sign-up (bare /sign_up would drop it — they'd land on home).
-            signUpReturnUrl ? buildSignUpUrl(signUpReturnUrl) : AUTH_SIGN_UP_PATH
-          }
+          signUpHref={signUpHref}
           forgotPasswordHref={AUTH_RESET_PASSWORD_PATH}
         />
       </AuthShellWrapper>
@@ -316,7 +295,7 @@ function CrdLoginPage({ flow }: { flow?: string }) {
             actionLabel: t('authentication.flowUnavailableRetry'),
             actionHref: buildOidcRestartHref(returnUrlFromParam ?? storedReturnUrl ?? '/', platformOrigin),
           }}
-          signUpHref={signUpReturnUrl ? buildSignUpUrl(signUpReturnUrl) : AUTH_SIGN_UP_PATH}
+          signUpHref={signUpHref}
           forgotPasswordHref={AUTH_RESET_PASSWORD_PATH}
         />
       </AuthShellWrapper>
@@ -328,12 +307,7 @@ function CrdLoginPage({ flow }: { flow?: string }) {
       <LoginCard
         descriptor={stepDescriptor}
         isLoading={loading}
-        signUpHref={
-          // Forward the pending returnUrl so a first-time visitor who came
-          // for a specific space/subspace keeps that destination through
-          // sign-up (bare /sign_up would drop it — they'd land on home).
-          signUpReturnUrl ? buildSignUpUrl(signUpReturnUrl) : AUTH_SIGN_UP_PATH
-        }
+        signUpHref={signUpHref}
         forgotPasswordHref={AUTH_RESET_PASSWORD_PATH}
         onPasskeyTrigger={(trigger, value) => {
           setPasskeyError(undefined);

@@ -23,7 +23,8 @@ export type LoginCardNotice = {
 export type LoginCardProps = {
   /** The adapted login flow. While `undefined` (or `isLoading`), a centered loading state renders. */
   descriptor?: KratosFlowDescriptor;
-  signUpHref: string;
+  /** Sign-up cross-link. The link is omitted when not provided. */
+  signUpHref?: string;
   forgotPasswordHref: string;
   isLoading?: boolean;
   /**
