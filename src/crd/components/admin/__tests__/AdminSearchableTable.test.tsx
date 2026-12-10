@@ -93,11 +93,11 @@ describe('AdminSearchableTable', () => {
     await open();
     await userEvent.click(screen.getByRole('checkbox', { name: 'table.scrubActorOption' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'table.delete' }));
-    expect(onDelete).toHaveBeenLastCalledWith(expect.objectContaining({ id: '0' }), 'SCRUB');
+    expect(onDelete).toHaveBeenLastCalledWith(expect.objectContaining({ id: '0' }), true);
     await open();
     expect(screen.getByRole('checkbox', { name: 'table.scrubActorOption' })).not.toBeChecked();
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'table.delete' }));
-    expect(onDelete).toHaveBeenLastCalledWith(expect.objectContaining({ id: '0' }), 'KEPT');
+    expect(onDelete).toHaveBeenLastCalledWith(expect.objectContaining({ id: '0' }), false);
   });
 
   test('canDelete gates the delete action per row', () => {

@@ -1,6 +1,7 @@
 import { BadgeCheck, Pencil, Plus, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ParkMode } from '@/core/apollo/generated-v2/graphql-schema';
 import useNavigate from '@/core/routing/useNavigate';
 import { AdminSearchableTable, type AdminTableColumn } from '@/crd/components/admin/AdminSearchableTable';
 import { VisibilityChipCell } from '@/crd/components/admin/columns/VisibilityChipCell';
@@ -131,7 +132,12 @@ const CrdAdminOrganizationsPage = () => {
           </>
         )}
         actorParking={canParkKeepingData ? 'admin' : 'owner'}
-        onDelete={(row, mode) => onDelete({ id: row.id, value: row.name, url: row.url }, mode)}
+        onDelete={(row, removeActorData) =>
+          onDelete(
+            { id: row.id, value: row.name, url: row.url },
+            canParkKeepingData && !removeActorData ? ParkMode.Kept : ParkMode.Scrub
+          )
+        }
         canDelete={row => canParkKeepingData || row.canDelete}
       />
 

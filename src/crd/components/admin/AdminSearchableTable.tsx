@@ -1,7 +1,6 @@
 import { Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ParkMode } from '@/core/apollo/generated-v2/graphql-schema';
 import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { ActorParkingDialog } from '@/crd/components/dialogs/ActorParkingDialog';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
@@ -56,7 +55,7 @@ type AdminSearchableTableProps<Row extends AdminTableRow> = {
    * When provided, a Delete row action renders and fires `ConfirmationDialog`
    * (destructive) BEFORE calling `onDelete`. Omit for read-only lists.
    */
-  onDelete?: (row: Row, mode?: ParkMode) => void;
+  onDelete?: (row: Row, removeActorData?: boolean) => void;
   actorParking?: 'admin' | 'owner';
   /** Per-row gate for the delete action (e.g. `Space.canUpdate`). */
   canDelete?: (row: Row) => boolean;
@@ -94,6 +93,7 @@ export function AdminSearchableTable<Row extends AdminTableRow>({
 }: AdminSearchableTableProps<Row>) {
   const { t } = useTranslation('crd-admin');
   const [pendingDelete, setPendingDelete] = useState<Row | null>(null);
+  const [removeActorData, setRemoveActorData] = useState(false);
 
   // Client-side "show more" state — reset only when the query changes (search
   // term / page size / mode), NOT on every render. Consumers pass a freshly
@@ -178,7 +178,10 @@ export function AdminSearchableTable<Row extends AdminTableRow>({
                             size="icon"
                             className="text-destructive hover:text-destructive"
                             aria-label={t('table.delete')}
-                            onClick={() => setPendingDelete(row)}
+                            onClick={() => {
+                              setRemoveActorData(false);
+                              setPendingDelete(row);
+                            }}
                           >
                             <Trash2 aria-hidden="true" className="size-4" />
                           </Button>
@@ -202,11 +205,16 @@ export function AdminSearchableTable<Row extends AdminTableRow>({
 
       {pendingDelete && actorParking ? (
         <ActorParkingDialog
+          open={true}
           name={pendingDelete.name}
           canKeepData={actorParking === 'admin'}
-          onClose={() => setPendingDelete(null)}
-          onConfirm={mode => {
-            onDelete?.(pendingDelete, mode);
+          removeData={removeActorData}
+          onRemoveDataChange={event => setRemoveActorData(event.target.checked)}
+          onOpenChange={open => {
+            if (!open) setPendingDelete(null);
+          }}
+          onConfirm={() => {
+            onDelete?.(pendingDelete, removeActorData);
             setPendingDelete(null);
           }}
         />

@@ -3,7 +3,7 @@ import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNativeAdminParkOrganizationMutation } from '@/core/apollo/generated-v2/apollo-hooks';
-import type { ParkMode } from '@/core/apollo/generated-v2/graphql-schema';
+import { ParkMode } from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import useNavigate from '@/core/routing/useNavigate';
@@ -22,9 +22,18 @@ export function OrganizationParkingAction({ id, name, canKeepData }: Organizatio
   const navigate = useNavigate();
   const reportError = useApolloErrorHandler();
   const [open, setOpen] = useState(false);
-  const [park, { loading }] = useNativeAdminParkOrganizationMutation({ context: OWN_ERROR_HANDLING });
+  const [removeData, setRemoveData] = useState(false);
+  const [park, { loading }] = useNativeAdminParkOrganizationMutation({
+    context: OWN_ERROR_HANDLING,
+    update: (cache, { data }) => {
+      if (!data?.parkActor) return;
+      const cacheId = cache.identify({ __typename: 'Organization', id: data.parkActor.id });
+      if (cacheId) cache.evict({ id: cacheId });
+    },
+  });
 
-  const confirm = async (mode: ParkMode) => {
+  const confirm = async () => {
+    const mode = canKeepData && !removeData ? ParkMode.Kept : ParkMode.Scrub;
     try {
       await park({ variables: { id, mode } });
       setOpen(false);
@@ -35,28 +44,32 @@ export function OrganizationParkingAction({ id, name, canKeepData }: Organizatio
   };
 
   return (
-    <>
-      <Button
-        variant="secondary"
-        size="icon"
-        className="text-destructive hover:text-destructive"
-        aria-label={t('table.deleteTitle', { name })}
-        onClick={() => setOpen(true)}
-      >
-        <Trash2 aria-hidden="true" className="size-4" />
-      </Button>
-      {open && (
-        <ActorParkingDialog
-          name={name}
-          canKeepData={canKeepData}
-          loading={loading}
-          onClose={() => setOpen(false)}
-          onConfirm={(mode, event) => {
-            event.preventDefault();
-            void confirm(mode);
-          }}
-        />
-      )}
-    </>
+    <ActorParkingDialog
+      open={open}
+      name={name}
+      canKeepData={canKeepData}
+      removeData={removeData}
+      loading={loading}
+      trigger={
+        <Button
+          variant="secondary"
+          size="icon"
+          className="text-destructive hover:text-destructive"
+          aria-label={t('table.deleteTitle', { name })}
+        >
+          <Trash2 aria-hidden="true" className="size-4" />
+        </Button>
+      }
+      onOpenChange={nextOpen => {
+        if (loading) return;
+        if (nextOpen) setRemoveData(false);
+        setOpen(nextOpen);
+      }}
+      onRemoveDataChange={event => setRemoveData(event.target.checked)}
+      onConfirm={event => {
+        event.preventDefault();
+        void confirm();
+      }}
+    />
   );
 }

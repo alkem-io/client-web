@@ -1,5 +1,5 @@
 import { Loader2, XIcon } from 'lucide-react';
-import type { MouseEvent, ReactNode } from 'react';
+import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/crd/lib/utils';
 import {
@@ -11,6 +11,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from '@/crd/primitives/alert-dialog';
 
 /**
@@ -30,6 +31,8 @@ type ConfirmationDialogConfirmProps = {
   title: string;
   description: string;
   confirmLabel: string;
+  /** Trigger for dialogs that restore focus to the opener on close. */
+  trigger?: ReactElement;
   cancelLabel?: string;
   /**
    * Called with the confirm click. The dialog closes right after it returns, unless the handler calls
@@ -139,6 +142,7 @@ export function ConfirmationDialog(props: ConfirmationDialogProps) {
     title,
     description,
     confirmLabel,
+    trigger,
     cancelLabel,
     onConfirm,
     onCancel,
@@ -158,6 +162,7 @@ export function ConfirmationDialog(props: ConfirmationDialogProps) {
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
+      {trigger && <AlertDialogTrigger asChild={true}>{trigger}</AlertDialogTrigger>}
       {/* The z-[90] is necessary to ensure the dialog appears above some other dialogs like memos or whiteboards that have z-[60]. */}
       <AlertDialogContent overlayClassName={overlayClassName} className={cn('z-[90]', contentClassName)}>
         {showCloseButton && (

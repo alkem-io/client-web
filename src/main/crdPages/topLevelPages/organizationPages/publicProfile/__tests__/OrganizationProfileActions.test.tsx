@@ -1,6 +1,8 @@
+import { type ApolloCache, gql, useApolloClient } from '@apollo/client';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
+import { useEffect } from 'react';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
@@ -60,11 +62,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const mountProfile = () =>
+function CaptureCache({ capture }: { capture: (cache: ApolloCache<object>) => void }) {
+  const { cache } = useApolloClient();
+  useEffect(() => capture(cache), [cache, capture]);
+  return null;
+}
+
+const mountProfile = (capture?: (cache: ApolloCache<object>) => void) =>
   render(
     <MemoryRouter initialEntries={['/organization/acme']}>
       <I18nextProvider i18n={i18n}>
         <V2ApolloProvider uri="/api/private/graphql">
+          {capture && <CaptureCache capture={capture} />}
           <NativeFoundationContext value={{ data: undefined, loading: false, error: undefined, refetch: vi.fn() }}>
             <BreadcrumbsProvider>
               <CrdOrganizationProfilePage />
@@ -126,6 +135,22 @@ test('a viewer without the organization parking privilege has no delete action',
   expect(screen.queryByRole('button', { name: 'Delete Acme Foundation?' })).not.toBeInTheDocument();
 });
 
+test.each(['Cancel', 'Escape'])('closing organization parking with %s restores focus', async method => {
+  canScrubOrganization = true;
+  mountProfile();
+  const user = userEvent.setup();
+  const trigger = screen.getByRole('button', { name: 'Delete Acme Foundation?' });
+  trigger.focus();
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('alertdialog')).toBeVisible();
+  if (method === 'Escape') {
+    await user.keyboard('{Escape}');
+  } else {
+    await user.click(screen.getByRole('button', { name: /cancel/i }));
+  }
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+
 test.each([
   { role: 'owner', canKeep: false, removeData: false, mode: 'SCRUB' },
   { role: 'platform admin', canKeep: true, removeData: false, mode: 'KEPT' },
@@ -140,7 +165,21 @@ test.each([
     })
   );
   vi.stubGlobal('fetch', fetch);
-  mountProfile();
+  let cache: ApolloCache<object> | undefined;
+  mountProfile(value => {
+    cache = value;
+  });
+  const organization = { id: organizationId, __typename: 'Organization' };
+  const cacheEntry = {
+    id: cache?.identify(organization),
+    fragment: gql`
+      fragment CachedOrganization on Organization {
+        id
+      }
+    `,
+  };
+  cache?.writeFragment({ ...cacheEntry, data: organization });
+  expect(cache?.readFragment(cacheEntry)).toEqual(organization);
 
   await userEvent.click(screen.getByRole('button', { name: 'Delete Acme Foundation?' }));
   const removeOption = screen.queryByRole('checkbox', { name: 'Permanently remove personal data' });
@@ -156,4 +195,5 @@ test.each([
   const request = JSON.parse(String(fetch.mock.calls[0][1]?.body));
   expect(request.operationName).toBe('NativeAdminParkOrganization');
   expect(request.variables).toEqual({ id: organizationId, mode });
+  await waitFor(() => expect(cache?.readFragment(cacheEntry)).toBeNull());
 });

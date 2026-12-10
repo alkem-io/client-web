@@ -1,6 +1,7 @@
 import { History, Mail, Pencil, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ParkMode } from '@/core/apollo/generated-v2/graphql-schema';
 import useNavigate from '@/core/routing/useNavigate';
 import { AdminSearchableTable } from '@/crd/components/admin/AdminSearchableTable';
 import { AccountLicensePlansDialog } from '@/crd/components/admin/licensePlans/AccountLicensePlansDialog';
@@ -127,7 +128,9 @@ const CrdAdminUsersPage = () => {
         )}
         actorParking="admin"
         canDelete={row => canParkKeepingData && row.id !== userModel?.id}
-        onDelete={(row, mode) => onDelete({ id: row.id, value: row.name, url: row.url }, mode)}
+        onDelete={(row, removeActorData) =>
+          onDelete({ id: row.id, value: row.name, url: row.url }, removeActorData ? ParkMode.Scrub : ParkMode.Kept)
+        }
       />
 
       <AccountLicensePlansDialog
