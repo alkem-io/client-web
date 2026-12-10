@@ -1,3 +1,4 @@
+import { Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AuthCard } from '@/crd/components/auth/AuthCard';
 import { AuthCardHeader } from '@/crd/components/auth/AuthCardHeader';
@@ -35,11 +36,18 @@ export function VerificationCard({ descriptor, signInHref, isLoading }: Verifica
         <CrdKratosFlow
           descriptor={descriptor}
           beforeInputs={
-            // Only the email-entry stage needs the "check your inbox" intro —
-            // once the email is sent or verified, Kratos's own flow messages
-            // (and the "Continue" link) carry the right copy.
+            // The email-entry stage needs the "check your inbox" intro. A
+            // sign-in with an unverified address lands here already in
+            // `sent_email` with no flow message at all (Kratos sent a new email
+            // on the redirect), so say why the person is here. After a resend
+            // Kratos's own message carries the copy.
             descriptor.state === 'choose_method' ? (
               <p className="text-body text-muted-foreground">{t('verification.intro')}</p>
+            ) : descriptor.state === 'sent_email' && descriptor.messages.length === 0 ? (
+              <output className="flex items-start gap-3 rounded-md border border-primary/15 bg-primary/5 px-3 py-2.5 text-body text-primary">
+                <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <span>{t('verification.unverifiedNotice')}</span>
+              </output>
             ) : undefined
           }
         />
