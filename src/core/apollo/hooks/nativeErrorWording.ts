@@ -70,6 +70,16 @@ export const isNativeErrorCode = (code: unknown): code is NativeErrorCode =>
 export const NOT_AVAILABLE_YET_KEY = 'apollo.errors.userMessages.operations.notAvailableYet';
 
 /**
+ * The upload refusals requestUpload answers as VALIDATION with a machine message (server-go app/upload_requests.go,
+ * cmd/file/signature.go). That message is a code, not wording, so each gets its own sentence instead of badUserInput.
+ */
+const UPLOAD_REFUSAL_KEY: Readonly<Record<string, string>> = {
+  MIME_NOT_ALLOWED: 'apollo.errors.userMessages.validation.mimeNotAllowed',
+  FILE_TOO_LARGE: 'apollo.errors.userMessages.validation.fileTooLarge',
+  QUOTA_EXCEEDED: 'apollo.errors.userMessages.validation.quotaExceeded',
+};
+
+/**
  * The legacy i18n key for a native error. VALIDATION with a field message is legacy BAD_USER_INPUT (a
  * ValidationException, validation.exception.ts:11), whose wording is the server's message; a bare VALIDATION is
  * legacy INPUT_VALIDATION_ERROR (metadata.ts:192). A bare VALIDATION located in the document but on no field path
@@ -83,6 +93,7 @@ export const nativeErrorKey = (error: GraphQLFormattedError): string | undefined
   if (code === NativeErrorCode.UNAVAILABLE && !error.path) return NOT_AVAILABLE_YET_KEY;
   if (code === NativeErrorCode.VALIDATION) {
     if (error.locations?.length && !error.path) return NOT_AVAILABLE_YET_KEY;
+    if (Object.hasOwn(UPLOAD_REFUSAL_KEY, error.message)) return UPLOAD_REFUSAL_KEY[error.message];
     return error.message && error.message !== BARE_VALIDATION_MESSAGE
       ? 'apollo.errors.userMessages.validation.badUserInput'
       : 'apollo.errors.userMessages.validation.inputValidation';

@@ -101,6 +101,7 @@
         "validation": {
           "badUserInput": "{{message}}",
           "entityNotInitialized": "Entiteit niet geïnitialiseerd.",
+          "fileTooLarge": "Het bestand is te groot.",
           "formatNotSupported": "Format niet ondersteund.",
           "forumDiscussionCategory": "Ongeldige discussiecategorie.",
           "groupNotInitialized": "Groep niet geïnitialiseerd.",
@@ -108,9 +109,11 @@
           "invalidStateTransition": "Ongeldige statusovergang.",
           "invalidTemplateType": "Ongeldig templatetype.",
           "invalidUuid": "Ongeldig Identifier-formaat.",
+          "mimeNotAllowed": "Dit bestandstype is hier niet toegestaan.",
           "notSupported": "Handeling niet ondersteund.",
           "paginationOutOfBound": "Paginering invoer buiten bereik.",
           "paginationParamNotFound": "Paginering parameter niet gevonden.",
+          "quotaExceeded": "Er is niet genoeg opslagruimte meer voor dit bestand.",
           "relationNotLoaded": "Relatie niet geladen."
         }
       }

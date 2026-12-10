@@ -101,6 +101,7 @@
         "validation": {
           "badUserInput": "{{message}}",
           "entityNotInitialized": "Entity not initialized.",
+          "fileTooLarge": "Файлът е твърде голям.",
           "formatNotSupported": "Format not supported.",
           "forumDiscussionCategory": "Invalid discussion category.",
           "groupNotInitialized": "Group not initialized.",
@@ -108,9 +109,11 @@
           "invalidStateTransition": "Invalid state transition.",
           "invalidTemplateType": "Invalid template type.",
           "invalidUuid": "Invalid identifier format.",
+          "mimeNotAllowed": "Този тип файл не е разрешен тук.",
           "notSupported": "Operation not supported.",
           "paginationOutOfBound": "Pagination input out of bounds.",
           "paginationParamNotFound": "Pagination parameter not found.",
+          "quotaExceeded": "Няма достатъчно свободно място за съхранение на този файл.",
           "relationNotLoaded": "Relation not loaded."
         }
       }

@@ -77,4 +77,31 @@ describe('CollaboraFramingReplaceConnector', () => {
 
     expect(latest().serverErrorMessage).toContain('The document is being edited');
   });
+
+  it('words a native upload refusal instead of showing its machine code', async () => {
+    replace.mockRejectedValueOnce(
+      new ApolloError({
+        graphQLErrors: [{ message: 'FILE_TOO_LARGE', path: ['requestUpload'], extensions: { code: 'VALIDATION' } }],
+      })
+    );
+    render(
+      <CollaboraFramingReplaceConnector
+        open={true}
+        onOpenChange={() => {}}
+        collaboraDocumentId="doc-1"
+        currentDocumentType="WORDPROCESSING"
+        currentTitle="Doc"
+      />
+    );
+    const latest = () => dialogProps.mock.calls[dialogProps.mock.calls.length - 1][0];
+
+    await act(async () => {
+      latest().onFileChange(new File(['x'], 'report.docx'));
+    });
+    await act(async () => {
+      await latest().onConfirm();
+    });
+
+    expect(latest().serverErrorMessage).toBe('apollo.errors.userMessages.validation.fileTooLarge');
+  });
 });
