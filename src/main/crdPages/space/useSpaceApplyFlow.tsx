@@ -91,7 +91,6 @@ export function useSpaceApplyFlow({
     data: standing,
     loading: loadingStanding,
     error: standingError,
-    refetch: refetchStanding,
   } = useSpaceViewerStandingQuery({
     variables: { space: spaceId },
     skip: skip || !actor || !space || !!space.membership,
@@ -223,11 +222,7 @@ export function useSpaceApplyFlow({
         key={application.id}
         application={application}
         className="mt-2 w-full"
-        onWithdrawn={() => {
-          setAppliedHere(undefined);
-          void refreshSpace();
-          if (!space?.membership) void refetchStanding().catch(error => handleError(error as ApolloError));
-        }}
+        onWithdrawn={() => setAppliedHere(undefined)}
       />
     ),
     userInvitation: applicationButtonProps.userInvitation,

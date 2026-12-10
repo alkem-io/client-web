@@ -1,7 +1,9 @@
-import type { ApolloError } from '@apollo/client';
+import { type ApolloError, useApolloClient } from '@apollo/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  SpacePageDocument,
+  SpaceViewerStandingDocument,
   useRespondToMembershipRequestMutation,
   V2PendingMembershipsDocument,
 } from '@/core/apollo/generated-v2/apollo-hooks';
@@ -11,6 +13,7 @@ import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { Button } from '@/crd/primitives/button';
 import type { PendingMembershipRequest } from '@/domain/community/pendingMembership/PendingMemberships';
+import { spacePageVariables } from '@/domain/space/hooks/useSpacePage';
 
 export function WithdrawApplicationConnector({
   application,
@@ -24,6 +27,7 @@ export function WithdrawApplicationConnector({
   const { t } = useTranslation('crd-dashboard');
   const { t: tCommon } = useTranslation();
   const notify = useNotification();
+  const client = useApolloClient();
   const handleError = useApolloErrorHandler();
   const [open, setOpen] = useState(false);
   const [respond, { loading }] = useRespondToMembershipRequestMutation();
@@ -65,6 +69,18 @@ export function WithdrawApplicationConnector({
     }
     setOpen(false);
     onWithdrawn?.();
+    const space = application.resource.id;
+    void Promise.all([
+      client.query({
+        query: SpacePageDocument,
+        variables: spacePageVariables(space, ['space']),
+        fetchPolicy: 'network-only',
+      }),
+      client.refetchQueries({
+        include: [SpaceViewerStandingDocument],
+        onQueryUpdated: query => query.variables?.space === space && query.refetch(),
+      }),
+    ]).catch((error: ApolloError) => handleError(error));
   };
 
   return (

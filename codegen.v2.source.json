@@ -18,7 +18,7 @@
     "homeData": "61086fe425274f70344f4b786c206e98b53fc92e",
     "settings": "320228189ed758e1ba21d95b66cd9607e695f221 source changes already present in newer exact71f8; never overwrite those pages with older WIP"
   },
-  "serverCommit": "9d5f345f0aad28f0ce2b6599fe0cda07bc04caa6",
+  "serverCommit": "7dd7b8ad19100746692c5059244082670f2c2e25",
   "schemaPath": "internal/adapter/graphql/schema/*.graphql from alkem-io/server-go as served at schemaComposition.served",
   "schemaFiles": {
     "internal/adapter/graphql/schema/actors.graphql": "00b7f546a6a30895eb6cbc9d40a89e717c60deb02169244d90ee1a49311fd210",
@@ -33,7 +33,7 @@
     "internal/adapter/graphql/schema/membership.graphql": "bb28fa6a1ed12a792fffa2ace62a64fe86c3ba5658a57e26769a2e45da5feb96",
     "internal/adapter/graphql/schema/membership_invite.graphql": "3ad442a7d2f849380db85d1e5ed837f269958d604ed1448d986e4b1e65e9306b",
     "internal/adapter/graphql/schema/native_comments.graphql": "88e145722905f914ac7816c0ffbdcd34737c522d4eee47c85ea8b385ec78a813",
-    "internal/adapter/graphql/schema/notifications.graphql": "da4412f6f6287d515ecc6d4ebe02a578bc39b2dda983fc507470945104237aef",
+    "internal/adapter/graphql/schema/notifications.graphql": "e6290856b4698e2b1275f305ab4efc4ab048e76069e6b618a521bd2eadc6ec84",
     "internal/adapter/graphql/schema/plan.graphql": "bf45f071deca0b0d734becae7ca0d6346483471f90385cc67ebb714bb513b5e5",
     "internal/adapter/graphql/schema/posts.graphql": "3282ec1013867d9db0222b3f164cc30e17e3f52e0bf3e966d004c1f1f7815727",
     "internal/adapter/graphql/schema/public.graphql": "7d26790fa9189ffb751429013219448f2580a7a750c69bc15fcbb514c301ca14",
@@ -50,7 +50,7 @@
     "src/domain/platformAdmin/domain/virtual-contributors/NativeAdminVirtualContributors.v2.graphql": "61702b8f538f3dfb87a1ad811f5edf3e69ed692fcfd8ab84f3beb6e69fe2151a",
     "src/core/foundation/NativeFoundation.v2.graphql": "26e81d14a99e0809a1bbe88d021eb3a8367e69d34ae33b6a4e84482f29f8198d",
     "src/domain/InnovationPack/InnovationPackProfilePage/InnovationPackProfile.v2.graphql": "e9cafd2128e4fbee58180078dc10356e9eed2ac30f38a43c51b08c2da314747d",
-    "src/domain/access/ApplicationsAndInvitations/MembershipRequests.v2.graphql": "d9fac78176344a6f67665dcd16cbbe5a51d2972d7876e5566a87a14d12f36aec",
+    "src/domain/access/ApplicationsAndInvitations/MembershipRequests.v2.graphql": "1edbb721f3d7d15842e608b0a80b22228f3790bcce02454a9ab8bbe8947bf7b6",
     "src/domain/collaboration/activity/useActivityLogOnCollaboration/activityCreatedSubscription.v2.graphql": "3523743b18d1e51f2b867f5ad9a19ffe53268f1c131fa9d67af4ec0e3a3e3ff8",
     "src/domain/collaboration/calloutContributions/collaboraDocument/graphql/CollaboraDocument.v2.graphql": "38233045f85d69b4264f2fd8559f46e1c974ff0ce2f337cdcbd51ba418beadea",
     "src/domain/collaboration/calloutContributions/post/graphql/CalloutPostCreated.v2.graphql": "cc5f7e34ca31cfac3b51dab5fd25e9f9a215a1e762ebc86529a51a116dc24e02",
@@ -71,7 +71,7 @@
     "src/domain/platformAdmin/domain/licensing/NativeAdminPlans.v2.graphql": "5659a3a9b1d8b88a32e4279dca2d07f676dd7927e1614e375ba5b4c78cdacd23",
     "src/domain/platformAdmin/domain/licensing/NativeLicensingPrivileges.v2.graphql": "31e8cb7375c7832a86c70b0068a6849860ce31238620d419b38e73a572fb1945",
     "src/domain/platformAdmin/domain/space/platformAdminSpacesList.v2.graphql": "5c77eec2fb8ff36b9ecc3035ace8a1a48eb17324c8aa92941d2dd31bc5526124",
-    "src/domain/platformAdmin/domain/users/NativeAdminUsers.v2.graphql": "9055f3c65812322cb27bf7e1327c483f2a379be34461574cbfd1acc1302c1f48",
+    "src/domain/platformAdmin/domain/users/NativeAdminUsers.v2.graphql": "d52e5872f98621e00f49ef33334170e81668a5c50cf317eb325f386fa89a1b04",
     "src/domain/platformAdmin/domain/users/emailChange/AdminUserEmailHistory.v2.graphql": "033183266bc44d2b0f768dd5c5ceec5e0b6ce6ed88bb0fcdd78a01f1e485a991",
     "src/domain/platformAdmin/management/authorization/graphql/PlatformRoleReaders.v2.graphql": "33b35287a8c157384efebe9b08f38fe44798d553f07403ce5a97fba3d1f6a996",
     "src/domain/space/components/CreateSpace/hooks/CreateSpaceVisualConstraints.v2.graphql": "24cbbc49bcc6ed185e33ef575ceb5deafdf2d2089503b5d52fc61c5bca66d165",
@@ -85,13 +85,13 @@
     "src/domain/space/queries/SelectionMembers.v2.graphql": "ecfd93f2e85ea0e2468acce75e746e3af66e3e8902c4dd4a16116d42431dda1f",
     "src/domain/space/queries/SpaceCommunity.v2.graphql": "b14b18508a2d89ec13bf6d34bfc68212e005bbf744299703a2aea6c7b81b79ea",
     "src/domain/space/queries/SpaceLayout.v2.graphql": "5c27e64dba2b3881def967fbdca78460675d03c383cbcd42e674ef431b2f5444",
-    "src/domain/space/queries/SpacePage.v2.graphql": "102cab327e5b07c8bb0776525c838b5185b78500829e09e3859424f87457cd23",
+    "src/domain/space/queries/SpacePage.v2.graphql": "e13a905d697a227c8f42798a0aba7e7f93717b917e59caff2aa67e9732a1b9eb",
     "src/main/crdPages/space/callout/CalloutReactions.v2.graphql": "a0f0df528e851c1d316ecbaf188b5aacc4adacc57d9eef2a7c4d86b977b71cc2",
     "src/main/crdPages/space/callout/CalloutWrites.v2.graphql": "5c2ec75c716d5480c66908e3645c5b518ad0f3fd0347d62feb1fa28e59451ff8",
     "src/domain/space/queries/SpaceTags.v2.graphql": "648e11618116b2cdea51cffd8d081dc653d87c17797d844943a92b8a2756c49e",
     "src/domain/spaceAdmin/SpaceAdminCommunity/native/SpaceCommunityAdmin.v2.graphql": "27ef922791d58fe3151c520cac341a065ff1719a04310d3d458ac587cf867145",
     "src/domain/timeline/calendar/CalendarEvents.v2.graphql": "d326d371ef41dda1bc1358bc685619f2e4de881cee795b233c9ab69740f1a990",
-    "src/main/crdPages/dashboard/v2/V2Dashboard.v2.graphql": "aaea35736b944b306a445081cf2aa3d7f9227f5736d6c921fc36729f600b768a",
+    "src/main/crdPages/dashboard/v2/V2Dashboard.v2.graphql": "625df7ff094b949d94948dc9850accd7d00a9e3c5ce5a6cc9b64aeeaece9721a",
     "src/main/crdPages/dashboard/v2/V2MyTasks.v2.graphql": "2b0c9a0dc6d5b0bd7a249d8243bbecf129302b216c01cba93af55cbda9e3f362",
     "src/main/crdPages/innovationHub/v2/V2Homepage.v2.graphql": "027be0696c0e2024885d56d07b79fb48a55879f6ccb3835da7f5cc821808e5de",
     "src/main/crdPages/innovationLibrary/InnovationLibrary.v2.graphql": "59fdc64eb9dc4faedef924478a6d19a707abfcd8998df4595de8d2f51e50794c",
@@ -116,7 +116,7 @@
     "src/main/crdPages/topLevelPages/userPages/settings/v2/V2PersonalSettings.v2.graphql": "e5ef5ce11cfe28fc88f6bfd8e00a38a4fc5f0be4b5b3e5b93b392f107a240ed1",
     "src/main/crdPages/unifiedChat/ChatRecipientDirectory.v2.graphql": "179e1e66627ce7af50359688057ea9bb5d3d86b0499da949b1da1d039df9726a",
     "src/main/inAppNotifications/graphql/InAppNotificationCountSub.v2.graphql": "e644086010095586a1cbee368031fd366d120802f9f7594362989370f45b8e47",
-    "src/main/inAppNotifications/native/V2Inbox.v2.graphql": "95461faef5ae49d60abb093e16be0366e1570e7cbc8a66478cd9b922faeb9246",
+    "src/main/inAppNotifications/native/V2Inbox.v2.graphql": "44951dec846726ad25766a27d1c281bcad4cab42e7daf3743ea752faf802f275",
     "src/main/pushNotifications/NativePush.v2.graphql": "761d37792dd8cf4c59fd5bd52da32e6f2099061d87360fdf1b1a3936aaead549",
     "src/main/routing/urlResolver/native/NativeRouteResolution.v2.graphql": "a29c3e2c1ebdae129c33593e7a6770fe7941974e042ce69acb9649837336f8c0",
     "src/main/userMessaging/graphql/MessageAuthorFaces.v2.graphql": "ff08ff7618f2e283552a99c9f3379d0966a68119f91151dd27e7c1ccaf5a11e1",
@@ -166,9 +166,9 @@
     "src/main/crdPages/space/callout/CalloutEditableSelection.v2.graphql": "54ad289711c4ac95248941a81889e9f80d345df79cc114b3d07102ec524ab18f"
   },
   "outputs": {
-    "src/core/apollo/generated-v2/apollo-helpers.ts": "32730306189210736834519ffc944af4c52b129071285519a62521f48b66169c",
-    "src/core/apollo/generated-v2/apollo-hooks.ts": "f9816b548a4ecd977def242f57e5b9512b44f6c52d0bd8f27704734021f61476",
-    "src/core/apollo/generated-v2/graphql-schema.ts": "1ec1109c0c9a58294c213a7a19851657f1411727831449bb62fab3dd06248760",
+    "src/core/apollo/generated-v2/apollo-helpers.ts": "c0107718f0e181ed54e2b00a1406c76aa1bb1b629799acf04326f4368fad194f",
+    "src/core/apollo/generated-v2/apollo-hooks.ts": "2b92223683c986581bcea5c25fde9e7d2be3838919cd60f0c6d8480035c1dca5",
+    "src/core/apollo/generated-v2/graphql-schema.ts": "c74e40c5caccf0b98cb86df4afc4111f79a54011eae2ade86376fbf8c9c43ca8",
     "src/core/apollo/generated-v2/legacy-vocabulary.ts": "6a27a8f49ac14e150b8df9451f38a1ec38eba1b4af9a23943cfbeda716a102d2",
     "src/core/apollo/generated-v2/possible-types.ts": "636ea3a8ac57a5fdf259d5f48067de112b64550697699eb5de037e9548af74a9"
   },
@@ -430,7 +430,7 @@
   },
   "schemaComposition": {
     "status": "No held extension: WP-W2D serves deleteSpace (see nativeSpaceDeletion). The updateTemplate argument overlay and server-file overrides below describe historical generation inputs only.",
-    "served": "alkem-io/server-go commit 9d5f345f0aad28f0ce2b6599fe0cda07bc04caa6. The authoritative SHA-256 is db0edaaf40abed6ff1e280915bab0bc2ef7b95bff8f4732c9abe26596c47a23c, computed from the 24 files in schemaFiles concatenated in sorted filename order.",
+    "served": "alkem-io/server-go commit 7dd7b8ad19100746692c5059244082670f2c2e25. The authoritative SHA-256 is c6092c54222ace043242e9c0582439609517285e8ae5f45bbec93a7bb22c0417, computed from the 24 files in schemaFiles concatenated in sorted filename order.",
     "otherServers": {
       "Forum read (rf1-forum-read)": {
         "serverCommit": "8f5509aa6cd3d38e8890434f461932413a2e9b99",

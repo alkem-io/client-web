@@ -153,6 +153,8 @@ it('lets the applicant withdraw a cancellable Space application and removes it f
         new Observable(observer => {
           if (operation.operationName === 'V2PendingMemberships') {
             observer.next({ data: pending });
+          } else if (operation.operationName === 'SpacePage') {
+            observer.next({ data: { node: null } });
           } else {
             writes(operation.operationName, operation.variables);
             observer.next({
