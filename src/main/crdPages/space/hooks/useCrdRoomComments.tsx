@@ -126,7 +126,9 @@ export function useCrdRoomComments({
     };
   });
   // The loaded thread counts what the server counts: comments and replies, without removed ones.
-  const liveCount = !open || timeline.loading || timeline.unavailable ? undefined : messages.length;
+  // A thread too long to load whole counts fewer, so the server's total stays.
+  const liveCount =
+    !open || timeline.loading || timeline.unavailable || timeline.truncated ? undefined : messages.length;
   const apollo = useApolloClient();
   // Every card and dialog reads this room's count from the cache; the server's value there dates from page load.
   useEffect(() => {

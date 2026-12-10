@@ -32,6 +32,7 @@ const harness = vi.hoisted(() => ({
   profiles: new Map<string, { displayName: string; url?: string; kind?: string; canMessage?: boolean }>(),
   profileArgs: vi.fn(),
   mentionedUsers: vi.fn(),
+  truncated: false,
 }));
 // A real cache, so the test reads the room's count the way every card and dialog does.
 const cache = new InMemoryCache();
@@ -63,6 +64,7 @@ vi.mock('@/main/userMessaging/matrix/useNativeRoomTimeline', () => ({
       messages: projectMessages(events, host),
       loading: false,
       unavailable: false,
+      truncated: harness.truncated,
       acceptSentEvent: (event: RawEvent) => setEvents(previous => [...previous, event]),
     };
   },
@@ -112,13 +114,15 @@ const relation = {
 function Harness({
   privileges = writer,
   onMessageContributor,
+  messagesCount,
 }: {
   privileges?: AuthorizationPrivilege[];
+  messagesCount?: number;
   onMessageContributor?: (contributor: { id: string }) => void;
 } = {}) {
   const { thread, commentInput, commentCount } = useCrdRoomComments({
     roomId,
-    room: { authorization: { myPrivileges: privileges } },
+    room: { authorization: { myPrivileges: privileges }, messagesCount },
     onMessageContributor,
   });
   return (
@@ -142,6 +146,7 @@ beforeEach(() => {
   client.http.authedRequest.mockReset().mockResolvedValue(media);
   notify.mockClear();
   harness.events = undefined;
+  harness.truncated = false;
   harness.profiles = new Map();
   harness.profileArgs.mockReset();
   harness.mentionedUsers.mockReset().mockReturnValue([]);
@@ -415,4 +420,17 @@ it('counts a removed comment that still has replies as removed', async () => {
   expect(screen.getByText('A reply')).toBeVisible();
   expect(screen.getByTestId('count')).toHaveTextContent('2');
   expect(cachedCount()).toBe(2);
+});
+
+it('keeps the server total when the thread is too long to load whole', async () => {
+  // Matrix history stops at a depth, so a busy thread loads only its newest comments.
+  harness.truncated = true;
+  cache.restore({ [`Room:${roomId}`]: { __typename: 'Room', id: roomId, messageCount: 1200 } });
+  render(<Harness messagesCount={1200} />);
+  expect(screen.getByTestId('count')).toHaveTextContent('1200');
+  expect(cachedCount()).toBe(1200);
+
+  await confirmDelete('First comment');
+  expect(screen.queryByText('First comment')).not.toBeInTheDocument();
+  expect(cachedCount()).toBe(1200);
 });

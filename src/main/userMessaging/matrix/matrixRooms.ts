@@ -112,17 +112,22 @@ const fetchBackward = (client: MatrixClient, roomId: string) => async (from: str
     )
   );
 
-/** The last 1,000 events, in the server's order, from Matrix's backward pagination. */
+/**
+ * The last 1,000 events, in the server's order, from Matrix's backward pagination.
+ * `truncated` says the reading stopped before the start of the room.
+ */
 async function readRoomHistory(page: ReturnType<typeof fetchBackward>, cancelled: () => boolean, newestOnly = false) {
   const events: RawEvent[] = [];
   let cursor: string | undefined;
+  let truncated = true;
   do {
     const next = await page(cursor, Math.min(HISTORY_PAGE_SIZE, HISTORY_DEPTH - events.length));
     events.push(...next.events);
-    if (newestOnly || next.end === cursor || next.events.length === 0) break;
+    truncated = Boolean(next.end) && next.end !== cursor && next.events.length > 0;
+    if (newestOnly || !truncated) break;
     cursor = next.end;
-  } while (cursor && events.length < HISTORY_DEPTH && !cancelled());
-  return events.reverse();
+  } while (events.length < HISTORY_DEPTH && !cancelled());
+  return { events: events.reverse(), truncated };
 }
 
 const notificationCount = (room: Room): number =>

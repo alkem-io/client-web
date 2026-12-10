@@ -24,6 +24,8 @@ type TimelineState = {
   readonly roomKey: string | null;
   readonly messages: ParsedMessage[];
   readonly replyPreviews?: ReadonlyMap<string, string>;
+  /** The on-demand history stopped before the start of the room. */
+  readonly truncated?: boolean;
   /** Where the read marker goes once the thread is seen. */
   readonly readUpToEventId: string | null;
   readonly isLoading: boolean;
@@ -88,6 +90,7 @@ const useConversationTimeline = (
     let room = client.getRoom(matrixRoomId);
     let ringEnd: ReturnType<typeof setTimeout> | undefined;
     let history: RawEvent[] = [];
+    let truncated = false;
     const acknowledged = new Map<string, RawEvent>();
     const replyContexts = new Map<string, RawEvent[]>();
     const replyRequests = new AbortController();
@@ -125,6 +128,7 @@ const useConversationTimeline = (
         roomKey,
         messages,
         replyPreviews,
+        truncated,
         readUpToEventId: newestEntryId(
           acknowledged.size ? events.filter(event => !acknowledged.has(event.eventId)) : events,
           { withCalls, inGroup, now }
@@ -196,8 +200,11 @@ const useConversationTimeline = (
       refresh();
       try {
         if (onDemand) {
-          const events = await readRoomHistory(fetchBackward(client, matrixRoomId), superseded, newestOnly);
-          if (!superseded()) history = events;
+          const read = await readRoomHistory(fetchBackward(client, matrixRoomId), superseded, newestOnly);
+          if (!superseded()) {
+            history = read.events;
+            truncated = read.truncated;
+          }
         } else if (room) {
           await backfill(client, room, superseded, refresh);
         }
@@ -272,6 +279,7 @@ const useConversationTimeline = (
   return {
     messages: state.messages,
     replyPreviews: state.replyPreviews,
+    truncated: state.truncated,
     readUpToEventId: state.readUpToEventId,
     isLoading: state.isLoading,
     error: state.error,
