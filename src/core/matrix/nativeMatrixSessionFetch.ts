@@ -81,6 +81,8 @@ const roomChangeWindowMs = 100;
  * the waiting poll was sent with, that network request is replaced by the same
  * `/sync` with the current rooms. The caller keeps awaiting one promise and sees
  * no failure: a rejected `/sync` would put the SDK into reconnect and back-off.
+ * The server answers a changed room list at once, so a replacement does not
+ * extend the caller's wait by another long-poll.
  */
 export function matrixSessionFetch(
   base: string,
@@ -107,7 +109,8 @@ export function matrixSessionFetch(
       sync = attempt;
       syncStarted = Date.now();
       const current = { url, rooms: target.search, replace: () => attempt.abort(replacement) };
-      waiting = current;
+      // Only a long-poll waits on the rooms. A sync with no timeout answers at once and the next one carries the rooms.
+      if (Number(url.searchParams.get('timeout')) > 0) waiting = current;
       try {
         return await fetch(target.search === url.search ? input : request ? new Request(target, request) : target, {
           ...init,

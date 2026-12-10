@@ -133,7 +133,7 @@ describe('Matrix platform session transport', () => {
       const { lifetime, request } = startSession();
       const sdk = new AbortController();
       // Requests left waiting are aborted with the session when the test ends.
-      const send = (url: string, init?: RequestInit) => {
+      const send = (url: string | Request, init?: RequestInit) => {
         const response = request(url, init);
         response.catch(() => undefined);
         return response;
@@ -240,6 +240,36 @@ describe('Matrix platform session transport', () => {
       expect(fetch).toHaveBeenCalledTimes(2);
       expect(signalOf(0).aborted).toBe(false);
       expect(signalOf(1).aborted).toBe(false);
+    });
+
+    it('leaves a sync that is not a long-poll alone', async () => {
+      const { fetch, send, retain, signalOf } = setUp();
+      send('/_matrix/client/v3/sync?timeout=0');
+      send('/_matrix/client/v3/sync?since=cursor');
+      retain(room);
+      await settle();
+
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(signalOf(0).aborted).toBe(false);
+      expect(signalOf(1).aborted).toBe(false);
+    });
+
+    it('sends a sync given as a Request again with its headers, and untouched while no room is mounted', async () => {
+      const { fetch, send, retain } = setUp();
+      const original = new Request(new URL(syncUrl, window.location.href), { headers: { Accept: 'application/json' } });
+      send(original);
+      expect(fetch.mock.calls[0][0]).toBe(original);
+
+      retain(room);
+      await settle();
+
+      expect(fetch).toHaveBeenCalledTimes(2);
+      const resent = fetch.mock.calls[1][0] as Request;
+      expect(resent).toBeInstanceOf(Request);
+      expect(roomsOf(resent)).toEqual([room]);
+      expect(new URL(resent.url).searchParams.get('since')).toBe('cursor');
+      expect(resent.headers.get('Accept')).toBe('application/json');
+      expect(new Headers(fetch.mock.calls[1][1].headers).get('X-Alkemio-Client-Instance')).toBe('web-tab');
     });
 
     it('does not watch the rooms for an instance that has sent no sync', async () => {
