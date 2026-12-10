@@ -167,4 +167,102 @@ describe('CalloutSettingsConnector — save as template captures the callout', (
     expect(legacyContent).not.toHaveBeenCalled();
     menuVisibility.mockImplementation(() => ({}));
   });
+
+  const openSaveAsFor = async (framing: Record<string, unknown>) => {
+    saveAs.openSaveAs.mockClear();
+    menuVisibility.mockImplementation(() => ({ showSaveAsTemplate: true, saveAsTemplateDisabled: false }));
+    render(
+      <CalloutSettingsConnector
+        callout={
+          {
+            id: 'callout-1',
+            framing: { profile: { displayName: 'Callout' }, ...framing },
+            settings: {
+              visibility: 'PUBLISHED',
+              contribution: { enabled: true, allowedTypes: [], canAddContributions: 'MEMBERS', commentsEnabled: true },
+              framing: { commentsEnabled: true },
+            },
+            contributionDefaults: {},
+            contributions: [],
+          } as never
+        }
+      />
+    );
+    saveAs.menu.mock.calls.at(-1)?.[0].onSaveAsTemplate?.();
+    await waitFor(() => expect(saveAs.openSaveAs).toHaveBeenCalledOnce());
+    menuVisibility.mockImplementation(() => ({}));
+    return saveAs.openSaveAs.mock.calls[0][0].calloutBody;
+  };
+
+  // Without its options the dialog's own validation refuses the save, and nothing is captured.
+  it('prefills a poll post with its options and settings, in their stored order', async () => {
+    const body = await openSaveAsFor({
+      type: 'POLL',
+      poll: {
+        id: 'poll-1',
+        title: 'Which day?',
+        options: [
+          { id: 'o-2', text: 'Friday', sortOrder: 2 },
+          { id: 'o-1', text: 'Monday', sortOrder: 1 },
+        ],
+        settings: {
+          maxResponses: 0,
+          allowContributorsAddOptions: true,
+          resultsVisibility: 'HIDDEN',
+          resultsDetail: 'COUNT',
+        },
+      },
+    });
+    expect(body).toMatchObject({
+      framingChip: 'poll',
+      pollQuestion: 'Which day?',
+      pollOptions: [
+        { id: 'o-1', text: 'Monday' },
+        { id: 'o-2', text: 'Friday' },
+      ],
+      pollAllowMultiple: true,
+      pollAllowCustomOptions: true,
+      pollHideResultsUntilVoted: true,
+      pollShowVoterAvatars: false,
+      selectionMode: 'auto',
+      selectedIds: [],
+    });
+  });
+
+  it('prefills a form post with its title, questions and settings', async () => {
+    const body = await openSaveAsFor({
+      type: 'FORM',
+      form: {
+        id: 'form-1',
+        title: 'Sign-up',
+        description: 'Tell us',
+        questions: [
+          { id: 'q-1', prompt: 'Your name?', type: 'SHORT_TEXT', required: true },
+          {
+            id: 'q-2',
+            prompt: 'Topic?',
+            type: 'SINGLE_CHOICE',
+            required: false,
+            options: [{ id: 'opt-1', label: 'Design' }],
+          },
+        ],
+        settings: { visibility: 'MEMBERS', responseMode: 'MULTIPLE', state: 'OPEN', defaultCollapsed: true },
+      },
+    });
+    expect(body).toMatchObject({
+      framingChip: 'form',
+      formTitle: 'Sign-up',
+      formDescription: 'Tell us',
+      formQuestions: [
+        { id: 'q-1', prompt: 'Your name?', type: 'SHORT_TEXT', required: true },
+        { id: 'q-2', prompt: 'Topic?', type: 'SINGLE_CHOICE', options: [{ id: 'opt-1', label: 'Design' }] },
+      ],
+      formSettings: { visibility: 'MEMBERS', responseMode: 'MULTIPLE', state: 'OPEN', defaultCollapsed: true },
+    });
+  });
+
+  it('keeps the memo body of a memo post in the prefill', async () => {
+    const body = await openSaveAsFor({ type: 'MEMO', memo: { id: 'memo-1', markdown: '# Notes' } });
+    expect(body).toMatchObject({ framingChip: 'memo', memoMarkdown: '# Notes' });
+  });
 });

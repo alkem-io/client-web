@@ -160,8 +160,7 @@ fragment NativeActivityFeedItem on Activity {
   id
   type
   createdAt
-  # Comments and updates carry message_id; the text itself is read through Matrix, never GraphQL.
-  payload
+  messageText
   actor {
     id
     about {
@@ -190,10 +189,6 @@ fragment NativeActivityFeedItem on Activity {
         about {
           displayName
         }
-      }
-      # The comments room a post-comment or discussion-comment message was sent in.
-      room {
-        id
       }
     }
     ... on Document {

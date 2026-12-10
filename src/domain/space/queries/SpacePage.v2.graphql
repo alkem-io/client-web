@@ -318,7 +318,8 @@ fragment PostBody on Post {
         tags
         membership { status }
         about { displayName tagline description avatar: facets(namespace: "profile", names: ["avatar"]) { namespace name value }
-          card: facets(namespace: "profile", names: ["card"]) { namespace name value } }
+          card: facets(namespace: "profile", names: ["card"]) { namespace name value }
+          purpose: facets(namespace: "core", names: ["purpose"]) { namespace name value } }
         leads { ...ActorIdentity }
       }
     }

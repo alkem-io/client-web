@@ -27,9 +27,23 @@ describe('ensureHttps', () => {
     expect(ensureHttps('HTTPS://example.org')).toBe('HTTPS://example.org');
     expect(ensureHttps('Http://example.org')).toBe('Http://example.org');
   });
+
+  it('leaves an uploaded file address untouched', () => {
+    expect(ensureHttps('/api/files/0f8fad5b-d9cb-469f-a165-70867728950e')).toBe(
+      '/api/files/0f8fad5b-d9cb-469f-a165-70867728950e'
+    );
+    expect(ensureHttps('  /api/files/0f8fad5b-d9cb-469f-a165-70867728950e  ')).toBe(
+      '/api/files/0f8fad5b-d9cb-469f-a165-70867728950e'
+    );
+  });
 });
 
 describe('isValidHttpUrl', () => {
+  it('accepts an uploaded file address', () => {
+    // Before the fix this passed only because the broken `https:///api/files/<id>` parses with host `api`.
+    expect(isValidHttpUrl('/api/files/0f8fad5b-d9cb-469f-a165-70867728950e')).toBe(true);
+  });
+
   it('treats blank input as valid (no value)', () => {
     expect(isValidHttpUrl('')).toBe(true);
     expect(isValidHttpUrl('   ')).toBe(true);

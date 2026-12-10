@@ -1,4 +1,6 @@
-query NativeAdminUsers($first: Int!, $after: String, $search: String) {
+# planAssignments is refused for a caller without the licence read privilege, and one refused field fails the whole
+# list, so it is selected only when the caller may manage licence plans.
+query NativeAdminUsers($first: Int!, $after: String, $search: String, $withPlans: Boolean!) {
   actors(filter: { admin: true, types: ["user"], nameOrEmail: $search }, first: $first, after: $after) {
     edges {
       node {
@@ -11,7 +13,7 @@ query NativeAdminUsers($first: Int!, $after: String, $search: String) {
           email
           account {
             id
-            planAssignments {
+            planAssignments @include(if: $withPlans) {
               id
               plan {
                 id

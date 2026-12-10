@@ -81,7 +81,13 @@ export const toQuestions = (answers: unknown): NonNullable<ApplicationModel['que
 /** The lifecycle state of the request (RequestState is derived from the lifecycle rows, which are lower case). */
 const lifecycleState = (state: RequestState | null | undefined) => state?.toLowerCase() ?? '';
 
-const toActor = (request: MembershipRequestRowFragment) => {
+/**
+ * The server serves `availableEvents` in lower case; the pending tables test `nextEvents` against the upper-case
+ * lifecycle event names, which is also the form a response sends back.
+ */
+const lifecycleEvents = (events: readonly string[]) => events.map(event => event.toUpperCase());
+
+const toActor = (request: MembershipRequestRowFragment, email = request.email) => {
   const actor = request.actor;
   return {
     id: actor?.id ?? '',
@@ -89,7 +95,7 @@ const toActor = (request: MembershipRequestRowFragment) => {
       ? {
           id: actor.id,
           displayName: actor.about.displayName ?? '',
-          email: request.email ?? undefined,
+          email: email ?? undefined,
           url: actor.url ?? '',
           avatar: aboutImage(actor.about, 'avatar'),
         }
@@ -149,20 +155,19 @@ const useRoleSetApplicationsAndInvitations = ({
         .filter(request => request.direction === RequestDirection.Inbound)
         .map(request => {
           const actorType = request.actor ? ACTOR_TYPE[request.actor.actorType] : undefined;
+          const user = request.actor && 'email' in request.actor ? request.actor : undefined;
+          const email = user ? user.email : request.email;
           return {
             id: request.id,
             createdDate: new Date(request.createdAt),
             // A9.25: the request's last change is its decision, else its creation.
             updatedDate: new Date(request.decidedAt ?? request.createdAt),
             state: lifecycleState(request.state),
-            nextEvents: request.availableEvents,
+            nextEvents: lifecycleEvents(request.availableEvents),
             contributorType: actorType ?? ActorType.User,
-            actor: toActor(request),
+            actor: toActor(request, email),
             questions: toQuestions(request.answers),
-            user:
-              request.actor && actorType === ActorType.User && request.email
-                ? { id: request.actor.id, email: request.email }
-                : null,
+            user: user && email ? { id: user.id, email } : null,
           };
         })
     : [];
@@ -176,7 +181,7 @@ const useRoleSetApplicationsAndInvitations = ({
       createdDate: new Date(request.createdAt),
       updatedDate: new Date(request.decidedAt ?? request.createdAt),
       state: lifecycleState(request.state),
-      nextEvents: request.availableEvents,
+      nextEvents: lifecycleEvents(request.availableEvents),
       contributorType: (request.actor && ACTOR_TYPE[request.actor.actorType]) ?? ActorType.User,
       extraRoles: extraRoles(request.roles),
       actor: toActor(request),
@@ -189,7 +194,7 @@ const useRoleSetApplicationsAndInvitations = ({
       id: request.id,
       createdDate: new Date(request.createdAt),
       email: request.email ?? '',
-      nextEvents: request.availableEvents,
+      nextEvents: lifecycleEvents(request.availableEvents),
       roleSetExtraRoles: extraRoles(request.roles),
     }));
 
