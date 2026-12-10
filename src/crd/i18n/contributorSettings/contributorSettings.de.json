@@ -396,7 +396,7 @@
       "deleteAccount": {
         "title": "Konto löschen",
         "description": "Löscht dein Alkemio-Konto dauerhaft.",
-        "cardBody": "Das Löschen deines Kontos ist sofort und endgültig. Dein Profil, deine Einstellungen, hochgeladene Dateien und Anmeldedaten werden entfernt und können nicht wiederhergestellt werden.",
+        "cardBody": "Das Löschen deines Kontos ist sofort und endgültig. Deine Anmeldedaten werden entfernt und können nicht wiederhergestellt werden. Die Datenlöschung ist vorübergehend deaktiviert und steht in etwa einer Woche wieder zur Verfügung.",
         "trigger": "Konto löschen",
         "preflightError": "Es konnte nicht geprüft werden, ob dein Konto gelöscht werden kann - versuche es erneut.",
         "reauthFailed": "Deine Sitzung konnte nicht aktualisiert werden. Melde dich ab und wieder an und versuche es dann erneut.",

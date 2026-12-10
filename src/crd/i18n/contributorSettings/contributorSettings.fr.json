@@ -396,7 +396,7 @@
       "deleteAccount": {
         "title": "Supprimer le compte",
         "description": "Supprimez définitivement votre compte Alkemio.",
-        "cardBody": "La suppression de votre compte est immédiate et définitive. Votre profil, vos paramètres, vos fichiers téléversés et vos identifiants de connexion sont supprimés, et cette action est irréversible.",
+        "cardBody": "La suppression de votre compte est immédiate et définitive. Vos identifiants de connexion sont supprimés, et cette action est irréversible. La suppression des données est temporairement désactivée et sera de nouveau disponible dans environ une semaine.",
         "trigger": "Supprimer le compte",
         "preflightError": "Impossible de vérifier si votre compte peut être supprimé - réessayez.",
         "reauthFailed": "Impossible d'actualiser votre session. Déconnectez-vous puis reconnectez-vous, et réessayez ensuite.",

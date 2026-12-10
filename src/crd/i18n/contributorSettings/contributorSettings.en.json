@@ -396,7 +396,7 @@
       "deleteAccount": {
         "title": "Delete account",
         "description": "Permanently delete your Alkemio account.",
-        "cardBody": "Deleting your account is immediate and permanent. Your profile, settings, uploaded files, and sign-in credentials are removed, and this cannot be undone.",
+        "cardBody": "Deleting your account is immediate and permanent. Your sign-in credentials are removed, and this cannot be undone. Data removal is temporarily disabled and will return in about a week.",
         "trigger": "Delete account",
         "preflightError": "Couldn't check whether your account can be deleted - try again.",
         "reauthFailed": "We couldn't refresh your session. Sign out and sign back in, then try again.",

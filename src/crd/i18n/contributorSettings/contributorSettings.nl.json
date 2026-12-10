@@ -396,7 +396,7 @@
       "deleteAccount": {
         "title": "Account verwijderen",
         "description": "Verwijder je Alkemio-account permanent.",
-        "cardBody": "Het verwijderen van je account is onmiddellijk en permanent. Je profiel, instellingen, geüploade bestanden en inloggegevens worden verwijderd, en dit kan niet ongedaan worden gemaakt.",
+        "cardBody": "Het verwijderen van je account is onmiddellijk en permanent. Je inloggegevens worden verwijderd en dit kan niet ongedaan worden gemaakt. Het wissen van gegevens is tijdelijk uitgeschakeld en is over ongeveer een week weer beschikbaar.",
         "trigger": "Account verwijderen",
         "preflightError": "Kon niet controleren of je account verwijderd kan worden - probeer het opnieuw.",
         "reauthFailed": "Je sessie kon niet worden vernieuwd. Log uit en weer in, en probeer het daarna opnieuw.",
