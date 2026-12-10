@@ -369,6 +369,7 @@ export default function DashboardWithMemberships({
             homeSpaceSettingsHref={membershipSettingsUrl}
             onExploreAllClick={dialogState.openMemberships}
             onPinClick={() => membershipSettingsUrl && navigate(membershipSettingsUrl)}
+            onSpaceClick={href => navigate(href)}
           />
         )}
 

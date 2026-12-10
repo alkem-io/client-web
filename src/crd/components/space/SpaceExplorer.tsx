@@ -43,6 +43,8 @@ export type SpaceExplorerProps = {
   onSearchTermsChange?: (terms: string[]) => void;
   onMembershipFilterChange?: (filter: SpacesFilterValue) => void;
   onLoadMore: () => Promise<void>;
+  /** Opens a space inside the app. Without it a card is a plain link and the browser loads the page anew. */
+  onSpaceClick?: (space: SpaceCardData) => void;
   onParentClick?: (parent: SpaceCardParent) => void;
   /** Reports how many cards the grid fits per row, whenever that changes, so the consumer sizes batches in whole rows. */
   onColumnsChange?: (columns: number) => void;
@@ -73,6 +75,7 @@ export function SpaceExplorer({
   onSearchTermsChange,
   onMembershipFilterChange,
   onLoadMore,
+  onSpaceClick,
   onParentClick,
   onColumnsChange,
   gridClassName,
@@ -362,7 +365,7 @@ export function SpaceExplorer({
                 >
                   {displayedSpaces.map(space => (
                     <li key={space.id}>
-                      <SpaceCard space={space} onParentClick={onParentClick} />
+                      <SpaceCard space={space} onClick={onSpaceClick} onParentClick={onParentClick} />
                     </li>
                   ))}
                 </ul>
@@ -378,7 +381,13 @@ export function SpaceExplorer({
               onEndVisible={hasMore && !loading && !loadingMore ? loadNextPage : undefined}
             >
               {displayedSpaces.map(space => (
-                <SpaceCard key={space.id} space={space} onParentClick={onParentClick} lazyLoading={true} />
+                <SpaceCard
+                  key={space.id}
+                  space={space}
+                  onClick={onSpaceClick}
+                  onParentClick={onParentClick}
+                  lazyLoading={true}
+                />
               ))}
             </ProgressiveGrid>
           )}
