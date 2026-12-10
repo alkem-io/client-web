@@ -1,8 +1,9 @@
 import type { RegistrationFlow } from '@ory/kratos-client';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useTransactionScope } from '@/core/analytics/SentryTransactionScopeContext';
+import { isAppMode } from '@/core/appMode/isAppMode';
 import { isInputNode, isSubmitButton } from '@/core/auth/authentication/components/Kratos/helpers';
 import { _AUTH_LOGIN_PATH, PARAM_NAME_RETURN_URL } from '@/core/auth/authentication/constants/authentication.constants';
 import useKratosFlow, { FlowTypeName } from '@/core/auth/authentication/hooks/useKratosFlow';
@@ -19,11 +20,14 @@ import { useGuestSessionReturn } from '@/domain/collaboration/whiteboard/guestAc
 import { markSignupInitiated } from '@/domain/language/useAnonymousLanguageCarry';
 import { useConfig } from '@/domain/platform/config/useConfig';
 import { ROUTE_HOME } from '@/domain/platform/routes/constants';
+import usePlatformOrigin from '@/domain/platform/routes/usePlatformOrigin';
 import { buildLoginUrl } from '@/main/routing/urlBuilders';
 import { AuthFlowContext, AuthShellWrapper } from './AuthShellWrapper';
 import { CrdEmailVerificationRequiredPage } from './CrdEmailVerificationRequiredPage';
 import { flowDescriptorAdapter } from './flowDescriptorAdapter';
+import { buildOidcRestartHref } from './oidcRestartHref';
 import { invokePasskeyTrigger } from './passkeyTrigger';
+import { buildPendingSignInFlowHref } from './pendingSignInLinks';
 import { useTranslateDescriptor } from './useKratosMessageCopy';
 
 // Kratos returns this when registration is attempted with an email that already
@@ -269,8 +273,10 @@ function CrdSignUpPage({ lockAcceptedTerms }: CrdSignUpPageProps) {
             // CTA, regardless of arrival origin — only the signpost is FR-014-gated.
             providerContinuation={isProviderArrivalFlow(registrationFlow)}
             signInHref={
-              // Carry the destination into the sign-in link so a user who
-              // switches from sign-up to sign-in keeps it.
+              // A sign-up that is part of a sign-in (it carries the pending sign-in as
+              // `return_to`) goes back to that sign-in; otherwise carry the destination
+              // so a user who switches from sign-up to sign-in keeps it.
+              buildPendingSignInFlowHref('login', registrationFlow?.return_to) ??
               buildLoginUrl(returnUrl ?? storedReturnUrl)
             }
             termsOfUseHref={locations?.terms ?? '#'}
@@ -290,15 +296,69 @@ function CrdSignUpPage({ lockAcceptedTerms }: CrdSignUpPageProps) {
   );
 }
 
+/**
+ * Inside the native app, a sign-up the visitor starts here (no Kratos `flow`)
+ * leaves the WebView for the OIDC sign-in entry, exactly as a flow-less
+ * `/login` does. The shell intercepts that entry and opens it in the sign-in
+ * sheet, where the person can sign up and the session is handed back to the
+ * app. Rendering the registration form here instead strands a social sign-up
+ * in a browser tab with no way back into the app. Kratos-owned continuations
+ * (`?flow=<id>`) never reach this; they render the form as before.
+ *
+ * Copied from the login entry, each for the same reason: the pending
+ * destination (query, else the stored one, else home) is persisted so the
+ * web success page can still read it; the hand-off is an absolute apex URL
+ * because the OIDC entry is apex-only; and it is a layout-effect `replace`
+ * so the leaving page never paints and leaves no history entry to go back to.
+ * The sign-up round-trip marker is deliberately not armed: this is a sign-in.
+ */
+function AppSignUpHandoff() {
+  const returnUrl = useQueryParams().get(PARAM_NAME_RETURN_URL) ?? undefined;
+  const { returnUrl: storedReturnUrl, setReturnUrl } = useReturnUrl();
+  const platformOrigin = usePlatformOrigin();
+
+  useLayoutEffect(() => {
+    if (returnUrl) {
+      setReturnUrl(returnUrl);
+    }
+    window.location.replace(buildOidcRestartHref(returnUrl ?? storedReturnUrl ?? '/', platformOrigin));
+  }, [returnUrl, platformOrigin]);
+
+  return null;
+}
+
+/**
+ * As legacy IdentityRoute's NotAuthenticatedRoute: a signed-in visitor goes home. A guest session is authenticated
+ * too (server session.go:72), but a guest is invited to sign up, so only a registered actor counts as a member.
+ */
+function useIsSignedInMember() {
+  const viewer = useNativeFoundation().data?.viewer;
+  return Boolean(viewer?.session.authenticated && viewer.actor?.actorType !== 'guest');
+}
+
+/**
+ * The registration form, or — inside the app, without a Kratos flow — the sign-in hand-off. A signed-in member
+ * is sent home before the hand-off rather than out to the sign-in sheet (`/registration` has no route-level guard).
+ */
+function SignUpEntry({ lockAcceptedTerms }: CrdSignUpPageProps) {
+  const hasFlow = Boolean(useQueryParams().get('flow'));
+  const foundation = useNativeFoundation();
+  const isMember = useIsSignedInMember();
+  if (isAppMode() && !hasFlow) {
+    if (isMember) return <Navigate to={ROUTE_HOME} />;
+    // The hand-off leaves the page and cannot be taken back, so wait until the viewer is known.
+    if (foundation.loading && !foundation.data?.viewer) return null;
+    return <AppSignUpHandoff />;
+  }
+  return <CrdSignUpPage lockAcceptedTerms={lockAcceptedTerms} />;
+}
+
 /** CRD `/sign_up` route — the curated quick-registration entry point. */
 export function SignUpCrdRoute() {
-  // As legacy IdentityRoute's NotAuthenticatedRoute: a signed-in visitor goes home. A guest session is authenticated
-  // too (server session.go:72), but a guest is invited to sign up, so only a registered actor goes home.
-  const viewer = useNativeFoundation().data?.viewer;
-  if (viewer?.session.authenticated && viewer.actor?.actorType !== 'guest') return <Navigate to={ROUTE_HOME} />;
+  if (useIsSignedInMember()) return <Navigate to={ROUTE_HOME} />;
   return (
     <AuthFlowContext>
-      <CrdSignUpPage />
+      <SignUpEntry />
     </AuthFlowContext>
   );
 }
@@ -308,7 +368,7 @@ export function RegistrationCrdRoute() {
   return (
     <AuthFlowContext>
       <Routes>
-        <Route path="/" element={<CrdSignUpPage lockAcceptedTerms={true} />} />
+        <Route path="/" element={<SignUpEntry lockAcceptedTerms={true} />} />
         <Route path="success" element={<CrdEmailVerificationRequiredPage pageTitleKey="pages.titles.signUp" />} />
       </Routes>
     </AuthFlowContext>

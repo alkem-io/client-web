@@ -35,11 +35,13 @@ vi.mock('@/crd/components/auth/LoginCard', async importOriginal => {
   const Sentinel = ({
     descriptor,
     notice,
+    signUpHref,
   }: {
     descriptor?: { flowType?: string };
     notice?: { text: string; actionLabel: string; actionHref: string; tone?: string };
+    signUpHref?: string;
   }) => (
-    <div data-testid="crd-login-card">
+    <div data-testid="crd-login-card" data-signup-href={signUpHref ?? 'none'}>
       {descriptor?.flowType ?? 'no-descriptor'}
       {notice ? (
         <div data-testid="card-notice" data-tone={notice.tone ?? 'destructive'}>
@@ -175,6 +177,43 @@ describe('LoginCrdRoute', () => {
     renderRoute();
 
     expect(screen.getByTestId('crd-login-card')).toBeInTheDocument();
+  });
+
+  it('offers the sign-up link on the web', () => {
+    mockIsAuthenticated.mockReturnValue(false);
+
+    renderRoute();
+
+    expect(screen.getByTestId('crd-login-card')).toHaveAttribute('data-signup-href', '/sign_up');
+  });
+
+  it('offers no sign-up link inside the app, where sign-up hands back to sign-in', () => {
+    // Inside the app this card only renders in the WebView in the shell's
+    // degraded fallback; a Sign up link there would loop back to sign-in.
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    mockIsAuthenticated.mockReturnValue(false);
+
+    renderRoute();
+
+    expect(screen.getByTestId('crd-login-card')).toHaveAttribute('data-signup-href', 'none');
+  });
+
+  it('keeps the pending sign-in in the sign-up link of a sign-in flow', () => {
+    // The flow's return_to is the pending OIDC sign-in; a sign-up started from here must carry it,
+    // or a sign-in started by the app finishes as a web sign-in in the sign-in sheet.
+    const pending = 'https://sandbox-alkem.io/api/oidc/login?login_challenge=abc';
+    mockIsAuthenticated.mockReturnValue(false);
+    mockSearch = 'flow=login-aal1';
+    mockRealFlow = true;
+    mockFlowState = { flow: { ...passkeyLoginFlow, return_to: pending }, error: undefined, loading: false };
+
+    const { container } = renderRoute();
+
+    const hrefs = Array.from(container.querySelectorAll('a'), a => a.getAttribute('href'));
+    expect(hrefs).toContain(
+      `/ory/kratos/public/self-service/registration/browser?return_to=${encodeURIComponent(pending)}`
+    );
+    expect(hrefs).not.toContain('/sign_up');
   });
 
   it('redirects an authenticated user away when there is no flow id', () => {

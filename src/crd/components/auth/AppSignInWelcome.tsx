@@ -21,7 +21,7 @@ export type AppSignInWelcomeProps = {
  * visitor to sign in, or back after a cancelled or failed attempt: the brand,
  * one line about Alkemio, an optional reason, the same sign-in button the
  * web auth card uses, and a way to browse public spaces. There is no sign-up
- * entry: inside the app the shell turns sign-up into the OIDC sign-in.
+ * entry: inside the app the sign-up route hands off to the OIDC sign-in.
  * Purely presentational — every href arrives via props.
  */
 export function AppSignInWelcome({ signInHref, browseSpacesHref, message }: AppSignInWelcomeProps) {

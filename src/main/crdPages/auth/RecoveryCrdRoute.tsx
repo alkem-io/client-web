@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTransactionScope } from '@/core/analytics/SentryTransactionScopeContext';
+import { isAppMode } from '@/core/appMode/isAppMode';
 import { isInputNode } from '@/core/auth/authentication/components/Kratos/helpers';
 import {
   AUTH_RESET_PASSWORD_REQUEST,
@@ -111,7 +112,9 @@ function CrdRecoveryPage({ flowId }: { flowId: string }) {
       <RecoveryCard
         descriptor={descriptor}
         isLoading={loading}
-        signUpHref={AUTH_SIGN_UP_PATH}
+        // No sign-up link inside the app: the app's sign-up route hands off to the
+        // OIDC sign-in, so in the WebView it would only reopen sign-in.
+        signUpHref={isAppMode() ? undefined : AUTH_SIGN_UP_PATH}
         submitDisabled={isCoolingDown}
         submitLabelOverride={submitLabelOverride}
         onSubmit={handleSubmit}
