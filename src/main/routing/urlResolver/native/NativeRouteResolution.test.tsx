@@ -242,7 +242,7 @@ describe('native canonical routes', () => {
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 
-  test.each([true, false])('renders an archived route without a React error (signed in: %s)', async isAuthenticated => {
+  test.each([true, false])('renders an archived route as a redirect dialog (signed in: %s)', async isAuthenticated => {
     const requests: string[] = [];
     const consoleError = vi.spyOn(console, 'error');
     const log404 = vi.spyOn(sentryLog, 'log404NotFound');
@@ -280,14 +280,14 @@ describe('native canonical routes', () => {
           </ApolloProvider>
         </AppProviders>
       );
-      if (isAuthenticated) {
-        expect(await screen.findByRole('heading', { name: /page not found|notFound.title/ })).toBeVisible();
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-      } else {
-        const destination = await screen.findByText(/^\/required/);
-        expect(destination).toHaveTextContent('/required');
-        expect(destination).toHaveTextContent('/archived/about?from=link#section');
-      }
+      // As legacy, a not-found route is not a sign-in prompt: both viewers get the 404 and the redirect home.
+      // The modal dialog hides the page behind it from the accessibility tree.
+      expect(
+        await screen.findByRole('dialog', { name: /We are redirecting you|redirectDialog\.title/ })
+      ).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /page not found|notFound.title/, hidden: true })).toBeInTheDocument();
+      expect(screen.queryByText(/^\/required/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(requests).toEqual(['NativeRouteResolution']);
       expect(consoleError).not.toHaveBeenCalled();
       expect(log404).toHaveBeenCalledExactlyOnceWith({ logToConsole: false });
