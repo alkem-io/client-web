@@ -272,8 +272,8 @@ export const useUserProfileTabData = (userId: string | undefined): UseUserProfil
     if (current.tagline !== saved.tagline) about.tagline = current.tagline;
     if (current.bio !== saved.bio) about.description = current.bio;
     if (current.city !== saved.city || current.country !== saved.country) {
-      // location replaces the whole stored object: keep its other parts (address lines, postal code, geo).
-      about.location = { ...(user?.about.location ?? {}), city: current.city, country: current.country };
+      // The location patch accepts only city and country; the server rebuilds the stored location from them.
+      about.location = { city: current.city, country: current.country };
     }
     const hasProfile = Object.keys(about).length > 0 || Object.keys(fields).length > 0;
     // id undefined creates the link; a saved link's id patches it.

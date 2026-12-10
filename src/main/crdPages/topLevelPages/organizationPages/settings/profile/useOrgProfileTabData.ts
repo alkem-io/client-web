@@ -243,7 +243,8 @@ export const useOrgProfileTabData = (organizationId: string | undefined): UseOrg
     if (current.tagline !== saved.tagline) about.tagline = current.tagline;
     if (current.description !== saved.description) about.description = current.description;
     if (current.city !== saved.city || current.country !== saved.country) {
-      about.location = { ...(org.about.location as object | null), city: current.city, country: current.country };
+      // The location patch accepts only city and country; the server rebuilds the stored location from them.
+      about.location = { city: current.city, country: current.country };
     }
     const hasProfile = Object.keys(about).length > 0 || Object.keys(fields).length > 0;
     const writeLink = (ref: OrgProfileReference, id?: string) => {
