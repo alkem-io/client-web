@@ -71,7 +71,7 @@
     "src/domain/platformAdmin/domain/licensing/NativeAdminPlans.v2.graphql": "5659a3a9b1d8b88a32e4279dca2d07f676dd7927e1614e375ba5b4c78cdacd23",
     "src/domain/platformAdmin/domain/licensing/NativeLicensingPrivileges.v2.graphql": "31e8cb7375c7832a86c70b0068a6849860ce31238620d419b38e73a572fb1945",
     "src/domain/platformAdmin/domain/space/platformAdminSpacesList.v2.graphql": "5c77eec2fb8ff36b9ecc3035ace8a1a48eb17324c8aa92941d2dd31bc5526124",
-    "src/domain/platformAdmin/domain/users/NativeAdminUsers.v2.graphql": "d52e5872f98621e00f49ef33334170e81668a5c50cf317eb325f386fa89a1b04",
+    "src/domain/platformAdmin/domain/users/NativeAdminUsers.v2.graphql": "da197bda887740dca23e5e6747625dec5024813aa285748f6a277c8de50a6f57",
     "src/domain/platformAdmin/domain/users/emailChange/AdminUserEmailHistory.v2.graphql": "033183266bc44d2b0f768dd5c5ceec5e0b6ce6ed88bb0fcdd78a01f1e485a991",
     "src/domain/platformAdmin/management/authorization/graphql/PlatformRoleReaders.v2.graphql": "33b35287a8c157384efebe9b08f38fe44798d553f07403ce5a97fba3d1f6a996",
     "src/domain/space/components/CreateSpace/hooks/CreateSpaceVisualConstraints.v2.graphql": "24cbbc49bcc6ed185e33ef575ceb5deafdf2d2089503b5d52fc61c5bca66d165",
@@ -136,7 +136,7 @@
     "src/domain/innovationHub/InnovationHubsSettings/NativeHub.v2.graphql": "a959d2b135a3d7fe0e5f3216912d40989206368841a2e994d6315780105ab9e0",
     "src/domain/platformAdmin/domain/NativeAdminCatalogues.v2.graphql": "cba47f399dc1de2ee7256303a3f68f97ed0a0e4ef0885e9050d4543bec3ab599",
     "src/domain/platformAdmin/domain/SetPromotion.v2.graphql": "d26e7775649bc16b7a5d4ba3aa49f9755e717172efd4991bb2f641ced9772841",
-    "src/domain/platformAdmin/domain/organizations/NativeAdminOrganizations.v2.graphql": "5de0c5a9463231cbcf27a79032e893ffd5330e087722e90bdccbaba86e5cc390",
+    "src/domain/platformAdmin/domain/organizations/NativeAdminOrganizations.v2.graphql": "c6cd306aba8c9cae20a80d84b101a096a0f1eb1b0950b4ce0b25c152a51c56ba",
     "src/domain/platformAdmin/domain/space/adminSpaceNative.v2.graphql": "b9251abd47cbf447c5c95d308943e153b3cc57408b5da67e5abada6458d669b7",
     "src/domain/platformAdmin/domain/users/NativeAdminUser.v2.graphql": "d2e399cfc165dbdf3e511d3131f59d94f7fd67394e4ca424c7bbe3e99924af26",
     "src/domain/platformAdmin/domain/users/emailChange/NativeAdminChangeEmail.v2.graphql": "2280cbebe0147b0653a4e836b929133c5afcbd35a32be3e6d09a94f8fc507813",
@@ -158,6 +158,7 @@
     "src/main/crdPages/topLevelPages/organizationPages/settings/membership/OrganizationMemberships.v2.graphql": "cdeb6157287517a7ee6e68fb2812cd9b7d8270c9aa739e443591dc34f5114a2e",
     "src/main/crdPages/topLevelPages/organizationPages/settings/profile/OrgProfileTab.v2.graphql": "662726902d98d3578d5420483eb3314615da5272c661df9cc4bb89cd930d8159",
     "src/main/crdPages/topLevelPages/organizationPages/settings/settings/OrganizationSecondFactor.v2.graphql": "ae635a5387957029abf75458856be4ec40ae743cefb045bff017f5bde6140724",
+    "src/main/crdPages/topLevelPages/userPages/settings/account/ScrubOwnUser.v2.graphql": "272af4e5804f775821e9033762d4b01969b64c9de7e3fae4dc1ab575ad2d6b67",
     "src/main/crdPages/topLevelPages/userPages/settings/security/NativeMcpApiKeys.v2.graphql": "140d877848964cba9e75f42e09d131e15d1d16c9cae5bf0ed5101385ecac49b7",
     "src/main/crdPages/topLevelPages/vcPages/creationWizard/VcWizardSpaces.v2.graphql": "540a0ad9d396aab4b8bdc838b5c4bbc993bb9a79ee184478420c91233369c7f5",
     "src/main/ui/layout/SecondFactorRequirement.v2.graphql": "b18a28a525a0977a7ac51468db18c9374eab5dc36fb27bfce7623933b7bc8998",
@@ -167,8 +168,8 @@
   },
   "outputs": {
     "src/core/apollo/generated-v2/apollo-helpers.ts": "c0107718f0e181ed54e2b00a1406c76aa1bb1b629799acf04326f4368fad194f",
-    "src/core/apollo/generated-v2/apollo-hooks.ts": "d4bb1597c5182569beca36f1f8c1879193d23e514c06d23e4e1e19a241e05ce1",
-    "src/core/apollo/generated-v2/graphql-schema.ts": "473932a6372c5354b2612a85d205286e274db5d3d0921f746eab5afeed0d4474",
+    "src/core/apollo/generated-v2/apollo-hooks.ts": "72484230c68e588272eba355fcf2932ef9d4d64c0e4c13b476608d25e1099efe",
+    "src/core/apollo/generated-v2/graphql-schema.ts": "ae78b2b869b8500e4a0b2a243a3f778b02830608ecf538995e750ab55fbe2499",
     "src/core/apollo/generated-v2/legacy-vocabulary.ts": "6a27a8f49ac14e150b8df9451f38a1ec38eba1b4af9a23943cfbeda716a102d2",
     "src/core/apollo/generated-v2/possible-types.ts": "636ea3a8ac57a5fdf259d5f48067de112b64550697699eb5de037e9548af74a9"
   },
@@ -1158,12 +1159,15 @@
     "generation": "Generate v2 bindings with the old and new template SDL and operation document. Apply the resulting template schema and operation delta to the committed generated-v2 files."
   },
   "nativeActorParking": {
-    "decision": "WP-W7C, FC-I3 and S08-ACTOR-DELETION-PARKING. One served KEPT operation for self-deletion and both hosted VC account dialogs.",
-    "serverCommit": "d7d2eb596ef39527697a12df5a14f7034c7092e2",
+    "decision": "WP-W7C, FC-I3 and S08-ACTOR-DELETION-PARKING. Self-deletion sends SCRUB. Both hosted virtual contributor account dialogs send KEPT. User and organization administration pass an explicit mode, and organization owners can only use SCRUB.",
+    "serverCommit": "745646035a3870701a6b68ae48525e53c94ac33c",
     "operationFiles": {
-      "src/main/crdPages/topLevelPages/userPages/settings/account/ParkActor.v2.graphql": "d9f1b1aa68c4a9e82bab6cbc61a326608856716b8535bf23731a293ebf6da8eb"
+      "src/main/crdPages/topLevelPages/userPages/settings/account/ParkActor.v2.graphql": "d9f1b1aa68c4a9e82bab6cbc61a326608856716b8535bf23731a293ebf6da8eb",
+      "src/main/crdPages/topLevelPages/userPages/settings/account/ScrubOwnUser.v2.graphql": "272af4e5804f775821e9033762d4b01969b64c9de7e3fae4dc1ab575ad2d6b67",
+      "src/domain/platformAdmin/domain/users/NativeAdminUsers.v2.graphql": "da197bda887740dca23e5e6747625dec5024813aa285748f6a277c8de50a6f57",
+      "src/domain/platformAdmin/domain/organizations/NativeAdminOrganizations.v2.graphql": "c6cd306aba8c9cae20a80d84b101a096a0f1eb1b0950b4ce0b25c152a51c56ba"
     },
-    "generation": "Stock codegen:v2 operation plugins scoped to the served SDL and KEPT document. The parkActor SDL is unchanged."
+    "generation": "Run pnpm run codegen:v2 with CODEGEN_V2_SCHEMA pointing at internal/adapter/graphql/schema/*.graphql from serverCommit."
   },
   "nativeSpaceDeletion": {
     "decision": "WP-W2D, spec 025 FR-001 and FR-008, FC-R1 and FC-R2: every delete control reads the preflight before one deleteSpace mutation.",
