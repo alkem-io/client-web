@@ -982,6 +982,11 @@ export const PostBodyFragmentDoc = gql`
             name
             value
           }
+          purpose: facets(namespace: "core", names: ["purpose"]) {
+            namespace
+            name
+            value
+          }
         }
         leads {
           ...ActorIdentity

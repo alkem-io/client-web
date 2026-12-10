@@ -5687,6 +5687,7 @@ export type ResponseCreatedSubscription = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -6381,6 +6382,7 @@ export type PollVoteMutation = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -6896,6 +6898,7 @@ export type PollAddOptionMutation = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -7411,6 +7414,7 @@ export type PollUpdateOptionsMutation = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -7925,6 +7929,7 @@ export type PollPostChangedSubscription = {
               description?: string | null;
               avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
               card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+              purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             };
             leads?: Array<
               | {
@@ -8453,6 +8458,12 @@ export type PostDetailQuery = {
                   description?: string | null;
                   avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                   card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                  purpose: Array<{
+                    __typename?: 'AboutFacet';
+                    namespace: string;
+                    name: string;
+                    value?: unknown | null;
+                  }>;
                 };
                 leads?: Array<
                   | {
@@ -14158,6 +14169,12 @@ export type SpacePageWithPostQuery = {
                   description?: string | null;
                   avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
                   card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                  purpose: Array<{
+                    __typename?: 'AboutFacet';
+                    namespace: string;
+                    name: string;
+                    value?: unknown | null;
+                  }>;
                 };
                 leads?: Array<
                   | {
@@ -15396,6 +15413,12 @@ export type SpacePostResponsesQuery = {
                       value?: unknown | null;
                     }>;
                     card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+                    purpose: Array<{
+                      __typename?: 'AboutFacet';
+                      namespace: string;
+                      name: string;
+                      value?: unknown | null;
+                    }>;
                   };
                   leads?: Array<
                     | {
@@ -16097,6 +16120,12 @@ export type SpaceTreeQuery = {
                         value?: unknown | null;
                       }>;
                       card: Array<{
+                        __typename?: 'AboutFacet';
+                        namespace: string;
+                        name: string;
+                        value?: unknown | null;
+                      }>;
+                      purpose: Array<{
                         __typename?: 'AboutFacet';
                         namespace: string;
                         name: string;
@@ -17486,6 +17515,7 @@ export type PostBodyFragment = {
             description?: string | null;
             avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
           leads?: Array<
             | {
@@ -17934,6 +17964,7 @@ export type PostCardFragment = {
             description?: string | null;
             avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
           leads?: Array<
             | {
@@ -18382,6 +18413,7 @@ export type PostDetailFragment = {
             description?: string | null;
             avatar: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
             card: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
+            purpose: Array<{ __typename?: 'AboutFacet'; namespace: string; name: string; value?: unknown | null }>;
           };
           leads?: Array<
             | {
