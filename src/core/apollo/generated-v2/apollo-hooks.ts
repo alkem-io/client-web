@@ -1297,6 +1297,7 @@ export const ForumDiscussionCardFragmentDoc = gql`
 export const ClassificationPickerTemplateFragmentDoc = gql`
     fragment ClassificationPickerTemplate on Template {
   id
+  kind
   about {
     displayName
     description
@@ -23126,7 +23127,7 @@ export const NativeLibraryClassificationTemplatesDocument = gql`
     query NativeLibraryClassificationTemplates($after: String) {
   library(
     filter: {itemType: TEMPLATE, kinds: [CLASSIFICATION]}
-    first: 500
+    first: 100
     after: $after
   ) {
     edges {

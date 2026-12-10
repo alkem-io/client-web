@@ -10,6 +10,7 @@
  */
 import { MockedProvider, type MockedResponse } from '@apollo/client/testing';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { Kind, visit } from 'graphql';
 import type { FC, PropsWithChildren } from 'react';
 import { describe, expect, it } from 'vitest';
 import {
@@ -28,6 +29,7 @@ import { useClassificationPicker } from './useClassificationPicker';
 const template = (id: string, displayName: string): ClassificationPickerTemplateFragment => ({
   __typename: 'Template',
   id,
+  kind: 'CLASSIFICATION',
   about: { __typename: 'About', displayName, description: '' },
   body: {
     __typename: 'Classification',
@@ -136,6 +138,40 @@ describe('useClassificationPicker', () => {
       expect(result.current.sources[0].templates.map(t => t.id)).toEqual(['tpl-first', 'tpl-second']);
       expect(result.current.sources[0].loading).toBe(false);
     });
+  });
+
+  it('asks the platform library for a page the server accepts', () => {
+    // The server refuses a library page above 100 items with a validation error, which leaves the
+    // Platform-wide group empty and raises a toast. Larger catalogues are read page by page instead.
+    let pageSize: number | undefined;
+    visit(NativeLibraryClassificationTemplatesDocument, {
+      Field(field) {
+        if (field.name.value !== 'library') return;
+        const first = field.arguments?.find(argument => argument.name.value === 'first')?.value;
+        if (first?.kind === Kind.INT) pageSize = Number(first.value);
+      },
+    });
+
+    expect(pageSize).toBeGreaterThanOrEqual(1);
+    expect(pageSize).toBeLessThanOrEqual(100);
+  });
+
+  it('reads the template kind beside the body in both source queries', () => {
+    // The server leaves a classification body empty unless the kind is selected with it, and a
+    // template without a body is dropped from the picker.
+    for (const document of [NativeLibraryClassificationTemplatesDocument, NativeSpaceClassificationTemplatesDocument]) {
+      const selected: string[] = [];
+      visit(document, {
+        FragmentDefinition(fragment) {
+          if (fragment.name.value !== 'ClassificationPickerTemplate') return;
+          for (const selection of fragment.selectionSet.selections) {
+            if (selection.kind === Kind.FIELD) selected.push(selection.name.value);
+          }
+        },
+      });
+
+      expect(selected).toEqual(expect.arrayContaining(['kind', 'body']));
+    }
   });
 
   it('closePicker() flips open back to false', async () => {
