@@ -768,6 +768,54 @@
         "space": "Notificaciones de espacio"
       },
       "type": {
+        "NATIVE_COMMENT_REPLY": {
+          "subject": "{{triggeredByName}} respondió a tu comentario."
+        },
+        "NATIVE_DIRECT_MESSAGE": {
+          "subject": "{{triggeredByName}} te envió un mensaje directo"
+        },
+        "NATIVE_GROUP_MESSAGE": {
+          "subject": "{{triggeredByName}} envió un mensaje en el chat grupal"
+        },
+        "NATIVE_FORUM_DISCUSSION": {
+          "subject": "{{triggeredByName}} inició el debate «{{discussionName}}» en el foro."
+        },
+        "NATIVE_MENTION": {
+          "subject": "{{triggeredByName}} te mencionó."
+        },
+        "NATIVE_ORGANIZATION_MENTION": {
+          "subject": "{{triggeredByName}} mencionó a tu organización."
+        },
+        "NATIVE_REACTION": {
+          "subject": "{{triggeredByName}} reaccionó a tu publicación."
+        },
+        "NATIVE_SPACE_CREATED": {
+          "subject": "{{triggeredByName}} creó el espacio «{{spaceName}}»."
+        },
+        "NATIVE_GLOBAL_ROLE_CHANGED": {
+          "subject": "{{triggeredByName}} cambió un rol de {{userName}}."
+        },
+        "NATIVE_ASSOCIATE_INVITATION_RESPONSE": {
+          "subject": "{{triggeredByName}} respondió a la invitación para asociarse con {{organizationName}}."
+        },
+        "NATIVE_SPACE_INVITATION_RESPONSE": {
+          "subject": "{{userName}} respondió a la invitación para unirse a {{spaceName}}."
+        },
+        "NATIVE_CALENDAR_COMMENT": {
+          "subject": "{{triggeredByName}} comentó un evento del calendario de {{spaceName}}."
+        },
+        "NATIVE_ORGANIZATION_SPACE_INVITATION": {
+          "subject": "Hay novedades sobre la invitación a {{organizationName}} para unirse a {{spaceName}}."
+        },
+        "NATIVE_CALENDAR_EVENT": {
+          "subject": "{{triggeredByName}} añadió un evento al calendario de {{spaceName}}."
+        },
+        "NATIVE_TEMPLATE_DEFAULTS_CLEARED": {
+          "subject": "Se eliminaron las plantillas predeterminadas."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_DECIDED": {
+          "subject": "Se ha tomado una decisión sobre tu solicitud para asociarte con {{organizationName}}."
+        },
         "ORGANIZATION_ADMIN_MENTIONED": {
           "description": "{{message}}",
           "subject": "{{triggeredByName}} mencionó tu $t(common.organization) en {{spaceName}}"

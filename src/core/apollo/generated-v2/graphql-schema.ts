@@ -78,6 +78,8 @@ export type Activity = {
   actor?: Maybe<Actor>;
   createdAt: Scalars['DateTime']['output'];
   id: Scalars['UUID']['output'];
+  /** The current comment or space update text, if available. */
+  messageText?: Maybe<Scalars['String']['output']>;
   payload: Scalars['JSON']['output'];
   space?: Maybe<Space>;
   subject?: Maybe<Node>;
@@ -1772,6 +1774,10 @@ export type Notification = {
   category: NotificationCategory;
   createdAt: Scalars['DateTime']['output'];
   id: Scalars['UUID']['output'];
+  /** The attachment kind for a message that carries media. */
+  messageMediaKind?: Maybe<NotificationMessageMediaKind>;
+  /** The current comment or space update text, if available. */
+  messageText?: Maybe<Scalars['String']['output']>;
   payload: Scalars['JSON']['output'];
   readAt?: Maybe<Scalars['DateTime']['output']>;
   state: NotificationState;
@@ -1822,6 +1828,13 @@ export type NotificationKindInfoDebounceArgs = {
   channel: Scalars['String']['input'];
 };
 
+export const NotificationMessageMediaKind = {
+  File: 'FILE',
+  Image: 'IMAGE',
+} as const;
+
+export type NotificationMessageMediaKind =
+  (typeof NotificationMessageMediaKind)[keyof typeof NotificationMessageMediaKind];
 export type NotificationRecipientFace = {
   __typename?: 'NotificationRecipientFace';
   displayName?: Maybe<Scalars['String']['output']>;
@@ -4866,6 +4879,7 @@ export type MembershipRequestRowFragment = {
       }
     | {
         __typename?: 'User';
+        email?: string | null;
         id: string;
         actorType: string;
         url?: string | null;
@@ -4942,6 +4956,7 @@ export type MembershipRequestsQuery = {
             }
           | {
               __typename?: 'User';
+              email?: string | null;
               id: string;
               actorType: string;
               url?: string | null;
@@ -5032,7 +5047,7 @@ export type ActivityCreatedSubscription = {
     id: string;
     type: string;
     createdAt: string;
-    payload: unknown;
+    messageText?: string | null;
     actor?:
       | {
           __typename?: 'Agent';
@@ -5125,7 +5140,6 @@ export type ActivityCreatedSubscription = {
             url?: string | null;
             about: { __typename?: 'About'; displayName?: string | null };
           } | null;
-          room?: { __typename?: 'Room'; id: string } | null;
         }
       | { __typename?: 'Room'; id: string; entityType: string }
       | {
@@ -19670,7 +19684,7 @@ export type V2DashboardActivityQuery = {
         id: string;
         type: string;
         createdAt: string;
-        payload: unknown;
+        messageText?: string | null;
         actor?:
           | {
               __typename?: 'Agent';
@@ -19763,7 +19777,6 @@ export type V2DashboardActivityQuery = {
                 url?: string | null;
                 about: { __typename?: 'About'; displayName?: string | null };
               } | null;
-              room?: { __typename?: 'Room'; id: string } | null;
             }
           | { __typename?: 'Room'; id: string; entityType: string }
           | {
@@ -19806,7 +19819,7 @@ export type SpaceRecentActivityQuery = {
         id: string;
         type: string;
         createdAt: string;
-        payload: unknown;
+        messageText?: string | null;
         actor?:
           | {
               __typename?: 'Agent';
@@ -19899,7 +19912,6 @@ export type SpaceRecentActivityQuery = {
                 url?: string | null;
                 about: { __typename?: 'About'; displayName?: string | null };
               } | null;
-              room?: { __typename?: 'Room'; id: string } | null;
             }
           | { __typename?: 'Room'; id: string; entityType: string }
           | {
@@ -19929,7 +19941,7 @@ export type NativeActivityFeedItemFragment = {
   id: string;
   type: string;
   createdAt: string;
-  payload: unknown;
+  messageText?: string | null;
   actor?:
     | {
         __typename?: 'Agent';
@@ -20022,7 +20034,6 @@ export type NativeActivityFeedItemFragment = {
           url?: string | null;
           about: { __typename?: 'About'; displayName?: string | null };
         } | null;
-        room?: { __typename?: 'Room'; id: string } | null;
       }
     | { __typename?: 'Room'; id: string; entityType: string }
     | {
@@ -26002,6 +26013,8 @@ export type V2InboxQuery = {
         state: NotificationState;
         createdAt: string;
         payload: unknown;
+        messageText?: string | null;
+        messageMediaKind?: NotificationMessageMediaKind | null;
       };
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };

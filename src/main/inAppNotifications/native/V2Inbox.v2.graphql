@@ -2,7 +2,7 @@
 query V2Inbox($showInbox: Boolean!, $after: String, $categories: [NotificationCategory!]) {
   viewer { id unread { notifications byCategory { category count } } }
   notifications(first: 10, after: $after, categories: $categories) @include(if: $showInbox) {
-    edges { cursor node { id type category state createdAt payload } }
+    edges { cursor node { id type category state createdAt payload messageText messageMediaKind } }
     pageInfo { hasNextPage endCursor }
   }
 }

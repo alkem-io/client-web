@@ -17,6 +17,10 @@
     },
     "all": "Alle",
     "retry": "Opnieuw proberen",
+    "media": {
+      "image": "Afbeelding",
+      "file": "Bijlage"
+    },
     "purposes": {
       "message_received": "Nieuw bericht",
       "mention": "Je bent genoemd",

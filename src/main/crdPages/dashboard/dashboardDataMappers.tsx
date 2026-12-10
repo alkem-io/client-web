@@ -29,7 +29,6 @@ import { getInitials } from '@/crd/lib/getInitials';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { formatTimeElapsed } from '@/domain/shared/utils/formatTimeElapsed';
-import type { ActivityMessageRef } from './useNativeActivityFeedItems';
 
 export type CompactSpaceCardData = {
   id: string;
@@ -345,7 +344,6 @@ type NativeActivitySubject = {
   documentAbout?: { displayName: string } | null;
   actorAbout?: { displayName: string } | null;
   parentPost?: { url?: string | null; about: { displayName: string } } | null;
-  room?: { id: string } | null;
 };
 
 // The native activity type is the legacy kebab kind (activity_projection returns options.activity.legacy_kind);
@@ -371,34 +369,10 @@ export const WHITEBOARD_CONTENT_MODIFIED_ACTIVITY = 'whiteboard-content-modified
 const toProfile = (displayName: string | undefined, url: string | null | undefined) =>
   displayName === undefined ? undefined : { displayName, url: url ?? undefined };
 
-/**
- * Where the text of a comment or update activity lives: the message id from its payload, in the comments room of the
- * commented post, or in the updates room that is the subject of an update. Undefined for every other kind.
- */
-export const activityMessageRef = (activity: NativeActivity): ActivityMessageRef | undefined => {
-  const messageId = (activity.payload as { message_id?: unknown } | null | undefined)?.message_id;
-  if (typeof messageId !== 'string' || !messageId) return undefined;
-  const subject = activity.subject as NativeActivitySubject | null | undefined;
-  const type = NATIVE_ACTIVITY_TYPES[activity.type];
-  const roomId =
-    type === ActivityEventType.CalloutPostComment || type === ActivityEventType.DiscussionComment
-      ? subject?.room?.id
-      : type === ActivityEventType.UpdateSent
-        ? subject?.id
-        : undefined;
-  return roomId ? { roomId, messageId } : undefined;
-};
-
-/**
- * One native Activity in the feed entry shape. The subject per kind is its declared subject
- * (migrations activity options.activity.subject): the post / document / space / joined actor; the parent callout of a
- * response or link comes from Post.parentPost. Comment and update text never travels through GraphQL: it is read
- * through Matrix and passed in as `text`. The parent of a document has no carrier yet, so whiteboard and memo entries
- * carry no callout context.
- */
-const toActivityEntry = (activity: NativeActivity, text?: string): ActivityEntry => {
+const toActivityEntry = (activity: NativeActivity): ActivityEntry => {
   const subject = activity.subject as NativeActivitySubject | null | undefined;
   const type = NATIVE_ACTIVITY_TYPES[activity.type] ?? activity.type;
+  const text = activity.messageText ?? undefined;
   const name = subject?.about?.displayName ?? subject?.documentAbout?.displayName ?? subject?.actorAbout?.displayName;
   const profile = toProfile(name, subject?.url);
   const parent = subject?.parentPost
@@ -453,19 +427,8 @@ const toActivityEntry = (activity: NativeActivity, text?: string): ActivityEntry
   }
 };
 
-/** `messageTexts` holds the comment and update texts read so far, by message id (see useNativeActivityFeedItems). */
-export const mapNativeActivityToFeedItems = (
-  activities: NativeActivity[],
-  t: TFunction,
-  messageTexts?: ReadonlyMap<string, string | null>
-): ActivityItemData[] =>
-  mapActivityToFeedItems(
-    activities.map(activity => {
-      const ref = activityMessageRef(activity);
-      return toActivityEntry(activity, (ref && messageTexts?.get(ref.messageId)) ?? undefined);
-    }),
-    t
-  );
+export const mapNativeActivityToFeedItems = (activities: NativeActivity[], t: TFunction): ActivityItemData[] =>
+  mapActivityToFeedItems(activities.map(toActivityEntry), t);
 
 type ProfileShape = {
   displayName: string;
