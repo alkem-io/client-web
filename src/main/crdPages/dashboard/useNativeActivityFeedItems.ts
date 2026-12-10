@@ -67,8 +67,10 @@ const request = (client: MatrixClient, roomId: string, messageId: string) => {
 
 /**
  * The text of each referenced message, read through the active Matrix client: absent while there is no client or the
- * read is in flight, the text once read, and null when it cannot be read. Each mounted feed reads a message once and
- * shows the last text read meanwhile, so a message edited or deleted since shows as it is now when a feed opens.
+ * read is in flight, the text once read, and null when it cannot be read. Each feed reads a message once when it
+ * mounts and shows the last text read meanwhile, so a message edited or deleted since shows as it is now the next time
+ * a feed mounts. A feed that stays mounted (the home feeds, and the home dialogs that reuse their rows) does not re-read
+ * and does not retry a failed read; such a row keeps its activity label until the page is opened again.
  */
 const useActivityMessageTexts = (refs: readonly ActivityMessageRef[]): ReadonlyMap<string, MessageText> => {
   const client = useMatrixClient();
