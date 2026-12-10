@@ -27,7 +27,7 @@ const holdsRole = (memberships: readonly { roles: readonly string[] }[], role: R
 /**
  * The gates of the role-based notification groups, from the viewer's own roles: a space admin or lead, an organization
  * admin (an owner who is not admin does not qualify) and the platform-admin routing roles. The server selects
- * recipients from the same roles and serves no notification-receipt privilege. Like the server, the gates follow the
+ * recipients from the same roles and serves no notification-receipt privilege. As the legacy gates did, they follow the
  * viewer, not the user whose settings are open.
  */
 export const toNotificationPrivileges = ({
