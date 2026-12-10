@@ -25,6 +25,7 @@ import {
   readLibraryTemplatePreview,
   useLibraryTemplatePreview,
 } from '@/main/crdPages/innovationLibrary/innovationLibraryPreview';
+import { loadCalloutTemplateFormValues } from './loadCalloutTemplateFormValues';
 import { useReportTemplateFailure } from './settingsTemplates/useReportTemplateFailure';
 import { dropCachedTemplateLists } from './settingsTemplates/useSettingsSaveSpaceAsTemplate';
 import { templateContentToFormValues } from './templateContentMapper';
@@ -132,15 +133,10 @@ export function useTemplatesManager({
       }
       if (content?.type === 'callout') {
         const body = templates.find(template => template.id === card.id)?.body;
-        if (body?.__typename === 'Post') {
-          form.openEditCallout(card.id, body.id, common, {
-            title: content.framingTitle,
-            description: content.framingDescription ?? '',
-            tags: body.tags,
-            framingChip: content.framingKind,
-            framingCommentsEnabled: content.commentsEnabled,
-            whiteboardPreviewServerUrl: content.framingWhiteboardPreviewImageUrl,
-          });
+        // The full body post: the preview has no response type and no framing memo or whiteboard id.
+        const values = body?.__typename === 'Post' ? await loadCalloutTemplateFormValues(client, card.id) : null;
+        if (body && values) {
+          form.openEditCallout(card.id, body.id, common, values);
         } else {
           unavailable();
         }
