@@ -214,7 +214,7 @@ describe('CrdUserAccountTab', () => {
     const refusal = new Error('conflict');
     deleteSpace.mockRejectedValueOnce(refusal);
     await act(async () => dialog?.onConfirm({ preventDefault: vi.fn() }));
-    expect(deleteSpace).toHaveBeenCalledWith({ variables: { id: 'space-1' } });
+    expect(deleteSpace).toHaveBeenCalledWith({ variables: { id: 'space-1' }, update: expect.any(Function) });
     expect(deleteVc).not.toHaveBeenCalled();
     expect(handleError).toHaveBeenCalledExactlyOnceWith(refusal);
     expect(notify).not.toHaveBeenCalled();

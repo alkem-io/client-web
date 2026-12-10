@@ -19,7 +19,7 @@
     "settings": "320228189ed758e1ba21d95b66cd9607e695f221 source changes already present in newer exact71f8; never overwrite those pages with older WIP"
   },
   "serverCommit": "7ba1012f07e8ba3b5fc4d9348ec7311662fd628e",
-  "schemaPath": "internal/adapter/graphql/schema/*.graphql at serverCommit with schemaComposition.heldWriteOverlay",
+  "schemaPath": "internal/adapter/graphql/schema/*.graphql as served by the server named in schemaComposition.served",
   "schemaFiles": {
     "internal/adapter/graphql/schema/actors.graphql": "a938c9074521a072afcd0f7c8933ca7ce8f7cee4b82a53f86347efa416006645",
     "internal/adapter/graphql/schema/admin.graphql": "60f5d356616ebf8d16ea93b418b25dea53a631c76591b52117a0a22a85cdd9bf",
@@ -170,7 +170,7 @@
     "src/core/apollo/generated-v2/legacy-vocabulary.ts": "6a27a8f49ac14e150b8df9451f38a1ec38eba1b4af9a23943cfbeda716a102d2",
     "src/core/apollo/generated-v2/possible-types.ts": "636ea3a8ac57a5fdf259d5f48067de112b64550697699eb5de037e9548af74a9"
   },
-  "recipe": "Copy the exact served SDL and write schemaComposition.heldWriteOverlay.lines as newline-terminated lines to its extensionFile. The otherServers and heldArgumentOverlay entries are historical and are not inputs to this recipe. Set CODEGEN_V2_SCHEMA to that directory/*.graphql and run pnpm run codegen:v2.",
+  "recipe": "Run pnpm run codegen:v2 against the server named in schemaComposition.served: running (codegen.v2.yml introspects it by default) or with CODEGEN_V2_SCHEMA set to its internal/adapter/graphql/schema/*.graphql. The otherServers and heldArgumentOverlay entries are historical and are not inputs to this recipe.",
   "runtime": {
     "node": "26.13.1",
     "pnpm": "12.23.0"

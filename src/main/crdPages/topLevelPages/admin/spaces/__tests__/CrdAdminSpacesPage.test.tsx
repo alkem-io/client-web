@@ -117,7 +117,7 @@ describe('CrdAdminSpacesPage', () => {
     expect(deleteSpaceMock).not.toHaveBeenCalled();
     const dialog = screen.getByRole('alertdialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'table.delete' }));
-    expect(deleteSpaceMock).toHaveBeenCalledWith({ variables: { id: 's1' } });
+    expect(deleteSpaceMock).toHaveBeenCalledWith({ variables: { id: 's1' }, update: expect.any(Function) });
   });
 
   test('license-plans action opens the space license dialog', async () => {

@@ -1,6 +1,7 @@
-import { ApolloClient, ApolloLink, ApolloProvider, InMemoryCache, Observable } from '@apollo/client';
+import { ApolloClient, ApolloLink, ApolloProvider, gql, InMemoryCache, Observable } from '@apollo/client';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
 import { expect, test, vi } from 'vitest';
 import spaceMessages from '@/crd/i18n/space/space.en.json';
 import { SpaceDeleteConfirmation } from './SpaceDeleteConfirmation';
@@ -26,7 +27,10 @@ const blocked = {
 const success = { data: { deleteSpace: { __typename: 'DeleteResult', deletedId: 'space-1' } } };
 const conflict = { errors: [{ message: 'conflict', extensions: { code: 'CONFLICT' } }] };
 
-function renderDialog(replies: Array<typeof permitted | typeof blocked | typeof success | typeof conflict>) {
+function renderDialog(
+  replies: Array<typeof permitted | typeof blocked | typeof success | typeof conflict>,
+  refetchQueries?: ComponentProps<typeof SpaceDeleteConfirmation>['refetchQueries']
+) {
   const operations: Array<{ name: string; id: string }> = [];
   const onClose = vi.fn();
   const onDeleted = vi.fn();
@@ -50,6 +54,7 @@ function renderDialog(replies: Array<typeof permitted | typeof blocked | typeof 
         title="Delete this space?"
         description="This retires its contents."
         confirmLabel="Delete space"
+        refetchQueries={refetchQueries}
         onClose={onClose}
         onDeleted={onDeleted}
       />
@@ -105,4 +110,24 @@ test('refreshes a stale preview after refusal and keeps the new blockers visible
   expect(onClose).not.toHaveBeenCalled();
   expect(onDeleted).not.toHaveBeenCalled();
   expect(handleError).toHaveBeenCalledOnce();
+});
+
+test('completes an acknowledged delete when the following list refetch fails', async () => {
+  handleError.mockClear();
+  const list = gql`
+    query DeletionList {
+      viewer {
+        id
+      }
+    }
+  `;
+  const { operations, onClose, onDeleted, user } = renderDialog([permitted, success, conflict], [{ query: list }]);
+  const confirm = screen.getByRole('button', { name: 'Delete space' });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  await user.click(confirm);
+  await waitFor(() => expect(onDeleted).toHaveBeenCalledOnce());
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(operations.map(({ name }) => name)).toEqual(['SpaceDeletePreflight', 'V2DeleteHostedSpace', 'DeletionList']);
+  // The list query reports its own failure through the global link; the dialog adds no second message.
+  expect(handleError).not.toHaveBeenCalled();
 });

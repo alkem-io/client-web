@@ -50,12 +50,21 @@ export function SpaceDeleteConfirmation({ spaceId, refetchQueries, onClose, onDe
       onConfirm={async event => {
         event.preventDefault();
         if (!spaceId || deleting || loading || error || !plan?.allowed) return;
+        let deletedOnServer = false;
         try {
-          await remove({ variables: { id: spaceId } });
+          await remove({
+            variables: { id: spaceId },
+            update: () => {
+              deletedOnServer = true;
+            },
+          });
         } catch (failure) {
-          handleError(failure as ApolloError);
-          void refetch().catch(() => undefined);
-          return;
+          // After an acknowledged delete only the list refetch failed; the global error link has reported that query.
+          if (!deletedOnServer) {
+            handleError(failure as ApolloError);
+            void refetch().catch(() => undefined);
+            return;
+          }
         }
         onClose();
         onDeleted?.();
