@@ -44,7 +44,6 @@ import {
   mapLastActiveSection,
   mapLeadAdminSection,
   mapMostActivitySection,
-  mapNativeActivityToFeedItems,
   mapRecentSpacesToCompactCards,
   WHITEBOARD_CONTENT_MODIFIED_ACTIVITY,
 } from './dashboardDataMappers';
@@ -54,6 +53,7 @@ import { NonActivityHomeSections } from './NonActivityHomeSections';
 import type { DashboardDialogType } from './useDashboardDialogs';
 import { useDashboardSidebar } from './useDashboardSidebar';
 import { useMyTasks } from './useMyTasks';
+import { useNativeActivityFeedItems } from './useNativeActivityFeedItems';
 
 type DashboardWithMembershipsProps = {
   dialogState: {
@@ -282,13 +282,15 @@ export default function DashboardWithMemberships({
   });
   useReportedQueryError(personalActivityError);
 
-  const spaceActivityItems = mapNativeActivityToFeedItems(
+  const spaceActivityItems = useNativeActivityFeedItems(
     spaceActivityData?.activity.edges.map(edge => edge.node) ?? [],
-    tMain
+    tMain,
+    dialogState.openDialog === 'my-space-activity'
   );
-  const personalActivityItems = mapNativeActivityToFeedItems(
+  const personalActivityItems = useNativeActivityFeedItems(
     personalActivityData?.activity.edges.map(edge => edge.node) ?? [],
-    tMain
+    tMain,
+    dialogState.openDialog === 'my-activity'
   );
 
   const spacePageInfo = spaceActivityData?.activity.pageInfo;

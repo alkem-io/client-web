@@ -5032,6 +5032,7 @@ export type ActivityCreatedSubscription = {
     id: string;
     type: string;
     createdAt: string;
+    payload: unknown;
     actor?:
       | {
           __typename?: 'Agent';
@@ -5124,6 +5125,7 @@ export type ActivityCreatedSubscription = {
             url?: string | null;
             about: { __typename?: 'About'; displayName?: string | null };
           } | null;
+          room?: { __typename?: 'Room'; id: string } | null;
         }
       | { __typename?: 'Room'; id: string; entityType: string }
       | {
@@ -19668,6 +19670,7 @@ export type V2DashboardActivityQuery = {
         id: string;
         type: string;
         createdAt: string;
+        payload: unknown;
         actor?:
           | {
               __typename?: 'Agent';
@@ -19760,6 +19763,7 @@ export type V2DashboardActivityQuery = {
                 url?: string | null;
                 about: { __typename?: 'About'; displayName?: string | null };
               } | null;
+              room?: { __typename?: 'Room'; id: string } | null;
             }
           | { __typename?: 'Room'; id: string; entityType: string }
           | {
@@ -19802,6 +19806,7 @@ export type SpaceRecentActivityQuery = {
         id: string;
         type: string;
         createdAt: string;
+        payload: unknown;
         actor?:
           | {
               __typename?: 'Agent';
@@ -19894,6 +19899,7 @@ export type SpaceRecentActivityQuery = {
                 url?: string | null;
                 about: { __typename?: 'About'; displayName?: string | null };
               } | null;
+              room?: { __typename?: 'Room'; id: string } | null;
             }
           | { __typename?: 'Room'; id: string; entityType: string }
           | {
@@ -19923,6 +19929,7 @@ export type NativeActivityFeedItemFragment = {
   id: string;
   type: string;
   createdAt: string;
+  payload: unknown;
   actor?:
     | {
         __typename?: 'Agent';
@@ -20015,6 +20022,7 @@ export type NativeActivityFeedItemFragment = {
           url?: string | null;
           about: { __typename?: 'About'; displayName?: string | null };
         } | null;
+        room?: { __typename?: 'Room'; id: string } | null;
       }
     | { __typename?: 'Room'; id: string; entityType: string }
     | {
@@ -25471,6 +25479,35 @@ export type V2DisassociateMutationVariables = Exact<{
 export type V2DisassociateMutation = {
   __typename?: 'Mutation';
   leave: { __typename?: 'MembershipResult'; viewer: { __typename?: 'Viewer'; id: string } };
+};
+
+export type NotificationGroupsViewerRolesQueryVariables = Exact<{ [key: string]: never }>;
+
+export type NotificationGroupsViewerRolesQuery = {
+  __typename?: 'Query';
+  viewer: {
+    __typename?: 'Viewer';
+    id: string;
+    actor?:
+      | { __typename?: 'Agent'; id: string }
+      | { __typename?: 'GenericActor'; id: string }
+      | { __typename?: 'Organization'; id: string }
+      | {
+          __typename?: 'User';
+          id: string;
+          memberships: Array<{
+            __typename?: 'SpaceMembership';
+            roles: Array<string>;
+            space: { __typename?: 'Space'; id: string };
+          }>;
+          organizations: Array<{
+            __typename?: 'OrganizationMembership';
+            roles: Array<string>;
+            organization: { __typename?: 'Organization'; id: string };
+          }>;
+        }
+      | null;
+  };
 };
 
 export type V2UserProfileTabQueryVariables = Exact<{

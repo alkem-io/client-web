@@ -321,14 +321,13 @@ export function CreateSpaceDialog({
 
           <DialogFooter className="px-6 py-4 border-t flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-col gap-1">
-              <div className="flex items-start gap-2">
+              <div className="flex items-center gap-2">
                 <Checkbox
                   id="space-terms"
                   checked={values.acceptedTerms}
                   onCheckedChange={checked => onChange({ acceptedTerms: checked === true })}
                   disabled={submitting}
                   aria-invalid={!!errors.acceptedTerms}
-                  className="mt-0.5"
                 />
                 <Label htmlFor="space-terms" className="text-caption font-normal cursor-pointer text-left block">
                   <Trans

@@ -1106,6 +1106,7 @@ export const NativeActivityFeedItemFragmentDoc = gql`
   id
   type
   createdAt
+  payload
   actor {
     id
     about {
@@ -1138,6 +1139,9 @@ export const NativeActivityFeedItemFragmentDoc = gql`
         about {
           displayName
         }
+      }
+      room {
+        id
       }
     }
     ... on Document {
@@ -25459,6 +25463,121 @@ export type V2DisassociateMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.V2DisassociateMutation,
   SchemaTypes.V2DisassociateMutationVariables
 >;
+export const NotificationGroupsViewerRolesDocument = gql`
+    query NotificationGroupsViewerRoles {
+  viewer {
+    id
+    actor {
+      id
+      ... on User {
+        memberships {
+          roles
+          space {
+            id
+          }
+        }
+        organizations {
+          roles
+          organization {
+            id
+          }
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useNotificationGroupsViewerRolesQuery__
+ *
+ * To run a query within a React component, call `useNotificationGroupsViewerRolesQuery` and pass it any options that fit your needs.
+ * When your component renders, `useNotificationGroupsViewerRolesQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useNotificationGroupsViewerRolesQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useNotificationGroupsViewerRolesQuery(
+  baseOptions?: Apollo.QueryHookOptions<
+    SchemaTypes.NotificationGroupsViewerRolesQuery,
+    SchemaTypes.NotificationGroupsViewerRolesQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    SchemaTypes.NotificationGroupsViewerRolesQuery,
+    SchemaTypes.NotificationGroupsViewerRolesQueryVariables
+  >(NotificationGroupsViewerRolesDocument, options);
+}
+export function useNotificationGroupsViewerRolesLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.NotificationGroupsViewerRolesQuery,
+    SchemaTypes.NotificationGroupsViewerRolesQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.NotificationGroupsViewerRolesQuery,
+    SchemaTypes.NotificationGroupsViewerRolesQueryVariables
+  >(NotificationGroupsViewerRolesDocument, options);
+}
+// @ts-expect-error
+export function useNotificationGroupsViewerRolesSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.NotificationGroupsViewerRolesQuery,
+    SchemaTypes.NotificationGroupsViewerRolesQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.NotificationGroupsViewerRolesQuery,
+  SchemaTypes.NotificationGroupsViewerRolesQueryVariables
+>;
+export function useNotificationGroupsViewerRolesSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NotificationGroupsViewerRolesQuery,
+        SchemaTypes.NotificationGroupsViewerRolesQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.NotificationGroupsViewerRolesQuery | undefined,
+  SchemaTypes.NotificationGroupsViewerRolesQueryVariables
+>;
+export function useNotificationGroupsViewerRolesSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.NotificationGroupsViewerRolesQuery,
+        SchemaTypes.NotificationGroupsViewerRolesQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.NotificationGroupsViewerRolesQuery,
+    SchemaTypes.NotificationGroupsViewerRolesQueryVariables
+  >(NotificationGroupsViewerRolesDocument, options);
+}
+export type NotificationGroupsViewerRolesQueryHookResult = ReturnType<typeof useNotificationGroupsViewerRolesQuery>;
+export type NotificationGroupsViewerRolesLazyQueryHookResult = ReturnType<
+  typeof useNotificationGroupsViewerRolesLazyQuery
+>;
+export type NotificationGroupsViewerRolesSuspenseQueryHookResult = ReturnType<
+  typeof useNotificationGroupsViewerRolesSuspenseQuery
+>;
+export type NotificationGroupsViewerRolesQueryResult = Apollo.QueryResult<
+  SchemaTypes.NotificationGroupsViewerRolesQuery,
+  SchemaTypes.NotificationGroupsViewerRolesQueryVariables
+>;
+export function refetchNotificationGroupsViewerRolesQuery(
+  variables?: SchemaTypes.NotificationGroupsViewerRolesQueryVariables
+) {
+  return { query: NotificationGroupsViewerRolesDocument, variables: variables };
+}
 export const V2UserProfileTabDocument = gql`
     query V2UserProfileTab($id: UUID!) {
   node(id: $id) {
