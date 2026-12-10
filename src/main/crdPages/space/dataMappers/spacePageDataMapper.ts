@@ -188,7 +188,8 @@ export const mapNativeSpaceAbout = (
     provider: host ? aboutLead(host, 'organization') : undefined,
     ...mapAboutLeads(actorsOfType(space?.leads, 'user'), actorsOfType(space?.leads, 'organization'), currentUserId),
     references: nativeReferences(space),
-    tags: space?.tags ?? [],
+    // Unique: the tag lists key each tag by its text, and a Space can be served the same tag twice.
+    tags: [...new Set(space?.tags)],
     classifications: nativeClassifications(space, space?.can.update ?? false),
   };
 };
