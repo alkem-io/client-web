@@ -2,7 +2,7 @@ import { ApolloError } from '@apollo/client';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-const { mutationOptions, recordMutation, updateAgent, notify } = vi.hoisted(() => {
+const { kb, mutationOptions, recordMutation, updateAgent, notify } = vi.hoisted(() => {
   const mutationOptions: Record<string, unknown> = {};
   const updateAgent = vi.fn((): Promise<unknown> => Promise.resolve({}));
   const notify = vi.fn();
@@ -10,7 +10,8 @@ const { mutationOptions, recordMutation, updateAgent, notify } = vi.hoisted(() =
     mutationOptions[name] = options;
     return [run ?? (() => Promise.resolve({})), { loading: false }];
   };
-  return { mutationOptions, recordMutation, updateAgent, notify };
+  const kb = { visible: true as boolean | null };
+  return { kb, mutationOptions, recordMutation, updateAgent, notify };
 });
 
 vi.mock('react-i18next', () => ({
@@ -29,6 +30,8 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
         entityType: 'virtual_contributor',
         listed: true,
         searchVisibility: 'HIDDEN',
+        knowledgeKind: 'knowledge_base',
+        knowledgeContentsVisible: kb.visible,
         engine: { name: 'generic' },
         config: { prompts: ['old'] },
       },
@@ -110,4 +113,31 @@ describe('useVcSettingsTabData', () => {
       message: 'apollo.errors.userMessages.operations.operationNotAllowed Prompt is too long',
     });
   });
+});
+
+it('loads the stored knowledge visibility and sends only that setting when changed', async () => {
+  updateAgent.mockClear();
+  const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+  expect(result.current.bodyOfKnowledge?.contentVisible).toBe(true);
+  await act(async () => {
+    await result.current.bodyOfKnowledge?.onToggleContentVisible(false);
+  });
+  expect(updateAgent).toHaveBeenCalledExactlyOnceWith({
+    variables: { id: 'vc-1', knowledgeContentsVisible: false },
+  });
+});
+
+it('cannot change knowledge visibility when the field is unavailable', async () => {
+  updateAgent.mockClear();
+  kb.visible = null;
+  try {
+    const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+    expect(result.current.bodyOfKnowledge?.contentVisible).toBeUndefined();
+    await act(async () => {
+      await result.current.bodyOfKnowledge?.onToggleContentVisible(true);
+    });
+    expect(updateAgent).not.toHaveBeenCalled();
+  } finally {
+    kb.visible = true;
+  }
 });

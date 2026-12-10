@@ -25,6 +25,7 @@ import { buildLoginUrl } from '@/main/routing/urlBuilders';
 import { useNativeRouteSpace } from '@/main/routing/urlResolver/native/useNativeRouteSpace';
 import { ApplyDialogConnector } from './about/ApplyDialogConnector';
 import { InvitationDetailConnector } from './about/InvitationDetailConnector';
+import { WithdrawApplicationConnector } from './about/WithdrawApplicationConnector';
 
 export type UseSpaceApplyFlowParams = {
   spaceId: string;
@@ -90,6 +91,7 @@ export function useSpaceApplyFlow({
     data: standing,
     loading: loadingStanding,
     error: standingError,
+    refetch: refetchStanding,
   } = useSpaceViewerStandingQuery({
     variables: { space: spaceId },
     skip: skip || !actor || !space || !!space.membership,
@@ -100,14 +102,15 @@ export function useSpaceApplyFlow({
   const status =
     space?.membership?.status ??
     (standingNode && 'membership' in standingNode ? standingNode.membership?.status : undefined);
-  // Only the status is read there: the invitation itself comes from the viewer's pending memberships, as in legacy's
-  // useApplicationButton. That list also holds invitations of the organizations and VCs the viewer administers.
+  const isPending =
+    (appliedHere?.spaceId === spaceId && appliedHere.actor === actor) || status === MembershipStatus.Applied;
+  // The pending list supplies the request ID and the events admitted for this viewer.
   const {
     data: pending,
-    loading: loadingInvitation,
+    loading: loadingPending,
     error: pendingError,
   } = useV2PendingMembershipsQuery({
-    skip: skip || status !== MembershipStatus.Invited,
+    skip: skip || (status !== MembershipStatus.Invited && !isPending),
     // The header already holds this list: an invitation that arrived since it was read must still be found.
     fetchPolicy: 'cache-and-network',
   });
@@ -115,6 +118,12 @@ export function useSpaceApplyFlow({
   const invitation = pending?.viewer.pendingInvitations.find(
     item => item.space?.id === spaceId && item.actor?.id === actor
   );
+  const application = actor
+    ? pending?.viewer.pendingApplications.find(
+        item => item.resource.entityType === 'space' && item.resource.id === spaceId && item.actor?.id === actor
+      )
+    : undefined;
+  const loadingInvitation = status === MembershipStatus.Invited && loadingPending;
   // For the detail dialog (legacy's UserPendingMemberships item).
   const userInvitation =
     space && invitation && status === MembershipStatus.Invited
@@ -198,8 +207,6 @@ export function useSpaceApplyFlow({
     loading,
   };
 
-  const isPending =
-    (appliedHere?.spaceId === spaceId && appliedHere.actor === actor) || status === MembershipStatus.Applied;
   const isParentPending = parent?.membership?.status === MembershipStatus.Applied;
 
   const preAppDialogVariant = isParentPending ? 'dialog-parent-app-pending' : 'dialog-apply-parent';
@@ -211,6 +218,18 @@ export function useSpaceApplyFlow({
     isMember: applicationButtonProps.isMember,
     isParentMember: applicationButtonProps.isParentMember,
     isApplicationPending: isPending,
+    withdrawApplication: application && (
+      <WithdrawApplicationConnector
+        key={application.id}
+        application={application}
+        className="mt-2 w-full"
+        onWithdrawn={() => {
+          setAppliedHere(undefined);
+          void refreshSpace();
+          if (!space?.membership) void refetchStanding().catch(error => handleError(error as ApolloError));
+        }}
+      />
+    ),
     userInvitation: applicationButtonProps.userInvitation,
     isParentApplicationPending: isParentPending,
     canJoinCommunity: applicationButtonProps.canJoinCommunity,

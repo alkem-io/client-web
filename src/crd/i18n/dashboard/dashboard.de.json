@@ -191,6 +191,11 @@
     "createSpaceDescription": "Beginne die Zusammenarbeit, indem du deinen ersten Space erstellst"
   },
   "pendingMemberships": {
+    "withdraw": {
+      "action": "Bewerbung zurückziehen",
+      "description": "Sie können sich später erneut für diesen Space bewerben.",
+      "confirm": "Zurückziehen"
+    },
     "title": "Ausstehende Mitgliedschaften",
     "empty": "Du hast keine offenen Einladungen oder Bewerbungen.",
     "loading": "Ausstehende Mitgliedschaften werden geladen",

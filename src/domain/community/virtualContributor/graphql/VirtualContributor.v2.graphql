@@ -96,6 +96,7 @@ query V2VcDiscoverySettings($id: UUID!) {
       listed
       searchVisibility
       knowledgeKind
+      knowledgeContentsVisible
       engine { name }
       config
       settings
@@ -107,8 +108,8 @@ mutation V2VcSavePromptGraphPolicy($id: UUID!, $value: JSON!) {
   setSettings(id: $id, namespace: "core", name: "vc_platform_settings", value: $value) { id }
 }
 
-mutation V2VcUpdateAgent($id: UUID!, $config: JSON, $knowledge: UUID, $listed: Boolean, $searchVisibility: SearchVisibility) {
-  updateAgent(id: $id, config: $config, knowledge: $knowledge, listed: $listed, searchVisibility: $searchVisibility) { id }
+mutation V2VcUpdateAgent($id: UUID!, $config: JSON, $knowledge: UUID, $listed: Boolean, $searchVisibility: SearchVisibility, $knowledgeContentsVisible: Boolean) {
+  updateAgent(id: $id, config: $config, knowledge: $knowledge, listed: $listed, searchVisibility: $searchVisibility, knowledgeContentsVisible: $knowledgeContentsVisible) { id }
 }
 
 mutation V2VcCreateAgent($account: UUID!, $blueprint: JSON!) {

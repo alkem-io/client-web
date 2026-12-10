@@ -76,14 +76,14 @@ const node = (status: string, can: string[], parentStatus: string, parentCan: st
   ...extra,
 });
 
-const invitation = (id: string, actorId: string, inviter: string) => ({
+const invitation = (id: string, actorId: string, inviter: string, availableEvents: string[] = []) => ({
   __typename: 'MembershipRequest',
   id,
   state: 'INVITED',
   createdAt: '2026-11-20T10:00:00Z',
   message: 'Join us!',
   roles: [],
-  availableEvents: [],
+  availableEvents,
   wouldJoin: [],
   language: null,
   resource: { __typename: 'Space', id: 'space', entityType: 'space' },
@@ -136,11 +136,14 @@ function renderFlow(
   {
     readMetaOnly = false,
     invitations = pendingMemberships.viewer.pendingInvitations,
+    applications = [] as typeof pendingMemberships.viewer.pendingInvitations,
     listedAtStartup = undefined as typeof pendingMemberships.viewer.pendingInvitations | undefined,
   } = {}
 ) {
   const sent: string[] = [];
   const writes: Record<string, unknown>[] = [];
+  let withdrawn = false;
+  const currentSpace = () => (withdrawn ? node('NONE', ['apply'], 'MEMBER', []) : data);
   const client = new ApolloClient({
     cache: createV2Cache(),
     link: new ApolloLink(
@@ -148,14 +151,38 @@ function renderFlow(
         new Observable(observer => {
           sent.push(operation.operationName);
           if (operation.operationName === 'SpacePage') {
-            observer.next({ data: { node: data } });
+            const space = currentSpace();
+            observer.next({ data: { node: readMetaOnly ? { ...space, membership: null } : space } });
           } else if (operation.operationName === 'SpaceViewerStanding') {
             const membership = selectsOnlyStatus(operation.query)
-              ? { __typename: 'Membership', status: data.membership.status }
+              ? { __typename: 'Membership', status: currentSpace().membership.status }
               : null;
             observer.next({ data: { node: { __typename: 'Space', id: 'space', entityType: 'space', membership } } });
           } else if (operation.operationName === 'V2PendingMemberships') {
-            observer.next({ data: { viewer: { ...pendingMemberships.viewer, pendingInvitations: invitations } } });
+            observer.next({
+              data: {
+                viewer: {
+                  ...pendingMemberships.viewer,
+                  pendingInvitations: invitations,
+                  pendingApplications: withdrawn ? [] : applications,
+                },
+              },
+            });
+          } else if (operation.operationName === 'RespondToMembershipRequest') {
+            writes.push(operation.variables);
+            withdrawn = true;
+            observer.next({
+              data: {
+                respondToRequest: {
+                  request: {
+                    __typename: 'MembershipRequest',
+                    id: operation.variables.id,
+                    state: 'CANCELLED',
+                    availableEvents: [],
+                  },
+                },
+              },
+            });
           } else if (operation.operationName === 'SpaceJoinPreview') {
             const membership = wouldJoin && { __typename: 'Membership', wouldJoin };
             observer.next({
@@ -222,6 +249,7 @@ function renderFlow(
         <button type="button" onClick={buttonProps.onApplyClick}>
           apply
         </button>
+        <SpaceAboutApplyButton {...buttonProps} />
         {dialogs}
       </>
     );
@@ -284,7 +312,28 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     const button = render(<SpaceAboutApplyButton {...result.current.buttonProps} />);
     expect(button.getByRole('button', { name: label })).toHaveProperty('disabled', !enabled);
-    expect(sent).not.toContain('V2PendingMemberships');
+    expect(sent.includes('V2PendingMemberships')).toBe(status === 'APPLIED');
+    expect(button.queryByRole('button', { name: 'pendingMemberships.withdraw.action' })).not.toBeInTheDocument();
+  });
+
+  test('withdraws from the Space About panel and offers Apply again when the standing refreshes', async () => {
+    const application = {
+      ...invitation('application-1', memberContext.effective, 'Applicant'),
+      state: 'NEW',
+      availableEvents: ['cancel'],
+    };
+    const { sent, renderDialogs, writes } = renderFlow(node('APPLIED', [], 'MEMBER', []), false, null, {
+      readMetaOnly: true,
+      applications: [application],
+    });
+    renderDialogs();
+    fireEvent.click(await screen.findByRole('button', { name: 'pendingMemberships.withdraw.action' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'pendingMemberships.withdraw.confirm' }));
+
+    expect(await screen.findByRole('button', { name: 'about.apply' })).toBeEnabled();
+    expect(writes).toEqual([{ id: application.id, event: 'cancel' }]);
+    expect(sent).toContain('SpacePage');
+    expect(sent.filter(name => name === 'SpaceViewerStanding')).toHaveLength(2);
   });
 
   test('an invitation no longer pending leaves no Accept button behind', async () => {
@@ -373,7 +422,9 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Why join?' }), { target: { value: 'To contribute' } });
     fireEvent.click(screen.getByRole('button', { name: 'apply.apply' }));
     await waitFor(() =>
-      expect(sent).toEqual(refused ? ['SubmitMembershipApplication'] : ['SubmitMembershipApplication', 'SpacePage'])
+      expect(sent).toEqual(
+        refused ? ['SubmitMembershipApplication'] : ['SubmitMembershipApplication', 'SpacePage', 'V2PendingMemberships']
+      )
     );
     expect(writes).toEqual([
       {

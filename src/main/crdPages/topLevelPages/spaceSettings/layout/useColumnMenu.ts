@@ -1,3 +1,4 @@
+import { isEqual } from 'lodash-es';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -108,12 +109,21 @@ export function useColumnMenu({
         }
       : undefined;
 
-  const onSaveLayout = async (columnId: LayoutColumnId, layout: PhaseLayoutInput): Promise<void> => {
-    await saveStageSettings(columnId, {
-      description_display_mode: layout.descriptionCollapsed ? 'collapsed' : 'expanded',
-      show_publish_details: layout.showPublishDetails,
-      ...(includeSidebar ? { sidebar: nativeSidebarValues(layout.sidebar, layout.sidebarUnknown) } : {}),
-    });
+  const onSaveLayout: ColumnMenuActions['onSaveLayout'] = async (columnId, layout, layoutAtOpen) => {
+    const settings: Record<string, unknown> = {};
+    if (layout.descriptionCollapsed !== layoutAtOpen.descriptionCollapsed) {
+      settings.description_display_mode = layout.descriptionCollapsed ? 'collapsed' : 'expanded';
+    }
+    if (layout.showPublishDetails !== layoutAtOpen.showPublishDetails) {
+      settings.show_publish_details = layout.showPublishDetails;
+    }
+    if (includeSidebar) {
+      const sidebar = nativeSidebarValues(layout.sidebar, layout.sidebarUnknown);
+      const previous = nativeSidebarValues(layoutAtOpen.sidebar, layoutAtOpen.sidebarUnknown);
+      if (!isEqual(sidebar, previous)) settings.sidebar = sidebar;
+    }
+    if (Object.keys(settings).length === 0) return;
+    await saveStageSettings(columnId, settings);
     onLayoutSaved?.(columnId, layout);
   };
 

@@ -1,4 +1,5 @@
 import { Clock, Home, Users } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SettingsSection } from '@/crd/components/common/SettingsSection';
 import { MembershipsSection } from '@/crd/components/contributor/settings/MembershipsSection';
@@ -25,6 +26,7 @@ export type PendingApplicationRowData = {
   id: string;
   displayName: string;
   spaceUrl: string;
+  action?: ReactNode;
 };
 
 export type UserMembershipTabViewProps = {
@@ -59,7 +61,7 @@ export type UserMembershipTabViewProps = {
  * 1. **Home Space** (open) — single-select + Auto-redirect checkbox.
  * 2. **My Memberships** (open) — full-width search, Spaces/Subspaces filter +
  *    summary, then one row per membership with a Leave button (parent owns the dialog).
- * 3. **Pending Applications** (collapsed) — read-only compact rows.
+ * 3. **Pending Applications** (collapsed) — compact rows.
  *
  * Empty state for the memberships grid uses the prototype's centered
  * dashed-border block with "Clear Filters" CTA. Per FR-018 the
@@ -247,7 +249,10 @@ function PendingApplicationsSection({ rows }: { rows: PendingApplicationRowData[
             ) : (
               <span className="text-body-emphasis">{row.displayName}</span>
             )}
-            <Badge variant="outline">{t('user.membership.pendingApplications.statusPending')}</Badge>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Badge variant="outline">{t('user.membership.pendingApplications.statusPending')}</Badge>
+              {row.action}
+            </div>
           </div>
         </li>
       ))}

@@ -1,3 +1,8 @@
+import { useTranslation } from 'react-i18next';
+import { CalloutFramingType, CalloutSelectionMode } from '@/core/apollo/generated/graphql-schema';
+import { useCalloutEditableSelectionQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/crd/primitives/dialog';
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
 import { StorageConfigContextProvider } from '@/domain/storage/StorageBucket/StorageConfigContext';
 import { CalloutFormConnector } from './CalloutFormConnector';
@@ -28,6 +33,45 @@ export function CalloutEditConnector({
   calloutsSetId,
   editCallout,
 }: CalloutEditConnectorProps) {
+  const { t } = useTranslation('crd-space');
+  const serverErrorMessage = useServerErrorMessage();
+  const framing = editCallout?.framing.type;
+  const readSelection =
+    open &&
+    editCallout?.settings.framing.selection?.mode === CalloutSelectionMode.Custom &&
+    (framing === CalloutFramingType.Contributors || framing === CalloutFramingType.Spaces);
+  // Only the editor needs stored references. The partial content read must not replace the cached display fields.
+  const { data, error, loading } = useCalloutEditableSelectionQuery({
+    variables: { id: calloutId },
+    skip: !readSelection,
+    fetchPolicy: 'no-cache',
+  });
+
+  if (readSelection && loading) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogTitle>{t('forms.editPost')}</DialogTitle>
+          <DialogDescription role="status">{t('forms.selection.loading')}</DialogDescription>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  const content = data?.post?.id === calloutId ? data.post.content : undefined;
+  const ids = readSelection && !error && content && 'selectedIds' in content ? content.selectedIds : undefined;
+  const visible = new Set(
+    (content?.__typename === 'ContributorsContent'
+      ? content.contributors
+      : content?.__typename === 'SpacesContent'
+        ? content.spaces
+        : []
+    )?.map(item => item.id)
+  );
+  const storedSelection = ids ? { ids, unavailableIds: new Set(ids.filter(id => !visible.has(id))) } : undefined;
+  const selectionReadError =
+    readSelection && !storedSelection ? serverErrorMessage(error, t('tabs.unavailable')) : undefined;
+
   return (
     // Scope description/reference uploads to the callout's own framing bucket (where an editor has
     // permanent FileUpload), not the ambient space bucket. Mirrors the legacy MUI `EditCalloutDialog`
@@ -40,6 +84,8 @@ export function CalloutEditConnector({
         calloutId={calloutId}
         calloutsSetId={calloutsSetId}
         editCallout={editCallout}
+        storedSelection={storedSelection}
+        selectionReadError={selectionReadError}
       />
     </StorageConfigContextProvider>
   );

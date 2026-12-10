@@ -1,5 +1,5 @@
 import { ApolloClient, ApolloLink, ApolloProvider, InMemoryCache, Observable } from '@apollo/client';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -138,4 +138,70 @@ it('loads a direct invitation detail when the cached pending list does not inclu
     mounted.unmount();
     client.stop();
   }
+});
+
+it('lets the applicant withdraw a cancellable Space application and removes it from the list', async () => {
+  const request = pendingSpaceRequest('application-1', {}, { availableEvents: ['cancel'] });
+  const pending = {
+    viewer: { __typename: 'Viewer', id: 'viewer', pendingInvitations: [], pendingApplications: [request] },
+  };
+  const writes = vi.fn();
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          if (operation.operationName === 'V2PendingMemberships') {
+            observer.next({ data: pending });
+          } else {
+            writes(operation.operationName, operation.variables);
+            observer.next({
+              data: {
+                respondToRequest: {
+                  request: { __typename: 'MembershipRequest', id: request.id, state: 'CANCELLED', availableEvents: [] },
+                },
+              },
+            });
+          }
+          observer.complete();
+        })
+    ),
+  });
+
+  function OpenList() {
+    const { setOpenDialog } = usePendingMembershipsDialog();
+    return createElement(
+      'button',
+      {
+        type: 'button',
+        onClick: () => setOpenDialog({ type: PendingMembershipsDialogType.PendingMembershipsList }),
+      },
+      'Open pending memberships'
+    );
+  }
+
+  render(
+    createElement(ApolloProvider, {
+      client,
+      children: createElement(
+        MemoryRouter,
+        null,
+        createElement(
+          PendingMembershipsDialogProvider,
+          null,
+          createElement(OpenList),
+          createElement(CrdPendingMembershipsDialog)
+        )
+      ),
+    })
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Open pending memberships' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'pendingMemberships.withdraw.action' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'pendingMemberships.withdraw.confirm' }));
+
+  await waitFor(() => {
+    expect(writes).toHaveBeenCalledExactlyOnceWith('RespondToMembershipRequest', { id: request.id, event: 'cancel' });
+    expect(screen.queryByRole('button', { name: 'pendingMemberships.withdraw.action' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'pendingMemberships.applicationAriaLabel' })).not.toBeInTheDocument();
+  });
 });

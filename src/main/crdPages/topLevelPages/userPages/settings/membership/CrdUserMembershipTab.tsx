@@ -12,6 +12,7 @@ import {
   useNativeUserSettingsFace,
 } from '@/domain/community/userCurrent/native/useNativeUserSettings';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
+import { WithdrawApplicationConnector } from '@/main/crdPages/space/about/WithdrawApplicationConnector';
 import useUserPageRouteContext from '../../useUserPageRouteContext';
 import { filterMemberships, mapUserMembershipData } from './userMembershipMapper';
 import useUserMembershipTabData from './useUserMembershipTabData';
@@ -59,6 +60,9 @@ const CrdUserMembershipTab = () => {
       handleError(error as ApolloError);
     });
   const visible = filterMemberships(mapped.rows, state.search, state.filter);
+  const applications = new Map(
+    own ? pendingData?.viewer.pendingApplications.map(request => [request.id, request]) : []
+  );
 
   const handleConfirmLeave = async () => {
     try {
@@ -106,7 +110,10 @@ const CrdUserMembershipTab = () => {
             role,
           });
         }}
-        pendingApplications={mapped.pendingApplications}
+        pendingApplications={mapped.pendingApplications.map(row => ({
+          ...row,
+          action: <WithdrawApplicationConnector application={applications.get(row.id)} />,
+        }))}
       />
       <ConfirmationDialog
         open={Boolean(state.pendingLeave)}

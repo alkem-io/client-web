@@ -82,6 +82,20 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   const handleError = useApolloErrorHandler();
   const [updateAgent] = useV2VcUpdateAgentMutation();
   const onRefresh = useKnowledgeUnavailable();
+  const serverContentVisible = discovery?.knowledgeContentsVisible ?? undefined;
+  const [optimisticContentVisible, setOptimisticContentVisible] = useState<boolean>();
+  const onToggleContentVisible = async (next: boolean) => {
+    if (!vcId || serverContentVisible === undefined || optimisticContentVisible !== undefined) return;
+    setOptimisticContentVisible(next);
+    try {
+      await updateAgent({ variables: { id: vcId, knowledgeContentsVisible: next } });
+      await refetchDiscovery();
+    } catch (error) {
+      handleError(error as ApolloError);
+    } finally {
+      setOptimisticContentVisible(undefined);
+    }
+  };
 
   const config = discovery?.config as
     | {
@@ -357,9 +371,9 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     bodyOfKnowledge: cards.showBodyOfKnowledge
       ? {
           bodyOfKnowledgeType: bokType ?? 'alkemioSpace',
-          contentVisible: undefined,
-          onToggleContentVisible: onRefresh,
-          contentVisibleSaving: false,
+          contentVisible: optimisticContentVisible ?? serverContentVisible,
+          onToggleContentVisible,
+          contentVisibleSaving: optimisticContentVisible !== undefined,
           lastUpdatedUnavailable: true,
           onRefresh,
           refreshing: false,
