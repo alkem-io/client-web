@@ -36,6 +36,7 @@ import { SpaceTemplateForm } from '@/crd/components/templates/forms/SpaceTemplat
 import { TemplateFormDialog } from '@/crd/components/templates/TemplateFormDialog';
 import { TemplatePicker } from '@/crd/components/templates/TemplatePicker';
 import { COUNTRIES } from '@/domain/common/location/countries.constants';
+import { ROUTE_HOME } from '@/domain/platform/routes/constants';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
 import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
@@ -68,6 +69,7 @@ import { useCommunityTabData } from './community/useCommunityTabData';
 import { useDirtyTabGuardContext } from './DirtyTabGuardContext';
 import { useColumnMenu } from './layout/useColumnMenu';
 import { useLayoutTabData } from './layout/useLayoutTabData';
+import { SpaceDeleteConfirmation } from './SpaceDeleteConfirmation';
 import { useApplicationFormData } from './settings/useApplicationFormData';
 import { useSettingsTabData } from './settings/useSettingsTabData';
 import { useSubspaceDangerZone } from './settings/useSubspaceDangerZone';
@@ -761,18 +763,14 @@ export default function CrdSpaceSettingsPage() {
         onCancel={about.onCancelRecropConfirm}
       />
 
-      <ConfirmationDialog
-        open={subspacesTab.pendingDelete !== null}
-        onOpenChange={open => {
-          if (!open) subspacesTab.cancelDelete();
-        }}
-        variant="destructive"
+      <SpaceDeleteConfirmation
+        spaceId={subspacesTab.pendingDelete?.id}
         title={t('subspaces.deleteDialog.title')}
         description={t('subspaces.deleteDialog.description', { name: subspacesTab.pendingDelete?.name ?? '' })}
         confirmLabel={t('subspaces.deleteDialog.confirm')}
         cancelLabel={t('dirtyGuard.cancel')}
-        onConfirm={subspacesTab.confirmDelete}
-        onCancel={subspacesTab.cancelDelete}
+        refetchQueries={['NativeSubspaces']}
+        onClose={subspacesTab.cancelDelete}
       />
 
       <ConfirmationDialog
@@ -948,34 +946,25 @@ export default function CrdSpaceSettingsPage() {
         onCancel={storageTab.cancelDelete}
       />
 
-      <ConfirmationDialog
-        open={accountTab.pendingDeleteSpace}
-        onOpenChange={open => {
-          if (!open) accountTab.cancelDeleteSpace();
-        }}
-        variant="destructive"
+      <SpaceDeleteConfirmation
+        spaceId={accountTab.pendingDeleteSpace ? spaceId : undefined}
         title={t('account.dangerZone.deleteDialog.title')}
         description={t('account.dangerZone.deleteDialog.description')}
         confirmLabel={t('account.dangerZone.deleteDialog.confirm')}
         cancelLabel={t('dirtyGuard.cancel')}
-        loading={accountTab.deletingSpace}
-        onConfirm={accountTab.confirmDeleteSpace}
-        onCancel={accountTab.cancelDeleteSpace}
+        onClose={accountTab.cancelDeleteSpace}
+        onDeleted={() => window.location.replace(ROUTE_HOME)}
       />
 
       {/* Subspace (L1/L2) delete confirmation — fired from the danger zone on the Settings tab. */}
-      <ConfirmationDialog
-        open={subspaceDanger.pendingDelete}
-        onOpenChange={open => {
-          if (!open) subspaceDanger.cancelDelete();
-        }}
-        variant="destructive"
+      <SpaceDeleteConfirmation
+        spaceId={subspaceDanger.pendingDelete ? spaceId : undefined}
         title={t('settings.dangerZone.deleteDialog.title')}
         description={t('settings.dangerZone.deleteDialog.description')}
         confirmLabel={t('settings.dangerZone.deleteDialog.confirm')}
         cancelLabel={t('dirtyGuard.cancel')}
-        onConfirm={subspaceDanger.confirmDelete}
-        onCancel={subspaceDanger.cancelDelete}
+        onClose={subspaceDanger.cancelDelete}
+        onDeleted={subspaceDanger.onDeleted}
       />
 
       <ConfirmationDialog
