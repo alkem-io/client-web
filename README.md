@@ -5,6 +5,7 @@
 
 [![Build & Deploy to Dev](https://github.com/alkem-io/client-web/actions/workflows/build-deploy-k8s-dev-hetzner.yml/badge.svg)](https://github.com/alkem-io/client-web/actions/workflows/build-deploy-k8s-dev-hetzner.yml)
 [![Coverage Status](https://coveralls.io/repos/github/alkem-io/client-web/badge.svg?branch=develop)](https://coveralls.io/github/alkem-io/client-web?branch=develop)
+[![Nightly Playwright](https://github.com/alkem-io/test-suites/actions/workflows/nightly-client-tests.yml/badge.svg?branch=develop)](https://github.com/alkem-io/test-suites/actions/workflows/nightly-client-tests.yml?query=branch%3Adevelop)
 
 # Alkemio Web Client
 
