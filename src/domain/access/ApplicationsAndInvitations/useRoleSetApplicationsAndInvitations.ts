@@ -81,6 +81,12 @@ export const toQuestions = (answers: unknown): NonNullable<ApplicationModel['que
 /** The lifecycle state of the request (RequestState is derived from the lifecycle rows, which are lower case). */
 const lifecycleState = (state: RequestState | null | undefined) => state?.toLowerCase() ?? '';
 
+/**
+ * The server serves `availableEvents` in lower case; the pending tables test `nextEvents` against the upper-case
+ * lifecycle event names, which is also the form a response sends back.
+ */
+const lifecycleEvents = (events: readonly string[]) => events.map(event => event.toUpperCase());
+
 const toActor = (request: MembershipRequestRowFragment) => {
   const actor = request.actor;
   return {
@@ -155,7 +161,7 @@ const useRoleSetApplicationsAndInvitations = ({
             // A9.25: the request's last change is its decision, else its creation.
             updatedDate: new Date(request.decidedAt ?? request.createdAt),
             state: lifecycleState(request.state),
-            nextEvents: request.availableEvents,
+            nextEvents: lifecycleEvents(request.availableEvents),
             contributorType: actorType ?? ActorType.User,
             actor: toActor(request),
             questions: toQuestions(request.answers),
@@ -176,7 +182,7 @@ const useRoleSetApplicationsAndInvitations = ({
       createdDate: new Date(request.createdAt),
       updatedDate: new Date(request.decidedAt ?? request.createdAt),
       state: lifecycleState(request.state),
-      nextEvents: request.availableEvents,
+      nextEvents: lifecycleEvents(request.availableEvents),
       contributorType: (request.actor && ACTOR_TYPE[request.actor.actorType]) ?? ActorType.User,
       extraRoles: extraRoles(request.roles),
       actor: toActor(request),
@@ -189,7 +195,7 @@ const useRoleSetApplicationsAndInvitations = ({
       id: request.id,
       createdDate: new Date(request.createdAt),
       email: request.email ?? '',
-      nextEvents: request.availableEvents,
+      nextEvents: lifecycleEvents(request.availableEvents),
       roleSetExtraRoles: extraRoles(request.roles),
     }));
 
