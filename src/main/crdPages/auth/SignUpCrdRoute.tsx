@@ -324,19 +324,29 @@ function AppSignUpHandoff() {
   return null;
 }
 
-/** The registration form, or — inside the app, without a Kratos flow — the sign-in hand-off. */
+/**
+ * As legacy IdentityRoute's NotAuthenticatedRoute: a signed-in visitor goes home. A guest session is authenticated
+ * too (server session.go:72), but a guest is invited to sign up, so only a registered actor counts as a member.
+ */
+function useIsSignedInMember() {
+  const viewer = useNativeFoundation().data?.viewer;
+  return Boolean(viewer?.session.authenticated && viewer.actor?.actorType !== 'guest');
+}
+
+/**
+ * The registration form, or — inside the app, without a Kratos flow — the sign-in hand-off. A signed-in member
+ * is sent home before the hand-off rather than out to the sign-in sheet (`/registration` has no route-level guard).
+ */
 function SignUpEntry({ lockAcceptedTerms }: CrdSignUpPageProps) {
   const hasFlow = Boolean(useQueryParams().get('flow'));
-  if (isAppMode() && !hasFlow) return <AppSignUpHandoff />;
+  const isMember = useIsSignedInMember();
+  if (isAppMode() && !hasFlow) return isMember ? <Navigate to={ROUTE_HOME} /> : <AppSignUpHandoff />;
   return <CrdSignUpPage lockAcceptedTerms={lockAcceptedTerms} />;
 }
 
 /** CRD `/sign_up` route — the curated quick-registration entry point. */
 export function SignUpCrdRoute() {
-  // As legacy IdentityRoute's NotAuthenticatedRoute: a signed-in visitor goes home. A guest session is authenticated
-  // too (server session.go:72), but a guest is invited to sign up, so only a registered actor goes home.
-  const viewer = useNativeFoundation().data?.viewer;
-  if (viewer?.session.authenticated && viewer.actor?.actorType !== 'guest') return <Navigate to={ROUTE_HOME} />;
+  if (useIsSignedInMember()) return <Navigate to={ROUTE_HOME} />;
   return (
     <AuthFlowContext>
       <SignUpEntry />

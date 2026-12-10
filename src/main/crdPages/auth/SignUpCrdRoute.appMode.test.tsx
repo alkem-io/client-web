@@ -146,6 +146,25 @@ describe('sign-up routes inside the native app', () => {
     expect(screen.getByTestId('home')).toBeInTheDocument();
   });
 
+  it('sends a signed-in member home from a flow-less /registration instead of handing off', () => {
+    setAppMode(true);
+    h.viewer = { session: { authenticated: true }, actor: { actorType: 'user' } };
+
+    renderAt('/registration');
+
+    expect(replaceSpy).not.toHaveBeenCalled();
+    expect(screen.getByTestId('home')).toBeInTheDocument();
+  });
+
+  it('still hands a guest on a flow-less /registration to the OIDC entry', () => {
+    setAppMode(true);
+    h.viewer = { session: { authenticated: true }, actor: { actorType: 'guest' } };
+
+    renderAt('/registration');
+
+    expect(replaceSpy).toHaveBeenCalledWith(`${OIDC}?returnTo=${encodeURIComponent('/')}`);
+  });
+
   it.each(['/sign_up?returnUrl=%2Fspaces%2Fdemo', '/registration'])('renders the form on the web for %s', url => {
     setAppMode(false);
 
