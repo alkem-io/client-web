@@ -22,7 +22,14 @@ type NotificationItemProps = {
 
 export function NotificationItem({ notification, onClick, onRead, onUnread, onArchive }: NotificationItemProps) {
   const { t } = useTranslation('crd-notifications');
-  const titleId = useId();
+  const id = useId();
+  const titleId = `${id}-title`;
+  const descriptionId = `${id}-description`;
+  const commentId = `${id}-comment`;
+  // The button is named by everything the notice says, as it was when the notice text sat inside the button.
+  const labelledBy = [titleId, notification.description && descriptionId, notification.comment && commentId]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div
@@ -36,7 +43,7 @@ export function NotificationItem({ notification, onClick, onRead, onUnread, onAr
             never nested inside the button and opens its own target, while a click anywhere else opens the notice. */}
         <button
           type="button"
-          aria-labelledby={titleId}
+          aria-labelledby={labelledBy}
           className="absolute inset-0 z-[1] bg-transparent border-none p-0 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
           onClick={() => onClick?.(notification)}
         />
@@ -66,9 +73,15 @@ export function NotificationItem({ notification, onClick, onRead, onUnread, onAr
             </span>
           </div>
           {notification.description && (
-            <div className="text-body text-muted-foreground line-clamp-2">{notification.description}</div>
+            <div id={descriptionId} className="text-body text-muted-foreground line-clamp-2">
+              {notification.description}
+            </div>
           )}
-          {notification.comment && <div className="text-body text-muted-foreground italic">{notification.comment}</div>}
+          {notification.comment && (
+            <div id={commentId} className="text-body text-muted-foreground italic">
+              {notification.comment}
+            </div>
+          )}
         </div>
       </div>
 

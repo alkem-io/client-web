@@ -35,7 +35,7 @@ export function CrdSpaceActivityDialogConnector({ open, onOpenChange, spaceId }:
   );
   useReportedQueryError(error);
 
-  const items = useNativeActivityFeedItems(data?.spaceActivity.edges.map(edge => edge.node) ?? [], tMain);
+  const items = useNativeActivityFeedItems(data?.spaceActivity.edges.map(edge => edge.node) ?? [], tMain, open);
   const continuation = useActivityContinuation(data?.spaceActivity.pageInfo, spaceId ?? '', !skip, after =>
     fetchMore({ variables: { after } })
   );

@@ -284,11 +284,13 @@ export default function DashboardWithMemberships({
 
   const spaceActivityItems = useNativeActivityFeedItems(
     spaceActivityData?.activity.edges.map(edge => edge.node) ?? [],
-    tMain
+    tMain,
+    dialogState.openDialog === 'my-space-activity'
   );
   const personalActivityItems = useNativeActivityFeedItems(
     personalActivityData?.activity.edges.map(edge => edge.node) ?? [],
-    tMain
+    tMain,
+    dialogState.openDialog === 'my-activity'
   );
 
   const spacePageInfo = spaceActivityData?.activity.pageInfo;

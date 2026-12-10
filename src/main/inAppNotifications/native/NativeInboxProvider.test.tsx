@@ -357,7 +357,10 @@ it.each([
   link.addEventListener('click', event => event.preventDefault());
   fireEvent.click(link);
   expect(onClick).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button'));
+  // The row button is named by the whole notice, the comment included.
+  const row = screen.getByRole('button');
+  expect(row).toHaveAccessibleName(expect.stringContaining('@Ann Lee hello'));
+  fireEvent.click(row);
   expect(onClick).toHaveBeenCalledOnce();
 });
 

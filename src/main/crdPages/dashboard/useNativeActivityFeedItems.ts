@@ -68,11 +68,14 @@ const request = (client: MatrixClient, roomId: string, messageId: string) => {
 /**
  * The text of each referenced message, read through the active Matrix client: absent while there is no client or the
  * read is in flight, the text once read, and null when it cannot be read. Each feed reads a message once when it
- * mounts and shows the last text read meanwhile, so a message edited or deleted since shows as it is now the next time
- * a feed mounts. A feed that stays mounted (the home feeds, and the home dialogs that reuse their rows) does not re-read
- * and does not retry a failed read; such a row keeps its activity label until the page is opened again.
+ * mounts, and again each time `readScope` turns to a new truthy value (a dialog that stays mounted opening again), and
+ * shows the last text read meanwhile. So a message edited or deleted since shows as it is now the next time its feed
+ * opens. Between openings a feed does not re-read and does not retry a failed read.
  */
-const useActivityMessageTexts = (refs: readonly ActivityMessageRef[]): ReadonlyMap<string, MessageText> => {
+const useActivityMessageTexts = (
+  refs: readonly ActivityMessageRef[],
+  readScope: unknown
+): ReadonlyMap<string, MessageText> => {
   const client = useMatrixClient();
   const texts = useSyncExternalStore(
     subscribe,
@@ -80,14 +83,21 @@ const useActivityMessageTexts = (refs: readonly ActivityMessageRef[]): ReadonlyM
     () => NONE
   );
   const requestedKey = [...new Set(refs.map(ref => `${ref.roomId}/${ref.messageId}`))].join(',');
-  const readHere = useRef<{ client: MatrixClient | null; messageIds: Set<string> }>({
+  const readHere = useRef<{ client: MatrixClient | null; scope: unknown; messageIds: Set<string> }>({
     client: null,
+    scope: undefined,
     messageIds: new Set(),
   });
 
   useEffect(() => {
-    if (!client || !requestedKey) return;
-    if (readHere.current.client !== client) readHere.current = { client, messageIds: new Set() };
+    if (!client) return;
+    const here = readHere.current;
+    if (here.client !== client || (readScope && readScope !== here.scope)) {
+      readHere.current = { client, scope: readScope, messageIds: new Set() };
+    } else {
+      here.scope = readScope;
+    }
+    if (!requestedKey) return;
     const { messageIds } = readHere.current;
     for (const pair of requestedKey.split(',')) {
       const [roomId, messageId] = pair.split('/');
@@ -95,7 +105,7 @@ const useActivityMessageTexts = (refs: readonly ActivityMessageRef[]): ReadonlyM
       messageIds.add(messageId);
       request(client, roomId, messageId);
     }
-  }, [client, requestedKey]);
+  }, [client, requestedKey, readScope]);
 
   return texts;
 };
@@ -103,10 +113,15 @@ const useActivityMessageTexts = (refs: readonly ActivityMessageRef[]): ReadonlyM
 /**
  * The feed rows of native activities, with each comment and update showing its message text once read. Every feed
  * of native activity (the home feeds and their dialogs, the space and subspace Recent Activity dialog, and the entries
- * the activityCreated subscription prepends to it) renders through here.
+ * the activityCreated subscription prepends to it) renders through here. A feed that stays mounted while its dialog
+ * closes passes the dialog's open state as `readScope`, so each opening reads the current text again.
  */
-export const useNativeActivityFeedItems = (activities: NativeActivity[], t: TFunction): ActivityItemData[] => {
+export const useNativeActivityFeedItems = (
+  activities: NativeActivity[],
+  t: TFunction,
+  readScope?: unknown
+): ActivityItemData[] => {
   const refs = activities.flatMap(activity => activityMessageRef(activity) ?? []);
-  const texts = useActivityMessageTexts(refs);
+  const texts = useActivityMessageTexts(refs, readScope);
   return mapNativeActivityToFeedItems(activities, t, texts);
 };
