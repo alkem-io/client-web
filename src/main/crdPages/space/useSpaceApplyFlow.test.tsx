@@ -461,5 +461,21 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     });
 
     expect(await screen.findByRole('button', { name: 'about.apply' })).toBeEnabled();
+
+    // A pending-list response captured before the cancellation arrives afterwards.
+    act(() => {
+      client.writeQuery({
+        query: V2PendingMembershipsDocument,
+        data: {
+          viewer: {
+            ...pendingMemberships.viewer,
+            pendingApplications: [{ ...invitation('request', memberContext.effective, '', ['cancel']), state: 'NEW' }],
+          },
+        },
+      });
+    });
+
+    expect(screen.getByRole('button', { name: 'about.apply' })).toBeEnabled();
+    expect(client.readQuery({ query: V2PendingMembershipsDocument })?.viewer.pendingApplications).toEqual([]);
   });
 });

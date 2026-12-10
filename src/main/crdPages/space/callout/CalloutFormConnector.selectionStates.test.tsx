@@ -46,6 +46,7 @@ const harness = vi.hoisted(() => ({
   editedCallout: undefined as unknown,
   contributorCandidatesError: undefined as Error | undefined,
   editableSelection: undefined as unknown,
+  editableSelectionLoading: false,
   selectionRead: vi.fn(),
   updatePost: vi.fn(),
   setReferences: vi.fn(),
@@ -119,9 +120,9 @@ const editedContributorsCallout = {
 
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
-  useCalloutEditableSelectionQuery: (options: unknown) => {
+  useCalloutEditableSelectionQuery: (options: { skip: boolean }) => {
     harness.selectionRead(options);
-    return { data: harness.editableSelection, loading: false };
+    return { data: harness.editableSelection, loading: !options.skip && harness.editableSelectionLoading };
   },
   useCalloutFormSummaryQuery: () => ({ data: undefined, refetch: vi.fn() }),
   // the callout edit saves through the callout post's native writes
@@ -362,6 +363,7 @@ beforeEach(() => {
   harness.editedCallout = editedCallout;
   harness.contributorCandidatesError = undefined;
   harness.editableSelection = undefined;
+  harness.editableSelectionLoading = false;
   harness.selectionRead.mockClear();
   harness.candidateRefetch = vi.fn();
   harness.submittedUpdates = [];
@@ -522,6 +524,38 @@ test.each([
     );
   }
 );
+
+test('keeps the editor draft when the callout refresh switches the selection mode to Custom', async () => {
+  const custom = editedCallout.lookup.callout;
+  const automatic = {
+    ...custom,
+    settings: {
+      ...custom.settings,
+      framing: {
+        ...custom.settings.framing,
+        selection: { mode: CalloutSelectionMode.Auto, selectedIds: [] },
+      },
+    },
+  };
+  const editor = (callout: typeof automatic | typeof custom) => (
+    <CalloutEditConnector
+      open={true}
+      onOpenChange={vi.fn()}
+      calloutId={callout.id}
+      calloutsSetId="set-1"
+      editCallout={callout as never}
+    />
+  );
+  const { rerender } = render(editor(automatic));
+  await waitFor(() => expect(screen.getByLabelText('forms.titleLabel')).toHaveValue('Our spaces'));
+  fireEvent.change(screen.getByLabelText('forms.titleLabel'), { target: { value: 'Our draft' } });
+
+  harness.editableSelectionLoading = true;
+  rerender(editor(custom));
+
+  expect(screen.getByLabelText('forms.titleLabel')).toHaveValue('Our draft');
+  expect(screen.queryByText('forms.selection.loading')).not.toBeInTheDocument();
+});
 
 describe('CalloutFormConnector — the saved contributor selection', () => {
   test('keeps already-selected contributors when saving unrelated changes', async () => {

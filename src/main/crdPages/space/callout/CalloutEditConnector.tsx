@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CalloutFramingType, CalloutSelectionMode } from '@/core/apollo/generated/graphql-schema';
 import { useCalloutEditableSelectionQuery } from '@/core/apollo/generated-v2/apollo-hooks';
@@ -35,11 +36,15 @@ export function CalloutEditConnector({
 }: CalloutEditConnectorProps) {
   const { t } = useTranslation('crd-space');
   const serverErrorMessage = useServerErrorMessage();
-  const framing = editCallout?.framing.type;
-  const readSelection =
-    open &&
-    editCallout?.settings.framing.selection?.mode === CalloutSelectionMode.Custom &&
-    (framing === CalloutFramingType.Contributors || framing === CalloutFramingType.Spaces);
+  // The dialog mounts for each edit. A save may update the callout before its references are written.
+  const [openedWithStoredSelection] = useState(() => {
+    const framing = editCallout?.framing.type;
+    return (
+      editCallout?.settings.framing.selection?.mode === CalloutSelectionMode.Custom &&
+      (framing === CalloutFramingType.Contributors || framing === CalloutFramingType.Spaces)
+    );
+  });
+  const readSelection = open && openedWithStoredSelection;
   // Only the editor needs stored references. The partial content read must not replace the cached display fields.
   const { data, error, loading } = useCalloutEditableSelectionQuery({
     variables: { id: calloutId },
