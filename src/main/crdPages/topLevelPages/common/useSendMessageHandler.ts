@@ -44,8 +44,10 @@ export const useOpenDirectChatHandler = (params: {
       await startDirectChat(targetUserId);
     } catch (err) {
       const code = err instanceof ApolloError ? err.graphQLErrors[0]?.extensions?.code : undefined;
+      // Matrix refuses the room with M_FORBIDDEN when the recipient accepts no direct messages.
+      const matrixRefused = err instanceof Error && 'errcode' in err && err.errcode === 'M_FORBIDDEN';
       toast.error(
-        code === AlkemioGraphqlErrorCode.MESSAGING_NOT_ENABLED
+        code === AlkemioGraphqlErrorCode.MESSAGING_NOT_ENABLED || matrixRefused
           ? t('common.messagePopover.cannotBeReached')
           : serverErrorMessage(err, t('common.messagePopover.openChatError'))
       );

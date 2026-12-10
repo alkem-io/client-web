@@ -1,6 +1,7 @@
 import { ApolloError } from '@apollo/client';
 import { renderHook } from '@testing-library/react';
 import { GraphQLError } from 'graphql';
+import { MatrixError } from 'matrix-js-sdk';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 // ---- Mocks ----
@@ -98,6 +99,27 @@ describe('useOpenDirectChatHandler (US1 — profile Message → open 1:1 chat)',
 
     expect(toastErrorMock).toHaveBeenCalledTimes(1);
     expect(toastErrorMock).toHaveBeenCalledWith('common.messagePopover.cannotBeReached');
+  });
+
+  test('a Matrix M_FORBIDDEN refusal to create the room shows exactly one cannotBeReached toast', async () => {
+    // The shape matrix-js-sdk rejects createRoom with when the recipient accepts no direct messages.
+    startDirectChatMock.mockRejectedValue(new MatrixError({ errcode: 'M_FORBIDDEN', error: 'forbidden' }, 403));
+
+    const { result } = renderHook(() => useOpenDirectChatHandler({ recipientUserId: 'user-2' }));
+    await result.current.onOpenChat();
+
+    expect(toastErrorMock).toHaveBeenCalledTimes(1);
+    expect(toastErrorMock).toHaveBeenCalledWith('common.messagePopover.cannotBeReached');
+  });
+
+  test('any other Matrix failure keeps the generic open-chat toast', async () => {
+    startDirectChatMock.mockRejectedValue(new MatrixError({ errcode: 'M_UNKNOWN', error: 'internal error' }, 500));
+
+    const { result } = renderHook(() => useOpenDirectChatHandler({ recipientUserId: 'user-2' }));
+    await result.current.onOpenChat();
+
+    expect(toastErrorMock).toHaveBeenCalledTimes(1);
+    expect(toastErrorMock).toHaveBeenCalledWith('common.messagePopover.openChatError');
   });
 
   test('throws when no recipient is loaded', async () => {
