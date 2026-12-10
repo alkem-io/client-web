@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { formatJoinedMonth } from './contributorCollectionDataMapper';
+import { formatJoinedMonth, nativeContributorCards } from './contributorCollectionDataMapper';
 
 describe('formatJoinedMonth', () => {
   const ORIGINAL_TZ = process.env.TZ;
@@ -39,5 +39,49 @@ describe('formatJoinedMonth', () => {
     process.env.TZ = 'UTC';
     const { nl } = await import('date-fns/locale/nl');
     expect(formatJoinedMonth('2023-10-01T00:00:00.000Z', nl)).toMatch(/okt/i);
+  });
+});
+
+describe('nativeContributorCards coordinates', () => {
+  type Content = Parameters<typeof nativeContributorCards>[0];
+
+  const cardFor = (location: unknown) => {
+    const content = {
+      __typename: 'ContributorsContent',
+      contributorDetails: [
+        {
+          roleLabel: 'member',
+          joinedDate: null,
+          actor: {
+            __typename: 'Organization',
+            id: 'org-1',
+            actorType: 'organization',
+            url: null,
+            about: { displayName: 'Delft Org', tagline: null, location, avatar: [] },
+          },
+        },
+      ],
+    } as unknown as Content;
+    return nativeContributorCards(content)?.[0];
+  };
+
+  test('the server location keys lat/lng become a located card', () => {
+    const card = cardFor({ city: 'Delft', country: 'NL', lat: 52, lng: 4 });
+    expect(card?.hasValidCoordinates).toBe(true);
+    expect(card?.latitude).toBe(52);
+    expect(card?.longitude).toBe(4);
+    expect(card?.locationLabel).toBe('Delft, NL');
+  });
+
+  // A viewer may be served lat without lng when the two are redacted separately.
+  test('lat without lng leaves the card unlocated', () => {
+    const card = cardFor({ city: 'Delft', country: 'NL', lat: 52 });
+    expect(card?.hasValidCoordinates).toBe(false);
+    expect(card?.latitude).toBeUndefined();
+    expect(card?.longitude).toBeUndefined();
+  });
+
+  test('a non-finite coordinate leaves the card unlocated', () => {
+    expect(cardFor({ lat: Number.NaN, lng: 4 })?.hasValidCoordinates).toBe(false);
   });
 });
