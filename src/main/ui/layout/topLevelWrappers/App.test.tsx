@@ -4,9 +4,12 @@ import { Cookies, CookiesProvider } from 'react-cookie';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 
-const { passThrough } = vi.hoisted(() => ({ passThrough: ({ children }: { children: ReactNode }) => children }));
+const { passThrough, location } = vi.hoisted(() => ({
+  passThrough: ({ children }: { children: ReactNode }) => children,
+  location: { pathname: '/home' },
+}));
 
-vi.mock('react-router-dom', () => ({ Outlet: () => null }));
+vi.mock('react-router-dom', () => ({ Outlet: () => null, useLocation: () => location }));
 vi.mock('@/core/analytics/SentryTransactionScopeContext', () => ({ useUserScope: () => {} }));
 vi.mock('@/core/ui/notifications/CrdNotificationHandler', () => ({ CrdNotificationHandler: () => null }));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
@@ -27,6 +30,7 @@ const renderApp = (consentCookie?: string) => {
 
 afterEach(() => {
   cleanup();
+  location.pathname = '/home';
   new Cookies().remove('accepted_cookies', { path: '/' });
 });
 
@@ -49,4 +53,15 @@ describe('App cookie banner', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(screen.queryByText('cookie banner')).toBeNull();
   });
+
+  it.each(['/login', '/registration', '/recovery', '/verify'])(
+    'does not ask on the sign-in page %s while no choice is stored',
+    async pathname => {
+      location.pathname = pathname;
+      renderApp();
+
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(screen.queryByText('cookie banner')).toBeNull();
+    }
+  );
 });

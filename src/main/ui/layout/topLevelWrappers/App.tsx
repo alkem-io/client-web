@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { useUserScope } from '@/core/analytics/SentryTransactionScopeContext';
+import { isAuthRoutePathname } from '@/core/auth/authentication/utils/isAuthRoutePathname';
 import { lazyWithGlobalErrorHandler } from '@/core/lazyLoading/lazyWithGlobalErrorHandler';
 import { CrdNotificationHandler } from '@/core/ui/notifications/CrdNotificationHandler';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
@@ -16,6 +17,11 @@ const CookieConsent = lazyWithGlobalErrorHandler(() => import('@/main/cookies/Cr
 
 const App = () => {
   const { consent } = useAlkemioCookies();
+  const { pathname } = useLocation();
+  // The sign-in pages never ask: the banner would sit on top of the form's own button on a
+  // phone, and an undecided visitor already counts as not consenting, so nothing is measured
+  // meanwhile. The question comes on the first page outside them.
+  const showCookieConsent = !consent.decided && !isAuthRoutePathname(pathname);
   // Collapse a pre-fix host-only consent cookie into the shared apex cookie (#9695).
   useMigrateConsentCookieToApex();
   useCleanUpApmCookie();
@@ -61,7 +67,7 @@ const App = () => {
         </div>
       </div>
       {/* A malformed consent cookie is no choice, so the banner asks again. */}
-      {!consent.decided && (
+      {showCookieConsent && (
         <Suspense fallback={null}>
           <CookieConsent ref={cookieConsentRef} />
         </Suspense>
