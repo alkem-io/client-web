@@ -37,6 +37,7 @@ const viewer = vi.hoisted(() => ({
         organizations: { roles: string[]; organization: { id: string } }[];
       }
     | undefined,
+  queryOptions: undefined as Record<string, unknown> | undefined,
 }));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({
@@ -49,18 +50,21 @@ vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
 }));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
-  useNotificationGroupsViewerRolesQuery: () => ({
-    data: viewer.roles
-      ? {
-          viewer: {
-            __typename: 'Viewer',
-            id: 'viewer',
-            actor: { __typename: 'User', id: 'viewer-user', ...viewer.roles },
-          },
-        }
-      : undefined,
-    loading: !viewer.roles,
-  }),
+  useNotificationGroupsViewerRolesQuery: (options: Record<string, unknown>) => {
+    viewer.queryOptions = options;
+    return {
+      data: viewer.roles
+        ? {
+            viewer: {
+              __typename: 'Viewer',
+              id: 'viewer',
+              actor: { __typename: 'User', id: 'viewer-user', ...viewer.roles },
+            },
+          }
+        : undefined,
+      loading: !viewer.roles,
+    };
+  },
 }));
 vi.mock('@/main/pushNotifications/PushNotificationProvider', () => ({ usePushNotificationContext: () => ({}) }));
 vi.mock('../../../useUserPageRouteContext', () => ({ default: () => ({ userId: 'user-1' }) }));
@@ -168,6 +172,11 @@ describe('CrdUserNotificationsTab — role-based groups follow the viewer', () =
     viewer.platformRoles = ['users-admin'];
     viewer.platformPrivileges = ['PLATFORM_USERS_ADMIN'];
     expect(shownRoleGroups()).toEqual(['organization', 'platformAdmin', 'spaceAdmin']);
+  });
+
+  it('reads the roles from the server each time the tab opens, so a changed organization role shows', () => {
+    shownRoleGroups();
+    expect(viewer.queryOptions?.fetchPolicy).toBe('cache-and-network');
   });
 
   it('shows no role-based group while the roles load', () => {

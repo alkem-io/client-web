@@ -66,8 +66,12 @@ const CrdUserNotificationsTab = () => {
   // A refused or unreadable read shows as such, never as default switches.
   const unavailable = Boolean(face.error) || (Boolean(userId) && !face.loading && !face.notificationPrefs);
 
-  // The viewer's own roles gate the role-based groups; they may appear once the roles have loaded.
-  const { data: viewerRoles } = useNotificationGroupsViewerRolesQuery({ skip: !isAuthenticated });
+  // The viewer's own roles gate the role-based groups; they may appear once the roles have loaded. Read from the server
+  // each time the tab opens: the foreground membership check covers space roles, not organization roles.
+  const { data: viewerRoles } = useNotificationGroupsViewerRolesQuery({
+    skip: !isAuthenticated,
+    fetchPolicy: 'cache-and-network',
+  });
   const privileges = toNotificationPrivileges({ platformPrivilegeWrapper, platformRoles, viewer: viewerRoles?.viewer });
 
   const { overrides, onToggle, onToggleSound } = useUserNotificationsTabData({ userId });
