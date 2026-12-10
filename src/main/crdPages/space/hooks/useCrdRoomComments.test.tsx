@@ -33,6 +33,7 @@ const harness = vi.hoisted(() => ({
   profileArgs: vi.fn(),
   mentionedUsers: vi.fn(),
   truncated: false,
+  loadMedia: undefined as ((id: string, signal: AbortSignal, rendition?: 'screen') => Promise<Blob>) | undefined,
 }));
 // A real cache, so the test reads the room's count the way every card and dialog does.
 const cache = new InMemoryCache();
@@ -65,6 +66,7 @@ vi.mock('@/main/userMessaging/matrix/useNativeRoomTimeline', () => ({
       loading: false,
       unavailable: false,
       truncated: harness.truncated,
+      loadMedia: harness.loadMedia,
       acceptSentEvent: (event: RawEvent) => setEvents(previous => [...previous, event]),
     };
   },
@@ -147,6 +149,7 @@ beforeEach(() => {
   notify.mockClear();
   harness.events = undefined;
   harness.truncated = false;
+  harness.loadMedia = undefined;
   harness.profiles = new Map();
   harness.profileArgs.mockReset();
   harness.mentionedUsers.mockReset().mockReturnValue([]);
@@ -240,11 +243,38 @@ it('sends a comment caption and its one image in one confirmed Matrix event', as
     msgtype: 'm.image',
     url: media.content_uri,
     filename: file.name,
+    info: { mimetype: file.type },
     body: 'See this',
   });
   await act(async () => send.resolve(acknowledged));
   expect(box.getByRole('textbox')).toHaveValue('');
   expect(box.queryByText(file.name)).not.toBeInTheDocument();
+});
+
+it('shows your own sent image as a picture as soon as Matrix acknowledges it, before the next sync', async () => {
+  harness.loadMedia = vi.fn().mockResolvedValue(new Blob(['image'], { type: file.type }));
+  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:sent-image');
+  const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+  try {
+    render(<Harness />);
+    const box = topLevel();
+    await box.findByRole('button', { name: 'comments.attachments.addImage' });
+    typeText(box, 'See this');
+    pickImage(box);
+    await clickSend(box);
+
+    // The thread still holds only the sender's own copy: no sync has run in this harness.
+    const sent = within(card('See this'));
+    expect(await sent.findByRole('img', { name: 'messageAttachments.imageAlt' })).toHaveAttribute(
+      'src',
+      'blob:sent-image'
+    );
+    expect(sent.queryByText(file.name)).not.toBeInTheDocument();
+    expect(harness.loadMedia).toHaveBeenCalledWith('file-1', expect.any(AbortSignal), 'screen');
+  } finally {
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+  }
 });
 
 it('isolates reply attachments, keeps the draft on failed upload, and sends a single threaded retry', async () => {
@@ -269,6 +299,7 @@ it('isolates reply attachments, keeps the draft on failed upload, and sends a si
     msgtype: 'm.image',
     url: media.content_uri,
     filename: file.name,
+    info: { mimetype: file.type },
     body: 'Image reply',
     ...relation,
   });
