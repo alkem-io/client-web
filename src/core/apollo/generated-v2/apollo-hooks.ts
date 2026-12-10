@@ -8767,7 +8767,7 @@ export function refetchNativeAdminUserQuery(variables: SchemaTypes.NativeAdminUs
   return { query: NativeAdminUserDocument, variables: variables };
 }
 export const NativeAdminUsersDocument = gql`
-    query NativeAdminUsers($first: Int!, $after: String, $search: String) {
+    query NativeAdminUsers($first: Int!, $after: String, $search: String, $withPlans: Boolean!) {
   actors(
     filter: {admin: true, types: ["user"], nameOrEmail: $search}
     first: $first
@@ -8784,7 +8784,7 @@ export const NativeAdminUsersDocument = gql`
           email
           account {
             id
-            planAssignments {
+            planAssignments @include(if: $withPlans) {
               id
               plan {
                 id
@@ -8818,6 +8818,7 @@ export const NativeAdminUsersDocument = gql`
  *      first: // value for 'first'
  *      after: // value for 'after'
  *      search: // value for 'search'
+ *      withPlans: // value for 'withPlans'
  *   },
  * });
  */
