@@ -1,0 +1,6 @@
+mutation V2ParkActor($id: UUID!) {
+  parkActor(id: $id, mode: KEPT) {
+    id
+    mode
+  }
+}

@@ -92,7 +92,7 @@ const useAdminGlobalUserList = ({
     activeLicensePlanIds: account?.planAssignments.map(({ plan }) => plan.id),
   }));
 
-  // Deleting parks the user in SCRUB mode (FC-I3, as the organizations list): the id stays, the face reads "Deleted user".
+  // Deleting parks the user in KEPT mode (FC-I3, S09-WAVE5-ACTOR-KEPT-EXPOSURE, as the organizations list): the id stays, the face reads "Deleted user".
   const [deleteUser, { loading: deleting }] = useNativeAdminParkUserMutation({
     refetchQueries: ['NativeAdminUsers'],
     awaitRefetchQueries: true,

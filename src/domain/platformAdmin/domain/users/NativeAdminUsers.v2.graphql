@@ -47,10 +47,10 @@ mutation NativeAdminRevokeAccountPlan($id: UUID!) {
   revokePlan(id: $id)
 }
 
-# Deleting a user from the admin list parks it in SCRUB mode (FC-I3 signed, canonical-mechanisms M18: admin SCRUB uses
+# Deleting a user from the admin list parks it in KEPT mode (FC-I3 amended: admin parking uses
 # the existing admin delete action; the id is kept and the user reads as "Deleted user").
 mutation NativeAdminParkUser($id: UUID!) {
-  parkActor(id: $id, mode: SCRUB) {
+  parkActor(id: $id, mode: KEPT) {
     id
   }
 }

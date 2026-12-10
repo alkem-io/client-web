@@ -1,15 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  DeleteSpaceSettingsSubspaceDocument,
   ExplorerRootSpacesDocument,
   NotificationsUnreadCountDocument,
   SettingsCaptureTemplateDocument,
   SettingsSetStageTemplateDefaultDocument,
   SettingsUpdateSpaceTemplateDocument,
   SpaceSettingsAddClassificationDocument,
-  SpaceSettingsDeleteSpaceDocument,
   SpaceSettingsRemoveClassificationDocument,
   SpaceSettingsUpdateClassificationDocument,
+  V2DeleteHostedSpaceDocument,
   V2SavePersonalSettingsDocument,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2ApolloLifetime } from './createV2ApolloClient';
@@ -35,8 +34,7 @@ describe('served explorer HttpLink transport', () => {
   it.each([
     ['SettingsCaptureTemplate', SettingsCaptureTemplateDocument],
     ['SettingsUpdateSpaceTemplate', SettingsUpdateSpaceTemplateDocument],
-    ['SpaceSettingsDeleteSpace', SpaceSettingsDeleteSpaceDocument],
-    ['DeleteSpaceSettingsSubspace', DeleteSpaceSettingsSubspaceDocument],
+    ['V2DeleteHostedSpace', V2DeleteHostedSpaceDocument],
     ['SettingsSetStageTemplateDefault', SettingsSetStageTemplateDefaultDocument],
     ['SpaceSettingsAddClassification', SpaceSettingsAddClassificationDocument],
     ['SpaceSettingsUpdateClassification', SpaceSettingsUpdateClassificationDocument],
