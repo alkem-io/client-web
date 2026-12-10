@@ -196,6 +196,7 @@ export type Agent = Actor &
     keywords: Array<Scalars['String']['output']>;
     kind: AgentKind;
     knowledge?: Maybe<Space>;
+    knowledgeContentsVisible?: Maybe<Scalars['Boolean']['output']>;
     knowledgeDescription?: Maybe<Scalars['String']['output']>;
     knowledgeKind?: Maybe<Scalars['String']['output']>;
     links: Array<Link>;
@@ -547,6 +548,7 @@ export type ContributorsContent = {
   contributorDetails?: Maybe<Array<ContributorDetail>>;
   contributors?: Maybe<Array<Actor>>;
   counts?: Maybe<Array<TypeCount>>;
+  selectedIds?: Maybe<Array<Scalars['UUID']['output']>>;
   settings?: Maybe<Scalars['JSON']['output']>;
 };
 
@@ -1668,6 +1670,7 @@ export type MutationUpdateAgentArgs = {
   config?: InputMaybe<Scalars['JSON']['input']>;
   id: Scalars['UUID']['input'];
   knowledge?: InputMaybe<Scalars['UUID']['input']>;
+  knowledgeContentsVisible?: InputMaybe<Scalars['Boolean']['input']>;
   listed?: InputMaybe<Scalars['Boolean']['input']>;
   searchVisibility?: InputMaybe<SearchVisibility>;
 };
@@ -2754,6 +2757,7 @@ export type SpaceStatus = (typeof SpaceStatus)[keyof typeof SpaceStatus];
 export type SpacesContent = {
   __typename?: 'SpacesContent';
   hasHiddenSpaces: Scalars['Boolean']['output'];
+  selectedIds?: Maybe<Array<Scalars['UUID']['output']>>;
   settings?: Maybe<Scalars['JSON']['output']>;
   spaces: Array<Space>;
 };
@@ -2771,7 +2775,7 @@ export type Stage = {
 export type StageInput = {
   description?: InputMaybe<Scalars['String']['input']>;
   id?: InputMaybe<Scalars['UUID']['input']>;
-  name: Scalars['String']['input'];
+  name?: InputMaybe<Scalars['String']['input']>;
   settings?: InputMaybe<Scalars['JSON']['input']>;
 };
 
@@ -10098,6 +10102,7 @@ export type V2VcDiscoverySettingsQuery = {
         listed: boolean;
         searchVisibility: SearchVisibility;
         knowledgeKind?: string | null;
+        knowledgeContentsVisible?: boolean | null;
         config?: unknown | null;
         settings?: unknown | null;
         entityType: string;
@@ -10141,6 +10146,7 @@ export type V2VcUpdateAgentMutationVariables = Exact<{
   knowledge?: InputMaybe<Scalars['UUID']['input']>;
   listed?: InputMaybe<Scalars['Boolean']['input']>;
   searchVisibility?: InputMaybe<SearchVisibility>;
+  knowledgeContentsVisible?: InputMaybe<Scalars['Boolean']['input']>;
 }>;
 
 export type V2VcUpdateAgentMutation = { __typename?: 'Mutation'; updateAgent: { __typename?: 'Agent'; id: string } };
@@ -21478,6 +21484,43 @@ export type SearchOverlayQuery = {
       } | null;
     }>;
   }>;
+};
+
+export type CalloutEditableSelectionQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type CalloutEditableSelectionQuery = {
+  __typename?: 'Query';
+  post?: {
+    __typename?: 'Post';
+    id: string;
+    content?:
+      | {
+          __typename?: 'ContributorsContent';
+          selectedIds?: Array<string> | null;
+          contributors?: Array<
+            | { __typename?: 'Agent'; id: string }
+            | { __typename?: 'GenericActor'; id: string }
+            | { __typename?: 'Organization'; id: string }
+            | { __typename?: 'User'; id: string }
+          > | null;
+        }
+      | { __typename?: 'DocumentContent' }
+      | { __typename?: 'EventContent' }
+      | { __typename?: 'FormContent' }
+      | { __typename?: 'FormResponseContent' }
+      | { __typename?: 'GalleryContent' }
+      | { __typename?: 'LinkContent' }
+      | { __typename?: 'PollContent' }
+      | {
+          __typename?: 'SpacesContent';
+          selectedIds?: Array<string> | null;
+          spaces: Array<{ __typename?: 'Space'; id: string }>;
+        }
+      | { __typename?: 'TaskBoardContent' }
+      | null;
+  } | null;
 };
 
 export type CalloutReactMutationVariables = Exact<{

@@ -6149,6 +6149,7 @@ export const V2VcDiscoverySettingsDocument = gql`
       listed
       searchVisibility
       knowledgeKind
+      knowledgeContentsVisible
       engine {
         name
       }
@@ -6300,13 +6301,14 @@ export type V2VcSavePromptGraphPolicyMutationOptions = Apollo.BaseMutationOption
   SchemaTypes.V2VcSavePromptGraphPolicyMutationVariables
 >;
 export const V2VcUpdateAgentDocument = gql`
-    mutation V2VcUpdateAgent($id: UUID!, $config: JSON, $knowledge: UUID, $listed: Boolean, $searchVisibility: SearchVisibility) {
+    mutation V2VcUpdateAgent($id: UUID!, $config: JSON, $knowledge: UUID, $listed: Boolean, $searchVisibility: SearchVisibility, $knowledgeContentsVisible: Boolean) {
   updateAgent(
     id: $id
     config: $config
     knowledge: $knowledge
     listed: $listed
     searchVisibility: $searchVisibility
+    knowledgeContentsVisible: $knowledgeContentsVisible
   ) {
     id
   }
@@ -6335,6 +6337,7 @@ export type V2VcUpdateAgentMutationFn = Apollo.MutationFunction<
  *      knowledge: // value for 'knowledge'
  *      listed: // value for 'listed'
  *      searchVisibility: // value for 'searchVisibility'
+ *      knowledgeContentsVisible: // value for 'knowledgeContentsVisible'
  *   },
  * });
  */
@@ -18018,6 +18021,116 @@ export type SearchOverlayQueryResult = Apollo.QueryResult<
 >;
 export function refetchSearchOverlayQuery(variables: SchemaTypes.SearchOverlayQueryVariables) {
   return { query: SearchOverlayDocument, variables: variables };
+}
+export const CalloutEditableSelectionDocument = gql`
+    query CalloutEditableSelection($id: UUID!) {
+  post(id: $id) {
+    id
+    content {
+      ... on ContributorsContent {
+        selectedIds
+        contributors {
+          id
+        }
+      }
+      ... on SpacesContent {
+        selectedIds
+        spaces {
+          id
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useCalloutEditableSelectionQuery__
+ *
+ * To run a query within a React component, call `useCalloutEditableSelectionQuery` and pass it any options that fit your needs.
+ * When your component renders, `useCalloutEditableSelectionQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useCalloutEditableSelectionQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useCalloutEditableSelectionQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.CalloutEditableSelectionQuery,
+    SchemaTypes.CalloutEditableSelectionQueryVariables
+  > &
+    ({ variables: SchemaTypes.CalloutEditableSelectionQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.CalloutEditableSelectionQuery, SchemaTypes.CalloutEditableSelectionQueryVariables>(
+    CalloutEditableSelectionDocument,
+    options
+  );
+}
+export function useCalloutEditableSelectionLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.CalloutEditableSelectionQuery,
+    SchemaTypes.CalloutEditableSelectionQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.CalloutEditableSelectionQuery,
+    SchemaTypes.CalloutEditableSelectionQueryVariables
+  >(CalloutEditableSelectionDocument, options);
+}
+// @ts-expect-error
+export function useCalloutEditableSelectionSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.CalloutEditableSelectionQuery,
+    SchemaTypes.CalloutEditableSelectionQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.CalloutEditableSelectionQuery,
+  SchemaTypes.CalloutEditableSelectionQueryVariables
+>;
+export function useCalloutEditableSelectionSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.CalloutEditableSelectionQuery,
+        SchemaTypes.CalloutEditableSelectionQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.CalloutEditableSelectionQuery | undefined,
+  SchemaTypes.CalloutEditableSelectionQueryVariables
+>;
+export function useCalloutEditableSelectionSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.CalloutEditableSelectionQuery,
+        SchemaTypes.CalloutEditableSelectionQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.CalloutEditableSelectionQuery,
+    SchemaTypes.CalloutEditableSelectionQueryVariables
+  >(CalloutEditableSelectionDocument, options);
+}
+export type CalloutEditableSelectionQueryHookResult = ReturnType<typeof useCalloutEditableSelectionQuery>;
+export type CalloutEditableSelectionLazyQueryHookResult = ReturnType<typeof useCalloutEditableSelectionLazyQuery>;
+export type CalloutEditableSelectionSuspenseQueryHookResult = ReturnType<
+  typeof useCalloutEditableSelectionSuspenseQuery
+>;
+export type CalloutEditableSelectionQueryResult = Apollo.QueryResult<
+  SchemaTypes.CalloutEditableSelectionQuery,
+  SchemaTypes.CalloutEditableSelectionQueryVariables
+>;
+export function refetchCalloutEditableSelectionQuery(variables: SchemaTypes.CalloutEditableSelectionQueryVariables) {
+  return { query: CalloutEditableSelectionDocument, variables: variables };
 }
 export const CalloutReactDocument = gql`
     mutation CalloutReact($post: UUID!, $emoji: String) {
