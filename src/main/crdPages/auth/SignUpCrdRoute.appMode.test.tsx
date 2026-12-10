@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   storedReturnUrl: undefined as string | undefined,
   setReturnUrl: vi.fn<(url: string | null) => void>(),
   viewer: undefined as undefined | { session: { authenticated: boolean }; actor: { actorType: string } | null },
+  loading: false,
 }));
 
 vi.mock('@/domain/platform/routes/usePlatformOrigin', () => ({ default: () => 'https://sandbox-alkem.io' }));
@@ -26,7 +27,7 @@ vi.mock('@/core/auth/authentication/utils/useSignUpReturnUrl', () => ({
   useSignUpRoundTrip: () => ({ armed: false, arm: vi.fn(), clearArmed: vi.fn() }),
 }));
 vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
-  useNativeFoundation: () => ({ data: h.viewer && { viewer: h.viewer } }),
+  useNativeFoundation: () => ({ data: h.viewer && { viewer: h.viewer }, loading: h.loading }),
 }));
 vi.mock('@/crd/components/auth/SignUpCard', () => ({ SignUpCard: () => <div data-testid="crd-signup-card" /> }));
 vi.mock('./CrdEmailVerificationRequiredPage', () => ({
@@ -69,6 +70,7 @@ describe('sign-up routes inside the native app', () => {
     h.storedReturnUrl = undefined;
     h.setReturnUrl.mockReset();
     h.viewer = undefined;
+    h.loading = false;
     replaceSpy.mockReset();
     vi.mocked(useKratosFlow).mockClear();
     vi.stubGlobal('location', {
@@ -163,6 +165,29 @@ describe('sign-up routes inside the native app', () => {
     renderAt('/registration');
 
     expect(replaceSpy).toHaveBeenCalledWith(`${OIDC}?returnTo=${encodeURIComponent('/')}`);
+  });
+
+  it('waits for the viewer before handing off, so a member who loads late still goes home', () => {
+    setAppMode(true);
+    h.loading = true;
+
+    const view = renderAt('/registration');
+
+    expect(replaceSpy).not.toHaveBeenCalled();
+
+    h.loading = false;
+    h.viewer = { session: { authenticated: true }, actor: { actorType: 'user' } };
+    view.rerender(
+      <MemoryRouter initialEntries={['/registration']}>
+        <Routes>
+          <Route path="/registration/*" element={<RegistrationCrdRoute />} />
+          <Route path="/home" element={<div data-testid="home" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(replaceSpy).not.toHaveBeenCalled();
+    expect(screen.getByTestId('home')).toBeInTheDocument();
   });
 
   it.each(['/sign_up?returnUrl=%2Fspaces%2Fdemo', '/registration'])('renders the form on the web for %s', url => {

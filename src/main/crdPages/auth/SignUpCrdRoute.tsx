@@ -339,8 +339,14 @@ function useIsSignedInMember() {
  */
 function SignUpEntry({ lockAcceptedTerms }: CrdSignUpPageProps) {
   const hasFlow = Boolean(useQueryParams().get('flow'));
+  const foundation = useNativeFoundation();
   const isMember = useIsSignedInMember();
-  if (isAppMode() && !hasFlow) return isMember ? <Navigate to={ROUTE_HOME} /> : <AppSignUpHandoff />;
+  if (isAppMode() && !hasFlow) {
+    if (isMember) return <Navigate to={ROUTE_HOME} />;
+    // The hand-off leaves the page and cannot be taken back, so wait until the viewer is known.
+    if (foundation.loading && !foundation.data?.viewer) return null;
+    return <AppSignUpHandoff />;
+  }
   return <CrdSignUpPage lockAcceptedTerms={lockAcceptedTerms} />;
 }
 
