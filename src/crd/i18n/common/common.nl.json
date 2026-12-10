@@ -771,6 +771,60 @@
         "space": "Space meldingen"
       },
       "type": {
+        "NATIVE_COMMENT_REPLY": {
+          "subject": "{{triggeredByName}} heeft op je reactie geantwoord."
+        },
+        "NATIVE_DIRECT_MESSAGE": {
+          "subject": "{{triggeredByName}} heeft je een DM gestuurd"
+        },
+        "NATIVE_GROUP_MESSAGE": {
+          "subject": "{{triggeredByName}} stuurde een bericht in de groepschat"
+        },
+        "NATIVE_FORUM_DISCUSSION": {
+          "subject": "{{triggeredByName}} is de forumdiscussie ‘{{discussionName}}’ gestart."
+        },
+        "NATIVE_MENTION": {
+          "subject": "{{triggeredByName}} heeft je genoemd."
+        },
+        "NATIVE_ORGANIZATION_MENTION": {
+          "subject": "{{triggeredByName}} heeft je organisatie genoemd."
+        },
+        "NATIVE_REACTION": {
+          "subject": "{{triggeredByName}} heeft op je post gereageerd."
+        },
+        "NATIVE_SPACE_CREATED": {
+          "subject": "{{triggeredByName}} heeft de Space ‘{{spaceName}}’ gemaakt."
+        },
+        "NATIVE_GLOBAL_ROLE_CHANGED": {
+          "subject": "{{triggeredByName}} heeft een rol van {{userName}} gewijzigd."
+        },
+        "NATIVE_ASSOCIATE_INVITATION_RESPONSE": {
+          "subject": "{{triggeredByName}} heeft geantwoord op de uitnodiging om zich bij {{organizationName}} aan te sluiten."
+        },
+        "NATIVE_SPACE_INVITATION_RESPONSE": {
+          "subject": "{{userName}} heeft geantwoord op de uitnodiging om lid te worden van {{spaceName}}."
+        },
+        "NATIVE_CALENDAR_COMMENT": {
+          "subject": "{{triggeredByName}} heeft gereageerd op een evenement in de agenda van {{spaceName}}."
+        },
+        "NATIVE_ORGANIZATION_SPACE_INVITATION": {
+          "subject": "Er is nieuws over de uitnodiging aan {{organizationName}} om lid te worden van {{spaceName}}."
+        },
+        "NATIVE_CALENDAR_EVENT": {
+          "subject": "{{triggeredByName}} heeft een evenement toegevoegd aan de agenda van {{spaceName}}."
+        },
+        "NATIVE_TEMPLATE_DEFAULTS_CLEARED": {
+          "subject": "De standaardtemplates zijn gewist."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_DECIDED": {
+          "subject": "Er is een besluit genomen over je aanvraag om je bij {{organizationName}} aan te sluiten."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_ACCEPTED": {
+          "subject": "Je aanvraag om je bij {{organizationName}} aan te sluiten is geaccepteerd."
+        },
+        "NATIVE_ASSOCIATE_APPLICATION_DECLINED": {
+          "subject": "Je aanvraag om je bij {{organizationName}} aan te sluiten is afgewezen."
+        },
         "ORGANIZATION_ADMIN_MENTIONED": {
           "description": "{{message}}",
           "subject": "{{triggeredByName}} heeft je $t(common.organization) genoemd in {{spaceName}}"

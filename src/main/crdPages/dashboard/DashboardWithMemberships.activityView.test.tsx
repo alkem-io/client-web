@@ -158,6 +158,7 @@ const postCreated = {
   id: 'activity-1',
   type: 'post-created',
   createdAt: '2026-11-20T10:00:00Z',
+  messageText: null,
   actor: { __typename: 'User', id: 'author', about: { ...about('Author'), avatar: null } },
   space: { __typename: 'Space', id: 'space-1', url: '/space-1', about: about('Space one') },
   subject: {
@@ -349,6 +350,33 @@ describe('DashboardWithMemberships — Query.activity feeds (screens-disposition
         'A response|The callout|/space-1/posts/response'
       )
     );
+  });
+
+  test('shows comment text in both dashboard feeds from their page queries', async () => {
+    mockUserModel = { id: 'user-1', settings: { dashboard: { activityView: true } } };
+    localStorage.setItem('dashboardViewSeeded', '1');
+    const { requests } = renderDashboard(null, {
+      V2DashboardActivity: ({ mine }) => ({
+        activity: {
+          edges: [
+            {
+              cursor: 'comment',
+              node: {
+                ...postCreated,
+                id: mine ? 'own-comment' : 'space-comment',
+                type: 'post-comment',
+                messageText: mine ? 'My comment' : 'A **Space** comment',
+              },
+            },
+          ],
+          pageInfo: { hasNextPage: false, endCursor: 'comment' },
+        },
+      }),
+    });
+
+    await waitFor(() => expect(screen.getByTestId('inline-spaces-item')).toHaveTextContent('A Space comment'));
+    expect(screen.getByText(/My comment/)).toBeInTheDocument();
+    expect(activityRequests(requests)).toHaveLength(2);
   });
 
   test('the spaces-feed fetchMore carries the same arguments and the opaque cursor', async () => {
