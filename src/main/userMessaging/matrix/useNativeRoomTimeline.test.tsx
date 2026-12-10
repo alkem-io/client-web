@@ -108,6 +108,7 @@ describe('useNativeRoomTimeline', () => {
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.messages.map(message => message.eventId)).toEqual(['$old', '$new']);
+    expect(result.current.truncated).toBe(false);
     expect(harness.signedTimeline).toHaveBeenCalledWith(null, false, true, false);
     expect(harness.mark).not.toHaveBeenCalled();
     expect(harness.readHistory.mock.calls.map(([url]) => url.href)).toEqual([
@@ -135,6 +136,7 @@ describe('useNativeRoomTimeline', () => {
     const { result } = renderHook(() => useNativeRoomTimeline(roomId, true));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.messages.map(message => message.eventId)).toEqual(['$latest']);
+    expect(result.current.truncated).toBe(true);
     expect(harness.readHistory).toHaveBeenCalledTimes(1);
   });
 
