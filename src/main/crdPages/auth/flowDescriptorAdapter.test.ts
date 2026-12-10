@@ -1,3 +1,4 @@
+import type { UiNode, VerificationFlow } from '@ory/kratos-client';
 import { describe, expect, it } from 'vitest';
 import {
   aal2LoginFlow,
@@ -120,5 +121,49 @@ describe('flowDescriptorAdapter — second factor', () => {
     expect(groups.webauthn.triggers).toEqual([]);
     expect(groups.totp.inputs).toEqual([]);
     expect(groups.lookupSecret.inputs).toEqual([]);
+  });
+});
+
+describe('flowDescriptorAdapter — verification', () => {
+  const node = (group: string, name: string, type: string, value?: string): UiNode =>
+    ({
+      type: 'input',
+      group,
+      attributes: { node_type: 'input', name, type, value, disabled: false },
+      messages: [],
+      meta: {},
+    }) as unknown as UiNode;
+
+  const verificationFlow = (emailFieldValue?: string) =>
+    ({
+      id: 'verification-flow',
+      type: 'browser',
+      state: 'sent_email',
+      ui: {
+        action: 'https://example.test/self-service/verification?flow=verification-flow',
+        method: 'POST',
+        nodes: [
+          node('default', 'csrf_token', 'hidden', 'token'),
+          node('link', 'email', 'email', emailFieldValue),
+          node('link', 'method', 'submit', 'link'),
+          node('code', 'email', 'submit', 'new@example.test'),
+        ],
+      },
+    }) as unknown as VerificationFlow;
+
+  // Kratos v26.2.0 redirects a sign-in with an unverified address to a
+  // verification flow whose email field is empty; only the code-method resend
+  // submit names the address.
+  it('fills the empty email field from the address Kratos names on the resend submit', () => {
+    const { groups } = flowDescriptorAdapter(verificationFlow(), 'verification');
+
+    expect(groups.rest).toEqual([expect.objectContaining({ name: 'email', value: 'new@example.test' })]);
+    expect(groups.submit).toEqual([expect.objectContaining({ name: 'method', value: 'link' })]);
+  });
+
+  it('keeps an address the email field already carries', () => {
+    const { groups } = flowDescriptorAdapter(verificationFlow('typed@example.test'), 'verification');
+
+    expect(groups.rest).toEqual([expect.objectContaining({ name: 'email', value: 'typed@example.test' })]);
   });
 });

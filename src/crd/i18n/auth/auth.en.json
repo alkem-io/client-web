@@ -47,7 +47,8 @@
   },
   "verification": {
     "title": "Verify your email",
-    "intro": "Please check your inbox for an email with instructions to verify your address."
+    "intro": "Please check your inbox for an email with instructions to verify your address.",
+    "unverifiedNotice": "Your email address has not been verified yet, so you cannot sign in. We have sent you a new email with a verification link. Open it, then sign in again. If it has not arrived, check your spam folder or send it again below."
   },
   "verificationReminder": {
     "title": "Verify your email",
