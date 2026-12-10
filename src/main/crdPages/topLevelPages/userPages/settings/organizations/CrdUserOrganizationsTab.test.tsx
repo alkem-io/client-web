@@ -185,4 +185,10 @@ it('discards a pending step-down when the page user changes, so a role intent ne
   await act(dialog.props?.onConfirm as () => Promise<void>);
   expect(leave).not.toHaveBeenCalled();
   expect(disassociate).not.toHaveBeenCalled();
+  route.userId = 'user-1'; // back on the original page user: the old selection is gone, not parked
+  rerender(<CrdUserOrganizationsTab />);
+  expect(dialog.props?.open).toBe(false);
+  await act(dialog.props?.onConfirm as () => Promise<void>);
+  expect(leave).not.toHaveBeenCalled();
+  expect(disassociate).not.toHaveBeenCalled();
 });

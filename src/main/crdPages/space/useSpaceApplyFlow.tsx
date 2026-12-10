@@ -106,7 +106,11 @@ export function useSpaceApplyFlow({
     data: pending,
     loading: loadingInvitation,
     error: pendingError,
-  } = useV2PendingMembershipsQuery({ skip: skip || status !== MembershipStatus.Invited });
+  } = useV2PendingMembershipsQuery({
+    skip: skip || status !== MembershipStatus.Invited,
+    // The header already holds this list: an invitation that arrived since it was read must still be found.
+    fetchPolicy: 'cache-and-network',
+  });
   useReportedQueryError(pendingError);
   const invitation = pending?.viewer.pendingInvitations.find(
     item => item.space?.id === spaceId && item.actor?.id === actor

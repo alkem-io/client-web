@@ -18,7 +18,7 @@ import CreateOrganizationDialog from '@/main/crdPages/topLevelPages/organization
 import useUserPageRouteContext from '../../useUserPageRouteContext';
 import { filterOrganizations, mapUserOrganizations, type OrgRow } from './userOrganizationsMapper';
 
-type PendingDisassociate = { id: string; displayName: string; role?: string; subject?: string };
+type PendingDisassociate = { id: string; displayName: string; role?: string };
 
 /**
  * Integration page for the User Organizations tab. Wires the native reads and write:
@@ -45,9 +45,14 @@ const CrdUserOrganizationsTab = () => {
   const user = data?.node && 'organizations' in data.node ? data.node : undefined;
 
   const [search, setSearch] = useState('');
-  const [pending, setPendingDisassociate] = useState<PendingDisassociate | null>(null);
-  // The named-user route reuses this tab across page users: a confirmation chosen for another user is discarded, so a role intent never runs as disassociate.
-  const pendingDisassociate = pending?.subject === userId ? pending : null;
+  const [pendingDisassociate, setPendingDisassociate] = useState<PendingDisassociate | null>(null);
+  // The named-user route reuses this tab across page users: a confirmation chosen for another user is dropped when the
+  // user changes, so it can neither run for the wrong user nor reopen when the route returns to the first one.
+  const [pendingFor, setPendingFor] = useState(userId);
+  if (pendingFor !== userId) {
+    setPendingFor(userId);
+    setPendingDisassociate(null);
+  }
   const [disassociate, { loading: disassociating }] = useV2DisassociateMutation();
   const [leave, { loading: steppingDown }] = useV2LeaveMutation();
   const own = Boolean(userId) && userId === viewer?.id;
@@ -59,7 +64,7 @@ const CrdUserOrganizationsTab = () => {
   const onClearFilters = () => setSearch('');
 
   const onDisassociate = (row: OrgRowData, role?: string) => {
-    setPendingDisassociate({ id: row.id, displayName: row.displayName, role, subject: userId });
+    setPendingDisassociate({ id: row.id, displayName: row.displayName, role });
   };
 
   const handleConfirmDisassociate = async () => {

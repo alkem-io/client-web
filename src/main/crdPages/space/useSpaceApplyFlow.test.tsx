@@ -4,7 +4,7 @@ import { type DocumentNode, Kind, visit } from 'graphql';
 import type { PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, test, vi } from 'vitest';
-import { SpacePageDocument } from '@/core/apollo/generated-v2/apollo-hooks';
+import { SpacePageDocument, V2PendingMembershipsDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { memberContext, memberFoundationTestData } from '@/core/foundation/foundationTestData';
 import { NativeFoundationContext } from '@/core/foundation/NativeFoundationProvider';
@@ -133,7 +133,11 @@ function renderFlow(
   wouldJoin: { displayName: string; url: string }[] | null = [
     { displayName: 'Child space', url: '/parent/challenges/space' },
   ],
-  { readMetaOnly = false, invitations = pendingMemberships.viewer.pendingInvitations } = {}
+  {
+    readMetaOnly = false,
+    invitations = pendingMemberships.viewer.pendingInvitations,
+    listedAtStartup = undefined as typeof pendingMemberships.viewer.pendingInvitations | undefined,
+  } = {}
 ) {
   const sent: string[] = [];
   const writes: Record<string, unknown>[] = [];
@@ -179,6 +183,13 @@ function renderFlow(
     variables: spacePageVariables('space', ['space']),
     data: { node: readMetaOnly ? { ...data, membership: null } : data },
   });
+  // The layout header lists the pending invitations once, for its badge.
+  if (listedAtStartup) {
+    client.writeQuery({
+      query: V2PendingMembershipsDocument,
+      data: { viewer: { ...pendingMemberships.viewer, pendingInvitations: listedAtStartup } },
+    });
+  }
   const wrapper = ({ children }: PropsWithChildren) => (
     <ApolloProvider client={client}>
       <GlobalStateProvider>
@@ -285,6 +296,15 @@ describe('useSpaceApplyFlow from the D2 Space document (021 F038/F039)', () => {
     await waitFor(() => expect(sent).toContain('V2PendingMemberships'));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.buttonProps.canAcceptInvitation).toBe(false);
+  });
+
+  test('an invitation that arrived after the header listed none is still offered', async () => {
+    const { result } = renderFlow(node('INVITED', [], 'NONE', []), false, null, {
+      readMetaOnly: true,
+      listedAtStartup: [],
+    });
+    await waitFor(() => expect(result.current.buttonProps.userInvitation).toMatchObject({ id: 'request-1' }));
+    expect(result.current.buttonProps.canAcceptInvitation).toBe(true);
   });
 
   test('the page query itself keeps to what node(id) admits for such a viewer', () => {
