@@ -61,8 +61,11 @@ export type CommunityGates = {
 export interface useCommunityAdminProvided {
   userAdmin: {
     members: CommunityActorMember[];
-    onLeadChange: (memberId: string, isLead: boolean) => Promise<SpaceCommunityRolesResult>;
-    onAuthorizationChange: (memberId: string, isAdmin: boolean) => Promise<SpaceCommunityRolesResult>;
+    /** Lead and Admin are saved together: ONE write carrying both, every other role kept. */
+    onRolesChange: (
+      memberId: string,
+      roles: { isLead: boolean; isAdmin: boolean }
+    ) => Promise<SpaceCommunityRolesResult>;
     onRemove: (memberId: string) => Promise<SpaceCommunityRolesResult>;
   };
   organizationAdmin: {
@@ -210,8 +213,10 @@ const useCommunityAdmin = ({ spaceId, roleSetId }: useCommunityAdminParams): use
   return {
     userAdmin: {
       members: membersOfType(ACTOR_TYPE.User),
-      onLeadChange: (memberId, isLead) => changeRole(memberId, SPACE_ROLE.Lead, isLead),
-      onAuthorizationChange: (memberId, isAdmin) => changeRole(memberId, SPACE_ROLE.Admin, isAdmin),
+      // `setRoles` replaces the whole set, so two writes built from the same roster would undo
+      // each other: the second one would send back the role the first one just removed.
+      onRolesChange: (memberId, { isLead, isAdmin }) =>
+        setRoles(memberId, withRole(withRole(rolesOf(memberId), SPACE_ROLE.Lead, isLead), SPACE_ROLE.Admin, isAdmin)),
       onRemove: removeActor,
     },
     organizationAdmin: {
