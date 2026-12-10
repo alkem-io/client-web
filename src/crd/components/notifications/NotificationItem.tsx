@@ -1,4 +1,5 @@
 import { Archive, Eye, EyeOff, MoreHorizontal } from 'lucide-react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CrdNotificationItemData } from '@/crd/layouts/types';
 import { cn } from '@/crd/lib/utils';
@@ -21,6 +22,7 @@ type NotificationItemProps = {
 
 export function NotificationItem({ notification, onClick, onRead, onUnread, onArchive }: NotificationItemProps) {
   const { t } = useTranslation('crd-notifications');
+  const titleId = useId();
 
   return (
     <div
@@ -29,15 +31,15 @@ export function NotificationItem({ notification, onClick, onRead, onUnread, onAr
         notification.isUnread ? 'bg-primary/5 hover:bg-primary/10' : 'hover:bg-muted/50'
       )}
     >
-      <button
-        type="button"
-        className="flex gap-3 flex-1 min-w-0 text-left bg-transparent border-none p-0 cursor-pointer"
-        onClick={event => {
-          // A link inside the notice (such as a mention in its comment) opens its own target, not the notice's.
-          if (event.target instanceof Element && event.target.closest('a')) return;
-          onClick?.(notification);
-        }}
-      >
+      <div className="relative flex gap-3 flex-1 min-w-0">
+        {/* The button covers the whole notice and a link in it (such as a mention) sits above the button, so a link is
+            never nested inside the button and opens its own target, while a click anywhere else opens the notice. */}
+        <button
+          type="button"
+          aria-labelledby={titleId}
+          className="absolute inset-0 z-[1] bg-transparent border-none p-0 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+          onClick={() => onClick?.(notification)}
+        />
         {/* Avatar */}
         <div className="shrink-0 mt-0.5 relative">
           <Avatar className="h-8 w-8 md:h-10 md:w-10 border border-border">
@@ -54,19 +56,21 @@ export function NotificationItem({ notification, onClick, onRead, onUnread, onAr
         </div>
 
         {/* Content */}
-        <div className="flex-1 min-w-0 space-y-1">
+        <div className="flex-1 min-w-0 space-y-1 [&_a]:relative [&_a]:z-[2]">
           <div className="text-body text-foreground">
             {notification.isUnread && (
               <span className="inline-block w-2 h-2 rounded-full bg-primary mr-1.5 align-middle" aria-hidden="true" />
             )}
-            <span className={cn(notification.isUnread && 'font-semibold')}>{notification.title}</span>
+            <span id={titleId} className={cn(notification.isUnread && 'font-semibold')}>
+              {notification.title}
+            </span>
           </div>
           {notification.description && (
             <div className="text-body text-muted-foreground line-clamp-2">{notification.description}</div>
           )}
           {notification.comment && <div className="text-body text-muted-foreground italic">{notification.comment}</div>}
         </div>
-      </button>
+      </div>
 
       {/* Right column: actions + timestamp */}
       <div className="shrink-0 flex flex-col items-center gap-1 self-start pt-0.5">

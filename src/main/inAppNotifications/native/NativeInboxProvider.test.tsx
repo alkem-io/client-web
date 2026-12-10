@@ -352,10 +352,12 @@ it.each([
   const link = await screen.findByRole('link', { name: '@Ann Lee' });
   expect(link).toHaveAttribute('href', '/user/ann');
   expect(link.closest('.italic')).toHaveTextContent('@Ann Lee hello');
+  // The link is never nested inside the row's button, so it opens its own target and stays reachable on its own.
+  expect(link.closest('button')).toBeNull();
   link.addEventListener('click', event => event.preventDefault());
   fireEvent.click(link);
   expect(onClick).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('hello', { exact: false }));
+  fireEvent.click(screen.getByRole('button'));
   expect(onClick).toHaveBeenCalledOnce();
 });
 
