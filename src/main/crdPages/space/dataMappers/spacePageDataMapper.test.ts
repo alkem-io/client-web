@@ -161,6 +161,10 @@ describe('About props from the D2 Space document (021 T010)', () => {
     expect(mapNativeSpaceAbout(native)).toEqual(legacyAboutData(legacy));
   });
 
+  test('a tag the server repeats is shown once, in its first position', () => {
+    expect(mapNativeSpaceAbout(doc({ tags: ['green', 'energy', 'green'] })).tags).toEqual(['green', 'energy']);
+  });
+
   test('why/who come from the core/purpose facet and references from the reference link roles in their order', () => {
     expect(print(SpaceDocumentFragmentDoc)).toContain('facets(namespace: "core")');
     const socialLinks = ['linkedin', 'bsky', 'github'];
