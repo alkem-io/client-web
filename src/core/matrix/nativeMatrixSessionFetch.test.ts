@@ -3,7 +3,17 @@ import { retainMatrixSyncRoom } from './matrixSyncRooms';
 import { matrixSessionFetch, withTabInstance } from './nativeMatrixSessionFetch';
 
 describe('Matrix platform session transport', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  // A session that has sent a sync watches the mounted rooms until it ends, so every test's session ends with it.
+  const lifetimes: AbortController[] = [];
+  const startSession = () => {
+    const lifetime = new AbortController();
+    lifetimes.push(lifetime);
+    return { lifetime, request: matrixSessionFetch('/', 'web-tab', lifetime.signal) };
+  };
+  afterEach(() => {
+    for (const lifetime of lifetimes.splice(0)) lifetime.abort();
+    vi.unstubAllGlobals();
+  });
 
   it('shares the tab claim while operations overlap and reuses the saved ID after pagehide', async () => {
     const key = 'alkemio-matrix-client-instance';
@@ -46,8 +56,7 @@ describe('Matrix platform session transport', () => {
   it('sends browser credentials and one tab instance only to the issued Matrix path', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('{}'));
     vi.stubGlobal('fetch', fetch);
-    const lifetime = new AbortController();
-    const request = matrixSessionFetch('/', 'web-tab', lifetime.signal);
+    const { request } = startSession();
     const endpoint = new URL('/_matrix/client/v3/sync', window.location.href);
     await request(endpoint, { headers: { Accept: 'application/json' } });
 
@@ -70,7 +79,7 @@ describe('Matrix platform session transport', () => {
   it('adds only the mounted rooms to the next sync and leaves other Matrix reads alone', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('{}'));
     vi.stubGlobal('fetch', fetch);
-    const request = matrixSessionFetch('/', 'web-tab', new AbortController().signal);
+    const { request } = startSession();
     const comments = '!74bf964e-47c7-445b-bb73-1c4bc5b18f2f:matrix.test';
     const updates = '!760929c0-b042-47ed-9c26-f27a956706ae:matrix.test';
     const closeComments = retainMatrixSyncRoom(comments);
@@ -121,9 +130,8 @@ describe('Matrix platform session transport', () => {
         return answer.promise;
       });
       vi.stubGlobal('fetch', fetch);
-      const lifetime = new AbortController();
+      const { lifetime, request } = startSession();
       const sdk = new AbortController();
-      const request = matrixSessionFetch('/', 'web-tab', lifetime.signal);
       // Requests left waiting are aborted with the session when the test ends.
       const send = (url: string, init?: RequestInit) => {
         const response = request(url, init);
@@ -139,7 +147,6 @@ describe('Matrix platform session transport', () => {
       const signalOf = (call: number) => fetch.mock.calls[call][1].signal as AbortSignal;
       onTestFinished(() => {
         for (const release of releases) release();
-        lifetime.abort();
         vi.useRealTimers();
       });
       return { fetch, answers, lifetime, sdk, request, send, retain, signalOf };
@@ -295,9 +302,10 @@ describe('Matrix platform session transport', () => {
     vi.stubGlobal('fetch', fetch);
     const started = Date.now();
     const now = vi.spyOn(Date, 'now').mockReturnValue(started);
-    const request = matrixSessionFetch('/', 'web-tab', new AbortController().signal);
+    const { request } = startSession();
     const hung = request('/_matrix/client/v3/sync?since=cursor', { signal: new AbortController().signal });
-    void request('/_matrix/client/v3/rooms/room/messages');
+    // These two stay pending and are aborted with the session when the test ends.
+    request('/_matrix/client/v3/rooms/room/messages').catch(() => undefined);
 
     now.mockReturnValue(started + 29_999);
     request.abortSync();
@@ -308,7 +316,7 @@ describe('Matrix platform session transport', () => {
     await expect(hung).rejects.toMatchObject({ name: 'AbortError' });
     expect(fetch.mock.calls[1][1].signal?.aborted).toBe(false);
 
-    void request('/_matrix/client/v3/sync?since=next');
+    request('/_matrix/client/v3/sync?since=next').catch(() => undefined);
     request.abortSync();
     expect(fetch.mock.calls[2][1].signal?.aborted).toBe(false);
     now.mockRestore();
@@ -317,9 +325,8 @@ describe('Matrix platform session transport', () => {
   it('keeps each SDK request tied to the platform session after response headers arrive', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('{}'));
     vi.stubGlobal('fetch', fetch);
-    const lifetime = new AbortController();
+    const { lifetime, request } = startSession();
     const sdk = new AbortController();
-    const request = matrixSessionFetch('/', 'web-tab', lifetime.signal);
     await request('/_matrix/client/v3/sync', { signal: sdk.signal });
     const signal = fetch.mock.calls[0][1].signal as AbortSignal;
     expect(signal.aborted).toBe(false);
