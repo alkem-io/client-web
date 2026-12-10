@@ -1,8 +1,13 @@
-import { ApolloError } from '@apollo/client';
+import { ApolloClient, ApolloError, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  PostDetailDocument,
+  SpacePostResponsesDocument,
+  SpaceTreeDocument,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import type { LinkContributionDialog as LinkContributionDialogType } from '@/crd/components/contribution/LinkContributionDialog';
 import { linkResponseBlueprint } from '@/domain/collaboration/calloutContributions/documentResponseBlueprint';
 import { LinkContributionAddConnector } from './LinkContributionAddConnector';
@@ -256,8 +261,46 @@ describe('LinkContributionAddConnector — creating the links', () => {
     expect(refetchQueriesMock).toHaveBeenCalledTimes(1);
     // The list on screen reads `SpacePostResponses` and its "Contributions (n)" count reads `PostDetail`: without
     // them a new link stays invisible until a reload.
-    expect(refetchQueriesMock).toHaveBeenCalledWith({ include: ['SpaceTree', 'SpacePostResponses', 'PostDetail'] });
+    expect(refetchQueriesMock).toHaveBeenCalledWith(
+      expect.objectContaining({ include: ['SpaceTree', 'SpacePostResponses', 'PostDetail'] })
+    );
     expect(order).toEqual(['created', 'created', 'created', 'created', 'refresh', 'close', 'created-callback']);
+  });
+
+  test("the refresh re-reads this callout's list and count, and no other callout's", async () => {
+    const requests: string[] = [];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        ({ operationName, variables }) =>
+          new Observable(observer => {
+            requests.push(`${operationName}:${variables.post ?? variables.id ?? variables.space}`);
+            observer.next({ data: { post: null, tree: null } });
+            observer.complete();
+          })
+      ),
+    });
+    // Each card scrolled into view keeps these two queries active; so does the open space tree.
+    const watched = [
+      client.watchQuery({ query: PostDetailDocument, variables: { id: 'callout-1' } }),
+      client.watchQuery({ query: PostDetailDocument, variables: { id: 'callout-2' } }),
+      client.watchQuery({ query: SpacePostResponsesDocument, variables: { post: 'callout-1', first: 4 } }),
+      client.watchQuery({ query: SpacePostResponsesDocument, variables: { post: 'callout-2', first: 4 } }),
+      client.watchQuery({ query: SpaceTreeDocument, variables: { space: 'space-1', treeFirst: 10 } }),
+    ].map(query => query.subscribe({}));
+    await waitFor(() => expect(requests).toHaveLength(5));
+    requests.length = 0;
+    createLinkMock.mockResolvedValue({});
+    refetchQueriesMock.mockImplementation(options => client.refetchQueries(options));
+    const { onOpenChange } = renderConnector();
+
+    await act(async () => {
+      await dialogProps?.onSubmit(rows(1));
+    });
+
+    expect(requests.sort()).toEqual(['PostDetail:callout-1', 'SpacePostResponses:callout-1', 'SpaceTree:space-1']);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    for (const subscription of watched) subscription.unsubscribe();
   });
 
   test('a failed row still refreshes once, reports its index, keeps the dialog open and skips onCreated', async () => {
