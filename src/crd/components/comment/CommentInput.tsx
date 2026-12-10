@@ -31,6 +31,11 @@ type CommentInputProps = {
   disabled?: boolean;
   maxLength?: number;
   /**
+   * Text shown in the empty field, also its accessible name. Defaults to the
+   * comment wording; a surface that is not a comment thread (chat) passes its own.
+   */
+  placeholder?: string;
+  /**
    * Controlled text. When provided, the consumer owns the value *and* the
    * clearing after a submit — the input no longer empties itself, so a send that
    * fails leaves the typed message in place. Omit for the default self-contained
@@ -157,6 +162,7 @@ export function CommentInput({
   onSubmit,
   disabled,
   maxLength = 2000,
+  placeholder,
   value,
   onValueChange,
   mentionSearch,
@@ -171,6 +177,7 @@ export function CommentInput({
   imagesOnly = false,
 }: CommentInputProps) {
   const { t } = useTranslation('crd-space');
+  const fieldLabel = placeholder ?? t('comments.addComment');
   const AttachIcon = imagesOnly ? ImagePlus : Paperclip;
   const ChipIcon = imagesOnly ? ImageIcon : Paperclip;
   const { isSmallScreen } = useScreenSize();
@@ -454,8 +461,8 @@ export function CommentInput({
                 onKeyDown={handleKeyDown}
                 aria-disabled={disabled || undefined}
                 maxLength={maxLength}
-                placeholder={t('comments.addComment')}
-                aria-label={t('comments.addComment')}
+                placeholder={fieldLabel}
+                aria-label={fieldLabel}
                 allowSpaceInQuery={true}
                 forceSuggestionsAboveCursor={true}
                 style={mentionsInputStyle}
@@ -540,13 +547,13 @@ export function CommentInput({
               maxLength={maxLength}
               onChange={event => setContent(event.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={t('comments.addComment')}
+              placeholder={fieldLabel}
               className={cn(
                 'min-h-6 min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-body ios:text-base outline-hidden placeholder:text-muted-foreground',
                 disabled && 'opacity-50'
               )}
               rows={1}
-              aria-label={t('comments.addComment')}
+              aria-label={fieldLabel}
             />
           )}
 

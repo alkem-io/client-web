@@ -83,6 +83,28 @@ const SendingHarness = ({ onSubmit, value }: { onSubmit: (content: string) => vo
   );
 };
 
+describe('CommentInput placeholder', () => {
+  test.each([
+    ['plain textarea', undefined],
+    ['mentions textarea', vi.fn()],
+  ])('%s: comment wording by default, as placeholder and accessible name', (_name, mentionSearch) => {
+    render(<CommentInput onSubmit={vi.fn()} mentionSearch={mentionSearch} />);
+
+    expect(getTextarea()).toHaveAttribute('placeholder', 'comments.addComment');
+    expect(getTextarea()).toHaveAccessibleName('comments.addComment');
+  });
+
+  test.each([
+    ['plain textarea', undefined],
+    ['mentions textarea', vi.fn()],
+  ])('%s: a surface that is not a comment thread supplies its own wording', (_name, mentionSearch) => {
+    render(<CommentInput onSubmit={vi.fn()} mentionSearch={mentionSearch} placeholder="Write a message…" />);
+
+    expect(getTextarea()).toHaveAttribute('placeholder', 'Write a message…');
+    expect(getTextarea()).toHaveAccessibleName('Write a message…');
+  });
+});
+
 describe('CommentInput refocusAfterSubmit', () => {
   test('send button click returns focus to the textarea', () => {
     render(<CommentInput onSubmit={vi.fn()} refocusAfterSubmit={true} />);

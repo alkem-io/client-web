@@ -435,6 +435,7 @@ export function ChatThreadView({
             }}
             disabled={isSending || isAwaitingGuidanceResponse}
             refocusAfterSubmit={true}
+            placeholder={t('thread.messagePlaceholder')}
             value={draft}
             onValueChange={onDraftChange}
             mentionSearch={mentionSearch}
