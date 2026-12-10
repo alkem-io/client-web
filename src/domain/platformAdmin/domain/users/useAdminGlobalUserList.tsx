@@ -10,6 +10,7 @@ import {
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useNotification } from '@/core/ui/notifications/useNotification';
+import { useLicensePlanAuthority } from '@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans';
 import type { SearchableListItem } from '@/domain/shared/components/SearchableList/SearchableListTypes';
 import { buildSettingsUrl } from '@/main/routing/urlBuilders';
 import type { ContributorLicensePlan } from '../../types/ContributorLicensePlan';
@@ -47,6 +48,8 @@ const useAdminGlobalUserList = ({
   const notify = useNotification();
 
   const [searchTerm, setSearchTerm] = useState('');
+  // Plan assignments are licence data: only a caller who may manage licence plans may read them.
+  const { allowed: withPlans } = useLicensePlanAuthority();
 
   const {
     data,
@@ -54,7 +57,7 @@ const useAdminGlobalUserList = ({
     error,
     fetchMore: fetchMoreRaw,
   } = useNativeAdminUsersQuery({
-    variables: { first: pageSize, search: searchTerm || undefined },
+    variables: { first: pageSize, search: searchTerm || undefined, withPlans },
     fetchPolicy: 'cache-first',
     nextFetchPolicy: 'cache-first',
     notifyOnNetworkStatusChange: true,
@@ -89,7 +92,7 @@ const useAdminGlobalUserList = ({
     accountId: account?.id,
     value: email ? `${about.displayName ?? ''} (${email})` : (about.displayName ?? ''),
     url: buildSettingsUrl(url ?? ''),
-    activeLicensePlanIds: account?.planAssignments.map(({ plan }) => plan.id),
+    activeLicensePlanIds: account?.planAssignments?.map(({ plan }) => plan.id),
   }));
 
   // Deleting parks the user in KEPT mode (FC-I3, S09-WAVE5-ACTOR-KEPT-EXPOSURE, as the organizations list): the id stays, the face reads "Deleted user".
@@ -116,7 +119,7 @@ const useAdminGlobalUserList = ({
 
   const revokeLicensePlan = async (accountId: string, licensePlanId: string) => {
     const account = users.find(user => user.account?.id === accountId)?.account;
-    const assignment = account?.planAssignments.find(({ plan }) => plan.id === licensePlanId);
+    const assignment = account?.planAssignments?.find(({ plan }) => plan.id === licensePlanId);
     if (assignment) {
       await revokeLicense({ variables: { id: assignment.id } });
     }

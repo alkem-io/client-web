@@ -11782,6 +11782,7 @@ export type NativeAdminUsersQueryVariables = Exact<{
   first: Scalars['Int']['input'];
   after?: InputMaybe<Scalars['String']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
+  withPlans: Scalars['Boolean']['input'];
 }>;
 
 export type NativeAdminUsersQuery = {
@@ -11818,7 +11819,7 @@ export type NativeAdminUsersQuery = {
             account?: {
               __typename?: 'AccountSummary';
               id: string;
-              planAssignments: Array<{
+              planAssignments?: Array<{
                 __typename?: 'PlanAssignment';
                 id: string;
                 plan: { __typename?: 'Plan'; id: string };
