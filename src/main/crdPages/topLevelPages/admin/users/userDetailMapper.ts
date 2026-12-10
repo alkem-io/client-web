@@ -80,7 +80,7 @@ export const toAdminUserSave = (user: AdminUserNode, seed: UserFormValues, value
   const city = trimmedOrUndefined(values.city) ?? seed.city;
   const country = values.country || seed.country;
   if (city !== seed.city || country !== seed.country) {
-    // The location patch accepts only city and country; the server keeps whichever one is left out.
+    // The location patch accepts only city and country; the server rebuilds the stored location from them.
     about.location = { city, country };
   }
   const saved = new Map(user.links.map(link => [link.id, link]));

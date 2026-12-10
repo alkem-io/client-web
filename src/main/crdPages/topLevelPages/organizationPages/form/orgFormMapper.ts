@@ -121,7 +121,7 @@ export const toOrganizationEdit = (
   if (values.tagline !== saved.tagline && tagline !== undefined) about.tagline = tagline;
   if (values.description !== saved.description) about.description = values.description;
   if (values.city !== saved.city || values.country !== saved.country) {
-    // The location patch accepts only city and country; the server keeps whichever one is left out.
+    // The location patch accepts only city and country; the server rebuilds the stored location from them.
     about.location = { city: values.city.trim(), country: values.country };
   }
   return {
