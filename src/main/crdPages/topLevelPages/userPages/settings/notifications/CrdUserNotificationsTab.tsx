@@ -1,7 +1,7 @@
 import type { ApolloError } from '@apollo/client';
 import { Bot, Building2, Globe, Layers, type LucideIcon, Shield, ShieldCheck, User, Volume2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
+import { useNotificationGroupsViewerRolesQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -16,8 +16,9 @@ import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrent
 import { usePushNotificationContext } from '@/main/pushNotifications/PushNotificationProvider';
 import useUserPageRouteContext from '../../useUserPageRouteContext';
 import { toNotificationSettings } from './nativeNotificationPrefs';
+import { toNotificationPrivileges } from './notificationGroupPrivileges';
 import type { NotificationGroupId } from './notificationPayloadBuilders';
-import { mapUserNotifications, type NotificationPrivileges } from './userNotificationsMapper';
+import { mapUserNotifications } from './userNotificationsMapper';
 import useUserNotificationsTabData from './useUserNotificationsTabData';
 
 /**
@@ -26,8 +27,8 @@ import useUserNotificationsTabData from './useUserNotificationsTabData';
  *   core/user_settings, mapped to the tab model by nativeNotificationPrefs; a refused read shows as unavailable).
  * - `usePushNotificationContext` (push availability + subscribe/unsubscribe
  *   for the master toggle).
- * - `useCurrentUserContext` (privileges that gate Space Admin / Platform
- *   Admin / Organization groups).
+ * - `useCurrentUserContext` and the viewer's space/organization roles (gate the
+ *   Space Admin / Platform Admin / Organization groups).
  * - `useUserNotificationsTabData` (optimistic-overrides + onToggle with
  *   hard-failure revert per FR-064 / Q5).
  *
@@ -41,7 +42,7 @@ const CrdUserNotificationsTab = () => {
   const serverErrorMessage = useServerErrorMessage();
   const handleError = useApolloErrorHandler();
   const { userId } = useUserPageRouteContext();
-  const { platformPrivilegeWrapper } = useCurrentUserContext();
+  const { platformPrivilegeWrapper, platformRoles, isAuthenticated } = useCurrentUserContext();
 
   const {
     isSupported: isPushSupported,
@@ -65,28 +66,9 @@ const CrdUserNotificationsTab = () => {
   // A refused or unreadable read shows as such, never as default switches.
   const unavailable = Boolean(face.error) || (Boolean(userId) && !face.loading && !face.notificationPrefs);
 
-  const privileges: NotificationPrivileges = {
-    // spec-clientweb-5 (2026-07-31): same re-anchoring as
-    // `useCanEditSettings` — administering another user's notification
-    // preferences is a user-record action, owned by PLATFORM_USERS_ADMIN.
-    // T013 (Slice B): PLATFORM_ADMIN dropped — Users Admin owns it alone.
-    isPlatformAdmin: [AuthorizationPrivilege.PlatformUsersAdmin].some(privilege =>
-      Boolean(platformPrivilegeWrapper?.hasPlatformPrivilege(privilege))
-    ),
-    // canReceivePlatformAdminNotifications: the platform-admin switch group's own gate —
-    // visibility equals recipiency by construction (the same privilege the recipients
-    // service filters the five routed events on). Distinct from isPlatformAdmin, which
-    // still gates the space-admin and organization groups below.
-    canReceivePlatformAdminNotifications:
-      platformPrivilegeWrapper?.hasPlatformPrivilege(AuthorizationPrivilege.ReceiveNotificationsAdmin) ?? false,
-    isOrganizationAdmin:
-      platformPrivilegeWrapper?.hasPlatformPrivilege(AuthorizationPrivilege.ReceiveNotificationsOrganizationAdmin) ??
-      false,
-    isSpaceAdmin:
-      platformPrivilegeWrapper?.hasPlatformPrivilege(AuthorizationPrivilege.ReceiveNotificationsSpaceAdmin) ?? false,
-    isSpaceLead:
-      platformPrivilegeWrapper?.hasPlatformPrivilege(AuthorizationPrivilege.ReceiveNotificationsSpaceLead) ?? false,
-  };
+  // The viewer's own roles gate the role-based groups; they may appear once the roles have loaded.
+  const { data: viewerRoles } = useNotificationGroupsViewerRolesQuery({ skip: !isAuthenticated });
+  const privileges = toNotificationPrivileges({ platformPrivilegeWrapper, platformRoles, viewer: viewerRoles?.viewer });
 
   const { overrides, onToggle, onToggleSound } = useUserNotificationsTabData({ userId });
 
