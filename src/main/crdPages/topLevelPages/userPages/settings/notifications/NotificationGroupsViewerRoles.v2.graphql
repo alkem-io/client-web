@@ -1,0 +1,14 @@
+# The viewer's own space and organization roles, which decide the Space Admin and Organisation notification groups
+# (the server serves no notification-receipt privilege). Only roles and ids, so the dashboard's cached cards stay intact.
+query NotificationGroupsViewerRoles {
+  viewer {
+    id
+    actor {
+      id
+      ... on User {
+        memberships { roles space { id } }
+        organizations { roles organization { id } }
+      }
+    }
+  }
+}
