@@ -24263,6 +24263,7 @@ export type SpaceSettingsRemoveClassificationMutation = {
 export type ClassificationPickerTemplateFragment = {
   __typename?: 'Template';
   id: string;
+  kind: TemplateKind;
   about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
   body?:
     | { __typename: 'Agent'; id: string }
@@ -24298,6 +24299,7 @@ export type NativeSpaceClassificationTemplatesQuery = {
   templates: Array<{
     __typename?: 'Template';
     id: string;
+    kind: TemplateKind;
     about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
     body?:
       | { __typename: 'Agent'; id: string }
@@ -24354,6 +24356,7 @@ export type NativeLibraryClassificationTemplatesQuery = {
         | {
             __typename: 'Template';
             id: string;
+            kind: TemplateKind;
             about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
             body?:
               | { __typename: 'Agent'; id: string }
