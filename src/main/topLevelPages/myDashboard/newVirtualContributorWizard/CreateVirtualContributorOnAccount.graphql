@@ -1,33 +1,3 @@
-mutation CreateVirtualContributorOnAccount($virtualContributorData: CreateVirtualContributorOnAccountInput!) {
-  createVirtualContributor(virtualContributorData: $virtualContributorData) {
-    id
-    profile {
-      id
-      url
-      avatar: visual(type: AVATAR) {
-        id
-      }
-    }
-    knowledgeBase {
-      id
-      calloutsSet {
-        id
-        callouts {
-          id
-          framing {
-            id
-            profile {
-              id
-              displayName
-              description
-            }
-          }
-        }
-      }
-    }
-  }
-}
-
 mutation DeleteVirtualContributorOnAccount($virtualContributorData: DeleteVirtualContributorInput!) {
   deleteVirtualContributor(deleteData: $virtualContributorData) {
     id

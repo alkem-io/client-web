@@ -20,11 +20,6 @@ vi.mock('react-i18next', () => {
   return { useTranslation: () => ({ t }), Trans: () => null };
 });
 
-const deleteDocumentMock = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useDeleteDocumentMutation: () => [deleteDocumentMock],
-}));
-
 const refetchQueriesMock = vi.hoisted(() => vi.fn());
 vi.mock('@apollo/client', async importOriginal => ({
   ...(await importOriginal<typeof import('@apollo/client')>()),
@@ -127,7 +122,6 @@ describe('LinkContributionAddConnector — the client deletes no upload', () => 
     await user.click(screen.getAllByRole('button', { name: 'callout.linkRemoveRow' })[1]);
 
     expect(urlInputs()).toHaveLength(1);
-    expect(deleteDocumentMock).not.toHaveBeenCalled();
   });
 
   test('replacing a row file by a second pick sends no deleteDocument', async () => {
@@ -139,8 +133,6 @@ describe('LinkContributionAddConnector — the client deletes no upload', () => 
     const firstUrl = urlInputs()[0].value;
     await pickOne(fileInputs()[0], 'second.pdf');
     await waitFor(() => expect(urlInputs()[0].value).not.toBe(firstUrl));
-
-    expect(deleteDocumentMock).not.toHaveBeenCalled();
   });
 
   test('cancelling after an upload sends no deleteDocument', async () => {
@@ -153,7 +145,6 @@ describe('LinkContributionAddConnector — the client deletes no upload', () => 
     await discard(user);
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(deleteDocumentMock).not.toHaveBeenCalled();
   });
 
   test('a URL variant kept in one row and the upload removed in another sends no deleteDocument', async () => {
@@ -169,8 +160,6 @@ describe('LinkContributionAddConnector — the client deletes no upload', () => 
     await user.type(urlInputs()[0], `${uploadedUrl}#page=2`);
     await user.click(screen.getAllByRole('button', { name: 'callout.linkRemoveRow' })[1]);
     await discard(user);
-
-    expect(deleteDocumentMock).not.toHaveBeenCalled();
   });
 
   test("a refused one-file upload shows the server's reason once", async () => {

@@ -19,10 +19,6 @@ vi.mock('react-i18next', () => {
 });
 
 const deleteDocumentMock = vi.fn();
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useDeleteContributionMutation: () => [vi.fn()],
-  useDeleteDocumentMutation: () => [deleteDocumentMock],
-}));
 // The upload grant's PUT answers the published file (server cmd/file/upload.go).
 const uploadGrant = { data: { requestUpload: { token: 'tok', url: '/api/storage/bucket/files' } } };
 const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'doc-1' }) }));

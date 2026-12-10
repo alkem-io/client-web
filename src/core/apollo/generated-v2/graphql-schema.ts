@@ -1582,8 +1582,8 @@ export type MutationSetPollStatusArgs = {
 
 export type MutationSetPostPublisherArgs = {
   id: Scalars['UUID']['input'];
-  publishedAt: Scalars['DateTime']['input'];
-  publishedBy: Scalars['UUID']['input'];
+  publishedAt?: InputMaybe<Scalars['DateTime']['input']>;
+  publishedBy?: InputMaybe<Scalars['UUID']['input']>;
 };
 
 export type MutationSetPostStatusArgs = {

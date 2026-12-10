@@ -8,9 +8,6 @@ vi.mock('@/core/apollo/generated/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated/apollo-hooks')>()),
   // A post that DOES have a comments room — the interesting case: the room exists,
   // so any edit-mode comment surface would render.
-  useCalloutContributionCommentsQuery: () => ({
-    data: { lookup: { contribution: { post: { comments: { id: 'room-1', messagesCount: 2, messages: [] } } } } },
-  }),
 }));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),

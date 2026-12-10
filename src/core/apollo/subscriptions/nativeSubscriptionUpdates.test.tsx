@@ -2,7 +2,7 @@ import type { SubscribeToMoreOptions } from '@apollo/client';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useActivityOnCollaborationSubscription } from '@/domain/collaboration/activity/useActivityLogOnCollaboration/useActivityOnCollaboration';
-import { useResponseCreatedSubscription } from '@/domain/collaboration/calloutContributions/post/useCalloutPostCreatedSubscription';
+import { useResponseCreatedSubscription } from '@/domain/collaboration/calloutContributions/post/useResponseCreatedSubscription';
 import { useForumSubscription } from '@/main/crdPages/topLevelPages/forum/useForumSubscription';
 
 const state = vi.hoisted(() => ({ authenticated: true }));

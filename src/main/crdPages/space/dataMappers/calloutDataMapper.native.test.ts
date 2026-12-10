@@ -28,7 +28,7 @@ import {
 import { type CrdSpaceTranslator, mapCalloutDetailsToPostCard, mapPostToCallout } from './calloutDataMapper';
 import { mapAnyContributionToCardData, mapResponseToCardData } from './contributionDataMapper';
 import { nativePost, nativeResponse } from './nativePostFixtures.test-utils';
-import { mapPostIndexRowsToListItems, mapPostIndexToListItems } from './postIndexDataMapper';
+import { mapPostIndexRowsToListItems } from './postIndexDataMapper';
 
 const t = ((key: string, options?: { count?: number }) =>
   options?.count === undefined ? key : `${key}:${options.count}`) as unknown as CrdSpaceTranslator;
@@ -493,8 +493,8 @@ describe('native response card mapper parity (021 FR-009)', () => {
   });
 });
 
-describe('native post index mapper parity (021 D9)', () => {
-  test('a whiteboard post collecting memos renders the same index item as the legacy callout row', () => {
+describe('native post index mapper (021 D9)', () => {
+  test('a whiteboard post collecting memos shows the whiteboard kind and memo count', () => {
     const row = nativePost('p2', {
       sortOrder: 1,
       contentKind: 'document',
@@ -504,29 +504,28 @@ describe('native post index mapper parity (021 D9)', () => {
       content: document(DocType.Excalidraw),
       about: { __typename: 'About', displayName: 'Board p2', description: null },
     });
-    const legacy = {
-      id: 'p2',
-      sortOrder: 1,
-      activity: 2,
-      framing: {
-        type: CalloutFramingType.Whiteboard,
-        profile: { displayName: 'Board p2', url: '/space/collaboration/p2' },
+    expect(mapPostIndexRowsToListItems([row], 2, t)).toEqual([
+      {
+        id: 'p2',
+        title: 'Board p2',
+        type: 'whiteboard',
+        href: '/space/collaboration/p2?tab=2',
+        meta: 'knowledge.count.memo:2',
       },
-      settings: { contribution: { allowedTypes: [CalloutContributionType.Memo] } },
-    };
-    expect(mapPostIndexRowsToListItems([row], 2, t)).toEqual(mapPostIndexToListItems([legacy as never], 2, t));
+    ]);
   });
 
-  test('a post row renders the same index item as the legacy callout row', () => {
+  test('a post row shows the text kind and post count', () => {
     const row = nativePost('p1', { responseKind: 'text', responseCount: 3 });
-    const legacy = {
-      id: 'p1',
-      sortOrder: 0,
-      activity: 3,
-      framing: { type: CalloutFramingType.None, profile: { displayName: 'Post p1', url: '/space/collaboration/p1' } },
-      settings: { contribution: { allowedTypes: [CalloutContributionType.Post] } },
-    };
-    expect(mapPostIndexRowsToListItems([row], 2, t)).toEqual(mapPostIndexToListItems([legacy as never], 2, t));
+    expect(mapPostIndexRowsToListItems([row], 2, t)).toEqual([
+      {
+        id: 'p1',
+        title: 'Post p1',
+        type: 'text',
+        href: '/space/collaboration/p1?tab=2',
+        meta: 'knowledge.count.post:3',
+      },
+    ]);
   });
 });
 

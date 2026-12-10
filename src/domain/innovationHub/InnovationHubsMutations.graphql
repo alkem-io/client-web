@@ -1,5 +1,0 @@
-mutation updateInnovationHub($hubData: UpdateInnovationHubInput!) {
-  updateInnovationHub(updateData: $hubData) {
-    ...InnovationHubSettings
-  }
-}

@@ -1,5 +1,0 @@
-mutation createTagsetOnProfile($input: CreateTagsetOnProfileInput!) {
-  createTagsetOnProfile(tagsetData: $input) {
-    ...TagsetDetails
-  }
-}

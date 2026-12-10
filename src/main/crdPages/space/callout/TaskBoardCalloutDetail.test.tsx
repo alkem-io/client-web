@@ -11,7 +11,7 @@ import { CalloutDeeplinkView } from './CalloutDeeplinkView';
 import { LazyCalloutItem } from './LazyCalloutItem';
 
 // The card subscribes to its new responses once on screen (WP-LIVE1); these tests do not exercise the push.
-vi.mock('@/domain/collaboration/calloutContributions/post/useCalloutPostCreatedSubscription', () => ({
+vi.mock('@/domain/collaboration/calloutContributions/post/useResponseCreatedSubscription', () => ({
   useResponseCreatedSubscription: () => undefined,
 }));
 vi.mock('react-intersection-observer', () => ({ useInView: () => ({ ref: vi.fn(), inView: true }) }));
@@ -50,24 +50,6 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCalloutCommentsRevalidateQuery: () => ({}),
-  useCalloutContributionQuery: (options: { skip?: boolean; variables: { contributionId: string } }) => ({
-    data: options.skip
-      ? undefined
-      : {
-          lookup: {
-            contribution: {
-              id: options.variables.contributionId,
-              post: { id: 'post-1', profile: { displayName: 'Write the agenda' } },
-            },
-          },
-        },
-    loading: false,
-  }),
-  useDeleteContributionMutation: () => [vi.fn()],
-  useMemoMarkdownLazyQuery: () => [vi.fn()],
-}));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
   usePostDetailQuery: () => ({}),

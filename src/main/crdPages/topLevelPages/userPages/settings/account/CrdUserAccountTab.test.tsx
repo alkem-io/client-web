@@ -21,17 +21,11 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
     return [deleteSpace, { loading: false }];
   },
 }));
-// A virtual contributor has no native delete yet (WP-W7): its legacy call stays; the legacy reads are never used.
+// A virtual contributor has no native delete yet (WP-W7): its legacy call stays.
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
   useDeleteVirtualContributorOnAccountMutation: (options: { onError?: (error: Error) => void }) => {
     mutationOptions.vc = options;
     return [deleteVc, { loading: false }];
-  },
-  useUserAccountQuery: () => {
-    throw new Error('Unserved query');
-  },
-  useAccountInformationQuery: () => {
-    throw new Error('Unserved query');
   },
 }));
 const handleError = vi.hoisted(() => vi.fn());

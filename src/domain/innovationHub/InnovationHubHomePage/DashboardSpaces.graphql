@@ -1,5 +1,0 @@
-query DashboardSpaces($visibilities: [SpaceVisibility!] = [ACTIVE]) {
-  spaces(filter: { visibilities: $visibilities }) {
-    ...SpaceCard
-  }
-}

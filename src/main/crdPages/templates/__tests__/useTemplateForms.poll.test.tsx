@@ -7,8 +7,6 @@ const harness = vi.hoisted(() => ({
   updateTemplate: vi.fn(),
   addPollOption: vi.fn(),
   updatePollOptions: vi.fn(),
-  createReference: vi.fn(),
-  deleteReference: vi.fn(),
   notify: vi.fn(),
   handleError: vi.fn(),
 }));
@@ -39,17 +37,13 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   usePollUpdateOptionsMutation: () => [harness.updatePollOptions, {}],
 }));
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCreateReferenceOnProfileMutation: () => [harness.createReference],
   useCreateTemplateFromSpaceMutation: () => [vi.fn()],
   useCreateTemplateMutation: () => [vi.fn()],
-  useDeleteReferenceMutation: () => [harness.deleteReference],
   useDeleteTemplateMutation: () => [vi.fn()],
   useSpaceTemplateContentLazyQuery: () => [vi.fn()],
   useUpdateCalloutTemplateMutation: () => [harness.updateCalloutTemplate],
-  useUpdateCommunityGuidelinesMutation: () => [vi.fn()],
   useUpdateTemplateFromSpaceMutation: () => [vi.fn()],
   useUpdateTemplateMutation: () => [harness.updateTemplate],
-  useUrlResolverLazyQuery: () => [vi.fn()],
 }));
 
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => harness.notify }));
@@ -141,8 +135,6 @@ describe('useTemplateForms — editing a Poll template', () => {
       },
     });
     harness.updatePollOptions.mockResolvedValue({});
-    harness.createReference.mockResolvedValue({});
-    harness.deleteReference.mockResolvedValue({});
   });
 
   it('saves template metadata and reports the unavailable poll edit', async () => {

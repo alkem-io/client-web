@@ -20,9 +20,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mockSaveUserSettings = vi.fn().mockResolvedValue({ data: {} });
 const mockChangeLanguage = vi.fn().mockResolvedValue(undefined);
 
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUserPendingMembershipsQuery: () => ({ data: undefined }),
-}));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2DashboardSaveUserSettingsMutation: () => [mockSaveUserSettings],
   useV2UserSettingsFaceLazyQuery: () => [vi.fn()],

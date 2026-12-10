@@ -126,10 +126,6 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   // the poll is the callout's post: its close/reopen is the native setPollStatus
   useCalloutSetPollStatusMutation: () => [vi.fn()],
 }));
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useCreateReferenceOnProfileMutation: () => [vi.fn()],
-  useDeleteReferenceMutation: () => [vi.fn()],
-}));
 
 vi.mock('@/domain/space/context/useSpace', () => ({
   useSpace: () => ({

@@ -1,5 +1,0 @@
-mutation DeleteDocument($documentId: UUID!) {
-  deleteDocument(deleteData: { ID: $documentId }) {
-    id
-  }
-}

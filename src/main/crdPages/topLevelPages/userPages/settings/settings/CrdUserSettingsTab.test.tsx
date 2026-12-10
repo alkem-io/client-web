@@ -33,14 +33,6 @@ vi.mock('@/domain/platform/config/useConfig', () => ({
 }));
 
 // The legacy client is never used: the tab reads and writes natively.
-vi.mock('@/core/apollo/generated/apollo-hooks', () => ({
-  useUpdateUserSettingsMutation: () => {
-    throw new Error('Unserved mutation');
-  },
-  useUserSettingsQuery: () => {
-    throw new Error('Unserved query');
-  },
-}));
 // The messages toggle: the face's settings.user_contact (core/user_contact, the contact fact).
 const face = vi.hoisted(() => ({
   value: { settings: undefined, notificationPrefs: undefined, loading: false, error: undefined } as {
