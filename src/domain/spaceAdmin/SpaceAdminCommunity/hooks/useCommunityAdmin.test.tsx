@@ -151,6 +151,7 @@ const ROSTER: Array<[Record<string, unknown>, string[]]> = [
   [user('u-member'), ['member']],
   [user('u-lead'), ['member', 'lead']],
   [user('u-admin'), ['member', 'admin', 'invitee']],
+  [user('u-lead-admin'), ['member', 'lead', 'admin']],
   [organization('o-member'), ['member']],
   [organization('o-lead'), ['member', 'lead']],
   [agent('vc-member'), ['member']],
@@ -320,22 +321,41 @@ describe('useCommunityAdmin — setRoles sends the exact desired role set', () =
   }> = [
     {
       name: 'lead on',
-      act: a => a.userAdmin.onLeadChange('u-member', true),
+      act: a => a.userAdmin.onRolesChange('u-member', { isLead: true, isAdmin: false }),
       actor: 'u-member',
       roles: ['member', 'lead'],
     },
-    { name: 'lead off', act: a => a.userAdmin.onLeadChange('u-lead', false), actor: 'u-lead', roles: ['member'] },
+    {
+      name: 'lead off',
+      act: a => a.userAdmin.onRolesChange('u-lead', { isLead: false, isAdmin: false }),
+      actor: 'u-lead',
+      roles: ['member'],
+    },
     {
       name: 'admin on (other roles kept)',
-      act: a => a.userAdmin.onAuthorizationChange('u-lead', true),
+      act: a => a.userAdmin.onRolesChange('u-lead', { isLead: true, isAdmin: true }),
       actor: 'u-lead',
       roles: ['member', 'lead', 'admin'],
     },
     {
       name: 'admin off (a non-community role kept)',
-      act: a => a.userAdmin.onAuthorizationChange('u-admin', false),
+      act: a => a.userAdmin.onRolesChange('u-admin', { isLead: false, isAdmin: false }),
       actor: 'u-admin',
       roles: ['member', 'invitee'],
+    },
+    {
+      // Two writes built from the same roster would undo each other: the admin-off write would
+      // send Lead back. Both roles leave in the one write the case asserts below.
+      name: 'lead and admin off together',
+      act: a => a.userAdmin.onRolesChange('u-lead-admin', { isLead: false, isAdmin: false }),
+      actor: 'u-lead-admin',
+      roles: ['member'],
+    },
+    {
+      name: 'lead and admin on together',
+      act: a => a.userAdmin.onRolesChange('u-member', { isLead: true, isAdmin: true }),
+      actor: 'u-member',
+      roles: ['member', 'lead', 'admin'],
     },
     { name: 'remove user', act: a => a.userAdmin.onRemove('u-admin'), actor: 'u-admin', roles: [] },
     {

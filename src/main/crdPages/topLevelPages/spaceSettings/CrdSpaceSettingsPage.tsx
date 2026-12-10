@@ -862,13 +862,10 @@ export default function CrdSpaceSettingsPage() {
                   canRemoveLead: community.leadPolicy.canRemoveLeadOrganization,
                 }
           }
-          onLeadChange={(id, isLead) =>
+          onRolesChange={(id, roles) =>
             activeMemberSubject.type === 'user'
-              ? community.onUserLeadChange(id, isLead)
-              : community.onOrgLeadChange(id, isLead)
-          }
-          onAdminChange={
-            activeMemberSubject.type === 'user' ? (id, isAdmin) => community.onUserAdminChange(id, isAdmin) : undefined
+              ? community.onUserRolesChange(id, roles)
+              : community.onOrgLeadChange(id, roles.isLead)
           }
           onRemoveMember={
             community.viewerId === activeMemberSubject.id

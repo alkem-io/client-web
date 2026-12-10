@@ -82,8 +82,8 @@ export type UseCommunityTabDataResult = {
     canRemoveLeadOrganization: boolean;
   };
   onUserRemove: (id: string) => void;
-  onUserLeadChange: (id: string, isLead: boolean) => Promise<unknown>;
-  onUserAdminChange: (id: string, isAdmin: boolean) => Promise<unknown>;
+  /** A user's Lead and Admin roles, saved together in one write. */
+  onUserRolesChange: (id: string, roles: { isLead: boolean; isAdmin: boolean }) => Promise<unknown>;
   onOrgRemove: (id: string) => void;
   onOrgLeadChange: (id: string, isLead: boolean) => Promise<unknown>;
   onVCRemove: (id: string) => void;
@@ -411,8 +411,8 @@ export function useCommunityTabData(spaceId: string, roleSetId: string): UseComm
     }
   };
 
-  const onUserLeadChange = (id: string, isLead: boolean) => community.userAdmin.onLeadChange(id, isLead);
-  const onUserAdminChange = (id: string, isAdmin: boolean) => community.userAdmin.onAuthorizationChange(id, isAdmin);
+  const onUserRolesChange = (id: string, roles: { isLead: boolean; isAdmin: boolean }) =>
+    community.userAdmin.onRolesChange(id, roles);
   const onOrgLeadChange = (id: string, isLead: boolean) => community.organizationAdmin.onLeadChange(id, isLead);
 
   const getMemberFirstName = (id: string): string | undefined =>
@@ -430,8 +430,7 @@ export function useCommunityTabData(spaceId: string, roleSetId: string): UseComm
     gates: community.gates,
     leadPolicy,
     onUserRemove,
-    onUserLeadChange,
-    onUserAdminChange,
+    onUserRolesChange,
     onOrgRemove,
     onOrgLeadChange,
     onVCRemove,
