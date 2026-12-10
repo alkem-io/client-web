@@ -60,8 +60,17 @@ const stages = [
     description: 'Second',
     sortOrder: 2,
     settings: { visible: true },
+    defaultTemplate: null,
   },
-  { __typename: 'Stage', id: 'stage-a', name: 'Explore', description: null, sortOrder: 1, settings: { visible: true } },
+  {
+    __typename: 'Stage',
+    id: 'stage-a',
+    name: 'Explore',
+    description: null,
+    sortOrder: 1,
+    settings: { visible: true },
+    defaultTemplate: null,
+  },
 ];
 
 type Settings = { subspace_sidebar?: string[]; sort_mode?: string };
@@ -342,6 +351,26 @@ describe('useCrdSubspace (021 T019, from D1 and D2 only)', () => {
     // The stage feed revalidates its cached page (cache-and-network); D1, D2 and the space tree come from the cache.
     expect(sent).toEqual(['SpaceStageFeed']);
     expect(feedStages).toEqual(['stage-b']);
+  });
+
+  test("a phase's default post template reaches its phase, so Add Post opens prefilled from it", async () => {
+    const defaultTemplate = {
+      __typename: 'Template',
+      id: 'template-1',
+      about: { __typename: 'About', displayName: 'Retro post' },
+    };
+    const { result } = renderSubspace({
+      id: 'l1',
+      depth: 1,
+      ancestors: [face('root', 0)],
+      document: { stages: stages.map(stage => (stage.id === 'stage-b' ? { ...stage, defaultTemplate } : stage)) },
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.phases.map(phase => [phase.id, phase.defaultCalloutTemplateId])).toEqual([
+      ['stage-a', undefined],
+      ['stage-b', 'template-1'],
+    ]);
   });
 
   test('L2 parity: L0 card banner and L1 avatar hops, the root banner', async () => {
