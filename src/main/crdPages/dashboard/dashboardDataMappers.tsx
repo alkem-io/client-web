@@ -131,15 +131,18 @@ type ResolvedActivity = {
 
 /**
  * The title of a comment or update: its markdown text, or — while the text is not read yet or cannot be read — the
- * activity's own label ("New comment", "New update"), so the row never opens with a blank line.
+ * activity's own label ("New comment", "New update"), so the row never opens with a blank line. Text with nothing to
+ * show in a preview (only a rule or an image) keeps the label too.
  */
-const messageTitle = (markdown: string, iconLabel: string): Pick<ResolvedActivity, 'title' | 'titlePlain'> =>
-  markdown
+const messageTitle = (markdown: string, iconLabel: string): Pick<ResolvedActivity, 'title' | 'titlePlain'> => {
+  const plain = markdown ? markdownToPlainText(markdown) : '';
+  return plain
     ? {
         title: <InlineMarkdown content={markdown} clampLines={2} disableLinks={true} className="text-body" />,
-        titlePlain: markdownToPlainText(markdown),
+        titlePlain: plain,
       }
     : { title: iconLabel, titlePlain: iconLabel };
+};
 
 function resolveActivity(activity: ActivityEntry, t: TFunction): ResolvedActivity {
   const typeKey = activity.type ?? '';

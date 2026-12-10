@@ -158,6 +158,20 @@ describe('mapNativeActivityToFeedItems (Query.activity → feed entries)', () =>
     expect(screen.getByText('work').tagName).toBe('STRONG');
   });
 
+  it('a message with nothing to preview (only a rule or an image) keeps its activity label', () => {
+    const rule = activity('post-comment', post('/r', 'Response', undefined, 'post-room'), { message_id: 'm1' });
+    const image = activity('post-comment', post('/r', 'Response', undefined, 'post-room'), { message_id: 'm2' });
+    const texts = new Map([
+      ['m1', '---'],
+      ['m2', '![chart](https://example.org/chart.png)'],
+    ]);
+    const items = mapNativeActivityToFeedItems([rule, image], t, texts);
+    expect(items.map(item => [item.title, item.titlePlain])).toEqual([
+      ['activity.iconLabel.CALLOUT_POST_COMMENT', 'activity.iconLabel.CALLOUT_POST_COMMENT'],
+      ['activity.iconLabel.CALLOUT_POST_COMMENT', 'activity.iconLabel.CALLOUT_POST_COMMENT'],
+    ]);
+  });
+
   it('the message of a comment is in its post comments room, of an update in the updates room; other kinds have none', () => {
     expect(
       activityMessageRef(activity('post-comment', post('/r', 'Response', undefined, 'post-room'), { message_id: 'm' }))
