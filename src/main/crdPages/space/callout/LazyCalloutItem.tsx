@@ -186,6 +186,8 @@ function LazyCalloutItemContent({
   const [initialContributionId, setInitialContributionId] = useState<string | undefined>();
   const [initialMemoId, setInitialMemoId] = useState<string | undefined>();
   const [initialPostId, setInitialPostId] = useState<string | undefined>();
+  // The gallery image the detail dialog opens on, set when a feed tile is clicked.
+  const [initialMediaGalleryIndex, setInitialMediaGalleryIndex] = useState<number | undefined>();
   const [collaboraEditorOpen, setCollaboraEditorOpen] = useState(false);
   const [commentsExpanded, setCommentsExpanded] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -257,7 +259,16 @@ function LazyCalloutItemContent({
       setInitialContributionId(undefined);
       setInitialMemoId(undefined);
       setInitialPostId(undefined);
+      setInitialMediaGalleryIndex(undefined);
     }
+  };
+
+  // A feed gallery tile opens the callout dialog with its carousel on that image;
+  // the "+N more" tile passes no index and opens on the first.
+  const handleOpenMediaGalleryAt = (index?: number) => {
+    setInitialMediaGalleryIndex(index);
+    openDialog();
+    onClick?.();
   };
 
   const handleFramingMemoClose = () => setFramingMemoOpen(false);
@@ -403,6 +414,7 @@ function LazyCalloutItemContent({
                   : undefined
               }
               onAddMediaGalleryImages={handleAddMediaGalleryImages}
+              onOpenMediaGalleryAt={handleOpenMediaGalleryAt}
               settingsSlot={
                 <CalloutSettingsConnector
                   callout={callout}
@@ -441,6 +453,7 @@ function LazyCalloutItemContent({
               : undefined
           }
           onAddMediaGalleryImages={handleAddMediaGalleryImages}
+          onOpenMediaGalleryAt={handleOpenMediaGalleryAt}
           onCommentsClick={() => openDialog()}
           settingsSlot={
             <CalloutSettingsConnector
@@ -482,6 +495,7 @@ function LazyCalloutItemContent({
         initialContributionId={initialContributionId}
         initialMemoId={initialMemoId}
         initialPostId={initialPostId}
+        initialMediaGalleryIndex={initialMediaGalleryIndex}
         taskBoard={isBoard}
       />
 

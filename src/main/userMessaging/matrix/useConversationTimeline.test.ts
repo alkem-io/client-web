@@ -169,6 +169,7 @@ describe('useConversationTimeline', () => {
       appendMatrixSyncRooms(params);
       expect(params.getAll('io.alkemio.rooms')).toEqual([matrixRoomId]);
       await waitFor(() => expect(result.current.messages.map(message => message.eventId)).toEqual(['$older']));
+      expect(result.current.truncated).toBe(false);
       expect(read).toHaveBeenCalledWith(matrixRoomId, null, 100, 'b');
       act(() =>
         result.current.acceptSentEvent?.({
@@ -210,6 +211,32 @@ describe('useConversationTimeline', () => {
     const after = new URLSearchParams();
     appendMatrixSyncRooms(after);
     expect(after.has('io.alkemio.rooms')).toBe(false);
+  });
+
+  it('tells an on-demand reader when the history stops at the depth instead of the start of the room', async () => {
+    const { client } = makeClient(0, 0);
+    client.getRoom.mockReturnValue(null);
+    let page = 0;
+    const read = vi.fn(async (_room: string, _from: string | null, limit: number) => ({
+      chunk: Array.from({ length: limit }, (_, index) => ({
+        event_id: `$${page}-${index}`,
+        type: 'm.room.message',
+        sender: `@a:${HS}`,
+        origin_server_ts: 1,
+        content: { body: 'Comment' },
+      })),
+      end: `page-${++page}`,
+    }));
+    harness.client = { ...client, createMessagesRequest: read };
+    const { result, unmount } = renderHook(() => useConversationTimeline(roomId, false, true));
+    try {
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(read).toHaveBeenCalledTimes(10);
+      expect(result.current.messages).toHaveLength(1000);
+      expect(result.current.truncated).toBe(true);
+    } finally {
+      unmount();
+    }
   });
 
   it('pages the opened conversation back to 1,000 events and stops there', async () => {

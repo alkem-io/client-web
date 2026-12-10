@@ -31,6 +31,7 @@ const { harness, client, timeline, notify, acceptSentEvent } = vi.hoisted(() => 
 }));
 
 vi.mock('@/core/apollo/generated/apollo-hooks', () => ({}));
+vi.mock('@apollo/client', () => ({ useApolloClient: () => ({ cache: { identify: vi.fn(), modify: vi.fn() } }) }));
 vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
   useNativeFoundation: () => ({
     data: {

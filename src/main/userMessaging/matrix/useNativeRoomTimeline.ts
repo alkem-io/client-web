@@ -15,7 +15,7 @@ import {
 import { downloadNativeRoomMedia, nativeRoomMediaPath, nativeRoomScreenThumbnail } from './nativeRoomMedia';
 import { useConversationTimeline } from './useConversationTimeline';
 
-type PublicHistory = { roomId: string; messages: ParsedMessage[]; error?: Error };
+type PublicHistory = { roomId: string; messages: ParsedMessage[]; truncated?: boolean; error?: Error };
 
 function usePublicRoomHistory(
   roomId: string | undefined,
@@ -33,7 +33,7 @@ function usePublicRoomHistory(
     void withTabInstance(signal, async instance => {
       const request = matrixSessionFetch(base, instance, signal);
       const endpoint = `${sessionEndpoint(base)}/_matrix/client/v3/rooms/${encodeURIComponent(matrixRoomId)}/messages`;
-      const events = await readRoomHistory(
+      const { events, truncated } = await readRoomHistory(
         async (from, limit) => {
           const url = new URL(endpoint);
           url.search = new URLSearchParams({ dir: 'b', limit: String(limit), ...(from ? { from } : {}) }).toString();
@@ -44,7 +44,7 @@ function usePublicRoomHistory(
         () => signal.aborted,
         newestOnly
       );
-      if (!signal.aborted) setHistory({ roomId, messages: projectMessages(events, server) });
+      if (!signal.aborted) setHistory({ roomId, messages: projectMessages(events, server), truncated });
     }).catch((error: unknown) => {
       if (!signal.aborted) {
         setHistory({
@@ -60,6 +60,7 @@ function usePublicRoomHistory(
   const current = roomId && history?.roomId === roomId ? history : undefined;
   return {
     messages: current?.messages ?? [],
+    truncated: current?.truncated,
     isLoading: Boolean(roomId && base && server && !current),
     error: current?.error,
   };
@@ -121,6 +122,8 @@ export function useNativeRoomTimeline(roomId: string | undefined, newestOnly = f
     : !publicRoom || !matrix?.sessionBaseUrl || !matrix?.serverName;
   return {
     messages: timeline.messages,
+    /** The loaded history does not reach the start of the room, so `messages` is not all of them. */
+    truncated: Boolean(timeline.truncated),
     loading: pending,
     unavailable: Boolean(roomId && !pending && (error || missingConnection)),
     error,
