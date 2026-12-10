@@ -51,6 +51,7 @@ import { type CalloutFormValues, useCrdCalloutForm } from '@/main/crdPages/space
 import { uploadNativeFileId } from '@/main/crdPages/utils/uploadNativeFile';
 import { CalloutTemplateForm } from './CalloutTemplateForm';
 import { calloutEditsToPostUpdate, capturedTemplatePostUpdate } from './calloutTemplateEdits';
+import { classificationValueKeys } from './classificationValueKeys';
 import { useReportTemplateFailure } from './settingsTemplates/useReportTemplateFailure';
 import { dropCachedTemplateLists, loadLiveTemplateSource } from './settingsTemplates/useSettingsSaveSpaceAsTemplate';
 import { WhiteboardTemplateFormConnector } from './WhiteboardTemplateFormConnector';
@@ -112,18 +113,19 @@ function nativeTemplateInit(values: TemplateFormValues): { kind: TemplateKind; i
           },
         },
       };
-    case 'classification':
+    case 'classification': {
+      const rows = values.values.filter(value => value.label.trim());
+      const keys = classificationValueKeys(rows);
       return {
         kind: TemplateKind.Classification,
         init: {
           choiceSet: {
             settings: { selection: values.cardinality === 'SINGLE_SELECT' ? 'one' : 'many' },
-            values: values.values
-              .filter(value => value.label.trim())
-              .map(value => ({ key: value.id?.trim() || value.label.trim(), value: value.label.trim() })),
+            values: rows.map((value, index) => ({ key: keys[index], value: value.label.trim() })),
           },
         },
       };
+    }
     default:
       return undefined;
   }
