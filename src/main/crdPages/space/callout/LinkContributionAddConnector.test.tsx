@@ -254,7 +254,9 @@ describe('LinkContributionAddConnector — creating the links', () => {
     });
 
     expect(refetchQueriesMock).toHaveBeenCalledTimes(1);
-    expect(refetchQueriesMock).toHaveBeenCalledWith({ include: ['SpaceTree'] });
+    // The list on screen reads `SpacePostResponses` and its "Contributions (n)" count reads `PostDetail`: without
+    // them a new link stays invisible until a reload.
+    expect(refetchQueriesMock).toHaveBeenCalledWith({ include: ['SpaceTree', 'SpacePostResponses', 'PostDetail'] });
     expect(order).toEqual(['created', 'created', 'created', 'created', 'refresh', 'close', 'created-callback']);
   });
 

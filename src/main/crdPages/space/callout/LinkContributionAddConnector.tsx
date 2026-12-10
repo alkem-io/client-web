@@ -105,7 +105,9 @@ function LinkAddDialog({
     );
     if (results.some(result => result.status === 'fulfilled')) {
       try {
-        await client.refetchQueries({ include: ['SpaceTree'] });
+        // The visible list reads the callout's responses and its header count reads the callout itself; the space
+        // tree feeds neither, and is not even an active query on the feed.
+        await client.refetchQueries({ include: ['SpaceTree', 'SpacePostResponses', 'PostDetail'] });
       } catch {
         // The links exist; a failed list refresh only delays seeing them.
       }
