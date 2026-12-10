@@ -1,4 +1,4 @@
-import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
+import { ApolloClient, ApolloError, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { GraphQLError } from 'graphql';
 import type { PropsWithChildren } from 'react';
@@ -10,7 +10,8 @@ import { useCommunityCsvExport } from '@/main/crdPages/topLevelPages/spaceSettin
 import { useCommunityTabData } from '@/main/crdPages/topLevelPages/spaceSettings/community/useCommunityTabData';
 
 vi.mock('@/core/utils/csv/downloadCsv', () => ({ downloadCsv: vi.fn() }));
-vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => vi.fn() }));
+const { handleError } = vi.hoisted(() => ({ handleError: vi.fn() }));
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => handleError }));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({ userModel: undefined }),
 }));
@@ -378,4 +379,49 @@ describe('useCommunityAdmin — setRoles sends the exact desired role set', () =
       expect(fixture.named('SpaceCommunityAdmin')).toHaveLength(2);
     });
   }
+});
+
+describe('useCommunityAdmin — a refused setRoles is reported once and still rejects', () => {
+  const cases: Array<{
+    name: string;
+    act: (admin: ReturnType<typeof useCommunityAdmin>) => Promise<unknown>;
+  }> = [
+    { name: 'role change', act: a => a.organizationAdmin.onLeadChange('o-member', true) },
+    { name: 'remove user', act: a => a.userAdmin.onRemove('u-lead') },
+    { name: 'remove organization', act: a => a.organizationAdmin.onRemove('o-lead') },
+    { name: 'add VC', act: a => a.virtualContributorAdmin.onAdd('vc-new') },
+    { name: 'remove VC', act: a => a.virtualContributorAdmin.onRemove('vc-member') },
+  ];
+
+  for (const testCase of cases) {
+    it(testCase.name, async () => {
+      // The refusal as the native server sends it: no data, one error carrying the FORBIDDEN code.
+      const fixture = setup(standardReplies({ SetSpaceCommunityRoles: [forbidden] }));
+      await waitFor(() => expect(fixture.result.current.loading).toBe(false));
+      handleError.mockClear();
+
+      let rejection: unknown;
+      await act(async () => {
+        rejection = await testCase.act(fixture.result.current).catch((cause: unknown) => cause);
+      });
+
+      // The caller still sees the failure, so its dialog stays open.
+      expect(rejection).toBeInstanceOf(ApolloError);
+      expect(handleError).toHaveBeenCalledTimes(1);
+      expect(handleError).toHaveBeenCalledWith(rejection);
+      expect((rejection as ApolloError).graphQLErrors.map(error => error.extensions?.code)).toEqual(['FORBIDDEN']);
+    });
+  }
+
+  it('reports nothing for a committed change', async () => {
+    const fixture = setup(standardReplies({ SetSpaceCommunityRoles: [setRolesReply] }));
+    await waitFor(() => expect(fixture.result.current.loading).toBe(false));
+    handleError.mockClear();
+
+    await act(async () => {
+      await fixture.result.current.organizationAdmin.onLeadChange('o-member', true);
+    });
+
+    expect(handleError).not.toHaveBeenCalled();
+  });
 });
