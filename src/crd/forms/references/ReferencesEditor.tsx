@@ -150,8 +150,7 @@ export function ReferencesEditor({
                     value={row.uri}
                     onChange={e => editRow(id, { uri: e.target.value })}
                     onBlur={e => {
-                      const uri = e.target.value.trim();
-                      const normalized = fileIdFromUrl(uri) ? uri : ensureHttps(uri);
+                      const normalized = ensureHttps(e.target.value);
                       if (normalized !== e.target.value) editRow(id, { uri: normalized });
                     }}
                     placeholder={t('references.uriPlaceholder')}

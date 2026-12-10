@@ -34,6 +34,7 @@ import {
   usePendingMembershipsDialog,
 } from '@/domain/community/pendingMembership/PendingMembershipsDialogContext';
 import DetailedActivityDescription from '@/domain/shared/components/ActivityDescription/DetailedActivityDescription';
+import { WithdrawApplicationConnector } from '@/main/crdPages/space/about/WithdrawApplicationConnector';
 import { nativeGuidelines } from '@/main/crdPages/space/dataMappers/spacePageDataMapper';
 import {
   mapOrgApplicationToCardData,
@@ -116,8 +117,9 @@ const PendingApplicationListItem = ({
 }) => {
   const cardData = mapPendingApplicationToCardData(application);
   return (
-    <li>
+    <li className="flex flex-col gap-2">
       <PendingApplicationCard application={cardData} onClick={() => onClick(cardData.spaceHref)} />
+      <WithdrawApplicationConnector application={application} className="self-end" />
     </li>
   );
 };

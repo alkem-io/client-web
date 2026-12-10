@@ -269,6 +269,8 @@ type FramingEditorConnectorProps = {
   onSelectionModeChange?: (next: 'auto' | 'custom') => void;
   selectedIds?: string[];
   onSelectedIdsChange?: (ids: string[]) => void;
+  unavailableSelectionIds?: ReadonlySet<string>;
+  selectionReadFailed?: boolean;
   /**
    * Card variant — present for the 'spaces' framing only. Defaults to
    * 'compact' when the consumer omits it (e.g. the template form did not pass it
@@ -415,6 +417,8 @@ export function FramingEditorConnector({
   onContributorCollectionChange,
   contributorCollectionError,
   selectionMode = 'auto',
+  unavailableSelectionIds,
+  selectionReadFailed = false,
   onSelectionModeChange,
   selectedIds = [],
   onSelectedIdsChange,
@@ -789,7 +793,15 @@ export function FramingEditorConnector({
       // resolved against the candidate set (stale ids → eligible: false).
       // An order-preserving map: `handleContributorRemove` indexes into this array
       // positionally, so a stale entry is relabelled in place, never filtered out.
-      const contributorChips = (resolveContributorChips ? resolveContributorChips(selectedIds) : []).map(chip => {
+      const contributorChips = (resolveContributorChips?.(selectedIds) ?? []).map((chip, index) => {
+        if (unavailableSelectionIds?.has(selectedIds[index])) {
+          return {
+            kind: 'user' as const,
+            userId: selectedIds[index],
+            displayName: t('forms.selection.noLongerAvailable'),
+            eligible: false,
+          };
+        }
         if (chip.kind === 'email' || chip.eligible !== false) return chip;
         // An unresolved chip carries the raw uuid as its displayName, so "keep
         // its own identity" would print the uuid. While pending the chip must
@@ -805,6 +817,7 @@ export function FramingEditorConnector({
       // query filter, because results show on search alone (operator ruling).
       const contributorSearchResults = contributorCandidates
         .filter(c => {
+          if (unavailableSelectionIds?.has(c.id)) return false;
           if (!contributorSearchQuery.trim()) return true;
           return c.displayName.toLowerCase().includes(contributorSearchQuery.toLowerCase());
         })
@@ -832,36 +845,38 @@ export function FramingEditorConnector({
 
       return (
         <div className="space-y-4">
-          <CalloutSelectionField
-            mode={selectionMode}
-            onModeChange={next => onSelectionModeChange?.(next)}
-            label={t('forms.selection.label')}
-            autoDescription={t('forms.selection.contributors.autoDescription')}
-            customDescription={t('forms.selection.contributors.customDescription')}
-            pickerSlot={
-              <ContributorSelector
-                selectedContributors={contributorChips}
-                searchResults={contributorSearchResults}
-                searchQuery={contributorSearchQuery}
-                onSearchChange={setContributorSearchQuery}
-                onSelectUser={handleContributorSelect}
-                onRemoveContributor={handleContributorRemove}
-                loading={contributorCandidatesLoading}
-                allowEmailInvites={false}
-                chipsPosition="above"
-                rowSelection="toggle"
-                clearSearchAriaLabel={t('forms.selection.clearSearch')}
-                ineligibleLabel={t('forms.selection.noLongerAvailable')}
-                placeholder={t('forms.selection.searchPlaceholder')}
-                searchAriaLabel={t('forms.selection.searchAriaLabel')}
-                noResultsLabel={t('forms.selection.noResults')}
-                loadingLabel={t('forms.selection.loading')}
-                loadMoreLabel={t('forms.selection.loadMore')}
-                removeAriaLabel={name => t('forms.selection.removeAriaLabel', { name })}
-                validationErrorLabel={() => ''}
-              />
-            }
-          />
+          {!selectionReadFailed && (
+            <CalloutSelectionField
+              mode={selectionMode}
+              onModeChange={next => onSelectionModeChange?.(next)}
+              label={t('forms.selection.label')}
+              autoDescription={t('forms.selection.contributors.autoDescription')}
+              customDescription={t('forms.selection.contributors.customDescription')}
+              pickerSlot={
+                <ContributorSelector
+                  selectedContributors={contributorChips}
+                  searchResults={contributorSearchResults}
+                  searchQuery={contributorSearchQuery}
+                  onSearchChange={setContributorSearchQuery}
+                  onSelectUser={handleContributorSelect}
+                  onRemoveContributor={handleContributorRemove}
+                  loading={contributorCandidatesLoading}
+                  allowEmailInvites={false}
+                  chipsPosition="above"
+                  rowSelection="toggle"
+                  clearSearchAriaLabel={t('forms.selection.clearSearch')}
+                  ineligibleLabel={t('forms.selection.noLongerAvailable')}
+                  placeholder={t('forms.selection.searchPlaceholder')}
+                  searchAriaLabel={t('forms.selection.searchAriaLabel')}
+                  noResultsLabel={t('forms.selection.noResults')}
+                  loadingLabel={t('forms.selection.loading')}
+                  loadMoreLabel={t('forms.selection.loadMore')}
+                  removeAriaLabel={name => t('forms.selection.removeAriaLabel', { name })}
+                  validationErrorLabel={() => ''}
+                />
+              }
+            />
+          )}
           {/* Type config, shown in both selection modes: in custom mode the configured
               types are what bounds the picker's candidates (084 FR-002/FR-004). */}
           <ContributorCollectionConfigField
@@ -954,15 +969,17 @@ export function FramingEditorConnector({
       // (FR-009a) — not which of its parts do.
       // The picker takes plain values only (CRD rule 4), so the level label is
       // translated and the ancestor chain flattened to names here.
-      const spaceItems = (spaceCandidates?.candidates ?? []).map(candidate => ({
-        id: candidate.id,
-        displayName: candidate.displayName,
-        levelLabel: t(spaceLevelLabelKeyByLevel[candidate.level]),
-        ancestorPath: candidate.ancestorPath.map(ancestor => ancestor.displayName),
-        isHost: candidate.isHost,
-        inHostTree: candidate.inHostTree,
-        hasNameClash: candidate.hasNameClash,
-      }));
+      const spaceItems = (spaceCandidates?.candidates ?? [])
+        .filter(candidate => !unavailableSelectionIds?.has(candidate.id))
+        .map(candidate => ({
+          id: candidate.id,
+          displayName: candidate.displayName,
+          levelLabel: t(spaceLevelLabelKeyByLevel[candidate.level]),
+          ancestorPath: candidate.ancestorPath.map(ancestor => ancestor.displayName),
+          isHost: candidate.isHost,
+          inHostTree: candidate.inHostTree,
+          hasNameClash: candidate.hasNameClash,
+        }));
 
       const handleSpaceToggle = (id: string) =>
         onSelectedIdsChange?.(
@@ -971,7 +988,7 @@ export function FramingEditorConnector({
 
       return (
         <div className="space-y-4">
-          {canEditSpaceSelection && (
+          {canEditSpaceSelection && !selectionReadFailed && (
             <div className="space-y-2">
               <p className="text-body-emphasis text-foreground">{t('forms.selection.spaces.fieldTitle')}</p>
               <CalloutSelectionField

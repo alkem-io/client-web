@@ -130,7 +130,7 @@ export function LayoutPoolColumn({
       }
     : undefined;
   const [editDetailsOpen, setEditDetailsOpen] = useState(false);
-  const [layoutDialogOpen, setLayoutDialogOpen] = useState(false);
+  const [layoutAtOpen, setLayoutAtOpen] = useState<PhaseLayoutInput | null>(null);
   const [postTemplateDialogOpen, setPostTemplateDialogOpen] = useState(false);
   const [pendingPhaseDelete, setPendingPhaseDelete] = useState(false);
   // Hiding removes the phase from the member-facing menu, so it is confirmed; showing
@@ -186,7 +186,11 @@ export function LayoutPoolColumn({
               deleteKeys={deleteKeys}
               deleteDisabledReason={deleteDisabledReason}
               onEditDetails={() => setEditDetailsOpen(true)}
-              onRequestLayout={() => setLayoutDialogOpen(true)}
+              onRequestLayout={() =>
+                setLayoutAtOpen({
+                  ...(column.layout ?? { descriptionCollapsed: false, showPublishDetails: true, sidebar: [] }),
+                })
+              }
               onRequestPostTemplate={() => setPostTemplateDialogOpen(true)}
               onRequestDeletePhase={() => setPendingPhaseDelete(true)}
               onRequestHidePhase={() => setPendingPhaseHide(true)}
@@ -262,20 +266,19 @@ export function LayoutPoolColumn({
         onError={onError}
       />
 
-      <PhaseLayoutDialog
-        key={`layout:${column.id}:${String(layoutDialogOpen)}`}
-        open={layoutDialogOpen}
-        onOpenChange={setLayoutDialogOpen}
-        phaseName={column.title}
-        sidebarSettingsEnabled={sidebarSettingsEnabled}
-        values={column.layout ?? { descriptionCollapsed: false, showPublishDetails: true, sidebar: [] }}
-        onSave={async (layout: PhaseLayoutInput) => {
-          // Await persistence and let the dialog close itself on success — a failed save
-          // keeps it open (see PhaseLayoutDialog.handleSave). Rejection propagates so the
-          // dialog can react; Apollo's error layer surfaces the toast.
-          await columnMenuActions.onSaveLayout(column.id, layout);
-        }}
-      />
+      {layoutAtOpen && (
+        <PhaseLayoutDialog
+          key={column.id}
+          open={true}
+          onOpenChange={open => {
+            if (!open) setLayoutAtOpen(null);
+          }}
+          phaseName={column.title}
+          sidebarSettingsEnabled={sidebarSettingsEnabled}
+          values={layoutAtOpen}
+          onSave={layout => columnMenuActions.onSaveLayout(column.id, layout, layoutAtOpen)}
+        />
+      )}
 
       <PhasePostTemplateDialog
         open={postTemplateDialogOpen}

@@ -199,6 +199,14 @@ describe('ContributorCard — organisation website control (US5)', () => {
     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
   });
 
+  test.each(['mailto:hello@example.com', 'data:text/plain,hello', '/not-a-website'])(
+    'the website control excludes %s',
+    websiteUrl => {
+      renderCard(<ContributorCard contributor={{ ...org, websiteUrl }} />);
+      expect(screen.queryByRole('link', { name: /Visit the website/ })).not.toBeInTheDocument();
+    }
+  );
+
   test('the control is absent when websiteUrl is undefined', () => {
     renderCard(<ContributorCard contributor={{ ...org, websiteUrl: undefined }} />);
 

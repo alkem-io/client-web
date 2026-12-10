@@ -191,6 +191,11 @@
     "createSpaceDescription": "Begin met samenwerken door je eerste space te maken"
   },
   "pendingMemberships": {
+    "withdraw": {
+      "action": "Aanvraag intrekken",
+      "description": "Je kunt later opnieuw een aanvraag indienen voor deze space.",
+      "confirm": "Intrekken"
+    },
     "title": "Openstaande Lidmaatschappen",
     "empty": "Je hebt geen openstaande uitnodigingen of aanvragen.",
     "loading": "Openstaande lidmaatschappen laden",

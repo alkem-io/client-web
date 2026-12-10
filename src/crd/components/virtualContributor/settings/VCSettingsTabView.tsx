@@ -147,10 +147,10 @@ function VCBodyOfKnowledgeCard(p: VcBodyOfKnowledgeCardProps) {
           </p>
         </div>
         <Switch
-          checked={p.contentVisible ?? false}
-          disabled={p.contentVisibleSaving}
+          checked={p.contentVisible === false}
+          disabled={p.contentVisible === undefined || p.contentVisibleSaving}
           aria-busy={p.contentVisibleSaving}
-          onCheckedChange={p.onToggleContentVisible}
+          onCheckedChange={hide => p.onToggleContentVisible(!hide)}
           aria-label={t('vc.bodyOfKnowledge.privacyToggleLabel')}
         />
       </div>

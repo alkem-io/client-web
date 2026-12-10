@@ -173,6 +173,8 @@ type CalloutFormConnectorProps = {
    * the edit form also prefills from it.
    */
   editCallout?: CalloutDetailsModelExtended;
+  storedSelection?: { ids: string[]; unavailableIds: ReadonlySet<string> };
+  selectionReadError?: string;
   /**
    * Display name of the innovation-flow state to attach the new callout to. When set,
    * the callout is classified into that flow state so it appears under the active phase
@@ -228,6 +230,8 @@ function CalloutFormConnectorInner({
   calloutId,
   calloutsSetId,
   editCallout,
+  storedSelection,
+  selectionReadError,
   activeFlowStateName,
   defaultTemplateId,
   onFindTemplate,
@@ -342,21 +346,8 @@ function CalloutFormConnectorInner({
     skip: !open || !isContributorsChip,
   });
 
-  // THE single definition of "the contributor candidate set cannot be trusted yet".
-  // Three terms, because the query has three ways of not having answered: it is in
-  // flight, it was skipped for a missing top-level space, or it failed. A skipped AND a
-  // failed Apollo query both report `loading: false` with no data, so neither is
-  // implied by the first term — and in all three states `candidates` is empty,
-  // which is indistinguishable from "this space has no members" to anyone reading
-  // the set alone. The `error` term is what keeps a single failed fetch (5xx, a
-  // network blip, or a Forbidden for an editor who holds UPDATE on the callout but
-  // cannot read the host roster) from turning the next save into a wipe of the whole
-  // curated selection; the spaces side is immune because its strip was deleted
-  // outright (084 FR-014), while this one still strips and so must be guarded.
-  // Both the save paths (which must not strip a selection they cannot check) and
-  // the editor's chip labels (which must not call a selection "no longer available"
-  // on the strength of an empty set) depend on exactly this fact, so it is derived
-  // here once and passed down rather than restated per consumer (088).
+  // An empty roster may mean the query has not answered. Only then keep unknown chips neutral
+  // and avoid stripping unresolved picks from a new post.
   const contributorCandidatesUnresolved =
     contributorCandidatesLoading || !contributorSpaceId || Boolean(contributorCandidatesError);
 
@@ -465,10 +456,11 @@ function CalloutFormConnectorInner({
       return;
     }
     if (editCallout && prefilledCalloutIdRef.current !== editCallout.id) {
-      prefill(mapCalloutModelToEditFormValues(editCallout));
+      const initial = mapCalloutModelToEditFormValues(editCallout);
+      prefill(storedSelection ? { ...initial, selectedIds: storedSelection.ids } : initial);
       prefilledCalloutIdRef.current = editCallout.id;
     }
-  }, [mode, open, editCallout, prefill]);
+  }, [mode, open, editCallout, storedSelection, prefill]);
 
   // Create-mode auto-prefill from the active flow state's default callout template (FR-086).
   // Runs once per dialog-open (guarded by the ref, reset on close), reusing the same
@@ -774,30 +766,7 @@ function CalloutFormConnectorInner({
     // (role reference); an edit no native write carries yet is reported, never dropped silently.
     const { edit, unsaved } = calloutEditsToPostUpdate(values, form.initialValues);
 
-    // Strip ineligible (stale) selectedIds before serialising — CONTRIBUTORS only
-    // (025 T005): resolve chips against the live candidate set so ids whose member
-    // has since left the community are filtered out, because the server strictly
-    // rejects out-of-scope contributor ids (025 FR-006/SC-005).
-    //
-    // The SPACES chip has no strip. It submits `values.selectedIds` unchanged and
-    // the server decides what survives (084 FR-014, spec A11): a space the editor
-    // cannot READ is not a candidate, so a client-side strip would delete it from the
-    // stored selection on any save (084 R-C).
-    //
-    // SAFETY GUARD (corr-client-3 / qual-client-1): while the contributor candidate set
-    // is unresolved (loading, skipped for a missing host space, or failed) it is empty,
-    // and stripping against it would wipe the whole custom selection: skip the strip.
-    const candidatesUnresolved =
-      values.framingChip === 'contributors' && values.selectionMode === 'custom' && contributorCandidatesUnresolved;
-    const eligibleSelectedIds =
-      values.selectionMode === 'custom' && !candidatesUnresolved && values.framingChip === 'contributors'
-        ? omitIneligibleIds(values.selectedIds, resolveContributorChips(values.selectedIds))
-        : values.selectedIds;
-    const selection = calloutSelectionWrites(
-      calloutId,
-      { ...values, selectedIds: eligibleSelectedIds },
-      form.initialValues
-    );
+    const selection = selectionReadError ? undefined : calloutSelectionWrites(calloutId, values, form.initialValues);
     if (selection) edit.settings = { ...edit.settings, ...selection.settings };
 
     const refetchQueries = EDIT_REFETCH;
@@ -1016,6 +985,11 @@ function CalloutFormConnectorInner({
                 fixedKindChips={FIXED_KIND_FRAMING_CHIPS}
                 disabledChips={disabledChips}
               />
+              {selectionReadError && (
+                <p role="alert" className="text-caption text-destructive">
+                  {selectionReadError}
+                </p>
+              )}
               <FramingEditorConnector
                 mode={mode}
                 calloutId={calloutId}
@@ -1119,6 +1093,8 @@ function CalloutFormConnectorInner({
                 contributorCandidatesUnresolved={contributorCandidatesUnresolved}
                 spaceCandidates={accountSpaceCandidates}
                 canEditSpaceSelection={mode === 'create' || canReadSpaceCandidates}
+                unavailableSelectionIds={storedSelection?.unavailableIds}
+                selectionReadFailed={Boolean(selectionReadError)}
                 contributorMapPins={contributorMapPins}
                 contributorMapView={values.contributorCollection.mapView}
                 onContributorMapViewChange={view =>

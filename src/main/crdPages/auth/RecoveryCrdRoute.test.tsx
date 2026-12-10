@@ -12,12 +12,20 @@ vi.mock('@/core/auth/authentication/hooks/useKratosFlow', () => ({
 }));
 vi.mock('@/core/analytics/SentryTransactionScopeContext', () => ({ useTransactionScope: vi.fn() }));
 vi.mock('@/core/routing/usePageTitle', () => ({ usePageTitle: vi.fn() }));
-vi.mock('@/crd/components/auth/RecoveryCard', () => ({ RecoveryCard: () => null }));
+const cardProps = vi.hoisted(() => ({ current: undefined as { signUpHref?: string } | undefined }));
+vi.mock('@/crd/components/auth/RecoveryCard', () => ({
+  RecoveryCard: (props: { signUpHref?: string }) => {
+    cardProps.current = props;
+    return null;
+  },
+}));
 vi.mock('./AuthShellWrapper', () => ({
   AuthFlowContext: ({ children }: { children: ReactNode }) => <>{children}</>,
   AuthShellWrapper: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 vi.mock('./useKratosMessageCopy', () => ({ useTranslateDescriptor: () => vi.fn() }));
+// A call, not a property read: TypeScript would otherwise narrow the value to the `undefined` set before render.
+const readCardProps = () => cardProps.current;
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -49,4 +57,20 @@ it('loads the flow returned by Kratos without starting another one', () => {
 
   expect(useKratosFlow).toHaveBeenCalledWith(FlowTypeName.Recovery, 'recovery-flow');
   expect(replace).not.toHaveBeenCalled();
+});
+
+it.each([
+  [false, '/sign_up'],
+  [true, undefined],
+])('with app mode %s, passes the sign-up link %s', (native, expected) => {
+  // Inside the app the sign-up route hands back to sign-in, so a link here would loop.
+  vi.stubGlobal('location', { replace: vi.fn() });
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => native });
+  cardProps.current = undefined;
+
+  renderRoute('/recovery?flow=recovery-flow');
+
+  const rendered = readCardProps();
+  expect(rendered).toBeDefined();
+  expect(rendered?.signUpHref).toBe(expected);
 });

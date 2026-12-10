@@ -50,6 +50,22 @@ describe('mapLinkToCallToActionProps', () => {
     });
   });
 
+  it('classifies an uploaded file address as internal and valid', () => {
+    const uri = '/api/files/0f8fad5b-d9cb-469f-a165-70867728950e';
+    const link: LinkDetails = { uri, profile: { displayName: 'A file' } };
+    expect(mapLinkToCallToActionProps(link)).toEqual({
+      url: uri,
+      displayName: 'A file',
+      isExternal: false,
+      isValid: true,
+    });
+  });
+
+  it('still marks other relative paths invalid', () => {
+    const link: LinkDetails = { uri: '/spaces/my-space', profile: { displayName: 'Relative' } };
+    expect(mapLinkToCallToActionProps(link)?.isValid).toBe(false);
+  });
+
   it('classifies a same-origin URL as internal and valid', () => {
     const link: LinkDetails = { uri: 'https://app.alkem.io/spaces/my-space', profile: { displayName: 'My Space' } };
     expect(mapLinkToCallToActionProps(link)).toEqual({

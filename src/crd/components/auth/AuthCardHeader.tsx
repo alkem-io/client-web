@@ -6,8 +6,8 @@ export type AuthCardHeaderProps = {
   contextLabel: string;
   /** Text of the cross-link itself, e.g. "Sign up", "Sign in". */
   contextLinkLabel: string;
-  /** `href` the cross-link navigates to. */
-  contextLinkHref: string;
+  /** `href` the cross-link navigates to. When omitted, the label and link are not shown. */
+  contextLinkHref?: string;
 };
 
 export function AuthCardHeader({ contextLabel, contextLinkLabel, contextLinkHref }: AuthCardHeaderProps) {
@@ -22,16 +22,18 @@ export function AuthCardHeader({ contextLabel, contextLinkLabel, contextLinkHref
         </div>
         <p className="mt-1.5 text-caption text-muted-foreground">{t('tagline')}</p>
       </div>
-      <div className="text-right">
-        <span className="text-body text-muted-foreground">{contextLabel}</span>
-        <br />
-        <a
-          href={contextLinkHref}
-          className="text-body-emphasis font-semibold text-foreground outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 rounded-sm"
-        >
-          {contextLinkLabel}
-        </a>
-      </div>
+      {contextLinkHref ? (
+        <div className="text-right">
+          <span className="text-body text-muted-foreground">{contextLabel}</span>
+          <br />
+          <a
+            href={contextLinkHref}
+            className="text-body-emphasis font-semibold text-foreground outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 rounded-sm"
+          >
+            {contextLinkLabel}
+          </a>
+        </div>
+      ) : null}
     </div>
   );
 }

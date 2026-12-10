@@ -1,3 +1,4 @@
+import { isEqual } from 'lodash-es';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -108,12 +109,29 @@ export function useColumnMenu({
         }
       : undefined;
 
-  const onSaveLayout = async (columnId: LayoutColumnId, layout: PhaseLayoutInput): Promise<void> => {
-    await saveStageSettings(columnId, {
-      description_display_mode: layout.descriptionCollapsed ? 'collapsed' : 'expanded',
-      show_publish_details: layout.showPublishDetails,
-      ...(includeSidebar ? { sidebar: nativeSidebarValues(layout.sidebar, layout.sidebarUnknown) } : {}),
-    });
+  const attemptedSettings = useRef(new WeakMap<PhaseLayoutInput, Set<string>>());
+  const onSaveLayout: ColumnMenuActions['onSaveLayout'] = async (columnId, layout, layoutAtOpen) => {
+    const settings: Record<string, unknown> = {};
+    const attempted = attemptedSettings.current.get(layoutAtOpen);
+    if (
+      attempted?.has('description_display_mode') ||
+      layout.descriptionCollapsed !== layoutAtOpen.descriptionCollapsed
+    ) {
+      settings.description_display_mode = layout.descriptionCollapsed ? 'collapsed' : 'expanded';
+    }
+    if (attempted?.has('show_publish_details') || layout.showPublishDetails !== layoutAtOpen.showPublishDetails) {
+      settings.show_publish_details = layout.showPublishDetails;
+    }
+    if (includeSidebar) {
+      const sidebar = nativeSidebarValues(layout.sidebar, layout.sidebarUnknown);
+      const previous = nativeSidebarValues(layoutAtOpen.sidebar, layoutAtOpen.sidebarUnknown);
+      if (attempted?.has('sidebar') || !isEqual(sidebar, previous)) settings.sidebar = sidebar;
+    }
+    if (Object.keys(settings).length === 0) return;
+    // A lost response may follow a committed write. Resend the attempted fields on a retry.
+    attemptedSettings.current.set(layoutAtOpen, new Set(Object.keys(settings)));
+    await saveStageSettings(columnId, settings);
+    attemptedSettings.current.delete(layoutAtOpen);
     onLayoutSaved?.(columnId, layout);
   };
 

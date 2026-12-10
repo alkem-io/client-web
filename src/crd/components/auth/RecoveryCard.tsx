@@ -14,7 +14,8 @@ export type RecoveryCardProps = {
    * While `undefined` (or `isLoading`), a skeleton renders.
    */
   descriptor?: KratosFlowDescriptor;
-  signUpHref: string;
+  /** Sign-up cross-link. The link is omitted when not provided. */
+  signUpHref?: string;
   isLoading?: boolean;
   /** Disables the submit button while the resend cooldown is active. */
   submitDisabled?: boolean;

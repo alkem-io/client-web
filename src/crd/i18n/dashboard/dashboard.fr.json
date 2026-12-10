@@ -191,6 +191,11 @@
     "createSpaceDescription": "Commencez à collaborer en créant votre premier espace"
   },
   "pendingMemberships": {
+    "withdraw": {
+      "action": "Retirer la candidature",
+      "description": "Vous pourrez de nouveau postuler à cet espace plus tard.",
+      "confirm": "Retirer"
+    },
     "title": "Adhésions en Attente",
     "empty": "Vous n'avez aucune invitation ou candidature en cours.",
     "loading": "Chargement des adhésions en attente",
