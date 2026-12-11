@@ -161,7 +161,8 @@ export function SearchTagInput({
           {tags.map((tag, index) => (
             <li
               key={`tag-${tag}-${index}`}
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-control bg-primary text-primary-foreground"
+              // A search term is the person's own text: `text-control` would show it in capitals (AOB-05).
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-caption font-medium bg-primary text-primary-foreground"
             >
               {tag}
               <button

@@ -145,4 +145,26 @@ describe('SearchOverlay — a refused search', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Search is not available yet.');
     expect(screen.queryByLabelText('search.loading')).not.toBeInTheDocument();
   });
+
+  it('shows a search term as it was typed, not in the capitals of a control label (AOB-05)', () => {
+    render(
+      <SearchOverlay
+        isOpen={true}
+        onClose={() => {}}
+        state="unavailable"
+        tags={['ggg']}
+        inputValue=""
+        onInputChange={() => {}}
+        onTagAdd={() => {}}
+        onTagRemove={() => {}}
+        maxTags={5}
+        categories={[]}
+        disclaimer=""
+        noResultsTerms="ggg"
+        unavailableMessage="Search is not available yet."
+      />
+    );
+    // typography.css capitalises every `.text-control` element; a stylesheet is not applied in this test.
+    expect(screen.getByText('ggg', { selector: 'li' })).not.toHaveClass('text-control');
+  });
 });
