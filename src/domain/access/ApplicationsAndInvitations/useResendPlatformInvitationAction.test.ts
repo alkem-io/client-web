@@ -39,20 +39,24 @@ describe('useResendPlatformInvitationAction', () => {
     await waitFor(() => expect(result.current.resendingIds.size).toBe(0));
   });
 
-  test('the throttled refusal is an error-severity toast', async () => {
-    const resend = vi.fn().mockRejectedValue(
-      new ApolloError({
-        graphQLErrors: [{ message: 'slow down', extensions: { code: 'ROLESET_INVITATION_RESEND_THROTTLED' } } as never],
-      })
-    );
-    const { result } = renderHook(() => useResendPlatformInvitationAction(resend));
+  test.each(['INVITATION_RESEND_TOO_SOON', 'ROLESET_INVITATION_RESEND_THROTTLED'])(
+    'the throttled refusal %s is one error-severity toast with the throttled text',
+    async code => {
+      const resend = vi
+        .fn()
+        .mockRejectedValue(
+          new ApolloError({ graphQLErrors: [{ message: 'invitation resend too soon', extensions: { code } } as never] })
+        );
+      const { result } = renderHook(() => useResendPlatformInvitationAction(resend));
 
-    await act(async () => {
-      result.current.onResend('pi-1');
-    });
+      await act(async () => {
+        result.current.onResend('pi-1');
+      });
 
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('community.pendingMemberships.resendThrottled', 'error'));
-  });
+      await waitFor(() => expect(notify).toHaveBeenCalledWith('community.pendingMemberships.resendThrottled', 'error'));
+      expect(notify).toHaveBeenCalledTimes(1);
+    }
+  );
 
   test('any other failure is an error toast', async () => {
     const resend = vi.fn().mockRejectedValue(new Error('offline'));
