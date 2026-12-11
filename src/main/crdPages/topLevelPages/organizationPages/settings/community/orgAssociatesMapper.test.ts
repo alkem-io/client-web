@@ -1,3 +1,5 @@
+import { ApolloError } from '@apollo/client';
+import { GraphQLError } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import { RoleName } from '@/core/apollo/generated/graphql-schema';
 import { mapRoleLimitError, mapUsersInRolesToAssociateRows, type UsersInRoleLike } from './orgAssociatesMapper';
@@ -32,36 +34,65 @@ describe('mapUsersInRolesToAssociateRows (062, T005)', () => {
   });
 });
 
-describe('mapRoleLimitError (062, T005)', () => {
-  // The exact server text: `${actorType}s` / `'${roleType}'` interpolate the enum VALUES,
-  // so the role token arrives lower-case.
-  it('maps the Admin max-limit message', () => {
-    expect(mapRoleLimitError("Max limit of users reached for role 'admin': 6, cannot assign new user.")).toBe(
+describe('mapRoleLimitError', () => {
+  // The refusals as the server sends them: a dedicated code per limit, beside the role and the limit.
+  const refusal = (message: string, extensions: Record<string, unknown>) =>
+    new ApolloError({ graphQLErrors: [new GraphQLError(message, { extensions })] });
+
+  it('maps the seventh Admin refusal by its code', () => {
+    const error = refusal('the maximum for organization role "admin" is 6', {
+      code: 'ORGANIZATION_ADMIN_LIMIT_REACHED',
+      role: 'admin',
+      limit: 6,
+    });
+    expect(mapRoleLimitError(error)).toBe('limitAdmin');
+  });
+
+  it('maps the fourth Owner refusal by its code', () => {
+    const error = refusal('the maximum for organization role "owner" is 3', {
+      code: 'ORGANIZATION_OWNER_LIMIT_REACHED',
+      role: 'owner',
+      limit: 3,
+    });
+    expect(mapRoleLimitError(error)).toBe('limitOwner');
+  });
+
+  it('maps the last Owner refusal by its code', () => {
+    const error = refusal('the minimum for organization role "owner" is 1', {
+      code: 'ORGANIZATION_OWNER_REQUIRED',
+      role: 'owner',
+      limit: 1,
+    });
+    expect(mapRoleLimitError(error)).toBe('minOwner');
+  });
+
+  it('reads the code, never the message', () => {
+    expect(mapRoleLimitError(refusal('reworded entirely', { code: 'ORGANIZATION_ADMIN_LIMIT_REACHED' }))).toBe(
       'limitAdmin'
     );
+    expect(
+      mapRoleLimitError(refusal('the maximum for organization role "admin" is 6', { code: 'CONFLICT' }))
+    ).toBeUndefined();
+    expect(
+      mapRoleLimitError(refusal("Max limit of users reached for role 'admin': 6, cannot assign new user.", {}))
+    ).toBeUndefined();
   });
 
-  it('maps the Owner max-limit message', () => {
-    expect(mapRoleLimitError("Max limit of users reached for role 'owner': 3, cannot assign new user.")).toBe(
-      'limitOwner'
-    );
+  it('finds the code on any error of the response', () => {
+    const error = new ApolloError({
+      graphQLErrors: [
+        new GraphQLError('forbidden', { extensions: { code: 'FORBIDDEN' } }),
+        new GraphQLError('refused', { extensions: { code: 'ORGANIZATION_OWNER_REQUIRED' } }),
+      ],
+    });
+    expect(mapRoleLimitError(error)).toBe('minOwner');
   });
 
-  it('maps the Owner min-limit message', () => {
-    expect(mapRoleLimitError("Min limit of users reached for role 'owner': 1, cannot remove user.")).toBe('minOwner');
-  });
-
-  it('does not depend on the role token being upper-case', () => {
-    expect(mapRoleLimitError("Max limit of Users reached for role 'ADMIN': 6, cannot assign new Users.")).toBe(
-      'limitAdmin'
-    );
-    expect(mapRoleLimitError("Min limit of Users reached for role 'Owner': 1, cannot remove Users.")).toBe('minOwner');
-  });
-
-  it('returns undefined for an unrelated message or an unknown role', () => {
-    expect(mapRoleLimitError('Some other server error')).toBeUndefined();
-    expect(mapRoleLimitError("Min limit of users reached for role 'admin': 1, cannot remove user.")).toBeUndefined();
-    expect(mapRoleLimitError("Max limit of users reached for role 'lead': 2, cannot assign new user.")).toBeUndefined();
+  it('returns undefined for a generic refusal, an inherited property name and a non-Apollo error', () => {
+    expect(mapRoleLimitError(refusal('conflict', { code: 'CONFLICT' }))).toBeUndefined();
+    expect(mapRoleLimitError(refusal('invalid', { code: 'VALIDATION' }))).toBeUndefined();
+    expect(mapRoleLimitError(refusal('odd', { code: 'toString' }))).toBeUndefined();
+    expect(mapRoleLimitError(new Error('boom'))).toBeUndefined();
     expect(mapRoleLimitError(undefined)).toBeUndefined();
   });
 });

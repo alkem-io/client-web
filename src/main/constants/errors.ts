@@ -22,4 +22,10 @@ export enum AlkemioGraphqlErrorCode {
   MESSAGE_SEND_LIMIT_REACHED = 'MESSAGE_SEND_LIMIT_REACHED',
   // A rule requires a second factor this session did not use; the client routes to /second-factor.
   SECOND_FACTOR_REQUIRED = 'SECOND_FACTOR_REQUIRED',
+  // An organisation already has its maximum number of Admins.
+  ORGANIZATION_ADMIN_LIMIT_REACHED = 'ORGANIZATION_ADMIN_LIMIT_REACHED',
+  // An organisation already has its maximum number of Owners.
+  ORGANIZATION_OWNER_LIMIT_REACHED = 'ORGANIZATION_OWNER_LIMIT_REACHED',
+  // The change would leave an organisation without an Owner.
+  ORGANIZATION_OWNER_REQUIRED = 'ORGANIZATION_OWNER_REQUIRED',
 }
