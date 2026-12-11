@@ -261,22 +261,23 @@ describe('useCommunityTabData — email invitation resend', () => {
     await waitFor(() => expect(notify).toHaveBeenCalledWith('community.pendingMemberships.resendSuccess', 'success'));
   });
 
-  it('resend maps the throttled error code to the throttled toast', async () => {
-    const admin = adminWithPlatformInvitation();
-    admin.membershipAdmin.onResendPlatformInvitation.mockRejectedValue(
-      new ApolloError({
-        graphQLErrors: [{ message: 'slow down', extensions: { code: 'ROLESET_INVITATION_RESEND_THROTTLED' } } as never],
-      })
-    );
-    vi.mocked(useCommunityAdmin).mockReturnValue(admin as ReturnType<typeof useCommunityAdmin>);
-    const { result } = renderHook(() => useCommunityTabData('space-1', 'rs1'));
+  it.each(['INVITATION_RESEND_TOO_SOON', 'ROLESET_INVITATION_RESEND_THROTTLED'])(
+    'resend maps the throttled error code %s to the throttled toast',
+    async code => {
+      const admin = adminWithPlatformInvitation();
+      admin.membershipAdmin.onResendPlatformInvitation.mockRejectedValue(
+        new ApolloError({ graphQLErrors: [{ message: 'slow down', extensions: { code } } as never] })
+      );
+      vi.mocked(useCommunityAdmin).mockReturnValue(admin as ReturnType<typeof useCommunityAdmin>);
+      const { result } = renderHook(() => useCommunityTabData('space-1', 'rs1'));
 
-    await act(async () => {
-      result.current.onPendingResend('pi-1');
-    });
+      await act(async () => {
+        result.current.onPendingResend('pi-1');
+      });
 
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('community.pendingMemberships.resendThrottled', 'error'));
-  });
+      await waitFor(() => expect(notify).toHaveBeenCalledWith('community.pendingMemberships.resendThrottled', 'error'));
+    }
+  );
 });
 
 describe('useCommunityTabData — native roster and removal', () => {

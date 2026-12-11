@@ -94,7 +94,8 @@
     "loading": "Зареждане на съобщения",
     "jumpToLatest": "Към най-новите съобщения",
     "addReaction": "Добавяне на реакция",
-    "options": "Опции на чата"
+    "options": "Опции на чата",
+    "messagePlaceholder": "Напишете съобщение…"
   },
   "reply": {
     "action": "Отговор",

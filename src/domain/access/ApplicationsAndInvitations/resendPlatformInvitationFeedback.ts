@@ -3,6 +3,12 @@ import { AlkemioGraphqlErrorCode } from '@/main/constants/errors';
 
 export type ResendFeedback = 'success' | 'throttled' | 'error';
 
+// The cool-down refusal: the native server's code and the legacy server's code for the same situation.
+const RESEND_COOL_DOWN_CODES: string[] = [
+  AlkemioGraphqlErrorCode.INVITATION_RESEND_TOO_SOON,
+  AlkemioGraphqlErrorCode.ROLESET_INVITATION_RESEND_THROTTLED,
+];
+
 /**
  * Maps the outcome of a resend-invitation-email request to the feedback the admin should see:
  * no error → success; the server's per-invitation cool-down → throttled (a normal, expected
@@ -12,9 +18,7 @@ export const resolveResendFeedback = (error?: unknown): ResendFeedback => {
   if (error === undefined || error === null) return 'success';
   if (
     error instanceof ApolloError &&
-    error.graphQLErrors.some(
-      graphQLError => graphQLError.extensions?.code === AlkemioGraphqlErrorCode.ROLESET_INVITATION_RESEND_THROTTLED
-    )
+    error.graphQLErrors.some(graphQLError => RESEND_COOL_DOWN_CODES.includes(graphQLError.extensions?.code as string))
   ) {
     return 'throttled';
   }

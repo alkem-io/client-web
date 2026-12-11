@@ -94,7 +94,8 @@
     "loading": "Chargement des messages",
     "jumpToLatest": "Aller aux derniers messages",
     "addReaction": "Ajouter une réaction",
-    "options": "Options du chat"
+    "options": "Options du chat",
+    "messagePlaceholder": "Rédigez un message…"
   },
   "reply": {
     "action": "Répondre",

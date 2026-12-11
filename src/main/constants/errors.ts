@@ -14,6 +14,8 @@ export enum AlkemioGraphqlErrorCode {
   ROLESET_POLICY_ROLE_LIMITS_VIOLATED = 'ROLESET_POLICY_ROLE_LIMITS_VIOLATED',
   // Resending the same platform invitation email again inside its cool-down window.
   ROLESET_INVITATION_RESEND_THROTTLED = 'ROLESET_INVITATION_RESEND_THROTTLED',
+  // The same cool-down refusal as sent by the native server.
+  INVITATION_RESEND_TOO_SOON = 'INVITATION_RESEND_TOO_SOON',
   // A Platform Support user acting on their own account on an organization's Community tab.
   PLATFORM_SUPPORT_SELF_TARGET = 'PLATFORM_SUPPORT_SELF_TARGET',
   // The recipient has turned direct messaging off.

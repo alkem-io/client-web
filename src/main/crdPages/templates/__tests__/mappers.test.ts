@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TemplateType as GqlTemplateType } from '@/core/apollo/generated/graphql-schema';
+import { mapClassificationFacets } from '@/domain/space/about/aboutFacets';
 import {
   type GqlTemplateLike,
   mapGqlTemplateType,
@@ -180,5 +181,43 @@ describe('templateContentMapper', () => {
         'C'
       )
     ).toBeNull();
+  });
+
+  it('opens a classification template for editing with each value under its author key, not its storage id', () => {
+    const choice = (id: string, value: string, sortOrder: number, settings?: unknown) => ({
+      id,
+      value,
+      sortOrder,
+      settings,
+    });
+    const [served] = mapClassificationFacets([
+      {
+        namespace: 'core',
+        name: 'classification',
+        value: [
+          {
+            choiceSet: {
+              id: 'set-1',
+              settings: { selection: 'many' },
+              values: [
+                choice('uuid-alpha', 'Alpha', 0, { key: 'alpha-id' }),
+                choice('uuid-beta', 'Beta', 1, { key: 'beta-id' }),
+                choice('uuid-imported', 'Imported', 2, {}),
+              ],
+            },
+          },
+        ],
+      },
+    ]);
+    expect(templateContentToFormValues({ type: 'classification', ...served }, 'N')).toMatchObject({
+      type: 'classification',
+      cardinality: 'MULTI_SELECT',
+      values: [
+        { id: 'alpha-id', label: 'Alpha' },
+        { id: 'beta-id', label: 'Beta' },
+        // No stored key: the server matches such a value on its own id.
+        { id: 'uuid-imported', label: 'Imported' },
+      ],
+    });
   });
 });

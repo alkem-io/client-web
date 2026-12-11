@@ -118,6 +118,15 @@ export function MyMembershipsPanel({
         )}
         aria-describedby="memberships-panel-subtitle"
         closeLabel={t('myMembershipsPanel.close')}
+        // The first focusable element is the search box, and focusing it on a touch
+        // device raises the on-screen keyboard over the list. There, focus the dialog
+        // itself: keyboard and screen-reader users still land inside it. A mouse or
+        // trackpad keeps the default, so typing filters straight away.
+        onOpenAutoFocus={event => {
+          if (!window.matchMedia('(pointer: coarse)').matches) return;
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+        }}
       >
         <DialogDescription id="memberships-panel-subtitle" className="sr-only">
           {loading ? t('myMembershipsPanel.loading') : t('myMembershipsPanel.subtitle', { count: filteredCount })}
@@ -131,10 +140,10 @@ export function MyMembershipsPanel({
           </p>
         </div>
 
-        {/* Search + Filter row */}
-        <div className="flex items-center gap-3 px-6 pb-4 border-b border-border">
+        {/* Search + Filter row: below sm the search box takes a row and the filters share the next */}
+        <div className="flex flex-wrap items-center gap-3 px-6 pb-4 border-b border-border">
           {/* Search input */}
-          <div className="flex-1 relative">
+          <div className="relative w-full sm:w-auto sm:flex-1">
             <Search
               className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none"
               aria-hidden="true"
@@ -161,7 +170,10 @@ export function MyMembershipsPanel({
           {/* Role filter — hidden when the panel is already scoped to a role set */}
           {!restrictToRoles && !hideRoleFilter && (
             <Select value={roleFilter} onValueChange={setRoleFilter}>
-              <SelectTrigger className="w-[130px] shrink-0" aria-label={t('myMembershipsPanel.filter.role.label')}>
+              <SelectTrigger
+                className="flex-1 min-w-0 sm:w-[130px] sm:flex-none"
+                aria-label={t('myMembershipsPanel.filter.role.label')}
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="z-[200]">
@@ -175,7 +187,10 @@ export function MyMembershipsPanel({
 
           {/* Visibility filter */}
           <Select value={visibilityFilter} onValueChange={setVisibilityFilter}>
-            <SelectTrigger className="w-[120px] shrink-0" aria-label={t('myMembershipsPanel.filter.visibility.label')}>
+            <SelectTrigger
+              className="flex-1 min-w-0 sm:w-[120px] sm:flex-none"
+              aria-label={t('myMembershipsPanel.filter.visibility.label')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="z-[200]">
