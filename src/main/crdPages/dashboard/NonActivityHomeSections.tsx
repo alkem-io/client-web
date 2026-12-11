@@ -75,6 +75,7 @@ export function NonActivityHomeSections({
           loading={pinnedLoading}
           emptyPinSlot={!homeSpaceId && membershipSettingsUrl ? { settingsHref: membershipSettingsUrl } : undefined}
           onPinClick={() => membershipSettingsUrl && onNavigate(membershipSettingsUrl)}
+          onSpaceClick={onNavigate}
         />
 
         {mostActivity.length > 0 && (
@@ -82,6 +83,7 @@ export function NonActivityHomeSections({
             title={t('nonActivity.sections.mostActivity')}
             items={mostActivity}
             maxVisible={SECTION_ITEM_CAP}
+            onSpaceClick={onNavigate}
           />
         )}
 
@@ -90,6 +92,7 @@ export function NonActivityHomeSections({
             title={t('nonActivity.sections.leadAdmin')}
             items={leadAdmin}
             maxVisible={SECTION_ITEM_CAP}
+            onSpaceClick={onNavigate}
             showMore={{ onShowMore: () => setOpenPanel('lead-admin') }}
           />
         )}
@@ -99,6 +102,7 @@ export function NonActivityHomeSections({
             title={t('nonActivity.sections.host')}
             items={host}
             maxVisible={SECTION_ITEM_CAP}
+            onSpaceClick={onNavigate}
             showMore={{ onShowMore: () => setOpenPanel('host') }}
           />
         )}

@@ -11,9 +11,21 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 vi.mock('./SpaceCard', () => ({
-  SpaceCard: ({ space, lazyLoading }: { space: SpaceCardData; lazyLoading?: boolean }) => {
+  SpaceCard: ({
+    space,
+    lazyLoading,
+    onClick,
+  }: {
+    space: SpaceCardData;
+    lazyLoading?: boolean;
+    onClick?: (space: SpaceCardData) => void;
+  }) => {
     renderCard(space.id, lazyLoading);
-    return <a href={space.href}>{space.name}</a>;
+    return (
+      <a href={space.href} onClick={() => onClick?.(space)}>
+        {space.name}
+      </a>
+    );
   },
   SpaceCardSkeleton: () => <div>Skeleton</div>,
 }));
@@ -95,6 +107,26 @@ describe('FC-X1 root explorer presentation', () => {
     const list = screen.getByRole('list', { name: 'spaces.spacesLabel' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     expect(renderCard).toHaveBeenLastCalledWith('0', true);
+  });
+
+  // Without a click handler a card is a plain link: the browser loads a new document and the whole app starts again.
+  it.each([
+    ['the plain grid', false],
+    ['the lazy-loading grid', true],
+  ])('hands the space click handler to the cards of %s', (_grid, lazyLoading) => {
+    const onSpaceClick = vi.fn();
+    const space = card('a');
+    render(
+      <SpaceExplorer
+        spaces={[space]}
+        loading={false}
+        onLoadMore={vi.fn(async () => {})}
+        onSpaceClick={onSpaceClick}
+        lazyLoading={lazyLoading}
+      />
+    );
+    fireEvent.click(screen.getByRole('link', { name: space.name }));
+    expect(onSpaceClick).toHaveBeenCalledWith(space);
   });
 });
 

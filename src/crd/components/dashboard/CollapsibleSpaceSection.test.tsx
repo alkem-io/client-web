@@ -81,4 +81,24 @@ describe('CollapsibleSpaceSection', () => {
     );
     expect(screen.queryByText('nonActivity.showMore')).not.toBeInTheDocument();
   });
+
+  // Without a click handler a card is a plain link: the browser loads a new document and the whole app starts again.
+  it('opens a space through the click handler and keeps the real link', () => {
+    const onSpaceClick = vi.fn();
+    render(<CollapsibleSpaceSection title="Pinned" items={[card('a')]} onSpaceClick={onSpaceClick} />);
+    const link = screen.getByRole('link', { name: /Space a/ });
+    expect(link).toHaveAttribute('href', '/space/a');
+
+    // fireEvent returns false when the handler prevented the browser's own navigation.
+    expect(fireEvent.click(link)).toBe(false);
+    expect(onSpaceClick).toHaveBeenCalledExactlyOnceWith('/space/a');
+  });
+
+  it('leaves a modified click to the browser, so the link still opens in a new tab', () => {
+    const onSpaceClick = vi.fn();
+    render(<CollapsibleSpaceSection title="Pinned" items={[card('a')]} onSpaceClick={onSpaceClick} />);
+
+    expect(fireEvent.click(screen.getByRole('link', { name: /Space a/ }), { ctrlKey: true })).toBe(true);
+    expect(onSpaceClick).not.toHaveBeenCalled();
+  });
 });

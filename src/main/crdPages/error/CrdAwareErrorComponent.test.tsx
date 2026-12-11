@@ -25,17 +25,26 @@ vi.mock('@/crd/components/error/CrdErrorPage', () => ({
     title,
     reloadLabel,
     onReload,
+    goBackLabel,
+    onGoBack,
   }: {
     title: string;
     description: React.ReactNode;
     reloadLabel: string;
     onReload: () => void;
+    goBackLabel?: string;
+    onGoBack?: () => void;
   }) => (
     <div data-testid="crd-error-page">
       <h1>{title}</h1>
       <button type="button" onClick={onReload} data-testid="reload">
         {reloadLabel}
       </button>
+      {onGoBack && (
+        <button type="button" onClick={onGoBack} data-testid="error-go-back">
+          {goBackLabel}
+        </button>
+      )}
     </div>
   ),
 }));
@@ -222,6 +231,26 @@ describe('CrdAwareErrorComponent', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('genericError.title');
     expect(usePageTitleMock).toHaveBeenCalledWith('genericError.title');
     expect(sentryErrorMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('the generic error page offers "Go back", which navigates(-1), when there is in-app history', () => {
+    hasInAppHistoryMock.mockReturnValue(true);
+
+    render(<CrdAwareErrorComponent pathname="/welcome-space" error={new Error('boom')} hasError={true} />);
+    const goBack = screen.getByTestId('error-go-back');
+    expect(goBack).toHaveTextContent('genericError.actions.goBack');
+    goBack.click();
+
+    expect(navigateMock).toHaveBeenCalledWith(-1);
+  });
+
+  test('the generic error page offers reload only when there is no in-app history', () => {
+    hasInAppHistoryMock.mockReturnValue(false);
+
+    render(<CrdAwareErrorComponent pathname="/welcome-space" error={new Error('boom')} hasError={true} />);
+
+    expect(screen.getByTestId('reload')).toBeInTheDocument();
+    expect(screen.queryByTestId('error-go-back')).not.toBeInTheDocument();
   });
 
   test('renders the CRD generic error page for a generic error regardless of pathname', () => {

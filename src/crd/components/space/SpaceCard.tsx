@@ -1,3 +1,4 @@
+import { isPlainLeftClick } from '@/crd/lib/isPlainLeftClick';
 import type { ExcerptVisibility } from '@/crd/lib/markdownExcerpt';
 import { cn } from '@/crd/lib/utils';
 import { SpaceCardIdentity, SpaceCardLeads } from './SpaceCardIdentity';
@@ -84,7 +85,8 @@ export type SpaceCardProps = {
 
 export function SpaceCard({ space, onClick, onParentClick, className, lazyLoading }: SpaceCardProps) {
   const handleClick = (e: React.MouseEvent) => {
-    if (onClick) {
+    // A modified click keeps the link's own behaviour (open in a new tab or window).
+    if (onClick && isPlainLeftClick(e)) {
       e.preventDefault();
       onClick(space);
     }

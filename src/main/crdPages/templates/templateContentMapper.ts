@@ -31,7 +31,14 @@ export function templateContentToFormValues(
         references: content.references,
       };
     case 'classification':
-      return { ...common, type: 'classification', cardinality: content.cardinality, values: content.values };
+      return {
+        ...common,
+        type: 'classification',
+        cardinality: content.cardinality,
+        // The form's id field is the author's key, which the server matches stored values on. A value stored
+        // without a key is matched on its own id, so that is the fallback.
+        values: content.values.map(value => ({ id: value.key ?? value.id, label: value.label })),
+      };
     case 'space':
     case 'callout':
       return null;

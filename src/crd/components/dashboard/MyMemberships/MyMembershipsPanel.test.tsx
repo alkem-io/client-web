@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -82,5 +82,65 @@ describe('MyMembershipsPanel', () => {
     expect(screen.getByText('Space linked').closest('a')).toHaveAttribute('href', membership.href);
     fireEvent.click(screen.getByText('Space linked'));
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith(membership.href);
+  });
+
+  describe('toolbar on a phone', () => {
+    const renderPanel = () => render(<MyMembershipsPanel {...base} open={true} items={[item('a', ['member'])]} />);
+    const searchInput = () => screen.getByRole('textbox', { name: 'myMembershipsPanel.searchPlaceholder' });
+    const roleFilter = () => screen.getByRole('combobox', { name: 'myMembershipsPanel.filter.role.label' });
+    const visibilityFilter = () => screen.getByRole('combobox', { name: 'myMembershipsPanel.filter.visibility.label' });
+    const classesOf = (element: Element | null) => (element?.className ?? '').split(/\s+/);
+
+    it('wraps, giving the search box a row of its own and the filters the next one', () => {
+      renderPanel();
+      const searchBox = searchInput().parentElement;
+      const toolbar = searchBox?.parentElement;
+
+      expect(classesOf(toolbar ?? null)).toContain('flex-wrap');
+      // Full width below sm; from sm up it shares the single row as before.
+      expect(classesOf(searchBox)).toEqual(expect.arrayContaining(['w-full', 'sm:w-auto', 'sm:flex-1']));
+      expect(classesOf(searchBox)).not.toContain('flex-1');
+    });
+
+    it.each([
+      ['role', roleFilter, 'sm:w-[130px]', 'w-[130px]'],
+      ['visibility', visibilityFilter, 'sm:w-[120px]', 'w-[120px]'],
+    ])('lets the %s filter share the row below sm and pins its width from sm up', (_name, filter, pinned, unpinned) => {
+      renderPanel();
+
+      expect(classesOf(filter())).toEqual(expect.arrayContaining(['flex-1', 'min-w-0', 'sm:flex-none', pinned]));
+      expect(classesOf(filter())).not.toContain(unpinned);
+    });
+  });
+
+  describe('focus on open', () => {
+    const realMatchMedia = window.matchMedia;
+    const setCoarsePointer = (coarse: boolean) => {
+      window.matchMedia = (query: string) => ({
+        ...realMatchMedia(query),
+        matches: coarse && query === '(pointer: coarse)',
+      });
+    };
+    afterEach(() => {
+      window.matchMedia = realMatchMedia;
+    });
+    const renderPanel = () => render(<MyMembershipsPanel {...base} open={true} items={[item('a', ['member'])]} />);
+    const searchInput = () => screen.getByRole('textbox', { name: 'myMembershipsPanel.searchPlaceholder' });
+
+    it('focuses the dialog itself on a touch device, so the on-screen keyboard stays down', async () => {
+      setCoarsePointer(true);
+      renderPanel();
+
+      const dialog = screen.getByRole('dialog');
+      await waitFor(() => expect(dialog).toHaveFocus());
+      expect(searchInput()).not.toHaveFocus();
+    });
+
+    it('still focuses the search box with a mouse or trackpad', async () => {
+      setCoarsePointer(false);
+      renderPanel();
+
+      await waitFor(() => expect(searchInput()).toHaveFocus());
+    });
   });
 });

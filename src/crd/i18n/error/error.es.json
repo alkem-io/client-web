@@ -32,7 +32,8 @@
     "contactSupport": "Si el error persiste, <contact>contacta con soporte</contact>.",
     "code": "Código de error: {{code}}",
     "actions": {
-      "reload": "Recargar"
+      "reload": "Recargar",
+      "goBack": "Atrás"
     }
   },
   "chunkLoad": {

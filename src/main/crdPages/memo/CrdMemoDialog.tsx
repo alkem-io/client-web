@@ -43,6 +43,11 @@ type CrdMemoDialogProps = {
   open: boolean;
   memoId: string;
   onClose: () => void;
+  /**
+   * The name of the post or response this memo belongs to. The server serves a name only on a standalone
+   * document, so a memo inside a post has none of its own and is titled by what holds it.
+   */
+  fallbackTitle?: string;
   /** True when this is a memo contribution (deletable), false for framing */
   isContribution?: boolean;
   onDelete?: () => Promise<void> | void;
@@ -66,6 +71,7 @@ export function CrdMemoDialog({
   open,
   memoId,
   onClose,
+  fallbackTitle,
   isContribution = false,
   onDelete,
   signingOrigin,
@@ -152,7 +158,8 @@ export function CrdMemoDialog({
   const hasContributePrivileges = privileges.includes(AuthorizationPrivilege.Contribute);
 
   const canEditDisplayName = isContribution && hasUpdatePrivileges;
-  const displayName = memo?.displayName ?? t('memo.errors.loading');
+  // An empty served name falls through as well: the dialog heading is never blank.
+  const displayName = memo ? memo.displayName || fallbackTitle || t('framing.memo') : t('memo.errors.loading');
 
   const handleStartEdit = () => {
     setDisplayNameDraft(displayName);

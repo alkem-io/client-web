@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { facetClassifications, facetLinks, facetPurpose } from './aboutFacets';
+import { facetClassifications, facetLinks, facetPurpose, mapClassificationFacets } from './aboutFacets';
 
 const link = (id: string, role: string, sortOrder?: number) => ({
   id,
@@ -59,5 +59,24 @@ describe('About facets (model About.facets as ReadMeta serves them)', () => {
   test('no facets read as none', () => {
     expect(facetLinks(undefined)).toEqual([]);
     expect(facetClassifications(null)).toEqual([]);
+  });
+
+  test('a classification value keeps its choice id for selections and carries the author key beside it', () => {
+    const value = {
+      choiceSet: {
+        id: 'sector',
+        values: [
+          { id: 'choice-1', value: 'Energy', sortOrder: 0, settings: { key: 'energy' } },
+          { id: 'choice-2', value: 'Water', sortOrder: 1, settings: null },
+        ],
+      },
+      selected: ['choice-1'],
+    };
+    const [entry] = mapClassificationFacets([{ namespace: 'core', name: 'classification', value: [value] }]);
+    expect(entry.values).toEqual([
+      { id: 'choice-1', label: 'Energy', key: 'energy' },
+      { id: 'choice-2', label: 'Water' },
+    ]);
+    expect(entry.selectedValueIDs).toEqual(['choice-1']);
   });
 });

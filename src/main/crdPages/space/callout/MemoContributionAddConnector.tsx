@@ -49,7 +49,7 @@ export function MemoContributionAddConnector({
     onOpenChange?.(next);
   };
   const [memoName, setMemoName] = useState(fallbackName);
-  const [editingMemo, setEditingMemo] = useState<{ contributionId: string; memoId: string }>();
+  const [editingMemo, setEditingMemo] = useState<{ contributionId: string; memoId: string; title: string }>();
   const [createResponse] = useCalloutCreateResponseMutation();
   const client = useApolloClient();
   // The native client has no global error link: a failed create is reported here, and the dialog stays open.
@@ -81,7 +81,7 @@ export function MemoContributionAddConnector({
     onCreated?.();
     handleCloseCreate();
     const memo = createdResponseDocument(data);
-    if (data && memo) setEditingMemo({ contributionId: data.createPost.node.id, memoId: memo.id });
+    if (data && memo) setEditingMemo({ contributionId: data.createPost.node.id, memoId: memo.id, title: trimmed });
   });
 
   return (
@@ -129,6 +129,7 @@ export function MemoContributionAddConnector({
         <CrdMemoDialog
           open={true}
           memoId={editingMemo.memoId}
+          fallbackTitle={editingMemo.title}
           isContribution={true}
           signingOrigin={{ kind: 'contribution', calloutId, contributionId: editingMemo.contributionId }}
           onClose={() => setEditingMemo(undefined)}

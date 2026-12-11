@@ -7,6 +7,11 @@ import { privateGraphQLEndpoint } from '@/main/constants/endpoints';
 type CrdGenericErrorContentProps = {
   error: Error;
   numericCode?: number;
+  /**
+   * Leaves the error page for the previous one. Supplied only by a caller that sits under the router and inside a
+   * boundary that resets when the location changes; without it the page offers Reload only.
+   */
+  onGoBack?: () => void;
 };
 
 /**
@@ -17,7 +22,7 @@ type CrdGenericErrorContentProps = {
  * (`CrdLayoutWrapper` or a bare `.crd-root`). No layout/router/Apollo here so it
  * is safe to render above the router.
  */
-export function CrdGenericErrorContent({ error, numericCode }: CrdGenericErrorContentProps) {
+export function CrdGenericErrorContent({ error, numericCode, onGoBack }: CrdGenericErrorContentProps) {
   const { t } = useTranslation('crd-error');
   const { t: tDefault } = useTranslation();
   const mailtoUrl = generateSupportMailtoUrl({ numericCode, t: tDefault });
@@ -57,6 +62,8 @@ export function CrdGenericErrorContent({ error, numericCode }: CrdGenericErrorCo
       details={import.meta.env.MODE === 'development' ? error.stack : undefined}
       reloadLabel={t('genericError.actions.reload')}
       onReload={() => window.location.reload()}
+      goBackLabel={t('genericError.actions.goBack')}
+      onGoBack={onGoBack}
     />
   );
 }

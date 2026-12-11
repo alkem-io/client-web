@@ -9,6 +9,10 @@ export type CrdErrorPageProps = {
   description: ReactNode;
   reloadLabel: string;
   onReload: () => void;
+  /** Label of the optional "go back" action; shown only together with `onGoBack`. */
+  goBackLabel?: string;
+  /** Optional "go back" action. Omit it where going back cannot leave the error page. */
+  onGoBack?: () => void;
   /** Optional support-contact affordance (e.g. a mailto link), rendered when provided. */
   contactSlot?: ReactNode;
   /** Optional numeric/code line shown under the description. */
@@ -23,6 +27,8 @@ export function CrdErrorPage({
   description,
   reloadLabel,
   onReload,
+  goBackLabel,
+  onGoBack,
   contactSlot,
   code,
   details,
@@ -45,6 +51,11 @@ export function CrdErrorPage({
           <Button autoFocus={true} type="button" onClick={onReload}>
             {reloadLabel}
           </Button>
+          {onGoBack !== undefined && goBackLabel !== undefined && (
+            <Button type="button" variant="secondary" onClick={onGoBack}>
+              {goBackLabel}
+            </Button>
+          )}
         </div>
       </div>
     </div>

@@ -20,6 +20,8 @@ type CollapsibleSpaceSectionProps = {
   showMore?: { onShowMore: () => void };
   /** Invoked when the home-space pin badge on a card is activated. */
   onPinClick?: () => void;
+  /** Opens a space inside the app; see `CompactSpaceCard`. */
+  onSpaceClick?: (href: string) => void;
   className?: string;
 };
 
@@ -36,6 +38,7 @@ export function CollapsibleSpaceSection({
   emptyPinSlot,
   showMore,
   onPinClick,
+  onSpaceClick,
   className,
 }: CollapsibleSpaceSectionProps) {
   const { t } = useTranslation('crd-dashboard');
@@ -78,7 +81,11 @@ export function CollapsibleSpaceSection({
                 )}
                 {visibleItems.map(item => (
                   <li key={item.id}>
-                    <CompactSpaceCard {...item} onPinClick={item.isHomeSpace ? onPinClick : undefined} />
+                    <CompactSpaceCard
+                      {...item}
+                      onPinClick={item.isHomeSpace ? onPinClick : undefined}
+                      onClick={onSpaceClick}
+                    />
                   </li>
                 ))}
               </>

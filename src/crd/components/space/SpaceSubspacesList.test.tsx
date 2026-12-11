@@ -143,3 +143,33 @@ describe('SpaceSubspacesList — variant', () => {
     expect(screen.getByText('subspaces.showMore:{"count":5}')).toBeInTheDocument();
   });
 });
+
+describe('SpaceSubspacesList — empty state', () => {
+  test('a list with no subspaces and no filter says there are none yet, not that a search matched nothing', () => {
+    mockUseElementWidth.mockReturnValue([undefined, vi.fn()]);
+    render(<SpaceSubspacesList subspaces={[]} />);
+
+    expect(screen.getByRole('heading', { name: 'subspaces.empty.noneTitle' })).toBeInTheDocument();
+    const description = screen.getByText('subspaces.empty.noneDescription');
+    // Wrapped lines stay centred under the centred heading on a narrow screen.
+    expect(description.closest('.text-center')).not.toBeNull();
+    expect(screen.queryByText('subspaces.empty.title')).not.toBeInTheDocument();
+    expect(screen.queryByText('subspaces.empty.description')).not.toBeInTheDocument();
+    expect(screen.queryByText('subspaces.empty.clearFilters')).not.toBeInTheDocument();
+  });
+
+  test('a search that matches nothing keeps the search wording and offers to clear it', async () => {
+    mockUseElementWidth.mockReturnValue([undefined, vi.fn()]);
+    const user = userEvent.setup();
+    render(<SpaceSubspacesList subspaces={[card('a', 'Alpha')]} />);
+
+    await user.type(screen.getByRole('searchbox'), 'zzz');
+
+    expect(screen.getByRole('heading', { name: 'subspaces.empty.title' })).toBeInTheDocument();
+    expect(screen.getByText('subspaces.empty.description')).toBeInTheDocument();
+    expect(screen.queryByText('subspaces.empty.noneTitle')).not.toBeInTheDocument();
+
+    await user.click(screen.getByText('subspaces.empty.clearFilters'));
+    expect(screen.getByText('Alpha')).toBeInTheDocument();
+  });
+});

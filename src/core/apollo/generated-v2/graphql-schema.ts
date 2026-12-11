@@ -22255,7 +22255,8 @@ export type ManagedTemplatesQuery = {
 export type NativeCreateManagedTemplateMutationVariables = Exact<{
   scope: Scalars['UUID']['input'];
   kind: TemplateKind;
-  init: TemplateInitInput;
+  init?: InputMaybe<TemplateInitInput>;
+  blueprint?: InputMaybe<Scalars['JSON']['input']>;
   about: UpdateAboutInput;
 }>;
 
