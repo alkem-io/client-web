@@ -7,13 +7,15 @@ query ManagedTemplates($scope: UUID!) {
   }
 }
 
+# Exactly one body: init, or the blueprint of a collaboration tool template made from scratch.
 mutation NativeCreateManagedTemplate(
   $scope: UUID!
   $kind: TemplateKind!
-  $init: TemplateInitInput!
+  $init: TemplateInitInput
+  $blueprint: JSON
   $about: UpdateAboutInput!
 ) {
-  createTemplate(scope: $scope, kind: $kind, init: $init, about: $about) {
+  createTemplate(scope: $scope, kind: $kind, init: $init, blueprint: $blueprint, about: $about) {
     node { id ... on Template { body { id } } }
   }
 }

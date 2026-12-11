@@ -19286,8 +19286,14 @@ export function refetchManagedTemplatesQuery(variables: SchemaTypes.ManagedTempl
   return { query: ManagedTemplatesDocument, variables: variables };
 }
 export const NativeCreateManagedTemplateDocument = gql`
-    mutation NativeCreateManagedTemplate($scope: UUID!, $kind: TemplateKind!, $init: TemplateInitInput!, $about: UpdateAboutInput!) {
-  createTemplate(scope: $scope, kind: $kind, init: $init, about: $about) {
+    mutation NativeCreateManagedTemplate($scope: UUID!, $kind: TemplateKind!, $init: TemplateInitInput, $blueprint: JSON, $about: UpdateAboutInput!) {
+  createTemplate(
+    scope: $scope
+    kind: $kind
+    init: $init
+    blueprint: $blueprint
+    about: $about
+  ) {
     node {
       id
       ... on Template {
@@ -19320,6 +19326,7 @@ export type NativeCreateManagedTemplateMutationFn = Apollo.MutationFunction<
  *      scope: // value for 'scope'
  *      kind: // value for 'kind'
  *      init: // value for 'init'
+ *      blueprint: // value for 'blueprint'
  *      about: // value for 'about'
  *   },
  * });
