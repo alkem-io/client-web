@@ -6,6 +6,7 @@ import { useOrgAssociatesTabData } from './useOrgAssociatesTabData';
 const mocks = vi.hoisted(() => ({
   members: vi.fn(),
   setRoles: vi.fn(),
+  setRolesOptions: vi.fn(),
   refetch: vi.fn(),
   requests: vi.fn(),
   refetchRequests: vi.fn(),
@@ -26,7 +27,10 @@ vi.mock('@/domain/community/organization/hooks/useOrganizationContext', () => ({
 }));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2OrganizationMembersQuery: mocks.members,
-  useSetSpaceCommunityRolesMutation: () => [mocks.setRoles, { loading: false }],
+  useSetSpaceCommunityRolesMutation: (options: unknown) => {
+    mocks.setRolesOptions(options);
+    return [mocks.setRoles, { loading: false }];
+  },
 }));
 vi.mock('@/domain/access/ApplicationsAndInvitations/useRoleSetApplicationsAndInvitations', () => ({
   REQUEST_CANCEL_EVENT: 'CANCEL',
@@ -75,13 +79,12 @@ test('saves the full edited role set in one native mutation', async () => {
   expect(mocks.refetch).toHaveBeenCalledOnce();
 });
 
-test('removes all roles atomically after confirmation and reports the native last-owner refusal', async () => {
+const roleLimitRefusal = (code: string, role: string, limit: number, message: string) =>
+  new ApolloError({ graphQLErrors: [{ message, extensions: { code, role, limit } } as never] });
+
+test('removes all roles atomically after confirmation and reports the last-owner refusal', async () => {
   mocks.setRoles.mockRejectedValueOnce(
-    new ApolloError({
-      graphQLErrors: [
-        { message: 'at least 1 holder(s) of owner required', extensions: { code: 'VALIDATION' } } as never,
-      ],
-    })
+    roleLimitRefusal('ORGANIZATION_OWNER_REQUIRED', 'owner', 1, 'the minimum for organization role "owner" is 1')
   );
   const { result } = renderHook(() => useOrgAssociatesTabData('org-1'));
   act(() => result.current.onRequestRemoveAll('user-1', 'Ada'));
@@ -89,6 +92,44 @@ test('removes all roles atomically after confirmation and reports the native las
   await act(async () => result.current.onConfirm());
   expect(mocks.setRoles).toHaveBeenCalledExactlyOnceWith({ variables: { space: 'org-1', actor: 'user-1', roles: [] } });
   expect(mocks.notify).toHaveBeenCalledExactlyOnceWith('org.associates.errors.minOwner', 'error');
+});
+
+test.each([
+  ['ORGANIZATION_ADMIN_LIMIT_REACHED', 'admin', 6, 'the maximum for organization role "admin" is 6', 'limitAdmin'],
+  ['ORGANIZATION_OWNER_LIMIT_REACHED', 'owner', 3, 'the maximum for organization role "owner" is 3', 'limitOwner'],
+  ['ORGANIZATION_OWNER_REQUIRED', 'owner', 1, 'the minimum for organization role "owner" is 1', 'minOwner'],
+] as const)(
+  'a save refused with %s gives the editor its own copy and no toast',
+  async (code, role, limit, message, kind) => {
+    mocks.setRoles.mockRejectedValueOnce(roleLimitRefusal(code, role, limit, message));
+    const { result } = renderHook(() => useOrgAssociatesTabData('org-1'));
+    await act(async () => {
+      await expect(
+        result.current.onSaveRoles('user-1', { isAssociate: true, isAdmin: true, isOwner: true })
+      ).rejects.toThrow();
+    });
+    expect(result.current.roleLimitError).toBe(kind);
+    expect(mocks.notify).not.toHaveBeenCalled();
+  }
+);
+
+test('a save refused for another reason shows one toast and no role-limit copy', async () => {
+  mocks.setRoles.mockRejectedValueOnce(
+    new ApolloError({ graphQLErrors: [{ message: 'conflict', extensions: { code: 'CONFLICT' } } as never] })
+  );
+  const { result } = renderHook(() => useOrgAssociatesTabData('org-1'));
+  await act(async () => {
+    await expect(
+      result.current.onSaveRoles('user-1', { isAssociate: true, isAdmin: true, isOwner: true })
+    ).rejects.toThrow();
+  });
+  expect(result.current.roleLimitError).toBeUndefined();
+  expect(mocks.notify).toHaveBeenCalledOnce();
+});
+
+test('the role write keeps the global error handler silent, so a refusal shows one message', () => {
+  renderHook(() => useOrgAssociatesTabData('org-1'));
+  expect(mocks.setRolesOptions).toHaveBeenCalledWith({ context: { skipGlobalErrorHandler: true } });
 });
 
 test('uses the organization invite verdict and the server request events', async () => {
