@@ -60,10 +60,6 @@ RUN if [ "$ARG_BUILD_ENVIRONMENT" = "production" ]; then \
   find /app/build -name "*.map" -type f -delete; \
   fi
 
-# Generate encoded copies once so nginx can serve them without runtime compression.
-RUN find /app/build/assets -type f \( -name '*.js' -o -name '*.css' \) \
-  -size +1024c -exec gzip -k -3 {} +
-
 # Runtime: ghcr.io/nginx/nginx-unprivileged (the upstream nginx project's GHCR copy of nginxinc/nginx-unprivileged) — the official non-root nginx image.
 # It runs as UID 101 and listens on 8080 (a non-root process cannot bind ports
 # below 1024), and relocates the pid/temp paths to writable locations. The

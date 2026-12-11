@@ -7,6 +7,7 @@ import svgrPlugin from 'vite-plugin-svgr';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { generateMetaJson } from './build-utils.mjs';
 import { elementCallStaticCopy } from './vite.element-call.mjs';
+import { precompressAssets } from './vite.precompress.mjs';
 import { thirdPartyLicenses } from './vite.third-party-licenses.mjs';
 
 /**
@@ -138,6 +139,7 @@ export default defineConfig({
       },
     },
     elementCallStaticCopy(),
+    precompressAssets(),
     thirdPartyLicenses(),
     // Bundle analyzer - generates stats.html when ANALYZE=true
     process.env.ANALYZE === 'true' && visualizer({

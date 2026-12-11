@@ -5,6 +5,7 @@ import { Link, MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { preparedMatches, RouteWorkProviders } from '@/core/routing/RouteWorkProviders';
+import { explorerRoute } from '@/main/crdPages/spaces/explorerRoute';
 import { topLevelRoutes } from '@/main/routing/TopLevelRoutes';
 import { useSpacePageLoad, useSpaceTree } from '../hooks/useSpacePage';
 import {
@@ -27,7 +28,9 @@ test('matches the same route definitions that supply the mounted module and its 
   ]);
   // A deep link prepares its resolver. The mounted page chooses SpacePageWithPost from that resolve.
   expect(matches('/space/collaboration/post')).toEqual([spaceRoute]);
-  for (const path of ['/home', '/spaces', '/%73paces', '/login', '/spaces/challenges/child', '/docs/topic']) {
+  expect(matches('/spaces')).toEqual([explorerRoute]);
+  expect(matches('/%73paces')).toEqual([explorerRoute]);
+  for (const path of ['/home', '/login', '/spaces/challenges/child', '/%73paces/challenges/child', '/docs/topic']) {
     expect(matches(path)).toEqual([]);
   }
 });
