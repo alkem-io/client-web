@@ -11675,6 +11675,7 @@ export type NativeAdminOrganizationsQuery = {
 
 export type NativeAdminParkOrganizationMutationVariables = Exact<{
   id: Scalars['UUID']['input'];
+  mode: ParkMode;
 }>;
 
 export type NativeAdminParkOrganizationMutation = {
@@ -11916,6 +11917,7 @@ export type NativeAdminRevokeAccountPlanMutation = { __typename?: 'Mutation'; re
 
 export type NativeAdminParkUserMutationVariables = Exact<{
   id: Scalars['UUID']['input'];
+  mode: ParkMode;
 }>;
 
 export type NativeAdminParkUserMutation = {
@@ -25023,6 +25025,15 @@ export type V2ParkActorMutationVariables = Exact<{
 }>;
 
 export type V2ParkActorMutation = {
+  __typename?: 'Mutation';
+  parkActor: { __typename?: 'ParkResult'; id: string; mode: ParkMode };
+};
+
+export type V2ScrubOwnUserMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type V2ScrubOwnUserMutation = {
   __typename?: 'Mutation';
   parkActor: { __typename?: 'ParkResult'; id: string; mode: ParkMode };
 };

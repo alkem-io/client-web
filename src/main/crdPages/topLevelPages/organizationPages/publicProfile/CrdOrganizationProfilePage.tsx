@@ -30,6 +30,7 @@ import { useSendMessageToOrganizationHandler } from '@/main/crdPages/topLevelPag
 import { buildLoginUrl, buildSignUpUrl } from '@/main/routing/urlBuilders';
 import { useSetBreadcrumbs } from '@/main/ui/breadcrumbs/BreadcrumbsContext';
 import { OrgApplyDialogConnector } from './OrgApplyDialogConnector';
+import { OrganizationParkingAction } from './OrganizationParkingAction';
 import { mapAssociates, offeredRoleLabelKey, orgSettingsHref } from './organizationProfileMapper';
 import { useCrdOrganizationProfilePageData } from './useCrdOrganizationProfilePageData';
 import { useOrganizationAssociateAction } from './useOrganizationAssociateAction';
@@ -107,6 +108,7 @@ export const CrdOrganizationProfilePage = () => {
     references,
     unavailable,
     canReadUsers,
+    canKeepOrganizationData,
   } = useCrdOrganizationProfilePageData();
   const name = org?.about.displayName ?? '';
   const url = org?.url ?? undefined;
@@ -240,6 +242,10 @@ export const CrdOrganizationProfilePage = () => {
         verified,
         settingsHref,
         onSendMessage: isAuthenticated && org?.can.message ? onSendMessage : null,
+        parkingAction:
+          isAuthenticated && org?.can.privileges.includes('PARK_ACTOR_SCRUB') ? (
+            <OrganizationParkingAction key={org.id} id={org.id} name={name} canKeepData={canKeepOrganizationData} />
+          ) : undefined,
         associateAction: (
           <OrganizationAssociateAction
             action={displayedAction}

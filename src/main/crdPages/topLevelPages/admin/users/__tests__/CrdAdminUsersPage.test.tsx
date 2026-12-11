@@ -89,6 +89,7 @@ beforeEach(() => {
     loading: false,
     isPlatformAdmin: true,
     canChangeUserEmail: true,
+    canParkKeepingData: true,
     canReadEmailChangeHistory: true,
   });
   canManageLicensePlansMock.mockReturnValue(true);
@@ -121,8 +122,9 @@ describe('CrdAdminUsersPage', () => {
     await userEvent.click(deleteButtons[0]);
     expect(onDelete).not.toHaveBeenCalled();
     const dialog = screen.getByRole('alertdialog');
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'table.scrubActorOption' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'table.delete' }));
-    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 'u1' }));
+    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 'u1' }), 'SCRUB');
   });
 
   test('license-plans action opens the dialog and assign delegates to the hook', async () => {

@@ -8306,8 +8306,8 @@ export function refetchNativeAdminOrganizationsQuery(variables: SchemaTypes.Nati
   return { query: NativeAdminOrganizationsDocument, variables: variables };
 }
 export const NativeAdminParkOrganizationDocument = gql`
-    mutation NativeAdminParkOrganization($id: UUID!) {
-  parkActor(id: $id, mode: KEPT) {
+    mutation NativeAdminParkOrganization($id: UUID!, $mode: ParkMode!) {
+  parkActor(id: $id, mode: $mode) {
     id
   }
 }
@@ -8331,6 +8331,7 @@ export type NativeAdminParkOrganizationMutationFn = Apollo.MutationFunction<
  * const [nativeAdminParkOrganizationMutation, { data, loading, error }] = useNativeAdminParkOrganizationMutation({
  *   variables: {
  *      id: // value for 'id'
+ *      mode: // value for 'mode'
  *   },
  * });
  */
@@ -9233,8 +9234,8 @@ export type NativeAdminRevokeAccountPlanMutationOptions = Apollo.BaseMutationOpt
   SchemaTypes.NativeAdminRevokeAccountPlanMutationVariables
 >;
 export const NativeAdminParkUserDocument = gql`
-    mutation NativeAdminParkUser($id: UUID!) {
-  parkActor(id: $id, mode: KEPT) {
+    mutation NativeAdminParkUser($id: UUID!, $mode: ParkMode!) {
+  parkActor(id: $id, mode: $mode) {
     id
   }
 }
@@ -9258,6 +9259,7 @@ export type NativeAdminParkUserMutationFn = Apollo.MutationFunction<
  * const [nativeAdminParkUserMutation, { data, loading, error }] = useNativeAdminParkUserMutation({
  *   variables: {
  *      id: // value for 'id'
+ *      mode: // value for 'mode'
  *   },
  * });
  */
@@ -24863,6 +24865,54 @@ export type V2ParkActorMutationResult = Apollo.MutationResult<SchemaTypes.V2Park
 export type V2ParkActorMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.V2ParkActorMutation,
   SchemaTypes.V2ParkActorMutationVariables
+>;
+export const V2ScrubOwnUserDocument = gql`
+    mutation V2ScrubOwnUser($id: UUID!) {
+  parkActor(id: $id, mode: SCRUB) {
+    id
+    mode
+  }
+}
+    `;
+export type V2ScrubOwnUserMutationFn = Apollo.MutationFunction<
+  SchemaTypes.V2ScrubOwnUserMutation,
+  SchemaTypes.V2ScrubOwnUserMutationVariables
+>;
+
+/**
+ * __useV2ScrubOwnUserMutation__
+ *
+ * To run a mutation, you first call `useV2ScrubOwnUserMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useV2ScrubOwnUserMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [v2ScrubOwnUserMutation, { data, loading, error }] = useV2ScrubOwnUserMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useV2ScrubOwnUserMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.V2ScrubOwnUserMutation,
+    SchemaTypes.V2ScrubOwnUserMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.V2ScrubOwnUserMutation, SchemaTypes.V2ScrubOwnUserMutationVariables>(
+    V2ScrubOwnUserDocument,
+    options
+  );
+}
+export type V2ScrubOwnUserMutationHookResult = ReturnType<typeof useV2ScrubOwnUserMutation>;
+export type V2ScrubOwnUserMutationResult = Apollo.MutationResult<SchemaTypes.V2ScrubOwnUserMutation>;
+export type V2ScrubOwnUserMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.V2ScrubOwnUserMutation,
+  SchemaTypes.V2ScrubOwnUserMutationVariables
 >;
 export const V2UserAccountTabDocument = gql`
     query V2UserAccountTab($id: UUID!) {

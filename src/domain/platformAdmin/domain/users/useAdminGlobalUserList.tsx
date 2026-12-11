@@ -8,6 +8,7 @@ import {
   useNativeAdminRevokeAccountPlanMutation,
   useNativeAdminUsersQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
+import { ParkMode } from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { useLicensePlanAuthority } from '@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans';
@@ -20,7 +21,7 @@ type Provided = {
   deleting: boolean;
   error?: ApolloError;
   userList: SearchableListItem[];
-  onDelete: (item: SearchableListItem) => void;
+  onDelete: (item: SearchableListItem, mode?: ParkMode) => void;
   fetchMore: (itemsNumber?: number) => Promise<void>;
   hasMore: boolean | undefined;
   total: number | undefined;
@@ -95,15 +96,14 @@ const useAdminGlobalUserList = ({
     activeLicensePlanIds: account?.planAssignments?.map(({ plan }) => plan.id),
   }));
 
-  // Deleting parks the user in KEPT mode (FC-I3, S09-WAVE5-ACTOR-KEPT-EXPOSURE, as the organizations list): the id stays, the face reads "Deleted user".
   const [deleteUser, { loading: deleting }] = useNativeAdminParkUserMutation({
     refetchQueries: ['NativeAdminUsers'],
     awaitRefetchQueries: true,
     onCompleted: () => notify(t('pages.admin.users.notifications.user-removed'), 'success'),
   });
 
-  const onDelete = (item: SearchableListItem) => {
-    void deleteUser({ variables: { id: item.id } });
+  const onDelete = (item: SearchableListItem, mode: ParkMode = ParkMode.Scrub) => {
+    void deleteUser({ variables: { id: item.id, mode } });
   };
 
   const mutationOptions = {

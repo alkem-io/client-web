@@ -33,7 +33,10 @@
     "empty": "Aucun résultat trouvé.",
     "delete": "Supprimer",
     "deleteTitle": "Supprimer {{name}} ?",
-    "deleteDescription": "Cette action est irréversible."
+    "deleteDescription": "Cette action est irréversible.",
+    "parkActorDescription": "L’utilisateur ou l’organisation perd son accès. Ses données sont conservées sauf si vous choisissez de les supprimer.",
+    "scrubActorOption": "Supprimer définitivement les données personnelles",
+    "scrubActorDescription": "Les données personnelles seront définitivement supprimées."
   },
   "columns": {
     "listed": "Répertorié",

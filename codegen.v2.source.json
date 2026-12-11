@@ -71,7 +71,7 @@
     "src/domain/platformAdmin/domain/licensing/NativeAdminPlans.v2.graphql": "5659a3a9b1d8b88a32e4279dca2d07f676dd7927e1614e375ba5b4c78cdacd23",
     "src/domain/platformAdmin/domain/licensing/NativeLicensingPrivileges.v2.graphql": "31e8cb7375c7832a86c70b0068a6849860ce31238620d419b38e73a572fb1945",
     "src/domain/platformAdmin/domain/space/platformAdminSpacesList.v2.graphql": "5c77eec2fb8ff36b9ecc3035ace8a1a48eb17324c8aa92941d2dd31bc5526124",
-    "src/domain/platformAdmin/domain/users/NativeAdminUsers.v2.graphql": "d52e5872f98621e00f49ef33334170e81668a5c50cf317eb325f386fa89a1b04",
+    "src/domain/platformAdmin/domain/users/NativeAdminUsers.v2.graphql": "da197bda887740dca23e5e6747625dec5024813aa285748f6a277c8de50a6f57",
     "src/domain/platformAdmin/domain/users/emailChange/AdminUserEmailHistory.v2.graphql": "033183266bc44d2b0f768dd5c5ceec5e0b6ce6ed88bb0fcdd78a01f1e485a991",
     "src/domain/platformAdmin/management/authorization/graphql/PlatformRoleReaders.v2.graphql": "33b35287a8c157384efebe9b08f38fe44798d553f07403ce5a97fba3d1f6a996",
     "src/domain/space/components/CreateSpace/hooks/CreateSpaceVisualConstraints.v2.graphql": "24cbbc49bcc6ed185e33ef575ceb5deafdf2d2089503b5d52fc61c5bca66d165",
@@ -85,7 +85,7 @@
     "src/domain/space/queries/SelectionMembers.v2.graphql": "ecfd93f2e85ea0e2468acce75e746e3af66e3e8902c4dd4a16116d42431dda1f",
     "src/domain/space/queries/SpaceCommunity.v2.graphql": "b14b18508a2d89ec13bf6d34bfc68212e005bbf744299703a2aea6c7b81b79ea",
     "src/domain/space/queries/SpaceLayout.v2.graphql": "5c27e64dba2b3881def967fbdca78460675d03c383cbcd42e674ef431b2f5444",
-    "src/domain/space/queries/SpacePage.v2.graphql": "e13a905d697a227c8f42798a0aba7e7f93717b917e59caff2aa67e9732a1b9eb",
+    "src/domain/space/queries/SpacePage.v2.graphql": "e68afa9f4f585e56a76965f8b703c93974ff0e02f2ed430df694efcb1b606dcb",
     "src/main/crdPages/space/callout/CalloutReactions.v2.graphql": "a0f0df528e851c1d316ecbaf188b5aacc4adacc57d9eef2a7c4d86b977b71cc2",
     "src/main/crdPages/space/callout/CalloutWrites.v2.graphql": "5c2ec75c716d5480c66908e3645c5b518ad0f3fd0347d62feb1fa28e59451ff8",
     "src/domain/space/queries/SpaceTags.v2.graphql": "648e11618116b2cdea51cffd8d081dc653d87c17797d844943a92b8a2756c49e",
@@ -100,7 +100,7 @@
     "src/main/crdPages/templates/settingsTemplates/SettingsTemplates.v2.graphql": "96b2f2fe5455d9700c086134356e74d62ff5a5a845affca43457cfb44a1b7cf3",
     "src/main/crdPages/templates/spaceTemplates/SpaceTemplatePicker.v2.graphql": "63a0d2acb66ef6845415c5737e85f5aff10735ede94506620878827ec55c69d3",
     "src/main/crdPages/topLevelPages/forum/NativeForum.v2.graphql": "b5bec6074be3f015279a826da8d7dd2dcf2bbecdda30980e5fd812187402579b",
-    "src/main/crdPages/topLevelPages/spaceSettings/about/SpaceSettingsAbout.v2.graphql": "1e1961ea3e9ffad13b38c3f753bb2761a3b197e6db4cb99917af39a8f25b22a5",
+    "src/main/crdPages/topLevelPages/spaceSettings/about/SpaceSettingsAbout.v2.graphql": "3f01bdefe381a838a44b8aabcfec89c59a064e422f2ad9e76dd3f862386488f7",
     "src/main/crdPages/topLevelPages/spaceSettings/account/SpaceSettingsAccount.v2.graphql": "bd5764815dfbff506b4b4c73e1e3ac1c236bca3e81beffdaa8664cc192a25f2d",
     "src/main/crdPages/topLevelPages/spaceSettings/settings/SpaceSettingsApplicationForm.v2.graphql": "f7a7cdce8ca869806782a965bb45f202b6ae7a2f91cd267607083ed358d05401",
     "src/main/crdPages/topLevelPages/spaceSettings/settings/SpaceSettingsDeleteSpace.v2.graphql": "7372522807aeab2b0f201e613e0e5f23859a10e4399f547a36ed10947055f9f6",
@@ -113,7 +113,7 @@
     "src/main/crdPages/topLevelPages/userPages/settings/assistant/UserAssistantTab.v2.graphql": "15ba48156147cf7afea98f62c66eb918dd04cf89f6c778d844d7da01dbd83989",
     "src/main/crdPages/topLevelPages/userPages/settings/membership/UserMembershipTab.v2.graphql": "9ff6b4cee1718b5d0dcd82e387afd2617ddfcf389f49cf8ebc58b0cf499c22cd",
     "src/main/crdPages/topLevelPages/userPages/settings/profile/UserProfileTab.v2.graphql": "36ecc42aadbc29f6b399d600c817e311f8202760636a71a0e45a47af423fbe9a",
-    "src/main/crdPages/topLevelPages/userPages/settings/v2/V2PersonalSettings.v2.graphql": "e5ef5ce11cfe28fc88f6bfd8e00a38a4fc5f0be4b5b3e5b93b392f107a240ed1",
+    "src/main/crdPages/topLevelPages/userPages/settings/v2/V2PersonalSettings.v2.graphql": "a2a5e71540df3869ee20d025bdbc51d0645f9783e8b1dd09b7ab4bc87fb3e814",
     "src/main/crdPages/unifiedChat/ChatRecipientDirectory.v2.graphql": "179e1e66627ce7af50359688057ea9bb5d3d86b0499da949b1da1d039df9726a",
     "src/main/inAppNotifications/graphql/InAppNotificationCountSub.v2.graphql": "e644086010095586a1cbee368031fd366d120802f9f7594362989370f45b8e47",
     "src/main/inAppNotifications/native/V2Inbox.v2.graphql": "44951dec846726ad25766a27d1c281bcad4cab42e7daf3743ea752faf802f275",
@@ -136,7 +136,7 @@
     "src/domain/innovationHub/InnovationHubsSettings/NativeHub.v2.graphql": "a959d2b135a3d7fe0e5f3216912d40989206368841a2e994d6315780105ab9e0",
     "src/domain/platformAdmin/domain/NativeAdminCatalogues.v2.graphql": "cba47f399dc1de2ee7256303a3f68f97ed0a0e4ef0885e9050d4543bec3ab599",
     "src/domain/platformAdmin/domain/SetPromotion.v2.graphql": "d26e7775649bc16b7a5d4ba3aa49f9755e717172efd4991bb2f641ced9772841",
-    "src/domain/platformAdmin/domain/organizations/NativeAdminOrganizations.v2.graphql": "5de0c5a9463231cbcf27a79032e893ffd5330e087722e90bdccbaba86e5cc390",
+    "src/domain/platformAdmin/domain/organizations/NativeAdminOrganizations.v2.graphql": "c6cd306aba8c9cae20a80d84b101a096a0f1eb1b0950b4ce0b25c152a51c56ba",
     "src/domain/platformAdmin/domain/space/adminSpaceNative.v2.graphql": "b9251abd47cbf447c5c95d308943e153b3cc57408b5da67e5abada6458d669b7",
     "src/domain/platformAdmin/domain/users/NativeAdminUser.v2.graphql": "d2e399cfc165dbdf3e511d3131f59d94f7fd67394e4ca424c7bbe3e99924af26",
     "src/domain/platformAdmin/domain/users/emailChange/NativeAdminChangeEmail.v2.graphql": "2280cbebe0147b0653a4e836b929133c5afcbd35a32be3e6d09a94f8fc507813",
@@ -158,6 +158,7 @@
     "src/main/crdPages/topLevelPages/organizationPages/settings/membership/OrganizationMemberships.v2.graphql": "cdeb6157287517a7ee6e68fb2812cd9b7d8270c9aa739e443591dc34f5114a2e",
     "src/main/crdPages/topLevelPages/organizationPages/settings/profile/OrgProfileTab.v2.graphql": "662726902d98d3578d5420483eb3314615da5272c661df9cc4bb89cd930d8159",
     "src/main/crdPages/topLevelPages/organizationPages/settings/settings/OrganizationSecondFactor.v2.graphql": "ae635a5387957029abf75458856be4ec40ae743cefb045bff017f5bde6140724",
+    "src/main/crdPages/topLevelPages/userPages/settings/account/ScrubOwnUser.v2.graphql": "272af4e5804f775821e9033762d4b01969b64c9de7e3fae4dc1ab575ad2d6b67",
     "src/main/crdPages/topLevelPages/userPages/settings/security/NativeMcpApiKeys.v2.graphql": "140d877848964cba9e75f42e09d131e15d1d16c9cae5bf0ed5101385ecac49b7",
     "src/main/crdPages/topLevelPages/vcPages/creationWizard/VcWizardSpaces.v2.graphql": "540a0ad9d396aab4b8bdc838b5c4bbc993bb9a79ee184478420c91233369c7f5",
     "src/main/ui/layout/SecondFactorRequirement.v2.graphql": "b18a28a525a0977a7ac51468db18c9374eab5dc36fb27bfce7623933b7bc8998",
@@ -167,8 +168,8 @@
   },
   "outputs": {
     "src/core/apollo/generated-v2/apollo-helpers.ts": "c0107718f0e181ed54e2b00a1406c76aa1bb1b629799acf04326f4368fad194f",
-    "src/core/apollo/generated-v2/apollo-hooks.ts": "d4bb1597c5182569beca36f1f8c1879193d23e514c06d23e4e1e19a241e05ce1",
-    "src/core/apollo/generated-v2/graphql-schema.ts": "473932a6372c5354b2612a85d205286e274db5d3d0921f746eab5afeed0d4474",
+    "src/core/apollo/generated-v2/apollo-hooks.ts": "4a6a0e66a8f6c1f4985bb60477c8189f1314a615e26ff9693d5727222cad055f",
+    "src/core/apollo/generated-v2/graphql-schema.ts": "1ccce5607576554be61fe32fb2b1b6554b50a5e23b1020e74a603ab3bccee1a7",
     "src/core/apollo/generated-v2/legacy-vocabulary.ts": "6a27a8f49ac14e150b8df9451f38a1ec38eba1b4af9a23943cfbeda716a102d2",
     "src/core/apollo/generated-v2/possible-types.ts": "636ea3a8ac57a5fdf259d5f48067de112b64550697699eb5de037e9548af74a9"
   },
@@ -1158,12 +1159,15 @@
     "generation": "Generate v2 bindings with the old and new template SDL and operation document. Apply the resulting template schema and operation delta to the committed generated-v2 files."
   },
   "nativeActorParking": {
-    "decision": "WP-W7C, FC-I3 and S08-ACTOR-DELETION-PARKING. One served KEPT operation for self-deletion and both hosted VC account dialogs.",
-    "serverCommit": "d7d2eb596ef39527697a12df5a14f7034c7092e2",
+    "decision": "WP-W7C, FC-I3 and S08-ACTOR-DELETION-PARKING. Self-deletion sends SCRUB. Both hosted virtual contributor account dialogs send KEPT. User and organization administration pass an explicit mode, and organization owners can only use SCRUB.",
+    "serverCommit": "78b18eda9cbe7c50ef2701786b0ded7f19eef8ee",
     "operationFiles": {
-      "src/main/crdPages/topLevelPages/userPages/settings/account/ParkActor.v2.graphql": "d9f1b1aa68c4a9e82bab6cbc61a326608856716b8535bf23731a293ebf6da8eb"
+      "src/main/crdPages/topLevelPages/userPages/settings/account/ParkActor.v2.graphql": "d9f1b1aa68c4a9e82bab6cbc61a326608856716b8535bf23731a293ebf6da8eb",
+      "src/main/crdPages/topLevelPages/userPages/settings/account/ScrubOwnUser.v2.graphql": "272af4e5804f775821e9033762d4b01969b64c9de7e3fae4dc1ab575ad2d6b67",
+      "src/domain/platformAdmin/domain/users/NativeAdminUsers.v2.graphql": "da197bda887740dca23e5e6747625dec5024813aa285748f6a277c8de50a6f57",
+      "src/domain/platformAdmin/domain/organizations/NativeAdminOrganizations.v2.graphql": "c6cd306aba8c9cae20a80d84b101a096a0f1eb1b0950b4ce0b25c152a51c56ba"
     },
-    "generation": "Stock codegen:v2 operation plugins scoped to the served SDL and KEPT document. The parkActor SDL is unchanged."
+    "generation": "Run pnpm run codegen:v2 with CODEGEN_V2_SCHEMA pointing at internal/adapter/graphql/schema/*.graphql from serverCommit."
   },
   "nativeSpaceDeletion": {
     "decision": "WP-W2D, spec 025 FR-001 and FR-008, FC-R1 and FC-R2: every delete control reads the preflight before one deleteSpace mutation.",

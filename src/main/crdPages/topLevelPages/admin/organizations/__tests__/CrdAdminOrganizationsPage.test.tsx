@@ -46,7 +46,7 @@ const baseReturn = {
       verified: true,
       accountId: 'a1',
       activeLicensePlanIds: ['free'],
-      orgPrivileges: ['READ', 'UPDATE', 'DELETE'],
+      orgPrivileges: ['READ', 'UPDATE', 'PARK_ACTOR_SCRUB'],
       verificationPrivileges: ['READ', 'VERIFY_ORGANIZATION'],
     },
     {
@@ -56,7 +56,7 @@ const baseReturn = {
       verified: false,
       accountId: 'a2',
       activeLicensePlanIds: [],
-      orgPrivileges: ['READ', 'UPDATE', 'DELETE'],
+      orgPrivileges: ['READ', 'UPDATE', 'PARK_ACTOR_SCRUB'],
       verificationPrivileges: ['READ', 'VERIFY_ORGANIZATION'],
     },
   ],
@@ -100,13 +100,14 @@ describe('CrdAdminOrganizationsPage', () => {
     expect(handleVerification).toHaveBeenCalledWith(expect.objectContaining({ id: 'o1' }));
   });
 
-  test('delete confirms then calls the hook onDelete', async () => {
+  test('an organization owner can scrub but cannot keep data', async () => {
     render(<CrdAdminOrganizationsPage />);
     await userEvent.click(screen.getAllByRole('button', { name: 'table.delete' })[0]);
     expect(onDelete).not.toHaveBeenCalled();
     const dialog = screen.getByRole('alertdialog');
+    expect(within(dialog).queryByRole('checkbox', { name: 'table.scrubActorOption' })).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'table.delete' }));
-    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 'o1' }));
+    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 'o1' }), 'SCRUB');
   });
 
   test('license-plans action opens the dialog and assign delegates to the hook', async () => {
@@ -141,7 +142,7 @@ describe('CrdAdminOrganizationsPage', () => {
           verified: true,
           accountId: 'a1',
           activeLicensePlanIds: ['free'],
-          orgPrivileges: ['READ', 'DELETE'],
+          orgPrivileges: ['READ', 'PARK_ACTOR_SCRUB'],
           verificationPrivileges: ['READ'],
         },
       ],

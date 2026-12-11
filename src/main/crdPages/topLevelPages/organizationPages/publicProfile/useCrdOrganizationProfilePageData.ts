@@ -6,7 +6,7 @@ import { usePublicProfileHosted } from '../../common/usePublicProfileHosted';
 
 export const useCrdOrganizationProfilePageData = () => {
   const { native: org, loading, unavailable, refresh, canReadUsers } = useOrganizationContext();
-  const { isAuthenticated, loadingMe } = useCurrentUserContext();
+  const { isAuthenticated, loadingMe, nativePlatformPrivileges } = useCurrentUserContext();
   const report = useApolloErrorHandler();
   const hosted = usePublicProfileHosted(org?.id, isAuthenticated);
   const references = facetLinks(org?.about.references).map(reference => ({
@@ -24,6 +24,7 @@ export const useCrdOrganizationProfilePageData = () => {
     org,
     isAuthenticated,
     loadingMe,
+    canKeepOrganizationData: nativePlatformPrivileges?.includes('PLATFORM_USERS_ADMIN') ?? false,
     references,
     accountResources: hosted.resources,
     hostedUnavailable: hosted.unavailable,

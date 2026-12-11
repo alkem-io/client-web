@@ -13,7 +13,7 @@ const mockEndKratosSsoSession = vi.fn();
 
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2DeleteAccountPreflightLazyQuery: () => [mockRunPreflight],
-  useV2ParkActorMutation: (options?: unknown) => {
+  useV2ScrubOwnUserMutation: (options?: unknown) => {
     mockUseDeleteUserMutation(options);
     return [mockDeleteUserMutation];
   },

@@ -1,7 +1,10 @@
 import { ApolloError } from '@apollo/client';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useV2DeleteAccountPreflightLazyQuery, useV2ParkActorMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import {
+  useV2DeleteAccountPreflightLazyQuery,
+  useV2ScrubOwnUserMutation,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import type { V2DeleteAccountPreflightQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import {
@@ -182,7 +185,7 @@ const useDeleteAccount = (userId: string | undefined, returnTabUrl: string): Use
   const [dialog, setDialog] = useState<DeleteAccountDialogState>({ kind: 'closed' });
 
   const [runPreflight] = useV2DeleteAccountPreflightLazyQuery({ fetchPolicy: 'network-only' });
-  const [parkActor] = useV2ParkActorMutation({ context: OWN_ERROR_HANDLING });
+  const [scrubOwnUser] = useV2ScrubOwnUserMutation({ context: OWN_ERROR_HANDLING });
   const { endKratosSsoSession } = useKratosLogout();
 
   const redirectToReauth = async (): Promise<void> => {
@@ -283,7 +286,7 @@ const useDeleteAccount = (userId: string | undefined, returnTabUrl: string): Use
     if (dialog.kind !== 'confirm' || !userId) return;
     setDialog({ ...dialog, deleting: true, error: false });
     try {
-      await parkActor({ variables: { id: userId } });
+      await scrubOwnUser({ variables: { id: userId } });
       navigate(AUTH_LOGOUT_PATH);
     } catch (error) {
       const code = graphQLErrorCode(error);
