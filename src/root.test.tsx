@@ -7,6 +7,7 @@ import {
   memberContext,
   memberFoundationTestData,
 } from '@/core/foundation/foundationTestData';
+import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
 
 // The default instance is read by the restored language resolution (App's LanguageOfferProvider, upstream #10682 ff.).
@@ -17,6 +18,17 @@ vi.mock('@/core/i18n/config', () => ({
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', changeLanguage: vi.fn() } }),
   Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
+}));
+
+vi.mock('@/main/userMessaging/ConversationEventsSubscriber', () => ({
+  ConversationEventsSubscriber: () => {
+    const { refetch } = useNativeFoundation();
+    return (
+      <button type="button" onClick={() => void refetch().catch(() => undefined)}>
+        Refresh foundation from chat subscriber
+      </button>
+    );
+  },
 }));
 
 const requests: { operationName: string; variables: unknown; credentials: RequestCredentials | undefined }[] = [];
@@ -272,6 +284,45 @@ describe('foundation root composition', () => {
     expect(requests.map(request => request.operationName).sort()).toEqual(['ExplorerRootSpaces', 'V2Foundation']);
     expect(refused).toEqual([]);
     expect(requests.every(request => request.credentials === 'include')).toBe(true);
+  });
+
+  it('keeps the chat subscriber mounted when an authenticated foundation refresh fails', async () => {
+    sessionActive = true;
+    window.history.replaceState({}, '', '/spaces');
+    const foundation = memberFoundationTestData();
+    const dataByOperation: Record<string, unknown> = {
+      NativeConfiguration: { config: foundation.config },
+      V2Foundation: foundation,
+      ExplorerRootSpaces: payload.data,
+    };
+    let refreshFails = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+        const refusal = refuseRestored(options);
+        if (refusal) return refusal;
+        const { operationName } = JSON.parse(String(options?.body)) as { operationName: string };
+        const data = dataByOperation[operationName];
+        if (!data) throw new Error(`Unexpected operation: ${operationName}`);
+        const body =
+          refreshFails && operationName === 'V2Foundation'
+            ? {
+                data: { ...foundation, viewer: { ...foundation.viewer, language: null } },
+                errors: [{ message: 'Viewer refresh failed', path: ['viewer', 'language'] }],
+              }
+            : { data };
+        return new Response(JSON.stringify({ ...body, extensions: { requestContext: memberContext } }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      })
+    );
+
+    render(<Root />);
+    const subscriber = await screen.findByRole('button', { name: 'Refresh foundation from chat subscriber' });
+    refreshFails = true;
+    await userEvent.click(subscriber);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Viewer refresh failed');
+    expect(screen.getByRole('button', { name: 'Refresh foundation from chat subscriber' })).toBe(subscriber);
   });
 
   it('loads shared configuration and foundation with the actual layout and cached explorer', async () => {

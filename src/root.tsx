@@ -61,7 +61,10 @@ const ConversationEventsSubscriber = lazyWithGlobalErrorHandler<object>(() =>
 
 function ChatSubscriberGate() {
   const { data } = useNativeFoundation();
-  if (!data?.viewer.session.authenticated) return null;
+  const authenticated = data?.viewer.session.authenticated ?? false;
+  const [hasAuthenticated, setHasAuthenticated] = useState(authenticated);
+  if (authenticated && !hasAuthenticated) setHasAuthenticated(true);
+  if (!hasAuthenticated) return null;
   return (
     <Suspense fallback={null}>
       <ConversationEventsSubscriber />
@@ -196,8 +199,8 @@ export default function Root() {
                                           {/* Always mounted, as upstream mounts it: the bell's unread count and its sound. */}
                                           <InAppNotificationCountSubscriber />
                                           <UnifiedChatProvider>
-                                            {/* Always mounted, as upstream mounts it: the chat sound, calls
-                                      and the online setting follow with the chat panel closed too. */}
+                                            {/* Keep chat sound, calls and online settings subscribed after sign-in,
+                                                including during foundation refreshes and with the chat panel closed. */}
                                             <ChatSubscriberGate />
                                             {/* Inside the chat and inbox providers, whose unread counts it shows. */}
                                             <UnreadTabBadge />
