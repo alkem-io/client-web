@@ -32,8 +32,8 @@ query NativeAdminOrganizations($first: Int!, $after: String, $search: String) {
   }
 }
 
-mutation NativeAdminParkOrganization($id: UUID!) {
-  parkActor(id: $id, mode: KEPT) {
+mutation NativeAdminParkOrganization($id: UUID!, $mode: ParkMode!) {
+  parkActor(id: $id, mode: $mode) {
     id
   }
 }

@@ -33,7 +33,10 @@
     "empty": "No se encontraron resultados.",
     "delete": "Eliminar",
     "deleteTitle": "¿Eliminar {{name}}?",
-    "deleteDescription": "Esta acción no se puede deshacer."
+    "deleteDescription": "Esta acción no se puede deshacer.",
+    "parkActorDescription": "El usuario o la organización pierde el acceso. Sus datos se conservan salvo que decidas eliminarlos.",
+    "scrubActorOption": "Eliminar permanentemente los datos personales",
+    "scrubActorDescription": "Los datos personales se eliminarán de forma permanente."
   },
   "columns": {
     "listed": "Listado",

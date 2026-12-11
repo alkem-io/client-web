@@ -1,4 +1,3 @@
-import { ApolloError } from '@apollo/client';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActorType, AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
@@ -46,8 +45,6 @@ export type OrgPendingConfirmation =
   | { kind: 'rejectApplication'; id: string; displayName: string }
   | { kind: 'revokeInvitation'; id: string; displayName: string }
   | { kind: 'revokePlatformInvitation'; id: string; displayName: string };
-
-const graphQLMessage = (error: unknown) => (error instanceof ApolloError ? error.graphQLErrors[0]?.message : undefined);
 
 /**
  * A transient `approving` / `accepting` row stays listed — the admin can see that the
@@ -185,7 +182,8 @@ export const useOrgAssociatesTabData = (organizationId: string): UseOrgAssociate
       members.loading
     )
   );
-  const [setRoles, { loading: updating }] = useSetSpaceCommunityRolesMutation();
+  // Every refusal of a role change is reported here, once: a role limit by its own copy, anything else by one toast.
+  const [setRoles, { loading: updating }] = useSetSpaceCommunityRolesMutation({ context: OWN_ERROR_HANDLING });
   const [roleLimitError, setRoleLimitError] = useState<'limitAdmin' | 'limitOwner' | 'minOwner' | undefined>(undefined);
   const [pendingConfirmation, setPendingConfirmation] = useState<OrgPendingConfirmation | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -195,7 +193,7 @@ export const useOrgAssociatesTabData = (organizationId: string): UseOrgAssociate
       await setRoles({ variables: { space: organizationId, actor: id, roles } });
       await members.refetch().catch(() => undefined);
     } catch (error) {
-      const limit = mapRoleLimitError(graphQLMessage(error));
+      const limit = mapRoleLimitError(error);
       if (limit) {
         if (removing) notify(t(`org.associates.errors.${limit}`), 'error');
         else setRoleLimitError(limit);

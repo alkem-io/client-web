@@ -16,6 +16,7 @@ import type { UpdateAboutInput } from '@/core/apollo/generated-v2/graphql-schema
 import { NativeErrorCode } from '@/core/apollo/hooks/nativeErrorWording';
 import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
+import { LONG_MARKDOWN_TEXT_LENGTH, SPACE_ABOUT_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type { ClassificationEntryData, ClassificationTemplateOptionData } from '@/crd/components/classification/types';
 import type { ImageCropConfig } from '@/crd/components/common/ImageCropDialog';
@@ -72,6 +73,8 @@ export type UseAboutTabDataResult = {
   referenceUploadAccept?: string;
   /** New references with a URL or description but no title — they block Save until titled. */
   untitledReferenceIds: string[];
+  /** Changed markdown sections that are over their limit; each blocks Save and shows its message. */
+  overLimitFields: ('what' | 'why' | 'who')[];
   /** Every field except the visuals is buffered and saved through the unsaved-changes bar (spec 045 FR-005a). */
   unsaved: TabUnsavedChanges;
 
@@ -137,6 +140,28 @@ function normalizeDisplayLabel(label: string) {
 
 const sameIds = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && [...a].sort().join('\u0000') === [...b].sort().join('\u0000');
+
+/**
+ * Client limits of the markdown sections, measured on the stored markdown. They drive each editor's
+ * progress ring and over-limit message, and withhold Save while any changed section is over its limit.
+ */
+export const ABOUT_MARKDOWN_MAX_LENGTH = {
+  what: LONG_MARKDOWN_TEXT_LENGTH,
+  why: SPACE_ABOUT_TEXT_LENGTH,
+  who: SPACE_ABOUT_TEXT_LENGTH,
+} as const;
+const MARKDOWN_FIELDS = ['what', 'why', 'who'] as const;
+
+/**
+ * The changed sections that are over their limit. An unchanged section is never flagged: text the server
+ * accepted earlier must not block saving an unrelated change.
+ */
+const overLimitMarkdownFields = (current: AboutFormValues | null, saved: AboutFormValues | null) =>
+  current && saved
+    ? MARKDOWN_FIELDS.filter(
+        field => current[field] !== saved[field] && current[field].length > ABOUT_MARKDOWN_MAX_LENGTH[field]
+      )
+    : [];
 
 const TEXT_FIELDS = ['name', 'tagline', 'what', 'why', 'who', 'city', 'country'] as const;
 
@@ -246,6 +271,16 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
   const untitledReferenceIds = (values?.references ?? [])
     .filter(r => isTempId(r.id) && !r.title.trim() && (r.uri.trim() || r.description.trim()))
     .map(r => r.id);
+
+  // A section over its limit blocks Save here, before any request: the server's own limits are larger
+  // (or its refusal generic), so the client never relies on them.
+  const overLimitFields = overLimitMarkdownFields(values, saved);
+  const saveBlockedReason =
+    overLimitFields.length > 0
+      ? tCommon('components.wysiwyg-editor.validation.maxLength')
+      : untitledReferenceIds.length > 0
+        ? t('about.references.titleRequired')
+        : undefined;
 
   // ────────────────── Local changes ──────────────────
 
@@ -708,6 +743,7 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
     const current = valuesRef.current;
     if (!current || !saved || unsavedCount === 0) return true;
     if (untitledReferenceIds.length > 0) return false;
+    if (overLimitMarkdownFields(current, saved).length > 0) return false;
     const { created, edited, removed } = referenceChanges;
     setSaving(true);
     setSaveError(null);
@@ -862,10 +898,12 @@ export function useAboutTabData(spaceId: string, spaceUrl: string, level: SpaceS
     onReferenceFileUpload,
     referenceUploadAccept,
     untitledReferenceIds,
+    overLimitFields,
     unsaved: withUploadGate(
       {
         count: unsavedCount,
-        canSave: untitledReferenceIds.length === 0,
+        canSave: untitledReferenceIds.length === 0 && overLimitFields.length === 0,
+        saveBlockedReason,
         saving,
         error: saveError,
         saveAll,

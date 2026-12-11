@@ -2,6 +2,7 @@ import { Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EndSentinel } from '@/crd/components/common/EndSentinel';
+import { ActorParkingDialog } from '@/crd/components/dialogs/ActorParkingDialog';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { SearchField } from '@/crd/forms/SearchField';
 import { cn } from '@/crd/lib/utils';
@@ -54,7 +55,8 @@ type AdminSearchableTableProps<Row extends AdminTableRow> = {
    * When provided, a Delete row action renders and fires `ConfirmationDialog`
    * (destructive) BEFORE calling `onDelete`. Omit for read-only lists.
    */
-  onDelete?: (row: Row) => void;
+  onDelete?: (row: Row, removeActorData?: boolean) => void;
+  actorParking?: 'admin' | 'owner';
   /** Per-row gate for the delete action (e.g. `Space.canUpdate`). */
   canDelete?: (row: Row) => boolean;
 
@@ -84,12 +86,14 @@ export function AdminSearchableTable<Row extends AdminTableRow>({
   fetchMore,
   rowActions,
   onDelete,
+  actorParking,
   canDelete,
   emptyLabel,
   className,
 }: AdminSearchableTableProps<Row>) {
   const { t } = useTranslation('crd-admin');
   const [pendingDelete, setPendingDelete] = useState<Row | null>(null);
+  const [removeActorData, setRemoveActorData] = useState(false);
 
   // Client-side "show more" state — reset only when the query changes (search
   // term / page size / mode), NOT on every render. Consumers pass a freshly
@@ -174,7 +178,10 @@ export function AdminSearchableTable<Row extends AdminTableRow>({
                             size="icon"
                             className="text-destructive hover:text-destructive"
                             aria-label={t('table.delete')}
-                            onClick={() => setPendingDelete(row)}
+                            onClick={() => {
+                              setRemoveActorData(false);
+                              setPendingDelete(row);
+                            }}
                           >
                             <Trash2 aria-hidden="true" className="size-4" />
                           </Button>
@@ -196,20 +203,37 @@ export function AdminSearchableTable<Row extends AdminTableRow>({
 
       <EndSentinel onVisible={canLoadMore && !loading ? handleLoadMore : undefined} />
 
-      <ConfirmationDialog
-        open={Boolean(pendingDelete)}
-        onOpenChange={open => {
-          if (!open) setPendingDelete(null);
-        }}
-        variant="destructive"
-        title={t('table.deleteTitle', { name: pendingDelete?.name ?? '' })}
-        description={t('table.deleteDescription')}
-        confirmLabel={t('table.delete')}
-        onConfirm={() => {
-          if (pendingDelete) onDelete?.(pendingDelete);
-          setPendingDelete(null);
-        }}
-      />
+      {pendingDelete && actorParking ? (
+        <ActorParkingDialog
+          open={true}
+          name={pendingDelete.name}
+          canKeepData={actorParking === 'admin'}
+          removeData={removeActorData}
+          onRemoveDataChange={event => setRemoveActorData(event.target.checked)}
+          onOpenChange={open => {
+            if (!open) setPendingDelete(null);
+          }}
+          onConfirm={() => {
+            onDelete?.(pendingDelete, removeActorData);
+            setPendingDelete(null);
+          }}
+        />
+      ) : (
+        <ConfirmationDialog
+          open={Boolean(pendingDelete)}
+          onOpenChange={open => {
+            if (!open) setPendingDelete(null);
+          }}
+          variant="destructive"
+          title={t('table.deleteTitle', { name: pendingDelete?.name ?? '' })}
+          description={t('table.deleteDescription')}
+          confirmLabel={t('table.delete')}
+          onConfirm={() => {
+            if (pendingDelete) onDelete?.(pendingDelete);
+            setPendingDelete(null);
+          }}
+        />
+      )}
     </div>
   );
 }

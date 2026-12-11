@@ -22,6 +22,7 @@ export type OrganizationPageHeroProps = {
   onSendMessage: ((messageText: string) => Promise<void>) | null;
   /** The viewer's Join / Apply / Respond / Pending / closed action, rendered beside Message. `undefined` renders nothing. */
   associateAction?: ReactNode;
+  parkingAction?: ReactNode;
 };
 
 export function OrganizationPageHero({
@@ -34,6 +35,7 @@ export function OrganizationPageHero({
   settingsHref,
   onSendMessage,
   associateAction,
+  parkingAction,
 }: OrganizationPageHeroProps) {
   const { t } = useTranslation('crd-profilePages');
 
@@ -100,6 +102,7 @@ export function OrganizationPageHero({
                   </a>
                 </Button>
               ) : null}
+              {parkingAction}
             </div>
           </div>
         </div>

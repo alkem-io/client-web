@@ -97,9 +97,6 @@ export function DeleteAccountCard({
       >
         {dialog.kind === 'confirm' ? (
           <div className="flex flex-col gap-2">
-            <p className="text-caption text-muted-foreground">
-              {t('user.security.deleteAccount.confirm.dataRemovalNotice')}
-            </p>
             <Label htmlFor="delete-account-typed-name">
               {t('user.security.deleteAccount.confirm.instructions', { name: displayName })}
             </Label>

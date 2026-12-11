@@ -1,10 +1,12 @@
 import { History, Mail, Pencil, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ParkMode } from '@/core/apollo/generated-v2/graphql-schema';
 import useNavigate from '@/core/routing/useNavigate';
 import { AdminSearchableTable } from '@/crd/components/admin/AdminSearchableTable';
 import { AccountLicensePlansDialog } from '@/crd/components/admin/licensePlans/AccountLicensePlansDialog';
 import { Button } from '@/crd/primitives/button';
+import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { useLicensePlanAuthority } from '@/domain/platformAdmin/domain/licensing/useCanManageLicensePlans';
 import useAdminGlobalUserList from '@/domain/platformAdmin/domain/users/useAdminGlobalUserList';
 import { useAdminAccessGuard } from '../useAdminAccessGuard';
@@ -21,7 +23,8 @@ const CrdAdminUsersPage = () => {
   const navigate = useNavigate();
   // The email-change capability, not admin-area access: `adminUserEmailChange`
   // is gated on PLATFORM_USERS_ADMIN at its own resolver (F8's defect shape).
-  const { canChangeUserEmail, canReadEmailChangeHistory } = useAdminAccessGuard();
+  const { canChangeUserEmail, canReadEmailChangeHistory, canParkKeepingData } = useAdminAccessGuard();
+  const { userModel } = useCurrentUserContext();
   const { allowed: canManageLicensePlans, unavailable: plansUnavailable } = useLicensePlanAuthority();
   const {
     userList,
@@ -123,7 +126,11 @@ const CrdAdminUsersPage = () => {
             )}
           </>
         )}
-        onDelete={row => onDelete({ id: row.id, value: row.name, url: row.url })}
+        actorParking="admin"
+        canDelete={row => canParkKeepingData && row.id !== userModel?.id}
+        onDelete={(row, removeActorData) =>
+          onDelete({ id: row.id, value: row.name, url: row.url }, removeActorData ? ParkMode.Scrub : ParkMode.Kept)
+        }
       />
 
       <AccountLicensePlansDialog

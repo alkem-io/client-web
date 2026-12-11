@@ -1,0 +1,6 @@
+mutation V2ScrubOwnUser($id: UUID!) {
+  parkActor(id: $id, mode: SCRUB) {
+    id
+    mode
+  }
+}
