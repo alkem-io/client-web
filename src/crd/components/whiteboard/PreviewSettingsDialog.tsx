@@ -79,7 +79,7 @@ export function PreviewSettingsDialog({
                 key={mode}
                 type="button"
                 onClick={handlers[mode]}
-                disabled={loading}
+                disabled={loadingAuto || loadingCrop}
                 className={cn(
                   'flex items-start gap-3 w-full rounded-lg border p-4 text-left transition-colors cursor-pointer',
                   'hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',

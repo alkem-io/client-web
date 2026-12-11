@@ -638,6 +638,7 @@ export type DocumentKeySpecifier = (
   | 'can'
   | 'contentFile'
   | 'contentVersion'
+  | 'createdBy'
   | 'docType'
   | 'draftExpiresAt'
   | 'engine'
@@ -645,6 +646,7 @@ export type DocumentKeySpecifier = (
   | 'id'
   | 'offers'
   | 'preview'
+  | 'previewSettings'
   | 'role'
   | 'saveServiceAvailable'
   | 'updatePolicy'
@@ -659,6 +661,7 @@ export type DocumentFieldPolicy = {
   can?: FieldPolicy<any> | FieldReadFunction<any>;
   contentFile?: FieldPolicy<any> | FieldReadFunction<any>;
   contentVersion?: FieldPolicy<any> | FieldReadFunction<any>;
+  createdBy?: FieldPolicy<any> | FieldReadFunction<any>;
   docType?: FieldPolicy<any> | FieldReadFunction<any>;
   draftExpiresAt?: FieldPolicy<any> | FieldReadFunction<any>;
   engine?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -666,6 +669,7 @@ export type DocumentFieldPolicy = {
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   offers?: FieldPolicy<any> | FieldReadFunction<any>;
   preview?: FieldPolicy<any> | FieldReadFunction<any>;
+  previewSettings?: FieldPolicy<any> | FieldReadFunction<any>;
   role?: FieldPolicy<any> | FieldReadFunction<any>;
   saveServiceAvailable?: FieldPolicy<any> | FieldReadFunction<any>;
   updatePolicy?: FieldPolicy<any> | FieldReadFunction<any>;

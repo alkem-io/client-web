@@ -1,10 +1,28 @@
-query DocumentCollaborationMetadata($id: UUID!, $withUpdatedAt: Boolean!) {
+query DocumentCollaborationMetadata($id: UUID!, $withWhiteboardSettings: Boolean!) {
   node(id: $id) {
     id
     ... on Document {
       updatePolicy
-      updatedAt @include(if: $withUpdatedAt)
+      createdBy {
+        id
+        url
+        about {
+          displayName
+        }
+      }
+      updatedAt @include(if: $withWhiteboardSettings)
+      previewSettings @include(if: $withWhiteboardSettings)
+      can @include(if: $withWhiteboardSettings) {
+        rename
+      }
     }
+  }
+}
+
+mutation UpdateWhiteboardPreviewSettings($id: UUID!, $settings: JSON!) {
+  updateDocument(id: $id, settings: $settings) {
+    id
+    previewSettings
   }
 }
 

@@ -18,16 +18,16 @@
     "homeData": "61086fe425274f70344f4b786c206e98b53fc92e",
     "settings": "320228189ed758e1ba21d95b66cd9607e695f221 source changes already present in newer exact71f8; never overwrite those pages with older WIP"
   },
-  "serverCommit": "2946f1155c252ddda78e158d97cf4a5188a0909c",
+  "serverCommit": "2a699793647e27e3dee92c3cb954a122c6d60279",
   "schemaPath": "internal/adapter/graphql/schema/*.graphql from alkem-io/server-go as served at schemaComposition.served",
   "schemaFiles": {
-    "internal/adapter/graphql/schema/actors.graphql": "00b7f546a6a30895eb6cbc9d40a89e717c60deb02169244d90ee1a49311fd210",
+    "internal/adapter/graphql/schema/actors.graphql": "c04df5fbc5d16ec467eb95327b5982273efa09af7b7b9dd5ae3de30925b0466f",
     "internal/adapter/graphql/schema/admin.graphql": "546b34568b0c2c00833f45ca32f37858864e743e4d718cdfc09eb557a0f5720e",
     "internal/adapter/graphql/schema/boot.graphql": "b5d624d1aa89c410d155005baeeca02d9de8d8e98554d04e4dfc093e355eed55",
     "internal/adapter/graphql/schema/catalogue_writes.graphql": "e49760a8fe843a8264249d674b21f9c8fdd87a38057c418dc796b7c7240f780a",
     "internal/adapter/graphql/schema/connections.gen.graphql": "ab3ce5f308396adb3b33fd078f401e235541a534dc72c2e272836290b4539ca8",
     "internal/adapter/graphql/schema/creations.graphql": "aa67459ff351b8d307a0472691fcf15930c8a82d1f66746f6da4d22af61e9004",
-    "internal/adapter/graphql/schema/document_faces.graphql": "5a86f327e2b5a83e9ddd9c2f73eb68b805fc39fc2beb7d5be6f7f849c55f49aa",
+    "internal/adapter/graphql/schema/document_faces.graphql": "a7383741e125efdc64502f2ede71d6495a11cea48cc35db220c5aa121a6fc8fd",
     "internal/adapter/graphql/schema/files.graphql": "880742b581a9ed4d484a33c290fc9d8f301f582485e8c41a0763901a56e1d09a",
     "internal/adapter/graphql/schema/forums.graphql": "6fea58e3e863feb0abf0850e6a496b5a99e64af67016aeef013b79d7854dc34b",
     "internal/adapter/graphql/schema/membership.graphql": "bb28fa6a1ed12a792fffa2ace62a64fe86c3ba5658a57e26769a2e45da5feb96",
@@ -57,7 +57,7 @@
     "src/domain/collaboration/memo/MemoManager/MemoDocument.v2.graphql": "6b2a9b89051b06f014395afa298215e241ac4ab79f89a5e24fed83d3eb506295",
     "src/domain/collaboration/poll/graphql/pollSubscriptions.v2.graphql": "bf38ea01f5a1f616a563807ee68e7cb0fb536a948ae4999d46397a4252fb73e9",
     "src/domain/collaboration/post/PostDetail.v2.graphql": "60c1cd26d411c03086ade451e4c8692e7fc2c7622ae080301fa382559d69623e",
-    "src/domain/collaboration/realTimeCollaboration/CollaborationSettings/DocumentCollaborationMetadata.v2.graphql": "eaa8ee2afb3002381e4294c028d398f84fa93654915f4df0ffe71444d830b7b9",
+    "src/domain/collaboration/realTimeCollaboration/CollaborationSettings/DocumentCollaborationMetadata.v2.graphql": "c83ac80335cdd970a4b40d05c373565405768ceed745645584e40db2c24ad730",
     "src/domain/collaboration/whiteboard/guestAccess/PublicWhiteboard.v2.graphql": "141174531c0dd735f790a82dcce2ec2e6fc847be70a68b82159b75e1042cabec",
     "src/domain/collaboration/whiteboard/guestAccess/WhiteboardGuestOffers.v2.graphql": "cde3526b265c1e022d480a78ef5f4bb6e09b59f99b3d44bbcdf18a62e357b207",
     "src/domain/communication/messaging/ContactMessage.v2.graphql": "b53e995c06dfae0b427c5d79d239d9afed38eff351c20343b2a6bcf1d0d6c1b7",
@@ -152,7 +152,7 @@
     "src/main/crdPages/search/SearchOverlay.v2.graphql": "98bbb39b25a4b90f7dabb200c39dda07109b5043e253c756ee5a956cae653e73",
     "src/main/crdPages/space/callout/CalloutSelectionWrites.v2.graphql": "b6c90f1af4f0d4a5e1fca1c7098538b4eeb33258f8cddd608934d7c06c6f0468",
     "src/main/crdPages/space/hooks/FlowStateSearch.v2.graphql": "bf0bc9f296af8814de44ba01b71527e3e2e448aeddd9d1c4b4ac710ee6675fe0",
-    "src/main/crdPages/templates/ManagedTemplates.v2.graphql": "df9fe0203c910482d22a926d7d174e302e4e1132a9c7b55b3ebae7735fadc507",
+    "src/main/crdPages/templates/ManagedTemplates.v2.graphql": "841caacd98aef50f75480c6646a16bcde299cac3f709ad4e895e3239f2c9b058",
     "src/main/crdPages/topLevelPages/admin/authorizationPolicies/NativeAccessInspection.v2.graphql": "135551ae2e72049af4fba39184ab47954cf44a745ae36a2ff9dc1e1caaa83d0f",
     "src/main/crdPages/topLevelPages/organizationPages/form/OrganizationEdit.v2.graphql": "6ccb8df09417ba1a2cbb8b1b2e03a8301181e9817b96e888e4222842ebb5c75e",
     "src/main/crdPages/topLevelPages/organizationPages/settings/membership/OrganizationMemberships.v2.graphql": "cdeb6157287517a7ee6e68fb2812cd9b7d8270c9aa739e443591dc34f5114a2e",
@@ -167,9 +167,9 @@
     "src/main/crdPages/space/callout/CalloutEditableSelection.v2.graphql": "54ad289711c4ac95248941a81889e9f80d345df79cc114b3d07102ec524ab18f"
   },
   "outputs": {
-    "src/core/apollo/generated-v2/apollo-helpers.ts": "c0107718f0e181ed54e2b00a1406c76aa1bb1b629799acf04326f4368fad194f",
-    "src/core/apollo/generated-v2/apollo-hooks.ts": "4a6a0e66a8f6c1f4985bb60477c8189f1314a615e26ff9693d5727222cad055f",
-    "src/core/apollo/generated-v2/graphql-schema.ts": "1ccce5607576554be61fe32fb2b1b6554b50a5e23b1020e74a603ab3bccee1a7",
+    "src/core/apollo/generated-v2/apollo-helpers.ts": "615c65bb834b0a7d4ac3b1efeeeefde5207db880c6dc14ab9dceb7c62708614a",
+    "src/core/apollo/generated-v2/apollo-hooks.ts": "626bdb31701c9a9f51ffe777ef63dafe87c33fdf933e2c1a45767ee712fb13d7",
+    "src/core/apollo/generated-v2/graphql-schema.ts": "7783e6bc098c1aded54b8f8d49379e7208c2273979c2ba809bc4f0ae746bd2f6",
     "src/core/apollo/generated-v2/legacy-vocabulary.ts": "6a27a8f49ac14e150b8df9451f38a1ec38eba1b4af9a23943cfbeda716a102d2",
     "src/core/apollo/generated-v2/possible-types.ts": "636ea3a8ac57a5fdf259d5f48067de112b64550697699eb5de037e9548af74a9"
   },
@@ -431,7 +431,7 @@
   },
   "schemaComposition": {
     "status": "No held extension: WP-W2D serves deleteSpace (see nativeSpaceDeletion). The updateTemplate argument overlay and server-file overrides below describe historical generation inputs only.",
-    "served": "alkem-io/server-go commit 2946f1155c252ddda78e158d97cf4a5188a0909c. The authoritative SHA-256 is c6092c54222ace043242e9c0582439609517285e8ae5f45bbec93a7bb22c0417, computed from the 24 files in schemaFiles concatenated in sorted filename order.",
+    "served": "alkem-io/server-go commit 2a699793647e27e3dee92c3cb954a122c6d60279. The authoritative SHA-256 is 26d269bc1cd034e35b575009cf928b549d674991dd5a9ea77f0a1f7cc0297e84, computed from the 24 files in schemaFiles concatenated in sorted filename order.",
     "otherServers": {
       "Forum read (rf1-forum-read)": {
         "serverCommit": "8f5509aa6cd3d38e8890434f461932413a2e9b99",

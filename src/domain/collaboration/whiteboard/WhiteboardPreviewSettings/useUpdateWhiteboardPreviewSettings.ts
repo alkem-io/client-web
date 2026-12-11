@@ -1,19 +1,28 @@
 import { useTranslation } from 'react-i18next';
-import type { WhiteboardPreviewSettings } from '@/core/apollo/generated/graphql-schema';
-import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
+import { useUpdateWhiteboardPreviewSettingsMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useNotification } from '@/core/ui/notifications/useNotification';
+import type { WhiteboardPreviewSettings } from './WhiteboardPreviewSettingsModel';
 
-/**
- * The preview viewport the collaboration service renders the whiteboard preview from. The server serves no write of it
- * yet (deferred to the next wave), so choosing a preview mode or crop says the action is not available yet and sends
- * nothing; the client never uploads a preview, the collaboration service renders it.
- */
-const useUpdateWhiteboardPreviewSettings = () => {
+const useUpdateWhiteboardPreviewSettings = (id: string | undefined) => {
   const { t } = useTranslation();
   const notify = useNotification();
 
-  const updateWhiteboardPreviewSettings = async (_previewSettings: WhiteboardPreviewSettings) => {
-    notify(t(NOT_AVAILABLE_YET_KEY), 'error');
+  const [updateDocument] = useUpdateWhiteboardPreviewSettingsMutation();
+
+  const updateWhiteboardPreviewSettings = async ({ mode, coordinates }: WhiteboardPreviewSettings) => {
+    if (!id) return false;
+    try {
+      await updateDocument({
+        variables: {
+          id,
+          settings: { previewSettings: { mode: mode.toLowerCase(), ...(coordinates && { coordinates }) } },
+        },
+      });
+      return true;
+    } catch {
+      notify(t('apollo.errors.generic'), 'error');
+      return false;
+    }
   };
 
   return { updateWhiteboardPreviewSettings };
