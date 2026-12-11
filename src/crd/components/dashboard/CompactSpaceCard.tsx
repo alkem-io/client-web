@@ -1,6 +1,7 @@
 import { Lock, Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
+import { isPlainLeftClick } from '@/crd/lib/isPlainLeftClick';
 import { cn, fileImageSize } from '@/crd/lib/utils';
 import { Skeleton } from '@/crd/primitives/skeleton';
 
@@ -19,6 +20,8 @@ export type CompactSpaceCardData = {
 
 type CompactSpaceCardProps = CompactSpaceCardData & {
   onPinClick?: () => void;
+  /** Opens the space inside the app. Without it the card is a plain link and the browser loads the page anew. */
+  onClick?: (href: string) => void;
   className?: string;
 };
 
@@ -31,6 +34,7 @@ export function CompactSpaceCard({
   initials,
   color,
   onPinClick,
+  onClick,
   className,
 }: CompactSpaceCardProps) {
   const { t } = useTranslation('crd-dashboard');
@@ -40,6 +44,12 @@ export function CompactSpaceCard({
   return (
     <a
       href={href}
+      onClick={event => {
+        // A modified click keeps the link's own behaviour (open in a new tab or window).
+        if (!onClick || !isPlainLeftClick(event)) return;
+        event.preventDefault();
+        onClick(href);
+      }}
       className={cn(
         // `min-w-0` is essential: as a grid item, the card defaults to
         // `min-width: auto` (= min-content). The body row's avatar + truncating

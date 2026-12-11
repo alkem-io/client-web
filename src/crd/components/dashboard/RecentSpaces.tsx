@@ -18,6 +18,8 @@ type RecentSpacesProps = {
   maxItems?: number;
   onExploreAllClick?: () => void;
   onPinClick?: () => void;
+  /** Opens a space inside the app; see `CompactSpaceCard`. */
+  onSpaceClick?: (href: string) => void;
   className?: string;
 };
 
@@ -33,6 +35,7 @@ export function RecentSpaces({
   maxItems = 4,
   onExploreAllClick,
   onPinClick,
+  onSpaceClick,
   className,
 }: RecentSpacesProps) {
   const { t } = useTranslation('crd-dashboard');
@@ -77,7 +80,11 @@ export function RecentSpaces({
             )}
             {visibleSpaces.map(space => (
               <li key={space.id}>
-                <CompactSpaceCard {...space} onPinClick={space.isHomeSpace ? onPinClick : undefined} />
+                <CompactSpaceCard
+                  {...space}
+                  onPinClick={space.isHomeSpace ? onPinClick : undefined}
+                  onClick={onSpaceClick}
+                />
               </li>
             ))}
           </>
