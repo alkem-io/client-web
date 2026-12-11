@@ -12,6 +12,9 @@ const EXISTING_KEYS = new Set([
   'apollo.errors.generic',
   'apollo.errors.userMessages.authorization.forbiddenPolicy',
   'apollo.errors.userMessages.operations.operationNotAllowed',
+  'apollo.errors.ORGANIZATION_ADMIN_LIMIT_REACHED',
+  'apollo.errors.ORGANIZATION_OWNER_LIMIT_REACHED',
+  'apollo.errors.ORGANIZATION_OWNER_REQUIRED',
 ]);
 
 vi.mock('react-i18next', () => ({
@@ -303,6 +306,24 @@ describe('native server codes in the legacy wording', () => {
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify).toHaveBeenCalledWith('apollo.errors.userMessages.operations.notAvailableYet', 'error', undefined);
   });
+
+  // As server-go sends them, e.g. when the last Owner leaves an organisation from their own Organizations tab.
+  it.each([
+    ['ORGANIZATION_ADMIN_LIMIT_REACHED', 'admin', 6, 'the maximum for organization role "admin" is 6'],
+    ['ORGANIZATION_OWNER_LIMIT_REACHED', 'owner', 3, 'the maximum for organization role "owner" is 3'],
+    ['ORGANIZATION_OWNER_REQUIRED', 'owner', 1, 'the minimum for organization role "owner" is 1'],
+  ])(
+    'shows the %s refusal once, in its own translation, without the English server text',
+    (code, role, limit, message) => {
+      useApolloErrorHandler()({
+        networkError: null,
+        graphQLErrors: [{ message, path: ['leave'], extensions: { code, role, limit } }],
+        clientErrors: [],
+      } as never);
+      expect(notify).toHaveBeenCalledTimes(1);
+      expect(notify).toHaveBeenCalledWith(`apollo.errors.${code}`, 'error', undefined);
+    }
+  );
 
   it('shows a VALIDATION field message as legacy showed a BAD_USER_INPUT message', () => {
     useApolloErrorHandler()(graphQLError('VALIDATION', 'blueprint.nodes/profile/tagline: at most 128 characters'));
