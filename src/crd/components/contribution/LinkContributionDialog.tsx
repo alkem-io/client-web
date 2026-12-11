@@ -60,8 +60,12 @@ function normalizeLinkUrl(url: string): string | undefined {
   const trimmed = url.trim();
   if (/^\/api\/files\/[^\s]+$/i.test(trimmed)) return trimmed;
   if (!trimmed || /[\s\\]/.test(trimmed) || trimmed.startsWith('/')) return;
-  if (!/^https?:\/\//i.test(trimmed) && trimmed.includes('://')) return;
-  if (isValidHttpUrl(trimmed)) return ensureHttps(trimmed);
+  const hasScheme = /^[a-z][a-z\d+.-]*:/i.test(trimmed);
+  const hasHostAndPort = /^(?:localhost|(?:[a-z\d-]+\.)+[a-z\d-]+):\d+(?:[/?#]|$)/i.test(trimmed);
+  const bare = !hasScheme || hasHostAndPort;
+  if (bare && /^[^/?#]*@/.test(trimmed)) return;
+  const normalized = bare ? ensureHttps(trimmed) : trimmed;
+  if (/^https?:\/\//i.test(normalized) && isValidHttpUrl(normalized)) return normalized;
 }
 
 let rowIdCounter = 0;
@@ -194,7 +198,7 @@ function LinkCreateDialog({
       let urlError: string | undefined;
       let nameError: string | undefined;
       if (!url) {
-        urlError = t('callout.linkUrlInvalid');
+        urlError = t('validation.urlInvalid');
         valid = false;
       }
       if (!trimmedName) {
@@ -438,7 +442,7 @@ function LinkEditDialog({
     const trimmedName = displayName.trim();
     let valid = true;
     if (!normalizedUrl) {
-      setUrlError(t('callout.linkUrlInvalid'));
+      setUrlError(t('validation.urlInvalid'));
       valid = false;
     } else {
       setUrlError(undefined);

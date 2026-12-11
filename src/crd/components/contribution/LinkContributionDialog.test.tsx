@@ -59,6 +59,7 @@ const renderCreate = (onFileUpload?: RowFileUpload, props: { open?: boolean; sav
 describe('LinkContributionDialog — create mode', () => {
   test.each([
     [' example.org/path ', 'https://example.org/path'],
+    ['example.org:8443/path', 'https://example.org:8443/path'],
     ['/api/files/01940000-0000-7000-8000-000000000000', '/api/files/01940000-0000-7000-8000-000000000000'],
   ])('submits %s as %s', async (input, url) => {
     const user = userEvent.setup();
@@ -68,14 +69,18 @@ describe('LinkContributionDialog — create mode', () => {
     expect(onSubmit).toHaveBeenCalledWith([{ url, displayName: 'callout.linkDefaultName', description: '' }]);
   });
 
-  test('does not turn a non-HTTP scheme into a web address', async () => {
-    const user = userEvent.setup();
-    const { onSubmit } = renderCreate();
-    await user.type(urlInputs()[0], 'ftp://example.org');
-    await user.click(createButton());
-    expect(screen.getByText('callout.linkUrlInvalid')).toBeInTheDocument();
-    expect(onSubmit).not.toHaveBeenCalled();
-  });
+  test.each(['ftp://example.org', 'mailto:a@b.co', 'http:', 'a@b.co'])(
+    'keeps invalid web address %s as entered',
+    async input => {
+      const user = userEvent.setup();
+      const { onSubmit } = renderCreate();
+      await user.type(urlInputs()[0], input);
+      await user.click(createButton());
+      expect(screen.getByText('validation.urlInvalid')).toBeInTheDocument();
+      expect(urlInputs()[0]).toHaveValue(input);
+      expect(onSubmit).not.toHaveBeenCalled();
+    }
+  );
   test('a one-file pick sets that row URL and its title to the full file name', async () => {
     const { upload, calls } = createControlledUpload();
     renderCreate(upload);

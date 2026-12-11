@@ -8,7 +8,7 @@ vi.mock('react-i18next', () => ({
 }));
 vi.mock('@/crd/primitives/avatar');
 
-const renderDialog = () =>
+const renderDialog = (searchQuery = '', searchResults: { id: string; displayName: string }[] = []) =>
   render(
     <GroupSettingsDialog
       open={true}
@@ -19,9 +19,9 @@ const renderDialog = () =>
         { id: 'ann', name: 'Ann', presence: 'busy', statusMessage: 'Back at 3' },
         { id: 'bob', name: 'Bob', presence: 'unknown' },
       ]}
-      searchQuery=""
+      searchQuery={searchQuery}
       onSearchChange={vi.fn()}
-      searchResults={[]}
+      searchResults={searchResults}
       onAddMember={vi.fn()}
       onRemoveMember={vi.fn()}
       onLeaveGroup={vi.fn()}
@@ -51,6 +51,13 @@ describe('GroupSettingsDialog members', () => {
     expect(within(rowOf('Bob')).queryByRole('img')).not.toBeInTheDocument();
     // The name column holds the name line alone.
     expect(screen.getByText('Bob').parentElement?.children).toHaveLength(1);
+  });
+
+  test('the add-member results expand within the group settings dialog', () => {
+    renderDialog('ali', [{ id: 'alice', displayName: 'Alice' }]);
+    const results = screen.getByRole('button', { name: /Alice/ }).closest('ul');
+    expect(results).toHaveClass('overflow-y-auto');
+    expect(results?.parentElement).not.toHaveClass('absolute');
   });
 });
 

@@ -218,6 +218,15 @@ describe('CalloutFormConnector — over-long description feedback', () => {
     );
   });
 
+  test('shows why a memo and task board cannot be published together', () => {
+    const form = openForm();
+    fireEvent.click(screen.getByRole('radio', { name: 'callout.memo' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'create.option' }));
+    form.publish();
+    expect(screen.getByText('validation.taskBoardFraming')).toHaveAttribute('role', 'alert');
+    expect(handleCreateCallout).not.toHaveBeenCalled();
+  });
+
   test('the footer is blocked with the description-too-long hint while over the limit', () => {
     const form = openForm();
     expect(screen.getByRole('button', { name: /forms\.publish/i })).not.toHaveAttribute('aria-describedby');
