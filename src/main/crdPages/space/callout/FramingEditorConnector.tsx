@@ -332,22 +332,18 @@ type DraftInlineWhiteboardPreviewProps = {
   previewImageUrl: string | undefined;
   imageAlt: string;
   disabled: boolean;
-  /** Times the draft editor has closed; each close re-reads the preview the server renders from the saved content. */
-  editorClosures: number;
 };
 
 /** Prefers the draft's own stored preview once a draft exists. */
 const DraftInlineWhiteboardPreview = ({
   draftWhiteboardID,
   previewImageUrl,
-  editorClosures,
   ...props
 }: DraftInlineWhiteboardPreviewProps) =>
   draftWhiteboardID ? (
     <StoredDraftInlineWhiteboardPreview
       draftWhiteboardID={draftWhiteboardID}
       previewImageUrl={previewImageUrl}
-      editorClosures={editorClosures}
       {...props}
     />
   ) : (
@@ -357,10 +353,9 @@ const DraftInlineWhiteboardPreview = ({
 const StoredDraftInlineWhiteboardPreview = ({
   draftWhiteboardID,
   previewImageUrl,
-  editorClosures,
   ...props
 }: DraftInlineWhiteboardPreviewProps & { draftWhiteboardID: string }) => {
-  const draftPreviewUrl = useWhiteboardDraftPreviewUrl(draftWhiteboardID, editorClosures);
+  const draftPreviewUrl = useWhiteboardDraftPreviewUrl(draftWhiteboardID);
   return <InlineWhiteboardPreview previewImageUrl={draftPreviewUrl ?? previewImageUrl} {...props} />;
 };
 
@@ -444,7 +439,6 @@ export function FramingEditorConnector({
   const [statusConfirmOpen, setStatusConfirmOpen] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<'open' | 'closed' | null>(null);
   const [whiteboardEditorOpen, setWhiteboardEditorOpen] = useState(false);
-  const [whiteboardEditorClosures, setWhiteboardEditorClosures] = useState(0);
   const [memoDialogOpen, setMemoDialogOpen] = useState(false);
   // Feature 025: search query state for the contributor picker. Must live at
   // function top-level (Rules of Hooks — no hooks inside switch cases). The
@@ -513,16 +507,12 @@ export function FramingEditorConnector({
             previewImageUrl={whiteboardPreviewUrl ?? whiteboardPreviewServerUrl}
             imageAlt={whiteboardTitle || t('callout.whiteboard')}
             disabled={!whiteboardDraft || whiteboardDraft.loading}
-            editorClosures={whiteboardEditorClosures}
           />
           {whiteboardEditorOpen && whiteboardDraft?.handle && (
             <WhiteboardDraftEditor
               whiteboardID={whiteboardDraft.handle.whiteboardID}
               displayName={whiteboardTitle || t('callout.whiteboard')}
-              onClose={() => {
-                setWhiteboardEditorOpen(false);
-                setWhiteboardEditorClosures(count => count + 1);
-              }}
+              onClose={() => setWhiteboardEditorOpen(false)}
             />
           )}
         </>

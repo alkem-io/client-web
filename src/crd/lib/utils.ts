@@ -40,11 +40,14 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+const FILE_URL = /^\/api\/files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\?(v=[0-9a-z]+))?$/i;
+
+/** The file id of a served file address; the address may carry the version of a file replaced in place (`?v=`). */
 export function fileIdFromUrl(url: string | undefined) {
-  return /^\/api\/files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(url?.trim() ?? '')?.[1];
+  return FILE_URL.exec(url?.trim() ?? '')?.[1];
 }
 
 export function fileImageSize(url: string | undefined, size: 'small' | 'card' | 'screen') {
-  const file = fileIdFromUrl(url);
-  return file ? `/api/files/${file}?size=${size}` : url;
+  const [, file, version] = FILE_URL.exec(url?.trim() ?? '') ?? [];
+  return file ? `/api/files/${file}?size=${size}${version ? `&${version}` : ''}` : url;
 }

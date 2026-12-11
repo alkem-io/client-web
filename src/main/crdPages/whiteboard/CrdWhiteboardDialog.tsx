@@ -1,3 +1,4 @@
+import { useApolloClient } from '@apollo/client';
 import type { ExcalidrawImperativeAPI } from '@excalidraw-yjs/excalidraw/types';
 import { Formik } from 'formik';
 import type { FormikProps } from 'formik/dist/types';
@@ -43,6 +44,7 @@ import createFallbackWhiteboardPreview from '@/domain/collaboration/whiteboard/W
 import getWhiteboardPreviewImage from '@/domain/collaboration/whiteboard/WhiteboardVisuals/getWhiteboardPreviewImage';
 import type { PreviewImageDimensions } from '@/domain/collaboration/whiteboard/WhiteboardVisuals/WhiteboardPreviewImagesModels';
 import { WhiteboardPreviewVisualDimensions } from '@/domain/collaboration/whiteboard/WhiteboardVisuals/WhiteboardVisualsDimensions';
+import { watchDocumentPreview } from '@/domain/collaboration/whiteboard/watchDocumentPreview';
 import { useWhiteboardAssetAdapter } from '@/domain/common/whiteboard/excalidraw/assetAdapter/useWhiteboardAssetAdapter';
 import CollaborativeExcalidrawWrapper, {
   type CollabAPI,
@@ -194,6 +196,7 @@ const CrdWhiteboardDialog = ({
   const { t: tWb } = useTranslation('crd-whiteboard');
   const notify = useNotification();
   const { evictFromCache } = useApolloCache();
+  const apolloClient = useApolloClient();
   const { whiteboard } = entities;
   useRegisterFullscreenEditor(options.show);
   const { isAuthenticated } = useAuthenticationContext();
@@ -300,6 +303,8 @@ const CrdWhiteboardDialog = ({
         },
         teardown: () => {
           evictFromCache(whiteboard?.id, 'Whiteboard');
+          // The server renders the preview from the content this close made durable.
+          if (canRequestDurability && whiteboard?.id) void watchDocumentPreview(apolloClient, whiteboard.id);
           actions.onCancel();
         },
       });
