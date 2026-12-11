@@ -15,6 +15,11 @@ export type ClassificationCardinality = 'SINGLE_SELECT' | 'MULTI_SELECT';
 export type ClassificationValueData = {
   id: string;
   label: string;
+  /**
+   * The author's own id for this value, where the source carries one. It is what a template's value keeps across
+   * edits; selections always refer to `id`.
+   */
+  key?: string;
 };
 
 /** One vocabulary group on a Space's About — the spec's "a Classification". */
