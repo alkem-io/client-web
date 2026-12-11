@@ -1,5 +1,7 @@
+import { ApolloError } from '@apollo/client';
 import type { RoleName } from '@/core/apollo/generated/graphql-schema';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { AlkemioGraphqlErrorCode } from '@/main/constants/errors';
 
 export type OrgAssociateRow = {
   id: string;
@@ -77,29 +79,22 @@ export const mapUsersInRolesToAssociateRows = (
 
 export type RoleLimitErrorKind = 'limitAdmin' | 'limitOwner' | 'minOwner';
 
-/**
- * The server's `RoleSetPolicyRoleLimitsException` text (`role.set.service.ts`), e.g.
- * `Max limit of users reached for role 'admin': 6, cannot assign new user.` /
- * `Min limit of users reached for role 'owner': 1, cannot remove user.`. The role token is
- * the enum VALUE (lower-case), so it is matched case-insensitively — an upper-case variant
- * would silently fall through to a generic failure otherwise.
- */
-const ROLE_LIMIT_MESSAGE = /\b(Max|Min) limit\b.*?\brole '([\w-]+)'/i;
+const ROLE_LIMIT_KIND_BY_CODE: Record<string, RoleLimitErrorKind> = {
+  [AlkemioGraphqlErrorCode.ORGANIZATION_ADMIN_LIMIT_REACHED]: 'limitAdmin',
+  [AlkemioGraphqlErrorCode.ORGANIZATION_OWNER_LIMIT_REACHED]: 'limitOwner',
+  [AlkemioGraphqlErrorCode.ORGANIZATION_OWNER_REQUIRED]: 'minOwner',
+};
 
-/** Maps a role-limit refusal to the readable copy key naming the limit, never a generic failure. */
-export const mapRoleLimitError = (message: string | undefined): RoleLimitErrorKind | undefined => {
-  if (!message) return undefined;
-  const match = ROLE_LIMIT_MESSAGE.exec(message);
-  if (!match) {
-    if (/at least \d+ holder\(s\) of owner required/i.test(message)) return 'minOwner';
-    const capacity = /^(admin|owner): membership role capacity reached/i.exec(message);
-    if (capacity) return capacity[1].toLowerCase() === 'admin' ? 'limitAdmin' : 'limitOwner';
-    return undefined;
+/**
+ * Maps a refused role change to the readable copy key naming the limit it hit. The server names
+ * each limit with its own `extensions.code`; the message text is never read, so the server can
+ * reword it freely. Any other refusal (a plain conflict, a validation failure) is not a role limit.
+ */
+export const mapRoleLimitError = (error: unknown): RoleLimitErrorKind | undefined => {
+  if (!(error instanceof ApolloError)) return undefined;
+  for (const { extensions } of error.graphQLErrors) {
+    const code = extensions?.code;
+    if (typeof code === 'string' && Object.hasOwn(ROLE_LIMIT_KIND_BY_CODE, code)) return ROLE_LIMIT_KIND_BY_CODE[code];
   }
-  const bound = match[1].toLowerCase();
-  const role = match[2].toLowerCase();
-  if (bound === 'max' && role === 'admin') return 'limitAdmin';
-  if (bound === 'max' && role === 'owner') return 'limitOwner';
-  if (bound === 'min' && role === 'owner') return 'minOwner';
   return undefined;
 };
