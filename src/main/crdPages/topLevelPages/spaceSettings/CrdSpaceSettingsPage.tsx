@@ -434,6 +434,7 @@ export default function CrdSpaceSettingsPage() {
                   onCityFocus={cities.onRequest}
                   disabled={about.unsaved.saving}
                   markdownMaxLengthByField={ABOUT_MARKDOWN_MAX_LENGTH}
+                  overLimitFields={about.overLimitFields}
                   onChange={about.onChange}
                   onUploadAvatar={about.onUploadAvatar}
                   onUploadPageBanner={about.onUploadPageBanner}

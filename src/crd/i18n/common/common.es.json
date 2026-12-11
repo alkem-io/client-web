@@ -1108,7 +1108,7 @@
         "table": {}
       },
       "validation": {
-        "maxLength": "This text exceeds the length limits for this field."
+        "maxLength": "Este texto supera la longitud máxima permitida para este campo."
       }
     }
   },

@@ -38,11 +38,10 @@ export type SpaceSettingsAboutViewProps = AboutFormValues & {
   onCityFocus?: () => void;
   /** Locks every field while the tab's changes are being saved (spec 045 FR-025d). */
   disabled?: boolean;
-  /**
-   * Character limits of the markdown sections; each turns on that editor's progress ring and, once the
-   * text is over it, the inline over-limit message.
-   */
+  /** Character limits of the markdown sections; each turns on that editor's progress ring. */
   markdownMaxLengthByField?: Partial<Record<'what' | 'why' | 'who', number>>;
+  /** Changed sections that are over their limit — each shows the over-limit message. */
+  overLimitFields?: readonly ('what' | 'why' | 'who')[];
   onChange: (patch: Partial<AboutFormValues>) => void;
   onUploadAvatar: (file: File) => void;
   onUploadPageBanner: (file: File) => void;
@@ -91,6 +90,7 @@ export function SpaceSettingsAboutView(props: SpaceSettingsAboutViewProps) {
     previewCard,
     disabled = false,
     markdownMaxLengthByField,
+    overLimitFields = [],
     onChange,
     onUploadAvatar,
     onUploadPageBanner,
@@ -261,9 +261,8 @@ export function SpaceSettingsAboutView(props: SpaceSettingsAboutViewProps) {
         >
           <div className="space-y-6">
             {(['what', 'why', 'who'] as const).map(field => {
-              // Same measure as the ring and the Save gate: the length of the stored markdown.
               const maxLength = markdownMaxLengthByField?.[field];
-              const overLimit = maxLength !== undefined && props[field].length > maxLength;
+              const overLimit = maxLength !== undefined && overLimitFields.includes(field);
               return (
                 <div key={field} id={field === 'what' ? undefined : field} className="scroll-mt-32">
                   <FieldLabel>{t(`about.${field}.title`)}</FieldLabel>

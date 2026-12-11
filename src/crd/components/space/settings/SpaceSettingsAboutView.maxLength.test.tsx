@@ -71,7 +71,7 @@ describe('SpaceSettingsAboutView — markdown limits', () => {
     expect(editorFor('who-value')).toMatchObject({ maxLength: 32000 });
   });
 
-  test('shows the over-limit message on each section that is over its own limit, and only there', () => {
+  test('shows the over-limit message on each section flagged as over its limit, and only there', () => {
     const limits = { what: 50000, why: 32000, who: 32000 };
     const overLimit = 'components.wysiwyg-editor.validation.maxLength';
     const text = (length: number) => 'x'.repeat(length);
@@ -84,12 +84,12 @@ describe('SpaceSettingsAboutView — markdown limits', () => {
         why={text(32001)}
         who={text(32000)}
         markdownMaxLengthByField={limits}
+        overLimitFields={['what', 'why']}
       />
     );
 
     expect(editorFor(text(50001)).error).toBe(overLimit);
     expect(editorFor(text(32001)).error).toBe(overLimit);
-    // Exactly at the limit is still allowed.
     expect(editorFor(text(32000)).error).toBeUndefined();
   });
 });
