@@ -10,7 +10,7 @@ const editorProps = vi.fn();
 
 // Tiptap is heavy in jsdom; only the props handed to each editor matter here.
 vi.mock('@/crd/forms/markdown/MarkdownEditor', () => ({
-  MarkdownEditor: (props: { value: string; maxLength?: number }) => {
+  MarkdownEditor: (props: { value: string; maxLength?: number; error?: string }) => {
     editorProps(props);
     return null;
   },
@@ -69,5 +69,27 @@ describe('SpaceSettingsAboutView — markdown limits', () => {
     expect(editorFor('what-value')).toMatchObject({ maxLength: 50000 });
     expect(editorFor('why-value')).toMatchObject({ maxLength: 32000 });
     expect(editorFor('who-value')).toMatchObject({ maxLength: 32000 });
+  });
+
+  test('shows the over-limit message on each section that is over its own limit, and only there', () => {
+    const limits = { what: 50000, why: 32000, who: 32000 };
+    const overLimit = 'components.wysiwyg-editor.validation.maxLength';
+    const text = (length: number) => 'x'.repeat(length);
+    editorProps.mockClear();
+
+    render(
+      <SpaceSettingsAboutView
+        {...baseProps}
+        what={text(50001)}
+        why={text(32001)}
+        who={text(32000)}
+        markdownMaxLengthByField={limits}
+      />
+    );
+
+    expect(editorFor(text(50001)).error).toBe(overLimit);
+    expect(editorFor(text(32001)).error).toBe(overLimit);
+    // Exactly at the limit is still allowed.
+    expect(editorFor(text(32000)).error).toBeUndefined();
   });
 });
