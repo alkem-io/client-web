@@ -9,7 +9,7 @@ type InlineWhiteboardPreviewBaseProps = {
   imageAlt?: string;
   /**
    * Rendered thumbnail of the saved whiteboard content — in create mode the
-   * draft's stored preview, which the editor uploads when it closes.
+   * draft's stored preview, which the server renders after the editor closes.
    */
   previewImageUrl?: string;
   disabled?: boolean;
