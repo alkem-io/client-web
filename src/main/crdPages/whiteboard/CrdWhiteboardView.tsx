@@ -68,6 +68,8 @@ const CrdWhiteboardView = ({
     lastSuccessfulSavedDate,
     setLastSuccessfulSavedDate,
     updatePolicy,
+    documentOwner,
+    previewSettings,
     hasUpdatePrivileges,
     hasUpdateContentPrivileges,
     hasDeletePrivileges,
@@ -91,7 +93,13 @@ const CrdWhiteboardView = ({
   return (
     <Suspense fallback={<Loading />}>
       <CrdWhiteboardDialog
-        entities={{ whiteboard: whiteboard && { ...whiteboard, contentUpdatePolicy: updatePolicy } }}
+        entities={{
+          whiteboard: whiteboard && {
+            ...whiteboard,
+            contentUpdatePolicy: updatePolicy,
+            previewSettings: previewSettings ?? whiteboard.previewSettings,
+          },
+        }}
         lastSuccessfulSavedDate={lastSuccessfulSavedDate}
         actions={{
           onCancel: handleCancel,
@@ -138,6 +146,7 @@ const CrdWhiteboardView = ({
                     <CrdCollaborationSettings
                       element={whiteboard}
                       elementType="whiteboard"
+                      documentOwner={documentOwner}
                       updatePolicy={updatePolicy}
                       guestAccessEnabled={guestAccess.enabled}
                     />

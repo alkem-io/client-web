@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import { GroupSettingsDialog } from './GroupSettingsDialog';
+import { NewChatDialog } from './NewChatDialog';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -51,4 +52,27 @@ describe('GroupSettingsDialog members', () => {
     // The name column holds the name line alone.
     expect(screen.getByText('Bob').parentElement?.children).toHaveLength(1);
   });
+});
+
+test('new chat search expands the dialog to show matches and lets the user add a match', () => {
+  const onSelect = vi.fn();
+  const match = { id: 'alice', displayName: 'Alice' };
+  render(
+    <NewChatDialog
+      open={true}
+      onOpenChange={vi.fn()}
+      selectedUsers={[]}
+      searchResults={[match]}
+      searchQuery="ali"
+      onSearchChange={vi.fn()}
+      onSelect={onSelect}
+      onRemove={vi.fn()}
+      onCreate={vi.fn()}
+    />
+  );
+  const results = within(screen.getByRole('dialog')).getByRole('list');
+  expect(results.parentElement).not.toHaveClass('absolute');
+  expect(results).toHaveClass('overflow-y-auto');
+  within(results).getByRole('button', { name: /Alice/ }).click();
+  expect(onSelect).toHaveBeenCalledWith(match);
 });

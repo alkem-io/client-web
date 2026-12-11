@@ -178,6 +178,18 @@ describe('CalloutFormConnector — over-long description feedback', () => {
     expect(screen.getByText(MAX_LENGTH_MESSAGE)).toBeInTheDocument();
   });
 
+  test('a duplicate poll option refusal shows the same wording as the form validation once', async () => {
+    handleCreateCallout.mockRejectedValueOnce(
+      new ApolloError({
+        graphQLErrors: [{ message: 'poll options must be unique', extensions: { code: 'DUPLICATE_POLL_OPTION' } }],
+      })
+    );
+    openForm().publish();
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledExactlyOnceWith('formForm.validation.optionsDuplicate', 'error')
+    );
+  });
+
   test('the footer is blocked with the description-too-long hint while over the limit', () => {
     const form = openForm();
     expect(screen.getByRole('button', { name: /forms\.publish/i })).not.toHaveAttribute('aria-describedby');

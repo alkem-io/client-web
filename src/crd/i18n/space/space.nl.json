@@ -578,6 +578,7 @@
     "maxMid": "Moet {{count}} tekens of minder zijn",
     "maxMarkdown": "Moet {{count}} tekens of minder zijn",
     "minPollOptions": "Minimaal {{count}} opties zijn vereist",
+    "taskBoardFraming": "Een takenbord kan niet worden gecombineerd met toegevoegde inhoud in het bericht. Verwijder de toegevoegde inhoud of kies een ander reactietype.",
     "maxPollOptions": "Maximaal {{count}} opties zijn toegestaan",
     "pollOptionRequired": "Optietekst is verplicht",
     "referenceTitleRequired": "Titel is verplicht wanneer een URL is opgegeven",

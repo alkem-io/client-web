@@ -57,6 +57,25 @@ const renderCreate = (onFileUpload?: RowFileUpload, props: { open?: boolean; sav
 };
 
 describe('LinkContributionDialog — create mode', () => {
+  test.each([
+    [' example.org/path ', 'https://example.org/path'],
+    ['/api/files/01940000-0000-7000-8000-000000000000', '/api/files/01940000-0000-7000-8000-000000000000'],
+  ])('submits %s as %s', async (input, url) => {
+    const user = userEvent.setup();
+    const { onSubmit } = renderCreate();
+    await user.type(urlInputs()[0], input);
+    await user.click(createButton());
+    expect(onSubmit).toHaveBeenCalledWith([{ url, displayName: 'callout.linkDefaultName', description: '' }]);
+  });
+
+  test('does not turn a non-HTTP scheme into a web address', async () => {
+    const user = userEvent.setup();
+    const { onSubmit } = renderCreate();
+    await user.type(urlInputs()[0], 'ftp://example.org');
+    await user.click(createButton());
+    expect(screen.getByText('callout.linkUrlInvalid')).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
   test('a one-file pick sets that row URL and its title to the full file name', async () => {
     const { upload, calls } = createControlledUpload();
     renderCreate(upload);
@@ -341,6 +360,24 @@ describe('LinkContributionDialog — create mode', () => {
 });
 
 describe('LinkContributionDialog — edit mode', () => {
+  test('saves a bare address with https', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <LinkContributionDialog
+        mode="edit"
+        open={true}
+        onOpenChange={vi.fn()}
+        onSubmit={onSubmit}
+        initialValues={{ url: 'https://old.example', displayName: 'Link', description: '' }}
+      />
+    );
+    await user.clear(urlInputs()[0]);
+    await user.type(urlInputs()[0], 'new.example');
+    await user.click(screen.getByRole('button', { name: 'callout.linkSave' }));
+    expect(onSubmit).toHaveBeenCalledWith({ url: 'https://new.example', displayName: 'Link', description: '' });
+  });
+
   const renderEdit = (
     onFileUpload: RowFileUpload,
     initialValues: { url: string; displayName: string },

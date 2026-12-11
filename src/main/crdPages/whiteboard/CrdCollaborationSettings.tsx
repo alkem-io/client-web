@@ -18,6 +18,7 @@ type CrdCollaborationSettingsProps = {
       })
     | undefined;
   elementType: 'whiteboard' | 'memo';
+  documentOwner?: { about?: { displayName?: string | null } | null; url?: string | null } | null;
   updatePolicy?: UpdatePolicy;
   guestAccessEnabled?: boolean;
 };
@@ -27,6 +28,7 @@ const OPTIONS_ORDER = [UpdatePolicy.Contributors, UpdatePolicy.Admins, UpdatePol
 export function CrdCollaborationSettings({
   element,
   elementType,
+  documentOwner,
   updatePolicy,
   guestAccessEnabled,
 }: CrdCollaborationSettingsProps) {
@@ -44,13 +46,11 @@ export function CrdCollaborationSettings({
   };
 
   const elementName = t(`common.${elementType}`);
-  const owner = element?.createdBy?.profile
-    ? {
-        displayName: element.createdBy.profile.displayName,
-        avatarUrl: element.createdBy.profile.avatar?.uri,
-        url: element.createdBy.profile.url,
-      }
-    : undefined;
+  const legacyOwner = element?.createdBy?.profile;
+  const ownerName = documentOwner?.about?.displayName;
+  const owner = ownerName
+    ? { displayName: ownerName, url: documentOwner?.url ?? undefined }
+    : legacyOwner && { displayName: legacyOwner.displayName, avatarUrl: legacyOwner.avatar?.uri, url: legacyOwner.url };
 
   const options = OPTIONS_ORDER.map(option => ({
     value: option,

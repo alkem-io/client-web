@@ -578,6 +578,7 @@
     "maxMid": "Doit contenir au maximum {{count}} caractères",
     "maxMarkdown": "Doit contenir au maximum {{count}} caractères",
     "minPollOptions": "Au moins {{count}} options sont requises",
+    "taskBoardFraming": "Un tableau de tâches ne peut pas être combiné avec du contenu ajouté à la publication. Retirez le contenu ajouté ou choisissez un autre type de réponse.",
     "maxPollOptions": "Au maximum {{count}} options sont autorisées",
     "pollOptionRequired": "Le texte de l'option est obligatoire",
     "referenceTitleRequired": "Le titre est obligatoire lorsqu'une URL est fournie",
