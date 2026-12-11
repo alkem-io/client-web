@@ -999,6 +999,7 @@ function CalloutDetailDialogLayer({
         calloutId={callout.id}
         contributionId={memoContributionId}
         memoId={memoId}
+        title={responses.find(response => response.id === memoContributionId)?.about.displayName ?? undefined}
         refreshAfterSigningAttemptId={refreshAfterSigningAttemptId}
         editorMountKey={restoringAttemptId}
         onEditorMounted={handleRestoredEditorMounted}
@@ -1063,6 +1064,7 @@ function CalloutDetailDialogLayer({
       <CrdMemoDialog
         open={true}
         memoId={framingMemoId}
+        fallbackTitle={callout.framing.profile.displayName}
         isContribution={false}
         refreshAfterSigningAttemptId={refreshAfterSigningAttemptId}
         signingOrigin={{ kind: 'framing', calloutId: callout.id }}

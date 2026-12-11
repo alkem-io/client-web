@@ -28,7 +28,13 @@ const mocks = vi.hoisted(() => ({
   lastSigningDialogProps: undefined as MemoSigningDialogProps | undefined,
   memo: undefined as MemoDocumentModel | undefined,
   displayName: undefined as
-    | { readOnly: boolean; onEdit: () => void; onChange: (value: string) => void; onSave: () => void }
+    | {
+        displayName: string;
+        readOnly: boolean;
+        onEdit: () => void;
+        onChange: (value: string) => void;
+        onSave: () => void;
+      }
     | undefined,
   renameMutation: vi.fn(),
   footerOwner: undefined as { name: string; url?: string } | undefined,
@@ -301,5 +307,23 @@ describe('CrdMemoDialog Download PDF action', () => {
     mocks.memo = readerMemo();
     renderDialog();
     expect(mocks.footerOwner).toEqual({ name: 'memo.footer.ownerNotAvailable' });
+  });
+
+  it('titles the dialog with the served document name', () => {
+    mocks.memo = readerMemo();
+    render(<CrdMemoDialog open={true} memoId="memo-1" fallbackTitle="Holding post" onClose={vi.fn()} />);
+    expect(mocks.displayName?.displayName).toBe('Board decision');
+  });
+
+  it('titles a memo that serves no name of its own with the post or response that holds it', () => {
+    mocks.memo = { ...readerMemo(), displayName: '' };
+    render(<CrdMemoDialog open={true} memoId="memo-1" fallbackTitle="Holding post" onClose={vi.fn()} />);
+    expect(mocks.displayName?.displayName).toBe('Holding post');
+  });
+
+  it('never leaves the title empty when neither the document nor the caller names the memo', () => {
+    mocks.memo = { ...readerMemo(), displayName: '' };
+    renderDialog();
+    expect(mocks.displayName?.displayName).toBe('framing.memo');
   });
 });

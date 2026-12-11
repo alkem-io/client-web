@@ -528,6 +528,7 @@ function LazyCalloutItemContent({
         <CrdMemoDialog
           open={true}
           memoId={framingMemoId}
+          fallbackTitle={callout.framing.profile.displayName}
           isContribution={false}
           signingOrigin={{ kind: 'framing', calloutId: callout.id }}
           onClose={handleFramingMemoClose}
