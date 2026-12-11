@@ -212,6 +212,33 @@ describe('CrdOrgMembershipTab', () => {
     expect(mockNotify).toHaveBeenCalledTimes(1);
   });
 
+  it('shows its own text exactly once, never the generic validation wording, when the membership is already gone', async () => {
+    // The native server's answer to a leave for a Space the organization holds no role in any more:
+    // a bare VALIDATION on the `leave` field, with no reason beyond "invalid".
+    mockLeave.mockRejectedValue(
+      new ApolloError({
+        graphQLErrors: [
+          {
+            message: 'invalid',
+            path: ['leave'],
+            locations: [{ line: 2, column: 3 }],
+            extensions: { code: 'VALIDATION', errorId: 'c0ffee00' },
+          },
+        ],
+      })
+    );
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    renderTab();
+
+    await openLeaveDialogFor(user, 1);
+    await user.click(screen.getByRole('button', { name: en.leave.dialogConfirm }));
+
+    await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(en.leave.forbidden, 'error'));
+    expect(mockNotify).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(mockRefetch).toHaveBeenCalled();
+  });
+
   it('warns that leaving also leaves every subspace and gives up Lead', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderTab();

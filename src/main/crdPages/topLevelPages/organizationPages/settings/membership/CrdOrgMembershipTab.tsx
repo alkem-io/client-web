@@ -2,6 +2,7 @@ import type { ApolloError } from '@apollo/client';
 import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useV2OrganizationMembershipsTabQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { NativeErrorCode } from '@/core/apollo/hooks/nativeErrorWording';
 import { isApolloAuthorizationError, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
@@ -12,6 +13,15 @@ import { useOrganizationContext } from '@/domain/community/organization/hooks/us
 import { filterMemberships } from '../../../userPages/settings/membership/userMembershipMapper';
 import { mapOrgMembershipRows } from './orgMembershipMapper';
 import useOrgMembershipTabData from './useOrgMembershipTabData';
+
+/**
+ * The server refuses a leave with a bare VALIDATION when the organization holds no role in that
+ * Space any more (it left, or was removed, since the list loaded). The code carries no reason a
+ * person can act on, and its generic wording ("Input validation error.") says nothing about leaving.
+ */
+const isLeaveNoLongerPossible = (error: ApolloError | undefined) =>
+  isApolloAuthorizationError(error) ||
+  Boolean(error?.graphQLErrors?.some(graphQLError => graphQLError.extensions?.code === NativeErrorCode.VALIDATION));
 
 /**
  * Integration page for the organization Membership tab: the Spaces and
@@ -70,10 +80,11 @@ const CrdOrgMembershipTab = () => {
       await state.onConfirmLeave();
       notify(t('org.membership.leave.success'), 'success');
     } catch (error) {
-      // The Space may be gone, or only the organization's own admins and owners
-      // (or the Space's admins) may remove it; retrying fixes neither, so say so.
+      // The Space or the membership may be gone, or only the organization's own
+      // admins and owners (or the Space's admins) may remove it; retrying fixes
+      // none of these, so say so.
       notify(
-        isApolloAuthorizationError(error as ApolloError)
+        isLeaveNoLongerPossible(error as ApolloError)
           ? t('org.membership.leave.forbidden')
           : serverErrorMessage(error, t('org.membership.leave.error')),
         'error'
