@@ -29,11 +29,21 @@ vi.mock('react-i18next', () => ({
 const markdownEditorProps = vi.fn();
 
 vi.mock('@/crd/forms/markdown/MarkdownEditor', () => ({
-  MarkdownEditor: (props: { value: string; onChange: (next: string) => void; maxLength?: number; error?: string }) => {
+  MarkdownEditor: (props: {
+    value: string;
+    onChange: (next: string) => void;
+    maxLength?: number;
+    error?: string;
+    placeholder?: string;
+  }) => {
     markdownEditorProps(props);
     return (
       <>
-        <textarea aria-label="description-editor" value={props.value} onChange={e => props.onChange(e.target.value)} />
+        <textarea
+          aria-label={props.placeholder === 'framing.memoPlaceholder' ? 'memo-editor' : 'description-editor'}
+          value={props.value}
+          onChange={e => props.onChange(e.target.value)}
+        />
         {props.error && <p aria-live="polite">{props.error}</p>}
       </>
     );
@@ -128,7 +138,9 @@ vi.mock('../hooks/useCrdSpaceContributors', () => ({
   useCrdSpaceContributors: () => ({ defaultType: undefined, getCards: () => [] }),
 }));
 
-vi.mock('./FramingEditorConnector', () => ({ FramingEditorConnector: () => null }));
+vi.mock('@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraftPreviewUrl', () => ({
+  useWhiteboardDraftPreviewUrl: () => undefined,
+}));
 vi.mock('./ResponseDefaultsConnector', () => ({ ResponseDefaultsConnector: () => null }));
 vi.mock('./TemplateImportConnector', () => ({ TemplateImportConnector: () => null }));
 
@@ -187,6 +199,22 @@ describe('CalloutFormConnector — over-long description feedback', () => {
     openForm().publish();
     await waitFor(() =>
       expect(notify).toHaveBeenCalledExactlyOnceWith('formForm.validation.optionsDuplicate', 'error')
+    );
+  });
+
+  test('publishes the text typed in a new post memo', async () => {
+    const form = openForm();
+    fireEvent.click(screen.getByRole('radio', { name: 'callout.memo' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'memo-editor' }), { target: { value: 'Notes for tomorrow' } });
+    form.publish();
+
+    await waitFor(() =>
+      expect(handleCreateCallout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          framing: expect.objectContaining({ memo: expect.objectContaining({ markdown: 'Notes for tomorrow' }) }),
+        }),
+        undefined
+      )
     );
   });
 
