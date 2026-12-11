@@ -93,7 +93,8 @@ export function NotificationItem({ notification, onClick, onRead, onUnread, onAr
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:opacity-100"
+                // Always shown on touch screens, which cannot hover; revealed on hover or focus where there is a pointer.
+                className="h-7 w-7 text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:opacity-100"
                 aria-label={t('notifications.actions.menu')}
                 onClick={e => e.stopPropagation()}
               >
