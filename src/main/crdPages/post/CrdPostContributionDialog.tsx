@@ -517,9 +517,10 @@ export function CrdPostContributionDialog({
           className={cn(
             'flex flex-col overflow-hidden',
             // Full screen on a small screen, like the chat panel. No duration: the height
-            // follows the on-screen keyboard and must not lag behind it.
+            // follows the on-screen keyboard and must not lag behind it. No height cap either:
+            // the base dialog's would leave a strip of the page showing along the bottom.
             isSmallScreen
-              ? 'inset-0 max-w-none translate-x-0 translate-y-0 rounded-none border-none p-4 duration-0'
+              ? 'inset-0 max-w-none max-h-none translate-x-0 translate-y-0 rounded-none border-none p-4 duration-0'
               : 'sm:max-w-3xl max-h-[90vh]',
             contentClassName
           )}

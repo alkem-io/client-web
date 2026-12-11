@@ -660,9 +660,11 @@ describe('CrdPostContributionDialog — full screen on a small screen', () => {
       'translate-x-0',
       'translate-y-0',
       'rounded-none',
-      'border-none'
+      'border-none',
+      // Without this the base dialog's margin below itself leaves a strip of the page showing.
+      'max-h-none'
     );
-    expect(dialog).not.toHaveClass('top-[50%]', 'left-[50%]', 'max-h-[90vh]');
+    expect(dialog).not.toHaveClass('top-[50%]', 'left-[50%]', 'max-h-[90vh]', 'max-h-[calc(100dvh-2rem)]');
     expect(dialog.querySelector('.lucide-x')).toBeNull();
     expect(backArrow()).toHaveAccessibleName('calloutDialog.close');
 
