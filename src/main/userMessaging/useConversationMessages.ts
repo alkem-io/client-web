@@ -1,4 +1,4 @@
-import { nonMemberActorIds, toConversationMessage } from './matrix/toConversationMessage';
+import { mentionedActorIds, nonMemberActorIds, toConversationMessage } from './matrix/toConversationMessage';
 import { useActorProfiles } from './matrix/useActorProfiles';
 import { useConversationTimeline } from './matrix/useConversationTimeline';
 import type { ConversationMember } from './models';
@@ -24,7 +24,7 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
   } = useConversationTimeline(conversation?.roomId ?? null, conversation?.isGroup ?? false);
   const client = useMatrixClient();
   const members = conversation?.members ?? [];
-  const otherProfiles = useActorProfiles(nonMemberActorIds(parsed, members));
+  const otherProfiles = useActorProfiles([...nonMemberActorIds(parsed, members), ...mentionedActorIds(parsed)], true);
 
   const loadMedia = client
     ? (id: string, signal: AbortSignal, rendition?: 'screen') => downloadNativeRoomMedia(client, id, signal, rendition)

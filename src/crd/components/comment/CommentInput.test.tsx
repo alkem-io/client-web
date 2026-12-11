@@ -667,3 +667,31 @@ describe('CommentInput mention list placement', () => {
     expect(list.style.maxWidth).toBe('190px');
   });
 });
+
+describe('CommentInput mention of a name with Markdown characters', () => {
+  const NAME = 'Od]d [N](a)*me';
+
+  test('picking the person writes one escaped mention and shows the name as it is', async () => {
+    const Harness = () => {
+      const [value, setValue] = useState('');
+      return (
+        <>
+          <output>{value}</output>
+          <CommentInput
+            onSubmit={vi.fn()}
+            value={value}
+            onValueChange={setValue}
+            mentionSearch={async () => [{ id: '/user/odd', displayName: NAME }]}
+          />
+        </>
+      );
+    };
+    render(<Harness />);
+    fireEvent.change(getTextarea(), { target: { value: '@od', selectionStart: 3, selectionEnd: 3 } });
+    fireEvent.select(getTextarea());
+    fireEvent.click(await screen.findByText(NAME));
+
+    expect(screen.getByRole('status')).toHaveTextContent('[@Od\\]d \\[N\\]\\(a\\)\\*me](/user/odd)');
+    expect(getTextarea().value).toBe(`@${NAME} `);
+  });
+});

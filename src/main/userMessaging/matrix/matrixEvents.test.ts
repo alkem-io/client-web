@@ -436,3 +436,87 @@ describe('group calls', () => {
     expect(projectMessages([started(1_000)], HS, { inGroup: true })).toEqual([]);
   });
 });
+
+describe('projectMessages — mentions written by another Matrix client', () => {
+  const pill = (userId: string, label: string) => `<a href="https://matrix.to/#/${userId}">${label}</a>`;
+  const mentionsIn = (content: Record<string, unknown>) =>
+    projectMessages(
+      [event('m.room.message', { msgtype: 'm.text', format: 'org.matrix.custom.html', ...content })],
+      HS
+    )[0]?.mentions;
+
+  it('reads the user pills that m.mentions also names, in order, with the text the body carries', () => {
+    expect(
+      mentionsIn({
+        body: 'Bob & Co: ask Alice',
+        formatted_body: `${pill(BOB, 'Bob &amp; Co')}: ask ${pill(encodeURIComponent(ALICE), 'Alice')}`,
+        'm.mentions': { user_ids: [ALICE, BOB] },
+      })
+    ).toEqual([
+      { userId: BOB, label: 'Bob & Co' },
+      { userId: ALICE, label: 'Alice' },
+    ]);
+  });
+
+  it('reads none from a message that has no HTML or no m.mentions, as Alkemio sends it', () => {
+    expect(mentionsIn({ body: 'hi [@Bob](/user/bob)', 'm.mentions': { user_ids: [BOB] } })).toBeUndefined();
+    expect(mentionsIn({ body: 'Bob', formatted_body: pill(BOB, 'Bob') })).toBeUndefined();
+    expect(
+      mentionsIn({ body: 'Bob', format: 'other', formatted_body: pill(BOB, 'Bob'), 'm.mentions': { user_ids: [BOB] } })
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ['a link m.mentions does not name', pill(BOB, 'Bob'), [ALICE]],
+    ['a user on another homeserver', pill('@bob-id:evil.example', 'Bob'), ['@bob-id:evil.example']],
+    ['a room link', pill('!room:matrix.alkem.io', 'Bob'), ['!room:matrix.alkem.io']],
+    ['a javascript: link', `<a href="javascript:alert(1)">Bob</a>`, [BOB]],
+    ['a link that only starts like a pill', `<a href="https://matrix.to.evil.example/#/${BOB}">Bob</a>`, [BOB]],
+    ['a pill with a path after the user', `<a href="https://matrix.to/#/${BOB}/../x">Bob</a>`, [BOB]],
+    ['a pill with extra attributes', `<a href="https://matrix.to/#/${BOB}" onclick="x()">Bob</a>`, [BOB]],
+    ['a pill with markup for a label', pill(BOB, '<script>alert(1)</script>'), [BOB]],
+    ['a pill with markup in its label', pill(BOB, 'Bob<img src=x onerror=alert(1)>'), [BOB]],
+    ['a pill with an empty label', pill(BOB, ' '), [BOB]],
+    ['a broken percent escape', `<a href="https://matrix.to/#/%E0%A4%A">Bob</a>`, [BOB]],
+    ['user ids that are not strings', pill(BOB, 'Bob'), [{ toString: () => BOB }]],
+    ['user ids that are not a list', pill(BOB, 'Bob'), BOB],
+  ])('ignores %s', (_case, formatted_body, user_ids) => {
+    expect(mentionsIn({ body: 'Bob', formatted_body, 'm.mentions': { user_ids } })).toBeUndefined();
+  });
+
+  it('carries only the label of a pill out of hostile HTML, never the HTML', () => {
+    const [message] = projectMessages(
+      [
+        event('m.room.message', {
+          msgtype: 'm.text',
+          body: 'Bob look',
+          format: 'org.matrix.custom.html',
+          formatted_body: `<script>alert(1)</script><img src=x onerror=alert(1)>${pill(BOB, 'Bob')} <a href="javascript:alert(1)">look</a>`,
+          'm.mentions': { user_ids: [BOB] },
+        }),
+      ],
+      HS
+    );
+    expect(message.body).toBe('Bob look');
+    expect(message.mentions).toEqual([{ userId: BOB, label: 'Bob' }]);
+    expect(JSON.stringify(message)).not.toMatch(/script|onerror|javascript/);
+  });
+
+  it('an edit brings its own mentions', () => {
+    const original = event('m.room.message', {
+      msgtype: 'm.text',
+      body: 'Bob hi',
+      format: 'org.matrix.custom.html',
+      formatted_body: `${pill(BOB, 'Bob')} hi`,
+      'm.mentions': { user_ids: [BOB] },
+    });
+    const edit = event('m.room.message', {
+      msgtype: 'm.text',
+      body: '* hi all',
+      'm.new_content': { msgtype: 'm.text', body: 'hi all' },
+      'm.relates_to': { rel_type: 'm.replace', event_id: original.eventId },
+    });
+    expect(projectMessages([original], HS)[0].mentions).toHaveLength(1);
+    expect(projectMessages([original, edit], HS)[0]).toMatchObject({ body: 'hi all', mentions: undefined });
+  });
+});

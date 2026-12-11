@@ -16,7 +16,15 @@ import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { MentionSuggestionItem } from './MentionSuggestionItem';
-import { countMentionsOf, MENTION_MARKUP, mapPlainIndexToMarkupIndex, mentionsAsPlainText } from './mentionMarkup';
+import {
+  countMentionsOf,
+  escapeMentionName,
+  MENTION_MARKUP,
+  MENTION_REGEX,
+  mapPlainIndexToMarkupIndex,
+  mentionsAsPlainText,
+  unescapeMentionName,
+} from './mentionMarkup';
 import type { CommentAuthor, ComposerAttachment, CrdMentionSearch, CrdMentionSuggestion } from './types';
 
 type CommentInputProps = {
@@ -354,7 +362,8 @@ export function CommentInput({
     callback(
       results.map(suggestion => ({
         id: suggestion.id,
-        display: suggestion.displayName,
+        // The name goes into the markup as written here: escaped, so its own brackets cannot end the mention.
+        display: escapeMentionName(suggestion.displayName),
         avatarUrl: suggestion.avatarUrl,
         city: suggestion.city,
         country: suggestion.country,
@@ -528,7 +537,8 @@ export function CommentInput({
                   data={handleMentionSearch}
                   appendSpaceOnAdd={true}
                   markup={MENTION_MARKUP}
-                  displayTransform={(_id, display) => `@${display}`}
+                  regex={MENTION_REGEX}
+                  displayTransform={(_id, display) => `@${unescapeMentionName(display)}`}
                   style={mentionStyle}
                   renderSuggestion={(suggestion, _search, _highlighted, _index, focused) => (
                     <MentionSuggestionItem suggestion={suggestion as EnrichedSuggestion} focused={focused} />

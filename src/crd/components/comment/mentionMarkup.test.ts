@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { countMentionsOf, mapPlainIndexToMarkupIndex, mentionIds, mentionsAsPlainText } from './mentionMarkup';
+import {
+  countMentionsOf,
+  draftMentionTarget,
+  escapeMentionName,
+  MENTION_REGEX,
+  mapPlainIndexToMarkupIndex,
+  mentionIds,
+  mentionOf,
+  mentionsAsPlainText,
+  readDraftMentions,
+  unescapeMentionName,
+} from './mentionMarkup';
 
 // Markup `[@John](abc-123) hello` renders as plain `@John hello`.
 const VALUE = '[@John](abc-123) hello';
@@ -76,5 +87,51 @@ describe('mentionsAsPlainText', () => {
   it('preserves a long tail of unclosed openers', () => {
     const tail = '[@'.repeat(16_384);
     expect(mentionsAsPlainText(`[@Ann](id) ${tail}`)).toBe(`@Ann ${tail}`);
+  });
+});
+
+describe('a display name with Markdown characters', () => {
+  const NAMES = [
+    'Ann [NL]',
+    'Od]d [N](a)*me_x\\y',
+    'a]b',
+    '[',
+    ')(',
+    '\\',
+    'trailing\\',
+    '*bold* _it_ `c` ~s~',
+    '<b>&amp;',
+  ];
+
+  it.each(NAMES)('%s survives the trip through the markup', name => {
+    const value = `hi ${mentionOf(name, '/user/x')} and ${mentionOf('Bo', '/user/bo')}!`;
+    expect(mentionIds(value)).toEqual(['/user/x', '/user/bo']);
+    expect(mentionsAsPlainText(value)).toBe(`hi @${name} and @Bo!`);
+    expect(unescapeMentionName(escapeMentionName(name))).toBe(name);
+  });
+
+  it.each(NAMES)('%s is read by the composer as the same single token', name => {
+    const value = mentionOf(name, '/user/x');
+    const match = MENTION_REGEX.exec(`${value} tail](y)`);
+    expect(match?.[0]).toBe(value);
+    expect(unescapeMentionName(match?.[1] ?? '')).toBe(name);
+    expect(match?.[2]).toBe('/user/x');
+  });
+
+  it('maps the caret by the name the textarea shows, not by its escaped form', () => {
+    const value = `${mentionOf('a]b', '/user/x')} hi`;
+    // Plain text is `@a]b hi`; index 4 is the end of the mention.
+    expect(mapPlainIndexToMarkupIndex(value, 4)).toEqual({ markupIndex: value.length - 3, plainIndex: 4 });
+    expect(mapPlainIndexToMarkupIndex(value, 2)).toEqual({ markupIndex: 0, plainIndex: 0 });
+  });
+
+  it('keeps the name escaped when a draft becomes the message', () => {
+    const actor = '11111111-1111-4111-8111-111111111111';
+    const draft = `yo ${mentionOf('a]b [c]', draftMentionTarget('/user/x', actor))}`;
+    expect(readDraftMentions(draft)).toEqual({ body: 'yo [@a\\]b \\[c\\]](/user/x)', actors: [actor] });
+  });
+
+  it('reads a name written before names were escaped as it was', () => {
+    expect(mentionsAsPlainText('[@C:\\dir](/user/c) [@Ann](/user/ann)')).toBe('@C:\\dir @Ann');
   });
 });

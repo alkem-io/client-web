@@ -59,9 +59,17 @@ type ParsedCall = {
   readonly durationMs?: number;
 };
 
+/** A person another Matrix client mentioned in a message, and the text it wrote in the body for them. */
+type ParsedMention = {
+  readonly userId: string;
+  readonly label: string;
+};
+
 type ParsedMessage = {
   readonly eventId: string;
   readonly body: string;
+  /** Mentions carried outside the body (`formatted_body` + `m.mentions`), in the order they are written. */
+  readonly mentions?: readonly ParsedMention[];
   /** The root of the thread this message belongs to (`m.thread`). */
   readonly threadRoot?: string;
   readonly timestamp: number;
@@ -308,9 +316,9 @@ const projectMessages = (
     const target = editTarget(event);
     if (!target || redacted.has(event.eventId)) continue;
     const original = byId.get(target);
-    const content = event.content['m.new_content'] as { body?: unknown } | undefined;
+    const content = event.content['m.new_content'] as Record<string, unknown> | undefined;
     if (original?.sender === event.sender && typeof content?.body === 'string' && content.body) {
-      byId.set(original.eventId, { ...original, body: content.body });
+      byId.set(original.eventId, { ...original, body: content.body, mentions: mentionsOf(content, homeserver) });
     }
   }
 
@@ -361,6 +369,57 @@ const stripReplyFallback = (body: string): string => {
   return lines.slice(quoted + 1).join('\n') || body;
 };
 
+const HTML_FORMAT = 'org.matrix.custom.html';
+// A user pill exactly as Matrix clients write it: one anchor, one attribute, text only.
+const USER_PILL = /<a href="https:\/\/matrix\.to\/#\/([^"\s/?#]+)">([^<>]*)<\/a>/g;
+const MATRIX_USER_ID = /^@[^:\s]+:\S+$/;
+const HTML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+const decodeHtmlText = (text: string): string =>
+  text.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(amp|lt|gt|quot|apos));/gi, (entity, decimal, hex, name) => {
+    if (name) return HTML_ENTITIES[name.toLowerCase()];
+    const code = decimal ? Number(decimal) : Number.parseInt(hex, 16);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+  });
+
+const decodedUserId = (encoded: string): string | undefined => {
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Element and other Matrix clients write a mention as the person's name in the
+ * body, and say who it is only in the HTML (`formatted_body`) and `m.mentions`.
+ * The HTML comes from another client and is never rendered: it is searched for
+ * user pills only, and a pill counts when `m.mentions` names the same user on
+ * this homeserver. Everything else in it is ignored.
+ */
+const mentionsOf = (content: Record<string, unknown>, homeserver: string): ParsedMention[] | undefined => {
+  const html = content.formatted_body;
+  const userIds = (content['m.mentions'] as { user_ids?: unknown } | undefined)?.user_ids;
+  if (content.format !== HTML_FORMAT || typeof html !== 'string' || !Array.isArray(userIds)) {
+    return undefined;
+  }
+  const mentions: ParsedMention[] = [];
+  for (const [, encoded, text] of html.matchAll(USER_PILL)) {
+    const userId = decodedUserId(encoded);
+    const label = decodeHtmlText(text).trim();
+    if (
+      userId &&
+      label &&
+      MATRIX_USER_ID.test(userId) &&
+      serverNameOf(userId) === homeserver &&
+      userIds.includes(userId)
+    ) {
+      mentions.push({ userId, label });
+    }
+  }
+  return mentions.length > 0 ? mentions : undefined;
+};
+
 const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | undefined => {
   const media = extractMedia(event, homeserver);
   // A sticker's body is alt-text for its image, never message text.
@@ -375,9 +434,11 @@ const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | unde
   if (body === '' && !media) {
     return undefined;
   }
+  const mentions = isSticker ? undefined : mentionsOf(event.content, homeserver);
   return {
     eventId: event.eventId,
     body,
+    ...(mentions ? { mentions } : {}),
     timestamp: event.timestamp,
     sender: event.sender,
     media,
@@ -426,7 +487,7 @@ const newestEntryId = (
   return null;
 };
 
-export type { MediaRef, ParsedCall, ParsedMessage, ParsedReaction, RawEvent, RingingRing };
+export type { MediaRef, ParsedCall, ParsedMention, ParsedMessage, ParsedReaction, RawEvent, RingingRing };
 export {
   actorIdOf,
   callOf,

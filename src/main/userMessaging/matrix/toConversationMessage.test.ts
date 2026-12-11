@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationMember } from '../models';
 import type { ParsedMessage } from './matrixEvents';
-import { nonMemberActorIds, toConversationMessage } from './toConversationMessage';
+import { mentionedActorIds, nonMemberActorIds, toConversationMessage } from './toConversationMessage';
 
 const member = (id: string, displayName: string): ConversationMember =>
   ({
@@ -120,6 +120,68 @@ describe('nonMemberActorIds', () => {
         ],
         [member('alice', 'Alice')]
       ).sort()
+    ).toEqual(['bob', 'carol']);
+  });
+});
+
+describe('toConversationMessage — mentions written by another Matrix client', () => {
+  const profiles = new Map([
+    ['bob', { displayName: 'Bob Builder', url: '/user/bob' }],
+    ['odd', { displayName: 'Od]d [N](a)*me', url: '/user/odd' }],
+    ['nolink', { displayName: 'No Link' }],
+  ]);
+  const text = (body: string, mentions: ParsedMessage['mentions']) =>
+    toConversationMessage(parsed({ body, mentions }), { members: [], otherProfiles: profiles }).message;
+
+  it('writes the mention as Alkemio writes its own, with the name and link Alkemio holds', () => {
+    expect(text('Bob: can you look?', [{ userId: '@bob:hs', label: 'Bob' }])).toBe(
+      '[@Bob Builder](/user/bob): can you look?'
+    );
+    // Some clients put the `@` in the body themselves.
+    expect(text('hey @Bob', [{ userId: '@bob:hs', label: 'Bob' }])).toBe('hey [@Bob Builder](/user/bob)');
+  });
+
+  it('escapes a name with Markdown characters, so it stays one mention', () => {
+    expect(text('thanks Odd', [{ userId: '@odd:hs', label: 'Odd' }])).toBe(
+      'thanks [@Od\\]d \\[N\\]\\(a\\)\\*me](/user/odd)'
+    );
+  });
+
+  it('takes each mention in order and only as whole words', () => {
+    expect(
+      text('Bobby and Bob met Bob', [
+        { userId: '@bob:hs', label: 'Bob' },
+        { userId: '@bob:hs', label: 'Bob' },
+      ])
+    ).toBe('Bobby and [@Bob Builder](/user/bob) met [@Bob Builder](/user/bob)');
+  });
+
+  it('leaves the body as it was for someone Alkemio cannot link, or a label the body does not carry', () => {
+    expect(text('ask No Link and Eve', [{ userId: '@nolink:hs', label: 'No Link' }])).toBe('ask No Link and Eve');
+    expect(text('ask Eve', [{ userId: '@eve:hs', label: 'Eve' }])).toBe('ask Eve');
+    expect(text('hello there', [{ userId: '@bob:hs', label: 'Bob' }])).toBe('hello there');
+    expect(text('hi', undefined)).toBe('hi');
+  });
+
+  it('never puts the other client’s label into the link', () => {
+    const label = '](javascript:alert(1)) [x';
+    expect(text(`see ${label} now`, [{ userId: '@bob:hs', label }])).toBe('see [@Bob Builder](/user/bob) now');
+  });
+});
+
+describe('mentionedActorIds', () => {
+  it('lists the people mentioned outside the body, once each', () => {
+    expect(
+      mentionedActorIds([
+        parsed({ mentions: [{ userId: '@bob:hs', label: 'Bob' }] }),
+        parsed({
+          mentions: [
+            { userId: '@bob:hs', label: 'B' },
+            { userId: '@carol:hs', label: 'C' },
+          ],
+        }),
+        parsed(),
+      ])
     ).toEqual(['bob', 'carol']);
   });
 });

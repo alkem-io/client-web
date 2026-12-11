@@ -6,19 +6,54 @@
  * present the two drift apart by the length of the markup scaffolding.
  *
  * The library maps between the two internally but does not export the helper,
- * hence this local implementation. It mirrors the regex `react-mentions` derives
- * from `MENTION_MARKUP` (display runs up to the `]`, id up to the `)`).
+ * hence this local implementation. It reads the same tokens as `MENTION_REGEX`,
+ * which the composer hands to `react-mentions` (display runs up to the first
+ * unescaped `]`, id up to the `)`).
+ *
+ * The markup is also the Markdown link a reader's client renders, so a display
+ * name is written Markdown-escaped: `Ann [NL]` becomes `[@Ann \[NL\]](abc-123)`.
+ * Unescaped, the first `]` of the name would end the label and the mention
+ * would fall apart into plain text.
  */
 export const MENTION_MARKUP = '[@__display__](__id__)';
 
-type MentionToken = { start: number; end: number; name: string; target: string };
+/** One mention token, for `react-mentions`: the escaped display name, then the id. */
+export const MENTION_REGEX = /\[@((?:\\.|[^\]\\])+)\]\(([^)]+?)\)/;
+
+/** A display name as it is written inside the mention markup. */
+export const escapeMentionName = (name: string): string => name.replace(/[\\[\]()*_`~<>&]/g, '\\$&');
+
+/** The display name a reader sees for an escaped one: Markdown drops a backslash before ASCII punctuation. */
+export const unescapeMentionName = (escaped: string): string => escaped.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+
+/** The mention of `name` pointing at `target`, as the composer writes it. */
+export const mentionOf = (name: string, target: string): string => `[@${escapeMentionName(name)}](${target})`;
+
+type MentionToken = {
+  start: number;
+  end: number;
+  /** The display name as written in the markup, escaped. */
+  label: string;
+  /** The display name a reader sees. */
+  name: string;
+  target: string;
+};
+
+/** The first `]` at or after `from` that no backslash escapes. */
+const labelEndOf = (value: string, from: number): number => {
+  for (let index = from; index < value.length; index++) {
+    if (value[index] === '\\') index++;
+    else if (value[index] === ']') return index;
+  }
+  return -1;
+};
 
 function* mentionTokens(value: string): Generator<MentionToken> {
   let cursor = 0;
   while (cursor < value.length) {
     const start = value.indexOf('[@', cursor);
     if (start < 0) return;
-    const labelEnd = value.indexOf(']', start + 2);
+    const labelEnd = labelEndOf(value, start + 2);
     if (labelEnd < 0) return;
 
     // Every opener before this bracket shares the same closing delimiter.
@@ -28,10 +63,12 @@ function* mentionTokens(value: string): Generator<MentionToken> {
     if (targetEnd < 0) return;
     if (targetEnd === cursor + 1) continue;
 
+    const label = value.slice(start + 2, labelEnd);
     yield {
       start,
       end: targetEnd + 1,
-      name: value.slice(start + 2, labelEnd),
+      label,
+      name: unescapeMentionName(label),
       target: value.slice(cursor + 1, targetEnd),
     };
     cursor = targetEnd + 1;
@@ -57,11 +94,11 @@ export const draftMentionTarget = (target: string, actorId: string): string => `
 
 export function readDraftMentions(value: string) {
   const actors = new Set<string>();
-  const body = replaceMentions(value, ({ start, end, name, target }) => {
+  const body = replaceMentions(value, ({ start, end, label, target }) => {
     const identity = target.match(draftActorSuffix);
     if (!identity) return value.slice(start, end);
     actors.add(identity[1]);
-    return `[@${name}](${target.slice(0, -identity[0].length)})`;
+    return `[@${label}](${target.slice(0, -identity[0].length)})`;
   });
   return { body, actors: [...actors] };
 }
