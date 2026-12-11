@@ -100,6 +100,10 @@ describe('CalloutDetailDialog — full screen on a small screen', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveClass('inset-0', 'max-w-none', 'translate-x-0', 'translate-y-0', 'rounded-none');
     expect(dialog).not.toHaveClass('top-[50%]', 'left-[50%]', 'h-[95vh]', 'rounded-xl');
+    // The base dialog keeps a margin below itself; full screen has to drop that cap,
+    // or the page shows through a strip along the bottom edge.
+    expect(dialog).toHaveClass('max-h-none');
+    expect(dialog).not.toHaveClass('max-h-[calc(100dvh-2rem)]');
 
     // The arrow replaces the close button instead of sitting beside it, including the
     // primitive's unnamed X, which the header would hide from sight but not from focus.
@@ -114,8 +118,8 @@ describe('CalloutDetailDialog — full screen on a small screen', () => {
     render(<CalloutDetailDialog open={true} onOpenChange={vi.fn()} callout={callout} focusedPost={true} {...slots} />);
 
     const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveClass('inset-0', 'rounded-none');
-    expect(dialog).not.toHaveClass('max-h-[90vh]');
+    expect(dialog).toHaveClass('inset-0', 'rounded-none', 'max-h-none');
+    expect(dialog).not.toHaveClass('max-h-[90vh]', 'max-h-[calc(100dvh-2rem)]');
     expect(closeButton().querySelector('.lucide-chevron-left')).not.toBeNull();
   });
 
@@ -123,8 +127,15 @@ describe('CalloutDetailDialog — full screen on a small screen', () => {
     render(<CalloutDetailDialog open={true} onOpenChange={vi.fn()} callout={callout} {...slots} />);
 
     const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveClass('top-[50%]', 'left-[50%]', 'h-[95vh]', 'sm:max-w-5xl', 'rounded-xl');
-    expect(dialog).not.toHaveClass('inset-0');
+    expect(dialog).toHaveClass(
+      'top-[50%]',
+      'left-[50%]',
+      'h-[95vh]',
+      'sm:max-w-5xl',
+      'rounded-xl',
+      'max-h-[calc(100dvh-2rem)]'
+    );
+    expect(dialog).not.toHaveClass('inset-0', 'max-h-none');
     expect(closeButton().querySelector('.lucide-x')).not.toBeNull();
     expect(dialog.querySelectorAll('.lucide-x')).toHaveLength(1);
   });

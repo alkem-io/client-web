@@ -11,9 +11,12 @@ describe('resolveResendFeedback', () => {
     expect(resolveResendFeedback()).toBe('success');
   });
 
-  test('the resend cool-down code is throttled', () => {
-    expect(resolveResendFeedback(apolloErrorWithCode('ROLESET_INVITATION_RESEND_THROTTLED'))).toBe('throttled');
-  });
+  test.each(['INVITATION_RESEND_TOO_SOON', 'ROLESET_INVITATION_RESEND_THROTTLED'])(
+    'the resend cool-down code %s is throttled',
+    code => {
+      expect(resolveResendFeedback(apolloErrorWithCode(code))).toBe('throttled');
+    }
+  );
 
   test('any other GraphQL error is a generic error', () => {
     expect(resolveResendFeedback(apolloErrorWithCode('FORBIDDEN'))).toBe('error');

@@ -1,5 +1,7 @@
 import { format, isValid, parse, startOfDay } from 'date-fns';
+import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import type { NavigationState } from '@/core/routing/ScrollToTop';
 import useNavigate from '@/core/routing/useNavigate';
 import { useQueryParams } from '@/core/routing/useQueryParams';
 import { TabbedLayoutParams } from '@/main/routing/urlBuilders';
@@ -53,6 +55,14 @@ function splitCalendarPath(pathname: string): { basePath: string; calendarPath: 
   return { basePath, calendarPath };
 }
 
+/**
+ * State carried by every history entry the dialog adds. `calendarDepth` is how
+ * many entries lie between this one and the page the dialog was opened from,
+ * this one included. A calendar URL reached by a direct link has no depth:
+ * nothing is known about what lies beneath it.
+ */
+type CalendarNavigationState = NavigationState & { calendarDepth?: number };
+
 export type CrdCalendarUrlState = {
   /** Parsed `?highlight=YYYY-MM-DD` value at start-of-day local. Null if absent or invalid. */
   highlightedDay: Date | null;
@@ -61,7 +71,7 @@ export type CrdCalendarUrlState = {
   /** True when the URL path includes `/calendar` (list, create, or detail). */
   isAnyCalendarRoute: boolean;
 
-  /** Push `?highlight=YYYY-MM-DD` and keep current path. */
+  /** Set `?highlight=YYYY-MM-DD` on the current entry and keep current path. */
   navigateToHighlight: (date: Date) => void;
   /** Push `?new=1` and ensure path is `/calendar` under the current space root. */
   navigateToCreate: () => void;
@@ -73,7 +83,11 @@ export type CrdCalendarUrlState = {
    * `/<space>/calendar/<event-name-id>`).
    */
   navigateToEvent: (eventUrl: string) => void;
-  /** Strip the entire calendar tail from the URL (path segment + params). Used on dialog close. */
+  /**
+   * Leave the calendar for the page beneath it. Steps back over the entries the
+   * dialog added, so Back afterwards leaves that page instead of reopening the
+   * dialog. Used on dialog close.
+   */
   navigateAwayFromCalendar: () => void;
 };
 
@@ -84,8 +98,12 @@ export type CrdCalendarUrlState = {
  */
 export function useCrdCalendarUrlState(): CrdCalendarUrlState {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, state, key } = useLocation();
   const params = useQueryParams();
+  const isClosing = useRef(false);
+  useEffect(() => {
+    isClosing.current = false;
+  }, [key]);
 
   const highlightedDayParam = params.get(HIGHLIGHT_PARAM_NAME);
   const highlightedDay = (() => {
@@ -118,6 +136,21 @@ export function useCrdCalendarUrlState(): CrdCalendarUrlState {
     return `${base}?${next.toString()}`;
   };
 
+  const depth = isAnyCalendarRoute ? ((state as CalendarNavigationState | null)?.calendarDepth ?? 0) : 0;
+  const isOpenedFromPage = !isAnyCalendarRoute || depth > 0;
+
+  // A step inside the dialog adds an entry and counts it, so closing knows how
+  // far back the page is. A dialog opened by a direct link has no page beneath
+  // it to return to, so it stays on its one entry. The page behind the dialog
+  // is the same on every calendar URL and must not scroll.
+  const step = (to: string) => {
+    if (isOpenedFromPage) {
+      navigate(to, { state: { keepScroll: true, calendarDepth: depth + 1 } satisfies CalendarNavigationState });
+    } else {
+      navigate(to, { replace: true, state: { keepScroll: true } satisfies CalendarNavigationState });
+    }
+  };
+
   return {
     highlightedDay,
     isCreatingFromUrl,
@@ -127,25 +160,36 @@ export function useCrdCalendarUrlState(): CrdCalendarUrlState {
       const next = new URLSearchParams(params.toString());
       next.set(HIGHLIGHT_PARAM_NAME, format(date, INTERNAL_DATE_FORMAT));
       next.delete(INIT_CREATING_EVENT_PARAM);
-      navigate(`${calendarPath}?${next.toString()}`, { replace: true });
+      navigate(`${calendarPath}?${next.toString()}`, {
+        replace: true,
+        state: { keepScroll: true, calendarDepth: depth || undefined } satisfies CalendarNavigationState,
+      });
     },
 
     navigateToCreate: () => {
       const next = withTab(new URLSearchParams());
       next.set(INIT_CREATING_EVENT_PARAM, '1');
-      navigate(`${calendarPath}?${next.toString()}`);
+      step(`${calendarPath}?${next.toString()}`);
     },
 
     navigateToList: () => {
-      navigate(appendTab(calendarPath));
+      step(appendTab(calendarPath));
     },
 
     navigateToEvent: (eventUrl: string) => {
-      navigate(appendTab(eventUrl));
+      step(appendTab(eventUrl));
     },
 
     navigateAwayFromCalendar: () => {
-      navigate(appendTab(basePath));
+      if (depth > 0) {
+        // Stepping back is not instant. A second close before the location has
+        // changed would step back again, past the page and out of the space.
+        if (isClosing.current) return;
+        isClosing.current = true;
+        navigate(-depth);
+      } else {
+        navigate(appendTab(basePath), { replace: true, state: { keepScroll: true } satisfies CalendarNavigationState });
+      }
     },
   };
 }

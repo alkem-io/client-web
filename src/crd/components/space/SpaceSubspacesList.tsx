@@ -287,10 +287,15 @@ export function SpaceSubspacesList({
 function EmptyState({ hasActiveFilter, onClear }: { hasActiveFilter: boolean; onClear: () => void }) {
   const { t } = useTranslation('crd-space');
   return (
-    <div className="flex flex-col items-center justify-center py-16 border-2 border-dashed border-border rounded-lg">
+    <div className="flex flex-col items-center justify-center px-4 py-16 text-center border-2 border-dashed border-border rounded-lg">
       <Folder className="w-10 h-10 text-muted-foreground opacity-50 mb-3" aria-hidden="true" />
-      <h3 className="text-subsection-title text-foreground">{t('subspaces.empty.title')}</h3>
-      <p className="text-body text-muted-foreground mt-1">{t('subspaces.empty.description')}</p>
+      {/* Search wording only when a search or filter is what emptied the list. */}
+      <h3 className="text-subsection-title text-foreground">
+        {hasActiveFilter ? t('subspaces.empty.title') : t('subspaces.empty.noneTitle')}
+      </h3>
+      <p className="text-body text-muted-foreground mt-1">
+        {hasActiveFilter ? t('subspaces.empty.description') : t('subspaces.empty.noneDescription')}
+      </p>
       {hasActiveFilter && (
         <Button variant="link" className="mt-2 text-primary" onClick={onClear}>
           {t('subspaces.empty.clearFilters')}

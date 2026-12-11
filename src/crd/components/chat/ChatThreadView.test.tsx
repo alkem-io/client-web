@@ -86,6 +86,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('ChatThreadView — composer', () => {
+  test('the message box is worded as a message, not as a post comment', () => {
+    render(<ChatThreadView conversation={direct} messages={[]} messagesLoading={false} onSendMessage={vi.fn()} />);
+
+    const box = screen.getByRole('textbox');
+    expect(box).toHaveAttribute('placeholder', 'thread.messagePlaceholder');
+    expect(box).toHaveAccessibleName('thread.messagePlaceholder');
+  });
+});
+
 describe('ChatThreadView — date separators and times', () => {
   test('each day opens with a separator carrying the time its conversation started', () => {
     renderThread([msg(at(13, 16, 5)), msg(at(13, 16, 7)), msg(at(14, 9, 12)), msg(at(14, 9, 14))]);

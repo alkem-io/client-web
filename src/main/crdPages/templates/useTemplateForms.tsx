@@ -1,7 +1,9 @@
 import { useApolloClient } from '@apollo/client';
+import { omit } from 'lodash-es';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CalloutVisibility } from '@/core/apollo/generated/graphql-schema';
 import {
   useNativeCreateManagedTemplateMutation,
   useNativeDeleteManagedTemplateMutation,
@@ -34,11 +36,13 @@ import type {
 } from '@/crd/components/templates/types';
 import type { MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
 import { fileIdFromUrl } from '@/crd/lib/utils';
+import { calloutBlueprint } from '@/domain/collaboration/calloutsSet/useCalloutCreation/calloutBlueprint';
 import {
   useWhiteboardDraft,
   type WhiteboardDraftLifecycle,
 } from '@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft';
 import useLoadingState from '@/domain/shared/utils/useLoadingState';
+import { mapFormToCalloutCreationInput } from '@/main/crdPages/space/callout/calloutFormMapper';
 import {
   useCalloutDocumentDraft,
   useOfficeDocumentImport,
@@ -47,6 +51,7 @@ import { type CalloutFormValues, useCrdCalloutForm } from '@/main/crdPages/space
 import { uploadNativeFileId } from '@/main/crdPages/utils/uploadNativeFile';
 import { CalloutTemplateForm } from './CalloutTemplateForm';
 import { calloutEditsToPostUpdate, capturedTemplatePostUpdate } from './calloutTemplateEdits';
+import { classificationValueKeys } from './classificationValueKeys';
 import { useReportTemplateFailure } from './settingsTemplates/useReportTemplateFailure';
 import { dropCachedTemplateLists, loadLiveTemplateSource } from './settingsTemplates/useSettingsSaveSpaceAsTemplate';
 import { WhiteboardTemplateFormConnector } from './WhiteboardTemplateFormConnector';
@@ -108,18 +113,19 @@ function nativeTemplateInit(values: TemplateFormValues): { kind: TemplateKind; i
           },
         },
       };
-    case 'classification':
+    case 'classification': {
+      const rows = values.values.filter(value => value.label.trim());
+      const keys = classificationValueKeys(rows);
       return {
         kind: TemplateKind.Classification,
         init: {
           choiceSet: {
             settings: { selection: values.cardinality === 'SINGLE_SELECT' ? 'one' : 'many' },
-            values: values.values
-              .filter(value => value.label.trim())
-              .map(value => ({ key: value.id?.trim() || value.label.trim(), value: value.label.trim() })),
+            values: rows.map((value, index) => ({ key: keys[index], value: value.label.trim() })),
           },
         },
       };
+    }
     default:
       return undefined;
   }
@@ -294,9 +300,10 @@ export function useTemplateForms({
   const spaceSourceRequest = useRef(0);
 
   const client = useApolloClient();
-  const [createTemplate, createTemplateState] = useNativeCreateManagedTemplateMutation({
-    update: dropCachedTemplateLists,
-  });
+  // A create does not drop the cached lists itself: a tags write may follow it, and a list read started in between
+  // would answer without the tags and still be rendered. The lists are dropped once, after the last write.
+  const refreshTemplateLists = () => dropCachedTemplateLists(client.cache);
+  const [createTemplate, createTemplateState] = useNativeCreateManagedTemplateMutation();
   const [deleteTemplate] = useNativeDeleteManagedTemplateMutation({ update: dropCachedTemplateLists });
   const [updateTemplate] = useNativeUpdateManagedTemplateMutation({
     update(cache, { data }, { variables }) {
@@ -318,9 +325,7 @@ export function useTemplateForms({
       dropCachedTemplateLists(cache);
     },
   });
-  const [captureTemplate, captureTemplateState] = useSettingsCaptureTemplateMutation({
-    update: dropCachedTemplateLists,
-  });
+  const [captureTemplate, captureTemplateState] = useSettingsCaptureTemplateMutation();
   const [updateTemplatePost] = useSettingsUpdateTemplatePostMutation();
   const createDraft = useCalloutDocumentDraft();
   const [requestUpload] = useRequestVisualUploadMutation();
@@ -619,6 +624,51 @@ export function useTemplateForms({
     }
   };
 
+  /**
+   * A collaboration tool template made from scratch: createTemplate(scope, POST, blueprint) writes the body post the
+   * form describes. A template's post adopts no draft, and no blueprint carries the post's tags, references or gallery
+   * images: a drawing, memo or office file the dialog holds and those three follow as the edits of a captured template
+   * do. If a follow-up write fails the dialog stays open, and Save retries it without a second create.
+   */
+  const submitCalloutFromScratch = async (current: TemplateFormValues, scope: string) => {
+    let target = captured;
+    if (!target) {
+      const form: CalloutFormValues = {
+        ...calloutForm.values,
+        framingWhiteboardDraft: undefined,
+        collaboraUploadFile: null,
+        contributionDefaults: omit(calloutForm.values.contributionDefaults, 'whiteboardDraft'),
+      };
+      const { input } = mapFormToCalloutCreationInput(form, {
+        visibility: CalloutVisibility.Draft,
+        whiteboardFallbackDisplayName: current.name,
+        collaboraFallbackDisplayName: current.name,
+      });
+      const { blueprint, unsupported } = calloutBlueprint(input);
+      if (unsupported.length > 0) {
+        unavailable();
+        return false;
+      }
+      const { data } = await createTemplate({
+        variables: {
+          scope,
+          kind: TemplateKind.Post,
+          blueprint,
+          about: { displayName: current.name, description: current.description },
+        },
+      });
+      const node = data?.createTemplate.node;
+      if (!node || !('body' in node) || !node.body) throw new Error('The template has no body post');
+      target = { id: node.id, body: node.body.id };
+      committedCallout.current = { ...form, tags: [], referenceRows: [], mediaGalleryVisuals: [] };
+      setCaptured(target);
+    }
+    if (current.tags.length > 0) await updateTemplate({ variables: { id: target.id, tags: current.tags } });
+    await applyCalloutEdits(target.body, scope);
+    if (framingDraft) await discardFraming();
+    return true;
+  };
+
   const createInitializedTemplate = async (current: TemplateFormValues, scope: string) => {
     const input = nativeTemplateInit(current);
     if (!input) return undefined;
@@ -722,16 +772,6 @@ export function useTemplateForms({
     if (Object.keys(errs).length > 0 || Object.keys(calloutErrors).length > 0) return;
     const current = values;
     const editId = editTemplateId;
-    if (
-      intent === 'create' &&
-      !capturing &&
-      current.type !== 'whiteboard' &&
-      !nativeTemplateInit(current) &&
-      !(current.type === 'communityGuidelines' && createGuidelines)
-    ) {
-      unavailable();
-      return;
-    }
     startSubmitting(async () => {
       try {
         if (intent === 'edit' && editId) {
@@ -744,6 +784,8 @@ export function useTemplateForms({
           const target = await materializeWhiteboard();
           if (!target) return;
           if (current.tags.length) await updateTemplate({ variables: { id: target.id, tags: current.tags } });
+        } else if (current.type === 'callout' && scopeId) {
+          if (!(await submitCalloutFromScratch(current, scopeId))) return;
         } else if (scopeId) {
           const id = captured?.id ?? (await createInitializedTemplate(current, scopeId));
           if (!id) {
@@ -759,6 +801,8 @@ export function useTemplateForms({
         onSaved?.();
       } catch (cause) {
         report(cause);
+      } finally {
+        refreshTemplateLists();
       }
     });
   };
@@ -797,7 +841,15 @@ export function useTemplateForms({
         <WhiteboardTemplateFormConnector
           value={values}
           editableWhiteboardId={intent === 'edit' ? (captured?.body ?? values.sourceWhiteboardId) : undefined}
-          onMaterialize={intent === 'create' ? async () => Boolean(await materializeWhiteboard()) : undefined}
+          onMaterialize={
+            intent === 'create'
+              ? async () => {
+                  const target = await materializeWhiteboard();
+                  refreshTemplateLists();
+                  return Boolean(target);
+                }
+              : undefined
+          }
           disabled={writingTemplate || !values.name.trim() || !values.description.trim()}
         />
       );

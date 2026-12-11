@@ -187,7 +187,24 @@ describe('SpaceCard (characterisation)', () => {
     // control is a <button>, not a second <a>).
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute('href')).toBe('/space/alpha');
-    links[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    links[0].dispatchEvent(click);
     expect(onClick).toHaveBeenCalledWith(fullFixture);
+    expect(click.defaultPrevented).toBe(true);
+  });
+
+  test.each([
+    ['Ctrl', { ctrlKey: true }],
+    ['Cmd', { metaKey: true }],
+    ['Shift', { shiftKey: true }],
+    ['Alt', { altKey: true }],
+    ['the middle button', { button: 1 }],
+  ])('leaves a click with %s to the browser, so the link still opens in a new tab', (_name, init) => {
+    const onClick = vi.fn();
+    const { container } = render(<SpaceCard space={fullFixture} onClick={onClick} />);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+    container.querySelector('a[href]')?.dispatchEvent(click);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(click.defaultPrevented).toBe(false);
   });
 });

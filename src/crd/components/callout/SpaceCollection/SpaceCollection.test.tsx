@@ -48,8 +48,8 @@ describe('SpaceCollection', () => {
   test('shows an empty state (not an error) when there are no subspaces', () => {
     render(<SpaceCollection subspaces={[]} />);
 
-    // SpaceSubspacesList's EmptyState renders the `subspaces.empty.*` keys.
-    expect(screen.getByText('subspaces.empty.title')).toBeInTheDocument();
+    // No filter is active, so the list says there are none yet (`subspaces.empty.none*`).
+    expect(screen.getByText('subspaces.empty.noneTitle')).toBeInTheDocument();
   });
 
   test('invokes onSubspaceClick when a card is activated', async () => {
@@ -73,7 +73,7 @@ describe('SpaceCollection', () => {
   test('hasHiddenSpaces renders the notice alongside the empty state (US2-AS3)', () => {
     render(<SpaceCollection subspaces={[]} hasHiddenSpaces={true} />);
 
-    expect(screen.getByText('subspaces.empty.title')).toBeInTheDocument();
+    expect(screen.getByText('subspaces.empty.noneTitle')).toBeInTheDocument();
     expect(screen.getByText('callout.spacesHidden')).toBeInTheDocument();
   });
 

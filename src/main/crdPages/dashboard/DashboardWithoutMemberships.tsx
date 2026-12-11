@@ -201,7 +201,7 @@ export default function DashboardWithoutMemberships({
                 ))
               : exploreCards.map(card => (
                   <li key={card.id}>
-                    <CompactSpaceCard {...card} />
+                    <CompactSpaceCard {...card} onClick={href => navigate(href)} />
                   </li>
                 ))}
           </ul>

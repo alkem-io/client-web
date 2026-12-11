@@ -1,7 +1,7 @@
 import type { EditorOptions } from '@tiptap/react';
 import { useEditor } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
-import { htmlToMarkdown, markdownToHtml } from './markdownConverter';
+import { loadHtmlToMarkdown, markdownToHtml } from './markdownConverter';
 
 type UseMarkdownEditorStateOptions = {
   value: string;
@@ -17,16 +17,21 @@ export function useMarkdownEditorState({ value, onChange, editorOptions }: UseMa
   onChangeRef.current = onChange;
   const valueRef = useRef(value);
   valueRef.current = value;
-  const updateVersionRef = useRef(0);
+  // Loaded before the editor accepts input, so that every edit is converted and
+  // reported to the parent in the same tick. A parent that reads its form state
+  // on the very next event (a submit right after the last keystroke) then
+  // already holds what was typed.
+  const toMarkdownRef = useRef<((html: string) => string) | null>(null);
   // The markdown this editor last emitted through onChange. A parent that feeds
   // it back as `value` is echoing the editor's own state, not changing it.
   const lastEmittedRef = useRef<string | null>(null);
 
-  // Convert inbound markdown to HTML on mount
+  // Convert inbound markdown to HTML and load the outbound converter on mount
   useEffect(() => {
     let cancelled = false;
-    markdownToHtml(value).then(html => {
+    Promise.all([markdownToHtml(value), loadHtmlToMarkdown()]).then(([html, toMarkdown]) => {
       if (!cancelled) {
+        toMarkdownRef.current = toMarkdown;
         setHtmlContent(html);
         setInitialized(true);
       }
@@ -41,14 +46,15 @@ export function useMarkdownEditorState({ value, onChange, editorOptions }: UseMa
     {
       ...editorOptions,
       content: htmlContent,
+      // The editor shown while loading is replaced by the one holding the
+      // converted content, so input into it would be thrown away.
+      editable: initialized && editorOptions.editable !== false,
       onUpdate: ({ editor: ed }) => {
-        const version = ++updateVersionRef.current;
-        htmlToMarkdown(ed.getHTML()).then(md => {
-          if (version === updateVersionRef.current) {
-            lastEmittedRef.current = md;
-            onChangeRef.current(md);
-          }
-        });
+        const toMarkdown = toMarkdownRef.current;
+        if (!toMarkdown) return;
+        const md = toMarkdown(ed.getHTML());
+        lastEmittedRef.current = md;
+        onChangeRef.current(md);
       },
       onFocus: () => {
         isFocusedRef.current = true;
@@ -76,10 +82,7 @@ export function useMarkdownEditorState({ value, onChange, editorOptions }: UseMa
       if (newHtml !== currentHtml) {
         // The editor now holds an outside value, so its last emission no
         // longer describes it and a later reset to that markdown must apply.
-        // An edit still being converted describes the replaced document, so
-        // drop it too: emitting it would put stale markdown back in the parent.
         lastEmittedRef.current = null;
-        updateVersionRef.current++;
         editor.commands.setContent(newHtml, { emitUpdate: false });
       }
     });

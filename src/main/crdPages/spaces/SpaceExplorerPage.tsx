@@ -74,6 +74,7 @@ const SpaceExplorerPage = () => {
       membershipFilter={membershipFilter}
       onMembershipFilterChange={setMembershipFilter}
       onLoadMore={fetchMore}
+      onSpaceClick={space => navigate(space.href)}
       onParentClick={parent => navigate(parent.href)}
       onColumnsChange={setColumns}
       lazyLoading={isFeatureEnabled('lazy-loading')}

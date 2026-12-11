@@ -194,9 +194,10 @@ export function CalloutDetailDialog({
           // Full screen on a small screen, like the chat panel. Above that, focused
           // mode grows with its (single-post) content up to a cap, so a short task
           // doesn't leave a tall empty dialog; the full callout dialog keeps its
-          // fixed, roomy height.
+          // fixed, roomy height. Full screen also drops the base dialog's height cap,
+          // which would otherwise leave a strip of the page showing along the bottom.
           isSmallScreen
-            ? 'inset-0 max-w-none translate-x-0 translate-y-0 rounded-none'
+            ? 'inset-0 max-w-none max-h-none translate-x-0 translate-y-0 rounded-none'
             : focusedPost
               ? 'sm:max-w-3xl max-h-[90vh] rounded-xl'
               : 'sm:max-w-5xl h-[95vh] rounded-xl',

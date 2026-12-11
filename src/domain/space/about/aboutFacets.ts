@@ -76,6 +76,12 @@ export const facetClassifications = (facets: Facets): FacetClassification[] =>
       Array.isArray((value as FacetClassification).choiceSet.values)
   );
 
+/** The author's key of a served choice (its settings' `key`), absent on a choice that was stored without one. */
+const choiceKey = (settings: unknown): string | undefined => {
+  const key = (settings as { key?: unknown } | null | undefined)?.key;
+  return typeof key === 'string' && key ? key : undefined;
+};
+
 export const mapClassificationFacets = (facets: Facets): ClassificationEntryData[] =>
   facetClassifications(facets).map((entry, index) => {
     const settings = entry.choiceSet.settings;
@@ -85,7 +91,10 @@ export const mapClassificationFacets = (facets: Facets): ClassificationEntryData
       cardinality: settings?.selection === 'one' ? 'SINGLE_SELECT' : 'MULTI_SELECT',
       values: [...entry.choiceSet.values]
         .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-        .map(value => ({ id: value.id, label: value.value })),
+        .map(value => {
+          const key = choiceKey(value.settings);
+          return { id: value.id, label: value.value, ...(key ? { key } : {}) };
+        }),
       selectedValueIDs: entry.selected ?? [],
       display: settings?.visible ?? true,
       sortOrder: settings?.order ?? index,

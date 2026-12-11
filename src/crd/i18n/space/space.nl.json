@@ -392,6 +392,8 @@
     "empty": {
       "title": "Geen subspaces gevonden",
       "description": "Geen subspaces komen overeen met je huidige zoekopdracht of filter.",
+      "noneTitle": "Nog geen subspaces",
+      "noneDescription": "Er zijn hier nog geen subspaces om te tonen.",
       "clearFilters": "Filters wissen"
     },
     "expandedCard": {

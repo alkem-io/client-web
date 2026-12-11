@@ -64,8 +64,15 @@ export function SpaceHeader({
       {/* Banner — the collapsed layout insets the banner into the content grid
           on desktop (aligning with the title row below and matching the MUI
           banner sizing); mobile/tablet and the expanded layout keep the
-          edge-to-edge full-bleed banner. */}
-      <div className={cn('w-full', !fullWidth && 'lg:px-8')}>
+          edge-to-edge full-bleed banner.
+
+          Under the overlay the banner area is never shorter than the sticky
+          header it slid under (`min-h-16` pairs with the `-mt-16` above). A
+          phone-width banner is only ~39px tall at the default 10:1 shape, and
+          without the floor the title row started under the floating bars. The
+          image keeps its own height (no crop); only the gradient fallback,
+          which has no pixels to protect, grows to fill the floor. */}
+      <div className={cn('w-full', overlayHeader && 'min-h-16', !fullWidth && 'lg:px-8')}>
         <div className="grid grid-cols-12 gap-6">
           {/* A real <img> rather than a CSS background: the banner is the page's
               LCP element, and a background-image is only discoverable after the
@@ -109,7 +116,7 @@ export function SpaceHeader({
               />
             ) : (
               <div
-                className={cn('w-full', !color && 'bg-muted')}
+                className={cn('w-full', overlayHeader && 'min-h-16', !color && 'bg-muted')}
                 style={{ aspectRatio: bannerAspectRatio, ...(color ? backgroundGradient(color) : {}) }}
                 role="img"
                 aria-label={t('a11y.spaceBanner', { name: title })}
