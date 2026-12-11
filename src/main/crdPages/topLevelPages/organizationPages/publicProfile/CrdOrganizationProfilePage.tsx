@@ -2,12 +2,7 @@ import { Building2 } from 'lucide-react';
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { AuthorizationPrivilege, type RoleName } from '@/core/apollo/generated/graphql-schema';
-import {
-  RequestDirection,
-  RequestState,
-  SpaceStatus,
-  VerificationState,
-} from '@/core/apollo/generated-v2/graphql-schema';
+import { RequestState, SpaceStatus, VerificationState } from '@/core/apollo/generated-v2/graphql-schema';
 import useNavigate from '@/core/routing/useNavigate';
 import { usePageTitle } from '@/core/routing/usePageTitle';
 import type { BreadcrumbTrailItem } from '@/crd/components/common/BreadcrumbsTrail';
@@ -131,8 +126,9 @@ export const CrdOrganizationProfilePage = () => {
     onJoined: refreshOrganization,
   });
   const request = org?.membership?.request;
-  const pendingInvitation =
-    request?.state === RequestState.Invited && request.direction === RequestDirection.Inbound ? request : undefined;
+  // The viewer's own request in the Invited state is the invitation. Its direction is the organization's: an
+  // invitation is Outbound, an application Inbound (client-web#10800).
+  const pendingInvitation = request?.state === RequestState.Invited ? request : undefined;
   const invitationResponse = useOrgInvitationResponse(() => setInvitationDialogOpen(false), pendingInvitation?.id);
 
   const publicSpaceStatus = (space: { status: SpaceStatus }) =>
