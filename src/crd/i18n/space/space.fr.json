@@ -392,6 +392,8 @@
     "empty": {
       "title": "Aucun sous-espace trouvé",
       "description": "Aucun sous-espace ne correspond à votre recherche ou filtre actuel.",
+      "noneTitle": "Pas encore de sous-espaces",
+      "noneDescription": "Il n’y a pas encore de sous-espaces à afficher ici.",
       "clearFilters": "Effacer les filtres"
     },
     "expandedCard": {
