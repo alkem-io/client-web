@@ -3,11 +3,15 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { foundationTestData, memberFoundationTestData } from '@/core/foundation/foundationTestData';
 import { NativeFoundationContext } from '@/core/foundation/NativeFoundationProvider';
-import { getGuestWhiteboardUrl } from '@/domain/collaboration/whiteboard/guestAccess/utils/sessionStorage';
+import {
+  getGuestName,
+  getGuestWhiteboardUrl,
+  setGuestName,
+} from '@/domain/collaboration/whiteboard/guestAccess/utils/sessionStorage';
 import { AssistantProvider, useAssistantContext } from '@/main/assistant/AssistantContext';
 import CrdPublicWhiteboardPage from '@/main/crdPages/whiteboard/CrdPublicWhiteboardPage';
 import { buildSignUpUrl } from '@/main/routing/urlBuilders';
@@ -72,6 +76,8 @@ function setup(
     next = undefined as string | undefined,
   } = {}
 ) {
+  // The guest identity is read from the real address, which a MemoryRouter does not move.
+  window.history.replaceState(null, '', url);
   const exchanges: unknown[] = [];
   vi.stubGlobal(
     'fetch',
@@ -129,9 +135,13 @@ function setup(
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
+// A visitor who already entered a name in this tab; the name prompt has its own tests below.
+beforeEach(() => setGuestName('Earlier Visitor'));
 afterEach(() => {
   vi.unstubAllGlobals();
   dialog.mockClear();
+  sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
 });
 
 describe('the public whiteboard page redeems its offer, then opens the admitted Document', () => {
@@ -246,6 +256,7 @@ describe('the public whiteboard page redeems its offer, then opens the admitted 
     'sends a %s visitor to sign up on close, keeping the issued link only in local return state',
     async viewer => {
       window.sessionStorage.clear();
+      setGuestName('Earlier Visitor');
       setup(`/public/whiteboard/${BOARD}#offer=b64url-token`, [json(200, { actorId: 'guest', targetId: BOARD })], {
         viewer,
       });
@@ -264,5 +275,52 @@ describe('the public whiteboard page redeems its offer, then opens the admitted 
     setup(`/public/whiteboard/${BOARD}`, [json(200, { actorId: 'member', targetId: BOARD })], { viewer: 'member' });
     await userEvent.click(await screen.findByRole('button', { name: 'Board' }));
     await waitFor(() => expect(screen.getByRole('status', { name: 'location' })).toHaveTextContent('/home'));
+  });
+});
+
+describe('the public whiteboard page names its visitor before the board opens (RUL-03)', () => {
+  const admit = () => [json(200, { actorId: '019a0000-0000-7000-8000-0000000000a1', targetId: BOARD })];
+
+  it('asks a visitor for a name, and opens the board under that name', async () => {
+    sessionStorage.clear();
+    setup(`/public/whiteboard/${BOARD}#offer=tok`, admit());
+
+    const name = await screen.findByRole('textbox');
+    expect(dialog).not.toHaveBeenCalled();
+    await userEvent.type(name, '  Ada Lovelace ');
+    await userEvent.click(screen.getByRole('button', { name: 'join.joinButton' }));
+
+    expect(await screen.findByRole('button', { name: 'Board' })).toBeInTheDocument();
+    expect(getGuestName()).toBe('Ada Lovelace');
+  });
+
+  it('keeps the board closed on a name that is not allowed', async () => {
+    sessionStorage.clear();
+    setup(`/public/whiteboard/${BOARD}#offer=tok`, admit());
+
+    await userEvent.type(await screen.findByRole('textbox'), '<Ada>');
+    await userEvent.tab();
+
+    expect(screen.getByRole('button', { name: 'join.joinButton' })).toBeDisabled();
+    expect(dialog).not.toHaveBeenCalled();
+    expect(getGuestName()).toBeNull();
+  });
+
+  it('asks a returning guest session too, when this tab has no name yet', async () => {
+    sessionStorage.clear();
+    setup(`/public/whiteboard/${BOARD}#offer=tok`, admit(), { viewer: 'guest' });
+
+    expect(await screen.findByRole('textbox')).toBeInTheDocument();
+    expect(dialog).not.toHaveBeenCalled();
+  });
+
+  it('opens the board for a signed-in person without asking, under their first name and initial', async () => {
+    sessionStorage.clear();
+    const member = memberFoundationTestData().viewer.actor as { firstName: string; lastName: string };
+    setup(`/public/whiteboard/${BOARD}#offer=tok`, admit(), { viewer: 'member' });
+
+    expect(await screen.findByRole('button', { name: 'Board' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(getGuestName()).toBe(`${member.firstName} ${member.lastName[0].toUpperCase()}`);
   });
 });
