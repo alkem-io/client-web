@@ -3,6 +3,7 @@ import { relayStylePagination, type StoreObject, type StoreValue } from '@apollo
 import { isEqual } from 'lodash-es';
 import type { StrictTypedTypePolicies } from '@/core/apollo/generated-v2/apollo-helpers';
 import { RequestState } from '@/core/apollo/generated-v2/graphql-schema';
+import { fileVersions } from './fileVersions';
 
 // Id-less value objects embedded in one parent (Space.about, Space.can, Query.config …):
 // queries selecting different fields of the same embed merge instead of replacing each other.
@@ -75,6 +76,17 @@ const resolve: FieldPolicy<StoreObject | null> = {
 
 export const v2TypePolicies: StrictTypedTypePolicies = {
   ...Object.fromEntries(V2_MERGED_VALUE_TYPES.map(typeName => [typeName, { merge: true }])),
+  File: {
+    fields: {
+      // A file replaced at the same address gets its version in the address, so images showing it load again.
+      url: {
+        read: (url: string | undefined) => {
+          const version = url && fileVersions()[url];
+          return version ? `${url}?v=${version}` : url;
+        },
+      },
+    },
+  },
   Member: { keyFields: false },
   MembershipRequest: {
     fields: {
