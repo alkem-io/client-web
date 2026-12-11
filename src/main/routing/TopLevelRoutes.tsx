@@ -17,13 +17,14 @@ import { WithApmTransaction } from '@/domain/shared/components/WithApmTransactio
 import { spaceRoute } from '@/domain/space/routing/spaceRouteDefinitions';
 import { CrdNotFoundBranch } from '@/main/crdPages/error/CrdNotFoundBranch';
 import { CrdRestrictedRoute } from '@/main/crdPages/error/CrdRestrictedRoute';
-import CrdSpaceExplorerPage from '@/main/crdPages/spaces/SpaceExplorerPage';
+import { explorerRoute } from '@/main/crdPages/spaces/explorerRoute';
 import { CrdLayoutWrapper } from '../ui/layout/CrdLayoutWrapper';
 import App from '../ui/layout/topLevelWrappers/App';
 import { reservedTopLevelRoutePaths, TopLevelRoutePath } from './TopLevelRoutePath';
 import { nameOfUrl } from './urlParams';
 import { UrlResolverProvider } from './urlResolver/UrlResolverProvider';
 
+const CrdSpaceExplorerPage = lazyWithGlobalErrorHandler(explorerRoute.load);
 const CrdSpaceRoutes = lazyWithGlobalErrorHandler(spaceRoute.load);
 const CrdUserRoutes = lazyWithGlobalErrorHandler(() => import('@/main/crdPages/topLevelPages/userPages/CrdUserRoutes'));
 const CrdAdminRoutes = lazyWithGlobalErrorHandler(() => import('@/main/crdPages/topLevelPages/admin/CrdAdminRoutes'));
@@ -102,6 +103,7 @@ export const topLevelRoutes = createRoutesFromElements(
     <Route path={TopLevelRoutePath.About} element={<Navigate to={`/${TopLevelRoutePath.Docs}`} />} />
     <Route
       path={TopLevelRoutePath.Spaces}
+      handle={{ preparation: explorerRoute }}
       element={
         <NonIdentity>
           <CrdLayoutWrapper>

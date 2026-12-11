@@ -17,14 +17,18 @@ import {
   NativeFoundationProvider,
   useNativeFoundation,
 } from '@/core/foundation/NativeFoundationProvider';
+import { RouteWorkProviders } from '@/core/routing/RouteWorkProviders';
 import type { SpaceTypeFilter } from '@/crd/components/space/SpaceExplorer';
 import { aboutFacetFixture } from '@/domain/common/visual/v2/aboutFacetFixture';
+import { explorerRoute } from './explorerRoute';
 import SpaceExplorerPage from './SpaceExplorerPage';
 import useSpaceExplorer from './useSpaceExplorer';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, ready: true }) }));
 
 afterEach(() => vi.unstubAllGlobals());
+
+const explorerRoutes = [{ path: '/spaces', handle: { preparation: explorerRoute } }];
 
 it('keeps terminal validation refusals local and sends each read once', async () => {
   const requests: string[] = [];
@@ -55,10 +59,12 @@ it('keeps terminal validation refusals local and sends each read once', async ()
       <ApolloProvider client={client}>
         <MemoryRouter initialEntries={['/spaces']}>
           <NativeFoundationProvider>
-            <FoundationProbe />
-            <Error40XBoundary errorComponent={() => <p>Unexpected failure</p>}>
-              <SpaceExplorerPage />
-            </Error40XBoundary>
+            <RouteWorkProviders routes={explorerRoutes}>
+              <FoundationProbe />
+              <Error40XBoundary errorComponent={() => <p>Unexpected failure</p>}>
+                <SpaceExplorerPage />
+              </Error40XBoundary>
+            </RouteWorkProviders>
           </NativeFoundationProvider>
         </MemoryRouter>
       </ApolloProvider>
@@ -139,6 +145,64 @@ const memberSpaces = (spaces: TreeSpace[], endCursor: string | null = null): Exp
 
 const rootSpaces = (spaces: TreeSpace[], endCursor: string | null = null): ExplorerRootSpacesQuery =>
   memberSpaces(spaces, endCursor);
+
+it('starts the 24-card read while Foundation is pending and reuses it when the page mounts', async () => {
+  const requests: { name: string; variables: Record<string, unknown> }[] = [];
+  const cards = Array.from({ length: 24 }, (_, index) => space(`root-${index}`, 0));
+  let finishFoundation: (() => void) | undefined;
+  const client = new ApolloClient({
+    cache: createV2Cache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          requests.push({ name: operation.operationName, variables: operation.variables });
+          if (operation.operationName === 'V2Foundation') {
+            finishFoundation = () => {
+              observer.next({ data: foundationTestData() });
+              observer.complete();
+            };
+          } else if (operation.operationName === 'ExplorerRootSpaces') {
+            observer.next({ data: rootSpaces(cards) });
+            observer.complete();
+          } else {
+            observer.error(new Error(`Unexpected request ${operation.operationName}`));
+          }
+        })
+    ),
+  });
+  const FoundationGate = ({ children }: PropsWithChildren) => {
+    const { loading } = useNativeFoundation();
+    return loading ? null : children;
+  };
+  const page = render(
+    <ApolloProvider client={client}>
+      <MemoryRouter initialEntries={['/spaces']}>
+        <NativeFoundationProvider>
+          <RouteWorkProviders routes={explorerRoutes}>
+            <FoundationGate>
+              <SpaceExplorerPage />
+            </FoundationGate>
+          </RouteWorkProviders>
+        </NativeFoundationProvider>
+      </MemoryRouter>
+    </ApolloProvider>
+  );
+
+  try {
+    await waitFor(() => {
+      expect(finishFoundation).toBeDefined();
+      expect(requests).toContainEqual({ name: 'ExplorerRootSpaces', variables: { first: 24 } });
+    });
+    expect(screen.queryByText('Name root-0')).not.toBeInTheDocument();
+    await act(async () => finishFoundation?.());
+    expect(await screen.findByText('Name root-0')).toBeVisible();
+    expect(screen.getByText('Name root-23')).toBeVisible();
+    expect(requests.map(request => request.name).sort()).toEqual(['ExplorerRootSpaces', 'V2Foundation']);
+  } finally {
+    page.unmount();
+    client.stop();
+  }
+});
 
 // Browsing opens on Spaces only; a test of another view answers that first roots read empty and does not count it.
 function unseenDefaultRead(

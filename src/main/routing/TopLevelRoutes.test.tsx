@@ -5,6 +5,7 @@ import type { PropsWithChildren } from 'react';
 import { CookiesProvider } from 'react-cookie';
 import { MemoryRouter, Outlet, Route, useLocation } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { preparedMatches } from '@/core/routing/RouteWorkProviders';
 
 const viewer = vi.hoisted(() => ({ signedIn: false, outage: false, refetch: vi.fn(async () => undefined) }));
 // root.tsx mounts the AuthenticationProvider above the routes; these tests stand in its context (no second-factor
@@ -103,10 +104,13 @@ vi.mock('@/main/crdPages/topLevelPages/documentation/CrdDocumentationPage', () =
 }));
 
 // The route table calls the mocked IdentityRoute while the module loads.
-const { TopLevelRoutes } = await import('./TopLevelRoutes');
+const { topLevelRoutes, TopLevelRoutes } = await import('./TopLevelRoutes');
 
 describe('initial explorer route', () => {
-  it('makes the page available in the first commit without a lazy route fallback', () => {
+  it('prepares the Explorer module and data read for a direct visit', async () => {
+    const [route] = preparedMatches(topLevelRoutes, '/spaces');
+    expect(route?.reads).toHaveLength(1);
+    expect(await route?.load?.()).toMatchObject({ default: expect.any(Function) });
     render(
       <MemoryRouter initialEntries={['/spaces']}>
         <MockedProvider>
@@ -116,7 +120,7 @@ describe('initial explorer route', () => {
       { wrapper: CookiesProvider }
     );
 
-    expect(screen.getByText('Explorer measurement is available')).toBeInTheDocument();
+    expect(await screen.findByText('Explorer measurement is available')).toBeInTheDocument();
     expect(screen.queryByText('Route fallback')).not.toBeInTheDocument();
   });
 });

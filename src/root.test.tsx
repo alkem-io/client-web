@@ -395,8 +395,10 @@ describe('foundation root composition', () => {
       variables: { first: 24 },
       credentials: 'include',
     });
-    expect(await screen.findByRole('link', { name: /Example root/ })).toBeVisible();
-    expect(screen.getByRole('alert')).toHaveTextContent('Viewer is unavailable');
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /Example root/ })).toBeVisible();
+      expect(screen.getByRole('alert')).toHaveTextContent('Viewer is unavailable');
+    });
     expect(requests.map(request => request.operationName).sort()).toEqual([
       'ExplorerRootSpaces',
       'NativeConfiguration',
