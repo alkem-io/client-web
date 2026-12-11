@@ -94,7 +94,8 @@
     "loading": "Berichten laden",
     "jumpToLatest": "Naar de nieuwste berichten",
     "addReaction": "Reactie toevoegen",
-    "options": "Chatopties"
+    "options": "Chatopties",
+    "messagePlaceholder": "Schrijf een bericht…"
   },
   "reply": {
     "action": "Beantwoorden",

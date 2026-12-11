@@ -94,7 +94,8 @@
     "loading": "Loading messages",
     "jumpToLatest": "Jump to latest messages",
     "addReaction": "Add reaction",
-    "options": "Chat options"
+    "options": "Chat options",
+    "messagePlaceholder": "Write a message…"
   },
   "reply": {
     "action": "Reply",
