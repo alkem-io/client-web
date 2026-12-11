@@ -32,7 +32,8 @@
     "contactSupport": "Als de fout zich blijft voordoen, neem dan <contact>contact op met support</contact>.",
     "code": "Foutcode: {{code}}",
     "actions": {
-      "reload": "Herladen"
+      "reload": "Herladen",
+      "goBack": "Terug"
     }
   },
   "chunkLoad": {
