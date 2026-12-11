@@ -103,7 +103,14 @@ export const isNotAvailableError = (error: GraphQLFormattedError) =>
   NOT_AVAILABLE_ERROR_CODES.includes(error.extensions?.code as string);
 
 // Codes whose server message is never shown beside the translation: it adds nothing the user can act on.
-const CODES_WITHOUT_DETAIL: string[] = [AlkemioGraphqlErrorCode.UNSPECIFIED, ...NOT_AVAILABLE_ERROR_CODES];
+// An organisation role limit's translation already names the limit; the server's text is the same fact in English.
+const CODES_WITHOUT_DETAIL: string[] = [
+  AlkemioGraphqlErrorCode.UNSPECIFIED,
+  ...NOT_AVAILABLE_ERROR_CODES,
+  AlkemioGraphqlErrorCode.ORGANIZATION_ADMIN_LIMIT_REACHED,
+  AlkemioGraphqlErrorCode.ORGANIZATION_OWNER_LIMIT_REACHED,
+  AlkemioGraphqlErrorCode.ORGANIZATION_OWNER_REQUIRED,
+];
 
 /**
  * What the global handler shows for one GraphQL error: its translation, then the server's own
