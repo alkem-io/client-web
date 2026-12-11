@@ -12,7 +12,11 @@ import { V2ApolloProvider } from '@/core/apollo/v2/V2ApolloProvider';
 import { useAppDownloadInterception } from '@/core/appMode/useAppDownloadInterception';
 import { AuthenticationProvider } from '@/core/auth/authentication/context/AuthenticationProvider';
 import { IdentityRoute } from '@/core/auth/authentication/routing/IdentityRoute';
-import { NativeFoundationContext, NativeFoundationProvider } from '@/core/foundation/NativeFoundationProvider';
+import {
+  NativeFoundationContext,
+  NativeFoundationProvider,
+  useNativeFoundation,
+} from '@/core/foundation/NativeFoundationProvider';
 import { GlobalErrorProvider } from '@/core/lazyLoading/GlobalErrorContext';
 import { lazyWithGlobalErrorHandler } from '@/core/lazyLoading/lazyWithGlobalErrorHandler';
 import sentryBootstrap from '@/core/logging/sentry/bootstrap';
@@ -40,16 +44,46 @@ import { OnlineStatusNotification } from '@/main/onlineStatus/OnlineStatusNotifi
 import { TopLevelRoutes, topLevelRoutes } from '@/main/routing/TopLevelRoutes';
 import { UnreadTabBadge } from '@/main/tabBadge/UnreadTabBadge';
 import { AppPullToRefresh } from '@/main/ui/layout/AppPullToRefresh';
-import { ConversationEventsSubscriber } from '@/main/userMessaging/ConversationEventsSubscriber';
 import { CallOverlayHost } from '@/main/userMessaging/calls/CallOverlayHost';
 import { VersionHandling } from '@/main/versionHandling';
-import { AssistantProvider } from './main/assistant/AssistantContext';
+import { AssistantProvider, useAssistantContext } from './main/assistant/AssistantContext';
 import { CrdAssistantButtonGate } from './main/assistant/CrdAssistantButtonGate';
 import { PushNotificationProvider } from './main/pushNotifications/PushNotificationProvider';
 import { useNativePushTapRouting } from './main/pushNotifications/useNativePushTapRouting';
 
 const CrdGlobalErrorDialog = lazyWithGlobalErrorHandler(() => import('./main/crdPages/error/CrdGlobalErrorDialog'));
 const AssistantDialog = lazyWithGlobalErrorHandler(() => import('./main/assistant/AssistantDialog'));
+const ConversationEventsSubscriber = lazyWithGlobalErrorHandler<object>(() =>
+  import('@/main/userMessaging/ConversationEventsSubscriber').then(module => ({
+    default: module.ConversationEventsSubscriber,
+  }))
+);
+
+function ChatSubscriberGate() {
+  const { data } = useNativeFoundation();
+  const authenticated = data?.viewer.session.authenticated ?? false;
+  const [hasAuthenticated, setHasAuthenticated] = useState(authenticated);
+  if (authenticated && !hasAuthenticated) setHasAuthenticated(true);
+  if (!hasAuthenticated) return null;
+  return (
+    <Suspense fallback={null}>
+      <ConversationEventsSubscriber />
+    </Suspense>
+  );
+}
+
+function AssistantDialogGate() {
+  const { isOpen, panelContext } = useAssistantContext();
+  const open = isOpen && panelContext === null;
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true);
+  if (!opened) return null;
+  return (
+    <Suspense fallback={null}>
+      <AssistantDialog />
+    </Suspense>
+  );
+}
 
 /** Renders the CRD global (chunk-load) error dialog. */
 function GlobalErrorDialogGate() {
@@ -158,18 +192,16 @@ export default function Root() {
                                     <AssistantProvider>
                                       <RefreshOnMembershipChange />
                                       <ApmUserSetter />
-                                      <Suspense fallback={null}>
-                                        <AssistantDialog />
-                                      </Suspense>
+                                      <AssistantDialogGate />
                                       {/* Inside the config, which carries the privacy link of the Cookie settings sheet. */}
                                       <CookieSettingsProvider>
                                         <NativeInboxProvider>
                                           {/* Always mounted, as upstream mounts it: the bell's unread count and its sound. */}
                                           <InAppNotificationCountSubscriber />
                                           <UnifiedChatProvider>
-                                            {/* Always mounted, as upstream mounts it: the chat sound, calls
-                                      and the online setting follow with the chat panel closed too. */}
-                                            <ConversationEventsSubscriber />
+                                            {/* Keep chat sound, calls and online settings subscribed after sign-in,
+                                                including during foundation refreshes and with the chat panel closed. */}
+                                            <ChatSubscriberGate />
                                             {/* Inside the chat and inbox providers, whose unread counts it shows. */}
                                             <UnreadTabBadge />
                                             {/* Inside the Cookie settings provider, so the footer's Cookie settings entry

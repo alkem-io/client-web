@@ -18,16 +18,11 @@ import type { SpaceCardData } from '@/crd/components/space/SpaceCard';
 import type { SpacesFilterValue, SpaceTypeFilter } from '@/crd/components/space/SpaceExplorer';
 import { isSearchRefused } from '@/main/crdPages/search/isSearchRefused';
 import { nativeSpaceCard } from '@/main/crdPages/space/dataMappers/subspaceCardDataMapper';
+import { DEFAULT_EXPLORER_COLUMNS, explorerRootPageSize, explorerRoots } from './explorerRoute';
 
 /** Legacy's page size when subspaces are shown, for the member view and for search (S:src/main/crdPages/spaces/
  *  useSpaceExplorer.ts:24,66,88,103 at 71f8ddcf7; user 2026-12-03 "all paging goes to original limits legacy had"). */
 export const ITEMS_LIMIT = 10;
-/** Spaces only requests whole rows: the multiple of the grid's columns closest to 24 cards (legacy 16f797efe
- *  useSpaceExplorer.ts:24,75,194; S03-LEGACY-PAGE-SIZES; user 2026-12-03 "depends on windows size and how many fits single row"). */
-const BATCH_SIZE = 24;
-/** Assumed until the grid reports how many cards fit per row. */
-const DEFAULT_COLUMNS = 4;
-
 // Upstream's search (#10515/#10547): spaces and subspaces matching the terms, with the server's total. The search
 // filters by Type on the server, so its total counts the shown Type only (upstream useSpaceExplorer); Privacy and
 // membership still filter on the client.
@@ -76,8 +71,8 @@ const useSpaceExplorer = () => {
   const setSearchTerms = (terms: string[]) => updateSearchTerms(terms.slice(0, 5));
   // The Type the explorer shows (SpaceExplorer owns the choice and reports it); the search asks the server for it.
   const [typeFilter, setTypeFilter] = useState<SpaceTypeFilter>('spaces');
-  const [columns, setColumns] = useState(DEFAULT_COLUMNS);
-  const batchSize = Math.max(1, Math.round(BATCH_SIZE / columns)) * columns;
+  const [columns, setColumns] = useState(DEFAULT_EXPLORER_COLUMNS);
+  const batchSize = explorerRootPageSize(columns);
   const shouldSearch = searchTerms.length > 0;
   const { data: foundation } = useNativeFoundation();
   const authenticated = !!foundation?.viewer.session.authenticated;
@@ -92,10 +87,14 @@ const useSpaceExplorer = () => {
     variables: { platform: platform ?? '' },
     skip: memberView || rootsView || !platform || alreadyRefused,
   });
-  const rootsQuery = useExplorerRootSpacesQuery({
-    variables: { first: batchSize },
-    skip: !rootsView || alreadyRefused,
+  const rootVariables = { first: batchSize };
+  const readRoots = rootsView && !alreadyRefused;
+  const preparedRoots = explorerRoots.useResult(readRoots ? rootVariables : undefined);
+  const localRoots = useExplorerRootSpacesQuery({
+    variables: rootVariables,
+    skip: !readRoots || !!preparedRoots,
   });
+  const rootsQuery = preparedRoots ?? localRoots;
   const memberQuery = useExplorerMemberSpacesQuery({ skip: !memberView || alreadyRefused });
   const { loading, error } = memberView ? memberQuery : rootsView ? rootsQuery : treeQuery;
   const notServed = useNotServed(read, subject, error);
