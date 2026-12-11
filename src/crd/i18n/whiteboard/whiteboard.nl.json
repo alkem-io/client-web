@@ -7,7 +7,12 @@
     "guestNameLabel": "Weergavenaam gast",
     "joinButton": "Deelnemen als gast",
     "joiningButton": "Deelnemen...",
-    "signInButton": "Inloggen bij Alkemio"
+    "signInButton": "Inloggen bij Alkemio",
+    "error": {
+      "required": "Voer een naam in.",
+      "tooLong": "De naam mag maximaal 50 tekens bevatten.",
+      "invalidCharacters": "De naam mag alleen letters, cijfers, spaties, koppeltekens en underscores bevatten."
+    }
   },
   "error": {
     "notFound": {

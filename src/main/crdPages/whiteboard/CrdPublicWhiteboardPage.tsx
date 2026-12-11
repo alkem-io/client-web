@@ -129,7 +129,8 @@ export default function CrdPublicWhiteboardPage() {
   if (ownName && resolveWhiteboardGuestIdentity().guestName !== ownName) setGuestName(ownName);
   if (!registered && !joinedAs) {
     const entered = nameEntry.trim();
-    const nameError = validateGuestName(entered).error;
+    const { reason } = validateGuestName(entered);
+    const nameError = reason && t(`join.error.${reason}`);
     return (
       <div className="w-full h-screen overflow-hidden relative">
         <JoinWhiteboardDialog

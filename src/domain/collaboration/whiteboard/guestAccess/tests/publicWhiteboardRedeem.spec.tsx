@@ -302,6 +302,8 @@ describe('the public whiteboard page names its visitor before the board opens (R
     await userEvent.tab();
 
     expect(screen.getByRole('button', { name: 'join.joinButton' })).toBeDisabled();
+    // The refusal is worded from the translations, never the validator's English text.
+    expect(screen.getByText('join.error.invalidCharacters')).toBeVisible();
     expect(dialog).not.toHaveBeenCalled();
     expect(getGuestName()).toBeNull();
   });

@@ -7,7 +7,12 @@
     "guestNameLabel": "Guest display name",
     "joinButton": "Join as Guest",
     "joiningButton": "Joining...",
-    "signInButton": "Sign In to Alkemio"
+    "signInButton": "Sign In to Alkemio",
+    "error": {
+      "required": "Enter a name.",
+      "tooLong": "The name can have at most 50 characters.",
+      "invalidCharacters": "The name can only contain letters, numbers, spaces, hyphens and underscores."
+    }
   },
   "error": {
     "notFound": {
