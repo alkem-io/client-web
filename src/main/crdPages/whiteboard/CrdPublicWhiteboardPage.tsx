@@ -7,13 +7,20 @@ import { useFullscreen } from '@/core/ui/fullscreen/useFullscreen';
 import { CrdFullscreenButton } from '@/crd/components/common/CrdFullscreenButton';
 import { Loading } from '@/crd/components/common/Loading';
 import { ShareButton } from '@/crd/components/common/ShareButton';
+import { JoinWhiteboardDialog } from '@/crd/components/whiteboard/JoinWhiteboardDialog';
 import { WhiteboardErrorState } from '@/crd/components/whiteboard/WhiteboardErrorState';
 import { useMediaQuery } from '@/crd/hooks/useMediaQuery';
 import { exchangeOffer, type OfferExchange } from '@/domain/collaboration/whiteboard/guestAccess/exchangeOffer';
-import { setGuestWhiteboardUrl } from '@/domain/collaboration/whiteboard/guestAccess/utils/sessionStorage';
+import { anonymizeGuestName } from '@/domain/collaboration/whiteboard/guestAccess/utils/anonymizeGuestName';
+import { validateGuestName } from '@/domain/collaboration/whiteboard/guestAccess/utils/guestNameValidator';
+import { resolveWhiteboardGuestIdentity } from '@/domain/collaboration/whiteboard/guestAccess/utils/resolveWhiteboardGuestIdentity';
+import {
+  setGuestName,
+  setGuestWhiteboardUrl,
+} from '@/domain/collaboration/whiteboard/guestAccess/utils/sessionStorage';
 import { nativeWhiteboard } from '@/domain/collaboration/whiteboard/nativeWhiteboard';
 import buildGuestShareUrl from '@/domain/collaboration/whiteboard/utils/buildGuestShareUrl';
-import { buildSignUpUrl } from '@/main/routing/urlBuilders';
+import { buildLoginUrl, buildSignUpUrl } from '@/main/routing/urlBuilders';
 import CrdWhiteboardDialog from './CrdWhiteboardDialog';
 import { CrdWhiteboardSaveStatus } from './CrdWhiteboardSaveStatus';
 
@@ -42,6 +49,10 @@ export default function CrdPublicWhiteboardPage() {
   const [admitted, setAdmitted] = useState<{ link: string; exchange: OfferExchange }>();
   const [lastSuccessfulSavedDate, setLastSuccessfulSavedDate] = useState<Date>();
   const [consecutiveSaveErrors, setConsecutiveSaveErrors] = useState(0);
+  // The name the others see (RUL-03): a visitor's own entry, kept for the tab; a signed-in person's first name and initial.
+  const [joinedAs, setJoinedAs] = useState(() => resolveWhiteboardGuestIdentity().guestName);
+  const [nameEntry, setNameEntry] = useState('');
+  const [nameTouched, setNameTouched] = useState(false);
   // Any #offer parameter, even an empty one, makes this an issued link: it exchanges its token, never the bare alias.
   const fragment = new URLSearchParams(hash.slice(1));
   const token = fragment.has('offer') ? (fragment.get('offer') ?? '') : undefined;
@@ -106,6 +117,40 @@ export default function CrdPublicWhiteboardPage() {
     return (
       <div className="w-full h-screen overflow-hidden relative">
         <Loading />
+      </div>
+    );
+  }
+
+  const actor = foundation?.viewer.actor;
+  const registered = Boolean(foundation?.viewer.session.authenticated && actor && actor.actorType !== 'guest');
+  const ownName =
+    registered && actor && 'firstName' in actor ? anonymizeGuestName(actor.firstName, actor.lastName) : undefined;
+  // The editor reads the name from the tab's storage when it mounts, so it is stored before the editor renders.
+  if (ownName && resolveWhiteboardGuestIdentity().guestName !== ownName) setGuestName(ownName);
+  if (!registered && !joinedAs) {
+    const entered = nameEntry.trim();
+    const { reason } = validateGuestName(entered);
+    const nameError = reason && t(`join.error.${reason}`);
+    return (
+      <div className="w-full h-screen overflow-hidden relative">
+        <JoinWhiteboardDialog
+          open={true}
+          value={nameEntry}
+          error={nameError}
+          touched={nameTouched}
+          onChange={setNameEntry}
+          onBlur={() => setNameTouched(true)}
+          onSubmit={() => {
+            setNameTouched(true);
+            if (nameError) return;
+            setGuestName(entered);
+            setJoinedAs(entered);
+          }}
+          onSignIn={() => {
+            setGuestWhiteboardUrl(pathname + hash);
+            navigate(buildLoginUrl(pathname));
+          }}
+        />
       </div>
     );
   }

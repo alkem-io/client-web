@@ -7,7 +7,12 @@
     "guestNameLabel": "Nombre de invitado",
     "joinButton": "Unirse como invitado",
     "joiningButton": "Uniéndose...",
-    "signInButton": "Iniciar sesión en Alkemio"
+    "signInButton": "Iniciar sesión en Alkemio",
+    "error": {
+      "required": "Introduce un nombre.",
+      "tooLong": "El nombre puede tener 50 caracteres como máximo.",
+      "invalidCharacters": "El nombre solo puede contener letras, números, espacios, guiones y guiones bajos."
+    }
   },
   "error": {
     "notFound": {

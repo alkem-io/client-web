@@ -116,6 +116,7 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
 });
 afterEach(() => {
+  window.sessionStorage.removeItem('alkemio_guest_name');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   requests.length = 0;
@@ -175,6 +176,8 @@ describe('foundation root composition', () => {
   it('opens a redeemed public whiteboard in the editor under the root providers (AssistantProvider for every editor)', async () => {
     const board = '019a0000-0000-7000-8000-0000000000b1';
     window.history.replaceState({}, '', `/public/whiteboard/${board}`);
+    // A visitor who already entered a name in this tab: the name prompt is covered by publicWhiteboardRedeem.spec.tsx.
+    window.sessionStorage.setItem('alkemio_guest_name', 'Earlier Visitor');
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: RequestInfo | URL, options?: RequestInit) => {

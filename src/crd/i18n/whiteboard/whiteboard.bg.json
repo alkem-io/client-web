@@ -7,7 +7,12 @@
     "guestNameLabel": "Име на гост",
     "joinButton": "Присъединяване като гост",
     "joiningButton": "Присъединяване...",
-    "signInButton": "Влезте в Alkemio"
+    "signInButton": "Влезте в Alkemio",
+    "error": {
+      "required": "Въведете име.",
+      "tooLong": "Името може да съдържа най-много 50 знака.",
+      "invalidCharacters": "Името може да съдържа само букви, цифри, интервали, тирета и долни черти."
+    }
   },
   "error": {
     "notFound": {
