@@ -122,7 +122,7 @@ describe('CrdAdminUserPage — read-only when the viewer cannot update', () => {
 });
 
 describe('CrdAdminUserPage — saves through the native writes', () => {
-  test('changed names and about go in one updateActor, location keeps its other parts, an edited link keeps its role', async () => {
+  test('changed names and about go in one updateActor, an edited link keeps its role', async () => {
     userQueryMock.mockReturnValue(userWith(true));
     render(<CrdAdminUserPage />);
 

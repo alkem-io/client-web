@@ -95,8 +95,24 @@ vi.mock('../dialogs/CrdSubspaceIndexDialogConnector', () => ({ CrdSubspaceIndexD
 
 const PATH = '/root/challenges/l1';
 const stages = [
-  { __typename: 'Stage', id: 'stage-a', name: 'Explore', description: null, sortOrder: 1, settings: null },
-  { __typename: 'Stage', id: 'stage-b', name: 'Build', description: null, sortOrder: 2, settings: null },
+  {
+    __typename: 'Stage',
+    id: 'stage-a',
+    name: 'Explore',
+    description: null,
+    sortOrder: 1,
+    settings: null,
+    defaultTemplate: null,
+  },
+  {
+    __typename: 'Stage',
+    id: 'stage-b',
+    name: 'Build',
+    description: null,
+    sortOrder: 2,
+    settings: null,
+    defaultTemplate: null,
+  },
 ];
 let sidebar: string[] = [];
 let createSubspace = false;

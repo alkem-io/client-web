@@ -218,6 +218,33 @@ describe('useOrgProfileTabData — saveAll', () => {
     });
   });
 
+  it('sends only city and country when the stored location holds more', async () => {
+    const org = baseOrgShape();
+    const location = {
+      country: 'NL',
+      city: 'Amsterdam',
+      addressLine1: 'Dam 1',
+      postalCode: '1012',
+      geoLocation: { latitude: 52.37, longitude: 4.89 },
+      lat: 52.37,
+      lng: 4.89,
+    };
+    mockOrgData = dataFor({ ...org, about: { ...org.about, location } });
+    const { result } = renderHook(() => useOrgProfileTabData('org-1'));
+    act(() => result.current.onChange({ city: 'Utrecht' }));
+
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.unsaved.saveAll();
+    });
+
+    expect(ok).toBe(true);
+    expect(mockUpdateOrganization).toHaveBeenCalledTimes(1);
+    expect(mockUpdateOrganization.mock.calls[0][0].variables.about).toEqual({
+      location: { city: 'Utrecht', country: 'NL' },
+    });
+  });
+
   it('keeps the typed values and reports the error when the update fails', async () => {
     mockUpdateOrganization.mockRejectedValueOnce(new Error('Server says no'));
     const { result } = renderHook(() => useOrgProfileTabData('org-1'));

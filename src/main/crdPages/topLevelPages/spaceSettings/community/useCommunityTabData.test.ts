@@ -74,8 +74,7 @@ const member = (id: string, actorType: string, roles: string[]): CommunityActorM
 const baseAdmin = (invitations: InvitationModel[], members: CommunityActorMember[] = []) => ({
   userAdmin: {
     members: members.filter(m => m.actorType === 'user'),
-    onLeadChange: vi.fn(),
-    onAuthorizationChange: vi.fn(),
+    onRolesChange: vi.fn(),
     onRemove: vi.fn(),
   },
   organizationAdmin: {
@@ -344,8 +343,7 @@ describe('useCommunityTabData — native roster and removal', () => {
 
     expect(remove(admin)).toHaveBeenCalledTimes(1);
     expect(remove(admin)).toHaveBeenCalledWith(id);
-    expect(admin.userAdmin.onLeadChange).not.toHaveBeenCalled();
-    expect(admin.userAdmin.onAuthorizationChange).not.toHaveBeenCalled();
+    expect(admin.userAdmin.onRolesChange).not.toHaveBeenCalled();
     expect(admin.organizationAdmin.onLeadChange).not.toHaveBeenCalled();
   });
 });

@@ -124,7 +124,13 @@ export function useCrdSubspace(): CrdSubspacePageData {
   const phases = mapInnovationFlowPhases(
     orderedStages(space?.stages)
       .filter(stage => stageSettings(stage.settings).visible !== false)
-      .map(stage => ({ id: stage.id, displayName: stage.name, description: stage.description }))
+      .map(stage => ({
+        id: stage.id,
+        displayName: stage.name,
+        description: stage.description,
+        // The phase default post template: Add Post on this phase opens prefilled from it.
+        defaultCalloutTemplate: stage.defaultTemplate,
+      }))
   );
   const currentPhaseId = space?.currentStage?.id;
   const { activePhaseId } = useCrdSubspaceFlow(phases, currentPhaseId);

@@ -90,13 +90,21 @@ describe('toOrganizationEdit', () => {
       displayName: 'Original name',
       tagline: 'Working together',
       description: 'Original description',
-      location: { postalCode: '1234', city: 'Amsterdam', country: 'NL' },
+      location: {
+        postalCode: '1234',
+        addressLine1: 'Dam 1',
+        city: 'Amsterdam',
+        country: 'NL',
+        geoLocation: { latitude: 52.37, longitude: 4.89 },
+        lat: 52.37,
+        lng: 4.89,
+      },
     },
     can: { privileges: ['UPDATE'] },
     links: [{ id: 'original-reference', role: 'reference', title: 'Guide', uri: 'https://example.test/guide' }],
   };
 
-  it('only submits changed fields, retaining the handle, masked email and other location data', () => {
+  it('only submits changed fields, retaining the handle, masked email, and sending only city and country as the location', () => {
     const saved = mapOrgToFormValues(org);
     expect(saved.nameID).toBe('same-handle');
     expect(saved.references[0]).toMatchObject({ id: 'original-reference', name: 'Guide' });
@@ -104,7 +112,7 @@ describe('toOrganizationEdit', () => {
       toOrganizationEdit(org, { ...saved, city: 'Delft', description: '', legalEntityName: ' Updated BV ' })
     ).toEqual({
       id: org.id,
-      about: { description: '', location: { postalCode: '1234', city: 'Delft', country: 'NL' } },
+      about: { description: '', location: { city: 'Delft', country: 'NL' } },
       fields: { legalName: 'Updated BV' },
     });
     expect(toOrganizationEdit(org, saved)).toEqual({ id: org.id, about: undefined, fields: undefined });

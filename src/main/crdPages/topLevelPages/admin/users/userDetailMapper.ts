@@ -63,7 +63,7 @@ const trimmedOrUndefined = (value: string): string | undefined => value.trim() |
 
 /**
  * The native writes for the changed values (legacy updateUser at parity): names and phone are the user's identity
- * fields, the rest is about (location keeps its other stored parts), and only existing links are updated, keeping their
+ * fields, the rest is about (location sends only city and country), and only existing links are updated, keeping their
  * role. As legacy, an emptied tagline, city or phone is not sent; an emptied bio is (clearing it persists).
  */
 export const toAdminUserSave = (user: AdminUserNode, seed: UserFormValues, values: UserFormValues): AdminUserSave => {
@@ -80,7 +80,8 @@ export const toAdminUserSave = (user: AdminUserNode, seed: UserFormValues, value
   const city = trimmedOrUndefined(values.city) ?? seed.city;
   const country = values.country || seed.country;
   if (city !== seed.city || country !== seed.country) {
-    about.location = { ...((user.about.location ?? {}) as Record<string, unknown>), city, country };
+    // The location patch accepts only city and country; the server rebuilds the stored location from them.
+    about.location = { city, country };
   }
   const saved = new Map(user.links.map(link => [link.id, link]));
   const before = new Map(seed.references.map(reference => [reference.id, reference]));

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { formatJoinedMonth, nativeContributorCards } from './contributorCollectionDataMapper';
+import { formatJoinedMonth, mergeContributorTags, nativeContributorCards } from './contributorCollectionDataMapper';
 
 describe('formatJoinedMonth', () => {
   const ORIGINAL_TZ = process.env.TZ;
@@ -83,5 +83,74 @@ describe('nativeContributorCards coordinates', () => {
 
   test('a non-finite coordinate leaves the card unlocated', () => {
     expect(cardFor({ lat: Number.NaN, lng: 4 })?.hasValidCoordinates).toBe(false);
+  });
+});
+
+describe('mergeContributorTags', () => {
+  test('keeps the lists in the given order, each in stored order', () => {
+    expect(mergeContributorTags(['b', 'a'], ['d', 'c'])).toEqual(['b', 'a', 'd', 'c']);
+  });
+
+  test('trims tags and drops blank ones', () => {
+    expect(mergeContributorTags(['  Design  ', '', '   '], ['\t'])).toEqual(['Design']);
+  });
+
+  test('keeps the first of case-insensitive duplicates, with its spelling', () => {
+    expect(mergeContributorTags(['Design', 'design'], [' DESIGN ', 'Research'])).toEqual(['Design', 'Research']);
+  });
+
+  test('a missing list contributes nothing', () => {
+    expect(mergeContributorTags(undefined, null, ['a'])).toEqual(['a']);
+  });
+});
+
+describe('nativeContributorCards tags', () => {
+  type Content = Parameters<typeof nativeContributorCards>[0];
+
+  const tagsFor = (actor: Record<string, unknown>) => {
+    const content = {
+      __typename: 'ContributorsContent',
+      contributorDetails: [
+        {
+          roleLabel: 'member',
+          joinedDate: null,
+          actor: { id: 'actor-1', url: null, about: { displayName: 'Actor', tagline: null, avatar: [] }, ...actor },
+        },
+      ],
+    } as unknown as Content;
+    return nativeContributorCards(content)?.[0]?.tags;
+  };
+
+  test('a user card shows skills, then keywords', () => {
+    const tags = tagsFor({
+      __typename: 'User',
+      actorType: 'user',
+      skills: ['Facilitation', 'Systems thinking'],
+      keywords: ['facilitation', 'Climate'],
+    });
+    expect(tags).toEqual(['Facilitation', 'Systems thinking', 'Climate']);
+  });
+
+  test('an organisation card shows keywords, then capabilities', () => {
+    const tags = tagsFor({
+      __typename: 'Organization',
+      actorType: 'organization',
+      tags: ['Sustainability', 'Open source'],
+      capabilities: ['Funding', 'sustainability'],
+    });
+    expect(tags).toEqual(['Sustainability', 'Open source', 'Funding']);
+  });
+
+  test('a virtual contributor card shows its keywords', () => {
+    const tags = tagsFor({
+      __typename: 'Agent',
+      actorType: 'virtual_contributor',
+      keywords: ['Knowledge base', ' Q&A ', 'q&a'],
+    });
+    expect(tags).toEqual(['Knowledge base', 'Q&A']);
+  });
+
+  test('an actor of another type has no tags', () => {
+    expect(tagsFor({ __typename: 'GenericActor', actorType: 'service_actor' })).toEqual([]);
   });
 });

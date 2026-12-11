@@ -95,6 +95,8 @@ mutation SpaceSettingsRemoveClassification($id: UUID!) {
 
 fragment ClassificationPickerTemplate on Template {
   id
+  # The server fills a classification body only when the template kind is read with it.
+  kind
   about { displayName description }
   body {
     __typename
@@ -108,7 +110,7 @@ query NativeSpaceClassificationTemplates($space: UUID!) {
 }
 
 query NativeLibraryClassificationTemplates($after: String) {
-  library(filter: { itemType: TEMPLATE, kinds: [CLASSIFICATION] }, first: 500, after: $after) {
+  library(filter: { itemType: TEMPLATE, kinds: [CLASSIFICATION] }, first: 100, after: $after) {
     edges { cursor node { __typename ... on Template { ...ClassificationPickerTemplate } } }
     pageInfo { endCursor hasNextPage }
   }

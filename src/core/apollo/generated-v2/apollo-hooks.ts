@@ -660,6 +660,12 @@ export const SpaceDocumentFragmentDoc = gql`
     description
     sortOrder
     settings
+    defaultTemplate {
+      id
+      about {
+        displayName
+      }
+    }
   }
   currentStage {
     id
@@ -723,8 +729,12 @@ export const ContributorCardFragmentDoc = gql`
   }
   ... on Organization {
     tags
+    capabilities
     associateCount
     website
+  }
+  ... on Agent {
+    keywords
   }
 }
     ${ActorIdentityFragmentDoc}`;
@@ -1297,6 +1307,7 @@ export const ForumDiscussionCardFragmentDoc = gql`
 export const ClassificationPickerTemplateFragmentDoc = gql`
     fragment ClassificationPickerTemplate on Template {
   id
+  kind
   about {
     displayName
     description
@@ -23128,7 +23139,7 @@ export const NativeLibraryClassificationTemplatesDocument = gql`
     query NativeLibraryClassificationTemplates($after: String) {
   library(
     filter: {itemType: TEMPLATE, kinds: [CLASSIFICATION]}
-    first: 500
+    first: 100
     after: $after
   ) {
     edges {
@@ -26472,6 +26483,8 @@ export const NativeUserPageFaceDocument = gql`
     id
     ... on User {
       url
+      skills @include(if: $details)
+      keywords @include(if: $details)
       can @include(if: $details) {
         message
       }

@@ -50,6 +50,10 @@ const useSpaceTabProvider = ({ tabPosition, skip }: useSpaceTabProviderParams): 
         visible: settings.visible,
       },
       sortOrder: stage.sortOrder,
+      // The phase default post template: Add Post on this tab opens prefilled from it.
+      defaultCalloutTemplate: stage.defaultTemplate
+        ? { id: stage.defaultTemplate.id, profile: { displayName: stage.defaultTemplate.about.displayName ?? '' } }
+        : null,
     };
   });
   const flowState = innovationFlowStates?.[tabPosition];

@@ -26,9 +26,12 @@ export type MemberSettingsDialogProps = {
   onOpenChange: (open: boolean) => void;
   subject: MemberSettingsSubject;
   leadGate: MemberSettingsLeadGate;
-  onLeadChange: (id: string, isLead: boolean) => Promise<unknown>;
-  /** Provided only for individual users that the viewer can re-authorize. */
-  onAdminChange?: (id: string, isAdmin: boolean) => Promise<unknown>;
+  /**
+   * Called once per save with the roles the member should hold afterwards. Lead and Admin
+   * travel together so the consumer can save them in a single write. `isAdmin` is always
+   * `false` for an organization, which has no Admin control.
+   */
+  onRolesChange: (id: string, roles: { isLead: boolean; isAdmin: boolean }) => Promise<unknown>;
   /** Provided when the viewer can remove this member AND it is not the viewer themselves. */
   onRemoveMember?: (id: string) => void;
   /**
@@ -56,8 +59,7 @@ export function MemberSettingsDialog({
   onOpenChange,
   subject,
   leadGate,
-  onLeadChange,
-  onAdminChange,
+  onRolesChange,
   onRemoveMember,
   leadDisabledReason,
   adminDisabledReason,
@@ -88,7 +90,7 @@ export function MemberSettingsDialog({
     setSaveInFlight(false);
   }, [open, subject.id]);
 
-  const showAuthorizationSection = subject.type === 'user' && !!onAdminChange;
+  const showAuthorizationSection = subject.type === 'user';
   const showRemoveSection = !!onRemoveMember;
 
   const leadDisabled =
@@ -96,19 +98,14 @@ export function MemberSettingsDialog({
 
   const handleSave = async () => {
     const leadDiff = isLead !== subject.isLead;
-    const adminDiff = subject.type === 'user' && !!onAdminChange && isAdmin !== subject.isAdmin;
+    const adminDiff = subject.type === 'user' && isAdmin !== subject.isAdmin;
     if (!leadDiff && !adminDiff) {
       onOpenChange(false);
       return;
     }
     setSaveInFlight(true);
     try {
-      if (leadDiff) {
-        await onLeadChange(subject.id, isLead);
-      }
-      if (adminDiff && onAdminChange) {
-        await onAdminChange(subject.id, isAdmin);
-      }
+      await onRolesChange(subject.id, { isLead, isAdmin });
       onOpenChange(false);
     } catch {
       // Toasts are surfaced by the mutation hooks themselves; keep the dialog open

@@ -7,11 +7,6 @@ import useUserRouteContext from '@/domain/community/user/routing/useUserRouteCon
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { facetLinks } from '@/domain/space/about/aboutFacets';
 
-type ChoiceFacet = {
-  choiceSet?: { values: { id: string; value: string }[] };
-  selected?: string[];
-};
-
 const useUserPageRouteContext = (details = false) => {
   const { userId, loading: routeLoading, getProfileUrl, isOnMeRoute } = useUserRouteContext();
   const { userModel: currentUser, loading: currentUserLoading } = useCurrentUserContext();
@@ -37,12 +32,14 @@ const useUserPageRouteContext = (details = false) => {
           tagline: user.about.tagline ?? undefined,
           description: user.about.description ?? undefined,
           location: location ? { id: user.id, ...location } : undefined,
-          tagsets: ['keywords', 'skills'].map(name => {
-            const facet = user.about.core?.find(facet => facet.name === name)?.value as ChoiceFacet | null;
-            const labels = new Map(facet?.choiceSet?.values.map(choice => [choice.id, choice.value]));
-            const tags = facet?.selected?.flatMap(id => labels.get(id) ?? []) ?? [];
-            return { id: name, name, tags, allowedValues: [], type: TagsetType.Freeform };
-          }),
+          // The saved label sets live on the user itself; the core About facets answer null for both.
+          tagsets: (['keywords', 'skills'] as const).map(name => ({
+            id: name,
+            name,
+            tags: user[name] ?? [],
+            allowedValues: [],
+            type: TagsetType.Freeform,
+          })),
           references: facetLinks(user.about.core).map(link => ({
             id: link.id,
             name: link.title ?? link.role ?? '',

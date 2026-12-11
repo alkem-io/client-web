@@ -3765,6 +3765,11 @@ export type V2SpaceStartupQuery = {
         description?: string | null;
         sortOrder: number;
         settings?: unknown | null;
+        defaultTemplate?: {
+          __typename?: 'Template';
+          id: string;
+          about: { __typename?: 'About'; displayName?: string | null };
+        } | null;
       }> | null;
       currentStage?: { __typename?: 'Stage'; id: string } | null;
       membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
@@ -13856,6 +13861,11 @@ export type SpacePageQuery = {
           description?: string | null;
           sortOrder: number;
           settings?: unknown | null;
+          defaultTemplate?: {
+            __typename?: 'Template';
+            id: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          } | null;
         }> | null;
         currentStage?: { __typename?: 'Stage'; id: string } | null;
         membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
@@ -14597,6 +14607,11 @@ export type SpacePageWithPostQuery = {
           description?: string | null;
           sortOrder: number;
           settings?: unknown | null;
+          defaultTemplate?: {
+            __typename?: 'Template';
+            id: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          } | null;
         }> | null;
         currentStage?: { __typename?: 'Stage'; id: string } | null;
         membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
@@ -15708,6 +15723,7 @@ export type SpaceContributorCardsQuery = {
             actor:
               | {
                   __typename?: 'Agent';
+                  keywords: Array<string>;
                   id: string;
                   actorType: string;
                   url?: string | null;
@@ -15745,6 +15761,7 @@ export type SpaceContributorCardsQuery = {
               | {
                   __typename?: 'Organization';
                   tags: Array<string>;
+                  capabilities: Array<string>;
                   associateCount?: number | null;
                   website?: string | null;
                   id: string;
@@ -16772,6 +16789,11 @@ export type SpacePageRootsFragment = {
           description?: string | null;
           sortOrder: number;
           settings?: unknown | null;
+          defaultTemplate?: {
+            __typename?: 'Template';
+            id: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          } | null;
         }> | null;
         currentStage?: { __typename?: 'Stage'; id: string } | null;
         membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
@@ -16932,6 +16954,7 @@ export type LeadFaceFragment =
 
 type ContributorCard_Agent_Fragment = {
   __typename?: 'Agent';
+  keywords: Array<string>;
   id: string;
   actorType: string;
   url?: string | null;
@@ -16961,6 +16984,7 @@ type ContributorCard_GenericActor_Fragment = {
 type ContributorCard_Organization_Fragment = {
   __typename?: 'Organization';
   tags: Array<string>;
+  capabilities: Array<string>;
   associateCount?: number | null;
   website?: string | null;
   id: string;
@@ -17142,6 +17166,11 @@ export type SpaceDocumentFragment = {
     description?: string | null;
     sortOrder: number;
     settings?: unknown | null;
+    defaultTemplate?: {
+      __typename?: 'Template';
+      id: string;
+      about: { __typename?: 'About'; displayName?: string | null };
+    } | null;
   }> | null;
   currentStage?: { __typename?: 'Stage'; id: string } | null;
   membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
@@ -24265,6 +24294,7 @@ export type SpaceSettingsRemoveClassificationMutation = {
 export type ClassificationPickerTemplateFragment = {
   __typename?: 'Template';
   id: string;
+  kind: TemplateKind;
   about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
   body?:
     | { __typename: 'Agent'; id: string }
@@ -24300,6 +24330,7 @@ export type NativeSpaceClassificationTemplatesQuery = {
   templates: Array<{
     __typename?: 'Template';
     id: string;
+    kind: TemplateKind;
     about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
     body?:
       | { __typename: 'Agent'; id: string }
@@ -24356,6 +24387,7 @@ export type NativeLibraryClassificationTemplatesQuery = {
         | {
             __typename: 'Template';
             id: string;
+            kind: TemplateKind;
             about: { __typename?: 'About'; displayName?: string | null; description?: string | null };
             body?:
               | { __typename: 'Agent'; id: string }
@@ -25936,6 +25968,8 @@ export type NativeUserPageFaceQuery = {
     | {
         __typename?: 'User';
         url?: string | null;
+        skills?: Array<string>;
+        keywords?: Array<string>;
         id: string;
         can?: { __typename?: 'ActorCan'; message: boolean };
         memberships?: Array<{
@@ -26588,6 +26622,11 @@ export type NativeRouteResolutionQuery = {
         description?: string | null;
         sortOrder: number;
         settings?: unknown | null;
+        defaultTemplate?: {
+          __typename?: 'Template';
+          id: string;
+          about: { __typename?: 'About'; displayName?: string | null };
+        } | null;
       }> | null;
       currentStage?: { __typename?: 'Stage'; id: string } | null;
       membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;
@@ -26937,6 +26976,11 @@ export type NativeResolvedRouteFragment = {
       description?: string | null;
       sortOrder: number;
       settings?: unknown | null;
+      defaultTemplate?: {
+        __typename?: 'Template';
+        id: string;
+        about: { __typename?: 'About'; displayName?: string | null };
+      } | null;
     }> | null;
     currentStage?: { __typename?: 'Stage'; id: string } | null;
     membership?: { __typename?: 'Membership'; status: MembershipStatus } | null;

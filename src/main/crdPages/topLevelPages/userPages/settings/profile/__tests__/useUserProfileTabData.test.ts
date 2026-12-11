@@ -57,7 +57,15 @@ function baseUser() {
       displayName: 'Ada',
       tagline: 'Mathematician',
       description: 'Bio',
-      location: { city: 'London', country: 'GB', addressLine1: '12 Square', postalCode: 'SW1' },
+      location: {
+        city: 'London',
+        country: 'GB',
+        addressLine1: '12 Square',
+        postalCode: 'SW1',
+        geoLocation: { latitude: 51.5, longitude: -0.1 },
+        lat: 51.5,
+        lng: -0.1,
+      },
       avatar: [
         {
           __typename: 'AboutFacet' as const,
@@ -223,7 +231,7 @@ describe('useUserProfileTabData — unsaved changes', () => {
 });
 
 describe('useUserProfileTabData — saveAll', () => {
-  it('sends the names as identity fields and the rest as about in ONE updateActor, keeping the stored location', async () => {
+  it('sends the names as identity fields and the rest as about in ONE updateActor, with only city and country in the location', async () => {
     const { result } = renderHook(() => useUserProfileTabData('user-1'));
     act(() => result.current.onChange({ firstName: 'Augusta', tagline: 'Poet', city: 'Paris' }));
 
@@ -234,7 +242,7 @@ describe('useUserProfileTabData — saveAll', () => {
         id: 'user-1',
         about: {
           tagline: 'Poet',
-          location: { city: 'Paris', country: 'GB', addressLine1: '12 Square', postalCode: 'SW1' },
+          location: { city: 'Paris', country: 'GB' },
         },
         fields: { firstName: 'Augusta' },
       },

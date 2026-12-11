@@ -1,5 +1,7 @@
+import type { ApolloError } from '@apollo/client';
 import { useEffect, useState } from 'react';
 import { useSpaceCommunityAdminQuery, useSpaceCommunityMembersQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import useRoleSetApplicationsAndInvitations from '@/domain/access/ApplicationsAndInvitations/useRoleSetApplicationsAndInvitations';
 import type { ApplicationModel } from '@/domain/access/model/ApplicationModel';
 import type { InvitationModel } from '@/domain/access/model/InvitationModel';
@@ -61,8 +63,11 @@ export type CommunityGates = {
 export interface useCommunityAdminProvided {
   userAdmin: {
     members: CommunityActorMember[];
-    onLeadChange: (memberId: string, isLead: boolean) => Promise<SpaceCommunityRolesResult>;
-    onAuthorizationChange: (memberId: string, isAdmin: boolean) => Promise<SpaceCommunityRolesResult>;
+    /** Lead and Admin are saved together: ONE write carrying both, every other role kept. */
+    onRolesChange: (
+      memberId: string,
+      roles: { isLead: boolean; isAdmin: boolean }
+    ) => Promise<SpaceCommunityRolesResult>;
     onRemove: (memberId: string) => Promise<SpaceCommunityRolesResult>;
   };
   organizationAdmin: {
@@ -183,7 +188,18 @@ const useCommunityAdmin = ({ spaceId, roleSetId }: useCommunityAdminParams): use
   };
 
   // role-assign-remove (:184) / direct-add-vc (:167): each change sends the actor's exact desired set.
-  const { setRoles } = useSpaceCommunityMutations(spaceId);
+  const { setRoles: writeRoles } = useSpaceCommunityMutations(spaceId);
+  // The native client has no global error link, so a refused write is reported here: one message for every
+  // role change, removal and VC add of this tab. The rejection is passed on, so the caller keeps its dialog open.
+  const handleError = useApolloErrorHandler();
+  const setRoles = async (actorId: string, roles: string[]) => {
+    try {
+      return await writeRoles(actorId, roles);
+    } catch (error) {
+      handleError(error as ApolloError);
+      throw error;
+    }
+  };
   const rolesOf = (actorId: string) => allMembers.find(member => member.id === actorId)?.roles ?? [];
   const changeRole = (actorId: string, role: string, held: boolean) =>
     setRoles(actorId, withRole(rolesOf(actorId), role, held));
@@ -210,8 +226,10 @@ const useCommunityAdmin = ({ spaceId, roleSetId }: useCommunityAdminParams): use
   return {
     userAdmin: {
       members: membersOfType(ACTOR_TYPE.User),
-      onLeadChange: (memberId, isLead) => changeRole(memberId, SPACE_ROLE.Lead, isLead),
-      onAuthorizationChange: (memberId, isAdmin) => changeRole(memberId, SPACE_ROLE.Admin, isAdmin),
+      // `setRoles` replaces the whole set, so two writes built from the same roster would undo
+      // each other: the second one would send back the role the first one just removed.
+      onRolesChange: (memberId, { isLead, isAdmin }) =>
+        setRoles(memberId, withRole(withRole(rolesOf(memberId), SPACE_ROLE.Lead, isLead), SPACE_ROLE.Admin, isAdmin)),
       onRemove: removeActor,
     },
     organizationAdmin: {
