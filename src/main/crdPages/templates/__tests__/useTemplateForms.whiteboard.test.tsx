@@ -17,7 +17,10 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => harness.notify }));
 vi.mock('@apollo/client', async importOriginal => ({
   ...(await importOriginal<typeof import('@apollo/client')>()),
-  useApolloClient: () => ({ query: vi.fn(async () => ({ data: { node: null } })) }),
+  useApolloClient: () => ({
+    query: vi.fn(async () => ({ data: { node: null } })),
+    cache: { evict: vi.fn(), gc: vi.fn() },
+  }),
 }));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
