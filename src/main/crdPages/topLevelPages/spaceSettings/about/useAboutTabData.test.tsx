@@ -28,7 +28,7 @@ vi.mock('@/domain/storage/StorageBucket/StorageConfigContext', () => ({
 
 beforeAll(async () => {
   await i18n.changeLanguage('en');
-  await i18n.loadNamespaces('crd-spaceSettings');
+  await i18n.loadNamespaces(['crd-spaceSettings', 'crd-common']);
 });
 
 const SPACE_ID = 'space-1';
@@ -365,6 +365,7 @@ describe('useAboutTabData — unsaved-changes buffer', () => {
     act(() => result.current.onReferencesChange([{ name: '', uri: 'https://example.org', description: '' }]));
     expect(result.current.unsaved.count).toBe(1);
     expect(result.current.unsaved.canSave).toBe(false);
+    expect(result.current.unsaved.saveBlockedReason).toBe('Add a title to save this reference.');
 
     let ok: boolean | undefined;
     await act(async () => {
@@ -372,6 +373,53 @@ describe('useAboutTabData — unsaved-changes buffer', () => {
     });
     expect(ok).toBe(false);
     expect(result.current.values?.references.map(r => r.uri)).toEqual(['https://example.org']);
+  });
+
+  it.each([
+    ['what', 50_000],
+    ['why', 32_000],
+    ['who', 32_000],
+  ] as const)('refuses to save while %s is over its %i-character limit, without a request', async (field, limit) => {
+    const fixture = renderAbout({ SpaceSettingsAbout: [about([])] });
+    const { result } = fixture;
+    await waitFor(() => expect(result.current.values).not.toBeNull());
+
+    // Exactly at the limit is a normal, savable change.
+    act(() => result.current.onChange({ [field]: 'x'.repeat(limit) }));
+    expect(result.current.unsaved.canSave).toBe(true);
+    expect(result.current.unsaved.saveBlockedReason).toBeUndefined();
+
+    act(() => result.current.onChange({ name: 'Renamed', [field]: 'x'.repeat(limit + 1) }));
+    expect(result.current.unsaved.count).toBe(2);
+    expect(result.current.unsaved.canSave).toBe(false);
+    expect(result.current.unsaved.saveBlockedReason).toBe('This text exceeds the length limits for this field.');
+    expect(result.current.overLimitFields).toEqual([field]);
+
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await result.current.unsaved.saveAll();
+    });
+    expect(ok).toBe(false);
+    // Nothing on the tab is written, the valid rename included.
+    expect(fixture.named('SpaceSettingsUpdateAbout')).toHaveLength(0);
+    expect(result.current.values?.[field]).toHaveLength(limit + 1);
+  });
+
+  it('saves an unrelated change while an unchanged section is already over its limit', async () => {
+    const longWhy = 'x'.repeat(32_001);
+    const fixture = renderAbout({ SpaceSettingsAbout: [about([], { why: longWhy })] });
+    const { result } = fixture;
+    await waitFor(() => expect(result.current.values).not.toBeNull());
+
+    act(() => result.current.onChange({ name: 'Renamed' }));
+    expect(result.current.unsaved.canSave).toBe(true);
+    expect(result.current.unsaved.saveBlockedReason).toBeUndefined();
+    expect(result.current.overLimitFields).toEqual([]);
+
+    await act(async () => {
+      await result.current.unsaved.saveAll();
+    });
+    expect(fixture.named('SpaceSettingsUpdateAbout')).toHaveLength(1);
   });
 
   it('reset puts the changed fields back without a request', async () => {

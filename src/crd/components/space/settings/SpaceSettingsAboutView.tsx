@@ -40,6 +40,8 @@ export type SpaceSettingsAboutViewProps = AboutFormValues & {
   disabled?: boolean;
   /** Character limits of the markdown sections; each turns on that editor's progress ring. */
   markdownMaxLengthByField?: Partial<Record<'what' | 'why' | 'who', number>>;
+  /** Changed sections that are over their limit — each shows the over-limit message. */
+  overLimitFields?: readonly ('what' | 'why' | 'who')[];
   onChange: (patch: Partial<AboutFormValues>) => void;
   onUploadAvatar: (file: File) => void;
   onUploadPageBanner: (file: File) => void;
@@ -73,6 +75,7 @@ export type SpaceSettingsAboutViewProps = AboutFormValues & {
 
 export function SpaceSettingsAboutView(props: SpaceSettingsAboutViewProps) {
   const { t } = useTranslation('crd-spaceSettings');
+  const { t: tCommon } = useTranslation('crd-common');
   const {
     level,
     name,
@@ -87,6 +90,7 @@ export function SpaceSettingsAboutView(props: SpaceSettingsAboutViewProps) {
     previewCard,
     disabled = false,
     markdownMaxLengthByField,
+    overLimitFields = [],
     onChange,
     onUploadAvatar,
     onUploadPageBanner,
@@ -256,23 +260,28 @@ export function SpaceSettingsAboutView(props: SpaceSettingsAboutViewProps) {
           iconColor="orange"
         >
           <div className="space-y-6">
-            {(['what', 'why', 'who'] as const).map(field => (
-              <div key={field} id={field === 'what' ? undefined : field} className="scroll-mt-32">
-                <FieldLabel>{t(`about.${field}.title`)}</FieldLabel>
-                <div className="mt-2">
-                  <MarkdownEditor
-                    value={props[field]}
-                    onChange={next => onChange({ [field]: next })}
-                    maxLength={markdownMaxLengthByField?.[field]}
-                    placeholder={t(`about.${field}.placeholder`, { context })}
-                    onImageUpload={onImageUpload}
-                    iframeAllowedUrls={iframeAllowedUrls}
-                    onError={onError}
-                  />
+            {(['what', 'why', 'who'] as const).map(field => {
+              const maxLength = markdownMaxLengthByField?.[field];
+              const overLimit = maxLength !== undefined && overLimitFields.includes(field);
+              return (
+                <div key={field} id={field === 'what' ? undefined : field} className="scroll-mt-32">
+                  <FieldLabel>{t(`about.${field}.title`)}</FieldLabel>
+                  <div className="mt-2">
+                    <MarkdownEditor
+                      value={props[field]}
+                      onChange={next => onChange({ [field]: next })}
+                      maxLength={maxLength}
+                      error={overLimit ? tCommon('components.wysiwyg-editor.validation.maxLength') : undefined}
+                      placeholder={t(`about.${field}.placeholder`, { context })}
+                      onImageUpload={onImageUpload}
+                      iframeAllowedUrls={iframeAllowedUrls}
+                      onError={onError}
+                    />
+                  </div>
+                  <FieldHint>{t(`about.${field}.description`, { context })}</FieldHint>
                 </div>
-                <FieldHint>{t(`about.${field}.description`, { context })}</FieldHint>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </SettingsSection>
 
