@@ -4046,7 +4046,15 @@ export const DocumentCollaborationMetadataDocument = gql`
         }
       }
       updatedAt @include(if: $withWhiteboardSettings)
-      previewSettings @include(if: $withWhiteboardSettings)
+      previewSettings @include(if: $withWhiteboardSettings) {
+        mode
+        coordinates {
+          x
+          y
+          width
+          height
+        }
+      }
       can @include(if: $withWhiteboardSettings) {
         rename
       }
@@ -4152,7 +4160,15 @@ export const UpdateWhiteboardPreviewSettingsDocument = gql`
     mutation UpdateWhiteboardPreviewSettings($id: UUID!, $settings: JSON!) {
   updateDocument(id: $id, settings: $settings) {
     id
-    previewSettings
+    previewSettings {
+      mode
+      coordinates {
+        x
+        y
+        width
+        height
+      }
+    }
   }
 }
     `;

@@ -683,7 +683,7 @@ export type Document = Node & {
   id: Scalars['UUID']['output'];
   offers: Array<MembershipRequest>;
   preview?: Maybe<File>;
-  previewSettings?: Maybe<Scalars['JSON']['output']>;
+  previewSettings?: Maybe<PreviewSettings>;
   role: DocRole;
   saveServiceAvailable?: Maybe<Scalars['Boolean']['output']>;
   updatePolicy: UpdatePolicy;
@@ -2148,6 +2148,27 @@ export const PostStatus = {
 } as const;
 
 export type PostStatus = (typeof PostStatus)[keyof typeof PostStatus];
+export type PreviewCoordinates = {
+  __typename?: 'PreviewCoordinates';
+  height: Scalars['Float']['output'];
+  width: Scalars['Float']['output'];
+  x: Scalars['Float']['output'];
+  y: Scalars['Float']['output'];
+};
+
+export const PreviewMode = {
+  Auto: 'AUTO',
+  Custom: 'CUSTOM',
+  Fixed: 'FIXED',
+} as const;
+
+export type PreviewMode = (typeof PreviewMode)[keyof typeof PreviewMode];
+export type PreviewSettings = {
+  __typename?: 'PreviewSettings';
+  coordinates?: Maybe<PreviewCoordinates>;
+  mode: PreviewMode;
+};
+
 export type PromoteResult = {
   __typename?: 'PromoteResult';
   id: Scalars['UUID']['output'];
@@ -8765,7 +8786,6 @@ export type DocumentCollaborationMetadataQuery = {
         __typename?: 'Document';
         updatePolicy: UpdatePolicy;
         updatedAt?: string;
-        previewSettings?: unknown | null;
         id: string;
         createdBy?:
           | {
@@ -8793,6 +8813,17 @@ export type DocumentCollaborationMetadataQuery = {
               about: { __typename?: 'About'; displayName?: string | null };
             }
           | null;
+        previewSettings?: {
+          __typename?: 'PreviewSettings';
+          mode: PreviewMode;
+          coordinates?: {
+            __typename?: 'PreviewCoordinates';
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+          } | null;
+        } | null;
         can?: { __typename?: 'DocumentCan'; rename: boolean };
       }
     | { __typename?: 'Forum'; id: string }
@@ -8818,7 +8849,15 @@ export type UpdateWhiteboardPreviewSettingsMutationVariables = Exact<{
 
 export type UpdateWhiteboardPreviewSettingsMutation = {
   __typename?: 'Mutation';
-  updateDocument: { __typename?: 'Document'; id: string; previewSettings?: unknown | null };
+  updateDocument: {
+    __typename?: 'Document';
+    id: string;
+    previewSettings?: {
+      __typename?: 'PreviewSettings';
+      mode: PreviewMode;
+      coordinates?: { __typename?: 'PreviewCoordinates'; x: number; y: number; width: number; height: number } | null;
+    } | null;
+  };
 };
 
 export type UpdateDocumentCollaborationPolicyMutationVariables = Exact<{

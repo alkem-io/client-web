@@ -60,6 +60,7 @@ describe('LinkContributionDialog — create mode', () => {
   test.each([
     [' example.org/path ', 'https://example.org/path'],
     ['example.org:8443/path', 'https://example.org:8443/path'],
+    ['intranet:8443/docs', 'https://intranet:8443/docs'],
     ['/api/files/01940000-0000-7000-8000-000000000000', '/api/files/01940000-0000-7000-8000-000000000000'],
   ])('submits %s as %s', async (input, url) => {
     const user = userEvent.setup();
@@ -69,7 +70,7 @@ describe('LinkContributionDialog — create mode', () => {
     expect(onSubmit).toHaveBeenCalledWith([{ url, displayName: 'callout.linkDefaultName', description: '' }]);
   });
 
-  test.each(['ftp://example.org', 'mailto:a@b.co', 'http:', 'a@b.co'])(
+  test.each(['ftp://example.org', 'mailto:a@b.co', 'http:', 'a@b.co', 'tel:12345', 'javascript:1234'])(
     'keeps invalid web address %s as entered',
     async input => {
       const user = userEvent.setup();

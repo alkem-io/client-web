@@ -1,5 +1,7 @@
-import { MockedProvider } from '@apollo/client/testing';
+import { ApolloLink } from '@apollo/client';
+import { MockedProvider, MockLink } from '@apollo/client/testing';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { GraphQLError } from 'graphql';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WhiteboardPreviewMode } from '@/core/apollo/generated/graphql-schema';
 import {
@@ -25,7 +27,8 @@ describe('useUpdateWhiteboardPreviewSettings', () => {
     { mode: WhiteboardPreviewMode.Fixed, coordinates: { x: 5, y: 6, width: 70, height: 80 } },
   ])('writes $mode to the document and refreshes the crop used by the editor', async previewSettings => {
     const id = 'whiteboard';
-    const saved = { ...previewSettings, mode: previewSettings.mode.toLowerCase() };
+    const input = { ...previewSettings, mode: previewSettings.mode.toLowerCase() };
+    const saved = { mode: previewSettings.mode, coordinates: previewSettings.coordinates ?? null };
     const mocks = [
       {
         request: { query: DocumentCollaborationMetadataDocument, variables: { id, withWhiteboardSettings: true } },
@@ -46,7 +49,7 @@ describe('useUpdateWhiteboardPreviewSettings', () => {
       {
         request: {
           query: UpdateWhiteboardPreviewSettingsDocument,
-          variables: { id, settings: { previewSettings: saved } },
+          variables: { id, settings: { previewSettings: input } },
         },
         result: { data: { updateDocument: { __typename: 'Document', id, previewSettings: saved } } },
       },
@@ -72,7 +75,7 @@ describe('useUpdateWhiteboardPreviewSettings', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it('reports a failed write once and lets the dialog stay open for retry', async () => {
+  it('reports the server reason once and lets the dialog stay open for retry', async () => {
     const id = 'whiteboard';
     const mocks = [
       {
@@ -80,15 +83,21 @@ describe('useUpdateWhiteboardPreviewSettings', () => {
           query: UpdateWhiteboardPreviewSettingsDocument,
           variables: { id, settings: { previewSettings: { mode: 'auto' } } },
         },
-        error: new Error('offline'),
+        result: { errors: [new GraphQLError('Preview dimensions are invalid')] },
       },
     ];
+    const globalErrorSuppressed = vi.fn();
+    const link = new ApolloLink((operation, forward) => {
+      globalErrorSuppressed(operation.getContext().skipGlobalErrorHandler);
+      return forward(operation);
+    }).concat(new MockLink(mocks));
     const { result } = renderHook(() => useUpdateWhiteboardPreviewSettings(id), {
-      wrapper: ({ children }) => <MockedProvider mocks={mocks}>{children}</MockedProvider>,
+      wrapper: ({ children }) => <MockedProvider link={link}>{children}</MockedProvider>,
     });
     await act(async () =>
       expect(await result.current.updateWhiteboardPreviewSettings({ mode: WhiteboardPreviewMode.Auto })).toBe(false)
     );
-    expect(notify).toHaveBeenCalledExactlyOnceWith('apollo.errors.generic', 'error');
+    expect(globalErrorSuppressed).toHaveBeenCalledExactlyOnceWith(true);
+    expect(notify).toHaveBeenCalledExactlyOnceWith('apollo.errors.generic Preview dimensions are invalid', 'error');
   });
 });

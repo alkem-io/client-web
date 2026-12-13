@@ -1,4 +1,5 @@
 import { type WhiteboardPreviewCoordinates, WhiteboardPreviewMode } from '@/core/apollo/generated/graphql-schema';
+import type { PreviewSettings } from '@/core/apollo/generated-v2/graphql-schema';
 
 export interface WhiteboardPreviewSettings {
   mode: WhiteboardPreviewMode;
@@ -15,27 +16,18 @@ export const DefaultWhiteboardPreviewSettings: WhiteboardPreviewSettings = {
   coordinates: undefined,
 } as const;
 
-export function readWhiteboardPreviewSettings(value: unknown): WhiteboardPreviewSettings | undefined {
-  if (!value || typeof value !== 'object' || !('mode' in value)) return;
-  if (value.mode === 'auto') return DefaultWhiteboardPreviewSettings;
-  if (value.mode !== 'custom' && value.mode !== 'fixed') return;
+const previewModes: Record<PreviewSettings['mode'], WhiteboardPreviewMode> = {
+  AUTO: WhiteboardPreviewMode.Auto,
+  CUSTOM: WhiteboardPreviewMode.Custom,
+  FIXED: WhiteboardPreviewMode.Fixed,
+};
 
-  const mode = value.mode === 'custom' ? WhiteboardPreviewMode.Custom : WhiteboardPreviewMode.Fixed;
-  const coordinates = 'coordinates' in value ? value.coordinates : undefined;
-  if (
-    coordinates &&
-    typeof coordinates === 'object' &&
-    'x' in coordinates &&
-    typeof coordinates.x === 'number' &&
-    'y' in coordinates &&
-    typeof coordinates.y === 'number' &&
-    'width' in coordinates &&
-    typeof coordinates.width === 'number' &&
-    'height' in coordinates &&
-    typeof coordinates.height === 'number'
-  ) {
-    const { x, y, width, height } = coordinates;
-    return { mode, coordinates: { x, y, width, height } };
-  }
-  return { mode };
+export function readWhiteboardPreviewSettings(
+  settings?: PreviewSettings | null
+): WhiteboardPreviewSettings | undefined {
+  if (!settings) return;
+  const mode = previewModes[settings.mode];
+  if (!settings.coordinates) return { mode };
+  const { x, y, width, height } = settings.coordinates;
+  return { mode, coordinates: { x, y, width, height } };
 }
