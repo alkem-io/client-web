@@ -179,6 +179,22 @@ describe('useTemplateForms: a collaboration tool template from scratch', () => {
     expect(harness.deleteDraft).toHaveBeenCalledWith({ variables: { id: 'draft-1' } });
   });
 
+  it('copies a whiteboard default picked from a template into the created template', async () => {
+    await fillAndSave({
+      responseType: 'whiteboard',
+      contributionDefaults: { defaultDisplayName: '', postDescription: '', sourceWhiteboardId: 'template-board' },
+    });
+    save();
+    await waitFor(() => expect(harness.onSaved).toHaveBeenCalled());
+
+    expect(harness.updatePost.mock.calls[0][0].variables).toMatchObject({
+      id: 'post-1',
+      responseDefaults: { document: { docType: 'EXCALIDRAW', sourceDocument: 'template-board' } },
+    });
+    expect(harness.notify).not.toHaveBeenCalled();
+    expect(screen.getByRole('status').textContent).toBe('closed');
+  });
+
   it('imports a staged office file into the created template', async () => {
     const file = new File([new Uint8Array(4)], 'plan.docx');
     await fillAndSave({ framingChip: 'document', collaboraUploadFile: file });

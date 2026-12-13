@@ -606,6 +606,9 @@ export function CrdPostContributionDialog({
                   disabled={submitting}
                   onFileUpload={referenceUpload.onFileUpload}
                   uploadAccept={referenceUpload.accept}
+                  // Same layer as this dialog's own confirmations below (client-web#10843).
+                  confirmOverlayClassName={overlayClassName}
+                  confirmContentClassName={contentClassName}
                 />
 
                 {/* Post location — MUI parity (`post-edit.postLocation.*`). Rendered only

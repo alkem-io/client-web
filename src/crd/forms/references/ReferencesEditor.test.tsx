@@ -504,3 +504,22 @@ describe('ReferencesEditor — a host that merges rows into its whole form value
     expect(uriInputs().map(i => i.value)).toEqual(['https://cdn/alpha']);
   });
 });
+
+describe('ReferencesEditor — the remove confirmation inside a raised host dialog (client-web#10843)', () => {
+  test("opens on the host's layer, so it is not trapped under the host", async () => {
+    const user = userEvent.setup();
+    render(
+      <ReferencesEditor
+        rows={[{ id: 'a', name: 'Alkemio', uri: 'https://alkem.io', description: '' }]}
+        onChange={() => {}}
+        confirmOverlayClassName="z-[110]"
+        confirmContentClassName="z-[120]"
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'references.removeRow' }));
+
+    expect(screen.getByRole('alertdialog')).toHaveClass('z-[120]');
+    expect(screen.getByRole('alertdialog')).not.toHaveClass('z-[90]');
+  });
+});

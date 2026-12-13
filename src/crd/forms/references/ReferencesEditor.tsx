@@ -49,6 +49,12 @@ type ReferencesEditorProps = {
   onFileUpload?: RowFileUpload;
   /** `accept` attribute for the file picker (extension list, e.g. ".pdf,.png"). */
   uploadAccept?: string;
+  /**
+   * Layer of the remove confirmation, for a host dialog raised above the default stacking (the task edit dialog
+   * over the fullscreen task board). Without them the confirmation opens under such a host and blocks the page.
+   */
+  confirmOverlayClassName?: string;
+  confirmContentClassName?: string;
 };
 
 const createEmptyRow = (): ReferenceRow => ({ name: '', uri: '', description: '' });
@@ -67,6 +73,8 @@ export function ReferencesEditor({
   hideLabel = false,
   onFileUpload,
   uploadAccept,
+  confirmOverlayClassName,
+  confirmContentClassName,
 }: ReferencesEditorProps) {
   const { t } = useTranslation('crd-common');
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -218,6 +226,8 @@ export function ReferencesEditor({
         confirmLabel={t('references.removeConfirm.confirm')}
         cancelLabel={t('cancel')}
         variant="destructive"
+        overlayClassName={confirmOverlayClassName}
+        contentClassName={confirmContentClassName}
         onConfirm={() => {
           if (pendingDeleteId !== null) removeRow(pendingDeleteId);
           setPendingDeleteId(null);

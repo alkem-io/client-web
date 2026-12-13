@@ -637,7 +637,8 @@ export function useTemplateForms({
         ...calloutForm.values,
         framingWhiteboardDraft: undefined,
         collaboraUploadFile: null,
-        contributionDefaults: omit(calloutForm.values.contributionDefaults, 'whiteboardDraft'),
+        // No blueprint carries a whiteboard default: a draft or a picked template follows as an edit of the created post.
+        contributionDefaults: omit(calloutForm.values.contributionDefaults, 'whiteboardDraft', 'sourceWhiteboardId'),
       };
       const { input } = mapFormToCalloutCreationInput(form, {
         visibility: CalloutVisibility.Draft,
