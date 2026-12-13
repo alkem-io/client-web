@@ -500,7 +500,7 @@ describe('foundation root composition', () => {
     expect(screen.queryByRole('link', { name: /Example root/ })).not.toBeInTheDocument();
   });
 
-  it('shows an anonymous visitor the home dashboard behind the restored NonIdentity gate, never an endless spinner', async () => {
+  it('shows an anonymous visitor the home dashboard without staying in loading', async () => {
     window.history.replaceState({}, '', '/home');
     vi.stubGlobal(
       'fetch',
@@ -524,8 +524,6 @@ describe('foundation root composition', () => {
       })
     );
     render(<Root />);
-    // The authentication context (Kratos whoami, OIDC status) settles under the native configuration, so NonIdentity
-    // lets the dispatcher show the guest dashboard.
     expect(await screen.findByText('unauthenticated.signUp', undefined, { timeout: 20_000 })).toBeVisible();
     expect(screen.getByRole('link', { name: 'header.login' })).toBeVisible();
   }, 30_000);

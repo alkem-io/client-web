@@ -1,11 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runMatrixLogoutCleanup } from '@/core/matrix/logoutCleanup';
+import { useIdTokenHint } from './useIdTokenHint';
 import { useOidcSessionStatus } from './useOidcSessionStatus';
 
 vi.mock('@/core/matrix/logoutCleanup', () => ({ runMatrixLogoutCleanup: vi.fn() }));
-vi.mock('@/core/auth/authentication/hooks/useIdTokenHintUrl', () => ({
-  useIdTokenHintUrl: () => '/api/auth/oidc/id-token-hint',
+vi.mock('@/domain/platform/config/useConfig', () => ({
+  useConfig: () => ({ authentication: { issuer: 'https://identity.example.test/' } }),
 }));
 
 const probeAnswers = (respond: () => Promise<Response>) => vi.spyOn(globalThis, 'fetch').mockImplementation(respond);
@@ -90,11 +91,30 @@ describe('useOidcSessionStatus', () => {
     const { result } = renderHook(() => useOidcSessionStatus());
 
     await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/auth/oidc/id-token-hint', {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    });
     expect(result.current).toMatchObject({
       active: true,
       loading: false,
       secondFactorRequired: true,
       unavailable: false,
+    });
+  });
+
+  it('fetches the logout token from the platform BFF with a separate issuer', async () => {
+    respond(200, { id_token: 'jwt' });
+    const { result } = renderHook(useIdTokenHint);
+
+    await act(async () => {
+      expect(await result.current.fetchIdTokenHint()).toBe('jwt');
+    });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/auth/oidc/id-token-hint', {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
     });
   });
 
