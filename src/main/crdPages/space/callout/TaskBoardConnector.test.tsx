@@ -62,6 +62,7 @@ describe('TaskBoardConnector (021 FR-009, H19)', () => {
         __typename: 'TaskBoardContent',
         columns: [column('done', 'Done', 1), column('todo', 'To do', 0)],
         tasks: [task('t3', 'todo', 2), task('t1', 'todo', 0), task('t2', 'done', 1)],
+        framing: null,
       },
     });
     expect(renderBoard(board)).toEqual([]);
@@ -82,7 +83,7 @@ describe('TaskBoardConnector (021 FR-009, H19)', () => {
       contentKind: 'task_board',
       can: { ...nativePost('x').can, respond: true },
       responseDefaults: { display_name: 'New task', description: 'Task template' },
-      content: { __typename: 'TaskBoardContent', columns: [column('done', 'Done', 0)], tasks: [] },
+      content: { __typename: 'TaskBoardContent', columns: [column('done', 'Done', 0)], tasks: [], framing: null },
     });
     renderBoard(board);
     expect(screen.queryByTestId('add-dialog')).not.toBeInTheDocument();

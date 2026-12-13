@@ -2274,9 +2274,10 @@ export type TagCountFieldPolicy = {
   count?: FieldPolicy<any> | FieldReadFunction<any>;
   tag?: FieldPolicy<any> | FieldReadFunction<any>;
 };
-export type TaskBoardContentKeySpecifier = ('columns' | 'tasks' | TaskBoardContentKeySpecifier)[];
+export type TaskBoardContentKeySpecifier = ('columns' | 'framing' | 'tasks' | TaskBoardContentKeySpecifier)[];
 export type TaskBoardContentFieldPolicy = {
   columns?: FieldPolicy<any> | FieldReadFunction<any>;
+  framing?: FieldPolicy<any> | FieldReadFunction<any>;
   tasks?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type TemplateKeySpecifier = (

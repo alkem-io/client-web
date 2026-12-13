@@ -328,7 +328,11 @@ fragment PostBody on Post {
     }
     ... on FormContent { questions responseCount myResponseCount }
     ... on FormResponseContent { answers }
-    ... on TaskBoardContent { columns { id name sortOrder } tasks { ...ResponseCard } }
+    ... on TaskBoardContent {
+      columns { id name sortOrder }
+      tasks { ...ResponseCard }
+      framing { id docType url preview { url } about { displayName } can { read edit share } attestations { id status } }
+    }
   }
 }
 

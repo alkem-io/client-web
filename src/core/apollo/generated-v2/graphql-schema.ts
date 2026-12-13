@@ -2864,6 +2864,7 @@ export type TagCount = {
 export type TaskBoardContent = {
   __typename?: 'TaskBoardContent';
   columns: Array<Stage>;
+  framing?: Maybe<Document>;
   tasks: Array<Post>;
 };
 
@@ -5931,6 +5932,16 @@ export type ResponseCreatedSubscription = {
               | { __typename: 'TaskBoardContent' }
               | null;
           }>;
+          framing?: {
+            __typename?: 'Document';
+            id: string;
+            docType: DocType;
+            url?: string | null;
+            preview?: { __typename?: 'File'; url: string } | null;
+            about?: { __typename?: 'About'; displayName?: string | null } | null;
+            can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
+            attestations: Array<{ __typename?: 'Attestation'; id: string; status: string }>;
+          } | null;
         }
       | null;
   };
@@ -6626,6 +6637,16 @@ export type PollVoteMutation = {
               | { __typename: 'TaskBoardContent' }
               | null;
           }>;
+          framing?: {
+            __typename?: 'Document';
+            id: string;
+            docType: DocType;
+            url?: string | null;
+            preview?: { __typename?: 'File'; url: string } | null;
+            about?: { __typename?: 'About'; displayName?: string | null } | null;
+            can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
+            attestations: Array<{ __typename?: 'Attestation'; id: string; status: string }>;
+          } | null;
         }
       | null;
   };
@@ -7142,6 +7163,16 @@ export type PollAddOptionMutation = {
               | { __typename: 'TaskBoardContent' }
               | null;
           }>;
+          framing?: {
+            __typename?: 'Document';
+            id: string;
+            docType: DocType;
+            url?: string | null;
+            preview?: { __typename?: 'File'; url: string } | null;
+            about?: { __typename?: 'About'; displayName?: string | null } | null;
+            can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
+            attestations: Array<{ __typename?: 'Attestation'; id: string; status: string }>;
+          } | null;
         }
       | null;
   };
@@ -7658,6 +7689,16 @@ export type PollUpdateOptionsMutation = {
               | { __typename: 'TaskBoardContent' }
               | null;
           }>;
+          framing?: {
+            __typename?: 'Document';
+            id: string;
+            docType: DocType;
+            url?: string | null;
+            preview?: { __typename?: 'File'; url: string } | null;
+            about?: { __typename?: 'About'; displayName?: string | null } | null;
+            can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
+            attestations: Array<{ __typename?: 'Attestation'; id: string; status: string }>;
+          } | null;
         }
       | null;
   };
@@ -8173,6 +8214,16 @@ export type PollPostChangedSubscription = {
               | { __typename: 'TaskBoardContent' }
               | null;
           }>;
+          framing?: {
+            __typename?: 'Document';
+            id: string;
+            docType: DocType;
+            url?: string | null;
+            preview?: { __typename?: 'File'; url: string } | null;
+            about?: { __typename?: 'About'; displayName?: string | null } | null;
+            can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
+            attestations: Array<{ __typename?: 'Attestation'; id: string; status: string }>;
+          } | null;
         }
       | null;
   };
@@ -8707,6 +8758,16 @@ export type PostDetailQuery = {
                   | { __typename: 'TaskBoardContent' }
                   | null;
               }>;
+              framing?: {
+                __typename?: 'Document';
+                id: string;
+                docType: DocType;
+                url?: string | null;
+                preview?: { __typename?: 'File'; url: string } | null;
+                about?: { __typename?: 'About'; displayName?: string | null } | null;
+                can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
+                attestations: Array<{ __typename?: 'Attestation'; id: string; status: string }>;
+              } | null;
             }
           | null;
       }
@@ -14523,6 +14584,16 @@ export type SpacePageWithPostQuery = {
                   | { __typename: 'TaskBoardContent' }
                   | null;
               }>;
+              framing?: {
+                __typename?: 'Document';
+                id: string;
+                docType: DocType;
+                url?: string | null;
+                preview?: { __typename?: 'File'; url: string } | null;
+                about?: { __typename?: 'About'; displayName?: string | null } | null;
+                can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
+                attestations: Array<{ __typename?: 'Attestation'; id: string; status: string }>;
+              } | null;
             }
           | null;
       }
@@ -15778,6 +15849,16 @@ export type SpacePostResponsesQuery = {
                     | { __typename: 'TaskBoardContent' }
                     | null;
                 }>;
+                framing?: {
+                  __typename?: 'Document';
+                  id: string;
+                  docType: DocType;
+                  url?: string | null;
+                  preview?: { __typename?: 'File'; url: string } | null;
+                  about?: { __typename?: 'About'; displayName?: string | null } | null;
+                  can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
+                  attestations: Array<{ __typename?: 'Attestation'; id: string; status: string }>;
+                } | null;
               }
             | null;
         };
@@ -16492,6 +16573,16 @@ export type SpaceTreeQuery = {
                       | { __typename: 'TaskBoardContent' }
                       | null;
                   }>;
+                  framing?: {
+                    __typename?: 'Document';
+                    id: string;
+                    docType: DocType;
+                    url?: string | null;
+                    preview?: { __typename?: 'File'; url: string } | null;
+                    about?: { __typename?: 'About'; displayName?: string | null } | null;
+                    can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
+                    attestations: Array<{ __typename?: 'Attestation'; id: string; status: string }>;
+                  } | null;
                 }
               | null;
           }
@@ -17843,6 +17934,16 @@ export type PostBodyFragment = {
             | { __typename: 'TaskBoardContent' }
             | null;
         }>;
+        framing?: {
+          __typename?: 'Document';
+          id: string;
+          docType: DocType;
+          url?: string | null;
+          preview?: { __typename?: 'File'; url: string } | null;
+          about?: { __typename?: 'About'; displayName?: string | null } | null;
+          can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
+          attestations: Array<{ __typename?: 'Attestation'; id: string; status: string }>;
+        } | null;
       }
     | null;
 };
@@ -18292,6 +18393,16 @@ export type PostCardFragment = {
             | { __typename: 'TaskBoardContent' }
             | null;
         }>;
+        framing?: {
+          __typename?: 'Document';
+          id: string;
+          docType: DocType;
+          url?: string | null;
+          preview?: { __typename?: 'File'; url: string } | null;
+          about?: { __typename?: 'About'; displayName?: string | null } | null;
+          can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
+          attestations: Array<{ __typename?: 'Attestation'; id: string; status: string }>;
+        } | null;
       }
     | null;
 };
@@ -18741,6 +18852,16 @@ export type PostDetailFragment = {
             | { __typename: 'TaskBoardContent' }
             | null;
         }>;
+        framing?: {
+          __typename?: 'Document';
+          id: string;
+          docType: DocType;
+          url?: string | null;
+          preview?: { __typename?: 'File'; url: string } | null;
+          about?: { __typename?: 'About'; displayName?: string | null } | null;
+          can: { __typename?: 'DocumentCan'; read: boolean; edit: boolean; share: boolean };
+          attestations: Array<{ __typename?: 'Attestation'; id: string; status: string }>;
+        } | null;
       }
     | null;
 };
