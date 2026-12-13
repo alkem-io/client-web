@@ -141,6 +141,18 @@ export const calloutEditsToPostUpdate = (
   return { edit, unsaved };
 };
 
+/**
+ * Save-as edits no updatePost argument carries. A task board keeps its kind when its framing is cleared, so the server
+ * sees no framing change and keeps the document: report it instead of dropping it silently.
+ */
+export const capturedTemplateUnsaved = (
+  values: CalloutFormValues,
+  initial: CalloutFormValues
+): (keyof CalloutFormValues)[] =>
+  values.taskBoard && initial.taskBoard && values.framingChip === 'none' && initial.framingChip !== 'none'
+    ? ['framingChip']
+    : [];
+
 /** Save-as edits reuse the creation form's encodings, but send only the carriers the user edited. */
 export const capturedTemplatePostUpdate = async (
   values: CalloutFormValues,
