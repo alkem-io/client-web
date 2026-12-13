@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useIdTokenHintUrl } from '@/core/auth/authentication/hooks/useIdTokenHintUrl';
+import { OIDC_ID_TOKEN_HINT_PATH } from '@/core/auth/authentication/constants/authentication.constants';
 import { runMatrixLogoutCleanup } from '@/core/matrix/logoutCleanup';
 
 // Probes the BFF for an active OIDC (alkemio_session) session by hitting
@@ -15,13 +15,12 @@ export const useOidcSessionStatus = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const idTokenHintUrl = useIdTokenHintUrl();
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const response = await fetch(idTokenHintUrl, {
+        const response = await fetch(OIDC_ID_TOKEN_HINT_PATH, {
           credentials: 'include',
           cache: 'no-store',
           headers: { Accept: 'application/json' },
@@ -50,7 +49,7 @@ export const useOidcSessionStatus = () => {
     return () => {
       cancelled = true;
     };
-  }, [idTokenHintUrl, attempt]);
+  }, [attempt]);
 
   const retry = () => {
     setLoading(true);

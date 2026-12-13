@@ -4,13 +4,11 @@ import { useAuthenticationContext } from '@/core/auth/authentication/hooks/useAu
 import { useSignUpReturnRedirect } from '@/core/auth/authentication/hooks/useSignUpReturnRedirect';
 import { routeToSecondFactor } from '@/core/auth/authentication/routeToSecondFactor';
 import { IdentityRoute } from '@/core/auth/authentication/routing/IdentityRoute';
-import useRedirectToIdentityDomain from '@/core/auth/authentication/routing/useRedirectToIdentityDomain';
 import { isAuthRoutePathname } from '@/core/auth/authentication/utils/isAuthRoutePathname';
 import { lazyWithGlobalErrorHandler } from '@/core/lazyLoading/lazyWithGlobalErrorHandler';
 import NoIdentityRedirect from '@/core/routing/NoIdentityRedirect';
 import Loading from '@/core/ui/loading/Loading';
 import { GUEST_SHARE_PATH } from '@/domain/collaboration/whiteboard/utils/buildGuestShareUrl';
-import NonIdentity from '@/domain/platform/routes/NonIdentity';
 import RedirectToLanding from '@/domain/platform/routes/RedirectToLanding';
 import RedirectToWelcomeSite from '@/domain/platform/routes/RedirectToWelcomeSite';
 import { WithApmTransaction } from '@/domain/shared/components/WithApmTransaction/WithApmTransaction';
@@ -72,15 +70,13 @@ export const topLevelRoutes = createRoutesFromElements(
     <Route
       path={`${TopLevelRoutePath.Docs}/*`}
       element={
-        <NonIdentity>
-          <CrdLayoutWrapper>
-            <WithApmTransaction path={`/${TopLevelRoutePath.Docs}`}>
-              <Suspense fallback={<Loading />}>
-                <CrdDocumentationPage />
-              </Suspense>
-            </WithApmTransaction>
-          </CrdLayoutWrapper>
-        </NonIdentity>
+        <CrdLayoutWrapper>
+          <WithApmTransaction path={`/${TopLevelRoutePath.Docs}`}>
+            <Suspense fallback={<Loading />}>
+              <CrdDocumentationPage />
+            </Suspense>
+          </WithApmTransaction>
+        </CrdLayoutWrapper>
       }
     />
     <Route
@@ -105,15 +101,13 @@ export const topLevelRoutes = createRoutesFromElements(
       path={TopLevelRoutePath.Spaces}
       handle={{ preparation: explorerRoute }}
       element={
-        <NonIdentity>
-          <CrdLayoutWrapper>
-            <WithApmTransaction path={`/${TopLevelRoutePath.Spaces}`}>
-              <Suspense fallback={<Loading />}>
-                <CrdSpaceExplorerPage />
-              </Suspense>
-            </WithApmTransaction>
-          </CrdLayoutWrapper>
-        </NonIdentity>
+        <CrdLayoutWrapper>
+          <WithApmTransaction path={`/${TopLevelRoutePath.Spaces}`}>
+            <Suspense fallback={<Loading />}>
+              <CrdSpaceExplorerPage />
+            </Suspense>
+          </WithApmTransaction>
+        </CrdLayoutWrapper>
       }
     />
     {/* Dashboard page. The CrdHomePage dispatcher shows the innovation-hub home page on a
@@ -122,22 +116,14 @@ export const topLevelRoutes = createRoutesFromElements(
     <Route
       path={TopLevelRoutePath.Home}
       element={
-        <NonIdentity>
-          <WithApmTransaction path={TopLevelRoutePath.Home}>
-            <Suspense fallback={<Loading />}>
-              <CrdHomePage />
-            </Suspense>
-          </WithApmTransaction>
-        </NonIdentity>
+        <WithApmTransaction path={TopLevelRoutePath.Home}>
+          <Suspense fallback={<Loading />}>
+            <CrdHomePage />
+          </Suspense>
+        </WithApmTransaction>
       }
     />
-    <Route
-      element={
-        <NonIdentity>
-          <Outlet />
-        </NonIdentity>
-      }
-    >
+    <Route element={<Outlet />}>
       <Route
         path={`/${TopLevelRoutePath.User}/*`}
         element={
@@ -287,7 +273,6 @@ export const topLevelRoutes = createRoutesFromElements(
 );
 
 export const TopLevelRoutes = () => {
-  useRedirectToIdentityDomain();
   useSignUpReturnRedirect();
 
   // A session refused for a missing second factor is served the auth screens and /second-factor only.

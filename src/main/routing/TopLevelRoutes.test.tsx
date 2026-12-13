@@ -16,8 +16,14 @@ vi.mock('@/core/auth/authentication/hooks/useAuthenticationContext', () => ({
   useAuthenticationContext: () => auth,
 }));
 vi.mock('@/core/auth/authentication/routeToSecondFactor', () => ({ routeToSecondFactor }));
-vi.mock('@/core/auth/authentication/routing/useRedirectToIdentityDomain', () => ({ default: () => {} }));
 vi.mock('@/core/auth/authentication/hooks/useSignUpReturnRedirect', () => ({ useSignUpReturnRedirect: () => {} }));
+vi.mock('@/domain/platform/config/useConfig', async importOriginal => {
+  const { useConfig, ...module } = await importOriginal<typeof import('@/domain/platform/config/useConfig')>();
+  return {
+    ...module,
+    useConfig: () => ({ ...useConfig(), authentication: { issuer: 'https://identity.example.test/' } }),
+  };
+});
 
 // root.tsx mounts the foundation observation above TopLevelRoutes; these routing tests stand in an anonymous one.
 vi.mock('@/core/foundation/NativeFoundationProvider', async () => {
@@ -39,7 +45,13 @@ vi.mock('@/core/foundation/NativeFoundationProvider', async () => {
   };
 });
 vi.mock('@/core/auth/authentication/routing/IdentityRoute', () => ({
-  IdentityRoute: () => <Route path="/required" element={<main>Authentication required</main>} />,
+  IdentityRoute: () => (
+    <>
+      <Route path="/required" element={<main>Authentication required</main>} />
+      <Route path="/recovery" element={<main>Recovery</main>} />
+      <Route path="/settings" element={<main>Account settings</main>} />
+    </>
+  ),
 }));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({
@@ -71,7 +83,6 @@ vi.mock('@/core/ui/loading/Loading', () => ({ default: () => <div>Route fallback
 // The restored VC, innovation library, pack and hub pages read the URL resolver (upstream mounts them inside its
 // provider; the forum reads its own native resolve(url), as c2-forum mounts it); each stands in as the resolver state it
 // reads, and the native route resolution answers settled.
-vi.mock('@/domain/platform/routes/NonIdentity', () => ({ default: ({ children }: PropsWithChildren) => children }));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
   useNativeRouteResolutionQuery: () => ({ data: undefined, loading: false, error: undefined }),
@@ -105,6 +116,28 @@ vi.mock('@/main/crdPages/topLevelPages/documentation/CrdDocumentationPage', () =
 
 // The route table calls the mocked IdentityRoute while the module loads.
 const { topLevelRoutes, TopLevelRoutes } = await import('./TopLevelRoutes');
+
+it.each([
+  ['/recovery', 'Recovery'],
+  ['/settings', 'Account settings'],
+])('keeps %s on the platform with a separate issuer', (pathname, view) => {
+  const replace = vi.fn();
+  vi.stubGlobal('location', { origin: 'https://platform.example.test', pathname, search: '?flow=fixture', replace });
+  vi.stubEnv('MODE', 'production');
+  try {
+    render(
+      <MemoryRouter initialEntries={[`${pathname}?flow=fixture`]}>
+        <TopLevelRoutes />
+      </MemoryRouter>,
+      { wrapper: CookiesProvider }
+    );
+    expect(screen.getByText(view)).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
 
 describe('initial explorer route', () => {
   it('prepares the Explorer module and data read for a direct visit', async () => {
