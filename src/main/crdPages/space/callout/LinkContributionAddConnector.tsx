@@ -18,6 +18,7 @@ import {
 } from '@/domain/storage/StorageBucket/StorageConfigContext';
 import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
 import { LinkTermsHelper } from './LinkTermsHelper';
+import { normalizeLinkContributionUrl } from './normalizeLinkContributionUrl';
 
 // `open` + `onOpenChange` form a discriminated pair: pass both (controlled) or neither
 // (uncontrolled). Passing only one would compile but leave the dialog inert in one direction.
@@ -133,6 +134,7 @@ function LinkAddDialog({
       mode="create"
       open={open}
       onOpenChange={onOpenChange}
+      normalizeUrl={normalizeLinkContributionUrl}
       saving={saving}
       onSubmit={handleSubmit}
       onFileUpload={referenceUpload.onFileUpload}

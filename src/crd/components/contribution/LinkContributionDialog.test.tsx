@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { FileUploadRejection, type RowFileUpload } from '@/crd/lib/fileSelection';
+import { normalizeLinkContributionUrl } from '@/main/crdPages/space/callout/normalizeLinkContributionUrl';
 import { LinkContributionDialog } from './LinkContributionDialog';
 
 vi.mock('react-i18next', () => {
@@ -45,6 +46,7 @@ const renderCreate = (onFileUpload?: RowFileUpload, props: { open?: boolean; sav
   const element = (open: boolean) => (
     <LinkContributionDialog
       mode="create"
+      normalizeUrl={normalizeLinkContributionUrl}
       open={open}
       onOpenChange={onOpenChange}
       onSubmit={onSubmit}
@@ -372,6 +374,7 @@ describe('LinkContributionDialog — edit mode', () => {
     render(
       <LinkContributionDialog
         mode="edit"
+        normalizeUrl={normalizeLinkContributionUrl}
         open={true}
         onOpenChange={vi.fn()}
         onSubmit={onSubmit}
@@ -393,6 +396,7 @@ describe('LinkContributionDialog — edit mode', () => {
     const element = (open: boolean, values: { url: string; displayName: string }) => (
       <LinkContributionDialog
         mode="edit"
+        normalizeUrl={normalizeLinkContributionUrl}
         open={open}
         onOpenChange={onOpenChange}
         onSubmit={vi.fn()}

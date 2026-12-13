@@ -5,7 +5,6 @@ import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuar
 import { FileSelectionStatus } from '@/crd/forms/references/FileSelectionStatus';
 import { RowAttachFileButton } from '@/crd/forms/references/RowAttachFileButton';
 import { useRowFileUploads } from '@/crd/forms/references/useRowFileUploads';
-import { ensureHttps, isValidHttpUrl } from '@/crd/lib/ensureHttps';
 import type { RowFileUpload } from '@/crd/lib/fileSelection';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
@@ -21,6 +20,8 @@ export type LinkContributionFormValues = {
 type CommonProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Returns the submission URL, or undefined if the entered URL is invalid. */
+  normalizeUrl: (url: string) => string | undefined;
   saving?: boolean;
   /** When provided, the URL row shows a paperclip that uploads a file and uses its URL and name.
    *  Create mode accepts several files at once, one row per file. */
@@ -56,23 +57,6 @@ type Row = {
   nameError?: string;
 };
 
-function normalizeLinkUrl(url: string): string | undefined {
-  const trimmed = url.trim();
-  if (/^\/api\/files\/[^\s]+$/i.test(trimmed)) return trimmed;
-  if (!trimmed || /[\s\\]/.test(trimmed) || trimmed.startsWith('/')) return;
-  const hasScheme = /^[a-z][a-z\d+.-]*:/i.test(trimmed);
-  const hasHostAndPort = /^(?:[a-z\d-]+\.)*[a-z\d-]+:\d+(?:[/?#]|$)/i.test(trimmed);
-  // An opaque URI like tel:12345 also looks like a hostname and port.
-  const hasKnownScheme =
-    /^(?:about|blob|data|file|ftp|ftps|geo|https?|javascript|magnet|mailto|news|nntp|sftp|sip|sips|sms|smsto|ssh|tel|urn|ws|wss):/i.test(
-      trimmed
-    );
-  const bare = !hasScheme || (hasHostAndPort && !hasKnownScheme);
-  if (bare && /^[^/?#]*@/.test(trimmed)) return;
-  const normalized = bare ? ensureHttps(trimmed) : trimmed;
-  if (/^https?:\/\//i.test(normalized) && isValidHttpUrl(normalized)) return normalized;
-}
-
 let rowIdCounter = 0;
 const newRowId = () => {
   rowIdCounter += 1;
@@ -89,6 +73,7 @@ export function LinkContributionDialog(props: LinkContributionDialogProps) {
 function LinkCreateDialog({
   open,
   onOpenChange,
+  normalizeUrl,
   saving,
   onFileUpload,
   uploadAccept,
@@ -198,7 +183,7 @@ function LinkCreateDialog({
   const handleSubmit = async () => {
     let valid = true;
     const nextRows = rows.map(r => {
-      const url = normalizeLinkUrl(r.url);
+      const url = normalizeUrl(r.url);
       const trimmedName = r.displayName.trim();
       let urlError: string | undefined;
       let nameError: string | undefined;
@@ -220,7 +205,7 @@ function LinkCreateDialog({
     }
     const failed = await onSubmit(
       nextRows.map(r => ({
-        url: r.url.trim(),
+        url: r.url,
         displayName: r.displayName.trim(),
         description: r.description.trim(),
       }))
@@ -379,6 +364,7 @@ function LinkFormRow({
 function LinkEditDialog({
   open,
   onOpenChange,
+  normalizeUrl,
   initialValues,
   saving,
   onDelete,
@@ -443,7 +429,7 @@ function LinkEditDialog({
   });
 
   const handleSubmit = () => {
-    const normalizedUrl = normalizeLinkUrl(url);
+    const normalizedUrl = normalizeUrl(url);
     const trimmedName = displayName.trim();
     let valid = true;
     if (!normalizedUrl) {

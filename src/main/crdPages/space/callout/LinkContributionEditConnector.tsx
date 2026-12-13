@@ -16,6 +16,7 @@ import {
 } from '@/domain/storage/StorageBucket/StorageConfigContext';
 import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
 import { LinkTermsHelper } from './LinkTermsHelper';
+import { normalizeLinkContributionUrl } from './normalizeLinkContributionUrl';
 
 type EditTarget = {
   contributionId: string;
@@ -154,6 +155,7 @@ function LinkEditDialog({
     <LinkContributionDialog
       mode="edit"
       open={open}
+      normalizeUrl={normalizeLinkContributionUrl}
       onOpenChange={next => {
         if (saving || deleting) return;
         if (!next) onClose();
