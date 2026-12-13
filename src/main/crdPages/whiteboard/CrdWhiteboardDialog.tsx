@@ -264,7 +264,7 @@ const CrdWhiteboardDialog = ({
     }
   }, [resolveError, t, notify]);
 
-  const { updateWhiteboardPreviewSettings } = useUpdateWhiteboardPreviewSettings();
+  const { updateWhiteboardPreviewSettings } = useUpdateWhiteboardPreviewSettings(whiteboard?.id);
 
   const onClose = async () => {
     if (closeInFlightRef.current) return;
@@ -652,14 +652,14 @@ const CrdWhiteboardDialog = ({
         loadingAuto={loadingPreviewAuto}
         loadingCrop={loadingPreviewCrop}
         onSelectAuto={async () => {
-          setSelectedPreviewMode(WhiteboardPreviewMode.Auto);
           setLoadingPreviewAuto(true);
           try {
-            await updateWhiteboardPreviewSettings({ mode: WhiteboardPreviewMode.Auto });
+            if (await updateWhiteboardPreviewSettings({ mode: WhiteboardPreviewMode.Auto })) {
+              actions.onClosePreviewSettingsDialog?.();
+            }
           } finally {
             setLoadingPreviewAuto(false);
           }
-          actions.onClosePreviewSettingsDialog?.();
         }}
         onSelectCustom={async () => {
           setSelectedPreviewMode(WhiteboardPreviewMode.Custom);
@@ -706,18 +706,25 @@ const CrdWhiteboardDialog = ({
           setCropDialogOpen(false);
           setLoadingPreviewCrop(true);
           try {
-            await updateWhiteboardPreviewSettings({
+            const collabApi = collabApiRef.current;
+            if (!collabApi) throw new Error('Whiteboard is not connected');
+            await collabApi.requestDurability();
+            const saved = await updateWhiteboardPreviewSettings({
               mode:
                 selectedPreviewMode === WhiteboardPreviewMode.Custom
                   ? WhiteboardPreviewMode.Custom
                   : WhiteboardPreviewMode.Fixed,
               coordinates: crop,
             });
+            if (saved) actions.onClosePreviewSettingsDialog?.();
+            else setSelectedPreviewMode(whiteboard.previewSettings.mode);
+          } catch {
+            setSelectedPreviewMode(whiteboard.previewSettings.mode);
+            notify(t('apollo.errors.generic'), 'error');
           } finally {
             setLoadingPreviewCrop(false);
             setPreviewImageBlob(undefined);
           }
-          actions.onClosePreviewSettingsDialog?.();
         }}
       />
     </>

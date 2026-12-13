@@ -84,7 +84,7 @@ export function CrdMemoDialog({
   useRegisterFullscreenEditor(open);
   const notify = useNotification();
   const { memo, loading } = useMemoManager({ id: memoId });
-  const updatePolicy = useDocumentCollaborationMetadata(open ? memoId : undefined)?.updatePolicy;
+  const metadata = useDocumentCollaborationMetadata(open ? memoId : undefined);
   const editorRef = useRef<Editor | null>(null);
   const { isAuthenticated } = useAuthenticationContext();
   const { spaceLevel = SpaceLevel.L0 } = useUrlResolver();
@@ -248,7 +248,7 @@ export function CrdMemoDialog({
     isContribution,
     hasDeletePrivileges,
     onDelete: handleRequestDelete,
-    contentUpdatePolicy: updatePolicy,
+    contentUpdatePolicy: metadata?.updatePolicy,
     hasOwner: true,
     myMembershipStatus,
   });
@@ -320,7 +320,12 @@ export function CrdMemoDialog({
           actionable. The component is generic via `elementType="memo"`. */}
       <ShareButton url={memo?.url} disabled={!memo?.url}>
         {hasUpdatePrivileges && (
-          <CrdCollaborationSettings element={memo} elementType="memo" updatePolicy={updatePolicy} />
+          <CrdCollaborationSettings
+            element={memo}
+            elementType="memo"
+            documentOwner={metadata?.createdBy}
+            updatePolicy={metadata?.updatePolicy}
+          />
         )}
       </ShareButton>
       {!isSmallScreen && <CrdFullscreenButton label={tCommon('fullscreen')} />}

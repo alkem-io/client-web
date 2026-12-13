@@ -578,6 +578,7 @@
     "maxMid": "Darf höchstens {{count}} Zeichen enthalten",
     "maxMarkdown": "Darf höchstens {{count}} Zeichen enthalten",
     "minPollOptions": "Mindestens {{count}} Optionen sind erforderlich",
+    "taskBoardFraming": "Ein Aufgabenboard lässt sich nicht mit hinzugefügten Beitragsinhalten kombinieren. Entferne den hinzugefügten Inhalt oder wähle einen anderen Antworttyp.",
     "maxPollOptions": "Höchstens {{count}} Optionen sind erlaubt",
     "pollOptionRequired": "Der Optionstext ist erforderlich",
     "referenceTitleRequired": "Titel ist erforderlich, wenn eine URL angegeben wird",

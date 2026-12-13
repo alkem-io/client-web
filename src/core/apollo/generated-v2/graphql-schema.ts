@@ -675,6 +675,7 @@ export type Document = Node & {
   can: DocumentCan;
   contentFile?: Maybe<File>;
   contentVersion: Scalars['Int']['output'];
+  createdBy?: Maybe<Actor>;
   docType: DocType;
   draftExpiresAt?: Maybe<Scalars['DateTime']['output']>;
   engine: Scalars['String']['output'];
@@ -682,6 +683,7 @@ export type Document = Node & {
   id: Scalars['UUID']['output'];
   offers: Array<MembershipRequest>;
   preview?: Maybe<File>;
+  previewSettings?: Maybe<PreviewSettings>;
   role: DocRole;
   saveServiceAvailable?: Maybe<Scalars['Boolean']['output']>;
   updatePolicy: UpdatePolicy;
@@ -2146,6 +2148,27 @@ export const PostStatus = {
 } as const;
 
 export type PostStatus = (typeof PostStatus)[keyof typeof PostStatus];
+export type PreviewCoordinates = {
+  __typename?: 'PreviewCoordinates';
+  height: Scalars['Float']['output'];
+  width: Scalars['Float']['output'];
+  x: Scalars['Float']['output'];
+  y: Scalars['Float']['output'];
+};
+
+export const PreviewMode = {
+  Auto: 'AUTO',
+  Custom: 'CUSTOM',
+  Fixed: 'FIXED',
+} as const;
+
+export type PreviewMode = (typeof PreviewMode)[keyof typeof PreviewMode];
+export type PreviewSettings = {
+  __typename?: 'PreviewSettings';
+  coordinates?: Maybe<PreviewCoordinates>;
+  mode: PreviewMode;
+};
+
 export type PromoteResult = {
   __typename?: 'PromoteResult';
   id: Scalars['UUID']['output'];
@@ -8751,7 +8774,7 @@ export type CalloutResponseDocumentQuery = {
 
 export type DocumentCollaborationMetadataQueryVariables = Exact<{
   id: Scalars['UUID']['input'];
-  withUpdatedAt: Scalars['Boolean']['input'];
+  withWhiteboardSettings: Scalars['Boolean']['input'];
 }>;
 
 export type DocumentCollaborationMetadataQuery = {
@@ -8759,7 +8782,50 @@ export type DocumentCollaborationMetadataQuery = {
   node?:
     | { __typename?: 'Agent'; id: string }
     | { __typename?: 'Classification'; id: string }
-    | { __typename?: 'Document'; updatePolicy: UpdatePolicy; updatedAt?: string; id: string }
+    | {
+        __typename?: 'Document';
+        updatePolicy: UpdatePolicy;
+        updatedAt?: string;
+        id: string;
+        createdBy?:
+          | {
+              __typename?: 'Agent';
+              id: string;
+              url?: string | null;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'GenericActor';
+              id: string;
+              url?: string | null;
+              about?: { __typename?: 'About'; displayName?: string | null } | null;
+            }
+          | {
+              __typename?: 'Organization';
+              id: string;
+              url?: string | null;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | {
+              __typename?: 'User';
+              id: string;
+              url?: string | null;
+              about: { __typename?: 'About'; displayName?: string | null };
+            }
+          | null;
+        previewSettings?: {
+          __typename?: 'PreviewSettings';
+          mode: PreviewMode;
+          coordinates?: {
+            __typename?: 'PreviewCoordinates';
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+          } | null;
+        } | null;
+        can?: { __typename?: 'DocumentCan'; rename: boolean };
+      }
     | { __typename?: 'Forum'; id: string }
     | { __typename?: 'ForumCategory'; id: string }
     | { __typename?: 'GenericActor'; id: string }
@@ -8774,6 +8840,24 @@ export type DocumentCollaborationMetadataQuery = {
     | { __typename?: 'Template'; id: string }
     | { __typename?: 'User'; id: string }
     | null;
+};
+
+export type UpdateWhiteboardPreviewSettingsMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+  settings: Scalars['JSON']['input'];
+}>;
+
+export type UpdateWhiteboardPreviewSettingsMutation = {
+  __typename?: 'Mutation';
+  updateDocument: {
+    __typename?: 'Document';
+    id: string;
+    previewSettings?: {
+      __typename?: 'PreviewSettings';
+      mode: PreviewMode;
+      coordinates?: { __typename?: 'PreviewCoordinates'; x: number; y: number; width: number; height: number } | null;
+    } | null;
+  };
 };
 
 export type UpdateDocumentCollaborationPolicyMutationVariables = Exact<{

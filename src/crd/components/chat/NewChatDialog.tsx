@@ -48,6 +48,7 @@ export function NewChatDialog({
           <DialogDescription className="sr-only">{t('newChat.title')}</DialogDescription>
         </DialogHeader>
         <UserSelector
+          inlineResults={true}
           selectedUsers={selectedUsers}
           searchResults={searchResults}
           searchQuery={searchQuery}

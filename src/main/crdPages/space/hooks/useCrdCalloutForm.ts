@@ -430,6 +430,9 @@ export function useCrdCalloutForm(initialOverrides?: Partial<CalloutFormValues>)
   });
 
   const validateFraming = (v: CalloutFormValues, next: CalloutFormErrors) => {
+    if (v.taskBoard && v.framingChip !== 'none') {
+      next.taskBoard = t('validation.taskBoardFraming');
+    }
     if (v.framingChip === 'cta') {
       // Display name (link.profile.displayName) — required, min 3, max SMALL_TEXT_LENGTH.
       const displayName = v.linkDisplayName.trim();
@@ -471,11 +474,13 @@ export function useCrdCalloutForm(initialOverrides?: Partial<CalloutFormValues>)
       } else if (question.length > SMALL_TEXT_LENGTH) {
         next.pollQuestion = translateValidationMessage('maxSmall');
       }
-      const filled = v.pollOptions.filter(o => o.text.trim().length > 0);
+      const filled = v.pollOptions.map(option => option.text.trim()).filter(Boolean);
       if (filled.length < MIN_POLL_OPTIONS) {
         next.pollOptions = translateValidationMessage('minPollOptions');
       } else if (filled.length > MAX_POLL_OPTIONS) {
         next.pollOptions = translateValidationMessage('maxPollOptions');
+      } else if (new Set(filled).size !== filled.length) {
+        next.pollOptions = t('formForm.validation.optionsDuplicate');
       }
     }
   };

@@ -1,10 +1,10 @@
 import { useDocumentCollaborationMetadataQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 
-export const useDocumentCollaborationMetadata = (id: string | undefined, withUpdatedAt = false) => {
+export const useDocumentCollaborationMetadata = (id: string | undefined, withWhiteboardSettings = false) => {
   const { data } = useDocumentCollaborationMetadataQuery({
-    variables: { id: id ?? '', withUpdatedAt },
+    variables: { id: id ?? '', withWhiteboardSettings },
     skip: !id,
-    fetchPolicy: withUpdatedAt ? 'network-only' : 'cache-first',
+    fetchPolicy: withWhiteboardSettings ? 'network-only' : 'cache-first',
   });
   const node = data?.node;
   return node && node.id === id && 'updatePolicy' in node ? node : undefined;

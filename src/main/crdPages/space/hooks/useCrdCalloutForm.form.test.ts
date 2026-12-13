@@ -24,6 +24,39 @@ beforeAll(async () => {
 
 const wrapper = ({ children }: { children: ReactNode }) => createElement(I18nextProvider, { i18n }, children);
 
+test('reports duplicate trimmed poll answers before submission and allows distinct answers', () => {
+  const { result } = renderHook(() => useCrdCalloutForm(), { wrapper });
+  act(() => {
+    result.current.setField('title', 'Planning poll');
+    result.current.setField('framingChip', 'poll');
+    result.current.setField('pollQuestion', 'When should we meet?');
+    result.current.setField('pollOptions', [{ text: 'Monday' }, { text: ' Monday ' }]);
+  });
+  act(() => {
+    expect(result.current.validate().pollOptions).toBe('Options must be different from each other');
+    result.current.setField('pollOptions', [{ text: 'Monday' }, { text: 'Tuesday' }]);
+  });
+  act(() => expect(result.current.validate()).toEqual({}));
+});
+
+test.each(['whiteboard', 'document', 'memo'] as const)(
+  'blocks combining a task board with %s framing without discarding either choice',
+  framing => {
+    const { result } = renderHook(() => useCrdCalloutForm(), { wrapper });
+    act(() => {
+      result.current.setField('title', 'Planning board');
+      result.current.setField('taskBoard', true);
+      result.current.setField('framingChip', framing);
+    });
+    act(() => expect(result.current.validate().taskBoard).toMatch('A task board cannot be combined with content'));
+    expect(result.current.values.framingChip).toBe(framing);
+    expect(result.current.values.taskBoard).toBe(true);
+
+    act(() => result.current.setField('framingChip', 'none'));
+    act(() => expect(result.current.validate()).toEqual({}));
+  }
+);
+
 const shortText = (prompt = 'Your name'): FormQuestionValue => createFormQuestion({ prompt });
 const choice = (labels: string[], prompt = 'Pick'): FormQuestionValue =>
   createFormQuestion({

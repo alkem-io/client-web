@@ -638,6 +638,7 @@ export type DocumentKeySpecifier = (
   | 'can'
   | 'contentFile'
   | 'contentVersion'
+  | 'createdBy'
   | 'docType'
   | 'draftExpiresAt'
   | 'engine'
@@ -645,6 +646,7 @@ export type DocumentKeySpecifier = (
   | 'id'
   | 'offers'
   | 'preview'
+  | 'previewSettings'
   | 'role'
   | 'saveServiceAvailable'
   | 'updatePolicy'
@@ -659,6 +661,7 @@ export type DocumentFieldPolicy = {
   can?: FieldPolicy<any> | FieldReadFunction<any>;
   contentFile?: FieldPolicy<any> | FieldReadFunction<any>;
   contentVersion?: FieldPolicy<any> | FieldReadFunction<any>;
+  createdBy?: FieldPolicy<any> | FieldReadFunction<any>;
   docType?: FieldPolicy<any> | FieldReadFunction<any>;
   draftExpiresAt?: FieldPolicy<any> | FieldReadFunction<any>;
   engine?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -666,6 +669,7 @@ export type DocumentFieldPolicy = {
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   offers?: FieldPolicy<any> | FieldReadFunction<any>;
   preview?: FieldPolicy<any> | FieldReadFunction<any>;
+  previewSettings?: FieldPolicy<any> | FieldReadFunction<any>;
   role?: FieldPolicy<any> | FieldReadFunction<any>;
   saveServiceAvailable?: FieldPolicy<any> | FieldReadFunction<any>;
   updatePolicy?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1746,6 +1750,18 @@ export type PostKindInfoFieldPolicy = {
   role?: FieldPolicy<any> | FieldReadFunction<any>;
   settingsSchema?: FieldPolicy<any> | FieldReadFunction<any>;
   templatable?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type PreviewCoordinatesKeySpecifier = ('height' | 'width' | 'x' | 'y' | PreviewCoordinatesKeySpecifier)[];
+export type PreviewCoordinatesFieldPolicy = {
+  height?: FieldPolicy<any> | FieldReadFunction<any>;
+  width?: FieldPolicy<any> | FieldReadFunction<any>;
+  x?: FieldPolicy<any> | FieldReadFunction<any>;
+  y?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type PreviewSettingsKeySpecifier = ('coordinates' | 'mode' | PreviewSettingsKeySpecifier)[];
+export type PreviewSettingsFieldPolicy = {
+  coordinates?: FieldPolicy<any> | FieldReadFunction<any>;
+  mode?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type PromoteResultKeySpecifier = ('id' | 'promote' | PromoteResultKeySpecifier)[];
 export type PromoteResultFieldPolicy = {
@@ -2977,6 +2993,14 @@ export type StrictTypedTypePolicies = {
   PostKindInfo?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | PostKindInfoKeySpecifier | (() => undefined | PostKindInfoKeySpecifier);
     fields?: PostKindInfoFieldPolicy;
+  };
+  PreviewCoordinates?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | PreviewCoordinatesKeySpecifier | (() => undefined | PreviewCoordinatesKeySpecifier);
+    fields?: PreviewCoordinatesFieldPolicy;
+  };
+  PreviewSettings?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | PreviewSettingsKeySpecifier | (() => undefined | PreviewSettingsKeySpecifier);
+    fields?: PreviewSettingsFieldPolicy;
   };
   PromoteResult?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | PromoteResultKeySpecifier | (() => undefined | PromoteResultKeySpecifier);

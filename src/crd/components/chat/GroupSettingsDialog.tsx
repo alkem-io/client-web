@@ -91,6 +91,7 @@ export function GroupSettingsDialog({
             <div className="flex flex-col gap-2">
               <span className="text-body-emphasis">{t('group.members')}</span>
               <UserSelector
+                inlineResults={true}
                 selectedUsers={[]}
                 searchResults={searchResults}
                 searchQuery={searchQuery}

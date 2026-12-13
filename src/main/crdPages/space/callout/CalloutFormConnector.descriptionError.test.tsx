@@ -29,11 +29,21 @@ vi.mock('react-i18next', () => ({
 const markdownEditorProps = vi.fn();
 
 vi.mock('@/crd/forms/markdown/MarkdownEditor', () => ({
-  MarkdownEditor: (props: { value: string; onChange: (next: string) => void; maxLength?: number; error?: string }) => {
+  MarkdownEditor: (props: {
+    value: string;
+    onChange: (next: string) => void;
+    maxLength?: number;
+    error?: string;
+    placeholder?: string;
+  }) => {
     markdownEditorProps(props);
     return (
       <>
-        <textarea aria-label="description-editor" value={props.value} onChange={e => props.onChange(e.target.value)} />
+        <textarea
+          aria-label={props.placeholder === 'framing.memoPlaceholder' ? 'memo-editor' : 'description-editor'}
+          value={props.value}
+          onChange={e => props.onChange(e.target.value)}
+        />
         {props.error && <p aria-live="polite">{props.error}</p>}
       </>
     );
@@ -128,7 +138,9 @@ vi.mock('../hooks/useCrdSpaceContributors', () => ({
   useCrdSpaceContributors: () => ({ defaultType: undefined, getCards: () => [] }),
 }));
 
-vi.mock('./FramingEditorConnector', () => ({ FramingEditorConnector: () => null }));
+vi.mock('@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraftPreviewUrl', () => ({
+  useWhiteboardDraftPreviewUrl: () => undefined,
+}));
 vi.mock('./ResponseDefaultsConnector', () => ({ ResponseDefaultsConnector: () => null }));
 vi.mock('./TemplateImportConnector', () => ({ TemplateImportConnector: () => null }));
 
@@ -176,6 +188,43 @@ describe('CalloutFormConnector — over-long description feedback', () => {
 
     form.typeDescription('a'.repeat(LONG_MARKDOWN_TEXT_LENGTH + 1));
     expect(screen.getByText(MAX_LENGTH_MESSAGE)).toBeInTheDocument();
+  });
+
+  test('a duplicate poll option refusal shows the same wording as the form validation once', async () => {
+    handleCreateCallout.mockRejectedValueOnce(
+      new ApolloError({
+        graphQLErrors: [{ message: 'poll options must be unique', extensions: { code: 'DUPLICATE_POLL_OPTION' } }],
+      })
+    );
+    openForm().publish();
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledExactlyOnceWith('formForm.validation.optionsDuplicate', 'error')
+    );
+  });
+
+  test('publishes the text typed in a new post memo', async () => {
+    const form = openForm();
+    fireEvent.click(screen.getByRole('radio', { name: 'callout.memo' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'memo-editor' }), { target: { value: 'Notes for tomorrow' } });
+    form.publish();
+
+    await waitFor(() =>
+      expect(handleCreateCallout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          framing: expect.objectContaining({ memo: expect.objectContaining({ markdown: 'Notes for tomorrow' }) }),
+        }),
+        undefined
+      )
+    );
+  });
+
+  test('shows why a memo and task board cannot be published together', () => {
+    const form = openForm();
+    fireEvent.click(screen.getByRole('radio', { name: 'callout.memo' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'create.option' }));
+    form.publish();
+    expect(screen.getByText('validation.taskBoardFraming')).toHaveAttribute('role', 'alert');
+    expect(handleCreateCallout).not.toHaveBeenCalled();
   });
 
   test('the footer is blocked with the description-too-long hint while over the limit', () => {

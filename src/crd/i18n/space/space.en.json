@@ -579,6 +579,7 @@
     "maxMarkdown": "Must be {{count}} characters or fewer",
     "minPollOptions": "At least {{count}} options are required",
     "maxPollOptions": "At most {{count}} options are allowed",
+    "taskBoardFraming": "A task board cannot be combined with content added to the post. Remove the added content or choose a different response type.",
     "pollOptionRequired": "Option text is required",
     "referenceTitleRequired": "Title is required when a URL is provided",
     "linkRowTitleRequired": "Title is required when a URL is provided",

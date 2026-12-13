@@ -20,6 +20,7 @@ type UserSelectorProps = {
   onSelect: (user: ShareUser) => void;
   onRemove: (userId: string) => void;
   loading?: boolean;
+  inlineResults?: boolean;
   placeholder?: string;
   searchAriaLabel?: string;
   noResultsLabel?: ReactNode;
@@ -50,6 +51,7 @@ export function UserSelector({
   onSelect,
   onRemove,
   loading = false,
+  inlineResults = false,
   placeholder,
   searchAriaLabel,
   noResultsLabel,
@@ -64,22 +66,29 @@ export function UserSelector({
   return (
     <div className={cn('flex flex-col gap-2', className)}>
       <div className="relative">
-        <Search
-          className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none"
-          aria-hidden="true"
-        />
-        <Input
-          type="text"
-          value={searchQuery}
-          onChange={e => onSearchChange(e.target.value)}
-          placeholder={placeholder}
-          aria-label={searchAriaLabel ?? placeholder ?? 'Search users'}
-          className="pl-9"
-          autoComplete="off"
-        />
+        <div className="relative">
+          <Search
+            className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none"
+            aria-hidden="true"
+          />
+          <Input
+            type="text"
+            value={searchQuery}
+            onChange={e => onSearchChange(e.target.value)}
+            placeholder={placeholder}
+            aria-label={searchAriaLabel ?? placeholder ?? 'Search users'}
+            className="pl-9"
+            autoComplete="off"
+          />
+        </div>
 
         {showResults && (
-          <div className="absolute top-full left-0 right-0 z-20 mt-1 rounded-md border border-border bg-popover shadow-md">
+          <div
+            className={cn(
+              'mt-1 rounded-md border border-border bg-popover shadow-md',
+              !inlineResults && 'absolute top-full left-0 right-0 z-20'
+            )}
+          >
             {loading ? (
               <output
                 className="block p-3 text-control text-muted-foreground"

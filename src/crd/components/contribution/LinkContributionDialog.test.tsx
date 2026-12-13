@@ -38,13 +38,18 @@ const nameInputs = () => screen.getAllByLabelText('callout.linkNameLabel') as HT
 const descriptionInputs = () => screen.getAllByLabelText('callout.linkDescriptionLabel') as HTMLTextAreaElement[];
 const createButton = () => screen.getByRole('button', { name: 'callout.linkCreate' });
 const paperclips = () => screen.getAllByRole('button', { name: 'contributionSettings.prePopulate.attachFile' });
+const acceptEnteredUrl = (url: string) => url || undefined;
 
-const renderCreate = (onFileUpload?: RowFileUpload, props: { open?: boolean; saving?: boolean } = {}) => {
+const renderCreate = (
+  onFileUpload?: RowFileUpload,
+  props: { open?: boolean; saving?: boolean; normalizeUrl?: (url: string) => string | undefined } = {}
+) => {
   const onOpenChange = vi.fn();
   const onSubmit = vi.fn().mockResolvedValue([]);
   const element = (open: boolean) => (
     <LinkContributionDialog
       mode="create"
+      normalizeUrl={props.normalizeUrl ?? acceptEnteredUrl}
       open={open}
       onOpenChange={onOpenChange}
       onSubmit={onSubmit}
@@ -57,6 +62,26 @@ const renderCreate = (onFileUpload?: RowFileUpload, props: { open?: boolean; sav
 };
 
 describe('LinkContributionDialog — create mode', () => {
+  test('submits the URL returned by the consumer callback', async () => {
+    const user = userEvent.setup();
+    const url = 'https://normalized.example';
+    const normalizeUrl = vi.fn().mockReturnValue(url);
+    const { onSubmit } = renderCreate(undefined, { normalizeUrl });
+    await user.type(urlInputs()[0], 'entered.example');
+    await user.click(createButton());
+    expect(normalizeUrl).toHaveBeenCalledWith('entered.example');
+    expect(onSubmit).toHaveBeenCalledWith([{ url, displayName: 'callout.linkDefaultName', description: '' }]);
+  });
+
+  test('keeps the entered value when the consumer callback rejects it', async () => {
+    const user = userEvent.setup();
+    const { onSubmit } = renderCreate(undefined, { normalizeUrl: () => undefined });
+    await user.type(urlInputs()[0], 'entered.example');
+    await user.click(createButton());
+    expect(screen.getByText('validation.urlInvalid')).toBeInTheDocument();
+    expect(urlInputs()[0]).toHaveValue('entered.example');
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
   test('a one-file pick sets that row URL and its title to the full file name', async () => {
     const { upload, calls } = createControlledUpload();
     renderCreate(upload);
@@ -341,6 +366,28 @@ describe('LinkContributionDialog — create mode', () => {
 });
 
 describe('LinkContributionDialog — edit mode', () => {
+  test('saves the URL returned by the consumer callback', async () => {
+    const user = userEvent.setup();
+    const url = 'https://normalized.example';
+    const normalizeUrl = vi.fn().mockReturnValue(url);
+    const onSubmit = vi.fn();
+    render(
+      <LinkContributionDialog
+        mode="edit"
+        normalizeUrl={normalizeUrl}
+        open={true}
+        onOpenChange={vi.fn()}
+        onSubmit={onSubmit}
+        initialValues={{ url: 'https://old.example', displayName: 'Link', description: '' }}
+      />
+    );
+    await user.clear(urlInputs()[0]);
+    await user.type(urlInputs()[0], 'new.example');
+    await user.click(screen.getByRole('button', { name: 'callout.linkSave' }));
+    expect(normalizeUrl).toHaveBeenCalledWith('new.example');
+    expect(onSubmit).toHaveBeenCalledWith({ url, displayName: 'Link', description: '' });
+  });
+
   const renderEdit = (
     onFileUpload: RowFileUpload,
     initialValues: { url: string; displayName: string },
@@ -350,6 +397,7 @@ describe('LinkContributionDialog — edit mode', () => {
     const element = (open: boolean, values: { url: string; displayName: string }) => (
       <LinkContributionDialog
         mode="edit"
+        normalizeUrl={acceptEnteredUrl}
         open={open}
         onOpenChange={onOpenChange}
         onSubmit={vi.fn()}

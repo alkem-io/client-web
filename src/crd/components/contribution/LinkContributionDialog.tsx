@@ -20,6 +20,8 @@ export type LinkContributionFormValues = {
 type CommonProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Returns the submission URL, or undefined if the entered URL is invalid. */
+  normalizeUrl: (url: string) => string | undefined;
   saving?: boolean;
   /** When provided, the URL row shows a paperclip that uploads a file and uses its URL and name.
    *  Create mode accepts several files at once, one row per file. */
@@ -55,9 +57,6 @@ type Row = {
   nameError?: string;
 };
 
-// A web address, or an uploaded file's own address (/api/files/<id>), which the server keeps as the link's file.
-const URL_RE = /^(https?:\/\/|\/api\/files\/)[^\s]+$/i;
-
 let rowIdCounter = 0;
 const newRowId = () => {
   rowIdCounter += 1;
@@ -74,6 +73,7 @@ export function LinkContributionDialog(props: LinkContributionDialogProps) {
 function LinkCreateDialog({
   open,
   onOpenChange,
+  normalizeUrl,
   saving,
   onFileUpload,
   uploadAccept,
@@ -183,27 +183,29 @@ function LinkCreateDialog({
   const handleSubmit = async () => {
     let valid = true;
     const nextRows = rows.map(r => {
-      const trimmedUrl = r.url.trim();
+      const url = normalizeUrl(r.url);
       const trimmedName = r.displayName.trim();
       let urlError: string | undefined;
       let nameError: string | undefined;
-      if (!URL_RE.test(trimmedUrl)) {
-        urlError = t('callout.linkUrlInvalid');
+      if (!url) {
+        urlError = t('validation.urlInvalid');
         valid = false;
       }
       if (!trimmedName) {
         nameError = t('callout.linkNameRequired');
         valid = false;
       }
-      return { ...r, urlError, nameError };
+      return { ...r, url: url ?? r.url, urlError, nameError };
     });
     if (!valid) {
-      setRows(nextRows);
+      setRows(
+        rows.map((row, index) => ({ ...row, urlError: nextRows[index].urlError, nameError: nextRows[index].nameError }))
+      );
       return;
     }
     const failed = await onSubmit(
       nextRows.map(r => ({
-        url: r.url.trim(),
+        url: r.url,
         displayName: r.displayName.trim(),
         description: r.description.trim(),
       }))
@@ -362,6 +364,7 @@ function LinkFormRow({
 function LinkEditDialog({
   open,
   onOpenChange,
+  normalizeUrl,
   initialValues,
   saving,
   onDelete,
@@ -426,11 +429,11 @@ function LinkEditDialog({
   });
 
   const handleSubmit = () => {
-    const trimmedUrl = url.trim();
+    const normalizedUrl = normalizeUrl(url);
     const trimmedName = displayName.trim();
     let valid = true;
-    if (!URL_RE.test(trimmedUrl)) {
-      setUrlError(t('callout.linkUrlInvalid'));
+    if (!normalizedUrl) {
+      setUrlError(t('validation.urlInvalid'));
       valid = false;
     } else {
       setUrlError(undefined);
@@ -441,8 +444,8 @@ function LinkEditDialog({
     } else {
       setNameError(undefined);
     }
-    if (!valid) return;
-    onSubmit({ url: trimmedUrl, displayName: trimmedName, description: description.trim() });
+    if (!valid || !normalizedUrl) return;
+    onSubmit({ url: normalizedUrl, displayName: trimmedName, description: description.trim() });
   };
 
   return (

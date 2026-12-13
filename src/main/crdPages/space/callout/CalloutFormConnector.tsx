@@ -541,7 +541,12 @@ function CalloutFormConnectorInner({
   // Decisions are driven by the structured `extensions.code` on each
   // `graphQLError` — never by the error's combined message.
   const handleSubmitError = (err: unknown) => {
-    const handledCodes = ['FORMAT_NOT_SUPPORTED', 'STORAGE_UPLOAD_FAILED', 'STORAGE_SERVICE_UNAVAILABLE'] as const;
+    const handledCodes = [
+      'FORMAT_NOT_SUPPORTED',
+      'STORAGE_UPLOAD_FAILED',
+      'STORAGE_SERVICE_UNAVAILABLE',
+      'DUPLICATE_POLL_OPTION',
+    ] as const;
     const code =
       err instanceof ApolloError
         ? err.graphQLErrors.find(gqlErr =>
@@ -563,6 +568,10 @@ function CalloutFormConnectorInner({
     }
     if (code === 'STORAGE_SERVICE_UNAVAILABLE') {
       notify(t('callout.documentImportErrorServiceUnavailable'), 'error');
+      return;
+    }
+    if (code === 'DUPLICATE_POLL_OPTION') {
+      notify(t('formForm.validation.optionsDuplicate'), 'error');
       return;
     }
     // Generic fall-through: log, and one message with the server's reason. The native client has no global
@@ -1142,6 +1151,11 @@ function CalloutFormConnectorInner({
               }
               locked={mode === 'edit'}
             />
+            {values.taskBoard && values.framingChip !== 'none' && errors.taskBoard && (
+              <p role="alert" className="text-caption text-destructive">
+                {errors.taskBoard}
+              </p>
+            )}
             <ResponsePanel
               key={contentGeneration}
               type={values.responseType}

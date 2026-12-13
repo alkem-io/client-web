@@ -5,6 +5,7 @@ import useWhiteboardActions from '../containers/useWhiteboardActions';
 import useWhiteboardGuestAccess from '../hooks/useWhiteboardGuestAccess';
 import { buildGuestShareUrl } from '../utils/buildGuestShareUrl';
 import type { WhiteboardDetails } from '../WhiteboardDialog/WhiteboardDialog.model';
+import { readWhiteboardPreviewSettings } from '../WhiteboardPreviewSettings/WhiteboardPreviewSettingsModel';
 
 interface UseWhiteboardViewStateParams {
   whiteboard: Pick<WhiteboardDetails, 'id' | 'nameID' | 'authorization' | 'guestContributionsAllowed'> | undefined;
@@ -21,8 +22,10 @@ export const useWhiteboardViewState = ({
 }: UseWhiteboardViewStateParams) => {
   const [localSave, setLocalSave] = useState<{ id: string; date: Date }>();
   const id = whiteboard?.id;
+  const document = useDocumentCollaborationMetadata(id, true);
 
-  const hasUpdatePrivileges = authorization?.myPrivileges?.includes(AuthorizationPrivilege.Update);
+  const hasUpdatePrivileges =
+    document?.can?.rename ?? authorization?.myPrivileges?.includes(AuthorizationPrivilege.Update);
   const hasUpdateContentPrivileges = authorization?.myPrivileges?.includes(AuthorizationPrivilege.UpdateContent);
   const hasDeletePrivileges =
     !preventWhiteboardDeletion && authorization?.myPrivileges?.includes(AuthorizationPrivilege.Delete);
@@ -32,7 +35,6 @@ export const useWhiteboardViewState = ({
   const computedGuestShareUrl = guestShareUrl ?? buildGuestShareUrl(whiteboard?.id ?? whiteboard?.nameID);
   const guestAccess = useWhiteboardGuestAccess({ whiteboard, guestShareUrl: computedGuestShareUrl });
 
-  const document = useDocumentCollaborationMetadata(id, true);
   const lastSuccessfulSavedDate =
     localSave && localSave.id === id ? localSave.date : document?.updatedAt ? new Date(document.updatedAt) : undefined;
   const setLastSuccessfulSavedDate = (date: Date) => {
@@ -45,6 +47,8 @@ export const useWhiteboardViewState = ({
     lastSuccessfulSavedDate,
     setLastSuccessfulSavedDate,
     updatePolicy: document?.updatePolicy,
+    documentOwner: document?.createdBy,
+    previewSettings: readWhiteboardPreviewSettings(document?.previewSettings),
     hasUpdatePrivileges,
     hasUpdateContentPrivileges,
     hasDeletePrivileges,
