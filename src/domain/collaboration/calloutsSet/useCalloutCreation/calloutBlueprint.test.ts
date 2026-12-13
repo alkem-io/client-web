@@ -150,4 +150,37 @@ describe('calloutBlueprint', () => {
       },
     });
   });
+
+  it.each([
+    ['whiteboard', CalloutFramingType.Whiteboard, 'excalidraw', 'yjs'],
+    ['memo', CalloutFramingType.Memo, 'richtext', 'yjs'],
+    ['office', CalloutFramingType.CollaboraDocument, 'office_text', 'wopi'],
+  ])('a task board keeps its %s framing as the board content', (_, type, docType, engine) => {
+    const callout = { framing: { type, profile }, taskBoard: { columns: ['To do', 'Done'] } };
+    const { blueprint } = calloutBlueprint(callout);
+    expect(blueprint.nodes[0].data).toMatchObject({ content_kind: 'task_board' });
+    expect(blueprint.nodes[0].data).not.toHaveProperty('response_kind');
+    expect(blueprint.nodes[1]).toEqual({
+      key: 'content',
+      parent: 'post',
+      type: 'document',
+      profile: { display_name: 'Title' },
+      attributes: [],
+      data: { doc_type: docType, engine, role: 'content', has_content: false },
+    });
+    expect(blueprint.choiceSets).toContainEqual(
+      expect.objectContaining({
+        key: 'columns',
+        type: 'core.stage',
+        values: [expect.objectContaining({ value: 'To do' }), expect.objectContaining({ value: 'Done' })],
+      })
+    );
+    expect(calloutBlueprint(callout, { content: 'draft-1' }).blueprint.nodes[1]).toEqual({
+      key: 'content',
+      parent: 'post',
+      type: 'document',
+      adopt: 'draft-1',
+      role: 'CONTENT',
+    });
+  });
 });
