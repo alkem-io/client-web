@@ -179,7 +179,7 @@
     "yup": "1.7.1"
   },
   "devDependencies": {
-    "@babel/core": "8.1.4",
+    "@babel/core": "7.29.16",
     "@biomejs/biome": "2.6.9",
     "@graphql-codegen/cli": "8.0.0",
     "@graphql-codegen/fragment-matcher": "8.0.0",
