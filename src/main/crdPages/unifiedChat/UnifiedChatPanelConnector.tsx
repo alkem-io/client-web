@@ -45,7 +45,7 @@ import { useRoomCallSession } from '@/main/userMessaging/calls/useRoomCallSessio
 import { type CallAction, type CallMedia, callIntentFor } from '@/main/userMessaging/calls/widgetUrl';
 import { storeFor } from '@/main/userMessaging/matrix/conversationSummaryStore';
 import { actorIdOf } from '@/main/userMessaging/matrix/matrixEvents';
-import { HISTORY_DEPTH, nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
+import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
 import { useActorProfiles } from '@/main/userMessaging/matrix/useActorProfiles';
 import { useOwnStatusMessage } from '@/main/userMessaging/matrix/useMatrixPresence';
 import { useShowOnlinePreference } from '@/main/userMessaging/matrix/useShowOnlinePreference';
@@ -168,6 +168,7 @@ export const UnifiedChatPanelConnector = ({
     readUpToEventId,
     isLoading: messagesLoading,
     hasOlder,
+    canSeekOlder,
     isLoadingOlder,
     loadOlder,
   } = useConversationMessages(selectedConversation ?? null);
@@ -637,8 +638,7 @@ export const UnifiedChatPanelConnector = ({
             hasOlder={hasOlder}
             isLoadingOlder={isLoadingOlder}
             onLoadOlder={loadOlder}
-            // A jump to an unloaded quote pages back no further than the history the thread used to load up front.
-            canSeekOlder={rawMessages.length < HISTORY_DEPTH}
+            canSeekOlder={canSeekOlder}
             locale={resolveChatLocale(i18n.language, navigator.languages)}
             currentUser={currentUser}
             isSending={Boolean(pendingRoomId) || isSending}

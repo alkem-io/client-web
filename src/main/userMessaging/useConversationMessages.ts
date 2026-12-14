@@ -22,6 +22,7 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
     readUpToEventId,
     isLoading,
     hasOlder,
+    canSeekOlder,
     isLoadingOlder,
     loadOlder,
   } = useConversationTimeline(conversation?.roomId ?? null, conversation?.isGroup ?? false);
@@ -55,6 +56,7 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
     roomId: conversation?.roomId ?? null,
     isLoading,
     hasOlder,
+    canSeekOlder,
     isLoadingOlder,
     loadOlder,
   };

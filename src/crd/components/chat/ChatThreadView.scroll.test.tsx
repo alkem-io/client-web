@@ -138,9 +138,11 @@ describe('ChatThreadView scrolling', () => {
     const LOADING_ROW_HEIGHT = 40;
 
     const SEPARATOR_HEIGHT = 30;
-    // A row is as tall as its message, plus its day separator when it starts a day.
+    // A row is as tall as its message, plus its day separator when it starts a day, plus what its media grew by.
     const heightOf = (row: Element) =>
-      ROW_HEIGHT + (row.querySelector('[data-testid="chat-day-separator"]') ? SEPARATOR_HEIGHT : 0);
+      ROW_HEIGHT +
+      (row.querySelector('[data-testid="chat-day-separator"]') ? SEPARATOR_HEIGHT : 0) +
+      Number(row.getAttribute('data-grown') ?? 0);
 
     beforeEach(() => {
       // Each row sits below the rows before it, and below the loading row while one shows.
@@ -213,6 +215,17 @@ describe('ChatThreadView scrolling', () => {
       // Message c moved from under the loading row and its own day separator to under two prepended rows, the
       // first with the day separator: its separator is gone, so it moved down by two rows and no more.
       expect(scroller.scrollTop).toBe(2 * ROW_HEIGHT);
+    });
+
+    test('moves the reader by the loading row only, when the first row grew before they scrolled up to it', () => {
+      const { scroller, update } = renderOlder([message('c'), message('d')], { hasOlder: true });
+      // An image in the first message finishes loading after the thread rendered.
+      scroller.querySelector('[data-row-id]')?.setAttribute('data-grown', '200');
+      scroller.scrollTop = 0;
+      fireEvent.scroll(scroller);
+
+      update([message('c'), message('d')], { hasOlder: true, isLoadingOlder: true });
+      expect(scroller.scrollTop).toBe(LOADING_ROW_HEIGHT);
     });
 
     test('a new message at the bottom does not move the reader as a prepend would', () => {

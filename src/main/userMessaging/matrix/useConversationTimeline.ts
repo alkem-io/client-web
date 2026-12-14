@@ -33,6 +33,8 @@ type TimelineState = {
   readonly acceptSentEvent?: (event: RawEvent) => void;
   /** Sync path: the room has history older than the loaded messages. */
   readonly hasOlder?: boolean;
+  /** Sync path: a jump to an unloaded quote may page further back; bounded by loaded timeline events. */
+  readonly canSeekOlder?: boolean;
   readonly isLoadingOlder?: boolean;
   /** Sync path: loads one older page; resolves to whether older history remains. */
   readonly loadOlder?: () => Promise<boolean>;
@@ -89,6 +91,8 @@ const useConversationTimeline = (
     let pageError: Error | undefined;
     let request = 0;
     let atStart = false;
+    // A failed older page ends paging until the timeline loads again, so the top of the thread does not retry it.
+    let pageFailed = false;
     let older: Promise<boolean> | undefined;
     const homeserver = homeserverOf(client);
 
@@ -130,6 +134,7 @@ const useConversationTimeline = (
         error: pageError,
         acceptSentEvent: onDemand ? acceptSentEvent : undefined,
         hasOlder: onDemand ? undefined : hasOlder(),
+        canSeekOlder: room && !onDemand ? room.getLiveTimeline().getEvents().length < HISTORY_DEPTH : undefined,
         isLoadingOlder: onDemand ? undefined : Boolean(older),
         loadOlder: onDemand ? undefined : loadOlder,
       });
@@ -181,7 +186,7 @@ const useConversationTimeline = (
     };
     refreshRef.current = refresh;
 
-    const hasOlder = () => !atStart && room !== null && room.oldState.paginationToken !== null;
+    const hasOlder = () => !atStart && !pageFailed && room !== null && room.oldState.paginationToken !== null;
     const pageBack = (current: Room) => {
       const loaded = current.getLiveTimeline().getEvents().length;
       return client.scrollback(current, HISTORY_PAGE_SIZE).then(() => {
@@ -191,9 +196,11 @@ const useConversationTimeline = (
     const loadOlder = (): Promise<boolean> => {
       if (!room || !hasOlder()) return Promise.resolve(false);
       if (!older) {
-        // A failed page keeps what is loaded; the SDK delays the next request.
+        // A failed page keeps what is loaded.
         older = pageBack(room)
-          .catch(() => undefined)
+          .catch(() => {
+            pageFailed = true;
+          })
           .then(() => {
             older = undefined;
             refresh();
@@ -226,6 +233,7 @@ const useConversationTimeline = (
           }
         } else if (room) {
           atStart = false;
+          pageFailed = false;
           if (room.getLiveTimeline().getEvents().length < HISTORY_PAGE_SIZE && hasOlder()) await pageBack(room);
         }
       } catch (error) {
@@ -305,6 +313,7 @@ const useConversationTimeline = (
     error: state.error,
     acceptSentEvent: state.acceptSentEvent,
     hasOlder: state.hasOlder,
+    canSeekOlder: state.canSeekOlder,
     isLoadingOlder: state.isLoadingOlder,
     loadOlder: state.loadOlder,
   };

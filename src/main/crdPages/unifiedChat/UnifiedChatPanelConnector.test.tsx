@@ -82,6 +82,7 @@ vi.mock('@/main/userMessaging/useConversationMessages', () => ({
     readUpToEventId: 'm1',
     isLoading: false,
     hasOlder: true,
+    canSeekOlder: true,
     isLoadingOlder: false,
     loadOlder,
   }),
@@ -204,7 +205,7 @@ describe('UnifiedChatPanelConnector', () => {
     expect(state.renders).toBe(rendersBefore);
   });
 
-  it('lets the open thread ask for older messages, and seek an unloaded quote within the history depth', () => {
+  it('lets the open thread ask for older messages, and seek an unloaded quote as far as the timeline allows', () => {
     render(<UnifiedChatPanelConnector />);
     expect(threadProps).toMatchObject({
       hasOlder: true,

@@ -343,8 +343,8 @@ describe('useConversationTimeline', () => {
     expect(result.current.hasOlder).toBe(false);
   });
 
-  it('keeps the history already loaded when a page fails', async () => {
-    const { client, scrollback } = makeClient(5000, 20);
+  it('keeps the history already loaded when a page fails, and requests no more until the timeline loads again', async () => {
+    const { client, scrollback, resetLive } = makeClient(5000, 20);
     scrollback.mockRejectedValueOnce(new Error('M_LIMIT_EXCEEDED'));
     harness.client = client;
 
@@ -355,10 +355,40 @@ describe('useConversationTimeline', () => {
 
     scrollback.mockRejectedValueOnce(new Error('M_LIMIT_EXCEEDED'));
     await act(async () => {
-      await expect(result.current.loadOlder?.()).resolves.toBe(true);
+      await expect(result.current.loadOlder?.()).resolves.toBe(false);
     });
     expect(result.current.messages).toHaveLength(20);
+    expect(result.current).toMatchObject({ hasOlder: false, isLoadingOlder: false });
+
+    await act(async () => {
+      await expect(result.current.loadOlder?.()).resolves.toBe(false);
+    });
+    expect(scrollback).toHaveBeenCalledTimes(2);
+
+    const onReset = client.on.mock.calls.find(([name]) => name === 'Room.timelineReset')?.[1] as (
+      reset: unknown
+    ) => void;
+    resetLive(10);
+    await act(async () => onReset({ roomId: matrixRoomId }));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(scrollback).toHaveBeenCalledTimes(3);
     expect(result.current).toMatchObject({ hasOlder: true, isLoadingOlder: false });
+  });
+
+  it('lets a jump to an unloaded quote seek back only while the live timeline holds fewer than HISTORY_DEPTH events', async () => {
+    const { client, room } = makeClient(5000, 999);
+    // Events that render no message still count towards the bound.
+    for (const event of room.getLiveTimeline().getEvents().slice(0, -10)) event.getType = () => 'm.reaction';
+    harness.client = client;
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.canSeekOlder).toBe(true);
+
+    await act(async () => {
+      await result.current.loadOlder?.();
+    });
+    expect(result.current.messages.length).toBeLessThan(1000);
+    expect(result.current.canSeekOlder).toBe(false);
   });
 
   it('reloads one page, not the full depth, after a gap in sync', async () => {

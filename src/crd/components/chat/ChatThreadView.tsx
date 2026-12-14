@@ -76,6 +76,14 @@ const FOLLOW_THRESHOLD_PX = 80;
 /** How long a message brought into view from a quote stays highlighted. */
 const HIGHLIGHT_MS = 1500;
 
+const bottomOf = (row: HTMLElement) => row.offsetTop + row.offsetHeight;
+
+/** The first row and its bottom edge: the messages in view keep their place relative to it. */
+const measureAnchor = (scroller: HTMLElement) => {
+  const first = scroller.querySelector<HTMLElement>('[data-row-id]');
+  return first ? { id: first.dataset.rowId ?? '', bottom: bottomOf(first) } : undefined;
+};
+
 /**
  * The message thread for a selected conversation. The back affordance and the
  * conversation title live in the panel header; this view owns the scrollable
@@ -213,15 +221,15 @@ export function ChatThreadView({
   // An older page, or the row saying one is loading, goes in above what the reader sees: before paint, move the
   // scroll position by as much as the row that was first moved down, so the messages in view stay in place.
   // Measured at the row's bottom edge: its day separator goes once an older message of that day is above it.
+  // Also measured on every scroll, so the move leaves out what the first row grew by before the reader got here.
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
     const rows = Array.from(scroller.querySelectorAll<HTMLElement>('[data-row-id]'));
     const previous = anchorRef.current;
     const kept = previous && rows.find(row => row.dataset.rowId === previous.id);
-    const bottomOf = (row: HTMLElement) => row.offsetTop + row.offsetHeight;
     if (previous && kept) scroller.scrollTop += bottomOf(kept) - previous.bottom;
-    anchorRef.current = rows.length > 0 ? { id: rows[0].dataset.rowId ?? '', bottom: bottomOf(rows[0]) } : undefined;
+    anchorRef.current = measureAnchor(scroller);
   }, [firstMessageId, isLoadingOlder]);
 
   // A new latest message is brought into view for a reader who is at the bottom.
@@ -270,6 +278,7 @@ export function ChatThreadView({
           onScroll={event => {
             const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
             setFollowing(scrollHeight - scrollTop - clientHeight <= FOLLOW_THRESHOLD_PX);
+            anchorRef.current = measureAnchor(event.currentTarget);
           }}
           // `overflow-x-hidden`: a message swiped to the right moves past the edge without a scrollbar.
           // No browser scroll anchoring: the thread keeps its place across an older page itself.
