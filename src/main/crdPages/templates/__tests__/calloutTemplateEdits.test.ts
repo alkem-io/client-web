@@ -37,6 +37,24 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
     expect(unsaved).toEqual([]);
   });
 
+  it('writes the changed default text of a collection of memos', () => {
+    const initial = base({
+      responseType: 'memo',
+      contributionDefaults: {
+        ...EMPTY_CALLOUT_FORM_VALUES.contributionDefaults,
+        defaultDisplayName: 'Note',
+        postDescription: 'Original default text',
+      },
+    });
+    const values = base({
+      responseType: 'memo',
+      contributionDefaults: { ...initial.contributionDefaults, postDescription: 'Changed default text' },
+    });
+    const { edit, unsaved } = calloutEditsToPostUpdate(values, initial);
+    expect(edit.responseDefaults).toEqual({ display_name: 'Note', description: 'Changed default text' });
+    expect(unsaved).toEqual([]);
+  });
+
   it("copies an edited whiteboard default's draft into the response-default document, with its name", () => {
     const initial = base({ responseType: 'whiteboard' });
     const values = base({
