@@ -14,11 +14,12 @@ import type { MemoFieldSubmittedValues } from '@/domain/collaboration/memo/model
 import { mapFormValuesToCreateInput } from '@/main/crdPages/space/callout/calloutFormDefinitionMapper';
 import { contributorCollectionToServer } from '@/main/crdPages/space/callout/contributorCollectionMapper';
 import { cardVariantToServer } from '@/main/crdPages/space/callout/spaceCollectionCardVariant';
-import type {
-  AllowedActors,
-  CalloutFormValues,
-  FramingChip,
-  ResponseType,
+import {
+  type AllowedActors,
+  type CalloutFormValues,
+  type FramingChip,
+  framingExcludesResponses,
+  type ResponseType,
 } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
 
 /**
@@ -145,7 +146,12 @@ export const mapFormToCalloutCreationInput = (values: CalloutFormValues, options
   const framingType = framingChipToServer(values.framingChip);
   // A Tasks board is a POST-only callout regardless of the picked response chip —
   // the server requires `allowedTypes == [POST]` alongside `taskBoard`.
-  const responseType = values.taskBoard ? CalloutContributionType.Post : responseTypeToServer(values.responseType);
+  // A framing that collects its own responses (a Form) takes neither, whatever
+  // the response zone still holds — the selection has nowhere to go.
+  const responsesExcluded = framingExcludesResponses(values.framingChip);
+  const taskBoard = values.taskBoard && !responsesExcluded;
+  const chosenResponseType = responsesExcluded ? 'none' : values.responseType;
+  const responseType = taskBoard ? CalloutContributionType.Post : responseTypeToServer(chosenResponseType);
   // `values.tags` is already `string[]` from `TagsInput`. Dedup defensively.
   const tagsArray = Array.from(new Set(values.tags.map(t => t.trim()).filter(Boolean)));
   const hasResponseType = responseType !== undefined;
@@ -168,7 +174,7 @@ export const mapFormToCalloutCreationInput = (values: CalloutFormValues, options
         enabled: allowedActorsToServer(values.allowedActors) !== CalloutAllowedActors.None,
         allowedTypes: [responseType],
         canAddContributions: allowedActorsToServer(values.allowedActors),
-        commentsEnabled: values.responseType === 'post' ? values.contributionCommentsEnabled : true,
+        commentsEnabled: chosenResponseType === 'post' ? values.contributionCommentsEnabled : true,
       }
     : {
         enabled: true,
@@ -230,7 +236,7 @@ export const mapFormToCalloutCreationInput = (values: CalloutFormValues, options
   // Tasks board: when the form carries explicit columns (a board template was
   // applied), send them so the new board reproduces the template's column set;
   // otherwise send an empty input so the server seeds the default columns.
-  if (values.taskBoard) {
+  if (taskBoard) {
     const columns = values.taskBoardColumns.map(column => column.trim()).filter(Boolean);
     callout.taskBoard = columns.length > 0 ? { columns } : {};
   }
@@ -239,14 +245,14 @@ export const mapFormToCalloutCreationInput = (values: CalloutFormValues, options
   // canonical whiteboard snapshot and media re-home; Yjs bytes never cross this mutation.
   if (hasResponseType) {
     const defaults = values.contributionDefaults;
-    const isPostOrMemoResponse = values.responseType === 'post' || values.responseType === 'memo';
+    const isPostOrMemoResponse = chosenResponseType === 'post' || chosenResponseType === 'memo';
     const defaultDisplayName = defaults.defaultDisplayName.trim() || undefined;
     const postDescription = isPostOrMemoResponse ? defaults.postDescription.trim() || undefined : undefined;
-    const draftWhiteboardID = values.responseType === 'whiteboard' ? defaults.whiteboardDraft?.whiteboardID : undefined;
+    const draftWhiteboardID = chosenResponseType === 'whiteboard' ? defaults.whiteboardDraft?.whiteboardID : undefined;
     const sourceWhiteboardID =
-      values.responseType === 'whiteboard' && !draftWhiteboardID ? defaults.sourceWhiteboardId : undefined;
+      chosenResponseType === 'whiteboard' && !draftWhiteboardID ? defaults.sourceWhiteboardId : undefined;
     const sourceCalloutID =
-      values.responseType === 'whiteboard' && !draftWhiteboardID ? defaults.sourceCalloutId : undefined;
+      chosenResponseType === 'whiteboard' && !draftWhiteboardID ? defaults.sourceCalloutId : undefined;
     if (defaultDisplayName || postDescription || draftWhiteboardID || sourceWhiteboardID || sourceCalloutID) {
       callout.contributionDefaults = {
         defaultDisplayName,
@@ -259,7 +265,7 @@ export const mapFormToCalloutCreationInput = (values: CalloutFormValues, options
   }
 
   // Pre-populate link contributions (spec D19, US8) — create mode only.
-  if (values.responseType === 'link') {
+  if (chosenResponseType === 'link') {
     const rows = values.prePopulateLinkRows
       .filter(r => r.url.trim() && r.title.trim())
       .map(r => ({

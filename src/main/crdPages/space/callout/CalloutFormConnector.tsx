@@ -86,6 +86,8 @@ import { useBeforeUnloadGuard } from '../hooks/useBeforeUnloadGuard';
 import {
   type CalloutFormValues,
   formQuestionErrors,
+  framingExcludesResponses,
+  NO_RESPONSE_SELECTION,
   referenceRowErrors,
   useCrdCalloutForm,
 } from '../hooks/useCrdCalloutForm';
@@ -933,6 +935,8 @@ function CalloutFormConnectorInner({
       </div>
     ) : null;
 
+  // The response zone is omitted for a framing that collects its own responses.
+  const hideResponsesZone = framingExcludesResponses(values.framingChip);
   const responseTypeSupportsDefaults =
     values.responseType === 'post' || values.responseType === 'memo' || values.responseType === 'whiteboard';
 
@@ -987,6 +991,12 @@ function CalloutFormConnectorInner({
                   }
                   if (chip !== 'whiteboard' && values.framingChip === 'whiteboard') {
                     void framingWhiteboardDraft.discard();
+                  }
+                  // A Form's entries are its contributions: picking it drops any
+                  // response type or Tasks board chosen before.
+                  if (framingExcludesResponses(chip)) {
+                    setValues(prev => ({ ...prev, framingChip: chip, ...NO_RESPONSE_SELECTION }));
+                    return;
                   }
                   setField('framingChip', chip);
                 }}
@@ -1117,74 +1127,78 @@ function CalloutFormConnectorInner({
           )
         }
         responsesZoneSlot={
-          <div className="space-y-4">
-            <ResponseTypeChipStrip
-              value={values.responseType}
-              allowedChips={responseAllowList}
-              disabledChips={responseDisabledChips}
-              onChange={type => {
-                // Locked in edit mode (see framing strip) — only fires during
-                // create, so the response type can't be changed or cleared on
-                // an existing callout. Picking a real response type also leaves
-                // the Tasks board (they are mutually exclusive selections).
-                setValues(prev => ({ ...prev, responseType: type, taskBoard: false }));
-              }}
-              // Tasks is a sibling chip of the response types (create only), not a
-              // separate switch. Selecting it makes the callout a POST-only board;
-              // it seeds responseType='post' so the Posts config panel (members /
-              // admins / comments / defaults) renders. Deselecting clears both.
-              // A Tasks board is post-based (selecting it seeds responseType='post'),
-              // so only offer it when posts are actually allowed by the response
-              // restrictions — otherwise it would create a post board the
-              // restriction forbids.
-              showTasksChip={
-                mode === 'create' && isTaskBoardEnabled() && (!responseAllowList || responseAllowList.includes('post'))
-              }
-              tasksActive={values.taskBoard}
-              tasksLabel={tTaskBoard('create.option')}
-              onSelectTasks={() =>
-                setValues(prev =>
-                  prev.taskBoard
-                    ? { ...prev, taskBoard: false, responseType: 'none' }
-                    : { ...prev, taskBoard: true, responseType: 'post' }
-                )
-              }
-              locked={mode === 'edit'}
-            />
-            {values.taskBoard && values.framingChip !== 'none' && errors.taskBoard && (
-              <p role="alert" className="text-caption text-destructive">
-                {errors.taskBoard}
-              </p>
-            )}
-            <ResponsePanel
-              key={contentGeneration}
-              type={values.responseType}
-              allowedActors={values.allowedActors}
-              onAllowedActorsChange={v => setField('allowedActors', v)}
-              contributionCommentsEnabled={values.contributionCommentsEnabled}
-              onContributionCommentsEnabledChange={v => setField('contributionCommentsEnabled', v)}
-              showContributionComments={showContributionComments}
-              prePopulateLinkRows={mode === 'create' ? values.prePopulateLinkRows : undefined}
-              onPrePopulateLinkRowsChange={mode === 'create' ? v => setField('prePopulateLinkRows', v) : undefined}
-              prePopulateLinkErrors={errors as Record<string, string | undefined>}
-              prePopulateLinkFileUpload={referenceUpload.onFileUpload}
-              prePopulateLinkUploadAccept={referenceUpload.accept}
-              onSetDefaults={responseTypeSupportsDefaults ? () => setDefaultsOpen(true) : undefined}
-              disabled={submitting}
-            />
-            {values.taskBoard && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setColumnsDraftOpen(true)}
+          hideResponsesZone ? undefined : (
+            <div className="space-y-4">
+              <ResponseTypeChipStrip
+                value={values.responseType}
+                allowedChips={responseAllowList}
+                disabledChips={responseDisabledChips}
+                onChange={type => {
+                  // Locked in edit mode (see framing strip) — only fires during
+                  // create, so the response type can't be changed or cleared on
+                  // an existing callout. Picking a real response type also leaves
+                  // the Tasks board (they are mutually exclusive selections).
+                  setValues(prev => ({ ...prev, responseType: type, taskBoard: false }));
+                }}
+                // Tasks is a sibling chip of the response types (create only), not a
+                // separate switch. Selecting it makes the callout a POST-only board;
+                // it seeds responseType='post' so the Posts config panel (members /
+                // admins / comments / defaults) renders. Deselecting clears both.
+                // A Tasks board is post-based (selecting it seeds responseType='post'),
+                // so only offer it when posts are actually allowed by the response
+                // restrictions — otherwise it would create a post board the
+                // restriction forbids.
+                showTasksChip={
+                  mode === 'create' &&
+                  isTaskBoardEnabled() &&
+                  (!responseAllowList || responseAllowList.includes('post'))
+                }
+                tasksActive={values.taskBoard}
+                tasksLabel={tTaskBoard('create.option')}
+                onSelectTasks={() =>
+                  setValues(prev =>
+                    prev.taskBoard
+                      ? { ...prev, taskBoard: false, responseType: 'none' }
+                      : { ...prev, taskBoard: true, responseType: 'post' }
+                  )
+                }
+                locked={mode === 'edit'}
+              />
+              {values.taskBoard && values.framingChip !== 'none' && errors.taskBoard && (
+                <p role="alert" className="text-caption text-destructive">
+                  {errors.taskBoard}
+                </p>
+              )}
+              <ResponsePanel
+                key={contentGeneration}
+                type={values.responseType}
+                allowedActors={values.allowedActors}
+                onAllowedActorsChange={v => setField('allowedActors', v)}
+                contributionCommentsEnabled={values.contributionCommentsEnabled}
+                onContributionCommentsEnabledChange={v => setField('contributionCommentsEnabled', v)}
+                showContributionComments={showContributionComments}
+                prePopulateLinkRows={mode === 'create' ? values.prePopulateLinkRows : undefined}
+                onPrePopulateLinkRowsChange={mode === 'create' ? v => setField('prePopulateLinkRows', v) : undefined}
+                prePopulateLinkErrors={errors as Record<string, string | undefined>}
+                prePopulateLinkFileUpload={referenceUpload.onFileUpload}
+                prePopulateLinkUploadAccept={referenceUpload.accept}
+                onSetDefaults={responseTypeSupportsDefaults ? () => setDefaultsOpen(true) : undefined}
                 disabled={submitting}
-              >
-                <Columns3 className="w-4 h-4" aria-hidden="true" />
-                {tTaskBoard('columns.manage')}
-              </Button>
-            )}
-          </div>
+              />
+              {values.taskBoard && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setColumnsDraftOpen(true)}
+                  disabled={submitting}
+                >
+                  <Columns3 className="w-4 h-4" aria-hidden="true" />
+                  {tTaskBoard('columns.manage')}
+                </Button>
+              )}
+            </div>
+          )
         }
         moreOptionsSlot={
           <div className="space-y-4">

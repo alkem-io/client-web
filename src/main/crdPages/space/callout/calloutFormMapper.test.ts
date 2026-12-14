@@ -351,6 +351,53 @@ describe('mapFormToCalloutCreationInput — framing branches', () => {
   });
 });
 
+describe('mapFormToCalloutCreationInput — a Form framing takes no response type', () => {
+  const noResponseSettings = {
+    enabled: true,
+    allowedTypes: [],
+    canAddContributions: CalloutAllowedActors.Members,
+    commentsEnabled: true,
+  };
+
+  it.each(['link', 'post', 'memo', 'whiteboard', 'document'] as const)(
+    'ignores a %s response type left in the form values',
+    responseType => {
+      const result = mapFormToCalloutCreationInput(
+        baseValues({ framingChip: 'form', responseType, allowedActors: { members: false, admins: true } }),
+        createOptions
+      );
+      expect(result.input.framing.type).toBe(CalloutFramingType.Form);
+      expect(result.input.settings?.contribution).toEqual(noResponseSettings);
+      expect(result.input.contributionDefaults).toBeUndefined();
+    }
+  );
+
+  it('sends no pre-populated links, response defaults or Tasks board', () => {
+    const result = mapFormToCalloutCreationInput(
+      baseValues({
+        framingChip: 'form',
+        responseType: 'link',
+        taskBoard: true,
+        prePopulateLinkRows: [{ url: 'https://example.org', title: 'Example', description: '' }],
+        contributionDefaults: { ...EMPTY_CALLOUT_FORM_VALUES.contributionDefaults, defaultDisplayName: 'Entry' },
+      }),
+      createOptions
+    );
+    expect(result.input.contributions).toBeUndefined();
+    expect(result.input.contributionDefaults).toBeUndefined();
+    expect(result.input.taskBoard).toBeUndefined();
+    expect(result.input.settings?.contribution).toEqual(noResponseSettings);
+  });
+
+  it('still sends the response type for any other framing', () => {
+    const result = mapFormToCalloutCreationInput(
+      baseValues({ framingChip: 'poll', pollQuestion: 'Q?', responseType: 'link' }),
+      createOptions
+    );
+    expect(result.input.settings?.contribution?.allowedTypes).toEqual([CalloutContributionType.Link]);
+  });
+});
+
 describe('mapFormToCalloutCreationInput — Tasks board', () => {
   it('taskBoard option sends an empty taskBoard input and forces the POST-only contribution type', () => {
     const result = mapFormToCalloutCreationInput(baseValues({ taskBoard: true }), createOptions);
