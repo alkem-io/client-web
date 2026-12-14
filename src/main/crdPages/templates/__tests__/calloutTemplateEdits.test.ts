@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type CalloutFormValues, EMPTY_CALLOUT_FORM_VALUES } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
-import { calloutEditsToPostUpdate, capturedTemplatePostUpdate } from '../calloutTemplateEdits';
+import { calloutEditsToPostUpdate, capturedTemplatePostUpdate, capturedTemplateUnsaved } from '../calloutTemplateEdits';
 
 const base = (patch: Partial<CalloutFormValues> = {}): CalloutFormValues => ({
   ...EMPTY_CALLOUT_FORM_VALUES,
@@ -127,6 +127,17 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
       upload
     );
     expect(cleared.responseDefaults?.document).toBeNull();
+  });
+
+  it("reports a task board's cleared framing as not saved, since the board keeps its kind", async () => {
+    const initial = base({ title: 'Board', framingChip: 'whiteboard', taskBoard: true });
+    const cleared = base({ title: 'Board', framingChip: 'none', taskBoard: true });
+    const upload = { gallery: vi.fn(), office: vi.fn() };
+    const edit = await capturedTemplatePostUpdate(cleared, initial, upload);
+    expect(edit.content?.document).toBeUndefined();
+    expect(capturedTemplateUnsaved(cleared, initial)).toEqual(['framingChip']);
+    expect(capturedTemplateUnsaved(base({ ...cleared, framingChip: 'memo' }), initial)).toEqual([]);
+    expect(capturedTemplateUnsaved(base({ framingChip: 'none' }), base({ framingChip: 'whiteboard' }))).toEqual([]);
   });
 
   it("copies an edited framing whiteboard's draft into the content document", () => {

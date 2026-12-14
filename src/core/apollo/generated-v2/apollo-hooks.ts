@@ -1023,6 +1023,26 @@ export const PostBodyFragmentDoc = gql`
       tasks {
         ...ResponseCard
       }
+      framing {
+        id
+        docType
+        url
+        preview {
+          url
+        }
+        about {
+          displayName
+        }
+        can {
+          read
+          edit
+          share
+        }
+        attestations {
+          id
+          status
+        }
+      }
     }
   }
 }

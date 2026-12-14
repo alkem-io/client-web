@@ -76,10 +76,12 @@ export const calloutBlueprint = (
   const responseType = contribution?.allowedTypes?.[0];
   const selected = settings?.framing?.selection?.selectedIds ?? [];
   const selection = settings?.framing?.selection && { mode: lower(settings.framing.selection.mode) };
+  // A task board keeps a document framing as its content (server-go#75): the board is the post, the document its framing.
+  const documentKind = callout.taskBoard ? 'task_board' : 'document';
 
   switch (framing.type) {
     case CalloutFramingType.Whiteboard: {
-      data.content_kind = 'document';
+      data.content_kind = documentKind;
       const framingDraft = drafts?.content ?? framing.whiteboard?.draftWhiteboardID;
       if (framing.whiteboard?.sourceWhiteboardID && !framingDraft)
         unsupported.push('framing.whiteboard.sourceWhiteboardID');
@@ -95,7 +97,7 @@ export const calloutBlueprint = (
       break;
     }
     case CalloutFramingType.Memo:
-      data.content_kind = 'document';
+      data.content_kind = documentKind;
       nodes.push(
         drafts?.content
           ? adoptNode('content', drafts.content)
@@ -103,7 +105,7 @@ export const calloutBlueprint = (
       );
       break;
     case CalloutFramingType.CollaboraDocument: {
-      data.content_kind = 'document';
+      data.content_kind = documentKind;
       const doc = framing.collaboraDocument;
       if (doc?.sourceCollaboraDocumentID && !drafts?.content)
         unsupported.push('framing.collaboraDocument.sourceCollaboraDocumentID');

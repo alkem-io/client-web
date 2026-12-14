@@ -6,8 +6,10 @@
  */
 import { ApolloError } from '@apollo/client';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { CalloutFramingType } from '@/core/apollo/generated/graphql-schema';
 import { LONG_MARKDOWN_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
 
 /**
@@ -218,13 +220,35 @@ describe('CalloutFormConnector — over-long description feedback', () => {
     );
   });
 
-  test('shows why a memo and task board cannot be published together', () => {
+  test('publishes a memo and a task board together', async () => {
     const form = openForm();
     fireEvent.click(screen.getByRole('radio', { name: 'callout.memo' }));
     fireEvent.click(screen.getByRole('radio', { name: 'create.option' }));
     form.publish();
+
+    await waitFor(() =>
+      expect(handleCreateCallout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          framing: expect.objectContaining({ type: CalloutFramingType.Memo }),
+          taskBoard: expect.anything(),
+        }),
+        undefined
+      )
+    );
+    expect(screen.queryByText('validation.taskBoardFraming')).not.toBeInTheDocument();
+  });
+
+  test('shows why a poll and task board cannot be published together', async () => {
+    const form = openForm();
+    await userEvent.click(screen.getByRole('button', { name: 'forms.moreFramingTypesHeading' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'callout.poll' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'create.option' }));
+    form.publish();
     expect(screen.getByText('validation.taskBoardFraming')).toHaveAttribute('role', 'alert');
     expect(handleCreateCallout).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'callout.whiteboard' }));
+    expect(screen.queryByText('validation.taskBoardFraming')).not.toBeInTheDocument();
   });
 
   test('the footer is blocked with the description-too-long hint while over the limit', () => {

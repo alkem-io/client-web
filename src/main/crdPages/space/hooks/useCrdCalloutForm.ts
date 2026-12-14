@@ -57,6 +57,9 @@ export type {
   ResponseType,
 };
 
+/** The framings a task board keeps as its content (server-go#75): a document framing beside the board. */
+export const BOARD_FRAMING_CHIPS: FramingChip[] = ['none', 'whiteboard', 'memo', 'document'];
+
 export type CalloutFormValues = {
   title: string;
   description: string;
@@ -430,7 +433,7 @@ export function useCrdCalloutForm(initialOverrides?: Partial<CalloutFormValues>)
   });
 
   const validateFraming = (v: CalloutFormValues, next: CalloutFormErrors) => {
-    if (v.taskBoard && v.framingChip !== 'none') {
+    if (v.taskBoard && !BOARD_FRAMING_CHIPS.includes(v.framingChip)) {
       next.taskBoard = t('validation.taskBoardFraming');
     }
     if (v.framingChip === 'cta') {

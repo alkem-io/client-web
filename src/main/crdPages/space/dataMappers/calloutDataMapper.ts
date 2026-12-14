@@ -333,8 +333,10 @@ const nativeActor = (actor: PostBodyFragment['author']) =>
       }
     : undefined;
 
-function documentFraming(post: PostBodyFragment): NativeFraming {
-  const document = (post.content as ContentOf<'DocumentContent'>)?.document;
+function documentFraming(
+  post: PostBodyFragment,
+  document: NonNullable<ContentOf<'DocumentContent'>>['document'] | null | undefined
+): NativeFraming {
   if (!document) return { type: CalloutFramingType.None };
   const displayName = document.about?.displayName ?? post.about.displayName ?? '';
   const myPrivileges = document.can.edit
@@ -418,7 +420,8 @@ function nativePoll(post: PostBodyFragment, poll: NonNullable<ContentOf<'PollCon
 
 /** One framing per content kind (021 FR-008); a kind without its own treatment renders as a plain post. */
 const FRAMING_BY_KIND: Record<string, (post: PostBodyFragment) => NativeFraming> = {
-  document: documentFraming,
+  document: post => documentFraming(post, (post.content as ContentOf<'DocumentContent'>)?.document),
+  task_board: post => documentFraming(post, (post.content as ContentOf<'TaskBoardContent'>)?.framing),
   link: linkFraming,
   cta: linkFraming,
   gallery: post => ({

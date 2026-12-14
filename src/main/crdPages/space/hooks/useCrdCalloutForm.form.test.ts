@@ -39,23 +39,29 @@ test('reports duplicate trimmed poll answers before submission and allows distin
   act(() => expect(result.current.validate()).toEqual({}));
 });
 
-test.each(['whiteboard', 'document', 'memo'] as const)(
-  'blocks combining a task board with %s framing without discarding either choice',
-  framing => {
-    const { result } = renderHook(() => useCrdCalloutForm(), { wrapper });
-    act(() => {
-      result.current.setField('title', 'Planning board');
-      result.current.setField('taskBoard', true);
-      result.current.setField('framingChip', framing);
-    });
-    act(() => expect(result.current.validate().taskBoard).toMatch('A task board cannot be combined with content'));
-    expect(result.current.values.framingChip).toBe(framing);
-    expect(result.current.values.taskBoard).toBe(true);
+test.each(['whiteboard', 'document', 'memo'] as const)('allows a task board with %s framing', framing => {
+  const { result } = renderHook(() => useCrdCalloutForm(), { wrapper });
+  act(() => {
+    result.current.setField('title', 'Planning board');
+    result.current.setField('taskBoard', true);
+    result.current.setField('framingChip', framing);
+  });
+  act(() => expect(result.current.validate().taskBoard).toBeUndefined());
+});
 
-    act(() => result.current.setField('framingChip', 'none'));
-    act(() => expect(result.current.validate()).toEqual({}));
-  }
-);
+test.each(['cta', 'poll', 'image'] as const)('blocks a task board with %s framing', framing => {
+  const { result } = renderHook(() => useCrdCalloutForm(), { wrapper });
+  act(() => {
+    result.current.setField('title', 'Planning board');
+    result.current.setField('taskBoard', true);
+    result.current.setField('framingChip', framing);
+  });
+  act(() =>
+    expect(result.current.validate().taskBoard).toMatch('can only be combined with a whiteboard, memo or document')
+  );
+  expect(result.current.values.framingChip).toBe(framing);
+  expect(result.current.values.taskBoard).toBe(true);
+});
 
 const shortText = (prompt = 'Your name'): FormQuestionValue => createFormQuestion({ prompt });
 const choice = (labels: string[], prompt = 'Pick'): FormQuestionValue =>

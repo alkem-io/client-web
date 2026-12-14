@@ -84,6 +84,7 @@ import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUp
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
 import { useBeforeUnloadGuard } from '../hooks/useBeforeUnloadGuard';
 import {
+  BOARD_FRAMING_CHIPS,
   type CalloutFormValues,
   formQuestionErrors,
   referenceRowErrors,
@@ -1151,7 +1152,7 @@ function CalloutFormConnectorInner({
               }
               locked={mode === 'edit'}
             />
-            {values.taskBoard && values.framingChip !== 'none' && errors.taskBoard && (
+            {values.taskBoard && !BOARD_FRAMING_CHIPS.includes(values.framingChip) && errors.taskBoard && (
               <p role="alert" className="text-caption text-destructive">
                 {errors.taskBoard}
               </p>

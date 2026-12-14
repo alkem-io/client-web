@@ -50,7 +50,7 @@ import {
 import { type CalloutFormValues, useCrdCalloutForm } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
 import { uploadNativeFileId } from '@/main/crdPages/utils/uploadNativeFile';
 import { CalloutTemplateForm } from './CalloutTemplateForm';
-import { calloutEditsToPostUpdate, capturedTemplatePostUpdate } from './calloutTemplateEdits';
+import { calloutEditsToPostUpdate, capturedTemplatePostUpdate, capturedTemplateUnsaved } from './calloutTemplateEdits';
 import { classificationValueKeys } from './classificationValueKeys';
 import { useReportTemplateFailure } from './settingsTemplates/useReportTemplateFailure';
 import { dropCachedTemplateLists, loadLiveTemplateSource } from './settingsTemplates/useSettingsSaveSpaceAsTemplate';
@@ -573,13 +573,14 @@ export function useTemplateForms({
 
   const applyCalloutEdits = async (body: string | undefined, scope?: string) => {
     const values = calloutForm.values;
+    const capturedValues = committedCallout.current ?? calloutForm.initialValues;
     const { edit, unsaved } = scope
       ? {
-          edit: await capturedTemplatePostUpdate(values, committedCallout.current ?? calloutForm.initialValues, {
+          edit: await capturedTemplatePostUpdate(values, capturedValues, {
             gallery: file => uploadNativeFileId(requestUpload, { owner: scope, destination: 'attachment' }, file),
             office: file => importOffice(scope, file, undefined, DocDraftPurpose.TemplateDraft),
           }),
-          unsaved: [],
+          unsaved: capturedTemplateUnsaved(values, capturedValues),
         }
       : calloutEditsToPostUpdate(values, calloutForm.initialValues);
     if (Object.keys(edit).length > 0) {

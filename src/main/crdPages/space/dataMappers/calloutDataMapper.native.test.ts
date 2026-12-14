@@ -216,6 +216,20 @@ const kinds: [string, Partial<PostCardFragment>, Partial<CalloutDetailsModelExte
   ['spaces', { contentKind: 'spaces' }, { type: CalloutFramingType.Spaces }],
   ['form', { contentKind: 'form' }, { type: CalloutFramingType.Form }],
   ['task board', { contentKind: 'task_board', responseKind: 'task' }, {}],
+  [
+    'task board with whiteboard framing',
+    {
+      contentKind: 'task_board',
+      responseKind: 'task',
+      content: {
+        __typename: 'TaskBoardContent',
+        columns: [],
+        tasks: [],
+        framing: document(DocType.Excalidraw, { preview: { __typename: 'File', url: '/p.png' } }).document,
+      },
+    },
+    { type: CalloutFramingType.Whiteboard, whiteboard: { profile: { preview: { uri: '/p.png' } } } as never },
+  ],
 ];
 
 describe('native post card mapper parity (021 FR-008)', () => {
