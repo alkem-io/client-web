@@ -137,6 +137,11 @@ describe('ChatThreadView scrolling', () => {
     const ROW_HEIGHT = 100;
     const LOADING_ROW_HEIGHT = 40;
 
+    const SEPARATOR_HEIGHT = 30;
+    // A row is as tall as its message, plus its day separator when it starts a day.
+    const heightOf = (row: Element) =>
+      ROW_HEIGHT + (row.querySelector('[data-testid="chat-day-separator"]') ? SEPARATOR_HEIGHT : 0);
+
     beforeEach(() => {
       // Each row sits below the rows before it, and below the loading row while one shows.
       vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
@@ -144,7 +149,10 @@ describe('ChatThreadView scrolling', () => {
         if (!this.dataset.rowId || !parent) return 0;
         const rows = Array.from(parent.querySelectorAll(':scope > [data-row-id]'));
         const loadingRow = parent.querySelector(':scope > output') ? LOADING_ROW_HEIGHT : 0;
-        return loadingRow + rows.indexOf(this) * ROW_HEIGHT;
+        return rows.slice(0, rows.indexOf(this)).reduce((top, row) => top + heightOf(row), loadingRow);
+      });
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.dataset.rowId ? heightOf(this) : 0;
       });
     });
 
@@ -202,7 +210,8 @@ describe('ChatThreadView scrolling', () => {
       expect(scroller.scrollTop).toBe(LOADING_ROW_HEIGHT);
 
       update([message('a'), message('b'), message('c'), message('d')], { hasOlder: true });
-      // Row c moved from just under the loading row to under two prepended rows.
+      // Message c moved from under the loading row and its own day separator to under two prepended rows, the
+      // first with the day separator: its separator is gone, so it moved down by two rows and no more.
       expect(scroller.scrollTop).toBe(2 * ROW_HEIGHT);
     });
 

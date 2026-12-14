@@ -132,7 +132,7 @@ export function ChatThreadView({
   const [highlightedId, setHighlightedId] = useState<string>();
   // A quoted message that is not loaded yet, paged back for until it is.
   const [seekingId, setSeekingId] = useState<string>();
-  const anchorRef = useRef<{ id: string; top: number }>(undefined);
+  const anchorRef = useRef<{ id: string; bottom: number }>(undefined);
 
   const firstMessageId = messages.length > 0 ? messages[0].id : null;
   const lastMessageId = messages.length > 0 ? messages[messages.length - 1].id : null;
@@ -212,14 +212,16 @@ export function ChatThreadView({
 
   // An older page, or the row saying one is loading, goes in above what the reader sees: before paint, move the
   // scroll position by as much as the row that was first moved down, so the messages in view stay in place.
+  // Measured at the row's bottom edge: its day separator goes once an older message of that day is above it.
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
     const rows = Array.from(scroller.querySelectorAll<HTMLElement>('[data-row-id]'));
     const previous = anchorRef.current;
     const kept = previous && rows.find(row => row.dataset.rowId === previous.id);
-    if (previous && kept) scroller.scrollTop += kept.offsetTop - previous.top;
-    anchorRef.current = rows.length > 0 ? { id: rows[0].dataset.rowId ?? '', top: rows[0].offsetTop } : undefined;
+    const bottomOf = (row: HTMLElement) => row.offsetTop + row.offsetHeight;
+    if (previous && kept) scroller.scrollTop += bottomOf(kept) - previous.bottom;
+    anchorRef.current = rows.length > 0 ? { id: rows[0].dataset.rowId ?? '', bottom: bottomOf(rows[0]) } : undefined;
   }, [firstMessageId, isLoadingOlder]);
 
   // A new latest message is brought into view for a reader who is at the bottom.
