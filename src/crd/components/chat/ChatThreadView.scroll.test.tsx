@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { hasSentinel, revealSentinels } from '@/test/sentinels';
 import { ChatThreadView } from './ChatThreadView';
 import type { ChatMessage } from './types';
 
@@ -130,5 +131,117 @@ describe('ChatThreadView scrolling', () => {
     expect(scroller.scrollTop).toBe(BOTTOM);
     expect(onFollowingChange).toHaveBeenLastCalledWith(true);
     expect(screen.queryByRole('button', { name: 'thread.jumpToLatest' })).not.toBeInTheDocument();
+  });
+
+  describe('older messages', () => {
+    const ROW_HEIGHT = 100;
+    const LOADING_ROW_HEIGHT = 40;
+
+    beforeEach(() => {
+      // Each row sits below the rows before it, and below the loading row while one shows.
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+        const parent = this.parentElement;
+        if (!this.dataset.rowId || !parent) return 0;
+        const rows = Array.from(parent.querySelectorAll(':scope > [data-row-id]'));
+        const loadingRow = parent.querySelector(':scope > output') ? LOADING_ROW_HEIGHT : 0;
+        return loadingRow + rows.indexOf(this) * ROW_HEIGHT;
+      });
+    });
+
+    const renderOlder = (messages: ChatMessage[], props: Partial<Parameters<typeof ChatThreadView>[0]>) => {
+      const onLoadOlder = vi.fn();
+      const view = render(
+        <ChatThreadView messages={messages} messagesLoading={false} onLoadOlder={onLoadOlder} {...props} />
+      );
+      const scroller = view.container.querySelector('.overflow-y-auto') as HTMLElement;
+      const update = (next: ChatMessage[], nextProps: Partial<Parameters<typeof ChatThreadView>[0]>) =>
+        view.rerender(
+          <ChatThreadView messages={next} messagesLoading={false} onLoadOlder={onLoadOlder} {...nextProps} />
+        );
+      return { view, scroller, onLoadOlder, update };
+    };
+
+    test('reaching the top of the thread asks for older messages once', () => {
+      const { view, onLoadOlder } = renderOlder([message('c')], { hasOlder: true });
+      revealSentinels(view.container);
+      revealSentinels(view.container);
+      expect(onLoadOlder).toHaveBeenCalledTimes(1);
+    });
+
+    test('asks for nothing at the start of the room, while a page loads, or while the first page loads', () => {
+      const { view, update } = renderOlder([message('c')], { hasOlder: false });
+      expect(hasSentinel(view.container)).toBe(false);
+      update([message('c')], { hasOlder: true, isLoadingOlder: true });
+      expect(hasSentinel(view.container)).toBe(false);
+      view.rerender(<ChatThreadView messages={[message('c')]} messagesLoading={true} hasOlder={true} />);
+      expect(hasSentinel(view.container)).toBe(false);
+    });
+
+    test('asks again after a page when the top of the thread is still in view', () => {
+      const { view, onLoadOlder, update } = renderOlder([message('c')], { hasOlder: true });
+      revealSentinels(view.container);
+      update([message('c')], { hasOlder: true, isLoadingOlder: true });
+      update([message('b'), message('c')], { hasOlder: true, isLoadingOlder: false });
+      revealSentinels(view.container);
+      expect(onLoadOlder).toHaveBeenCalledTimes(2);
+    });
+
+    test('shows a loading row while an older page loads, and none at the start of the room', () => {
+      const { update } = renderOlder([message('c')], { hasOlder: true, isLoadingOlder: true });
+      expect(screen.getByText('thread.loadingOlder')).toBeInTheDocument();
+      update([message('b'), message('c')], { hasOlder: false });
+      expect(screen.queryByText('thread.loadingOlder')).not.toBeInTheDocument();
+    });
+
+    test('keeps the messages in view in place while an older page loads and when it is prepended', () => {
+      const { scroller, update } = renderOlder([message('c'), message('d')], { hasOlder: true });
+      scroller.scrollTop = 0;
+      fireEvent.scroll(scroller);
+
+      update([message('c'), message('d')], { hasOlder: true, isLoadingOlder: true });
+      expect(scroller.scrollTop).toBe(LOADING_ROW_HEIGHT);
+
+      update([message('a'), message('b'), message('c'), message('d')], { hasOlder: true });
+      // Row c moved from just under the loading row to under two prepended rows.
+      expect(scroller.scrollTop).toBe(2 * ROW_HEIGHT);
+    });
+
+    test('a new message at the bottom does not move the reader as a prepend would', () => {
+      const { scroller, update } = renderOlder([message('c')], { hasOlder: true });
+      scroller.scrollTop = 0;
+      fireEvent.scroll(scroller);
+      update([message('c'), message('d')], { hasOlder: true });
+      expect(scroller.scrollTop).toBe(0);
+    });
+
+    const quoting = (id: string): ChatMessage => ({
+      ...message(id),
+      replyTo: { id: 'parent', authorName: 'Alice', excerpt: 'parent' },
+    });
+    const clickQuote = () => fireEvent.click(screen.getByRole('button', { name: /reply\.inReplyTo/ }));
+
+    test('a quote whose message is not loaded pages back until it is, then highlights it', () => {
+      const { onLoadOlder, update } = renderOlder([quoting('reply')], { hasOlder: true, canSeekOlder: true });
+      clickQuote();
+      expect(onLoadOlder).toHaveBeenCalledTimes(1);
+
+      update([quoting('reply')], { hasOlder: true, canSeekOlder: true, isLoadingOlder: true });
+      expect(onLoadOlder).toHaveBeenCalledTimes(1);
+      // A page of only reactions and edits: still not there, so one more page.
+      update([quoting('reply')], { hasOlder: true, canSeekOlder: true });
+      expect(onLoadOlder).toHaveBeenCalledTimes(2);
+
+      update([message('parent'), quoting('reply')], { hasOlder: true, canSeekOlder: true });
+      expect(onLoadOlder).toHaveBeenCalledTimes(2);
+      expect(document.querySelector('[data-message-id="parent"]')).toHaveClass('bg-primary/10');
+    });
+
+    test('a quote whose message is not loaded pages back no further at the start of the room or the seek limit', () => {
+      const { onLoadOlder, update } = renderOlder([quoting('reply')], { hasOlder: false, canSeekOlder: true });
+      clickQuote();
+      update([quoting('reply')], { hasOlder: true, canSeekOlder: false });
+      clickQuote();
+      expect(onLoadOlder).not.toHaveBeenCalled();
+    });
   });
 });

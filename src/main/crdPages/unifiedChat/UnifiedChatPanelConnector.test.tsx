@@ -77,11 +77,15 @@ vi.mock('./dataMapper', () => ({
 }));
 // The 1:1 member kinds come from the actor directory, looked up only for those who see calls.
 vi.mock('@/main/userMessaging/matrix/useActorProfiles', () => ({ useActorProfiles: () => new Map() }));
+const loadOlder = vi.fn();
 vi.mock('@/main/userMessaging/useConversationMessages', () => ({
   useConversationMessages: () => ({
     messages: [{ id: 'm1', reactions: [{ id: 'r1', emoji: '👍', sender: { id: 'me' } }] }],
     readUpToEventId: 'm1',
     isLoading: false,
+    hasOlder: true,
+    isLoadingOlder: false,
+    loadOlder,
   }),
 }));
 
@@ -121,6 +125,10 @@ type ThreadProps = {
   onAddReaction: (id: string, emoji: string) => void;
   onRemoveReaction: (id: string, e: string) => void;
   onFollowingChange: (following: boolean) => void;
+  hasOlder?: boolean;
+  isLoadingOlder?: boolean;
+  onLoadOlder?: () => void;
+  canSeekOlder?: boolean;
 };
 let threadProps: ThreadProps;
 vi.mock('./ConversationThread', () => ({
@@ -173,6 +181,16 @@ describe('UnifiedChatPanelConnector', () => {
     });
     await expect(threadProps.sendEvent(threadProps.draft)).resolves.toBe(true);
     expect(send).toHaveBeenCalledExactlyOnceWith(conversation.roomId, 'First message');
+  });
+
+  it('lets the open thread ask for older messages, and seek an unloaded quote within the history depth', () => {
+    render(<UnifiedChatPanelConnector />);
+    expect(threadProps).toMatchObject({
+      hasOlder: true,
+      isLoadingOlder: false,
+      onLoadOlder: loadOlder,
+      canSeekOlder: true,
+    });
   });
 
   it('shows the generic error notification when adding a reaction is rejected', async () => {

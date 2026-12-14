@@ -1,9 +1,10 @@
 import { ChevronDown, Loader2, Phone, PhoneMissed, Reply, X } from 'lucide-react';
-import { type PointerEvent, type ReactElement, useEffect, useRef, useState } from 'react';
+import { type PointerEvent, type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentInput } from '@/crd/components/comment/CommentInput';
 import { hasRenderableText } from '@/crd/components/comment/messageText';
 import type { CommentAuthor, ComposerAttachment, CrdMentionSearch } from '@/crd/components/comment/types';
+import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import type { NewTabLinks } from '@/crd/components/common/MarkdownContent';
 import { claimEscape } from '@/crd/lib/claimEscape';
@@ -20,6 +21,13 @@ type ChatThreadViewProps = {
   messages: ChatMessage[];
   /** Messages may be on their way (session starting, sync catching up, history loading): shows the loading bar. */
   messagesLoading: boolean;
+  /** The room has messages older than those shown: reaching the top of the thread asks for them. */
+  hasOlder?: boolean;
+  /** An older page is on its way: shows a loading row at the top of the thread. */
+  isLoadingOlder?: boolean;
+  onLoadOlder?: () => void;
+  /** A jump to a quoted message that is not shown may page back for it; false stops it at what is loaded. */
+  canSeekOlder?: boolean;
   /** BCP 47 locale for the times shown in the thread; undefined = browser default. */
   locale?: string;
   currentUser?: CommentAuthor;
@@ -84,6 +92,10 @@ export function ChatThreadView({
   conversation,
   messages,
   messagesLoading,
+  hasOlder,
+  isLoadingOlder,
+  onLoadOlder,
+  canSeekOlder,
   locale,
   currentUser,
   isSending,
@@ -118,7 +130,11 @@ export function ChatThreadView({
   const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(() => new Set());
   const composerRef = useRef<HTMLDivElement>(null);
   const [highlightedId, setHighlightedId] = useState<string>();
+  // A quoted message that is not loaded yet, paged back for until it is.
+  const [seekingId, setSeekingId] = useState<string>();
+  const anchorRef = useRef<{ id: string; top: number }>(undefined);
 
+  const firstMessageId = messages.length > 0 ? messages[0].id : null;
   const lastMessageId = messages.length > 0 ? messages[messages.length - 1].id : null;
   const runFlags = computeMessageRunFlags(messages, conversation?.isGroup ?? false);
   const time = createChatTimeFormat(locale);
@@ -165,23 +181,47 @@ export function ChatThreadView({
     focusComposer();
   };
 
-  // Confined to the thread's own scroller, like `jumpToLatest`.
-  const jumpToMessage = (id: string) => {
+  // Confined to the thread's own scroller, like `jumpToLatest`. False when the message is not shown.
+  const scrollToMessage = (id: string) => {
     const scroller = scrollerRef.current;
     const row = Array.from(scroller?.querySelectorAll<HTMLElement>('[data-message-id]') ?? []).find(
       element => element.dataset.messageId === id
     );
-    if (!scroller || !row) return;
+    if (!scroller || !row) return false;
     const offset = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     scroller.scrollTop += offset - scroller.clientHeight / 3;
     setHighlightedId(id);
+    return true;
   };
+
+  const jumpToMessage = (id: string) => {
+    if (!scrollToMessage(id)) setSeekingId(id);
+  };
+
+  // One older page at a time until the sought message shows, the room starts, or seeking may go no further.
+  useEffect(() => {
+    if (!seekingId) return;
+    if (scrollToMessage(seekingId) || !hasOlder || !canSeekOlder || !onLoadOlder) setSeekingId(undefined);
+    else if (!isLoadingOlder) onLoadOlder();
+  }, [seekingId, messages, hasOlder, isLoadingOlder, canSeekOlder]);
 
   useEffect(() => {
     if (!highlightedId) return;
     const timer = setTimeout(() => setHighlightedId(undefined), HIGHLIGHT_MS);
     return () => clearTimeout(timer);
   }, [highlightedId]);
+
+  // An older page, or the row saying one is loading, goes in above what the reader sees: before paint, move the
+  // scroll position by as much as the row that was first moved down, so the messages in view stay in place.
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const rows = Array.from(scroller.querySelectorAll<HTMLElement>('[data-row-id]'));
+    const previous = anchorRef.current;
+    const kept = previous && rows.find(row => row.dataset.rowId === previous.id);
+    if (previous && kept) scroller.scrollTop += kept.offsetTop - previous.top;
+    anchorRef.current = rows.length > 0 ? { id: rows[0].dataset.rowId ?? '', top: rows[0].offsetTop } : undefined;
+  }, [firstMessageId, isLoadingOlder]);
 
   // A new latest message is brought into view for a reader who is at the bottom.
   // A reader who scrolled up keeps their place.
@@ -227,9 +267,20 @@ export function ChatThreadView({
             setFollowing(scrollHeight - scrollTop - clientHeight <= FOLLOW_THRESHOLD_PX);
           }}
           // `overflow-x-hidden`: a message swiped to the right moves past the edge without a scrollbar.
-          className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-1 pb-3"
+          // No browser scroll anchoring: the thread keeps its place across an older page itself.
+          className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-1 pb-3 [overflow-anchor:none]"
         >
           <div ref={contentRef} className="flex flex-1 flex-col">
+            {/* Takes no height, so it showing or not never moves the messages. */}
+            <div className="h-0">
+              <EndSentinel onVisible={hasOlder && !isLoadingOlder && !messagesLoading ? onLoadOlder : undefined} />
+            </div>
+            {isLoadingOlder && (
+              <output className="flex items-center justify-center gap-2 py-2 text-caption text-muted-foreground">
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                {t('thread.loadingOlder')}
+              </output>
+            )}
             {messages.map((message, index) => {
               const flags = runFlags[index];
               const ms = message.timestampMs;
@@ -272,7 +323,7 @@ export function ChatThreadView({
                 />
               );
               return (
-                <div key={message.id} className="flex flex-col">
+                <div key={message.id} data-row-id={message.id} className="flex flex-col">
                   {flags.dayStart && (
                     <div
                       data-testid="chat-day-separator"

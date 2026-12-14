@@ -45,7 +45,7 @@ import { useRoomCallSession } from '@/main/userMessaging/calls/useRoomCallSessio
 import { type CallAction, type CallMedia, callIntentFor } from '@/main/userMessaging/calls/widgetUrl';
 import { storeFor } from '@/main/userMessaging/matrix/conversationSummaryStore';
 import { actorIdOf } from '@/main/userMessaging/matrix/matrixEvents';
-import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
+import { HISTORY_DEPTH, nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
 import { useActorProfiles } from '@/main/userMessaging/matrix/useActorProfiles';
 import { useOwnStatusMessage } from '@/main/userMessaging/matrix/useMatrixPresence';
 import { useShowOnlinePreference } from '@/main/userMessaging/matrix/useShowOnlinePreference';
@@ -149,6 +149,9 @@ export const UnifiedChatPanelConnector = ({
     replyPreviews,
     readUpToEventId,
     isLoading: messagesLoading,
+    hasOlder,
+    isLoadingOlder,
+    loadOlder,
   } = useConversationMessages(selectedConversation ?? null);
   const isGuidanceThread = selectedConversation?.isGuidance ?? false;
 
@@ -613,8 +616,13 @@ export const UnifiedChatPanelConnector = ({
             conversation={threadHeader}
             onFollowingChange={following => setScrolledUpIn(following ? null : (selectedConversationId ?? null))}
             messages={chatMessages}
-            // Older history paging in, or the sync bringing newer messages: both may change what the thread shows.
+            // The first page paging in, or the sync bringing newer messages: both may change what the thread shows.
             messagesLoading={Boolean(pendingRoomId) || messagesLoading || catchingUp}
+            hasOlder={hasOlder}
+            isLoadingOlder={isLoadingOlder}
+            onLoadOlder={loadOlder}
+            // A jump to an unloaded quote pages back no further than the history the thread used to load up front.
+            canSeekOlder={rawMessages.length < HISTORY_DEPTH}
             locale={resolveChatLocale(i18n.language, navigator.languages)}
             currentUser={currentUser}
             isSending={Boolean(pendingRoomId) || isSending}
