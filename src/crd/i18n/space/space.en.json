@@ -764,7 +764,6 @@
       "connectedUsersLabel": "Connected users",
       "moreConnectedUsers_one": "{{count}} more connected user",
       "moreConnectedUsers_other": "{{count}} more connected users",
-      "guestWarning": "You are editing as a guest",
       "delete": "Delete memo",
       "readonlyReason": {
         "connecting": "Connecting to the collaboration service…",
@@ -913,7 +912,6 @@
       "connectedUsersLabel": "Connected users",
       "moreConnectedUsers_one": "{{count}} more connected user",
       "moreConnectedUsers_other": "{{count}} more connected users",
-      "guestWarning": "You are editing as a guest",
       "delete": "Delete document",
       "readonlyReason": {
         "connecting": "Connecting to the collaboration service…",

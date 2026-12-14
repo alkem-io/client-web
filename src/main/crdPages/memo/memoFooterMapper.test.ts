@@ -6,7 +6,7 @@ import { mapMemoFooterProps } from '@/main/crdPages/memo/memoFooterMapper';
 const base = {
   connectionStatus: 'connected' as const,
   synced: true,
-  isAuthenticated: true,
+  signedOut: false,
   isReadOnly: true,
   memberCount: 2,
   connectedUsers: [],
@@ -44,5 +44,22 @@ describe('mapMemoFooterProps readonlyReason', () => {
     });
 
     expect(readonlyReason).toBeNull();
+  });
+
+  it('asks to sign in only when the session check answered that nobody is signed in', () => {
+    const { readonlyReason } = mapMemoFooterProps({ ...base, isReadOnly: false, signedOut: true });
+
+    expect(readonlyReason).toBe('unauthenticated');
+  });
+
+  it('does not ask a user to sign in while the session check is pending or unreachable', () => {
+    // The dialog reports `signedOut: false` in both cases; the editor stays as the collaboration service left it.
+    const { readonlyReason } = mapMemoFooterProps({ ...base, isReadOnly: false, signedOut: false });
+
+    expect(readonlyReason).toBeNull();
+  });
+
+  it('carries no guest marker: guests exist only on whiteboards', () => {
+    expect(mapMemoFooterProps({ ...base, signedOut: true })).not.toHaveProperty('isGuest');
   });
 });
