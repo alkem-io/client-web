@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react';
 import { createClient, type MatrixClient } from 'matrix-js-sdk';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { draftMentionTarget } from '@/crd/components/comment/mentionMarkup';
 import { UnifiedChatPanelConnector } from './UnifiedChatPanelConnector';
 
@@ -144,7 +144,14 @@ vi.mock('@/crd/components/chat/GroupSettingsDialog', () => ({ GroupSettingsDialo
 vi.mock('@/crd/components/chat/GuidanceInfoDialog', () => ({ GuidanceInfoDialog: () => null }));
 vi.mock('@/crd/components/chat/NewChatDialog', () => ({ NewChatDialog: () => null }));
 vi.mock('@/crd/components/common/ImageCropDialog', () => ({ ImageCropDialog: () => null }));
-vi.mock('@/crd/components/dialogs/ConfirmationDialog', () => ({ ConfirmationDialog: () => null }));
+type DialogProps = { title: string; loading?: boolean; onConfirm: () => unknown };
+const dialogs = new Map<string, DialogProps>();
+vi.mock('@/crd/components/dialogs/ConfirmationDialog', () => ({
+  ConfirmationDialog: (props: DialogProps) => {
+    dialogs.set(props.title, props);
+    return null;
+  },
+}));
 
 describe('UnifiedChatPanelConnector', () => {
   beforeEach(() => {
@@ -223,6 +230,30 @@ describe('UnifiedChatPanelConnector', () => {
     await act(async () => reject(new Error('refused')));
 
     expect(notifyMock).toHaveBeenCalledWith('apollo.errors.generic', 'error');
+  });
+});
+
+describe('UnifiedChatPanelConnector guidance clear', () => {
+  afterEach(() => {
+    state.conversations = [conversation];
+  });
+
+  it('a refused clear shows the generic error and ends the clearing state', async () => {
+    let reject: (reason: Error) => void = () => {};
+    view.clearGuidance.mockReturnValue(new Promise<void>((_, rej) => (reject = rej)));
+    state.conversations = [{ ...conversation, isGuidance: true }];
+    render(<UnifiedChatPanelConnector />);
+    const clearDialog = () => dialogs.get('guidance.clearConfirm.title');
+
+    act(() => {
+      clearDialog()?.onConfirm();
+    });
+    expect(view.clearGuidance).toHaveBeenCalledExactlyOnceWith(conversation.roomId);
+    expect(clearDialog()?.loading).toBe(true);
+    await act(async () => reject(new Error('refused')));
+
+    expect(notifyMock).toHaveBeenCalledWith('apollo.errors.generic', 'error');
+    expect(clearDialog()?.loading).toBe(false);
   });
 });
 

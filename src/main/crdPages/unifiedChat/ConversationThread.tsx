@@ -48,21 +48,26 @@ export function ConversationThread({
 
   // The draft and the reply leave the composer together and, when the send is not confirmed, come back
   // together, unless the reader has chosen or cancelled a reply since: that later choice stands.
-  const sendWithDraft = async (...[text, attachmentUpload, sentReplyId]: Parameters<Props['sendEvent']>) => {
+  // A promise chain rather than `try`/`finally`: React Compiler skips a component that has one.
+  const sendWithDraft = (...[text, attachmentUpload, sentReplyId]: Parameters<Props['sendEvent']>) => {
     if (attachmentUpload) return sendEvent(text, attachmentUpload);
     onClearDraft();
     setReplyToEventId(undefined);
     const choicesAtSend = replyChoices.current;
-    let confirmed: boolean | undefined;
-    try {
-      confirmed = await sendEvent(text, undefined, sentReplyId);
-      return confirmed;
-    } finally {
-      if (!confirmed) {
-        onRestoreDraft(text);
-        if (replyChoices.current === choicesAtSend) setReplyToEventId(sentReplyId);
+    const restore = () => {
+      onRestoreDraft(text);
+      if (replyChoices.current === choicesAtSend) setReplyToEventId(sentReplyId);
+    };
+    return sendEvent(text, undefined, sentReplyId).then(
+      confirmed => {
+        if (!confirmed) restore();
+        return confirmed;
+      },
+      error => {
+        restore();
+        throw error;
       }
-    }
+    );
   };
   return (
     <ChatThreadView

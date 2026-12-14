@@ -370,20 +370,19 @@ export const UnifiedChatPanelConnector = ({
     }
   };
 
-  const handleClearGuidance = async () => {
+  // Promise chains rather than `try`/`finally`: React Compiler skips a component that has one.
+  const handleClearGuidance = () => {
     if (!selectedConversation?.roomId) {
       return;
     }
     setClearing(true);
-    try {
-      await clearGuidance(selectedConversation.roomId);
-      guidanceResponse.stop();
-    } catch {
-      notifyMatrixFailed();
-    } finally {
-      setClearing(false);
-      setClearConfirmOpen(false);
-    }
+    clearGuidance(selectedConversation.roomId)
+      .then(() => guidanceResponse.stop())
+      .catch(notifyMatrixFailed)
+      .finally(() => {
+        setClearing(false);
+        setClearConfirmOpen(false);
+      });
   };
 
   let headerActions: ReactNode;

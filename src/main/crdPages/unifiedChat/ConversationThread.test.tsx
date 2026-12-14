@@ -220,6 +220,18 @@ describe('replies', () => {
     expect(renderedView().replyTarget?.id).toBe('$parent');
   });
 
+  it('a send that fails gets its reply back with its draft', async () => {
+    const { restore } = renderThread({ sendEvent: vi.fn().mockRejectedValue(new Error('refused')) });
+    act(() => renderedView().onReply?.('$parent'));
+    await act(async () => {
+      await renderedView()
+        .onSendMessage('yes')
+        .catch(() => undefined);
+    });
+    expect(restore).toHaveBeenCalledExactlyOnceWith('yes');
+    expect(renderedView().replyTarget?.id).toBe('$parent');
+  });
+
   // What the reader did about replies while the send was under way stands when that send fails.
   it.each([
     ['another reply chosen', () => renderedView().onReply?.('$other'), '$other'],
