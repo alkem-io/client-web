@@ -61,6 +61,7 @@ export type ActivityKeySpecifier = (
   | 'createdAt'
   | 'id'
   | 'messageText'
+  | 'parentPost'
   | 'payload'
   | 'space'
   | 'subject'
@@ -72,6 +73,7 @@ export type ActivityFieldPolicy = {
   createdAt?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   messageText?: FieldPolicy<any> | FieldReadFunction<any>;
+  parentPost?: FieldPolicy<any> | FieldReadFunction<any>;
   payload?: FieldPolicy<any> | FieldReadFunction<any>;
   space?: FieldPolicy<any> | FieldReadFunction<any>;
   subject?: FieldPolicy<any> | FieldReadFunction<any>;

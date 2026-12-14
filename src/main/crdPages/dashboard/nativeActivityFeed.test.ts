@@ -16,7 +16,8 @@ const t = ((key: string, options?: { subject?: string }) =>
 const activity = (
   type: string,
   subject: NativeActivity['subject'],
-  messageText: string | null = null
+  messageText: string | null = null,
+  parentPost: NativeActivity['parentPost'] = null
 ): NativeActivity => ({
   id: `activity-${type}`,
   type,
@@ -25,6 +26,7 @@ const activity = (
   actor: { __typename: 'User', id: 'author', about: { displayName: 'Ann Author', ...aboutFacetFixture() } },
   space: { id: 'space-1', url: '/space-1', about: { displayName: 'Space one' } },
   subject,
+  parentPost,
 });
 
 const post = (url: string, displayName: string, parent?: { url: string; displayName: string }) => ({
@@ -98,18 +100,27 @@ describe('mapNativeActivityToFeedItems (Query.activity → feed entries)', () =>
     });
   });
 
-  it('whiteboard / memo created: the document, without a callout context (no parent carrier, H-activity-4)', () => {
+  it('whiteboard / memo created: the response named, in its collection (Activity.parentPost)', () => {
+    const document = (url: string) => ({
+      __typename: 'Document' as const,
+      id: url,
+      entityType: 'document',
+      url,
+      documentAbout: null,
+    });
+    const response = (id: string, displayName: string, collection: string) => ({
+      id,
+      about: { displayName },
+      parentPost: { id: `${id}-collection`, about: { displayName: collection } },
+    });
+    const sketchUrl = '/space-1/collaboration/ideas/posts/sketch/sketch';
+    const notesUrl = '/space-1/collaboration/notes/posts/meeting/meeting';
     expect(
-      map(
-        activity('whiteboard-created', {
-          __typename: 'Document',
-          id: 'doc',
-          entityType: 'document',
-          url: '/doc',
-          documentAbout: { displayName: 'Board' },
-        })
-      )
-    ).toMatchObject({ titlePlain: 'Board', titleHref: '/doc', contextName: undefined });
+      map(activity('whiteboard-created', document(sketchUrl), null, response('sketch', 'Team sketch', 'Ideas board')))
+    ).toMatchObject({ titlePlain: 'Team sketch', titleHref: sketchUrl, contextName: 'Ideas board' });
+    expect(
+      map(activity('memo-created', document(notesUrl), null, response('meeting', 'Meeting notes', 'Notes')))
+    ).toMatchObject({ titlePlain: 'Meeting notes', titleHref: notesUrl, contextName: 'Notes' });
   });
 
   it('comments and updates whose text is not read show their activity label, never a blank title', () => {
