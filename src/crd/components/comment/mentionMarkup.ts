@@ -72,10 +72,6 @@ export const mentionIds = (value: string): string[] => Array.from(mentionTokens(
 /** `value` with every `[@name](id)` mention token reduced to the `@name` a reader sees, for plain-text previews. */
 export const mentionsAsPlainText = (value: string): string => replaceMentions(value, ({ name }) => `@${name}`);
 
-/** TEMP: VCs disabled (#10398) — number of `[@name](id)` mention tokens in `value` that point at `id`. */
-export const countMentionsOf = (value: string, id: string): number =>
-  mentionIds(value).filter(mentionId => mentionId === id).length;
-
 export type MappedIndex = {
   /** Index into the markup value — safe to splice at. */
   markupIndex: number;

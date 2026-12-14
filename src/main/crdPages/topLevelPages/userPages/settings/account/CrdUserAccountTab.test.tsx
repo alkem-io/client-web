@@ -150,8 +150,7 @@ describe('mapUserAccountToViewProps — the native account', () => {
     // pack: the privilege is missing → no Create tile.
     expect(byId.innovationPacks).toMatchObject({ canCreate: false, isEntitled: false });
     expect(byId.innovationHubs).toMatchObject({ canCreate: true, isEntitled: true });
-    // VC creation is paused (#10398): the privilege shows as the paused notice.
-    expect(byId.virtualContributors).toMatchObject({ canCreate: false, createPaused: true });
+    expect(byId.virtualContributors).toMatchObject({ canCreate: true, isEntitled: true });
   });
 
   it('reads capacities from the entitlements; an absent grant is 0 of 0, an unbounded one has no capacity', () => {
