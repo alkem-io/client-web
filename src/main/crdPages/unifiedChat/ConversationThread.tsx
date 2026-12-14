@@ -1,12 +1,13 @@
 import { type ComponentProps, useRef, useState } from 'react';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { ChatThreadView } from '@/crd/components/chat/ChatThreadView';
+import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
 import { type SendEvent, useConversationAttachments } from './attachments/useConversationAttachments';
 import { useConversationStorageConfig } from './attachments/useConversationStorageConfig';
 
 type Props = Omit<
   ComponentProps<typeof ChatThreadView>,
-  'onSendMessage' | 'onReply' | 'replyTarget' | 'onCancelReply'
+  'onSendMessage' | 'onReply' | 'replyTarget' | 'onCancelReply' | 'draft' | 'onDraftChange'
 > & {
   conversationId: string;
   roomId: string | undefined;
@@ -15,21 +16,22 @@ type Props = Omit<
   canReply?: boolean;
   /** `replyToEventId` rides only on a text send; an attachment send carries no reply. */
   sendEvent: (...args: [...Parameters<SendEvent>, replyToEventId?: string]) => ReturnType<SendEvent>;
-  onClearDraft: () => void;
-  onRestoreDraft: (text: string) => void;
 };
 
-/** The connector keys this component by conversation, giving each draft and reply its own lifetime. */
+/**
+ * The connector keys this component by conversation, giving each draft and reply its own lifetime.
+ * The draft is read here and not in the connector: it changes on every keystroke, and whatever reads it
+ * renders again, which for the connector means rebuilding every message of the thread.
+ */
 export function ConversationThread({
   conversationId,
   roomId,
   attachmentsAllowed,
   canReply,
   sendEvent,
-  onClearDraft,
-  onRestoreDraft,
   ...view
 }: Props) {
+  const { getDraft, setDraft, clearDraft } = useConversationDrafts();
   const { storageConfig } = useConversationStorageConfig(attachmentsAllowed ? conversationId : undefined);
   const files = useConversationAttachments(
     attachmentsAllowed ? storageConfig : undefined,
@@ -51,11 +53,11 @@ export function ConversationThread({
   // A promise chain rather than `try`/`finally`: React Compiler skips a component that has one.
   const sendWithDraft = (...[text, attachmentUpload, sentReplyId]: Parameters<Props['sendEvent']>) => {
     if (attachmentUpload) return sendEvent(text, attachmentUpload);
-    onClearDraft();
+    clearDraft(conversationId);
     setReplyToEventId(undefined);
     const choicesAtSend = replyChoices.current;
     const restore = () => {
-      onRestoreDraft(text);
+      setDraft(conversationId, text);
       if (replyChoices.current === choicesAtSend) setReplyToEventId(sentReplyId);
     };
     return sendEvent(text, undefined, sentReplyId).then(
@@ -79,6 +81,8 @@ export function ConversationThread({
       onReply={replyEnabled ? chooseReply : undefined}
       replyTarget={replyTarget}
       onCancelReply={() => chooseReply(undefined)}
+      draft={getDraft(conversationId)}
+      onDraftChange={value => setDraft(conversationId, value)}
       onSendMessage={text =>
         files.send(
           text,

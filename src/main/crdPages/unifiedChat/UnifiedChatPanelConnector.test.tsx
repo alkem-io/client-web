@@ -1,8 +1,9 @@
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { createClient, type MatrixClient } from 'matrix-js-sdk';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { draftMentionTarget } from '@/crd/components/comment/mentionMarkup';
+import { ConversationDraftsProvider, useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
 import { UnifiedChatPanelConnector } from './UnifiedChatPanelConnector';
 
 const notifyMock = vi.fn();
@@ -11,7 +12,7 @@ const state = {
   selectedRoomId: null as string | null,
   newlyCreatedConversationId: null as string | null,
   conversations: [conversation],
-  draft: '',
+  renders: 0,
 };
 const activeMatrix = vi.hoisted(() => ({ client: null as MatrixClient | null }));
 vi.mock('@/core/matrix/activeClient', async importOriginal => ({
@@ -29,9 +30,6 @@ vi.mock('@/main/userMessaging/useChatSound', () => ({
 }));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({ userModel: { id: 'me' } }),
-}));
-vi.mock('@/main/userMessaging/ConversationDraftsContext', () => ({
-  useConversationDrafts: () => ({ drafts: {}, getDraft: () => state.draft, setDraft: vi.fn(), clearDraft: vi.fn() }),
 }));
 vi.mock('@/main/userMessaging/UserMessagingContext', () => ({
   useUserMessagingContext: () => ({
@@ -61,10 +59,10 @@ vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
   },
 }));
 vi.mock('./useUnifiedConversations', () => ({
-  useUnifiedConversations: () => ({
-    conversations: state.conversations,
-    isLoading: false,
-  }),
+  useUnifiedConversations: () => {
+    state.renders += 1;
+    return { conversations: state.conversations, isLoading: false };
+  },
 }));
 vi.mock('./dataMapper', () => ({
   injectGuidanceIntro: (m: unknown) => m,
@@ -118,7 +116,6 @@ type ThreadProps = {
   roomId?: string;
   messagesLoading: boolean;
   isSending: boolean;
-  draft: string;
   canReply?: boolean;
   mentionSearch?: unknown;
   sendEvent: (text: string, attachmentUpload?: unknown, replyToEventId?: string) => Promise<boolean | undefined>;
@@ -160,21 +157,18 @@ describe('UnifiedChatPanelConnector', () => {
     state.conversations = [conversation];
     state.selectedRoomId = null;
     state.newlyCreatedConversationId = null;
-    state.draft = '';
   });
 
-  it('keeps a just-created room and its draft until the open thread can send', async () => {
+  it('keeps a just-created room until the open thread can send', async () => {
     state.conversations = [];
     state.selectedRoomId = conversation.roomId;
     state.newlyCreatedConversationId = conversation.id;
-    state.draft = 'First message';
     const { rerender } = render(<UnifiedChatPanelConnector />);
 
     expect(threadProps).toMatchObject({
       roomId: conversation.roomId,
       messagesLoading: true,
       isSending: true,
-      draft: 'First message',
     });
     expect(send).not.toHaveBeenCalled();
 
@@ -184,10 +178,30 @@ describe('UnifiedChatPanelConnector', () => {
       roomId: conversation.roomId,
       messagesLoading: false,
       isSending: false,
-      draft: 'First message',
     });
-    await expect(threadProps.sendEvent(threadProps.draft)).resolves.toBe(true);
+    await expect(threadProps.sendEvent('First message')).resolves.toBe(true);
     expect(send).toHaveBeenCalledExactlyOnceWith(conversation.roomId, 'First message');
+  });
+
+  // Each render of the connector rebuilds every message of the open thread.
+  it('does not render again when a draft changes', () => {
+    const Composer = () => {
+      const { setDraft } = useConversationDrafts();
+      return (
+        <button type="button" onClick={() => setDraft(conversation.id, 'h')}>
+          type
+        </button>
+      );
+    };
+    const { getByText } = render(
+      <ConversationDraftsProvider>
+        <Composer />
+        <UnifiedChatPanelConnector />
+      </ConversationDraftsProvider>
+    );
+    const rendersBefore = state.renders;
+    fireEvent.click(getByText('type'));
+    expect(state.renders).toBe(rendersBefore);
   });
 
   it('lets the open thread ask for older messages, and seek an unloaded quote within the history depth', () => {
