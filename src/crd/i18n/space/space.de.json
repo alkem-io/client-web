@@ -764,7 +764,6 @@
       "connectedUsersLabel": "Verbundene Benutzer",
       "moreConnectedUsers_one": "{{count}} weiterer verbundener Benutzer",
       "moreConnectedUsers_other": "{{count}} weitere verbundene Benutzer",
-      "guestWarning": "Du bearbeitest als Gast",
       "delete": "Notiz löschen",
       "readonlyReason": {
         "connecting": "Verbindung zum Zusammenarbeitsdienst wird hergestellt…",
@@ -921,7 +920,6 @@
       "connectedUsersLabel": "Verbundene Benutzer",
       "moreConnectedUsers_one": "{{count}} weiterer verbundener Benutzer",
       "moreConnectedUsers_other": "{{count}} weitere verbundene Benutzer",
-      "guestWarning": "Du bearbeitest als Gast",
       "delete": "Dokument löschen",
       "readonlyReason": {
         "connecting": "Verbindung zum Zusammenarbeitsdienst wird hergestellt…",

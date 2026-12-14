@@ -764,7 +764,6 @@
       "connectedUsersLabel": "Usuarios conectados",
       "moreConnectedUsers_one": "{{count}} usuario conectado más",
       "moreConnectedUsers_other": "{{count}} usuarios conectados más",
-      "guestWarning": "Estás editando como invitado",
       "delete": "Eliminar nota",
       "readonlyReason": {
         "connecting": "Conectando al servicio de colaboración…",
@@ -921,7 +920,6 @@
       "connectedUsersLabel": "Usuarios conectados",
       "moreConnectedUsers_one": "{{count}} usuario conectado más",
       "moreConnectedUsers_other": "{{count}} usuarios conectados más",
-      "guestWarning": "Estás editando como invitado",
       "delete": "Eliminar documento",
       "readonlyReason": {
         "connecting": "Conectando con el servicio de colaboración…",

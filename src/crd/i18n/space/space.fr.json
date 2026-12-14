@@ -764,7 +764,6 @@
       "connectedUsersLabel": "Utilisateurs connectés",
       "moreConnectedUsers_one": "{{count}} utilisateur connecté de plus",
       "moreConnectedUsers_other": "{{count}} utilisateurs connectés de plus",
-      "guestWarning": "Vous éditez en tant qu'invité",
       "delete": "Supprimer le mémo",
       "readonlyReason": {
         "connecting": "Connexion au service de collaboration…",
@@ -921,7 +920,6 @@
       "connectedUsersLabel": "Utilisateurs connectés",
       "moreConnectedUsers_one": "{{count}} utilisateur connecté supplémentaire",
       "moreConnectedUsers_other": "{{count}} utilisateurs connectés supplémentaires",
-      "guestWarning": "Vous modifiez en tant qu'invité",
       "delete": "Supprimer le document",
       "readonlyReason": {
         "connecting": "Connexion au service de collaboration…",

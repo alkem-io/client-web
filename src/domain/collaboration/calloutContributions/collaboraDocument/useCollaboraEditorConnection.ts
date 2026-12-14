@@ -1,6 +1,6 @@
 import { type RefObject, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAuthenticationContext } from '@/core/auth/authentication/hooks/useAuthenticationContext';
+import { useSignedOut } from '@/core/auth/authentication/hooks/useSignedOut';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import type { CollaboraTerminalReason } from '@/crd/components/collabora/CollaboraCollabFooter';
 import { type CollaboraFooterMappedProps, mapCollaboraFooterProps } from './collaboraFooterMapper';
@@ -81,7 +81,7 @@ export function useCollaboraEditorConnection(
 ): CollaboraEditorConnection {
   const { t } = useTranslation('crd-space');
   const notify = useNotification();
-  const { isAuthenticated } = useAuthenticationContext();
+  const signedOut = useSignedOut();
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   // The editor-URL query returns the WOPI token TTL (the monitor's expiry-timer input) and, on a
@@ -138,11 +138,11 @@ export function useCollaboraEditorConnection(
     terminalReason,
     saveStatus,
     connectedUsers,
-    isAuthenticated,
+    signedOut,
     // Framing edit privileges are enforced by the server via the editor URL; the client can't
     // distinguish read-only from read-write after the URL is issued, so we optimistically assume
-    // editable for authenticated users. The iframe itself still enforces the server's readonly.
-    hasEditPrivilege: isAuthenticated,
+    // editable for everyone who is not known to be signed out. The iframe itself still enforces the server's readonly.
+    hasEditPrivilege: !signedOut,
     isContribution: false,
     hasDeletePrivileges: false,
   });

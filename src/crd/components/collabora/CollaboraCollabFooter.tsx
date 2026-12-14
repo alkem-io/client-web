@@ -1,15 +1,4 @@
-import {
-  AlertCircle,
-  Check,
-  CircleDashed,
-  CloudOff,
-  Globe,
-  RefreshCw,
-  RotateCcw,
-  Trash2,
-  Unplug,
-  Users,
-} from 'lucide-react';
+import { AlertCircle, Check, CircleDashed, CloudOff, RefreshCw, RotateCcw, Trash2, Unplug, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/crd/lib/utils';
@@ -50,7 +39,6 @@ type CollaboraCollabFooterProps = {
   saveStatus: CollaboraSaveStatus;
   memberCount?: number;
   connectedUsers?: CollaboraConnectedUser[];
-  isGuest?: boolean;
   readonlyReason: CollaboraReadonlyReason;
   onDelete?: () => void;
   className?: string;
@@ -76,7 +64,6 @@ export function CollaboraCollabFooter({
   saveStatus,
   memberCount = 0,
   connectedUsers = [],
-  isGuest,
   readonlyReason,
   onDelete,
   className,
@@ -243,12 +230,6 @@ export function CollaboraCollabFooter({
           <div className="flex items-center gap-1 text-caption text-muted-foreground">
             <Users className="size-3.5" aria-hidden="true" />
             <span>{t('collabora.footer.membersOnline', { count: memberCount })}</span>
-          </div>
-        )}
-        {isGuest && (
-          <div className="flex items-center gap-1 border border-destructive rounded px-2 py-1 text-destructive">
-            <Globe className="size-3.5" aria-hidden="true" />
-            <span className="text-caption">{t('collabora.footer.guestWarning')}</span>
           </div>
         )}
       </div>
