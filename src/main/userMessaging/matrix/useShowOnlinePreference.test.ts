@@ -107,6 +107,51 @@ describe('useShowOnlinePreference', () => {
     expect(renderHook(() => useShowOnlinePreference()).result.current.showOnline).toBe(true);
   });
 
+  it('reports saving while a change is unresolved, and clears it once the change lands', async () => {
+    const client = makeClient({ [EVENT_TYPE]: { show_online: true } });
+    let land: () => void = () => {};
+    client.setAccountData.mockImplementationOnce(
+      () => new Promise<Record<string, never>>(resolve => (land = () => resolve({})))
+    );
+    harness.client = client;
+    const { result } = renderHook(() => useShowOnlinePreference());
+    expect(result.current.saving).toBe(false);
+
+    let change: Promise<void> = Promise.resolve();
+    act(() => {
+      change = result.current.setShowOnline(true);
+    });
+    expect(result.current.saving).toBe(true);
+
+    await act(async () => {
+      land();
+      await change;
+    });
+    expect(result.current.saving).toBe(false);
+  });
+
+  it('clears saving when the change is refused', async () => {
+    const client = makeClient({ [EVENT_TYPE]: { show_online: true } });
+    let refuse: () => void = () => {};
+    client.setAccountData.mockImplementationOnce(
+      () => new Promise<Record<string, never>>((_, reject) => (refuse = () => reject(new Error('refused'))))
+    );
+    harness.client = client;
+    const { result } = renderHook(() => useShowOnlinePreference());
+
+    let change: Promise<void> = Promise.resolve();
+    act(() => {
+      change = result.current.setShowOnline(false);
+    });
+    expect(result.current.saving).toBe(true);
+
+    await act(async () => {
+      refuse();
+      await expect(change).rejects.toThrow('refused');
+    });
+    expect(result.current.saving).toBe(false);
+  });
+
   it('is off without a Matrix client', () => {
     expect(renderHook(() => useShowOnlinePreference()).result.current.showOnline).toBe(false);
   });

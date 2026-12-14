@@ -1,3 +1,4 @@
+import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
@@ -24,6 +25,8 @@ type SetStatusDialogProps = {
   showOnline: boolean;
   /** Applied at once, not on save. */
   onShowOnlineChange: (showOnline: boolean) => void;
+  /** While a change is in flight the switch is locked and a spinner shows; it moves when the change lands. */
+  showOnlineSaving?: boolean;
 };
 
 /** Whether others see the signed-in user online and, while they do, the status message shown on their avatar card. */
@@ -34,6 +37,7 @@ export function SetStatusDialog({
   onSave,
   showOnline,
   onShowOnlineChange,
+  showOnlineSaving = false,
 }: SetStatusDialogProps) {
   const { t } = useTranslation('crd-chat');
   // Null until the user types, so each opening starts from the current status.
@@ -61,7 +65,7 @@ export function SetStatusDialog({
           <DialogHeader>
             <DialogTitle>{statusMessage ? t('status.change') : t('status.set')}</DialogTitle>
           </DialogHeader>
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start justify-between gap-4" aria-busy={showOnlineSaving}>
             <div className="flex-1">
               <p className="text-body-emphasis">{t('status.showOnline')}</p>
               {/* Says what the current position means, so on and off cannot be misread. */}
@@ -69,7 +73,20 @@ export function SetStatusDialog({
                 {showOnline ? t('status.showOnlineOn') : t('status.showOnlineOff')}
               </DialogDescription>
             </div>
-            <Switch checked={showOnline} onCheckedChange={onShowOnlineChange} aria-label={t('status.showOnline')} />
+            <div className="flex items-center gap-2">
+              {showOnlineSaving && (
+                <span role="status" className="flex items-center">
+                  <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
+                  <span className="sr-only">{t('group.avatar.saving')}</span>
+                </span>
+              )}
+              <Switch
+                checked={showOnline}
+                onCheckedChange={onShowOnlineChange}
+                disabled={showOnlineSaving}
+                aria-label={t('status.showOnline')}
+              />
+            </div>
           </div>
           {showOnline ? (
             <form

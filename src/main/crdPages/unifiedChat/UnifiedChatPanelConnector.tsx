@@ -235,7 +235,7 @@ export const UnifiedChatPanelConnector = ({
     ownStatus.setStatusMessage(statusMessage).catch(() => notify(t('status.saveError'), 'error'));
   };
   // While off there is no status: switching off clears it, and setting one would say online.
-  const { showOnline, setShowOnline } = useShowOnlinePreference();
+  const { showOnline, setShowOnline, saving: showOnlineSaving } = useShowOnlinePreference();
   const ownStatusMessage = showOnline ? ownStatus.statusMessage : '';
   const handleShowOnlineChange = (value: boolean) => {
     setShowOnline(value).catch(() => notify(t('status.showOnlineSaveError'), 'error'));
@@ -668,6 +668,7 @@ export const UnifiedChatPanelConnector = ({
         onSave={handleSaveStatus}
         showOnline={showOnline}
         onShowOnlineChange={handleShowOnlineChange}
+        showOnlineSaving={showOnlineSaving}
       />
       <NewChatDialog
         open={newChat.open}

@@ -1,5 +1,5 @@
 import { ClientEvent, type MatrixClient, type MatrixEvent, SetPresence, SyncState } from 'matrix-js-sdk';
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useMatrixClient } from '@/core/matrix/activeClient';
 
 const SHOW_ONLINE_EVENT = 'io.alkemio.chat.presence';
@@ -117,20 +117,27 @@ export const useShowOnlinePreference = () => {
   const client = useMatrixClient();
   const readSnapshot = () => showOnlineOf(client);
   const showOnline = useSyncExternalStore(subscribeToSetting(client), readSnapshot, readSnapshot);
+  // True while a change is in flight: the setting moves only once sync echoes it back, which can take seconds.
+  const [saving, setSaving] = useState(false);
 
   // Rejects when there is no client or the homeserver refuses the change.
   const setShowOnline = async (value: boolean) => {
     if (!client) {
       throw new Error('Chat is not connected');
     }
-    // Resolves once sync has echoed the change back, which applies it to this device above.
-    await client.setAccountData(SHOW_ONLINE_EVENT, { show_online: value });
-    if (!value) {
-      // Sending it before the offline sync would let the next sync say online again. A failure
-      // rejects and leaves the setting off: the next session start clears again.
-      await clearUnlessShown(client);
+    setSaving(true);
+    try {
+      // Resolves once sync has echoed the change back, which applies it to this device above.
+      await client.setAccountData(SHOW_ONLINE_EVENT, { show_online: value });
+      if (!value) {
+        // Sending it before the offline sync would let the next sync say online again. A failure
+        // rejects and leaves the setting off: the next session start clears again.
+        await clearUnlessShown(client);
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
-  return { showOnline, setShowOnline };
+  return { showOnline, setShowOnline, saving };
 };

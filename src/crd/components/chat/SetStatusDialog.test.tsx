@@ -7,7 +7,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-const renderDialog = (statusMessage: string, showOnline = true) => {
+const renderDialog = (statusMessage: string, showOnline = true, showOnlineSaving?: boolean) => {
   const onSave = vi.fn();
   const onOpenChange = vi.fn();
   const onShowOnlineChange = vi.fn();
@@ -19,6 +19,7 @@ const renderDialog = (statusMessage: string, showOnline = true) => {
       onSave={onSave}
       showOnline={showOnline}
       onShowOnlineChange={onShowOnlineChange}
+      showOnlineSaving={showOnlineSaving}
     />
   );
   return { onSave, onOpenChange, onShowOnlineChange };
@@ -57,6 +58,24 @@ describe('SetStatusDialog', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'actions.close' }));
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  test('while a switch change is in flight, it shows a spinner, marks the row busy and locks the switch', async () => {
+    const { onShowOnlineChange } = renderDialog('', false, true);
+    const toggle = screen.getByRole('switch', { name: 'status.showOnline' });
+
+    expect(screen.getByRole('status')).toHaveTextContent('group.avatar.saving');
+    expect(toggle).toBeDisabled();
+    expect(toggle.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true');
+
+    await userEvent.click(toggle);
+    expect(onShowOnlineChange).not.toHaveBeenCalled();
+  });
+
+  test('with no change in flight there is no spinner and the switch is enabled', () => {
+    renderDialog('', false);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'status.showOnline' })).toBeEnabled();
   });
 
   test('without a status it is titled to set one and offers no clear', () => {
