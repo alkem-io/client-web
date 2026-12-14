@@ -21,6 +21,9 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
     replyPreviews,
     readUpToEventId,
     isLoading,
+    hasOlder,
+    isLoadingOlder,
+    loadOlder,
   } = useConversationTimeline(conversation?.roomId ?? null, conversation?.isGroup ?? false);
   const client = useMatrixClient();
   const members = conversation?.members ?? [];
@@ -51,6 +54,9 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
     readUpToEventId,
     roomId: conversation?.roomId ?? null,
     isLoading,
+    hasOlder,
+    isLoadingOlder,
+    loadOlder,
   };
 };
 

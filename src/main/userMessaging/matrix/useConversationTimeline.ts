@@ -1,4 +1,4 @@
-import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk';
+import type { MatrixEvent, Room } from 'matrix-js-sdk';
 import { useEffect, useRef, useState } from 'react';
 import { useMatrixClient, useMatrixSessionEstablishing } from '@/core/matrix/activeClient';
 import { retainMatrixSyncRoom } from '@/core/matrix/matrixSyncRooms';
@@ -31,27 +31,18 @@ type TimelineState = {
   readonly isLoading: boolean;
   readonly error?: Error;
   readonly acceptSentEvent?: (event: RawEvent) => void;
-};
-
-const backfill = async (client: MatrixClient, room: Room, isCancelled: () => boolean, onPage: () => void) => {
-  while (!isCancelled()) {
-    const loaded = room.getLiveTimeline().getEvents().length;
-    if (loaded >= HISTORY_DEPTH) {
-      return;
-    }
-    await client.scrollback(room, Math.min(HISTORY_PAGE_SIZE, HISTORY_DEPTH - loaded));
-    if (room.getLiveTimeline().getEvents().length === loaded) {
-      return; // the start of the room
-    }
-    onPage();
-  }
+  /** Sync path: the room has history older than the loaded messages. */
+  readonly hasOlder?: boolean;
+  readonly isLoadingOlder?: boolean;
+  /** Sync path: loads one older page; resolves to whether older history remains. */
+  readonly loadOlder?: () => Promise<boolean>;
 };
 
 /**
  * The open conversation's messages, read from sync: the room is paged back
- * to today's history depth when opened, then follows the live timeline,
- * including reactions and removals. A ring is an entry only in a 1:1
- * conversation: in a group any member could send one, unattributed.
+ * one page when opened, older pages load on demand, and it follows the live
+ * timeline, including reactions and removals. A ring is an entry only in a
+ * 1:1 conversation: in a group any member could send one, unattributed.
  */
 const useConversationTimeline = (
   alkemioRoomId: string | null,
@@ -97,6 +88,8 @@ const useConversationTimeline = (
     let loadingReply = false;
     let pageError: Error | undefined;
     let request = 0;
+    let atStart = false;
+    let older: Promise<boolean> | undefined;
     const homeserver = homeserverOf(client);
 
     const refresh = () => {
@@ -136,6 +129,9 @@ const useConversationTimeline = (
         isLoading: loading,
         error: pageError,
         acceptSentEvent: onDemand ? acceptSentEvent : undefined,
+        hasOlder: onDemand ? undefined : hasOlder(),
+        isLoadingOlder: onDemand ? undefined : Boolean(older),
+        loadOlder: onDemand ? undefined : loadOlder,
       });
       // A ring still ringing shows once it stops, with no further event to say so.
       clearTimeout(ringEnd);
@@ -185,6 +181,29 @@ const useConversationTimeline = (
     };
     refreshRef.current = refresh;
 
+    const hasOlder = () => !atStart && room !== null && room.oldState.paginationToken !== null;
+    const pageBack = (current: Room) => {
+      const loaded = current.getLiveTimeline().getEvents().length;
+      return client.scrollback(current, HISTORY_PAGE_SIZE).then(() => {
+        if (current.getLiveTimeline().getEvents().length === loaded) atStart = true;
+      });
+    };
+    const loadOlder = (): Promise<boolean> => {
+      if (!room || !hasOlder()) return Promise.resolve(false);
+      if (!older) {
+        // A failed page keeps what is loaded; the SDK delays the next request.
+        older = pageBack(room)
+          .catch(() => undefined)
+          .then(() => {
+            older = undefined;
+            refresh();
+            return hasOlder();
+          });
+        refresh();
+      }
+      return older;
+    };
+
     const acceptSentEvent = (event: RawEvent) => {
       if (cancelled) return;
       acknowledged.set(event.eventId, event);
@@ -206,7 +225,8 @@ const useConversationTimeline = (
             truncated = read.truncated;
           }
         } else if (room) {
-          await backfill(client, room, superseded, refresh);
+          atStart = false;
+          if (room.getLiveTimeline().getEvents().length < HISTORY_PAGE_SIZE && hasOlder()) await pageBack(room);
         }
       } catch (error) {
         if (onDemand && !superseded()) {
@@ -227,7 +247,7 @@ const useConversationTimeline = (
     };
     // A sent event swaps its temporary id for the server's without a timeline event.
     const onLocalEcho = (_event: MatrixEvent, echoRoom: Room) => onTimeline(_event, echoRoom);
-    // A gap in sync replaces the live timeline; page it back to depth again.
+    // A gap in sync replaces the live timeline; page it back one page again.
     const onReset = (resetRoom: Room | undefined) => {
       if (room && resetRoom?.roomId === room.roomId) {
         void load();
@@ -284,6 +304,9 @@ const useConversationTimeline = (
     isLoading: state.isLoading,
     error: state.error,
     acceptSentEvent: state.acceptSentEvent,
+    hasOlder: state.hasOlder,
+    isLoadingOlder: state.isLoadingOlder,
+    loadOlder: state.loadOlder,
   };
 };
 
