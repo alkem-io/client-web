@@ -208,6 +208,49 @@ describe('CalloutFormConnector — admin-only framing chips follow the current l
   });
 });
 
+describe('CalloutFormConnector — a Form framing takes no response type', () => {
+  const responseZone = () => screen.queryByRole('radiogroup', { name: 'contributionSettings.heading' });
+
+  const pickFraming = async (label: string) => {
+    const inRow = screen.queryByRole('radio', { name: label });
+    if (inRow) return userEvent.click(inRow);
+    await userEvent.click(screen.getByRole('button', { name: 'forms.moreFramingTypesHeading' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: label }));
+  };
+
+  beforeEach(() => {
+    mocks.spaceCanUpdate = true;
+    mocks.subspaceId = '';
+    mocks.subspaceCanUpdate = false;
+  });
+
+  test('picking Form removes the response zone and drops the response type chosen before', async () => {
+    openCreate();
+    await userEvent.click(screen.getByRole('radio', { name: 'contributionSettings.types.link' }));
+    expect(screen.getByRole('radio', { name: 'contributionSettings.types.link' })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+
+    await pickFraming('callout.form');
+    expect(responseZone()).not.toBeInTheDocument();
+
+    // Leaving the Form brings the zone back with nothing selected.
+    await pickFraming('callout.whiteboard');
+    expect(responseZone()).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'contributionSettings.types.link' })).toHaveAttribute(
+      'aria-checked',
+      'false'
+    );
+  });
+
+  test('another framing keeps the response zone', async () => {
+    openCreate();
+    await pickFraming('callout.whiteboard');
+    expect(responseZone()).toBeInTheDocument();
+  });
+});
+
 describe('CalloutFormConnector — edit-path failures', () => {
   test("are left to the global error handler, which shows the server's reason", () => {
     openCreate();
