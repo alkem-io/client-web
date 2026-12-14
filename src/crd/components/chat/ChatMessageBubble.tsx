@@ -67,7 +67,7 @@ type ChatMessageBubbleProps = {
    * Starts a reply to this message: offered as a Reply action beside the reaction
    * trigger, and on touch by swiping the message to the right.
    */
-  onReply?: () => void;
+  onReply?: (messageId: string) => void;
   /** Brings the quoted message into view; called with its id when the quote is clicked. */
   onJumpToMessage?: (id: string) => void;
   /**
@@ -130,7 +130,12 @@ export function ChatMessageBubble({
   );
 
   const replyAction = onReply && (
-    <button type="button" aria-label={t('reply.action')} onClick={onReply} className={actionButtonClass}>
+    <button
+      type="button"
+      aria-label={t('reply.action')}
+      onClick={() => onReply(message.id)}
+      className={actionButtonClass}
+    >
       <Reply aria-hidden="true" className="size-4" />
     </button>
   );
@@ -210,7 +215,7 @@ export function ChatMessageBubble({
     // A swipe is not a tap: the message's time stays as it was.
     event.stopPropagation();
     setSwipeX(0);
-    if (event.clientX - swipe.x >= SWIPE_REPLY_PX) onReply?.();
+    if (event.clientX - swipe.x >= SWIPE_REPLY_PX) onReply?.(message.id);
   };
 
   const handleSwipeCancel = (event: PointerEvent<HTMLDivElement>) => {

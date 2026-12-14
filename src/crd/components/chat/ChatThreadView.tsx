@@ -136,7 +136,6 @@ export function ChatThreadView({
 
   const firstMessageId = messages.length > 0 ? messages[0].id : null;
   const lastMessageId = messages.length > 0 ? messages[messages.length - 1].id : null;
-  const runFlags = computeMessageRunFlags(messages, conversation?.isGroup ?? false);
   const time = createChatTimeFormat(locale);
 
   // A tap (any pointer that cannot hover) toggles the message's time open and
@@ -248,6 +247,10 @@ export function ChatThreadView({
     return () => observer.disconnect();
   }, []);
 
+  // After the hooks, and `startReply` handed to the rows as is: otherwise React Compiler leaves the rows
+  // unmemoized and every keystroke in the composer re-renders every message.
+  const runFlags = computeMessageRunFlags(messages, conversation?.isGroup ?? false);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -317,7 +320,7 @@ export function ChatThreadView({
                   newTabLinks={newTabLinks}
                   onAddReaction={onAddReaction ? emoji => onAddReaction(message.id, emoji) : undefined}
                   onRemoveReaction={onRemoveReaction ? emoji => onRemoveReaction(message.id, emoji) : undefined}
-                  onReply={onReply && hasTime && !message.isPending ? () => startReply(message.id) : undefined}
+                  onReply={onReply && hasTime && !message.isPending ? startReply : undefined}
                   onJumpToMessage={jumpToMessage}
                   wrapBubble={hasTime ? withTimeTooltip : undefined}
                 />

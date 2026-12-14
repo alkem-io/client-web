@@ -181,6 +181,9 @@ export const UnifiedChatPanelConnector = ({
   // screen, so the read marker waits until the reader is back at the latest message.
   const [scrolledUpIn, setScrolledUpIn] = useState<string | null>(null);
   const isReadingOlder = scrolledUpIn !== null && scrolledUpIn === selectedConversationId;
+  // Not inline in the thread's props: the thread's rows are memoized on it, and the props are rebuilt on every keystroke.
+  const handleFollowingChange = (following: boolean) =>
+    setScrolledUpIn(following ? null : (selectedConversationId ?? null));
   const { isSending, handleSendMessage, handleAddReaction, handleRemoveReaction, handleLeaveGroup, clearGuidance } =
     useUnifiedConversationView(selectedConversation ?? null, isReadingOlder ? null : readUpToEventId);
 
@@ -613,7 +616,7 @@ export const UnifiedChatPanelConnector = ({
             roomId={selectedConversation?.roomId ?? pendingRoomId ?? undefined}
             attachmentsAllowed={!isGuidanceThread && Boolean(selectedConversation?.roomId)}
             conversation={threadHeader}
-            onFollowingChange={following => setScrolledUpIn(following ? null : (selectedConversationId ?? null))}
+            onFollowingChange={handleFollowingChange}
             messages={chatMessages}
             // The first page paging in, or the sync bringing newer messages: both may change what the thread shows.
             messagesLoading={Boolean(pendingRoomId) || messagesLoading || catchingUp}

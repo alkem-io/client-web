@@ -460,7 +460,7 @@ describe('ChatMessageBubble — replies', () => {
     const onReply = vi.fn();
     rerender(<ChatMessageBubble message={baseMessage} onReply={onReply} />);
     fireEvent.click(getByRole('button', { name: 'reply.action' }));
-    expect(onReply).toHaveBeenCalledTimes(1);
+    expect(onReply).toHaveBeenCalledExactlyOnceWith(baseMessage.id);
   });
 
   describe('swipe to reply', () => {
@@ -505,7 +505,7 @@ describe('ChatMessageBubble — replies', () => {
     test('a swipe to the right past the threshold starts the reply', () => {
       const { onReply, text } = renderSwipeable();
       drag(text, 80, 4);
-      expect(onReply).toHaveBeenCalledTimes(1);
+      expect(onReply).toHaveBeenCalledExactlyOnceWith(baseMessage.id);
     });
 
     test('the message follows the finger and snaps back on release', () => {
