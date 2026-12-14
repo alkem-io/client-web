@@ -102,7 +102,7 @@ export const calloutEditsToPostUpdate = (
   if (
     edited('contributionDefaults') &&
     isEqual(unwritten(defaults), unwritten(before)) &&
-    (values.responseType === 'post' || values.responseType === 'link' || whiteboard)
+    (values.responseType === 'post' || values.responseType === 'memo' || values.responseType === 'link' || whiteboard)
   ) {
     written.add('contributionDefaults');
     const responseDefaults = {
