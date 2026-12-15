@@ -90,11 +90,12 @@ export const computeEngineCardVisibility = (params: {
   bodyOfKnowledgeType: VcBodyOfKnowledgeType | undefined;
 }): EngineCardVisibility => {
   const { engine, bodyOfKnowledgeType } = params;
+  const showPrompt = engine === 'genericOpenai' || engine === 'libraFlow' || engine === 'openaiAssistant';
   return {
     showBodyOfKnowledge:
       bodyOfKnowledgeType === 'alkemioSpace' || bodyOfKnowledgeType === 'alkemioKnowledgeBase' || engine === 'guidance',
-    showPrompt: engine === 'genericOpenai' || engine === 'libraFlow' || engine === 'openaiAssistant',
-    showExternalConfig: engine === 'libraFlow' || engine === 'openaiAssistant' || engine === 'genericOpenai',
+    showPrompt,
+    showExternalConfig: showPrompt,
   };
 };
 
@@ -117,12 +118,6 @@ export const LEGACY_OPENAI_MODEL_IDS = [
   'o4-mini',
 ];
 
-type GraphPropertySchema = {
-  type: string;
-  description?: string;
-  [key: string]: unknown;
-};
-
 type UnifiedPromptGraph = {
   state: { properties: Record<string, unknown>; [key: string]: unknown };
   nodes: {
@@ -131,7 +126,7 @@ type UnifiedPromptGraph = {
     input_variables?: string[];
     prompt?: string;
     output?: {
-      properties: Record<string, GraphPropertySchema>;
+      properties: Record<string, { type: string; description?: string; [key: string]: unknown }>;
       required?: string[];
       [key: string]: unknown;
     };
