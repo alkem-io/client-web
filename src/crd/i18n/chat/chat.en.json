@@ -108,6 +108,14 @@
     "loading": "Loading original message…",
     "attachment": "Attachment"
   },
+  "edit": {
+    "action": "Edit",
+    "editing": "Editing message",
+    "cancel": "Cancel editing",
+    "save": "Save",
+    "edited": "Edited",
+    "editedAt": "Edited {{time}}"
+  },
   "sendConfirmation": {
     "title": "Message sent",
     "description": "Your message has been sent as a private chat.",

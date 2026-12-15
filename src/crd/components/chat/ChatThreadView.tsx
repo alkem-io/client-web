@@ -1,4 +1,4 @@
-import { ChevronDown, Loader2, Phone, PhoneMissed, Reply, X } from 'lucide-react';
+import { ChevronDown, Loader2, Pencil, Phone, PhoneMissed, Reply, X } from 'lucide-react';
 import { type PointerEvent, type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentInput } from '@/crd/components/comment/CommentInput';
@@ -42,6 +42,14 @@ type ChatThreadViewProps = {
   /** The message being replied to, shown above the composer with a cancel control. */
   replyTarget?: ChatMessage;
   onCancelReply?: () => void;
+  /**
+   * Own sent text messages can be edited: each offers an Edit action that calls
+   * this with the message's id. The consumer owns which message is being edited.
+   */
+  onEdit?: (messageId: string) => void;
+  /** The message being edited: the composer saves its text instead of sending a new message. */
+  editTarget?: ChatMessage;
+  onCancelEdit?: () => void;
   /** Which links in messages open in a new tab; see `ChatMessageBubble`. */
   newTabLinks?: NewTabLinks;
   /** Guidance only: the assistant is generating a reply — show a loader, disable input. */
@@ -113,6 +121,9 @@ export function ChatThreadView({
   onReply,
   replyTarget,
   onCancelReply,
+  onEdit,
+  editTarget,
+  onCancelEdit,
   newTabLinks,
   isAwaitingGuidanceResponse,
   draft,
@@ -188,6 +199,16 @@ export function ChatThreadView({
 
   const cancelReply = () => {
     onCancelReply?.();
+    focusComposer();
+  };
+
+  const startEdit = (id: string) => {
+    onEdit?.(id);
+    focusComposer();
+  };
+
+  const cancelEdit = () => {
+    onCancelEdit?.();
     focusComposer();
   };
 
@@ -330,6 +351,7 @@ export function ChatThreadView({
                 onAddReaction={rowAddReaction}
                 onRemoveReaction={rowRemoveReaction}
                 onReply={onReply ? startReply : undefined}
+                onEdit={onEdit ? startEdit : undefined}
                 onJumpToMessage={jumpToMessage}
                 onTap={toggleRevealedOnTap}
                 onCallBack={message.call?.kind === 'missed' ? rowCallBack : undefined}
@@ -364,12 +386,31 @@ export function ChatThreadView({
         <div
           ref={composerRef}
           className="shrink-0 border-t border-border p-2"
-          // Escape drops the reply before it reaches the panel, which would otherwise step back or close.
+          // Escape drops the edit or the reply before it reaches the panel, which would otherwise step back or close.
           onKeyDown={event => {
-            if (replyTarget && claimEscape(event.nativeEvent)) onCancelReply?.();
+            if (!(editTarget || replyTarget) || !claimEscape(event.nativeEvent)) return;
+            if (editTarget) onCancelEdit?.();
+            else onCancelReply?.();
           }}
         >
-          {replyTarget && (
+          {editTarget && (
+            <div
+              data-testid="chat-edit-banner"
+              className="mb-2 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted px-2 py-1"
+            >
+              <Pencil aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate text-caption font-medium">{t('edit.editing')}</span>
+              <button
+                type="button"
+                aria-label={t('edit.cancel')}
+                onClick={cancelEdit}
+                className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X aria-hidden="true" className="size-4" />
+              </button>
+            </div>
+          )}
+          {!editTarget && replyTarget && (
             <div
               data-testid="chat-reply-banner"
               className="mb-2 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted px-2 py-1"
@@ -404,9 +445,9 @@ export function ChatThreadView({
           )}
           <CommentInput
             currentUser={currentUser}
-            // Sending takes the reader to their message, wherever they were reading.
+            // Sending takes the reader to their message, wherever they were reading; an edit stays where it is.
             onSubmit={content => {
-              jumpToLatest();
+              if (!editTarget) jumpToLatest();
               onSendMessage(content);
             }}
             disabled={isSending || isAwaitingGuidanceResponse}
@@ -415,7 +456,8 @@ export function ChatThreadView({
             value={draft}
             onValueChange={onDraftChange}
             mentionSearch={mentionSearch}
-            attachmentsEnabled={attachmentsEnabled}
+            submitLabel={editTarget ? t('edit.save') : undefined}
+            attachmentsEnabled={attachmentsEnabled && !editTarget}
             attachments={attachments}
             onAttachFiles={onAttachFiles}
             onRemoveAttachment={onRemoveAttachment}
@@ -438,6 +480,7 @@ type ThreadRowProps = MessageRunFlags & {
   onAddReaction?: (messageId: string, emoji: string) => void;
   onRemoveReaction?: (messageId: string, emoji: string) => void;
   onReply?: (messageId: string) => void;
+  onEdit?: (messageId: string) => void;
   onJumpToMessage: (id: string) => void;
   onTap: (id: string) => (event: PointerEvent<HTMLDivElement>) => void;
   onCallBack?: () => void;
@@ -460,6 +503,7 @@ function ThreadRow({
   onAddReaction,
   onRemoveReaction,
   onReply,
+  onEdit,
   onJumpToMessage,
   onTap,
   onCallBack,
@@ -468,6 +512,9 @@ function ThreadRow({
   const ms = message.timestampMs;
   const hasTime = ms > 0;
   const isFirstOfGroup = groupPosition === 'single' || groupPosition === 'first';
+  const exactTime = message.editedAtMs
+    ? `${time.exact(ms)} ${t('edit.editedAt', { time: time.exact(message.editedAtMs) })}`
+    : time.exact(ms);
   // Only the bubble itself opens the time tooltip: the row around it spans
   // the full thread width, and hovering its empty side would open the
   // tooltip over the previous message.
@@ -482,7 +529,7 @@ function ThreadRow({
         {box}
       </TooltipTrigger>
       <TooltipContent side="top" align={message.isOwn ? 'end' : 'start'} hideArrow={true}>
-        {time.exact(ms)}
+        {exactTime}
       </TooltipContent>
     </Tooltip>
   );
@@ -499,6 +546,11 @@ function ThreadRow({
       onAddReaction={onAddReaction ? emoji => onAddReaction(message.id, emoji) : undefined}
       onRemoveReaction={onRemoveReaction ? emoji => onRemoveReaction(message.id, emoji) : undefined}
       onReply={onReply && hasTime && !message.isPending ? onReply : undefined}
+      onEdit={
+        onEdit && message.isOwn && hasTime && !message.isPending && !message.call && !message.attachments?.length
+          ? onEdit
+          : undefined
+      }
       onJumpToMessage={onJumpToMessage}
       wrapBubble={hasTime ? withTimeTooltip : undefined}
     />
@@ -568,7 +620,7 @@ function ThreadRow({
             onPointerUp={onTap(message.id)}
             className={cn('flex flex-col rounded-lg transition-colors duration-700', highlighted && 'bg-primary/10')}
           >
-            <span className="sr-only">{time.exact(ms)}</span>
+            <span className="sr-only">{exactTime}</span>
             {bubble}
             {revealed && (
               <span
@@ -580,7 +632,7 @@ function ThreadRow({
                   avatarGutter && 'pl-11'
                 )}
               >
-                {time.exact(ms)}
+                {exactTime}
               </span>
             )}
           </div>

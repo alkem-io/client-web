@@ -1,4 +1,15 @@
-import { AtSign, CircleAlert, Image as ImageIcon, ImagePlus, Loader2, Paperclip, Send, Smile, X } from 'lucide-react';
+import {
+  AtSign,
+  Check,
+  CircleAlert,
+  Image as ImageIcon,
+  ImagePlus,
+  Loader2,
+  Paperclip,
+  Send,
+  Smile,
+  X,
+} from 'lucide-react';
 import {
   type ClipboardEvent,
   type CSSProperties,
@@ -85,6 +96,8 @@ type CommentInputProps = {
    * accepted types still come from `acceptMimeTypes`.
    */
   imagesOnly?: boolean;
+  /** Names the send button and shows a check on it, for a composer that saves rather than sends. */
+  submitLabel?: string;
 };
 
 type EnrichedSuggestion = SuggestionDataItem & CrdMentionSuggestion;
@@ -175,6 +188,7 @@ export function CommentInput({
   attachmentError,
   acceptMimeTypes,
   imagesOnly = false,
+  submitLabel,
 }: CommentInputProps) {
   const { t } = useTranslation('crd-space');
   const fieldLabel = placeholder ?? t('comments.addComment');
@@ -615,9 +629,14 @@ export function CommentInput({
               className="h-6 w-6 md:h-7 md:w-7"
               disabled={!canSend}
               onClick={handleSubmit}
-              aria-label={t('comments.send')}
+              aria-label={submitLabel ?? t('comments.send')}
+              title={submitLabel}
             >
-              <Send className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
+              {submitLabel ? (
+                <Check className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
+              ) : (
+                <Send className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
+              )}
             </Button>
           </div>
         </div>

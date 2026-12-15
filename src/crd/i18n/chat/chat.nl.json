@@ -108,6 +108,14 @@
     "loading": "Oorspronkelijk bericht laden…",
     "attachment": "Bijlage"
   },
+  "edit": {
+    "action": "Bewerken",
+    "editing": "Bericht bewerken",
+    "cancel": "Bewerken annuleren",
+    "save": "Opslaan",
+    "edited": "Bewerkt",
+    "editedAt": "Bewerkt {{time}}"
+  },
   "sendConfirmation": {
     "title": "Bericht verzonden",
     "description": "Je bericht is verzonden als een privéchat.",

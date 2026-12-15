@@ -1,4 +1,4 @@
-import { Reply, Smile } from 'lucide-react';
+import { Pencil, Reply, Smile } from 'lucide-react';
 import { type PointerEvent, type ReactElement, type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentReactions } from '@/crd/components/comment/CommentReactions';
@@ -68,6 +68,8 @@ type ChatMessageBubbleProps = {
    * trigger, and on touch by swiping the message to the right.
    */
   onReply?: (messageId: string) => void;
+  /** Starts editing this message: offered as an Edit action beside Reply. */
+  onEdit?: (messageId: string) => void;
   /** Brings the quoted message into view; called with its id when the quote is clicked. */
   onJumpToMessage?: (id: string) => void;
   /**
@@ -98,6 +100,7 @@ export function ChatMessageBubble({
   onAddReaction,
   onRemoveReaction,
   onReply,
+  onEdit,
   onJumpToMessage,
   wrapBubble,
 }: ChatMessageBubbleProps) {
@@ -139,6 +142,17 @@ export function ChatMessageBubble({
       className={actionButtonClass}
     >
       <Reply aria-hidden="true" className="size-4" />
+    </button>
+  );
+
+  const editAction = onEdit && (
+    <button
+      type="button"
+      aria-label={t('edit.action')}
+      onClick={() => onEdit(message.id)}
+      className={actionButtonClass}
+    >
+      <Pencil aria-hidden="true" className="size-4" />
     </button>
   );
 
@@ -280,9 +294,11 @@ export function ChatMessageBubble({
                   content={message.content}
                   className="text-body [&_p]:mb-1 [&_p]:whitespace-pre-line [&_p]:text-foreground [&_p:last-child]:mb-0"
                 />
+                {message.editedAtMs && <span className="text-caption text-muted-foreground">{t('edit.edited')}</span>}
               </div>
             )}
           {!hasAttachments && replyAction}
+          {!hasAttachments && editAction}
           {!hasAttachments && addReactionTrigger}
         </div>
       )}
@@ -311,9 +327,10 @@ export function ChatMessageBubble({
         />
       )}
       {/* With media the actions sit below the attachments and their reactions. */}
-      {hasAttachments && (replyAction || addReactionTrigger) && (
+      {hasAttachments && (replyAction || editAction || addReactionTrigger) && (
         <div className={cn('flex items-center gap-1', isOwn && 'flex-row-reverse')}>
           {replyAction}
+          {editAction}
           {addReactionTrigger}
         </div>
       )}

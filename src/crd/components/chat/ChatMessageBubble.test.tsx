@@ -1,5 +1,5 @@
 import { fireEvent, render } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ChatMessage } from './types';
 
@@ -588,5 +588,31 @@ describe('ChatMessageBubble — replies', () => {
       expect(onReply).toHaveBeenCalledTimes(1);
       expect(onRowPointerUp).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('ChatMessageBubble — edits', () => {
+  test('offers Edit only when onEdit is given', () => {
+    const own = { ...baseMessage, isOwn: true };
+    const { queryByRole, rerender, getByRole } = render(<ChatMessageBubble message={own} />);
+    expect(queryByRole('button', { name: 'edit.action' })).not.toBeInTheDocument();
+
+    const onEdit = vi.fn();
+    rerender(<ChatMessageBubble message={own} onEdit={onEdit} />);
+    fireEvent.click(getByRole('button', { name: 'edit.action' }));
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(own.id);
+  });
+
+  test('shows a plain Edited label on an edited message', () => {
+    const wrapBubble = (box: ReactElement) => <section data-testid="wrapped">{box}</section>;
+    const { getByTestId, getByText, queryByText, rerender } = render(
+      <ChatMessageBubble message={{ ...baseMessage, editedAtMs: 5000 }} wrapBubble={wrapBubble} />
+    );
+    const wrapped = getByTestId('wrapped');
+    expect(wrapped).toContainElement(getByText('edit.edited'));
+    expect(wrapped.querySelector('[tabindex]')).toBeNull();
+
+    rerender(<ChatMessageBubble message={baseMessage} wrapBubble={wrapBubble} />);
+    expect(queryByText('edit.edited')).not.toBeInTheDocument();
   });
 });

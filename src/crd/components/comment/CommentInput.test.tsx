@@ -105,6 +105,21 @@ describe('CommentInput placeholder', () => {
   });
 });
 
+describe('CommentInput submit label', () => {
+  test('labels the send button with submitLabel', () => {
+    const { unmount } = render(<CommentInput onSubmit={vi.fn()} submitLabel="Save" />);
+    const save = screen.getByRole('button', { name: 'Save' });
+    expect(save).toHaveAttribute('title', 'Save');
+    expect(save.querySelector('svg')).toHaveClass('lucide-check');
+    unmount();
+
+    render(<CommentInput onSubmit={vi.fn()} />);
+    const send = screen.getByRole('button', { name: 'comments.send' });
+    expect(send).not.toHaveAttribute('title');
+    expect(send.querySelector('svg')).toHaveClass('lucide-send');
+  });
+});
+
 describe('CommentInput refocusAfterSubmit', () => {
   test('send button click returns focus to the textarea', () => {
     render(<CommentInput onSubmit={vi.fn()} refocusAfterSubmit={true} />);
