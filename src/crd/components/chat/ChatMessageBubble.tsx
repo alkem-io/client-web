@@ -67,7 +67,7 @@ type ChatMessageBubbleProps = {
    * Starts a reply to this message: offered as a Reply action beside the reaction
    * trigger, and on touch by swiping the message to the right.
    */
-  onReply?: () => void;
+  onReply?: (messageId: string) => void;
   /** Brings the quoted message into view; called with its id when the quote is clicked. */
   onJumpToMessage?: (id: string) => void;
   /**
@@ -99,7 +99,7 @@ export function ChatMessageBubble({
   onRemoveReaction,
   onReply,
   onJumpToMessage,
-  wrapBubble = box => box,
+  wrapBubble,
 }: ChatMessageBubbleProps) {
   const { t } = useTranslation('crd-chat');
   const { isOwn, author, replyTo } = message;
@@ -111,6 +111,8 @@ export function ChatMessageBubble({
   const hasAttachments = Boolean(message.attachments && message.attachments.length > 0);
   // Shared with CommentItem — see `hasRenderableText` for the MSC2530 filename-echo rule.
   const hasText = hasRenderableText(message.content, message.attachments);
+  // Not a default parameter: React Compiler cannot compile a component with an arrow function as one.
+  const wrap = (box: ReactElement) => (wrapBubble ? wrapBubble(box) : box);
 
   // Picking an emoji the user already reacted with takes the reaction back,
   // exactly as clicking its pill does — the server refuses a second identical one.
@@ -130,7 +132,12 @@ export function ChatMessageBubble({
   );
 
   const replyAction = onReply && (
-    <button type="button" aria-label={t('reply.action')} onClick={onReply} className={actionButtonClass}>
+    <button
+      type="button"
+      aria-label={t('reply.action')}
+      onClick={() => onReply(message.id)}
+      className={actionButtonClass}
+    >
       <Reply aria-hidden="true" className="size-4" />
     </button>
   );
@@ -149,9 +156,9 @@ export function ChatMessageBubble({
 
   const quote =
     replyTo &&
-    (replyTo.isMissing ? (
+    (replyTo.isMissing || replyTo.isLoading ? (
       <p className="mb-1 rounded-md border-l-2 border-muted-foreground/40 bg-background/60 px-2 py-1 text-caption text-muted-foreground italic">
-        {t('reply.missing')}
+        {t(replyTo.isLoading ? 'reply.loading' : 'reply.missing')}
       </p>
     ) : (
       <button
@@ -210,7 +217,7 @@ export function ChatMessageBubble({
     // A swipe is not a tap: the message's time stays as it was.
     event.stopPropagation();
     setSwipeX(0);
-    if (event.clientX - swipe.x >= SWIPE_REPLY_PX) onReply?.();
+    if (event.clientX - swipe.x >= SWIPE_REPLY_PX) onReply?.(message.id);
   };
 
   const handleSwipeCancel = (event: PointerEvent<HTMLDivElement>) => {
@@ -247,7 +254,7 @@ export function ChatMessageBubble({
               (`hasText || !hasAttachments`) painted an empty bubble around an
               empty MarkdownContent in that case. */}
           {hasText &&
-            wrapBubble(
+            wrap(
               <div
                 className={cn(
                   // `overflow-wrap:anywhere` lets an unbroken token (a long URL) wrap
@@ -289,7 +296,7 @@ export function ChatMessageBubble({
           />
         ) : (
           // Without text the attachments are the message's visible box.
-          wrapBubble(
+          wrap(
             <div className="mt-0.5 rounded-lg">
               <MessageAttachments attachments={message.attachments ?? []} align={isOwn ? 'end' : 'start'} />
             </div>

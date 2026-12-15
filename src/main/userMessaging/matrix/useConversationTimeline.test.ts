@@ -18,7 +18,7 @@ const roomId = '019435a6-8be3-7d28-a5f2-b05f03f76455';
 const matrixRoomId = `!${roomId}:${HS}`;
 
 // A room holding `total` text events, of which the newest `live` are loaded;
-// scrollback loads older ones.
+// scrollback loads older ones and, like Synapse, drops the token at the start of the room.
 const makeClient = (total: number, live: number) => {
   const all = Array.from({ length: total }, (_, index) => ({
     getId: () => `$${index}`,
@@ -28,9 +28,15 @@ const makeClient = (total: number, live: number) => {
     getOriginalContent: (): Record<string, unknown> => ({ msgtype: 'm.text', body: `m${index}` }),
   }));
   let loadedFrom = total - live;
-  const room = { roomId: matrixRoomId, getLiveTimeline: () => ({ getEvents: () => all.slice(loadedFrom) }) };
+  let timeline = { getEvents: () => all.slice(loadedFrom) };
+  const room = {
+    roomId: matrixRoomId,
+    oldState: { paginationToken: loadedFrom > 0 ? 'older' : (null as string | null) },
+    getLiveTimeline: () => timeline,
+  };
   const scrollback = vi.fn(async (_room: unknown, limit: number) => {
     loadedFrom = Math.max(0, loadedFrom - limit);
+    room.oldState.paginationToken = loadedFrom > 0 ? 'older' : null;
   });
   const client = {
     getUserId: () => `@me:${HS}`,
@@ -39,7 +45,13 @@ const makeClient = (total: number, live: number) => {
     on: vi.fn(),
     removeListener: vi.fn(),
   };
-  return { client, room, scrollback };
+  // A gap in sync: the SDK replaces the live timeline with the newest `newLive` events.
+  const resetLive = (newLive: number) => {
+    timeline = { getEvents: () => all.slice(loadedFrom) };
+    loadedFrom = total - newLive;
+    room.oldState.paginationToken = loadedFrom > 0 ? 'older' : null;
+  };
+  return { client, room, scrollback, resetLive };
 };
 
 describe('useConversationTimeline', () => {
@@ -143,8 +155,10 @@ describe('useConversationTimeline', () => {
           });
     harness.client = { ...client, http: { authedRequest } };
     const { result } = renderHook(() => useConversationTimeline(roomId));
+    // Until the lookup answers the quote is pending, not unavailable.
+    await waitFor(() => expect(result.current.replyPreviews?.get('$old')).toBeNull());
     await waitFor(() => expect(authedRequest).toHaveBeenCalledOnce());
-    expect(result.current.replyPreviews?.size).toBe(0);
+    await waitFor(() => expect(result.current.replyPreviews?.size).toBe(0));
   });
 
   it('shows an acknowledged send before sync and replaces it with one canonical event', async () => {
@@ -234,34 +248,107 @@ describe('useConversationTimeline', () => {
       expect(read).toHaveBeenCalledTimes(10);
       expect(result.current.messages).toHaveLength(1000);
       expect(result.current.truncated).toBe(true);
+      expect(result.current.loadOlder).toBeUndefined();
+      expect(result.current.hasOlder).toBeUndefined();
     } finally {
       unmount();
     }
   });
 
-  it('pages the opened conversation back to 1,000 events and stops there', async () => {
+  it('pages the opened conversation back one page only, and loads older pages on demand', async () => {
     const { client, scrollback } = makeClient(5000, 20);
     harness.client = client;
 
     const { result } = renderHook(() => useConversationTimeline(roomId, false));
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.messages).toHaveLength(1000);
-    expect(scrollback.mock.calls.reduce((sum, call) => sum + call[1], 0)).toBe(980);
+    expect(scrollback).toHaveBeenCalledExactlyOnceWith(expect.anything(), 100);
+    expect(result.current.messages).toHaveLength(120);
+    expect(result.current).toMatchObject({ hasOlder: true, isLoadingOlder: false });
+
+    let remains: boolean | undefined;
+    await act(async () => {
+      remains = await result.current.loadOlder?.();
+    });
+    expect(remains).toBe(true);
+    expect(scrollback).toHaveBeenCalledTimes(2);
+    expect(result.current.messages).toHaveLength(220);
+    expect(result.current.messages[0].eventId).toBe('$4780');
+    expect(result.current.isLoadingOlder).toBe(false);
   });
 
-  it('stops at the start of a shorter room', async () => {
-    const { client } = makeClient(130, 20);
+  it('does not page back on open when the live timeline already holds a page', async () => {
+    const { client, scrollback } = makeClient(5000, 150);
     harness.client = client;
 
     const { result } = renderHook(() => useConversationTimeline(roomId, false));
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(scrollback).not.toHaveBeenCalled();
+    expect(result.current.messages).toHaveLength(150);
+    expect(result.current.hasOlder).toBe(true);
+  });
+
+  it('makes concurrent requests for an older page one request, and shows it loading meanwhile', async () => {
+    const { client, scrollback } = makeClient(5000, 150);
+    harness.client = client;
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let finish: () => void = () => undefined;
+    scrollback.mockImplementationOnce(() => new Promise(resolve => (finish = () => resolve(undefined))));
+    let first: Promise<boolean> | undefined;
+    let second: Promise<boolean> | undefined;
+    act(() => {
+      first = result.current.loadOlder?.();
+      second = result.current.loadOlder?.();
+    });
+    expect(second).toBe(first);
+    expect(result.current.isLoadingOlder).toBe(true);
+    expect(scrollback).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      finish();
+      await first;
+    });
+    expect(result.current.isLoadingOlder).toBe(false);
+  });
+
+  it('stops at the start of a shorter room and requests nothing more', async () => {
+    const { client, scrollback } = makeClient(130, 20);
+    harness.client = client;
+
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.messages).toHaveLength(120);
+    await act(async () => {
+      await expect(result.current.loadOlder?.()).resolves.toBe(false);
+    });
     expect(result.current.messages).toHaveLength(130);
+    expect(result.current).toMatchObject({ hasOlder: false, isLoadingOlder: false });
+
+    await act(async () => {
+      await expect(result.current.loadOlder?.()).resolves.toBe(false);
+    });
+    expect(scrollback).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps the history already loaded when a backfill page fails', async () => {
-    const { client, scrollback } = makeClient(5000, 20);
+  it('has no older history once a page adds no event, though the token remains', async () => {
+    const { client, scrollback } = makeClient(5000, 150);
+    scrollback.mockResolvedValueOnce(undefined);
+    harness.client = client;
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await expect(result.current.loadOlder?.()).resolves.toBe(false);
+    });
+    expect(result.current.hasOlder).toBe(false);
+  });
+
+  it('keeps the history already loaded when a page fails, and requests no more until the timeline loads again', async () => {
+    const { client, scrollback, resetLive } = makeClient(5000, 20);
     scrollback.mockRejectedValueOnce(new Error('M_LIMIT_EXCEEDED'));
     harness.client = client;
 
@@ -269,6 +356,113 @@ describe('useConversationTimeline', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.messages).toHaveLength(20);
+
+    scrollback.mockRejectedValueOnce(new Error('M_LIMIT_EXCEEDED'));
+    await act(async () => {
+      await expect(result.current.loadOlder?.()).resolves.toBe(false);
+    });
+    expect(result.current.messages).toHaveLength(20);
+    expect(result.current).toMatchObject({ hasOlder: false, isLoadingOlder: false });
+
+    await act(async () => {
+      await expect(result.current.loadOlder?.()).resolves.toBe(false);
+    });
+    expect(scrollback).toHaveBeenCalledTimes(2);
+
+    const onReset = client.on.mock.calls.find(([name]) => name === 'Room.timelineReset')?.[1] as (
+      reset: unknown
+    ) => void;
+    resetLive(10);
+    await act(async () => onReset({ roomId: matrixRoomId }));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(scrollback).toHaveBeenCalledTimes(3);
+    expect(result.current).toMatchObject({ hasOlder: true, isLoadingOlder: false });
+  });
+
+  it('does not take a page that outlived its timeline for the start of the room', async () => {
+    const { client, scrollback, resetLive } = makeClient(5000, 150);
+    harness.client = client;
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let finish: () => void = () => undefined;
+    scrollback.mockImplementationOnce(() => new Promise(resolve => (finish = () => resolve(undefined))));
+    let page: Promise<boolean> | undefined;
+    act(() => {
+      page = result.current.loadOlder?.();
+    });
+    // A gap in sync replaces the live timeline with one as long as the old one was.
+    const onReset = client.on.mock.calls.find(([name]) => name === 'Room.timelineReset')?.[1] as (
+      reset: unknown
+    ) => void;
+    resetLive(150);
+    await act(async () => onReset({ roomId: matrixRoomId }));
+    await act(async () => {
+      finish();
+      await page;
+    });
+    expect(result.current.hasOlder).toBe(true);
+  });
+
+  it('does not end paging on a new timeline when a page asked for the old one fails', async () => {
+    const { client, scrollback, resetLive } = makeClient(5000, 150);
+    harness.client = client;
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let fail: () => void = () => undefined;
+    scrollback.mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(new Error('refused')))));
+    let page: Promise<boolean> | undefined;
+    act(() => {
+      page = result.current.loadOlder?.();
+    });
+    const onReset = client.on.mock.calls.find(([name]) => name === 'Room.timelineReset')?.[1] as (
+      reset: unknown
+    ) => void;
+    resetLive(150);
+    await act(async () => onReset({ roomId: matrixRoomId }));
+    await act(async () => {
+      fail();
+      await page;
+    });
+    expect(result.current.hasOlder).toBe(true);
+  });
+
+  it('lets a jump to an unloaded quote seek back only while the live timeline holds fewer than HISTORY_DEPTH events', async () => {
+    const { client, room } = makeClient(5000, 999);
+    // Events that render no message still count towards the bound.
+    for (const event of room.getLiveTimeline().getEvents().slice(0, -10)) event.getType = () => 'm.reaction';
+    harness.client = client;
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.canSeekOlder).toBe(true);
+
+    await act(async () => {
+      await result.current.loadOlder?.();
+    });
+    expect(result.current.messages.length).toBeLessThan(1000);
+    expect(result.current.canSeekOlder).toBe(false);
+  });
+
+  it('reloads one page, not the full depth, after a gap in sync', async () => {
+    const { client, scrollback, resetLive } = makeClient(5000, 20);
+    harness.client = client;
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await act(async () => {
+      await result.current.loadOlder?.();
+    });
+    expect(result.current.messages).toHaveLength(220);
+
+    const onReset = client.on.mock.calls.find(([name]) => name === 'Room.timelineReset')?.[1] as (
+      reset: unknown
+    ) => void;
+    resetLive(10);
+    await act(async () => onReset({ roomId: matrixRoomId }));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(scrollback).toHaveBeenCalledTimes(3);
+    expect(result.current.messages).toHaveLength(110);
+    expect(result.current.hasOlder).toBe(true);
   });
 
   it('renders nothing for a room that has no Matrix room behind it', async () => {
@@ -316,7 +510,11 @@ describe('useConversationTimeline', () => {
     const { client } = makeClient(0, 0);
     harness.client = {
       ...client,
-      getRoom: () => ({ roomId: matrixRoomId, getLiveTimeline: () => ({ getEvents: () => events }) }),
+      getRoom: () => ({
+        roomId: matrixRoomId,
+        oldState: { paginationToken: null },
+        getLiveTimeline: () => ({ getEvents: () => events }),
+      }),
     };
 
     const { result } = renderHook(() => useConversationTimeline(roomId, false));
@@ -337,7 +535,11 @@ describe('useConversationTimeline', () => {
     const { client } = makeClient(0, 0);
     harness.client = {
       ...client,
-      getRoom: () => ({ roomId: matrixRoomId, getLiveTimeline: () => ({ getEvents: () => [ring] }) }),
+      getRoom: () => ({
+        roomId: matrixRoomId,
+        oldState: { paginationToken: null },
+        getLiveTimeline: () => ({ getEvents: () => [ring] }),
+      }),
     };
     harness.callsShown = true;
 
@@ -369,7 +571,11 @@ describe('useConversationTimeline', () => {
     const { client } = makeClient(0, 0);
     harness.client = {
       ...client,
-      getRoom: () => ({ roomId: matrixRoomId, getLiveTimeline: () => ({ getEvents: () => [ring] }) }),
+      getRoom: () => ({
+        roomId: matrixRoomId,
+        oldState: { paginationToken: null },
+        getLiveTimeline: () => ({ getEvents: () => [ring] }),
+      }),
     };
     harness.callsShown = true;
 
@@ -396,7 +602,11 @@ describe('useConversationTimeline', () => {
     const { client } = makeClient(0, 0);
     harness.client = {
       ...client,
-      getRoom: () => ({ roomId: matrixRoomId, getLiveTimeline: () => ({ getEvents: () => [ring] }) }),
+      getRoom: () => ({
+        roomId: matrixRoomId,
+        oldState: { paginationToken: null },
+        getLiveTimeline: () => ({ getEvents: () => [ring] }),
+      }),
     };
 
     const { result, rerender } = renderHook(() => useConversationTimeline(roomId, false));

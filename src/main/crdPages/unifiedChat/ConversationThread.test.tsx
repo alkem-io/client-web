@@ -1,5 +1,6 @@
 import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChatMessage } from '@/crd/components/chat/types';
 import { ConversationThread } from './ConversationThread';
 
 type View = {
@@ -9,6 +10,7 @@ type View = {
   onCancelReply: () => void;
   replyTarget?: { id: string };
   newTabLinks?: string;
+  messages: ChatMessage[];
 };
 const harness = vi.hoisted(() => ({ view: null as View | null }));
 vi.mock('@/crd/components/chat/ChatThreadView', () => ({
@@ -16,6 +18,10 @@ vi.mock('@/crd/components/chat/ChatThreadView', () => ({
     harness.view = props;
     return null;
   },
+}));
+const drafts = vi.hoisted(() => ({ clear: vi.fn(), set: vi.fn() }));
+vi.mock('@/main/userMessaging/ConversationDraftsContext', () => ({
+  useConversationDrafts: () => ({ drafts: {}, getDraft: () => '', setDraft: drafts.set, clearDraft: drafts.clear }),
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('./attachments/useConversationStorageConfig', () => ({
@@ -39,6 +45,8 @@ vi.mock('@/core/matrix/activeClient', () => ({
   useMatrixClient: () => ({ getUserId: () => '@me:matrix.test', http: { authedRequest: upload } }),
 }));
 beforeEach(() => {
+  drafts.clear.mockReset();
+  drafts.set.mockReset();
   upload.mockReset().mockResolvedValue({ content_uri: 'mxc://matrix.test/media-1' });
 });
 
@@ -52,8 +60,6 @@ describe('links in messages', () => {
         messages={[]}
         messagesLoading={false}
         sendEvent={vi.fn()}
-        onClearDraft={vi.fn()}
-        onRestoreDraft={vi.fn()}
       />
     );
 
@@ -76,8 +82,6 @@ describe('native conversation composer', () => {
       acknowledge = resolve;
     });
     const send = vi.fn().mockReturnValueOnce(pending).mockResolvedValue(true);
-    const clear = vi.fn();
-    const restore = vi.fn();
     render(
       <ConversationThread
         conversationId="conversation"
@@ -86,8 +90,6 @@ describe('native conversation composer', () => {
         messages={[]}
         messagesLoading={false}
         sendEvent={send}
-        onClearDraft={clear}
-        onRestoreDraft={restore}
       />
     );
     const selected = new File(['original'], 'résumé.png', { type: 'image/png' });
@@ -96,7 +98,7 @@ describe('native conversation composer', () => {
     act(() => {
       sending = renderedView().onSendMessage('draft text');
     });
-    expect(clear).toHaveBeenCalledTimes(1);
+    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
     expect(send).toHaveBeenCalledExactlyOnceWith('draft text', undefined, undefined);
     expect(upload).not.toHaveBeenCalled();
     await act(async () => {
@@ -104,7 +106,7 @@ describe('native conversation composer', () => {
       await sending;
     });
     if (confirmed) {
-      expect(restore).not.toHaveBeenCalled();
+      expect(drafts.set).not.toHaveBeenCalled();
       expect(upload).toHaveBeenCalledExactlyOnceWith(
         'POST',
         '/upload',
@@ -118,7 +120,7 @@ describe('native conversation composer', () => {
         mimeType: 'image/png',
       });
     } else {
-      expect(restore).toHaveBeenCalledExactlyOnceWith('draft text');
+      expect(drafts.set).toHaveBeenCalledExactlyOnceWith('conversation', 'draft text');
       expect(upload).not.toHaveBeenCalled();
       expect(send).toHaveBeenCalledTimes(1);
     }
@@ -126,8 +128,6 @@ describe('native conversation composer', () => {
 
   it('a rejected reference send preserves the uploaded reference without restoring confirmed text', async () => {
     const send = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValue(true);
-    const clear = vi.fn();
-    const restore = vi.fn();
     render(
       <ConversationThread
         conversationId="conversation"
@@ -136,16 +136,14 @@ describe('native conversation composer', () => {
         messages={[]}
         messagesLoading={false}
         sendEvent={send}
-        onClearDraft={clear}
-        onRestoreDraft={restore}
       />
     );
     act(() => harness.view?.onAttachFiles([new File(['original'], 'photo.png', { type: 'image/png' })]));
     await act(async () => {
       expect(await renderedView().onSendMessage('confirmed text')).toBe(false);
     });
-    expect(restore).not.toHaveBeenCalled();
-    expect(clear).toHaveBeenCalledTimes(1);
+    expect(drafts.set).not.toHaveBeenCalled();
+    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
     await act(async () => {
       expect(await renderedView().onSendMessage('')).toBe(true);
     });
@@ -155,7 +153,7 @@ describe('native conversation composer', () => {
       displayName: 'photo.png',
       mimeType: 'image/png',
     });
-    expect(clear).toHaveBeenCalledTimes(1);
+    expect(drafts.clear).toHaveBeenCalledExactlyOnceWith('conversation');
   });
 });
 
@@ -163,7 +161,6 @@ describe('replies', () => {
   const message = (id: string) => ({ id, content: id, timestampMs: 0, reactions: [], isOwn: false });
   const renderThread = (props: Partial<Parameters<typeof ConversationThread>[0]> = {}) => {
     const send = vi.fn().mockResolvedValue(true);
-    const restore = vi.fn();
     render(
       <ConversationThread
         conversationId="conversation"
@@ -173,12 +170,10 @@ describe('replies', () => {
         messages={[message('$parent'), message('$other')]}
         messagesLoading={false}
         sendEvent={send}
-        onClearDraft={vi.fn()}
-        onRestoreDraft={restore}
         {...props}
       />
     );
-    return { send, restore };
+    return { send };
   };
 
   it('a text send carries the message being replied to, which is then no longer replied to', async () => {
@@ -211,12 +206,24 @@ describe('replies', () => {
   });
 
   it.each([false, undefined])('a send that is not confirmed (%s) gets its reply back with its draft', async result => {
-    const { restore } = renderThread({ sendEvent: vi.fn().mockResolvedValue(result) });
+    renderThread({ sendEvent: vi.fn().mockResolvedValue(result) });
     act(() => renderedView().onReply?.('$parent'));
     await act(async () => {
       await renderedView().onSendMessage('yes');
     });
-    expect(restore).toHaveBeenCalledExactlyOnceWith('yes');
+    expect(drafts.set).toHaveBeenCalledExactlyOnceWith('conversation', 'yes');
+    expect(renderedView().replyTarget?.id).toBe('$parent');
+  });
+
+  it('a send that fails gets its reply back with its draft', async () => {
+    renderThread({ sendEvent: vi.fn().mockRejectedValue(new Error('refused')) });
+    act(() => renderedView().onReply?.('$parent'));
+    await act(async () => {
+      await renderedView()
+        .onSendMessage('yes')
+        .catch(() => undefined);
+    });
+    expect(drafts.set).toHaveBeenCalledExactlyOnceWith('conversation', 'yes');
     expect(renderedView().replyTarget?.id).toBe('$parent');
   });
 
@@ -275,5 +282,55 @@ describe('replies', () => {
       await renderedView().onSendMessage('caption');
     });
     for (const call of send.mock.calls) expect(call[2]).toBeUndefined();
+  });
+});
+
+describe('messages handed to the thread', () => {
+  // A fresh object on every call, as the connector maps every message on every render.
+  const message = (id: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+    id,
+    author: { id: 'alice', name: 'Alice' },
+    content: id,
+    timestampMs: 1,
+    reactions: [],
+    attachments: [{ id: `${id}-file`, url: `https://files.test/${id}`, displayName: 'file', onLoadError: () => {} }],
+    isOwn: false,
+    ...extra,
+  });
+  const renderThread = (messages: ChatMessage[]) => {
+    const props = { conversationId: 'conversation', roomId: 'room', attachmentsAllowed: true, messagesLoading: false };
+    const view = render(<ConversationThread {...props} messages={messages} sendEvent={vi.fn()} />);
+    return (next: ChatMessage[]) =>
+      view.rerender(<ConversationThread {...props} messages={next} sendEvent={vi.fn()} />);
+  };
+
+  it('keeps the object of every message that did not change when a new one arrives', () => {
+    const update = renderThread([message('$a'), message('$b')]);
+    const [a, b] = renderedView().messages;
+    update([message('$a'), message('$b'), message('$c')]);
+    const [keptA, keptB, c] = renderedView().messages;
+    expect(keptA).toBe(a);
+    expect(keptB).toBe(b);
+    expect(c.id).toBe('$c');
+  });
+
+  it('hands on the same list when no message changed', () => {
+    const update = renderThread([message('$a')]);
+    const shown = renderedView().messages;
+    update([message('$a')]);
+    expect(renderedView().messages).toBe(shown);
+  });
+
+  it('hands on the new object of a message that was edited, reacted to, or whose attachment is retried', () => {
+    const update = renderThread([message('$a'), message('$b'), message('$c')]);
+    const before = renderedView().messages;
+    const edited = message('$a', { content: 'edited' });
+    const reacted = message('$b', { reactions: [{ emoji: '👍', count: 1, hasReacted: true }] });
+    const retried = message('$c', {
+      attachments: [{ id: '$c-file', url: 'https://files.test/$c', displayName: 'file', retryKey: 1 }],
+    });
+    update([edited, reacted, retried]);
+    expect(renderedView().messages).toEqual([edited, reacted, retried]);
+    for (const [index, shown] of renderedView().messages.entries()) expect(shown).not.toBe(before[index]);
   });
 });

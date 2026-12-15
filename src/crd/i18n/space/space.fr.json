@@ -854,6 +854,8 @@
         "failed": "Le PDF n’a pas pu être signé",
         "expired": "Cette tentative de signature a expiré",
         "prepare-error": "La copie exacte du mémo n’a pas pu être préparée",
+        "pdf-certified-no-changes": "Ce PDF est certifié sans possibilité de modification et ne peut pas être signé.",
+        "pdf-cosigning-not-available": "La cosignature d’un document déjà signé n’est pas encore disponible.",
         "continue-error": "La session de signature n’a pas pu démarrer. Préparez une nouvelle copie et réessayez.",
         "return-error": "Le résultat de la signature n’a pas pu être chargé"
       },
