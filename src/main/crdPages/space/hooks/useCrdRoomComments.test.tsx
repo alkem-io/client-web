@@ -245,6 +245,20 @@ it('an image caption with a mention names it in the body and the mention set, wi
   );
 });
 
+it('shows a comment sent as html with its mention as a chip to the current name and profile', () => {
+  harness.events = [
+    {
+      ...baseEvent('$html', '@Guest hello'),
+      content: { msgtype: 'm.text', body: '@Guest hello', ...mentioned },
+    },
+  ];
+  harness.profiles = new Map([[guest, { displayName: 'Guest Now', url: '/user/guest' }]]);
+  render(<Harness />);
+
+  expect(screen.getByRole('link', { name: '@Guest Now' })).toHaveAttribute('href', '/user/guest');
+  expect(harness.profileArgs.mock.lastCall?.[0]).toContain(guest);
+});
+
 it('does not send a mention that is not a picked actor: it keeps the draft and asks to pick again', async () => {
   render(<Harness />);
   typeText(topLevel(), 'Hello [@Guest](/user/guest)');

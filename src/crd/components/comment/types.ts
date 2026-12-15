@@ -1,3 +1,4 @@
+import type { MessageMentions } from '@/crd/components/common/MessageHtml';
 import type { ContributorPreviewData } from '@/crd/components/contributor/ContributorHoverCard';
 
 export type CommentAuthor = {
@@ -55,6 +56,10 @@ export type CommentData = {
   id: string;
   author: CommentAuthor;
   content: string;
+  /** The comment as HTML, when it was sent in that form: shown in place of `content`. Sanitised when rendered. */
+  formattedBody?: string;
+  /** The people `formattedBody` mentions, by Matrix user id. */
+  mentions?: MessageMentions;
   /** Pre-formatted relative-time display string (e.g. "2 minutes ago",
    *  "just now"). Produced by the integration-layer mapper via
    *  `formatTimeElapsed` so the CRD component renders it as-is. The mapper's

@@ -148,7 +148,7 @@ export function MarkdownContent({
   );
 }
 
-function opensInNewTab(href: string | undefined, newTabLinks: NewTabLinks): boolean {
+export function opensInNewTab(href: string | undefined, newTabLinks: NewTabLinks): boolean {
   // An in-page reference, such as a GFM footnote, must move within this page.
   if (!href || href.startsWith('#')) return false;
   let url: URL;

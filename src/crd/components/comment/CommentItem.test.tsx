@@ -189,3 +189,26 @@ describe('CommentItem hover card', () => {
     expect(screen.queryByRole('button', MESSAGE)).not.toBeInTheDocument();
   });
 });
+
+describe('CommentItem html form', () => {
+  const ann = '@0b6f2c1e-5d0e-4c58-9d55-0d5f6f1f6a11:alkem.io';
+
+  test('a comment sent as html shows it, with the mention as a chip to the current name and profile', () => {
+    const { container } = renderComment({
+      ...baseComment,
+      content: '@Ann then **hi**',
+      formattedBody: `<a href="https://matrix.to/#/${ann}">Ann then</a> <strong>hi</strong>`,
+      mentions: { [ann]: { name: 'Ann Now', href: '/user/ann' } },
+    });
+
+    expect(screen.getByRole('link', { name: '@Ann Now' })).toHaveAttribute('href', '/user/ann');
+    expect(container.querySelector('strong')).toHaveTextContent('hi');
+    expect(container).not.toHaveTextContent('**');
+  });
+
+  test('a comment without the html form keeps its legacy mention link', () => {
+    renderComment({ ...baseComment, content: 'hi [@Ann Lee](https://alkem.io/user/ann)' });
+
+    expect(screen.getByRole('link', { name: '@Ann Lee' })).toHaveAttribute('href', 'https://alkem.io/user/ann');
+  });
+});

@@ -67,6 +67,38 @@ describe('ChatMessageBubble', () => {
     expect(getByRole('link', { name: '@Ann Lee' })).toHaveAttribute('href', 'https://alkem.io/user/ann');
   });
 
+  describe('a message in the html form', () => {
+    const ann = '@0b6f2c1e-5d0e-4c58-9d55-0d5f6f1f6a11:alkem.io';
+    const html = {
+      content: '@Ann then **hi**',
+      formattedBody: `<a href="https://matrix.to/#/${ann}">Ann then</a> <strong>hi</strong><img src="https://x.test/p.png">`,
+      mentions: { [ann]: { name: 'Ann Now', href: 'https://alkem.io/user/ann' } },
+    };
+
+    test('shows the html, with the mention as a chip to the current name and profile', () => {
+      const { getByRole, container } = render(<ChatMessageBubble message={{ ...baseMessage, ...html }} />);
+
+      const chip = getByRole('link', { name: '@Ann Now' });
+      expect(chip).toHaveAttribute('href', 'https://alkem.io/user/ann');
+      expect(chip).toHaveAttribute('target', '_blank');
+      expect(container.querySelector('strong')).toHaveTextContent('hi');
+      expect(container.querySelector('img')).toBeNull();
+      expect(container).not.toHaveTextContent('**');
+    });
+
+    test('quoted in a reply, it reads as text with the current name and holds no link', () => {
+      const { getByRole } = render(
+        <ChatMessageBubble
+          message={{ ...baseMessage, replyTo: { id: 'p1', authorName: 'Bob Jones', excerpt: html.content, ...html } }}
+        />
+      );
+
+      const quote = getByRole('button', { name: /Bob Jones/ });
+      expect(quote).toHaveTextContent('@Ann Now hi');
+      expect(quote.querySelector('a')).toBeNull();
+    });
+  });
+
   test('the group sender avatar shows the availability dot and opens the sender card', async () => {
     const { getByRole, findByText } = render(
       <ChatMessageBubble

@@ -1,4 +1,5 @@
 import type { CommentAuthor, CommentReaction, MessageAttachment } from '@/crd/components/comment/types';
+import type { MessageMentions } from '@/crd/components/common/MessageHtml';
 
 /** A person's availability, 'busy' meaning in a call; 'unknown' renders nothing, never a fake 'offline'. */
 export type ChatPresence = 'online' | 'away' | 'offline' | 'busy' | 'unknown';
@@ -65,6 +66,10 @@ export type ChatMessage = {
   /** Undefined for synthetic/system messages. */
   author?: ChatAuthor;
   content: string;
+  /** The message as HTML, when it was sent in that form: shown in place of `content`. Sanitised when rendered. */
+  formattedBody?: string;
+  /** The people `formattedBody` mentions, by Matrix user id. */
+  mentions?: MessageMentions;
   /** Epoch milliseconds; sort key and the source of every time shown in the
    *  thread. Synthetic intro uses 0 to sort first and carries no time. */
   timestampMs: number;
@@ -81,7 +86,16 @@ export type ChatMessage = {
   /** The message this one replies to, quoted above its content. `isMissing` when that
    *  message is not loaded or was removed: the quote then says it is not available.
    *  `isLoading` while it is still being looked up: the quote then says so. */
-  replyTo?: { id: string; authorName?: string; excerpt?: string; isMissing?: boolean; isLoading?: boolean };
+  replyTo?: {
+    id: string;
+    authorName?: string;
+    excerpt?: string;
+    /** The quoted message as HTML with the people it mentions, when it was sent in that form. */
+    formattedBody?: string;
+    mentions?: MessageMentions;
+    isMissing?: boolean;
+    isLoading?: boolean;
+  };
 };
 
 /** A member shown in group settings / used by the group composite avatar. */

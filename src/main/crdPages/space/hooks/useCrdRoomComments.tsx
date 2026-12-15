@@ -19,7 +19,7 @@ import { useConversationAttachments } from '@/main/crdPages/unifiedChat/attachme
 import { actorIdOf, EVENT_MESSAGE } from '@/main/userMessaging/matrix/matrixEvents';
 import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
 import { type UploadedRoomAttachment, useNativeRoomMediaLimit } from '@/main/userMessaging/matrix/nativeRoomMedia';
-import { nonMemberActorIds } from '@/main/userMessaging/matrix/toConversationMessage';
+import { mentionedActorIds, mentionsOf, nonMemberActorIds } from '@/main/userMessaging/matrix/toConversationMessage';
 import { useActorProfiles } from '@/main/userMessaging/matrix/useActorProfiles';
 import { useNativeRoomTimeline } from '@/main/userMessaging/matrix/useNativeRoomTimeline';
 import { mapRoomToCommentData } from '../dataMappers/commentDataMapper';
@@ -73,7 +73,8 @@ export function useCrdRoomComments({
   const timeline = useNativeRoomTimeline(open ? roomId : undefined);
   // Only hosts that offer Message ask the authors' Message verdict (FR-004).
   const actors = useActorProfiles(
-    nonMemberActorIds(timeline.messages, []),
+    // Authors, and the people the comments mention: a mention shows the current name and profile.
+    [...nonMemberActorIds(timeline.messages, []), ...mentionedActorIds(timeline.messages)],
     true,
     Boolean(onMessageContributor && isAuthenticated)
   );
@@ -140,8 +141,11 @@ export function useCrdRoomComments({
     { messages, authorization: room?.authorization },
     { currentUserId: user?.id, t: tMain }
   );
+  const sources = new Map(timeline.messages.map(message => [message.eventId, message]));
   const comments = mapped.map(comment => ({
     ...comment,
+    formattedBody: sources.get(comment.id)?.formattedBody,
+    mentions: mentionsOf(sources.get(comment.id), actors),
     attachments: comment.attachments?.map(attachment => ({ ...attachment, load: timeline.loadMedia })),
   }));
   const [draft, setDraft] = useState('');

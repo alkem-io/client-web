@@ -7,6 +7,7 @@ import { hasRenderableText } from '@/crd/components/comment/messageText';
 import { EmojiPicker } from '@/crd/components/common/EmojiPicker';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import { MarkdownContent, type NewTabLinks } from '@/crd/components/common/MarkdownContent';
+import { MessageHtml } from '@/crd/components/common/MessageHtml';
 import { VirtualContributorBadge } from '@/crd/components/common/VirtualContributorBadge';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
@@ -35,6 +36,10 @@ const GROUP_CORNERS: Record<'own' | 'other', Record<GroupPosition, string>> = {
     last: 'rounded-tr-sm',
   },
 };
+
+/** A quoted HTML message reads as one clamped line of plain text, whatever blocks it holds. */
+const QUOTE_ONE_LINE =
+  'line-clamp-1 text-caption text-muted-foreground [&_*]:inline! [&_*]:m-0! [&_*]:border-0! [&_*]:bg-transparent! [&_*]:p-0! [&_*]:text-caption! [&_*]:text-muted-foreground! [&_br]:hidden! [&_hr]:hidden!';
 
 /** How far a touch must travel before it counts as a drag, and which way. */
 const SWIPE_SLOP_PX = 10;
@@ -171,13 +176,22 @@ export function ChatMessageBubble({
           <span className="truncate text-caption font-medium text-primary">{replyTo.authorName}</span>
         )}
         {/* The parent is markdown like any message; its links stay text, the quote being the one control. */}
-        {replyTo.excerpt && (
-          <InlineMarkdown
-            content={replyTo.excerpt}
-            clampLines={1}
-            rawHtml="skip"
-            className="text-caption text-muted-foreground"
+        {replyTo.formattedBody ? (
+          <MessageHtml
+            html={replyTo.formattedBody}
+            mentions={replyTo.mentions}
+            linksAsText={true}
+            className={QUOTE_ONE_LINE}
           />
+        ) : (
+          replyTo.excerpt && (
+            <InlineMarkdown
+              content={replyTo.excerpt}
+              clampLines={1}
+              rawHtml="skip"
+              className="text-caption text-muted-foreground"
+            />
+          )
         )}
       </button>
     ));
@@ -273,13 +287,18 @@ export function ChatMessageBubble({
                   in a new tab rather than navigating that page away. A markdown image
                   renders as a link: chat images are uploaded media, and a remote src would
                   leak the reader's IP and read time to the author's host. */}
-                <MarkdownContent
-                  allowHtml={false}
-                  newTabLinks={newTabLinks}
-                  imagesAsLinks={true}
-                  content={message.content}
-                  className="text-body [&_p]:mb-1 [&_p]:whitespace-pre-line [&_p]:text-foreground [&_p:last-child]:mb-0"
-                />
+                {message.formattedBody ? (
+                  // Sent as HTML by a Matrix client, this one included when the message mentions someone.
+                  <MessageHtml html={message.formattedBody} mentions={message.mentions} newTabLinks={newTabLinks} />
+                ) : (
+                  <MarkdownContent
+                    allowHtml={false}
+                    newTabLinks={newTabLinks}
+                    imagesAsLinks={true}
+                    content={message.content}
+                    className="text-body [&_p]:mb-1 [&_p]:whitespace-pre-line [&_p]:text-foreground [&_p:last-child]:mb-0"
+                  />
+                )}
               </div>
             )}
           {!hasAttachments && replyAction}
