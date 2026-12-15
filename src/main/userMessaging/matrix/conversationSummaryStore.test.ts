@@ -118,6 +118,32 @@ describe('ConversationSummaryStore', () => {
     await vi.waitFor(() => expect(store.getSnapshot().get(roomAId)?.lastMessage?.body).toBe('hello'));
   });
 
+  it('an edit of the last message changes the preview text but not its time', async () => {
+    const original = text('$1', 'helo', `@other:${HS}`, 1_000);
+    const room: FakeRoom = { roomId: matrixRoom(roomAId), events: [original], notifications: 0 };
+    const { client, emit } = makeClient([room]);
+    const store = new ConversationSummaryStore(client);
+    store.watch([roomAId]);
+    await vi.waitFor(() => expect(store.getSnapshot().get(roomAId)?.lastMessage?.body).toBe('helo'));
+
+    room.events.push({
+      eventId: '$edit',
+      type: 'm.room.message',
+      sender: `@other:${HS}`,
+      ts: 5_000,
+      content: {
+        msgtype: 'm.text',
+        body: '* hello',
+        'm.new_content': { msgtype: 'm.text', body: 'hello' },
+        'm.relates_to': { rel_type: 'm.replace', event_id: '$1' },
+      },
+    });
+    emit('Room.timeline', {}, { roomId: matrixRoom(roomAId) }, false);
+
+    await vi.waitFor(() => expect(store.getSnapshot().get(roomAId)?.lastMessage?.body).toBe('hello'));
+    expect(store.getSnapshot().get(roomAId)?.lastMessage).toMatchObject({ eventId: '$1', timestamp: 1_000 });
+  });
+
   it('finds the latest message after an empty history page with a continuation', async () => {
     const room: FakeRoom = {
       roomId: matrixRoom(roomAId),

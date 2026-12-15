@@ -227,6 +227,7 @@ export const mapMessageToChatMessage = (message: ConversationMessage, options: M
   isOwn: Boolean(options.currentUserId && message.sender?.id === options.currentUserId),
   call: chatCallOf(message, options.currentUserId),
   replyTo: replyToOf(message, options),
+  editedAtMs: message.editedAt,
 });
 
 /** Sentinel id for the synthetic Guidance introduction message. */

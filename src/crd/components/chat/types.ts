@@ -82,6 +82,8 @@ export type ChatMessage = {
    *  message is not loaded or was removed: the quote then says it is not available.
    *  `isLoading` while it is still being looked up: the quote then says so. */
   replyTo?: { id: string; authorName?: string; excerpt?: string; isMissing?: boolean; isLoading?: boolean };
+  /** Epoch ms of the newest edit; set only for an edited message. */
+  editedAtMs?: number;
 };
 
 /** A member shown in group settings / used by the group composite avatar. */

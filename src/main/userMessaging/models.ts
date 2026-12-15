@@ -74,6 +74,8 @@ export interface ConversationMessage {
   call?: ParsedCall;
   /** The message this one replies to. */
   replyTo?: { eventId: string };
+  /** When the newest edit was sent; set only for an edited message. */
+  editedAt?: number;
 }
 
 // GraphQL sender type (from generated types)

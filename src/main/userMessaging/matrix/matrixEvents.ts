@@ -72,6 +72,8 @@ type ParsedMessage = {
   readonly call?: ParsedCall;
   /** The event this message replies to (`m.in_reply_to`). */
   readonly replyToEventId?: string;
+  /** When the newest applied edit was sent. */
+  readonly editedAt?: number;
 };
 
 /**
@@ -310,7 +312,7 @@ const projectMessages = (
     const original = byId.get(target);
     const content = event.content['m.new_content'] as { body?: unknown } | undefined;
     if (original?.sender === event.sender && typeof content?.body === 'string' && content.body) {
-      byId.set(original.eventId, { ...original, body: content.body });
+      byId.set(original.eventId, { ...original, body: content.body, editedAt: event.timestamp });
     }
   }
 
@@ -387,22 +389,26 @@ const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | unde
   };
 };
 
-/** The newest non-blank message or call entry among `events` (oldest first), if any. */
+/**
+ * The newest non-blank message or call entry among `events` (oldest first), if any. An edit is
+ * never one: the message it edits is, with the edits loaded after it applied.
+ */
 const lastMessageOf = (
   events: RawEvent[],
   homeserver: string,
-  { withCalls = false, inGroup = false, now = Date.now() }: EntryOptions = {}
+  options: EntryOptions = {}
 ): ParsedMessage | undefined => {
+  const { withCalls = false, inGroup = false, now = Date.now() } = options;
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index];
     const call = withCalls ? callEntryOf(event, events.slice(index + 1), now, inGroup) : undefined;
     if (call) {
       return call;
     }
-    if (isMessageLike(event.type)) {
-      const message = parseMessage(event, homeserver);
-      if (message) {
-        return message;
+    if (isMessageLike(event.type) && !editTarget(event) && parseMessage(event, homeserver)) {
+      const entry = projectMessages(events.slice(index), homeserver, options)[0];
+      if (entry) {
+        return entry;
       }
     }
   }

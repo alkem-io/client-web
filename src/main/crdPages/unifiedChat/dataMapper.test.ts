@@ -139,6 +139,20 @@ describe('mapMessageToChatMessage', () => {
       statusMessage: 'In a workshop',
     });
   });
+
+  it('maps the edit time to editedAtMs', () => {
+    const msg: ConversationMessage = {
+      id: 'm4',
+      message: 'fixed',
+      timestamp: 1,
+      sender: { id: ME, displayName: 'Me', presence: 'unknown' },
+      reactions: [],
+      attachments: [],
+    };
+    const options = { currentUserId: ME, loadedMessages: new Map() };
+    expect(mapMessageToChatMessage({ ...msg, editedAt: 7 }, options).editedAtMs).toBe(7);
+    expect(mapMessageToChatMessage(msg, options).editedAtMs).toBeUndefined();
+  });
 });
 
 describe('mapMessageToChatMessage — replies', () => {
