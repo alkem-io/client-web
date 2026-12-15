@@ -1,6 +1,7 @@
 import { ApolloError } from '@apollo/client';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { OpenAiModel } from '@/core/apollo/generated/graphql-schema';
 import workshop from './fixtures/workshop-design.json';
 
 const refresh = vi.hoisted(() => vi.fn(async () => ({})));
@@ -396,3 +397,115 @@ it('keeps the saved workshop graph and persona through unrelated key, model and 
     persona.config = { prompts: ['old'] };
   }
 });
+
+const historicalModels = [
+  ['GPT_5', 'gpt-5'],
+  ['GPT_5_1', 'gpt-5.1'],
+  ['GPT_5_1_MINI', 'gpt-5.1-mini'],
+  ['GPT_5_2', 'gpt-5.2'],
+  ['GPT_5_2_PRO', 'gpt-5.2-pro'],
+  ['GPT_5_4', 'gpt-5.4'],
+  ['GPT_5_4_MINI', 'gpt-5.4-mini'],
+  ['GPT_5_4_NANO', 'gpt-5.4-nano'],
+  ['GPT_5_4_PRO', 'gpt-5.4-pro'],
+  ['GPT_5_5', 'gpt-5.5'],
+  ['GPT_5_5_PRO', 'gpt-5.5-pro'],
+  ['GPT_5_MINI', 'gpt-5-mini'],
+  ['GPT_5_NANO', 'gpt-5-nano'],
+  ['GPT_5_PRO', 'gpt-5-pro'],
+  ['O3', 'o3'],
+  ['O3_MINI', 'o3-mini'],
+  ['O3_PRO', 'o3-pro'],
+  ['O4_MINI', 'o4-mini'],
+];
+
+it('covers every model the legacy settings dropdown offered', () => {
+  expect(historicalModels.map(([stored]) => stored).sort()).toEqual(Object.values(OpenAiModel).sort());
+});
+
+describe.each(['generic', 'openai-assistant'])('%s legacy model conversion', engine => {
+  it.each(historicalModels)(
+    'normalizes %s on key rotation or explicit assistant migration',
+    async (stored, expected) => {
+      persona.engine = engine;
+      persona.config = { model: stored, external: { assistant_id: 'asst_retired' } };
+      try {
+        const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+        if (engine === 'openai-assistant') {
+          act(() => result.current.externalConfig?.onMigrateAssistant?.());
+        } else {
+          act(() => result.current.externalConfig?.onChangeApiKey('replacement'));
+        }
+        await act(async () => {
+          await result.current.externalConfig?.onSave();
+        });
+        expect(updateAgent).toHaveBeenLastCalledWith({
+          variables: {
+            id: 'vc-1',
+            config: {
+              external: engine === 'openai-assistant' ? { assistant_id: null } : { api_key: 'replacement' },
+              model: expected,
+            },
+          },
+        });
+      } finally {
+        persona.engine = 'generic';
+        persona.config = { prompts: ['old'] };
+      }
+    }
+  );
+});
+
+it('preserves an uppercase custom provider identifier on key rotation', async () => {
+  persona.config = { model: 'CUSTOM_PROVIDER_ID' };
+  try {
+    const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+    act(() => result.current.externalConfig?.onChangeApiKey('replacement'));
+    await act(async () => {
+      await result.current.externalConfig?.onSave();
+    });
+    expect(updateAgent).toHaveBeenLastCalledWith({
+      variables: { id: 'vc-1', config: { external: { api_key: 'replacement' }, model: 'CUSTOM_PROVIDER_ID' } },
+    });
+  } finally {
+    persona.config = { prompts: ['old'] };
+  }
+});
+
+it('offers prompt editing while keeping unified graph output contracts read-only', () => {
+  persona.config = { prompt_graph: workshop };
+  try {
+    const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+    expect(result.current.promptGraph?.onChangeNodePrompt).toBeTypeOf('function');
+    expect(result.current.promptGraph?.onChangeNodeProperties).toBeUndefined();
+  } finally {
+    persona.config = { prompts: ['old'] };
+  }
+});
+
+it.each(['generic', 'openai-assistant', 'libra-flow'])(
+  'preserves trailing %s instructions when editing the first prompt',
+  async engine => {
+    persona.engine = engine;
+    const prompts = ['Persona instructions', 'Answer in Dutch', 'Keep answers brief'];
+    persona.config = { prompts };
+    try {
+      const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+      expect(result.current.prompt?.value).toBe('Persona instructions');
+      act(() => result.current.prompt?.onChange('Updated persona'));
+      await act(async () => {
+        await result.current.prompt?.onSave();
+      });
+      expect(updateAgent).toHaveBeenLastCalledWith({
+        variables: {
+          id: 'vc-1',
+          config: { prompts: ['Updated persona', 'Answer in Dutch', 'Keep answers brief'] },
+        },
+      });
+      expect(prompts).toEqual(['Persona instructions', 'Answer in Dutch', 'Keep answers brief']);
+    } finally {
+      persona.engine = 'generic';
+      persona.config = { prompts: ['old'] };
+    }
+  }
+);

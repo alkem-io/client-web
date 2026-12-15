@@ -55,7 +55,7 @@
         "searchAriaLabel": "Zoek virtuele bijdragers op naam",
         "noResultsLabel": "Geen overeenkomende virtuele bijdragers",
         "loadingLabel": "Virtuele bijdragers laden…",
-        "lookupError": "Virtuele bijdragers konden niet worden geladen."
+        "lookupError": "Virtual Contributors konden niet worden geladen."
       },
       "resultsSummary_one": "{{count}} uitnodiging verwerkt voor {{spaceName}}.",
       "resultsSummary_other": "{{count}} uitnodigingen verwerkt voor {{spaceName}}.",

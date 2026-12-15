@@ -27,6 +27,7 @@ import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrent
 import { useRefreshAgentKnowledge } from '@/domain/community/virtualContributor/knowledgeBase/useRefreshAgentKnowledge';
 import {
   computeEngineCardVisibility,
+  isUnifiedPromptGraph,
   LEGACY_OPENAI_MODEL_IDS,
   mapBokTypeToView,
   mapEngineToView,
@@ -215,7 +216,9 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     if (!vcId || promptDraft === null) return;
     setPromptStatus({ kind: 'saving' });
     try {
-      await updateAgent({ variables: { id: vcId, config: { prompts: [promptDraft] } } });
+      await updateAgent({
+        variables: { id: vcId, config: { prompts: [promptDraft, ...(config?.prompts?.slice(1) ?? [])] } },
+      });
       await refetchDiscovery();
       setPromptDraft(null);
       flashPromptSaved();
@@ -242,10 +245,7 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   );
 
   const serverAssistantId = config?.external?.assistant_id ?? '';
-  const serverModel =
-    LEGACY_OPENAI_MODEL_IDS.find(model => model.toUpperCase().replace(/[.-]/g, '_') === config?.model) ||
-    config?.model ||
-    PROVIDER_DEFAULT_MODEL;
+  const serverModel = LEGACY_OPENAI_MODEL_IDS.get(config?.model ?? '') || config?.model || PROVIDER_DEFAULT_MODEL;
   const assistantIdValue = assistantIdDraft ?? serverAssistantId;
   const modelValue = modelDraft ?? serverModel;
 
@@ -440,7 +440,7 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
         ? {
             nodes: graphNodes,
             onChangeNodePrompt,
-            onChangeNodeProperties,
+            onChangeNodeProperties: isUnifiedPromptGraph(config?.prompt_graph) ? undefined : onChangeNodeProperties,
             onSave: onSaveGraph,
             onReset: onResetGraph,
             dirty: graphDirty,

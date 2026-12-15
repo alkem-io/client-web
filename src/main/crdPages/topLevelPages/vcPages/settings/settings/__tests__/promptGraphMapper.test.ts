@@ -148,26 +148,19 @@ it('keeps legacy graphs with an array-based state editable', () => {
   expect(mapNodesToPromptGraph(mapPromptGraphToNodes(legacy), legacy)).toEqual(legacy);
 });
 
-it('saves workshop output property edits as JSON Schema while preserving other nodes', () => {
+it('preserves the workshop output contract when a prompt edit carries renamed output properties', () => {
   const nodes = mapPromptGraphToNodes(workshop).map(node =>
-    node.name === 'analyse_last_message'
+    node.name === 'check_input'
       ? {
           ...node,
-          outputProperties: [
-            { name: 'action', type: 'string', description: 'Updated action', optional: true },
-            { name: 'reason', type: 'string', description: 'Why', optional: false },
-          ],
+          prompt: 'Updated workshop instructions',
+          outputProperties: node.outputProperties.map(property =>
+            property.name === 'complete' ? { ...property, name: 'is_complete' } : property
+          ),
         }
       : node
   );
   const expected = JSON.parse(JSON.stringify(workshop));
-  expected.nodes[2].output = {
-    type: 'object',
-    properties: {
-      action: { type: 'string', description: 'Updated action' },
-      reason: { type: 'string', description: 'Why' },
-    },
-    required: ['reason'],
-  };
+  expected.nodes[0].prompt = 'Updated workshop instructions';
   expect(mapNodesToPromptGraph(nodes, workshop)).toEqual(expected);
 });

@@ -1,4 +1,4 @@
-import type { PromptGraph } from '@/core/apollo/generated/graphql-schema';
+import type { OpenAiModel, PromptGraph } from '@/core/apollo/generated/graphql-schema';
 import { SearchVisibility } from '@/core/apollo/generated-v2/graphql-schema';
 import type {
   VcPromptGraphNode,
@@ -104,19 +104,28 @@ export const PROVIDER_DEFAULT_MODEL = 'provider-default';
 export const OPENAI_MODEL_OPTIONS = ['gpt-5.4-mini', 'gpt-5.4', 'gpt-5.4-nano'].map(value => ({ value, label: value }));
 
 // Stored enum values remain readable independently of the models offered for new choices.
-export const LEGACY_OPENAI_MODEL_IDS = [
-  ...OPENAI_MODEL_OPTIONS.map(option => option.value),
-  'gpt-5-mini',
-  'gpt-5',
-  'gpt-4.1',
-  'gpt-4.1-mini',
-  'gpt-4.1-nano',
-  'gpt-4o',
-  'gpt-4o-mini',
-  'o3',
-  'o3-mini',
-  'o4-mini',
-];
+export const LEGACY_OPENAI_MODEL_IDS = new Map<string, string>(
+  Object.entries({
+    GPT_5: 'gpt-5',
+    GPT_5_1: 'gpt-5.1',
+    GPT_5_1_MINI: 'gpt-5.1-mini',
+    GPT_5_2: 'gpt-5.2',
+    GPT_5_2_PRO: 'gpt-5.2-pro',
+    GPT_5_4: 'gpt-5.4',
+    GPT_5_4_MINI: 'gpt-5.4-mini',
+    GPT_5_4_NANO: 'gpt-5.4-nano',
+    GPT_5_4_PRO: 'gpt-5.4-pro',
+    GPT_5_5: 'gpt-5.5',
+    GPT_5_5_PRO: 'gpt-5.5-pro',
+    GPT_5_MINI: 'gpt-5-mini',
+    GPT_5_NANO: 'gpt-5-nano',
+    GPT_5_PRO: 'gpt-5-pro',
+    O3: 'o3',
+    O3_MINI: 'o3-mini',
+    O3_PRO: 'o3-pro',
+    O4_MINI: 'o4-mini',
+  } satisfies Record<OpenAiModel, string>)
+);
 
 type UnifiedPromptGraph = {
   state: { properties: Record<string, unknown>; [key: string]: unknown };
@@ -138,8 +147,8 @@ type UnifiedPromptGraph = {
 
 export type SavedPromptGraph = PromptGraph | UnifiedPromptGraph;
 
-const isUnifiedPromptGraph = (graph: SavedPromptGraph): graph is UnifiedPromptGraph =>
-  Boolean(graph.state?.properties && !Array.isArray(graph.state.properties));
+export const isUnifiedPromptGraph = (graph: SavedPromptGraph | null | undefined): graph is UnifiedPromptGraph =>
+  Boolean(graph?.state?.properties && !Array.isArray(graph.state.properties));
 
 /** Variables always available at the START of the graph (matches the legacy editor). */
 const BASE_INPUT_VARIABLES = ['conversation', 'display_name', 'description'];
@@ -238,32 +247,9 @@ export const mapNodesToPromptGraph = (nodes: VcPromptGraphNode[], original: Save
       nodes: original.nodes.map(node => {
         const edited = nodes.find(edit => edit.name === node.name);
         if (!edited || node.type !== 'llm') return node;
-        const properties = Object.fromEntries(
-          edited.outputProperties.map(property => {
-            const schema = node.output?.properties[property.name];
-            return [
-              property.name,
-              {
-                ...schema,
-                type: property.type,
-                ...(property.description !== (schema?.description ?? '') && { description: property.description }),
-              },
-            ];
-          })
-        );
         return {
           ...node,
           ...(edited.prompt !== (node.prompt ?? '') && { prompt: edited.prompt }),
-          ...((node.output || edited.outputProperties.length > 0) && {
-            output: {
-              type: 'object',
-              ...node.output,
-              properties,
-              ...((node.output?.required || edited.outputProperties.some(p => !p.optional)) && {
-                required: edited.outputProperties.filter(p => !p.optional).map(p => p.name),
-              }),
-            },
-          }),
         };
       }),
     };

@@ -31,7 +31,7 @@ export type VcPromptGraphCardProps = {
 
   // user-node edits
   onChangeNodePrompt: (nodeName: string, prompt: string) => void;
-  onChangeNodeProperties: (nodeName: string, properties: VcPromptGraphProperty[]) => void;
+  onChangeNodeProperties?: (nodeName: string, properties: VcPromptGraphProperty[]) => void;
 
   onSave: () => void;
   onReset: () => void;
