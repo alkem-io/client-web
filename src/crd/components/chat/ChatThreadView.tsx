@@ -12,8 +12,8 @@ import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
 import { ChatMessageBubble } from './ChatMessageBubble';
-import { createChatTimeFormat } from './chatTime';
-import { computeMessageRunFlags } from './messageRuns';
+import { type ChatTimeFormat, createChatTimeFormat } from './chatTime';
+import { computeMessageRunFlags, type MessageRunFlags } from './messageRuns';
 import type { ChatMessage, ChatThreadHeader } from './types';
 
 type ChatThreadViewProps = {
@@ -257,8 +257,20 @@ export function ChatThreadView({
     return () => observer.disconnect();
   }, []);
 
-  // After the hooks, and `startReply` handed to the rows as is: otherwise React Compiler leaves the rows
-  // unmemoized and every keystroke in the composer re-renders every message.
+  // A consumer may pass new handlers on every render; the rows get handlers that keep their identity, so a new
+  // message re-renders only the rows it changes. Picked outside the rows: a render with new handlers and the same
+  // messages does not map the rows again.
+  const handlers = useRef({ onAddReaction, onRemoveReaction, onCallBack });
+  useLayoutEffect(() => {
+    handlers.current = { onAddReaction, onRemoveReaction, onCallBack };
+  });
+  const addReaction = (id: string, emoji: string) => handlers.current.onAddReaction?.(id, emoji);
+  const removeReaction = (id: string, emoji: string) => handlers.current.onRemoveReaction?.(id, emoji);
+  const callBack = () => handlers.current.onCallBack?.();
+  const rowAddReaction = onAddReaction ? addReaction : undefined;
+  const rowRemoveReaction = onRemoveReaction ? removeReaction : undefined;
+  const rowCallBack = onCallBack ? callBack : undefined;
+
   const runFlags = computeMessageRunFlags(messages, conversation?.isGroup ?? false);
 
   return (
@@ -298,135 +310,24 @@ export function ChatThreadView({
                 {t('thread.loadingOlder')}
               </output>
             )}
-            {messages.map((message, index) => {
-              const flags = runFlags[index];
-              const ms = message.timestampMs;
-              const hasTime = ms > 0;
-              const isRevealed = hasTime && revealedIds.has(message.id);
-              const isFirstOfGroup = flags.groupPosition === 'single' || flags.groupPosition === 'first';
-              // Only the bubble itself opens the time tooltip: the row around it spans
-              // the full thread width, and hovering its empty side would open the
-              // tooltip over the previous message.
-              const withTimeTooltip = (box: ReactElement) => (
-                <Tooltip delayDuration={300}>
-                  <TooltipTrigger
-                    asChild={true}
-                    // Keyboard focus is how the exact time is reached without hover.
-                    tabIndex={0}
-                    className="outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {box}
-                  </TooltipTrigger>
-                  <TooltipContent side="top" align={message.isOwn ? 'end' : 'start'} hideArrow={true}>
-                    {time.exact(ms)}
-                  </TooltipContent>
-                </Tooltip>
-              );
-              const bubble = (
-                <ChatMessageBubble
-                  message={message}
-                  showAuthor={flags.showAuthor}
-                  showAvatar={flags.showAvatar}
-                  avatarGutter={flags.avatarGutter}
-                  groupPosition={flags.groupPosition}
-                  revealed={isRevealed}
-                  canReact={canReact}
-                  newTabLinks={newTabLinks}
-                  onAddReaction={onAddReaction ? emoji => onAddReaction(message.id, emoji) : undefined}
-                  onRemoveReaction={onRemoveReaction ? emoji => onRemoveReaction(message.id, emoji) : undefined}
-                  onReply={onReply && hasTime && !message.isPending ? startReply : undefined}
-                  onJumpToMessage={jumpToMessage}
-                  wrapBubble={hasTime ? withTimeTooltip : undefined}
-                />
-              );
-              return (
-                <div key={message.id} data-row-id={hasTime ? message.id : undefined} className="flex flex-col">
-                  {flags.dayStart && (
-                    <div
-                      data-testid="chat-day-separator"
-                      className="mt-3 mb-1 self-center rounded-full bg-muted px-2.5 py-0.5 text-caption text-muted-foreground"
-                    >
-                      {time.day(ms)} {time.clock(ms)}
-                    </div>
-                  )}
-                  {flags.afterPause && (
-                    <div data-testid="chat-pause-time" className="mt-3 self-center text-caption text-muted-foreground">
-                      {time.clock(ms)}
-                    </div>
-                  )}
-                  {message.call ? (
-                    <div
-                      data-chat-message={true}
-                      data-testid="chat-call-row"
-                      className={cn(
-                        'mt-3 flex items-center gap-1.5 self-center rounded-full border px-2.5 py-0.5 text-caption',
-                        message.call.kind === 'missed'
-                          ? 'border-destructive text-destructive'
-                          : 'border-border text-muted-foreground'
-                      )}
-                    >
-                      {message.call.kind === 'missed' ? (
-                        <PhoneMissed aria-hidden="true" className="size-3.5 shrink-0" />
-                      ) : (
-                        <Phone aria-hidden="true" className="size-3.5 shrink-0" />
-                      )}
-                      <span>
-                        {[
-                          t(`call.row.${message.call.kind}` as 'call.row.missed'),
-                          message.call.minutes && t('call.row.minutes', { count: message.call.minutes }),
-                          time.clock(ms),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                      {message.call.kind === 'missed' && onCallBack && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <button
-                            type="button"
-                            onClick={onCallBack}
-                            className="rounded-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            {t('call.row.callBack')}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  ) : hasTime ? (
-                    <div
-                      data-chat-message={true}
-                      data-message-id={message.id}
-                      onPointerUp={toggleRevealedOnTap(message.id)}
-                      className={cn(
-                        'flex flex-col rounded-lg transition-colors duration-700',
-                        isFirstOfGroup ? 'mt-3' : 'mt-0.5',
-                        highlightedId === message.id && 'bg-primary/10'
-                      )}
-                    >
-                      <span className="sr-only">{time.exact(ms)}</span>
-                      {bubble}
-                      {isRevealed && (
-                        <span
-                          data-testid="chat-revealed-time"
-                          aria-hidden="true"
-                          className={cn(
-                            'px-1 pt-0.5 text-caption text-muted-foreground',
-                            message.isOwn ? 'self-end' : 'self-start',
-                            flags.avatarGutter && 'pl-11'
-                          )}
-                        >
-                          {time.exact(ms)}
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <div data-chat-message={true} className={cn('flex flex-col', isFirstOfGroup ? 'mt-3' : 'mt-0.5')}>
-                      {bubble}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {messages.map((message, index) => (
+              <ThreadRow
+                key={message.id}
+                message={message}
+                {...runFlags[index]}
+                revealed={message.timestampMs > 0 && revealedIds.has(message.id)}
+                highlighted={highlightedId === message.id}
+                time={time}
+                canReact={canReact}
+                newTabLinks={newTabLinks}
+                onAddReaction={rowAddReaction}
+                onRemoveReaction={rowRemoveReaction}
+                onReply={onReply ? startReply : undefined}
+                onJumpToMessage={jumpToMessage}
+                onTap={toggleRevealedOnTap}
+                onCallBack={message.call?.kind === 'missed' ? rowCallBack : undefined}
+              />
+            ))}
             {isAwaitingGuidanceResponse && (
               <output
                 className="mt-3 flex items-center gap-2 self-start rounded-2xl rounded-bl-sm bg-muted px-3 py-2 text-caption text-muted-foreground"
@@ -514,6 +415,170 @@ export function ChatThreadView({
             attachmentError={attachmentError}
             acceptMimeTypes={acceptMimeTypes}
           />
+        </div>
+      )}
+    </div>
+  );
+}
+
+type ThreadRowProps = MessageRunFlags & {
+  message: ChatMessage;
+  revealed: boolean;
+  highlighted: boolean;
+  time: ChatTimeFormat;
+  canReact?: boolean;
+  newTabLinks?: NewTabLinks;
+  onAddReaction?: (messageId: string, emoji: string) => void;
+  onRemoveReaction?: (messageId: string, emoji: string) => void;
+  onReply?: (messageId: string) => void;
+  onJumpToMessage: (id: string) => void;
+  onTap: (id: string) => (event: PointerEvent<HTMLDivElement>) => void;
+  onCallBack?: () => void;
+};
+
+/** One message of the thread: a row renders again only when one of its props changes. */
+function ThreadRow({
+  message,
+  showAuthor,
+  showAvatar,
+  avatarGutter,
+  groupPosition,
+  dayStart,
+  afterPause,
+  revealed,
+  highlighted,
+  time,
+  canReact,
+  newTabLinks,
+  onAddReaction,
+  onRemoveReaction,
+  onReply,
+  onJumpToMessage,
+  onTap,
+  onCallBack,
+}: ThreadRowProps) {
+  const { t } = useTranslation('crd-chat');
+  const ms = message.timestampMs;
+  const hasTime = ms > 0;
+  const isFirstOfGroup = groupPosition === 'single' || groupPosition === 'first';
+  // Only the bubble itself opens the time tooltip: the row around it spans
+  // the full thread width, and hovering its empty side would open the
+  // tooltip over the previous message.
+  const withTimeTooltip = (box: ReactElement) => (
+    <Tooltip delayDuration={300}>
+      <TooltipTrigger
+        asChild={true}
+        // Keyboard focus is how the exact time is reached without hover.
+        tabIndex={0}
+        className="outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {box}
+      </TooltipTrigger>
+      <TooltipContent side="top" align={message.isOwn ? 'end' : 'start'} hideArrow={true}>
+        {time.exact(ms)}
+      </TooltipContent>
+    </Tooltip>
+  );
+  const bubble = (
+    <ChatMessageBubble
+      message={message}
+      showAuthor={showAuthor}
+      showAvatar={showAvatar}
+      avatarGutter={avatarGutter}
+      groupPosition={groupPosition}
+      revealed={revealed}
+      canReact={canReact}
+      newTabLinks={newTabLinks}
+      onAddReaction={onAddReaction ? emoji => onAddReaction(message.id, emoji) : undefined}
+      onRemoveReaction={onRemoveReaction ? emoji => onRemoveReaction(message.id, emoji) : undefined}
+      onReply={onReply && hasTime && !message.isPending ? onReply : undefined}
+      onJumpToMessage={onJumpToMessage}
+      wrapBubble={hasTime ? withTimeTooltip : undefined}
+    />
+  );
+  return (
+    <div data-row-id={hasTime ? message.id : undefined} className="flex flex-col">
+      {dayStart && (
+        <div
+          data-testid="chat-day-separator"
+          className="mt-3 mb-1 self-center rounded-full bg-muted px-2.5 py-0.5 text-caption text-muted-foreground"
+        >
+          {time.day(ms)} {time.clock(ms)}
+        </div>
+      )}
+      {afterPause && (
+        <div data-testid="chat-pause-time" className="mt-3 self-center text-caption text-muted-foreground">
+          {time.clock(ms)}
+        </div>
+      )}
+      {message.call ? (
+        <div
+          data-chat-message={true}
+          data-testid="chat-call-row"
+          className={cn(
+            'mt-3 flex items-center gap-1.5 self-center rounded-full border px-2.5 py-0.5 text-caption',
+            message.call.kind === 'missed'
+              ? 'border-destructive text-destructive'
+              : 'border-border text-muted-foreground'
+          )}
+        >
+          {message.call.kind === 'missed' ? (
+            <PhoneMissed aria-hidden="true" className="size-3.5 shrink-0" />
+          ) : (
+            <Phone aria-hidden="true" className="size-3.5 shrink-0" />
+          )}
+          <span>
+            {[
+              t(`call.row.${message.call.kind}` as 'call.row.missed'),
+              message.call.minutes && t('call.row.minutes', { count: message.call.minutes }),
+              time.clock(ms),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+          {onCallBack && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={onCallBack}
+                className="rounded-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {t('call.row.callBack')}
+              </button>
+            </>
+          )}
+        </div>
+      ) : hasTime ? (
+        <div
+          data-chat-message={true}
+          data-message-id={message.id}
+          onPointerUp={onTap(message.id)}
+          className={cn(
+            'flex flex-col rounded-lg transition-colors duration-700',
+            isFirstOfGroup ? 'mt-3' : 'mt-0.5',
+            highlighted && 'bg-primary/10'
+          )}
+        >
+          <span className="sr-only">{time.exact(ms)}</span>
+          {bubble}
+          {revealed && (
+            <span
+              data-testid="chat-revealed-time"
+              aria-hidden="true"
+              className={cn(
+                'px-1 pt-0.5 text-caption text-muted-foreground',
+                message.isOwn ? 'self-end' : 'self-start',
+                avatarGutter && 'pl-11'
+              )}
+            >
+              {time.exact(ms)}
+            </span>
+          )}
+        </div>
+      ) : (
+        <div data-chat-message={true} className={cn('flex flex-col', isFirstOfGroup ? 'mt-3' : 'mt-0.5')}>
+          {bubble}
         </div>
       )}
     </div>

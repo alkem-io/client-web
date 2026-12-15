@@ -99,7 +99,7 @@ export function ChatMessageBubble({
   onRemoveReaction,
   onReply,
   onJumpToMessage,
-  wrapBubble = box => box,
+  wrapBubble,
 }: ChatMessageBubbleProps) {
   const { t } = useTranslation('crd-chat');
   const { isOwn, author, replyTo } = message;
@@ -111,6 +111,8 @@ export function ChatMessageBubble({
   const hasAttachments = Boolean(message.attachments && message.attachments.length > 0);
   // Shared with CommentItem — see `hasRenderableText` for the MSC2530 filename-echo rule.
   const hasText = hasRenderableText(message.content, message.attachments);
+  // Not a default parameter: React Compiler cannot compile a component with an arrow function as one.
+  const wrap = (box: ReactElement) => (wrapBubble ? wrapBubble(box) : box);
 
   // Picking an emoji the user already reacted with takes the reaction back,
   // exactly as clicking its pill does — the server refuses a second identical one.
@@ -252,7 +254,7 @@ export function ChatMessageBubble({
               (`hasText || !hasAttachments`) painted an empty bubble around an
               empty MarkdownContent in that case. */}
           {hasText &&
-            wrapBubble(
+            wrap(
               <div
                 className={cn(
                   // `overflow-wrap:anywhere` lets an unbroken token (a long URL) wrap
@@ -294,7 +296,7 @@ export function ChatMessageBubble({
           />
         ) : (
           // Without text the attachments are the message's visible box.
-          wrapBubble(
+          wrap(
             <div className="mt-0.5 rounded-lg">
               <MessageAttachments attachments={message.attachments ?? []} align={isOwn ? 'end' : 'start'} />
             </div>

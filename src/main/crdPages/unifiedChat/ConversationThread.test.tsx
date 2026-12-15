@@ -1,5 +1,6 @@
 import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChatMessage } from '@/crd/components/chat/types';
 import { ConversationThread } from './ConversationThread';
 
 type View = {
@@ -9,6 +10,7 @@ type View = {
   onCancelReply: () => void;
   replyTarget?: { id: string };
   newTabLinks?: string;
+  messages: ChatMessage[];
 };
 const harness = vi.hoisted(() => ({ view: null as View | null }));
 vi.mock('@/crd/components/chat/ChatThreadView', () => ({
@@ -280,5 +282,55 @@ describe('replies', () => {
       await renderedView().onSendMessage('caption');
     });
     for (const call of send.mock.calls) expect(call[2]).toBeUndefined();
+  });
+});
+
+describe('messages handed to the thread', () => {
+  // A fresh object on every call, as the connector maps every message on every render.
+  const message = (id: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+    id,
+    author: { id: 'alice', name: 'Alice' },
+    content: id,
+    timestampMs: 1,
+    reactions: [],
+    attachments: [{ id: `${id}-file`, url: `https://files.test/${id}`, displayName: 'file', onLoadError: () => {} }],
+    isOwn: false,
+    ...extra,
+  });
+  const renderThread = (messages: ChatMessage[]) => {
+    const props = { conversationId: 'conversation', roomId: 'room', attachmentsAllowed: true, messagesLoading: false };
+    const view = render(<ConversationThread {...props} messages={messages} sendEvent={vi.fn()} />);
+    return (next: ChatMessage[]) =>
+      view.rerender(<ConversationThread {...props} messages={next} sendEvent={vi.fn()} />);
+  };
+
+  it('keeps the object of every message that did not change when a new one arrives', () => {
+    const update = renderThread([message('$a'), message('$b')]);
+    const [a, b] = renderedView().messages;
+    update([message('$a'), message('$b'), message('$c')]);
+    const [keptA, keptB, c] = renderedView().messages;
+    expect(keptA).toBe(a);
+    expect(keptB).toBe(b);
+    expect(c.id).toBe('$c');
+  });
+
+  it('hands on the same list when no message changed', () => {
+    const update = renderThread([message('$a')]);
+    const shown = renderedView().messages;
+    update([message('$a')]);
+    expect(renderedView().messages).toBe(shown);
+  });
+
+  it('hands on the new object of a message that was edited, reacted to, or whose attachment is retried', () => {
+    const update = renderThread([message('$a'), message('$b'), message('$c')]);
+    const before = renderedView().messages;
+    const edited = message('$a', { content: 'edited' });
+    const reacted = message('$b', { reactions: [{ emoji: '👍', count: 1, hasReacted: true }] });
+    const retried = message('$c', {
+      attachments: [{ id: '$c-file', url: 'https://files.test/$c', displayName: 'file', retryKey: 1 }],
+    });
+    update([edited, reacted, retried]);
+    expect(renderedView().messages).toEqual([edited, reacted, retried]);
+    for (const [index, shown] of renderedView().messages.entries()) expect(shown).not.toBe(before[index]);
   });
 });

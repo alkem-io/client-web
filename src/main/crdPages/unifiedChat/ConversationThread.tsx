@@ -1,6 +1,8 @@
+import { isEqualWith } from 'lodash-es';
 import { type ComponentProps, useRef, useState } from 'react';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { ChatThreadView } from '@/crd/components/chat/ChatThreadView';
+import type { ChatMessage } from '@/crd/components/chat/types';
 import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
 import { type SendEvent, useConversationAttachments } from './attachments/useConversationAttachments';
 import { useConversationStorageConfig } from './attachments/useConversationStorageConfig';
@@ -19,6 +21,23 @@ type Props = Omit<
 };
 
 /**
+ * `next`, with the object of `previous` for every message that did not change, and `previous` itself when none did.
+ * An attachment's `onLoadError` is new on every render, and what it does is fixed by the attachment and its message.
+ */
+const keepUnchanged = (previous: ChatMessage[], next: ChatMessage[]): ChatMessage[] => {
+  const byId = new Map(previous.map(message => [message.id, message]));
+  const kept = next.map(message => {
+    const old = byId.get(message.id);
+    return old && isEqualWith(old, message, (_a, _b, key) => (key === 'onLoadError' ? true : undefined))
+      ? old
+      : message;
+  });
+  return kept.length === previous.length && kept.every((message, index) => message === previous[index])
+    ? previous
+    : kept;
+};
+
+/**
  * The connector keys this component by conversation, giving each draft and reply its own lifetime.
  * The draft is read here and not in the connector: it changes on every keystroke, and whatever reads it
  * renders again, which for the connector means rebuilding every message of the thread.
@@ -32,6 +51,10 @@ export function ConversationThread({
   ...view
 }: Props) {
   const { getDraft, setDraft, clearDraft } = useConversationDrafts();
+  // Every render of the connector maps every message anew; a row renders again only for a message that changed.
+  const [messages, setMessages] = useState(view.messages);
+  const shown = keepUnchanged(messages, view.messages);
+  if (shown !== messages) setMessages(shown);
   const { storageConfig } = useConversationStorageConfig(attachmentsAllowed ? conversationId : undefined);
   const files = useConversationAttachments(
     attachmentsAllowed ? storageConfig : undefined,
@@ -46,7 +69,7 @@ export function ConversationThread({
   };
   const replyEnabled = Boolean(canReply) && files.attachments.length === 0;
   // A message that has gone from the thread is no longer replied to.
-  const replyTarget = replyEnabled ? view.messages.find(message => message.id === replyToEventId) : undefined;
+  const replyTarget = replyEnabled ? shown.find(message => message.id === replyToEventId) : undefined;
 
   // The draft and the reply leave the composer together and, when the send is not confirmed, come back
   // together, unless the reader has chosen or cancelled a reply since: that later choice stands.
@@ -74,6 +97,7 @@ export function ConversationThread({
   return (
     <ChatThreadView
       {...view}
+      messages={shown}
       // The iOS shell opens every `_blank` link in Safari, whose separate cookie jar would leave
       // a link back to the platform signed out, so in the app those stay in the WebView.
       newTabLinks={isAppMode() ? 'external' : 'all'}
