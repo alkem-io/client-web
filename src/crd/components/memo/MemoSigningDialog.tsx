@@ -36,6 +36,8 @@ export type MemoSigningStage =
   | 'failed'
   | 'expired'
   | 'prepare-error'
+  | 'pdf-certified-no-changes'
+  | 'pdf-cosigning-not-available'
   | 'continue-error'
   | 'return-error';
 

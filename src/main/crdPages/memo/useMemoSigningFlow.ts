@@ -1,3 +1,4 @@
+import { ApolloError } from '@apollo/client/errors';
 import { useRef, useState } from 'react';
 import type { MemoSigningStage } from '@/crd/components/memo/MemoSigningDialog';
 import { type MemoSigningOrigin, writeMemoSigningReturnRecord } from '@/main/ui/layout/memoSigningReturnStorage';
@@ -12,6 +13,25 @@ type UseMemoSigningFlowOptions = {
   navigate: (url: string) => void;
   returnContext?: MemoSigningOrigin;
 };
+
+function preparationErrorStage(error: unknown): MemoSigningStage {
+  if (error instanceof ApolloError) {
+    for (const { extensions } of error.graphQLErrors) {
+      if (extensions?.code === 'PDF_COSIGNING_NOT_AVAILABLE') return 'pdf-cosigning-not-available';
+      const details = extensions?.details;
+      if (
+        extensions?.code === 'VALIDATION' &&
+        typeof details === 'object' &&
+        details !== null &&
+        'code' in details &&
+        details.code === 'PDF_CERTIFIED_NO_CHANGES'
+      ) {
+        return 'pdf-certified-no-changes';
+      }
+    }
+  }
+  return 'prepare-error';
+}
 
 export function useMemoSigningFlow({
   documentId,
@@ -33,8 +53,8 @@ export function useMemoSigningFlow({
       await requestDurability?.();
       setAttempt(await requestSignature(documentId));
       setStage('preview');
-    } catch {
-      setStage('prepare-error');
+    } catch (error) {
+      setStage(preparationErrorStage(error));
     } finally {
       preparing.current = false;
     }
