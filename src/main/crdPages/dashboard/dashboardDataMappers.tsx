@@ -204,7 +204,7 @@ function resolveActivity(activity: ActivityEntry, t: TFunction): ResolvedActivit
     }
     case ActivityEventType.CalloutWhiteboardCreated:
     case ActivityEventType.CalloutWhiteboardContentModified: {
-      const name = activity.whiteboard?.profile?.displayName ?? '';
+      const name = activity.whiteboard?.profile?.displayName || iconLabel;
       return {
         icon: <Presentation aria-hidden="true" className={ICON_CLASS} />,
         iconLabel,
@@ -215,7 +215,7 @@ function resolveActivity(activity: ActivityEntry, t: TFunction): ResolvedActivit
       };
     }
     case ActivityEventType.CalloutMemoCreated: {
-      const name = activity.memo?.profile?.displayName ?? '';
+      const name = activity.memo?.profile?.displayName || iconLabel;
       return {
         icon: <StickyNote aria-hidden="true" className={ICON_CLASS} />,
         iconLabel,
@@ -379,7 +379,11 @@ const toActivityEntry = (activity: NativeActivity): ActivityEntry => {
     activity.parentPost?.about.displayName ??
     subject?.actorAbout?.displayName;
   const profile = toProfile(name, subject?.url);
-  const parentPost: NativeActivitySubject['parentPost'] = subject?.parentPost ?? activity.parentPost?.parentPost;
+  const holdingPost = activity.parentPost;
+  const parentPost: NativeActivitySubject['parentPost'] =
+    subject?.parentPost ??
+    holdingPost?.parentPost ??
+    (holdingPost?.parentPost === null || subject?.documentAbout ? holdingPost : undefined);
   const parent = parentPost ? toProfile(parentPost.about.displayName ?? '', parentPost.url) : undefined;
   const entry: ActivityEntry = {
     id: activity.id,

@@ -123,6 +123,42 @@ describe('mapNativeActivityToFeedItems (Query.activity → feed entries)', () =>
     ).toMatchObject({ titlePlain: 'Meeting notes', titleHref: notesUrl, contextName: 'Notes' });
   });
 
+  it.each([
+    ['whiteboard-created', 'CALLOUT_WHITEBOARD_CREATED'],
+    ['memo-created', 'CALLOUT_MEMO_CREATED'],
+  ])('uses the activity label for %s when its document and post names are unavailable', (type, label) => {
+    const subject = { __typename: 'Document' as const, id: 'hidden-name', entityType: 'document', documentAbout: null };
+    expect(map(activity(type, subject, null, null))).toMatchObject({
+      title: `activity.iconLabel.${label}`,
+      titlePlain: `activity.iconLabel.${label}`,
+    });
+  });
+
+  it('uses the holding callout as context for a framing whiteboard', () => {
+    const subject = { __typename: 'Document' as const, id: 'framing', entityType: 'document', documentAbout: null };
+    const callout = { id: 'callout', about: { displayName: 'Ideas' }, parentPost: null };
+    expect(map(activity('whiteboard-content-modified', subject, null, callout))).toMatchObject({
+      titlePlain: 'Ideas',
+      contextName: 'Ideas',
+    });
+  });
+
+  it('keeps a standalone document’s name and uses its holding callout as context', () => {
+    const subject = {
+      __typename: 'Document' as const,
+      id: 'document',
+      entityType: 'document',
+      url: '/document',
+      documentAbout: { displayName: 'Meeting notes' },
+    };
+    const callout = { id: 'callout', about: { displayName: 'Notes' } };
+    expect(map(activity('memo-created', subject, null, callout))).toMatchObject({
+      titlePlain: 'Meeting notes',
+      titleHref: '/document',
+      contextName: 'Notes',
+    });
+  });
+
   it('comments and updates whose text is not read show their activity label, never a blank title', () => {
     expect(map(activity('post-comment', post('/r', 'Response')))).toMatchObject({
       title: 'activity.iconLabel.CALLOUT_POST_COMMENT',
