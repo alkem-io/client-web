@@ -180,7 +180,8 @@ type MessageOptions = {
   currentUserId: string | undefined;
   /** The thread's loaded messages by id, where a reply finds the message it quotes. */
   loadedMessages: ReadonlyMap<string, ConversationMessage>;
-  replyPreviews?: ReadonlyMap<string, string>;
+  /** Excerpts of parents that are not loaded; `null` while one is still being looked up. */
+  replyPreviews?: ReadonlyMap<string, string | null>;
 };
 
 /** Quote a loaded parent first, then use an authorized room-context excerpt. */
@@ -195,6 +196,7 @@ const replyToOf = (
   if (!parent) {
     const id = message.replyTo.eventId;
     const excerpt = replyPreviews?.get(id);
+    if (excerpt === null) return { id, isLoading: true };
     return excerpt === undefined ? { id, isMissing: true } : { id, excerpt };
   }
   return {

@@ -92,6 +92,7 @@
   "thread": {
     "back": "Terug naar gesprekken",
     "loading": "Berichten laden",
+    "loadingOlder": "Oudere berichten laden",
     "jumpToLatest": "Naar de nieuwste berichten",
     "addReaction": "Reactie toevoegen",
     "options": "Chatopties",
@@ -104,6 +105,7 @@
     "cancel": "Antwoord annuleren",
     "inReplyTo": "Als antwoord op",
     "missing": "Oorspronkelijk bericht niet beschikbaar",
+    "loading": "Oorspronkelijk bericht laden…",
     "attachment": "Bijlage"
   },
   "sendConfirmation": {
