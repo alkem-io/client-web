@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import { GroupSettingsDialog } from './GroupSettingsDialog';
 import { NewChatDialog } from './NewChatDialog';
+import type { GroupNameIssue } from './types';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -14,6 +15,8 @@ const renderDialog = (searchQuery = '', searchResults: { id: string; displayName
       open={true}
       onOpenChange={vi.fn()}
       displayName="Team"
+      name="Team"
+      onNameChange={vi.fn()}
       members={[
         { id: 'me', name: 'Me', isCurrentUser: true, presence: 'online', statusMessage: 'Focusing' },
         { id: 'ann', name: 'Ann', presence: 'busy', statusMessage: 'Back at 3' },
@@ -61,16 +64,28 @@ describe('GroupSettingsDialog members', () => {
   });
 });
 
+// The rules that decide `nameIssue` belong to the consumer; they are tested with the dialog in
+// `src/main/crdPages/unifiedChat/groupNameField.test.tsx`. These cover what the dialog renders for each state.
 describe('GroupSettingsDialog name', () => {
-  const renderName = ({ displayName = 'Team', hasPhoto = false, avatarDirty = false } = {}) => {
+  const renderName = ({
+    displayName = 'Team',
+    name = displayName,
+    nameIssue,
+  }: {
+    displayName?: string;
+    name?: string;
+    nameIssue?: GroupNameIssue;
+  } = {}) => {
     const onSave = vi.fn();
+    const onNameChange = vi.fn();
     render(
       <GroupSettingsDialog
         open={true}
         onOpenChange={vi.fn()}
         displayName={displayName}
-        hasPhoto={hasPhoto}
-        avatarDirty={avatarDirty}
+        name={name}
+        onNameChange={onNameChange}
+        nameIssue={nameIssue}
         members={[]}
         searchQuery=""
         onSearchChange={vi.fn()}
@@ -83,82 +98,53 @@ describe('GroupSettingsDialog name', () => {
     );
     const field = screen.getByLabelText('group.nameLabel');
     const save = screen.getByRole('button', { name: 'group.save' });
-    const type = (value: string) => fireEvent.change(field, { target: { value } });
-    return { onSave, field, save, type };
+    return { onSave, onNameChange, field, save };
   };
 
   test.each([
-    ['two characters', 'ab'],
-    ['two characters between spaces', '  ab  '],
-    ['129 characters', 'a'.repeat(129)],
-  ])('a name of %s is refused in the dialog and never sent', (_case, name) => {
-    const { onSave, field, save, type } = renderName();
-    type(name);
-    const error = screen.getByText('group.nameLengthError');
-    expect(field).toHaveAttribute('aria-invalid', 'true');
-    expect(field.getAttribute('aria-describedby')).toBe(error.id);
-    expect(save).toBeDisabled();
+    ['length', 'group.nameLengthError'],
+    ['photoNeedsName', 'group.namePhotoError'],
+  ] as const)(
+    'a name with the issue %s shows its error, is marked invalid and cannot be saved',
+    (nameIssue, message) => {
+      const { onSave, field, save } = renderName({ name: 'ab', nameIssue });
+      const error = screen.getByText(message);
+      expect(error).toHaveAttribute('role', 'alert');
+      expect(field).toHaveAttribute('aria-invalid', 'true');
+      expect(field.getAttribute('aria-describedby')).toBe(error.id);
+      expect(screen.queryByText('group.nameHint')).not.toBeInTheDocument();
+      expect(save).toBeDisabled();
+      save.click();
+      expect(onSave).not.toHaveBeenCalled();
+    }
+  );
+
+  test('a name without an issue is shown in the field and saved as it stands', () => {
+    const { onSave, field, save } = renderName({ name: ' New name ' });
+    expect(field).toHaveValue(' New name ');
+    expect(field).not.toHaveAttribute('aria-invalid');
+    expect(field).not.toHaveAttribute('aria-describedby');
+    expect(save).toBeEnabled();
     save.click();
-    expect(onSave).not.toHaveBeenCalled();
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(' New name ');
+  });
+
+  test('typing reports the new value and leaves the field as the consumer set it', () => {
+    const { onNameChange, field } = renderName();
+    fireEvent.change(field, { target: { value: 'Crew' } });
+    expect(onNameChange).toHaveBeenCalledExactlyOnceWith('Crew');
+    expect(field).toHaveValue('Team');
   });
 
   test.each([
-    ['three characters', 'abc'],
-    ['128 characters', 'a'.repeat(128)],
-    // Length is counted in characters, as the server counts it, not in UTF-16 units.
-    ['three emoji', '😀😀😀'],
-  ])('a name of %s is saved', (_case, name) => {
-    const { onSave, field, save, type } = renderName();
-    type(name);
-    expect(field).not.toHaveAttribute('aria-invalid');
-    expect(screen.queryByText('group.nameLengthError')).not.toBeInTheDocument();
-    expect(save).toBeEnabled();
-    save.click();
-    expect(onSave).toHaveBeenCalledExactlyOnceWith(name);
-  });
-
-  test('clearing the name of a group without a photo is saved as an empty name', () => {
-    const { onSave, save, type } = renderName();
-    type('');
-    expect(screen.getByText('group.nameHint')).toBeInTheDocument();
-    expect(save).toBeEnabled();
-    save.click();
-    expect(onSave).toHaveBeenCalledExactlyOnceWith('');
-  });
-
-  test('clearing the name of a group with a photo is refused, because the photo needs a name', () => {
-    const { onSave, field, save, type } = renderName({ hasPhoto: true });
-    type('   ');
-    const error = screen.getByText('group.namePhotoError');
-    expect(field).toHaveAttribute('aria-invalid', 'true');
-    expect(field.getAttribute('aria-describedby')).toBe(error.id);
-    expect(save).toBeDisabled();
-    save.click();
-    expect(onSave).not.toHaveBeenCalled();
-  });
-
-  test('an unnamed group cannot be given a photo until it has a name', () => {
-    const { onSave, save, type } = renderName({ displayName: '', hasPhoto: true, avatarDirty: true });
-    expect(screen.getByText('group.namePhotoError')).toBeInTheDocument();
-    expect(save).toBeDisabled();
-    save.click();
-    expect(onSave).not.toHaveBeenCalled();
-    type('Team');
-    expect(screen.queryByText('group.namePhotoError')).not.toBeInTheDocument();
-    expect(save).toBeEnabled();
-  });
-
-  test('an empty name field says that the group then shows the names of its members', () => {
-    const { field } = renderName({ displayName: '' });
+    ['empty', ''],
+    ['only spaces', '   '],
+  ])('a name that is %s and has no issue says that the group then shows the names of its members', (_case, name) => {
+    const { field, save } = renderName({ name });
     const hint = screen.getByText('group.nameHint');
+    expect(hint).not.toHaveAttribute('role');
     expect(field.getAttribute('aria-describedby')).toBe(hint.id);
     expect(field).not.toHaveAttribute('aria-invalid');
-  });
-
-  test('a named group shows neither the hint nor an error', () => {
-    const { field, save } = renderName();
-    expect(screen.queryByText('group.nameHint')).not.toBeInTheDocument();
-    expect(field).not.toHaveAttribute('aria-describedby');
     expect(save).toBeEnabled();
   });
 });

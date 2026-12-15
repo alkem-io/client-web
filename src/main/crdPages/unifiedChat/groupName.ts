@@ -1,4 +1,4 @@
-export type GroupNameIssue = 'length' | 'photoNeedsName';
+import type { GroupNameIssue } from '@/crd/components/chat/types';
 
 const minLength = 3;
 const maxLength = 128;

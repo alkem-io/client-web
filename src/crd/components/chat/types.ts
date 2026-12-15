@@ -3,6 +3,9 @@ import type { CommentAuthor, CommentReaction, MessageAttachment } from '@/crd/co
 /** A person's availability, 'busy' meaning in a call; 'unknown' renders nothing, never a fake 'offline'. */
 export type ChatPresence = 'online' | 'away' | 'offline' | 'busy' | 'unknown';
 
+/** Why a group name cannot be saved: it is too short or too long, or the group has a photo and so needs a name. */
+export type GroupNameIssue = 'length' | 'photoNeedsName';
+
 /** A message author, with what the avatar popover shows. */
 export type ChatAuthor = CommentAuthor & {
   presence?: ChatPresence;
