@@ -10,8 +10,7 @@ export type StartDirectChatResult = {
 
 export async function openNativeConversation(
   client: MatrixClient | null,
-  inviteeIds: readonly string[],
-  name?: string
+  inviteeIds: readonly string[]
 ): Promise<string> {
   if (!client) {
     throw new Error('Messaging is not connected.');
@@ -51,11 +50,8 @@ export async function openNativeConversation(
 
   let created: Awaited<ReturnType<MatrixClient['createRoom']>>;
   try {
-    created = await client.createRoom({
-      is_direct: isDirect,
-      invite,
-      ...(isDirect ? {} : { name }),
-    });
+    // A room is created without a name: a name is stored only when someone sets one.
+    created = await client.createRoom({ is_direct: isDirect, invite });
   } catch (error) {
     // A sync may have delivered the direct room during a competing create.
     const concurrentRoom = existingDirectRoom();

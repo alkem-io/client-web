@@ -128,7 +128,7 @@ describe('native conversation creation', () => {
     expect(onCreated).toHaveBeenCalledWith(room, room);
   });
 
-  test('the new-chat dialog creates a named group with canonical Matrix invitees', async () => {
+  test('the new-chat dialog creates a group with canonical Matrix invitees and no stored name', async () => {
     const onCreated = vi.fn();
     const { result } = renderHook(() => useNewChat(onCreated));
 
@@ -144,7 +144,6 @@ describe('native conversation creation', () => {
     expect(mockCreateRoom).toHaveBeenCalledWith({
       invite: [`@${first}:${server}`, `@${second}:${server}`],
       is_direct: false,
-      name: 'Ada, Lin',
     });
     expect(onCreated).toHaveBeenCalledWith(room, room);
     expect(result.current.open).toBe(false);
