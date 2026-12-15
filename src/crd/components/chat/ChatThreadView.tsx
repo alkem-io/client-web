@@ -518,13 +518,17 @@ function ThreadRow({
           {time.clock(ms)}
         </div>
       )}
-      <div data-row-id={hasTime ? message.id : undefined} className="flex flex-col">
+      {/* The gap to the row above is this element's margin, so the row's top edge is where its message starts. */}
+      <div
+        data-row-id={hasTime ? message.id : undefined}
+        className={cn('flex flex-col', message.call || isFirstOfGroup ? 'mt-3' : 'mt-0.5')}
+      >
         {message.call ? (
           <div
             data-chat-message={true}
             data-testid="chat-call-row"
             className={cn(
-              'mt-3 flex items-center gap-1.5 self-center rounded-full border px-2.5 py-0.5 text-caption',
+              'flex items-center gap-1.5 self-center rounded-full border px-2.5 py-0.5 text-caption',
               message.call.kind === 'missed'
                 ? 'border-destructive text-destructive'
                 : 'border-border text-muted-foreground'
@@ -562,11 +566,7 @@ function ThreadRow({
             data-chat-message={true}
             data-message-id={message.id}
             onPointerUp={onTap(message.id)}
-            className={cn(
-              'flex flex-col rounded-lg transition-colors duration-700',
-              isFirstOfGroup ? 'mt-3' : 'mt-0.5',
-              highlighted && 'bg-primary/10'
-            )}
+            className={cn('flex flex-col rounded-lg transition-colors duration-700', highlighted && 'bg-primary/10')}
           >
             <span className="sr-only">{time.exact(ms)}</span>
             {bubble}
@@ -585,7 +585,7 @@ function ThreadRow({
             )}
           </div>
         ) : (
-          <div data-chat-message={true} className={cn('flex flex-col', isFirstOfGroup ? 'mt-3' : 'mt-0.5')}>
+          <div data-chat-message={true} className="flex flex-col">
             {bubble}
           </div>
         )}
