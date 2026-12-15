@@ -11,7 +11,9 @@ export type MapCollaboraFooterParams = {
   connectionStatus: CollaboraConnectionStatus;
   saveStatus: CollaboraSaveStatus;
   connectedUsers: CollaboraConnectedUser[];
-  isAuthenticated: boolean;
+  // The session check answered that nobody is signed in. Not the same as "not authenticated": while that
+  // check is pending or unreachable the user may well be signed in, and must not be told to sign in.
+  signedOut: boolean;
   hasEditPrivilege: boolean;
   isContribution: boolean;
   hasDeletePrivileges: boolean;
@@ -29,7 +31,6 @@ export type CollaboraFooterMappedProps = {
   saveStatus: CollaboraSaveStatus;
   memberCount: number;
   connectedUsers: CollaboraConnectedUser[];
-  isGuest: boolean;
   readonlyReason: CollaboraReadonlyReason;
   onDelete?: () => void;
   /** True once the session is in a hard disconnect (or terminal) state — drives the banner. */
@@ -53,7 +54,7 @@ export type CollaboraFooterMappedProps = {
 
 /**
  * Mirrors `mapMemoFooterProps` for Collabora documents. The readonly reason is derived
- * from the iframe's connection state first, then from authentication and client-side
+ * from the iframe's connection state first, then from a definite signed-out answer and client-side
  * privilege — Collabora doesn't give the embedder a synced/isReadOnly flag, so privilege
  * is the authoritative client signal for whether edits will be accepted.
  *
@@ -65,7 +66,7 @@ export function mapCollaboraFooterProps(params: MapCollaboraFooterParams): Colla
     connectionStatus,
     saveStatus,
     connectedUsers,
-    isAuthenticated,
+    signedOut,
     hasEditPrivilege,
     isContribution,
     hasDeletePrivileges,
@@ -83,16 +84,15 @@ export function mapCollaboraFooterProps(params: MapCollaboraFooterParams): Colla
   const reconnecting = connectionStatus === 'reconnecting';
   // Edit-capable session whose work wasn't confirmed saved at the drop → warn about loss. Not
   // for a terminal state (document gone / access revoked) — there's nothing to recover.
-  const changesAtRisk = disconnected && !terminal && isAuthenticated && hasEditPrivilege && saveStatus !== 'saved';
+  const changesAtRisk = disconnected && !terminal && !signedOut && hasEditPrivilege && saveStatus !== 'saved';
 
   return {
     saveStatus,
     memberCount: connectedUsers.length,
     connectedUsers,
-    isGuest: !isAuthenticated,
     readonlyReason: resolveReadonlyReason({
       connectionStatus,
-      isAuthenticated,
+      signedOut,
       hasEditPrivilege,
       contentUpdatePolicy,
       myMembershipStatus,
@@ -109,7 +109,7 @@ export function mapCollaboraFooterProps(params: MapCollaboraFooterParams): Colla
 
 type ResolveReadonlyReasonParams = {
   connectionStatus: CollaboraConnectionStatus;
-  isAuthenticated: boolean;
+  signedOut: boolean;
   hasEditPrivilege: boolean;
   contentUpdatePolicy?: ContentUpdatePolicy;
   myMembershipStatus?: CommunityMembershipStatus | string;
@@ -117,7 +117,7 @@ type ResolveReadonlyReasonParams = {
 
 function resolveReadonlyReason({
   connectionStatus,
-  isAuthenticated,
+  signedOut,
   hasEditPrivilege,
   contentUpdatePolicy,
   myMembershipStatus,
@@ -126,7 +126,7 @@ function resolveReadonlyReason({
   // dedicated disconnect banner owns the messaging, so no readonly reason is shown.
   if (connectionStatus === 'connecting' || connectionStatus === 'reconnecting') return 'connecting';
   if (connectionStatus === 'disconnected' || connectionStatus === 'terminal') return null;
-  if (!isAuthenticated) return 'unauthenticated';
+  if (signedOut) return 'unauthenticated';
   if (hasEditPrivilege) return null;
   if (
     contentUpdatePolicy === ContentUpdatePolicy.Contributors &&

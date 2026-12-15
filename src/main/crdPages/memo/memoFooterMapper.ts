@@ -9,7 +9,9 @@ type MapMemoFooterParams = {
   connectionStatus: CollabStatus;
   saveStatus?: CollaborationSave;
   synced: boolean;
-  isAuthenticated: boolean;
+  // The session check answered that nobody is signed in. Not the same as "not authenticated": while that
+  // check is pending or unreachable the user may well be signed in, and must not be told to sign in.
+  signedOut: boolean;
   isReadOnly: boolean;
   // Why the collaboration service made this connection read-only (e.g. the single-editor licence).
   readOnlyCode?: ReadOnlyCode;
@@ -32,7 +34,6 @@ type MemoFooterMappedProps = {
   saveStatus?: CollaborationSave;
   memberCount: number;
   connectedUsers: ConnectedUser[];
-  isGuest: boolean;
   readonlyReason: ReadonlyReason;
   onDelete?: () => void;
 };
@@ -53,7 +54,7 @@ export function mapMemoFooterProps(params: MapMemoFooterParams): MemoFooterMappe
     connectionStatus,
     saveStatus,
     synced,
-    isAuthenticated,
+    signedOut,
     isReadOnly,
     readOnlyCode,
     memberCount,
@@ -73,10 +74,9 @@ export function mapMemoFooterProps(params: MapMemoFooterParams): MemoFooterMappe
     saveStatus,
     memberCount,
     connectedUsers,
-    isGuest: !isAuthenticated,
     readonlyReason: resolveReadonlyReason({
       synced,
-      isAuthenticated,
+      signedOut,
       isReadOnly,
       readOnlyCode,
       contentUpdatePolicy,
@@ -89,7 +89,7 @@ export function mapMemoFooterProps(params: MapMemoFooterParams): MemoFooterMappe
 
 type ResolveReadonlyReasonParams = {
   synced: boolean;
-  isAuthenticated: boolean;
+  signedOut: boolean;
   isReadOnly: boolean;
   readOnlyCode?: ReadOnlyCode;
   contentUpdatePolicy?: UpdatePolicy;
@@ -103,7 +103,7 @@ type ResolveReadonlyReasonParams = {
  */
 function resolveReadonlyReason({
   synced,
-  isAuthenticated,
+  signedOut,
   isReadOnly,
   readOnlyCode,
   contentUpdatePolicy,
@@ -111,7 +111,7 @@ function resolveReadonlyReason({
   myMembershipStatus,
 }: ResolveReadonlyReasonParams): ReadonlyReason {
   if (!synced) return 'connecting';
-  if (!isAuthenticated) return 'unauthenticated';
+  if (signedOut) return 'unauthenticated';
   if (!isReadOnly) return null;
   // The user may edit, but the collaboration room is occupied (parity with the whiteboard footer):
   // single-editor licence, or the multi-editor maximum is reached.

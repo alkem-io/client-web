@@ -1,4 +1,4 @@
-import { Globe, Trash2, Users, Wifi, WifiOff } from 'lucide-react';
+import { Trash2, Users, Wifi, WifiOff } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { CollabStatus } from '@/crd/forms/markdown/collabProviderTypes';
@@ -37,7 +37,6 @@ type MemoCollabFooterProps = {
   saveErrorLabel?: string;
   memberCount: number;
   connectedUsers?: ConnectedUser[];
-  isGuest?: boolean;
   readonlyReason: ReadonlyReason;
   /** The memo owner (`createdBy`), used to render an owner link in the policy-locked message. */
   owner?: { name: string; url?: string };
@@ -56,7 +55,6 @@ export function MemoCollabFooter({
   saveErrorLabel,
   memberCount,
   connectedUsers = [],
-  isGuest,
   readonlyReason,
   owner,
   onDelete,
@@ -170,12 +168,6 @@ export function MemoCollabFooter({
           <div className="flex items-center gap-1 text-caption text-muted-foreground">
             <Users className="size-3.5" aria-hidden="true" />
             <span>{t('memo.footer.membersOnline', { count: memberCount })}</span>
-          </div>
-        )}
-        {isGuest && (
-          <div className="flex items-center gap-1 border border-destructive rounded px-2 py-1 text-destructive">
-            <Globe className="size-3.5" aria-hidden="true" />
-            <span className="text-caption">{t('memo.footer.guestWarning')}</span>
           </div>
         )}
       </div>

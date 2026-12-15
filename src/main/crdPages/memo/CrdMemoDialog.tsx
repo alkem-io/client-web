@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { AuthorizationPrivilege, SpaceLevel } from '@/core/apollo/generated/graphql-schema';
 import { useRenameMemoDocumentMutation } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useAuthenticationContext } from '@/core/auth/authentication/hooks/useAuthenticationContext';
+import { useSignedOut } from '@/core/auth/authentication/hooks/useSignedOut';
 import { useRegisterFullscreenEditor } from '@/core/ui/fullscreen/FullscreenEditorContext';
 import { useFullscreen } from '@/core/ui/fullscreen/useFullscreen';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -87,6 +88,7 @@ export function CrdMemoDialog({
   const metadata = useDocumentCollaborationMetadata(open ? memoId : undefined);
   const editorRef = useRef<Editor | null>(null);
   const { isAuthenticated } = useAuthenticationContext();
+  const signedOut = useSignedOut();
   const { spaceLevel = SpaceLevel.L0 } = useUrlResolver();
   const { space } = useSpace();
   const { subspace } = useSubSpace();
@@ -240,7 +242,7 @@ export function CrdMemoDialog({
     connectionStatus,
     saveStatus: lifecycle.kind === 'active' ? lifecycle.save : undefined,
     synced,
-    isAuthenticated,
+    signedOut,
     isReadOnly,
     readOnlyCode,
     memberCount,

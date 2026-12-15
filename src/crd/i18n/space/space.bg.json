@@ -764,7 +764,6 @@
       "connectedUsersLabel": "Свързани потребители",
       "moreConnectedUsers_one": "Още {{count}} свързан потребител",
       "moreConnectedUsers_other": "Още {{count}} свързани потребители",
-      "guestWarning": "Редактирате като гост",
       "delete": "Изтриване на бележка",
       "readonlyReason": {
         "connecting": "Свързване със сървиса за сътрудничество…",
@@ -921,7 +920,6 @@
       "connectedUsersLabel": "Свързани потребители",
       "moreConnectedUsers_one": "още {{count}} свързан потребител",
       "moreConnectedUsers_other": "още {{count}} свързани потребители",
-      "guestWarning": "Редактирате като гост",
       "delete": "Изтриване на документа",
       "readonlyReason": {
         "connecting": "Свързване с услугата за съвместна работа…",

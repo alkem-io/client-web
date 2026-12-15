@@ -764,7 +764,6 @@
       "connectedUsersLabel": "Verbonden gebruikers",
       "moreConnectedUsers_one": "{{count}} extra verbonden gebruiker",
       "moreConnectedUsers_other": "{{count}} extra verbonden gebruikers",
-      "guestWarning": "Je bewerkt als gast",
       "delete": "Memo verwijderen",
       "readonlyReason": {
         "connecting": "Verbinden met de samenwerkingsservice…",
@@ -921,7 +920,6 @@
       "connectedUsersLabel": "Verbonden gebruikers",
       "moreConnectedUsers_one": "{{count}} andere verbonden gebruiker",
       "moreConnectedUsers_other": "{{count}} andere verbonden gebruikers",
-      "guestWarning": "Je bewerkt als gast",
       "delete": "Document verwijderen",
       "readonlyReason": {
         "connecting": "Verbinden met de samenwerkingsdienst…",
