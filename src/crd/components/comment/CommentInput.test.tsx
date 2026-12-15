@@ -2,7 +2,6 @@ import { createEvent, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { draftMentionTarget } from './mentionMarkup';
 import type { ComposerAttachment } from './types';
 
 const screenSize = vi.hoisted(() => ({ isSmallScreen: false, isMediumScreen: false, isLargeScreen: true }));
@@ -35,9 +34,9 @@ const { CommentInput } = await import('./CommentInput');
 
 const getTextarea = () => screen.getByRole('textbox') as HTMLTextAreaElement;
 
-test('mention markup keeps its actor ID without consuming visible characters', () => {
-  const target = draftMentionTarget('/user/ann', '11111111-1111-4111-8111-111111111111');
-  const draft = `hi [@Ann](${target})`;
+test('mention markup keeps its actor ID and escaped name without consuming visible characters', () => {
+  // The textarea shows `hi @A]n`: seven characters.
+  const draft = 'hi [@A\\]n](11111111-1111-4111-8111-111111111111)';
   const onValueChange = vi.fn();
   const props = { onSubmit: vi.fn(), onValueChange, mentionSearch: vi.fn(), maxLength: 8 };
   const { rerender } = render(<CommentInput {...props} value={draft} />);
@@ -53,6 +52,30 @@ test('mention markup keeps its actor ID without consuming visible characters', (
   fireEvent.click(insertMention);
   expect(screen.getByText('8/8')).toBeInTheDocument();
   expect(onValueChange).toHaveBeenCalledTimes(1);
+});
+
+test('a picked mention is written as the escaped name and the actor id, and shown by its name', async () => {
+  const actor = '11111111-1111-4111-8111-111111111111';
+  const mentionSearch = vi.fn(async () => [{ id: actor, displayName: 'Neil [x]' }]);
+  const onSubmit = vi.fn();
+  render(<CommentInput onSubmit={onSubmit} mentionSearch={mentionSearch} />);
+
+  fireEvent.change(getTextarea(), { target: { value: '@ne', selectionStart: 3, selectionEnd: 3 } });
+  fireEvent.select(getTextarea());
+  fireEvent.click(await screen.findByText('Neil [x]'));
+
+  expect(getTextarea().value).toBe('@Neil [x] ');
+  fireEvent.keyDown(getTextarea(), { key: 'Enter' });
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith(`[@Neil [x\\]](${actor})`);
+});
+
+test('a stopped send asks for the mention to be picked again, in place of any attachment error', () => {
+  const props = { onSubmit: vi.fn(), mentionSearch: vi.fn(), attachmentsEnabled: true, attachmentError: 'Too big' };
+  const { rerender } = render(<CommentInput {...props} />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Too big');
+
+  rerender(<CommentInput {...props} mentionUnresolved={true} />);
+  expect(screen.getByRole('alert')).toHaveTextContent('comments.mentionUnresolved');
 });
 
 const typeAndSubmitWithEnter = (text: string) => {

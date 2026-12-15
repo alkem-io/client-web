@@ -1032,6 +1032,7 @@
     "deleteConfirmDescription": "Möchten Sie diesen Kommentar wirklich löschen?",
     "addComment": "Kommentar hinzufügen...",
     "mention": "Jemanden erwähnen",
+    "mentionUnresolved": "Eine Erwähnung in dieser Nachricht wird nicht erkannt. Entferne sie und wähle die Person erneut aus der Liste.",
     "mentionVirtualContributor": "KI",
     "send": "Senden",
     "charCount": "{{count}}/{{max}}",

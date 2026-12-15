@@ -2,7 +2,6 @@ import { act, fireEvent, render } from '@testing-library/react';
 import { createClient, type MatrixClient } from 'matrix-js-sdk';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { draftMentionTarget } from '@/crd/components/comment/mentionMarkup';
 import { ConversationDraftsProvider, useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
 import { UnifiedChatPanelConnector } from './UnifiedChatPanelConnector';
 
@@ -119,6 +118,7 @@ type ThreadProps = {
   isSending: boolean;
   canReply?: boolean;
   mentionSearch?: unknown;
+  mentionUnresolved?: boolean;
   sendEvent: (text: string, attachmentUpload?: unknown, replyToEventId?: string) => Promise<boolean | undefined>;
   onAddReaction: (id: string, emoji: string) => void;
   onRemoveReaction: (id: string, e: string) => void;
@@ -295,10 +295,9 @@ describe('UnifiedChatPanelConnector replies', () => {
       await threadProps.sendEvent('and also');
     });
 
-    // The fourth argument is the mentioned members' Matrix ids.
     expect(view.handleSendMessage.mock.calls).toEqual([
-      ['yes', undefined, 'm1', []],
-      ['and also', undefined, undefined, []],
+      ['yes', undefined, 'm1'],
+      ['and also', undefined, undefined],
     ]);
   });
 });
@@ -310,21 +309,57 @@ describe('UnifiedChatPanelConnector mentions', () => {
     activeMatrix.client = null;
   });
 
-  it('sends a restored group draft with its selected actor and the original profile link', async () => {
+  const actor = '0b6f5a1e-2c3d-4e5f-8a9b-0c1d2e3f4a5b';
+
+  it('sends a group draft as the name, with its pill and its actor', async () => {
     state.conversations = [{ ...conversation, isGroup: true }];
-    const actor = '0b6f5a1e-2c3d-4e5f-8a9b-0c1d2e3f4a5b';
-    const restored = `hi [@Ann](${draftMentionTarget('/user/ann', actor)})`;
     activeMatrix.client = createClient({ baseUrl: 'https://matrix.test', userId: '@me:hs' });
     render(<UnifiedChatPanelConnector />);
 
     expect(mentions.rooms[mentions.rooms.length - 1]).toBe('room-1');
     expect(threadProps.mentionSearch).toBe(mentions.search);
     await act(async () => {
-      await threadProps.sendEvent(restored);
+      await threadProps.sendEvent(`hi [@Ann](${actor})`, undefined, 'm1');
     });
-    expect(view.handleSendMessage).toHaveBeenLastCalledWith('hi [@Ann](/user/ann)', undefined, undefined, [
-      `@${actor}:hs`,
-    ]);
+    expect(view.handleSendMessage).toHaveBeenLastCalledWith('hi @Ann', undefined, 'm1', {
+      formattedBody: `hi <a href="https://matrix.to/#/@${actor}:hs">Ann</a>`,
+      userIds: [`@${actor}:hs`],
+    });
+    expect(threadProps.mentionUnresolved).toBe(false);
+  });
+
+  it('sends a group message with no mention as plain text', async () => {
+    state.conversations = [{ ...conversation, isGroup: true }];
+    activeMatrix.client = createClient({ baseUrl: 'https://matrix.test', userId: '@me:hs' });
+    render(<UnifiedChatPanelConnector />);
+
+    await act(async () => {
+      await threadProps.sendEvent('hi **all**');
+    });
+    expect(view.handleSendMessage).toHaveBeenLastCalledWith('hi **all**', undefined, undefined, undefined);
+  });
+
+  it.each([
+    ['a draft saved in the old form', `hi [@Ann](/user/ann#alkemio-mention=${actor})`],
+    ['a mention that is not a picked actor', 'hi [@Ann](/user/ann)'],
+  ])('does not send %s, and asks to pick the mention again until the next send', async (_name, draft) => {
+    state.conversations = [{ ...conversation, isGroup: true }];
+    activeMatrix.client = createClient({ baseUrl: 'https://matrix.test', userId: '@me:hs' });
+    render(<UnifiedChatPanelConnector />);
+
+    let sent: unknown;
+    await act(async () => {
+      sent = await threadProps.sendEvent(draft);
+    });
+    expect(sent).toBe(false);
+    expect(view.handleSendMessage).not.toHaveBeenCalled();
+    expect(threadProps.mentionUnresolved).toBe(true);
+
+    await act(async () => {
+      await threadProps.sendEvent('hi Ann');
+    });
+    expect(view.handleSendMessage).toHaveBeenCalledOnce();
+    expect(threadProps.mentionUnresolved).toBe(false);
   });
 
   it('a 1:1 thread offers and sends no mentions even with a known profile link', async () => {
@@ -336,6 +371,6 @@ describe('UnifiedChatPanelConnector mentions', () => {
     await act(async () => {
       await threadProps.sendEvent('hi [@Ann](/user/ann)');
     });
-    expect(view.handleSendMessage).toHaveBeenLastCalledWith('hi [@Ann](/user/ann)', undefined, undefined, []);
+    expect(view.handleSendMessage).toHaveBeenLastCalledWith('hi [@Ann](/user/ann)', undefined, undefined);
   });
 });

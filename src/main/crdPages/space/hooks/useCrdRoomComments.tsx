@@ -8,6 +8,7 @@ import { useMatrixClient } from '@/core/matrix/activeClient';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { CommentInput } from '@/crd/components/comment/CommentInput';
 import { CommentThread } from '@/crd/components/comment/CommentThread';
+import { serializeMentions } from '@/crd/components/comment/mentionMarkup';
 import type { ContributorPreviewData } from '@/crd/components/contributor/ContributorHoverCard';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { useNow } from '@/crd/hooks/useNow';
@@ -67,10 +68,7 @@ export function useCrdRoomComments({
   const isAuthenticated = viewer?.session.authenticated;
   const user = viewer?.actor ?? undefined;
   const client = useMatrixClient();
-  const { searchMentions: mentionSearch, mentionedUsers } = useMentionableContributors(
-    open ? roomId : undefined,
-    client
-  );
+  const { searchMentions: mentionSearch } = useMentionableContributors(open ? roomId : undefined);
   const matrixRoomId = client && open ? nativeMatrixId(roomId, '!', client) : undefined;
   const timeline = useNativeRoomTimeline(open ? roomId : undefined);
   // Only hosts that offer Message ask the authors' Message verdict (FR-004).
@@ -166,12 +164,16 @@ export function useCrdRoomComments({
     imageOptions
   );
   const [deleteId, setDeleteId] = useState<string>();
+  // The composer whose last send was stopped because a mention in it is not a picked actor.
+  const [unresolvedMentionIn, setUnresolvedMentionIn] = useState<'comment' | 'reply'>();
+  const toMatrixUserId = (actorId: string) => (client ? nativeMatrixId(actorId, '@', client) : undefined);
   const reportFailure = () => notify(tMain('apollo.errors.network.generic'), 'error');
   const [send, sending] = useLoadingState(async (body: string, parentId?: string, upload?: UploadedRoomAttachment) => {
     if (!client || !matrixRoomId || !(parentId ? canReply : canComment)) return false;
     const root = parentId && (timeline.messages.find(message => message.eventId === parentId)?.threadRoot ?? parentId);
+    const message = serializeMentions(body, toMatrixUserId);
+    if (!message) return false;
     try {
-      const userIds = mentionedUsers(body);
       const content = {
         ...(upload?.externalReference
           ? {
@@ -181,9 +183,16 @@ export function useCrdRoomComments({
               // The sender's own copy is drawn from this content until sync returns the server's; without the type it is a file chip.
               info: { mimetype: upload.mimeType },
             }
-          : { msgtype: 'm.text' as MsgType.Text }),
-        body,
-        ...(userIds.length ? { 'm.mentions': { user_ids: userIds } } : {}),
+          : {
+              msgtype: 'm.text' as MsgType.Text,
+              // The rich form belongs to a text message; an image caption names its mentions in the body and the set.
+              ...(message.formattedBody && {
+                format: 'org.matrix.custom.html' as const,
+                formatted_body: message.formattedBody,
+              }),
+            }),
+        body: message.body,
+        ...(message.userIds && { 'm.mentions': { user_ids: message.userIds } }),
         ...(parentId &&
           root && {
             'm.relates_to': {
@@ -214,6 +223,12 @@ export function useCrdRoomComments({
       return false;
     }
   });
+  // A draft whose mention is not a picked actor is not sent: it stays, and its composer says why.
+  const mentionsResolve = (text: string, composer: 'comment' | 'reply') => {
+    const resolved = Boolean(serializeMentions(text, toMatrixUserId));
+    setUnresolvedMentionIn(resolved ? undefined : composer);
+    return resolved;
+  };
   const [confirmDelete, deleting] = useLoadingState(async () => {
     if (!client || !matrixRoomId || !deleteId) return;
     try {
@@ -258,17 +273,28 @@ export function useCrdRoomComments({
         mentionSearch={mentionSearch}
         onMessageContributor={onMessageContributor}
         onReply={(parentId, text) =>
-          replyFiles.send(
-            text,
-            (body, attachment) => send(body, parentId, attachment),
-            () => setReplyDraft('')
-          )
+          mentionsResolve(text, 'reply')
+            ? replyFiles.send(
+                text,
+                (body, attachment) => send(body, parentId, attachment),
+                () => setReplyDraft('')
+              )
+            : Promise.resolve(false)
         }
         onReplyTargetChange={id => {
           setReplyTarget(id);
           setReplyDraft('');
+          setUnresolvedMentionIn(undefined);
         }}
-        replyInputProps={{ ...attachmentProps(replyFiles), value: replyDraft, onValueChange: setReplyDraft }}
+        replyInputProps={{
+          ...attachmentProps(replyFiles),
+          value: replyDraft,
+          onValueChange: value => {
+            setReplyDraft(value);
+            setUnresolvedMentionIn(undefined);
+          },
+          mentionUnresolved: unresolvedMentionIn === 'reply',
+        }}
         replyTogglesLocked={replyFiles.isSending}
         onDelete={setDeleteId}
         onAddReaction={(messageId, emoji) => {
@@ -330,10 +356,15 @@ export function useCrdRoomComments({
       <CommentInput
         currentUser={currentUser}
         value={draft}
-        onValueChange={setDraft}
+        onValueChange={value => {
+          setDraft(value);
+          setUnresolvedMentionIn(undefined);
+        }}
+        mentionUnresolved={unresolvedMentionIn === 'comment'}
         mentionSearch={mentionSearch}
         {...attachmentProps(topLevelFiles)}
         onSubmit={text => {
+          if (!mentionsResolve(text, 'comment')) return;
           void topLevelFiles.send(
             text,
             (body, attachment) => send(body, undefined, attachment),

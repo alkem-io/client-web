@@ -111,8 +111,8 @@ export type ComposerAttachment = {
 
 /**
  * Shape of a single @mention suggestion as rendered by the CRD comment input.
- * The `id` doubles as the mention's stable link target — we use the contributor's
- * profile URL so the resulting markdown `[@Name](url)` works as a real link.
+ * The `id` is the actor's UUID: it is the target of the draft token `[@Name](id)`
+ * and what the sender turns into the mentioned actor's Matrix user id.
  */
 export type CrdMentionSuggestion = {
   id: string;
