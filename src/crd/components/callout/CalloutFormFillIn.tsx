@@ -107,6 +107,8 @@ export function CalloutFormFillIn({
 
   const readOnly = !canSubmit || submitting;
   const hasInput = questions.some(question => isAnswered(question, drafts[question.id]));
+  // A blank form with required questions stays submittable so Submit can mark them.
+  const hasRequired = questions.some(question => question.required);
   const draftOf = (id: string) => drafts[id] ?? emptyDraft();
   const setDraft = (id: string, patch: Partial<DraftAnswer>) => {
     setDrafts(prev => ({ ...prev, [id]: { ...(prev[id] ?? emptyDraft()), ...patch } }));
@@ -315,7 +317,7 @@ export function CalloutFormFillIn({
                 <Button
                   type="submit"
                   className="normal-case!"
-                  disabled={submitting || !hasInput}
+                  disabled={submitting || (!hasInput && !hasRequired)}
                   aria-busy={submitting || undefined}
                 >
                   {submitting ? t('formFillIn.submitting') : t('formFillIn.submit')}

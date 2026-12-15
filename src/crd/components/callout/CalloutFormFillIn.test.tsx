@@ -76,7 +76,6 @@ describe('CalloutFormFillIn', () => {
   test('a required question left empty blocks the submit and marks the question', async () => {
     const { onSubmit } = renderFillIn();
 
-    await userEvent.type(screen.getByRole('textbox', { name: /Your story/ }), 'Once');
     await userEvent.click(screen.getByRole('button', { name: 'formFillIn.submit' }));
 
     expect(onSubmit).not.toHaveBeenCalled();
