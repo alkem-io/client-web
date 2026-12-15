@@ -56,7 +56,6 @@ export type VcPromptCardProps = {
 } & MarkdownUploadProps;
 
 export type VcExternalConfigCardProps = {
-  engine: 'libraFlow' | 'openaiAssistant' | 'genericOpenai';
   /** Always rendered empty; the parent never reads the current key from the server. */
   apiKey: string;
   onChangeApiKey: (next: string) => void;

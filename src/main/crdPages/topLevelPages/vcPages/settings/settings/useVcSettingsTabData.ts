@@ -416,26 +416,23 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
           onSave: onSavePrompt,
         }
       : undefined,
-    externalConfig:
-      cards.showExternalConfig && (engine === 'libraFlow' || engine === 'openaiAssistant' || engine === 'genericOpenai')
-        ? {
-            engine,
-            apiKey: apiKeyDraft,
-            onChangeApiKey: setApiKeyDraft,
-            retiredAssistantId: engine === 'openaiAssistant' ? assistantIdValue : undefined,
-            onMigrateAssistant: () => setAssistantIdDraft(''),
-            modelOptions:
-              serverModel !== PROVIDER_DEFAULT_MODEL &&
-              !OPENAI_MODEL_OPTIONS.some(option => option.value === serverModel)
-                ? [...OPENAI_MODEL_OPTIONS, { value: serverModel, label: serverModel }]
-                : OPENAI_MODEL_OPTIONS,
-            modelValue,
-            onChangeModel: setModelDraft,
-            dirty: externalDirty,
-            status: externalStatus,
-            onSave: onSaveExternal,
-          }
-        : undefined,
+    externalConfig: cards.showExternalConfig
+      ? {
+          apiKey: apiKeyDraft,
+          onChangeApiKey: setApiKeyDraft,
+          retiredAssistantId: engine === 'openaiAssistant' ? assistantIdValue : undefined,
+          onMigrateAssistant: () => setAssistantIdDraft(''),
+          modelOptions:
+            serverModel !== PROVIDER_DEFAULT_MODEL && !OPENAI_MODEL_OPTIONS.some(option => option.value === serverModel)
+              ? [...OPENAI_MODEL_OPTIONS, { value: serverModel, label: serverModel }]
+              : OPENAI_MODEL_OPTIONS,
+          modelValue,
+          onChangeModel: setModelDraft,
+          dirty: externalDirty,
+          status: externalStatus,
+          onSave: onSaveExternal,
+        }
+      : undefined,
     promptGraph:
       editingEnabled || isPlatformAdmin
         ? {

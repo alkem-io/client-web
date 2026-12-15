@@ -15,6 +15,7 @@ import type {
   VcWizardCreatedVc,
   VcWizardDocument,
   VcWizardEngine,
+  VcWizardExternalConfig,
   VcWizardStep,
 } from '@/crd/components/virtualContributor/creationWizard/VCCreationWizardView.types';
 import { useRefreshAgentKnowledge } from '@/domain/community/virtualContributor/knowledgeBase/useRefreshAgentKnowledge';
@@ -53,12 +54,12 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
     },
   ]);
   const [documents, setDocuments] = useState<VcWizardDocument[]>([]);
-  const [externalConfig, setExternalConfig] = useState<{
-    engine: VcWizardEngine;
-    apiKey: string;
-    model: string;
-    instructions: string;
-  }>({ engine: 'genericOpenai', apiKey: '', model: PROVIDER_DEFAULT_MODEL, instructions: '' });
+  const [externalConfig, setExternalConfig] = useState<VcWizardExternalConfig>({
+    engine: 'genericOpenai',
+    apiKey: '',
+    model: PROVIDER_DEFAULT_MODEL,
+    instructions: '',
+  });
   const [createdVc, setCreatedVc] = useState<VcWizardCreatedVc>();
   const viewerAccount = useNativeFoundation().data?.viewer.account;
   const myAccountId = accountId ?? viewerAccount?.id;
