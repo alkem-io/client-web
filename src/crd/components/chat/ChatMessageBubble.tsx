@@ -327,10 +327,9 @@ export function ChatMessageBubble({
         />
       )}
       {/* With media the actions sit below the attachments and their reactions. */}
-      {hasAttachments && (replyAction || editAction || addReactionTrigger) && (
+      {hasAttachments && (replyAction || addReactionTrigger) && (
         <div className={cn('flex items-center gap-1', isOwn && 'flex-row-reverse')}>
           {replyAction}
-          {editAction}
           {addReactionTrigger}
         </div>
       )}
