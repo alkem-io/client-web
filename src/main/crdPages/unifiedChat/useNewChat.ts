@@ -62,13 +62,9 @@ export const useNewChat = (onCreated: (conversationId: string, roomId: string) =
     if (selectedUsers.length === 0) {
       return;
     }
-    const isGroup = selectedUsers.length > 1;
-    const displayName = isGroup ? selectedUsers.map(user => user.displayName).join(', ') : undefined;
-
     const roomId = await openNativeConversation(
       client,
-      selectedUsers.map(user => user.id),
-      displayName
+      selectedUsers.map(user => user.id)
     );
     onCreated(roomId, roomId);
     setOpen(false);
