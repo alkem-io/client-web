@@ -28,10 +28,11 @@ const makeClient = (total: number, live: number) => {
     getOriginalContent: (): Record<string, unknown> => ({ msgtype: 'm.text', body: `m${index}` }),
   }));
   let loadedFrom = total - live;
+  let timeline = { getEvents: () => all.slice(loadedFrom) };
   const room = {
     roomId: matrixRoomId,
     oldState: { paginationToken: loadedFrom > 0 ? 'older' : (null as string | null) },
-    getLiveTimeline: () => ({ getEvents: () => all.slice(loadedFrom) }),
+    getLiveTimeline: () => timeline,
   };
   const scrollback = vi.fn(async (_room: unknown, limit: number) => {
     loadedFrom = Math.max(0, loadedFrom - limit);
@@ -46,6 +47,7 @@ const makeClient = (total: number, live: number) => {
   };
   // A gap in sync: the SDK replaces the live timeline with the newest `newLive` events.
   const resetLive = (newLive: number) => {
+    timeline = { getEvents: () => all.slice(loadedFrom) };
     loadedFrom = total - newLive;
     room.oldState.paginationToken = loadedFrom > 0 ? 'older' : null;
   };
@@ -373,6 +375,31 @@ describe('useConversationTimeline', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(scrollback).toHaveBeenCalledTimes(3);
     expect(result.current).toMatchObject({ hasOlder: true, isLoadingOlder: false });
+  });
+
+  it('does not take a page that outlived its timeline for the start of the room', async () => {
+    const { client, scrollback, resetLive } = makeClient(5000, 150);
+    harness.client = client;
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let finish: () => void = () => undefined;
+    scrollback.mockImplementationOnce(() => new Promise(resolve => (finish = () => resolve(undefined))));
+    let page: Promise<boolean> | undefined;
+    act(() => {
+      page = result.current.loadOlder?.();
+    });
+    // A gap in sync replaces the live timeline with one as long as the old one was.
+    const onReset = client.on.mock.calls.find(([name]) => name === 'Room.timelineReset')?.[1] as (
+      reset: unknown
+    ) => void;
+    resetLive(150);
+    await act(async () => onReset({ roomId: matrixRoomId }));
+    await act(async () => {
+      finish();
+      await page;
+    });
+    expect(result.current.hasOlder).toBe(true);
   });
 
   it('lets a jump to an unloaded quote seek back only while the live timeline holds fewer than HISTORY_DEPTH events', async () => {

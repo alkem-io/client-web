@@ -198,7 +198,7 @@ describe('ChatThreadView scrolling', () => {
 
     test('shows a loading row while an older page loads, and none at the start of the room', () => {
       const { update } = renderOlder([message('c')], { hasOlder: true, isLoadingOlder: true });
-      expect(screen.getByText('thread.loadingOlder')).toBeInTheDocument();
+      expect(screen.getByRole('status', { name: 'thread.loadingOlder' })).toBeInTheDocument();
       update([message('b'), message('c')], { hasOlder: false });
       expect(screen.queryByText('thread.loadingOlder')).not.toBeInTheDocument();
     });
@@ -214,6 +214,17 @@ describe('ChatThreadView scrolling', () => {
       update([message('a'), message('b'), message('c'), message('d')], { hasOlder: true });
       // Message c moved from under the loading row and its own day separator to under two prepended rows, the
       // first with the day separator: its separator is gone, so it moved down by two rows and no more.
+      expect(scroller.scrollTop).toBe(2 * ROW_HEIGHT);
+    });
+
+    test('keeps the messages in view in place when an older page goes in below a first row without a time', () => {
+      const intro: ChatMessage = { ...message('intro'), timestampMs: 0 };
+      const { scroller, update } = renderOlder([intro, message('c'), message('d')], { hasOlder: true });
+      scroller.scrollTop = 0;
+      fireEvent.scroll(scroller);
+
+      update([intro, message('c'), message('d')], { hasOlder: true, isLoadingOlder: true });
+      update([intro, message('a'), message('b'), message('c'), message('d')], { hasOlder: true });
       expect(scroller.scrollTop).toBe(2 * ROW_HEIGHT);
     });
 
@@ -256,6 +267,22 @@ describe('ChatThreadView scrolling', () => {
       update([message('parent'), quoting('reply')], { hasOlder: true, canSeekOlder: true });
       expect(onLoadOlder).toHaveBeenCalledTimes(2);
       expect(document.querySelector('[data-message-id="parent"]')).toHaveClass('bg-primary/10');
+    });
+
+    test('a quote whose message is shown ends the seek still pending for another', () => {
+      const shown: ChatMessage = { ...message('reply2'), replyTo: { id: 'c', authorName: 'Alice', excerpt: 'c' } };
+      const { onLoadOlder, update } = renderOlder([message('c'), quoting('reply'), shown], {
+        hasOlder: true,
+        canSeekOlder: true,
+      });
+      const [unloadedQuote, loadedQuote] = screen.getAllByRole('button', { name: /reply\.inReplyTo/ });
+      fireEvent.click(unloadedQuote);
+      expect(onLoadOlder).toHaveBeenCalledTimes(1);
+      update([message('c'), quoting('reply'), shown], { hasOlder: true, canSeekOlder: true, isLoadingOlder: true });
+      fireEvent.click(loadedQuote);
+
+      update([message('c'), quoting('reply'), shown], { hasOlder: true, canSeekOlder: true });
+      expect(onLoadOlder).toHaveBeenCalledTimes(1);
     });
 
     test('a quote whose message is not loaded pages back no further at the start of the room or the seek limit', () => {

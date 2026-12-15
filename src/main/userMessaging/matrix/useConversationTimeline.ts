@@ -187,10 +187,12 @@ const useConversationTimeline = (
     refreshRef.current = refresh;
 
     const hasOlder = () => !atStart && !pageFailed && room !== null && room.oldState.paginationToken !== null;
+    // A page that outlived its timeline (a gap in sync replaced it) says nothing about the start of the room.
     const pageBack = (current: Room) => {
-      const loaded = current.getLiveTimeline().getEvents().length;
+      const timeline = current.getLiveTimeline();
+      const loaded = timeline.getEvents().length;
       return client.scrollback(current, HISTORY_PAGE_SIZE).then(() => {
-        if (current.getLiveTimeline().getEvents().length === loaded) atStart = true;
+        if (current.getLiveTimeline() === timeline && timeline.getEvents().length === loaded) atStart = true;
       });
     };
     const loadOlder = (): Promise<boolean> => {

@@ -78,7 +78,7 @@ const HIGHLIGHT_MS = 1500;
 
 const bottomOf = (row: HTMLElement) => row.offsetTop + row.offsetHeight;
 
-/** The first row and its bottom edge: the messages in view keep their place relative to it. */
+/** The first row with a time and its bottom edge: the messages in view keep their place relative to it. */
 const measureAnchor = (scroller: HTMLElement) => {
   const first = scroller.querySelector<HTMLElement>('[data-row-id]');
   return first ? { id: first.dataset.rowId ?? '', bottom: bottomOf(first) } : undefined;
@@ -142,7 +142,8 @@ export function ChatThreadView({
   const [seekingId, setSeekingId] = useState<string>();
   const anchorRef = useRef<{ id: string; bottom: number }>(undefined);
 
-  const firstMessageId = messages.length > 0 ? messages[0].id : null;
+  // A row without a time (an intro above the conversation) stays first while older pages go in below it.
+  const firstMessageId = messages.find(message => message.timestampMs > 0)?.id ?? null;
   const lastMessageId = messages.length > 0 ? messages[messages.length - 1].id : null;
   const time = createChatTimeFormat(locale);
 
@@ -201,9 +202,8 @@ export function ChatThreadView({
     return true;
   };
 
-  const jumpToMessage = (id: string) => {
-    if (!scrollToMessage(id)) setSeekingId(id);
-  };
+  // A quote that is shown ends any seek still pending for another.
+  const jumpToMessage = (id: string) => setSeekingId(scrollToMessage(id) ? undefined : id);
 
   // One older page at a time until the sought message shows, the room starts, or seeking may go no further.
   useEffect(() => {
@@ -290,7 +290,10 @@ export function ChatThreadView({
               <EndSentinel onVisible={hasOlder && !isLoadingOlder && !messagesLoading ? onLoadOlder : undefined} />
             </div>
             {isLoadingOlder && (
-              <output className="flex items-center justify-center gap-2 py-2 text-caption text-muted-foreground">
+              <output
+                aria-label={t('thread.loadingOlder')}
+                className="flex items-center justify-center gap-2 py-2 text-caption text-muted-foreground"
+              >
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
                 {t('thread.loadingOlder')}
               </output>
@@ -337,7 +340,7 @@ export function ChatThreadView({
                 />
               );
               return (
-                <div key={message.id} data-row-id={message.id} className="flex flex-col">
+                <div key={message.id} data-row-id={hasTime ? message.id : undefined} className="flex flex-col">
                   {flags.dayStart && (
                     <div
                       data-testid="chat-day-separator"
