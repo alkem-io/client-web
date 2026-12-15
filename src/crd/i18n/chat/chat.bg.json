@@ -26,6 +26,14 @@
     "createGroup": "Започване на групов чат",
     "removeAria": "Премахване на {{name}}"
   },
+  "roomName": {
+    "two": "{{first}} и {{second}}",
+    "more_one": "{{first}} и още {{count}}",
+    "more_other": "{{first}} и още {{count}}",
+    "inviting": "Покана към {{names}}",
+    "empty": "Празен чат",
+    "emptyWas": "Празен чат (преди {{name}})"
+  },
   "group": {
     "settings": "Настройки на групата",
     "nameLabel": "Име на групата",

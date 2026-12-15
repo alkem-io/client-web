@@ -26,6 +26,14 @@
     "createGroup": "Démarrer la discussion de groupe",
     "removeAria": "Supprimer {{name}}"
   },
+  "roomName": {
+    "two": "{{first}} et {{second}}",
+    "more_one": "{{first}} et {{count}} autre",
+    "more_other": "{{first}} et {{count}} autres",
+    "inviting": "Invitation de {{names}}",
+    "empty": "Chat vide",
+    "emptyWas": "Chat vide (anciennement {{name}})"
+  },
   "group": {
     "settings": "Paramètres du groupe",
     "nameLabel": "Nom du groupe",

@@ -26,6 +26,14 @@
     "createGroup": "Groepschat starten",
     "removeAria": "{{name}} verwijderen"
   },
+  "roomName": {
+    "two": "{{first}} en {{second}}",
+    "more_one": "{{first}} en {{count}} andere",
+    "more_other": "{{first}} en {{count}} anderen",
+    "inviting": "{{names}} uitnodigen",
+    "empty": "Lege chat",
+    "emptyWas": "Lege chat (was {{name}})"
+  },
   "group": {
     "settings": "Groepsinstellingen",
     "nameLabel": "Groepsnaam",
