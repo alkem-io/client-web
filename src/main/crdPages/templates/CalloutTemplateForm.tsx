@@ -48,6 +48,8 @@ import { FramingEditorConnector } from '@/main/crdPages/space/callout/FramingEdi
 import { ResponseDefaultsConnector } from '@/main/crdPages/space/callout/ResponseDefaultsConnector';
 import {
   formQuestionErrors,
+  framingExcludesResponses,
+  NO_RESPONSE_SELECTION,
   referenceRowErrors,
   type UseCrdCalloutFormResult,
 } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
@@ -106,7 +108,7 @@ export function CalloutTemplateForm({
   onError,
 }: CalloutTemplateFormProps) {
   const { t } = useTranslation('crd-space');
-  const { values, errors, setField } = form;
+  const { values, errors, setField, setValues } = form;
   const [defaultsOpen, setDefaultsOpen] = useState(false);
   const [importError, setImportError] = useState<DocumentImportError | null>(null);
   const editableWhiteboardId = editMode ? values.editMeta?.whiteboardId : undefined;
@@ -153,6 +155,11 @@ export function CalloutTemplateForm({
     if (chip !== 'document' && values.framingChip === 'document') {
       setField('collaboraUploadFile', null);
       setImportError(null);
+    }
+    // A Form's entries are its contributions: picking it drops any response type chosen before.
+    if (framingExcludesResponses(chip)) {
+      setValues(prev => ({ ...prev, framingChip: chip, ...NO_RESPONSE_SELECTION }));
+      return;
     }
     setField('framingChip', chip);
   };
@@ -277,24 +284,26 @@ export function CalloutTemplateForm({
         />
       </div>
 
-      {/* Zone 2 — responses */}
-      <div className="space-y-4">
-        <ResponseTypeChipStrip
-          value={values.responseType}
-          onChange={type => setField('responseType', type)}
-          locked={editMode}
-        />
-        <ResponsePanel
-          type={values.responseType}
-          allowedActors={values.allowedActors}
-          onAllowedActorsChange={v => setField('allowedActors', v)}
-          contributionCommentsEnabled={values.contributionCommentsEnabled}
-          onContributionCommentsEnabledChange={v => setField('contributionCommentsEnabled', v)}
-          prePopulateLinkErrors={errors as Record<string, string | undefined>}
-          onSetDefaults={responseTypeSupportsDefaults ? () => setDefaultsOpen(true) : undefined}
-          disabled={disabled}
-        />
-      </div>
+      {/* Zone 2 — responses. Omitted for a framing that collects its own responses. */}
+      {!framingExcludesResponses(values.framingChip) && (
+        <div className="space-y-4">
+          <ResponseTypeChipStrip
+            value={values.responseType}
+            onChange={type => setField('responseType', type)}
+            locked={editMode}
+          />
+          <ResponsePanel
+            type={values.responseType}
+            allowedActors={values.allowedActors}
+            onAllowedActorsChange={v => setField('allowedActors', v)}
+            contributionCommentsEnabled={values.contributionCommentsEnabled}
+            onContributionCommentsEnabledChange={v => setField('contributionCommentsEnabled', v)}
+            prePopulateLinkErrors={errors as Record<string, string | undefined>}
+            onSetDefaults={responseTypeSupportsDefaults ? () => setDefaultsOpen(true) : undefined}
+            disabled={disabled}
+          />
+        </div>
+      )}
 
       {/* Zone 3 — more options.
           NOTE — there are **two** tag sets in a Callout template (FR-020):

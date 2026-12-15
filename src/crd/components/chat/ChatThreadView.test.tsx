@@ -442,3 +442,20 @@ describe('ChatThreadView — replies', () => {
     expect(rowFor('the question in full')).not.toHaveClass('bg-primary/10');
   });
 });
+
+describe('ChatThreadView reactions', () => {
+  test('a reaction goes to the handlers of the latest render, with the message it is on', () => {
+    const reacted = msg(at(14, 9, 0), { reactions: [{ emoji: '👍', count: 1, hasReacted: true }] });
+    const others = msg(at(14, 9, 1), { reactions: [{ emoji: '🎉', count: 1, hasReacted: false }] });
+    const props = { messages: [reacted, others], messagesLoading: false, canReact: true };
+    const view = render(<ChatThreadView {...props} onAddReaction={vi.fn()} onRemoveReaction={vi.fn()} />);
+    const onAddReaction = vi.fn();
+    const onRemoveReaction = vi.fn();
+    view.rerender(<ChatThreadView {...props} onAddReaction={onAddReaction} onRemoveReaction={onRemoveReaction} />);
+
+    fireEvent.click(within(rowFor(reacted.content)).getByRole('button', { pressed: true }));
+    fireEvent.click(within(rowFor(others.content)).getByRole('button', { pressed: false }));
+    expect(onRemoveReaction).toHaveBeenCalledExactlyOnceWith(reacted.id, '👍');
+    expect(onAddReaction).toHaveBeenCalledExactlyOnceWith(others.id, '🎉');
+  });
+});

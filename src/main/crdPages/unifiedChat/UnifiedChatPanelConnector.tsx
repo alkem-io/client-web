@@ -1,6 +1,6 @@
 import { formatDistanceToNowStrict } from 'date-fns';
 import { Info, Loader2, Trash2 } from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import useNavigate from '@/core/routing/useNavigate';
@@ -81,6 +81,25 @@ type UnifiedChatPanelConnectorProps = {
   connectionLost?: boolean;
 };
 
+/**
+ * The conversation list with each unsent draft in place of its conversation's last message. The drafts are
+ * read here and in the thread, never in the connector: they change on every keystroke.
+ */
+const ConversationListWithDrafts = ({ conversations, ...list }: ComponentProps<typeof ChatConversationList>) => {
+  const { drafts } = useConversationDrafts();
+  return (
+    <ChatConversationList
+      {...list}
+      // A draft replaces the last-message preview but leaves the ordering and the
+      // timestamp alone — the conversation does not jump the list for it.
+      conversations={conversations.map(item => {
+        const draft = drafts[item.id];
+        return draft ? { ...item, draftPreview: mentionsAsPlainText(draft.trim()) } : item;
+      })}
+    />
+  );
+};
+
 export const UnifiedChatPanelConnector = ({
   catchingUp = false,
   connectionLost = false,
@@ -103,7 +122,6 @@ export const UnifiedChatPanelConnector = ({
     setNewlyCreatedConversationId,
   } = useUserMessagingContext();
   const { guidanceVcId } = useUnifiedChatContext();
-  const { drafts, getDraft, setDraft, clearDraft } = useConversationDrafts();
 
   const newChat = useNewChat((conversationId, roomId) => {
     setNewlyCreatedConversationId(conversationId);
@@ -149,6 +167,10 @@ export const UnifiedChatPanelConnector = ({
     replyPreviews,
     readUpToEventId,
     isLoading: messagesLoading,
+    hasOlder,
+    canSeekOlder,
+    isLoadingOlder,
+    loadOlder,
   } = useConversationMessages(selectedConversation ?? null);
   const isGuidanceThread = selectedConversation?.isGuidance ?? false;
 
@@ -178,6 +200,9 @@ export const UnifiedChatPanelConnector = ({
   // screen, so the read marker waits until the reader is back at the latest message.
   const [scrolledUpIn, setScrolledUpIn] = useState<string | null>(null);
   const isReadingOlder = scrolledUpIn !== null && scrolledUpIn === selectedConversationId;
+  // Not inline in the thread's props: the thread's rows are memoized on it, and the props are rebuilt on every render.
+  const handleFollowingChange = (following: boolean) =>
+    setScrolledUpIn(following ? null : (selectedConversationId ?? null));
   const { isSending, handleSendMessage, handleAddReaction, handleRemoveReaction, handleLeaveGroup, clearGuidance } =
     useUnifiedConversationView(selectedConversation ?? null, isReadingOlder ? null : readUpToEventId);
 
@@ -249,7 +274,7 @@ export const UnifiedChatPanelConnector = ({
       // them they are not in a call.
       const call = liveCalls.get(conversation.roomId);
       const groupBusy = conversation.isGroup && call?.participants.some(actorId => inCall.has(actorId));
-      const item = call
+      return call
         ? {
             ...mapped,
             hasActiveCall: true,
@@ -264,10 +289,6 @@ export const UnifiedChatPanelConnector = ({
                 },
           }
         : mapped;
-      const draft = drafts[conversation.id];
-      // A draft replaces the last-message preview but leaves the ordering and the
-      // timestamp alone — the conversation does not jump the list for it.
-      return draft ? { ...item, draftPreview: mentionsAsPlainText(draft.trim()) } : item;
     }),
     newlyCreatedConversationId
   );
@@ -367,20 +388,19 @@ export const UnifiedChatPanelConnector = ({
     }
   };
 
-  const handleClearGuidance = async () => {
+  // Promise chains rather than `try`/`finally`: React Compiler skips a component that has one.
+  const handleClearGuidance = () => {
     if (!selectedConversation?.roomId) {
       return;
     }
     setClearing(true);
-    try {
-      await clearGuidance(selectedConversation.roomId);
-      guidanceResponse.stop();
-    } catch {
-      notifyMatrixFailed();
-    } finally {
-      setClearing(false);
-      setClearConfirmOpen(false);
-    }
+    clearGuidance(selectedConversation.roomId)
+      .then(() => guidanceResponse.stop())
+      .catch(notifyMatrixFailed)
+      .finally(() => {
+        setClearing(false);
+        setClearConfirmOpen(false);
+      });
   };
 
   let headerActions: ReactNode;
@@ -611,10 +631,14 @@ export const UnifiedChatPanelConnector = ({
             roomId={selectedConversation?.roomId ?? pendingRoomId ?? undefined}
             attachmentsAllowed={!isGuidanceThread && Boolean(selectedConversation?.roomId)}
             conversation={threadHeader}
-            onFollowingChange={following => setScrolledUpIn(following ? null : (selectedConversationId ?? null))}
+            onFollowingChange={handleFollowingChange}
             messages={chatMessages}
-            // Older history paging in, or the sync bringing newer messages: both may change what the thread shows.
+            // The first page paging in, or the sync bringing newer messages: both may change what the thread shows.
             messagesLoading={Boolean(pendingRoomId) || messagesLoading || catchingUp}
+            hasOlder={hasOlder}
+            isLoadingOlder={isLoadingOlder}
+            onLoadOlder={loadOlder}
+            canSeekOlder={canSeekOlder}
             locale={resolveChatLocale(i18n.language, navigator.languages)}
             currentUser={currentUser}
             isSending={Boolean(pendingRoomId) || isSending}
@@ -623,14 +647,6 @@ export const UnifiedChatPanelConnector = ({
             canReply={Boolean(selectedConversation) && !isGuidanceThread}
             // Background-tracked, but only shown while the guidance thread is open.
             isAwaitingGuidanceResponse={isGuidanceThread && guidanceResponse.awaiting}
-            // Keyed by conversation, so re-pointing the open thread (guidance
-            // clear) swaps the draft instead of carrying it into the new one.
-            draft={selectedConversationId ? getDraft(selectedConversationId) : ''}
-            onDraftChange={value => {
-              if (selectedConversationId) {
-                setDraft(selectedConversationId, value);
-              }
-            }}
             mentionSearch={mentionRoom ? searchMentions : undefined}
             sendEvent={async (message, attachmentUpload, replyToEventId) => {
               if (isGuidanceThread) guidanceResponse.markSent();
@@ -642,14 +658,12 @@ export const UnifiedChatPanelConnector = ({
               if (mentionedUsers.length !== actors.length) return false;
               return handleSendMessage(body, attachmentUpload, replyToEventId, mentionedUsers);
             }}
-            onClearDraft={() => clearDraft(selectedConversationId)}
-            onRestoreDraft={text => setDraft(selectedConversationId, text)}
             onAddReaction={onAddReaction}
             onRemoveReaction={onRemoveReaction}
             onCallBack={callBack}
           />
         ) : (
-          <ChatConversationList
+          <ConversationListWithDrafts
             conversations={listItems}
             selectedConversationId={selectedConversationId ?? undefined}
             isLoading={isLoading}

@@ -764,7 +764,6 @@
       "connectedUsersLabel": "Verbonden gebruikers",
       "moreConnectedUsers_one": "{{count}} extra verbonden gebruiker",
       "moreConnectedUsers_other": "{{count}} extra verbonden gebruikers",
-      "guestWarning": "Je bewerkt als gast",
       "delete": "Memo verwijderen",
       "readonlyReason": {
         "connecting": "Verbinden met de samenwerkingsservice…",
@@ -855,6 +854,8 @@
         "failed": "De pdf kon niet worden ondertekend",
         "expired": "Deze ondertekeningspoging is verlopen",
         "prepare-error": "De exacte memokopie kon niet worden voorbereid",
+        "pdf-certified-no-changes": "Deze pdf is gecertificeerd en staat geen wijzigingen toe. Je kunt deze pdf niet ondertekenen.",
+        "pdf-cosigning-not-available": "Het medeondertekenen van een al ondertekend document is nog niet beschikbaar.",
         "continue-error": "De ondertekeningssessie kon niet worden gestart. Bereid een nieuwe kopie voor en probeer het opnieuw.",
         "return-error": "Het ondertekeningsresultaat kon niet worden geladen"
       },
@@ -921,7 +922,6 @@
       "connectedUsersLabel": "Verbonden gebruikers",
       "moreConnectedUsers_one": "{{count}} andere verbonden gebruiker",
       "moreConnectedUsers_other": "{{count}} andere verbonden gebruikers",
-      "guestWarning": "Je bewerkt als gast",
       "delete": "Document verwijderen",
       "readonlyReason": {
         "connecting": "Verbinden met de samenwerkingsdienst…",
@@ -1420,6 +1420,8 @@
     },
     "singleTitle": "Reactie van {{name}}",
     "loadFailed": "De reacties konden niet worden geladen.",
+    "ownLoadFailed": "Je reactie kon niet worden geladen.",
+    "retry": "Opnieuw proberen",
     "exportCsv": "CSV exporteren",
     "exporting": "Exporteren…",
     "exportFailed": "De reacties konden niet worden geëxporteerd. Probeer het opnieuw.",

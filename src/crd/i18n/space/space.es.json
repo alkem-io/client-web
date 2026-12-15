@@ -764,7 +764,6 @@
       "connectedUsersLabel": "Usuarios conectados",
       "moreConnectedUsers_one": "{{count}} usuario conectado más",
       "moreConnectedUsers_other": "{{count}} usuarios conectados más",
-      "guestWarning": "Estás editando como invitado",
       "delete": "Eliminar nota",
       "readonlyReason": {
         "connecting": "Conectando al servicio de colaboración…",
@@ -855,6 +854,8 @@
         "failed": "No se pudo firmar el PDF",
         "expired": "Este intento de firma ha caducado",
         "prepare-error": "No se pudo preparar la copia exacta del memo",
+        "pdf-certified-no-changes": "Este PDF está certificado para impedir cambios y no se puede firmar.",
+        "pdf-cosigning-not-available": "La cofirma de un documento ya firmado aún no está disponible.",
         "continue-error": "No se pudo iniciar la sesión de firma. Prepare una copia nueva e inténtelo de nuevo.",
         "return-error": "No se pudo cargar el resultado de la firma"
       },
@@ -921,7 +922,6 @@
       "connectedUsersLabel": "Usuarios conectados",
       "moreConnectedUsers_one": "{{count}} usuario conectado más",
       "moreConnectedUsers_other": "{{count}} usuarios conectados más",
-      "guestWarning": "Estás editando como invitado",
       "delete": "Eliminar documento",
       "readonlyReason": {
         "connecting": "Conectando con el servicio de colaboración…",
@@ -1420,6 +1420,8 @@
     },
     "singleTitle": "Respuesta de {{name}}",
     "loadFailed": "No se pudieron cargar las respuestas.",
+    "ownLoadFailed": "No se pudo cargar tu respuesta.",
+    "retry": "Reintentar",
     "exportCsv": "Exportar CSV",
     "exporting": "Exportando…",
     "exportFailed": "No se han podido exportar las respuestas. Inténtalo de nuevo.",

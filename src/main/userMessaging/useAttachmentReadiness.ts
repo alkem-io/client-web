@@ -4,6 +4,22 @@ import type { MessageAttachment } from '@/crd/components/comment/types';
 const delays = [1000, 2000, 4000, 8000];
 type Attempt = { controller: AbortController };
 
+/**
+ * Whether the resource is there now; `false` when it is still unavailable (404, 5xx or no network) and worth
+ * asking again, `undefined` when it will not come. Outside the hook: React Compiler skips a hook with this
+ * `try`, and its message array would then be new on every render.
+ */
+const probe = async (url: string, signal: AbortSignal): Promise<boolean | undefined> => {
+  try {
+    const response = await fetch(url, { method: 'HEAD', credentials: 'include', cache: 'no-store', signal });
+    if (response.ok) return true;
+    return response.status === 404 || (response.status >= 500 && response.status < 600) ? false : undefined;
+  } catch {
+    // Network failure is unavailable too; keep the same bounded budget.
+    return false;
+  }
+};
+
 /** A failed media load may precede placement. Probe that resource only after the error. */
 export function useAttachmentReadiness<T extends { id: string; attachments?: MessageAttachment[] }>(
   messages: T[],
@@ -56,17 +72,11 @@ export function useAttachmentReadiness<T extends { id: string; attachments?: Mes
         signal.addEventListener('abort', finish, { once: true });
       });
       if (signal.aborted) return;
-      try {
-        const response = await fetch(url, { method: 'HEAD', credentials: 'include', cache: 'no-store', signal });
-        if (signal.aborted) return;
-        if (response.ok) {
-          setRetryKeys(previous => ({ ...previous, [key]: 1 }));
-          return;
-        }
-        if (response.status !== 404 && (response.status < 500 || response.status >= 600)) return;
-      } catch {
-        // Network failure is unavailable too; keep the same bounded budget.
-        if (signal.aborted) return;
+      const available = await probe(url, signal);
+      if (signal.aborted || available === undefined) return;
+      if (available) {
+        setRetryKeys(previous => ({ ...previous, [key]: 1 }));
+        return;
       }
     }
   };

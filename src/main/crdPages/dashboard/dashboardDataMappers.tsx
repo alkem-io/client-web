@@ -204,7 +204,7 @@ function resolveActivity(activity: ActivityEntry, t: TFunction): ResolvedActivit
     }
     case ActivityEventType.CalloutWhiteboardCreated:
     case ActivityEventType.CalloutWhiteboardContentModified: {
-      const name = activity.whiteboard?.profile?.displayName ?? '';
+      const name = activity.whiteboard?.profile?.displayName || iconLabel;
       return {
         icon: <Presentation aria-hidden="true" className={ICON_CLASS} />,
         iconLabel,
@@ -215,7 +215,7 @@ function resolveActivity(activity: ActivityEntry, t: TFunction): ResolvedActivit
       };
     }
     case ActivityEventType.CalloutMemoCreated: {
-      const name = activity.memo?.profile?.displayName ?? '';
+      const name = activity.memo?.profile?.displayName || iconLabel;
       return {
         icon: <StickyNote aria-hidden="true" className={ICON_CLASS} />,
         iconLabel,
@@ -343,7 +343,7 @@ type NativeActivitySubject = {
   about?: { displayName: string } | null;
   documentAbout?: { displayName: string } | null;
   actorAbout?: { displayName: string } | null;
-  parentPost?: { url?: string | null; about: { displayName: string } } | null;
+  parentPost?: { url?: string | null; about: { displayName?: string | null } } | null;
 };
 
 // The native activity type is the legacy kebab kind (activity_projection returns options.activity.legacy_kind);
@@ -373,11 +373,18 @@ const toActivityEntry = (activity: NativeActivity): ActivityEntry => {
   const subject = activity.subject as NativeActivitySubject | null | undefined;
   const type = NATIVE_ACTIVITY_TYPES[activity.type] ?? activity.type;
   const text = activity.messageText ?? undefined;
-  const name = subject?.about?.displayName ?? subject?.documentAbout?.displayName ?? subject?.actorAbout?.displayName;
+  const name =
+    subject?.about?.displayName ??
+    subject?.documentAbout?.displayName ??
+    activity.parentPost?.about.displayName ??
+    subject?.actorAbout?.displayName;
   const profile = toProfile(name, subject?.url);
-  const parent = subject?.parentPost
-    ? toProfile(subject.parentPost.about.displayName ?? '', subject.parentPost.url)
-    : undefined;
+  const holdingPost = activity.parentPost;
+  const parentPost: NativeActivitySubject['parentPost'] =
+    subject?.parentPost ??
+    holdingPost?.parentPost ??
+    (holdingPost?.parentPost === null || subject?.documentAbout ? holdingPost : undefined);
+  const parent = parentPost ? toProfile(parentPost.about.displayName ?? '', parentPost.url) : undefined;
   const entry: ActivityEntry = {
     id: activity.id,
     type,
@@ -413,9 +420,9 @@ const toActivityEntry = (activity: NativeActivity): ActivityEntry => {
       return { ...entry, link: profile && { profile }, callout: parent && { framing: { profile: parent } } };
     case ActivityEventType.CalloutWhiteboardCreated:
     case ActivityEventType.CalloutWhiteboardContentModified:
-      return { ...entry, whiteboard: profile && { profile } };
+      return { ...entry, whiteboard: profile && { profile }, callout: parent && { framing: { profile: parent } } };
     case ActivityEventType.CalloutMemoCreated:
-      return { ...entry, memo: profile && { profile } };
+      return { ...entry, memo: profile && { profile }, callout: parent && { framing: { profile: parent } } };
     case ActivityEventType.MemberJoined:
       return { ...entry, actor: profile && { profile } };
     case ActivityEventType.SubspaceCreated:

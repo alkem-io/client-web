@@ -764,7 +764,6 @@
       "connectedUsersLabel": "Utilisateurs connectés",
       "moreConnectedUsers_one": "{{count}} utilisateur connecté de plus",
       "moreConnectedUsers_other": "{{count}} utilisateurs connectés de plus",
-      "guestWarning": "Vous éditez en tant qu'invité",
       "delete": "Supprimer le mémo",
       "readonlyReason": {
         "connecting": "Connexion au service de collaboration…",
@@ -855,6 +854,8 @@
         "failed": "Le PDF n’a pas pu être signé",
         "expired": "Cette tentative de signature a expiré",
         "prepare-error": "La copie exacte du mémo n’a pas pu être préparée",
+        "pdf-certified-no-changes": "Ce PDF est certifié sans possibilité de modification et ne peut pas être signé.",
+        "pdf-cosigning-not-available": "La cosignature d’un document déjà signé n’est pas encore disponible.",
         "continue-error": "La session de signature n’a pas pu démarrer. Préparez une nouvelle copie et réessayez.",
         "return-error": "Le résultat de la signature n’a pas pu être chargé"
       },
@@ -921,7 +922,6 @@
       "connectedUsersLabel": "Utilisateurs connectés",
       "moreConnectedUsers_one": "{{count}} utilisateur connecté supplémentaire",
       "moreConnectedUsers_other": "{{count}} utilisateurs connectés supplémentaires",
-      "guestWarning": "Vous modifiez en tant qu'invité",
       "delete": "Supprimer le document",
       "readonlyReason": {
         "connecting": "Connexion au service de collaboration…",
@@ -1420,6 +1420,8 @@
     },
     "singleTitle": "Réponse de {{name}}",
     "loadFailed": "Les réponses n'ont pas pu être chargées.",
+    "ownLoadFailed": "Votre réponse n'a pas pu être chargée.",
+    "retry": "Réessayer",
     "exportCsv": "Exporter en CSV",
     "exporting": "Exportation…",
     "exportFailed": "Les réponses n’ont pas pu être exportées. Veuillez réessayer.",

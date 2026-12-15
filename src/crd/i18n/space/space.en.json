@@ -764,7 +764,6 @@
       "connectedUsersLabel": "Connected users",
       "moreConnectedUsers_one": "{{count}} more connected user",
       "moreConnectedUsers_other": "{{count}} more connected users",
-      "guestWarning": "You are editing as a guest",
       "delete": "Delete memo",
       "readonlyReason": {
         "connecting": "Connecting to the collaboration service…",
@@ -855,6 +854,8 @@
         "failed": "The PDF could not be signed",
         "expired": "This signing attempt expired",
         "prepare-error": "The exact memo copy could not be prepared",
+        "pdf-certified-no-changes": "This PDF is certified to disallow changes and cannot be signed.",
+        "pdf-cosigning-not-available": "Co-signing an already signed document is not available yet.",
         "continue-error": "The signing session could not be started. Prepare a fresh copy and try again.",
         "return-error": "The signing result could not be loaded"
       },
@@ -913,7 +914,6 @@
       "connectedUsersLabel": "Connected users",
       "moreConnectedUsers_one": "{{count}} more connected user",
       "moreConnectedUsers_other": "{{count}} more connected users",
-      "guestWarning": "You are editing as a guest",
       "delete": "Delete document",
       "readonlyReason": {
         "connecting": "Connecting to the collaboration service…",
@@ -1420,6 +1420,8 @@
     },
     "singleTitle": "Response from {{name}}",
     "loadFailed": "The responses could not be loaded.",
+    "ownLoadFailed": "Your response could not be loaded.",
+    "retry": "Try again",
     "exportCsv": "Export CSV",
     "exporting": "Exporting…",
     "exportFailed": "The responses could not be exported. Please try again.",

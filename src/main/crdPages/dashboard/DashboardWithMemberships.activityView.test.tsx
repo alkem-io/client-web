@@ -169,6 +169,7 @@ const postCreated = {
     about: about('A response'),
     parentPost: { __typename: 'Post', id: 'callout-1', url: '/space-1/posts/callout', about: about('The callout') },
   },
+  parentPost: null,
 };
 
 const replies = (): NativeReplies => ({

@@ -101,6 +101,8 @@ function CalloutFramingFormConnectorInner({
     mine: true,
     limit: 1,
     order: PostOrder.Newest,
+    // A failed read stays in this card; thrown, it would replace the whole Space with the error page.
+    ownError: true,
   });
   const {
     data: summaryData,
@@ -128,6 +130,7 @@ function CalloutFramingFormConnectorInner({
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [retryingOwn, setRetryingOwn] = useState(false);
 
   const questions = mapFormQuestionsToViews(form);
   const mine = responses?.mine ?? [];
@@ -152,6 +155,13 @@ function CalloutFramingFormConnectorInner({
     } finally {
       setLoadingEarlier(false);
     }
+  };
+
+  const retryOwn = async () => {
+    setRetryingOwn(true);
+    // A second failure is the same state: the hook returns the error and the notice stays.
+    await Promise.allSettled([ownPage.refetch()]);
+    setRetryingOwn(false);
   };
 
   // Reload the visible rows after a submission or withdrawal and restart the review.
@@ -271,7 +281,9 @@ function CalloutFramingFormConnectorInner({
   const ownUnavailable = ownPage.notServed && (content?.myResponseCount ?? 0) > 0;
   // One response per person: once the viewer holds any response, the fill-in gives way to every one of them
   // (a member may hold several after a switch from multiple responses); it returns once they hold none.
-  const showFillIn = !(isSingle && showOwnResponses);
+  // A failed lookup is not "no response yet": until it resolves, a single-response form offers no fill-in.
+  const ownFailed = Boolean(ownPage.error);
+  const showFillIn = !(isSingle && (showOwnResponses || ownFailed));
   const formTitle = form.title?.trim() || t('formFillIn.untitled');
 
   return (
@@ -286,6 +298,20 @@ function CalloutFramingFormConnectorInner({
       responseCount={responses.all.total}
     >
       {ownUnavailable && <p className="text-body text-muted-foreground py-6 text-center">{t('tabs.unavailable')}</p>}
+      {ownFailed && (
+        <div className="flex flex-col items-center gap-3 py-6" role="alert">
+          <p className="text-body text-muted-foreground text-center">{t('formResponses.ownLoadFailed')}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={retryingOwn}
+            aria-busy={retryingOwn || undefined}
+            onClick={() => void retryOwn()}
+          >
+            {t('formResponses.retry')}
+          </Button>
+        </div>
+      )}
       {showOwnResponses && (
         <CalloutFormOwnResponses
           responses={ownResponses}

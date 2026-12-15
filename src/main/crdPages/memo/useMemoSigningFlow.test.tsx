@@ -1,3 +1,4 @@
+import { ApolloError } from '@apollo/client';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useMemoSigningFlow } from './useMemoSigningFlow';
@@ -81,6 +82,25 @@ describe('useMemoSigningFlow', () => {
 
     expect(result.current.stage).toBe('prepare-error');
     expect(requestSignature).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ code: 'PDF_COSIGNING_NOT_AVAILABLE' }, 'pdf-cosigning-not-available'],
+    [{ code: 'VALIDATION', details: { code: 'PDF_CERTIFIED_NO_CHANGES' } }, 'pdf-certified-no-changes'],
+    [{ code: 'VALIDATION', details: { code: 'UNRELATED' } }, 'prepare-error'],
+  ] as const)('maps the served signing refusal %j', async (extensions, stage) => {
+    const requestSignature = vi
+      .fn()
+      .mockRejectedValueOnce(new ApolloError({ graphQLErrors: [{ message: 'Server detail', extensions }] }));
+    const navigate = vi.fn();
+    const { result } = renderHook(() => useMemoSigningFlow({ documentId: 'pdf-1', requestSignature, navigate }));
+
+    await act(() => result.current.prepare());
+    act(() => result.current.continueSigning());
+
+    expect(result.current.stage).toBe(stage);
+    expect(result.current.attempt).toBeUndefined();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it.each(['durability', 'requestSignature'] as const)(

@@ -180,6 +180,14 @@ describe('mapMessageToChatMessage — replies', () => {
     expect(mapMessageToChatMessage(message('m1'), options).replyTo).toBeUndefined();
   });
 
+  it('marks a parent that is still being looked up as loading, and as missing once the lookup found nothing', () => {
+    const reply = message('r1', { replyTo: { eventId: '$far' } });
+    const pending = { currentUserId: ME, loadedMessages: new Map(), replyPreviews: new Map([['$far', null]]) };
+    expect(mapMessageToChatMessage(reply, pending).replyTo).toEqual({ id: '$far', isLoading: true });
+    const answered = { currentUserId: ME, loadedMessages: new Map(), replyPreviews: new Map<string, string | null>() };
+    expect(mapMessageToChatMessage(reply, answered).replyTo).toEqual({ id: '$far', isMissing: true });
+  });
+
   it('quotes an unloaded parent from the admitted room context', () => {
     const options = {
       currentUserId: ME,

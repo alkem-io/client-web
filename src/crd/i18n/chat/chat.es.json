@@ -92,6 +92,7 @@
   "thread": {
     "back": "Volver a las conversaciones",
     "loading": "Cargando mensajes",
+    "loadingOlder": "Cargando mensajes anteriores",
     "jumpToLatest": "Ir a los mensajes más recientes",
     "addReaction": "Añadir reacción",
     "options": "Opciones del chat",
@@ -104,6 +105,7 @@
     "cancel": "Cancelar respuesta",
     "inReplyTo": "En respuesta a",
     "missing": "Mensaje original no disponible",
+    "loading": "Cargando el mensaje original…",
     "attachment": "Archivo adjunto"
   },
   "sendConfirmation": {

@@ -446,6 +446,15 @@ describe('ChatMessageBubble — replies', () => {
     expect(queryByRole('button', { name: /reply\.inReplyTo/ })).not.toBeInTheDocument();
   });
 
+  test('a parent that is still being looked up is said to be loading, not unavailable', () => {
+    const { getByText, queryByText, queryByRole } = render(
+      <ChatMessageBubble message={{ ...baseMessage, replyTo: { id: 'p1', isLoading: true } }} />
+    );
+    expect(getByText('reply.loading')).toBeInTheDocument();
+    expect(queryByText('reply.missing')).not.toBeInTheDocument();
+    expect(queryByRole('button', { name: /reply\.inReplyTo/ })).not.toBeInTheDocument();
+  });
+
   test('a message keeps its DOM when it stops being repliable (an attachment is staged)', () => {
     const view = render(<ChatMessageBubble message={baseMessage} onReply={vi.fn()} />);
     const text = view.getByText('hello');
@@ -460,7 +469,7 @@ describe('ChatMessageBubble — replies', () => {
     const onReply = vi.fn();
     rerender(<ChatMessageBubble message={baseMessage} onReply={onReply} />);
     fireEvent.click(getByRole('button', { name: 'reply.action' }));
-    expect(onReply).toHaveBeenCalledTimes(1);
+    expect(onReply).toHaveBeenCalledExactlyOnceWith(baseMessage.id);
   });
 
   describe('swipe to reply', () => {
@@ -505,7 +514,7 @@ describe('ChatMessageBubble — replies', () => {
     test('a swipe to the right past the threshold starts the reply', () => {
       const { onReply, text } = renderSwipeable();
       drag(text, 80, 4);
-      expect(onReply).toHaveBeenCalledTimes(1);
+      expect(onReply).toHaveBeenCalledExactlyOnceWith(baseMessage.id);
     });
 
     test('the message follows the finger and snaps back on release', () => {

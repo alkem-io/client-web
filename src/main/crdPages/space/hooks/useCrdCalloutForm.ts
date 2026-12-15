@@ -57,6 +57,15 @@ export type {
   ResponseType,
 };
 
+/**
+ * A Form framing collects its own responses: the form entries are the callout's
+ * contributions, so it cannot also take a response type or a Tasks board.
+ */
+export const framingExcludesResponses = (chip: FramingChip): boolean => chip === 'form';
+
+/** The response selection a framing that excludes responses is left with. */
+export const NO_RESPONSE_SELECTION = { responseType: 'none', taskBoard: false } as const;
+
 export type CalloutFormValues = {
   title: string;
   description: string;
@@ -430,7 +439,7 @@ export function useCrdCalloutForm(initialOverrides?: Partial<CalloutFormValues>)
   });
 
   const validateFraming = (v: CalloutFormValues, next: CalloutFormErrors) => {
-    if (v.taskBoard && v.framingChip !== 'none') {
+    if (v.taskBoard && v.framingChip !== 'none' && !framingExcludesResponses(v.framingChip)) {
       next.taskBoard = t('validation.taskBoardFraming');
     }
     if (v.framingChip === 'cta') {
@@ -513,7 +522,7 @@ export function useCrdCalloutForm(initialOverrides?: Partial<CalloutFormValues>)
   };
 
   const validatePrePopulateLinks = (v: CalloutFormValues, next: CalloutFormErrors) => {
-    if (v.responseType !== 'link') return;
+    if (v.responseType !== 'link' || framingExcludesResponses(v.framingChip)) return;
     v.prePopulateLinkRows.forEach((row, idx) => {
       const url = row.url.trim();
       const title = row.title.trim();
