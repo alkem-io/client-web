@@ -514,3 +514,16 @@ describe('InviteMembersDialog — organization target (062, T007)', () => {
     expect(screen.getByText('The offered role limit has been reached')).toBeInTheDocument();
   });
 });
+
+test('a refused account lookup renders an alert while library invitations remain available', () => {
+  render(
+    <InviteMembersDialog
+      {...vcBaseProps}
+      vcAccountItems={[]}
+      vcAccountError="You cannot add contributors from this account."
+    />
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent('You cannot add contributors from this account.');
+  expect(screen.queryByText(vcLabels.onAccountEmpty)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Invite Library VC' })).toBeVisible();
+});

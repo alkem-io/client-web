@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeEngineCardVisibility } from '../vcSettingsMapper';
+import { computeEngineCardVisibility, OPENAI_MODEL_OPTIONS } from '../vcSettingsMapper';
 
 /**
  * Decision #17 truth table — the orchestrator MUST emit each card
@@ -45,10 +45,10 @@ describe('computeEngineCardVisibility (Decision #17 engine truth table)', () => 
     expect(computeEngineCardVisibility({ engine: 'libraFlow', bodyOfKnowledgeType: undefined }).showPrompt).toBe(true);
   });
 
-  it('hides Prompt card for other engines', () => {
+  it('shows assistant instructions and hides Prompt for expert', () => {
     expect(computeEngineCardVisibility({ engine: 'expert', bodyOfKnowledgeType: undefined }).showPrompt).toBe(false);
     expect(computeEngineCardVisibility({ engine: 'openaiAssistant', bodyOfKnowledgeType: undefined }).showPrompt).toBe(
-      false
+      true
     );
   });
 
@@ -76,4 +76,9 @@ describe('computeEngineCardVisibility (Decision #17 engine truth table)', () => 
       showExternalConfig: false,
     });
   });
+});
+
+it('offers provider API identifiers instead of legacy enum names', () => {
+  expect(OPENAI_MODEL_OPTIONS).toContainEqual({ value: 'gpt-5.4-mini', label: 'gpt-5.4-mini' });
+  expect(OPENAI_MODEL_OPTIONS.every(option => !option.value.includes('_'))).toBe(true);
 });

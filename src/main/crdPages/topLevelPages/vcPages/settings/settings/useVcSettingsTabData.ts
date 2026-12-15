@@ -24,7 +24,7 @@ import type {
   VcVisibilityCardProps,
 } from '@/crd/components/virtualContributor/settings/VCSettingsTabView.types';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
-import { useKnowledgeUnavailable } from '@/domain/community/virtualContributor/knowledgeBase/useKnowledgeUnavailable';
+import { useRefreshAgentKnowledge } from '@/domain/community/virtualContributor/knowledgeBase/useRefreshAgentKnowledge';
 import {
   computeEngineCardVisibility,
   mapBokTypeToView,
@@ -34,6 +34,7 @@ import {
   mapSearchVisibilityToServer,
   mapSearchVisibilityToView,
   OPENAI_MODEL_OPTIONS,
+  PROVIDER_DEFAULT_MODEL,
 } from './vcSettingsMapper';
 
 /**
@@ -86,8 +87,8 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   const config = discovery?.config as
     | {
         prompts?: string[];
-        model?: string;
-        external?: { assistant_id?: string };
+        model?: string | null;
+        external?: { assistant_id?: string | null };
         prompt_graph?: PromptGraph;
       }
     | undefined;
@@ -147,7 +148,11 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   };
 
   // ────────────────── BoK ──────────────────
-  const onRefresh = useKnowledgeUnavailable();
+  const { refreshKnowledge, loading: refreshing } = useRefreshAgentKnowledge();
+  const canRefresh = discovery?.can.privileges.includes('UPDATE') ?? false;
+  const onRefresh = async () => {
+    if (vcId && canRefresh) await refreshKnowledge(vcId);
+  };
   // Keep discovery refetches from overwriting the visibility returned by a successful save.
   const { data: knowledgeVisibility } = useV2VcKnowledgeVisibilityQuery({
     variables: { id: vcId ?? '' },
@@ -235,11 +240,15 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   );
 
   const serverAssistantId = config?.external?.assistant_id ?? '';
-  const serverModel = config?.model ?? OPENAI_MODEL_OPTIONS[0]?.value ?? '';
+  const serverModel =
+    OPENAI_MODEL_OPTIONS.find(option => option.value.toUpperCase().replace(/[.-]/g, '_') === config?.model)?.value ||
+    config?.model ||
+    PROVIDER_DEFAULT_MODEL;
   const assistantIdValue = assistantIdDraft ?? serverAssistantId;
   const modelValue = modelDraft ?? serverModel;
 
   const externalDirty =
+    Boolean(config?.model && config.model !== serverModel) ||
     apiKeyDraft.trim() !== '' ||
     (assistantIdDraft !== null && assistantIdDraft !== serverAssistantId) ||
     (modelDraft !== null && modelDraft !== serverModel);
@@ -255,10 +264,12 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     setExternalStatus({ kind: 'saving' });
     const external = {
       ...(apiKeyDraft.trim() !== '' && { api_key: apiKeyDraft }),
-      ...(engine === 'openaiAssistant' && { assistant_id: assistantIdValue }),
+      ...(engine === 'openaiAssistant' && { assistant_id: assistantIdValue || null }),
     };
     try {
-      await updateAgent({ variables: { id: vcId, config: { external, model: modelValue } } });
+      await updateAgent({
+        variables: { id: vcId, config: { external, model: modelValue === PROVIDER_DEFAULT_MODEL ? null : modelValue } },
+      });
       await refetchDiscovery();
       setApiKeyDraft('');
       setAssistantIdDraft(null);
@@ -391,8 +402,9 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
           onToggleContentVisible,
           contentVisibleSaving: optimisticContentVisible !== undefined,
           lastUpdatedUnavailable: true,
+          canRefresh,
           onRefresh,
-          refreshing: false,
+          refreshing,
         }
       : undefined,
     prompt: cards.showPrompt
@@ -410,9 +422,13 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
             engine,
             apiKey: apiKeyDraft,
             onChangeApiKey: setApiKeyDraft,
-            assistantId: engine === 'openaiAssistant' ? assistantIdValue : undefined,
-            onChangeAssistantId: engine === 'openaiAssistant' ? setAssistantIdDraft : undefined,
-            modelOptions: OPENAI_MODEL_OPTIONS,
+            retiredAssistantId: engine === 'openaiAssistant' ? assistantIdValue : undefined,
+            onMigrateAssistant: () => setAssistantIdDraft(''),
+            modelOptions:
+              serverModel !== PROVIDER_DEFAULT_MODEL &&
+              !OPENAI_MODEL_OPTIONS.some(option => option.value === serverModel)
+                ? [...OPENAI_MODEL_OPTIONS, { value: serverModel, label: serverModel }]
+                : OPENAI_MODEL_OPTIONS,
             modelValue,
             onChangeModel: setModelDraft,
             dirty: externalDirty,

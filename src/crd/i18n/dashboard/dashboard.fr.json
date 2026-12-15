@@ -233,7 +233,9 @@
       },
       "pendingLabel": "En attente",
       "invitedBy": "Invité(e) par {{name}}"
-    }
+    },
+    "vcAccepted": "Invitation acceptée.",
+    "vcInvitationTitle": "Inviter {{name}} à {{space}}"
   },
   "nonActivity": {
     "sections": {

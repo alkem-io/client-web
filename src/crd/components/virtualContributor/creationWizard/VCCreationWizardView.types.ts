@@ -51,7 +51,8 @@ export type VcWizardCreatedVc = {
 export type VcWizardExternalConfig = {
   engine: VcWizardEngine;
   apiKey: string;
-  assistantId: string;
+  model: string;
+  instructions: string;
 };
 
 /**
@@ -104,6 +105,7 @@ export type VCCreationWizardViewProps = {
 
   // ── external-provider step ──
   externalConfig: VcWizardExternalConfig;
+  modelOptions: Array<{ value: string; label: string }>;
   onChangeExternalConfig: (patch: Partial<VcWizardExternalConfig>) => void;
   externalValid: boolean;
   onSubmitExternal: () => void;

@@ -545,6 +545,39 @@ describe('InviteMembersDialogConnector — virtual contributors', () => {
     ]);
   });
 
+  test.each(['DIRECT', 'INVITE'])(
+    'a refused %s lookup stays distinct from no matches and preserves the other list',
+    async entry => {
+      const fixture = setup(({ operationName, variables }) => {
+        if (operationName === 'SpaceCommunityInviteTarget') return inviteTarget;
+        if (operationName === 'SpaceCommunityCandidates')
+          return variables.entry === entry ? FORBIDDEN : candidates([vcNode('available-vc')]);
+        return undefined;
+      });
+      render(
+        <InviteMembersDialogConnector open={true} kind="virtualContributor" spaceId="space-1" onClose={vi.fn()} />,
+        { wrapper: fixture.wrapper }
+      );
+      const failed = entry === 'DIRECT' ? 'vcAccountError' : 'vcLibraryError';
+      const available = entry === 'DIRECT' ? 'vcLibraryItems' : 'vcAccountItems';
+      await waitFor(() => expect(latestProps()[failed]).toBeTruthy());
+      expect(latestProps()[available]).toHaveLength(1);
+    }
+  );
+
+  test('a successful empty lookup carries no failure message', async () => {
+    const fixture = setup(({ operationName }) =>
+      operationName === 'SpaceCommunityInviteTarget' ? inviteTarget : candidates([])
+    );
+    render(<InviteMembersDialogConnector open={true} kind="virtualContributor" spaceId="space-1" onClose={vi.fn()} />, {
+      wrapper: fixture.wrapper,
+    });
+    await waitFor(() => expect(fixture.named('SpaceCommunityCandidates')).toHaveLength(2));
+    await waitFor(() => expect(latestProps().loading).not.toBe(true));
+    expect(latestProps().vcAccountError).toBeUndefined();
+    expect(latestProps().vcLibraryError).toBeUndefined();
+  });
+
   test('libraryOnly reads only the INVITE list', async () => {
     const fixture = vcFixture();
     render(

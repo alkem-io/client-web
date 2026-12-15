@@ -6236,6 +6236,9 @@ export const V2VcDiscoverySettingsDocument = gql`
     entityType
     ... on Agent {
       id
+      can {
+        privileges
+      }
       listed
       searchVisibility
       knowledgeKind
@@ -6649,6 +6652,14 @@ export type V2VcCreateAgentMutationOptions = Apollo.BaseMutationOptions<
 >;
 export const V2VcOwnedKnowledgeDocument = gql`
     query V2VcOwnedKnowledge($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Agent {
+      can {
+        privileges
+      }
+    }
+  }
   subtree(root: $id, maxDepth: 1, types: ["knowledge_base"], first: 1) {
     edges {
       node {
@@ -6743,6 +6754,53 @@ export type V2VcOwnedKnowledgeQueryResult = Apollo.QueryResult<
 export function refetchV2VcOwnedKnowledgeQuery(variables: SchemaTypes.V2VcOwnedKnowledgeQueryVariables) {
   return { query: V2VcOwnedKnowledgeDocument, variables: variables };
 }
+export const V2RefreshAgentKnowledgeDocument = gql`
+    mutation V2RefreshAgentKnowledge($id: UUID!) {
+  refreshAgentKnowledge(id: $id) {
+    id
+  }
+}
+    `;
+export type V2RefreshAgentKnowledgeMutationFn = Apollo.MutationFunction<
+  SchemaTypes.V2RefreshAgentKnowledgeMutation,
+  SchemaTypes.V2RefreshAgentKnowledgeMutationVariables
+>;
+
+/**
+ * __useV2RefreshAgentKnowledgeMutation__
+ *
+ * To run a mutation, you first call `useV2RefreshAgentKnowledgeMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useV2RefreshAgentKnowledgeMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [v2RefreshAgentKnowledgeMutation, { data, loading, error }] = useV2RefreshAgentKnowledgeMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useV2RefreshAgentKnowledgeMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.V2RefreshAgentKnowledgeMutation,
+    SchemaTypes.V2RefreshAgentKnowledgeMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.V2RefreshAgentKnowledgeMutation,
+    SchemaTypes.V2RefreshAgentKnowledgeMutationVariables
+  >(V2RefreshAgentKnowledgeDocument, options);
+}
+export type V2RefreshAgentKnowledgeMutationHookResult = ReturnType<typeof useV2RefreshAgentKnowledgeMutation>;
+export type V2RefreshAgentKnowledgeMutationResult = Apollo.MutationResult<SchemaTypes.V2RefreshAgentKnowledgeMutation>;
+export type V2RefreshAgentKnowledgeMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.V2RefreshAgentKnowledgeMutation,
+  SchemaTypes.V2RefreshAgentKnowledgeMutationVariables
+>;
 export const NativeHubByIdDocument = gql`
     query NativeHubById($id: UUID!) {
   node(id: $id) {

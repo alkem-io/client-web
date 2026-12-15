@@ -53,11 +53,11 @@
       "intro": "Свържете външен ИИ доставчик.",
       "engine": "Доставчик",
       "apiKey": "API ключ",
-      "assistantId": "ID на асистента",
       "engines": {
         "genericOpenai": "OpenAI",
         "openaiAssistant": "OpenAI Assistant"
-      }
+      },
+      "instructions": "Инструкции"
     },
     "chooseCommunity": {
       "intro": "Добавете вашия Virtual Contributor към общност или пропуснете засега.",
@@ -1090,7 +1090,8 @@
       "acceptInvitationConfirmTitle": "Приемане на поканата?",
       "acceptInvitationConfirmBody": "Приемате ли поканата да се присъедините към {{name}}?",
       "acceptInvitationConfirmAction": "Приемане",
-      "invitationNoLongerAvailable": "Тази покана вече не е налична."
+      "invitationNoLongerAvailable": "Тази покана вече не е налична.",
+      "accepted": "Поканата е приета."
     },
     "visibility": {
       "title": "Видимост",
@@ -1111,7 +1112,8 @@
       "privacyToggleHelper": "Когато е включено, основното съдържание е скрито от потребителите без достъп.",
       "refreshLabel": "Обновяване на знанията",
       "lastUpdated": "Последна актуализация:",
-      "never": "никога"
+      "never": "никога",
+      "refreshQueued": "Обновяването на знанията е в опашката. Завършването ще бъде записано след обработката."
     },
     "prompt": {
       "title": "Промпт",
@@ -1123,8 +1125,10 @@
       "apiKeyLabel": "API ключ",
       "apiKeyPlaceholder": "Въведете нов API ключ",
       "apiKeyHelper": "Съществуващите ключове никога не се връщат. Оставете празно, за да запазите текущия ключ.",
-      "assistantIdLabel": "ID на асистент",
-      "modelLabel": "Модел"
+      "modelLabel": "Модел",
+      "providerDefault": "По подразбиране от доставчика",
+      "retiredAssistant": "Оттегленият асистент {{id}} не може да отговаря. Запазете инструкциите и изберете модел, след което изрично мигрирайте и запазете конфигурацията.",
+      "migrateAssistant": "Мигриране към модел и инструкции"
     }
   },
   "shared": {

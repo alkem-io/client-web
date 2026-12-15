@@ -83,6 +83,7 @@ export const useVcMembershipTabData = (vcId: string | undefined) => {
     }
     try {
       await respondToRequest({ variables: { event: 'ACCEPT', id: pending.invitationId } });
+      notify(t('vc.membership.accepted'), 'success');
       setPendingAccept(null);
       await refetch();
     } catch (error) {

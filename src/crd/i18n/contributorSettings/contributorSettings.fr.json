@@ -53,11 +53,11 @@
       "intro": "Connectez un fournisseur d’IA externe.",
       "engine": "Fournisseur",
       "apiKey": "Clé API",
-      "assistantId": "ID de l’assistant",
       "engines": {
         "genericOpenai": "OpenAI",
         "openaiAssistant": "OpenAI Assistant"
-      }
+      },
+      "instructions": "Instructions"
     },
     "chooseCommunity": {
       "intro": "Ajoutez votre Virtual Contributor à une communauté, ou passez pour l’instant.",
@@ -1090,7 +1090,8 @@
       "acceptInvitationConfirmTitle": "Accepter l'invitation ?",
       "acceptInvitationConfirmBody": "Accepter l'invitation à rejoindre {{name}} ?",
       "acceptInvitationConfirmAction": "Accepter",
-      "invitationNoLongerAvailable": "Cette invitation n’est plus disponible."
+      "invitationNoLongerAvailable": "Cette invitation n’est plus disponible.",
+      "accepted": "Invitation acceptée."
     },
     "visibility": {
       "title": "Visibilité",
@@ -1111,7 +1112,8 @@
       "privacyToggleHelper": "Lorsqu'activé, le contenu sous-jacent est caché aux utilisateurs sans accès.",
       "refreshLabel": "Rafraîchir les connaissances",
       "lastUpdated": "Dernière mise à jour :",
-      "never": "jamais"
+      "never": "jamais",
+      "refreshQueued": "Actualisation des connaissances mise en file d’attente. La fin sera enregistrée après le traitement."
     },
     "prompt": {
       "title": "Prompt",
@@ -1123,8 +1125,10 @@
       "apiKeyLabel": "Clé API",
       "apiKeyPlaceholder": "Saisissez une nouvelle clé API",
       "apiKeyHelper": "Les clés existantes ne sont jamais renvoyées. Laissez vide pour conserver la clé actuelle.",
-      "assistantIdLabel": "ID de l'assistant",
-      "modelLabel": "Modèle"
+      "modelLabel": "Modèle",
+      "providerDefault": "Valeur par défaut du fournisseur",
+      "retiredAssistant": "L’assistant retiré {{id}} ne peut pas répondre. Enregistrez les instructions et choisissez un modèle, puis migrez explicitement et enregistrez la configuration.",
+      "migrateAssistant": "Migrer vers un modèle et des instructions"
     }
   },
   "shared": {

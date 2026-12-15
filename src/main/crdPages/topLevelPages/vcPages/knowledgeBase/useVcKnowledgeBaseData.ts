@@ -31,7 +31,7 @@ export const useVcKnowledgeBaseData = () => {
     displayName: vc?.about.displayName ?? undefined,
     avatarUrl: aboutImage(vc?.about, 'avatar')?.uri,
     description: kb.knowledgeBaseDescription,
-    canRefresh: canCreateCallout,
+    canRefresh: kb.canRefresh,
     lastUpdatedValue: t('tabs.unavailable'),
     onRefresh: kb.ingestKnowledge,
     refreshing: kb.ingestLoading,

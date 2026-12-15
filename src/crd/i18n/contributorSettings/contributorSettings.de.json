@@ -53,11 +53,11 @@
       "intro": "Verbinde einen externen KI-Anbieter.",
       "engine": "Anbieter",
       "apiKey": "API-Schlüssel",
-      "assistantId": "Assistenten-ID",
       "engines": {
         "genericOpenai": "OpenAI",
         "openaiAssistant": "OpenAI Assistant"
-      }
+      },
+      "instructions": "Anweisungen"
     },
     "chooseCommunity": {
       "intro": "Füge deinen Virtual Contributor zu einer Community hinzu oder überspringe dies vorerst.",
@@ -1090,7 +1090,8 @@
       "acceptInvitationConfirmTitle": "Einladung annehmen?",
       "acceptInvitationConfirmBody": "Möchten Sie die Einladung annehmen, {{name}} beizutreten?",
       "acceptInvitationConfirmAction": "Annehmen",
-      "invitationNoLongerAvailable": "Diese Einladung ist nicht mehr verfügbar."
+      "invitationNoLongerAvailable": "Diese Einladung ist nicht mehr verfügbar.",
+      "accepted": "Einladung angenommen."
     },
     "visibility": {
       "title": "Sichtbarkeit",
@@ -1111,7 +1112,8 @@
       "privacyToggleHelper": "Wenn aktiviert, werden die zugrunde liegenden Inhalte vor Benutzern ohne Zugriff verborgen.",
       "refreshLabel": "Wissen aktualisieren",
       "lastUpdated": "Zuletzt aktualisiert:",
-      "never": "nie"
+      "never": "nie",
+      "refreshQueued": "Wissensaktualisierung eingereiht. Der Abschluss wird nach der Verarbeitung erfasst."
     },
     "prompt": {
       "title": "Prompt",
@@ -1123,8 +1125,10 @@
       "apiKeyLabel": "API-Schlüssel",
       "apiKeyPlaceholder": "Geben Sie einen neuen API-Schlüssel ein",
       "apiKeyHelper": "Vorhandene Schlüssel werden nie zurückgegeben. Lassen Sie das Feld leer, um den aktuellen Schlüssel beizubehalten.",
-      "assistantIdLabel": "Assistant-ID",
-      "modelLabel": "Modell"
+      "modelLabel": "Modell",
+      "providerDefault": "Anbieterstandard",
+      "retiredAssistant": "Der eingestellte Assistent {{id}} kann nicht antworten. Speichere Anweisungen und wähle ein Modell. Migriere anschließend ausdrücklich und speichere die Konfiguration.",
+      "migrateAssistant": "Zu Modell und Anweisungen migrieren"
     }
   },
   "shared": {

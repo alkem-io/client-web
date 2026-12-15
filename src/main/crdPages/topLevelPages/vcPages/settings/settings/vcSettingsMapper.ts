@@ -1,4 +1,4 @@
-import { OpenAiModel, type PromptGraph } from '@/core/apollo/generated/graphql-schema';
+import type { PromptGraph } from '@/core/apollo/generated/graphql-schema';
 import { SearchVisibility } from '@/core/apollo/generated-v2/graphql-schema';
 import type {
   VcPromptGraphNode,
@@ -93,13 +93,28 @@ export const computeEngineCardVisibility = (params: {
   return {
     showBodyOfKnowledge:
       bodyOfKnowledgeType === 'alkemioSpace' || bodyOfKnowledgeType === 'alkemioKnowledgeBase' || engine === 'guidance',
-    showPrompt: engine === 'genericOpenai' || engine === 'libraFlow',
+    showPrompt: engine === 'genericOpenai' || engine === 'libraFlow' || engine === 'openaiAssistant',
     showExternalConfig: engine === 'libraFlow' || engine === 'openaiAssistant' || engine === 'genericOpenai',
   };
 };
 
-/** Static model options sourced from the generated `OpenAiModel` enum. */
-export const OPENAI_MODEL_OPTIONS = Object.values(OpenAiModel).map(value => ({ value, label: value }));
+export const PROVIDER_DEFAULT_MODEL = 'provider-default';
+
+export const OPENAI_MODEL_OPTIONS = [
+  'gpt-5.4-mini',
+  'gpt-5.4',
+  'gpt-5.4-nano',
+  'gpt-5-mini',
+  'gpt-5',
+  'gpt-4.1',
+  'gpt-4.1-mini',
+  'gpt-4.1-nano',
+  'gpt-4o',
+  'gpt-4o-mini',
+  'o3',
+  'o3-mini',
+  'o4-mini',
+].map(value => ({ value, label: value }));
 
 /** Variables always available at the START of the graph (matches the legacy editor). */
 const BASE_INPUT_VARIABLES = ['conversation', 'display_name', 'description'];

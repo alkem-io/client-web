@@ -2,6 +2,14 @@ import { ApolloError } from '@apollo/client';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+const refresh = vi.hoisted(() => vi.fn(async () => ({})));
+
+const persona = vi.hoisted(() => ({
+  privileges: ['UPDATE'],
+  engine: 'generic',
+  config: { prompts: ['old'] } as Record<string, unknown>,
+}));
+
 const { kb, mutationOptions, recordMutation, setKnowledgeVisibility, updateAgent, notify } = vi.hoisted(() => {
   const mutationOptions: Record<string, unknown> = {};
   const updateAgent = vi.fn((): Promise<unknown> => Promise.resolve({}));
@@ -23,6 +31,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2RefreshAgentKnowledgeMutation: recordMutation('refresh', refresh),
   useV2VcUpdateAgentMutation: recordMutation('updateAgent', updateAgent),
   useV2VcSetKnowledgeVisibilityMutation: () => [setKnowledgeVisibility],
   useV2VcKnowledgeVisibilityQuery: ({ variables }: { variables: { id: string } }) => ({
@@ -34,10 +43,11 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
       node: {
         entityType: 'virtual_contributor',
         listed: true,
+        can: { privileges: persona.privileges },
         searchVisibility: 'HIDDEN',
         knowledgeKind: 'knowledge_base',
-        engine: { name: 'generic' },
-        config: { prompts: ['old'] },
+        engine: { name: persona.engine },
+        config: persona.config,
       },
     },
     refetch: () => Promise.resolve({}),
@@ -63,6 +73,7 @@ describe('useVcSettingsTabData', () => {
   it('leaves a failed immediate commit to the global error handler; a section save shows its own failure', () => {
     renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
     expect(mutationOptions).toEqual({
+      refresh: undefined,
       updateAgent: undefined,
       updatePlatformSettings: undefined,
     });
@@ -171,4 +182,108 @@ it('keeps an in-flight visibility change on the contributor being edited', async
     finishSave();
   });
   expect(result.current.bodyOfKnowledge?.contentVisible).toBe(true);
+});
+
+describe('provider configuration', () => {
+  it('keeps the provider default when saving a new key', async () => {
+    const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+    expect(result.current.externalConfig?.modelValue).toBe('provider-default');
+    act(() => result.current.externalConfig?.onChangeApiKey('new-key'));
+    await act(async () => {
+      await result.current.externalConfig?.onSave();
+    });
+    expect(updateAgent).toHaveBeenLastCalledWith({
+      variables: { id: 'vc-1', config: { external: { api_key: 'new-key' }, model: null } },
+    });
+  });
+  it('preserves a stored custom model and omits the existing key when saving', async () => {
+    persona.config = { model: 'gpt-custom-deployment', prompts: ['old'] };
+    try {
+      const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+      expect(result.current.externalConfig?.modelOptions).toContainEqual({
+        value: 'gpt-custom-deployment',
+        label: 'gpt-custom-deployment',
+      });
+      act(() => result.current.externalConfig?.onChangeModel('provider-default'));
+      await act(async () => {
+        await result.current.externalConfig?.onSave();
+      });
+      expect(updateAgent).toHaveBeenLastCalledWith({
+        variables: { id: 'vc-1', config: { external: {}, model: null } },
+      });
+    } finally {
+      persona.config = { prompts: ['old'] };
+    }
+  });
+  it('keeps a retired assistant ID until the owner explicitly migrates it', async () => {
+    persona.engine = 'openai-assistant';
+    persona.config = { external: { assistant_id: 'asst_retired' }, prompts: ['Persona instructions'] };
+    try {
+      const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+      expect(result.current.prompt?.value).toBe('Persona instructions');
+      expect(result.current.externalConfig?.retiredAssistantId).toBe('asst_retired');
+      act(() => result.current.externalConfig?.onChangeApiKey('replacement'));
+      await act(async () => {
+        await result.current.externalConfig?.onSave();
+      });
+      expect(updateAgent).toHaveBeenLastCalledWith({
+        variables: {
+          id: 'vc-1',
+          config: { external: { api_key: 'replacement', assistant_id: 'asst_retired' }, model: null },
+        },
+      });
+      act(() => result.current.externalConfig?.onMigrateAssistant?.());
+      await act(async () => {
+        await result.current.externalConfig?.onSave();
+      });
+      expect(updateAgent).toHaveBeenLastCalledWith({
+        variables: { id: 'vc-1', config: { external: { assistant_id: null }, model: null } },
+      });
+    } finally {
+      persona.engine = 'generic';
+      persona.config = { prompts: ['old'] };
+    }
+  });
+});
+
+it('refreshes knowledge from settings only for a manager', async () => {
+  refresh.mockClear();
+  const { result, rerender } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+  expect(result.current.bodyOfKnowledge?.canRefresh).toBe(true);
+  await act(async () => {
+    await result.current.bodyOfKnowledge?.onRefresh();
+  });
+  expect(refresh).toHaveBeenCalledExactlyOnceWith({ variables: { id: 'vc-1' } });
+  persona.privileges = ['READ'];
+  try {
+    rerender();
+    expect(result.current.bodyOfKnowledge?.canRefresh).toBe(false);
+    await act(async () => {
+      await result.current.bodyOfKnowledge?.onRefresh();
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  } finally {
+    persona.privileges = ['UPDATE'];
+  }
+});
+
+it('saves a recognized stored legacy model as its provider API identifier', async () => {
+  persona.config = { model: 'GPT_5_4_MINI' };
+  try {
+    const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+    expect(result.current.externalConfig?.modelValue).toBe('gpt-5.4-mini');
+    expect(result.current.externalConfig?.modelOptions).not.toContainEqual({
+      value: 'GPT_5_4_MINI',
+      label: 'GPT_5_4_MINI',
+    });
+    expect(result.current.externalConfig?.dirty).toBe(true);
+    await act(async () => {
+      await result.current.externalConfig?.onSave();
+    });
+    expect(updateAgent).toHaveBeenLastCalledWith({
+      variables: { id: 'vc-1', config: { external: {}, model: 'gpt-5.4-mini' } },
+    });
+  } finally {
+    persona.config = { prompts: ['old'] };
+  }
 });

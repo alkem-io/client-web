@@ -53,11 +53,11 @@
       "intro": "Conecta un proveedor de IA externo.",
       "engine": "Proveedor",
       "apiKey": "Clave API",
-      "assistantId": "ID del asistente",
       "engines": {
         "genericOpenai": "OpenAI",
         "openaiAssistant": "OpenAI Assistant"
-      }
+      },
+      "instructions": "Instrucciones"
     },
     "chooseCommunity": {
       "intro": "Añade tu Virtual Contributor a una comunidad, u omítelo por ahora.",
@@ -1090,7 +1090,8 @@
       "acceptInvitationConfirmTitle": "¿Aceptar invitación?",
       "acceptInvitationConfirmBody": "¿Aceptar la invitación para unirse a {{name}}?",
       "acceptInvitationConfirmAction": "Aceptar",
-      "invitationNoLongerAvailable": "Esta invitación ya no está disponible."
+      "invitationNoLongerAvailable": "Esta invitación ya no está disponible.",
+      "accepted": "Invitación aceptada."
     },
     "visibility": {
       "title": "Visibilidad",
@@ -1111,7 +1112,8 @@
       "privacyToggleHelper": "Cuando está activado, el contenido subyacente se oculta a los usuarios sin acceso.",
       "refreshLabel": "Actualizar conocimiento",
       "lastUpdated": "Última actualización:",
-      "never": "nunca"
+      "never": "nunca",
+      "refreshQueued": "Actualización de conocimientos en cola. La finalización se registrará tras el procesamiento."
     },
     "prompt": {
       "title": "Prompt",
@@ -1123,8 +1125,10 @@
       "apiKeyLabel": "Clave API",
       "apiKeyPlaceholder": "Introduce una nueva clave API",
       "apiKeyHelper": "Las claves existentes nunca se devuelven. Deja en blanco para mantener la clave actual.",
-      "assistantIdLabel": "ID del asistente",
-      "modelLabel": "Modelo"
+      "modelLabel": "Modelo",
+      "providerDefault": "Predeterminado del proveedor",
+      "retiredAssistant": "El asistente retirado {{id}} no puede responder. Guarda las instrucciones y elige un modelo; después migra explícitamente y guarda la configuración.",
+      "migrateAssistant": "Migrar a modelo e instrucciones"
     }
   },
   "shared": {

@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/crd/primitives/input';
 import { Label } from '@/crd/primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/crd/primitives/select';
+import { Textarea } from '@/crd/primitives/textarea';
 import type {
   VCCreationWizardViewProps,
   VcWizardDocument,
@@ -473,7 +474,7 @@ function ExternalProviderStep(props: VCCreationWizardViewProps) {
         </Select>
       </Field>
 
-      <Field label={t('wizard.external.apiKey')} required={true}>
+      <Field label={t('wizard.external.apiKey')} required={externalConfig.engine === 'openaiAssistant'}>
         <Input
           type="password"
           value={externalConfig.apiKey}
@@ -482,15 +483,28 @@ function ExternalProviderStep(props: VCCreationWizardViewProps) {
         />
       </Field>
 
-      {externalConfig.engine === 'openaiAssistant' && (
-        <Field label={t('wizard.external.assistantId')} required={true}>
-          <Input
-            value={externalConfig.assistantId}
-            onChange={e => props.onChangeExternalConfig({ assistantId: e.target.value })}
-            aria-label={t('wizard.external.assistantId')}
-          />
-        </Field>
-      )}
+      <Field label={t('vc.externalConfig.modelLabel')}>
+        <Select value={externalConfig.model} onValueChange={model => props.onChangeExternalConfig({ model })}>
+          <SelectTrigger aria-label={t('vc.externalConfig.modelLabel')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="provider-default">{t('vc.externalConfig.providerDefault')}</SelectItem>
+            {props.modelOptions.map(option => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field label={t('wizard.external.instructions')} required={externalConfig.engine === 'openaiAssistant'}>
+        <Textarea
+          value={externalConfig.instructions}
+          onChange={event => props.onChangeExternalConfig({ instructions: event.target.value })}
+          aria-label={t('wizard.external.instructions')}
+        />
+      </Field>
 
       {props.comingSoonSlot}
     </div>

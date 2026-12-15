@@ -50,14 +50,13 @@ export function VCCreationWizardDemoPage() {
   const [externalConfig, setExternalConfig] = useState<VcWizardExternalConfig>({
     engine: 'genericOpenai',
     apiKey: '',
-    assistantId: '',
+    model: 'provider-default', instructions: '',
   });
   const [createdVc, setCreatedVc] = useState<VcWizardCreatedVc | undefined>(undefined);
 
   const identityValid = identity.name.trim().length >= 3;
-  const externalValid =
-    externalConfig.apiKey.trim().length > 0 &&
-    (externalConfig.engine !== 'openaiAssistant' || externalConfig.assistantId.trim().length > 0);
+  const externalValid = externalConfig.engine !== 'openaiAssistant' ||
+    (externalConfig.apiKey.trim().length > 0 && externalConfig.instructions.trim().length > 0);
 
   const goToCommunity = () => setStep('chooseCommunity');
 
@@ -74,7 +73,7 @@ export function VCCreationWizardDemoPage() {
     setSelectedPath(undefined);
     setPosts([{ title: '', description: '' }]);
     setDocuments([]);
-    setExternalConfig({ engine: 'genericOpenai', apiKey: '', assistantId: '' });
+    setExternalConfig({ engine: 'genericOpenai', apiKey: '', model: 'provider-default', instructions: '' });
     setCreatedVc(undefined);
   };
 
@@ -116,6 +115,7 @@ export function VCCreationWizardDemoPage() {
         goToCommunity();
       }}
       externalConfig={externalConfig}
+        modelOptions={[{ value: 'gpt-5.4-mini', label: 'gpt-5.4-mini' }]}
       onChangeExternalConfig={patch => setExternalConfig(prev => ({ ...prev, ...patch }))}
       externalValid={externalValid}
       onSubmitExternal={goToCommunity}

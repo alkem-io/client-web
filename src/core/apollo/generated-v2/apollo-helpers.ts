@@ -61,6 +61,7 @@ export type ActivityKeySpecifier = (
   | 'createdAt'
   | 'id'
   | 'messageText'
+  | 'parentPost'
   | 'payload'
   | 'space'
   | 'subject'
@@ -72,6 +73,7 @@ export type ActivityFieldPolicy = {
   createdAt?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   messageText?: FieldPolicy<any> | FieldReadFunction<any>;
+  parentPost?: FieldPolicy<any> | FieldReadFunction<any>;
   payload?: FieldPolicy<any> | FieldReadFunction<any>;
   space?: FieldPolicy<any> | FieldReadFunction<any>;
   subject?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1176,6 +1178,7 @@ export type MutationKeySpecifier = (
   | 'parkActor'
   | 'pinSubspace'
   | 'react'
+  | 'refreshAgentKnowledge'
   | 'removeClassification'
   | 'reorderPosts'
   | 'reorderStages'
@@ -1275,6 +1278,7 @@ export type MutationFieldPolicy = {
   parkActor?: FieldPolicy<any> | FieldReadFunction<any>;
   pinSubspace?: FieldPolicy<any> | FieldReadFunction<any>;
   react?: FieldPolicy<any> | FieldReadFunction<any>;
+  refreshAgentKnowledge?: FieldPolicy<any> | FieldReadFunction<any>;
   removeClassification?: FieldPolicy<any> | FieldReadFunction<any>;
   reorderPosts?: FieldPolicy<any> | FieldReadFunction<any>;
   reorderStages?: FieldPolicy<any> | FieldReadFunction<any>;

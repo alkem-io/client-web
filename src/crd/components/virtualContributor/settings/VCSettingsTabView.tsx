@@ -161,7 +161,13 @@ function VCBodyOfKnowledgeCard(p: VcBodyOfKnowledgeCardProps) {
         <p className="text-caption text-muted-foreground">
           {t('vc.bodyOfKnowledge.lastUpdated')} <span className="text-foreground">{lastUpdatedDisplay}</span>
         </p>
-        <Button type="button" variant="outline" onClick={p.onRefresh} disabled={p.refreshing} aria-busy={p.refreshing}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={p.onRefresh}
+          disabled={!p.canRefresh || p.refreshing}
+          aria-busy={p.refreshing}
+        >
           <RefreshCcw aria-hidden="true" className="mr-2 size-4" />
           {p.refreshing ? t('shared.saving') : p.refreshLabel}
         </Button>
@@ -206,20 +212,16 @@ function VCExternalConfigCard(p: VcExternalConfigCardProps & { labels: SectionLa
         <p className="mt-1 text-caption text-muted-foreground">{t('vc.externalConfig.apiKeyHelper')}</p>
       </div>
 
-      {p.engine === 'openaiAssistant' && p.assistantId !== undefined && p.onChangeAssistantId ? (
-        <div className="mt-4">
-          <Label className="text-card-title" htmlFor="vc-assistant-id">
-            {t('vc.externalConfig.assistantIdLabel')}
-          </Label>
-          <Input
-            id="vc-assistant-id"
-            value={p.assistantId}
-            onChange={e => p.onChangeAssistantId?.(e.target.value)}
-            className="mt-2"
-            aria-label={t('vc.externalConfig.assistantIdLabel')}
-          />
+      {p.retiredAssistantId && (
+        <div className="mt-4 space-y-2">
+          <p className="text-body text-destructive">
+            {t('vc.externalConfig.retiredAssistant', { id: p.retiredAssistantId })}
+          </p>
+          <Button type="button" variant="outline" onClick={p.onMigrateAssistant}>
+            {t('vc.externalConfig.migrateAssistant')}
+          </Button>
         </div>
-      ) : null}
+      )}
 
       <div className="mt-4">
         <Label className="text-card-title" htmlFor="vc-model">
@@ -230,6 +232,7 @@ function VCExternalConfigCard(p: VcExternalConfigCardProps & { labels: SectionLa
             <SelectValue placeholder={t('vc.externalConfig.modelLabel')} />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value="provider-default">{t('vc.externalConfig.providerDefault')}</SelectItem>
             {p.modelOptions.map(opt => (
               <SelectItem key={opt.value} value={opt.value}>
                 {opt.label}

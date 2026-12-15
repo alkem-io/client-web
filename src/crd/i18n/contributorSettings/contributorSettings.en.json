@@ -53,11 +53,11 @@
       "intro": "Connect an external AI provider.",
       "engine": "Provider",
       "apiKey": "API key",
-      "assistantId": "Assistant ID",
       "engines": {
         "genericOpenai": "OpenAI",
         "openaiAssistant": "OpenAI Assistant"
-      }
+      },
+      "instructions": "Instructions"
     },
     "chooseCommunity": {
       "intro": "Add your Virtual Contributor to a community, or skip for now.",
@@ -1090,7 +1090,8 @@
       "acceptInvitationConfirmTitle": "Accept invitation?",
       "acceptInvitationConfirmBody": "Accept the invitation to join {{name}}?",
       "acceptInvitationConfirmAction": "Accept",
-      "invitationNoLongerAvailable": "This invitation is no longer available."
+      "invitationNoLongerAvailable": "This invitation is no longer available.",
+      "accepted": "Invitation accepted."
     },
     "visibility": {
       "title": "Visibility",
@@ -1111,7 +1112,8 @@
       "privacyToggleHelper": "When enabled, the underlying content is hidden from users without access.",
       "refreshLabel": "Refresh Knowledge",
       "lastUpdated": "Last updated:",
-      "never": "never"
+      "never": "never",
+      "refreshQueued": "Knowledge refresh queued. Completion will be recorded after processing."
     },
     "prompt": {
       "title": "Prompt",
@@ -1123,8 +1125,10 @@
       "apiKeyLabel": "API Key",
       "apiKeyPlaceholder": "Enter a new API key",
       "apiKeyHelper": "Existing keys are never echoed back. Leave blank to keep the current key.",
-      "assistantIdLabel": "Assistant ID",
-      "modelLabel": "Model"
+      "modelLabel": "Model",
+      "providerDefault": "Provider default",
+      "retiredAssistant": "Retired assistant {{id}} cannot answer. Save instructions and choose a model, then explicitly migrate and save the configuration.",
+      "migrateAssistant": "Migrate to model and instructions"
     }
   },
   "shared": {

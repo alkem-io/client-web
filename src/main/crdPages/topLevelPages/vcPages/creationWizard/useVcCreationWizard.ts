@@ -17,8 +17,9 @@ import type {
   VcWizardEngine,
   VcWizardStep,
 } from '@/crd/components/virtualContributor/creationWizard/VCCreationWizardView.types';
-import { useKnowledgeUnavailable } from '@/domain/community/virtualContributor/knowledgeBase/useKnowledgeUnavailable';
+import { useRefreshAgentKnowledge } from '@/domain/community/virtualContributor/knowledgeBase/useRefreshAgentKnowledge';
 import { uploadNativeAvatar } from '@/main/crdPages/utils/uploadNativeFile';
+import { OPENAI_MODEL_OPTIONS, PROVIDER_DEFAULT_MODEL } from '../settings/settings/vcSettingsMapper';
 import { mapNativeWizardSpaces } from './vcCreationWizardMapper';
 
 const ENGINE_MAP: Record<VcWizardEngine, string> = {
@@ -55,8 +56,9 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
   const [externalConfig, setExternalConfig] = useState<{
     engine: VcWizardEngine;
     apiKey: string;
-    assistantId: string;
-  }>({ engine: 'genericOpenai', apiKey: '', assistantId: '' });
+    model: string;
+    instructions: string;
+  }>({ engine: 'genericOpenai', apiKey: '', model: PROVIDER_DEFAULT_MODEL, instructions: '' });
   const [createdVc, setCreatedVc] = useState<VcWizardCreatedVc>();
   const viewerAccount = useNativeFoundation().data?.viewer.account;
   const myAccountId = accountId ?? viewerAccount?.id;
@@ -100,7 +102,7 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
     engine: string;
     knowledge_source: 'owned' | 'space' | 'none';
     knowledge?: string;
-    config?: { external: { api_key: string; assistant_id?: string } };
+    config?: { model: string | null; prompts: string[]; external: { api_key?: string } };
     posts?: object[];
     link_collection?: { title: string; links: { title: string; uri: string }[] };
   }) => {
@@ -142,7 +144,7 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
     }
   };
 
-  const showRefreshUnavailable = useKnowledgeUnavailable();
+  const { refreshKnowledge } = useRefreshAgentKnowledge();
   const [assignRole] = useSetSpaceCommunityRolesMutation();
   const addVcToCommunity = async (vcId: string, spaceId: string) => {
     try {
@@ -228,7 +230,7 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
       return;
     }
     setCreatedVc({ id: vc.id, name: identity.name, profileUrl: vc.url ?? undefined });
-    showRefreshUnavailable();
+    await refreshKnowledge(vc.id);
     advanceAfterCreate();
   };
 
@@ -244,13 +246,13 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
       return;
     }
     setCreatedVc({ id: vc.id, name: identity.name, profileUrl: vc.url ?? undefined });
-    showRefreshUnavailable();
+    await refreshKnowledge(vc.id);
     advanceAfterCreate();
   };
 
   const externalValid =
-    externalConfig.apiKey.trim().length > 0 &&
-    (externalConfig.engine !== 'openaiAssistant' || externalConfig.assistantId.trim().length > 0);
+    externalConfig.engine !== 'openaiAssistant' ||
+    (externalConfig.apiKey.trim().length > 0 && externalConfig.instructions.trim().length > 0);
 
   const onSubmitExternal = async () => {
     setStep('loadingStep');
@@ -258,10 +260,9 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
       engine: ENGINE_MAP[externalConfig.engine],
       knowledge_source: 'none',
       config: {
-        external: {
-          api_key: externalConfig.apiKey,
-          assistant_id: externalConfig.assistantId || undefined,
-        },
+        model: externalConfig.model === PROVIDER_DEFAULT_MODEL ? null : externalConfig.model,
+        prompts: externalConfig.instructions.trim() ? [externalConfig.instructions] : [],
+        external: { ...(externalConfig.apiKey.trim() && { api_key: externalConfig.apiKey }) },
       },
     });
     if (!vc?.id) {
@@ -319,6 +320,7 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
     availableSpaces: existingSpaces,
     onSubmitExistingSpace,
     externalConfig,
+    modelOptions: OPENAI_MODEL_OPTIONS,
     onChangeExternalConfig: (patch: Partial<typeof externalConfig>) =>
       setExternalConfig(prev => ({ ...prev, ...patch })),
     externalValid,

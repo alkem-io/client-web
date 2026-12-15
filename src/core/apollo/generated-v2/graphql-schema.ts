@@ -80,6 +80,12 @@ export type Activity = {
   id: Scalars['UUID']['output'];
   /** The current comment or space update text, if available. */
   messageText?: Maybe<Scalars['String']['output']>;
+  /**
+   * The post that directly holds the activity's document, when readable. For a response document this is the
+   * response post, whose parentPost is the collection. For a callout's own whiteboard it is the callout itself.
+   * Null for subjects without a holding post.
+   */
+  parentPost?: Maybe<Post>;
   payload: Scalars['JSON']['output'];
   space?: Maybe<Space>;
   subject?: Maybe<Node>;
@@ -1187,6 +1193,7 @@ export type Mutation = {
   parkActor: ParkResult;
   pinSubspace: Space;
   react: Post;
+  refreshAgentKnowledge: Agent;
   removeClassification: Space;
   reorderPosts: Node;
   reorderStages: Node;
@@ -1468,6 +1475,10 @@ export type MutationPinSubspaceArgs = {
 export type MutationReactArgs = {
   emoji?: InputMaybe<Scalars['String']['input']>;
   post: Scalars['UUID']['input'];
+};
+
+export type MutationRefreshAgentKnowledgeArgs = {
+  id: Scalars['UUID']['input'];
 };
 
 export type MutationRemoveClassificationArgs = {
@@ -10194,6 +10205,7 @@ export type V2VcDiscoverySettingsQuery = {
         config?: unknown | null;
         settings?: unknown | null;
         entityType: string;
+        can: { __typename?: 'ActorCan'; privileges: Array<string> };
         engine?: { __typename?: 'AiEngine'; name: string } | null;
       }
     | { __typename?: 'Classification'; entityType: string }
@@ -10309,6 +10321,24 @@ export type V2VcOwnedKnowledgeQueryVariables = Exact<{
 
 export type V2VcOwnedKnowledgeQuery = {
   __typename?: 'Query';
+  node?:
+    | { __typename?: 'Agent'; id: string; can: { __typename?: 'ActorCan'; privileges: Array<string> } }
+    | { __typename?: 'Classification'; id: string }
+    | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationHub'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string }
+    | null;
   subtree?: {
     __typename?: 'NodeConnection';
     edges: Array<{
@@ -10338,6 +10368,15 @@ export type V2VcOwnedKnowledgeQuery = {
         | { __typename?: 'User'; id: string; entityType: string };
     }>;
   } | null;
+};
+
+export type V2RefreshAgentKnowledgeMutationVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type V2RefreshAgentKnowledgeMutation = {
+  __typename?: 'Mutation';
+  refreshAgentKnowledge: { __typename?: 'Agent'; id: string };
 };
 
 export type NativeHubDetailsFragment = {

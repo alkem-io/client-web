@@ -198,6 +198,8 @@ export type InviteMembersDialogProps = {
   vcAccountItems?: VcInviteItem[];
   /** Virtual Contributors from the shared library — invited with a welcome message. */
   vcLibraryItems?: VcInviteItem[];
+  vcAccountError?: string;
+  vcLibraryError?: string;
   onAddAccountVc?: (id: string) => void;
   onInviteLibraryVc?: (id: string, welcomeMessage: string) => void;
   /** Id of the VC currently being added/invited — its row shows a spinner. */
@@ -277,6 +279,8 @@ export function InviteMembersDialog({
   errorSlot,
   vcAccountItems,
   vcLibraryItems,
+  vcAccountError,
+  vcLibraryError,
   onAddAccountVc,
   onInviteLibraryVc,
   vcBusyId,
@@ -304,6 +308,8 @@ export function InviteMembersDialog({
         onSearchChange={onSearchChange}
         accountVcs={vcAccountItems ?? []}
         libraryVcs={vcLibraryItems ?? []}
+        accountError={vcAccountError}
+        libraryError={vcLibraryError}
         onAddAccountVc={onAddAccountVc ?? (() => {})}
         onInviteLibraryVc={onInviteLibraryVc ?? (() => {})}
         loading={searchLoading}
@@ -392,6 +398,8 @@ function InviteMembersFormDialog({
   InviteMembersDialogProps,
   | 'vcAccountItems'
   | 'vcLibraryItems'
+  | 'vcAccountError'
+  | 'vcLibraryError'
   | 'onAddAccountVc'
   | 'onInviteLibraryVc'
   | 'vcBusyId'
@@ -702,6 +710,8 @@ function VcDialogBody({
   onSearchChange,
   accountVcs,
   libraryVcs,
+  accountError,
+  libraryError,
   onAddAccountVc,
   onInviteLibraryVc,
   loading,
@@ -724,6 +734,8 @@ function VcDialogBody({
   onSearchChange: (query: string) => void;
   accountVcs: VcInviteItem[];
   libraryVcs: VcInviteItem[];
+  accountError?: string;
+  libraryError?: string;
   onAddAccountVc: (id: string) => void;
   onInviteLibraryVc: (id: string, welcomeMessage: string) => void;
   loading?: boolean;
@@ -881,6 +893,7 @@ function VcDialogBody({
                       title={labels.onAccount}
                       emptyLabel={labels.onAccountEmpty}
                       vcs={accountVcs}
+                      error={accountError}
                       actionLabel={labels.add}
                       actionIcon="add"
                       busyId={busyId}
@@ -894,6 +907,7 @@ function VcDialogBody({
                     title={labels.inLibrary}
                     emptyLabel={labels.inLibraryEmpty}
                     vcs={libraryVcs}
+                    error={libraryError}
                     actionLabel={labels.invite}
                     actionIcon="invite"
                     busyId={busyId}
@@ -932,6 +946,7 @@ function VcAvatar({ vc }: { vc: VcInviteItem }) {
 function VcSection({
   title,
   emptyLabel,
+  error,
   vcs,
   actionLabel,
   actionIcon,
@@ -943,6 +958,7 @@ function VcSection({
 }: {
   title: string;
   emptyLabel: string;
+  error?: string;
   vcs: VcInviteItem[];
   actionLabel: string;
   actionIcon: 'add' | 'invite';
@@ -955,7 +971,11 @@ function VcSection({
   return (
     <div className="flex flex-col gap-2">
       <span className="uppercase text-label text-muted-foreground">{title}</span>
-      {vcs.length === 0 ? (
+      {error ? (
+        <p role="alert" className="text-caption text-destructive px-1 py-2">
+          {error}
+        </p>
+      ) : vcs.length === 0 ? (
         <p className="text-caption text-muted-foreground px-1 py-2">{emptyLabel}</p>
       ) : (
         <ul className="rounded-lg border bg-card divide-y divide-border">

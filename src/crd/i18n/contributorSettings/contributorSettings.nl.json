@@ -53,11 +53,11 @@
       "intro": "Verbind een externe AI-aanbieder.",
       "engine": "Aanbieder",
       "apiKey": "API-sleutel",
-      "assistantId": "Assistent-ID",
       "engines": {
         "genericOpenai": "OpenAI",
         "openaiAssistant": "OpenAI Assistant"
-      }
+      },
+      "instructions": "Instructies"
     },
     "chooseCommunity": {
       "intro": "Voeg je Virtual Contributor toe aan een community, of sla dit voorlopig over.",
@@ -1090,7 +1090,8 @@
       "acceptInvitationConfirmTitle": "Uitnodiging accepteren?",
       "acceptInvitationConfirmBody": "De uitnodiging om {{name}} bij te wonen accepteren?",
       "acceptInvitationConfirmAction": "Accepteren",
-      "invitationNoLongerAvailable": "Deze uitnodiging is niet meer beschikbaar."
+      "invitationNoLongerAvailable": "Deze uitnodiging is niet meer beschikbaar.",
+      "accepted": "Uitnodiging geaccepteerd."
     },
     "visibility": {
       "title": "Zichtbaarheid",
@@ -1111,7 +1112,8 @@
       "privacyToggleHelper": "Wanneer ingeschakeld, wordt de onderliggende inhoud verborgen voor gebruikers zonder toegang.",
       "refreshLabel": "Kennis vernieuwen",
       "lastUpdated": "Laatst bijgewerkt:",
-      "never": "nooit"
+      "never": "nooit",
+      "refreshQueued": "Kennisvernieuwing staat in de wachtrij. Voltooiing wordt na verwerking vastgelegd."
     },
     "prompt": {
       "title": "Prompt",
@@ -1123,8 +1125,10 @@
       "apiKeyLabel": "API-sleutel",
       "apiKeyPlaceholder": "Voer een nieuwe API-sleutel in",
       "apiKeyHelper": "Bestaande sleutels worden nooit teruggegeven. Laat leeg om de huidige sleutel te behouden.",
-      "assistantIdLabel": "Assistant-ID",
-      "modelLabel": "Model"
+      "modelLabel": "Model",
+      "providerDefault": "Standaard van provider",
+      "retiredAssistant": "De uitgefaseerde assistent {{id}} kan niet antwoorden. Sla instructies op en kies een model, migreer daarna expliciet en sla de configuratie op.",
+      "migrateAssistant": "Migreren naar model en instructies"
     }
   },
   "shared": {

@@ -40,6 +40,7 @@ export type VcBodyOfKnowledgeCardProps = {
   lastUpdatedUnavailable?: boolean;
   /** Pre-localized refresh-button label. */
   refreshLabel: string;
+  canRefresh: boolean;
   onRefresh: () => void;
   refreshing: boolean;
 };
@@ -59,8 +60,8 @@ export type VcExternalConfigCardProps = {
   /** Always rendered empty; the parent never reads the current key from the server. */
   apiKey: string;
   onChangeApiKey: (next: string) => void;
-  assistantId?: string;
-  onChangeAssistantId?: (next: string) => void;
+  retiredAssistantId?: string;
+  onMigrateAssistant?: () => void;
   modelOptions: Array<{ value: string; label: string }>;
   modelValue: string;
   onChangeModel: (next: string) => void;
