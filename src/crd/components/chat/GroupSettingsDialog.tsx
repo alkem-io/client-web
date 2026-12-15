@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
@@ -7,6 +7,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
 import { Input } from '@/crd/primitives/input';
+import { groupNameIssue } from './groupName';
 import { initials } from './initials';
 import { PresenceIndicator } from './PresenceIndicator';
 import type { GroupMember } from './types';
@@ -20,6 +21,8 @@ type GroupSettingsDialogProps = {
   avatarSlot?: ReactNode;
   /** True when the avatar has an unsaved change (factored into the discard guard). */
   avatarDirty?: boolean;
+  /** True when the group has a photo, saved or pending; such a group must keep a name. */
+  hasPhoto?: boolean;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   searchResults: ShareUser[];
@@ -39,6 +42,7 @@ export function GroupSettingsDialog({
   members,
   avatarSlot,
   avatarDirty,
+  hasPhoto,
   searchQuery,
   onSearchChange,
   searchResults,
@@ -63,6 +67,17 @@ export function GroupSettingsDialog({
 
   const isDirty = editedName.trim() !== displayName || Boolean(avatarDirty);
 
+  const nameNoteId = useId();
+  const nameIssue = groupNameIssue(editedName, Boolean(hasPhoto));
+  const nameError =
+    nameIssue === 'length'
+      ? t('group.nameLengthError')
+      : nameIssue === 'photoNeedsName'
+        ? t('group.namePhotoError')
+        : undefined;
+  // An empty name is allowed: say what the group shows instead.
+  const nameHint = !nameError && editedName.trim() === '' ? t('group.nameHint') : undefined;
+
   const { handleOpenChange, requestClose, guardElement } = useDialogCloseGuard({
     isDirty,
     onClose: () => onOpenChange(false),
@@ -83,10 +98,27 @@ export function GroupSettingsDialog({
           <div className="flex flex-col gap-4">
             {avatarSlot && <div className="flex items-center gap-3">{avatarSlot}</div>}
 
-            <label htmlFor="crd-group-name" className="flex flex-col gap-1">
-              <span className="text-body-emphasis">{t('group.nameLabel')}</span>
-              <Input id="crd-group-name" value={editedName} onChange={event => setEditedName(event.target.value)} />
-            </label>
+            <div className="flex flex-col gap-1">
+              <label htmlFor="crd-group-name" className="flex flex-col gap-1">
+                <span className="text-body-emphasis">{t('group.nameLabel')}</span>
+                <Input
+                  id="crd-group-name"
+                  value={editedName}
+                  onChange={event => setEditedName(event.target.value)}
+                  aria-invalid={Boolean(nameError) || undefined}
+                  aria-describedby={nameError || nameHint ? nameNoteId : undefined}
+                />
+              </label>
+              {nameError ? (
+                <p id={nameNoteId} role="alert" className="text-caption text-destructive">
+                  {nameError}
+                </p>
+              ) : nameHint ? (
+                <p id={nameNoteId} className="text-caption text-muted-foreground">
+                  {nameHint}
+                </p>
+              ) : null}
+            </div>
 
             <div className="flex flex-col gap-2">
               <span className="text-body-emphasis">{t('group.members')}</span>
@@ -148,7 +180,7 @@ export function GroupSettingsDialog({
                 <Button variant="ghost" onClick={requestClose} disabled={saving}>
                   {t('actions.cancel')}
                 </Button>
-                <Button onClick={() => onSave(editedName)} disabled={saving} aria-busy={saving}>
+                <Button onClick={() => onSave(editedName)} disabled={saving || Boolean(nameIssue)} aria-busy={saving}>
                   {t('group.save')}
                 </Button>
               </div>

@@ -703,6 +703,7 @@ export const UnifiedChatPanelConnector = ({
         members={groupMembers}
         avatarSlot={groupAvatarSlot}
         avatarDirty={groupSettings.avatarDirty}
+        hasPhoto={Boolean(groupSettings.avatarUrl)}
         searchQuery={groupSettings.searchQuery}
         onSearchChange={groupSettings.onSearchChange}
         searchResults={groupSettings.searchResults}

@@ -66,3 +66,17 @@ test('stages the cropped avatar and applies native name and avatar only on Save'
   expect(result.current.open).toBe(false);
   expect(revoke).toHaveBeenCalledWith('blob:avatar');
 });
+
+test('clearing the group name sends an empty name', async () => {
+  const { result } = renderHook(() => useGroupSettings(room, [], initial));
+  await act(async () => result.current.onSave('  '));
+  expect(client.setRoomName).toHaveBeenCalledExactlyOnceWith(mxid, '');
+  expect(client.sendStateEvent).not.toHaveBeenCalled();
+});
+
+test('saving an unnamed group with its name still empty sends no name', async () => {
+  const { result } = renderHook(() => useGroupSettings(room, [], { displayName: '', avatarUrl: '' }));
+  await act(async () => result.current.onSave(''));
+  expect(client.setRoomName).not.toHaveBeenCalled();
+  expect(result.current.open).toBe(false);
+});
