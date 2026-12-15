@@ -60,6 +60,14 @@ const renderDialog = (props: DialogOverrides = {}) =>
   );
 
 describe('MemoSigningDialog', () => {
+  it.each([
+    ['pdf-certified-no-changes', 'This PDF is certified to disallow changes and cannot be signed.'],
+    ['pdf-cosigning-not-available', 'Co-signing an already signed document is not available yet.'],
+  ] as const)('shows the specific PDF refusal for %s', (stage, message) => {
+    renderDialog({ subject: 'document', stage });
+    expect(screen.getByText(message)).toHaveAttribute('aria-live', 'polite');
+  });
+
   it.each(['signing', 'history'] as const)(
     'separates readable signed-copy metadata from the action toolbar in %s',
     mode => {

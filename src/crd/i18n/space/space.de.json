@@ -854,6 +854,8 @@
         "failed": "Die PDF konnte nicht signiert werden",
         "expired": "Dieser Signierversuch ist abgelaufen",
         "prepare-error": "Die exakte Memo-Kopie konnte nicht vorbereitet werden",
+        "pdf-certified-no-changes": "Dieses PDF wurde ohne Änderungsrechte zertifiziert und kann nicht signiert werden.",
+        "pdf-cosigning-not-available": "Das Mitsignieren eines bereits signierten Dokuments ist noch nicht verfügbar.",
         "continue-error": "Der Signiervorgang konnte nicht gestartet werden. Bereiten Sie eine neue Kopie vor und versuchen Sie es erneut.",
         "return-error": "Das Signierergebnis konnte nicht geladen werden"
       },
