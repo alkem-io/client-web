@@ -130,16 +130,19 @@ export function CalloutFormFillIn({
     setMissing(nextMissing);
     if (Object.keys(nextMissing).length > 0) return;
 
-    onSubmit(
-      questions
-        .filter(question => isAnswered(question, drafts[question.id]))
-        .map(question => {
-          const draft = draftOf(question.id);
-          return isChoiceKind(question.type)
-            ? { questionID: question.id, selectedOptionIDs: draft.selected }
-            : { questionID: question.id, text: draft.text.trim() };
-        })
-    );
+    const answers = questions
+      .filter(question => isAnswered(question, drafts[question.id]))
+      .map(question => {
+        const draft = draftOf(question.id);
+        return isChoiceKind(question.type)
+          ? { questionID: question.id, selectedOptionIDs: draft.selected }
+          : { questionID: question.id, text: draft.text.trim() };
+      });
+    // Every submit creates a new response, so an empty one (Enter in a blank
+    // form with no required question) would only add a row of "No answer given".
+    if (answers.length === 0) return;
+
+    onSubmit(answers);
   };
 
   const statusMessage = !published
@@ -312,7 +315,7 @@ export function CalloutFormFillIn({
                 <Button
                   type="submit"
                   className="normal-case!"
-                  disabled={submitting}
+                  disabled={submitting || !hasInput}
                   aria-busy={submitting || undefined}
                 >
                   {submitting ? t('formFillIn.submitting') : t('formFillIn.submit')}
