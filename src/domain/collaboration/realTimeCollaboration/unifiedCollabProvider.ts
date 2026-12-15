@@ -60,6 +60,13 @@ const DURABILITY_TIMEOUT_MS = 60_000;
 const HEARTBEAT_IDLE_MS = 15_000;
 const HEARTBEAT_REPLY_MS = 10_000;
 const BACKOFF_MAX_MS = 30_000;
+// An attempt that has not reached ready in this long is treated as dead and retried: the same
+// budget a live session gets (idle + reply) before its heartbeat declares the socket dead.
+const READY_DEADLINE_MS = HEARTBEAT_IDLE_MS + HEARTBEAT_REPLY_MS;
+// Consecutive attempts that fail without ever reaching ready before the user is told the document
+// is unavailable instead of being left on the loading state. Retrying continues in the background.
+const UNAVAILABLE_AFTER_ATTEMPTS = 3;
+const UNAVAILABLE_REASON = 'collaboration-unavailable';
 const POLICY_VIOLATION = 1008;
 const emptyDoc = new Y.Doc();
 const EMPTY_UPDATE = Y.encodeStateAsUpdate(emptyDoc);
@@ -89,6 +96,7 @@ export class UnifiedCollabProvider {
   private accessReason: string | undefined;
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private readyTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatFrame: Uint8Array | null = null;
   private heartbeatSequence = 0;
@@ -227,6 +235,10 @@ export class UnifiedCollabProvider {
     ws.addEventListener('message', this.handleMessage);
     ws.addEventListener('close', this.handleClose);
     ws.addEventListener('error', this.handleError);
+    this.readyTimer = setTimeout(() => {
+      this.readyTimer = null;
+      if (this.ws === ws && !this.attemptReady) this.finishAttempt();
+    }, READY_DEADLINE_MS);
   }
 
   private handleMessage = (event: MessageEvent) => {
@@ -314,6 +326,7 @@ export class UnifiedCollabProvider {
     if (!this.access) return;
     this.attemptReady = true;
     this.reconnectAttempt = 0;
+    this.clearReadyDeadline();
     if (this.access === 'read' && this.hasUnsavedChanges) {
       this.end({ reason: 'access-changed-with-local-edits', recovery: 'reload' });
       return;
@@ -347,7 +360,11 @@ export class UnifiedCollabProvider {
     this.stopSocket();
     if (!this.running || this.destroyed) return;
     if (this._state.kind === 'active') this.setState({ ...this._state, save: 'offline' });
-    else this.setState({ kind: 'loading' });
+    else if (this.reconnectAttempt + 1 >= UNAVAILABLE_AFTER_ATTEMPTS) {
+      // Never reached ready: say so rather than spin. `running` stays true, so the background
+      // retry continues and a later ready attempt still turns this into `active`.
+      this.setState({ kind: 'ended', reason: UNAVAILABLE_REASON, recovery: 'reload' });
+    } else this.setState({ kind: 'loading' });
     this.scheduleReconnect();
   }
 
@@ -570,6 +587,7 @@ export class UnifiedCollabProvider {
   };
 
   private stopSocket(): void {
+    this.clearReadyDeadline();
     const ws = this.ws;
     if (!ws) return;
     ws.removeEventListener('message', this.handleMessage);
@@ -586,6 +604,11 @@ export class UnifiedCollabProvider {
   private clearReconnect(): void {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
+  }
+
+  private clearReadyDeadline(): void {
+    if (this.readyTimer) clearTimeout(this.readyTimer);
+    this.readyTimer = null;
   }
 
   private clearHeartbeat(): void {
