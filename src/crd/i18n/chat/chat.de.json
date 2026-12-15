@@ -105,6 +105,7 @@
     "cancel": "Antwort abbrechen",
     "inReplyTo": "Als Antwort auf",
     "missing": "Ursprüngliche Nachricht nicht verfügbar",
+    "loading": "Ursprüngliche Nachricht wird geladen…",
     "attachment": "Anhang"
   },
   "sendConfirmation": {

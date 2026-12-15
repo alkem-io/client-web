@@ -105,6 +105,7 @@
     "cancel": "Antwoord annuleren",
     "inReplyTo": "Als antwoord op",
     "missing": "Oorspronkelijk bericht niet beschikbaar",
+    "loading": "Oorspronkelijk bericht laden…",
     "attachment": "Bijlage"
   },
   "sendConfirmation": {

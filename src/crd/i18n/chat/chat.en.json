@@ -105,6 +105,7 @@
     "cancel": "Cancel reply",
     "inReplyTo": "In reply to",
     "missing": "Original message not available",
+    "loading": "Loading original message…",
     "attachment": "Attachment"
   },
   "sendConfirmation": {

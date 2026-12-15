@@ -156,9 +156,9 @@ export function ChatMessageBubble({
 
   const quote =
     replyTo &&
-    (replyTo.isMissing ? (
+    (replyTo.isMissing || replyTo.isLoading ? (
       <p className="mb-1 rounded-md border-l-2 border-muted-foreground/40 bg-background/60 px-2 py-1 text-caption text-muted-foreground italic">
-        {t('reply.missing')}
+        {t(replyTo.isLoading ? 'reply.loading' : 'reply.missing')}
       </p>
     ) : (
       <button

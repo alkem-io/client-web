@@ -79,8 +79,9 @@ export type ChatMessage = {
   /** A call rather than a message: rendered as a centred row, without author or bubble. */
   call?: ChatCall;
   /** The message this one replies to, quoted above its content. `isMissing` when that
-   *  message is not loaded or was removed: the quote then says it is not available. */
-  replyTo?: { id: string; authorName?: string; excerpt?: string; isMissing?: boolean };
+   *  message is not loaded or was removed: the quote then says it is not available.
+   *  `isLoading` while it is still being looked up: the quote then says so. */
+  replyTo?: { id: string; authorName?: string; excerpt?: string; isMissing?: boolean; isLoading?: boolean };
 };
 
 /** A member shown in group settings / used by the group composite avatar. */

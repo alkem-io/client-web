@@ -23,7 +23,8 @@ import {
 type TimelineState = {
   readonly roomKey: string | null;
   readonly messages: ParsedMessage[];
-  readonly replyPreviews?: ReadonlyMap<string, string>;
+  /** Quotes of parents that are not loaded, by event id; `null` while a parent is still being looked up. */
+  readonly replyPreviews?: ReadonlyMap<string, string | null>;
   /** The on-demand history stopped before the start of the room. */
   readonly truncated?: boolean;
   /** Where the read marker goes once the thread is seen. */
@@ -172,17 +173,20 @@ const useConversationTimeline = (
           });
       }
       const quotes = [...replyContexts.values()].flat();
+      // A parent not asked for yet, or not answered yet, is pending: it is not known to be unavailable.
+      const pending = [...missing].filter(id => !replyContexts.has(id)).map(id => [id, null] as const);
       // Project with live edits and redactions so a cached quote follows the current timeline.
-      return new Map(
-        quotes.length
+      return new Map<string, string | null>([
+        ...pending,
+        ...(quotes.length
           ? projectMessages(
               [...quotes, ...events].sort((a, b) => a.timestamp - b.timestamp),
               homeserver
             )
               .filter(message => missing.has(message.eventId))
-              .map(message => [message.eventId, message.body || message.media?.displayName || ''])
-          : []
-      );
+              .map(message => [message.eventId, message.body || message.media?.displayName || ''] as const)
+          : []),
+      ]);
     };
     refreshRef.current = refresh;
 

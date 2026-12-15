@@ -155,8 +155,10 @@ describe('useConversationTimeline', () => {
           });
     harness.client = { ...client, http: { authedRequest } };
     const { result } = renderHook(() => useConversationTimeline(roomId));
+    // Until the lookup answers the quote is pending, not unavailable.
+    await waitFor(() => expect(result.current.replyPreviews?.get('$old')).toBeNull());
     await waitFor(() => expect(authedRequest).toHaveBeenCalledOnce());
-    expect(result.current.replyPreviews?.size).toBe(0);
+    await waitFor(() => expect(result.current.replyPreviews?.size).toBe(0));
   });
 
   it('shows an acknowledged send before sync and replaces it with one canonical event', async () => {
