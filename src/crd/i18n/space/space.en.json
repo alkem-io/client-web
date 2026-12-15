@@ -1418,6 +1418,8 @@
     },
     "singleTitle": "Response from {{name}}",
     "loadFailed": "The responses could not be loaded.",
+    "ownLoadFailed": "Your response could not be loaded.",
+    "retry": "Try again",
     "exportCsv": "Export CSV",
     "exporting": "Exporting…",
     "exportFailed": "The responses could not be exported. Please try again.",

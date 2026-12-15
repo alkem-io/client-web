@@ -1418,6 +1418,8 @@
     },
     "singleTitle": "Respuesta de {{name}}",
     "loadFailed": "No se pudieron cargar las respuestas.",
+    "ownLoadFailed": "No se pudo cargar tu respuesta.",
+    "retry": "Reintentar",
     "exportCsv": "Exportar CSV",
     "exporting": "Exportando…",
     "exportFailed": "No se han podido exportar las respuestas. Inténtalo de nuevo.",
