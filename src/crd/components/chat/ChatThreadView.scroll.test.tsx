@@ -138,20 +138,20 @@ describe('ChatThreadView scrolling', () => {
     const LOADING_ROW_HEIGHT = 40;
 
     const SEPARATOR_HEIGHT = 30;
-    // A row is as tall as its message, plus its day separator when it starts a day, plus what its media grew by.
-    const heightOf = (row: Element) =>
-      ROW_HEIGHT +
-      (row.querySelector('[data-testid="chat-day-separator"]') ? SEPARATOR_HEIGHT : 0) +
-      Number(row.getAttribute('data-grown') ?? 0);
+    // A row is as tall as its message plus what its media grew by; a day separator sits before its row.
+    const heightOf = (element: Element) => {
+      if (element.tagName === 'OUTPUT') return LOADING_ROW_HEIGHT;
+      if (element.getAttribute('data-testid') === 'chat-day-separator') return SEPARATOR_HEIGHT;
+      return element.hasAttribute('data-row-id') ? ROW_HEIGHT + Number(element.getAttribute('data-grown') ?? 0) : 0;
+    };
 
     beforeEach(() => {
-      // Each row sits below the rows before it, and below the loading row while one shows.
+      // Each row sits below everything before it: rows, day separators, and the loading row while one shows.
       vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
         const parent = this.parentElement;
         if (!this.dataset.rowId || !parent) return 0;
-        const rows = Array.from(parent.querySelectorAll(':scope > [data-row-id]'));
-        const loadingRow = parent.querySelector(':scope > output') ? LOADING_ROW_HEIGHT : 0;
-        return rows.slice(0, rows.indexOf(this)).reduce((top, row) => top + heightOf(row), loadingRow);
+        const siblings = Array.from(parent.children);
+        return siblings.slice(0, siblings.indexOf(this)).reduce((top, element) => top + heightOf(element), 0);
       });
       vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
         return this.dataset.rowId ? heightOf(this) : 0;
@@ -248,6 +248,16 @@ describe('ChatThreadView scrolling', () => {
       scroller.querySelector('[data-row-id]')?.setAttribute('data-grown', '30');
       act(() => resized());
       expect(scroller.scrollTop).toBe(2 * ROW_HEIGHT + 10 + 30);
+    });
+
+    test('does not move a reader when the message they look at grows below its top', () => {
+      const { scroller } = renderOlder([message('a'), message('b'), message('c'), message('d')], {});
+      scroller.scrollTop = 2 * ROW_HEIGHT + 10;
+      fireEvent.scroll(scroller);
+      // An attachment in the third message, the first in view, gets its height.
+      scroller.querySelectorAll('[data-row-id]')[2].setAttribute('data-grown', '300');
+      act(() => resized());
+      expect(scroller.scrollTop).toBe(2 * ROW_HEIGHT + 10);
     });
 
     test('a new message at the bottom does not move the reader as a prepend would', () => {

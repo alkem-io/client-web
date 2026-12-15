@@ -80,10 +80,10 @@ const bottomOf = (row: HTMLElement) => row.offsetTop + row.offsetHeight;
 
 const rowsOf = (scroller: HTMLElement) => Array.from(scroller.querySelectorAll<HTMLElement>('[data-row-id]'));
 
-/** The first row with a time that is in view, and its bottom edge: what the reader sees keeps its place relative to it. */
+/** The first row with a time that is in view, and its top edge: what the reader sees keeps its place relative to it. */
 const measureAnchor = (scroller: HTMLElement) => {
   const first = rowsOf(scroller).find(row => bottomOf(row) > scroller.scrollTop);
-  return first ? { id: first.dataset.rowId ?? '', bottom: bottomOf(first) } : undefined;
+  return first ? { id: first.dataset.rowId ?? '', top: first.offsetTop } : undefined;
 };
 
 /**
@@ -142,7 +142,7 @@ export function ChatThreadView({
   const [highlightedId, setHighlightedId] = useState<string>();
   // A quoted message that is not loaded yet, paged back for until it is.
   const [seekingId, setSeekingId] = useState<string>();
-  const anchorRef = useRef<{ id: string; bottom: number }>(undefined);
+  const anchorRef = useRef<{ id: string; top: number }>(undefined);
 
   // A row without a time (an intro above the conversation) stays first while older pages go in below it.
   const firstMessageId = messages.find(message => message.timestampMs > 0)?.id ?? null;
@@ -222,11 +222,12 @@ export function ChatThreadView({
 
   // Moves the scroll position by as much as the first row in view moved since it was last measured (on every
   // scroll), so what the reader sees stays in place when something above it is added or changes height.
-  // Measured at the row's bottom edge: its day separator goes once an older message of that day is above it.
+  // A row's day separator sits before the row, not in it: it goes once an older message of that day is above it,
+  // and that moves the row up. What grows inside the row itself, below its top, does not move the reader.
   const keepPlace = (scroller: HTMLElement) => {
     const previous = anchorRef.current;
     const kept = previous && rowsOf(scroller).find(row => row.dataset.rowId === previous.id);
-    if (previous && kept) scroller.scrollTop += bottomOf(kept) - previous.bottom;
+    if (previous && kept) scroller.scrollTop += kept.offsetTop - previous.top;
     anchorRef.current = measureAnchor(scroller);
   };
 
@@ -503,7 +504,7 @@ function ThreadRow({
     />
   );
   return (
-    <div data-row-id={hasTime ? message.id : undefined} className="flex flex-col">
+    <>
       {dayStart && (
         <div
           data-testid="chat-day-separator"
@@ -517,76 +518,78 @@ function ThreadRow({
           {time.clock(ms)}
         </div>
       )}
-      {message.call ? (
-        <div
-          data-chat-message={true}
-          data-testid="chat-call-row"
-          className={cn(
-            'mt-3 flex items-center gap-1.5 self-center rounded-full border px-2.5 py-0.5 text-caption',
-            message.call.kind === 'missed'
-              ? 'border-destructive text-destructive'
-              : 'border-border text-muted-foreground'
-          )}
-        >
-          {message.call.kind === 'missed' ? (
-            <PhoneMissed aria-hidden="true" className="size-3.5 shrink-0" />
-          ) : (
-            <Phone aria-hidden="true" className="size-3.5 shrink-0" />
-          )}
-          <span>
-            {[
-              t(`call.row.${message.call.kind}` as 'call.row.missed'),
-              message.call.minutes && t('call.row.minutes', { count: message.call.minutes }),
-              time.clock(ms),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-          {onCallBack && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={onCallBack}
-                className="rounded-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {t('call.row.callBack')}
-              </button>
-            </>
-          )}
-        </div>
-      ) : hasTime ? (
-        <div
-          data-chat-message={true}
-          data-message-id={message.id}
-          onPointerUp={onTap(message.id)}
-          className={cn(
-            'flex flex-col rounded-lg transition-colors duration-700',
-            isFirstOfGroup ? 'mt-3' : 'mt-0.5',
-            highlighted && 'bg-primary/10'
-          )}
-        >
-          <span className="sr-only">{time.exact(ms)}</span>
-          {bubble}
-          {revealed && (
-            <span
-              data-testid="chat-revealed-time"
-              aria-hidden="true"
-              className={cn(
-                'px-1 pt-0.5 text-caption text-muted-foreground',
-                message.isOwn ? 'self-end' : 'self-start',
-                avatarGutter && 'pl-11'
-              )}
-            >
-              {time.exact(ms)}
+      <div data-row-id={hasTime ? message.id : undefined} className="flex flex-col">
+        {message.call ? (
+          <div
+            data-chat-message={true}
+            data-testid="chat-call-row"
+            className={cn(
+              'mt-3 flex items-center gap-1.5 self-center rounded-full border px-2.5 py-0.5 text-caption',
+              message.call.kind === 'missed'
+                ? 'border-destructive text-destructive'
+                : 'border-border text-muted-foreground'
+            )}
+          >
+            {message.call.kind === 'missed' ? (
+              <PhoneMissed aria-hidden="true" className="size-3.5 shrink-0" />
+            ) : (
+              <Phone aria-hidden="true" className="size-3.5 shrink-0" />
+            )}
+            <span>
+              {[
+                t(`call.row.${message.call.kind}` as 'call.row.missed'),
+                message.call.minutes && t('call.row.minutes', { count: message.call.minutes }),
+                time.clock(ms),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </span>
-          )}
-        </div>
-      ) : (
-        <div data-chat-message={true} className={cn('flex flex-col', isFirstOfGroup ? 'mt-3' : 'mt-0.5')}>
-          {bubble}
-        </div>
-      )}
-    </div>
+            {onCallBack && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={onCallBack}
+                  className="rounded-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {t('call.row.callBack')}
+                </button>
+              </>
+            )}
+          </div>
+        ) : hasTime ? (
+          <div
+            data-chat-message={true}
+            data-message-id={message.id}
+            onPointerUp={onTap(message.id)}
+            className={cn(
+              'flex flex-col rounded-lg transition-colors duration-700',
+              isFirstOfGroup ? 'mt-3' : 'mt-0.5',
+              highlighted && 'bg-primary/10'
+            )}
+          >
+            <span className="sr-only">{time.exact(ms)}</span>
+            {bubble}
+            {revealed && (
+              <span
+                data-testid="chat-revealed-time"
+                aria-hidden="true"
+                className={cn(
+                  'px-1 pt-0.5 text-caption text-muted-foreground',
+                  message.isOwn ? 'self-end' : 'self-start',
+                  avatarGutter && 'pl-11'
+                )}
+              >
+                {time.exact(ms)}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div data-chat-message={true} className={cn('flex flex-col', isFirstOfGroup ? 'mt-3' : 'mt-0.5')}>
+            {bubble}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
