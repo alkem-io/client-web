@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { PromptGraph } from '@/core/apollo/generated/graphql-schema';
+import type { SavedPromptGraph } from '../vcSettingsMapper';
 import { mapNodesToPromptGraph, mapPromptGraphToNodes } from '../vcSettingsMapper';
+import workshopFixture from './fixtures/workshop-design.json';
+
+const workshop = workshopFixture as SavedPromptGraph;
 
 // Minimal graph: START → analyze (user) → END, plus a system node.
 const graph = {
@@ -119,4 +123,51 @@ describe('mapNodesToPromptGraph', () => {
     const result = mapNodesToPromptGraph(editable, null);
     expect(result.nodes).toEqual([]);
   });
+});
+
+describe('saved workshop graph', () => {
+  it('round-trips the actual unified graph without changing schemas, retrieval or branching', () => {
+    const nodes = mapPromptGraphToNodes(workshop);
+    expect(nodes.map(node => node.name)).toContain('check_input');
+    expect(mapNodesToPromptGraph(nodes, workshop)).toEqual(workshop);
+  });
+
+  it('edits a workshop prompt without rebuilding the graph as legacy nodes', () => {
+    const nodes = mapPromptGraphToNodes(workshop).map(node =>
+      node.name === 'check_input' ? { ...node, prompt: 'Updated workshop instructions' } : node
+    );
+    const expected = JSON.parse(JSON.stringify(workshop));
+    expected.nodes[0].prompt = 'Updated workshop instructions';
+    expect(mapNodesToPromptGraph(nodes, workshop)).toEqual(expected);
+  });
+});
+
+it('keeps legacy graphs with an array-based state editable', () => {
+  const legacy = { ...graph, state: { type: 'object', properties: [{ name: 'topic', type: 'string' }] } };
+  expect(mapPromptGraphToNodes(legacy).map(node => node.name)).toEqual(['analyze']);
+  expect(mapNodesToPromptGraph(mapPromptGraphToNodes(legacy), legacy)).toEqual(legacy);
+});
+
+it('saves workshop output property edits as JSON Schema while preserving other nodes', () => {
+  const nodes = mapPromptGraphToNodes(workshop).map(node =>
+    node.name === 'analyse_last_message'
+      ? {
+          ...node,
+          outputProperties: [
+            { name: 'action', type: 'string', description: 'Updated action', optional: true },
+            { name: 'reason', type: 'string', description: 'Why', optional: false },
+          ],
+        }
+      : node
+  );
+  const expected = JSON.parse(JSON.stringify(workshop));
+  expected.nodes[2].output = {
+    type: 'object',
+    properties: {
+      action: { type: 'string', description: 'Updated action' },
+      reason: { type: 'string', description: 'Why' },
+    },
+    required: ['reason'],
+  };
+  expect(mapNodesToPromptGraph(nodes, workshop)).toEqual(expected);
 });

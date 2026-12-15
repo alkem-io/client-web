@@ -110,3 +110,9 @@ describe('provider setup', () => {
     });
   });
 });
+
+it('offers only the provider default and current models to new contributors', () => {
+  const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+  expect(result.current.externalConfig.model).toBe('provider-default');
+  expect(result.current.modelOptions.map(option => option.value)).toEqual(['gpt-5.4-mini', 'gpt-5.4', 'gpt-5.4-nano']);
+});

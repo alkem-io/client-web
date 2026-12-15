@@ -100,10 +100,11 @@ export const computeEngineCardVisibility = (params: {
 
 export const PROVIDER_DEFAULT_MODEL = 'provider-default';
 
-export const OPENAI_MODEL_OPTIONS = [
-  'gpt-5.4-mini',
-  'gpt-5.4',
-  'gpt-5.4-nano',
+export const OPENAI_MODEL_OPTIONS = ['gpt-5.4-mini', 'gpt-5.4', 'gpt-5.4-nano'].map(value => ({ value, label: value }));
+
+// Stored enum values remain readable independently of the models offered for new choices.
+export const LEGACY_OPENAI_MODEL_IDS = [
+  ...OPENAI_MODEL_OPTIONS.map(option => option.value),
   'gpt-5-mini',
   'gpt-5',
   'gpt-4.1',
@@ -114,7 +115,36 @@ export const OPENAI_MODEL_OPTIONS = [
   'o3',
   'o3-mini',
   'o4-mini',
-].map(value => ({ value, label: value }));
+];
+
+type GraphPropertySchema = {
+  type: string;
+  description?: string;
+  [key: string]: unknown;
+};
+
+type UnifiedPromptGraph = {
+  state: { properties: Record<string, unknown>; [key: string]: unknown };
+  nodes: {
+    name: string;
+    type: string;
+    input_variables?: string[];
+    prompt?: string;
+    output?: {
+      properties: Record<string, GraphPropertySchema>;
+      required?: string[];
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  }[];
+  edges: unknown[];
+  [key: string]: unknown;
+};
+
+export type SavedPromptGraph = PromptGraph | UnifiedPromptGraph;
+
+const isUnifiedPromptGraph = (graph: SavedPromptGraph): graph is UnifiedPromptGraph =>
+  Boolean(graph.state?.properties && !Array.isArray(graph.state.properties));
 
 /** Variables always available at the START of the graph (matches the legacy editor). */
 const BASE_INPUT_VARIABLES = ['conversation', 'display_name', 'description'];
@@ -127,8 +157,24 @@ const BASE_INPUT_VARIABLES = ['conversation', 'display_name', 'description'];
  * accumulating `availableInputVariables` — the base START variables plus every
  * upstream node's output properties, matching the legacy editor.
  */
-export const mapPromptGraphToNodes = (promptGraph: PromptGraph | null | undefined): VcPromptGraphNode[] => {
+export const mapPromptGraphToNodes = (promptGraph: SavedPromptGraph | null | undefined): VcPromptGraphNode[] => {
   if (!promptGraph?.nodes?.length) return [];
+
+  if (isUnifiedPromptGraph(promptGraph)) {
+    return promptGraph.nodes.map(node => ({
+      name: node.name,
+      system: node.type !== 'llm',
+      inputVariables: node.input_variables ?? [],
+      availableInputVariables: Object.keys(promptGraph.state.properties),
+      prompt: node.prompt ?? '',
+      outputProperties: Object.entries(node.output?.properties ?? {}).map(([name, property]) => ({
+        name,
+        type: property.type,
+        description: property.description ?? '',
+        optional: !node.output?.required?.includes(name),
+      })),
+    }));
+  }
 
   const byName = new Map<string, LegacyPromptGraphNode>();
   for (const node of promptGraph.nodes) {
@@ -190,7 +236,44 @@ export const mapPromptGraphToNodes = (promptGraph: PromptGraph | null | undefine
  * Replacing the whole array (the previous behaviour) silently deleted START/END
  * while the edges still referenced them, corrupting the graph topology.
  */
-export const mapNodesToPromptGraph = (nodes: VcPromptGraphNode[], original: PromptGraph | null | undefined) => {
+export const mapNodesToPromptGraph = (nodes: VcPromptGraphNode[], original: SavedPromptGraph | null | undefined) => {
+  if (original && isUnifiedPromptGraph(original)) {
+    return {
+      ...original,
+      nodes: original.nodes.map(node => {
+        const edited = nodes.find(edit => edit.name === node.name);
+        if (!edited || node.type !== 'llm') return node;
+        const properties = Object.fromEntries(
+          edited.outputProperties.map(property => {
+            const schema = node.output?.properties[property.name];
+            return [
+              property.name,
+              {
+                ...schema,
+                type: property.type,
+                ...(property.description !== (schema?.description ?? '') && { description: property.description }),
+              },
+            ];
+          })
+        );
+        return {
+          ...node,
+          ...(edited.prompt !== (node.prompt ?? '') && { prompt: edited.prompt }),
+          ...((node.output || edited.outputProperties.length > 0) && {
+            output: {
+              type: 'object',
+              ...node.output,
+              properties,
+              ...((node.output?.required || edited.outputProperties.some(p => !p.optional)) && {
+                required: edited.outputProperties.filter(p => !p.optional).map(p => p.name),
+              }),
+            },
+          }),
+        };
+      }),
+    };
+  }
+
   const edited: Record<string, FormNodeValue> = {};
   for (const node of nodes) {
     edited[node.name] = {

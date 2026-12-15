@@ -1,6 +1,6 @@
 import type { ApolloError } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
-import { AuthorizationPrivilege, type PromptGraph } from '@/core/apollo/generated/graphql-schema';
+import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
 import {
   useV2VcDiscoverySettingsQuery,
   useV2VcKnowledgeVisibilityQuery,
@@ -27,6 +27,7 @@ import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrent
 import { useRefreshAgentKnowledge } from '@/domain/community/virtualContributor/knowledgeBase/useRefreshAgentKnowledge';
 import {
   computeEngineCardVisibility,
+  LEGACY_OPENAI_MODEL_IDS,
   mapBokTypeToView,
   mapEngineToView,
   mapNodesToPromptGraph,
@@ -35,6 +36,7 @@ import {
   mapSearchVisibilityToView,
   OPENAI_MODEL_OPTIONS,
   PROVIDER_DEFAULT_MODEL,
+  type SavedPromptGraph,
 } from './vcSettingsMapper';
 
 /**
@@ -89,7 +91,7 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
         prompts?: string[];
         model?: string | null;
         external?: { assistant_id?: string | null };
-        prompt_graph?: PromptGraph;
+        prompt_graph?: SavedPromptGraph;
       }
     | undefined;
   const engine = mapEngineToView(discovery?.engine?.name);
@@ -241,7 +243,7 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
 
   const serverAssistantId = config?.external?.assistant_id ?? '';
   const serverModel =
-    OPENAI_MODEL_OPTIONS.find(option => option.value.toUpperCase().replace(/[.-]/g, '_') === config?.model)?.value ||
+    LEGACY_OPENAI_MODEL_IDS.find(model => model.toUpperCase().replace(/[.-]/g, '_') === config?.model) ||
     config?.model ||
     PROVIDER_DEFAULT_MODEL;
   const assistantIdValue = assistantIdDraft ?? serverAssistantId;

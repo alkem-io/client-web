@@ -82,3 +82,7 @@ it('offers provider API identifiers instead of legacy enum names', () => {
   expect(OPENAI_MODEL_OPTIONS).toContainEqual({ value: 'gpt-5.4-mini', label: 'gpt-5.4-mini' });
   expect(OPENAI_MODEL_OPTIONS.every(option => !option.value.includes('_'))).toBe(true);
 });
+
+it('offers only current models for new selections', () => {
+  expect(OPENAI_MODEL_OPTIONS.map(option => option.value)).toEqual(['gpt-5.4-mini', 'gpt-5.4', 'gpt-5.4-nano']);
+});

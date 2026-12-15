@@ -1,6 +1,7 @@
 import { ApolloError } from '@apollo/client';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import workshop from './fixtures/workshop-design.json';
 
 const refresh = vi.hoisted(() => vi.fn(async () => ({})));
 
@@ -12,10 +13,12 @@ const persona = vi.hoisted(() => ({
 
 const { kb, mutationOptions, recordMutation, setKnowledgeVisibility, updateAgent, notify } = vi.hoisted(() => {
   const mutationOptions: Record<string, unknown> = {};
-  const updateAgent = vi.fn((): Promise<unknown> => Promise.resolve({}));
+  const updateAgent = vi.fn(
+    (_input: { variables: { config: Record<string, unknown> } }): Promise<unknown> => Promise.resolve({})
+  );
   const setKnowledgeVisibility = vi.fn((): Promise<unknown> => Promise.resolve({}));
   const notify = vi.fn();
-  const recordMutation = (name: string, run?: () => Promise<unknown>) => (options: unknown) => {
+  const recordMutation = (name: string, run?: typeof updateAgent | (() => Promise<unknown>)) => (options: unknown) => {
     mutationOptions[name] = options;
     return [run ?? (() => Promise.resolve({})), { loading: false }];
   };
@@ -48,6 +51,7 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
         knowledgeKind: 'knowledge_base',
         engine: { name: persona.engine },
         config: persona.config,
+        settings: { prompt_graph_editing_enabled: true },
       },
     },
     refetch: () => Promise.resolve({}),
@@ -284,6 +288,111 @@ it('saves a recognized stored legacy model as its provider API identifier', asyn
       variables: { id: 'vc-1', config: { external: {}, model: 'gpt-5.4-mini' } },
     });
   } finally {
+    persona.config = { prompts: ['old'] };
+  }
+});
+
+it('offers only current models for a contributor using the provider default', () => {
+  const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+  expect(result.current.externalConfig?.modelValue).toBe('provider-default');
+  expect(result.current.externalConfig?.modelOptions.map(option => option.value)).toEqual([
+    'gpt-5.4-mini',
+    'gpt-5.4',
+    'gpt-5.4-nano',
+  ]);
+});
+
+it.each([
+  ['GPT_5_4_MINI', 'gpt-5.4-mini'],
+  ['GPT_5_MINI', 'gpt-5-mini'],
+  ['O3_MINI', 'o3-mini'],
+  ['gpt-custom-deployment', 'gpt-custom-deployment'],
+  ['gpt-4o', 'gpt-4o'],
+])('preserves or normalizes saved model %s when changing only a key', async (stored, expected) => {
+  persona.config = { model: stored, prompts: ['Persona instructions'], external: { api_key: 'stored-key' } };
+  try {
+    const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+    expect(result.current.externalConfig?.modelValue).toBe(expected);
+    expect(result.current.externalConfig?.modelOptions).toContainEqual({ value: expected, label: expected });
+    act(() => result.current.externalConfig?.onChangeApiKey('replacement'));
+    await act(async () => {
+      await result.current.externalConfig?.onSave();
+    });
+    expect(updateAgent).toHaveBeenLastCalledWith({
+      variables: { id: 'vc-1', config: { external: { api_key: 'replacement' }, model: expected } },
+    });
+    expect(persona.config.prompts).toEqual(['Persona instructions']);
+  } finally {
+    persona.config = { prompts: ['old'] };
+  }
+});
+
+it('keeps the saved workshop graph and persona through unrelated key, model and prompt saves', async () => {
+  persona.engine = 'libra-flow';
+  const saved = {
+    prompt_graph: workshop,
+    model: 'gpt-custom-deployment',
+    prompts: ['Saved persona'],
+    external: { api_key: 'stored-key' },
+  };
+  persona.config = JSON.parse(JSON.stringify(saved));
+  updateAgent.mockImplementationOnce(async ({ variables }: { variables: { config: Record<string, unknown> } }) => {
+    persona.config = {
+      ...persona.config,
+      ...variables.config,
+      external: { ...(persona.config.external as object), ...(variables.config.external as object) },
+    };
+    return {};
+  });
+  try {
+    const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+    act(() => result.current.externalConfig?.onChangeApiKey('replacement'));
+    await act(async () => {
+      await result.current.externalConfig?.onSave();
+    });
+    expect(persona.config).toEqual({ ...saved, external: { api_key: 'replacement' } });
+
+    updateAgent.mockImplementationOnce(async ({ variables }: { variables: { config: Record<string, unknown> } }) => {
+      persona.config = {
+        ...persona.config,
+        ...variables.config,
+        external: { ...(persona.config.external as object), ...(variables.config.external as object) },
+      };
+      return {};
+    });
+    act(() => result.current.externalConfig?.onChangeModel('gpt-5.4'));
+    await act(async () => {
+      await result.current.externalConfig?.onSave();
+    });
+    expect(persona.config).toEqual({ ...saved, model: 'gpt-5.4', external: { api_key: 'replacement' } });
+
+    updateAgent.mockImplementationOnce(async ({ variables }: { variables: { config: Record<string, unknown> } }) => {
+      persona.config = { ...persona.config, ...variables.config };
+      return {};
+    });
+    act(() => result.current.prompt?.onChange('Updated persona'));
+    await act(async () => {
+      await result.current.prompt?.onSave();
+    });
+    expect(persona.config).toEqual({
+      ...saved,
+      model: 'gpt-5.4',
+      prompts: ['Updated persona'],
+      external: { api_key: 'replacement' },
+    });
+    expect(persona.config.prompt_graph).toEqual(workshop);
+
+    act(() => result.current.promptGraph?.onChangeNodePrompt('check_input', 'Updated graph prompt'));
+    await act(async () => {
+      await result.current.promptGraph?.onSave();
+    });
+    const expectedGraph = JSON.parse(JSON.stringify(workshop));
+    expectedGraph.nodes[0].prompt = 'Updated graph prompt';
+    expect(updateAgent).toHaveBeenLastCalledWith({
+      variables: { id: 'vc-1', config: { prompt_graph: expectedGraph } },
+    });
+  } finally {
+    persona.engine = 'generic';
     persona.config = { prompts: ['old'] };
   }
 });
