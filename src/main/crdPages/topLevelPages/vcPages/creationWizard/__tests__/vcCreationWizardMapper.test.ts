@@ -1,4 +1,6 @@
+import { print } from 'graphql';
 import { expect, test } from 'vitest';
+import { V2VcWizardSpacesDocument } from '@/core/apollo/generated-v2/apollo-hooks';
 import { mapNativeWizardSpaces } from '../vcCreationWizardMapper';
 
 const space = (id: string, depth: number, read: boolean, parent?: { id: string }) => ({
@@ -23,4 +25,9 @@ test('native wizard spaces preserve the readable account tree across all request
       subspaces: [{ id: 'visible', level: 'subspace', subspaces: [{ id: 'deep' }] }],
     },
   ]);
+});
+
+test('the production wizard operation requests audience alongside requester read access', () => {
+  expect(print(V2VcWizardSpacesDocument)).toContain('audience');
+  expect(print(V2VcWizardSpacesDocument)).toMatch(/can\s*{\s*read/);
 });

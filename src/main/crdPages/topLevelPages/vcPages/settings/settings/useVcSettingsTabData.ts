@@ -1,5 +1,6 @@
 import type { ApolloError } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
 import {
   useV2VcDiscoverySettingsQuery,
@@ -24,6 +25,7 @@ import type {
   VcVisibilityCardProps,
 } from '@/crd/components/virtualContributor/settings/VCSettingsTabView.types';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
+import { useAgentKnowledgeRefreshStatus } from '@/domain/community/virtualContributor/knowledgeBase/useAgentKnowledgeRefreshStatus';
 import { useRefreshAgentKnowledge } from '@/domain/community/virtualContributor/knowledgeBase/useRefreshAgentKnowledge';
 import {
   computeEngineCardVisibility,
@@ -72,6 +74,7 @@ export type UseVcSettingsTabDataArgs = {
 };
 
 export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcSettingsTabDataResult => {
+  const { t } = useTranslation('crd-contributorSettings');
   const {
     data: discoveryData,
     error: discoveryError,
@@ -151,10 +154,37 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   };
 
   // ────────────────── BoK ──────────────────
-  const { refreshKnowledge, loading: refreshing } = useRefreshAgentKnowledge();
-  const canRefresh = discovery?.can.privileges.includes('UPDATE') ?? false;
+  const { refreshKnowledge } = useRefreshAgentKnowledge();
+  const canRefresh = Boolean(
+    vcId &&
+      discovery?.id === vcId &&
+      !discoveryLoading &&
+      !discoveryError &&
+      discovery.can.privileges.includes('UPDATE')
+  );
+  const refreshStatus = useAgentKnowledgeRefreshStatus(vcId, cards.showBodyOfKnowledge && canRefresh);
+  const [pendingRefreshes, setPendingRefreshes] = useState(() => new Set<string>());
+  const refreshing = Boolean(vcId && pendingRefreshes.has(vcId));
   const onRefresh = async () => {
-    if (vcId && canRefresh) await refreshKnowledge(vcId);
+    if (
+      !vcId ||
+      !canRefresh ||
+      !cards.showBodyOfKnowledge ||
+      refreshing ||
+      refreshStatus.refreshInProgress ||
+      refreshStatus.checkingStatus
+    )
+      return;
+    setPendingRefreshes(previous => new Set(previous).add(vcId));
+    try {
+      if (await refreshKnowledge(vcId)) refreshStatus.checkStatus();
+    } finally {
+      setPendingRefreshes(previous => {
+        const pending = new Set(previous);
+        pending.delete(vcId);
+        return pending;
+      });
+    }
   };
   // Keep discovery refetches from overwriting the visibility returned by a successful save.
   const { data: knowledgeVisibility } = useV2VcKnowledgeVisibilityQuery({
@@ -403,8 +433,16 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
           contentVisible: optimisticContentVisible ?? serverContentVisible,
           onToggleContentVisible,
           contentVisibleSaving: optimisticContentVisible !== undefined,
-          lastUpdatedUnavailable: true,
+          lastUpdatedIso: refreshStatus.lastUpdatedIso,
+          lastUpdatedUnavailable: refreshStatus.lastUpdatedUnavailable,
+          refreshInProgress: refreshStatus.refreshInProgress,
+          checkingStatus: refreshStatus.checkingStatus,
+          onCheckStatus: canRefresh ? refreshStatus.checkStatus : undefined,
           canRefresh,
+          refreshHelp:
+            canRefresh && engine !== 'guidance' && bokType === 'alkemioSpace'
+              ? t('vc.bodyOfKnowledge.linkedRefreshHelp')
+              : undefined,
           onRefresh,
           refreshing,
         }

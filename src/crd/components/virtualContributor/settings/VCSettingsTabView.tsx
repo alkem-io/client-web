@@ -157,7 +157,15 @@ function VCBodyOfKnowledgeCard(p: VcBodyOfKnowledgeCardProps) {
 
       <Separator className="my-4 opacity-50" />
 
-      <div className="flex items-center justify-between gap-4">
+      {p.refreshHelp && <p className="mb-3 text-body text-muted-foreground">{p.refreshHelp}</p>}
+
+      {p.refreshInProgress && (
+        <p role="status" className="mb-3 flex items-center text-body text-primary">
+          <RefreshCcw aria-hidden="true" className="mr-2 size-4 animate-spin" />
+          {t('vc.bodyOfKnowledge.refreshInProgress')}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-caption text-muted-foreground">
           {t('vc.bodyOfKnowledge.lastUpdated')} <span className="text-foreground">{lastUpdatedDisplay}</span>
         </p>
@@ -165,13 +173,25 @@ function VCBodyOfKnowledgeCard(p: VcBodyOfKnowledgeCardProps) {
           type="button"
           variant="outline"
           onClick={p.onRefresh}
-          disabled={!p.canRefresh || p.refreshing}
+          disabled={!p.canRefresh || p.refreshing || p.refreshInProgress || p.checkingStatus}
           aria-busy={p.refreshing}
         >
           <RefreshCcw aria-hidden="true" className="mr-2 size-4" />
-          {p.refreshing ? t('shared.saving') : p.refreshLabel}
+          {p.refreshing ? t('vc.bodyOfKnowledge.refreshSubmitting') : p.refreshLabel}
         </Button>
       </div>
+      {p.onCheckStatus && (
+        <Button
+          type="button"
+          variant="ghost"
+          className="mt-2"
+          onClick={p.onCheckStatus}
+          disabled={p.checkingStatus || p.refreshing}
+          aria-busy={p.checkingStatus}
+        >
+          {t('vc.bodyOfKnowledge.checkStatus')}
+        </Button>
+      )}
     </SettingsCard>
   );
 }

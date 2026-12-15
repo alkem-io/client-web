@@ -14,3 +14,10 @@ query V2VcOwnedKnowledge($id: UUID!) {
 mutation V2RefreshAgentKnowledge($id: UUID!) {
   refreshAgentKnowledge(id: $id) { id }
 }
+
+query V2AgentKnowledgeRefresh($id: UUID!) {
+  agentKnowledgeRefresh(id: $id) {
+    lastCompletedAt
+    inProgress
+  }
+}

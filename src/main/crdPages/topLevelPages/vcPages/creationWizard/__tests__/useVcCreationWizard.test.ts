@@ -1,5 +1,6 @@
-import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { ApolloError } from '@apollo/client';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { createAgent, mutationOptions, recordMutation } = vi.hoisted(() => {
   const mutationOptions: Record<string, unknown> = {};
@@ -14,14 +15,24 @@ const { createAgent, mutationOptions, recordMutation } = vi.hoisted(() => {
 });
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
-vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => vi.fn() }));
+const { notify, handleError } = vi.hoisted(() => ({ notify: vi.fn(), handleError: vi.fn() }));
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
+vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({ useApolloErrorHandler: () => handleError }));
 vi.mock('@/core/routing/useNavigate', () => ({ default: () => vi.fn() }));
 vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
   useNativeFoundation: () => ({ data: { viewer: { account: { id: 'my-account' } } } }),
 }));
 const refresh = vi.hoisted(() => vi.fn(async (_options: unknown) => ({})));
-const spaceQuery = vi.hoisted(() => vi.fn(() => ({ loading: false })));
+const spaceQuery = vi.hoisted(() =>
+  vi.fn<
+    () => {
+      loading: boolean;
+      data?: { spaces: { edges: { node: WizardSpace }[]; pageInfo: { hasNextPage: boolean; endCursor?: string } } };
+      fetchMore?: ReturnType<typeof vi.fn>;
+      error?: ApolloError;
+    }
+  >(() => ({ loading: false }))
+);
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2RefreshAgentKnowledgeMutation: () => [refresh, { loading: false }],
   useSetSpaceCommunityRolesMutation: recordMutation('assignRole'),
@@ -115,4 +126,178 @@ it('offers only the provider default and current models to new contributors', ()
   const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
   expect(result.current.externalConfig.model).toBe('provider-default');
   expect(result.current.modelOptions.map(option => option.value)).toEqual(['gpt-5.4-mini', 'gpt-5.4', 'gpt-5.4-nano']);
+});
+
+type WizardSpace = Parameters<typeof import('../vcCreationWizardMapper').mapNativeWizardSpaces>[0][number];
+const space = (id: string, audience?: string | null, read = true, depth = 0, parent?: { id: string }): WizardSpace =>
+  ({
+    id,
+    depth,
+    parent,
+    audience,
+    can: { read },
+    about: { displayName: id, avatar: [] },
+  }) as WizardSpace;
+const setSpaces = (spaces: WizardSpace[]) =>
+  spaceQuery.mockReturnValue({
+    loading: false,
+    data: { spaces: { edges: spaces.map(node => ({ node })), pageInfo: { hasNextPage: false } } },
+  });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  spaceQuery.mockReturnValue({ loading: false });
+});
+
+describe('linked knowledge eligibility', () => {
+  it.each(['RESTRICTED', 'REGISTERED', null, undefined, 'FUTURE'])(
+    'excludes %s roots without restricting membership or skip',
+    async audience => {
+      setSpaces([space('public', 'PUBLIC'), space('other', audience), space('unreadable', 'PUBLIC', false)]);
+      const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+      expect(result.current.availableSpaces.map(item => item.id)).toEqual(['public']);
+      expect(result.current.availableCommunities.map(item => item.id)).toEqual(['public', 'other']);
+      await act(() => result.current.onSubmitKnowledge());
+      expect(result.current.step).toBe('chooseCommunity');
+      await act(() => result.current.onChooseCommunity(undefined));
+      expect(result.current.step).toBe('tryVcInfo');
+      expect(createAgent).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each(['RESTRICTED', 'REGISTERED', null, undefined, 'FUTURE'])(
+    'excludes %s nested choices without promoting their descendants',
+    audience => {
+      const root = space('root', 'PUBLIC');
+      const publicChild = space('public-child', 'PUBLIC', true, 1, root);
+      const excludedChild = space('excluded-child', audience, true, 1, root);
+      const hidden = space('hidden', 'PUBLIC', false, 1, root);
+      const excludedRoot = space('excluded-root', audience);
+      setSpaces([
+        root,
+        publicChild,
+        excludedChild,
+        hidden,
+        excludedRoot,
+        space('deep-public', 'PUBLIC', true, 2, publicChild),
+        space('under-excluded', 'PUBLIC', true, 2, excludedChild),
+        space('under-hidden', 'PUBLIC', true, 2, hidden),
+        space('under-excluded-root', 'PUBLIC', true, 1, excludedRoot),
+      ]);
+      const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+      expect(result.current.availableSpaces).toMatchObject([
+        { id: 'root', subspaces: [{ id: 'public-child', subspaces: [{ id: 'deep-public' }] }] },
+      ]);
+      expect(result.current.availableSpaces).toHaveLength(1);
+      expect(result.current.availableSpaces[0].subspaces).toHaveLength(1);
+      expect(result.current.availableCommunities.map(item => item.id)).toEqual(['root', 'excluded-root']);
+    }
+  );
+
+  it('keeps the community step when the account has only readable restricted spaces', async () => {
+    setSpaces([space('restricted', 'RESTRICTED')]);
+    const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+    expect(result.current.availableSpaces).toEqual([]);
+    expect(result.current.availableCommunities.map(item => item.id)).toEqual(['restricted']);
+    await act(() => result.current.onSubmitKnowledge());
+    expect(result.current.step).toBe('chooseCommunity');
+  });
+
+  it('preserves the try flow when the account has only unreadable roots', async () => {
+    setSpaces([space('hidden', 'PUBLIC', false)]);
+    const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+    await act(() => result.current.onSubmitKnowledge());
+    expect(result.current.availableCommunities).toEqual([]);
+    expect(result.current.step).toBe('tryVcInfo');
+  });
+
+  it('loads later pages even when the first page has no eligible knowledge', async () => {
+    const fetchMore = vi.fn(async () => ({ data: { spaces: { pageInfo: { hasNextPage: false } } } }));
+    spaceQuery.mockReturnValue({
+      loading: false,
+      fetchMore,
+      data: {
+        spaces: {
+          edges: [{ node: space('restricted', 'RESTRICTED') }],
+          pageInfo: { hasNextPage: true, endCursor: 'next' },
+        },
+      },
+    });
+    const { result, rerender } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+    await waitFor(() => expect(fetchMore).toHaveBeenCalledWith({ variables: { after: 'next' } }));
+    expect(result.current.subspacesLoading).toBe(true);
+    setSpaces([space('restricted', 'RESTRICTED'), space('later-public', 'PUBLIC')]);
+    rerender();
+    expect(result.current.availableSpaces.map(item => item.id)).toEqual(['later-public']);
+    expect(result.current.subspacesLoading).toBe(false);
+    expect(result.current.spacesUnavailable).toBe(false);
+  });
+
+  it('keeps a paging failure distinct from an empty public list', async () => {
+    spaceQuery.mockReturnValue({
+      loading: false,
+      fetchMore: vi.fn().mockRejectedValue(new Error('page failed')),
+      data: { spaces: { edges: [], pageInfo: { hasNextPage: true, endCursor: 'next' } } },
+    });
+    const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+    await waitFor(() => expect(result.current.spacesUnavailable).toBe(true));
+    expect(result.current.subspacesLoading).toBe(false);
+  });
+});
+
+it('keeps the created contributor when refresh refuses a stale public selection', async () => {
+  setSpaces([space('was-public', 'PUBLIC')]);
+  const refusal = new ApolloError({
+    graphQLErrors: [
+      { message: 'source is restricted', extensions: { code: 'KNOWLEDGE_REFRESH_PUBLIC_SPACE_REQUIRED' } },
+    ],
+  });
+  refresh.mockRejectedValueOnce(refusal);
+  const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+  await act(() => result.current.onSubmitExistingSpace('was-public'));
+  expect(result.current.createdVc?.id).toBe('vc-1');
+  expect(result.current.step).toBe('chooseCommunity');
+  expect(handleError).toHaveBeenCalledExactlyOnceWith(refusal);
+  expect(notify.mock.calls).toEqual([['wizard.createdVirtualContributor.successMessage', 'success']]);
+  await act(() => result.current.onChooseCommunity(undefined));
+  expect(result.current.step).toBe('tryVcInfo');
+  expect(createAgent).toHaveBeenCalledTimes(1);
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it('preserves reference-only creation in the submission handler without inventing Post text', async () => {
+  const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+  act(() => {
+    result.current.onChangePosts([]);
+    result.current.onChangeDocuments([
+      { id: 'link', name: 'Source link', url: 'https://example.com/source' },
+      { id: 'file', name: 'Attached file', url: 'https://example.com/source.pdf' },
+    ]);
+  });
+  await act(() => result.current.onSubmitKnowledge());
+  expect(createAgent).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      variables: expect.objectContaining({
+        blueprint: expect.objectContaining({
+          nodes: [
+            expect.objectContaining({
+              data: {
+                engine: 'expert',
+                knowledge_source: 'owned',
+                posts: [],
+                link_collection: {
+                  title: 'wizard.addKnowledge.initialDocuments',
+                  links: [
+                    { title: 'Source link', uri: 'https://example.com/source' },
+                    { title: 'Attached file', uri: 'https://example.com/source.pdf' },
+                  ],
+                },
+              },
+            }),
+          ],
+        }),
+      }),
+    })
+  );
+  expect(result.current.createdVc?.id).toBe('vc-1');
 });

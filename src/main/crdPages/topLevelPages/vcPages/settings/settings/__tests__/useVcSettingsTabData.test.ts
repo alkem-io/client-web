@@ -34,6 +34,14 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
+vi.mock('@/domain/community/virtualContributor/knowledgeBase/useAgentKnowledgeRefreshStatus', () => ({
+  useAgentKnowledgeRefreshStatus: () => ({
+    lastUpdatedUnavailable: false,
+    refreshInProgress: false,
+    checkingStatus: false,
+    checkStatus: vi.fn(),
+  }),
+}));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2RefreshAgentKnowledgeMutation: recordMutation('refresh', refresh),
   useV2VcUpdateAgentMutation: recordMutation('updateAgent', updateAgent),
@@ -45,6 +53,7 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useV2VcDiscoverySettingsQuery: () => ({
     data: {
       node: {
+        id: 'vc-1',
         entityType: 'virtual_contributor',
         listed: true,
         can: { privileges: persona.privileges },

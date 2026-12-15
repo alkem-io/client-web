@@ -1,0 +1,115 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import i18next from 'i18next';
+import { I18nextProvider } from 'react-i18next';
+import { beforeEach, expect, it, vi } from 'vitest';
+import settings from '@/crd/i18n/contributorSettings/contributorSettings.en.json';
+import space from '@/crd/i18n/space/space.en.json';
+import { VCCreationWizardView } from './VCCreationWizardView';
+import type { VCCreationWizardViewProps } from './VCCreationWizardView.types';
+
+vi.mock('@/crd/forms/markdown/MarkdownEditor', () => ({ MarkdownEditor: () => null }));
+
+const props: VCCreationWizardViewProps = {
+  open: true,
+  onClose: vi.fn(),
+  step: 'existingKnowledge',
+  loading: false,
+  identity: { name: 'Guide', tagline: '', description: '' },
+  identityValid: true,
+  onChangeIdentity: vi.fn(),
+  onUploadAvatar: vi.fn(),
+  onSelectPath: vi.fn(),
+  onSubmitInitial: vi.fn(),
+  posts: [],
+  documents: [],
+  onChangePosts: vi.fn(),
+  onChangeDocuments: vi.fn(),
+  onSubmitKnowledge: vi.fn(),
+  availableSpaces: [],
+  onSubmitExistingSpace: vi.fn(),
+  externalConfig: { engine: 'genericOpenai', apiKey: '', model: 'provider-default', instructions: '' },
+  modelOptions: [],
+  externalValid: true,
+  onChangeExternalConfig: vi.fn(),
+  onSubmitExternal: vi.fn(),
+  availableCommunities: [],
+  onChooseCommunity: vi.fn(),
+  onBack: vi.fn(),
+};
+const i18n = i18next.createInstance();
+beforeEach(async () => {
+  vi.clearAllMocks();
+  await i18n.init({
+    lng: 'en',
+    resources: { en: { 'crd-contributorSettings': settings, 'crd-space': space } },
+    interpolation: { escapeValue: false },
+  });
+});
+const renderView = (overrides: Partial<VCCreationWizardViewProps> = {}) =>
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VCCreationWizardView {...props} {...overrides} />
+    </I18nextProvider>
+  );
+
+it('explains public eligibility and offers a way back when no eligible spaces exist', async () => {
+  renderView();
+  expect(screen.getByText(/Only public Spaces can be linked/)).toHaveTextContent('Only public content is indexed.');
+  expect(screen.getByText(/No readable public Spaces/)).toHaveTextContent(
+    'choose a public Space or go back and write knowledge instead.'
+  );
+  await userEvent.click(screen.getByRole('button', { name: settings.wizard.back }));
+  expect(props.onBack).toHaveBeenCalledOnce();
+});
+
+it('keeps public choices operable and the public guidance visible', async () => {
+  renderView({ availableSpaces: [{ id: 'public', displayName: 'Public source', color: '#123456', level: 'space' }] });
+  expect(screen.getByText(/Only public Spaces can be linked/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: /Public source/ }));
+  expect(props.onSubmitExistingSpace).toHaveBeenCalledExactlyOnceWith('public');
+});
+
+it('shows unavailable content instead of the empty eligibility explanation on lookup failure', () => {
+  renderView({ spacesUnavailable: true });
+  expect(screen.queryByText(settings.wizard.existingSpace.empty)).not.toBeInTheDocument();
+  expect(screen.getByText(space.tabs.unavailable)).toBeInTheDocument();
+});
+
+it('offers written Post text as knowledge on the initial path', async () => {
+  renderView({ step: 'initial' });
+  const writtenPath = screen.getByRole('button', { name: /Written knowledge/ });
+  expect(writtenPath).toHaveTextContent('Write text in Posts');
+  expect(writtenPath).not.toHaveTextContent(/documents|upload/i);
+  await userEvent.click(writtenPath);
+  expect(props.onSelectPath).toHaveBeenCalledExactlyOnceWith('writtenKnowledge');
+});
+
+it('explains reference-only input before creation and keeps the existing Post requirement', () => {
+  renderView({
+    step: 'addKnowledge',
+    documents: [{ id: 'reference', name: 'Source', url: 'https://example.com/source.pdf' }],
+    onDocumentUpload: vi.fn(),
+  });
+  expect(screen.getByText(/Only the text you write in Posts is indexed\./)).toHaveTextContent(
+    'Write the knowledge your Virtual Contributor should use in Post titles and content.'
+  );
+  const referencesHelp = screen.getByText(/Reference links and attached files remain available/);
+  expect(referencesHelp).toHaveTextContent('but the contributor does not read their contents.');
+  expect(referencesHelp).toHaveTextContent(
+    "To use information from them, copy the relevant text into a Post's title and content."
+  );
+  expect(screen.getByDisplayValue('https://example.com/source.pdf')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: settings.wizard.addKnowledge.attachDocument })).toBeEnabled();
+  expect(screen.getByRole('button', { name: settings.wizard.create })).toBeDisabled();
+});
+
+it('still submits written text alongside saved references', async () => {
+  renderView({
+    step: 'addKnowledge',
+    posts: [{ title: 'Source summary', description: 'Useful facts from the reference.' }],
+    documents: [{ id: 'reference', name: 'Source', url: 'https://example.com/source.pdf' }],
+  });
+  await userEvent.click(screen.getByRole('button', { name: settings.wizard.create }));
+  expect(props.onSubmitKnowledge).toHaveBeenCalledOnce();
+});

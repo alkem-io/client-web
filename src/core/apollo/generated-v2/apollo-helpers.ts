@@ -217,6 +217,15 @@ export type AgentFieldPolicy = {
   settings?: FieldPolicy<any> | FieldReadFunction<any>;
   url?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type AgentKnowledgeRefreshResultKeySpecifier = (
+  | 'inProgress'
+  | 'lastCompletedAt'
+  | AgentKnowledgeRefreshResultKeySpecifier
+)[];
+export type AgentKnowledgeRefreshResultFieldPolicy = {
+  inProgress?: FieldPolicy<any> | FieldReadFunction<any>;
+  lastCompletedAt?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type AgentModelCardKeySpecifier = (
   | 'aiEngine'
   | 'attestation'
@@ -1823,6 +1832,7 @@ export type PushSubscriptionFieldPolicy = {
 export type QueryKeySpecifier = (
   | 'activity'
   | 'actors'
+  | 'agentKnowledgeRefresh'
   | 'auditEntries'
   | 'candidates'
   | 'config'
@@ -1858,6 +1868,7 @@ export type QueryKeySpecifier = (
 export type QueryFieldPolicy = {
   activity?: FieldPolicy<any> | FieldReadFunction<any>;
   actors?: FieldPolicy<any> | FieldReadFunction<any>;
+  agentKnowledgeRefresh?: FieldPolicy<any> | FieldReadFunction<any>;
   auditEntries?: FieldPolicy<any> | FieldReadFunction<any>;
   candidates?: FieldPolicy<any> | FieldReadFunction<any>;
   config?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -2562,6 +2573,13 @@ export type StrictTypedTypePolicies = {
   Agent?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | AgentKeySpecifier | (() => undefined | AgentKeySpecifier);
     fields?: AgentFieldPolicy;
+  };
+  AgentKnowledgeRefreshResult?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | AgentKnowledgeRefreshResultKeySpecifier
+      | (() => undefined | AgentKnowledgeRefreshResultKeySpecifier);
+    fields?: AgentKnowledgeRefreshResultFieldPolicy;
   };
   AgentModelCard?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | AgentModelCardKeySpecifier | (() => undefined | AgentModelCardKeySpecifier);
