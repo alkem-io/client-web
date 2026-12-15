@@ -96,6 +96,7 @@ function setup() {
                         actor: null,
                         space: null,
                         subject: null,
+                        parentPost: null,
                       },
                     },
                   ]
@@ -150,6 +151,7 @@ const activityNode = (id: string, type: string, messageText: string | null, subj
   actor: null,
   space: { __typename: 'Space', id: 'space', url: '/space', about: { __typename: 'About', displayName: 'Space' } },
   subject,
+  parentPost: null,
 });
 
 const commentedPost = {

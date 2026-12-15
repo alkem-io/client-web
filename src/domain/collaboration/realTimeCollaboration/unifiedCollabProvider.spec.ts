@@ -555,3 +555,81 @@ describe('UnifiedCollabProvider — one per-document loop', () => {
     provider.destroy();
   });
 });
+
+describe('UnifiedCollabProvider — an attempt that never reaches ready', () => {
+  it('ends an open attempt the server never syncs after the ready deadline, then retries', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const provider = new UnifiedCollabProvider(options);
+    const silent = socket();
+    silent.open();
+    silent.receive(control({ kind: 'admission', mode: 'write' }));
+
+    await vi.advanceTimersByTimeAsync(24_999);
+    expect(MockWebSocket.instances).toHaveLength(1);
+    expect(silent.closes).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(silent.closes).not.toEqual([]);
+    expect(provider.state.kind).toBe('loading');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(MockWebSocket.instances).toHaveLength(2);
+    provider.destroy();
+  });
+
+  it('tells the user the document is unavailable after repeated join failures, and keeps retrying', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const provider = new UnifiedCollabProvider(options);
+    const states: CollaborationState[] = [];
+    provider.subscribe(state => states.push(state));
+
+    socket().serverClose(1011, 'join failed');
+    await vi.advanceTimersByTimeAsync(0);
+    socket().serverClose(1011, 'join failed');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(provider.state.kind).toBe('loading');
+
+    socket().serverClose(1011, 'join failed');
+    expect(provider.state).toEqual({ kind: 'ended', reason: 'collaboration-unavailable', recovery: 'reload' });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(MockWebSocket.instances).toHaveLength(4);
+    admitAndSync(provider);
+    expect(states.map(state => state.kind)).toContain('ended');
+    provider.destroy();
+  });
+
+  it('reaching ready resets the count of failed attempts', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const provider = new UnifiedCollabProvider(options);
+    socket().serverClose(1011, 'join failed');
+    await vi.advanceTimersByTimeAsync(0);
+    socket().serverClose(1011, 'join failed');
+    await vi.advanceTimersByTimeAsync(0);
+    admitAndSync(provider);
+
+    // End the session, reconnect, and fail once: two earlier failures must not carry over.
+    socket().receive(control({ kind: 'session-end', code: 'reopen', disposition: 'manual' }));
+    expect(provider.state.kind).toBe('ended');
+    provider.connect();
+    socket().serverClose(1011, 'join failed');
+    expect(provider.state.kind).toBe('loading');
+    provider.destroy();
+  });
+
+  it('a ready attempt is supervised by the heartbeat, not the ready deadline', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const provider = new UnifiedCollabProvider(options);
+    const ws = admitAndSync(provider);
+    await vi.advanceTimersByTimeAsync(15_000);
+    ws.receive(ws.sent[ws.sent.length - 1] as Uint8Array);
+    await vi.advanceTimersByTimeAsync(10_001);
+    expect(ws.closes).toEqual([]);
+    expect(MockWebSocket.instances).toHaveLength(1);
+    expect(provider.state.kind).toBe('active');
+    provider.destroy();
+  });
+});

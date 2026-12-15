@@ -6,7 +6,7 @@ const baseParams = {
   connectionStatus: 'connected' as const,
   saveStatus: 'saved' as const,
   connectedUsers: [],
-  isAuthenticated: true,
+  signedOut: false,
   hasEditPrivilege: true,
   isContribution: false,
   hasDeletePrivileges: false,
@@ -23,8 +23,8 @@ describe('mapCollaboraFooterProps', () => {
     );
   });
 
-  it('reports unauthenticated for guests even when connected', () => {
-    expect(mapCollaboraFooterProps({ ...baseParams, isAuthenticated: false }).readonlyReason).toBe('unauthenticated');
+  it('reports unauthenticated when the session check answered that nobody is signed in', () => {
+    expect(mapCollaboraFooterProps({ ...baseParams, signedOut: true }).readonlyReason).toBe('unauthenticated');
   });
 
   it('reports noMembership when content policy requires contributors and user is not a member', () => {
@@ -65,17 +65,17 @@ describe('mapCollaboraFooterProps', () => {
     expect(contribWithPriv.onDelete).toBe(onDelete);
   });
 
-  it('derives memberCount from connectedUsers length and marks guest from auth state', () => {
+  it('derives memberCount from connectedUsers length and carries no guest marker', () => {
     const result = mapCollaboraFooterProps({
       ...baseParams,
-      isAuthenticated: false,
+      signedOut: true,
       connectedUsers: [
         { id: '1', name: 'Alice', color: '#aaa' },
         { id: '2', name: 'Bob', color: '#bbb' },
       ],
     });
     expect(result.memberCount).toBe(2);
-    expect(result.isGuest).toBe(true);
+    expect(result).not.toHaveProperty('isGuest');
   });
 
   describe('disconnect mapping', () => {
@@ -110,10 +110,10 @@ describe('mapCollaboraFooterProps', () => {
       expect(r.changesAtRisk).toBe(false);
     });
 
-    it('does not warn of at-risk changes for a guest, and falls back to an unknown cause', () => {
+    it('does not warn of at-risk changes for a signed-out visitor, and falls back to an unknown cause', () => {
       const r = mapCollaboraFooterProps({
         ...baseParams,
-        isAuthenticated: false,
+        signedOut: true,
         connectionStatus: 'disconnected',
         saveStatus: 'unsaved',
       });

@@ -210,6 +210,18 @@ fragment NativeActivityFeedItem on Activity {
       }
     }
   }
+  parentPost {
+    id
+    about {
+      displayName
+    }
+    parentPost {
+      id
+      about {
+        displayName
+      }
+    }
+  }
 }
 
 # screens-dispositions.tsv:5213 / :21715 (L009): persist dashboard.activity_view; the returned actor settings refresh the
