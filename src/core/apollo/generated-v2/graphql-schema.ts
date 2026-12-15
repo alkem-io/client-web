@@ -80,6 +80,11 @@ export type Activity = {
   id: Scalars['UUID']['output'];
   /** The current comment or space update text, if available. */
   messageText?: Maybe<Scalars['String']['output']>;
+  /**
+   * For an activity whose subject is a document directly held by a post (a contribution's whiteboard or memo): that
+   * post, when the reader may read it. Its parentPost is the collection. Null for any other subject.
+   */
+  parentPost?: Maybe<Post>;
   payload: Scalars['JSON']['output'];
   space?: Maybe<Space>;
   subject?: Maybe<Node>;
@@ -5190,6 +5195,16 @@ export type ActivityCreatedSubscription = {
           actorAbout: { __typename?: 'About'; displayName?: string | null };
         }
       | null;
+    parentPost?: {
+      __typename?: 'Post';
+      id: string;
+      about: { __typename?: 'About'; displayName?: string | null };
+      parentPost?: {
+        __typename?: 'Post';
+        id: string;
+        about: { __typename?: 'About'; displayName?: string | null };
+      } | null;
+    } | null;
   };
 };
 
@@ -19983,6 +19998,16 @@ export type V2DashboardActivityQuery = {
               actorAbout: { __typename?: 'About'; displayName?: string | null };
             }
           | null;
+        parentPost?: {
+          __typename?: 'Post';
+          id: string;
+          about: { __typename?: 'About'; displayName?: string | null };
+          parentPost?: {
+            __typename?: 'Post';
+            id: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          } | null;
+        } | null;
       };
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
@@ -20118,6 +20143,16 @@ export type SpaceRecentActivityQuery = {
               actorAbout: { __typename?: 'About'; displayName?: string | null };
             }
           | null;
+        parentPost?: {
+          __typename?: 'Post';
+          id: string;
+          about: { __typename?: 'About'; displayName?: string | null };
+          parentPost?: {
+            __typename?: 'Post';
+            id: string;
+            about: { __typename?: 'About'; displayName?: string | null };
+          } | null;
+        } | null;
       };
     }>;
     pageInfo: { __typename?: 'PageInfo'; hasNextPage: boolean; endCursor?: string | null };
@@ -20240,6 +20275,16 @@ export type NativeActivityFeedItemFragment = {
         actorAbout: { __typename?: 'About'; displayName?: string | null };
       }
     | null;
+  parentPost?: {
+    __typename?: 'Post';
+    id: string;
+    about: { __typename?: 'About'; displayName?: string | null };
+    parentPost?: {
+      __typename?: 'Post';
+      id: string;
+      about: { __typename?: 'About'; displayName?: string | null };
+    } | null;
+  } | null;
 };
 
 export type V2DashboardSaveUserSettingsMutationVariables = Exact<{

@@ -1178,6 +1178,18 @@ export const NativeActivityFeedItemFragmentDoc = gql`
       }
     }
   }
+  parentPost {
+    id
+    about {
+      displayName
+    }
+    parentPost {
+      id
+      about {
+        displayName
+      }
+    }
+  }
 }
     `;
 export const CreateSpacePickerCardFragmentDoc = gql`
