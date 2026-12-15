@@ -226,10 +226,10 @@ export const useOrgAssociatesTabData = (organizationId: string): UseOrgAssociate
     setPendingConfirmation({ kind: 'removeAll', id: contributorId, displayName });
   const onCancelConfirmation = () => setPendingConfirmation(null);
 
-  const confirmRemoveAll = async (id: string) => {
+  const confirmRemoveAll = async (id: string, displayName: string) => {
     try {
       await saveRoles(id, [], true);
-      notify(t('org.associates.editor.removeSuccess'), 'success');
+      notify(t('org.associates.editor.removeSuccess', { name: displayName }), 'success');
     } catch {
       // The exact-role write already reported the server refusal.
     }
@@ -355,7 +355,7 @@ export const useOrgAssociatesTabData = (organizationId: string): UseOrgAssociate
     if (!confirmation) return;
     setPendingConfirmation(null);
     if (confirmation.kind === 'removeAll') {
-      await confirmRemoveAll(confirmation.id);
+      await confirmRemoveAll(confirmation.id, confirmation.displayName);
       return;
     }
     try {
