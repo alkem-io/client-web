@@ -1418,6 +1418,8 @@
     },
     "singleTitle": "Reactie van {{name}}",
     "loadFailed": "De reacties konden niet worden geladen.",
+    "ownLoadFailed": "Je reactie kon niet worden geladen.",
+    "retry": "Opnieuw proberen",
     "exportCsv": "CSV exporteren",
     "exporting": "Exporteren…",
     "exportFailed": "De reacties konden niet worden geëxporteerd. Probeer het opnieuw.",

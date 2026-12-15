@@ -17,6 +17,7 @@ import {
   useSpaceVirtualContributorsQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import { PostOrder, type SpaceNavigationQuery, type SpaceTreeQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useNotServed, useWasNotServed } from '@/core/apollo/v2/readAvailability';
 import { compareIds } from '@/core/utils/sortBySortOrder';
 import type { SidebarWidgetId } from '@/crd/components/space/settings/SpaceSettingsLayoutView.types';
@@ -403,17 +404,26 @@ export const treePosts = (tree: TreeRows) =>
     .filter(post => !post.parentPost)
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
-/** A visible card reads six responses. Opening the detail or sort dialog reads the full list. */
+/**
+ * A visible card reads six responses. Opening the detail or sort dialog reads the full list.
+ * With `ownError` the caller renders a failed read itself: the error is returned, not thrown to the page.
+ */
 export const usePostResponses = (
   space: string | undefined,
   postId: string | undefined,
-  { limit, mine = false, order = PostOrder.Manual }: { limit?: number; mine?: boolean; order?: PostOrder } = {}
+  {
+    limit,
+    mine = false,
+    order = PostOrder.Manual,
+    ownError = false,
+  }: { limit?: number; mine?: boolean; order?: PostOrder; ownError?: boolean } = {}
 ) => {
   const id = space ? postId : undefined;
   const refused = useWasNotServed('post-responses', id);
   const { data, error, fetchMore, refetch, subscribeToMore } = useSpacePostResponsesQuery({
     variables: { post: id ?? '', first: limit ?? POST_CONNECTION_FIRST, mine, order },
     skip: !id || refused,
+    context: ownError ? OWN_ERROR_HANDLING : undefined,
   });
   const notServed = useNotServed('post-responses', id, error);
   const connection = data?.post?.responses;
@@ -433,11 +443,12 @@ export const usePostResponses = (
     connection?.pageInfo,
     fetchNextPage
   );
-  if (error && !notServed) throw error;
+  if (error && !notServed && !ownError) throw error;
   return {
     responses: connection?.edges.map(({ node }) => node),
     complete: Boolean(connection && !connection.pageInfo.hasNextPage),
     notServed,
+    error: notServed ? undefined : error,
     data,
     refetch,
     fetchNextPage,
