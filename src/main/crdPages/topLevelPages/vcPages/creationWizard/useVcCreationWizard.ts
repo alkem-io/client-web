@@ -91,8 +91,9 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
     error || (pagingError?.account === myAccountId && pagingError?.cursor === nextCursor)
   );
   const spaces = (page?.edges ?? []).map(edge => edge.node);
-  const existingSpaces = mapNativeWizardSpaces(spaces);
-  const availableCommunities = existingSpaces.map(({ subspaces: _subspaces, ...space }) => space);
+  const readableSpaces = mapNativeWizardSpaces(spaces);
+  const existingSpaces = mapNativeWizardSpaces(spaces.filter(space => space.audience === 'PUBLIC'));
+  const availableCommunities = readableSpaces.map(({ subspaces: _subspaces, ...space }) => space);
 
   const [requestUpload] = useRequestVisualUploadMutation();
   const handleError = useApolloErrorHandler();
@@ -159,7 +160,7 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
   };
 
   const advanceAfterCreate = () => {
-    if (spaces.some(space => space.depth === 0) && existingSpaces.length === 0) setStep('tryVcInfo');
+    if (spaces.some(space => space.depth === 0) && readableSpaces.length === 0) setStep('tryVcInfo');
     else setStep('chooseCommunity');
   };
 

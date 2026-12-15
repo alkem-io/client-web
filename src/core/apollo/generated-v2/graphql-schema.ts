@@ -224,6 +224,13 @@ export const AgentKind = {
 } as const;
 
 export type AgentKind = (typeof AgentKind)[keyof typeof AgentKind];
+/** Last successful refresh of the current persona; this does not assert current source eligibility. */
+export type AgentKnowledgeRefreshResult = {
+  __typename?: 'AgentKnowledgeRefreshResult';
+  inProgress: Scalars['Boolean']['output'];
+  lastCompletedAt?: Maybe<Scalars['DateTime']['output']>;
+};
+
 export type AgentModelCard = {
   __typename?: 'AgentModelCard';
   aiEngine?: Maybe<AiEngine>;
@@ -2222,6 +2229,7 @@ export type Query = {
   __typename?: 'Query';
   activity: ActivityConnection;
   actors: ActorConnection;
+  agentKnowledgeRefresh: AgentKnowledgeRefreshResult;
   auditEntries: AuditEntryConnection;
   candidates: ActorConnection;
   config: Config;
@@ -2269,6 +2277,10 @@ export type QueryActorsArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   filter?: InputMaybe<ActorFilter>;
   first?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type QueryAgentKnowledgeRefreshArgs = {
+  id: Scalars['UUID']['input'];
 };
 
 export type QueryAuditEntriesArgs = {
@@ -10377,6 +10389,19 @@ export type V2RefreshAgentKnowledgeMutationVariables = Exact<{
 export type V2RefreshAgentKnowledgeMutation = {
   __typename?: 'Mutation';
   refreshAgentKnowledge: { __typename?: 'Agent'; id: string };
+};
+
+export type V2AgentKnowledgeRefreshQueryVariables = Exact<{
+  id: Scalars['UUID']['input'];
+}>;
+
+export type V2AgentKnowledgeRefreshQuery = {
+  __typename?: 'Query';
+  agentKnowledgeRefresh: {
+    __typename?: 'AgentKnowledgeRefreshResult';
+    lastCompletedAt?: string | null;
+    inProgress: boolean;
+  };
 };
 
 export type NativeHubDetailsFragment = {
@@ -26190,6 +26215,7 @@ export type V2VcWizardSpacesQuery = {
         __typename?: 'Space';
         id: string;
         depth: number;
+        audience?: Audience | null;
         parent?: { __typename?: 'Space'; id: string } | null;
         can: { __typename?: 'SpaceCan'; read: boolean };
         about: {

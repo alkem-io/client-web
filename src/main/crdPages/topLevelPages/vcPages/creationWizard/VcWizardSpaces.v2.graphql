@@ -4,6 +4,7 @@ query V2VcWizardSpaces($account: UUID!, $after: String) {
       node {
         id
         depth
+        audience
         parent { id }
         can { read }
         about {

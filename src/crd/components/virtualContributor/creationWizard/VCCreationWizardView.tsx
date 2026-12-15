@@ -351,6 +351,7 @@ function AddKnowledgeStep(props: VCCreationWizardViewProps) {
 
       <section className="flex flex-col gap-2">
         <span className="text-body-emphasis">{t('wizard.addKnowledge.documentsTitle')}</span>
+        <p className="text-body text-muted-foreground">{t('wizard.addKnowledge.referencesHelp')}</p>
         {props.documents.map((doc, i) => (
           <div key={doc.id} className="flex items-center gap-2 rounded-lg border bg-card p-3">
             <Input

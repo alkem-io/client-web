@@ -14,8 +14,10 @@ export function useRefreshAgentKnowledge() {
     try {
       await refresh({ variables: { id } });
       notify(t('vc.bodyOfKnowledge.refreshQueued'), 'success');
+      return true;
     } catch (error) {
       handleError(error as ApolloError);
+      return false;
     }
   };
 

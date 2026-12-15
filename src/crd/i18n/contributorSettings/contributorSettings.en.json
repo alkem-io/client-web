@@ -16,11 +16,11 @@
       "paths": {
         "writtenKnowledge": {
           "title": "Written knowledge",
-          "subtitle": "Add Posts and documents"
+          "subtitle": "Write text in Posts"
         },
         "existingSpace": {
           "title": "Existing Space",
-          "subtitle": "Use a Space you can access"
+          "subtitle": "Use a public Space you can read"
         },
         "external": {
           "title": "External AI",
@@ -29,13 +29,13 @@
       }
     },
     "addKnowledge": {
-      "intro": "What knowledge do you want your Virtual Contributor to have? Write it down in Posts or upload it in documents. You can update, add, and remove content later.",
+      "intro": "Only the text you write in Posts is indexed. Write the knowledge your Virtual Contributor should use in Post titles and content. You can update, add, and remove content later.",
       "postsTitle": "Posts",
       "postTitle": "Title",
       "postDescription": "Content",
       "removePost": "Remove Post",
       "addPost": "Add Post",
-      "documentsTitle": "Documents",
+      "documentsTitle": "Reference links and attached files",
       "documentName": "Name",
       "documentUrl": "URL",
       "attachDocument": "Attach file",
@@ -43,11 +43,12 @@
       "addDocument": "Add document",
       "exampleTitle": "Example: About Alkemio",
       "exampleDescription": "Tip: Create a structured and specific text, for example:\n\n<strong>Background</strong>\n\nAlkemio, founded in 2020, was born out of frustration with slow progress on COVID-related challenges and a recognition of the numerous fast-moving challenges we face daily.\n\n<strong>Governance</strong>\n\nTo maintain trust and realize our long-term vision, we’ve adopted Steward Ownership as our core group structure. Steward ownership is...\n",
-      "initialDocuments": "Initial Links and Documents"
+      "initialDocuments": "Initial Links and Documents",
+      "referencesHelp": "Reference links and attached files remain available as references, but the contributor does not read their contents. To use information from them, copy the relevant text into a Post's title and content."
     },
     "existingSpace": {
-      "intro": "Choose a Space to use as the body of knowledge.",
-      "empty": "No Spaces available."
+      "intro": "Only public Spaces can be linked as knowledge sources. Only public content is indexed. If your source is restricted, choose a public Space or go back and write knowledge instead.",
+      "empty": "No readable public Spaces are available for this account. Restricted Spaces cannot be linked, even if you are a member. To continue, choose a public Space or go back and write knowledge instead."
     },
     "external": {
       "intro": "Connect an external AI provider.",
@@ -1113,7 +1114,11 @@
       "refreshLabel": "Refresh Knowledge",
       "lastUpdated": "Last updated:",
       "never": "never",
-      "refreshQueued": "Knowledge refresh queued. Completion will be recorded after processing."
+      "refreshQueued": "Knowledge refresh queued. Completion will be recorded after processing.",
+      "linkedRefreshHelp": "After editing the linked Space or changing who can read it, confirm that it is public, select Refresh Knowledge, and wait for the Last updated time to change before trying again. Refresh runs in the background.",
+      "refreshInProgress": "Refresh in progress",
+      "refreshSubmitting": "Queueing refresh…",
+      "checkStatus": "Check status"
     },
     "prompt": {
       "title": "Prompt",

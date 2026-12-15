@@ -6801,6 +6801,101 @@ export type V2RefreshAgentKnowledgeMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.V2RefreshAgentKnowledgeMutation,
   SchemaTypes.V2RefreshAgentKnowledgeMutationVariables
 >;
+export const V2AgentKnowledgeRefreshDocument = gql`
+    query V2AgentKnowledgeRefresh($id: UUID!) {
+  agentKnowledgeRefresh(id: $id) {
+    lastCompletedAt
+    inProgress
+  }
+}
+    `;
+
+/**
+ * __useV2AgentKnowledgeRefreshQuery__
+ *
+ * To run a query within a React component, call `useV2AgentKnowledgeRefreshQuery` and pass it any options that fit your needs.
+ * When your component renders, `useV2AgentKnowledgeRefreshQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useV2AgentKnowledgeRefreshQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useV2AgentKnowledgeRefreshQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.V2AgentKnowledgeRefreshQuery,
+    SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+  > &
+    ({ variables: SchemaTypes.V2AgentKnowledgeRefreshQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.V2AgentKnowledgeRefreshQuery, SchemaTypes.V2AgentKnowledgeRefreshQueryVariables>(
+    V2AgentKnowledgeRefreshDocument,
+    options
+  );
+}
+export function useV2AgentKnowledgeRefreshLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.V2AgentKnowledgeRefreshQuery,
+    SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.V2AgentKnowledgeRefreshQuery,
+    SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+  >(V2AgentKnowledgeRefreshDocument, options);
+}
+// @ts-expect-error
+export function useV2AgentKnowledgeRefreshSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.V2AgentKnowledgeRefreshQuery,
+    SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.V2AgentKnowledgeRefreshQuery,
+  SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+>;
+export function useV2AgentKnowledgeRefreshSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.V2AgentKnowledgeRefreshQuery,
+        SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.V2AgentKnowledgeRefreshQuery | undefined,
+  SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+>;
+export function useV2AgentKnowledgeRefreshSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.V2AgentKnowledgeRefreshQuery,
+        SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.V2AgentKnowledgeRefreshQuery,
+    SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+  >(V2AgentKnowledgeRefreshDocument, options);
+}
+export type V2AgentKnowledgeRefreshQueryHookResult = ReturnType<typeof useV2AgentKnowledgeRefreshQuery>;
+export type V2AgentKnowledgeRefreshLazyQueryHookResult = ReturnType<typeof useV2AgentKnowledgeRefreshLazyQuery>;
+export type V2AgentKnowledgeRefreshSuspenseQueryHookResult = ReturnType<typeof useV2AgentKnowledgeRefreshSuspenseQuery>;
+export type V2AgentKnowledgeRefreshQueryResult = Apollo.QueryResult<
+  SchemaTypes.V2AgentKnowledgeRefreshQuery,
+  SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+>;
+export function refetchV2AgentKnowledgeRefreshQuery(variables: SchemaTypes.V2AgentKnowledgeRefreshQueryVariables) {
+  return { query: V2AgentKnowledgeRefreshDocument, variables: variables };
+}
 export const NativeHubByIdDocument = gql`
     query NativeHubById($id: UUID!) {
   node(id: $id) {
@@ -26914,6 +27009,7 @@ export const V2VcWizardSpacesDocument = gql`
       node {
         id
         depth
+        audience
         parent {
           id
         }

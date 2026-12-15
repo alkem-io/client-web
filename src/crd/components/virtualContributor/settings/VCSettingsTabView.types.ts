@@ -38,9 +38,13 @@ export type VcBodyOfKnowledgeCardProps = {
   contentVisibleSaving: boolean;
   lastUpdatedIso?: string;
   lastUpdatedUnavailable?: boolean;
+  refreshInProgress?: boolean;
+  checkingStatus?: boolean;
+  onCheckStatus?: () => void;
   /** Pre-localized refresh-button label. */
   refreshLabel: string;
   canRefresh: boolean;
+  refreshHelp?: string;
   onRefresh: () => void;
   refreshing: boolean;
 };
