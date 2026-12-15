@@ -17,11 +17,12 @@ const memberNames = (names: string[], count: number): string => {
 
 /**
  * Names a room in the display language where the SDK would compute an English name. A stored name is
- * returned as it is. Null leaves the name to the SDK: the texts are not loaded, or the state is unknown.
+ * returned as it is. Null leaves the name to the SDK: the texts are not available, or the state is unknown.
  */
 export const roomNameGenerator = (_roomId: string, state: RoomNameState): string | null => {
   if ('name' in state) return state.name;
-  if (!i18n.hasLoadedNamespace(ROOM_NAME_NAMESPACE)) return null;
+  // The texts themselves are looked up: i18next reports a namespace whose load failed as loaded.
+  if (!i18n.exists('roomName.empty', { ns })) return null;
   if ('names' in state) {
     const names = memberNames(state.names, state.count);
     if (state.subtype === undefined) return names;
