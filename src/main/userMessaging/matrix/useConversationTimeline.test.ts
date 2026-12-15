@@ -402,6 +402,30 @@ describe('useConversationTimeline', () => {
     expect(result.current.hasOlder).toBe(true);
   });
 
+  it('does not end paging on a new timeline when a page asked for the old one fails', async () => {
+    const { client, scrollback, resetLive } = makeClient(5000, 150);
+    harness.client = client;
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let fail: () => void = () => undefined;
+    scrollback.mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(new Error('refused')))));
+    let page: Promise<boolean> | undefined;
+    act(() => {
+      page = result.current.loadOlder?.();
+    });
+    const onReset = client.on.mock.calls.find(([name]) => name === 'Room.timelineReset')?.[1] as (
+      reset: unknown
+    ) => void;
+    resetLive(150);
+    await act(async () => onReset({ roomId: matrixRoomId }));
+    await act(async () => {
+      fail();
+      await page;
+    });
+    expect(result.current.hasOlder).toBe(true);
+  });
+
   it('lets a jump to an unloaded quote seek back only while the live timeline holds fewer than HISTORY_DEPTH events', async () => {
     const { client, room } = makeClient(5000, 999);
     // Events that render no message still count towards the bound.

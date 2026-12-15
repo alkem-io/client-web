@@ -78,9 +78,11 @@ const HIGHLIGHT_MS = 1500;
 
 const bottomOf = (row: HTMLElement) => row.offsetTop + row.offsetHeight;
 
-/** The first row with a time and its bottom edge: the messages in view keep their place relative to it. */
+const rowsOf = (scroller: HTMLElement) => Array.from(scroller.querySelectorAll<HTMLElement>('[data-row-id]'));
+
+/** The first row with a time that is in view, and its bottom edge: what the reader sees keeps its place relative to it. */
 const measureAnchor = (scroller: HTMLElement) => {
-  const first = scroller.querySelector<HTMLElement>('[data-row-id]');
+  const first = rowsOf(scroller).find(row => bottomOf(row) > scroller.scrollTop);
   return first ? { id: first.dataset.rowId ?? '', bottom: bottomOf(first) } : undefined;
 };
 
@@ -218,18 +220,19 @@ export function ChatThreadView({
     return () => clearTimeout(timer);
   }, [highlightedId]);
 
-  // An older page, or the row saying one is loading, goes in above what the reader sees: before paint, move the
-  // scroll position by as much as the row that was first moved down, so the messages in view stay in place.
+  // Moves the scroll position by as much as the first row in view moved since it was last measured (on every
+  // scroll), so what the reader sees stays in place when something above it is added or changes height.
   // Measured at the row's bottom edge: its day separator goes once an older message of that day is above it.
-  // Also measured on every scroll, so the move leaves out what the first row grew by before the reader got here.
-  useLayoutEffect(() => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    const rows = Array.from(scroller.querySelectorAll<HTMLElement>('[data-row-id]'));
+  const keepPlace = (scroller: HTMLElement) => {
     const previous = anchorRef.current;
-    const kept = previous && rows.find(row => row.dataset.rowId === previous.id);
+    const kept = previous && rowsOf(scroller).find(row => row.dataset.rowId === previous.id);
     if (previous && kept) scroller.scrollTop += bottomOf(kept) - previous.bottom;
     anchorRef.current = measureAnchor(scroller);
+  };
+
+  // An older page, or the row saying one is loading, goes in above what the reader sees: keep the place before paint.
+  useLayoutEffect(() => {
+    if (scrollerRef.current) keepPlace(scrollerRef.current);
   }, [firstMessageId, isLoadingOlder]);
 
   // A new latest message is brought into view for a reader who is at the bottom.
@@ -243,6 +246,7 @@ export function ChatThreadView({
 
   // Images, videos and previews get their height after the messages render, and the
   // composer or keyboard can resize the scroller: stay at the bottom through both.
+  // A reader who scrolled up keeps their place when a message above them changes height.
   useEffect(() => {
     const scroller = scrollerRef.current;
     const content = contentRef.current;
@@ -250,6 +254,8 @@ export function ChatThreadView({
     const observer = new ResizeObserver(() => {
       if (followingRef.current) {
         scroller.scrollTop = scroller.scrollHeight;
+      } else {
+        keepPlace(scroller);
       }
     });
     observer.observe(scroller);
@@ -293,8 +299,8 @@ export function ChatThreadView({
             anchorRef.current = measureAnchor(event.currentTarget);
           }}
           // `overflow-x-hidden`: a message swiped to the right moves past the edge without a scrollbar.
-          // No browser scroll anchoring: the thread keeps its place across an older page itself.
-          className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-1 pb-3 [overflow-anchor:none]"
+          // No browser scroll anchoring: the thread keeps its place itself. `relative`: rows measure from the scroller.
+          className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-1 pb-3 [overflow-anchor:none]"
         >
           <div ref={contentRef} className="flex flex-1 flex-col">
             {/* Takes no height, so it showing or not never moves the messages. */}

@@ -239,6 +239,17 @@ describe('ChatThreadView scrolling', () => {
       expect(scroller.scrollTop).toBe(LOADING_ROW_HEIGHT);
     });
 
+    test('keeps the place of a reader who scrolled up when a message above them grows', () => {
+      const { scroller } = renderOlder([message('a'), message('b'), message('c'), message('d')], {});
+      // The reader looks at the third message; the first two are above the viewport.
+      scroller.scrollTop = 2 * ROW_HEIGHT + 10;
+      fireEvent.scroll(scroller);
+      // A reaction arrives on the first message.
+      scroller.querySelector('[data-row-id]')?.setAttribute('data-grown', '30');
+      act(() => resized());
+      expect(scroller.scrollTop).toBe(2 * ROW_HEIGHT + 10 + 30);
+    });
+
     test('a new message at the bottom does not move the reader as a prepend would', () => {
       const { scroller, update } = renderOlder([message('c')], { hasOlder: true });
       scroller.scrollTop = 0;

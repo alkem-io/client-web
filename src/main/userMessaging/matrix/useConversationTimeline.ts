@@ -198,10 +198,12 @@ const useConversationTimeline = (
     const loadOlder = (): Promise<boolean> => {
       if (!room || !hasOlder()) return Promise.resolve(false);
       if (!older) {
-        // A failed page keeps what is loaded.
-        older = pageBack(room)
+        const current = room;
+        const timeline = current.getLiveTimeline();
+        // A failed page keeps what is loaded, and ends paging only on the timeline it was asked for.
+        older = pageBack(current)
           .catch(() => {
-            pageFailed = true;
+            if (current.getLiveTimeline() === timeline) pageFailed = true;
           })
           .then(() => {
             older = undefined;
