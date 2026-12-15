@@ -17,6 +17,7 @@ const mediaTypes: Record<string, MsgType.Image | MsgType.Video | MsgType.Audio> 
   audio: 'm.audio' as MsgType.Audio,
 };
 const ANNOTATION = 'm.annotation' as RelationType.Annotation;
+const REPLACE = 'm.replace' as RelationType.Replace;
 // Synapse's answer to a second identical reaction from the same user.
 const DUPLICATE_ANNOTATION = 'M_DUPLICATE_ANNOTATION';
 
@@ -132,7 +133,9 @@ export const useConversationView = (
     attachmentUpload?: UploadedRoomAttachment,
     replyToEventId?: string,
     /** Matrix ids of the people the message mentions; sent as `m.mentions`, the only place the server reads them. */
-    mentionedUserIds: readonly string[] = []
+    mentionedUserIds: readonly string[] = [],
+    /** The message this text replaces: an edit carries no media, no reply and no `m.mentions`. */
+    replacesEventId?: string
   ) => {
     const text = message.trim();
     if (!conversation?.roomId || (!text && !attachmentUpload)) return;
@@ -147,6 +150,7 @@ export const useConversationView = (
       replyToEventId,
       attachmentUpload?.externalReference,
       mentionedUserIds,
+      replacesEventId,
     ]);
     let attempt = pendingText.current;
     if (attempt?.key !== key) {
@@ -162,12 +166,19 @@ export const useConversationView = (
         url: attachmentUpload.externalReference,
         filename: attachmentUpload.displayName,
       };
-      const content = {
-        ...(media ?? { msgtype: TEXT }),
-        body: text,
-        ...(mentionedUserIds.length > 0 && { 'm.mentions': { user_ids: [...mentionedUserIds] } }),
-        ...(replyToEventId ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyToEventId } } } : {}),
-      };
+      const content = replacesEventId
+        ? {
+            msgtype: TEXT,
+            body: `* ${text}`,
+            'm.new_content': { msgtype: TEXT, body: text },
+            'm.relates_to': { rel_type: REPLACE, event_id: replacesEventId },
+          }
+        : {
+            ...(media ?? { msgtype: TEXT }),
+            body: text,
+            ...(mentionedUserIds.length > 0 && { 'm.mentions': { user_ids: [...mentionedUserIds] } }),
+            ...(replyToEventId ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyToEventId } } } : {}),
+          };
       await sendDirect(
         roomId,
         (client, matrixRoomId, txnId) => client.sendEvent(matrixRoomId, ROOM_MESSAGE, content, txnId),

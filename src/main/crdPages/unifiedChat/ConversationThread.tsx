@@ -9,15 +9,25 @@ import { useConversationStorageConfig } from './attachments/useConversationStora
 
 type Props = Omit<
   ComponentProps<typeof ChatThreadView>,
-  'onSendMessage' | 'onReply' | 'replyTarget' | 'onCancelReply' | 'draft' | 'onDraftChange'
+  | 'onSendMessage'
+  | 'onReply'
+  | 'replyTarget'
+  | 'onCancelReply'
+  | 'onEdit'
+  | 'editTarget'
+  | 'onCancelEdit'
+  | 'draft'
+  | 'onDraftChange'
 > & {
   conversationId: string;
   roomId: string | undefined;
   attachmentsAllowed: boolean;
   /** Messages can be replied to. Not while attachments are staged, since an attachment send carries no reply. */
   canReply?: boolean;
-  /** `replyToEventId` rides only on a text send; an attachment send carries no reply. */
-  sendEvent: (...args: [...Parameters<SendEvent>, replyToEventId?: string]) => ReturnType<SendEvent>;
+  /** `replyToEventId` rides only on a text send; an attachment send carries no reply. `replacesEventId` makes it an edit. */
+  sendEvent: (
+    ...args: [...Parameters<SendEvent>, replyToEventId?: string, replacesEventId?: string]
+  ) => ReturnType<SendEvent>;
 };
 
 /**
@@ -70,6 +80,14 @@ export function ConversationThread({
   const replyEnabled = Boolean(canReply) && files.attachments.length === 0;
   // A message that has gone from the thread is no longer replied to.
   const replyTarget = replyEnabled ? shown.find(message => message.id === replyToEventId) : undefined;
+  // The edited text is held apart from the conversation draft, which it never overwrites.
+  const [editing, setEditing] = useState<{ id: string; text: string }>();
+  // A message that has gone from the thread is no longer edited.
+  const editTarget = editing && shown.find(message => message.id === editing.id);
+  const chooseEdit = (messageId: string) => {
+    chooseReply(undefined);
+    setEditing({ id: messageId, text: shown.find(message => message.id === messageId)?.content ?? '' });
+  };
 
   // The draft and the reply leave the composer together and, when the send is not confirmed, come back
   // together, unless the reader has chosen or cancelled a reply since: that later choice stands.
@@ -102,18 +120,38 @@ export function ConversationThread({
       // a link back to the platform signed out, so in the app those stay in the WebView.
       newTabLinks={isAppMode() ? 'external' : 'all'}
       isSending={view.isSending || files.isSending}
-      onReply={replyEnabled ? chooseReply : undefined}
+      onReply={
+        replyEnabled
+          ? messageId => {
+              setEditing(undefined);
+              chooseReply(messageId);
+            }
+          : undefined
+      }
       replyTarget={replyTarget}
       onCancelReply={() => chooseReply(undefined)}
-      draft={getDraft(conversationId)}
-      onDraftChange={value => setDraft(conversationId, value)}
-      onSendMessage={text =>
-        files.send(
-          text,
-          (body, attachmentUpload) => sendWithDraft(body, attachmentUpload, replyTarget?.id),
-          () => {}
-        )
+      onEdit={replyEnabled ? chooseEdit : undefined}
+      editTarget={editTarget}
+      onCancelEdit={() => setEditing(undefined)}
+      draft={editTarget ? editing?.text : getDraft(conversationId)}
+      onDraftChange={value =>
+        editTarget ? setEditing({ id: editTarget.id, text: value }) : setDraft(conversationId, value)
       }
+      onSendMessage={text => {
+        if (!editTarget) {
+          return files.send(
+            text,
+            (body, attachmentUpload) => sendWithDraft(body, attachmentUpload, replyTarget?.id),
+            () => {}
+          );
+        }
+        // An edit ends when the server confirms it; one that changes nothing is not sent.
+        if (text.trim() === editTarget.content.trim()) return setEditing(undefined);
+        return sendEvent(text, undefined, undefined, editTarget.id).then(confirmed => {
+          if (confirmed) setEditing(undefined);
+          return confirmed;
+        });
+      }}
       attachmentsEnabled={files.enabled}
       attachments={files.attachments}
       onAttachFiles={files.attachFiles}

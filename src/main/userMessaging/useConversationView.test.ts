@@ -250,6 +250,33 @@ describe('useConversationView — plain Matrix replies', () => {
   });
 });
 
+describe('useConversationView — edits', () => {
+  it('an edit is sent as a Matrix replacement of the original', async () => {
+    vi.spyOn(matrixClient, 'makeTxnId').mockReturnValueOnce('edit-1').mockReturnValue('edit-2');
+    sendEventMock.mockRejectedValueOnce(new Error('connection lost'));
+    const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
+
+    await act(async () => {
+      expect(await result.current.handleSendMessage(' fixed ', undefined, undefined, [], '$orig')).toBe(false);
+      expect(await result.current.handleSendMessage(' fixed ', undefined, undefined, [], '$orig')).toBe(true);
+      expect(await result.current.handleSendMessage(' fixed ', undefined, undefined, [], '$other')).toBe(true);
+    });
+
+    const content = {
+      msgtype: 'm.text',
+      body: '* fixed',
+      'm.new_content': { msgtype: 'm.text', body: 'fixed' },
+      'm.relates_to': { rel_type: 'm.replace', event_id: '$orig' },
+    };
+    expect(sendEventMock.mock.calls.slice(0, 2)).toEqual([
+      ['!matrix-room-1', 'm.room.message', content, 'edit-1'],
+      ['!matrix-room-1', 'm.room.message', content, 'edit-1'],
+    ]);
+    expect(sendEventMock.mock.calls[2]?.[3]).toBe('edit-2');
+    expect(JSON.stringify(sendEventMock.mock.calls)).not.toMatch(/m\.mentions|m\.in_reply_to/);
+  });
+});
+
 describe('useConversationView — writes use the native Matrix API', () => {
   it('sends trimmed text through Matrix', async () => {
     const { result } = renderHook(() => useConversationView(conversation, null));

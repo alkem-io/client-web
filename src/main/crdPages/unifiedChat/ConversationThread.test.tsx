@@ -9,6 +9,13 @@ type View = {
   onReply?: (messageId: string) => void;
   onCancelReply: () => void;
   replyTarget?: { id: string };
+  onEdit?: (messageId: string) => void;
+  editTarget?: { id: string };
+  onCancelEdit: () => void;
+  draft?: string;
+  onDraftChange: (value: string) => void;
+  attachments?: { id: string }[];
+  onRemoveAttachment: (id: string) => void;
   newTabLinks?: string;
   messages: ChatMessage[];
 };
@@ -19,9 +26,14 @@ vi.mock('@/crd/components/chat/ChatThreadView', () => ({
     return null;
   },
 }));
-const drafts = vi.hoisted(() => ({ clear: vi.fn(), set: vi.fn() }));
+const drafts = vi.hoisted(() => ({ clear: vi.fn(), set: vi.fn(), value: '' }));
 vi.mock('@/main/userMessaging/ConversationDraftsContext', () => ({
-  useConversationDrafts: () => ({ drafts: {}, getDraft: () => '', setDraft: drafts.set, clearDraft: drafts.clear }),
+  useConversationDrafts: () => ({
+    drafts: {},
+    getDraft: () => drafts.value,
+    setDraft: drafts.set,
+    clearDraft: drafts.clear,
+  }),
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('./attachments/useConversationStorageConfig', () => ({
@@ -45,6 +57,7 @@ vi.mock('@/core/matrix/activeClient', () => ({
   useMatrixClient: () => ({ getUserId: () => '@me:matrix.test', http: { authedRequest: upload } }),
 }));
 beforeEach(() => {
+  drafts.value = '';
   drafts.clear.mockReset();
   drafts.set.mockReset();
   upload.mockReset().mockResolvedValue({ content_uri: 'mxc://matrix.test/media-1' });
@@ -332,5 +345,130 @@ describe('messages handed to the thread', () => {
     update([edited, reacted, retried]);
     expect(renderedView().messages).toEqual([edited, reacted, retried]);
     for (const [index, shown] of renderedView().messages.entries()) expect(shown).not.toBe(before[index]);
+  });
+});
+
+describe('edits', () => {
+  const message = (id: string, content: string, isOwn: boolean): ChatMessage => ({
+    id,
+    content,
+    timestampMs: 1,
+    reactions: [],
+    isOwn,
+  });
+  const messages = [message('$hello', 'hello', true), message('$other', 'other', false)];
+  const renderThread = (props: Partial<Parameters<typeof ConversationThread>[0]> = {}) => {
+    const send = vi.fn().mockResolvedValue(true);
+    const all = {
+      conversationId: 'conversation',
+      roomId: 'room',
+      attachmentsAllowed: true,
+      canReply: true,
+      messages,
+      messagesLoading: false,
+      sendEvent: send,
+      ...props,
+    };
+    const view = render(<ConversationThread {...all} />);
+    const rerender = (next: Partial<Parameters<typeof ConversationThread>[0]>) =>
+      view.rerender(<ConversationThread {...all} {...next} />);
+    return { send: all.sendEvent, rerender };
+  };
+  const editHello = () => {
+    act(() => renderedView().onEdit?.('$hello'));
+    act(() => renderedView().onDraftChange('hello world'));
+  };
+  beforeEach(() => {
+    drafts.value = 'unsent';
+  });
+
+  it('saving an edit sends a replacement and keeps the draft', async () => {
+    const { send } = renderThread();
+    act(() => renderedView().onReply?.('$other'));
+    act(() => renderedView().onEdit?.('$hello'));
+    expect(renderedView().draft).toBe('hello');
+    expect(renderedView().editTarget?.id).toBe('$hello');
+    expect(renderedView().replyTarget).toBeUndefined();
+
+    act(() => renderedView().onDraftChange('hello world'));
+    await act(async () => {
+      await renderedView().onSendMessage('hello world');
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith('hello world', undefined, undefined, '$hello');
+    expect(renderedView().editTarget).toBeUndefined();
+    expect(renderedView().draft).toBe('unsent');
+    expect(drafts.set).not.toHaveBeenCalled();
+    expect(drafts.clear).not.toHaveBeenCalled();
+  });
+
+  it('an unchanged edit sends nothing', async () => {
+    const { send } = renderThread();
+    act(() => renderedView().onEdit?.('$hello'));
+    await act(async () => {
+      await renderedView().onSendMessage('hello');
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(renderedView().editTarget).toBeUndefined();
+  });
+
+  it('a refused edit stays in edit mode with its text', async () => {
+    renderThread({ sendEvent: vi.fn().mockResolvedValue(false) });
+    editHello();
+    await act(async () => {
+      await renderedView().onSendMessage('hello world');
+    });
+    expect(renderedView().editTarget?.id).toBe('$hello');
+    expect(renderedView().draft).toBe('hello world');
+  });
+
+  it('cancelling an edit restores the draft', () => {
+    const { send } = renderThread();
+    editHello();
+    act(() => renderedView().onCancelEdit());
+    expect(renderedView().editTarget).toBeUndefined();
+    expect(renderedView().draft).toBe('unsent');
+    expect(drafts.set).not.toHaveBeenCalledWith('conversation', 'hello world');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('choosing Reply ends edit mode', () => {
+    renderThread();
+    act(() => renderedView().onEdit?.('$hello'));
+    expect(renderedView().editTarget?.id).toBe('$hello');
+    act(() => renderedView().onReply?.('$other'));
+    expect(renderedView().editTarget).toBeUndefined();
+    expect(renderedView().replyTarget?.id).toBe('$other');
+    expect(renderedView().draft).toBe('unsent');
+  });
+
+  it('an edited message that leaves the thread ends edit mode', async () => {
+    const { send, rerender } = renderThread();
+    act(() => renderedView().onEdit?.('$hello'));
+    expect(renderedView().editTarget?.id).toBe('$hello');
+    rerender({ messages: [messages[1]] });
+    expect(renderedView().editTarget).toBeUndefined();
+    expect(renderedView().draft).toBe('unsent');
+    await act(async () => {
+      await renderedView().onSendMessage('next');
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith('next', undefined, undefined);
+  });
+
+  it('offers Edit exactly when Reply is offered', () => {
+    const { rerender } = renderThread();
+    expect(renderedView().onEdit).toBeDefined();
+    act(() => renderedView().onEdit?.('$hello'));
+    expect(renderedView().editTarget?.id).toBe('$hello');
+    act(() => renderedView().onCancelEdit());
+
+    act(() => renderedView().onAttachFiles([new File(['original'], 'photo.png', { type: 'image/png' })]));
+    expect(renderedView().onEdit).toBeUndefined();
+    const staged = renderedView().attachments?.[0];
+    if (!staged) throw new Error('No staged attachment');
+    act(() => renderedView().onRemoveAttachment(staged.id));
+    expect(renderedView().onEdit).toBeDefined();
+
+    rerender({ canReply: false });
+    expect(renderedView().onEdit).toBeUndefined();
   });
 });

@@ -648,8 +648,17 @@ export const UnifiedChatPanelConnector = ({
             // Background-tracked, but only shown while the guidance thread is open.
             isAwaitingGuidanceResponse={isGuidanceThread && guidanceResponse.awaiting}
             mentionSearch={mentionRoom ? searchMentions : undefined}
-            sendEvent={async (message, attachmentUpload, replyToEventId) => {
+            sendEvent={async (message, attachmentUpload, replyToEventId, replacesEventId) => {
               if (isGuidanceThread) guidanceResponse.markSent();
+              // An edit declares no mentions, so a mention that maps to no Matrix id never blocks it.
+              if (replacesEventId)
+                return handleSendMessage(
+                  mentionRoom ? readDraftMentions(message).body : message,
+                  undefined,
+                  undefined,
+                  [],
+                  replacesEventId
+                );
               if (!mentionRoom) return handleSendMessage(message, attachmentUpload, replyToEventId, []);
               const { body, actors } = readDraftMentions(message);
               const mentionedUsers = matrixClient

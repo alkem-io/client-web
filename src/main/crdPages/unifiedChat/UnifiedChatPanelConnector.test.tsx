@@ -119,7 +119,12 @@ type ThreadProps = {
   isSending: boolean;
   canReply?: boolean;
   mentionSearch?: unknown;
-  sendEvent: (text: string, attachmentUpload?: unknown, replyToEventId?: string) => Promise<boolean | undefined>;
+  sendEvent: (
+    text: string,
+    attachmentUpload?: unknown,
+    replyToEventId?: string,
+    replacesEventId?: string
+  ) => Promise<boolean | undefined>;
   onAddReaction: (id: string, emoji: string) => void;
   onRemoveReaction: (id: string, e: string) => void;
   onFollowingChange: (following: boolean) => void;
@@ -337,5 +342,33 @@ describe('UnifiedChatPanelConnector mentions', () => {
       await threadProps.sendEvent('hi [@Ann](/user/ann)');
     });
     expect(view.handleSendMessage).toHaveBeenLastCalledWith('hi [@Ann](/user/ann)', undefined, undefined, []);
+  });
+
+  it('an edit strips draft mention markers and declares no mentions', async () => {
+    state.conversations = [{ ...conversation, isGroup: true }];
+    const edited = `[@Ann](${draftMentionTarget('/user/ann', '0b6f5a1e-2c3d-4e5f-8a9b-0c1d2e3f4a5b')}) and [@Bob](/user/bob)`;
+    render(<UnifiedChatPanelConnector />);
+
+    // No Matrix client, so the draft mention maps to no Matrix id: a new message with it is refused.
+    await act(async () => {
+      await expect(threadProps.sendEvent(edited)).resolves.toBe(false);
+      await expect(threadProps.sendEvent(edited, undefined, undefined, '$orig')).resolves.toBe(true);
+    });
+    expect(view.handleSendMessage).toHaveBeenCalledExactlyOnceWith(
+      '[@Ann](/user/ann) and [@Bob](/user/bob)',
+      undefined,
+      undefined,
+      [],
+      '$orig'
+    );
+  });
+
+  it('an edit in a 1:1 conversation is sent as a replacement', async () => {
+    state.conversations = [conversation];
+    render(<UnifiedChatPanelConnector />);
+    await act(async () => {
+      await threadProps.sendEvent('fixed', undefined, undefined, '$orig');
+    });
+    expect(view.handleSendMessage).toHaveBeenCalledExactlyOnceWith('fixed', undefined, undefined, [], '$orig');
   });
 });
