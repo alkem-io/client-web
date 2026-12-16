@@ -31,7 +31,6 @@ const harness = vi.hoisted(() => ({
   events: undefined as RawEvent[] | undefined,
   profiles: new Map<string, { displayName: string; url?: string; kind?: string; canMessage?: boolean }>(),
   profileArgs: vi.fn(),
-  mentionedUsers: vi.fn(),
   truncated: false,
   loadMedia: undefined as ((id: string, signal: AbortSignal, rendition?: 'screen') => Promise<Blob>) | undefined,
 }));
@@ -73,7 +72,7 @@ vi.mock('@/main/userMessaging/matrix/useNativeRoomTimeline', () => ({
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('./useMentionableContributors', () => ({
-  useMentionableContributors: () => ({ mentionedUsers: harness.mentionedUsers }),
+  useMentionableContributors: () => ({ searchMentions: undefined }),
 }));
 vi.mock('@/crd/primitives/avatar');
 
@@ -152,7 +151,6 @@ beforeEach(() => {
   harness.loadMedia = undefined;
   harness.profiles = new Map();
   harness.profileArgs.mockReset();
-  harness.mentionedUsers.mockReset().mockReturnValue([]);
 });
 
 it('renders two acknowledged Matrix replies under their original comment', async () => {
@@ -183,20 +181,95 @@ it('renders two acknowledged Matrix replies under their original comment', async
   }
 });
 
-it('sends the selected actor as a Matrix mention and keeps the linked text', async () => {
-  const target = `@91ea202f-a0de-46ab-b0c6-7b6f152f7b50:${host}`;
-  harness.mentionedUsers.mockReturnValue([target]);
-  const body = 'Hello [@Guest](https://matrix.to/#/guest)';
+const guest = '91ea202f-a0de-46ab-b0c6-7b6f152f7b50';
+const mentioned = {
+  format: 'org.matrix.custom.html',
+  formatted_body: `Hello <a href="https://matrix.to/#/@${guest}:${host}">Guest</a>`,
+  'm.mentions': { user_ids: [`@${guest}:${host}`] },
+};
+
+it('sends a mention as the name in the body, a pill in the rich form and the actor in the mention set', async () => {
   render(<Harness />);
-  typeText(topLevel(), body);
+  typeText(topLevel(), `Hello [@Guest](${guest})`);
   await clickSend(topLevel());
 
-  expect(harness.mentionedUsers).toHaveBeenCalledWith(body);
   expect(client.sendEvent).toHaveBeenCalledExactlyOnceWith(matrixRoomId, null, 'm.room.message', {
     msgtype: 'm.text',
-    body,
-    'm.mentions': { user_ids: [target] },
+    body: 'Hello @Guest',
+    ...mentioned,
   });
+});
+
+it('a reply with a mention keeps its relation', async () => {
+  render(<Harness />);
+  toggle();
+  typeText(replyBox(), `Hello [@Guest](${guest})`);
+  await clickSend(replyBox());
+
+  expect(client.sendEvent).toHaveBeenCalledExactlyOnceWith(matrixRoomId, '$root', 'm.room.message', {
+    msgtype: 'm.text',
+    body: 'Hello @Guest',
+    ...mentioned,
+    ...relation,
+  });
+});
+
+it('sends a comment with no mention without a rich form', async () => {
+  render(<Harness />);
+  typeText(topLevel(), 'Hello **all**');
+  await clickSend(topLevel());
+
+  expect(client.sendEvent).toHaveBeenCalledExactlyOnceWith(matrixRoomId, null, 'm.room.message', {
+    msgtype: 'm.text',
+    body: 'Hello **all**',
+  });
+});
+
+it('an image caption with a mention names it in the body and the mention set, without a rich form', async () => {
+  render(<Harness />);
+  const box = topLevel();
+  await box.findByRole('button', { name: 'comments.attachments.addImage' });
+  typeText(box, `See [@Guest](${guest})`);
+  pickImage(box);
+  await clickSend(box);
+
+  await waitFor(() =>
+    expect(client.sendEvent).toHaveBeenCalledExactlyOnceWith(matrixRoomId, null, 'm.room.message', {
+      msgtype: 'm.image',
+      url: media.content_uri,
+      filename: file.name,
+      info: { mimetype: file.type },
+      body: 'See @Guest',
+      'm.mentions': mentioned['m.mentions'],
+    })
+  );
+});
+
+it('shows a comment sent as html with its mention as a chip to the current name and profile', () => {
+  harness.events = [
+    {
+      ...baseEvent('$html', '@Guest hello'),
+      content: { msgtype: 'm.text', body: '@Guest hello', ...mentioned },
+    },
+  ];
+  harness.profiles = new Map([[guest, { displayName: 'Guest Now', url: '/user/guest' }]]);
+  render(<Harness />);
+
+  expect(screen.getByRole('link', { name: '@Guest Now' })).toHaveAttribute('href', '/user/guest');
+  expect(harness.profileArgs.mock.lastCall?.[0]).toContain(guest);
+});
+
+it('does not send a mention that is not a picked actor: it keeps the draft and asks to pick again', async () => {
+  render(<Harness />);
+  typeText(topLevel(), 'Hello [@Guest](/user/guest)');
+  await clickSend(topLevel());
+
+  expect(client.sendEvent).not.toHaveBeenCalled();
+  expect(topLevel().getByRole('textbox')).toHaveValue('Hello [@Guest](/user/guest)');
+  expect(topLevel().getByRole('alert')).toHaveTextContent('comments.mentionUnresolved');
+
+  typeText(topLevel(), 'Hello Guest');
+  expect(topLevel().queryByRole('alert')).not.toBeInTheDocument();
 });
 
 it('keeps the reply and shows a send error when Matrix refuses it, then clears it on retry', async () => {

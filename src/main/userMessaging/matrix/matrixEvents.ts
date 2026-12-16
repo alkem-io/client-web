@@ -72,6 +72,16 @@ type ParsedMessage = {
   readonly call?: ParsedCall;
   /** The event this message replies to (`m.in_reply_to`). */
   readonly replyToEventId?: string;
+} & RichText;
+
+/** Set together, and only on a message sent in the HTML format. */
+type RichText = {
+  /** The message as HTML (`formatted_body`), as its writer's client sent it: not sanitised. */
+  readonly formattedBody?: string;
+  /** The Matrix ids of the people the message declares it mentions (`m.mentions.user_ids`). */
+  readonly mentionedUserIds?: readonly string[];
+  /** The message mentions the whole room (`m.mentions.room`), which is never a person. */
+  readonly mentionsRoom?: boolean;
 };
 
 /**
@@ -308,9 +318,9 @@ const projectMessages = (
     const target = editTarget(event);
     if (!target || redacted.has(event.eventId)) continue;
     const original = byId.get(target);
-    const content = event.content['m.new_content'] as { body?: unknown } | undefined;
+    const content = event.content['m.new_content'] as Record<string, unknown> | undefined;
     if (original?.sender === event.sender && typeof content?.body === 'string' && content.body) {
-      byId.set(original.eventId, { ...original, body: content.body });
+      byId.set(original.eventId, { ...original, body: content.body, ...NO_RICH_TEXT, ...richTextOf(content) });
     }
   }
 
@@ -361,6 +371,22 @@ const stripReplyFallback = (body: string): string => {
   return lines.slice(quoted + 1).join('\n') || body;
 };
 
+const NO_RICH_TEXT: RichText = { formattedBody: undefined, mentionedUserIds: undefined, mentionsRoom: undefined };
+
+const richTextOf = (content: Record<string, unknown>): RichText => {
+  if (content.format !== 'org.matrix.custom.html' || typeof content.formatted_body !== 'string') {
+    return {};
+  }
+  const mentions = (content['m.mentions'] ?? {}) as { user_ids?: unknown; room?: unknown };
+  return {
+    formattedBody: content.formatted_body,
+    mentionedUserIds: Array.isArray(mentions.user_ids)
+      ? mentions.user_ids.filter((id): id is string => typeof id === 'string')
+      : [],
+    mentionsRoom: mentions.room === true,
+  };
+};
+
 const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | undefined => {
   const media = extractMedia(event, homeserver);
   // A sticker's body is alt-text for its image, never message text.
@@ -384,6 +410,7 @@ const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | unde
     reactions: [],
     replyToEventId,
     ...(threadRoot ? { threadRoot } : {}),
+    ...(isSticker ? {} : richTextOf(event.content)),
   };
 };
 

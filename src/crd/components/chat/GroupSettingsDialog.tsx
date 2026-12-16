@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
@@ -9,12 +9,18 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/crd/primitives/input';
 import { initials } from './initials';
 import { PresenceIndicator } from './PresenceIndicator';
-import type { GroupMember } from './types';
+import type { GroupMember, GroupNameIssue } from './types';
 
 type GroupSettingsDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The saved name, which the edited one is compared with for the discard guard. */
   displayName: string;
+  /** The name as edited so far. */
+  name: string;
+  onNameChange: (name: string) => void;
+  /** Why the edited name cannot be saved, as the consumer's rules decide; Save is disabled while it is set. */
+  nameIssue?: GroupNameIssue;
   members: GroupMember[];
   /** Integration-supplied avatar display / uploader. */
   avatarSlot?: ReactNode;
@@ -36,6 +42,9 @@ export function GroupSettingsDialog({
   open,
   onOpenChange,
   displayName,
+  name,
+  onNameChange,
+  nameIssue,
   members,
   avatarSlot,
   avatarDirty,
@@ -50,18 +59,20 @@ export function GroupSettingsDialog({
   saving,
 }: GroupSettingsDialogProps) {
   const { t } = useTranslation('crd-chat');
-  const [editedName, setEditedName] = useState(displayName);
   const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
 
-  // Re-seed the editable name whenever the dialog (re)opens for a conversation.
-  useEffect(() => {
-    if (open) {
-      setEditedName(displayName);
-    }
-  }, [open, displayName]);
+  const isDirty = name.trim() !== displayName || Boolean(avatarDirty);
 
-  const isDirty = editedName.trim() !== displayName || Boolean(avatarDirty);
+  const nameNoteId = useId();
+  const nameError =
+    nameIssue === 'length'
+      ? t('group.nameLengthError')
+      : nameIssue === 'photoNeedsName'
+        ? t('group.namePhotoError')
+        : undefined;
+  // An empty name is allowed: say what the group shows instead.
+  const nameHint = !nameError && name.trim() === '' ? t('group.nameHint') : undefined;
 
   const { handleOpenChange, requestClose, guardElement } = useDialogCloseGuard({
     isDirty,
@@ -83,10 +94,27 @@ export function GroupSettingsDialog({
           <div className="flex flex-col gap-4">
             {avatarSlot && <div className="flex items-center gap-3">{avatarSlot}</div>}
 
-            <label htmlFor="crd-group-name" className="flex flex-col gap-1">
-              <span className="text-body-emphasis">{t('group.nameLabel')}</span>
-              <Input id="crd-group-name" value={editedName} onChange={event => setEditedName(event.target.value)} />
-            </label>
+            <div className="flex flex-col gap-1">
+              <label htmlFor="crd-group-name" className="flex flex-col gap-1">
+                <span className="text-body-emphasis">{t('group.nameLabel')}</span>
+                <Input
+                  id="crd-group-name"
+                  value={name}
+                  onChange={event => onNameChange(event.target.value)}
+                  aria-invalid={Boolean(nameError) || undefined}
+                  aria-describedby={nameError || nameHint ? nameNoteId : undefined}
+                />
+              </label>
+              {nameError ? (
+                <p id={nameNoteId} role="alert" className="text-caption text-destructive">
+                  {nameError}
+                </p>
+              ) : nameHint ? (
+                <p id={nameNoteId} className="text-caption text-muted-foreground">
+                  {nameHint}
+                </p>
+              ) : null}
+            </div>
 
             <div className="flex flex-col gap-2">
               <span className="text-body-emphasis">{t('group.members')}</span>
@@ -148,7 +176,7 @@ export function GroupSettingsDialog({
                 <Button variant="ghost" onClick={requestClose} disabled={saving}>
                   {t('actions.cancel')}
                 </Button>
-                <Button onClick={() => onSave(editedName)} disabled={saving} aria-busy={saving}>
+                <Button onClick={() => onSave(name)} disabled={saving || Boolean(nameIssue)} aria-busy={saving}>
                   {t('group.save')}
                 </Button>
               </div>

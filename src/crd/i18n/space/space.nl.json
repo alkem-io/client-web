@@ -1032,6 +1032,7 @@
     "deleteConfirmDescription": "Weet je zeker dat je deze opmerking wilt verwijderen?",
     "addComment": "Voeg een opmerking toe...",
     "mention": "Iemand noemen",
+    "mentionUnresolved": "Een vermelding in dit bericht wordt niet herkend. Verwijder deze en kies de persoon opnieuw uit de lijst.",
     "mentionVirtualContributor": "AI",
     "send": "Verzenden",
     "charCount": "{{count}}/{{max}}",

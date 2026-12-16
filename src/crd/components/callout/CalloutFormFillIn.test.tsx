@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { FormQuestionView } from '@/crd/components/callout/calloutFormTypes';
@@ -85,6 +85,26 @@ describe('CalloutFormFillIn', () => {
       'formFillIn.requiredError'
     );
     expect(screen.getByRole('radiogroup', { name: /Favourite colour/ })).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  test('an empty form cannot be submitted when no question is required', async () => {
+    const optional = questions.map(question => ({ ...question, required: false }));
+    const { onSubmit } = renderFillIn({ questions: optional });
+    const submit = screen.getByRole('button', { name: 'formFillIn.submit' });
+    expect(submit).toBeDisabled();
+
+    // Enter in a field submits the form without going through the button.
+    fireEvent.submit(submit.closest('form') as HTMLFormElement);
+    // Whitespace alone is not an answer.
+    await userEvent.type(screen.getByRole('textbox', { name: /Your name/ }), '   {Enter}');
+    expect(submit).toBeDisabled();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Ham' }));
+    expect(submit).toBeEnabled();
+    await userEvent.click(submit);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith([{ questionID: 'q-multi', selectedOptionIDs: ['o-ham'] }]);
   });
 
   test('submits only the answered questions in the wire shape', async () => {

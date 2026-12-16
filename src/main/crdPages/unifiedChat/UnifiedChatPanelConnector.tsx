@@ -21,7 +21,7 @@ import { PresenceIndicator } from '@/crd/components/chat/PresenceIndicator';
 import { SetStatusDialog } from '@/crd/components/chat/SetStatusDialog';
 import type { ChatThreadHeader } from '@/crd/components/chat/types';
 import { UserPresencePopover } from '@/crd/components/chat/UserPresencePopover';
-import { mentionsAsPlainText, readDraftMentions } from '@/crd/components/comment/mentionMarkup';
+import { mentionsAsPlainText, serializeMentions } from '@/crd/components/comment/mentionMarkup';
 import type { CommentAuthor } from '@/crd/components/comment/types';
 import { ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
@@ -226,7 +226,9 @@ export const UnifiedChatPanelConnector = ({
   const matrixClient = useMatrixClient();
   // A group thread offers mentions of the people who can read it, the room's members, as comments do (FC-D19).
   const mentionRoom = selectedConversation?.isGroup && !isGuidanceThread ? selectedConversation.roomId : undefined;
-  const { searchMentions } = useMentionableContributors(mentionRoom, matrixClient, true);
+  const { searchMentions } = useMentionableContributors(mentionRoom);
+  // The conversation whose last send was stopped because a mention in it is not a picked actor.
+  const [unresolvedMentionIn, setUnresolvedMentionIn] = useState<string>();
   const handleTogglePin = (id: string) => {
     const conversation = conversations.find(item => item.id === id);
     if (!conversation) {
@@ -650,14 +652,25 @@ export const UnifiedChatPanelConnector = ({
             mentionSearch={mentionRoom ? searchMentions : undefined}
             sendEvent={async (message, attachmentUpload, replyToEventId) => {
               if (isGuidanceThread) guidanceResponse.markSent();
-              if (!mentionRoom) return handleSendMessage(message, attachmentUpload, replyToEventId, []);
-              const { body, actors } = readDraftMentions(message);
-              const mentionedUsers = matrixClient
-                ? actors.flatMap(actor => nativeMatrixId(actor, '@', matrixClient) ?? [])
-                : [];
-              if (mentionedUsers.length !== actors.length) return false;
-              return handleSendMessage(body, attachmentUpload, replyToEventId, mentionedUsers);
+              if (!mentionRoom) return handleSendMessage(message, attachmentUpload, replyToEventId);
+              const serialized = serializeMentions(
+                message,
+                actorId => (matrixClient && nativeMatrixId(actorId, '@', matrixClient)) ?? undefined
+              );
+              // A draft whose mention is not a picked actor is not sent: it stays, and the composer says why.
+              setUnresolvedMentionIn(serialized ? undefined : selectedConversationId);
+              if (!serialized) return false;
+              const { body, formattedBody, userIds } = serialized;
+              return handleSendMessage(
+                body,
+                attachmentUpload,
+                replyToEventId,
+                formattedBody && userIds ? { formattedBody, userIds } : undefined
+              );
             }}
+            mentionUnresolved={unresolvedMentionIn === selectedConversationId}
+            // Told of a change and not of the draft itself: reading the draft here would rebuild the thread on every keystroke.
+            onDraftChange={() => setUnresolvedMentionIn(undefined)}
             onAddReaction={onAddReaction}
             onRemoveReaction={onRemoveReaction}
             onCallBack={callBack}
@@ -700,6 +713,9 @@ export const UnifiedChatPanelConnector = ({
         open={groupSettings.open}
         onOpenChange={groupSettings.onOpenChange}
         displayName={selectedConversation?.roomDisplayName ?? ''}
+        name={groupSettings.name}
+        onNameChange={groupSettings.onNameChange}
+        nameIssue={groupSettings.nameIssue}
         members={groupMembers}
         avatarSlot={groupAvatarSlot}
         avatarDirty={groupSettings.avatarDirty}

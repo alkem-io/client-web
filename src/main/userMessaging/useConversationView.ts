@@ -131,8 +131,11 @@ export const useConversationView = (
     message: string,
     attachmentUpload?: UploadedRoomAttachment,
     replyToEventId?: string,
-    /** Matrix ids of the people the message mentions; sent as `m.mentions`, the only place the server reads them. */
-    mentionedUserIds: readonly string[] = []
+    /**
+     * Set when the message mentions someone: the message as HTML with each mention a `matrix.to` anchor, and
+     * the Matrix ids of the people mentioned, sent as `m.mentions`, the only place the server reads them.
+     */
+    mention?: { formattedBody: string; userIds: readonly string[] }
   ) => {
     const text = message.trim();
     if (!conversation?.roomId || (!text && !attachmentUpload)) return;
@@ -146,7 +149,7 @@ export const useConversationView = (
       text,
       replyToEventId,
       attachmentUpload?.externalReference,
-      mentionedUserIds,
+      mention?.formattedBody,
     ]);
     let attempt = pendingText.current;
     if (attempt?.key !== key) {
@@ -163,9 +166,12 @@ export const useConversationView = (
         filename: attachmentUpload.displayName,
       };
       const content = {
-        ...(media ?? { msgtype: TEXT }),
+        ...(media ?? {
+          msgtype: TEXT,
+          ...(mention && { format: 'org.matrix.custom.html' as const, formatted_body: mention.formattedBody }),
+        }),
         body: text,
-        ...(mentionedUserIds.length > 0 && { 'm.mentions': { user_ids: [...mentionedUserIds] } }),
+        ...(mention && { 'm.mentions': { user_ids: [...mention.userIds] } }),
         ...(replyToEventId ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyToEventId } } } : {}),
       };
       await sendDirect(

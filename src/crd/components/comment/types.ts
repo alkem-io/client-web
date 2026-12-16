@@ -1,3 +1,4 @@
+import type { MessageMentions } from '@/crd/components/common/MessageHtml';
 import type { ContributorPreviewData } from '@/crd/components/contributor/ContributorHoverCard';
 
 export type CommentAuthor = {
@@ -55,6 +56,10 @@ export type CommentData = {
   id: string;
   author: CommentAuthor;
   content: string;
+  /** The comment as HTML, when it was sent in that form: shown in place of `content`. Sanitised when rendered. */
+  formattedBody?: string;
+  /** The people `formattedBody` mentions, by Matrix user id. */
+  mentions?: MessageMentions;
   /** Pre-formatted relative-time display string (e.g. "2 minutes ago",
    *  "just now"). Produced by the integration-layer mapper via
    *  `formatTimeElapsed` so the CRD component renders it as-is. The mapper's
@@ -111,8 +116,8 @@ export type ComposerAttachment = {
 
 /**
  * Shape of a single @mention suggestion as rendered by the CRD comment input.
- * The `id` doubles as the mention's stable link target — we use the contributor's
- * profile URL so the resulting markdown `[@Name](url)` works as a real link.
+ * The `id` is the actor's UUID: it is the target of the draft token `[@Name](id)`
+ * and what the sender turns into the mentioned actor's Matrix user id.
  */
 export type CrdMentionSuggestion = {
   id: string;

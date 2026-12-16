@@ -1,4 +1,4 @@
-import { nonMemberActorIds, toConversationMessage } from './matrix/toConversationMessage';
+import { mentionedActorIds, nonMemberActorIds, toConversationMessage } from './matrix/toConversationMessage';
 import { useActorProfiles } from './matrix/useActorProfiles';
 import { useConversationTimeline } from './matrix/useConversationTimeline';
 import type { ConversationMember } from './models';
@@ -29,6 +29,8 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
   const client = useMatrixClient();
   const members = conversation?.members ?? [];
   const otherProfiles = useActorProfiles(nonMemberActorIds(parsed, members));
+  // A mention shows the person's current name and links to their profile.
+  const mentionProfiles = useActorProfiles(mentionedActorIds(parsed), true);
 
   const loadMedia = client
     ? (id: string, signal: AbortSignal, rendition?: 'screen') => downloadNativeRoomMedia(client, id, signal, rendition)
@@ -38,6 +40,7 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
       const mapped = toConversationMessage(message, {
         members,
         otherProfiles,
+        mentionProfiles,
         attachmentBucketId: conversation?.attachmentBucketId,
       });
       return {
