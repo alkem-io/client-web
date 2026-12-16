@@ -715,3 +715,65 @@ describe('CommentInput mention list placement', () => {
     expect(list.style.maxWidth).toBe('190px');
   });
 });
+
+describe('CommentInput height', () => {
+  const LINE_HEIGHT = 20;
+  const PADDING = 8;
+  const MAX_HEIGHT = `${LINE_HEIGHT * 5}px`;
+  const longDraft = Array.from({ length: 9 }, (_, i) => `line ${i + 1}`).join('\n');
+
+  // jsdom has no layout: the content height follows the number of lines, and
+  // the computed line height is fixed.
+  beforeEach(() => {
+    vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLTextAreaElement
+    ) {
+      return this.value.split('\n').length * LINE_HEIGHT + PADDING;
+    });
+    const getComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = getComputedStyle(element, pseudo);
+      return element instanceof HTMLTextAreaElement
+        ? ({
+            ...style,
+            lineHeight: `${LINE_HEIGHT}px`,
+            getPropertyValue: style.getPropertyValue.bind(style),
+          } as CSSStyleDeclaration)
+        : style;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('mentions: past five rows the text layer and the textarea share one capped height and the textarea scrolls', () => {
+    render(<CommentInput onSubmit={vi.fn()} mentionSearch={vi.fn()} value={longDraft} />);
+
+    const textarea = getTextarea();
+    // react-mentions renders its text layer as the textarea's previous sibling;
+    // that layer is what gives the field its height.
+    const highlighter = textarea.previousElementSibling as HTMLElement;
+    expect(textarea.style.height).toBe(MAX_HEIGHT);
+    expect(highlighter.style.height).toBe(MAX_HEIGHT);
+    expect(textarea.style.overflowY).toBe('auto');
+  });
+
+  test('mentions: a short draft sizes the text layer to its content', () => {
+    render(<CommentInput onSubmit={vi.fn()} mentionSearch={vi.fn()} value={'one\ntwo'} />);
+
+    const textarea = getTextarea();
+    const highlighter = textarea.previousElementSibling as HTMLElement;
+    expect(textarea.style.height).toBe(`${2 * LINE_HEIGHT + PADDING}px`);
+    expect(highlighter.style.height).toBe(textarea.style.height);
+    expect(textarea.style.overflowY).toBe('hidden');
+  });
+
+  test('plain textarea: past five rows it caps its own height and scrolls', () => {
+    render(<CommentInput onSubmit={vi.fn()} value={longDraft} />);
+
+    const textarea = getTextarea();
+    expect(textarea.style.height).toBe(MAX_HEIGHT);
+    expect(textarea.style.overflowY).toBe('auto');
+  });
+});

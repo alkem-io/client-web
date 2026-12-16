@@ -284,8 +284,17 @@ export function CommentInput({
     const lineHeight = Number.parseInt(window.getComputedStyle(textarea).lineHeight || '20', 10);
     const maxHeight = lineHeight * MAX_ROWS;
 
-    textarea.style.height = `${Math.min(textarea.scrollHeight, maxHeight)}px`;
+    const height = `${Math.min(textarea.scrollHeight, maxHeight)}px`;
+    textarea.style.height = height;
     textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+
+    // With mentions, react-mentions lays the textarea over its text layer (the
+    // previous sibling), and that layer is what gives the field its height.
+    // Capping it at the textarea's height keeps the two one surface: the
+    // textarea scrolls, and react-mentions scrolls the layer along with it.
+    if (mentionsEnabled && textarea.previousElementSibling instanceof HTMLElement) {
+      textarea.previousElementSibling.style.height = height;
+    }
   };
 
   useEffect(() => {
