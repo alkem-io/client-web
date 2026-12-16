@@ -193,6 +193,7 @@ function VCPromptCard(p: VcPromptCardProps) {
         onImageUpload={p.onImageUpload}
         iframeAllowedUrls={p.iframeAllowedUrls}
         onError={p.onError}
+        disabled={p.disabled}
       />
     </SettingsCard>
   );

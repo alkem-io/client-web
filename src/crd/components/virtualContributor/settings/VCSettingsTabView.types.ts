@@ -56,6 +56,8 @@ export type VcPromptCardProps = {
   onChange: (next: string) => void;
   /** Pre-localized helper copy + variable list. */
   helpText: string;
+  /** True while the save runs, so no edit can be made that the finished save would clear. */
+  disabled?: boolean;
 } & MarkdownUploadProps;
 
 export type VcExternalConfigCardProps = {
