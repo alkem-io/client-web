@@ -1,5 +1,5 @@
 import { Filter } from 'lucide-react';
-import type { ComponentType, ReactNode, Ref } from 'react';
+import { type ComponentType, type ReactNode, type Ref, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { cn } from '@/crd/lib/utils';
@@ -47,6 +47,19 @@ export const SearchResultSection = ({
   const activeFilterLabel = filterOptions?.find(f => f.value === activeFilter)?.label;
   const isFilterActive = activeFilter && activeFilter !== 'all';
 
+  // The Load more button leaves the page when its click loads the last page. Focus would fall back to the
+  // document body, outside the search dialog, so it moves to the last result instead.
+  const showLoadMore = hasMore && !autoLoad;
+  const listRef = useRef<HTMLUListElement>(null);
+  const loadMoreClicked = useRef(false);
+  useEffect(() => {
+    if (showLoadMore || !loadMoreClicked.current) return;
+    loadMoreClicked.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const results = listRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+    results?.[results.length - 1]?.focus();
+  }, [showLoadMore]);
+
   return (
     <section ref={ref} id={id} aria-label={t('search.a11y.categoryResults', { category: label })}>
       <div className="px-5 md:px-6 py-5 border-b border-border">
@@ -92,12 +105,21 @@ export const SearchResultSection = ({
         </div>
 
         {/* Result grid */}
-        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 list-none p-0 m-0">{children}</ul>
+        <ul ref={listRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 list-none p-0 m-0">
+          {children}
+        </ul>
 
         <EndSentinel onVisible={hasMore && autoLoad ? onLoadMore : undefined} />
-        {hasMore && !autoLoad && (
+        {showLoadMore && (
           <div className="mt-4 flex justify-center">
-            <Button variant="outline" size="sm" onClick={onLoadMore}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                loadMoreClicked.current = true;
+                onLoadMore();
+              }}
+            >
               {t('search.loadMore')}
             </Button>
           </div>

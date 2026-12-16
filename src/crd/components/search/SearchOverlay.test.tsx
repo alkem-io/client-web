@@ -402,6 +402,52 @@ describe('SearchOverlay — category filters', () => {
     expect(hasSentinel(section())).toBe(false);
   });
 
+  const cards = (
+    <>
+      <li>
+        <button type="button">First post</button>
+      </li>
+      <li>
+        <button type="button">Last post</button>
+      </li>
+    </>
+  );
+
+  it('keeps keyboard focus in the section when Load more loads the last page', () => {
+    const posts = (overrides: Partial<SearchOverlayCategory>) =>
+      resultsProps({
+        categories: [category('posts', { hasMore: true, autoLoad: false, children: cards, ...overrides })],
+      });
+    const section = () => region('Posts') as HTMLElement;
+    const loadMore = () => within(section()).getByRole('button', { name: 'search.loadMore' });
+    const lastCard = () => Array.from(section().querySelectorAll<HTMLElement>('ul button')).pop() as HTMLElement;
+
+    const { rerender } = render(<SearchOverlay {...posts({})} />);
+    loadMore().focus();
+    fireEvent.click(loadMore());
+    rerender(<SearchOverlay {...posts({})} />);
+    expect(loadMore()).toHaveFocus();
+
+    rerender(<SearchOverlay {...posts({ hasMore: false })} />);
+    expect(lastCard()).toBeInTheDocument();
+    expect(lastCard()).toHaveFocus();
+  });
+
+  it('does not take focus when the last page arrives after the user moved on', () => {
+    const posts = (overrides: Partial<SearchOverlayCategory>) =>
+      resultsProps({
+        categories: [category('posts', { hasMore: true, autoLoad: false, children: cards, ...overrides })],
+      });
+    const section = () => region('Posts') as HTMLElement;
+    const firstCard = () => section().querySelector<HTMLElement>('ul button') as HTMLElement;
+
+    const { rerender } = render(<SearchOverlay {...posts({})} />);
+    fireEvent.click(within(section()).getByRole('button', { name: 'search.loadMore' }));
+    firstCard().focus();
+    rerender(<SearchOverlay {...posts({ hasMore: false })} />);
+    expect(firstCard()).toHaveFocus();
+  });
+
   it('the small-screen pills filter the same way', () => {
     render(<SearchOverlay {...resultsProps()} />);
 
