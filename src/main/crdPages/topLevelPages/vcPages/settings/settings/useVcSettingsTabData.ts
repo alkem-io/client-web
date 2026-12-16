@@ -58,7 +58,7 @@ type UseVcSettingsTabDataResult = {
   prompt?: Omit<VcPromptCardProps, 'helpText'>;
   externalConfig?: VcExternalConfigCardProps;
   promptGraph?: Omit<VcPromptGraphCardProps, 'labels'>;
-  /** The External Config changes, saved through the settings page's unsaved-changes bar. */
+  /** The Prompt and External Config changes, saved through the settings page's unsaved-changes bar. */
   unsaved: TabUnsavedChanges;
 };
 
@@ -66,8 +66,7 @@ type UseVcSettingsTabDataResult = {
  * Integration hook for the VC Settings tab. Implements Decision #17:
  * engine-conditional sub-section presence with the optimistic-revert
  * commit-on-change pattern for Visibility + BoK privacy (parity with User
- * Notifications), the per-section Save pattern for Prompt, and the page's
- * unsaved-changes bar for External Config.
+ * Notifications), and the page's unsaved-changes bar for Prompt and External Config.
  *
  * `apiKey` is **never echoed back** — the field is rendered empty regardless
  * of server state. Only NEW values are sent in the mutation payload (matches
@@ -220,56 +219,16 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     }
   };
 
-  // ────────────────── Prompt (per-section save) ──────────────────
+  // ────────────────── Prompt + External Config (saved from the unsaved-changes bar) ──────────────────
   const [promptDraft, setPromptDraft] = useState<string | null>(null);
-  const [promptStatus, setPromptStatus] = useState<SectionSaveStatus>({ kind: 'idle' });
-  const promptFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const serverPrompt = config?.prompts?.[0] ?? '';
-  const promptValue = promptDraft ?? serverPrompt;
-  const promptDirty = promptDraft !== null && promptDraft !== serverPrompt;
+  const promptChanged = promptDraft !== null && promptDraft !== serverPrompt;
 
-  useEffect(
-    () => () => {
-      if (promptFlashTimer.current) clearTimeout(promptFlashTimer.current);
-    },
-    []
-  );
-
-  const flashPromptSaved = () => {
-    setPromptStatus({ kind: 'saved', at: Date.now() });
-    if (promptFlashTimer.current) clearTimeout(promptFlashTimer.current);
-    promptFlashTimer.current = setTimeout(() => setPromptStatus({ kind: 'idle' }), SAVED_FLASH_MS);
-  };
-
-  const onChangePrompt = (next: string) => {
-    setPromptDraft(next);
-    if (promptStatus.kind === 'error') setPromptStatus({ kind: 'idle' });
-  };
-
-  const onSavePrompt = async () => {
-    if (!vcId || promptDraft === null) return;
-    setPromptStatus({ kind: 'saving' });
-    try {
-      await updateAgent({
-        variables: { id: vcId, config: { prompts: [promptDraft, ...(config?.prompts?.slice(1) ?? [])] } },
-      });
-      await refetchDiscovery();
-      setPromptDraft(null);
-      flashPromptSaved();
-    } catch (err) {
-      setPromptStatus({
-        kind: 'error',
-        message: serverErrorMessage(err, err instanceof Error ? err.message : 'Save failed'),
-      });
-    }
-  };
-
-  // ────────────────── External Config (saved from the unsaved-changes bar) ──────────────────
   const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [assistantIdDraft, setAssistantIdDraft] = useState<string | null>(null);
   const [modelDraft, setModelDraft] = useState<ModelSelection | null>(null);
-  const [externalSaving, setExternalSaving] = useState(false);
-  const [externalError, setExternalError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const serverAssistantId = config?.external?.assistant_id ?? '';
   const assistantIdValue = assistantIdDraft ?? serverAssistantId;
@@ -286,30 +245,35 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     assistantIdDraft !== null && assistantIdDraft !== serverAssistantId,
   ].filter(Boolean).length;
 
-  const resetExternal = () => {
+  const reset = () => {
+    setPromptDraft(null);
     setApiKeyDraft('');
     setAssistantIdDraft(null);
     setModelDraft(null);
-    setExternalError(null);
+    setSaveError(null);
   };
 
-  const onSaveExternal = async () => {
+  const onSave = async () => {
     if (!vcId || modelRefused) return false;
-    setExternalSaving(true);
+    setSaving(true);
     const external = {
       ...(apiKeyDraft.trim() !== '' && { api_key: apiKeyDraft }),
       ...(engine === 'openaiAssistant' && { assistant_id: assistantIdValue || null }),
     };
+    const configUpdate = {
+      ...(externalChanges > 0 && { external, model: modelId }),
+      ...(promptChanged && { prompts: [promptDraft, ...(config?.prompts?.slice(1) ?? [])] }),
+    };
     try {
-      await updateAgent({ variables: { id: vcId, config: { external, model: modelId } } });
+      await updateAgent({ variables: { id: vcId, config: configUpdate } });
       await refetchDiscovery();
-      resetExternal();
+      reset();
       return true;
     } catch (err) {
-      setExternalError(serverErrorMessage(err, err instanceof Error ? err.message : 'Save failed'));
+      setSaveError(serverErrorMessage(err, err instanceof Error ? err.message : 'Save failed'));
       return false;
     } finally {
-      setExternalSaving(false);
+      setSaving(false);
     }
   };
 
@@ -445,15 +409,7 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
           refreshing,
         }
       : undefined,
-    prompt: cards.showPrompt
-      ? {
-          value: promptValue,
-          onChange: onChangePrompt,
-          dirty: promptDirty,
-          status: promptStatus,
-          onSave: onSavePrompt,
-        }
-      : undefined,
+    prompt: cards.showPrompt ? { value: promptDraft ?? serverPrompt, onChange: setPromptDraft } : undefined,
     externalConfig: cards.showExternalConfig
       ? {
           apiKey: apiKeyDraft,
@@ -466,7 +422,7 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
           customModel: modelSelection.customModel,
           onChangeCustomModel: customModel => setModelDraft({ ...modelSelection, customModel }),
           customModelError,
-          disabled: externalSaving,
+          disabled: saving,
         }
       : undefined,
     promptGraph:
@@ -487,13 +443,13 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
         : undefined,
     unsaved: cards.showExternalConfig
       ? {
-          count: externalChanges,
+          count: externalChanges + (promptChanged ? 1 : 0),
           canSave: !modelRefused,
           saveBlockedReason: modelRefused ? t('vc.externalConfig.customModelInvalid') : undefined,
-          saving: externalSaving,
-          error: externalError,
-          saveAll: onSaveExternal,
-          reset: resetExternal,
+          saving,
+          error: saveError,
+          saveAll: onSave,
+          reset,
         }
       : NO_UNSAVED_CHANGES,
   };

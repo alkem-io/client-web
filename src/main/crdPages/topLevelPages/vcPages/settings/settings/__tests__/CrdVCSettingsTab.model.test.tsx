@@ -1,5 +1,6 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { Editor } from '@tiptap/react';
 import i18next from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -13,12 +14,11 @@ import {
 import CrdVCSettingsTab from '../CrdVCSettingsTab';
 
 const { source, updateAgent } = vi.hoisted(() => ({
-  source: { config: {} as Record<string, unknown> },
+  source: { engine: 'generic', config: {} as Record<string, unknown> },
   updateAgent: vi.fn(async (_input: unknown) => ({})),
 }));
 vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({ default: () => ({ vcId: 'vc-1' }) }));
 vi.mock('@/main/crdPages/markdown/useNativeMarkdownUpload', () => ({ useNativeMarkdownUpload: () => ({}) }));
-vi.mock('@/crd/forms/markdown/MarkdownEditor', () => ({ MarkdownEditor: () => null }));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({ platformPrivilegeWrapper: undefined }),
 }));
@@ -40,7 +40,7 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
         listed: false,
         searchVisibility: 'HIDDEN',
         can: { privileges: ['UPDATE'] },
-        engine: { name: 'generic' },
+        engine: { name: source.engine },
         knowledgeKind: 'none',
         config: source.config,
         settings: {},
@@ -52,6 +52,7 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
 const i18n = i18next.createInstance();
 beforeEach(async () => {
   vi.clearAllMocks();
+  source.engine = 'generic';
   source.config = {};
   // jsdom lacks the pointer and scroll APIs the Radix select uses.
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -83,6 +84,14 @@ const renderPage = () =>
   );
 const bar = () => screen.getByRole('region', { name: common.unsavedChanges.regionLabel, hidden: true });
 const modelSelect = () => screen.getByRole('combobox', { name: settings.vc.externalConfig.modelLabel });
+/** The instructions editor, once it holds the stored text and accepts input. */
+const promptEditor = (text: string) =>
+  waitFor(() => {
+    const editor = (document.querySelector('.ProseMirror') as (HTMLElement & { editor: Editor }) | null)?.editor;
+    expect(editor?.isEditable).toBe(true);
+    expect(editor?.getText()).toContain(text);
+    return editor as Editor;
+  });
 const pickModel = async (name: string) => {
   await userEvent.click(modelSelect());
   await userEvent.click(await screen.findByRole('option', { name }));
@@ -173,4 +182,52 @@ it('discards a pending model change from the bar', async () => {
   });
   expect(modelSelect()).toHaveTextContent(settings.vc.externalConfig.providerDefault);
   expect(updateAgent).not.toHaveBeenCalled();
+});
+
+it.each(['generic', 'openai-assistant', 'libra-flow'])(
+  'counts an edit to the %s instructions as an unsaved change and saves it as the prompts from the bar',
+  async engine => {
+    source.engine = engine;
+    source.config = { prompts: ['Be helpful.'], model: 'gpt-5.4-mini', external: { assistant_id: null } };
+    renderPage();
+    const editor = await promptEditor('Be helpful.');
+    act(() => {
+      editor.commands.insertContentAt(1, 'Always ');
+    });
+    expect(within(bar()).getByText('1 unsaved change')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: settings.shared.save })).not.toBeInTheDocument();
+    await userEvent.click(within(bar()).getByRole('button', { name: common.unsavedChanges.save }));
+    expect(updateAgent).toHaveBeenCalledExactlyOnceWith({
+      variables: { id: 'vc-1', config: { prompts: ['Always Be helpful.\n'] } },
+    });
+  }
+);
+
+it('saves changed instructions and model together, as two changes in one request', async () => {
+  source.engine = 'openai-assistant';
+  source.config = { prompts: ['Be helpful.'], model: 'gpt-5.4', external: { assistant_id: null } };
+  renderPage();
+  const editor = await promptEditor('Be helpful.');
+  act(() => {
+    editor.commands.insertContentAt(1, 'Always ');
+  });
+  await pickModel('gpt-5.4-mini');
+  expect(within(bar()).getByText('2 unsaved changes')).toBeInTheDocument();
+  await userEvent.click(within(bar()).getByRole('button', { name: common.unsavedChanges.save }));
+  expect(updateAgent).toHaveBeenCalledExactlyOnceWith({
+    variables: {
+      id: 'vc-1',
+      config: { external: { assistant_id: null }, model: 'gpt-5.4-mini', prompts: ['Always Be helpful.\n'] },
+    },
+  });
+});
+
+it('shows no unsaved change for stored instructions the editor writes differently', async () => {
+  source.config = { prompts: ['# Role\n\nUse __bold__ terms:\n\n- one\n- two\n\n\n'], model: 'gpt-5.4' };
+  renderPage();
+  await promptEditor('two');
+  expect(screen.getByLabelText(common.unsavedChanges.regionLabel, { selector: 'section' })).toHaveAttribute(
+    'aria-hidden',
+    'true'
+  );
 });

@@ -1,7 +1,6 @@
 import { format } from 'date-fns';
 import { Globe, Info, Key, MessageSquare, RefreshCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { type SectionSaveStatus, FieldFooter as SharedFieldFooter } from '@/crd/components/common/FieldFooter';
 import { SettingsCard } from '@/crd/components/contributor/settings/SettingsCard';
 import { VCPromptGraphCard } from '@/crd/components/virtualContributor/settings/VCPromptGraphCard';
 import { VcModelSelect } from '@/crd/components/virtualContributor/VcModelSelect';
@@ -30,18 +29,6 @@ type SectionLabels = {
   retry: string;
 };
 
-type FFProps = {
-  hint?: string;
-  dirty: boolean;
-  status: SectionSaveStatus;
-  onSave: () => void;
-  labels: SectionLabels;
-};
-
-const FF = (p: FFProps) => (
-  <SharedFieldFooter hint={p.hint} dirty={p.dirty} status={p.status} onSave={p.onSave} labels={p.labels} />
-);
-
 export function VCSettingsTabView(props: VcSettingsViewProps) {
   const { t } = useTranslation('crd-contributorSettings');
 
@@ -65,7 +52,7 @@ export function VCSettingsTabView(props: VcSettingsViewProps) {
     <div className="space-y-6">
       <VCVisibilityCard {...props.visibility} />
       {props.bodyOfKnowledge ? <VCBodyOfKnowledgeCard {...props.bodyOfKnowledge} /> : null}
-      {props.prompt ? <VCPromptCard {...props.prompt} labels={labels} /> : null}
+      {props.prompt ? <VCPromptCard {...props.prompt} /> : null}
       {props.externalConfig ? <VCExternalConfigCard {...props.externalConfig} /> : null}
       {props.promptGraph ? <VCPromptGraphCard {...props.promptGraph} labels={labels} /> : null}
     </div>
@@ -196,7 +183,7 @@ function VCBodyOfKnowledgeCard(p: VcBodyOfKnowledgeCardProps) {
   );
 }
 
-function VCPromptCard(p: VcPromptCardProps & { labels: SectionLabels }) {
+function VCPromptCard(p: VcPromptCardProps) {
   const { t } = useTranslation('crd-contributorSettings');
   return (
     <SettingsCard icon={MessageSquare} title={t('vc.prompt.title')} description={p.helpText}>
@@ -207,7 +194,6 @@ function VCPromptCard(p: VcPromptCardProps & { labels: SectionLabels }) {
         iframeAllowedUrls={p.iframeAllowedUrls}
         onError={p.onError}
       />
-      <FF dirty={p.dirty} status={p.status} onSave={p.onSave} labels={p.labels} />
     </SettingsCard>
   );
 }
