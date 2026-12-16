@@ -573,7 +573,7 @@ describe('InviteMembersDialogConnector — virtual contributors', () => {
       wrapper: fixture.wrapper,
     });
     await waitFor(() => expect(fixture.named('SpaceCommunityCandidates')).toHaveLength(2));
-    await waitFor(() => expect(latestProps().loading).not.toBe(true));
+    await waitFor(() => expect(latestProps().searchLoading).toBe(false));
     expect(latestProps().vcAccountError).toBeUndefined();
     expect(latestProps().vcLibraryError).toBeUndefined();
   });
