@@ -1,5 +1,5 @@
 import { ApolloError, NetworkStatus } from '@apollo/client';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchOverlayQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { NOT_AVAILABLE_YET_KEY } from '@/core/apollo/hooks/nativeErrorWording';
@@ -145,18 +145,46 @@ const bucket = (category: string, hits: Hit[], cursor: string | null = null, tot
   total,
 });
 
-const fiveBuckets: SearchOverlayQuery = {
+const contentBuckets: SearchOverlayQuery = {
   search: [
     bucket('SPACES', [space('s1')], 'c-spaces', 9),
     bucket('COLLABORATION_TOOLS', [post('p1')], null, 1),
     bucket('FRAMINGS', [document('d1')], 'c-framings', 3),
     bucket('CONTRIBUTIONS', [post('r1')], null, 1),
-    bucket('CONTRIBUTORS', [actor('u1', 'user'), actor('o1', 'organization')], 'c-actors', 5),
   ],
 };
+const contributors = (type: 'user' | 'organization', ids: string[], cursor: string | null, total: number | null) => ({
+  search: [
+    bucket(
+      'CONTRIBUTORS',
+      ids.map(id => actor(id, type)),
+      cursor,
+      total
+    ),
+  ],
+});
+const users = contributors('user', ['u1'], 'c-users', 1);
+const organizations = contributors('organization', ['o1'], 'c-orgs', 1);
 
-const served = (data: SearchOverlayQuery | undefined, fetchMore = vi.fn(() => Promise.resolve())) =>
-  search.mockReturnValue({ data, loading: false, error: undefined, fetchMore });
+type Answer = { data?: SearchOverlayQuery; loading?: boolean; error?: ApolloError; fetchMore?: () => Promise<unknown> };
+type SearchOptions = { variables: { input: { types?: string[] } } };
+// The users and organizations searches are told apart from the content search by their one result type.
+const serve = (answers: { content?: Answer; USER?: Answer; ORGANIZATION?: Answer }) =>
+  search.mockImplementation(({ variables }: SearchOptions) => {
+    const type = variables.input.types?.[0];
+    const answer = type === 'USER' || type === 'ORGANIZATION' ? answers[type] : answers.content;
+    return { loading: false, error: undefined, fetchMore: vi.fn(), ...answer };
+  });
+const served = (
+  data: SearchOverlayQuery | undefined,
+  fetchMore = vi.fn(() => Promise.resolve()),
+  typed = { USER: users, ORGANIZATION: organizations }
+) =>
+  serve({
+    content: { data, fetchMore },
+    USER: { data: typed.USER, fetchMore },
+    ORGANIZATION: { data: typed.ORGANIZATION, fetchMore },
+  });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -183,7 +211,7 @@ describe('CrdSearchOverlay', () => {
       search.mockImplementation(({ variables, skip }) =>
         !skip && variables.input.categories.join(',') === category
           ? { loading: !error, networkStatus: error ? NetworkStatus.error : NetworkStatus.loading, error, fetchMore }
-          : { data: fiveBuckets, loading: false, fetchMore }
+          : { data: contentBuckets, loading: false, fetchMore }
       );
       const mounted = render(<CrdSearchOverlay />);
       act(() => props().onTagAdd('plan'));
@@ -217,7 +245,7 @@ describe('CrdSearchOverlay', () => {
           ? { search: [bucket('FRAMINGS', [document('board')], 'filtered-posts', 2)] }
           : types?.[0] === 'POST'
             ? { search: [bucket('CONTRIBUTIONS', [post('response')], 'filtered-responses', 3)] }
-            : fiveBuckets;
+            : contentBuckets;
       return { data, fetchMore, loading: false };
     });
     openWith('plan');
@@ -262,23 +290,25 @@ describe('CrdSearchOverlay', () => {
     expect(legacySearch).not.toHaveBeenCalled();
   });
 
-  it('asks all five buckets once, four hits each, in the current space when scoped to it', () => {
+  it('asks the content buckets in one search and users and organisations each in their own typed search', () => {
     inRootSpace();
     openWith('plan');
-    expect(lastSearch()).toEqual({
-      variables: {
-        input: {
-          terms: ['plan'],
-          scope: 'root-space',
-          categories: ['SPACES', 'COLLABORATION_TOOLS', 'FRAMINGS', 'CONTRIBUTIONS', 'CONTRIBUTORS'],
-          types: undefined,
-          size: 4,
-          cursors: undefined,
-        },
-      },
+    const asked = new Map(
+      search.mock.calls.filter(([options]) => !options.skip).map(([options]) => [JSON.stringify(options), options])
+    );
+    const searchOf = (categories: string[], types?: string[]) => ({
+      variables: { input: { terms: ['plan'], scope: 'root-space', categories, types, size: 4, cursors: undefined } },
       fetchPolicy: 'no-cache',
       skip: false,
     });
+    expect([...asked.values()]).toHaveLength(3);
+    expect([...asked.values()]).toEqual(
+      expect.arrayContaining([
+        searchOf(['SPACES', 'COLLABORATION_TOOLS', 'FRAMINGS', 'CONTRIBUTIONS']),
+        searchOf(['CONTRIBUTORS'], ['USER']),
+        searchOf(['CONTRIBUTORS'], ['ORGANIZATION']),
+      ])
+    );
   });
 
   it('waits for the prepared space route before starting the default scoped search', () => {
@@ -305,18 +335,21 @@ describe('CrdSearchOverlay', () => {
     expect(lastSearch()).toMatchObject({ skip: false, variables: { input: { scope: undefined } } });
   });
 
-  it('uses each server total once and keeps the separate user and organization sections', () => {
-    served(fiveBuckets);
+  it('counts users and organisations from their own typed totals on the first answer', () => {
+    served(contentBuckets, undefined, {
+      USER: contributors('user', ['u1', 'u2', 'u3', 'u4'], 'c-users', 4),
+      ORGANIZATION: contributors('organization', ['o1', 'o2', 'o3', 'o4'], 'c-orgs', 14),
+    });
     openWith('plan');
     expect(props().state).toBe('results');
     expect(props().categories.map(category => [category.id, category.count, category.hasMore])).toEqual([
       ['spaces', 9, true],
       ['posts', 4, true],
       ['responses', 1, false],
-      ['users', 1, true],
-      ['organizations', 1, true],
+      ['users', 4, true],
+      ['organizations', 14, true],
     ]);
-    expect(props().totalResults).toBe(19);
+    expect(props().allSidebarCategories.reduce((sum, category) => sum + category.count, 0)).toBe(32);
     expect(section('posts')?.filterOptions?.map(option => option.value)).toEqual([
       'all',
       'whiteboards',
@@ -324,17 +357,63 @@ describe('CrdSearchOverlay', () => {
       'documents',
     ]);
     expect(section('spaces')?.filterOptions?.map(option => option.value)).toEqual(['all', 'space', 'subspace']);
+
+    cleanup();
+    inRootSpace();
+    served(contentBuckets, undefined, {
+      USER: contributors('user', ['u1', 'u2', 'u3'], null, null),
+      ORGANIZATION: contributors('organization', ['o1', 'o2'], null, null),
+    });
+    openWith('plan');
+    expect(lastSearch().variables.input.scope).toBe('root-space');
+    expect([section('users')?.count, section('organizations')?.count]).toEqual([3, 2]);
+  });
+
+  it('stays loading until the users and organisations searches answered, and is unavailable when one failed', () => {
+    serve({ content: { data: contentBuckets }, USER: { data: users }, ORGANIZATION: { loading: true } });
+    const mounted = render(<CrdSearchOverlay />);
+    act(() => props().onTagAdd('plan'));
+    expect(props().state).toBe('loading');
+
+    serve({
+      content: { data: contentBuckets },
+      USER: { error: new ApolloError({ errorMessage: 'lost' }) },
+      ORGANIZATION: { data: organizations },
+    });
+    mounted.rerender(<CrdSearchOverlay />);
+    expect(props()).toMatchObject({ state: 'unavailable', unavailableMessage: 'apollo.errors.generic' });
+
+    serve({
+      content: { data: contentBuckets },
+      USER: { data: users },
+      ORGANIZATION: {
+        error: new ApolloError({
+          graphQLErrors: [{ message: 'unavailable', path: ['search'], extensions: { code: 'UNAVAILABLE' } }],
+        }),
+      },
+    });
+    mounted.rerender(<CrdSearchOverlay />);
+    expect(props()).toMatchObject({ state: 'unavailable', unavailableMessage: NOT_AVAILABLE_YET_KEY });
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('every bucket empty is no results', () => {
-    served({ search: fiveBuckets.search.map(found => ({ ...found, hits: [], cursor: null, total: 0 })) });
+    const none = { search: [] };
+    served(
+      { search: contentBuckets.search.map(found => ({ ...found, hits: [], cursor: null, total: 0 })) },
+      undefined,
+      {
+        USER: none,
+        ORGANIZATION: none,
+      }
+    );
     openWith('nothing');
     expect(props().state).toBe('no-results');
   });
 
   it("a section's next page asks only its bucket with its cursor and appends the hits", async () => {
     const fetchMore = vi.fn(() => Promise.resolve());
-    served(fiveBuckets, fetchMore);
+    served(contentBuckets, fetchMore);
     openWith('plan');
     act(() => section('spaces')?.onLoadMore());
     expect(fetchMore).toHaveBeenCalledOnce();
@@ -345,12 +424,12 @@ describe('CrdSearchOverlay', () => {
       },
     ];
     expect(variables.input).toMatchObject({ categories: ['SPACES'], cursors: { SPACES: 'c-spaces' }, size: 4 });
-    const merged = updateQuery(fiveBuckets, {
+    const merged = updateQuery(contentBuckets, {
       fetchMoreResult: { search: [bucket('SPACES', [space('s2')], null, 9)] },
     });
     expect(merged.search[0].hits.map(found => found.node?.id)).toEqual(['s1', 's2']);
     expect(merged.search[0].cursor).toBeNull();
-    expect(merged.search[2]).toBe(fiveBuckets.search[2]);
+    expect(merged.search[2]).toBe(contentBuckets.search[2]);
 
     // The same page is not asked twice while the sentinel stays in view.
     act(() => section('spaces')?.onLoadMore());
@@ -359,7 +438,7 @@ describe('CrdSearchOverlay', () => {
 
   it('the posts section continues each of its buckets that has a cursor, and only those', () => {
     const fetchMore = vi.fn(() => Promise.resolve());
-    served(fiveBuckets, fetchMore);
+    served(contentBuckets, fetchMore);
     openWith('plan');
     act(() => section('posts')?.onLoadMore());
     expect(fetchMore).toHaveBeenCalledOnce();
@@ -383,7 +462,7 @@ describe('CrdSearchOverlay', () => {
 
   it('rejects an old page when returning to the same terms and allows its cursor again', () => {
     const fetchMore = vi.fn(() => Promise.resolve());
-    served(fiveBuckets, fetchMore);
+    served(contentBuckets, fetchMore);
     openWith('plan');
     act(() => section('spaces')?.onLoadMore());
     act(() => props().onTagAdd('energy'));
@@ -394,7 +473,7 @@ describe('CrdSearchOverlay', () => {
       { updateQuery: (p: SearchOverlayQuery, r: { fetchMoreResult: SearchOverlayQuery }) => SearchOverlayQuery },
     ];
     const next = { search: [bucket('SPACES', [space('stale')])] };
-    expect(updateQuery(fiveBuckets, { fetchMoreResult: next })).toBe(fiveBuckets);
+    expect(updateQuery(contentBuckets, { fetchMoreResult: next })).toBe(contentBuckets);
     act(() => section('spaces')?.onLoadMore());
     expect(fetchMore).toHaveBeenCalledTimes(2);
   });
@@ -405,7 +484,7 @@ describe('CrdSearchOverlay', () => {
       loading: false,
       data: { node: { id: 'root-space', entityType: 'space', about: { displayName: 'Root' } } },
     });
-    served(fiveBuckets);
+    served(contentBuckets);
     openWith('plan');
     expect(props().scope).toEqual({ currentSpaceName: 'Root', activeScope: 'Root' });
     act(() => props().onScopeChange?.('all'));
@@ -413,7 +492,7 @@ describe('CrdSearchOverlay', () => {
   });
 
   it('a Type filter on the Spaces section asks the server for that Type', () => {
-    served(fiveBuckets);
+    served(contentBuckets);
     openWith('plan');
     act(() => section('spaces')?.onFilterChange('subspace'));
     expect(lastSearch().variables.input.types).toEqual(['SUBSPACE']);
@@ -467,7 +546,7 @@ describe('CrdSearchOverlay', () => {
       graphQLErrors: [{ message: 'unavailable', path: ['search'], extensions: { code: 'UNAVAILABLE' } }],
     });
     const fetchMore = vi.fn(() => Promise.reject(refusal));
-    served(fiveBuckets, fetchMore);
+    served(contentBuckets, fetchMore);
     openWith('plan');
     await act(async () => section('spaces')?.onLoadMore());
     expect(notify).toHaveBeenCalledExactlyOnceWith(NOT_AVAILABLE_YET_KEY, 'error');
@@ -505,7 +584,7 @@ describe('CrdSearchOverlay', () => {
     expect(lastSearch().variables.input.terms).toEqual(['climate']);
   });
   it('a card opens its entity and closes the overlay', () => {
-    served(fiveBuckets);
+    served(contentBuckets);
     openWith('plan');
     const { unmount } = render(<ul>{props().categories.map(category => category.children)}</ul>);
     const cards = screen.getAllByTestId('card');
@@ -523,17 +602,56 @@ describe('CrdSearchOverlay', () => {
     unmount();
   });
 
-  it('responses and contributors continue their own bucket; users and organizations share one page', () => {
-    const fetchMore = vi.fn(() => Promise.resolve());
-    served({ search: fiveBuckets.search.map(found => ({ ...found, cursor: `c-${found.category}` })) }, fetchMore);
+  it('users and organisations each continue their own typed bucket', () => {
+    const contentMore = vi.fn(() => Promise.resolve());
+    const usersMore = vi.fn(() => Promise.resolve());
+    const organizationsMore = vi.fn(() => Promise.resolve());
+    serve({
+      content: {
+        data: { search: contentBuckets.search.map(found => ({ ...found, cursor: `c-${found.category}` })) },
+        fetchMore: contentMore,
+      },
+      USER: { data: users, fetchMore: usersMore },
+      ORGANIZATION: { data: organizations, fetchMore: organizationsMore },
+    });
     openWith('plan');
     act(() => section('responses')?.onLoadMore());
     act(() => section('users')?.onLoadMore());
     act(() => section('organizations')?.onLoadMore());
-    expect(fetchMore.mock.calls.map(call => (call as unknown[])[0])).toMatchObject([
+    expect(contentMore.mock.calls.map(call => (call as unknown[])[0])).toMatchObject([
       { variables: { input: { categories: ['CONTRIBUTIONS'], cursors: { CONTRIBUTIONS: 'c-CONTRIBUTIONS' } } } },
-      { variables: { input: { categories: ['CONTRIBUTORS'], cursors: { CONTRIBUTORS: 'c-CONTRIBUTORS' } } } },
     ]);
+    const asked = (fetchMore: typeof usersMore) => fetchMore.mock.calls as unknown as [{ variables: object }][];
+    expect(asked(usersMore).map(([options]) => options)).toMatchObject([
+      { variables: { input: { categories: ['CONTRIBUTORS'], cursors: { CONTRIBUTORS: 'c-users' }, types: ['USER'] } } },
+    ]);
+    expect(asked(organizationsMore).map(([options]) => options)).toMatchObject([
+      {
+        variables: {
+          input: { categories: ['CONTRIBUTORS'], cursors: { CONTRIBUTORS: 'c-orgs' }, types: ['ORGANIZATION'] },
+        },
+      },
+    ]);
+  });
+
+  it('a failed users page is reported once and not asked again', async () => {
+    const usersMore = vi.fn(() => Promise.reject(new Error('network')));
+    const organizationsMore = vi.fn(() => Promise.resolve());
+    serve({
+      content: { data: contentBuckets },
+      USER: { data: users, fetchMore: usersMore },
+      ORGANIZATION: { data: organizations, fetchMore: organizationsMore },
+    });
+    openWith('plan');
+    await act(async () => section('users')?.onLoadMore());
+    expect(notify).toHaveBeenCalledExactlyOnceWith('apollo.errors.generic', 'error');
+    expect(section('users')?.hasMore).toBe(false);
+    act(() => section('users')?.onLoadMore());
+    expect(usersMore).toHaveBeenCalledOnce();
+
+    expect(section('organizations')?.hasMore).toBe(true);
+    act(() => section('organizations')?.onLoadMore());
+    expect(organizationsMore).toHaveBeenCalledOnce();
   });
 
   it('a page of an earlier search that fails shows nothing', async () => {
@@ -544,7 +662,7 @@ describe('CrdSearchOverlay', () => {
           reject = fail;
         })
     );
-    served(fiveBuckets, fetchMore);
+    served(contentBuckets, fetchMore);
     openWith('plan');
     act(() => section('spaces')?.onLoadMore());
     act(() => props().onTagAdd('energy'));
@@ -553,7 +671,7 @@ describe('CrdSearchOverlay', () => {
   });
 
   it('removing the last tag empties the overlay and asks nothing', () => {
-    served(fiveBuckets);
+    served(contentBuckets);
     openWith('plan');
     act(() => props().onTagRemove(0));
     expect(props()).toMatchObject({ state: 'empty', tags: [] });
@@ -572,7 +690,7 @@ describe('CrdSearchOverlay', () => {
 
   it('closing the overlay clears the tags, the Type filter and the pages asked', () => {
     const fetchMore = vi.fn(() => Promise.resolve());
-    served(fiveBuckets, fetchMore);
+    served(contentBuckets, fetchMore);
     const { rerender } = render(<CrdSearchOverlay />);
     act(() => props().onTagAdd('plan'));
     act(() => section('spaces')?.onFilterChange('space'));

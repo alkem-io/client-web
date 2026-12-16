@@ -40,9 +40,8 @@ export type SearchOverlayProps = {
   scope?: SearchScopeData;
   onScopeChange?: (scope: 'all' | string) => void;
   categories: SearchOverlayCategory[];
-  /** All categories including those with 0 results, shown in the sidebar */
-  allSidebarCategories?: SidebarCategory[];
-  totalResults?: number;
+  /** All categories including those with 0 results, shown in the sidebar; their counts sum to the results found. */
+  allSidebarCategories: SidebarCategory[];
   disclaimer: string;
   noResultsTerms: string;
   /** The search's refusal, shown in the 'unavailable' state (the server does not serve it, or refused it). */
@@ -64,7 +63,6 @@ export function SearchOverlay({
   onScopeChange,
   categories,
   allSidebarCategories,
-  totalResults,
   disclaimer,
   noResultsTerms,
   unavailableMessage,
@@ -147,7 +145,7 @@ export function SearchOverlay({
 
   if (!isOpen) return null;
 
-  const resultCount = totalResults ?? categories.reduce((sum, c) => sum + c.count, 0);
+  const resultCount = allSidebarCategories.reduce((sum, c) => sum + c.count, 0);
   const statusMessage =
     state === 'loading'
       ? t('search.loading')
@@ -158,15 +156,6 @@ export function SearchOverlay({
           : state === 'unavailable'
             ? (unavailableMessage ?? '')
             : '';
-
-  const sidebarCategories: SidebarCategory[] =
-    allSidebarCategories ??
-    categories.map(c => ({
-      id: c.id,
-      label: c.label,
-      icon: c.icon,
-      count: c.count,
-    }));
 
   const handleScroll = () => {
     const container = resultsRef.current;
@@ -300,7 +289,7 @@ export function SearchOverlay({
                 {/* Desktop sidebar */}
                 <div className="hidden md:block col-span-2">
                   <SearchCategorySidebar
-                    categories={sidebarCategories}
+                    categories={allSidebarCategories}
                     activeCategoryId={activeCategoryId}
                     onCategoryClick={handleCategoryClick}
                   />
@@ -309,7 +298,7 @@ export function SearchOverlay({
                 {/* Mobile category tabs */}
                 <div className="md:hidden col-span-10">
                   <SearchCategorySidebar
-                    categories={sidebarCategories}
+                    categories={allSidebarCategories}
                     activeCategoryId={activeCategoryId}
                     onCategoryClick={handleCategoryClick}
                   />

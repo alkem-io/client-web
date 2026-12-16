@@ -22,6 +22,7 @@ const renderOverlay = (onClose = vi.fn(), scope?: SearchScopeData) => {
       scope={scope}
       onScopeChange={() => {}}
       categories={[]}
+      allSidebarCategories={[]}
       disclaimer=""
       noResultsTerms=""
     />
@@ -137,6 +138,7 @@ describe('SearchOverlay — a refused search', () => {
         onTagRemove={() => {}}
         maxTags={5}
         categories={[]}
+        allSidebarCategories={[]}
         disclaimer=""
         noResultsTerms="wb"
         unavailableMessage="Search is not available yet."
@@ -159,6 +161,7 @@ describe('SearchOverlay — a refused search', () => {
         onTagRemove={() => {}}
         maxTags={5}
         categories={[]}
+        allSidebarCategories={[]}
         disclaimer=""
         noResultsTerms="ggg"
         unavailableMessage="Search is not available yet."
