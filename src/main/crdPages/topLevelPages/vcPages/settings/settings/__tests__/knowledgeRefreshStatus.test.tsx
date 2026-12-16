@@ -501,3 +501,83 @@ it('requires a fresh status after manager permission is restored', async () => {
   expect(statusCalls()).toHaveLength(2);
   expect(notify).not.toHaveBeenCalled();
 });
+
+it('keeps the last status on screen while a poll is in flight', async () => {
+  status = statusResponse(previousSuccess, true);
+  renderPage();
+  await flush();
+  let finish!: (response: Response) => void;
+  fetchMock.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      })
+  );
+  await flush(10_000);
+  expect(statusCalls()).toHaveLength(2);
+  expect(screen.getByRole('status')).toHaveTextContent(settings.vc.bodyOfKnowledge.refreshInProgress);
+  expect(lastUpdated()).toHaveTextContent(format(new Date(previousSuccess), 'PPpp'));
+  await act(async () => {
+    finish(respond(statusResponse(nextSuccess, false)));
+  });
+  await flush();
+  expect(lastUpdated()).toHaveTextContent(format(new Date(nextSuccess), 'PPpp'));
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+});
+
+it('keeps a refused status cleared while the manager checks again', async () => {
+  status = statusResponse(previousSuccess, true);
+  renderPage();
+  await flush();
+  fetchMock.mockResolvedValueOnce(respond(denied));
+  await flush(10_000);
+  expect(lastUpdated()).toHaveTextContent(space.tabs.unavailable);
+  let finish!: (response: Response) => void;
+  fetchMock.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      })
+  );
+  fireEvent.click(checkButton());
+  await flush();
+  expect(statusCalls()).toHaveLength(3);
+  expect(lastUpdated()).toHaveTextContent(space.tabs.unavailable);
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  await act(async () => {
+    finish(respond(statusResponse(previousSuccess, false)));
+  });
+  await flush();
+  expect(lastUpdated()).toHaveTextContent(format(new Date(previousSuccess), 'PPpp'));
+});
+
+it('rechecks the contributor on screen when its queue acceptance arrives after leaving and returning', async () => {
+  const page = renderPage();
+  await flush();
+  let finish!: (response: Response) => void;
+  fetchMock.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      })
+  );
+  fireEvent.click(refreshButton());
+  Object.assign(source, { routeId: 'vc-2', actorId: 'vc-2' });
+  page.rerender(<CrdVCSettingsTab />);
+  await flush();
+  Object.assign(source, { routeId: 'vc-1', actorId: 'vc-1' });
+  page.rerender(<CrdVCSettingsTab />);
+  await flush();
+  expect(screen.getByRole('button', { name: settings.vc.bodyOfKnowledge.refreshSubmitting })).toBeDisabled();
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  const before = statusCalls().length;
+  status = statusResponse(null, true);
+  await act(async () => {
+    finish(respond(mutationResponse));
+  });
+  await flush();
+  expect(statusCalls()).toHaveLength(before + 1);
+  expect(JSON.parse(String(statusCalls()[before][1]?.body)).variables).toEqual({ id: 'vc-1' });
+  expect(screen.getByRole('status')).toHaveTextContent(settings.vc.bodyOfKnowledge.refreshInProgress);
+  expect(refreshButton()).toBeDisabled();
+});
