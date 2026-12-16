@@ -25,7 +25,7 @@ type PendingInvitationCardProps = {
 };
 
 function PendingInvitationCard({ invitation, onClick, className }: PendingInvitationCardProps) {
-  const primaryLabel = invitation.invitedActorName ?? invitation.spaceName;
+  const primaryLabel = invitation.invitedActorName || invitation.spaceName;
   const secondaryLabel = invitation.invitedActorName ? invitation.spaceName : invitation.senderName;
 
   return (

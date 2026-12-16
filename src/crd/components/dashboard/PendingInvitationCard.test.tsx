@@ -34,3 +34,9 @@ test('a contributor invitation leads with the contributor name and keeps the spa
   expect(screen.getByText('Workshop guide')).toBeVisible();
   expect(screen.getByText('Green Energy')).toBeVisible();
 });
+
+test('an invitation whose invited actor has no name keeps the space as title and the sender as subtitle', () => {
+  render(<PendingInvitationCard invitation={{ ...base, invitedActorName: '' }} />);
+  expect(screen.getByText('Green Energy')).toBeVisible();
+  expect(screen.getByText('Alice')).toBeVisible();
+});
