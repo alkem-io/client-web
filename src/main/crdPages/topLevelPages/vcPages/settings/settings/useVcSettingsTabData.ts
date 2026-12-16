@@ -177,7 +177,7 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
       return;
     setPendingRefreshes(previous => new Set(previous).add(vcId));
     try {
-      if (await refreshKnowledge(vcId)) refreshStatus.checkStatus();
+      if (await refreshKnowledge(vcId)) refreshStatus.checkStatus(vcId);
     } finally {
       setPendingRefreshes(previous => {
         const pending = new Set(previous);
@@ -437,7 +437,7 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
           lastUpdatedUnavailable: refreshStatus.lastUpdatedUnavailable,
           refreshInProgress: refreshStatus.refreshInProgress,
           checkingStatus: refreshStatus.checkingStatus,
-          onCheckStatus: canRefresh ? refreshStatus.checkStatus : undefined,
+          onCheckStatus: vcId && canRefresh ? () => refreshStatus.checkStatus(vcId) : undefined,
           canRefresh,
           refreshHelp:
             canRefresh && engine !== 'guidance' && bokType === 'alkemioSpace'
