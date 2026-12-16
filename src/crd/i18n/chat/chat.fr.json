@@ -29,6 +29,9 @@
   "group": {
     "settings": "Paramètres du groupe",
     "nameLabel": "Nom du groupe",
+    "nameHint": "Sans nom, le groupe affiche les noms de ses membres",
+    "nameLengthError": "Utilisez 3 à 128 caractères, ou laissez le champ vide",
+    "namePhotoError": "Un groupe avec une photo doit avoir un nom",
     "members": "Membres",
     "addPlaceholder": "Ajouter des personnes…",
     "noResults": "Aucune personne trouvée",
