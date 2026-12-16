@@ -17,6 +17,9 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   useSendContactMessageMutation: () => [vi.fn(), { loading: false }],
 }));
 
+// The roles the invitation offers, as server-go sends them (lower case); a case may change them before rendering.
+const invitation = vi.hoisted(() => ({ roles: ['associate'] }));
+
 // What server-go answers for an invitee (seen live): the invitation is the organization's Outbound request.
 vi.mock('./useCrdOrganizationProfilePageData', () => ({
   useCrdOrganizationProfilePageData: () => ({
@@ -31,7 +34,7 @@ vi.mock('./useCrdOrganizationProfilePageData', () => ({
           id: '10000000-0000-4000-8000-000000000002',
           state: RequestState.Invited,
           direction: RequestDirection.Outbound,
-          roles: ['associate'],
+          roles: invitation.roles,
           message: 'Welcome aboard',
         },
       },
@@ -87,5 +90,24 @@ describe('CrdOrganizationProfilePage — an invitee responds from the profile (c
 
     await userEvent.click(respond);
     expect(await screen.findByRole('dialog')).toHaveTextContent('Welcome aboard');
+  });
+
+  test.each([
+    [['associate', 'admin'], 'associateAdmin'],
+    [['associate', 'owner'], 'associateOwner'],
+    [['associate'], 'associate'],
+  ])('the dialog names the offered roles %j as %s', async (roles, labelKey) => {
+    invitation.roles = roles;
+    render(
+      <I18nextProvider i18n={pageI18n}>
+        <CrdOrganizationProfilePage />
+      </I18nextProvider>
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: /respond/i }));
+    // The label key is followed directly by the invitation's message, so the whole key is pinned.
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      `orgProfile.invitationDialog.offeredRole.${labelKey}Welcome aboard`
+    );
   });
 });
