@@ -2,7 +2,7 @@ import { type Browser, type BrowserContext, expect, type Locator, type Page, tes
 
 /**
  * @forge-acceptance
- * workspace#145-chat-message-edit — US3: only the sender can edit, and the server says so (alkem-io/alkemio#2203).
+ * Editing a chat message, US3: only the sender can edit, and the server says so.
  *
  * Headless, three browser contexts at once: the sender (E2E_SENDER_EMAIL, seed-0001, who creates the group and so
  * holds the room's admin credential), another member (E2E_MEMBER_EMAIL, seed-0002) and a platform administrator

@@ -5,7 +5,7 @@ import { type Browser, type BrowserContext, expect, type Locator, type Page, tes
 
 /**
  * @forge-acceptance
- * workspace#145-chat-message-edit — US1-i18n: the edit UI in German (spec FR-013; US1-AS1, US1-AS2, US1-AS8).
+ * Editing a chat message, US1-i18n: the edit UI in German (US1-AS1, US1-AS2, US1-AS8).
  *
  * Two signed-in users whose account language is German, in browser contexts with locale de-DE, in a 1:1 chat.
  * The sender sends a message and finds the Edit action on it (the receiver gets none), opens edit mode (banner,
@@ -13,7 +13,7 @@ import { type Browser, type BrowserContext, expect, type Locator, type Page, tes
  * screen-reader time carry the German "edited at" text. Every expected string is read from
  * `src/crd/i18n/chat/chat.de.json` and must differ from the English one, so an English fallback fails the walk.
  *
- * The app does not switch the display language from the browser locale (DL-10: navigator only drives the offer), so
+ * The app does not switch the display language from the browser locale (the browser language only drives the offer), so
  * the walk sets each account's language to Deutsch on its settings page first, and restores what it found at the end.
  *
  * Use two accounts that no English-language walk drives at the same time (the account language is per account, not

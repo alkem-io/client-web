@@ -4,7 +4,7 @@ import { LoginPage } from '../fixtures/loginPage';
 
 /**
  * @forge-acceptance
- * workspace#145-chat-message-edit, US1 (AC1-AC6, AC11): edit my own message.
+ * Editing a chat message, US1: edit my own message.
  *
  * Walks US1-AS1..AS10 in a 1:1 (sender <-> reader) and a group (sender, reader, third) of the chat popup:
  *  probe The edit chunk is served: a raw valid edit answers 200 with an event_id, a blank one 400

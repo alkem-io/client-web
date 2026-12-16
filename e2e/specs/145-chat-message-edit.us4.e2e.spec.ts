@@ -2,7 +2,7 @@ import { type Browser, type Locator, type Page, expect, test } from '@playwright
 import { LoginPage } from '../fixtures/loginPage';
 
 /**
- * workspace#145-chat-message-edit, US4 (AC10): edits travel between Element and the web client.
+ * Editing a chat message, US4: edits travel between Element and the web client.
  *
  * AS1: an Element-shaped replacement (top-level " * …" fallback, HTML formatted_body, m.new_content,
  *      empty m.mentions, m.relates_to m.replace) sent through the Matrix API shows in place, with the

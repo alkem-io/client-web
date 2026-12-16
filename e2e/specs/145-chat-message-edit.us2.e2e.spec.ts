@@ -4,7 +4,7 @@ import { type Browser, type BrowserContext, expect, type Page, test } from '@pla
 
 /**
  * @forge-acceptance
- * Acceptance walk: workspace#145 US2 — an edit is quiet for everyone else.
+ * Acceptance walk, US2: an edit is quiet for everyone else.
  *
  * Three accounts on a local stack: SENDER edits its own messages through the chat popup; RECEIVER is watched in two
  * contexts at once — one with the popup open on the conversation list (no thread selected), one with the popup closed

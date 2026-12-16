@@ -294,7 +294,9 @@ export function ChatMessageBubble({
                   content={message.content}
                   className="text-body [&_p]:mb-1 [&_p]:whitespace-pre-line [&_p]:text-foreground [&_p:last-child]:mb-0"
                 />
-                {message.editedAtMs && <span className="text-caption text-muted-foreground">{t('edit.edited')}</span>}
+                {message.editedAtMs !== undefined && (
+                  <span className="text-caption text-muted-foreground">{t('edit.edited')}</span>
+                )}
               </div>
             )}
           {!hasAttachments && replyAction}
