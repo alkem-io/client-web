@@ -113,3 +113,16 @@ it('still submits written text alongside saved references', async () => {
   await userEvent.click(screen.getByRole('button', { name: settings.wizard.create }));
   expect(props.onSubmitKnowledge).toHaveBeenCalledOnce();
 });
+
+it('shows the written-knowledge example as help, outside the Post fields', () => {
+  renderView({ step: 'addKnowledge', posts: [{ title: '', description: '' }] });
+  expect(screen.getByText(settings.wizard.addKnowledge.exampleTitle)).toBeInTheDocument();
+  expect(screen.getByText(/Tip: Create a structured and specific text/)).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: settings.wizard.addKnowledge.postTitle })).toHaveValue('');
+  expect(screen.getByRole('button', { name: settings.wizard.create })).toBeDisabled();
+});
+
+it('does not create a Post that has a title but no content', () => {
+  renderView({ step: 'addKnowledge', posts: [{ title: 'Background', description: '' }] });
+  expect(screen.getByRole('button', { name: settings.wizard.create })).toBeDisabled();
+});

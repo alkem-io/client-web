@@ -23,6 +23,10 @@ import { uploadNativeAvatar } from '@/main/crdPages/utils/uploadNativeFile';
 import { OPENAI_MODEL_OPTIONS, PROVIDER_DEFAULT_MODEL } from '../settings/settings/vcSettingsMapper';
 import { mapNativeWizardSpaces } from './vcCreationWizardMapper';
 
+/** Only a Post with a title and written content is created: an empty one would index nothing but its title. */
+const isCompletePost = (post: { title: string; description: string }) =>
+  post.title.trim().length >= 3 && post.description.trim().length > 0;
+
 const ENGINE_MAP: Record<VcWizardEngine, string> = {
   expert: 'expert',
   genericOpenai: 'generic',
@@ -47,12 +51,7 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
   const [selectedPath, setSelectedPath] = useState<'writtenKnowledge' | 'existingSpace' | 'external'>();
   const [avatarFile, setAvatarFile] = useState<File>();
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string>();
-  const [posts, setPosts] = useState(() => [
-    {
-      title: t('wizard.addKnowledge.exampleTitle'),
-      description: t('wizard.addKnowledge.exampleDescription'),
-    },
-  ]);
+  const [posts, setPosts] = useState([{ title: '', description: '' }]);
   const [documents, setDocuments] = useState<VcWizardDocument[]>([]);
   const [externalConfig, setExternalConfig] = useState<VcWizardExternalConfig>({
     engine: 'genericOpenai',
@@ -192,31 +191,29 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
   };
 
   const onSubmitKnowledge = async () => {
-    const initialPosts = posts
-      .filter(post => post.title.trim().length >= 3)
-      .map(post => ({
-        v: 1,
-        root: 'post',
-        nodes: [
-          {
-            key: 'post',
-            type: 'post',
-            parent: null,
-            attributes: [],
-            profile: { display_name: post.title, description: post.description },
-            data: { content_kind: 'text', comments_enabled: false, settings: {}, response_policy: {} },
-          },
-        ],
-        choiceSets: [],
-        labels: [],
-        references: [],
-        links: [],
-        defaults: [],
-        files: [],
-        assets: {},
-        artifacts: {},
-        bindings: { assets: {}, documents: {} },
-      }));
+    const initialPosts = posts.filter(isCompletePost).map(post => ({
+      v: 1,
+      root: 'post',
+      nodes: [
+        {
+          key: 'post',
+          type: 'post',
+          parent: null,
+          attributes: [],
+          profile: { display_name: post.title, description: post.description },
+          data: { content_kind: 'text', comments_enabled: false, settings: {}, response_policy: {} },
+        },
+      ],
+      choiceSets: [],
+      labels: [],
+      references: [],
+      links: [],
+      defaults: [],
+      files: [],
+      assets: {},
+      artifacts: {},
+      bindings: { assets: {}, documents: {} },
+    }));
     const links = documents
       .filter(doc => doc.name.trim() && doc.url.trim())
       .map(doc => ({ title: doc.name, uri: doc.url }));

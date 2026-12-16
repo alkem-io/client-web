@@ -301,3 +301,44 @@ it('preserves reference-only creation in the submission handler without inventin
   );
   expect(result.current.createdVc?.id).toBe('vc-1');
 });
+
+describe('written knowledge', () => {
+  const submittedPosts = () => {
+    const input = createAgent.mock.calls[createAgent.mock.calls.length - 1][0] as {
+      variables: { blueprint: { nodes: { data: { posts: { nodes: { profile: object }[] }[] } }[] } };
+    };
+    return input.variables.blueprint.nodes[0].data.posts.map(post => post.nodes[0].profile);
+  };
+
+  it('starts with an empty Post, so the example is never part of its content', () => {
+    const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+    expect(result.current.posts).toEqual([{ title: '', description: '' }]);
+  });
+
+  it('creates the Post with only what the user typed', async () => {
+    const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+    act(() => result.current.onChangeIdentity({ name: 'Guide' }));
+    // Typing adds to whatever the fields already hold.
+    const [first] = result.current.posts;
+    act(() =>
+      result.current.onChangePosts([
+        { title: `${first.title}About us`, description: `${first.description}We build things.` },
+      ])
+    );
+    await act(() => result.current.onSubmitKnowledge());
+    expect(submittedPosts()).toEqual([{ display_name: 'About us', description: 'We build things.' }]);
+    expect(JSON.stringify(createAgent.mock.calls[createAgent.mock.calls.length - 1][0])).not.toContain('example');
+  });
+
+  it('does not submit a Post whose content is empty', async () => {
+    const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+    act(() =>
+      result.current.onChangePosts([
+        { title: 'Governance', description: 'Steward owned.' },
+        { title: 'Only a title', description: '  ' },
+      ])
+    );
+    await act(() => result.current.onSubmitKnowledge());
+    expect(submittedPosts()).toEqual([{ display_name: 'Governance', description: 'Steward owned.' }]);
+  });
+});
