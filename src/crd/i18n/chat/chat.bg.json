@@ -26,9 +26,20 @@
     "createGroup": "Започване на групов чат",
     "removeAria": "Премахване на {{name}}"
   },
+  "roomName": {
+    "two": "{{first}} и {{second}}",
+    "more_one": "{{first}} и още {{count}}",
+    "more_other": "{{first}} и още {{count}}",
+    "inviting": "Покана към {{names}}",
+    "empty": "Празен чат",
+    "emptyWas": "Празен чат (преди {{name}})"
+  },
   "group": {
     "settings": "Настройки на групата",
     "nameLabel": "Име на групата",
+    "nameHint": "Без име групата показва имената на членовете си",
+    "nameLengthError": "Използвайте от 3 до 128 знака или оставете полето празно",
+    "namePhotoError": "Група със снимка трябва да има име",
     "members": "Членове",
     "addPlaceholder": "Добавяне на хора…",
     "noResults": "Няма намерени хора",

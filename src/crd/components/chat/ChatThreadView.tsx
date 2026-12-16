@@ -62,6 +62,8 @@ type ChatThreadViewProps = {
   onDraftChange?: (value: string) => void;
   /** `@`-lookup for the composer; omit for a plain composer (1:1 and guidance threads). */
   mentionSearch?: CrdMentionSearch;
+  /** The last send was stopped because a mention is not a picked person: the composer asks to pick it again. */
+  mentionUnresolved?: boolean;
   onSendMessage?: (content: string) => void;
   /** Whether the reader is at the latest message; false once they scroll up to read older ones. */
   onFollowingChange?: (following: boolean) => void;
@@ -129,6 +131,7 @@ export function ChatThreadView({
   draft,
   onDraftChange,
   mentionSearch,
+  mentionUnresolved,
   onSendMessage,
   onFollowingChange,
   onAddReaction,
@@ -457,6 +460,7 @@ export function ChatThreadView({
             onValueChange={onDraftChange}
             mentionSearch={mentionSearch}
             submitLabel={editTarget ? t('edit.save') : undefined}
+            mentionUnresolved={mentionUnresolved}
             attachmentsEnabled={attachmentsEnabled && !editTarget}
             attachments={attachments}
             onAttachFiles={onAttachFiles}

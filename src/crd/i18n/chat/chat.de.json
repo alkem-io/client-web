@@ -26,9 +26,20 @@
     "createGroup": "Gruppenchat starten",
     "removeAria": "{{name}} entfernen"
   },
+  "roomName": {
+    "two": "{{first}} und {{second}}",
+    "more_one": "{{first}} und {{count}} weitere Person",
+    "more_other": "{{first}} und {{count}} weitere Personen",
+    "inviting": "Einladung an {{names}}",
+    "empty": "Leerer Chat",
+    "emptyWas": "Leerer Chat (zuvor {{name}})"
+  },
   "group": {
     "settings": "Gruppeneinstellungen",
     "nameLabel": "Gruppenname",
+    "nameHint": "Ohne Namen zeigt die Gruppe die Namen ihrer Mitglieder",
+    "nameLengthError": "Verwende 3 bis 128 Zeichen oder lass das Feld leer",
+    "namePhotoError": "Eine Gruppe mit Foto braucht einen Namen",
     "members": "Mitglieder",
     "addPlaceholder": "Personen hinzufügen…",
     "noResults": "Keine Personen gefunden",

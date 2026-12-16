@@ -428,7 +428,7 @@ test('AS2 + AS4: edit mode, and Esc or Cancel editing restore the draft', async 
   log('US1-AS2/AS4', seen.join('; '));
 });
 
-test('AS2: a mention is part of the text being edited', async () => {
+test('AS2: a mention is edited as a mention and stays one', async () => {
   await open.sender(GROUP);
   const token = text('mention');
   await composer(sender.page).click();
@@ -452,7 +452,11 @@ test('AS2: a mention is part of the text being edited', async () => {
   await expect(row).toContainText('fixed');
   const puts = editPuts(sender).slice(before);
   expect(puts).toHaveLength(1);
-  expect(puts[0].body).not.toContain('m.mentions');
+  // The edit names the person it mentions in the new content, as a new message does, and tells nobody at the top level.
+  const sent = JSON.parse(puts[0].body);
+  expect(sent['m.mentions']).toBeUndefined();
+  expect(sent['m.new_content']['m.mentions'].user_ids).toHaveLength(1);
+  expect(sent['m.new_content'].formatted_body).toContain('https://matrix.to/#/');
   await evidence(sender.page, 'AS2-mention-after-save');
   log('US1-AS2-mention', `edit mode composer value '${value}'; after save row shows the mention + 'fixed' + Edited; PUT ${puts[0].body}`);
 });

@@ -8,12 +8,12 @@ type View = {
   onAttachFiles: (files: File[]) => void;
   onReply?: (messageId: string) => void;
   onCancelReply: () => void;
+  onDraftChange: (value: string) => void;
   replyTarget?: { id: string };
   onEdit?: (messageId: string) => void;
   editTarget?: { id: string };
   onCancelEdit: () => void;
   draft?: string;
-  onDraftChange: (value: string) => void;
   attachments?: { id: string }[];
   onRemoveAttachment: (id: string) => void;
   newTabLinks?: string;
@@ -89,6 +89,30 @@ describe('links in messages', () => {
 });
 
 describe('native conversation composer', () => {
+  it('tells the host of a draft the reader changes, and not of one put back after a refused send', async () => {
+    const onDraftChange = vi.fn();
+    render(
+      <ConversationThread
+        conversationId="conversation"
+        roomId="room"
+        attachmentsAllowed={false}
+        messages={[]}
+        messagesLoading={false}
+        sendEvent={vi.fn().mockResolvedValue(false)}
+        onDraftChange={onDraftChange}
+      />
+    );
+    await act(async () => {
+      await renderedView().onSendMessage('hi');
+    });
+    expect(drafts.set).toHaveBeenCalledExactlyOnceWith('conversation', 'hi');
+    expect(onDraftChange).not.toHaveBeenCalled();
+
+    act(() => renderedView().onDraftChange('hi there'));
+    expect(drafts.set).toHaveBeenLastCalledWith('conversation', 'hi there');
+    expect(onDraftChange).toHaveBeenCalledExactlyOnceWith('hi there');
+  });
+
   it.each([true, false])('waits for native text acknowledgement before uploading a file (%s)', async confirmed => {
     let acknowledge!: (accepted: boolean) => void;
     const pending = new Promise<boolean>(resolve => {
@@ -372,7 +396,7 @@ describe('edits', () => {
     const view = render(<ConversationThread {...all} />);
     const rerender = (next: Partial<Parameters<typeof ConversationThread>[0]>) =>
       view.rerender(<ConversationThread {...all} {...next} />);
-    return { send: all.sendEvent, rerender };
+    return { send: all.sendEvent, rerender, unmount: view.unmount };
   };
   const editHello = () => {
     act(() => renderedView().onEdit?.('$hello'));
@@ -411,12 +435,26 @@ describe('edits', () => {
     expect(renderedView().editTarget).toBeUndefined();
   });
 
-  it('picking the same mention again is an unchanged edit', async () => {
-    const mention = message('$mention', 'hi [@Ann](/user/ann)', true);
-    const { send } = renderThread({ messages: [...messages, mention] });
+  it('editing a message puts its mentions back in the composer, and saving it unchanged sends nothing', async () => {
+    const ann = '11111111-2222-3333-4444-555555555555';
+    const mention: ChatMessage = {
+      ...message('$mention', 'hi @Ann and @Bo', true),
+      formattedBody: `hi <a href="https://matrix.to/#/@${ann}:hs">Ann</a> and <a href="https://matrix.to/#/@bo:hs">Bo</a>`,
+      // Only a person the message declares is a mention: the anchor to Bo is a link.
+      mentions: { [`@${ann}:hs`]: { name: 'Ann' } },
+    };
+    // A thread that offers no mentions edits the message as the text it reads as.
+    const plain = renderThread({ messages: [...messages, mention] });
     act(() => renderedView().onEdit?.('$mention'));
+    expect(renderedView().draft).toBe('hi @Ann and @Bo');
+    plain.unmount();
+
+    const { send } = renderThread({ messages: [...messages, mention], mentionSearch: vi.fn() });
+    act(() => renderedView().onEdit?.('$mention'));
+    expect(renderedView().draft).toBe(`hi [@Ann](${ann}) and @Bo`);
+
     await act(async () => {
-      await renderedView().onSendMessage('hi [@Ann](/user/ann#alkemio-mention=11111111-2222-3333-4444-555555555555)');
+      await renderedView().onSendMessage(`hi [@Ann](${ann}) and @Bo`);
     });
     expect(send).not.toHaveBeenCalled();
     expect(renderedView().editTarget).toBeUndefined();

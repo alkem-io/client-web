@@ -132,9 +132,12 @@ export const useConversationView = (
     message: string,
     attachmentUpload?: UploadedRoomAttachment,
     replyToEventId?: string,
-    /** Matrix ids of the people the message mentions; sent as `m.mentions`, the only place the server reads them. */
-    mentionedUserIds: readonly string[] = [],
-    /** The message this text replaces: an edit carries no media, no reply and no `m.mentions`. */
+    /**
+     * Set when the message mentions someone: the message as HTML with each mention a `matrix.to` anchor, and
+     * the Matrix ids of the people mentioned, sent as `m.mentions`, the only place the server reads them.
+     */
+    mention?: { formattedBody: string; userIds: readonly string[] },
+    /** The message this text replaces: an edit carries no media and no reply. */
     replacesEventId?: string
   ) => {
     const text = message.trim();
@@ -149,7 +152,7 @@ export const useConversationView = (
       text,
       replyToEventId,
       attachmentUpload?.externalReference,
-      mentionedUserIds,
+      mention?.formattedBody,
       replacesEventId,
     ]);
     let attempt = pendingText.current;
@@ -166,17 +169,23 @@ export const useConversationView = (
         url: attachmentUpload.externalReference,
         filename: attachmentUpload.displayName,
       };
+      const textContent = {
+        msgtype: TEXT,
+        ...(mention && { format: 'org.matrix.custom.html' as const, formatted_body: mention.formattedBody }),
+      };
+      const mentions = mention && { 'm.mentions': { user_ids: [...mention.userIds] } };
+      // An edit names its mentions in the new content only: the top level is for people newly told, and an edit tells nobody.
       const content = replacesEventId
         ? {
             msgtype: TEXT,
             body: `* ${text}`,
-            'm.new_content': { msgtype: TEXT, body: text },
+            'm.new_content': { ...textContent, body: text, ...mentions },
             'm.relates_to': { rel_type: REPLACE, event_id: replacesEventId },
           }
         : {
-            ...(media ?? { msgtype: TEXT }),
+            ...(media ?? textContent),
             body: text,
-            ...(mentionedUserIds.length > 0 && { 'm.mentions': { user_ids: [...mentionedUserIds] } }),
+            ...mentions,
             ...(replyToEventId ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyToEventId } } } : {}),
           };
       await sendDirect(

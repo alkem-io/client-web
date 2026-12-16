@@ -260,6 +260,73 @@ describe('projectMessages', () => {
   });
 });
 
+describe('the html form of a message', () => {
+  const pill = `<a href="https://matrix.to/#/${BOB}">Bob</a>`;
+  const html = (body: string, formatted: string, mentions?: Record<string, unknown>) => ({
+    msgtype: 'm.text',
+    body,
+    format: 'org.matrix.custom.html',
+    formatted_body: formatted,
+    ...(mentions && { 'm.mentions': mentions }),
+  });
+  const richOf = (events: RawEvent[]) =>
+    projectMessages(events, HS).map(({ body, formattedBody, mentionedUserIds, mentionsRoom }) => ({
+      body,
+      formattedBody,
+      mentionedUserIds,
+      mentionsRoom,
+    }));
+
+  it('carries the html, the mentioned people and the room mention', () => {
+    const person = event('m.room.message', html('@Bob hi', `${pill} hi`, { user_ids: [BOB, 7] }));
+    const room = event('m.room.message', html('@room hi', '@room hi', { room: true }));
+    expect(richOf([person, room])).toEqual([
+      { body: '@Bob hi', formattedBody: `${pill} hi`, mentionedUserIds: [BOB], mentionsRoom: false },
+      { body: '@room hi', formattedBody: '@room hi', mentionedUserIds: [], mentionsRoom: true },
+    ]);
+  });
+
+  it('carries none of them for a message without the html format', () => {
+    const plain = event('m.room.message', {
+      msgtype: 'm.text',
+      body: 'hi [@Bob](https://x/user/bob)',
+      formatted_body: `${pill} hi`,
+      'm.mentions': { user_ids: [BOB] },
+    });
+    expect(richOf([plain])).toEqual([
+      {
+        body: 'hi [@Bob](https://x/user/bob)',
+        formattedBody: undefined,
+        mentionedUserIds: undefined,
+        mentionsRoom: undefined,
+      },
+    ]);
+  });
+
+  it('an edit replaces all of them with those of its new content', () => {
+    const original = event('m.room.message', html('@Bob hi', `${pill} hi`, { user_ids: [BOB] }));
+    const toPlain = event('m.room.message', {
+      msgtype: 'm.text',
+      body: '* hello',
+      'm.new_content': { msgtype: 'm.text', body: 'hello' },
+      'm.relates_to': { rel_type: 'm.replace', event_id: original.eventId },
+    });
+    expect(richOf([original, toPlain])).toEqual([
+      { body: 'hello', formattedBody: undefined, mentionedUserIds: undefined, mentionsRoom: undefined },
+    ]);
+
+    const plain = event('m.room.message', { msgtype: 'm.text', body: 'hello' });
+    const toHtml = event('m.room.message', {
+      ...html('* @Bob hi', `* ${pill} hi`, { user_ids: [ALICE] }),
+      'm.new_content': html('@Bob hi', `${pill} hi`, { user_ids: [BOB] }),
+      'm.relates_to': { rel_type: 'm.replace', event_id: plain.eventId },
+    });
+    expect(richOf([plain, toHtml])).toEqual([
+      { body: '@Bob hi', formattedBody: `${pill} hi`, mentionedUserIds: [BOB], mentionsRoom: false },
+    ]);
+  });
+});
+
 describe('lastMessageOf', () => {
   it('returns the newest non-blank message, ignoring reactions and blanks after it', () => {
     const text = event('m.room.message', { msgtype: 'm.text', body: 'latest' });

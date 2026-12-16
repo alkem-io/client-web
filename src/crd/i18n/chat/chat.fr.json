@@ -26,9 +26,20 @@
     "createGroup": "Démarrer la discussion de groupe",
     "removeAria": "Supprimer {{name}}"
   },
+  "roomName": {
+    "two": "{{first}} et {{second}}",
+    "more_one": "{{first}} et {{count}} autre",
+    "more_other": "{{first}} et {{count}} autres",
+    "inviting": "Invitation de {{names}}",
+    "empty": "Chat vide",
+    "emptyWas": "Chat vide (anciennement {{name}})"
+  },
   "group": {
     "settings": "Paramètres du groupe",
     "nameLabel": "Nom du groupe",
+    "nameHint": "Sans nom, le groupe affiche les noms de ses membres",
+    "nameLengthError": "Utilisez 3 à 128 caractères, ou laissez le champ vide",
+    "namePhotoError": "Un groupe avec une photo doit avoir un nom",
     "members": "Membres",
     "addPlaceholder": "Ajouter des personnes…",
     "noResults": "Aucune personne trouvée",

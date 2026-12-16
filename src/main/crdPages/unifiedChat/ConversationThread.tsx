@@ -3,22 +3,15 @@ import { type ComponentProps, useRef, useState } from 'react';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { ChatThreadView } from '@/crd/components/chat/ChatThreadView';
 import type { ChatMessage } from '@/crd/components/chat/types';
-import { readDraftMentions } from '@/crd/components/comment/mentionMarkup';
+import { draftOfMessage } from '@/crd/components/comment/mentionMarkup';
 import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
+import { actorIdOf } from '@/main/userMessaging/matrix/matrixEvents';
 import { type SendEvent, useConversationAttachments } from './attachments/useConversationAttachments';
 import { useConversationStorageConfig } from './attachments/useConversationStorageConfig';
 
 type Props = Omit<
   ComponentProps<typeof ChatThreadView>,
-  | 'onSendMessage'
-  | 'onReply'
-  | 'replyTarget'
-  | 'onCancelReply'
-  | 'onEdit'
-  | 'editTarget'
-  | 'onCancelEdit'
-  | 'draft'
-  | 'onDraftChange'
+  'onSendMessage' | 'onReply' | 'replyTarget' | 'onCancelReply' | 'onEdit' | 'editTarget' | 'onCancelEdit' | 'draft'
 > & {
   conversationId: string;
   roomId: string | undefined;
@@ -82,12 +75,19 @@ export function ConversationThread({
   // A message that has gone from the thread is no longer replied to.
   const replyTarget = replyEnabled ? shown.find(message => message.id === replyToEventId) : undefined;
   // The edited text is held apart from the conversation draft, which it never overwrites.
-  const [editing, setEditing] = useState<{ id: string; text: string }>();
+  // `initial` is the draft the edit started from, to tell an edit that changes nothing.
+  const [editing, setEditing] = useState<{ id: string; text: string; initial: string }>();
   // A message that has gone from the thread is no longer edited.
   const editTarget = editing && shown.find(message => message.id === editing.id);
   const chooseEdit = (messageId: string) => {
     chooseReply(undefined);
-    setEditing({ id: messageId, text: shown.find(message => message.id === messageId)?.content ?? '' });
+    const message = shown.find(candidate => candidate.id === messageId);
+    // The people the message mentions go back into the composer as mentions, so saving keeps them.
+    // Only where the composer offers mentions: elsewhere a mention is sent as the text it reads as.
+    const initial = draftOfMessage(message?.content ?? '', view.mentionSearch && message?.formattedBody, userId =>
+      message?.mentions && userId in message.mentions ? actorIdOf(userId) : undefined
+    );
+    setEditing({ id: messageId, text: initial, initial });
   };
 
   // The draft and the reply leave the composer together and, when the send is not confirmed, come back
@@ -135,9 +135,12 @@ export function ConversationThread({
       editTarget={editTarget}
       onCancelEdit={() => setEditing(undefined)}
       draft={editTarget ? editing?.text : getDraft(conversationId)}
-      onDraftChange={value =>
-        editTarget ? setEditing({ id: editTarget.id, text: value }) : setDraft(conversationId, value)
-      }
+      // The host hears of the reader's own changes only, never of a draft put back after a send.
+      onDraftChange={value => {
+        if (editing && editTarget) setEditing({ ...editing, text: value });
+        else setDraft(conversationId, value);
+        view.onDraftChange?.(value);
+      }}
       onSendMessage={text => {
         if (!editTarget) {
           return files.send(
@@ -146,9 +149,8 @@ export function ConversationThread({
             () => {}
           );
         }
-        // An edit ends when the server confirms it; one that changes nothing is not sent. A mention picked
-        // again carries a draft marker the message never does, so the comparison is made without it.
-        if (readDraftMentions(text).body.trim() === editTarget.content.trim()) return setEditing(undefined);
+        // An edit ends when the server confirms it; one that changes nothing is not sent.
+        if (text.trim() === editing?.initial.trim()) return setEditing(undefined);
         return sendEvent(text, undefined, undefined, editTarget.id).then(confirmed => {
           // An edit the reader chose while this one was being saved stands.
           if (confirmed) setEditing(current => (current?.id === editTarget.id ? undefined : current));

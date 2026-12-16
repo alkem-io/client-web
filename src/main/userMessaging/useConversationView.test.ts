@@ -257,9 +257,9 @@ describe('useConversationView — edits', () => {
     const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
 
     await act(async () => {
-      expect(await result.current.handleSendMessage(' fixed ', undefined, undefined, [], '$orig')).toBe(false);
-      expect(await result.current.handleSendMessage(' fixed ', undefined, undefined, [], '$orig')).toBe(true);
-      expect(await result.current.handleSendMessage(' fixed ', undefined, undefined, [], '$other')).toBe(true);
+      expect(await result.current.handleSendMessage(' fixed ', undefined, undefined, undefined, '$orig')).toBe(false);
+      expect(await result.current.handleSendMessage(' fixed ', undefined, undefined, undefined, '$orig')).toBe(true);
+      expect(await result.current.handleSendMessage(' fixed ', undefined, undefined, undefined, '$other')).toBe(true);
     });
 
     const content = {
@@ -274,6 +274,28 @@ describe('useConversationView — edits', () => {
     ]);
     expect(sendEventMock.mock.calls[2]?.[3]).toBe('edit-2');
     expect(JSON.stringify(sendEventMock.mock.calls)).not.toMatch(/m\.mentions|m\.in_reply_to/);
+  });
+
+  it('an edit names the people it mentions in the new content only', async () => {
+    const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
+    const mention = { formattedBody: 'hi <a href="https://matrix.to/#/@ann:hs">Ann</a>', userIds: ['@ann:hs'] };
+
+    await act(async () => {
+      expect(await result.current.handleSendMessage('hi @Ann', undefined, undefined, mention, '$orig')).toBe(true);
+    });
+
+    expect(sendEventMock.mock.calls[0]?.[2]).toEqual({
+      msgtype: 'm.text',
+      body: '* hi @Ann',
+      'm.new_content': {
+        msgtype: 'm.text',
+        format: 'org.matrix.custom.html',
+        formatted_body: mention.formattedBody,
+        body: 'hi @Ann',
+        'm.mentions': { user_ids: ['@ann:hs'] },
+      },
+      'm.relates_to': { rel_type: 'm.replace', event_id: '$orig' },
+    });
   });
 });
 
@@ -295,30 +317,53 @@ describe('useConversationView — writes use the native Matrix API', () => {
     );
   });
 
-  it('a group message names its mentioned members in m.mentions, as a comment does', async () => {
+  const pill = '<a href="https://matrix.to/#/@ann-id:hs">Ann</a>';
+  const mention = { formattedBody: `hi ${pill}`, userIds: ['@ann-id:hs'] };
+  const mentioned = {
+    format: 'org.matrix.custom.html',
+    formatted_body: `hi ${pill}`,
+    'm.mentions': { user_ids: ['@ann-id:hs'] },
+  };
+
+  it('a group message with a mention carries the rich form and the mention set, as a comment does', async () => {
     const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
 
     await act(async () => {
-      await result.current.handleSendMessage('hi [@Ann](https://x/user/ann)', undefined, undefined, ['@ann-id:hs']);
+      await result.current.handleSendMessage('hi @Ann', undefined, undefined, mention);
     });
 
     expect(sendEventMock).toHaveBeenCalledWith(
       '!matrix-room-1',
       'm.room.message',
-      { msgtype: 'm.text', body: 'hi [@Ann](https://x/user/ann)', 'm.mentions': { user_ids: ['@ann-id:hs'] } },
+      { msgtype: 'm.text', body: 'hi @Ann', ...mentioned },
       'txn-1'
     );
+  });
+
+  it('a reply with a mention keeps its relation', async () => {
+    const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
+
+    await act(async () => {
+      await result.current.handleSendMessage('hi @Ann', undefined, '$parent', mention);
+    });
+
+    expect(sendEventMock.mock.lastCall?.[2]).toEqual({
+      msgtype: 'm.text',
+      body: 'hi @Ann',
+      ...mentioned,
+      'm.relates_to': { 'm.in_reply_to': { event_id: '$parent' } },
+    });
   });
 
   it('uses a fresh transaction if the mention list changes before retry', async () => {
     vi.spyOn(matrixClient, 'makeTxnId').mockReturnValueOnce('before-lookup').mockReturnValue('with-mention');
     sendEventMock.mockRejectedValueOnce(new Error('connection lost'));
     const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
-    const text = 'hi [@Ann](https://x/user/ann)';
+    const text = 'hi @Ann';
 
     await act(async () => {
       expect(await result.current.handleSendMessage(text)).toBe(false);
-      expect(await result.current.handleSendMessage(text, undefined, undefined, ['@ann-id:hs'])).toBe(true);
+      expect(await result.current.handleSendMessage(text, undefined, undefined, mention)).toBe(true);
     });
 
     expect(sendEventMock.mock.calls.map(args => args[3])).toEqual(['before-lookup', 'with-mention']);

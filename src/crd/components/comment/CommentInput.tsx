@@ -27,7 +27,15 @@ import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { MentionSuggestionItem } from './MentionSuggestionItem';
-import { countMentionsOf, MENTION_MARKUP, mapPlainIndexToMarkupIndex, mentionsAsPlainText } from './mentionMarkup';
+import {
+  countMentionsOf,
+  escapeMentionName,
+  MENTION_MARKUP,
+  MENTION_REGEX,
+  mapPlainIndexToMarkupIndex,
+  mentionsAsPlainText,
+  unescapeMentionName,
+} from './mentionMarkup';
 import type { CommentAuthor, ComposerAttachment, CrdMentionSearch, CrdMentionSuggestion } from './types';
 
 type CommentInputProps = {
@@ -60,6 +68,11 @@ type CommentInputProps = {
    * surface that can't provide a contributor search).
    */
   mentionSearch?: CrdMentionSearch;
+  /**
+   * The last send was stopped because a mention in the text is not a person picked
+   * from the list. Says so under the composer, asking for it to be picked again.
+   */
+  mentionUnresolved?: boolean;
   /**
    * When true, focus the textarea and scroll it into view on mount. Used by the
    * per-comment reply input: it renders at the end of the parent's reply group,
@@ -179,6 +192,7 @@ export function CommentInput({
   value,
   onValueChange,
   mentionSearch,
+  mentionUnresolved,
   autoFocus,
   refocusAfterSubmit,
   attachmentsEnabled = false,
@@ -371,7 +385,7 @@ export function CommentInput({
     callback(
       results.map(suggestion => ({
         id: suggestion.id,
-        display: suggestion.displayName,
+        display: escapeMentionName(suggestion.displayName),
         avatarUrl: suggestion.avatarUrl,
         city: suggestion.city,
         country: suggestion.country,
@@ -545,7 +559,8 @@ export function CommentInput({
                   data={handleMentionSearch}
                   appendSpaceOnAdd={true}
                   markup={MENTION_MARKUP}
-                  displayTransform={(_id, display) => `@${display}`}
+                  regex={MENTION_REGEX}
+                  displayTransform={(_id, display) => `@${unescapeMentionName(display)}`}
                   style={mentionStyle}
                   renderSuggestion={(suggestion, _search, _highlighted, _index, focused) => (
                     <MentionSuggestionItem suggestion={suggestion as EnrichedSuggestion} focused={focused} />
@@ -647,10 +662,17 @@ export function CommentInput({
           </div>
         )}
 
-        {attachmentsEnabled && attachmentError && (
+        {mentionUnresolved ? (
           <p role="alert" className="mt-1 text-caption text-destructive">
-            {attachmentError}
+            {t('comments.mentionUnresolved')}
           </p>
+        ) : (
+          attachmentsEnabled &&
+          attachmentError && (
+            <p role="alert" className="mt-1 text-caption text-destructive">
+              {attachmentError}
+            </p>
+          )
         )}
       </div>
     </div>

@@ -204,6 +204,8 @@ const replyToOf = (
     authorName: parent.sender?.displayName,
     // A file sent without text is quoted by its name.
     excerpt: parent.message || parent.attachments[0]?.displayName,
+    formattedBody: parent.formattedBody,
+    mentions: parent.mentions,
   };
 };
 
@@ -221,6 +223,8 @@ export const mapMessageToChatMessage = (message: ConversationMessage, options: M
         }
       : undefined,
   content: message.message,
+  formattedBody: message.formattedBody,
+  mentions: message.mentions,
   timestampMs: message.timestamp,
   reactions: mapReactionsToCommentReactions(message.reactions, options.currentUserId),
   attachments: message.attachments,

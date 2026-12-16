@@ -1032,6 +1032,7 @@
     "deleteConfirmDescription": "Voulez-vous vraiment supprimer ce commentaire ?",
     "addComment": "Ajouter un commentaire...",
     "mention": "Mentionner quelqu'un",
+    "mentionUnresolved": "Une mention de ce message n’est pas reconnue. Supprimez-la et choisissez à nouveau la personne dans la liste.",
     "mentionVirtualContributor": "IA",
     "send": "Envoyer",
     "charCount": "{{count}}/{{max}}",

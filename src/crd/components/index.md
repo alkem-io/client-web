@@ -30,6 +30,14 @@ Truncated text with expand/collapse toggle.
 
 Renders sanitized HTML with Tailwind prose classes.
 
+### MessageHtml (`common/MessageHtml.tsx`)
+
+Renders the HTML form of a chat message or comment through a narrow sanitising schema (text formatting, lists, quotes, code, tables, web and mail links); an anchor to a person the message declares it mentions becomes a `MentionChip`.
+
+### MentionChip (`comment/MentionChip.tsx`)
+
+A mention of a person inside a message: `@name`, linked to the profile when one is given.
+
 ### ContentBlock (`common/ContentBlock.tsx`)
 
 Generic block with optional accent border, title, actions slot, and children.

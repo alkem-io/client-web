@@ -8,6 +8,7 @@ import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrent
 import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
 import { uploadNativeRoomMedia } from '@/main/userMessaging/matrix/nativeRoomMedia';
 import type { ConversationMember } from '@/main/userMessaging/models';
+import { groupNameIssue } from './groupName';
 import { useChatRecipientDirectory } from './useChatRecipientDirectory';
 
 type GroupInitialValues = {
@@ -32,6 +33,12 @@ export const useGroupSettings = (
   const [searchQuery, setSearchQuery] = useState('');
   const [terms, setTerms] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // The name as edited so far, re-seeded whenever the dialog (re)opens for a conversation.
+  const [name, setName] = useState(initial.displayName);
+  useEffect(() => {
+    if (open) setName(initial.displayName);
+  }, [open, initial.displayName]);
 
   // Avatar (pending until Save)
   const [avatar, setAvatar] = useState<{ mxc: string; preview: string }>();
@@ -160,6 +167,8 @@ export const useGroupSettings = (
     }
   };
 
+  const avatarUrl = avatar?.preview ?? initial.avatarUrl;
+
   return {
     open,
     openDialog,
@@ -170,10 +179,14 @@ export const useGroupSettings = (
     loading: loading || searchPending,
     onAddMember,
     onRemoveMember,
+    name,
+    onNameChange: setName,
+    // A group with a photo, saved or pending, must keep a name.
+    nameIssue: groupNameIssue(name, Boolean(avatarUrl)),
     onSave,
     saving,
     // avatar
-    avatarUrl: avatar?.preview ?? initial.avatarUrl,
+    avatarUrl,
     avatarDirty: Boolean(avatar),
     isUploadingAvatar,
     onAvatarFileSelected,

@@ -1,4 +1,5 @@
 import type { ActorType } from '@/core/apollo/generated/graphql-schema';
+import type { MessageMentions } from '@/crd/components/common/MessageHtml';
 import {
   type ConversationMember,
   type ConversationMessage,
@@ -21,6 +22,8 @@ type MappingContext = {
   readonly members: readonly ConversationMember[];
   /** Profiles looked up for senders who are no longer members. */
   readonly otherProfiles: ReadonlyMap<string, SenderProfile>;
+  /** Profiles looked up for the people the messages mention. */
+  readonly mentionProfiles?: MentionProfiles;
   readonly attachmentBucketId?: string | null;
 };
 
@@ -36,9 +39,31 @@ const senderOf = (matrixUserId: string, context: MappingContext): MessageSender 
   return { id: actorId, displayName: profile?.displayName ?? '', avatarUri: profile?.avatarUri, presence: 'unknown' };
 };
 
+type MentionProfiles = ReadonlyMap<string, Pick<SenderProfile, 'displayName' | 'url'>>;
+
+/** Actor ids of the people the messages declare they mention. */
+const mentionedActorIds = (messages: readonly ParsedMessage[]): string[] => [
+  ...new Set(messages.flatMap(message => message.mentionedUserIds ?? []).map(actorIdOf)),
+];
+
+/** Each person a message declares it mentions, with the actor's current name and profile once looked up. */
+const mentionsOf = (
+  message: Pick<ParsedMessage, 'mentionedUserIds'> | undefined,
+  profiles: MentionProfiles | undefined
+): MessageMentions | undefined =>
+  message?.mentionedUserIds &&
+  Object.fromEntries(
+    message.mentionedUserIds.map(userId => {
+      const profile = profiles?.get(actorIdOf(userId));
+      return [userId, profile && { name: profile.displayName, href: profile.url }];
+    })
+  );
+
 const toConversationMessage = (message: ParsedMessage, context: MappingContext): ConversationMessage => ({
   id: message.eventId,
   message: message.body,
+  formattedBody: message.formattedBody,
+  mentions: mentionsOf(message, context.mentionProfiles),
   timestamp: message.timestamp,
   sender: senderOf(message.sender, context),
   reactions: message.reactions.map(reaction => {
@@ -72,4 +97,4 @@ const nonMemberActorIds = (messages: readonly ParsedMessage[], members: readonly
 };
 
 export type { MappingContext, SenderProfile };
-export { nonMemberActorIds, toConversationMessage };
+export { mentionedActorIds, mentionsOf, nonMemberActorIds, toConversationMessage };
