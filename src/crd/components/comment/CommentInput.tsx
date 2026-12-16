@@ -280,6 +280,13 @@ export function CommentInput({
     const textarea = textareaRef.current;
     if (!textarea) return;
 
+    // With mentions the textarea is stretched over its container, which takes
+    // its height from the text layer. Release the layer's last height first, or
+    // the measurement cannot fall below it and a cleared draft keeps its height.
+    const textLayer = mentionsEnabled ? textarea.previousElementSibling : null;
+    if (textLayer instanceof HTMLElement) {
+      textLayer.style.height = 'auto';
+    }
     textarea.style.height = 'auto';
     const lineHeight = Number.parseInt(window.getComputedStyle(textarea).lineHeight || '20', 10);
     const maxHeight = lineHeight * MAX_ROWS;
@@ -292,8 +299,8 @@ export function CommentInput({
     // previous sibling), and that layer is what gives the field its height.
     // Capping it at the textarea's height keeps the two one surface: the
     // textarea scrolls, and react-mentions scrolls the layer along with it.
-    if (mentionsEnabled && textarea.previousElementSibling instanceof HTMLElement) {
-      textarea.previousElementSibling.style.height = height;
+    if (textLayer instanceof HTMLElement) {
+      textLayer.style.height = height;
     }
   };
 

@@ -769,6 +769,37 @@ describe('CommentInput height', () => {
     expect(textarea.style.overflowY).toBe('hidden');
   });
 
+  test('mentions: shortening or clearing a long draft shrinks the text layer and the textarea', () => {
+    // In a browser the mentions textarea is stretched over its container
+    // (top/bottom 0), and the container takes its height from the text layer.
+    // So the measured height can never fall below the layer's explicit height.
+    vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLTextAreaElement
+    ) {
+      const content = this.value.split('\n').length * LINE_HEIGHT + PADDING;
+      const layer = this.previousElementSibling as HTMLElement | null;
+      const layerHeight = Number.parseFloat(layer?.style.height ?? '') || 0;
+      return Math.max(content, layerHeight);
+    });
+    const props = { onSubmit: vi.fn(), mentionSearch: vi.fn() };
+    const { rerender } = render(<CommentInput {...props} value={longDraft} />);
+
+    const textarea = getTextarea();
+    const highlighter = textarea.previousElementSibling as HTMLElement;
+    expect(textarea.style.height).toBe(MAX_HEIGHT);
+    expect(highlighter.style.height).toBe(MAX_HEIGHT);
+
+    rerender(<CommentInput {...props} value={'one\ntwo'} />);
+    expect(textarea.style.height).toBe(`${2 * LINE_HEIGHT + PADDING}px`);
+    expect(highlighter.style.height).toBe(textarea.style.height);
+    expect(textarea.style.overflowY).toBe('hidden');
+
+    rerender(<CommentInput {...props} value={longDraft} />);
+    rerender(<CommentInput {...props} value="" />);
+    expect(textarea.style.height).toBe(`${LINE_HEIGHT + PADDING}px`);
+    expect(highlighter.style.height).toBe(textarea.style.height);
+  });
+
   test('plain textarea: past five rows it caps its own height and scrolls', () => {
     render(<CommentInput onSubmit={vi.fn()} value={longDraft} />);
 
