@@ -98,6 +98,18 @@ export function VCKnowledgeBaseView({
                   />
                   {t('knowledgeBase.refresh')}
                 </Button>
+                {refresh.refreshInProgress && refresh.onCheckStatus && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={refresh.onCheckStatus}
+                    disabled={refresh.checkingStatus}
+                    aria-busy={refresh.checkingStatus}
+                  >
+                    {t('knowledgeBase.checkStatus')}
+                  </Button>
+                )}
               </>
             )}
             {canAddCallout && (

@@ -9,6 +9,10 @@ export type VcKnowledgeBaseRefresh = {
   lastUpdatedValue?: string;
   /** A refresh is queued or running. */
   refreshInProgress?: boolean;
+  /** A status read is in flight. */
+  checkingStatus?: boolean;
+  /** Reads the refresh status again; offered while a refresh is in progress. */
+  onCheckStatus?: () => void;
   onRefresh: () => void;
   refreshing: boolean;
 };

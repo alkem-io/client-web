@@ -12,6 +12,8 @@ export type MapVcKnowledgeBaseInput = {
   /** Pre-formatted last-ingestion date, or undefined when never run. */
   lastUpdatedValue: string | undefined;
   refreshInProgress: boolean;
+  checkingStatus?: boolean;
+  onCheckStatus?: () => void;
   onRefresh: () => void;
   refreshing: boolean;
   calloutsCount: number;
@@ -34,6 +36,8 @@ export const mapVcKnowledgeBaseToViewProps = (
     canRefresh: input.canRefresh,
     lastUpdatedValue: input.lastUpdatedValue,
     refreshInProgress: input.refreshInProgress,
+    checkingStatus: input.checkingStatus,
+    onCheckStatus: input.onCheckStatus,
     onRefresh: input.onRefresh,
     refreshing: input.refreshing,
   },
