@@ -9,9 +9,7 @@ const useKnowledgeBase = ({ id }: { id: string | undefined }) => {
   const agent = data?.node;
   const canRefresh = Boolean(agent && 'can' in agent && agent.can.privileges.includes('UPDATE'));
   const { refreshKnowledge, loading: ingestLoading } = useRefreshAgentKnowledge();
-  const ingestKnowledge = async () => {
-    if (id && canRefresh) await refreshKnowledge(id);
-  };
+  const ingestKnowledge = async () => Boolean(id && canRefresh && (await refreshKnowledge(id)));
   const unavailable = useKnowledgeUnavailable();
   const updateDescription = async () => {
     unavailable();

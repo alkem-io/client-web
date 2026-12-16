@@ -11,6 +11,7 @@ const baseInput = (overrides: Partial<MapVcKnowledgeBaseInput> = {}): MapVcKnowl
   description: 'Some **knowledge**.',
   canRefresh: true,
   lastUpdatedValue: 'Jun 2, 2026, 10:00 AM',
+  refreshInProgress: false,
   onRefresh: vi.fn(),
   refreshing: false,
   calloutsCount: 3,
@@ -29,6 +30,7 @@ describe('mapVcKnowledgeBaseToViewProps', () => {
     expect(props.refresh).toEqual({
       canRefresh: true,
       lastUpdatedValue: 'Jun 2, 2026, 10:00 AM',
+      refreshInProgress: false,
       onRefresh,
       refreshing: false,
     });
