@@ -3,6 +3,7 @@ import { type ComponentProps, useRef, useState } from 'react';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { ChatThreadView } from '@/crd/components/chat/ChatThreadView';
 import type { ChatMessage } from '@/crd/components/chat/types';
+import { readDraftMentions } from '@/crd/components/comment/mentionMarkup';
 import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
 import { type SendEvent, useConversationAttachments } from './attachments/useConversationAttachments';
 import { useConversationStorageConfig } from './attachments/useConversationStorageConfig';
@@ -145,10 +146,12 @@ export function ConversationThread({
             () => {}
           );
         }
-        // An edit ends when the server confirms it; one that changes nothing is not sent.
-        if (text.trim() === editTarget.content.trim()) return setEditing(undefined);
+        // An edit ends when the server confirms it; one that changes nothing is not sent. A mention picked
+        // again carries a draft marker the message never does, so the comparison is made without it.
+        if (readDraftMentions(text).body.trim() === editTarget.content.trim()) return setEditing(undefined);
         return sendEvent(text, undefined, undefined, editTarget.id).then(confirmed => {
-          if (confirmed) setEditing(undefined);
+          // An edit the reader chose while this one was being saved stands.
+          if (confirmed) setEditing(current => (current?.id === editTarget.id ? undefined : current));
           return confirmed;
         });
       }}

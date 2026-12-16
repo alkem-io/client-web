@@ -411,6 +411,35 @@ describe('edits', () => {
     expect(renderedView().editTarget).toBeUndefined();
   });
 
+  it('picking the same mention again is an unchanged edit', async () => {
+    const mention = message('$mention', 'hi [@Ann](/user/ann)', true);
+    const { send } = renderThread({ messages: [...messages, mention] });
+    act(() => renderedView().onEdit?.('$mention'));
+    await act(async () => {
+      await renderedView().onSendMessage('hi [@Ann](/user/ann#alkemio-mention=11111111-2222-3333-4444-555555555555)');
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(renderedView().editTarget).toBeUndefined();
+  });
+
+  it('a confirmed edit leaves an edit chosen meanwhile in place', async () => {
+    let confirm: (confirmed: boolean) => void = () => {};
+    const sendEvent = vi.fn(() => new Promise<boolean>(resolve => (confirm = resolve)));
+    renderThread({ sendEvent, messages: [...messages, message('$later', 'later', true)] });
+    editHello();
+    let saved: Promise<boolean> | undefined;
+    act(() => {
+      saved = renderedView().onSendMessage('hello world');
+    });
+    act(() => renderedView().onEdit?.('$later'));
+    await act(async () => {
+      confirm(true);
+      await saved;
+    });
+    expect(renderedView().editTarget?.id).toBe('$later');
+    expect(renderedView().draft).toBe('later');
+  });
+
   it('a refused edit stays in edit mode with its text', async () => {
     renderThread({ sendEvent: vi.fn().mockResolvedValue(false) });
     editHello();
