@@ -247,6 +247,13 @@ export const MembershipRequestRowFragmentDoc = gql`
   }
 }
     `;
+export const CalloutsSetKnowledgeBaseFragmentDoc = gql`
+    fragment CalloutsSetKnowledgeBase on GenericNode {
+  id
+  entityType
+  privileges
+}
+    `;
 export const OrganizationProfileSpaceFragmentDoc = gql`
     fragment OrganizationProfileSpace on Space {
   id

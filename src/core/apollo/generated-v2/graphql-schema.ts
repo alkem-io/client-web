@@ -5959,6 +5959,13 @@ export type ResponseCreatedSubscription = {
   };
 };
 
+export type CalloutsSetKnowledgeBaseFragment = {
+  __typename?: 'GenericNode';
+  id: string;
+  entityType: string;
+  privileges: Array<string>;
+};
+
 export type CalloutCreatePostMutationVariables = Exact<{
   input: CreatePostInput;
 }>;
