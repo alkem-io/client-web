@@ -3,6 +3,7 @@ import type { ComponentType, ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { cn } from '@/crd/lib/utils';
+import { Button } from '@/crd/primitives/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,6 +23,8 @@ export type SearchResultSectionProps = {
   activeFilter?: string;
   onFilterChange?: (value: string) => void;
   hasMore: boolean;
+  /** Load the next page when the section's end is in view; otherwise a Load more button loads it on click. */
+  autoLoad: boolean;
   onLoadMore: () => void;
   children: ReactNode;
 };
@@ -36,6 +39,7 @@ export const SearchResultSection = ({
   activeFilter,
   onFilterChange,
   hasMore,
+  autoLoad,
   onLoadMore,
   children,
 }: SearchResultSectionProps) => {
@@ -90,7 +94,14 @@ export const SearchResultSection = ({
         {/* Result grid */}
         <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 list-none p-0 m-0">{children}</ul>
 
-        <EndSentinel onVisible={hasMore ? onLoadMore : undefined} />
+        <EndSentinel onVisible={hasMore && autoLoad ? onLoadMore : undefined} />
+        {hasMore && !autoLoad && (
+          <div className="mt-4 flex justify-center">
+            <Button variant="outline" size="sm" onClick={onLoadMore}>
+              {t('search.loadMore')}
+            </Button>
+          </div>
+        )}
       </div>
     </section>
   );

@@ -634,6 +634,59 @@ describe('CrdSearchOverlay', () => {
     ]);
   });
 
+  it('a section loads automatically until each paged bucket holds four pages', () => {
+    const many = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}${index}`);
+    const narrowed = { search: [bucket('FRAMINGS', many('w', 4).map(document), 'c-whiteboards', 9)] };
+    search.mockImplementation(({ variables }: { variables: { input: { categories: string[]; types?: string[] } } }) => {
+      const { categories, types } = variables.input;
+      const data =
+        types?.[0] === 'USER'
+          ? contributors('user', many('u', 12), 'c-users', 20)
+          : types?.[0] === 'ORGANIZATION'
+            ? contributors('organization', many('o', 16), 'c-orgs', 30)
+            : types?.[0] === 'WHITEBOARD' && categories[0] === 'FRAMINGS'
+              ? narrowed
+              : {
+                  search: [
+                    bucket('SPACES', many('s', 12).map(space), 'c-spaces', 30),
+                    bucket('COLLABORATION_TOOLS', many('p', 4).map(post), 'c-tools', 30),
+                    bucket('FRAMINGS', many('d', 16).map(document), 'c-framings', 30),
+                    bucket('CONTRIBUTIONS', many('r', 16).map(post), null, 16),
+                  ],
+                };
+      return { data, loading: false, fetchMore: vi.fn() };
+    });
+    openWith('plan');
+    const paging = (id: string) => ({ hasMore: section(id)?.hasMore, autoLoad: section(id)?.autoLoad });
+    expect(paging('spaces')).toEqual({ hasMore: true, autoLoad: true });
+    expect(paging('organizations')).toEqual({ hasMore: true, autoLoad: false });
+    expect(paging('users')).toEqual({ hasMore: true, autoLoad: true });
+    // Posts stops loading by itself once one of its paged buckets holds 16, though the other holds 4.
+    expect(paging('posts')).toEqual({ hasMore: true, autoLoad: false });
+    // A bucket without a next page holds no bound: there is nothing to load.
+    expect(paging('responses')).toEqual({ hasMore: false, autoLoad: true });
+
+    act(() => section('posts')?.onFilterChange('whiteboards'));
+    expect(paging('posts')).toEqual({ hasMore: true, autoLoad: true });
+
+    const contributorSearches = () =>
+      new Set(
+        search.mock.calls
+          .filter(([options]) => !options.skip && options.variables.input.categories[0] === 'CONTRIBUTORS')
+          .map(([options]) => JSON.stringify(options.variables))
+      );
+    const asked = contributorSearches();
+    const contributorCards = () => [section('users'), section('organizations')].map(found => [found?.children].flat());
+    const cards = contributorCards();
+    act(() => section('spaces')?.onFilterChange('subspace'));
+    expect(lastSearch().variables.input.types).toEqual(['SUBSPACE']);
+    expect(contributorSearches()).toEqual(asked);
+    expect(paging('users')).toEqual({ hasMore: true, autoLoad: true });
+    expect(paging('organizations')).toEqual({ hasMore: true, autoLoad: false });
+    expect(contributorCards().map(found => found.length)).toEqual(cards.map(found => found.length));
+    expect(cards.map(found => found.length)).toEqual([12, 16]);
+  });
+
   it('a failed users page is reported once and not asked again', async () => {
     const usersMore = vi.fn(() => Promise.reject(new Error('network')));
     const organizationsMore = vi.fn(() => Promise.resolve());

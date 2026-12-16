@@ -30,6 +30,8 @@ import { toSearchTerm } from './searchTerm';
 
 const MAX_TAGS = 5;
 const PAGE_SIZE = 4;
+// Pages a section loads by itself on scroll after its first one; then a Load more button asks for the next.
+const AUTO_PAGES = 3;
 const CATEGORIES = ['SPACES', 'COLLABORATION_TOOLS', 'FRAMINGS', 'CONTRIBUTIONS'] as const;
 type Category = (typeof CATEGORIES)[number] | 'CONTRIBUTORS';
 // Users and organizations are each one type of the server's CONTRIBUTORS category, asked in their own search.
@@ -191,6 +193,8 @@ export function CrdSearchOverlay() {
     return cursor && !failedCursors.includes(pageKey(key, cursor)) ? cursor : undefined;
   };
   const countOf = (key: BucketKey) => bucket(key)?.total ?? hitsOf(key).length;
+  const autoLoadOf = (...keys: BucketKey[]) =>
+    keys.every(key => !cursorOf(key) || hitsOf(key).length < PAGE_SIZE * (1 + AUTO_PAGES));
   const errorMessage = (cause: unknown) => {
     const fallback = tErrors('apollo.errors.generic');
     const { refused, unexpected } = classifySearchErrors(cause instanceof ApolloError ? cause : undefined);
@@ -266,6 +270,7 @@ export function CrdSearchOverlay() {
       activeFilter: spaceFilter,
       onFilterChange: value => setSpaceFilter(value as SpaceFilter),
       hasMore: !!cursorOf('SPACES'),
+      autoLoad: autoLoadOf('SPACES'),
       onLoadMore: () => loadMore('SPACES'),
       shown: spaces.length > 0 || spaceFilter !== 'all' || !!cursorOf('SPACES'),
       children: spaces.map(space => (
@@ -283,6 +288,7 @@ export function CrdSearchOverlay() {
       activeFilter: postFilter,
       onFilterChange: value => setPostFilter(value as ContentFilter),
       hasMore: !!cursorOf('COLLABORATION_TOOLS') || !!cursorOf('FRAMINGS'),
+      autoLoad: autoLoadOf('COLLABORATION_TOOLS', 'FRAMINGS'),
       onLoadMore: () => {
         loadMore('COLLABORATION_TOOLS');
         loadMore('FRAMINGS');
@@ -305,6 +311,7 @@ export function CrdSearchOverlay() {
       activeFilter: responseFilter,
       onFilterChange: value => setResponseFilter(value as ContentFilter),
       hasMore: !!cursorOf('CONTRIBUTIONS'),
+      autoLoad: autoLoadOf('CONTRIBUTIONS'),
       onLoadMore: () => loadMore('CONTRIBUTIONS'),
       shown: responses.length > 0 || responseFilter !== 'all' || !!cursorOf('CONTRIBUTIONS'),
       children:
@@ -322,6 +329,7 @@ export function CrdSearchOverlay() {
       count: countOf('USERS'),
       ...noFilter,
       hasMore: !!cursorOf('USERS'),
+      autoLoad: autoLoadOf('USERS'),
       onLoadMore: () => loadMore('USERS'),
       shown: users.length > 0 || !!cursorOf('USERS'),
       children: users.map(user => (
@@ -337,6 +345,7 @@ export function CrdSearchOverlay() {
       count: countOf('ORGANIZATIONS'),
       ...noFilter,
       hasMore: !!cursorOf('ORGANIZATIONS'),
+      autoLoad: autoLoadOf('ORGANIZATIONS'),
       onLoadMore: () => loadMore('ORGANIZATIONS'),
       shown: organizations.length > 0 || !!cursorOf('ORGANIZATIONS'),
       children: organizations.map(organization => (
