@@ -17,6 +17,7 @@ export type VcModelSelectProps = {
   onChangeCustomModel: (next: string) => void;
   /** Pre-localized reason the typed id is refused. */
   customModelError?: string;
+  disabled?: boolean;
 };
 
 /** The provider default, the offered OpenAI models, and "Other…" with a field for any model id. */
@@ -26,7 +27,7 @@ export function VcModelSelect(p: VcModelSelectProps) {
   const errorId = `${p.id}-custom-error`;
   return (
     <div className="flex flex-col gap-2">
-      <Select value={p.choice} onValueChange={p.onChangeChoice}>
+      <Select value={p.choice} onValueChange={p.onChangeChoice} disabled={p.disabled}>
         <SelectTrigger id={p.id} className="w-full" aria-label={t('vc.externalConfig.modelLabel')}>
           <SelectValue />
         </SelectTrigger>
@@ -47,6 +48,7 @@ export function VcModelSelect(p: VcModelSelectProps) {
             id={customId}
             value={p.customModel}
             onChange={event => p.onChangeCustomModel(event.target.value)}
+            disabled={p.disabled}
             aria-label={t('vc.externalConfig.customModelLabel')}
             placeholder={t('vc.externalConfig.customModelLabel')}
             aria-invalid={p.customModelError ? true : undefined}

@@ -225,6 +225,7 @@ function VCExternalConfigCard(p: VcExternalConfigCardProps) {
           type="password"
           value={p.apiKey}
           onChange={e => p.onChangeApiKey(e.target.value)}
+          disabled={p.disabled}
           placeholder={t('vc.externalConfig.apiKeyPlaceholder')}
           className="mt-2"
           aria-label={t('vc.externalConfig.apiKeyLabel')}
@@ -237,7 +238,7 @@ function VCExternalConfigCard(p: VcExternalConfigCardProps) {
           <p className="text-body text-destructive">
             {t('vc.externalConfig.retiredAssistant', { id: p.retiredAssistantId })}
           </p>
-          <Button type="button" variant="outline" onClick={p.onMigrateAssistant}>
+          <Button type="button" variant="outline" onClick={p.onMigrateAssistant} disabled={p.disabled}>
             {t('vc.externalConfig.migrateAssistant')}
           </Button>
         </div>
@@ -256,6 +257,7 @@ function VCExternalConfigCard(p: VcExternalConfigCardProps) {
             customModel={p.customModel}
             onChangeCustomModel={p.onChangeCustomModel}
             customModelError={p.customModelError}
+            disabled={p.disabled}
           />
         </div>
       </div>

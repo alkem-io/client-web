@@ -119,6 +119,20 @@ it('counts a model change as an unsaved change and saves it from the bar, with n
   });
 });
 
+it('locks the provider fields while their save runs, so no edit is made that the finished save would clear', async () => {
+  let finishSave: (value: object) => void = () => {};
+  updateAgent.mockImplementationOnce(() => new Promise(resolve => (finishSave = resolve)));
+  renderPage();
+  const apiKey = screen.getByLabelText(settings.vc.externalConfig.apiKeyLabel);
+  await pickModel('gpt-6.2-sol');
+  await userEvent.click(within(bar()).getByRole('button', { name: common.unsavedChanges.save }));
+  expect(modelSelect()).toBeDisabled();
+  expect(apiKey).toBeDisabled();
+  await act(async () => finishSave({}));
+  expect(modelSelect()).toBeEnabled();
+  expect(apiKey).toBeEnabled();
+});
+
 it('saves any model id typed under Other', async () => {
   renderPage();
   await pickModel(settings.vc.externalConfig.otherModel);

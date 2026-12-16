@@ -466,6 +466,7 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
           customModel: modelSelection.customModel,
           onChangeCustomModel: customModel => setModelDraft({ ...modelSelection, customModel }),
           customModelError,
+          disabled: externalSaving,
         }
       : undefined,
     promptGraph:
