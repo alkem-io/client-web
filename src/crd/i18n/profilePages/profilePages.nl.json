@@ -226,6 +226,7 @@
     "addCallout": "Toevoegen",
     "lastUpdated": "Laatst bijgewerkt:",
     "never": "Nooit",
+    "refreshInProgress": "Vernieuwen bezig",
     "description": {
       "edit": "Beschrijving bewerken",
       "empty": "Deze Virtual Contributor is gebaseerd op zijn eigen samengestelde verzameling documenten, tekst en links.",
