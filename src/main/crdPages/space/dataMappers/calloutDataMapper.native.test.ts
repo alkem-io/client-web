@@ -321,6 +321,7 @@ describe('native post card mapper parity (021 FR-008)', () => {
         resultsDetail: PollResultsDetail.Percentage,
       },
       totalVotes: 3,
+      canVote: false,
       canSeeDetailedResults: true,
       options: [
         { id: 'o1', text: 'A', sortOrder: 0, voteCount: 2, votePercentage: 67, voters: undefined },

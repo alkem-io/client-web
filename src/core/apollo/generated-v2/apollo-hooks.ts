@@ -873,6 +873,7 @@ export const PostBodyFragmentDoc = gql`
     update
     delete
     respond
+    vote
     comment
     move
     moveTask

@@ -275,7 +275,7 @@ fragment PostBody on Post {
   # The post carries the comment verdict, and the room carries the reaction and redaction verdicts.
   room { id messageCount can { react deleteAny } }
   reactions { total emojis myReactionEmoji allowed }
-  can { read update delete respond comment move moveTask manageColumns }
+  can { read update delete respond vote comment move moveTask manageColumns }
   content {
     __typename
     ... on DocumentContent {

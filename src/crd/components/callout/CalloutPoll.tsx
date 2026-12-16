@@ -235,6 +235,8 @@ export function CalloutPoll({
 }: CalloutPollProps) {
   const { t } = useTranslation('crd-space');
   const [customOptionActive, setCustomOptionActive] = useState(false);
+  // A cast vote locks the options: it is changed by removing it and voting again.
+  const locked = isClosed || !canVote || hasVoted;
 
   const handleCustomOptionSubmit = (text: string) => {
     onSubmitCustomOption?.(text);
@@ -268,7 +270,7 @@ export function CalloutPoll({
               onChange([value]);
             }
           }}
-          disabled={isClosed || !canVote}
+          disabled={locked}
           className="gap-0"
           aria-label={title}
         >
@@ -332,7 +334,7 @@ export function CalloutPoll({
         </div>
       )}
 
-      <fieldset disabled={isClosed || !canVote} aria-label={title}>
+      <fieldset disabled={locked} aria-label={title}>
         <div className="space-y-0">
           {options.map(option => {
             const isSelected = selectedOptionIds.includes(option.id);
