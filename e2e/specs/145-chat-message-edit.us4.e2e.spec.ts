@@ -232,11 +232,13 @@ test.describe('145 US4 — edits travel between Element and the web client', () 
     const chunk: Array<{ event_id: string; type: string; content: Record<string, unknown> }> = messages.json.chunk;
     // Positive control: the window reaches back to the original.
     expect(chunk.some(e => e.event_id === original.eventId)).toBe(true);
-    const newest = chunk.filter(e => e.type === 'm.room.message')[0];
-    expect(newest.event_id).toBe(webEdit.eventId);
-    expect(newest.content['m.relates_to']).toEqual({ rel_type: 'm.replace', event_id: original.eventId });
-    expect(newest.content.body).toBe(`* ${edited}`);
-    expect(newest.content['m.new_content']).toEqual({ msgtype: 'm.text', body: edited });
-    expect(JSON.stringify(newest.content)).not.toContain('m.mentions');
+    // By its id, not by its position: another client may have written to the room since.
+    const stored = chunk.find(e => e.event_id === webEdit.eventId);
+    if (!stored) throw new Error(`the web edit ${webEdit.eventId} is not among the room's last events`);
+    expect(stored.type).toBe('m.room.message');
+    expect(stored.content['m.relates_to']).toEqual({ rel_type: 'm.replace', event_id: original.eventId });
+    expect(stored.content.body).toBe(`* ${edited}`);
+    expect(stored.content['m.new_content']).toEqual({ msgtype: 'm.text', body: edited });
+    expect(JSON.stringify(stored.content)).not.toContain('m.mentions');
   });
 });

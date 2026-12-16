@@ -97,8 +97,17 @@ const settingsPath = async (page: Page): Promise<string> => {
   return href.replace(/\/account$/, '/settings');
 };
 
-/** Sets the account's interface language to `option` and returns the option that was selected before. */
-const setLanguage = async (page: Page, path: string, option: RegExp, lang: string): Promise<RegExp> => {
+/**
+ * Sets the account's interface language to `option`, which shows as `lang` on <html>. `onChange` gets the option
+ * and the language code found before, ahead of the change, so that an undo is registered even when a later step fails.
+ */
+const setLanguage = async (
+  page: Page,
+  path: string,
+  option: RegExp,
+  lang: string,
+  onChange?: (before: RegExp, langBefore: string) => void
+): Promise<void> => {
   await page.goto(`${BASE}${path}`);
   const select = page.getByRole('combobox', { name: /^(Interface language|Oberflächensprache)$/ });
   const section = page.getByRole('button', { name: /^(Language|Sprache)$/ });
@@ -108,12 +117,12 @@ const setLanguage = async (page: Page, path: string, option: RegExp, lang: strin
   await expect(select).toHaveText(/\S/);
   const before = ((await select.textContent()) ?? '').trim();
   if (!option.test(before)) {
+    onChange?.(new RegExp(`^${escapeRe(before)}$`), (await page.locator('html').getAttribute('lang')) ?? 'en');
     await select.click();
     await page.getByRole('option', { name: option }).click();
   }
   await expect(select).toHaveText(option);
   await expect(page.locator('html')).toHaveAttribute('lang', lang);
-  return new RegExp(`^${escapeRe(before)}$`);
 };
 
 const composer = (page: Page): Locator => page.getByRole('textbox', { name: de.thread.messagePlaceholder });
@@ -154,8 +163,10 @@ test('US1-i18n: Edit, the editing banner, Save and the Edited label show the Ger
   try {
     for (const user of [sender, receiver]) {
       const path = await settingsPath(user.page);
-      const before = await setLanguage(user.page, path, /^Deutsch$/, 'de');
-      if (!before.test('Deutsch')) restore.push(() => setLanguage(user.page, path, before, 'en'));
+      // The account's own language comes back, whatever it was.
+      await setLanguage(user.page, path, /^Deutsch$/, 'de', (before, langBefore) =>
+        restore.push(() => setLanguage(user.page, path, before, langBefore))
+      );
     }
 
     const stamp = Date.now().toString(36);
@@ -218,7 +229,9 @@ test('US1-i18n: Edit, the editing banner, Save and the Edited label show the Ger
     await expect(tooltip).not.toContainText(editedAtEn);
     await evidence(receiver.page, 'us1-i18n-as8-receiver-edited-tooltip-de');
   } finally {
-    for (const undo of restore) await undo().catch(() => undefined);
+    for (const undo of restore) {
+      await undo().catch(error => console.error('US1-i18n: the account language was not restored', error));
+    }
     await sender.context.close();
     await receiver.context.close();
   }

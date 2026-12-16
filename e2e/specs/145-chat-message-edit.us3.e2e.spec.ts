@@ -6,7 +6,8 @@ import { type Browser, type BrowserContext, expect, type Locator, type Page, tes
  *
  * Headless, three browser contexts at once: the sender (E2E_SENDER_EMAIL, seed-0001, who creates the group and so
  * holds the room's admin credential), another member (E2E_MEMBER_EMAIL, seed-0002) and a platform administrator
- * (E2E_PLATFORM_ADMIN_EMAIL, admin@alkem.io). The sender starts a group with the other two through the chat popup.
+ * (E2E_PLATFORM_ADMIN_EMAIL, admin@alkem.io, found in the people picker by its display name,
+ * E2E_PLATFORM_ADMIN_NAME). The sender starts a group with the other two through the chat popup.
  *
  *   AS1  another member, and the group admin, PUT a Matrix replacement of someone else's message: 403 from edit
  *        admission (not the session boundary); every view still shows the original text, without "Edited".
@@ -21,13 +22,15 @@ import { type Browser, type BrowserContext, expect, type Locator, type Page, tes
  * "Edited" in every view (so "unchanged" is not just a view that never updates).
  *
  * Env: E2E_BASE_URL (default http://localhost:3600), E2E_PASSWORD (required), E2E_SENDER_EMAIL, E2E_MEMBER_EMAIL,
- * E2E_PLATFORM_ADMIN_EMAIL, E2E_EVIDENCE_DIR (screenshots), E2E_CHROMIUM_EXECUTABLE. Never runs headed.
+ * E2E_PLATFORM_ADMIN_EMAIL, E2E_PLATFORM_ADMIN_NAME (default "admin alkemio"), E2E_EVIDENCE_DIR (screenshots),
+ * E2E_CHROMIUM_EXECUTABLE. Never runs headed.
  */
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3600';
 const PASSWORD = process.env.E2E_PASSWORD ?? '';
 const SENDER = process.env.E2E_SENDER_EMAIL ?? 'seed-0001@dev.alkem.io';
 const MEMBER = process.env.E2E_MEMBER_EMAIL ?? 'seed-0002@dev.alkem.io';
 const PLATFORM_ADMIN = process.env.E2E_PLATFORM_ADMIN_EMAIL ?? 'admin@alkem.io';
+const PLATFORM_ADMIN_NAME = process.env.E2E_PLATFORM_ADMIN_NAME ?? 'admin alkemio';
 const EVIDENCE = process.env.E2E_EVIDENCE_DIR;
 const SESSION_BOUNDARY_ERRORS = [
   'X-Alkemio-Client: web required',
@@ -206,7 +209,10 @@ test.describe('145 US3 — only the sender can edit, and the server says so', ()
     const dialog = sender.page.getByRole('dialog', { name: 'New message' });
     for (const [query, pick] of [
       [MEMBER.split('@')[0], new RegExp(MEMBER.split('@')[0], 'i')],
-      ['admin', /admin alkemio/i],
+      [
+        PLATFORM_ADMIN_NAME.split(' ')[0],
+        new RegExp(PLATFORM_ADMIN_NAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
+      ],
     ] as const) {
       await dialog.getByRole('textbox').first().fill(query);
       await dialog.getByRole('button', { name: pick }).first().click({ timeout: 15_000 });
