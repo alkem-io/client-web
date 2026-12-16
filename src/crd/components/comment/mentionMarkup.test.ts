@@ -151,6 +151,15 @@ describe('serializeMentions', () => {
     );
   });
 
+  it('keeps digits in code and in text as they are written', () => {
+    expect(
+      serializeMentions(`Ask ${draftMention('Ann', ANN)} about \`v2\` and 0\n\n\`\`\`\nx = 10\n\`\`\``, toMatrixId)
+        ?.formattedBody
+    ).toBe(
+      `<p>Ask <a href="https://matrix.to/#/@${ANN}:alkem.io">Ann</a> about <code>v2</code> and 0</p>\n<pre><code>x = 10\n</code></pre>`
+    );
+  });
+
   it('returns nothing when a mention is not an actor that has a Matrix id', () => {
     expect(serializeMentions('hi [@Ann](/user/ann)', toMatrixId)).toBeUndefined();
     expect(serializeMentions(`hi [@Ann](/user/ann#alkemio-mention=${ANN})`, toMatrixId)).toBeUndefined();

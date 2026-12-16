@@ -97,6 +97,19 @@ describe('ChatMessageBubble', () => {
       expect(quote).toHaveTextContent('@Ann Now hi');
       expect(quote.querySelector('a')).toBeNull();
     });
+
+    test('quoted in a reply, its lines stay apart', () => {
+      const { getByRole } = render(
+        <ChatMessageBubble
+          message={{
+            ...baseMessage,
+            replyTo: { id: 'p1', authorName: 'Bob Jones', excerpt: 'first\nsecond', formattedBody: 'first<br>second' },
+          }}
+        />
+      );
+
+      expect(getByRole('button', { name: /Bob Jones/ })).toHaveTextContent('Bob Jonesfirst second');
+    });
   });
 
   test('the group sender avatar shows the availability dot and opens the sender card', async () => {

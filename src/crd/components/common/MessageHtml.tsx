@@ -65,7 +65,7 @@ type MessageHtmlProps = {
   mentions?: MessageMentions;
   /** Which web links open in a new tab. Off by default. */
   newTabLinks?: NewTabLinks;
-  /** Show links and mentions as text, for a message quoted inside a control. */
+  /** Show links and mentions as text and a line break as a space, for a message quoted on one line inside a control. */
   linksAsText?: boolean;
   className?: string;
 };
@@ -95,15 +95,18 @@ const matrixUserIdOf = (href: string | undefined): string | undefined => {
 // `node` is the hast node react-markdown passes alongside DOM props; it never reaches the DOM.
 function Anchor({ node: _node, href, children }: ComponentPropsWithoutRef<'a'> & { node?: unknown }) {
   const { mentions, newTabLinks, linksAsText } = useContext(LinkContext);
-  const newTab = Boolean(newTabLinks && opensInNewTab(href, newTabLinks));
+  const opensNewTab = (address: string | undefined) => Boolean(newTabLinks && opensInNewTab(address, newTabLinks));
   const userId = matrixUserIdOf(href);
   if (userId && mentions && Object.hasOwn(mentions, userId)) {
     const actor = mentions[userId];
-    // An actor that no longer resolves keeps the name the message was written with.
-    if (!actor) return <>@{children}</>;
-    return <MentionChip name={actor.name} href={linksAsText ? undefined : actor.href} newTab={newTab} />;
+    // An actor that no longer resolves keeps the name the message was written with, which some clients write with its `@`.
+    if (!actor) return typeof children === 'string' && children.startsWith('@') ? children : <>@{children}</>;
+    return (
+      <MentionChip name={actor.name} href={linksAsText ? undefined : actor.href} newTab={opensNewTab(actor.href)} />
+    );
   }
   if (linksAsText) return <span>{children}</span>;
+  const newTab = opensNewTab(href);
   return (
     <a href={href} {...(newTab && { target: '_blank', rel: 'noopener noreferrer' })}>
       {children}
@@ -111,9 +114,14 @@ function Anchor({ node: _node, href, children }: ComponentPropsWithoutRef<'a'> &
   );
 }
 
+// On one line a break hides, and the words either side of it would run together.
+function Break() {
+  return useContext(LinkContext).linksAsText ? ' ' : <br />;
+}
+
 // Built once: react-markdown uses these as component types, so a new function on each render
 // would remount every link.
-const COMPONENTS: Components = { a: Anchor };
+const COMPONENTS: Components = { a: Anchor, br: Break };
 
 /**
  * Renders the HTML form of a chat message or comment (`formatted_body`) through a narrow

@@ -55,6 +55,34 @@ describe('MessageHtml mentions', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
+  test('a declared person who is not resolved keeps a name that already starts with @', () => {
+    const named = `<a href="https://matrix.to/#/${ANN}">@Ann then</a>`;
+    const byId = `<a href="https://matrix.to/#/${ANN}">${ANN}</a>`;
+    const { container } = render(<MessageHtml html={`hi ${named}, ${byId}!`} mentions={{ [ANN]: undefined }} />);
+
+    expect(container).toHaveTextContent(`hi @Ann then, ${ANN}!`);
+  });
+
+  test('a chip to a profile on this site stays in this tab when only outside links open a new one', () => {
+    render(
+      <MessageHtml
+        html={`${pill} see <a href="https://x.test/docs">docs</a>`}
+        mentions={{ [ANN]: { name: 'Ann Now', href: '/user/ann' } }}
+        newTabLinks="external"
+      />
+    );
+
+    expect(screen.getByRole('link', { name: '@Ann Now' })).not.toHaveAttribute('target');
+    expect(screen.getByRole('link', { name: 'docs' })).toHaveAttribute('target', '_blank');
+  });
+
+  test('as text, a line break is a space', () => {
+    const { container } = render(<MessageHtml html={'first<br>second'} linksAsText={true} />);
+
+    expect(container.querySelector('br')).toBeNull();
+    expect(container).toHaveTextContent('first second');
+  });
+
   test('a web link opens in a new tab when the host asks for it', () => {
     render(<MessageHtml html={'<a href="https://x.test/docs">docs</a>'} newTabLinks="all" />);
 

@@ -39,7 +39,7 @@ const GROUP_CORNERS: Record<'own' | 'other', Record<GroupPosition, string>> = {
 
 /** A quoted HTML message reads as one clamped line of plain text, whatever blocks it holds. */
 const QUOTE_ONE_LINE =
-  'line-clamp-1 text-caption text-muted-foreground [&_*]:inline! [&_*]:m-0! [&_*]:border-0! [&_*]:bg-transparent! [&_*]:p-0! [&_*]:text-caption! [&_*]:text-muted-foreground! [&_br]:hidden! [&_hr]:hidden!';
+  'line-clamp-1 text-caption text-muted-foreground [&_*]:inline! [&_*]:m-0! [&_*]:border-0! [&_*]:bg-transparent! [&_*]:p-0! [&_*]:text-caption! [&_*]:text-muted-foreground! [&_hr]:hidden!';
 
 /** How far a touch must travel before it counts as a drag, and which way. */
 const SWIPE_SLOP_PX = 10;
