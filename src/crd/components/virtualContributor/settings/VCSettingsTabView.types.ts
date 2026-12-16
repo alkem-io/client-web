@@ -73,6 +73,8 @@ export type VcExternalConfigCardProps = {
   customModel: VcModelSelectProps['customModel'];
   onChangeCustomModel: VcModelSelectProps['onChangeCustomModel'];
   customModelError?: VcModelSelectProps['customModelError'];
+  /** True while the save runs, so no edit can be made that the finished save would clear. */
+  disabled?: boolean;
 };
 
 export type VcSettingsViewProps = {
