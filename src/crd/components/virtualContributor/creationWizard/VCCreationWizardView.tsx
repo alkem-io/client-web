@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { type ImageCropConfig, ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
+import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
 import { MarkdownEditor } from '@/crd/forms/markdown/MarkdownEditor';
 import { RowAttachFileButton } from '@/crd/forms/references/RowAttachFileButton';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
@@ -87,7 +88,8 @@ function WizardFooter(props: VCCreationWizardViewProps) {
         </Button>
       );
     case 'addKnowledge': {
-      const postsValid = props.posts.length > 0 && props.posts.every(p => p.title.trim().length >= 3);
+      const postsValid =
+        props.posts.length > 0 && props.posts.every(p => p.title.trim().length >= 3 && p.description.trim().length > 0);
       return (
         <>
           <Button type="button" variant="ghost" onClick={props.onBack}>
@@ -306,6 +308,10 @@ function AddKnowledgeStep(props: VCCreationWizardViewProps) {
 
       <section className="flex flex-col gap-2">
         <span className="text-body-emphasis">{t('wizard.addKnowledge.postsTitle')}</span>
+        <div className="rounded-lg border border-dashed p-3 text-caption text-muted-foreground">
+          <p className="text-caption font-semibold">{t('wizard.addKnowledge.exampleTitle')}</p>
+          <MarkdownContent content={t('wizard.addKnowledge.exampleDescription')} />
+        </div>
         {props.posts.map((post, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: list rows have no stable id
           <div key={i} className="flex flex-col gap-2 rounded-lg border bg-card p-3">
