@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
 import { I18nextProvider } from 'react-i18next';
@@ -28,7 +28,7 @@ const props: VCCreationWizardViewProps = {
   onSubmitKnowledge: vi.fn(),
   availableSpaces: [],
   onSubmitExistingSpace: vi.fn(),
-  externalConfig: { engine: 'genericOpenai', apiKey: '', model: 'provider-default', instructions: '' },
+  externalConfig: { engine: 'genericOpenai', apiKey: '', model: 'provider-default', customModel: '', instructions: '' },
   modelOptions: [],
   externalValid: true,
   onChangeExternalConfig: vi.fn(),
@@ -40,6 +40,10 @@ const props: VCCreationWizardViewProps = {
 const i18n = i18next.createInstance();
 beforeEach(async () => {
   vi.clearAllMocks();
+  // jsdom lacks the pointer and scroll APIs the Radix select uses.
+  window.HTMLElement.prototype.scrollIntoView = vi.fn();
+  window.HTMLElement.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
+  window.HTMLElement.prototype.releasePointerCapture = vi.fn();
   await i18n.init({
     lng: 'en',
     resources: { en: { 'crd-contributorSettings': settings, 'crd-space': space } },
@@ -125,4 +129,33 @@ it('shows the written-knowledge example as help, outside the Post fields', () =>
 it('does not create a Post that has a title but no content', () => {
   renderView({ step: 'addKnowledge', posts: [{ title: 'Background', description: '' }] });
   expect(screen.getByRole('button', { name: settings.wizard.create })).toBeDisabled();
+});
+
+it('offers the model ids as written and an Other choice', async () => {
+  renderView({ step: 'externalProvider', modelOptions: ['gpt-6.3-astra', 'gpt-5.4-mini'] });
+  await userEvent.click(screen.getByRole('combobox', { name: settings.vc.externalConfig.modelLabel }));
+  const options = screen.getAllByRole('option');
+  expect(options.map(option => option.textContent)).toEqual([
+    settings.vc.externalConfig.providerDefault,
+    'gpt-6.3-astra',
+    'gpt-5.4-mini',
+    settings.vc.externalConfig.otherModel,
+  ]);
+  // The select upper-cases `.text-control` text; `.font-normal` inside it is the stylesheet's exemption.
+  expect(within(options[2]).getByText('gpt-5.4-mini')).toHaveClass('font-normal');
+  await userEvent.click(options[3]);
+  expect(props.onChangeExternalConfig).toHaveBeenCalledExactlyOnceWith({ model: 'other' });
+});
+
+it('shows the field for a typed model under Other, with its refusal', async () => {
+  renderView({
+    step: 'externalProvider',
+    externalConfig: { ...props.externalConfig, model: 'other', customModel: 'gpt 5' },
+    customModelError: settings.vc.externalConfig.customModelInvalid,
+  });
+  const field = screen.getByRole('textbox', { name: settings.vc.externalConfig.customModelLabel });
+  expect(field).toHaveValue('gpt 5');
+  expect(field).toHaveAccessibleDescription(settings.vc.externalConfig.customModelInvalid);
+  await userEvent.type(field, 'x');
+  expect(props.onChangeExternalConfig).toHaveBeenLastCalledWith({ customModel: 'gpt 5x' });
 });

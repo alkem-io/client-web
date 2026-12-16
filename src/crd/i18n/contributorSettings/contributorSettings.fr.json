@@ -1132,6 +1132,9 @@
       "apiKeyHelper": "Les clés existantes ne sont jamais renvoyées. Laissez vide pour conserver la clé actuelle.",
       "modelLabel": "Modèle",
       "providerDefault": "Valeur par défaut du fournisseur",
+      "otherModel": "Autre…",
+      "customModelLabel": "ID du modèle",
+      "customModelInvalid": "Utilisez de 1 à 64 lettres, chiffres, points, tirets, traits de soulignement ou deux-points.",
       "retiredAssistant": "L’assistant retiré {{id}} ne peut pas répondre. Enregistrez les instructions et choisissez un modèle, puis migrez explicitement et enregistrez la configuration.",
       "migrateAssistant": "Migrer vers un modèle et des instructions"
     }

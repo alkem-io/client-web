@@ -12,6 +12,7 @@
 
 import type { SectionSaveStatus } from '@/crd/components/common/FieldFooter';
 import type { MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
+import type { VcModelSelectProps } from '../VcModelSelect';
 import type { VcPromptGraphCardProps } from './VCPromptGraphCard.types';
 
 export type { SectionSaveStatus };
@@ -65,12 +66,13 @@ export type VcExternalConfigCardProps = {
   onChangeApiKey: (next: string) => void;
   retiredAssistantId?: string;
   onMigrateAssistant?: () => void;
-  modelOptions: Array<{ value: string; label: string }>;
-  modelValue: string;
-  onChangeModel: (next: string) => void;
-  dirty: boolean;
-  status: SectionSaveStatus;
-  onSave: () => void;
+  /** Saved from the settings page's unsaved-changes bar, so the card has no Save of its own. */
+  modelOptions: VcModelSelectProps['options'];
+  modelChoice: VcModelSelectProps['choice'];
+  onChangeModelChoice: VcModelSelectProps['onChangeChoice'];
+  customModel: VcModelSelectProps['customModel'];
+  onChangeCustomModel: VcModelSelectProps['onChangeCustomModel'];
+  customModelError?: VcModelSelectProps['customModelError'];
 };
 
 export type VcSettingsViewProps = {

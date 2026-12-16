@@ -2,6 +2,7 @@ import { ApolloError } from '@apollo/client';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { OpenAiModel } from '@/core/apollo/generated/graphql-schema';
+import { OPENAI_MODEL_OPTIONS } from '../vcSettingsMapper';
 import workshop from './fixtures/workshop-design.json';
 
 const refresh = vi.hoisted(() => vi.fn(async () => ({})));
@@ -201,10 +202,10 @@ it('keeps an in-flight visibility change on the contributor being edited', async
 describe('provider configuration', () => {
   it('keeps the provider default when saving a new key', async () => {
     const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
-    expect(result.current.externalConfig?.modelValue).toBe('provider-default');
+    expect(result.current.externalConfig?.modelChoice).toBe('provider-default');
     act(() => result.current.externalConfig?.onChangeApiKey('new-key'));
     await act(async () => {
-      await result.current.externalConfig?.onSave();
+      await result.current.unsaved.saveAll();
     });
     expect(updateAgent).toHaveBeenLastCalledWith({
       variables: { id: 'vc-1', config: { external: { api_key: 'new-key' }, model: null } },
@@ -214,13 +215,13 @@ describe('provider configuration', () => {
     persona.config = { model: 'gpt-custom-deployment', prompts: ['old'] };
     try {
       const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
-      expect(result.current.externalConfig?.modelOptions).toContainEqual({
-        value: 'gpt-custom-deployment',
-        label: 'gpt-custom-deployment',
+      expect(result.current.externalConfig).toMatchObject({
+        modelChoice: 'other',
+        customModel: 'gpt-custom-deployment',
       });
-      act(() => result.current.externalConfig?.onChangeModel('provider-default'));
+      act(() => result.current.externalConfig?.onChangeModelChoice('provider-default'));
       await act(async () => {
-        await result.current.externalConfig?.onSave();
+        await result.current.unsaved.saveAll();
       });
       expect(updateAgent).toHaveBeenLastCalledWith({
         variables: { id: 'vc-1', config: { external: {}, model: null } },
@@ -238,7 +239,7 @@ describe('provider configuration', () => {
       expect(result.current.externalConfig?.retiredAssistantId).toBe('asst_retired');
       act(() => result.current.externalConfig?.onChangeApiKey('replacement'));
       await act(async () => {
-        await result.current.externalConfig?.onSave();
+        await result.current.unsaved.saveAll();
       });
       expect(updateAgent).toHaveBeenLastCalledWith({
         variables: {
@@ -248,7 +249,7 @@ describe('provider configuration', () => {
       });
       act(() => result.current.externalConfig?.onMigrateAssistant?.());
       await act(async () => {
-        await result.current.externalConfig?.onSave();
+        await result.current.unsaved.saveAll();
       });
       expect(updateAgent).toHaveBeenLastCalledWith({
         variables: { id: 'vc-1', config: { external: { assistant_id: null }, model: null } },
@@ -285,14 +286,11 @@ it('saves a recognized stored legacy model as its provider API identifier', asyn
   persona.config = { model: 'GPT_5_4_MINI' };
   try {
     const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
-    expect(result.current.externalConfig?.modelValue).toBe('gpt-5.4-mini');
-    expect(result.current.externalConfig?.modelOptions).not.toContainEqual({
-      value: 'GPT_5_4_MINI',
-      label: 'GPT_5_4_MINI',
-    });
-    expect(result.current.externalConfig?.dirty).toBe(true);
+    expect(result.current.externalConfig?.modelChoice).toBe('gpt-5.4-mini');
+    expect(result.current.externalConfig?.modelOptions).not.toContain('GPT_5_4_MINI');
+    expect(result.current.unsaved.count).toBe(1);
     await act(async () => {
-      await result.current.externalConfig?.onSave();
+      await result.current.unsaved.saveAll();
     });
     expect(updateAgent).toHaveBeenLastCalledWith({
       variables: { id: 'vc-1', config: { external: {}, model: 'gpt-5.4-mini' } },
@@ -304,12 +302,9 @@ it('saves a recognized stored legacy model as its provider API identifier', asyn
 
 it('offers only current models for a contributor using the provider default', () => {
   const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
-  expect(result.current.externalConfig?.modelValue).toBe('provider-default');
-  expect(result.current.externalConfig?.modelOptions.map(option => option.value)).toEqual([
-    'gpt-5.4-mini',
-    'gpt-5.4',
-    'gpt-5.4-nano',
-  ]);
+  expect(result.current.externalConfig?.modelChoice).toBe('provider-default');
+  expect(result.current.externalConfig?.modelOptions).toEqual(OPENAI_MODEL_OPTIONS);
+  expect(result.current.unsaved.count).toBe(0);
 });
 
 it.each([
@@ -322,11 +317,11 @@ it.each([
   persona.config = { model: stored, prompts: ['Persona instructions'], external: { api_key: 'stored-key' } };
   try {
     const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
-    expect(result.current.externalConfig?.modelValue).toBe(expected);
-    expect(result.current.externalConfig?.modelOptions).toContainEqual({ value: expected, label: expected });
+    const shown = result.current.externalConfig;
+    expect(shown?.modelChoice === 'other' ? shown.customModel : shown?.modelChoice).toBe(expected);
     act(() => result.current.externalConfig?.onChangeApiKey('replacement'));
     await act(async () => {
-      await result.current.externalConfig?.onSave();
+      await result.current.unsaved.saveAll();
     });
     expect(updateAgent).toHaveBeenLastCalledWith({
       variables: { id: 'vc-1', config: { external: { api_key: 'replacement' }, model: expected } },
@@ -358,7 +353,7 @@ it('keeps the saved workshop graph and persona through unrelated key, model and 
     const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
     act(() => result.current.externalConfig?.onChangeApiKey('replacement'));
     await act(async () => {
-      await result.current.externalConfig?.onSave();
+      await result.current.unsaved.saveAll();
     });
     expect(persona.config).toEqual({ ...saved, external: { api_key: 'replacement' } });
 
@@ -370,9 +365,9 @@ it('keeps the saved workshop graph and persona through unrelated key, model and 
       };
       return {};
     });
-    act(() => result.current.externalConfig?.onChangeModel('gpt-5.4'));
+    act(() => result.current.externalConfig?.onChangeModelChoice('gpt-5.4'));
     await act(async () => {
-      await result.current.externalConfig?.onSave();
+      await result.current.unsaved.saveAll();
     });
     expect(persona.config).toEqual({ ...saved, model: 'gpt-5.4', external: { api_key: 'replacement' } });
 
@@ -446,7 +441,7 @@ describe.each(['generic', 'openai-assistant'])('%s legacy model conversion', eng
           act(() => result.current.externalConfig?.onChangeApiKey('replacement'));
         }
         await act(async () => {
-          await result.current.externalConfig?.onSave();
+          await result.current.unsaved.saveAll();
         });
         expect(updateAgent).toHaveBeenLastCalledWith({
           variables: {
@@ -471,7 +466,7 @@ it('preserves an uppercase custom provider identifier on key rotation', async ()
     const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
     act(() => result.current.externalConfig?.onChangeApiKey('replacement'));
     await act(async () => {
-      await result.current.externalConfig?.onSave();
+      await result.current.unsaved.saveAll();
     });
     expect(updateAgent).toHaveBeenLastCalledWith({
       variables: { id: 'vc-1', config: { external: { api_key: 'replacement' }, model: 'CUSTOM_PROVIDER_ID' } },
@@ -518,3 +513,27 @@ it.each(['generic', 'openai-assistant', 'libra-flow'])(
     }
   }
 );
+
+it('reports no unsaved change for an engine without provider configuration', () => {
+  persona.engine = 'expert';
+  persona.config = { model: 'GPT_5_4_MINI' };
+  try {
+    const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+    expect(result.current.externalConfig).toBeUndefined();
+    expect(result.current.unsaved.count).toBe(0);
+  } finally {
+    persona.engine = 'generic';
+    persona.config = { prompts: ['old'] };
+  }
+});
+
+it('keeps a refused typed model out of the save', async () => {
+  const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+  act(() => result.current.externalConfig?.onChangeModelChoice('other'));
+  act(() => result.current.externalConfig?.onChangeCustomModel('not a model'));
+  expect(result.current.externalConfig?.customModelError).toBe('vc.externalConfig.customModelInvalid');
+  expect(result.current.unsaved).toMatchObject({ count: 1, canSave: false });
+  updateAgent.mockClear();
+  expect(await result.current.unsaved.saveAll()).toBe(false);
+  expect(updateAgent).not.toHaveBeenCalled();
+});

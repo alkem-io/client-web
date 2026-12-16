@@ -1132,6 +1132,9 @@
       "apiKeyHelper": "Existing keys are never echoed back. Leave blank to keep the current key.",
       "modelLabel": "Model",
       "providerDefault": "Provider default",
+      "otherModel": "Other…",
+      "customModelLabel": "Model ID",
+      "customModelInvalid": "Use 1 to 64 letters, digits, dots, hyphens, underscores or colons.",
       "retiredAssistant": "Retired assistant {{id}} cannot answer. Save instructions and choose a model, then explicitly migrate and save the configuration.",
       "migrateAssistant": "Migrate to model and instructions"
     }

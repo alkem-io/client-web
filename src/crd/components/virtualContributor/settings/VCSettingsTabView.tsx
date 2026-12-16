@@ -4,13 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { type SectionSaveStatus, FieldFooter as SharedFieldFooter } from '@/crd/components/common/FieldFooter';
 import { SettingsCard } from '@/crd/components/contributor/settings/SettingsCard';
 import { VCPromptGraphCard } from '@/crd/components/virtualContributor/settings/VCPromptGraphCard';
+import { VcModelSelect } from '@/crd/components/virtualContributor/VcModelSelect';
 import { MarkdownEditor } from '@/crd/forms/markdown/MarkdownEditor';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
 import { Button } from '@/crd/primitives/button';
 import { Input } from '@/crd/primitives/input';
 import { Label } from '@/crd/primitives/label';
 import { RadioGroup, RadioGroupItem } from '@/crd/primitives/radio-group';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/crd/primitives/select';
 import { Separator } from '@/crd/primitives/separator';
 import { Skeleton } from '@/crd/primitives/skeleton';
 import { Switch } from '@/crd/primitives/switch';
@@ -66,7 +66,7 @@ export function VCSettingsTabView(props: VcSettingsViewProps) {
       <VCVisibilityCard {...props.visibility} />
       {props.bodyOfKnowledge ? <VCBodyOfKnowledgeCard {...props.bodyOfKnowledge} /> : null}
       {props.prompt ? <VCPromptCard {...props.prompt} labels={labels} /> : null}
-      {props.externalConfig ? <VCExternalConfigCard {...props.externalConfig} labels={labels} /> : null}
+      {props.externalConfig ? <VCExternalConfigCard {...props.externalConfig} /> : null}
       {props.promptGraph ? <VCPromptGraphCard {...props.promptGraph} labels={labels} /> : null}
     </div>
   );
@@ -212,7 +212,7 @@ function VCPromptCard(p: VcPromptCardProps & { labels: SectionLabels }) {
   );
 }
 
-function VCExternalConfigCard(p: VcExternalConfigCardProps & { labels: SectionLabels }) {
+function VCExternalConfigCard(p: VcExternalConfigCardProps) {
   const { t } = useTranslation('crd-contributorSettings');
   return (
     <SettingsCard icon={Key} title={t('vc.externalConfig.title')} description={t('vc.externalConfig.helper')}>
@@ -247,22 +247,18 @@ function VCExternalConfigCard(p: VcExternalConfigCardProps & { labels: SectionLa
         <Label className="text-card-title" htmlFor="vc-model">
           {t('vc.externalConfig.modelLabel')}
         </Label>
-        <Select value={p.modelValue} onValueChange={p.onChangeModel}>
-          <SelectTrigger id="vc-model" className="mt-2 w-full" aria-label={t('vc.externalConfig.modelLabel')}>
-            <SelectValue placeholder={t('vc.externalConfig.modelLabel')} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="provider-default">{t('vc.externalConfig.providerDefault')}</SelectItem>
-            {p.modelOptions.map(opt => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="mt-2">
+          <VcModelSelect
+            id="vc-model"
+            options={p.modelOptions}
+            choice={p.modelChoice}
+            onChangeChoice={p.onChangeModelChoice}
+            customModel={p.customModel}
+            onChangeCustomModel={p.onChangeCustomModel}
+            customModelError={p.customModelError}
+          />
+        </div>
       </div>
-
-      <FF dirty={p.dirty} status={p.status} onSave={p.onSave} labels={p.labels} />
     </SettingsCard>
   );
 }

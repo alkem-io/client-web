@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeEngineCardVisibility, OPENAI_MODEL_OPTIONS } from '../vcSettingsMapper';
+import { computeEngineCardVisibility, modelIdFor, modelSelectionFor, OPENAI_MODEL_OPTIONS } from '../vcSettingsMapper';
 
 /**
  * Decision #17 truth table — the orchestrator MUST emit each card
@@ -79,10 +79,50 @@ describe('computeEngineCardVisibility (Decision #17 engine truth table)', () => 
 });
 
 it('offers provider API identifiers instead of legacy enum names', () => {
-  expect(OPENAI_MODEL_OPTIONS).toContainEqual({ value: 'gpt-5.4-mini', label: 'gpt-5.4-mini' });
-  expect(OPENAI_MODEL_OPTIONS.every(option => !option.value.includes('_'))).toBe(true);
+  expect(OPENAI_MODEL_OPTIONS).toContain('gpt-5.4-mini');
+  expect(OPENAI_MODEL_OPTIONS.every(option => !option.includes('_'))).toBe(true);
 });
 
-it('offers only current models for new selections', () => {
-  expect(OPENAI_MODEL_OPTIONS.map(option => option.value)).toEqual(['gpt-5.4-mini', 'gpt-5.4', 'gpt-5.4-nano']);
+it('offers the current models, newest first', () => {
+  expect(OPENAI_MODEL_OPTIONS).toEqual([
+    'gpt-6.3-astra',
+    'gpt-6.2-sol',
+    'gpt-6.1-terra',
+    'gpt-6-luna',
+    'gpt-5.5',
+    'gpt-5.4',
+    'gpt-5.4-mini',
+    'gpt-5.4-nano',
+  ]);
+});
+
+describe('model selection', () => {
+  it('selects an offered model by its id', () => {
+    expect(modelSelectionFor('gpt-6.2-sol')).toEqual({ choice: 'gpt-6.2-sol', customModel: '' });
+    expect(modelIdFor({ choice: 'gpt-6.2-sol', customModel: '' })).toBe('gpt-6.2-sol');
+  });
+
+  it('shows a stored id that is not offered in the Other field, and stores it unchanged', () => {
+    expect(modelSelectionFor('ft:gpt-4o:acme_v2')).toEqual({ choice: 'other', customModel: 'ft:gpt-4o:acme_v2' });
+    expect(modelIdFor({ choice: 'other', customModel: '  ft:gpt-4o:acme_v2 ' })).toBe('ft:gpt-4o:acme_v2');
+  });
+
+  it('shows a stored legacy enum name as its provider id', () => {
+    expect(modelSelectionFor('GPT_5_4_MINI')).toEqual({ choice: 'gpt-5.4-mini', customModel: '' });
+    expect(modelSelectionFor('O3_MINI')).toEqual({ choice: 'other', customModel: 'o3-mini' });
+  });
+
+  it('stores no model for the provider default', () => {
+    expect(modelSelectionFor(null)).toEqual({ choice: 'provider-default', customModel: '' });
+    expect(modelSelectionFor(undefined)).toEqual({ choice: 'provider-default', customModel: '' });
+    expect(modelIdFor({ choice: 'provider-default', customModel: 'ignored' })).toBeNull();
+  });
+
+  it.each(['', '   ', 'gpt 5', 'gpt/5', 'gpt-5?', 'é-model', 'x'.repeat(65)])('refuses the typed id %j', typed => {
+    expect(modelIdFor({ choice: 'other', customModel: typed })).toBeUndefined();
+  });
+
+  it('accepts a typed id of 64 characters', () => {
+    expect(modelIdFor({ choice: 'other', customModel: 'm'.repeat(64) })).toBe('m'.repeat(64));
+  });
 });
