@@ -719,7 +719,8 @@ describe('CommentInput mention list placement', () => {
 describe('CommentInput height', () => {
   const LINE_HEIGHT = 20;
   const PADDING = 8;
-  const MAX_HEIGHT = `${LINE_HEIGHT * 5}px`;
+  // Five whole rows plus the vertical padding, which scrollHeight includes.
+  const MAX_HEIGHT = `${LINE_HEIGHT * 5 + PADDING}px`;
   const longDraft = Array.from({ length: 9 }, (_, i) => `line ${i + 1}`).join('\n');
 
   // jsdom has no layout: the content height follows the number of lines, and
@@ -737,6 +738,8 @@ describe('CommentInput height', () => {
         ? ({
             ...style,
             lineHeight: `${LINE_HEIGHT}px`,
+            paddingTop: `${PADDING / 2}px`,
+            paddingBottom: `${PADDING / 2}px`,
             getPropertyValue: style.getPropertyValue.bind(style),
           } as CSSStyleDeclaration)
         : style;
@@ -798,6 +801,30 @@ describe('CommentInput height', () => {
     rerender(<CommentInput {...props} value="" />);
     expect(textarea.style.height).toBe(`${LINE_HEIGHT + PADDING}px`);
     expect(highlighter.style.height).toBe(textarea.style.height);
+  });
+
+  test('mentions: resizing a long draft keeps the scroll position of the textarea and the text layer', () => {
+    // In a browser, releasing the heights to measure lets the content fit, and
+    // layout clamps the scroll of both layers back to the top.
+    vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLTextAreaElement
+    ) {
+      const layer = this.previousElementSibling as HTMLElement | null;
+      if (this.style.height === 'auto') this.scrollTop = 0;
+      if (layer?.style.height === 'auto') layer.scrollTop = 0;
+      return this.value.split('\n').length * LINE_HEIGHT + PADDING;
+    });
+    const props = { onSubmit: vi.fn(), mentionSearch: vi.fn() };
+    const { rerender } = render(<CommentInput {...props} value={longDraft} />);
+
+    const textarea = getTextarea();
+    const highlighter = textarea.previousElementSibling as HTMLElement;
+    // The reader is at the end of the draft, where they are typing.
+    textarea.scrollTop = 80;
+    rerender(<CommentInput {...props} value={`${longDraft}!`} />);
+
+    expect(textarea.scrollTop).toBe(80);
+    expect(highlighter.scrollTop).toBe(80);
   });
 
   test('plain textarea: past five rows it caps its own height and scrolls', () => {
