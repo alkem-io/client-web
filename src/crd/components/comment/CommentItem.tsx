@@ -2,6 +2,7 @@ import { Smile } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { EmojiPicker } from '@/crd/components/common/EmojiPicker';
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
+import { MessageHtml } from '@/crd/components/common/MessageHtml';
 import { VirtualContributorBadge } from '@/crd/components/common/VirtualContributorBadge';
 import { ContributorHoverCard, type ContributorPreviewData } from '@/crd/components/contributor/ContributorHoverCard';
 import { cn } from '@/crd/lib/utils';
@@ -118,14 +119,23 @@ export function CommentItem({
               {comment.isDeleted ? (
                 <p className="text-body italic text-muted-foreground">{t('comments.deleted')}</p>
               ) : (
-                hasText && (
+                hasText &&
+                (comment.formattedBody ? (
+                  // Sent as HTML by a Matrix client, this one included when the comment mentions someone.
+                  <MessageHtml
+                    html={comment.formattedBody}
+                    mentions={comment.mentions}
+                    newTabLinks="external"
+                    className="[&_p]:mb-0"
+                  />
+                ) : (
                   <MarkdownContent
                     newTabLinks="external"
                     imagesAsLinks={true}
                     content={comment.content}
                     className="break-words text-body text-foreground [&_p]:mb-0 [&_p]:leading-normal [&_p]:text-foreground"
                   />
-                )
+                ))
               )}
             </div>
           </div>

@@ -1,10 +1,7 @@
-import type { MatrixClient } from 'matrix-js-sdk';
 import { useEffect, useRef } from 'react';
 import { useRoomMentionCandidatesLazyQuery } from '@/core/apollo/generated-v2/apollo-hooks';
-import { draftMentionTarget, mentionIds } from '@/crd/components/comment/mentionMarkup';
 import type { CrdMentionSearch, CrdMentionSuggestion } from '@/crd/components/comment/types';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
-import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
 
 const MAX_USERS_LISTED = 30;
 const MAX_SPACES_IN_MENTION = 2;
@@ -15,13 +12,8 @@ const MENTION_DEBOUNCE_MS = 300;
 const hasExcessiveSpaces = (searchTerm: string) => searchTerm.trim().split(' ').length > MAX_SPACES_IN_MENTION + 1;
 
 /** FC-D19: mentions search only the readers of the actual room. */
-export function useMentionableContributors(
-  room: string | undefined,
-  client: MatrixClient | null,
-  storeInDraft = false
-) {
+export function useMentionableContributors(room: string | undefined) {
   const [query] = useRoomMentionCandidatesLazyQuery({ fetchPolicy: 'network-only' });
-  const actorIdsByTarget = useRef(new Map<string, string>());
   const emptyQueriesRef = useRef<string[]>([]);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingResolversRef = useRef<Array<(suggestions: CrdMentionSuggestion[]) => void>>([]);
@@ -70,22 +62,16 @@ export function useMentionableContributors(
           });
           // A reply for a room the user has since left is dropped.
           const edges = emptyQueries === emptyQueriesRef.current ? (data?.mentionCandidates.edges ?? []) : [];
-          const suggestions: CrdMentionSuggestion[] = edges.flatMap(({ node: actor }) => {
-            const actorId = client && nativeMatrixId(actor.id, '@', client);
-            const target = actor.url || (actorId ? `https://matrix.to/#/${encodeURIComponent(actorId)}` : undefined);
-            if (!target) return [];
-            if (actorId && !storeInDraft) actorIdsByTarget.current.set(target, actorId);
+          const suggestions: CrdMentionSuggestion[] = edges.map(({ node: actor }) => {
             const location = actor.about?.location as { city?: string; country?: string } | null | undefined;
-            return [
-              {
-                id: storeInDraft ? draftMentionTarget(target, actor.id) : target,
-                displayName: actor.about?.displayName ?? '',
-                avatarUrl: aboutImage(actor.about, 'avatar')?.uri,
-                ...(actor.actorType === 'virtual_contributor'
-                  ? { virtualContributor: true, unavailable: true }
-                  : { city: location?.city, country: location?.country }),
-              },
-            ];
+            return {
+              id: actor.id,
+              displayName: actor.about?.displayName ?? '',
+              avatarUrl: aboutImage(actor.about, 'avatar')?.uri,
+              ...(actor.actorType === 'virtual_contributor'
+                ? { virtualContributor: true, unavailable: true }
+                : { city: location?.city, country: location?.country }),
+            };
           });
 
           if (suggestions.length === 0) {
@@ -104,15 +90,5 @@ export function useMentionableContributors(
     });
   };
 
-  const mentionedUsers = (value: string) =>
-    Array.from(
-      new Set(
-        mentionIds(value).flatMap(target => {
-          const actor = actorIdsByTarget.current.get(target);
-          return actor ? [actor] : [];
-        })
-      )
-    );
-
-  return { searchMentions, mentionedUsers };
+  return { searchMentions };
 }

@@ -1032,6 +1032,7 @@
     "deleteConfirmDescription": "¿Seguro que quieres eliminar este comentario?",
     "addComment": "Añade un comentario...",
     "mention": "Mencionar a alguien",
+    "mentionUnresolved": "No se reconoce una mención de este mensaje. Elimínala y vuelve a elegir a la persona en la lista.",
     "mentionVirtualContributor": "IA",
     "send": "Enviar",
     "charCount": "{{count}}/{{max}}",

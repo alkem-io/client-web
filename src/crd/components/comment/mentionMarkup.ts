@@ -1,3 +1,12 @@
+import type { Link, PhrasingContent, Root } from 'mdast';
+import rehypeStringify from 'rehype-stringify';
+import remarkGfm from 'remark-gfm';
+import remarkParse from 'remark-parse';
+import remarkRehype from 'remark-rehype';
+import { unified } from 'unified';
+import { SKIP, visit } from 'unist-util-visit';
+import { remarkHtmlAsText } from '@/crd/lib/remarkHtmlAsText';
+
 /**
  * `react-mentions` keeps two parallel representations of the same text: the
  * markup value we own (`[@John Doe](abc-123)`) and the plain text the textarea
@@ -6,19 +15,38 @@
  * present the two drift apart by the length of the markup scaffolding.
  *
  * The library maps between the two internally but does not export the helper,
- * hence this local implementation. It mirrors the regex `react-mentions` derives
- * from `MENTION_MARKUP` (display runs up to the `]`, id up to the `)`).
+ * hence this local implementation. The display name is written with `\` and `]`
+ * escaped by a backslash, so a name may hold either; the id runs up to the `)`.
+ * In a draft the id is the actor's UUID.
  */
 export const MENTION_MARKUP = '[@__display__](__id__)';
 
+/** How `react-mentions` reads a `MENTION_MARKUP` token back: the escaped display name, then the id. */
+export const MENTION_REGEX = /\[@((?:\\.|[^\]\\])+)\]\(([^)]+)\)/;
+
+/** The display name as it is written inside a mention token. */
+export const escapeMentionName = (name: string): string => name.replace(/[\\\]]/g, '\\$&');
+
+/** The display name a reader sees, from the form written inside a mention token. */
+export const unescapeMentionName = (name: string): string => name.replace(/\\([\\\]])/g, '$1');
+
 type MentionToken = { start: number; end: number; name: string; target: string };
+
+/** The first `]` at or after `from` that is not escaped. */
+const labelEndOf = (value: string, from: number): number => {
+  for (let index = from; index < value.length; index++) {
+    if (value[index] === '\\') index++;
+    else if (value[index] === ']') return index;
+  }
+  return -1;
+};
 
 function* mentionTokens(value: string): Generator<MentionToken> {
   let cursor = 0;
   while (cursor < value.length) {
     const start = value.indexOf('[@', cursor);
     if (start < 0) return;
-    const labelEnd = value.indexOf(']', start + 2);
+    const labelEnd = labelEndOf(value, start + 2);
     if (labelEnd < 0) return;
 
     // Every opener before this bracket shares the same closing delimiter.
@@ -31,39 +59,24 @@ function* mentionTokens(value: string): Generator<MentionToken> {
     yield {
       start,
       end: targetEnd + 1,
-      name: value.slice(start + 2, labelEnd),
+      name: unescapeMentionName(value.slice(start + 2, labelEnd)),
       target: value.slice(cursor + 1, targetEnd),
     };
     cursor = targetEnd + 1;
   }
 }
 
-function replaceMentions(value: string, render: (token: MentionToken) => string): string {
+function replaceMentions(value: string, render: (token: MentionToken, index: number) => string): string {
   const parts: string[] = [];
   let cursor = 0;
+  let index = 0;
   for (const token of mentionTokens(value)) {
-    parts.push(value.slice(cursor, token.start), render(token));
+    parts.push(value.slice(cursor, token.start), render(token, index++));
     cursor = token.end;
   }
   if (cursor === 0) return value;
   parts.push(value.slice(cursor));
   return parts.join('');
-}
-
-const draftActorSuffix = /#alkemio-mention=([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/;
-
-/** Keep the selected actor in the stored draft. Messages carry the clean profile link and Matrix mention. */
-export const draftMentionTarget = (target: string, actorId: string): string => `${target}#alkemio-mention=${actorId}`;
-
-export function readDraftMentions(value: string) {
-  const actors = new Set<string>();
-  const body = replaceMentions(value, ({ start, end, name, target }) => {
-    const identity = target.match(draftActorSuffix);
-    if (!identity) return value.slice(start, end);
-    actors.add(identity[1]);
-    return `[@${name}](${target.slice(0, -identity[0].length)})`;
-  });
-  return { body, actors: [...actors] };
 }
 
 /** The id of every `[@name](id)` mention token in `value`, in order. */
@@ -107,7 +120,7 @@ export const mapPlainIndexToMarkupIndex = (value: string, indexInPlainText: numb
 
     plainCursor += textBefore;
 
-    // `displayTransform` prefixes the captured display name with '@'.
+    // `displayTransform` shows the unescaped display name, prefixed with '@'.
     const displayLength = name.length + 1;
 
     if (plainCursor + displayLength > indexInPlainText) {
@@ -120,4 +133,80 @@ export const mapPlainIndexToMarkupIndex = (value: string, indexInPlainText: numb
 
   const markupIndex = Math.min(markupCursor + (indexInPlainText - plainCursor), value.length);
   return { markupIndex, plainIndex: indexInPlainText };
+};
+
+const ACTOR_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+// A mention is held out of the markdown parse as private-use characters around its number, so no
+// character of a display name is read as markdown.
+const HELD_MENTION = /(\d+)/g;
+const HELD_MENTION_OR_BREAK = /(\d+|\n)/;
+
+const markdownToHtml = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkHtmlAsText)
+  .use(remarkRehype)
+  .use(rehypeStringify);
+
+export type SerializedMessage = {
+  /** Plain text: each mention reads `@Name`. */
+  body: string;
+  /** The message as HTML, each mention an anchor to the actor's `matrix.to` address. Absent without a mention. */
+  formattedBody?: string;
+  /** The Matrix id of every mentioned actor, once each. Absent without a mention. */
+  userIds?: string[];
+};
+
+/**
+ * A draft as the Matrix message it is sent as. Nothing when a mention's target is not an actor id
+ * that `toMatrixId` turns into a Matrix user id: such a draft must not be sent.
+ */
+export const serializeMentions = (
+  draft: string,
+  toMatrixId: (actorId: string) => string | undefined
+): SerializedMessage | undefined => {
+  const mentions: { name: string; userId: string }[] = [];
+  let resolved = true;
+  const held = replaceMentions(draft, ({ name, target }, index) => {
+    const userId = ACTOR_ID.test(target) ? toMatrixId(target) : undefined;
+    if (!userId) resolved = false;
+    mentions.push({ name, userId: userId ?? '' });
+    return `${index}`;
+  });
+  if (!resolved) return undefined;
+  if (mentions.length === 0) return { body: draft };
+
+  const tree = markdownToHtml.parse(held) as Root;
+  const userIds = new Set<string>();
+  visit(tree, node => {
+    if (node.type === 'inlineCode' || node.type === 'code') {
+      node.value = node.value.replace(HELD_MENTION, (_held, index) => `@${mentions[Number(index)].name}`);
+    }
+  });
+  visit(tree, 'text', (node, index, parent) => {
+    if (!parent || index === undefined || !HELD_MENTION_OR_BREAK.test(node.value)) return;
+    const parts = node.value.split(HELD_MENTION_OR_BREAK).flatMap((part): PhrasingContent[] => {
+      if (part === '') return [];
+      // A line break the writer typed stays one, as other Matrix clients send it.
+      if (part === '\n') return [{ type: 'break' }];
+      const mention = mentions[Number(part.slice(1, -1))];
+      if (part[0] !== '' || !mention) return [{ type: 'text', value: part }];
+      userIds.add(mention.userId);
+      const pill: Link = {
+        type: 'link',
+        url: `https://matrix.to/#/${mention.userId}`,
+        children: [{ type: 'text', value: mention.name }],
+      };
+      return [pill];
+    });
+    parent.children.splice(index, 1, ...parts);
+    return [SKIP, index + parts.length];
+  });
+
+  const html = markdownToHtml.runSync(tree);
+  // A one-paragraph message is sent without the paragraph around it, as other Matrix clients send it.
+  const [only] = html.children;
+  if (html.children.length === 1 && only.type === 'element' && only.tagName === 'p') html.children = only.children;
+  return { body: mentionsAsPlainText(draft), formattedBody: markdownToHtml.stringify(html), userIds: [...userIds] };
 };

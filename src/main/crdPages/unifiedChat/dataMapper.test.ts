@@ -201,6 +201,48 @@ describe('mapMessageToChatMessage — replies', () => {
   });
 });
 
+describe('the html form of a message', () => {
+  const html = {
+    message: '@Ann hi',
+    formattedBody: '<a href="https://matrix.to/#/@ann:hs">Ann</a> hi',
+    mentions: { '@ann:hs': { name: 'Ann Now', href: '/user/ann' } },
+  };
+  const message = (id: string, overrides: Partial<ConversationMessage> = {}): ConversationMessage => ({
+    id,
+    message: '',
+    timestamp: 1,
+    reactions: [],
+    attachments: [],
+    ...overrides,
+  });
+
+  it('reaches the bubble and the quote of a reply to it', () => {
+    const parent = message('$parent', html);
+    const options = { currentUserId: ME, loadedMessages: new Map([[parent.id, parent]]) };
+
+    expect(mapMessageToChatMessage(parent, options)).toMatchObject({
+      content: '@Ann hi',
+      formattedBody: html.formattedBody,
+      mentions: html.mentions,
+    });
+    expect(mapMessageToChatMessage(message('r1', { replyTo: { eventId: '$parent' } }), options).replyTo).toMatchObject({
+      excerpt: '@Ann hi',
+      formattedBody: html.formattedBody,
+      mentions: html.mentions,
+    });
+  });
+
+  it('the conversation list preview shows its body unchanged, and a legacy body as the name', () => {
+    const options = { currentUserId: ME, formatTimestamp: String };
+    const preview = (body: string) =>
+      mapConversationToListItem(makeConversation({ lastMessage: message('m1', { ...html, message: body }) }), options)
+        .lastMessagePreview;
+
+    expect(preview('@Ann Lee, see [docs](https://x/docs)')).toBe('@Ann Lee, see [docs](https://x/docs)');
+    expect(preview('hi [@Ann Lee](https://x/user/ann)')).toBe('hi @Ann Lee');
+  });
+});
+
 describe('mapConversationToListItem presence', () => {
   const member = (id: string, presence: 'online' | 'offline') => ({
     id,

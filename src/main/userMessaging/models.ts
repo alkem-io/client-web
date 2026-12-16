@@ -1,5 +1,6 @@
 import type { ActorType } from '@/core/apollo/generated/graphql-schema';
 import type { MessageAttachment } from '@/crd/components/comment/types';
+import type { MessageMentions } from '@/crd/components/common/MessageHtml';
 import type { ParsedCall } from './matrix/matrixEvents';
 /**
  * Shared types and utilities for user messaging
@@ -66,6 +67,10 @@ export type MessageAttachmentModel = MessageAttachment;
 export interface ConversationMessage {
   id: string;
   message: string;
+  /** The message as HTML, when it was sent in that form. Not sanitised: only `MessageHtml` renders it. */
+  formattedBody?: string;
+  /** The people `formattedBody` mentions, by Matrix user id. */
+  mentions?: MessageMentions;
   timestamp: number;
   sender?: MessageSender;
   reactions: MessageReaction[];
