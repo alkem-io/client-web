@@ -352,7 +352,7 @@ describe('CrdSearchOverlay', () => {
     expect(merged.search[0].cursor).toBeNull();
     expect(merged.search[2]).toBe(fiveBuckets.search[2]);
 
-    // The same page is not asked twice while the sentinel stays in view.
+    // The same page is not asked twice when Load more is activated again before it arrives.
     act(() => section('spaces')?.onLoadMore());
     expect(fetchMore).toHaveBeenCalledOnce();
   });

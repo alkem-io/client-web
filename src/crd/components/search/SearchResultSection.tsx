@@ -1,8 +1,8 @@
-import { Filter } from 'lucide-react';
+import { ArrowRight, Filter } from 'lucide-react';
 import type { ComponentType, ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { cn } from '@/crd/lib/utils';
+import { Button } from '@/crd/primitives/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -90,7 +90,16 @@ export const SearchResultSection = ({
         {/* Result grid */}
         <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 list-none p-0 m-0">{children}</ul>
 
-        <EndSentinel onVisible={hasMore ? onLoadMore : undefined} />
+        {/* An explicit button, not load-on-scroll: the sections share one scrolling pane, so the end of a long section
+            is in view whenever a later one is scrolled to, and loading there would push the later sections away. */}
+        {hasMore && (
+          <div className="flex justify-center mt-4">
+            <Button variant="outline" size="sm" onClick={onLoadMore}>
+              {t('search.loadMore')}
+              <ArrowRight aria-hidden="true" className="size-3.5" />
+            </Button>
+          </div>
+        )}
       </div>
     </section>
   );
