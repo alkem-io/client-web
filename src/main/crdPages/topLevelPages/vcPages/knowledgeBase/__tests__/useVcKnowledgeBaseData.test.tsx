@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { format } from 'date-fns';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { VCKnowledgeBaseView } from '@/crd/components/virtualContributor/knowledgeBase/VCKnowledgeBaseView';
@@ -82,6 +82,21 @@ describe('useVcKnowledgeBaseData — refresh status', () => {
     renderView(result.current.viewProps);
     expect(screen.getByRole('status')).toHaveTextContent('knowledgeBase.refreshInProgress');
     expect(screen.getByRole('button', { name: 'knowledgeBase.refresh' })).toBeDisabled();
+  });
+
+  it('reads the status again on request while a refresh runs, so a job that outlasts the polling can be seen to finish', () => {
+    source.status = { lastCompletedAt: '2026-12-01T10:15:00Z', inProgress: true };
+    const { result } = renderData();
+    renderView(result.current.viewProps);
+    fireEvent.click(screen.getByRole('button', { name: 'knowledgeBase.checkStatus' }));
+    expect(refetchStatus).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('offers no status check when no refresh is running', () => {
+    const { result } = renderData();
+    renderView(result.current.viewProps);
+    expect(screen.queryByRole('button', { name: 'knowledgeBase.checkStatus' })).not.toBeInTheDocument();
   });
 
   it('says never for a manager whose knowledge was never refreshed', () => {

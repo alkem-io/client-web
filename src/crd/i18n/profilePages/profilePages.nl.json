@@ -227,6 +227,7 @@
     "lastUpdated": "Laatst bijgewerkt:",
     "never": "Nooit",
     "refreshInProgress": "Vernieuwen bezig",
+    "checkStatus": "Status controleren",
     "description": {
       "edit": "Beschrijving bewerken",
       "empty": "Deze Virtual Contributor is gebaseerd op zijn eigen samengestelde verzameling documenten, tekst en links.",

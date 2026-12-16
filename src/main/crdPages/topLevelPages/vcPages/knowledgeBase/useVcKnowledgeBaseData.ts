@@ -47,6 +47,9 @@ export const useVcKnowledgeBaseData = () => {
     canRefresh: kb.canRefresh,
     lastUpdatedValue,
     refreshInProgress: refreshStatus.refreshInProgress,
+    checkingStatus: refreshStatus.checkingStatus,
+    // Polling stops after a while, so a long refresh needs a way to read its status again.
+    onCheckStatus: vcId && kb.canRefresh ? () => refreshStatus.checkStatus(vcId) : undefined,
     onRefresh,
     refreshing: kb.ingestLoading,
     calloutsCount: feed.posts.length,

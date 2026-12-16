@@ -227,6 +227,7 @@
     "lastUpdated": "Last updated:",
     "never": "Never",
     "refreshInProgress": "Refresh in progress",
+    "checkStatus": "Check status",
     "description": {
       "edit": "Edit description",
       "empty": "This Virtual Contributor is based on its own curated collection of documents, text, and links.",
