@@ -669,6 +669,8 @@ export const UnifiedChatPanelConnector = ({
               );
             }}
             mentionUnresolved={unresolvedMentionIn === selectedConversationId}
+            // Told of a change and not of the draft itself: reading the draft here would rebuild the thread on every keystroke.
+            onDraftChange={() => setUnresolvedMentionIn(undefined)}
             onAddReaction={onAddReaction}
             onRemoveReaction={onRemoveReaction}
             onCallBack={callBack}

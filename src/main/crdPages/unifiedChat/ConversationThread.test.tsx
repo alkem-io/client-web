@@ -8,6 +8,7 @@ type View = {
   onAttachFiles: (files: File[]) => void;
   onReply?: (messageId: string) => void;
   onCancelReply: () => void;
+  onDraftChange: (value: string) => void;
   replyTarget?: { id: string };
   newTabLinks?: string;
   messages: ChatMessage[];
@@ -76,6 +77,30 @@ describe('links in messages', () => {
 });
 
 describe('native conversation composer', () => {
+  it('tells the host of a draft the reader changes, and not of one put back after a refused send', async () => {
+    const onDraftChange = vi.fn();
+    render(
+      <ConversationThread
+        conversationId="conversation"
+        roomId="room"
+        attachmentsAllowed={false}
+        messages={[]}
+        messagesLoading={false}
+        sendEvent={vi.fn().mockResolvedValue(false)}
+        onDraftChange={onDraftChange}
+      />
+    );
+    await act(async () => {
+      await renderedView().onSendMessage('hi');
+    });
+    expect(drafts.set).toHaveBeenCalledExactlyOnceWith('conversation', 'hi');
+    expect(onDraftChange).not.toHaveBeenCalled();
+
+    act(() => renderedView().onDraftChange('hi there'));
+    expect(drafts.set).toHaveBeenLastCalledWith('conversation', 'hi there');
+    expect(onDraftChange).toHaveBeenCalledExactlyOnceWith('hi there');
+  });
+
   it.each([true, false])('waits for native text acknowledgement before uploading a file (%s)', async confirmed => {
     let acknowledge!: (accepted: boolean) => void;
     const pending = new Promise<boolean>(resolve => {

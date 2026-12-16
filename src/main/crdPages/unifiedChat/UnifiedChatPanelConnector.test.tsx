@@ -119,6 +119,7 @@ type ThreadProps = {
   canReply?: boolean;
   mentionSearch?: unknown;
   mentionUnresolved?: boolean;
+  onDraftChange?: (value: string) => void;
   sendEvent: (text: string, attachmentUpload?: unknown, replyToEventId?: string) => Promise<boolean | undefined>;
   onAddReaction: (id: string, emoji: string) => void;
   onRemoveReaction: (id: string, e: string) => void;
@@ -360,6 +361,21 @@ describe('UnifiedChatPanelConnector mentions', () => {
     });
     expect(view.handleSendMessage).toHaveBeenCalledOnce();
     expect(threadProps.mentionUnresolved).toBe(false);
+  });
+
+  it('stops asking to pick the mention again once the draft is changed', async () => {
+    state.conversations = [{ ...conversation, isGroup: true }];
+    activeMatrix.client = createClient({ baseUrl: 'https://matrix.test', userId: '@me:hs' });
+    render(<UnifiedChatPanelConnector />);
+
+    await act(async () => {
+      await threadProps.sendEvent('hi [@Ann](/user/ann)');
+    });
+    expect(threadProps.mentionUnresolved).toBe(true);
+
+    act(() => threadProps.onDraftChange?.('hi '));
+    expect(threadProps.mentionUnresolved).toBe(false);
+    expect(view.handleSendMessage).not.toHaveBeenCalled();
   });
 
   it('a 1:1 thread offers and sends no mentions even with a known profile link', async () => {

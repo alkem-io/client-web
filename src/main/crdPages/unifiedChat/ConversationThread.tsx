@@ -9,7 +9,7 @@ import { useConversationStorageConfig } from './attachments/useConversationStora
 
 type Props = Omit<
   ComponentProps<typeof ChatThreadView>,
-  'onSendMessage' | 'onReply' | 'replyTarget' | 'onCancelReply' | 'draft' | 'onDraftChange'
+  'onSendMessage' | 'onReply' | 'replyTarget' | 'onCancelReply' | 'draft'
 > & {
   conversationId: string;
   roomId: string | undefined;
@@ -106,7 +106,11 @@ export function ConversationThread({
       replyTarget={replyTarget}
       onCancelReply={() => chooseReply(undefined)}
       draft={getDraft(conversationId)}
-      onDraftChange={value => setDraft(conversationId, value)}
+      // The host hears of the reader's own changes only, never of a draft put back after a send.
+      onDraftChange={value => {
+        setDraft(conversationId, value);
+        view.onDraftChange?.(value);
+      }}
       onSendMessage={text =>
         files.send(
           text,
