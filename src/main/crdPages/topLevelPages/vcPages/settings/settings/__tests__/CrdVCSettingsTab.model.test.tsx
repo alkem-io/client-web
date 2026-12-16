@@ -92,6 +92,7 @@ const promptEditor = (text: string) =>
     expect(editor?.getText()).toContain(text);
     return editor as Editor;
   });
+const currentPromptEditor = () => (document.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
 const pickModel = async (name: string) => {
   await userEvent.click(modelSelect());
   await userEvent.click(await screen.findByRole('option', { name }));
@@ -140,6 +141,27 @@ it('locks the provider fields while their save runs, so no edit is made that the
   await act(async () => finishSave({}));
   expect(modelSelect()).toBeEnabled();
   expect(apiKey).toBeEnabled();
+});
+
+type PendingSave = { resolve: (value: object) => void; reject: (error: Error) => void };
+it.each([
+  ['succeeds', (save: PendingSave) => save.resolve({})],
+  ['fails', (save: PendingSave) => save.reject(new Error('Save failed'))],
+])('locks the instructions while their save runs, and unlocks them when it %s', async (_outcome, settle) => {
+  source.config = { prompts: ['Be helpful.'], model: 'gpt-5.4' };
+  const pending: PendingSave = { resolve: () => {}, reject: () => {} };
+  updateAgent.mockImplementationOnce(
+    () => new Promise((resolve, reject) => Object.assign(pending, { resolve, reject }))
+  );
+  renderPage();
+  const editor = await promptEditor('Be helpful.');
+  act(() => {
+    editor.commands.insertContentAt(1, 'Always ');
+  });
+  await userEvent.click(within(bar()).getByRole('button', { name: common.unsavedChanges.save }));
+  await waitFor(() => expect(currentPromptEditor().isEditable).toBe(false));
+  await act(async () => settle(pending));
+  await waitFor(() => expect(currentPromptEditor().isEditable).toBe(true));
 });
 
 it('saves any model id typed under Other', async () => {

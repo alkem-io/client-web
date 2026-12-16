@@ -409,7 +409,9 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
           refreshing,
         }
       : undefined,
-    prompt: cards.showPrompt ? { value: promptDraft ?? serverPrompt, onChange: setPromptDraft } : undefined,
+    prompt: cards.showPrompt
+      ? { value: promptDraft ?? serverPrompt, onChange: setPromptDraft, disabled: saving }
+      : undefined,
     externalConfig: cards.showExternalConfig
       ? {
           apiKey: apiKeyDraft,
