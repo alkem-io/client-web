@@ -26,6 +26,14 @@
     "createGroup": "Iniciar chat grupal",
     "removeAria": "Quitar a {{name}}"
   },
+  "roomName": {
+    "two": "{{first}} y {{second}}",
+    "more_one": "{{first}} y {{count}} más",
+    "more_other": "{{first}} y {{count}} más",
+    "inviting": "Invitando a {{names}}",
+    "empty": "Chat vacío",
+    "emptyWas": "Chat vacío (antes {{name}})"
+  },
   "group": {
     "settings": "Configuración del grupo",
     "nameLabel": "Nombre del grupo",

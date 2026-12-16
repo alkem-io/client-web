@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getActiveClient, getSyncState, isSessionEstablishing } from './activeClient';
 import { stopActiveSession } from './activeSession';
+import { roomNameGenerator } from './roomNameGenerator';
 import { establishSession, onWake } from './sessionController';
 
 const { createClient, quietSdkLogging } = vi.hoisted(() => ({
@@ -75,6 +76,8 @@ describe('the Matrix platform session', () => {
     callbacks.get('sync')?.(failure);
     expect(getSyncState()).toBe(failure);
     expect(createClient.mock.calls[1][0]).toMatchObject({ userId: access.userId, deviceId: 'TAB' });
+    // The SDK computes an English name for an unnamed room unless it is given a generator.
+    expect(createClient.mock.calls[1][0].roomNameGenerator).toBe(roomNameGenerator);
     expect(createClient.mock.calls[1][0]).not.toHaveProperty('accessToken');
     const first = sync.makeTxnId();
     expect(first).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
