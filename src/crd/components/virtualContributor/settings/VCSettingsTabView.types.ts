@@ -50,12 +50,10 @@ export type VcBodyOfKnowledgeCardProps = {
   refreshing: boolean;
 };
 
+/** Saved from the settings page's unsaved-changes bar, so the card has no Save of its own. */
 export type VcPromptCardProps = {
   value: string;
   onChange: (next: string) => void;
-  dirty: boolean;
-  status: SectionSaveStatus;
-  onSave: () => void;
   /** Pre-localized helper copy + variable list. */
   helpText: string;
 } & MarkdownUploadProps;

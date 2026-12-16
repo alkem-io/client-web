@@ -85,7 +85,7 @@ describe('useVcSettingsTabData', () => {
     expect(result.current.visibility.searchVisibility).toBe('hidden');
   });
 
-  it('leaves a failed immediate commit to the global error handler; a section save shows its own failure', () => {
+  it('leaves a failed immediate commit to the global error handler; a save shows its own failure', () => {
     renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
     expect(mutationOptions).toEqual({
       refresh: undefined,
@@ -120,7 +120,7 @@ describe('useVcSettingsTabData', () => {
     expect(result.current.visibility.listedInStore).toBe(before);
   });
 
-  it("shows the server's reason in the section when a prompt save is refused", async () => {
+  it("shows the server's reason on the unsaved-changes bar when a prompt save is refused", async () => {
     updateAgent.mockRejectedValueOnce(
       new ApolloError({
         graphQLErrors: [
@@ -135,12 +135,12 @@ describe('useVcSettingsTabData', () => {
 
     act(() => result.current.prompt?.onChange('new'));
     await act(async () => {
-      await result.current.prompt?.onSave();
+      await result.current.unsaved.saveAll();
     });
 
-    expect(result.current.prompt?.status).toEqual({
-      kind: 'error',
-      message: 'apollo.errors.userMessages.operations.operationNotAllowed Prompt is too long',
+    expect(result.current.unsaved).toMatchObject({
+      count: 1,
+      error: 'apollo.errors.userMessages.operations.operationNotAllowed Prompt is too long',
     });
   });
 });
@@ -377,7 +377,7 @@ it('keeps the saved workshop graph and persona through unrelated key, model and 
     });
     act(() => result.current.prompt?.onChange('Updated persona'));
     await act(async () => {
-      await result.current.prompt?.onSave();
+      await result.current.unsaved.saveAll();
     });
     expect(persona.config).toEqual({
       ...saved,
@@ -498,7 +498,7 @@ it.each(['generic', 'openai-assistant', 'libra-flow'])(
       expect(result.current.prompt?.value).toBe('Persona instructions');
       act(() => result.current.prompt?.onChange('Updated persona'));
       await act(async () => {
-        await result.current.prompt?.onSave();
+        await result.current.unsaved.saveAll();
       });
       expect(updateAgent).toHaveBeenLastCalledWith({
         variables: {
