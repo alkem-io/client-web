@@ -76,6 +76,9 @@ export function SearchOverlay({
   const [activeCategoryId, setActiveCategoryId] = useState<SearchCategoryId | null>(null);
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
   const resultsRef = useRef<HTMLDivElement>(null);
+  // The tab the user clicked. Its section cannot always reach the top of the pane (a short last section), so the
+  // scroll position alone would highlight the section above it. It holds until the user scrolls the pane themselves.
+  const clickedCategoryRef = useRef<SearchCategoryId | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
@@ -168,9 +171,13 @@ export function SearchOverlay({
       count: c.count,
     }));
 
+  const releaseClickedCategory = () => {
+    clickedCategoryRef.current = null;
+  };
+
   const handleScroll = () => {
     const container = resultsRef.current;
-    if (!container) return;
+    if (!container || clickedCategoryRef.current) return;
 
     const scrollTop = container.scrollTop + 120;
     let currentId: SearchCategoryId | null = null;
@@ -188,6 +195,7 @@ export function SearchOverlay({
   };
 
   const handleCategoryClick = (id: SearchCategoryId) => {
+    clickedCategoryRef.current = id;
     setActiveCategoryId(id);
     const section = sectionRefs.current[id];
     if (section) {
@@ -320,6 +328,10 @@ export function SearchOverlay({
                   ref={resultsRef}
                   className="col-span-10 md:col-span-8 overflow-y-auto"
                   onScroll={handleScroll}
+                  onWheel={releaseClickedCategory}
+                  onTouchMove={releaseClickedCategory}
+                  onPointerDown={releaseClickedCategory}
+                  onKeyDown={releaseClickedCategory}
                   aria-label={t('search.a11y.searchResults')}
                 >
                   {/* Disclaimer banner */}

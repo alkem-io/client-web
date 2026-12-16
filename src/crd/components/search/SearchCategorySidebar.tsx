@@ -37,6 +37,7 @@ export function SearchCategorySidebar({ categories, activeCategoryId, onCategory
               key={category.id}
               type="button"
               disabled={isDisabled}
+              aria-current={isActive ? 'true' : undefined}
               title={isDisabled ? category.label : undefined}
               onClick={() => onCategoryClick(category.id)}
               className={cn(
@@ -88,6 +89,7 @@ export function SearchCategorySidebar({ categories, activeCategoryId, onCategory
               key={category.id}
               type="button"
               disabled={isDisabled}
+              aria-current={isActive ? 'true' : undefined}
               title={isDisabled ? category.label : undefined}
               onClick={() => onCategoryClick(category.id)}
               className={cn(

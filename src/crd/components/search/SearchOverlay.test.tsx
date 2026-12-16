@@ -168,3 +168,53 @@ describe('SearchOverlay — a refused search', () => {
     expect(screen.getByText('ggg', { selector: 'li' })).not.toHaveClass('text-control');
   });
 });
+
+describe('SearchOverlay category tabs', () => {
+  const category = (id: 'posts' | 'users' | 'organizations', label: string) => ({
+    id,
+    label,
+    icon: () => null,
+    count: 2,
+    activeFilter: 'all',
+    onFilterChange: () => {},
+    hasMore: false,
+    onLoadMore: () => {},
+    children: <li>{label} result</li>,
+  });
+
+  // jsdom lays nothing out: every section sits at offset 0, so the scroll position alone picks the last section.
+  it('keeps the clicked tab current while its own scroll runs, and follows the scroll once the user scrolls (#10871)', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(
+      <SearchOverlay
+        isOpen={true}
+        onClose={() => {}}
+        state="results"
+        tags={['seed']}
+        inputValue=""
+        onInputChange={() => {}}
+        onTagAdd={() => {}}
+        onTagRemove={() => {}}
+        maxTags={5}
+        categories={[
+          category('posts', 'Posts'),
+          category('users', 'Users'),
+          category('organizations', 'Organisations'),
+        ]}
+        disclaimer=""
+        noResultsTerms=""
+      />
+    );
+    const pane = screen.getByLabelText('search.a11y.searchResults');
+    const tab = (name: RegExp) => screen.getAllByRole('button', { name })[0];
+
+    fireEvent.click(tab(/Users/));
+    fireEvent.scroll(pane);
+    expect(tab(/Users/)).toHaveAttribute('aria-current', 'true');
+
+    fireEvent.wheel(pane);
+    fireEvent.scroll(pane);
+    expect(tab(/Organisations/)).toHaveAttribute('aria-current', 'true');
+    expect(tab(/Users/)).not.toHaveAttribute('aria-current');
+  });
+});
