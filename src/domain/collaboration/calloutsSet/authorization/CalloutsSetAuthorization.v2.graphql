@@ -1,0 +1,5 @@
+fragment CalloutsSetKnowledgeBase on GenericNode {
+  id
+  entityType
+  privileges
+}
