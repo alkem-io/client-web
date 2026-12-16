@@ -82,7 +82,7 @@ export function useMentionableContributors(
                 displayName: actor.about?.displayName ?? '',
                 avatarUrl: aboutImage(actor.about, 'avatar')?.uri,
                 ...(actor.actorType === 'virtual_contributor'
-                  ? { virtualContributor: true, unavailable: true }
+                  ? { virtualContributor: true }
                   : { city: location?.city, country: location?.country }),
               },
             ];

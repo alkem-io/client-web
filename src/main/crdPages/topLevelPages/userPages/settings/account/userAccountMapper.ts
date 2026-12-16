@@ -155,9 +155,7 @@ export function mapNativeAccountToViewProps(
     {
       groupId: 'virtualContributors',
       title: labels.virtualContributors.title,
-      // TEMP: VCs disabled (#10398) — restore: canCreate: vc.privileged, and drop createPaused
-      canCreate: false,
-      createPaused: vc.privileged,
+      canCreate: vc.privileged,
       isEntitled: vc.entitled,
       onCreate: callbacks.onCreateVc,
       capacity: account

@@ -16,7 +16,7 @@ import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { MentionSuggestionItem } from './MentionSuggestionItem';
-import { countMentionsOf, MENTION_MARKUP, mapPlainIndexToMarkupIndex, mentionsAsPlainText } from './mentionMarkup';
+import { MENTION_MARKUP, mapPlainIndexToMarkupIndex, mentionsAsPlainText } from './mentionMarkup';
 import type { CommentAuthor, ComposerAttachment, CrdMentionSearch, CrdMentionSuggestion } from './types';
 
 type CommentInputProps = {
@@ -209,10 +209,6 @@ export function CommentInput({
   const mentionsEnabled = Boolean(mentionSearch);
   const characterCount = (mentionsEnabled ? mentionsAsPlainText(content) : content).length;
   const showCharCount = characterCount >= Math.floor(maxLength * 0.8);
-  // TEMP: VCs disabled (#10398) — ids of suggestions that cannot be picked; a change that adds one is rejected.
-  const unavailableMentionIdsRef = useRef(new Set<string>());
-  const addsUnavailableMention = (next: string) =>
-    Array.from(unavailableMentionIdsRef.current).some(id => countMentionsOf(next, id) > countMentionsOf(content, id));
 
   const handleFilesPicked = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -351,9 +347,6 @@ export function CommentInput({
   const handleMentionSearch = async (query: string, callback: (items: EnrichedSuggestion[]) => void) => {
     if (!mentionSearch) return callback([]);
     const results = await mentionSearch(query);
-    for (const suggestion of results) {
-      if (suggestion.unavailable) unavailableMentionIdsRef.current.add(suggestion.id);
-    }
     callback(
       results.map(suggestion => ({
         id: suggestion.id,
@@ -362,7 +355,6 @@ export function CommentInput({
         city: suggestion.city,
         country: suggestion.country,
         virtualContributor: suggestion.virtualContributor,
-        unavailable: suggestion.unavailable,
         displayName: suggestion.displayName,
       }))
     );
@@ -454,10 +446,7 @@ export function CommentInput({
             >
               <MentionsInput
                 value={content}
-                onChange={(_event, newValue) => {
-                  if (addsUnavailableMention(newValue)) return;
-                  setContent(newValue);
-                }}
+                onChange={(_event, newValue) => setContent(newValue)}
                 onKeyDown={handleKeyDown}
                 aria-disabled={disabled || undefined}
                 maxLength={maxLength}
