@@ -1,0 +1,162 @@
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import i18next from 'i18next';
+import { I18nextProvider } from 'react-i18next';
+import { beforeEach, expect, it, vi } from 'vitest';
+import common from '@/crd/i18n/common/common.en.json';
+import settings from '@/crd/i18n/contributorSettings/contributorSettings.en.json';
+import space from '@/crd/i18n/space/space.en.json';
+import {
+  SettingsUnsavedChangesContext,
+  useSettingsUnsavedChanges,
+} from '@/main/crdPages/topLevelPages/common/settingsUnsavedChanges';
+import CrdVCSettingsTab from '../CrdVCSettingsTab';
+
+const { source, updateAgent } = vi.hoisted(() => ({
+  source: { config: {} as Record<string, unknown> },
+  updateAgent: vi.fn(async (_input: unknown) => ({})),
+}));
+vi.mock('@/main/routing/urlResolver/useUrlResolver', () => ({ default: () => ({ vcId: 'vc-1' }) }));
+vi.mock('@/main/crdPages/markdown/useNativeMarkdownUpload', () => ({ useNativeMarkdownUpload: () => ({}) }));
+vi.mock('@/crd/forms/markdown/MarkdownEditor', () => ({ MarkdownEditor: () => null }));
+vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
+  useCurrentUserContext: () => ({ platformPrivilegeWrapper: undefined }),
+}));
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  useV2RefreshAgentKnowledgeMutation: () => [vi.fn(), { loading: false }],
+  useV2VcUpdateAgentMutation: () => [updateAgent],
+  useV2VcSetKnowledgeVisibilityMutation: () => [vi.fn()],
+  useV2VcSavePromptGraphPolicyMutation: () => [vi.fn(), { loading: false }],
+  useV2VcKnowledgeVisibilityQuery: () => ({ data: undefined }),
+  useV2AgentKnowledgeRefreshQuery: () => ({ data: undefined, loading: false, refetch: vi.fn() }),
+  useV2VcDiscoverySettingsQuery: () => ({
+    loading: false,
+    refetch: async () => ({}),
+    data: {
+      node: {
+        id: 'vc-1',
+        entityType: 'virtual_contributor',
+        listed: false,
+        searchVisibility: 'HIDDEN',
+        can: { privileges: ['UPDATE'] },
+        engine: { name: 'generic' },
+        knowledgeKind: 'none',
+        config: source.config,
+        settings: {},
+      },
+    },
+  }),
+}));
+
+const i18n = i18next.createInstance();
+beforeEach(async () => {
+  vi.clearAllMocks();
+  source.config = {};
+  // jsdom lacks the pointer and scroll APIs the Radix select uses.
+  window.HTMLElement.prototype.scrollIntoView = vi.fn();
+  window.HTMLElement.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
+  window.HTMLElement.prototype.releasePointerCapture = vi.fn();
+  await i18n.init({
+    lng: 'en',
+    defaultNS: 'crd-common',
+    resources: { en: { 'crd-common': common, 'crd-contributorSettings': settings, 'crd-space': space } },
+    interpolation: { escapeValue: false },
+  });
+});
+
+/** The VC settings page around the tab: its unsaved-changes bar is the tab's way to save. */
+const SettingsPage = () => {
+  const unsaved = useSettingsUnsavedChanges(vi.fn());
+  return (
+    <SettingsUnsavedChangesContext value={unsaved.context}>
+      <CrdVCSettingsTab />
+      {unsaved.element}
+    </SettingsUnsavedChangesContext>
+  );
+};
+const renderPage = () =>
+  render(
+    <I18nextProvider i18n={i18n}>
+      <SettingsPage />
+    </I18nextProvider>
+  );
+const bar = () => screen.getByRole('region', { name: common.unsavedChanges.regionLabel, hidden: true });
+const modelSelect = () => screen.getByRole('combobox', { name: settings.vc.externalConfig.modelLabel });
+const pickModel = async (name: string) => {
+  await userEvent.click(modelSelect());
+  await userEvent.click(await screen.findByRole('option', { name }));
+};
+
+it('lists the models as the provider spells them, after the provider default and before Other', async () => {
+  renderPage();
+  await userEvent.click(modelSelect());
+  const options = screen.getAllByRole('option');
+  expect(options.map(option => option.textContent)).toEqual([
+    settings.vc.externalConfig.providerDefault,
+    'gpt-6.3-astra',
+    'gpt-6.2-sol',
+    'gpt-6.1-terra',
+    'gpt-6-luna',
+    'gpt-5.5',
+    'gpt-5.4',
+    'gpt-5.4-mini',
+    'gpt-5.4-nano',
+    settings.vc.externalConfig.otherModel,
+  ]);
+  // The select upper-cases `.text-control` text; `.font-normal` inside it is the stylesheet's exemption.
+  expect(within(options[1]).getByText('gpt-6.3-astra')).toHaveClass('font-normal');
+});
+
+it('counts a model change as an unsaved change and saves it from the bar, with no second Save', async () => {
+  renderPage();
+  await pickModel('gpt-6.2-sol');
+  expect(within(bar()).getByText('1 unsaved change')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: settings.shared.save })).not.toBeInTheDocument();
+  await userEvent.click(within(bar()).getByRole('button', { name: common.unsavedChanges.save }));
+  expect(updateAgent).toHaveBeenCalledExactlyOnceWith({
+    variables: { id: 'vc-1', config: { external: {}, model: 'gpt-6.2-sol' } },
+  });
+});
+
+it('saves any model id typed under Other', async () => {
+  renderPage();
+  await pickModel(settings.vc.externalConfig.otherModel);
+  await userEvent.type(
+    screen.getByRole('textbox', { name: settings.vc.externalConfig.customModelLabel }),
+    ' ft:gpt-4o:acme_v2 '
+  );
+  await userEvent.click(within(bar()).getByRole('button', { name: common.unsavedChanges.save }));
+  expect(updateAgent).toHaveBeenCalledExactlyOnceWith({
+    variables: { id: 'vc-1', config: { external: {}, model: 'ft:gpt-4o:acme_v2' } },
+  });
+});
+
+it('refuses a typed model id it cannot store, with a message', async () => {
+  renderPage();
+  await pickModel(settings.vc.externalConfig.otherModel);
+  const field = screen.getByRole('textbox', { name: settings.vc.externalConfig.customModelLabel });
+  await userEvent.type(field, 'gpt 5/turbo');
+  expect(field).toHaveAccessibleDescription(settings.vc.externalConfig.customModelInvalid);
+  expect(within(bar()).getByRole('button', { name: common.unsavedChanges.save })).toBeDisabled();
+});
+
+it('shows a saved model that is not offered in the Other field', () => {
+  source.config = { model: 'ft:gpt-4o:acme_v2' };
+  renderPage();
+  expect(modelSelect()).toHaveTextContent(settings.vc.externalConfig.otherModel);
+  expect(screen.getByRole('textbox', { name: settings.vc.externalConfig.customModelLabel })).toHaveValue(
+    'ft:gpt-4o:acme_v2'
+  );
+});
+
+it('discards a pending model change from the bar', async () => {
+  renderPage();
+  await pickModel('gpt-5.5');
+  await userEvent.click(within(bar()).getByRole('button', { name: common.unsavedChanges.discard }));
+  await act(async () => {
+    await userEvent.click(screen.getByRole('button', { name: common.unsavedChanges.discardDialog.confirm }));
+  });
+  expect(modelSelect()).toHaveTextContent(settings.vc.externalConfig.providerDefault);
+  expect(updateAgent).not.toHaveBeenCalled();
+});

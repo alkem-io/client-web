@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { type ImageCropConfig, ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
+import { VcModelSelect } from '@/crd/components/virtualContributor/VcModelSelect';
 import { MarkdownEditor } from '@/crd/forms/markdown/MarkdownEditor';
 import { RowAttachFileButton } from '@/crd/forms/references/RowAttachFileButton';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
@@ -491,19 +492,15 @@ function ExternalProviderStep(props: VCCreationWizardViewProps) {
       </Field>
 
       <Field label={t('vc.externalConfig.modelLabel')}>
-        <Select value={externalConfig.model} onValueChange={model => props.onChangeExternalConfig({ model })}>
-          <SelectTrigger aria-label={t('vc.externalConfig.modelLabel')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="provider-default">{t('vc.externalConfig.providerDefault')}</SelectItem>
-            {props.modelOptions.map(option => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <VcModelSelect
+          id="vc-wizard-model"
+          options={props.modelOptions}
+          choice={externalConfig.model}
+          onChangeChoice={model => props.onChangeExternalConfig({ model })}
+          customModel={externalConfig.customModel}
+          onChangeCustomModel={customModel => props.onChangeExternalConfig({ customModel })}
+          customModelError={props.customModelError}
+        />
       </Field>
       <Field label={t('wizard.external.instructions')} required={externalConfig.engine === 'openaiAssistant'}>
         <Textarea

@@ -27,18 +27,20 @@ import type {
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { useAgentKnowledgeRefreshStatus } from '@/domain/community/virtualContributor/knowledgeBase/useAgentKnowledgeRefreshStatus';
 import { useRefreshAgentKnowledge } from '@/domain/community/virtualContributor/knowledgeBase/useRefreshAgentKnowledge';
+import { NO_UNSAVED_CHANGES, type TabUnsavedChanges } from '@/main/crdPages/utils/tabUnsavedChanges';
 import {
   computeEngineCardVisibility,
   isUnifiedPromptGraph,
-  LEGACY_OPENAI_MODEL_IDS,
+  type ModelSelection,
   mapBokTypeToView,
   mapEngineToView,
   mapNodesToPromptGraph,
   mapPromptGraphToNodes,
   mapSearchVisibilityToServer,
   mapSearchVisibilityToView,
+  modelIdFor,
+  modelSelectionFor,
   OPENAI_MODEL_OPTIONS,
-  PROVIDER_DEFAULT_MODEL,
   type SavedPromptGraph,
 } from './vcSettingsMapper';
 
@@ -56,14 +58,16 @@ type UseVcSettingsTabDataResult = {
   prompt?: Omit<VcPromptCardProps, 'helpText'>;
   externalConfig?: VcExternalConfigCardProps;
   promptGraph?: Omit<VcPromptGraphCardProps, 'labels'>;
+  /** The External Config changes, saved through the settings page's unsaved-changes bar. */
+  unsaved: TabUnsavedChanges;
 };
 
 /**
  * Integration hook for the VC Settings tab. Implements Decision #17:
  * engine-conditional sub-section presence with the optimistic-revert
  * commit-on-change pattern for Visibility + BoK privacy (parity with User
- * Notifications) and the per-section Save pattern for Prompt + External
- * Config.
+ * Notifications), the per-section Save pattern for Prompt, and the page's
+ * unsaved-changes bar for External Config.
  *
  * `apiKey` is **never echoed back** — the field is rendered empty regardless
  * of server state. Only NEW values are sent in the mutation payload (matches
@@ -260,58 +264,52 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     }
   };
 
-  // ────────────────── External Config (per-section save) ──────────────────
+  // ────────────────── External Config (saved from the unsaved-changes bar) ──────────────────
   const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [assistantIdDraft, setAssistantIdDraft] = useState<string | null>(null);
-  const [modelDraft, setModelDraft] = useState<string | null>(null);
-  const [externalStatus, setExternalStatus] = useState<SectionSaveStatus>({ kind: 'idle' });
-  const externalFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (externalFlashTimer.current) clearTimeout(externalFlashTimer.current);
-    },
-    []
-  );
+  const [modelDraft, setModelDraft] = useState<ModelSelection | null>(null);
+  const [externalSaving, setExternalSaving] = useState(false);
+  const [externalError, setExternalError] = useState<string | null>(null);
 
   const serverAssistantId = config?.external?.assistant_id ?? '';
-  const serverModel = LEGACY_OPENAI_MODEL_IDS.get(config?.model ?? '') || config?.model || PROVIDER_DEFAULT_MODEL;
   const assistantIdValue = assistantIdDraft ?? serverAssistantId;
-  const modelValue = modelDraft ?? serverModel;
+  const modelSelection = modelDraft ?? modelSelectionFor(config?.model);
+  const modelId = modelIdFor(modelSelection);
+  const modelRefused = modelId === undefined;
+  const customModelError =
+    modelRefused && modelSelection.customModel.trim() !== '' ? t('vc.externalConfig.customModelInvalid') : undefined;
 
-  const externalDirty =
-    Boolean(config?.model && config.model !== serverModel) ||
-    apiKeyDraft.trim() !== '' ||
-    (assistantIdDraft !== null && assistantIdDraft !== serverAssistantId) ||
-    (modelDraft !== null && modelDraft !== serverModel);
+  // One per changed field; a stored legacy model id counts until it is saved as its provider id.
+  const externalChanges = [
+    apiKeyDraft.trim() !== '',
+    modelId !== (config?.model ?? null),
+    assistantIdDraft !== null && assistantIdDraft !== serverAssistantId,
+  ].filter(Boolean).length;
 
-  const flashExternalSaved = () => {
-    setExternalStatus({ kind: 'saved', at: Date.now() });
-    if (externalFlashTimer.current) clearTimeout(externalFlashTimer.current);
-    externalFlashTimer.current = setTimeout(() => setExternalStatus({ kind: 'idle' }), SAVED_FLASH_MS);
+  const resetExternal = () => {
+    setApiKeyDraft('');
+    setAssistantIdDraft(null);
+    setModelDraft(null);
+    setExternalError(null);
   };
 
   const onSaveExternal = async () => {
-    if (!vcId) return;
-    setExternalStatus({ kind: 'saving' });
+    if (!vcId || modelRefused) return false;
+    setExternalSaving(true);
     const external = {
       ...(apiKeyDraft.trim() !== '' && { api_key: apiKeyDraft }),
       ...(engine === 'openaiAssistant' && { assistant_id: assistantIdValue || null }),
     };
     try {
-      await updateAgent({
-        variables: { id: vcId, config: { external, model: modelValue === PROVIDER_DEFAULT_MODEL ? null : modelValue } },
-      });
+      await updateAgent({ variables: { id: vcId, config: { external, model: modelId } } });
       await refetchDiscovery();
-      setApiKeyDraft('');
-      setAssistantIdDraft(null);
-      setModelDraft(null);
-      flashExternalSaved();
+      resetExternal();
+      return true;
     } catch (err) {
-      setExternalStatus({
-        kind: 'error',
-        message: serverErrorMessage(err, err instanceof Error ? err.message : 'Save failed'),
-      });
+      setExternalError(serverErrorMessage(err, err instanceof Error ? err.message : 'Save failed'));
+      return false;
+    } finally {
+      setExternalSaving(false);
     }
   };
 
@@ -462,15 +460,12 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
           onChangeApiKey: setApiKeyDraft,
           retiredAssistantId: engine === 'openaiAssistant' ? assistantIdValue : undefined,
           onMigrateAssistant: () => setAssistantIdDraft(''),
-          modelOptions:
-            serverModel !== PROVIDER_DEFAULT_MODEL && !OPENAI_MODEL_OPTIONS.some(option => option.value === serverModel)
-              ? [...OPENAI_MODEL_OPTIONS, { value: serverModel, label: serverModel }]
-              : OPENAI_MODEL_OPTIONS,
-          modelValue,
-          onChangeModel: setModelDraft,
-          dirty: externalDirty,
-          status: externalStatus,
-          onSave: onSaveExternal,
+          modelOptions: OPENAI_MODEL_OPTIONS,
+          modelChoice: modelSelection.choice,
+          onChangeModelChoice: choice => setModelDraft({ ...modelSelection, choice }),
+          customModel: modelSelection.customModel,
+          onChangeCustomModel: customModel => setModelDraft({ ...modelSelection, customModel }),
+          customModelError,
         }
       : undefined,
     promptGraph:
@@ -489,6 +484,17 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
             toggleSaving: togglingPlatformSetting,
           }
         : undefined,
+    unsaved: cards.showExternalConfig
+      ? {
+          count: externalChanges,
+          canSave: !modelRefused,
+          saveBlockedReason: modelRefused ? t('vc.externalConfig.customModelInvalid') : undefined,
+          saving: externalSaving,
+          error: externalError,
+          saveAll: onSaveExternal,
+          reset: resetExternal,
+        }
+      : NO_UNSAVED_CHANGES,
   };
 };
 

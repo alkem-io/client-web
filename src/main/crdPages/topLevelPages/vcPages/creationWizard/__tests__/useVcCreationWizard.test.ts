@@ -125,7 +125,50 @@ describe('provider setup', () => {
 it('offers only the provider default and current models to new contributors', () => {
   const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
   expect(result.current.externalConfig.model).toBe('provider-default');
-  expect(result.current.modelOptions.map(option => option.value)).toEqual(['gpt-5.4-mini', 'gpt-5.4', 'gpt-5.4-nano']);
+  expect(result.current.modelOptions).toEqual([
+    'gpt-6.3-astra',
+    'gpt-6.2-sol',
+    'gpt-6.1-terra',
+    'gpt-6-luna',
+    'gpt-5.5',
+    'gpt-5.4',
+    'gpt-5.4-mini',
+    'gpt-5.4-nano',
+  ]);
+});
+
+describe('a model typed under Other', () => {
+  const submittedModel = () =>
+    (
+      createAgent.mock.calls[createAgent.mock.calls.length - 1][0] as {
+        variables: { blueprint: { nodes: { data: { config: { model: string | null } } }[] } };
+      }
+    ).variables.blueprint.nodes[0].data.config.model;
+
+  it('creates the contributor with the typed id, trimmed', async () => {
+    const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+    act(() => result.current.onChangeExternalConfig({ model: 'other', customModel: ' ft:gpt-4o:acme_v2 ' }));
+    expect(result.current.externalValid).toBe(true);
+    await act(() => result.current.onSubmitExternal());
+    expect(submittedModel()).toBe('ft:gpt-4o:acme_v2');
+  });
+
+  it('refuses an id it cannot store, with a message', async () => {
+    const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+    act(() => result.current.onChangeExternalConfig({ model: 'other', customModel: 'gpt 5/turbo' }));
+    expect(result.current.externalValid).toBe(false);
+    expect(result.current.customModelError).toBe('vc.externalConfig.customModelInvalid');
+    createAgent.mockClear();
+    await act(() => result.current.onSubmitExternal());
+    expect(createAgent).not.toHaveBeenCalled();
+  });
+
+  it('waits for an id before Other can be used', () => {
+    const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
+    act(() => result.current.onChangeExternalConfig({ model: 'other' }));
+    expect(result.current.externalValid).toBe(false);
+    expect(result.current.customModelError).toBeUndefined();
+  });
 });
 
 type WizardSpace = Parameters<typeof import('../vcCreationWizardMapper').mapNativeWizardSpaces>[0][number];

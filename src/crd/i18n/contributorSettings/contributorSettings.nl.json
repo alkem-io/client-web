@@ -1132,6 +1132,9 @@
       "apiKeyHelper": "Bestaande sleutels worden nooit teruggegeven. Laat leeg om de huidige sleutel te behouden.",
       "modelLabel": "Model",
       "providerDefault": "Standaard van provider",
+      "otherModel": "Anders…",
+      "customModelLabel": "Model-ID",
+      "customModelInvalid": "Gebruik 1 tot 64 letters, cijfers, punten, koppeltekens, underscores of dubbele punten.",
       "retiredAssistant": "De uitgefaseerde assistent {{id}} kan niet antwoorden. Sla instructies op en kies een model, migreer daarna expliciet en sla de configuratie op.",
       "migrateAssistant": "Migreren naar model en instructies"
     }

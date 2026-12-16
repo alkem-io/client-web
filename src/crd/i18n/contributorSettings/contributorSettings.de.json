@@ -1132,6 +1132,9 @@
       "apiKeyHelper": "Vorhandene Schlüssel werden nie zurückgegeben. Lassen Sie das Feld leer, um den aktuellen Schlüssel beizubehalten.",
       "modelLabel": "Modell",
       "providerDefault": "Anbieterstandard",
+      "otherModel": "Andere…",
+      "customModelLabel": "Modell-ID",
+      "customModelInvalid": "Verwende 1 bis 64 Buchstaben, Ziffern, Punkte, Bindestriche, Unterstriche oder Doppelpunkte.",
       "retiredAssistant": "Der eingestellte Assistent {{id}} kann nicht antworten. Speichere Anweisungen und wähle ein Modell. Migriere anschließend ausdrücklich und speichere die Konfiguration.",
       "migrateAssistant": "Zu Modell und Anweisungen migrieren"
     }

@@ -9,6 +9,7 @@ import type {
   VcBodyOfKnowledgeType,
   VcSearchVisibility,
 } from '@/crd/components/virtualContributor/settings/VCSettingsTabView.types';
+import { OTHER_MODEL_CHOICE, PROVIDER_DEFAULT_MODEL_CHOICE } from '@/crd/components/virtualContributor/VcModelSelect';
 import type {
   FormNodeValue,
   PromptGraphNode as LegacyPromptGraphNode,
@@ -99,9 +100,40 @@ export const computeEngineCardVisibility = (params: {
   };
 };
 
-export const PROVIDER_DEFAULT_MODEL = 'provider-default';
+export const PROVIDER_DEFAULT_MODEL = PROVIDER_DEFAULT_MODEL_CHOICE;
+export const OTHER_MODEL = OTHER_MODEL_CHOICE;
 
-export const OPENAI_MODEL_OPTIONS = ['gpt-5.4-mini', 'gpt-5.4', 'gpt-5.4-nano'].map(value => ({ value, label: value }));
+export const OPENAI_MODEL_OPTIONS = [
+  'gpt-6.3-astra',
+  'gpt-6.2-sol',
+  'gpt-6.1-terra',
+  'gpt-6-luna',
+  'gpt-5.5',
+  'gpt-5.4',
+  'gpt-5.4-mini',
+  'gpt-5.4-nano',
+];
+
+const MODEL_ID = /^[A-Za-z0-9._:-]{1,64}$/;
+
+/** The model field: the provider default, an offered model, or Other with the typed id. */
+export type ModelSelection = { choice: string; customModel: string };
+
+/** The selection that shows a stored model id: one not offered is shown in the Other field. */
+export const modelSelectionFor = (stored: string | null | undefined): ModelSelection => {
+  const model = (stored && LEGACY_OPENAI_MODEL_IDS.get(stored)) || stored;
+  if (!model) return { choice: PROVIDER_DEFAULT_MODEL, customModel: '' };
+  if (OPENAI_MODEL_OPTIONS.includes(model)) return { choice: model, customModel: '' };
+  return { choice: OTHER_MODEL, customModel: model };
+};
+
+/** The model id a selection stores: null for the provider default, undefined for a refused typed id. */
+export const modelIdFor = ({ choice, customModel }: ModelSelection): string | null | undefined => {
+  if (choice === PROVIDER_DEFAULT_MODEL) return null;
+  if (choice !== OTHER_MODEL) return choice;
+  const model = customModel.trim();
+  return MODEL_ID.test(model) ? model : undefined;
+};
 
 // Stored enum values remain readable independently of the models offered for new choices.
 export const LEGACY_OPENAI_MODEL_IDS = new Map<string, string>(

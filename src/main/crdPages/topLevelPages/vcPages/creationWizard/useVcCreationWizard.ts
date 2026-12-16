@@ -20,7 +20,7 @@ import type {
 } from '@/crd/components/virtualContributor/creationWizard/VCCreationWizardView.types';
 import { useRefreshAgentKnowledge } from '@/domain/community/virtualContributor/knowledgeBase/useRefreshAgentKnowledge';
 import { uploadNativeAvatar } from '@/main/crdPages/utils/uploadNativeFile';
-import { OPENAI_MODEL_OPTIONS, PROVIDER_DEFAULT_MODEL } from '../settings/settings/vcSettingsMapper';
+import { modelIdFor, OPENAI_MODEL_OPTIONS, PROVIDER_DEFAULT_MODEL } from '../settings/settings/vcSettingsMapper';
 import { mapNativeWizardSpaces } from './vcCreationWizardMapper';
 
 /** Only a Post with a title and written content is created: an empty one would index nothing but its title. */
@@ -57,6 +57,7 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
     engine: 'genericOpenai',
     apiKey: '',
     model: PROVIDER_DEFAULT_MODEL,
+    customModel: '',
     instructions: '',
   });
   const [createdVc, setCreatedVc] = useState<VcWizardCreatedVc>();
@@ -249,17 +250,24 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
     advanceAfterCreate();
   };
 
+  const modelId = modelIdFor({ choice: externalConfig.model, customModel: externalConfig.customModel });
+  const customModelError =
+    modelId === undefined && externalConfig.customModel.trim() !== ''
+      ? t('vc.externalConfig.customModelInvalid')
+      : undefined;
   const externalValid =
-    externalConfig.engine !== 'openaiAssistant' ||
-    (externalConfig.apiKey.trim().length > 0 && externalConfig.instructions.trim().length > 0);
+    modelId !== undefined &&
+    (externalConfig.engine !== 'openaiAssistant' ||
+      (externalConfig.apiKey.trim().length > 0 && externalConfig.instructions.trim().length > 0));
 
   const onSubmitExternal = async () => {
+    if (modelId === undefined) return;
     setStep('loadingStep');
     const vc = await executeVcCreation({
       engine: ENGINE_MAP[externalConfig.engine],
       knowledge_source: 'none',
       config: {
-        model: externalConfig.model === PROVIDER_DEFAULT_MODEL ? null : externalConfig.model,
+        model: modelId,
         prompts: externalConfig.instructions.trim() ? [externalConfig.instructions] : [],
         external: { ...(externalConfig.apiKey.trim() && { api_key: externalConfig.apiKey }) },
       },
@@ -320,6 +328,7 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
     onSubmitExistingSpace,
     externalConfig,
     modelOptions: OPENAI_MODEL_OPTIONS,
+    customModelError,
     onChangeExternalConfig: (patch: Partial<typeof externalConfig>) =>
       setExternalConfig(prev => ({ ...prev, ...patch })),
     externalValid,
