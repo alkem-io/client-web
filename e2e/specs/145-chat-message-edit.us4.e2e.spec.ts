@@ -11,8 +11,8 @@ import { LoginPage } from '../fixtures/loginPage';
  *      replacement: m.relates_to {rel_type: m.replace, event_id: <original>}, body "* <new>",
  *      m.new_content {msgtype: m.text, body: <new>}, and no m.mentions anywhere.
  *
- * Raw Matrix requests run from the signed-in page with the two session headers the client itself sent
- * (the gateway refuses a cookie request without them), and each has a positive control.
+ * Raw Matrix requests run from the signed-in page with the session header the client itself sent
+ * (the gateway refuses a cookie request without it), and each has a positive control.
  *
  * Headless by default (root playwright.config.ts). Needs a live stack and two accounts that can open a
  * 1:1 chat with each other:
@@ -39,8 +39,8 @@ async function signIn(browser: Browser, email: string): Promise<Session> {
   page.on('request', request => {
     if (!request.url().includes('/_matrix/')) return;
     const h = request.headers();
-    if (h['x-alkemio-client-instance']) {
-      headers = { 'X-Alkemio-Client': h['x-alkemio-client'], 'X-Alkemio-Client-Instance': h['x-alkemio-client-instance'] };
+    if (h['x-alkemio-client']) {
+      headers = { 'X-Alkemio-Client': h['x-alkemio-client'] };
     }
   });
   await new LoginPage(page).login(email);

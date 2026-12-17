@@ -181,4 +181,43 @@ describe('useSyncChatSound', () => {
     act(() => setIncomingCallRooms(new Map()));
     expect(harness.stopSound).toHaveBeenCalledExactlyOnceWith('call');
   });
+
+  it('cuts the call sound short when the call’s own events end the ring: caller leaves, joined elsewhere, declined', () => {
+    const client = makeClient(true);
+    harness.client = client;
+    harness.platformRoles = ['feature-beta-tester'];
+    renderHook(() => useSyncChatSound());
+    const event = (type: string, sender: string, content: Record<string, unknown> = {}) => ({
+      getType: () => type,
+      getSender: () => sender,
+      getContent: () => content,
+      isRelation: () => false,
+    });
+    const ring = event('org.matrix.msc4075.rtc.notification', '@other:hs', { notification_type: 'ring' });
+    const member = 'org.matrix.msc3401.call.member';
+    const endings = [
+      event(member, '@other:hs'),
+      event(member, '@me:hs', { application: 'm.call' }),
+      event('org.matrix.msc4310.rtc.decline', '@me:hs'),
+    ];
+
+    for (const ending of endings) {
+      client.emit('Room.timeline', ring, { roomId: '!conv' }, false, false, live);
+      harness.stopSound.mockClear();
+      // Another room, the caller still joining, or a message: the ring goes on.
+      client.emit('Room.timeline', ending, { roomId: '!elsewhere' }, false, false, live);
+      client.emit(
+        'Room.timeline',
+        event(member, '@other:hs', { application: 'm.call' }),
+        { roomId: '!conv' },
+        false,
+        false,
+        live
+      );
+      expect(harness.stopSound).not.toHaveBeenCalled();
+
+      client.emit('Room.timeline', ending, { roomId: '!conv' }, false, false, live);
+      expect(harness.stopSound).toHaveBeenCalledExactlyOnceWith('call');
+    }
+  });
 });

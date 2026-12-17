@@ -16,7 +16,7 @@ import { type Browser, type BrowserContext, expect, type Locator, type Page, tes
  *        the message is unchanged in every view, also after a reload.
  *
  * Raw Matrix requests follow the walk's raw-request rule: sent from the account's signed-in page with
- * fetch(credentials: 'include') and the X-Alkemio-Client / X-Alkemio-Client-Instance headers copied from a Matrix
+ * fetch(credentials: 'include') and the X-Alkemio-Client header copied from a Matrix
  * request the client itself made in that context. Every refusal has a positive control in the same step: the same
  * account edits its OWN message with the same request shape and gets 200 with an event_id, and that edit shows
  * "Edited" in every view (so "unchanged" is not just a view that never updates).
@@ -70,10 +70,9 @@ const signIn = async (browser: Browser, email: string, tag: string): Promise<Who
   page.on('request', request => {
     if (!request.url().includes('/_matrix/')) return;
     const headers = request.headers();
-    if (headers['x-alkemio-client'] && headers['x-alkemio-client-instance']) {
+    if (headers['x-alkemio-client']) {
       who.headers = {
         'X-Alkemio-Client': headers['x-alkemio-client'],
-        'X-Alkemio-Client-Instance': headers['x-alkemio-client-instance'],
       };
     }
   });

@@ -89,7 +89,7 @@ const shell = {
   host: null,
 };
 
-type SearchAnswer = (input: { cursors?: Record<string, string> }) => object | Error;
+type SearchAnswer = (input: { cursors?: Record<string, string>; types?: string[] }) => object | Error;
 
 function mount(path: string, searchAnswer: SearchAnswer = () => ({ search: [] })) {
   const requests: Array<{ name: string; variables: Record<string, unknown> }> = [];
@@ -143,8 +143,15 @@ describe('the search overlay where the layout mounts it', () => {
 
     act(() => props().onTagAdd('plan'));
 
-    await waitFor(() => expect(named('SearchOverlay')).toHaveLength(1));
-    expect(named('SearchOverlay')[0].variables.input).toMatchObject({ terms: ['plan'], scope: 'space' });
+    // The content search, then users and organizations each in their own typed search.
+    await waitFor(() => expect(named('SearchOverlay')).toHaveLength(3));
+    expect(named('SearchOverlay').map(request => request.variables.input)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ terms: ['plan'], scope: 'space', types: undefined }),
+        expect.objectContaining({ terms: ['plan'], scope: 'space', types: ['USER'] }),
+        expect.objectContaining({ terms: ['plan'], scope: 'space', types: ['ORGANIZATION'] }),
+      ])
+    );
     // The overlay reads the resolution the space route prepared; it does not resolve the route again.
     expect(named('NativeRouteResolution')).toHaveLength(1);
   });
@@ -153,8 +160,14 @@ describe('the search overlay where the layout mounts it', () => {
     const { named } = mount('/spaces');
     act(() => props().onTagAdd('plan'));
 
-    await waitFor(() => expect(named('SearchOverlay')).toHaveLength(1));
-    expect(named('SearchOverlay')[0].variables.input).toMatchObject({ terms: ['plan'], scope: undefined });
+    await waitFor(() => expect(named('SearchOverlay')).toHaveLength(3));
+    expect(named('SearchOverlay').map(request => request.variables.input)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ terms: ['plan'], scope: undefined, types: undefined }),
+        expect.objectContaining({ terms: ['plan'], scope: undefined, types: ['USER'] }),
+        expect.objectContaining({ terms: ['plan'], scope: undefined, types: ['ORGANIZATION'] }),
+      ])
+    );
     expect(props().scope).toBeUndefined();
     expect(named('SpacePageShell')).toEqual([]);
   });
@@ -194,15 +207,14 @@ const bucket = (category: string, hits: object[], cursor: string | null) => ({
 
 describe('the search overlay paging against Apollo', () => {
   it('keeps the results in view when a page succeeds after another page failed', async () => {
-    mount('/spaces', ({ cursors }) => {
+    mount('/spaces', ({ cursors, types }) => {
       if (cursors?.CONTRIBUTIONS) return new Error('network');
-      if (cursors?.CONTRIBUTORS) return { search: [bucket('CONTRIBUTORS', [hit('u2', 'user')], null)] };
-      return {
-        search: [
-          bucket('CONTRIBUTIONS', [hit('r1', 'post')], 'c-responses'),
-          bucket('CONTRIBUTORS', [hit('u1', 'user')], 'c-actors'),
-        ],
-      };
+      if (types?.[0] === 'USER' && cursors?.CONTRIBUTORS === 'c-users') {
+        return { search: [bucket('CONTRIBUTORS', [hit('u2', 'user')], null)] };
+      }
+      if (types?.[0] === 'USER') return { search: [bucket('CONTRIBUTORS', [hit('u1', 'user')], 'c-users')] };
+      if (types?.[0] === 'ORGANIZATION') return { search: [] };
+      return { search: [bucket('CONTRIBUTIONS', [hit('r1', 'post')], 'c-responses')] };
     });
     act(() => props().onTagAdd('plan'));
     await waitFor(() => expect(props().state).toBe('results'));

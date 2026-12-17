@@ -28,7 +28,7 @@ import { LoginPage } from '../fixtures/loginPage';
  * table's identity trigger refuses a header update); the replace admission has no time term.
  *
  * Every message text carries a per-run token, so the spec can run again against the same accounts.
- * Raw Matrix requests (probe, AS9) run from the signed-in page with the two session headers the client sent.
+ * Raw Matrix requests (probe, AS9) run from the signed-in page with the session header the client sent.
  *
  * Headless by default (root playwright.config.ts, UI_HEADLESS unset or true); never run headed. Needs a live
  * stack and three accounts that can chat with each other (verified Kratos identities, English, used by no
@@ -86,8 +86,8 @@ async function signIn(browser: Browser, email: string, options: BrowserContextOp
     if (!request.url().includes('/_matrix/')) return;
     session.requests.push({ method: request.method(), url: request.url(), body: request.postData() ?? '' });
     const h = request.headers();
-    if (h['x-alkemio-client-instance'] && h['x-alkemio-client']) {
-      session.headers = { 'X-Alkemio-Client': h['x-alkemio-client'], 'X-Alkemio-Client-Instance': h['x-alkemio-client-instance'] };
+    if (h['x-alkemio-client']) {
+      session.headers = { 'X-Alkemio-Client': h['x-alkemio-client'] };
     }
   });
   await new LoginPage(page, BASE).login(email, PASSWORD);

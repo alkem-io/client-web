@@ -112,7 +112,7 @@ const isGroupCallStart = (event: RawEvent): boolean =>
   (event.type === EVENT_RTC_NOTIFICATION && event.content.notification_type === 'notification') ||
   (event.type === EVENT_CALL_NOTIFY && event.content.notify_type === 'notify');
 
-const callMembershipOf = (event: RawEvent): 'join' | 'leave' | undefined => {
+const callMembershipOf = (event: Pick<RawEvent, 'type' | 'content'>): 'join' | 'leave' | undefined => {
   if (event.type === EVENT_CALL_MEMBER) {
     return Object.keys(event.content).length > 0 ? 'join' : 'leave';
   }
@@ -134,6 +134,19 @@ const isDeclineOf = (event: RawEvent, ring: RawEvent): boolean =>
   event.type === EVENT_RTC_DECLINE &&
   event.sender !== ring.sender &&
   (event.content['m.relates_to'] as Record<string, unknown> | undefined)?.event_id === ring.eventId;
+
+/**
+ * Whether `event`, in the room a call is ringing in, ends that ring for the current user: the person
+ * who started it leaves, the current user joins it on any device, or the call is turned down.
+ */
+const endsRing = (event: Pick<RawEvent, 'type' | 'sender' | 'content'>, ringer: string, ownUserId: string): boolean => {
+  const membership = callMembershipOf(event);
+  return (
+    (membership === 'leave' && event.sender === ringer) ||
+    (membership === 'join' && event.sender === ownUserId) ||
+    (event.type === EVENT_RTC_DECLINE && event.sender !== ringer)
+  );
+};
 
 /**
  * What became of `ring`, judged by the events after it (oldest first): answered
@@ -474,6 +487,7 @@ export {
   EVENT_MESSAGE,
   EVENT_REACTION,
   EVENT_STICKER,
+  endsRing,
   isMessageLike,
   isRing,
   lastMessageOf,
