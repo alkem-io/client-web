@@ -1120,6 +1120,8 @@
     }
   },
   "pollForm": {
+    "removalTitle": "Премахване на гласове?",
+    "removalDescription": "При запазване ще бъдат премахнати опции ({{options}}) и гласове ({{votes}}). Гласувалите ще бъдат уведомени.",
     "settings": "Настройки",
     "settings.title": "Настройки на анкетата",
     "settings.votingOptions": "Опции за гласуване",
