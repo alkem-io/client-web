@@ -106,6 +106,14 @@ describe('toConversationMessage — replies', () => {
   });
 });
 
+describe('toConversationMessage — edits', () => {
+  it('carries the edit time', () => {
+    const context = { members: [], otherProfiles: new Map(), attachmentBucketId: undefined };
+    expect(toConversationMessage(parsed({ editedAt: 9 }), context).editedAt).toBe(9);
+    expect(toConversationMessage(parsed(), context).editedAt).toBeUndefined();
+  });
+});
+
 describe('nonMemberActorIds', () => {
   it('lists senders and reactors who are not members, once each', () => {
     expect(
