@@ -3,7 +3,7 @@ import { Button } from '@/crd/primitives/button';
 import { Label } from '@/crd/primitives/label';
 import { RadioGroup, RadioGroupItem } from '@/crd/primitives/radio-group';
 
-export type PlatformLogoOption = {
+type PlatformLogoOption = {
   id: string;
   label: string;
   /** The artwork; absent for the standard mark. */
