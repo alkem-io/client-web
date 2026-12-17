@@ -190,6 +190,22 @@ describe('soundPlayer', () => {
       expect(pauseMock).toHaveBeenCalledTimes(1);
     });
 
+    it('can silence and restore the active ring within its original playback window', async () => {
+      const { playSound, setCallSoundMuted } = await import('./soundPlayer');
+      playSound('call');
+      const call = playMock.mock.contexts[0] as HTMLAudioElement;
+      vi.advanceTimersByTime(10_000);
+      setCallSoundMuted(true);
+      expect(call.muted).toBe(true);
+
+      vi.advanceTimersByTime(10_000);
+      setCallSoundMuted(false);
+      expect(call.muted).toBe(false);
+      expect(playMock).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(10_000);
+      expect(pauseMock).toHaveBeenCalledTimes(1);
+    });
+
     it("does not cut a later ring short with an earlier ring's timeout", async () => {
       const { playSound, stopSound } = await import('./soundPlayer');
       playSound('call');

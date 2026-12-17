@@ -17,6 +17,7 @@ type ChatOptionsMenuProps = {
   pinLabel: string;
   onTogglePin: () => void;
   muted: boolean;
+  mutePending?: boolean;
   /** "Mute" or "Unmute", matching `muted`. */
   muteLabel: string;
   onToggleMute: () => void;
@@ -39,6 +40,7 @@ export function ChatOptionsMenu({
   pinLabel,
   onTogglePin,
   muted,
+  mutePending,
   muteLabel,
   onToggleMute,
   settingsLabel,
@@ -63,7 +65,7 @@ export function ChatOptionsMenu({
           {pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
           {pinLabel}
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onToggleMute}>
+        <DropdownMenuItem disabled={mutePending} onSelect={onToggleMute}>
           {muted ? <Bell aria-hidden="true" /> : <BellOff aria-hidden="true" />}
           {muteLabel}
         </DropdownMenuItem>

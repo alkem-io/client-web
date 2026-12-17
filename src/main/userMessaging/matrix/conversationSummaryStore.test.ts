@@ -420,6 +420,7 @@ describe('ConversationSummaryStore', () => {
     await expect(store.toggleMute(roomAId)).rejects.toThrow('M_FORBIDDEN');
 
     expect(muted(store)).toBe(false);
+    expect(store.getSnapshot().get(roomAId)?.mutePending).toBe(false);
   });
 
   it('toggleMute ignores a second toggle while a mute write is in flight', async () => {
@@ -430,11 +431,12 @@ describe('ConversationSummaryStore', () => {
     const first = store.toggleMute(roomAId);
     await store.toggleMute(roomAId);
 
-    expect(muted(store)).toBe(true);
+    expect(store.getSnapshot().get(roomAId)).toMatchObject({ muted: true, mutePending: true });
     expect(setRoomTag).toHaveBeenCalledOnce();
     expect(deleteRoomTag).not.toHaveBeenCalled();
     write.resolve();
     await first;
+    expect(store.getSnapshot().get(roomAId)).toMatchObject({ muted: true, mutePending: false });
   });
 
   it('a tags change on sync sets the mute and leaves the pin, and the other way round', async () => {

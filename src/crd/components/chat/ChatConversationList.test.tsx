@@ -259,6 +259,17 @@ describe('ChatConversationList mute', () => {
     expect(onToggleMute).toHaveBeenCalledExactlyOnceWith('conv-1');
   });
 
+  test('the row mute action is unavailable during its write', async () => {
+    const onToggleMute = vi.fn();
+    renderList([conversation({ id: 'conv-1', userMuted: true, mutePending: true })], vi.fn(), vi.fn(), onToggleMute);
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(screen.getByRole('button', { name: 'list.rowOptions' }));
+    const unmute = screen.getByRole('menuitem', { name: 'list.unmute' });
+    expect(unmute).toHaveAttribute('aria-disabled', 'true');
+    await user.click(unmute);
+    expect(onToggleMute).not.toHaveBeenCalled();
+  });
+
   test('a muted row still shows its unread count', () => {
     renderList([conversation({ id: 'conv-1', userMuted: true, unreadCount: 3 })]);
 

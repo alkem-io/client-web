@@ -39,6 +39,7 @@ type RoomSummary = {
   readonly pinned: boolean;
   /** The user muted the conversation (its room carries their muted tag). */
   readonly muted: boolean;
+  readonly mutePending?: boolean;
   /** The ring from someone else still ringing there; only where a ring is an entry. */
   readonly ringing?: RingingRing;
   /** When the newest ring from someone else was sent, ringing or not; only where a ring is an entry. */
@@ -230,25 +231,30 @@ class ConversationSummaryStore {
     }
     const value = !summary[field];
     this.tagWrites.set(key, false);
-    this.setTagged(alkemioRoomId, field, value);
+    this.setTagged(alkemioRoomId, field, value, field === 'muted' ? true : undefined);
+    let settled = value;
     try {
       await (value ? this.client.setRoomTag(matrixRoomId, tag) : this.client.deleteRoomTag(matrixRoomId, tag));
     } catch (error) {
       // Back to the value before this toggle: the room's own tags may not have
       // caught up with an earlier write yet. Tags that changed meanwhile win.
-      this.setTagged(alkemioRoomId, field, this.tagWrites.get(key) ? tag in room.tags : summary[field]);
+      settled = this.tagWrites.get(key) ? tag in room.tags : summary[field];
       throw error;
     } finally {
       this.tagWrites.delete(key);
+      this.setTagged(alkemioRoomId, field, settled, field === 'muted' ? false : undefined);
     }
   }
 
-  private setTagged(alkemioRoomId: string, field: 'pinned' | 'muted', value: boolean): void {
+  private setTagged(alkemioRoomId: string, field: 'pinned' | 'muted', value: boolean, mutePending?: boolean): void {
     const summary = this.summaries.get(alkemioRoomId);
-    if (!summary || summary[field] === value) {
+    if (!summary) {
       return;
     }
-    this.publish(alkemioRoomId, { ...summary, [field]: value });
+    const pending = mutePending ?? summary.mutePending;
+    if (summary[field] !== value || summary.mutePending !== pending) {
+      this.publish(alkemioRoomId, { ...summary, [field]: value, mutePending: pending });
+    }
   }
 
   private publish(alkemioRoomId: string, summary: RoomSummary): void {
@@ -342,7 +348,15 @@ class ConversationSummaryStore {
       const muted = existing?.muted ?? isMuted(room);
       const ringing = withRings ? ringingRingOf(loaded, ownUserId(this.client), now) : undefined;
       const ringAt = withRings ? newestRingAt(loaded, ownUserId(this.client)) : undefined;
-      this.publish(alkemioRoomId, { lastMessage, unreadCount, pinned, muted, ringing, ringAt });
+      this.publish(alkemioRoomId, {
+        lastMessage,
+        unreadCount,
+        pinned,
+        muted,
+        mutePending: existing?.mutePending,
+        ringing,
+        ringAt,
+      });
       // The preview changes when a ring stops even if no event arrives.
       clearTimeout(this.ringEnds.get(alkemioRoomId));
       const until = withRings ? ringingUntil(loaded, now) : undefined;

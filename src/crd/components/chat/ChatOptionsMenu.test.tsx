@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { ChatOptionsMenu } from './ChatOptionsMenu';
 
-const renderMenu = ({ group = true, pinned = false, muted = false } = {}) => {
+const renderMenu = ({ group = true, pinned = false, muted = false, mutePending = false } = {}) => {
   const onTogglePin = vi.fn();
   const onToggleMute = vi.fn();
   const onOpenSettings = vi.fn();
@@ -15,6 +15,7 @@ const renderMenu = ({ group = true, pinned = false, muted = false } = {}) => {
       pinLabel={pinned ? 'Unpin' : 'Pin'}
       onTogglePin={onTogglePin}
       muted={muted}
+      mutePending={mutePending}
       muteLabel={muted ? 'Unmute' : 'Mute'}
       onToggleMute={onToggleMute}
       {...(group && { settingsLabel: 'Group settings', onOpenSettings, leaveLabel: 'Leave group', onLeave })}
@@ -67,5 +68,14 @@ describe('ChatOptionsMenu', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Unmute' }));
     expect(onToggleMute).toHaveBeenCalledTimes(1);
     expect(onTogglePin).toHaveBeenCalledTimes(1);
+  });
+
+  test('the header mute action is unavailable during its write', async () => {
+    const { user, onToggleMute } = renderMenu({ muted: true, mutePending: true });
+    await user.click(screen.getByRole('button', { name: 'Chat options' }));
+    const unmute = screen.getByRole('menuitem', { name: 'Unmute' });
+    expect(unmute).toHaveAttribute('aria-disabled', 'true');
+    await user.click(unmute);
+    expect(onToggleMute).not.toHaveBeenCalled();
   });
 });

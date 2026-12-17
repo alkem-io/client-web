@@ -217,7 +217,7 @@ export function ChatConversationList({
                         {item.userPinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
                         {item.userPinned ? t('list.unpin') : t('list.pin')}
                       </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => onToggleMute(item.id)}>
+                      <DropdownMenuItem disabled={item.mutePending} onSelect={() => onToggleMute(item.id)}>
                         {item.userMuted ? <Bell aria-hidden="true" /> : <BellOff aria-hidden="true" />}
                         {item.userMuted ? t('list.unmute') : t('list.mute')}
                       </DropdownMenuItem>

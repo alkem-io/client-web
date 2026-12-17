@@ -1,7 +1,7 @@
 import type { MatrixEvent, Room } from 'matrix-js-sdk';
 import { useEffect, useRef } from 'react';
 import { useMatrixClient } from '@/core/matrix/activeClient';
-import { playSound, stopSound } from '@/core/sound/soundPlayer';
+import { playSound, setCallSoundMuted, stopSound } from '@/core/sound/soundPlayer';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { isCallsConfigured } from '../calls/callConfig';
 import { useCallOverlay } from '../calls/callOverlayStore';
@@ -59,15 +59,32 @@ export const useSyncChatSound = () => {
     const store = storeFor(client);
     let live = client.isInitialSyncComplete();
     // The room the call sound is ringing for, and who started that call.
-    let ringing: { room: Room; alkemioRoomId: string; ringer: string } | null = null;
+    let ringing: { room: Room; alkemioRoomId: string; ringer: string; silenced: boolean } | null = null;
 
     // The local toggle takes effect at once, ahead of the tag from sync.
-    const isConversationMuted = (alkemioRoomId: string, room: Room) =>
-      store.getSnapshot().get(alkemioRoomId)?.muted ?? isMuted(room);
-    const stopMutedRing = () => {
-      if (ringing && isConversationMuted(ringing.alkemioRoomId, ringing.room)) {
+    const muteState = (alkemioRoomId: string, room: Room) =>
+      store.getSnapshot().get(alkemioRoomId) ?? { muted: isMuted(room), mutePending: false };
+    const canSound = (alkemioRoomId: string, sender: string | undefined) =>
+      shouldPlayChatSound({
+        isOwnMessage: sender === client.getUserId(),
+        isViewing: alkemioRoomId === selectedRoomIdRef.current,
+        hasFocus: document.hasFocus(),
+        enabled: chatSoundEnabledRef.current,
+      });
+    const updateRingMute = () => {
+      if (!ringing) {
+        return;
+      }
+      const { muted, mutePending } = muteState(ringing.alkemioRoomId, ringing.room);
+      const becameIneligible =
+        !muted && ringing.silenced && (!callsShownRef.current || !canSound(ringing.alkemioRoomId, ringing.ringer));
+      if ((muted && !mutePending) || becameIneligible) {
         ringing = null;
         stopSound('call');
+      } else if (ringing.silenced !== muted) {
+        // A failed toggle restores the original cue within its existing ring window.
+        ringing.silenced = muted;
+        setCallSoundMuted(muted);
       }
     };
 
@@ -107,29 +124,23 @@ export const useSyncChatSound = () => {
       if (!alkemioRoomId || event.isRelation('m.replace')) {
         return;
       }
-      if (
-        shouldPlayChatSound({
-          isOwnMessage: event.getSender() === client.getUserId(),
-          isViewing: alkemioRoomId === selectedRoomIdRef.current,
-          hasFocus: document.hasFocus(),
-          enabled: chatSoundEnabledRef.current && !isConversationMuted(alkemioRoomId, room),
-        })
-      ) {
+      const sender = event.getSender();
+      if (!muteState(alkemioRoomId, room).muted && canSound(alkemioRoomId, sender)) {
         const played = playSound(isCallStarted ? 'call' : 'chat');
         if (isCallStarted && played) {
-          ringing = { room, alkemioRoomId, ringer: event.getSender() ?? '' };
+          ringing = { room, alkemioRoomId, ringer: sender ?? '', silenced: false };
         }
       }
     };
 
-    const unsubscribe = store.subscribe(stopMutedRing);
+    const unsubscribe = store.subscribe(updateRingMute);
     client.on(CLIENT_SYNC as never, onSync as never);
-    client.on(ROOM_TAGS as never, stopMutedRing as never);
+    client.on(ROOM_TAGS as never, updateRingMute as never);
     client.on(ROOM_TIMELINE as never, onTimeline as never);
     return () => {
       unsubscribe();
       client.removeListener(CLIENT_SYNC as never, onSync as never);
-      client.removeListener(ROOM_TAGS as never, stopMutedRing as never);
+      client.removeListener(ROOM_TAGS as never, updateRingMute as never);
       client.removeListener(ROOM_TIMELINE as never, onTimeline as never);
     };
   }, [client]);

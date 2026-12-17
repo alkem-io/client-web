@@ -499,6 +499,7 @@ export const UnifiedChatPanelConnector = ({
           pinLabel={pinned ? t('list.unpin') : t('list.pin')}
           onTogglePin={() => handleToggleTag(selectedConversation.id, 'Pin')}
           muted={muted}
+          mutePending={selectedListItem?.mutePending}
           muteLabel={muted ? t('list.unmute') : t('list.mute')}
           onToggleMute={() => handleToggleTag(selectedConversation.id, 'Mute')}
           {...(isGroup && {

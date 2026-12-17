@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const harness = vi.hoisted(() => ({
   client: null as unknown,
   playSound: vi.fn(),
+  setCallSoundMuted: vi.fn(),
   stopSound: vi.fn(),
   selectedRoomId: null as string | null,
   platformRoles: [] as string[],
@@ -14,12 +15,16 @@ const harness = vi.hoisted(() => ({
       ['!second', 'alk-second'],
     ]).get(matrixRoomId)
   ),
-  summaries: new Map<string, { muted: boolean }>(),
+  summaries: new Map<string, { muted: boolean; mutePending?: boolean }>(),
   summaryListeners: new Set<() => void>(),
 }));
 
 vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => harness.client }));
-vi.mock('@/core/sound/soundPlayer', () => ({ playSound: harness.playSound, stopSound: harness.stopSound }));
+vi.mock('@/core/sound/soundPlayer', () => ({
+  playSound: harness.playSound,
+  setCallSoundMuted: harness.setCallSoundMuted,
+  stopSound: harness.stopSound,
+}));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({
     userModel: { id: 'me', settings: { notification: { sound: { chatMessage: true } } } },
@@ -67,6 +72,7 @@ const live = { liveEvent: true };
 describe('useSyncChatSound', () => {
   beforeEach(() => {
     harness.playSound.mockReset().mockReturnValue(true);
+    harness.setCallSoundMuted.mockClear();
     localStorage.clear();
     harness.selectedRoomId = null;
     harness.platformRoles = [];
@@ -281,6 +287,44 @@ describe('useSyncChatSound', () => {
     harness.summaries.set('alk-conv', { muted: true });
     for (const listener of harness.summaryListeners) listener();
     expect(harness.stopSound).toHaveBeenCalledExactlyOnceWith('call');
+  });
+
+  it.each(['mute saved', 'mute failed', 'call ended'] as const)('handles a pending mute when the %s', outcome => {
+    const client = makeClient(true);
+    const room = { roomId: '!conv', tags: {} };
+    harness.client = client;
+    harness.platformRoles = ['feature-beta-tester'];
+    renderHook(() => useSyncChatSound());
+    harness.stopSound.mockClear();
+    const callStarted = {
+      getType: () => 'org.matrix.msc4075.rtc.notification',
+      getSender: () => '@other:hs',
+      isRelation: () => false,
+    };
+    client.emit('Room.timeline', callStarted, room, false, false, live);
+    harness.summaries.set('alk-conv', { muted: true, mutePending: true });
+    for (const listener of harness.summaryListeners) listener();
+    expect(harness.setCallSoundMuted).toHaveBeenCalledExactlyOnceWith(true);
+    expect(harness.stopSound).not.toHaveBeenCalled();
+
+    if (outcome === 'call ended') {
+      const decline = {
+        getType: () => 'org.matrix.msc4310.rtc.decline',
+        getSender: () => '@me:hs',
+        getContent: () => ({}),
+      };
+      client.emit('Room.timeline', decline, room, false, false, live);
+    }
+    harness.summaries.set('alk-conv', { muted: outcome === 'mute saved' });
+    for (const listener of harness.summaryListeners) listener();
+    expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('call');
+    if (outcome === 'mute failed') {
+      expect(harness.setCallSoundMuted.mock.calls).toEqual([[true], [false]]);
+      expect(harness.stopSound).not.toHaveBeenCalled();
+    } else {
+      expect(harness.setCallSoundMuted).toHaveBeenCalledExactlyOnceWith(true);
+      expect(harness.stopSound).toHaveBeenCalledExactlyOnceWith('call');
+    }
   });
 
   it('cuts the call sound short when the call is answered here, and when no call is left to deal with', () => {
