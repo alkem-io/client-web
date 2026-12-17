@@ -13,7 +13,7 @@ The prototype uses Tailwind v4 with `@theme inline` (same as `src/crd/`), so the
 
 ### 1.1 Element-style base rules (`prototype/src/styles/theme.css`)
 
-A `@layer base` block sets defaults for unclassed elements. Note the guard `:where(:not(:has([class*=" text-"]), :not(:has([class^="text-"]))))` — base styles only apply when no `text-*` utility is set. In practice almost every element has one, so these rarely fire.
+A `@layer base` block sets defaults for unclassed elements. Note the guard `:where(:not(:has([class*=" text-"]), :not(:has([class^="text-"]))))` — base styles only apply when no `text-*` utility is set. In practice almost every element has one, so these rarely fire. **client-web does not carry this block** (removed for client-web#10861): its `:has()` made every DOM change restyle every `h1`–`h4`, `p`, `label`, `button` and `input` below the change, a whole chat thread on each keystroke. In client-web, size text with a `text-*` token.
 
 | Element | Size | Weight | Line-height |
 |---|---|---|---|
