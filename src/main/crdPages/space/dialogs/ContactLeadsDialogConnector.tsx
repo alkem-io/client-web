@@ -27,6 +27,9 @@ export const ContactLeadsDialogConnector = ({ open, onOpenChange, recipients }: 
   const { setIsOpen, setSelectedConversationId } = useUserMessagingContext();
 
   const matrix = useMatrixClient();
+  const sender = matrix?.getUserId();
+  const otherLeads =
+    sender && matrix ? recipients.filter(lead => nativeMatrixId(lead.id, '@', matrix) !== sender) : recipients;
   const [sending, setSending] = useState(false);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [notReached, setNotReached] = useState<string[]>([]);
@@ -34,13 +37,13 @@ export const ContactLeadsDialogConnector = ({ open, onOpenChange, recipients }: 
 
   const handleSend = async (message: string) => {
     if (!matrix) throw new Error('Messaging is not connected.');
-    if (sending) return;
+    if (sending || otherLeads.length === 0) return;
 
     const failedNames: string[] = [];
     const sentIds: string[] = [];
     setSending(true);
     try {
-      for (const recipient of recipients) {
+      for (const recipient of otherLeads) {
         try {
           const room = await openNativeConversation(matrix, [recipient.id]);
           const roomId = nativeMatrixId(room, '!', matrix);
@@ -89,7 +92,7 @@ export const ContactLeadsDialogConnector = ({ open, onOpenChange, recipients }: 
       <ContactLeadsDialog
         open={open}
         onOpenChange={onOpenChange}
-        recipients={recipients}
+        recipients={otherLeads}
         maxLength={LONG_TEXT_LENGTH}
         sending={sending}
         onSend={handleSendWithErrorBoundary}

@@ -138,6 +138,7 @@
   "contactLeads": {
     "title": "Die Leads kontaktieren",
     "explanation": "Diese Nachricht wird an jeden Lead einzeln gesendet. Um einen bestimmten Lead zu kontaktieren, besuche direkt dessen Profil.",
+    "noOtherLeads": "Es gibt keine weiteren Leads, die du kontaktieren kannst.",
     "messageLabel": "Nachricht",
     "messagePlaceholder": "Schreibe deine Nachricht…",
     "recipientsLabel": "Empfänger",
