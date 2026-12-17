@@ -229,33 +229,21 @@ export const UnifiedChatPanelConnector = ({
   const { searchMentions } = useMentionableContributors(mentionRoom);
   // The conversation whose last send was stopped because a mention in it is not a picked actor.
   const [unresolvedMentionIn, setUnresolvedMentionIn] = useState<string>();
-  const handleTogglePin = (id: string) => {
+  // The store shows a pin or mute at once and takes it back if the write fails.
+  const handleToggleTag = (id: string, tag: 'Pin' | 'Mute') => {
     const conversation = conversations.find(item => item.id === id);
     if (!conversation) {
       return;
     }
+    const errorKey = tag === 'Pin' ? 'list.pinError' : 'list.muteError';
     if (!matrixClient) {
-      notify(t('list.pinError'), 'error');
+      notify(t(errorKey), 'error');
       return;
     }
-    // The store shows the pin at once and takes it back if the write fails.
-    storeFor(matrixClient)
-      .togglePin(conversation.roomId)
-      .catch(() => notify(t('list.pinError'), 'error'));
-  };
-  const handleToggleMute = (id: string) => {
-    const conversation = conversations.find(item => item.id === id);
-    if (!conversation) {
-      return;
-    }
-    if (!matrixClient) {
-      notify(t('list.muteError'), 'error');
-      return;
-    }
-    // The store shows the mute at once and takes it back if the write fails.
-    storeFor(matrixClient)
-      .toggleMute(conversation.roomId)
-      .catch(() => notify(t('list.muteError'), 'error'));
+    const store = storeFor(matrixClient);
+    (tag === 'Pin' ? store.togglePin(conversation.roomId) : store.toggleMute(conversation.roomId)).catch(() =>
+      notify(t(errorKey), 'error')
+    );
   };
 
   // The link the backend puts in chat push and email notifications.
@@ -696,8 +684,8 @@ export const UnifiedChatPanelConnector = ({
             isLoading={isLoading}
             onSelectConversation={handleSelect}
             onNewMessage={newChat.openDialog}
-            onTogglePin={handleTogglePin}
-            onToggleMute={handleToggleMute}
+            onTogglePin={id => handleToggleTag(id, 'Pin')}
+            onToggleMute={id => handleToggleTag(id, 'Mute')}
             onCopyLink={handleCopyLink}
           />
         )}

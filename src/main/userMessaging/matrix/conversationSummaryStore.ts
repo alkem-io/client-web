@@ -112,15 +112,15 @@ class ConversationSummaryStore {
         if (!alkemioRoomId) {
           return;
         }
-        for (const [tag, field, has] of [
-          [FAVOURITE_TAG, 'pinned', isFavourite],
-          [MUTED_TAG, 'muted', isMuted],
+        for (const [tag, field] of [
+          [FAVOURITE_TAG, 'pinned'],
+          [MUTED_TAG, 'muted'],
         ] as const) {
           const key = `${alkemioRoomId} ${tag}`;
           if (this.tagWrites.has(key)) {
             this.tagWrites.set(key, true);
           } else {
-            this.setTagged(alkemioRoomId, field, has(room));
+            this.setTagged(alkemioRoomId, field, tag in room.tags);
           }
         }
       }) as never
@@ -203,12 +203,12 @@ class ConversationSummaryStore {
 
   /** Pins or unpins at once, then writes the user's favourite tag; see `toggleTag`. */
   togglePin(alkemioRoomId: string): Promise<void> {
-    return this.toggleTag(alkemioRoomId, FAVOURITE_TAG, 'pinned', isFavourite);
+    return this.toggleTag(alkemioRoomId, FAVOURITE_TAG, 'pinned');
   }
 
   /** Mutes or unmutes at once, then writes the user's muted tag; see `toggleTag`. */
   toggleMute(alkemioRoomId: string): Promise<void> {
-    return this.toggleTag(alkemioRoomId, MUTED_TAG, 'muted', isMuted);
+    return this.toggleTag(alkemioRoomId, MUTED_TAG, 'muted');
   }
 
   /**
@@ -217,12 +217,7 @@ class ConversationSummaryStore {
    * write fails. A toggle during a write of the same tag is ignored, so two
    * writes of it can never reach the homeserver out of order.
    */
-  private async toggleTag(
-    alkemioRoomId: string,
-    tag: string,
-    field: 'pinned' | 'muted',
-    has: (room: Room) => boolean
-  ): Promise<void> {
+  private async toggleTag(alkemioRoomId: string, tag: string, field: 'pinned' | 'muted'): Promise<void> {
     const matrixRoomId = nativeMatrixId(alkemioRoomId, '!', this.client);
     const room = matrixRoomId ? this.client.getRoom(matrixRoomId) : null;
     const summary = this.summaries.get(alkemioRoomId);
@@ -241,7 +236,7 @@ class ConversationSummaryStore {
     } catch (error) {
       // Back to the value before this toggle: the room's own tags may not have
       // caught up with an earlier write yet. Tags that changed meanwhile win.
-      this.setTagged(alkemioRoomId, field, this.tagWrites.get(key) ? has(room) : summary[field]);
+      this.setTagged(alkemioRoomId, field, this.tagWrites.get(key) ? tag in room.tags : summary[field]);
       throw error;
     } finally {
       this.tagWrites.delete(key);
