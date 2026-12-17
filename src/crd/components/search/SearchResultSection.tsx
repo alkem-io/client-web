@@ -25,6 +25,8 @@ export type SearchResultSectionProps = {
   hasMore: boolean;
   /** Load the next page when the section's end is in view; otherwise a Load more button loads it on click. */
   autoLoad: boolean;
+  /** A page asked through Load more is on its way: the button is busy. */
+  loadingMore?: boolean;
   onLoadMore: () => void;
   children: ReactNode;
 };
@@ -40,6 +42,7 @@ export const SearchResultSection = ({
   onFilterChange,
   hasMore,
   autoLoad,
+  loadingMore = false,
   onLoadMore,
   children,
 }: SearchResultSectionProps) => {
@@ -47,18 +50,27 @@ export const SearchResultSection = ({
   const activeFilterLabel = filterOptions?.find(f => f.value === activeFilter)?.label;
   const isFilterActive = activeFilter && activeFilter !== 'all';
 
-  // The Load more button leaves the page when its click loads the last page. Focus would fall back to the
-  // document body, outside the search dialog, so it moves to the last result instead.
+  // The Load more button is disabled while its page loads, and leaves the page when that was the last page. Either
+  // can drop focus to the document body, outside the search dialog. Once the page is in, focus goes back to the
+  // button, or to the last result when the button is gone, unless the person moved it elsewhere meanwhile.
   const showLoadMore = hasMore && !autoLoad;
   const listRef = useRef<HTMLUListElement>(null);
+  const loadMoreRef = useRef<HTMLButtonElement>(null);
   const loadMoreClicked = useRef(false);
+  const wasLoadingMore = useRef(false);
   useEffect(() => {
-    if (showLoadMore || !loadMoreClicked.current) return;
+    const pageArrived = wasLoadingMore.current && !loadingMore;
+    wasLoadingMore.current = loadingMore;
+    if (loadingMore || !loadMoreClicked.current || (showLoadMore && !pageArrived)) return;
     loadMoreClicked.current = false;
     if (document.activeElement && document.activeElement !== document.body) return;
+    if (showLoadMore) {
+      loadMoreRef.current?.focus();
+      return;
+    }
     const results = listRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
     results?.[results.length - 1]?.focus();
-  }, [showLoadMore]);
+  }, [showLoadMore, loadingMore]);
 
   return (
     <section ref={ref} id={id} aria-label={t('search.a11y.categoryResults', { category: label })}>
@@ -113,8 +125,11 @@ export const SearchResultSection = ({
         {showLoadMore && (
           <div className="mt-4 flex justify-center">
             <Button
+              ref={loadMoreRef}
               variant="outline"
               size="sm"
+              aria-busy={loadingMore}
+              disabled={loadingMore}
               onClick={() => {
                 loadMoreClicked.current = true;
                 onLoadMore();

@@ -29,6 +29,8 @@ export type SearchOverlayCategory = {
   onFilterChange: (value: string) => void;
   hasMore: boolean;
   autoLoad: boolean;
+  /** A page asked through Load more is on its way. */
+  loadingMore?: boolean;
   onLoadMore: () => void;
   children: React.ReactNode;
 };
@@ -335,11 +337,17 @@ export function SearchOverlay({
                       onFilterChange={category.onFilterChange}
                       hasMore={category.hasMore}
                       autoLoad={category.autoLoad}
+                      loadingMore={category.loadingMore}
                       onLoadMore={category.onLoadMore}
                     >
                       {category.children}
                     </SearchResultSection>
                   ))}
+                  {shownCategories.length === 0 && (
+                    <p className="px-5 md:px-6 py-5 text-body text-muted-foreground">
+                      {t('search.a11y.noResultsFound')}
+                    </p>
+                  )}
                 </section>
               </div>
             )}

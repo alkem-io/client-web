@@ -541,6 +541,19 @@ describe('CrdSearchOverlay', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
+  it('a section is loading more only while its own page is on its way', async () => {
+    let arrive: () => void = () => {};
+    const fetchMore = vi.fn(() => new Promise<void>(resolve => (arrive = resolve)));
+    served(contentBuckets, fetchMore);
+    openWith('plan');
+    expect(section('spaces')?.loadingMore).toBe(false);
+    act(() => section('spaces')?.onLoadMore());
+    expect(section('spaces')?.loadingMore).toBe(true);
+    expect(section('posts')?.loadingMore).toBe(false);
+    await act(async () => arrive());
+    expect(section('spaces')?.loadingMore).toBe(false);
+  });
+
   it('a failed page shows one message and is not asked again', async () => {
     const refusal = new ApolloError({
       graphQLErrors: [{ message: 'unavailable', path: ['search'], extensions: { code: 'UNAVAILABLE' } }],

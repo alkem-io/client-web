@@ -448,6 +448,51 @@ describe('SearchOverlay — category filters', () => {
     expect(firstCard()).toHaveFocus();
   });
 
+  it('Load more is busy while its page loads, and takes focus back when the page is in', () => {
+    const posts = (overrides: Partial<SearchOverlayCategory>) =>
+      resultsProps({
+        categories: [category('posts', { hasMore: true, autoLoad: false, children: cards, ...overrides })],
+      });
+    const loadMore = () => within(region('Posts') as HTMLElement).getByRole('button', { name: 'search.loadMore' });
+
+    const { rerender } = render(<SearchOverlay {...posts({})} />);
+    expect(loadMore()).toBeEnabled();
+    expect(loadMore()).toHaveAttribute('aria-busy', 'false');
+    loadMore().focus();
+    fireEvent.click(loadMore());
+
+    rerender(<SearchOverlay {...posts({ loadingMore: true })} />);
+    expect(loadMore()).toBeDisabled();
+    expect(loadMore()).toHaveAttribute('aria-busy', 'true');
+    // A browser may drop focus from a control that becomes disabled.
+    loadMore().blur();
+
+    rerender(<SearchOverlay {...posts({})} />);
+    expect(loadMore()).toBeEnabled();
+    expect(loadMore()).toHaveFocus();
+  });
+
+  it('says so when the selected category has no results, and keeps the filter', () => {
+    const { rerender } = render(<SearchOverlay {...resultsProps()} />);
+    fireEvent.click(entry('Users'));
+    expect(screen.queryByText('search.a11y.noResultsFound', { selector: 'p' })).toBeNull();
+
+    rerender(
+      <SearchOverlay
+        {...resultsProps({
+          categories: fiveCategories().filter(found => found.id !== 'users'),
+          allSidebarCategories: sidebarOf(fiveCategories({ users: { count: 0 } })),
+        })}
+      />
+    );
+    expect(shownSections()).toEqual([]);
+    expect(screen.getByText('search.a11y.noResultsFound', { selector: 'p' })).toBeInTheDocument();
+    expect(entry('Users')).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(entry(ALL));
+    expect(screen.queryByText('search.a11y.noResultsFound', { selector: 'p' })).toBeNull();
+  });
+
   it('the small-screen pills filter the same way', () => {
     render(<SearchOverlay {...resultsProps()} />);
 

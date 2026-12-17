@@ -89,6 +89,8 @@ export function CrdSearchOverlay() {
   const [responseFilter, setResponseFilter] = useState<ContentFilter>('all');
   // A page that failed is not asked again for this search; a page is asked once while it is in flight.
   const [failedCursors, setFailedCursors] = useState<string[]>([]);
+  // The pages in flight, so a section's Load more button can say it is busy.
+  const [pendingPages, setPendingPages] = useState<string[]>([]);
   const requestedPages = useRef({ base: new Set<string>(), posts: new Set<string>(), responses: new Set<string>() });
 
   useEffect(() => {
@@ -195,6 +197,11 @@ export function CrdSearchOverlay() {
   const countOf = (key: BucketKey) => bucket(key)?.total ?? hitsOf(key).length;
   const autoLoadOf = (...keys: BucketKey[]) =>
     keys.every(key => !cursorOf(key) || hitsOf(key).length < PAGE_SIZE * (1 + AUTO_PAGES));
+  const loadingMoreOf = (...keys: BucketKey[]) =>
+    keys.some(key => {
+      const cursor = cursorOf(key);
+      return !!cursor && pendingPages.includes(pageKey(key, cursor));
+    });
   const errorMessage = (cause: unknown) => {
     const fallback = tErrors('apollo.errors.generic');
     const { refused, unexpected } = classifySearchErrors(cause instanceof ApolloError ? cause : undefined);
@@ -219,6 +226,7 @@ export function CrdSearchOverlay() {
     const execution = requestedPages.current[slot];
     if (execution.has(page)) return;
     execution.add(page);
+    setPendingPages(current => [...current, page]);
     const category = serverCategory(key);
     const pageTypes = isContributor(key) ? [contributorTypes[key]] : filter === 'all' ? types : [contentTypes[filter]];
     searchFor(key)
@@ -240,7 +248,8 @@ export function CrdSearchOverlay() {
         if (execution !== requestedPages.current[slot]) return;
         setFailedCursors(current => [...current, page]);
         notify(errorMessage(cause), 'error');
-      });
+      })
+      .finally(() => setPendingPages(current => current.filter(pending => pending !== page)));
   };
 
   const spaces = mapSpaceHits(hitsOf('SPACES'));
@@ -271,6 +280,7 @@ export function CrdSearchOverlay() {
       onFilterChange: value => setSpaceFilter(value as SpaceFilter),
       hasMore: !!cursorOf('SPACES'),
       autoLoad: autoLoadOf('SPACES'),
+      loadingMore: loadingMoreOf('SPACES'),
       onLoadMore: () => loadMore('SPACES'),
       shown: spaces.length > 0 || spaceFilter !== 'all' || !!cursorOf('SPACES'),
       children: spaces.map(space => (
@@ -289,6 +299,7 @@ export function CrdSearchOverlay() {
       onFilterChange: value => setPostFilter(value as ContentFilter),
       hasMore: !!cursorOf('COLLABORATION_TOOLS') || !!cursorOf('FRAMINGS'),
       autoLoad: autoLoadOf('COLLABORATION_TOOLS', 'FRAMINGS'),
+      loadingMore: loadingMoreOf('COLLABORATION_TOOLS', 'FRAMINGS'),
       onLoadMore: () => {
         loadMore('COLLABORATION_TOOLS');
         loadMore('FRAMINGS');
@@ -312,6 +323,7 @@ export function CrdSearchOverlay() {
       onFilterChange: value => setResponseFilter(value as ContentFilter),
       hasMore: !!cursorOf('CONTRIBUTIONS'),
       autoLoad: autoLoadOf('CONTRIBUTIONS'),
+      loadingMore: loadingMoreOf('CONTRIBUTIONS'),
       onLoadMore: () => loadMore('CONTRIBUTIONS'),
       shown: responses.length > 0 || responseFilter !== 'all' || !!cursorOf('CONTRIBUTIONS'),
       children:
@@ -330,6 +342,7 @@ export function CrdSearchOverlay() {
       ...noFilter,
       hasMore: !!cursorOf('USERS'),
       autoLoad: autoLoadOf('USERS'),
+      loadingMore: loadingMoreOf('USERS'),
       onLoadMore: () => loadMore('USERS'),
       shown: users.length > 0 || !!cursorOf('USERS'),
       children: users.map(user => (
@@ -346,6 +359,7 @@ export function CrdSearchOverlay() {
       ...noFilter,
       hasMore: !!cursorOf('ORGANIZATIONS'),
       autoLoad: autoLoadOf('ORGANIZATIONS'),
+      loadingMore: loadingMoreOf('ORGANIZATIONS'),
       onLoadMore: () => loadMore('ORGANIZATIONS'),
       shown: organizations.length > 0 || !!cursorOf('ORGANIZATIONS'),
       children: organizations.map(organization => (
