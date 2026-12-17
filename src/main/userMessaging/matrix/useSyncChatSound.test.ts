@@ -67,7 +67,7 @@ describe('useSyncChatSound', () => {
     harness.client = client;
     renderHook(() => useSyncChatSound());
 
-    client.emit('Room.timeline', message(), { roomId: '!conv' }, false, false, live);
+    client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, false, false, live);
 
     expect(harness.playSound).toHaveBeenCalledWith('chat');
   });
@@ -78,7 +78,7 @@ describe('useSyncChatSound', () => {
     renderHook(() => useSyncChatSound());
 
     const edit = message('@other:hs', { 'm.relates_to': { rel_type: 'm.replace' } });
-    client.emit('Room.timeline', edit, { roomId: '!conv' }, false, false, live);
+    client.emit('Room.timeline', edit, { roomId: '!conv', tags: {} }, false, false, live);
 
     expect(harness.playSound).not.toHaveBeenCalled();
   });
@@ -92,14 +92,14 @@ describe('useSyncChatSound', () => {
     act(() => {
       window.dispatchEvent(new StorageEvent('storage', { key: chatSoundStorageKey('me'), newValue: 'false' }));
     });
-    client.emit('Room.timeline', message(), { roomId: '!conv' }, false, false, live);
+    client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, false, false, live);
     expect(harness.playSound).not.toHaveBeenCalled();
 
     localStorage.setItem(chatSoundStorageKey('me'), 'true');
     act(() => {
       window.dispatchEvent(new StorageEvent('storage', { key: chatSoundStorageKey('me'), newValue: 'true' }));
     });
-    client.emit('Room.timeline', message(), { roomId: '!conv' }, false, false, live);
+    client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, false, false, live);
     expect(harness.playSound).toHaveBeenCalledOnce();
   });
 
@@ -109,9 +109,9 @@ describe('useSyncChatSound', () => {
     harness.selectedRoomId = 'alk-conv';
     renderHook(() => useSyncChatSound());
 
-    client.emit('Room.timeline', message('@me:hs'), { roomId: '!other' }, false, false, live);
-    client.emit('Room.timeline', message(), { roomId: '!conv' }, false, false, live);
-    client.emit('Room.timeline', message(), { roomId: '!unlisted' }, false, false, live);
+    client.emit('Room.timeline', message('@me:hs'), { roomId: '!other', tags: {} }, false, false, live);
+    client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, false, false, live);
+    client.emit('Room.timeline', message(), { roomId: '!unlisted', tags: {} }, false, false, live);
 
     expect(harness.playSound).not.toHaveBeenCalled();
   });
@@ -121,15 +121,15 @@ describe('useSyncChatSound', () => {
     harness.client = client;
     renderHook(() => useSyncChatSound());
 
-    client.emit('Room.timeline', message(), { roomId: '!conv' }, false, false, live);
+    client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, false, false, live);
     expect(harness.playSound).not.toHaveBeenCalled();
 
     client.emit('sync', 'PREPARED');
-    client.emit('Room.timeline', message(), { roomId: '!conv' }, true, false, live);
-    client.emit('Room.timeline', message(), { roomId: '!conv' }, false, false, { liveEvent: false });
+    client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, true, false, live);
+    client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, false, false, { liveEvent: false });
     expect(harness.playSound).not.toHaveBeenCalled();
 
-    client.emit('Room.timeline', message(), { roomId: '!conv' }, false, false, live);
+    client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, false, false, live);
     expect(harness.playSound).toHaveBeenCalledOnce();
   });
 
@@ -144,10 +144,10 @@ describe('useSyncChatSound', () => {
       isRelation: () => false,
     });
 
-    client.emit('Room.timeline', callStarted('@me:hs'), { roomId: '!conv' }, false, false, live);
+    client.emit('Room.timeline', callStarted('@me:hs'), { roomId: '!conv', tags: {} }, false, false, live);
     expect(harness.playSound).not.toHaveBeenCalled();
 
-    client.emit('Room.timeline', callStarted(), { roomId: '!conv' }, false, false, live);
+    client.emit('Room.timeline', callStarted(), { roomId: '!conv', tags: {} }, false, false, live);
     // Its own sound, not the message ping.
     expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('call');
   });
@@ -158,11 +158,21 @@ describe('useSyncChatSound', () => {
     const { rerender } = renderHook(() => useSyncChatSound());
     const callStarted = { getType: () => 'org.matrix.msc4075.rtc.notification', getSender: () => '@other:hs' };
 
-    client.emit('Room.timeline', callStarted, { roomId: '!conv' }, false, false, live);
+    client.emit('Room.timeline', callStarted, { roomId: '!conv', tags: {} }, false, false, live);
     harness.platformRoles = ['feature-beta-tester'];
     harness.callsConfigured = false;
     rerender();
-    client.emit('Room.timeline', callStarted, { roomId: '!conv' }, false, false, live);
+    client.emit('Room.timeline', callStarted, { roomId: '!conv', tags: {} }, false, false, live);
+
+    expect(harness.playSound).not.toHaveBeenCalled();
+  });
+
+  it('uses the room tag for a new message before the first summary arrives', () => {
+    const client = makeClient(true);
+    harness.client = client;
+    renderHook(() => useSyncChatSound());
+
+    client.emit('Room.timeline', message(), { roomId: '!conv', tags: { 'io.alkemio.muted': {} } }, false, false, live);
 
     expect(harness.playSound).not.toHaveBeenCalled();
   });
@@ -189,7 +199,7 @@ describe('useSyncChatSound', () => {
     expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('chat');
   });
 
-  it('still plays the call sound when a call starts in a muted conversation', () => {
+  it('silences a call starting in a muted conversation', () => {
     const client = makeClient(true);
     harness.client = client;
     harness.platformRoles = ['feature-beta-tester'];
@@ -201,9 +211,9 @@ describe('useSyncChatSound', () => {
       isRelation: () => false,
     };
 
-    client.emit('Room.timeline', callStarted, { roomId: '!conv' }, false, false, live);
+    client.emit('Room.timeline', callStarted, { roomId: '!conv', tags: {} }, false, false, live);
 
-    expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('call');
+    expect(harness.playSound).not.toHaveBeenCalled();
   });
 
   it('cuts the call sound short when the call is answered here, and when no call is left to deal with', () => {
@@ -235,6 +245,7 @@ describe('useSyncChatSound', () => {
       isRelation: () => false,
     });
     const ring = event('org.matrix.msc4075.rtc.notification', '@other:hs', { notification_type: 'ring' });
+    const room = { roomId: '!conv', tags: {} };
     const member = 'org.matrix.msc3401.call.member';
     const endings = [
       event(member, '@other:hs'),
@@ -243,21 +254,14 @@ describe('useSyncChatSound', () => {
     ];
 
     for (const ending of endings) {
-      client.emit('Room.timeline', ring, { roomId: '!conv' }, false, false, live);
+      client.emit('Room.timeline', ring, room, false, false, live);
       harness.stopSound.mockClear();
       // Another room, the caller still joining, or a message: the ring goes on.
-      client.emit('Room.timeline', ending, { roomId: '!elsewhere' }, false, false, live);
-      client.emit(
-        'Room.timeline',
-        event(member, '@other:hs', { application: 'm.call' }),
-        { roomId: '!conv' },
-        false,
-        false,
-        live
-      );
+      client.emit('Room.timeline', ending, { roomId: '!elsewhere', tags: {} }, false, false, live);
+      client.emit('Room.timeline', event(member, '@other:hs', { application: 'm.call' }), room, false, false, live);
       expect(harness.stopSound).not.toHaveBeenCalled();
 
-      client.emit('Room.timeline', ending, { roomId: '!conv' }, false, false, live);
+      client.emit('Room.timeline', ending, room, false, false, live);
       expect(harness.stopSound).toHaveBeenCalledExactlyOnceWith('call');
     }
   });

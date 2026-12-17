@@ -12,7 +12,7 @@ import { useUserMessagingContext } from '../UserMessagingContext';
 import { useChatSoundEnabled } from '../useChatSound';
 import { storeFor } from './conversationSummaryStore';
 import { endsRing, isMessageLike } from './matrixEvents';
-import { CLIENT_SYNC, ROOM_TIMELINE } from './matrixRooms';
+import { CLIENT_SYNC, isMuted, ROOM_TIMELINE } from './matrixRooms';
 
 // Sent once by whoever joins an empty call: `ring` for a 1:1 call, `notification` for a group call.
 const CALL_STARTED_EVENT_TYPES = new Set(['org.matrix.msc4075.rtc.notification', 'org.matrix.msc4075.call.notify']);
@@ -100,13 +100,13 @@ export const useSyncChatSound = () => {
         return;
       }
       // The store's mute shows the user's toggle at once, before the tag syncs back.
-      const muted = store.getSnapshot().get(alkemioRoomId)?.muted ?? false;
+      const muted = store.getSnapshot().get(alkemioRoomId)?.muted ?? isMuted(room);
       if (
         shouldPlayChatSound({
           isOwnMessage: event.getSender() === client.getUserId(),
           isViewing: alkemioRoomId === selectedRoomIdRef.current,
           hasFocus: document.hasFocus(),
-          enabled: chatSoundEnabledRef.current && (isCallStarted || !muted),
+          enabled: chatSoundEnabledRef.current && !muted,
         })
       ) {
         if (isCallStarted) {
