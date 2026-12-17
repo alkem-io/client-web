@@ -183,6 +183,16 @@ describe('draftOfMessage', () => {
     return draftOfMessage(message?.body ?? '', message?.formattedBody, toActorId);
   };
 
+  it('writes body text that reads as a mention token so that it is sent as the link it is', () => {
+    const draft = draftOfMessage('hi [@Ann](https://alkem.io/user/ann)', undefined, toActorId);
+    expect(draft).toBe('hi [\\@Ann](https://alkem.io/user/ann)');
+    expect(serializeMentions(`${draft}!`, toMatrixId)).toEqual({ body: `${draft}!` });
+    const mixed = serializeMentions(`[\\@Old](https://x/y) ${draftMention('Ann', ANN)}`, toMatrixId);
+    expect(draftOfMessage(mixed?.body ?? '', mixed?.formattedBody, toActorId)).toBe(
+      `[\\@Old](https://x/y) ${draftMention('Ann', ANN)}`
+    );
+  });
+
   it.each([
     ['one mention', `hi ${draftMention('Ann', ANN)}`],
     ['the same person twice, among markdown', `**${draftMention('Ann', ANN)}** and ${draftMention('Ann', ANN)}\n- x`],

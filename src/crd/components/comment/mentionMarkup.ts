@@ -222,18 +222,23 @@ const unescapeHtml = (text: string): string =>
         : (ENTITIES[name] ?? entity)
   );
 
+const tokensAsText = (text: string): string =>
+  replaceMentions(text, ({ name, target }) => `[\\@${escapeMentionName(name)}](${target})`);
+
 /**
  * A sent message as the draft it is edited from: the opposite of `serializeMentions`. Each `matrix.to`
  * anchor of `formattedBody` whose user `toActorId` knows is put back as a mention token, at the `@Name`
  * it reads as in `body`, after as many of the same `@Name` as were typed as text before it. A mention
- * not found in `body`, or one that cannot be read, stays the text it is.
+ * not found in `body`, or one that cannot be read, stays the text it is. Text of `body` that reads as a
+ * mention token is no mention, as in a message from before mentions were sent as HTML: it is written
+ * so the composer keeps it as the link it is.
  */
 export const draftOfMessage = (
   body: string,
   formattedBody: string | undefined,
   toActorId: (matrixUserId: string) => string | undefined
 ): string => {
-  if (!formattedBody) return body;
+  if (!formattedBody) return tokensAsText(body);
   const parts: string[] = [];
   // `cursor` is how far `body` is written into the draft; `from` and `seen` are how far `body` and
   // `formattedBody` are matched, which a mention left as text moves too.
@@ -257,8 +262,8 @@ export const draftOfMessage = (
     from = at + name.length + 1;
     seen = match.index + anchor.length;
     if (!actorId) continue;
-    parts.push(body.slice(cursor, at), `[@${escapeMentionName(name)}](${actorId})`);
+    parts.push(tokensAsText(body.slice(cursor, at)), `[@${escapeMentionName(name)}](${actorId})`);
     cursor = from;
   }
-  return parts.join('') + body.slice(cursor);
+  return parts.join('') + tokensAsText(body.slice(cursor));
 };

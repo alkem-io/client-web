@@ -84,10 +84,18 @@ export function ConversationThread({
     const message = shown.find(candidate => candidate.id === messageId);
     // The people the message mentions go back into the composer as mentions, so saving keeps them.
     // Only where the composer offers mentions: elsewhere a mention is sent as the text it reads as.
-    const initial = draftOfMessage(message?.content ?? '', view.mentionSearch && message?.formattedBody, userId =>
-      message?.mentions && userId in message.mentions ? actorIdOf(userId) : undefined
-    );
+    const content = message?.content ?? '';
+    const initial = view.mentionSearch
+      ? draftOfMessage(content, message?.formattedBody, userId =>
+          message?.mentions && userId in message.mentions ? actorIdOf(userId) : undefined
+        )
+      : content;
     setEditing({ id: messageId, text: initial, initial });
+  };
+  // The composer goes back to the conversation's draft, and the host hears of it as of any change.
+  const leaveEdit = () => {
+    setEditing(undefined);
+    view.onDraftChange?.(getDraft(conversationId) ?? '');
   };
 
   // The draft and the reply leave the composer together and, when the send is not confirmed, come back
@@ -124,7 +132,7 @@ export function ConversationThread({
       onReply={
         replyEnabled
           ? messageId => {
-              setEditing(undefined);
+              if (editing) leaveEdit();
               chooseReply(messageId);
             }
           : undefined
@@ -133,7 +141,7 @@ export function ConversationThread({
       onCancelReply={() => chooseReply(undefined)}
       onEdit={replyEnabled ? chooseEdit : undefined}
       editTarget={editTarget}
-      onCancelEdit={() => setEditing(undefined)}
+      onCancelEdit={leaveEdit}
       draft={editTarget ? editing?.text : getDraft(conversationId)}
       // The host hears of the reader's own changes only, never of a draft put back after a send.
       onDraftChange={value => {

@@ -460,6 +460,22 @@ describe('edits', () => {
     expect(renderedView().editTarget).toBeUndefined();
   });
 
+  it('a mention sent as a link before mentions were HTML is edited as that link, never as a mention', () => {
+    const old = message('$old', 'hi [@Ann](https://alkem.io/user/ann) there', true);
+    renderThread({ messages: [...messages, old], mentionSearch: vi.fn() });
+    act(() => renderedView().onEdit?.('$old'));
+    expect(renderedView().draft).toBe('hi [\\@Ann](https://alkem.io/user/ann) there');
+  });
+
+  it('cancelling an edit tells the host the composer changed', () => {
+    const onDraftChange = vi.fn();
+    renderThread({ onDraftChange });
+    editHello();
+    onDraftChange.mockClear();
+    act(() => renderedView().onCancelEdit?.());
+    expect(onDraftChange).toHaveBeenCalled();
+  });
+
   it('a confirmed edit leaves an edit chosen meanwhile in place', async () => {
     let confirm: (confirmed: boolean) => void = () => {};
     const sendEvent = vi.fn(() => new Promise<boolean>(resolve => (confirm = resolve)));
