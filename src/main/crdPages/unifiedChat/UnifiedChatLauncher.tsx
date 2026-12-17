@@ -3,14 +3,18 @@ import { useTranslation } from 'react-i18next';
 import { trackChatOpen } from '@/core/analytics/events/unifiedChat';
 import { lazyWithGlobalErrorHandler } from '@/core/lazyLoading/lazyWithGlobalErrorHandler';
 import { useMatrixConnectionLost } from '@/core/matrix/useMatrixConnectionLost';
+import { ChatPanel } from '@/crd/components/chat/ChatPanel';
 import { FloatingChatLauncher } from '@/crd/components/chat/FloatingChatLauncher';
 import { useScreenSize } from '@/crd/hooks/useMediaQuery';
+import { useConfig } from '@/domain/platform/config/useConfig';
+import { ROUTE_HOME } from '@/domain/platform/routes/constants';
+import { absolutiseToMainDomain } from '@/main/routing/urlBuilders';
 import { useIncomingCallLabel } from '@/main/userMessaging/calls/useIncomingCallLabel';
 import { useMatrixCatchingUp } from '@/main/userMessaging/matrix/useMatrixCatchingUp';
 import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
 import { useUnreadConversationsCount } from '@/main/userMessaging/useUnreadConversationsCount';
 import type { UnifiedChatPanelConnector as PanelConnector } from './UnifiedChatPanelConnector';
-import { useChatDeepLinkOpen } from './useChatDeepLink';
+import { CHAT_DEEP_LINK_PARAM, useChatDeepLinkOpen } from './useChatDeepLink';
 
 const UnifiedChatPanelConnector = lazyWithGlobalErrorHandler<ComponentProps<typeof PanelConnector>>(() =>
   import('./UnifiedChatPanelConnector').then(module => ({ default: module.UnifiedChatPanelConnector }))
@@ -23,6 +27,7 @@ type UnifiedChatLauncherProps = {
 
 export const UnifiedChatLauncher = ({ hidden }: UnifiedChatLauncherProps) => {
   const { t } = useTranslation('crd-chat');
+  const { locations } = useConfig();
   const { isEnabled, isOpen, setIsOpen, openRequestCount } = useUserMessagingContext();
   const { isSmallScreen } = useScreenSize();
   const unreadCount = useUnreadConversationsCount();
@@ -42,6 +47,10 @@ export const UnifiedChatLauncher = ({ hidden }: UnifiedChatLauncherProps) => {
     return null;
   }
 
+  const conversation = new URLSearchParams(window.location.search).get(CHAT_DEEP_LINK_PARAM) ?? '';
+  const chatPath = `${ROUTE_HOME}?${new URLSearchParams({ [CHAT_DEEP_LINK_PARAM]: conversation })}`;
+  const chatHref = absolutiseToMainDomain(chatPath, locations?.domain);
+
   return (
     <>
       <FloatingChatLauncher
@@ -60,7 +69,25 @@ export const UnifiedChatLauncher = ({ hidden }: UnifiedChatLauncherProps) => {
       {/* A new mount per open request brings the panel back above a dialog opened over it since (e.g. Message from that dialog). */}
       {isOpen && (
         <Suspense fallback={null}>
-          <UnifiedChatPanelConnector key={openRequestCount} catchingUp={catchingUp} connectionLost={connectionLost} />
+          {chatHref !== chatPath ? (
+            <ChatPanel
+              open={isOpen}
+              title={t('panel.title')}
+              onClose={() => setIsOpen(false)}
+              closeLabel={t('launcher.close')}
+              backLabel={t('thread.back')}
+              muteSoundLabel={t('panel.muteSound')}
+              unmuteSoundLabel={t('panel.unmuteSound')}
+              expandLabel={t('panel.expand')}
+              collapseLabel={t('panel.collapse')}
+            >
+              <a className="self-center p-4 text-primary underline" href={chatHref}>
+                {t('panel.openOnMainSite')}
+              </a>
+            </ChatPanel>
+          ) : (
+            <UnifiedChatPanelConnector key={openRequestCount} catchingUp={catchingUp} connectionLost={connectionLost} />
+          )}
         </Suspense>
       )}
     </>

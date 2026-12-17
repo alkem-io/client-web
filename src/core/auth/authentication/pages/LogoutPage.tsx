@@ -6,6 +6,7 @@ import { isInvalidSession, isSecondFactorRequired } from '@/core/apollo/v2/isSes
 import { useRetireV2ForNavigation } from '@/core/apollo/v2/V2ApolloProvider';
 import {
   _AUTH_LOGIN_PATH,
+  AUTH_LOGOUT_PATH,
   OIDC_RECOVERY_ATTEMPTED_KEY,
   PARAM_NAME_LOGOUT_SIGN_IN_AGAIN,
   PARAM_NAME_RETURN_URL,
@@ -29,6 +30,7 @@ import {
   PUSH_SUBSCRIPTION_ID_KEY,
   PUSH_USER_DISABLED_KEY,
 } from '@/main/pushNotifications/constants';
+import { absolutiseToMainDomain } from '@/main/routing/urlBuilders';
 import { clearMessagingDrafts } from '@/main/userMessaging/messagingDrafts';
 
 /**
@@ -91,6 +93,8 @@ const LogoutPage = () => {
   const params = useQueryParams();
   const signInAgain = params.get(PARAM_NAME_LOGOUT_SIGN_IN_AGAIN) === 'true';
   const platformOrigin = usePlatformOrigin();
+  const logoutPath = AUTH_LOGOUT_PATH + window.location.search;
+  const logoutHref = absolutiseToMainDomain(logoutPath, platformOrigin);
   const returnTo = resolveInternalReturnPath(params.get(PARAM_NAME_RETURN_URL) ?? undefined, platformOrigin);
   const { clearReturnUrl } = useReturnUrl();
   const { clearArmed } = useSignUpRoundTrip();
@@ -139,10 +143,16 @@ const LogoutPage = () => {
   };
 
   useEffect(() => {
-    if (started.current || foundation.loading || foundationUnavailable || session === undefined) return;
+    if (started.current) return;
+    if (logoutHref !== logoutPath) {
+      started.current = true;
+      window.location.replace(logoutHref);
+      return;
+    }
+    if (foundation.loading || foundationUnavailable || session === undefined) return;
     started.current = true;
     void begin();
-  }, [begin, foundation.loading, foundationUnavailable, session]);
+  }, [begin, foundation.loading, foundationUnavailable, logoutHref, logoutPath, session]);
 
   return (
     <AuthShellWrapper>

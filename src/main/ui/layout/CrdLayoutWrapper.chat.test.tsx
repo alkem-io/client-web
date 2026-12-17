@@ -65,7 +65,10 @@ vi.mock('@/main/userMessaging/useUnreadConversationsCount', () => ({
   useUnreadConversationsCount: () => 2,
   useNativeConversationRooms: () => ({ client: null, rooms: [], direct: undefined, isLoading: false }),
 }));
-vi.mock('@/main/crdPages/unifiedChat/useChatDeepLink', () => ({ useChatDeepLinkOpen: () => {} }));
+vi.mock('@/main/crdPages/unifiedChat/useChatDeepLink', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/main/crdPages/unifiedChat/useChatDeepLink')>()),
+  useChatDeepLinkOpen: () => {},
+}));
 // The header's pending-invitations badge and dialog (root.tsx mounts their provider) are not under test here.
 vi.mock('@/domain/community/pendingMembership/PendingMembershipsDialogContext', () => ({
   PendingMembershipsDialogType: { PendingMembershipsList: 'list' },

@@ -17,9 +17,15 @@ vi.mock('@/core/matrix/activeClient', () => ({
 }));
 vi.mock('@/crd/components/chat/FloatingChatLauncher', () => ({ FloatingChatLauncher: () => null }));
 vi.mock('@/crd/hooks/useMediaQuery', () => ({ useScreenSize: () => ({ isSmallScreen: false }) }));
+vi.mock('@/domain/platform/config/useConfig', () => ({
+  useConfig: () => ({ locations: { domain: 'platform.test' } }),
+}));
 vi.mock('@/main/userMessaging/UserMessagingContext', () => ({ useUserMessagingContext: () => messaging }));
 vi.mock('@/main/userMessaging/useUnreadConversationsCount', () => ({ useUnreadConversationsCount: () => 0 }));
-vi.mock('./useChatDeepLink', () => ({ useChatDeepLinkOpen: vi.fn() }));
+vi.mock('./useChatDeepLink', async importOriginal => ({
+  ...(await importOriginal<typeof import('./useChatDeepLink')>()),
+  useChatDeepLinkOpen: vi.fn(),
+}));
 vi.mock('./UnifiedChatPanelConnector', () => ({
   UnifiedChatPanelConnector: vi.fn(({ catchingUp }: { catchingUp?: boolean }) => (
     <output aria-label="panel">{String(catchingUp)}</output>
@@ -34,6 +40,30 @@ const sync = (state: string) =>
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  messaging.isOpen = false;
+});
+
+it.each([
+  ['', ''],
+  ['?chat=conversation-1', 'conversation-1'],
+])('opens chat on the main site from a hub (%s)', (search, chat) => {
+  vi.stubEnv('MODE', 'production');
+  vi.stubGlobal('location', { hostname: 'hub.platform.test', protocol: 'https:', search });
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  vi.mocked(UnifiedChatPanelConnector).mockClear();
+  messaging.isOpen = true;
+
+  render(<UnifiedChatLauncher />);
+
+  expect(screen.getByRole('link', { name: 'panel.openOnMainSite' })).toHaveAttribute(
+    'href',
+    `https://platform.test/home?chat=${chat}`
+  );
+  expect(UnifiedChatPanelConnector).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it('tells the panel the sync is catching up when the app resumed before the panel opened', async () => {

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { isAppMode } from '@/core/appMode/isAppMode';
-import { OIDC_LOGIN_PATH } from '@/core/auth/authentication/constants/authentication.constants';
+import { AUTH_LOGOUT_PATH, OIDC_LOGIN_PATH } from '@/core/auth/authentication/constants/authentication.constants';
 import { supportedLngs } from '@/core/i18n/config';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { useNativeLanguageSettings } from '@/domain/language/useNativeLanguageSettings';
@@ -48,7 +48,8 @@ export function useCrdNavigation() {
     profile: absolutise(STATIC_NAVIGATION_HREFS.profile),
     account: absolutise(STATIC_NAVIGATION_HREFS.account),
     admin: absolutise(STATIC_NAVIGATION_HREFS.admin),
-    login: `${OIDC_LOGIN_PATH}?${returnTo}`,
+    login: absolutise(`${OIDC_LOGIN_PATH}?${returnTo}`),
+    logout: absolutise(AUTH_LOGOUT_PATH),
   };
 
   const footerLinks = {

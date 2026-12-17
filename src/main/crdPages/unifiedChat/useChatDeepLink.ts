@@ -4,7 +4,7 @@ import useNavigate from '@/core/routing/useNavigate';
 import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
 import type { UnifiedConversation } from './dataMapper';
 
-/** Query param carrying the deep-linked conversation id (contract C-6). */
+/** Query param carrying a conversation id (contract C-6), or empty to open the list. */
 export const CHAT_DEEP_LINK_PARAM = 'chat';
 
 /**
@@ -34,7 +34,7 @@ export const useChatDeepLinkOpen = () => {
       return;
     }
     const chatId = new URLSearchParams(search).get(CHAT_DEEP_LINK_PARAM);
-    if (!chatId) {
+    if (chatId === null) {
       consumedIdRef.current = null;
       return;
     }
@@ -70,7 +70,7 @@ export const useChatDeepLinkSelect = (conversations: UnifiedConversation[], isLo
   useEffect(() => {
     const params = new URLSearchParams(search);
     const chatId = params.get(CHAT_DEEP_LINK_PARAM);
-    if (!chatId) {
+    if (chatId === null) {
       consumedIdRef.current = null;
       return;
     }

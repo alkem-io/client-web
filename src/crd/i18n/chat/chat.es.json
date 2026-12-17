@@ -5,6 +5,7 @@
     "unreadLabel": "Tienes mensajes sin leer"
   },
   "panel": {
+    "openOnMainSite": "Abrir el chat en el sitio principal",
     "title": "Chat",
     "settings": "Configuración de notificaciones",
     "muteSound": "Silenciar el sonido del chat",

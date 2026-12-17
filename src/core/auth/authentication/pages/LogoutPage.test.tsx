@@ -10,6 +10,7 @@ import {
   STORAGE_KEY_RETURN_URL,
   STORAGE_KEY_SIGNUP_RETURN_ARMED,
 } from '@/core/auth/authentication/constants/authentication.constants';
+import { PlatformOriginContext } from '@/domain/platform/routes/PlatformOriginContext';
 import {
   DEVICE_PUSH_SUBSCRIPTION_ID_KEY,
   DEVICE_PUSH_TOKEN_KEY,
@@ -125,6 +126,7 @@ beforeEach(() => {
 afterEach(() => {
   client.stop();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
@@ -139,14 +141,21 @@ function CacheFixture({ children }: { children: ReactNode }) {
   return children;
 }
 
-const renderLogout = () =>
+const renderLogout = (platformOrigin?: string) =>
   render(
     <V2ApolloProvider uri="/unserved-graphql">
       <CacheFixture>
         <BrowserRouter>
           <CookiesProvider>
             <Routes>
-              <Route path="/logout" element={<LogoutPage />} />
+              <Route
+                path="/logout"
+                element={
+                  <PlatformOriginContext value={platformOrigin}>
+                    <LogoutPage />
+                  </PlatformOriginContext>
+                }
+              />
               <Route path="/home" element={<output>Usable home</output>} />
             </Routes>
           </CookiesProvider>
@@ -156,6 +165,27 @@ const renderLogout = () =>
   );
 
 describe('current logout consumer and retained notification cleanup obligation', () => {
+  it('moves a hub logout link to the main site before starting either logout leg', async () => {
+    vi.stubEnv('MODE', 'production');
+    window.history.replaceState({}, '', '/logout?signInAgain=true');
+    vi.stubGlobal('location', {
+      origin: 'https://hub.platform.test',
+      protocol: 'https:',
+      hostname: 'hub.platform.test',
+      pathname: '/logout',
+      search: '?signInAgain=true',
+      replace,
+    });
+    foundation.data = { viewer: { session: { authenticated: true } } };
+    renderLogout('https://platform.test');
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledExactlyOnceWith('https://platform.test/logout?signInAgain=true')
+    );
+    expect(fetchLogout).not.toHaveBeenCalled();
+    expect(getFlow).not.toHaveBeenCalled();
+  });
+
   it('clears the real Apollo cache before starting the registered RP/Hydra return', async () => {
     const cookies = new Cookies();
     cookies.set(STORAGE_KEY_RETURN_URL, '/private', { path: '/' });

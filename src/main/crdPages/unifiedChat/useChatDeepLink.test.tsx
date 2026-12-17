@@ -76,8 +76,8 @@ beforeEach(() => {
 // ─── useChatDeepLinkOpen ────────────────────────────────────────────────────
 
 describe('useChatDeepLinkOpen', () => {
-  it('opens the panel when the URL carries ?chat=<id>', () => {
-    renderHook(() => useChatDeepLinkOpen(), { wrapper: wrapperAt('/?chat=conv-1') });
+  it.each(['/?chat=conv-1', '/?chat='])('opens the panel for %s', path => {
+    renderHook(() => useChatDeepLinkOpen(), { wrapper: wrapperAt(path) });
     expect(setIsOpenMock).toHaveBeenCalledWith(true);
   });
 
@@ -152,9 +152,9 @@ describe('useChatDeepLinkSelect', () => {
     expect(navigateMock).toHaveBeenCalledWith('/', { replace: true });
   });
 
-  it('strips the param and falls back to the default list on an unknown id (no error UI)', () => {
+  it.each(['unknown-id', ''])('strips the param and shows the default list for chat=%s', id => {
     const conversations = [conversation({ id: 'conv-2' })];
-    renderHook(() => useChatDeepLinkSelect(conversations, false), { wrapper: wrapperAt('/?chat=unknown-id') });
+    renderHook(() => useChatDeepLinkSelect(conversations, false), { wrapper: wrapperAt(`/?chat=${id}`) });
 
     expect(setSelectedConversationIdMock).not.toHaveBeenCalled();
     expect(setSelectedRoomIdMock).not.toHaveBeenCalled();

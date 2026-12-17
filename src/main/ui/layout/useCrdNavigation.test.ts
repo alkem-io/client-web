@@ -29,7 +29,11 @@ vi.mock('@/domain/platform/config/useConfig', () => ({
   useConfig: () => {
     return {
       language: { eligible: ['nl', 'en'], default: 'nl' },
-      locations: { terms: 'https://platform.test/terms', privacy: 'https://platform.test/privacy' },
+      locations: {
+        domain: 'platform.test',
+        terms: 'https://platform.test/terms',
+        privacy: 'https://platform.test/privacy',
+      },
     };
   },
 }));
@@ -38,9 +42,25 @@ import { useCrdNavigation } from './useCrdNavigation';
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   currentUser.value = { isAuthenticated: false, userModel: undefined };
 });
 describe('increment1 local navigation boundary', () => {
+  it.each([
+    ['hub.platform.test', 'https://platform.test'],
+    ['platform.test', ''],
+  ])('uses the platform auth URLs on %s', (hostname, origin) => {
+    vi.stubEnv('MODE', 'production');
+    vi.stubGlobal('location', { hostname, protocol: 'https:' });
+    const { result } = renderHook(useCrdNavigation);
+
+    expect(result.current.navigationHrefs.login).toBe(
+      `${origin}/api/auth/oidc/login?returnTo=%2Fspaces%3Fview%3Dall%23cards`
+    );
+    expect(result.current.navigationHrefs.logout).toBe(`${origin}/logout`);
+  });
+
   it('uses the real same-origin BFF login with the issued return path and does not assert a viewer', () => {
     const { result } = renderHook(useCrdNavigation);
     expect(result.current.navigationHrefs.login).toBe('/api/auth/oidc/login?returnTo=%2Fspaces%3Fview%3Dall%23cards');
