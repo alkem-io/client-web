@@ -53,13 +53,11 @@ afterEach(() => {
 });
 
 it.each([
-  ['', null, ''],
-  ['', 'a&b=c#d', 'a%26b%3Dc%23d'],
-  ['?chat=conversation-1', 'conversation-2', 'conversation-1'],
-  ['?chat=', 'conversation-2', ''],
-])('opens chat on the main site from a hub (search %j, selection %j)', (search, selectedConversationId, chat) => {
+  [null, ''],
+  ['a&b=c#d', 'a%26b%3Dc%23d'],
+])('opens chat on the main site from a hub (selection %j)', (selectedConversationId, chat) => {
   vi.stubEnv('MODE', 'production');
-  vi.stubGlobal('location', { hostname: 'hub.platform.test', protocol: 'https:', search });
+  vi.stubGlobal('location', { hostname: 'hub.platform.test', protocol: 'https:' });
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
   vi.mocked(UnifiedChatPanelConnector).mockClear();

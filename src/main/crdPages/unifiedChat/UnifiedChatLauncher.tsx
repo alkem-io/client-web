@@ -8,7 +8,7 @@ import { FloatingChatLauncher } from '@/crd/components/chat/FloatingChatLauncher
 import { useScreenSize } from '@/crd/hooks/useMediaQuery';
 import { useConfig } from '@/domain/platform/config/useConfig';
 import { ROUTE_HOME } from '@/domain/platform/routes/constants';
-import { absolutiseToMainDomain } from '@/main/routing/urlBuilders';
+import { absolutiseToMainDomain, isOnHubSubdomain } from '@/main/routing/urlBuilders';
 import { useIncomingCallLabel } from '@/main/userMessaging/calls/useIncomingCallLabel';
 import { useMatrixCatchingUp } from '@/main/userMessaging/matrix/useMatrixCatchingUp';
 import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
@@ -36,7 +36,7 @@ export const UnifiedChatLauncher = ({ hidden }: UnifiedChatLauncherProps) => {
   // `?chat={conversationID}` deep link (contract C-6 / US1) — opens the panel
   // on a cold load; this is the always-mounted spot that can do so (the panel
   // connector below only renders once `isOpen`).
-  useChatDeepLinkOpen();
+  useChatDeepLinkOpen(isOnHubSubdomain(locations?.domain));
   // Tracked here, not in the panel: opening a chat from a notification brings the
   // app to the foreground before the panel mounts, and the panel would miss that.
   const catchingUp = useMatrixCatchingUp();
@@ -47,9 +47,7 @@ export const UnifiedChatLauncher = ({ hidden }: UnifiedChatLauncherProps) => {
     return null;
   }
 
-  const conversation =
-    new URLSearchParams(window.location.search).get(CHAT_DEEP_LINK_PARAM) ?? selectedConversationId ?? '';
-  const chatPath = `${ROUTE_HOME}?${new URLSearchParams({ [CHAT_DEEP_LINK_PARAM]: conversation })}`;
+  const chatPath = `${ROUTE_HOME}?${new URLSearchParams({ [CHAT_DEEP_LINK_PARAM]: selectedConversationId ?? '' })}`;
   const chatHref = absolutiseToMainDomain(chatPath, locations?.domain);
 
   return (
