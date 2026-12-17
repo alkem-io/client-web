@@ -68,6 +68,7 @@ function createImagePasteHandler(
     if (!onImageUpload) return;
     let pos = startPos;
     for (const file of files) {
+      if (view.isDestroyed || !view.editable) return;
       try {
         const source = await onImageUpload(file);
         if (view.isDestroyed || !view.editable) return;
