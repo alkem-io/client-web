@@ -11,7 +11,7 @@ import { shouldPlayChatSound } from '../shouldPlayChatSound';
 import { useUserMessagingContext } from '../UserMessagingContext';
 import { useChatSoundEnabled } from '../useChatSound';
 import { storeFor } from './conversationSummaryStore';
-import { isMessageLike } from './matrixEvents';
+import { endsRing, isMessageLike } from './matrixEvents';
 import { CLIENT_SYNC, ROOM_TIMELINE } from './matrixRooms';
 
 // Sent once by whoever joins an empty call: `ring` for a 1:1 call, `notification` for a group call.
@@ -23,7 +23,8 @@ const CALL_STARTED_EVENT_TYPES = new Set(['org.matrix.msc4075.rtc.notification',
  * not for the conversation being viewed in a focused tab, and only when the
  * user's chat-sound setting is on. The initial sync backlog never sounds.
  * A call starting follows the same rules with its own, longer sound, for those who
- * see the call controls; that sound is cut short once the call needs no more attention.
+ * see the call controls; that sound is cut short once the call needs no more attention, and once the
+ * call's own events end the ring: the caller leaves, the user joins on any device, or someone declines.
  */
 export const useSyncChatSound = () => {
   const client = useMatrixClient();
@@ -58,6 +59,8 @@ export const useSyncChatSound = () => {
     }
     const store = storeFor(client);
     let live = client.isInitialSyncComplete();
+    // The room the call sound is ringing for, and who started that call.
+    let ringing: { roomId: string; ringer: string } | null = null;
 
     const onSync = (state: string) => {
       if (state === 'PREPARED') {
@@ -72,6 +75,21 @@ export const useSyncChatSound = () => {
       data: { liveEvent?: boolean } | undefined
     ) => {
       const type = event.getType();
+      if (
+        ringing &&
+        live &&
+        data?.liveEvent &&
+        room?.roomId === ringing.roomId &&
+        endsRing(
+          { type, sender: event.getSender() ?? '', content: event.getContent() },
+          ringing.ringer,
+          client.getUserId() ?? ''
+        )
+      ) {
+        ringing = null;
+        stopSound('call');
+        return;
+      }
       const isCallStarted = CALL_STARTED_EVENT_TYPES.has(type) && callsShownRef.current;
       if (!live || toStartOfTimeline || !room || !data?.liveEvent || !(isMessageLike(type) || isCallStarted)) {
         return;
@@ -88,6 +106,9 @@ export const useSyncChatSound = () => {
           enabled: chatSoundEnabledRef.current,
         })
       ) {
+        if (isCallStarted) {
+          ringing = { roomId: room.roomId, ringer: event.getSender() ?? '' };
+        }
         playSound(isCallStarted ? 'call' : 'chat');
       }
     };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   callOf,
+  endsRing,
   lastMessageOf,
   newestEntryId,
   projectMessages,
@@ -557,5 +558,28 @@ describe('group calls', () => {
 
   it('is no entry where calls do not show', () => {
     expect(projectMessages([started(1_000)], HS, { inGroup: true })).toEqual([]);
+  });
+});
+
+describe('endsRing', () => {
+  const member = 'org.matrix.msc3401.call.member';
+  const ringer = '@ringer:hs';
+  const me = '@me:hs';
+  const ends = (type: string, sender: string, content: Record<string, unknown> = {}) =>
+    endsRing({ type, sender, content }, ringer, me);
+
+  it('ends the ring when the caller leaves, the user joins on any device, or the call is declined', () => {
+    expect(ends(member, ringer)).toBe(true);
+    expect(ends(member, me, { application: 'm.call' })).toBe(true);
+    expect(ends('org.matrix.msc4143.rtc.member', me, { member: { membership: 'join' } })).toBe(true);
+    expect(ends('org.matrix.msc4310.rtc.decline', me)).toBe(true);
+  });
+
+  it('keeps ringing for the caller joining, someone else joining or leaving, and anything else', () => {
+    expect(ends(member, ringer, { application: 'm.call' })).toBe(false);
+    expect(ends(member, '@third:hs', { application: 'm.call' })).toBe(false);
+    expect(ends(member, '@third:hs')).toBe(false);
+    expect(ends('org.matrix.msc4310.rtc.decline', ringer)).toBe(false);
+    expect(ends('m.room.message', ringer, { body: 'hi' })).toBe(false);
   });
 });

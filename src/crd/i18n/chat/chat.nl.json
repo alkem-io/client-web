@@ -39,7 +39,8 @@
     "nameLabel": "Groepsnaam",
     "nameHint": "Zonder naam toont de groep de namen van de leden",
     "nameLengthError": "Gebruik 3 tot 128 tekens, of laat het leeg",
-    "namePhotoError": "Een groep met een foto heeft een naam nodig",
+    "updateError": "De groepsinstellingen konden niet worden bijgewerkt.",
+    "unavailableChanges": "Je hebt geen toestemming meer om sommige wijzigingen op te slaan. Verwijder deze wijzigingen om door te gaan.",
     "members": "Leden",
     "addPlaceholder": "Mensen toevoegen…",
     "noResults": "Geen mensen gevonden",
@@ -138,6 +139,7 @@
   "contactLeads": {
     "title": "Contact opnemen met de Leads",
     "explanation": "Dit bericht wordt naar elke Lead afzonderlijk verzonden. Bezoek het profiel van een specifieke Lead om rechtstreeks contact op te nemen.",
+    "noOtherLeads": "Er zijn geen andere Leads om contact mee op te nemen.",
     "messageLabel": "Bericht",
     "messagePlaceholder": "Schrijf je bericht…",
     "recipientsLabel": "Ontvangers",

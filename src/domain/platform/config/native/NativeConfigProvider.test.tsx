@@ -54,6 +54,7 @@ const config = {
     { __typename: 'ConfigLink', key: 'landing', url: 'https://public.example.test/start/' },
   ],
   iframeAllowlist: [],
+  logo: '',
   telemetry: null,
   geo: null,
   versions: { __typename: 'ConfigVersions', server: 'pinned-version' },

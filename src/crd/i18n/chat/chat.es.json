@@ -39,7 +39,8 @@
     "nameLabel": "Nombre del grupo",
     "nameHint": "Sin nombre, el grupo muestra los nombres de sus miembros",
     "nameLengthError": "Usa de 3 a 128 caracteres o déjalo vacío",
-    "namePhotoError": "Un grupo con foto necesita un nombre",
+    "updateError": "No se pudieron actualizar los ajustes del grupo.",
+    "unavailableChanges": "Ya no tienes permiso para guardar algunos cambios. Descártalos para continuar.",
     "members": "Miembros",
     "addPlaceholder": "Añadir personas…",
     "noResults": "No se encontraron personas",
@@ -138,6 +139,7 @@
   "contactLeads": {
     "title": "Contactar con los responsables",
     "explanation": "Este mensaje se enviará a cada responsable de forma individual. Para contactar con un responsable concreto, visita su perfil directamente.",
+    "noOtherLeads": "No hay otros responsables con quienes contactar.",
     "messageLabel": "Mensaje",
     "messagePlaceholder": "Escribe tu mensaje…",
     "recipientsLabel": "Destinatarios",

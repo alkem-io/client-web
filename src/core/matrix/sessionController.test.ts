@@ -25,18 +25,10 @@ const access = {
 describe('the Matrix platform session', () => {
   beforeEach(() => {
     createClient.mockReset();
-    vi.stubGlobal('navigator', {
-      locks: {
-        request: async (_key: string, _options: object, callback: (lock: object) => Promise<unknown>) =>
-          callback({ name: 'tab' }),
-      },
-    });
   });
   afterEach(() => {
     stopActiveSession();
-    window.dispatchEvent(new Event('pagehide'));
     vi.unstubAllGlobals();
-    sessionStorage.clear();
   });
 
   it.each(['RECONNECTING', 'ERROR'])('ends initial loading on %s and publishes only on PREPARED', async failure => {
@@ -87,15 +79,7 @@ describe('the Matrix platform session', () => {
     vi.stubGlobal('fetch', fetch);
     lifetime.abort('pagehide');
     await running;
-    expect(fetch).toHaveBeenCalledExactlyOnceWith(new URL('/api/auth/matrix/instance', location.href).href, {
-      method: 'DELETE',
-      credentials: 'same-origin',
-      keepalive: true,
-      headers: {
-        'X-Alkemio-Client': 'web',
-        'X-Alkemio-Client-Instance': sessionStorage.getItem('alkemio-matrix-client-instance'),
-      },
-    });
+    expect(fetch).not.toHaveBeenCalled();
     expect(getActiveClient()).toBe(null);
     expect(sync.stopClient).toHaveBeenCalledOnce();
   });

@@ -41,6 +41,7 @@ export function ContactLeadsDialog({
   const [message, setMessage] = useState('');
   const [showError, setShowError] = useState(false);
 
+  const hasRecipients = recipients.length > 0;
   const trimmed = message.trim();
   const error =
     trimmed.length === 0
@@ -80,7 +81,9 @@ export function ContactLeadsDialog({
         </DialogHeader>
 
         <div className="flex flex-col gap-4 overflow-y-auto px-6 py-4">
-          <p className="text-body text-muted-foreground">{t('contactLeads.explanation')}</p>
+          <p className="text-body text-muted-foreground">
+            {t(hasRecipients ? 'contactLeads.explanation' : 'contactLeads.noOtherLeads')}
+          </p>
 
           <div className="flex flex-col gap-2">
             <p className="text-label uppercase text-muted-foreground">{t('contactLeads.recipientsLabel')}</p>
@@ -123,7 +126,13 @@ export function ContactLeadsDialog({
           <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)} disabled={sending}>
             {t('contactLeads.cancel')}
           </Button>
-          <Button type="button" onClick={handleSend} disabled={sending} aria-busy={sending} className="gap-2">
+          <Button
+            type="button"
+            onClick={handleSend}
+            disabled={sending || !hasRecipients}
+            aria-busy={sending}
+            className="gap-2"
+          >
             <Send className="size-4" aria-hidden="true" />
             {sending ? t('contactLeads.sending') : t('contactLeads.send')}
           </Button>

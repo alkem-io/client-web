@@ -101,23 +101,17 @@ describe('GroupSettingsDialog name', () => {
     return { onSave, onNameChange, field, save };
   };
 
-  test.each([
-    ['length', 'group.nameLengthError'],
-    ['photoNeedsName', 'group.namePhotoError'],
-  ] as const)(
-    'a name with the issue %s shows its error, is marked invalid and cannot be saved',
-    (nameIssue, message) => {
-      const { onSave, field, save } = renderName({ name: 'ab', nameIssue });
-      const error = screen.getByText(message);
-      expect(error).toHaveAttribute('role', 'alert');
-      expect(field).toHaveAttribute('aria-invalid', 'true');
-      expect(field.getAttribute('aria-describedby')).toBe(error.id);
-      expect(screen.queryByText('group.nameHint')).not.toBeInTheDocument();
-      expect(save).toBeDisabled();
-      save.click();
-      expect(onSave).not.toHaveBeenCalled();
-    }
-  );
+  test('an invalid name shows its error and cannot be saved', () => {
+    const { onSave, field, save } = renderName({ name: 'ab', nameIssue: 'length' });
+    const error = screen.getByText('group.nameLengthError');
+    expect(error).toHaveAttribute('role', 'alert');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field.getAttribute('aria-describedby')).toBe(error.id);
+    expect(screen.queryByText('group.nameHint')).not.toBeInTheDocument();
+    expect(save).toBeDisabled();
+    save.click();
+    expect(onSave).not.toHaveBeenCalled();
+  });
 
   test('a name without an issue is shown in the field and saved as it stands', () => {
     const { onSave, field, save } = renderName({ name: ' New name ' });

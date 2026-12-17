@@ -48,6 +48,7 @@ export const NativeStartupConfigFragmentDoc = gql`
     url
   }
   iframeAllowlist
+  logo
   telemetry {
     environment
     sentry {
@@ -21346,6 +21347,56 @@ export type NativeAccessInspectionMutationResult = Apollo.MutationResult<SchemaT
 export type NativeAccessInspectionMutationOptions = Apollo.BaseMutationOptions<
   SchemaTypes.NativeAccessInspectionMutation,
   SchemaTypes.NativeAccessInspectionMutationVariables
+>;
+export const SetPlatformLogoDocument = gql`
+    mutation SetPlatformLogo($platformId: UUID!, $value: JSON!) {
+  setAttribute(
+    input: {entity: $platformId, namespace: "core", name: "platform_settings", value: $value}
+  ) {
+    id
+  }
+}
+    `;
+export type SetPlatformLogoMutationFn = Apollo.MutationFunction<
+  SchemaTypes.SetPlatformLogoMutation,
+  SchemaTypes.SetPlatformLogoMutationVariables
+>;
+
+/**
+ * __useSetPlatformLogoMutation__
+ *
+ * To run a mutation, you first call `useSetPlatformLogoMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useSetPlatformLogoMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [setPlatformLogoMutation, { data, loading, error }] = useSetPlatformLogoMutation({
+ *   variables: {
+ *      platformId: // value for 'platformId'
+ *      value: // value for 'value'
+ *   },
+ * });
+ */
+export function useSetPlatformLogoMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.SetPlatformLogoMutation,
+    SchemaTypes.SetPlatformLogoMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<SchemaTypes.SetPlatformLogoMutation, SchemaTypes.SetPlatformLogoMutationVariables>(
+    SetPlatformLogoDocument,
+    options
+  );
+}
+export type SetPlatformLogoMutationHookResult = ReturnType<typeof useSetPlatformLogoMutation>;
+export type SetPlatformLogoMutationResult = Apollo.MutationResult<SchemaTypes.SetPlatformLogoMutation>;
+export type SetPlatformLogoMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.SetPlatformLogoMutation,
+  SchemaTypes.SetPlatformLogoMutationVariables
 >;
 export const ForumPointersDocument = gql`
     query ForumPointers {

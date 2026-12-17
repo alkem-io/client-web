@@ -519,7 +519,18 @@ export const UnifiedChatPanelConnector = ({
     }
   };
 
-  const groupAvatarSlot = (
+  const groupAvatar = groupSettings.isUploadingAvatar ? (
+    <span className="flex size-12 items-center justify-center rounded-full bg-muted">
+      <Loader2 aria-hidden="true" className="size-5 animate-spin text-muted-foreground" />
+    </span>
+  ) : groupSettings.avatarUrl ? (
+    <Avatar className="size-12">
+      <AvatarImage src={groupSettings.avatarUrl} alt="" />
+    </Avatar>
+  ) : (
+    <GroupAvatar members={selectedListItem?.memberAvatars ?? []} size="lg" />
+  );
+  const groupAvatarSlot = groupSettings.onAvatarFileSelected ? (
     <>
       <button
         type="button"
@@ -527,17 +538,7 @@ export const UnifiedChatPanelConnector = ({
         aria-label={t('group.avatar.edit')}
         className="flex items-center gap-3 rounded-md p-1 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {groupSettings.isUploadingAvatar ? (
-          <span className="flex size-12 items-center justify-center rounded-full bg-muted">
-            <Loader2 aria-hidden="true" className="size-5 animate-spin text-muted-foreground" />
-          </span>
-        ) : groupSettings.avatarUrl ? (
-          <Avatar className="size-12">
-            <AvatarImage src={groupSettings.avatarUrl} alt="" />
-          </Avatar>
-        ) : (
-          <GroupAvatar members={selectedListItem?.memberAvatars ?? []} size="lg" />
-        )}
+        {groupAvatar}
         <span className="text-control text-muted-foreground">{t('group.avatar.edit')}</span>
       </button>
       <input
@@ -548,12 +549,14 @@ export const UnifiedChatPanelConnector = ({
         onChange={event => {
           const file = event.target.files?.[0];
           if (file) {
-            groupSettings.onAvatarFileSelected(file);
+            groupSettings.onAvatarFileSelected?.(file);
           }
           event.target.value = '';
         }}
       />
     </>
+  ) : (
+    groupAvatar
   );
 
   return (
@@ -721,9 +724,11 @@ export const UnifiedChatPanelConnector = ({
         searchResults={groupSettings.searchResults}
         loadingSearch={groupSettings.loading}
         onAddMember={id => groupSettings.onAddMember(id).catch(notifyMatrixFailed)}
-        onRemoveMember={id => groupSettings.onRemoveMember(id).catch(notifyMatrixFailed)}
+        onRemoveMember={groupSettings.onRemoveMember}
         onLeaveGroup={handleLeaveGroupConfirmed}
-        onSave={name => groupSettings.onSave(name).catch(notifyMatrixFailed)}
+        onSave={groupSettings.onSave}
+        onDiscardUnavailableChanges={groupSettings.onDiscardUnavailableChanges}
+        updateError={groupSettings.updateError}
         saving={groupSettings.saving}
       />
       <ImageCropDialog

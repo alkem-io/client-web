@@ -1,5 +1,9 @@
 import type { DefaultContext } from '@apollo/client';
-import { usePollAddOptionMutation, usePollUpdateOptionsMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import {
+  usePollAddOptionMutation,
+  usePollUpdateOptionsMutation,
+  usePostDetailLazyQuery,
+} from '@/core/apollo/generated-v2/apollo-hooks';
 import type { PollOptionInput } from '@/core/apollo/generated-v2/graphql-schema';
 
 type UsePollOptionManagementParams = {
@@ -10,6 +14,16 @@ type UsePollOptionManagementParams = {
 };
 
 export const usePollOptionManagement = ({ pollId, context }: UsePollOptionManagementParams) => {
+  const [readPost, { loading: reading }] = usePostDetailLazyQuery({ fetchPolicy: 'no-cache', context });
+  const readOptions = async () => {
+    const { data, error } = await readPost({ variables: { id: pollId } });
+    if (error) throw error;
+    const post = data?.post;
+    const content = post && 'content' in post ? post.content : undefined;
+    if (!content || !('options' in content)) throw new Error('Poll options are unavailable');
+    return content.options;
+  };
+
   const [addPollOptionMutation, { loading: addLoading }] = usePollAddOptionMutation({ context });
   const [updatePollOptionsMutation, { loading: updateLoading }] = usePollUpdateOptionsMutation({ context });
 
@@ -26,8 +40,9 @@ export const usePollOptionManagement = ({ pollId, context }: UsePollOptionManage
     });
 
   return {
+    readOptions,
     addOption,
     updateOptions,
-    loading: addLoading || updateLoading,
+    loading: reading || addLoading || updateLoading,
   };
 };

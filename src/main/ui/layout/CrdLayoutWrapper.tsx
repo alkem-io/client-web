@@ -35,6 +35,7 @@ import { BannerOverlayProvider, useBannerOverlay } from '@/main/ui/layout/Banner
 import { LayoutWidthProvider, useSpaceFullWidthActive } from '@/main/ui/layout/LayoutWidthContext';
 import { MemoSigningReturnProvider } from '@/main/ui/layout/MemoSigningReturnContext';
 import { MemoSigningReturnDialogConnector } from '@/main/ui/layout/MemoSigningReturnDialogConnector';
+import { platformLogoSrc, toPlatformLogoId } from '@/main/ui/layout/platformLogo';
 import { useCrdNavigation } from '@/main/ui/layout/useCrdNavigation';
 import { useCrdUser } from '@/main/ui/layout/useCrdUser';
 import { useDownNoticeBanner } from '@/main/ui/layout/useDownNoticeBanner';
@@ -153,6 +154,7 @@ function CrdLayoutConnector({ children }: { children?: ReactNode }) {
         pendingInvitationsCount={pendingInvitationsCount}
         platformNavigationItems={platformNavigationItems}
         currentPath={currentPath}
+        logoSrc={platformLogoSrc(toPlatformLogoId(foundation.data?.config?.logo))}
         unreadNotificationsCount={inbox?.unread}
         unreadMessagesCount={unreadMessagesCount}
         incomingCallLabel={incomingCallLabel}

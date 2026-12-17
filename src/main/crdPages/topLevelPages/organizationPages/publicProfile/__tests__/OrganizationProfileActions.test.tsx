@@ -18,7 +18,6 @@ const organizationId = '10000000-0000-4000-8000-000000000001';
 const viewerId = '10000000-0000-4000-8000-000000000002';
 let isAuthenticated = true;
 let canScrubOrganization = false;
-let canKeepOrganizationData = false;
 const toastSuccess = vi.fn();
 
 vi.mock('../useCrdOrganizationProfilePageData', () => ({
@@ -31,7 +30,6 @@ vi.mock('../useCrdOrganizationProfilePageData', () => ({
     },
     accountResources: undefined,
     isAuthenticated,
-    canKeepOrganizationData,
     loadingMe: false,
     loading: { context: false, account: false },
     refreshOrganization: vi.fn(),
@@ -56,7 +54,6 @@ beforeAll(async () => {
 afterEach(() => {
   isAuthenticated = true;
   canScrubOrganization = false;
-  canKeepOrganizationData = false;
   toastSuccess.mockClear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -151,13 +148,8 @@ test.each(['Cancel', 'Escape'])('closing organization parking with %s restores f
   await waitFor(() => expect(trigger).toHaveFocus());
 });
 
-test.each([
-  { role: 'owner', canKeep: false, removeData: false, mode: 'SCRUB' },
-  { role: 'platform admin', canKeep: true, removeData: false, mode: 'KEPT' },
-  { role: 'platform admin', canKeep: true, removeData: true, mode: 'SCRUB' },
-])('the organization profile sends $mode for a $role', async ({ canKeep, removeData, mode }) => {
+test('the organization profile only sends SCRUB', async () => {
   canScrubOrganization = true;
-  canKeepOrganizationData = canKeep;
   const fetch = vi.fn(async (_url: RequestInfo | URL, _options?: RequestInit) =>
     Response.json({
       data: { parkActor: { id: organizationId } },
@@ -182,18 +174,12 @@ test.each([
   expect(cache?.readFragment(cacheEntry)).toEqual(organization);
 
   await userEvent.click(screen.getByRole('button', { name: 'Delete Acme Foundation?' }));
-  const removeOption = screen.queryByRole('checkbox', { name: 'Permanently remove personal data' });
-  if (canKeep) {
-    expect(removeOption).toBeVisible();
-    if (removeData && removeOption) await userEvent.click(removeOption);
-  } else {
-    expect(removeOption).not.toBeInTheDocument();
-  }
+  expect(screen.queryByRole('checkbox', { name: 'Permanently remove personal data' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: /^Delete$/ }));
 
   expect(fetch).toHaveBeenCalledTimes(1);
   const request = JSON.parse(String(fetch.mock.calls[0][1]?.body));
   expect(request.operationName).toBe('NativeAdminParkOrganization');
-  expect(request.variables).toEqual({ id: organizationId, mode });
+  expect(request.variables).toEqual({ id: organizationId, mode: 'SCRUB' });
   await waitFor(() => expect(cache?.readFragment(cacheEntry)).toBeNull());
 });

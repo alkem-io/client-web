@@ -22,6 +22,7 @@ const CrdAdminAuthorizationPoliciesPage = lazy(
 );
 const CrdAdminTransferPage = lazy(() => import('./transfer/CrdAdminTransferPage'));
 const CrdAdminLicensingPage = lazy(() => import('./licensing/CrdAdminLicensingPage'));
+const CrdAdminLogoPage = lazy(() => import('./logo/CrdAdminLogoPage'));
 
 /** Migrated section bodies. Sections not listed render the placeholder. */
 const SECTION_ELEMENTS: Partial<Record<AdminSectionId, ReactNode>> = {
@@ -35,6 +36,7 @@ const SECTION_ELEMENTS: Partial<Record<AdminSectionId, ReactNode>> = {
   'authorization-policies': <CrdAdminAuthorizationPoliciesPage />,
   transfer: <CrdAdminTransferPage />,
   licensing: <CrdAdminLicensingPage />,
+  logo: <CrdAdminLogoPage />,
 };
 
 /**

@@ -51,6 +51,13 @@ describe('Footer (#10057 — platform attribution logo)', () => {
     expect(logo.closest('[aria-hidden="true"]')).toBeNull();
   });
 
+  test('the footer keeps the square logo', () => {
+    const { container } = render(<Footer {...baseProps} />);
+    const paths = container.querySelectorAll('[data-name="alkemio-logo"] svg path');
+    expect(paths).toHaveLength(4);
+    expect(paths[0]).toHaveAttribute('fill', '#09BCD4');
+  });
+
   test('does not regress existing footer links', () => {
     render(<Footer {...baseProps} />);
 

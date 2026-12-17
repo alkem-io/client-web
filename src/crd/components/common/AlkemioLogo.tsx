@@ -12,15 +12,20 @@ const SVG_PATHS = {
 
 export function AlkemioLogo({
   className,
+  variant = 'square',
   'aria-hidden': ariaHidden,
 }: {
   className?: string;
+  /** `'shapes'`: the three shapes in teal without the square, drawn 1.15x inside the same box (top bar). */
+  variant?: 'square' | 'shapes';
   'aria-hidden'?: boolean | 'true';
 }) {
+  const shapes = variant === 'shapes';
+  const shapeFill = shapes ? '#09BCD4' : 'white';
   return (
     <div className={cn('relative', className)} data-name="alkemio-logo" aria-hidden={ariaHidden}>
       <svg
-        className="block size-full"
+        className={cn('block size-full', shapes && 'scale-115')}
         fill="none"
         preserveAspectRatio="xMidYMid meet"
         viewBox="0 0 63.7 61.1"
@@ -28,10 +33,10 @@ export function AlkemioLogo({
         aria-label="Alkemio"
       >
         <g clipPath="url(#alkemio-clip)">
-          <path d={SVG_PATHS.background} fill="#09BCD4" />
-          <path d={SVG_PATHS.shape1} fill="white" />
-          <path d={SVG_PATHS.shape2} fill="white" />
-          <path d={SVG_PATHS.shape3} fill="white" />
+          {!shapes && <path d={SVG_PATHS.background} fill="#09BCD4" />}
+          <path d={SVG_PATHS.shape1} fill={shapeFill} />
+          <path d={SVG_PATHS.shape2} fill={shapeFill} />
+          <path d={SVG_PATHS.shape3} fill={shapeFill} />
         </g>
         <defs>
           <clipPath id="alkemio-clip">

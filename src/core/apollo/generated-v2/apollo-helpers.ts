@@ -493,6 +493,7 @@ export type ConfigKeySpecifier = (
   | 'iframeAllowlist'
   | 'languages'
   | 'links'
+  | 'logo'
   | 'matrix'
   | 'notificationKinds'
   | 'platformId'
@@ -519,6 +520,7 @@ export type ConfigFieldPolicy = {
   iframeAllowlist?: FieldPolicy<any> | FieldReadFunction<any>;
   languages?: FieldPolicy<any> | FieldReadFunction<any>;
   links?: FieldPolicy<any> | FieldReadFunction<any>;
+  logo?: FieldPolicy<any> | FieldReadFunction<any>;
   matrix?: FieldPolicy<any> | FieldReadFunction<any>;
   notificationKinds?: FieldPolicy<any> | FieldReadFunction<any>;
   platformId?: FieldPolicy<any> | FieldReadFunction<any>;

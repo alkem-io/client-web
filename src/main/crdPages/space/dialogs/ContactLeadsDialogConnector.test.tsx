@@ -2,7 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { ContactLeadsDialogConnector } from './ContactLeadsDialogConnector';
 
-const { sendEvent, openConversation, notify, selectConversation, setOpen } = vi.hoisted(() => ({
+const { getUserId, sendEvent, openConversation, notify, selectConversation, setOpen } = vi.hoisted(() => ({
+  getUserId: vi.fn(),
   sendEvent: vi.fn(),
   openConversation: vi.fn(),
   notify: vi.fn(),
@@ -14,12 +15,12 @@ vi.mock('react-i18next', async importOriginal => ({
   ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => ({ sendEvent }) }));
+vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => ({ getUserId, sendEvent }) }));
 vi.mock('@/main/crdPages/unifiedChat/useStartDirectChat', () => ({
   openNativeConversation: openConversation,
 }));
 vi.mock('@/main/userMessaging/matrix/matrixRooms', () => ({
-  nativeMatrixId: (id: string) => `!${id}:test`,
+  nativeMatrixId: (id: string, sigil: string) => `${sigil}${id}:test`,
 }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
 vi.mock('@/main/userMessaging/UserMessagingContext', () => ({
@@ -42,6 +43,7 @@ function send(list = recipients) {
 describe('Contact the leads', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    getUserId.mockReturnValue('@viewer:test');
     openConversation.mockImplementation(async (_client, [id]) => `room-${id}`);
     sendEvent.mockResolvedValue({});
   });
@@ -56,6 +58,25 @@ describe('Contact the leads', () => {
     );
     expect(selectConversation).toHaveBeenCalledWith(null);
     expect(setOpen).toHaveBeenCalledWith(true);
+  });
+
+  test('sends only to the other leads when the sender is a lead', async () => {
+    getUserId.mockReturnValue('@lead-1:test');
+    send();
+
+    await screen.findByText('sendConfirmation.openChat');
+    expect(openConversation).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['lead-2']);
+    expect(sendEvent).toHaveBeenCalledTimes(1);
+  });
+
+  test('shows that there are no other recipients when the sender is the only lead', () => {
+    getUserId.mockReturnValue('@lead-1:test');
+    const close = send([recipients[0]]);
+
+    expect(screen.getByText('contactLeads.noOtherLeads')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'contactLeads.send' })).toBeDisabled();
+    expect(openConversation).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
   });
 
   test('reports an unreached lead and focuses the one conversation that received the message', async () => {

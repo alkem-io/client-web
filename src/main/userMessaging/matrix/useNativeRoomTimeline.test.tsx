@@ -32,7 +32,6 @@ vi.mock('@/core/matrix/activeClient', () => {
   return { useMatrixClient: () => (harness.signedIn && harness.prepared ? client : null) };
 });
 vi.mock('@/core/matrix/nativeMatrixSessionFetch', () => ({
-  withTabInstance: (signal: AbortSignal, run: (id: string) => Promise<void>) => !signal.aborted && run('same-tab'),
   sessionEndpoint: () => 'https://app.test',
   matrixSessionFetch: () => harness.readHistory,
 }));

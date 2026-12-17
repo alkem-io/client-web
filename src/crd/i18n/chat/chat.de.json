@@ -39,7 +39,8 @@
     "nameLabel": "Gruppenname",
     "nameHint": "Ohne Namen zeigt die Gruppe die Namen ihrer Mitglieder",
     "nameLengthError": "Verwende 3 bis 128 Zeichen oder lass das Feld leer",
-    "namePhotoError": "Eine Gruppe mit Foto braucht einen Namen",
+    "updateError": "Die Gruppeneinstellungen konnten nicht aktualisiert werden.",
+    "unavailableChanges": "Du hast keine Berechtigung mehr, einige Änderungen zu speichern. Verwirf diese Änderungen, um fortzufahren.",
     "members": "Mitglieder",
     "addPlaceholder": "Personen hinzufügen…",
     "noResults": "Keine Personen gefunden",
@@ -138,6 +139,7 @@
   "contactLeads": {
     "title": "Die Leads kontaktieren",
     "explanation": "Diese Nachricht wird an jeden Lead einzeln gesendet. Um einen bestimmten Lead zu kontaktieren, besuche direkt dessen Profil.",
+    "noOtherLeads": "Es gibt keine weiteren Leads, die du kontaktieren kannst.",
     "messageLabel": "Nachricht",
     "messagePlaceholder": "Schreibe deine Nachricht…",
     "recipientsLabel": "Empfänger",

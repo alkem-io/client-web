@@ -1120,6 +1120,8 @@
     }
   },
   "pollForm": {
+    "removalTitle": "Remove votes?",
+    "removalDescription": "Saving will remove poll options ({{options}}) and votes ({{votes}}). Voters will be notified.",
     "settings": "Settings",
     "settings.title": "Poll Settings",
     "settings.votingOptions": "Voting Options",
