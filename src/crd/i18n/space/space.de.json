@@ -1120,6 +1120,9 @@
     }
   },
   "pollForm": {
+    "removalTitle": "Stimmen entfernen?",
+    "removalDescription_one": "Beim Speichern wird {{count}} Stimme entfernt. Die Person, die sie abgegeben hat, wird benachrichtigt.",
+    "removalDescription_other": "Beim Speichern werden {{count}} Stimmen entfernt. Die Personen, die sie abgegeben haben, werden benachrichtigt.",
     "settings": "Einstellungen",
     "settings.title": "Umfrageeinstellungen",
     "settings.votingOptions": "Abstimmungsoptionen",

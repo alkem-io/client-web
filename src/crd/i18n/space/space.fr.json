@@ -1120,6 +1120,9 @@
     }
   },
   "pollForm": {
+    "removalTitle": "Supprimer les votes ?",
+    "removalDescription_one": "L’enregistrement supprimera {{count}} vote. La personne qui a voté sera avertie.",
+    "removalDescription_other": "L’enregistrement supprimera {{count}} votes. Les personnes qui ont voté seront averties.",
     "settings": "Paramètres",
     "settings.title": "Paramètres du sondage",
     "settings.votingOptions": "Options de vote",

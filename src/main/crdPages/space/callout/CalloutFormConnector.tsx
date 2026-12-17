@@ -40,6 +40,7 @@ import { LONG_MARKDOWN_TEXT_LENGTH, SMALL_TEXT_LENGTH } from '@/core/ui/forms/fi
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { TaskColumnsDraftDialog } from '@/crd/components/callout/task-board/TaskColumnsDraftDialog';
 import { isTaskBoardEnabled } from '@/crd/components/callout/task-board/taskBoard';
+import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { DiscardChangesDialog } from '@/crd/components/dialogs/DiscardChangesDialog';
 import type { ContributorMapPin } from '@/crd/components/map/ContributorMap';
 import { AddPostModal } from '@/crd/forms/callout/AddPostModal';
@@ -77,7 +78,7 @@ import {
   useStorageConfigContext,
 } from '@/domain/storage/StorageBucket/StorageConfigContext';
 import { useMarkdownEditorIntegration } from '@/main/crdPages/markdown/useMarkdownEditorIntegration';
-import { applyPollOptionDiff } from '@/main/crdPages/space/hooks/useCrdCalloutPollOptionDiff';
+import { applyPollOptionDiff, diffPollOptions } from '@/main/crdPages/space/hooks/useCrdCalloutPollOptionDiff';
 import { calloutEditsToPostUpdate } from '@/main/crdPages/templates/calloutTemplateEdits';
 import { useLoadCalloutTemplateFormValues } from '@/main/crdPages/templates/loadCalloutTemplateFormValues';
 import { useReferenceFileUpload } from '@/main/crdPages/utils/useReferenceFileUpload';
@@ -676,6 +677,17 @@ function CalloutFormConnectorInner({
   // --- Edit path ---------------------------------------------------------
   const pollId = editCallout?.framing.poll?.id ?? values.editMeta?.pollId;
   const pollMgmt = usePollOptionManagement({ pollId: calloutId ?? '' });
+  const [confirmVoteRemoval, setConfirmVoteRemoval] = useState(false);
+  const originalPollOptions = form.initialValues.pollOptions.map(option => ({
+    id: option.id ?? '',
+    text: option.text,
+  }));
+  const { toRemove } = diffPollOptions(originalPollOptions, values.pollOptions);
+  const removedVoteCount =
+    editCallout?.framing.poll?.options.reduce(
+      (count, option) => count + (toRemove.includes(option.id) ? (option.voteCount ?? 0) : 0),
+      0
+    ) ?? 0;
 
   // Poll open/closed status. Unlike the option edits (which are diffed and flushed
   // on save), the status toggle applies immediately on confirm — matching the
@@ -728,10 +740,14 @@ function CalloutFormConnectorInner({
   const { save: saveFormDefinition } = useCalloutFormDefinitionSave();
   const formDefinitionDirty = formDefinitionChanged(values, form.initialValues);
 
-  const saveEdit = async () => {
+  const saveEdit = async (voteRemovalConfirmed = false) => {
     if (!calloutId || referenceUpload.uploading) return;
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) return;
+    if (removedVoteCount > 0 && !voteRemovalConfirmed) {
+      setConfirmVoteRemoval(true);
+      return;
+    }
 
     // Commit a pending framing-document rename as part of Save (the edit box has
     // no ✓ of its own). Only when the input is open; unchanged is a no-op inside
@@ -845,11 +861,7 @@ function CalloutFormConnectorInner({
     // retry; everything else has already been persisted.
     if (pollId) {
       try {
-        await applyPollOptionDiff(
-          pollMgmt,
-          form.initialValues.pollOptions.map(o => ({ id: o.id ?? '', text: o.text })),
-          values.pollOptions
-        );
+        await applyPollOptionDiff(pollMgmt, originalPollOptions, values.pollOptions);
       } catch (err) {
         logError(new Error('Poll option save failed', { cause: err as Error }));
         // One message with the server's reason, as upstream's global error link shows it (#10654); the native
@@ -1239,6 +1251,18 @@ function CalloutFormConnectorInner({
         // permission contexts have loaded (they default to `canUpdate: false`), so the picker stays
         // closed until then rather than silently clearing an admin's Form pick to None.
         findTemplateDisabled={!permissionsLoaded}
+      />
+      <ConfirmationDialog
+        open={open && confirmVoteRemoval}
+        onOpenChange={setConfirmVoteRemoval}
+        title={t('pollForm.removalTitle')}
+        description={t('pollForm.removalDescription', { count: removedVoteCount })}
+        confirmLabel={t('forms.save')}
+        variant="destructive"
+        onConfirm={() => {
+          setConfirmVoteRemoval(false);
+          void saveEdit(true);
+        }}
       />
       <DiscardChangesDialog open={discardOpen} onOpenChange={setDiscardOpen} onConfirm={handleDiscardConfirm} />
       <TaskColumnsDraftDialog

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { CalloutContributionType, CalloutFramingType } from '@/core/apollo/generated/graphql-schema';
+import type { PollOptionValue } from '@/crd/forms/callout/PollOptionsEditor';
 import type { CalloutFormValues } from '../hooks/useCrdCalloutForm';
 
 type CapturedModalProps = {
@@ -11,6 +12,7 @@ type CapturedModalProps = {
   onSubmit: () => void;
   onSaveDraft?: () => void;
   moreOptionsSlot?: ReactNode;
+  framingZoneSlot?: ReactNode;
   responsesZoneSlot?: ReactNode;
 };
 
@@ -19,6 +21,7 @@ const harness = vi.hoisted(() => ({
   modal: undefined as CapturedModalProps | undefined,
   handleCreateCallout: vi.fn(),
   updatePost: vi.fn(),
+  updateOptions: vi.fn(),
   renderSlots: false,
   onFileUpload: vi.fn(),
   onTemplateSelected: undefined as ((values: Partial<CalloutFormValues>) => void) | undefined,
@@ -47,7 +50,9 @@ const editedCallout = {
 };
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, values?: { count?: number }) => (values?.count === undefined ? key : `${key} ${values.count}`),
+  }),
 }));
 
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
@@ -114,7 +119,7 @@ vi.mock('@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals', () =
 }));
 
 vi.mock('@/domain/collaboration/poll/hooks/usePollOptionManagement', () => ({
-  usePollOptionManagement: () => ({}),
+  usePollOptionManagement: () => ({ updateOptions: harness.updateOptions }),
 }));
 
 vi.mock('@/domain/collaboration/calloutContributions/collaboraDocument/useRenameCollaboraDocument', () => ({
@@ -144,11 +149,26 @@ vi.mock('@/crd/forms/callout/AddPostModal', () => ({
       <>
         <section aria-label="responses">{props.responsesZoneSlot}</section>
         <section aria-label="more-options">{props.moreOptionsSlot}</section>
+        {props.framingZoneSlot}
       </>
     ) : null;
   },
 }));
-vi.mock('./FramingEditorConnector', () => ({ FramingEditorConnector: () => null }));
+vi.mock('./FramingEditorConnector', () => ({
+  FramingEditorConnector: ({ onPollOptionsChange }: { onPollOptionsChange: (options: PollOptionValue[]) => void }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onPollOptionsChange([
+          { id: 'keep1', text: 'First' },
+          { id: 'keep2', text: 'Second' },
+        ])
+      }
+    >
+      Remove poll options
+    </button>
+  ),
+}));
 vi.mock('./ResponseDefaultsConnector', () => ({ ResponseDefaultsConnector: () => null }));
 vi.mock('./TemplateImportConnector', () => ({
   TemplateImportConnector: (props: { onTemplateSelected: (values: Partial<CalloutFormValues>) => void }) => {
@@ -164,7 +184,7 @@ const renderCreate = async () => {
   await act(async () => harness.modal?.title.onChange('A valid title'));
 };
 
-const renderEdit = async () => {
+const renderEdit = async (callout: unknown = editedCallout.lookup.callout) => {
   render(
     <CalloutFormConnector
       open={true}
@@ -172,7 +192,7 @@ const renderEdit = async () => {
       mode="edit"
       calloutId="callout-1"
       calloutsSetId="set-1"
-      editCallout={editedCallout.lookup.callout as never}
+      editCallout={callout as never}
     />
   );
   await waitFor(() => expect(harness.modal).toBeDefined());
@@ -297,4 +317,40 @@ describe('CalloutFormConnector — replacing the content from a template', () =>
     expect(within(references).queryByLabelText('references.uriLabel')).not.toBeInTheDocument();
     expect(harness.onFileUpload).toHaveBeenCalledTimes(3);
   });
+});
+
+test('saving a poll that drops votes waits for confirmation and cancel keeps the edits', async () => {
+  harness.uploading = false;
+  harness.renderSlots = true;
+  harness.updatePost.mockClear();
+  harness.updateOptions.mockClear();
+  const post = editedCallout.lookup.callout;
+  const poll = {
+    id: 'poll',
+    title: 'What should we choose?',
+    settings: { maxResponses: 1 },
+    options: [
+      { id: 'keep1', text: 'First', sortOrder: 0, voteCount: 0 },
+      { id: 'keep2', text: 'Second', sortOrder: 1, voteCount: 1 },
+      { id: 'drop1', text: 'Third', sortOrder: 2, voteCount: 2 },
+      { id: 'drop2', text: 'Fourth', sortOrder: 3, voteCount: 3 },
+    ],
+  };
+  await renderEdit({ ...post, framing: { ...post.framing, type: CalloutFramingType.Poll, poll } });
+  fireEvent.click(screen.getByRole('button', { name: 'Remove poll options' }));
+  await act(async () => harness.modal?.onSubmit());
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('pollForm.removalDescription 5');
+  expect(harness.updatePost).not.toHaveBeenCalled();
+  expect(harness.updateOptions).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'dialogs.cancel' }));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(harness.updateOptions).not.toHaveBeenCalled();
+
+  await act(async () => harness.modal?.onSubmit());
+  await act(async () => screen.getByRole('button', { name: 'forms.save' }).click());
+  expect(harness.updateOptions).toHaveBeenCalledExactlyOnceWith([
+    { id: 'keep1', value: 'First' },
+    { id: 'keep2', value: 'Second' },
+  ]);
 });

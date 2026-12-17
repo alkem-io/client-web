@@ -1120,6 +1120,9 @@
     }
   },
   "pollForm": {
+    "removalTitle": "¿Eliminar votos?",
+    "removalDescription_one": "Al guardar se eliminará {{count}} voto. Se avisará a la persona que lo emitió.",
+    "removalDescription_other": "Al guardar se eliminarán {{count}} votos. Se avisará a las personas que los emitieron.",
     "settings": "Configuración",
     "settings.title": "Configuración de la encuesta",
     "settings.votingOptions": "Opciones de votación",
