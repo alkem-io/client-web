@@ -17,6 +17,8 @@ export type UnifiedConversation = UserConversation & {
   pinned: boolean;
   /** Pinned by the user, from their Matrix favourite tag on the room. */
   userPinned: boolean;
+  /** Muted by the user, from their muted tag on the room. */
+  userMuted: boolean;
   /** The ring from the other person still ringing in a 1:1. */
   ringing?: RingingRing;
 };
@@ -173,6 +175,7 @@ export const mapConversationToListItem = (
     pinned: conv.pinned,
     presence: conv.isGroup || conv.isGuidance ? undefined : otherMembers[0]?.presence,
     userPinned: conv.userPinned,
+    userMuted: conv.userMuted,
   };
 };
 

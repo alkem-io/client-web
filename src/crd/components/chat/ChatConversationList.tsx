@@ -1,4 +1,4 @@
-import { EllipsisVertical, Link, Paperclip, Pin, PinOff, Search, SquarePen } from 'lucide-react';
+import { Bell, BellOff, EllipsisVertical, Link, Paperclip, Pin, PinOff, Search, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/crd/lib/utils';
@@ -23,6 +23,8 @@ type ChatConversationListProps = {
   onNewMessage: () => void;
   /** Pins or unpins a conversation; never offered for Guidance. */
   onTogglePin: (id: string) => void;
+  /** Mutes or unmutes a conversation; never offered for Guidance. */
+  onToggleMute: (id: string) => void;
   /** Copies a link that opens the conversation; never offered for Guidance. */
   onCopyLink: (id: string) => void;
 };
@@ -34,6 +36,7 @@ export function ChatConversationList({
   onSelectConversation,
   onNewMessage,
   onTogglePin,
+  onToggleMute,
   onCopyLink,
 }: ChatConversationListProps) {
   const { t } = useTranslation('crd-chat');
@@ -144,6 +147,13 @@ export function ChatConversationList({
                             className="size-3.5 shrink-0 text-muted-foreground"
                           />
                         )}
+                        {item.userMuted && (
+                          <BellOff
+                            role="img"
+                            aria-label={t('list.muted')}
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                          />
+                        )}
                       </span>
                       {item.lastMessageTimestamp && (
                         <span className="shrink-0 text-caption text-muted-foreground">{item.lastMessageTimestamp}</span>
@@ -206,6 +216,10 @@ export function ChatConversationList({
                       <DropdownMenuItem onSelect={() => onTogglePin(item.id)}>
                         {item.userPinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
                         {item.userPinned ? t('list.unpin') : t('list.pin')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => onToggleMute(item.id)}>
+                        {item.userMuted ? <Bell aria-hidden="true" /> : <BellOff aria-hidden="true" />}
+                        {item.userMuted ? t('list.unmute') : t('list.mute')}
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => onCopyLink(item.id)}>
                         <Link aria-hidden="true" />

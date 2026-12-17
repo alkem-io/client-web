@@ -79,8 +79,12 @@
     "pin": "Pin",
     "unpin": "Unpin",
     "pinned": "Pinned",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "muted": "Muted",
     "rowOptions": "Options for {{name}}",
     "pinError": "Couldn't update the pin. Please try again.",
+    "muteError": "Couldn't update the mute. Please try again.",
     "copyLink": "Copy link",
     "linkCopied": "Link copied to clipboard",
     "copyLinkError": "Couldn't copy the link. Please try again."

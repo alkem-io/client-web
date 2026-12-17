@@ -55,6 +55,8 @@ export type ChatListItem = {
   pinned?: boolean;
   /** Pinned by the user: shows the pin indicator and offers Unpin. */
   userPinned?: boolean;
+  /** Muted by the user: shows the muted indicator and offers Unmute. */
+  userMuted?: boolean;
   /** A call is running in this conversation: the preview line says so. */
   hasActiveCall?: boolean;
   /** Joins the running call; the row shows a Join chip only when set. */

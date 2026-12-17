@@ -243,6 +243,20 @@ export const UnifiedChatPanelConnector = ({
       .togglePin(conversation.roomId)
       .catch(() => notify(t('list.pinError'), 'error'));
   };
+  const handleToggleMute = (id: string) => {
+    const conversation = conversations.find(item => item.id === id);
+    if (!conversation) {
+      return;
+    }
+    if (!matrixClient) {
+      notify(t('list.muteError'), 'error');
+      return;
+    }
+    // The store shows the mute at once and takes it back if the write fails.
+    storeFor(matrixClient)
+      .toggleMute(conversation.roomId)
+      .catch(() => notify(t('list.muteError'), 'error'));
+  };
 
   // The link the backend puts in chat push and email notifications.
   const handleCopyLink = (id: string) => {
@@ -683,6 +697,7 @@ export const UnifiedChatPanelConnector = ({
             onSelectConversation={handleSelect}
             onNewMessage={newChat.openDialog}
             onTogglePin={handleTogglePin}
+            onToggleMute={handleToggleMute}
             onCopyLink={handleCopyLink}
           />
         )}

@@ -29,6 +29,7 @@ const makeConversation = (overrides: Partial<UnifiedConversation> = {}): Unified
   isGuidance: false,
   pinned: false,
   userPinned: false,
+  userMuted: false,
   ...overrides,
 });
 
@@ -277,6 +278,14 @@ describe('mapConversationToListItem presence', () => {
   ])('%s row carries no presence', (_name, overrides) => {
     const conversation = makeConversation({ ...overrides, members: [member(ME, 'online'), member('ann', 'online')] });
     expect(mapConversationToListItem(conversation, options).presence).toBeUndefined();
+  });
+});
+
+describe('mapConversationToListItem mute', () => {
+  it('carries the user mute to the row', () => {
+    const options = { currentUserId: ME, formatTimestamp: String };
+    expect(mapConversationToListItem(makeConversation({ userMuted: true }), options).userMuted).toBe(true);
+    expect(mapConversationToListItem(makeConversation(), options).userMuted).toBe(false);
   });
 });
 
