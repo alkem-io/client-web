@@ -34,6 +34,8 @@ import {
 import { absolutiseToMainDomain } from '@/main/routing/urlBuilders';
 import { clearMessagingDrafts } from '@/main/userMessaging/messagingDrafts';
 
+const HUB_PUSH_CLEANUP_TIMEOUT_MS = 5_000;
+
 /**
  * Upstream's logout push cleanup (16f797efe LogoutPage.tsx:25-65): the server unsubscribe and the device unbind go out
  * again, natively by registration id (V2UnsubscribePush: a browser registration is disabled, a native-app one removed);
@@ -111,7 +113,8 @@ const LogoutPage = () => {
   const [cleanup, setCleanup] = useState({ local: false, push: false });
   // Runs unasked on sign-out; a failure is reported as incomplete cleanup, not as a message.
   const [unsubscribeMutation] = useV2UnsubscribePushMutation();
-  const unsubscribe = (id: string) => unsubscribeMutation({ variables: { id } });
+  const unsubscribe = (id: string, signal?: AbortSignal) =>
+    unsubscribeMutation({ variables: { id }, context: signal ? { fetchOptions: { signal } } : undefined });
   const started = useRef(false);
   const invalidSession = isInvalidSession(foundation.error);
   const factorRequired = isSecondFactorRequired(foundation.error?.networkError);
@@ -157,7 +160,15 @@ const LogoutPage = () => {
     if (hubLogout) {
       started.current = true;
       // Only the hub can release its browser's push subscription before leaving for provider logout.
-      void cleanupPushSubscription(unsubscribe, true).then(push => {
+      const controller = new AbortController();
+      const deadline = setTimeout(() => {
+        controller.abort();
+        setCleanup({ local: false, push: true });
+      }, HUB_PUSH_CLEANUP_TIMEOUT_MS);
+      void cleanupPushSubscription(id => unsubscribe(id, controller.signal), true).then(push => {
+        clearTimeout(deadline);
+        // A late browser response must leave the decision to continue with the user.
+        if (controller.signal.aborted) return;
         if (push) setCleanup({ local: false, push });
         else window.location.replace(logoutHref);
       });

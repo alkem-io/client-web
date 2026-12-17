@@ -1,5 +1,5 @@
 import { ApolloClient, ApolloError, gql, useApolloClient } from '@apollo/client';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { type ReactNode, useLayoutEffect } from 'react';
 import { Cookies, CookiesProvider } from 'react-cookie';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
@@ -125,6 +125,7 @@ beforeEach(() => {
 
 afterEach(() => {
   client.stop();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -165,22 +166,26 @@ const logoutTree = (platformOrigin?: string) => (
 
 const renderLogout = (platformOrigin?: string) => render(logoutTree(platformOrigin));
 
+const setHubLogoutLocation = () => {
+  vi.stubEnv('MODE', 'production');
+  window.history.replaceState({}, '', '/logout?signInAgain=true');
+  vi.stubGlobal('location', {
+    origin: 'https://hub.platform.test',
+    protocol: 'https:',
+    hostname: 'hub.platform.test',
+    pathname: '/logout',
+    search: '?signInAgain=true',
+    replace,
+  });
+};
+
 describe('current logout consumer and retained notification cleanup obligation', () => {
   it.each([
     { serverReleased: true, browserReleased: true },
     { serverReleased: true, browserReleased: false },
     { serverReleased: false, browserReleased: true },
   ])('cleans up hub push before provider logout (%j)', async ({ serverReleased, browserReleased }) => {
-    vi.stubEnv('MODE', 'production');
-    window.history.replaceState({}, '', '/logout?signInAgain=true');
-    vi.stubGlobal('location', {
-      origin: 'https://hub.platform.test',
-      protocol: 'https:',
-      hostname: 'hub.platform.test',
-      pathname: '/logout',
-      search: '?signInAgain=true',
-      replace,
-    });
+    setHubLogoutLocation();
     localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, 'saved-browser-subscription');
     if (serverReleased) {
       fetchLogout.mockResolvedValue(
@@ -233,6 +238,39 @@ describe('current logout consumer and retained notification cleanup obligation',
     expect(localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY)).toBe(cleanupComplete ? null : 'saved-browser-subscription');
     expect(getFlow).not.toHaveBeenCalled();
     expect(endKratosSsoSession).not.toHaveBeenCalled();
+  });
+
+  it('lets hub sign-out continue when browser push cleanup stalls', async () => {
+    vi.useFakeTimers();
+    setHubLogoutLocation();
+    let finish: (value: boolean) => void = () => {};
+    const unsubscribe = vi.fn(
+      () =>
+        new Promise<boolean>(resolve => {
+          finish = resolve;
+        })
+    );
+    vi.stubGlobal('navigator', {
+      serviceWorker: {
+        getRegistration: vi.fn().mockResolvedValue({
+          pushManager: { getSubscription: vi.fn().mockResolvedValue({ unsubscribe }) },
+        }),
+      },
+    });
+    renderLogout('https://platform.test');
+
+    await act(() => vi.advanceTimersByTimeAsync(4_999));
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByRole('alert')).toHaveTextContent('pages.logout.pushCleanupBeforeSignOut');
+    await act(async () => finish(true));
+    expect(replace).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'pages.logout.continue' }));
+    expect(replace).toHaveBeenCalledExactlyOnceWith('https://platform.test/logout?signInAgain=true');
+    expect(fetchLogout).not.toHaveBeenCalled();
+    expect(getFlow).not.toHaveBeenCalled();
   });
 
   it('clears the real Apollo cache before starting the registered RP/Hydra return', async () => {
