@@ -181,16 +181,22 @@ const setHubLogoutLocation = () => {
 
 describe('current logout consumer and retained notification cleanup obligation', () => {
   it.each([
-    { serverReleased: true, browserReleased: true },
-    { serverReleased: true, browserReleased: false },
-    { serverReleased: false, browserReleased: true },
-  ])('cleans up hub push before provider logout (%j)', async ({ serverReleased, browserReleased }) => {
+    { serverResult: 'released', browserReleased: true },
+    { serverResult: 'released', browserReleased: false },
+    { serverResult: 'failed', browserReleased: true },
+    { serverResult: 'not found', browserReleased: true },
+  ])('cleans up hub push before provider logout (%j)', async ({ serverResult, browserReleased }) => {
     setHubLogoutLocation();
     localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, 'saved-browser-subscription');
-    if (serverReleased) {
+    if (serverResult !== 'failed') {
       fetchLogout.mockResolvedValue(
         Response.json({
-          data: { unsubscribePush: true },
+          ...(serverResult === 'not found'
+            ? {
+                data: null,
+                errors: [{ message: 'not found', path: ['unsubscribePush'], extensions: { code: 'NOT_FOUND' } }],
+              }
+            : { data: { unsubscribePush: true } }),
           extensions: {
             requestContext: {
               requester: '10000000-0000-0000-0000-000000000001',
@@ -221,7 +227,7 @@ describe('current logout consumer and retained notification cleanup obligation',
     await waitFor(() => expect(unsubscribe).toHaveBeenCalledTimes(1));
     expect(replace).not.toHaveBeenCalled();
     finish(browserReleased);
-    const cleanupComplete = serverReleased && browserReleased;
+    const cleanupComplete = serverResult !== 'failed' && browserReleased;
     if (!cleanupComplete) {
       expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.pushCleanupBeforeSignOut');
       expect(replace).not.toHaveBeenCalled();
@@ -230,6 +236,7 @@ describe('current logout consumer and retained notification cleanup obligation',
     await waitFor(() =>
       expect(replace).toHaveBeenCalledExactlyOnceWith('https://platform.test/logout?signInAgain=true')
     );
+    if (cleanupComplete) expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetchLogout.mock.calls.map(([url]) => url)).toEqual(['/unserved-graphql']);
     expect(JSON.parse(String(fetchLogout.mock.calls[0][1]?.body))).toMatchObject({
       operationName: 'V2UnsubscribePush',
