@@ -157,4 +157,51 @@ describe('soundPlayer', () => {
     playSound('notification'); // the preview opened no window of its own
     expect(playMock).toHaveBeenCalledTimes(5);
   });
+
+  describe('the call ring', () => {
+    let pauseMock: Mock<() => void>;
+    beforeEach(() => {
+      pauseMock = vi.fn();
+      vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(pauseMock);
+    });
+
+    it('loops the call sound in both sets, but not the short cues', async () => {
+      const { playSound, setSoundSet } = await import('./soundPlayer');
+      playSound('call');
+      playSound('chat');
+      const [call, chat] = playMock.mock.contexts as HTMLAudioElement[];
+      expect(call.loop).toBe(true);
+      expect(chat.loop).toBe(false);
+
+      setSoundSet('clear');
+      vi.advanceTimersByTime(5000);
+      playSound('call');
+      const clearCall = playMock.mock.contexts.at(-1) as HTMLAudioElement;
+      expect(clearCall.getAttribute('src')).toBe('/sounds/clear/call.wav');
+      expect(clearCall.loop).toBe(true);
+    });
+
+    it('gives up ringing after 30 s when nothing stops it', async () => {
+      const { playSound } = await import('./soundPlayer');
+      playSound('call');
+      vi.advanceTimersByTime(29_999);
+      expect(pauseMock).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(pauseMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not cut a later ring short with an earlier ring's timeout", async () => {
+      const { playSound, stopSound } = await import('./soundPlayer');
+      playSound('call');
+      vi.advanceTimersByTime(10_000);
+      stopSound('call');
+      expect(pauseMock).toHaveBeenCalledTimes(1);
+
+      playSound('call'); // a new call 10 s after the first
+      vi.advanceTimersByTime(25_000); // 35 s after the first ring, 25 s into the second
+      expect(pauseMock).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(5_000);
+      expect(pauseMock).toHaveBeenCalledTimes(2);
+    });
+  });
 });

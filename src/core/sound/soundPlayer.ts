@@ -23,7 +23,7 @@ const SOUND_SOURCES: Record<SoundSet, Record<SoundKey, string>> = {
   subtle: {
     chat: '/sounds/chat.mp3',
     notification: '/sounds/notification.mp3',
-    // The chat ping's tone and key as a three-note rise: three rings a second apart (under 5 s); once, not looped.
+    // The chat ping's tone and key as a three-note rise: three rings a second apart (4.85 s), looped like the clear ring.
     call: '/sounds/call.wav',
   },
   clear: {
@@ -40,6 +40,14 @@ const SOUND_SOURCES: Record<SoundSet, Record<SoundKey, string>> = {
 const SOUND_SET_STORAGE_KEY = 'alkemio.sound.set';
 
 const DEBOUNCE_MS = 5000;
+
+/**
+ * The call sound loops like a phone ringing until it is stopped (answered, declined, seen, over).
+ * An ignored group call stays "waiting" for as long as it runs, so the ring gives up after 30 s,
+ * about as long as a phone rings before it counts as missed.
+ */
+const RING_MAX_MS = 30_000;
+let ringTimeout: ReturnType<typeof setTimeout> | undefined;
 
 const audioElements: Partial<Record<SoundKey, HTMLAudioElement>> = {};
 const lastPlayedAt: Partial<Record<SoundKey, number>> = {};
@@ -68,6 +76,7 @@ const getAudio = (key: SoundKey): HTMLAudioElement => {
   if (!audio) {
     audio = new Audio(source);
     audio.preload = 'auto';
+    audio.loop = key === 'call';
     audioElements[key] = audio;
   } else if (audio.getAttribute('src') !== source) {
     audio.src = source;
@@ -82,6 +91,10 @@ export const previewSound = (key: SoundKey): void => {
   // Swallow the rejection — the autoplay policy rejects with NotAllowedError
   // until the page has had a user gesture, and that must never surface (FR-011).
   void audio.play().catch(() => {});
+  if (key === 'call') {
+    clearTimeout(ringTimeout);
+    ringTimeout = setTimeout(() => stopSound('call'), RING_MAX_MS);
+  }
 };
 
 export const playSound = (key: SoundKey): void => {
@@ -96,6 +109,9 @@ export const playSound = (key: SoundKey): void => {
 
 /** Cuts a sound short, e.g. the call sound once the call is answered; nothing happens if it is not playing. */
 export const stopSound = (key: SoundKey): void => {
+  if (key === 'call') {
+    clearTimeout(ringTimeout);
+  }
   const audio = audioElements[key];
   if (audio) {
     audio.pause();
