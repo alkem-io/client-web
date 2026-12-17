@@ -230,3 +230,62 @@ describe('MarkdownEditor — edits reach the parent at once', () => {
     expect(editor.getText()).toBe('second value');
   });
 });
+
+describe('MarkdownEditor — pasted and dropped image uploads', () => {
+  const image = new File(['image'], 'photo.png', { type: 'image/png' });
+  const transfer = {
+    files: [image],
+    items: [{ kind: 'file', type: image.type, getAsFile: () => image }],
+    getData: () => '',
+  };
+
+  const startUpload = async (gesture: 'paste' | 'drop') => {
+    let finishUpload: (source: string) => void = () => {};
+    const onImageUpload = vi.fn(
+      () =>
+        new Promise<string>(resolve => {
+          finishUpload = resolve;
+        })
+    );
+    const onChange = vi.fn();
+    const onError = vi.fn();
+    const props = { value: 'first', onChange, onImageUpload, onError };
+    const { rerender } = render(<MarkdownEditor {...props} />);
+    const editor = await findEditorWithText('first');
+    if (gesture === 'paste') {
+      fireEvent.paste(editor.view.dom, { clipboardData: transfer });
+    } else {
+      // jsdom has no layout to resolve the drop coordinates against.
+      vi.spyOn(editor.view, 'posAtCoords').mockReturnValue({ pos: 1, inside: 0, affinity: 1 });
+      fireEvent.drop(editor.view.dom, { dataTransfer: transfer });
+    }
+    expect(onImageUpload).toHaveBeenCalledTimes(1);
+    return {
+      editor,
+      onChange,
+      onError,
+      disable: () => rerender(<MarkdownEditor {...props} disabled={true} />),
+      finish: () => act(async () => finishUpload('https://example.com/photo.png')),
+    };
+  };
+
+  test.each(['paste', 'drop'] as const)('a %s inserts the image once its upload finishes', async gesture => {
+    const { editor, onChange, finish } = await startUpload(gesture);
+    await finish();
+    expect(editor.getHTML()).toContain('https://example.com/photo.png');
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['paste', 'drop'] as const)(
+    'a %s inserts nothing when its upload finishes in a read-only editor',
+    async gesture => {
+      const { editor, onChange, onError, disable, finish } = await startUpload(gesture);
+      disable();
+      expect(editor.isEditable).toBe(false);
+      await finish();
+      expect(editor.getHTML()).toBe('<p>first</p>');
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+    }
+  );
+});
