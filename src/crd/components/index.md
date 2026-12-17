@@ -6,7 +6,9 @@ Brief descriptions of each component in this directory.
 
 ### AlkemioLogo (`common/AlkemioLogo.tsx`)
 
-SVG rendering of the Alkemio brand logo. Accepts `className` for sizing.
+SVG rendering of the Alkemio brand logo. Accepts `className` for sizing. `variant` defaults to `'square'` (the
+white shapes on the teal square); `'shapes'` draws only the three shapes in teal, 1.15x inside the same box, for the
+top bar.
 
 ### StackedAvatars (`common/StackedAvatars.tsx`)
 
