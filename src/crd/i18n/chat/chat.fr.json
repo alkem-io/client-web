@@ -79,8 +79,12 @@
     "pin": "Épingler",
     "unpin": "Désépingler",
     "pinned": "Épinglée",
+    "mute": "Mettre en sourdine",
+    "unmute": "Réactiver le son",
+    "muted": "En sourdine",
     "rowOptions": "Options pour {{name}}",
     "pinError": "Impossible de mettre à jour l'épingle. Veuillez réessayer.",
+    "muteError": "Impossible de mettre à jour la sourdine. Veuillez réessayer.",
     "copyLink": "Copier le lien",
     "linkCopied": "Lien copié dans le presse-papiers",
     "copyLinkError": "Impossible de copier le lien. Veuillez réessayer."

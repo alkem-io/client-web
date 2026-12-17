@@ -100,6 +100,7 @@ const conversation = (id: string, createdMs: number, userPinned = false): Unifie
   isGuidance: false,
   pinned: false,
   userPinned,
+  userMuted: false,
 });
 
 const order = () => listProps.conversations.map(item => `${item.id}${item.userPinned ? '*' : ''}`);

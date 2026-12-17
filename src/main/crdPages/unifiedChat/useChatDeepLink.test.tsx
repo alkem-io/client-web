@@ -57,6 +57,7 @@ const conversation = (overrides: Partial<UnifiedConversation> = {}): UnifiedConv
   isGuidance: false,
   pinned: false,
   userPinned: false,
+  userMuted: false,
   ...overrides,
 });
 

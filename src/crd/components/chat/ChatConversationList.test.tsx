@@ -23,7 +23,12 @@ const conversation = (overrides: Partial<ChatListItem>): ChatListItem => ({
   ...overrides,
 });
 
-const renderList = (conversations: ChatListItem[], onTogglePin = vi.fn(), onCopyLink = vi.fn()) =>
+const renderList = (
+  conversations: ChatListItem[],
+  onTogglePin = vi.fn(),
+  onCopyLink = vi.fn(),
+  onToggleMute = vi.fn()
+) =>
   render(
     <ChatConversationList
       conversations={conversations}
@@ -31,6 +36,7 @@ const renderList = (conversations: ChatListItem[], onTogglePin = vi.fn(), onCopy
       onSelectConversation={vi.fn()}
       onNewMessage={vi.fn()}
       onTogglePin={onTogglePin}
+      onToggleMute={onToggleMute}
       onCopyLink={onCopyLink}
     />
   );
@@ -175,7 +181,11 @@ describe('ChatConversationList pin', () => {
 
     act(() => screen.getByRole('button', { name: 'list.rowOptions' }).focus());
     await user.keyboard('{Enter}');
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['list.unpin', 'list.copyLink']);
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+      'list.unpin',
+      'list.mute',
+      'list.copyLink',
+    ]);
     await user.keyboard('{Enter}');
 
     expect(onTogglePin).toHaveBeenCalledWith('conv-1');
@@ -190,6 +200,7 @@ describe('ChatConversationList pin', () => {
         onSelectConversation={onSelectConversation}
         onNewMessage={vi.fn()}
         onTogglePin={vi.fn()}
+        onToggleMute={vi.fn()}
         onCopyLink={vi.fn()}
       />
     );
@@ -219,5 +230,56 @@ describe('ChatConversationList pin', () => {
     renderList([conversation({ id: 'guidance', isGuidance: true, pinned: true })]);
 
     expect(screen.queryByRole('button', { name: 'list.rowOptions' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ChatConversationList mute', () => {
+  test('the row menu mutes an unmuted conversation', async () => {
+    const onToggleMute = vi.fn();
+    renderList([conversation({ id: 'conv-1', userMuted: false })], vi.fn(), vi.fn(), onToggleMute);
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+
+    expect(screen.queryByRole('img', { name: 'list.muted' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'list.rowOptions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'list.mute' }));
+
+    expect(onToggleMute).toHaveBeenCalledExactlyOnceWith('conv-1');
+  });
+
+  test('a muted row shows the muted indicator and offers Unmute', async () => {
+    const onToggleMute = vi.fn();
+    renderList([conversation({ id: 'conv-1', userMuted: true })], vi.fn(), vi.fn(), onToggleMute);
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+
+    expect(screen.getByRole('img', { name: 'list.muted' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'list.rowOptions' }));
+    expect(screen.queryByRole('menuitem', { name: 'list.mute' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'list.unmute' }));
+
+    expect(onToggleMute).toHaveBeenCalledExactlyOnceWith('conv-1');
+  });
+
+  test('the row mute action is unavailable during its write', async () => {
+    const onToggleMute = vi.fn();
+    renderList([conversation({ id: 'conv-1', userMuted: true, mutePending: true })], vi.fn(), vi.fn(), onToggleMute);
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(screen.getByRole('button', { name: 'list.rowOptions' }));
+    const unmute = screen.getByRole('menuitem', { name: 'list.unmute' });
+    expect(unmute).toHaveAttribute('aria-disabled', 'true');
+    await user.click(unmute);
+    expect(onToggleMute).not.toHaveBeenCalled();
+  });
+
+  test('a muted row still shows its unread count', () => {
+    renderList([conversation({ id: 'conv-1', userMuted: true, unreadCount: 3 })]);
+
+    expect(screen.getByRole('listitem')).toHaveTextContent('3');
+  });
+
+  test('Guidance has no row menu, so no mute action', () => {
+    renderList([conversation({ id: 'guidance', isGuidance: true, pinned: true })]);
+
+    expect(screen.queryByRole('button', { name: 'list.rowOptions' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'list.mute' })).not.toBeInTheDocument();
   });
 });

@@ -88,6 +88,9 @@ const getAudio = (key: SoundKey): HTMLAudioElement => {
 export const previewSound = (key: SoundKey): void => {
   const audio = getAudio(key);
   audio.currentTime = 0;
+  if (key === 'call') {
+    audio.muted = false;
+  }
   // Swallow the rejection — the autoplay policy rejects with NotAllowedError
   // until the page has had a user gesture, and that must never surface (FR-011).
   void audio.play().catch(() => {});
@@ -97,14 +100,24 @@ export const previewSound = (key: SoundKey): void => {
   }
 };
 
-export const playSound = (key: SoundKey): void => {
+/** Returns whether playback was requested after applying the debounce. */
+export const playSound = (key: SoundKey): boolean => {
   const now = Date.now();
   const last = lastPlayedAt[key];
   if (last !== undefined && now - last < DEBOUNCE_MS) {
-    return;
+    return false;
   }
   lastPlayedAt[key] = now;
   previewSound(key);
+  return true;
+};
+
+/** Silences the active cue without restarting playback or its ring timer. */
+export const setCallSoundMuted = (muted: boolean): void => {
+  const audio = audioElements.call;
+  if (audio) {
+    audio.muted = muted;
+  }
 };
 
 /** Cuts a sound short, e.g. the call sound once the call is answered; nothing happens if it is not playing. */

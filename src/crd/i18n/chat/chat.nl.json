@@ -79,8 +79,12 @@
     "pin": "Vastzetten",
     "unpin": "Losmaken",
     "pinned": "Vastgezet",
+    "mute": "Dempen",
+    "unmute": "Dempen opheffen",
+    "muted": "Gedempt",
     "rowOptions": "Opties voor {{name}}",
     "pinError": "Kon het vastzetten niet bijwerken. Probeer het opnieuw.",
+    "muteError": "Kon het dempen niet bijwerken. Probeer het opnieuw.",
     "copyLink": "Link kopiëren",
     "linkCopied": "Link gekopieerd naar het klembord",
     "copyLinkError": "Kon de link niet kopiëren. Probeer het opnieuw."
