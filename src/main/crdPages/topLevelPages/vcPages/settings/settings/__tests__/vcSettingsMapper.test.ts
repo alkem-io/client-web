@@ -79,21 +79,12 @@ describe('computeEngineCardVisibility (Decision #17 engine truth table)', () => 
 });
 
 it('offers provider API identifiers instead of legacy enum names', () => {
-  expect(OPENAI_MODEL_OPTIONS).toContain('gpt-5.4-mini');
+  expect(OPENAI_MODEL_OPTIONS).toContain('gpt-6.2-sol');
   expect(OPENAI_MODEL_OPTIONS.every(option => !option.includes('_'))).toBe(true);
 });
 
 it('offers the current models, newest first', () => {
-  expect(OPENAI_MODEL_OPTIONS).toEqual([
-    'gpt-6.3-astra',
-    'gpt-6.2-sol',
-    'gpt-6.1-terra',
-    'gpt-6-luna',
-    'gpt-5.5',
-    'gpt-5.4',
-    'gpt-5.4-mini',
-    'gpt-5.4-nano',
-  ]);
+  expect(OPENAI_MODEL_OPTIONS).toEqual(['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
 });
 
 describe('model selection', () => {
@@ -108,7 +99,7 @@ describe('model selection', () => {
   });
 
   it('shows a stored legacy enum name as its provider id', () => {
-    expect(modelSelectionFor('GPT_5_4_MINI')).toEqual({ choice: 'gpt-5.4-mini', customModel: '' });
+    expect(modelSelectionFor('GPT_5_4_MINI')).toEqual({ choice: 'other', customModel: 'gpt-5.4-mini' });
     expect(modelSelectionFor('O3_MINI')).toEqual({ choice: 'other', customModel: 'o3-mini' });
   });
 

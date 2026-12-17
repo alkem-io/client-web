@@ -132,17 +132,17 @@ it('does not create a Post that has a title but no content', () => {
 });
 
 it('offers the model ids as written and an Other choice', async () => {
-  renderView({ step: 'externalProvider', modelOptions: ['gpt-6.3-astra', 'gpt-5.4-mini'] });
+  renderView({ step: 'externalProvider', modelOptions: ['gpt-6.3-astra', 'gpt-6.2-sol'] });
   await userEvent.click(screen.getByRole('combobox', { name: settings.vc.externalConfig.modelLabel }));
   const options = screen.getAllByRole('option');
   expect(options.map(option => option.textContent)).toEqual([
     settings.vc.externalConfig.providerDefault,
     'gpt-6.3-astra',
-    'gpt-5.4-mini',
+    'gpt-6.2-sol',
     settings.vc.externalConfig.otherModel,
   ]);
   // The select upper-cases `.text-control` text; `.font-normal` inside it is the stylesheet's exemption.
-  expect(within(options[2]).getByText('gpt-5.4-mini')).toHaveClass('font-normal');
+  expect(within(options[2]).getByText('gpt-6.2-sol')).toHaveClass('font-normal');
   await userEvent.click(options[3]);
   expect(props.onChangeExternalConfig).toHaveBeenCalledExactlyOnceWith({ model: 'other' });
 });

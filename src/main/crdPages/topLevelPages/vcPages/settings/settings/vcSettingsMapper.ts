@@ -103,16 +103,7 @@ export const computeEngineCardVisibility = (params: {
 export const PROVIDER_DEFAULT_MODEL = PROVIDER_DEFAULT_MODEL_CHOICE;
 export const OTHER_MODEL = OTHER_MODEL_CHOICE;
 
-export const OPENAI_MODEL_OPTIONS = [
-  'gpt-6.3-astra',
-  'gpt-6.2-sol',
-  'gpt-6.1-terra',
-  'gpt-6-luna',
-  'gpt-5.5',
-  'gpt-5.4',
-  'gpt-5.4-mini',
-  'gpt-5.4-nano',
-];
+export const OPENAI_MODEL_OPTIONS = ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'];
 
 const MODEL_ID = /^[A-Za-z0-9._:-]{1,64}$/;
 

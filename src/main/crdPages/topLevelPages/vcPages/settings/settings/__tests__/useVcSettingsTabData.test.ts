@@ -286,7 +286,8 @@ it('saves a recognized stored legacy model as its provider API identifier', asyn
   persona.config = { model: 'GPT_5_4_MINI' };
   try {
     const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
-    expect(result.current.externalConfig?.modelChoice).toBe('gpt-5.4-mini');
+    expect(result.current.externalConfig?.modelChoice).toBe('other');
+    expect(result.current.externalConfig?.customModel).toBe('gpt-5.4-mini');
     expect(result.current.externalConfig?.modelOptions).not.toContain('GPT_5_4_MINI');
     expect(result.current.unsaved.count).toBe(1);
     await act(async () => {
@@ -365,11 +366,11 @@ it('keeps the saved workshop graph and persona through unrelated key, model and 
       };
       return {};
     });
-    act(() => result.current.externalConfig?.onChangeModelChoice('gpt-5.4'));
+    act(() => result.current.externalConfig?.onChangeModelChoice('gpt-6.2-sol'));
     await act(async () => {
       await result.current.unsaved.saveAll();
     });
-    expect(persona.config).toEqual({ ...saved, model: 'gpt-5.4', external: { api_key: 'replacement' } });
+    expect(persona.config).toEqual({ ...saved, model: 'gpt-6.2-sol', external: { api_key: 'replacement' } });
 
     updateAgent.mockImplementationOnce(async ({ variables }: { variables: { config: Record<string, unknown> } }) => {
       persona.config = { ...persona.config, ...variables.config };
@@ -381,7 +382,7 @@ it('keeps the saved workshop graph and persona through unrelated key, model and 
     });
     expect(persona.config).toEqual({
       ...saved,
-      model: 'gpt-5.4',
+      model: 'gpt-6.2-sol',
       prompts: ['Updated persona'],
       external: { api_key: 'replacement' },
     });

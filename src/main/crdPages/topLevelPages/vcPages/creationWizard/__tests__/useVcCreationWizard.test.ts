@@ -99,7 +99,7 @@ describe('provider setup', () => {
       result.current.onChangeExternalConfig({
         engine: 'openaiAssistant',
         apiKey: 'key',
-        model: 'gpt-5.4-mini',
+        model: 'gpt-6.2-sol',
         instructions: 'Be a workshop guide',
       })
     );
@@ -112,7 +112,7 @@ describe('provider setup', () => {
             {
               data: {
                 engine: 'openai-assistant',
-                config: { model: 'gpt-5.4-mini', prompts: ['Be a workshop guide'], external: { api_key: 'key' } },
+                config: { model: 'gpt-6.2-sol', prompts: ['Be a workshop guide'], external: { api_key: 'key' } },
               },
             },
           ],
@@ -125,16 +125,7 @@ describe('provider setup', () => {
 it('offers only the provider default and current models to new contributors', () => {
   const { result } = renderHook(() => useVcCreationWizard({ onExit: vi.fn() }));
   expect(result.current.externalConfig.model).toBe('provider-default');
-  expect(result.current.modelOptions).toEqual([
-    'gpt-6.3-astra',
-    'gpt-6.2-sol',
-    'gpt-6.1-terra',
-    'gpt-6-luna',
-    'gpt-5.5',
-    'gpt-5.4',
-    'gpt-5.4-mini',
-    'gpt-5.4-nano',
-  ]);
+  expect(result.current.modelOptions).toEqual(['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
 });
 
 describe('a model typed under Other', () => {

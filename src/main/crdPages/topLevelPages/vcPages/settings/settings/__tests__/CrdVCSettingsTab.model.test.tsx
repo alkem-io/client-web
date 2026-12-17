@@ -108,10 +108,6 @@ it('lists the models as the provider spells them, after the provider default and
     'gpt-6.2-sol',
     'gpt-6.1-terra',
     'gpt-6-luna',
-    'gpt-5.5',
-    'gpt-5.4',
-    'gpt-5.4-mini',
-    'gpt-5.4-nano',
     settings.vc.externalConfig.otherModel,
   ]);
   // The select upper-cases `.text-control` text; `.font-normal` inside it is the stylesheet's exemption.
@@ -148,7 +144,7 @@ it.each([
   ['succeeds', (save: PendingSave) => save.resolve({})],
   ['fails', (save: PendingSave) => save.reject(new Error('Save failed'))],
 ])('locks the instructions while their save runs, and unlocks them when it %s', async (_outcome, settle) => {
-  source.config = { prompts: ['Be helpful.'], model: 'gpt-5.4' };
+  source.config = { prompts: ['Be helpful.'], model: 'gpt-6.2-sol' };
   const pending: PendingSave = { resolve: () => {}, reject: () => {} };
   updateAgent.mockImplementationOnce(
     () => new Promise((resolve, reject) => Object.assign(pending, { resolve, reject }))
@@ -195,9 +191,23 @@ it('shows a saved model that is not offered in the Other field', () => {
   );
 });
 
+it('shows a saved model that is no longer offered in the Other field, with nothing to save', () => {
+  source.config = { model: 'gpt-5.4-mini' };
+  renderPage();
+  expect(modelSelect()).toHaveTextContent(settings.vc.externalConfig.otherModel);
+  expect(screen.getByRole('textbox', { name: settings.vc.externalConfig.customModelLabel })).toHaveValue(
+    'gpt-5.4-mini'
+  );
+  expect(screen.getByLabelText(common.unsavedChanges.regionLabel, { selector: 'section' })).toHaveAttribute(
+    'aria-hidden',
+    'true'
+  );
+  expect(updateAgent).not.toHaveBeenCalled();
+});
+
 it('discards a pending model change from the bar', async () => {
   renderPage();
-  await pickModel('gpt-5.5');
+  await pickModel('gpt-6.1-terra');
   await userEvent.click(within(bar()).getByRole('button', { name: common.unsavedChanges.discard }));
   await act(async () => {
     await userEvent.click(screen.getByRole('button', { name: common.unsavedChanges.discardDialog.confirm }));
@@ -227,25 +237,25 @@ it.each(['generic', 'openai-assistant', 'libra-flow'])(
 
 it('saves changed instructions and model together, as two changes in one request', async () => {
   source.engine = 'openai-assistant';
-  source.config = { prompts: ['Be helpful.'], model: 'gpt-5.4', external: { assistant_id: null } };
+  source.config = { prompts: ['Be helpful.'], model: 'gpt-6.2-sol', external: { assistant_id: null } };
   renderPage();
   const editor = await promptEditor('Be helpful.');
   act(() => {
     editor.commands.insertContentAt(1, 'Always ');
   });
-  await pickModel('gpt-5.4-mini');
+  await pickModel('gpt-6-luna');
   expect(within(bar()).getByText('2 unsaved changes')).toBeInTheDocument();
   await userEvent.click(within(bar()).getByRole('button', { name: common.unsavedChanges.save }));
   expect(updateAgent).toHaveBeenCalledExactlyOnceWith({
     variables: {
       id: 'vc-1',
-      config: { external: { assistant_id: null }, model: 'gpt-5.4-mini', prompts: ['Always Be helpful.\n'] },
+      config: { external: { assistant_id: null }, model: 'gpt-6-luna', prompts: ['Always Be helpful.\n'] },
     },
   });
 });
 
 it('shows no unsaved change for stored instructions the editor writes differently', async () => {
-  source.config = { prompts: ['# Role\n\nUse __bold__ terms:\n\n- one\n- two\n\n\n'], model: 'gpt-5.4' };
+  source.config = { prompts: ['# Role\n\nUse __bold__ terms:\n\n- one\n- two\n\n\n'], model: 'gpt-6.2-sol' };
   renderPage();
   await promptEditor('two');
   expect(screen.getByLabelText(common.unsavedChanges.regionLabel, { selector: 'section' })).toHaveAttribute(
