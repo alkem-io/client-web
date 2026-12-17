@@ -54,6 +54,32 @@ describe('projectMessages', () => {
     ]);
   });
 
+  it('an applied edit records the time of the newest edit', () => {
+    const original = event('m.room.message', { msgtype: 'm.text', body: 'before' }, { timestamp: 1000 });
+    const editOf = (body: string, timestamp: number, sender = ALICE) =>
+      event(
+        'm.room.message',
+        {
+          msgtype: 'm.text',
+          body: `* ${body}`,
+          'm.new_content': { msgtype: 'm.text', body },
+          'm.relates_to': { rel_type: 'm.replace', event_id: original.eventId },
+        },
+        { timestamp, sender }
+      );
+    const first = editOf('first', 2000);
+    const second = editOf('second', 3000);
+    const foreign = editOf('foreign', 4000, BOB);
+    const project = (events: RawEvent[]) =>
+      projectMessages(events, HS).map(({ body, timestamp, editedAt }) => ({ body, timestamp, editedAt }));
+
+    expect(project([original, first, second])).toEqual([{ body: 'second', timestamp: 1000, editedAt: 3000 }]);
+    expect(project([original, first, second, foreign])).toEqual([{ body: 'second', timestamp: 1000, editedAt: 3000 }]);
+    expect(project([original, first, second, event('m.room.redaction', {}, { redacts: second.eventId })])).toEqual([
+      { body: 'first', timestamp: 1000, editedAt: 2000 },
+    ]);
+  });
+
   it('keeps text messages verbatim and skips blank ones (e.g. redacted)', () => {
     const messages = projectMessages(
       [
@@ -260,7 +286,7 @@ describe('the html form of a message', () => {
     ]);
   });
 
-  it('carries none of them for a message without the html format', () => {
+  it('carries only the declared people for a message without the html format, so an edit keeps them', () => {
     const plain = event('m.room.message', {
       msgtype: 'm.text',
       body: 'hi [@Bob](https://x/user/bob)',
@@ -271,7 +297,7 @@ describe('the html form of a message', () => {
       {
         body: 'hi [@Bob](https://x/user/bob)',
         formattedBody: undefined,
-        mentionedUserIds: undefined,
+        mentionedUserIds: [BOB],
         mentionsRoom: undefined,
       },
     ]);
@@ -314,6 +340,36 @@ describe('lastMessageOf', () => {
       HS
     );
     expect(last?.body).toBe('latest');
+  });
+
+  it('the last message is the edited message, not the edit, and keeps its send time', () => {
+    const original = event('m.room.message', { msgtype: 'm.text', body: 'hello' }, { timestamp: 1000 });
+    const m2 = event('m.room.message', { msgtype: 'm.text', body: 'fixd' }, { timestamp: 1500 });
+    const editOf = (target: RawEvent, body: string, timestamp: number) =>
+      event(
+        'm.room.message',
+        {
+          msgtype: 'm.text',
+          body: `* ${body}`,
+          'm.new_content': { msgtype: 'm.text', body },
+          'm.relates_to': { rel_type: 'm.replace', event_id: target.eventId },
+        },
+        { timestamp }
+      );
+    const editOfM2 = editOf(m2, 'fixed', 5000);
+    const editOfOriginal = editOf(original, 'hello there', 6000);
+
+    expect(lastMessageOf([original, m2, editOfM2], HS)).toMatchObject({
+      eventId: m2.eventId,
+      body: 'fixed',
+      timestamp: 1500,
+    });
+    expect(lastMessageOf([original, editOfOriginal], HS)).toMatchObject({
+      eventId: original.eventId,
+      body: 'hello there',
+      timestamp: 1000,
+    });
+    expect(lastMessageOf([editOfM2], HS)).toBeUndefined();
   });
 });
 

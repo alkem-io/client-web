@@ -3,21 +3,33 @@ import { type ComponentProps, useRef, useState } from 'react';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { ChatThreadView } from '@/crd/components/chat/ChatThreadView';
 import type { ChatMessage } from '@/crd/components/chat/types';
+import { draftOfMessage } from '@/crd/components/comment/mentionMarkup';
 import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
+import { actorIdOf } from '@/main/userMessaging/matrix/matrixEvents';
 import { type SendEvent, useConversationAttachments } from './attachments/useConversationAttachments';
 import { useConversationStorageConfig } from './attachments/useConversationStorageConfig';
 
 type Props = Omit<
   ComponentProps<typeof ChatThreadView>,
-  'onSendMessage' | 'onReply' | 'replyTarget' | 'onCancelReply' | 'draft'
+  'onSendMessage' | 'onReply' | 'replyTarget' | 'onCancelReply' | 'onEdit' | 'editTarget' | 'onCancelEdit' | 'draft'
 > & {
   conversationId: string;
   roomId: string | undefined;
   attachmentsAllowed: boolean;
   /** Messages can be replied to. Not while attachments are staged, since an attachment send carries no reply. */
   canReply?: boolean;
-  /** `replyToEventId` rides only on a text send; an attachment send carries no reply. */
-  sendEvent: (...args: [...Parameters<SendEvent>, replyToEventId?: string]) => ReturnType<SendEvent>;
+  /**
+   * `replyToEventId` rides only on a text send; an attachment send carries no reply. `replacesEventId` makes
+   * it an edit, and `alreadyMentioned` names the people the edited message mentions already.
+   */
+  sendEvent: (
+    ...args: [
+      ...Parameters<SendEvent>,
+      replyToEventId?: string,
+      replacesEventId?: string,
+      alreadyMentioned?: readonly string[],
+    ]
+  ) => ReturnType<SendEvent>;
 };
 
 /**
@@ -70,6 +82,39 @@ export function ConversationThread({
   const replyEnabled = Boolean(canReply) && files.attachments.length === 0;
   // A message that has gone from the thread is no longer replied to.
   const replyTarget = replyEnabled ? shown.find(message => message.id === replyToEventId) : undefined;
+  // The edited text is held apart from the conversation draft, which it never overwrites.
+  // `initial` is the draft the edit started from, to tell an edit that changes nothing.
+  const [editing, setEditing] = useState<{ id: string; text: string; initial: string }>();
+  // A message that has gone from the thread is no longer edited.
+  const editTarget = editing && shown.find(message => message.id === editing.id);
+  const chooseEdit = (messageId: string) => {
+    chooseReply(undefined);
+    const message = shown.find(candidate => candidate.id === messageId);
+    // The people the message mentions go back into the composer as mentions, so saving keeps them.
+    // Only where the composer offers mentions: elsewhere a mention is sent as the text it reads as.
+    const content = message?.content ?? '';
+    const initial = view.mentionSearch
+      ? draftOfMessage(
+          content,
+          message?.formattedBody,
+          userId => (message?.mentions && userId in message.mentions ? actorIdOf(userId) : undefined),
+          // A mention sent before mentions were HTML is a link to the profile of a person the message declares.
+          (name, target) => {
+            const [userId] =
+              Object.entries(message?.mentions ?? {}).find(
+                ([, person]) => person && (person.href === target || person.name === name)
+              ) ?? [];
+            return userId && actorIdOf(userId);
+          }
+        )
+      : content;
+    setEditing({ id: messageId, text: initial, initial });
+  };
+  // The composer goes back to the conversation's draft, and the host hears of it as of any change.
+  const leaveEdit = () => {
+    setEditing(undefined);
+    view.onDraftChange?.(getDraft(conversationId) ?? '');
+  };
 
   // The draft and the reply leave the composer together and, when the send is not confirmed, come back
   // together, unless the reader has chosen or cancelled a reply since: that later choice stands.
@@ -102,22 +147,44 @@ export function ConversationThread({
       // a link back to the platform signed out, so in the app those stay in the WebView.
       newTabLinks={isAppMode() ? 'external' : 'all'}
       isSending={view.isSending || files.isSending}
-      onReply={replyEnabled ? chooseReply : undefined}
+      onReply={
+        replyEnabled
+          ? messageId => {
+              if (editing) leaveEdit();
+              chooseReply(messageId);
+            }
+          : undefined
+      }
       replyTarget={replyTarget}
       onCancelReply={() => chooseReply(undefined)}
-      draft={getDraft(conversationId)}
+      onEdit={replyEnabled ? chooseEdit : undefined}
+      editTarget={editTarget}
+      onCancelEdit={leaveEdit}
+      draft={editTarget ? editing?.text : getDraft(conversationId)}
       // The host hears of the reader's own changes only, never of a draft put back after a send.
       onDraftChange={value => {
-        setDraft(conversationId, value);
+        if (editing && editTarget) setEditing({ ...editing, text: value });
+        else setDraft(conversationId, value);
         view.onDraftChange?.(value);
       }}
-      onSendMessage={text =>
-        files.send(
-          text,
-          (body, attachmentUpload) => sendWithDraft(body, attachmentUpload, replyTarget?.id),
-          () => {}
-        )
-      }
+      onSendMessage={text => {
+        if (!editTarget) {
+          return files.send(
+            text,
+            (body, attachmentUpload) => sendWithDraft(body, attachmentUpload, replyTarget?.id),
+            () => {}
+          );
+        }
+        // An edit ends when the server confirms it; one that changes nothing is not sent.
+        if (text.trim() === editing?.initial.trim()) return setEditing(undefined);
+        return sendEvent(text, undefined, undefined, editTarget.id, Object.keys(editTarget.mentions ?? {})).then(
+          confirmed => {
+            // An edit the reader chose while this one was being saved stands.
+            if (confirmed) setEditing(current => (current?.id === editTarget.id ? undefined : current));
+            return confirmed;
+          }
+        );
+      }}
       attachmentsEnabled={files.enabled}
       attachments={files.attachments}
       onAttachFiles={files.attachFiles}

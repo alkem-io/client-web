@@ -650,9 +650,16 @@ export const UnifiedChatPanelConnector = ({
             // Background-tracked, but only shown while the guidance thread is open.
             isAwaitingGuidanceResponse={isGuidanceThread && guidanceResponse.awaiting}
             mentionSearch={mentionRoom ? searchMentions : undefined}
-            sendEvent={async (message, attachmentUpload, replyToEventId) => {
+            sendEvent={async (message, attachmentUpload, replyToEventId, replacesEventId, alreadyMentioned) => {
               if (isGuidanceThread) guidanceResponse.markSent();
-              if (!mentionRoom) return handleSendMessage(message, attachmentUpload, replyToEventId);
+              // An edit carries no media and no reply.
+              const send = (body: string, mention?: { formattedBody: string; userIds: readonly string[] }) =>
+                replacesEventId
+                  ? handleSendMessage(body, undefined, undefined, mention, replacesEventId, alreadyMentioned)
+                  : handleSendMessage(body, attachmentUpload, replyToEventId, mention);
+              if (!mentionRoom) {
+                return replacesEventId ? send(message) : handleSendMessage(message, attachmentUpload, replyToEventId);
+              }
               const serialized = serializeMentions(
                 message,
                 actorId => (matrixClient && nativeMatrixId(actorId, '@', matrixClient)) ?? undefined
@@ -661,12 +668,7 @@ export const UnifiedChatPanelConnector = ({
               setUnresolvedMentionIn(serialized ? undefined : selectedConversationId);
               if (!serialized) return false;
               const { body, formattedBody, userIds } = serialized;
-              return handleSendMessage(
-                body,
-                attachmentUpload,
-                replyToEventId,
-                formattedBody && userIds ? { formattedBody, userIds } : undefined
-              );
+              return send(body, formattedBody && userIds ? { formattedBody, userIds } : undefined);
             }}
             mentionUnresolved={unresolvedMentionIn === selectedConversationId}
             // Told of a change and not of the draft itself: reading the draft here would rebuild the thread on every keystroke.

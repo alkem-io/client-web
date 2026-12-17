@@ -77,7 +77,7 @@ export const useSyncChatSound = () => {
         return;
       }
       const alkemioRoomId = store.alkemioRoomIdFor(room.roomId);
-      if (!alkemioRoomId) {
+      if (!alkemioRoomId || event.isRelation('m.replace')) {
         return;
       }
       if (

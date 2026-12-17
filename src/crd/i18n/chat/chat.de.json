@@ -119,6 +119,14 @@
     "loading": "Ursprüngliche Nachricht wird geladen…",
     "attachment": "Anhang"
   },
+  "edit": {
+    "action": "Bearbeiten",
+    "editing": "Nachricht wird bearbeitet",
+    "cancel": "Bearbeiten abbrechen",
+    "save": "Speichern",
+    "edited": "Bearbeitet",
+    "editedAt": "Bearbeitet {{time}}"
+  },
   "sendConfirmation": {
     "title": "Nachricht gesendet",
     "description": "Deine Nachricht wurde als privater Chat gesendet.",
