@@ -1490,6 +1490,7 @@
       "unknown": "Die Abmeldung konnte nicht bestätigt werden. Die Sitzung beim Identitätsanbieter ist möglicherweise noch aktiv.",
       "cleanupUnavailable": "Du bist abgemeldet, aber lokale Daten konnten nicht gelöscht werden. Bitte versuche es erneut.",
       "pushCleanupUnavailable": "Du bist abgemeldet, aber die Bereinigung der Benachrichtigungen auf diesem Gerät ist unvollständig.",
+      "pushCleanupBeforeSignOut": "Die Bereinigung der Benachrichtigungen auf diesem Gerät ist unvollständig. Du kannst mit der Abmeldung fortfahren.",
       "continue": "Weiter"
     },
     "recovery": {

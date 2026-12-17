@@ -1,6 +1,6 @@
 import { ApolloProvider } from '@apollo/client';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { type PropsWithChildren, useContext } from 'react';
+import { type PropsWithChildren, type ReactNode, useContext } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Error40XBoundary } from '@/core/40XErrorHandler/ErrorBoundary';
@@ -85,14 +85,14 @@ const reply = () =>
     }
   );
 const clients: Array<ReturnType<ReturnType<typeof createV2ApolloLifetime>['getSnapshot']>['client']> = [];
-function setup() {
+function setup(matrixSession?: (url: string) => ReactNode) {
   const client = createV2ApolloLifetime('/api/private/graphql').getSnapshot().client;
   clients.push(client);
   const Wrapper = ({ children }: PropsWithChildren) => (
     <ApolloProvider client={client}>
       <MemoryRouter>
         <Error40XBoundary errorComponent={({ error }) => <p role="alert">{error?.message}</p>}>
-          <NativeConfigProvider>{children}</NativeConfigProvider>
+          <NativeConfigProvider matrixSession={matrixSession}>{children}</NativeConfigProvider>
         </Error40XBoundary>
       </MemoryRouter>
     </ApolloProvider>
@@ -105,10 +105,29 @@ afterEach(() => {
   clients.length = 0;
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
 describe('foundation configuration through the existing context', () => {
+  test.each([
+    ['hub.platform.example.test', false],
+    ['platform.example.test', true],
+  ])('controls Matrix session startup on %s', async (hostname, startsMatrix) => {
+    vi.stubEnv('MODE', 'production');
+    vi.stubGlobal('location', { ...window.location, hostname });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => reply())
+    );
+    const matrixSession = vi.fn(() => null);
+    render(<Probe />, { wrapper: setup(matrixSession) });
+
+    await screen.findByTestId('config');
+    if (startsMatrix) expect(matrixSession).toHaveBeenCalledWith('/');
+    else expect(matrixSession).not.toHaveBeenCalled();
+  });
+
   test.each([
     ['/logout', 401, true],
     ['/home', 401, false],

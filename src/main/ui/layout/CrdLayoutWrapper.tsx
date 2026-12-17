@@ -6,7 +6,6 @@ import { trackChatOpen } from '@/core/analytics/events/unifiedChat';
 import { isSessionStoreUnavailable } from '@/core/apollo/v2/isSessionStoreUnavailable';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { isStandaloneDisplay } from '@/core/appMode/isStandaloneDisplay';
-import { AUTH_LOGOUT_PATH } from '@/core/auth/authentication/constants/authentication.constants';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import { lazyWithGlobalErrorHandler } from '@/core/lazyLoading/lazyWithGlobalErrorHandler';
 import { useIsFullscreenEditorOpen } from '@/core/ui/fullscreen/FullscreenEditorContext';
@@ -104,7 +103,7 @@ function CrdLayoutConnector({ children }: { children?: ReactNode }) {
 
   // Signing out leaves the client: the platform session ends at the identity gateway's logout route.
   const handleLogout = () => {
-    window.location.assign(AUTH_LOGOUT_PATH);
+    window.location.assign(navigationHrefs.logout);
   };
 
   // FC-I4: a session-store outage is a retryable notice, never a silent sign-out.
