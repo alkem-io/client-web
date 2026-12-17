@@ -233,7 +233,9 @@
       },
       "pendingLabel": "Чакащо",
       "invitedBy": "Поканен(а) от {{name}}"
-    }
+    },
+    "vcAccepted": "Поканата е приета.",
+    "vcInvitationTitle": "Покана за {{name}} в {{space}}"
   },
   "nonActivity": {
     "sections": {

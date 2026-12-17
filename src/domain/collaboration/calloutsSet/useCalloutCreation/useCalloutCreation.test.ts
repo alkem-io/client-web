@@ -16,7 +16,10 @@ const upsertLink = vi.fn();
 const notify = vi.fn();
 const refetchQueries = vi.fn();
 const requestUpload = vi.fn();
-vi.mock('@apollo/client', () => ({ useApolloClient: () => ({ refetchQueries }) }));
+vi.mock('@apollo/client', () => ({
+  useApolloClient: () => ({ refetchQueries }),
+  useFragment: () => ({ data: {}, complete: false }),
+}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
@@ -25,6 +28,7 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
   useSettingsUpdateTemplatePostMutation: () => [updatePost],
   useSpaceSettingsUpsertLinkMutation: () => [upsertLink],
   useRequestVisualUploadMutation: () => [requestUpload],
+  CalloutsSetKnowledgeBaseFragmentDoc: {},
 }));
 vi.mock('@/domain/space/hooks/useSpacePage', () => ({
   useSpacePageData: () => ({ node: { can: { createPost: true }, stages: [{ id: 'stage-2', name: 'Explore' }] } }),

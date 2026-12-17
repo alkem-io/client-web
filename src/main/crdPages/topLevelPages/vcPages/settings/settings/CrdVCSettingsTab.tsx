@@ -3,12 +3,14 @@ import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { VCSettingsTabView } from '@/crd/components/virtualContributor/settings/VCSettingsTabView';
 import { useNativeMarkdownUpload } from '@/main/crdPages/markdown/useNativeMarkdownUpload';
 import useUrlResolver from '@/main/routing/urlResolver/useUrlResolver';
+import { useSettingsTabUnsavedChanges } from '../../../common/settingsUnsavedChanges';
 import useVcSettingsTabData from './useVcSettingsTabData';
 
 const CrdVCSettingsTab = () => {
   const { t } = useTranslation('crd-contributorSettings');
   const { vcId } = useUrlResolver();
   const data = useVcSettingsTabData({ vcId });
+  useSettingsTabUnsavedChanges(data.unsaved);
   const { onImageUpload, iframeAllowedUrls, onError } = useNativeMarkdownUpload(vcId);
   const markdownUpload = vcId ? { onImageUpload, iframeAllowedUrls, onError } : undefined;
 

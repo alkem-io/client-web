@@ -51,7 +51,10 @@ export type VcWizardCreatedVc = {
 export type VcWizardExternalConfig = {
   engine: VcWizardEngine;
   apiKey: string;
-  assistantId: string;
+  /** `provider-default`, one of `modelOptions`, or `other` for `customModel`. */
+  model: string;
+  customModel: string;
+  instructions: string;
 };
 
 /**
@@ -104,6 +107,9 @@ export type VCCreationWizardViewProps = {
 
   // ── external-provider step ──
   externalConfig: VcWizardExternalConfig;
+  modelOptions: string[];
+  /** Pre-localized reason the typed model id is refused. */
+  customModelError?: string;
   onChangeExternalConfig: (patch: Partial<VcWizardExternalConfig>) => void;
   externalValid: boolean;
   onSubmitExternal: () => void;

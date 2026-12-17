@@ -42,13 +42,14 @@ export function useMarkdownEditorState({ value, onChange, editorOptions }: UseMa
     // Only run on mount
   }, []);
 
+  // The editor shown while loading is replaced by the one holding the
+  // converted content, so input into it would be thrown away.
+  const editable = initialized && editorOptions.editable !== false;
   const editor = useEditor(
     {
       ...editorOptions,
       content: htmlContent,
-      // The editor shown while loading is replaced by the one holding the
-      // converted content, so input into it would be thrown away.
-      editable: initialized && editorOptions.editable !== false,
+      editable,
       onUpdate: ({ editor: ed }) => {
         const toMarkdown = toMarkdownRef.current;
         if (!toMarkdown) return;
@@ -65,6 +66,11 @@ export function useMarkdownEditorState({ value, onChange, editorOptions }: UseMa
     },
     [initialized]
   );
+
+  // useEditor applies `editable` only when it creates the editor, so a later change is applied here.
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.setEditable(editable, false);
+  }, [editor, editable]);
 
   // Sync external value changes when editor is not focused. The echo of the
   // editor's own output is skipped: the markdown -> HTML round trip is not

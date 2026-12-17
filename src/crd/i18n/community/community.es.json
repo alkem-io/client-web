@@ -54,7 +54,8 @@
         "previewAriaLabel": "Vista previa de {{name}}",
         "searchAriaLabel": "Buscar contribuidores virtuales por nombre",
         "noResultsLabel": "No hay contribuidores virtuales coincidentes",
-        "loadingLabel": "Cargando contribuidores virtuales…"
+        "loadingLabel": "Cargando contribuidores virtuales…",
+        "lookupError": "No se pudieron cargar los colaboradores virtuales."
       },
       "resultsSummary_one": "{{count}} invitación procesada para {{spaceName}}.",
       "resultsSummary_other": "{{count}} invitaciones procesadas para {{spaceName}}.",

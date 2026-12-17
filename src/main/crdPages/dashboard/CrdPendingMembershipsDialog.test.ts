@@ -18,17 +18,26 @@ import { pendingSpaceRequest } from './dashboardPendingTestData';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, values?: { space?: string }) => values?.space ?? key,
+    t: (key: string, values?: { name?: string; space?: string }) =>
+      values?.name ? `${values.name} @ ${values.space}` : (values?.space ?? key),
     i18n: { language: 'en' },
   }),
 }));
-vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => vi.fn() }));
+const notify = vi.hoisted(() => vi.fn());
+vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
   useCurrentUserContext: () => ({ isAuthenticated: true }),
 }));
 vi.mock('@/crd/components/dashboard/InvitationDetailDialog', () => ({
-  InvitationDetailDialog: ({ open, title }: { open: boolean; title: string }) =>
-    open ? createElement('h2', null, title) : null,
+  InvitationDetailDialog: ({ open, title, onAccept }: { open: boolean; title: string; onAccept: () => void }) =>
+    open
+      ? createElement(
+          'div',
+          null,
+          createElement('h2', null, title),
+          createElement('button', { type: 'button', onClick: onAccept }, 'Accept invitation')
+        )
+      : null,
 }));
 
 // MembershipRequest.actor.actorType is the invited actor's type (user | organization | virtual_contributor).
@@ -206,4 +215,102 @@ it('lets the applicant withdraw a cancellable Space application and removes it f
     expect(screen.queryByRole('button', { name: 'pendingMemberships.withdraw.action' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'pendingMemberships.applicationAriaLabel' })).not.toBeInTheDocument();
   });
+});
+
+it('groups account-owned VC invitations by actor, names the contributor and confirms successful acceptance', async () => {
+  notify.mockClear();
+  const request = {
+    ...pendingSpaceRequest(
+      'vc-invitation',
+      {},
+      {
+        actor: {
+          __typename: 'Agent',
+          id: 'my-vc',
+          actorType: 'virtual_contributor',
+          about: { displayName: 'Workshop guide' },
+        },
+        availableEvents: ['accept'],
+      }
+    ),
+    language: null,
+  };
+  let accepted = false;
+  const writes = vi.fn();
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          if (operation.operationName === 'V2PendingMemberships') {
+            observer.next({
+              data: {
+                viewer: {
+                  __typename: 'Viewer',
+                  id: 'viewer',
+                  pendingInvitations: accepted ? [] : [request],
+                  pendingApplications: [],
+                },
+              },
+            });
+          } else if (operation.operationName === 'V2RespondToRequest') {
+            writes(operation.variables);
+            accepted = true;
+            observer.next({
+              data: {
+                respondToRequest: {
+                  request: {
+                    __typename: 'MembershipRequest',
+                    id: request.id,
+                    state: 'ACCEPTED',
+                    availableEvents: [],
+                    withheldRoles: [],
+                  },
+                },
+              },
+            });
+          } else if (operation.operationName === 'V2DashboardFeedSpaces') {
+            observer.next({ data: { spaces: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } } });
+          } else {
+            observer.next({ data: { node: null } });
+          }
+          observer.complete();
+        })
+    ),
+  });
+  function OpenList() {
+    const { setOpenDialog } = usePendingMembershipsDialog();
+    return createElement(
+      'button',
+      { type: 'button', onClick: () => setOpenDialog({ type: PendingMembershipsDialogType.PendingMembershipsList }) },
+      'Open VC invitations'
+    );
+  }
+  const mounted = render(
+    createElement(ApolloProvider, {
+      client,
+      children: createElement(
+        MemoryRouter,
+        null,
+        createElement(
+          PendingMembershipsDialogProvider,
+          null,
+          createElement(OpenList),
+          createElement(CrdPendingMembershipsDialog)
+        )
+      ),
+    })
+  );
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Open VC invitations' }));
+    expect(await screen.findByText('pendingMemberships.vcInvitationsSection')).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', { name: /Workshop guide/ }));
+    expect(await screen.findByRole('heading', { name: 'Workshop guide @ A Space' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Accept invitation' }));
+    await waitFor(() => expect(writes).toHaveBeenCalledWith({ id: request.id, event: 'ACCEPT' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('pendingMemberships.vcAccepted', 'success'));
+  } finally {
+    mounted.unmount();
+    client.stop();
+  }
 });

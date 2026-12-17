@@ -16,11 +16,11 @@
       "paths": {
         "writtenKnowledge": {
           "title": "Geschreven kennis",
-          "subtitle": "Posts en documenten toevoegen"
+          "subtitle": "Schrijf tekst in Posts"
         },
         "existingSpace": {
           "title": "Bestaande Space",
-          "subtitle": "Gebruik een Space waartoe je toegang hebt"
+          "subtitle": "Gebruik een openbare Space die je kunt lezen"
         },
         "external": {
           "title": "Externe AI",
@@ -29,13 +29,13 @@
       }
     },
     "addKnowledge": {
-      "intro": "Welke kennis wil je dat je Virtual Contributor heeft? Schrijf het op in Posts of upload het in documenten. Je kunt content later bijwerken, toevoegen en verwijderen.",
+      "intro": "Alleen de tekst die je in Posts schrijft, wordt geïndexeerd. Schrijf de kennis die je Virtual Contributor moet gebruiken in de titels en inhoud van Posts. Je kunt content later bijwerken, toevoegen en verwijderen.",
       "postsTitle": "Posts",
       "postTitle": "Titel",
       "postDescription": "Inhoud",
       "removePost": "Post verwijderen",
       "addPost": "Post toevoegen",
-      "documentsTitle": "Documenten",
+      "documentsTitle": "Referentielinks en bijgevoegde bestanden",
       "documentName": "Naam",
       "documentUrl": "URL",
       "attachDocument": "Bestand bijvoegen",
@@ -43,21 +43,22 @@
       "addDocument": "Document toevoegen",
       "exampleTitle": "Voorbeeld: Over Alkemio",
       "exampleDescription": "Tip: Creëer een gestructureerde en specifieke tekst, bijvoorbeeld:\n\n<strong>Achtergrond</strong>\n\nAlkemio, opgericht in 2020, is ontstaan uit frustratie door langzame vooruitgang bij COVID-gerelateerde uitdagingen en een erkenning van de talrijke snel veranderende uitdagingen waar we dagelijks mee te maken hebben.\n\n<strong>Beleid</strong>\n\nOm het vertrouwen te behouden en onze langetermijnvisie te realiseren, hebben we Steward Ownership als kerngroepsstructuur aanvaard. Steward Ownership is...\n",
-      "initialDocuments": "Eerste Links en Documenten"
+      "initialDocuments": "Eerste Links en Documenten",
+      "referencesHelp": "Referentielinks en bijgevoegde bestanden blijven beschikbaar als referenties, maar de Virtual Contributor leest de inhoud ervan niet. Om de informatie te gebruiken, kopieer je de relevante tekst naar de titel en inhoud van een Post."
     },
     "existingSpace": {
-      "intro": "Kies een Space om als kennisbron te gebruiken.",
-      "empty": "Geen Spaces beschikbaar."
+      "intro": "Alleen openbare Spaces kunnen als kennisbron worden gekoppeld. Alleen openbare inhoud wordt geïndexeerd. Is je bron afgeschermd, kies dan een openbare Space of ga terug en schrijf zelf kennis.",
+      "empty": "Dit account heeft geen leesbare openbare Spaces. Afgeschermde Spaces kunnen niet worden gekoppeld, ook niet als je lid bent. Kies een openbare Space of ga terug en schrijf zelf kennis om verder te gaan."
     },
     "external": {
       "intro": "Verbind een externe AI-aanbieder.",
       "engine": "Aanbieder",
       "apiKey": "API-sleutel",
-      "assistantId": "Assistent-ID",
       "engines": {
         "genericOpenai": "OpenAI",
         "openaiAssistant": "OpenAI Assistant"
-      }
+      },
+      "instructions": "Instructies"
     },
     "chooseCommunity": {
       "intro": "Voeg je Virtual Contributor toe aan een community, of sla dit voorlopig over.",
@@ -1090,7 +1091,8 @@
       "acceptInvitationConfirmTitle": "Uitnodiging accepteren?",
       "acceptInvitationConfirmBody": "De uitnodiging om {{name}} bij te wonen accepteren?",
       "acceptInvitationConfirmAction": "Accepteren",
-      "invitationNoLongerAvailable": "Deze uitnodiging is niet meer beschikbaar."
+      "invitationNoLongerAvailable": "Deze uitnodiging is niet meer beschikbaar.",
+      "accepted": "Uitnodiging geaccepteerd."
     },
     "visibility": {
       "title": "Zichtbaarheid",
@@ -1111,7 +1113,12 @@
       "privacyToggleHelper": "Wanneer ingeschakeld, wordt de onderliggende inhoud verborgen voor gebruikers zonder toegang.",
       "refreshLabel": "Kennis vernieuwen",
       "lastUpdated": "Laatst bijgewerkt:",
-      "never": "nooit"
+      "never": "nooit",
+      "refreshQueued": "Kennisvernieuwing staat in de wachtrij. Voltooiing wordt na verwerking vastgelegd.",
+      "linkedRefreshHelp": "Controleer na het bewerken van de gekoppelde Space of het wijzigen van wie deze kan lezen of de Space openbaar is. Kies daarna Kennis vernieuwen en wacht tot het tijdstip bij Laatst bijgewerkt verandert voordat je het opnieuw probeert. Het vernieuwen gebeurt op de achtergrond.",
+      "refreshInProgress": "Vernieuwen bezig",
+      "refreshSubmitting": "Vernieuwing in de wachtrij plaatsen…",
+      "checkStatus": "Status controleren"
     },
     "prompt": {
       "title": "Prompt",
@@ -1123,8 +1130,13 @@
       "apiKeyLabel": "API-sleutel",
       "apiKeyPlaceholder": "Voer een nieuwe API-sleutel in",
       "apiKeyHelper": "Bestaande sleutels worden nooit teruggegeven. Laat leeg om de huidige sleutel te behouden.",
-      "assistantIdLabel": "Assistant-ID",
-      "modelLabel": "Model"
+      "modelLabel": "Model",
+      "providerDefault": "Standaard van provider",
+      "otherModel": "Anders…",
+      "customModelLabel": "Model-ID",
+      "customModelInvalid": "Gebruik 1 tot 64 letters, cijfers, punten, koppeltekens, underscores of dubbele punten.",
+      "retiredAssistant": "De uitgefaseerde assistent {{id}} kan niet antwoorden. Sla instructies op en kies een model, migreer daarna expliciet en sla de configuratie op.",
+      "migrateAssistant": "Migreren naar model en instructies"
     }
   },
   "shared": {

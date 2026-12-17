@@ -210,9 +210,15 @@ const InvitationDetailContainer = ({
 }) => {
   const { t } = useTranslation('crd-dashboard');
   const { t: tMain, i18n } = useTranslation();
+  const notify = useNotification();
 
   const props = useInvitationActions({
-    onAccept: () => onAccept(),
+    onAccept: () => {
+      if (currentInvitation?.actor?.actorType === 'virtual_contributor') {
+        notify(t('pendingMemberships.vcAccepted'), 'success');
+      }
+      onAccept();
+    },
     onReject: () => onReject(),
   });
 
@@ -240,7 +246,8 @@ const InvitationDetailContainer = ({
         organizationName: currentInvitation.actor?.about?.displayName ?? '',
       })
     : isVC
-      ? tMain('community.pendingMembership.invitationDialog.vc.title', {
+      ? t('pendingMemberships.vcInvitationTitle', {
+          name: currentInvitation.actor?.about?.displayName ?? '',
           space: space.about.displayName ?? '',
         })
       : tMain('community.pendingMembership.invitationDialog.title', {

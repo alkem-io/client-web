@@ -54,7 +54,8 @@
         "previewAriaLabel": "Vorschau von {{name}}",
         "searchAriaLabel": "Virtuelle Mitwirkende nach Namen suchen",
         "noResultsLabel": "Keine passenden virtuellen Mitwirkenden",
-        "loadingLabel": "Virtuelle Mitwirkende werden geladen…"
+        "loadingLabel": "Virtuelle Mitwirkende werden geladen…",
+        "lookupError": "Virtuelle Mitwirkende konnten nicht geladen werden."
       },
       "resultsSummary_one": "{{count}} Einladung für {{spaceName}} verarbeitet.",
       "resultsSummary_other": "{{count}} Einladungen für {{spaceName}} verarbeitet.",

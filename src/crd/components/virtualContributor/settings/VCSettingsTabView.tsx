@@ -1,16 +1,15 @@
 import { format } from 'date-fns';
 import { Globe, Info, Key, MessageSquare, RefreshCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { type SectionSaveStatus, FieldFooter as SharedFieldFooter } from '@/crd/components/common/FieldFooter';
 import { SettingsCard } from '@/crd/components/contributor/settings/SettingsCard';
 import { VCPromptGraphCard } from '@/crd/components/virtualContributor/settings/VCPromptGraphCard';
+import { VcModelSelect } from '@/crd/components/virtualContributor/VcModelSelect';
 import { MarkdownEditor } from '@/crd/forms/markdown/MarkdownEditor';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
 import { Button } from '@/crd/primitives/button';
 import { Input } from '@/crd/primitives/input';
 import { Label } from '@/crd/primitives/label';
 import { RadioGroup, RadioGroupItem } from '@/crd/primitives/radio-group';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/crd/primitives/select';
 import { Separator } from '@/crd/primitives/separator';
 import { Skeleton } from '@/crd/primitives/skeleton';
 import { Switch } from '@/crd/primitives/switch';
@@ -29,18 +28,6 @@ type SectionLabels = {
   saved: string;
   retry: string;
 };
-
-type FFProps = {
-  hint?: string;
-  dirty: boolean;
-  status: SectionSaveStatus;
-  onSave: () => void;
-  labels: SectionLabels;
-};
-
-const FF = (p: FFProps) => (
-  <SharedFieldFooter hint={p.hint} dirty={p.dirty} status={p.status} onSave={p.onSave} labels={p.labels} />
-);
 
 export function VCSettingsTabView(props: VcSettingsViewProps) {
   const { t } = useTranslation('crd-contributorSettings');
@@ -65,8 +52,8 @@ export function VCSettingsTabView(props: VcSettingsViewProps) {
     <div className="space-y-6">
       <VCVisibilityCard {...props.visibility} />
       {props.bodyOfKnowledge ? <VCBodyOfKnowledgeCard {...props.bodyOfKnowledge} /> : null}
-      {props.prompt ? <VCPromptCard {...props.prompt} labels={labels} /> : null}
-      {props.externalConfig ? <VCExternalConfigCard {...props.externalConfig} labels={labels} /> : null}
+      {props.prompt ? <VCPromptCard {...props.prompt} /> : null}
+      {props.externalConfig ? <VCExternalConfigCard {...props.externalConfig} /> : null}
       {props.promptGraph ? <VCPromptGraphCard {...props.promptGraph} labels={labels} /> : null}
     </div>
   );
@@ -157,20 +144,46 @@ function VCBodyOfKnowledgeCard(p: VcBodyOfKnowledgeCardProps) {
 
       <Separator className="my-4 opacity-50" />
 
-      <div className="flex items-center justify-between gap-4">
+      {p.refreshHelp && <p className="mb-3 text-body text-muted-foreground">{p.refreshHelp}</p>}
+
+      {p.refreshInProgress && (
+        <p role="status" className="mb-3 flex items-center text-body text-primary">
+          <RefreshCcw aria-hidden="true" className="mr-2 size-4 animate-spin" />
+          {t('vc.bodyOfKnowledge.refreshInProgress')}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-caption text-muted-foreground">
           {t('vc.bodyOfKnowledge.lastUpdated')} <span className="text-foreground">{lastUpdatedDisplay}</span>
         </p>
-        <Button type="button" variant="outline" onClick={p.onRefresh} disabled={p.refreshing} aria-busy={p.refreshing}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={p.onRefresh}
+          disabled={!p.canRefresh || p.refreshing || p.refreshInProgress || p.checkingStatus}
+          aria-busy={p.refreshing}
+        >
           <RefreshCcw aria-hidden="true" className="mr-2 size-4" />
-          {p.refreshing ? t('shared.saving') : p.refreshLabel}
+          {p.refreshing ? t('vc.bodyOfKnowledge.refreshSubmitting') : p.refreshLabel}
         </Button>
       </div>
+      {p.onCheckStatus && (
+        <Button
+          type="button"
+          variant="ghost"
+          className="mt-2"
+          onClick={p.onCheckStatus}
+          disabled={p.checkingStatus || p.refreshing}
+          aria-busy={p.checkingStatus}
+        >
+          {t('vc.bodyOfKnowledge.checkStatus')}
+        </Button>
+      )}
     </SettingsCard>
   );
 }
 
-function VCPromptCard(p: VcPromptCardProps & { labels: SectionLabels }) {
+function VCPromptCard(p: VcPromptCardProps) {
   const { t } = useTranslation('crd-contributorSettings');
   return (
     <SettingsCard icon={MessageSquare} title={t('vc.prompt.title')} description={p.helpText}>
@@ -180,13 +193,13 @@ function VCPromptCard(p: VcPromptCardProps & { labels: SectionLabels }) {
         onImageUpload={p.onImageUpload}
         iframeAllowedUrls={p.iframeAllowedUrls}
         onError={p.onError}
+        disabled={p.disabled}
       />
-      <FF dirty={p.dirty} status={p.status} onSave={p.onSave} labels={p.labels} />
     </SettingsCard>
   );
 }
 
-function VCExternalConfigCard(p: VcExternalConfigCardProps & { labels: SectionLabels }) {
+function VCExternalConfigCard(p: VcExternalConfigCardProps) {
   const { t } = useTranslation('crd-contributorSettings');
   return (
     <SettingsCard icon={Key} title={t('vc.externalConfig.title')} description={t('vc.externalConfig.helper')}>
@@ -199,6 +212,7 @@ function VCExternalConfigCard(p: VcExternalConfigCardProps & { labels: SectionLa
           type="password"
           value={p.apiKey}
           onChange={e => p.onChangeApiKey(e.target.value)}
+          disabled={p.disabled}
           placeholder={t('vc.externalConfig.apiKeyPlaceholder')}
           className="mt-2"
           aria-label={t('vc.externalConfig.apiKeyLabel')}
@@ -206,40 +220,34 @@ function VCExternalConfigCard(p: VcExternalConfigCardProps & { labels: SectionLa
         <p className="mt-1 text-caption text-muted-foreground">{t('vc.externalConfig.apiKeyHelper')}</p>
       </div>
 
-      {p.engine === 'openaiAssistant' && p.assistantId !== undefined && p.onChangeAssistantId ? (
-        <div className="mt-4">
-          <Label className="text-card-title" htmlFor="vc-assistant-id">
-            {t('vc.externalConfig.assistantIdLabel')}
-          </Label>
-          <Input
-            id="vc-assistant-id"
-            value={p.assistantId}
-            onChange={e => p.onChangeAssistantId?.(e.target.value)}
-            className="mt-2"
-            aria-label={t('vc.externalConfig.assistantIdLabel')}
-          />
+      {p.retiredAssistantId && (
+        <div className="mt-4 space-y-2">
+          <p className="text-body text-destructive">
+            {t('vc.externalConfig.retiredAssistant', { id: p.retiredAssistantId })}
+          </p>
+          <Button type="button" variant="outline" onClick={p.onMigrateAssistant} disabled={p.disabled}>
+            {t('vc.externalConfig.migrateAssistant')}
+          </Button>
         </div>
-      ) : null}
+      )}
 
       <div className="mt-4">
         <Label className="text-card-title" htmlFor="vc-model">
           {t('vc.externalConfig.modelLabel')}
         </Label>
-        <Select value={p.modelValue} onValueChange={p.onChangeModel}>
-          <SelectTrigger id="vc-model" className="mt-2 w-full" aria-label={t('vc.externalConfig.modelLabel')}>
-            <SelectValue placeholder={t('vc.externalConfig.modelLabel')} />
-          </SelectTrigger>
-          <SelectContent>
-            {p.modelOptions.map(opt => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="mt-2">
+          <VcModelSelect
+            id="vc-model"
+            options={p.modelOptions}
+            choice={p.modelChoice}
+            onChangeChoice={p.onChangeModelChoice}
+            customModel={p.customModel}
+            onChangeCustomModel={p.onChangeCustomModel}
+            customModelError={p.customModelError}
+            disabled={p.disabled}
+          />
+        </div>
       </div>
-
-      <FF dirty={p.dirty} status={p.status} onSave={p.onSave} labels={p.labels} />
     </SettingsCard>
   );
 }

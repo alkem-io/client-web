@@ -92,7 +92,7 @@ describe('space request cards and detail (Viewer.pendingInvitations / pendingApp
       spaceName: 'A Space',
       spaceAvatarUrl: '/api/files/card.png',
       senderName: 'Jane Doe',
-      organizationName: 'Org',
+      invitedActorName: 'Org',
     });
     expect(card.welcomeMessageExcerpt).toBe(`${'x'.repeat(100)}...`);
   });
@@ -114,4 +114,23 @@ describe('space request cards and detail (Viewer.pendingInvitations / pendingApp
       senderName: 'Jane Doe',
     });
   });
+});
+
+it('identifies each account-owned VC in its invitation card', () => {
+  const card = mapPendingInvitationToCardData(
+    pendingSpaceRequest(
+      'vc-invitation',
+      {},
+      {
+        actor: {
+          __typename: 'Agent',
+          id: 'my-vc',
+          actorType: 'virtual_contributor',
+          about: { displayName: 'Workshop guide' },
+        },
+      }
+    ),
+    tCommon
+  );
+  expect(card.invitedActorName).toBe('Workshop guide');
 });

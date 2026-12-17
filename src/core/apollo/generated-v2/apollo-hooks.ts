@@ -247,6 +247,13 @@ export const MembershipRequestRowFragmentDoc = gql`
   }
 }
     `;
+export const CalloutsSetKnowledgeBaseFragmentDoc = gql`
+    fragment CalloutsSetKnowledgeBase on GenericNode {
+  id
+  entityType
+  privileges
+}
+    `;
 export const OrganizationProfileSpaceFragmentDoc = gql`
     fragment OrganizationProfileSpace on Space {
   id
@@ -6236,6 +6243,9 @@ export const V2VcDiscoverySettingsDocument = gql`
     entityType
     ... on Agent {
       id
+      can {
+        privileges
+      }
       listed
       searchVisibility
       knowledgeKind
@@ -6649,6 +6659,14 @@ export type V2VcCreateAgentMutationOptions = Apollo.BaseMutationOptions<
 >;
 export const V2VcOwnedKnowledgeDocument = gql`
     query V2VcOwnedKnowledge($id: UUID!) {
+  node(id: $id) {
+    id
+    ... on Agent {
+      can {
+        privileges
+      }
+    }
+  }
   subtree(root: $id, maxDepth: 1, types: ["knowledge_base"], first: 1) {
     edges {
       node {
@@ -6742,6 +6760,148 @@ export type V2VcOwnedKnowledgeQueryResult = Apollo.QueryResult<
 >;
 export function refetchV2VcOwnedKnowledgeQuery(variables: SchemaTypes.V2VcOwnedKnowledgeQueryVariables) {
   return { query: V2VcOwnedKnowledgeDocument, variables: variables };
+}
+export const V2RefreshAgentKnowledgeDocument = gql`
+    mutation V2RefreshAgentKnowledge($id: UUID!) {
+  refreshAgentKnowledge(id: $id) {
+    id
+  }
+}
+    `;
+export type V2RefreshAgentKnowledgeMutationFn = Apollo.MutationFunction<
+  SchemaTypes.V2RefreshAgentKnowledgeMutation,
+  SchemaTypes.V2RefreshAgentKnowledgeMutationVariables
+>;
+
+/**
+ * __useV2RefreshAgentKnowledgeMutation__
+ *
+ * To run a mutation, you first call `useV2RefreshAgentKnowledgeMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useV2RefreshAgentKnowledgeMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [v2RefreshAgentKnowledgeMutation, { data, loading, error }] = useV2RefreshAgentKnowledgeMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useV2RefreshAgentKnowledgeMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    SchemaTypes.V2RefreshAgentKnowledgeMutation,
+    SchemaTypes.V2RefreshAgentKnowledgeMutationVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    SchemaTypes.V2RefreshAgentKnowledgeMutation,
+    SchemaTypes.V2RefreshAgentKnowledgeMutationVariables
+  >(V2RefreshAgentKnowledgeDocument, options);
+}
+export type V2RefreshAgentKnowledgeMutationHookResult = ReturnType<typeof useV2RefreshAgentKnowledgeMutation>;
+export type V2RefreshAgentKnowledgeMutationResult = Apollo.MutationResult<SchemaTypes.V2RefreshAgentKnowledgeMutation>;
+export type V2RefreshAgentKnowledgeMutationOptions = Apollo.BaseMutationOptions<
+  SchemaTypes.V2RefreshAgentKnowledgeMutation,
+  SchemaTypes.V2RefreshAgentKnowledgeMutationVariables
+>;
+export const V2AgentKnowledgeRefreshDocument = gql`
+    query V2AgentKnowledgeRefresh($id: UUID!) {
+  agentKnowledgeRefresh(id: $id) {
+    lastCompletedAt
+    inProgress
+  }
+}
+    `;
+
+/**
+ * __useV2AgentKnowledgeRefreshQuery__
+ *
+ * To run a query within a React component, call `useV2AgentKnowledgeRefreshQuery` and pass it any options that fit your needs.
+ * When your component renders, `useV2AgentKnowledgeRefreshQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useV2AgentKnowledgeRefreshQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useV2AgentKnowledgeRefreshQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    SchemaTypes.V2AgentKnowledgeRefreshQuery,
+    SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+  > &
+    ({ variables: SchemaTypes.V2AgentKnowledgeRefreshQueryVariables; skip?: boolean } | { skip: boolean })
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<SchemaTypes.V2AgentKnowledgeRefreshQuery, SchemaTypes.V2AgentKnowledgeRefreshQueryVariables>(
+    V2AgentKnowledgeRefreshDocument,
+    options
+  );
+}
+export function useV2AgentKnowledgeRefreshLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    SchemaTypes.V2AgentKnowledgeRefreshQuery,
+    SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+  >
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    SchemaTypes.V2AgentKnowledgeRefreshQuery,
+    SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+  >(V2AgentKnowledgeRefreshDocument, options);
+}
+// @ts-expect-error
+export function useV2AgentKnowledgeRefreshSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    SchemaTypes.V2AgentKnowledgeRefreshQuery,
+    SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+  >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.V2AgentKnowledgeRefreshQuery,
+  SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+>;
+export function useV2AgentKnowledgeRefreshSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.V2AgentKnowledgeRefreshQuery,
+        SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+      >
+): Apollo.UseSuspenseQueryResult<
+  SchemaTypes.V2AgentKnowledgeRefreshQuery | undefined,
+  SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+>;
+export function useV2AgentKnowledgeRefreshSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        SchemaTypes.V2AgentKnowledgeRefreshQuery,
+        SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+      >
+) {
+  const options = baseOptions === Apollo.skipToken ? baseOptions : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    SchemaTypes.V2AgentKnowledgeRefreshQuery,
+    SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+  >(V2AgentKnowledgeRefreshDocument, options);
+}
+export type V2AgentKnowledgeRefreshQueryHookResult = ReturnType<typeof useV2AgentKnowledgeRefreshQuery>;
+export type V2AgentKnowledgeRefreshLazyQueryHookResult = ReturnType<typeof useV2AgentKnowledgeRefreshLazyQuery>;
+export type V2AgentKnowledgeRefreshSuspenseQueryHookResult = ReturnType<typeof useV2AgentKnowledgeRefreshSuspenseQuery>;
+export type V2AgentKnowledgeRefreshQueryResult = Apollo.QueryResult<
+  SchemaTypes.V2AgentKnowledgeRefreshQuery,
+  SchemaTypes.V2AgentKnowledgeRefreshQueryVariables
+>;
+export function refetchV2AgentKnowledgeRefreshQuery(variables: SchemaTypes.V2AgentKnowledgeRefreshQueryVariables) {
+  return { query: V2AgentKnowledgeRefreshDocument, variables: variables };
 }
 export const NativeHubByIdDocument = gql`
     query NativeHubById($id: UUID!) {
@@ -26856,6 +27016,7 @@ export const V2VcWizardSpacesDocument = gql`
       node {
         id
         depth
+        audience
         parent {
           id
         }

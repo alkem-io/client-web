@@ -15,11 +15,17 @@ import type {
   VcWizardCreatedVc,
   VcWizardDocument,
   VcWizardEngine,
+  VcWizardExternalConfig,
   VcWizardStep,
 } from '@/crd/components/virtualContributor/creationWizard/VCCreationWizardView.types';
-import { useKnowledgeUnavailable } from '@/domain/community/virtualContributor/knowledgeBase/useKnowledgeUnavailable';
+import { useRefreshAgentKnowledge } from '@/domain/community/virtualContributor/knowledgeBase/useRefreshAgentKnowledge';
 import { uploadNativeAvatar } from '@/main/crdPages/utils/uploadNativeFile';
+import { modelIdFor, OPENAI_MODEL_OPTIONS, PROVIDER_DEFAULT_MODEL } from '../settings/settings/vcSettingsMapper';
 import { mapNativeWizardSpaces } from './vcCreationWizardMapper';
+
+/** Only a Post with a title and written content is created: an empty one would index nothing but its title. */
+const isCompletePost = (post: { title: string; description: string }) =>
+  post.title.trim().length >= 3 && post.description.trim().length > 0;
 
 const ENGINE_MAP: Record<VcWizardEngine, string> = {
   expert: 'expert',
@@ -45,18 +51,15 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
   const [selectedPath, setSelectedPath] = useState<'writtenKnowledge' | 'existingSpace' | 'external'>();
   const [avatarFile, setAvatarFile] = useState<File>();
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string>();
-  const [posts, setPosts] = useState(() => [
-    {
-      title: t('wizard.addKnowledge.exampleTitle'),
-      description: t('wizard.addKnowledge.exampleDescription'),
-    },
-  ]);
+  const [posts, setPosts] = useState([{ title: '', description: '' }]);
   const [documents, setDocuments] = useState<VcWizardDocument[]>([]);
-  const [externalConfig, setExternalConfig] = useState<{
-    engine: VcWizardEngine;
-    apiKey: string;
-    assistantId: string;
-  }>({ engine: 'genericOpenai', apiKey: '', assistantId: '' });
+  const [externalConfig, setExternalConfig] = useState<VcWizardExternalConfig>({
+    engine: 'genericOpenai',
+    apiKey: '',
+    model: PROVIDER_DEFAULT_MODEL,
+    customModel: '',
+    instructions: '',
+  });
   const [createdVc, setCreatedVc] = useState<VcWizardCreatedVc>();
   const viewerAccount = useNativeFoundation().data?.viewer.account;
   const myAccountId = accountId ?? viewerAccount?.id;
@@ -88,8 +91,9 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
     error || (pagingError?.account === myAccountId && pagingError?.cursor === nextCursor)
   );
   const spaces = (page?.edges ?? []).map(edge => edge.node);
-  const existingSpaces = mapNativeWizardSpaces(spaces);
-  const availableCommunities = existingSpaces.map(({ subspaces: _subspaces, ...space }) => space);
+  const readableSpaces = mapNativeWizardSpaces(spaces);
+  const existingSpaces = mapNativeWizardSpaces(spaces.filter(space => space.audience === 'PUBLIC'));
+  const availableCommunities = readableSpaces.map(({ subspaces: _subspaces, ...space }) => space);
 
   const [requestUpload] = useRequestVisualUploadMutation();
   const handleError = useApolloErrorHandler();
@@ -100,7 +104,7 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
     engine: string;
     knowledge_source: 'owned' | 'space' | 'none';
     knowledge?: string;
-    config?: { external: { api_key: string; assistant_id?: string } };
+    config?: { model: string | null; prompts: string[]; external: { api_key?: string } };
     posts?: object[];
     link_collection?: { title: string; links: { title: string; uri: string }[] };
   }) => {
@@ -142,7 +146,7 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
     }
   };
 
-  const showRefreshUnavailable = useKnowledgeUnavailable();
+  const { refreshKnowledge } = useRefreshAgentKnowledge();
   const [assignRole] = useSetSpaceCommunityRolesMutation();
   const addVcToCommunity = async (vcId: string, spaceId: string) => {
     try {
@@ -156,7 +160,7 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
   };
 
   const advanceAfterCreate = () => {
-    if (spaces.some(space => space.depth === 0) && existingSpaces.length === 0) setStep('tryVcInfo');
+    if (spaces.some(space => space.depth === 0) && readableSpaces.length === 0) setStep('tryVcInfo');
     else setStep('chooseCommunity');
   };
 
@@ -188,31 +192,29 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
   };
 
   const onSubmitKnowledge = async () => {
-    const initialPosts = posts
-      .filter(post => post.title.trim().length >= 3)
-      .map(post => ({
-        v: 1,
-        root: 'post',
-        nodes: [
-          {
-            key: 'post',
-            type: 'post',
-            parent: null,
-            attributes: [],
-            profile: { display_name: post.title, description: post.description },
-            data: { content_kind: 'text', comments_enabled: false, settings: {}, response_policy: {} },
-          },
-        ],
-        choiceSets: [],
-        labels: [],
-        references: [],
-        links: [],
-        defaults: [],
-        files: [],
-        assets: {},
-        artifacts: {},
-        bindings: { assets: {}, documents: {} },
-      }));
+    const initialPosts = posts.filter(isCompletePost).map(post => ({
+      v: 1,
+      root: 'post',
+      nodes: [
+        {
+          key: 'post',
+          type: 'post',
+          parent: null,
+          attributes: [],
+          profile: { display_name: post.title, description: post.description },
+          data: { content_kind: 'text', comments_enabled: false, settings: {}, response_policy: {} },
+        },
+      ],
+      choiceSets: [],
+      labels: [],
+      references: [],
+      links: [],
+      defaults: [],
+      files: [],
+      assets: {},
+      artifacts: {},
+      bindings: { assets: {}, documents: {} },
+    }));
     const links = documents
       .filter(doc => doc.name.trim() && doc.url.trim())
       .map(doc => ({ title: doc.name, uri: doc.url }));
@@ -228,7 +230,7 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
       return;
     }
     setCreatedVc({ id: vc.id, name: identity.name, profileUrl: vc.url ?? undefined });
-    showRefreshUnavailable();
+    await refreshKnowledge(vc.id);
     advanceAfterCreate();
   };
 
@@ -244,24 +246,30 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
       return;
     }
     setCreatedVc({ id: vc.id, name: identity.name, profileUrl: vc.url ?? undefined });
-    showRefreshUnavailable();
+    await refreshKnowledge(vc.id);
     advanceAfterCreate();
   };
 
+  const modelId = modelIdFor({ choice: externalConfig.model, customModel: externalConfig.customModel });
+  const customModelError =
+    modelId === undefined && externalConfig.customModel.trim() !== ''
+      ? t('vc.externalConfig.customModelInvalid')
+      : undefined;
   const externalValid =
-    externalConfig.apiKey.trim().length > 0 &&
-    (externalConfig.engine !== 'openaiAssistant' || externalConfig.assistantId.trim().length > 0);
+    modelId !== undefined &&
+    (externalConfig.engine !== 'openaiAssistant' ||
+      (externalConfig.apiKey.trim().length > 0 && externalConfig.instructions.trim().length > 0));
 
   const onSubmitExternal = async () => {
+    if (modelId === undefined) return;
     setStep('loadingStep');
     const vc = await executeVcCreation({
       engine: ENGINE_MAP[externalConfig.engine],
       knowledge_source: 'none',
       config: {
-        external: {
-          api_key: externalConfig.apiKey,
-          assistant_id: externalConfig.assistantId || undefined,
-        },
+        model: modelId,
+        prompts: externalConfig.instructions.trim() ? [externalConfig.instructions] : [],
+        external: { ...(externalConfig.apiKey.trim() && { api_key: externalConfig.apiKey }) },
       },
     });
     if (!vc?.id) {
@@ -319,6 +327,8 @@ export const useVcCreationWizard = ({ accountId, onExit }: UseVcCreationWizardAr
     availableSpaces: existingSpaces,
     onSubmitExistingSpace,
     externalConfig,
+    modelOptions: OPENAI_MODEL_OPTIONS,
+    customModelError,
     onChangeExternalConfig: (patch: Partial<typeof externalConfig>) =>
       setExternalConfig(prev => ({ ...prev, ...patch })),
     externalValid,

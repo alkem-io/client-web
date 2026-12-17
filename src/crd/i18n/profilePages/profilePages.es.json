@@ -226,6 +226,8 @@
     "addCallout": "Añadir",
     "lastUpdated": "Última actualización:",
     "never": "Nunca",
+    "refreshInProgress": "Actualización en curso",
+    "checkStatus": "Comprobar estado",
     "description": {
       "edit": "Editar descripción",
       "empty": "Este Virtual Contributor se basa en su propia colección curada de documentos, texto y enlaces.",

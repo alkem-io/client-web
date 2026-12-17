@@ -65,8 +65,10 @@ export const mapPendingInvitationToCardData = (
     spaceName: space.about.displayName ?? '',
     spaceAvatarUrl: aboutImage(space.about, 'card')?.uri,
     senderName: invitation.createdBy?.about?.displayName ?? '',
-    organizationName:
-      invitation.actor?.actorType === 'organization' ? (invitation.actor.about?.displayName ?? undefined) : undefined,
+    invitedActorName:
+      invitation.actor?.actorType === 'organization' || invitation.actor?.actorType === 'virtual_contributor'
+        ? (invitation.actor.about?.displayName ?? undefined)
+        : undefined,
     welcomeMessageExcerpt: invitation.message ? truncate(invitation.message, 100) : undefined,
     timeElapsed: formatTimeElapsed(invitation.createdAt, t),
     color: pickColorFromId(space.id),

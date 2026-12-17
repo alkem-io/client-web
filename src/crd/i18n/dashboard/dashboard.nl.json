@@ -233,7 +233,9 @@
       },
       "pendingLabel": "In behandeling",
       "invitedBy": "Uitgenodigd door {{name}}"
-    }
+    },
+    "vcAccepted": "Uitnodiging geaccepteerd.",
+    "vcInvitationTitle": "Nodig {{name}} uit voor {{space}}"
   },
   "nonActivity": {
     "sections": {

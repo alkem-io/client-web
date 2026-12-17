@@ -54,7 +54,8 @@
         "previewAriaLabel": "Preview {{name}}",
         "searchAriaLabel": "Search for virtual contributors by name",
         "noResultsLabel": "No matching virtual contributors",
-        "loadingLabel": "Loading virtual contributors…"
+        "loadingLabel": "Loading virtual contributors…",
+        "lookupError": "Could not load Virtual Contributors."
       },
       "resultsSummary_one": "{{count}} invitation processed for {{spaceName}}.",
       "resultsSummary_other": "{{count}} invitations processed for {{spaceName}}.",

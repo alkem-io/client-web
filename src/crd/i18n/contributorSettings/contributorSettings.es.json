@@ -16,11 +16,11 @@
       "paths": {
         "writtenKnowledge": {
           "title": "Conocimiento escrito",
-          "subtitle": "Añade publicaciones y documentos"
+          "subtitle": "Escribe texto en publicaciones"
         },
         "existingSpace": {
           "title": "Space existente",
-          "subtitle": "Usa un Space al que tengas acceso"
+          "subtitle": "Usa un espacio público que puedas leer"
         },
         "external": {
           "title": "IA externa",
@@ -29,13 +29,13 @@
       }
     },
     "addKnowledge": {
-      "intro": "¿Qué conocimiento quieres que tenga tu Virtual Contributor? Escríbelo en posts o súbelo en documentos. Podrás actualizar, añadir y eliminar contenido más adelante.",
+      "intro": "Solo se indexa el texto que escribes en las publicaciones. Escribe el conocimiento que debe usar tu Virtual Contributor en los títulos y el contenido de las publicaciones. Podrás actualizar, añadir y eliminar contenido más adelante.",
       "postsTitle": "Publicaciones",
       "postTitle": "Título",
       "postDescription": "Contenido",
       "removePost": "Eliminar publicación",
       "addPost": "Añadir publicación",
-      "documentsTitle": "Documentos",
+      "documentsTitle": "Enlaces de referencia y archivos adjuntos",
       "documentName": "Nombre",
       "documentUrl": "URL",
       "attachDocument": "Adjuntar archivo",
@@ -43,21 +43,22 @@
       "addDocument": "Añadir documento",
       "exampleTitle": "Ejemplo: Acerca de Alkemio",
       "exampleDescription": "Consejo: Crea un texto estructurado y específico, por ejemplo:\n\n<strong>Antecedentes</strong>\n\nAlkemio, fundada en 2020, nació de la frustración por el lento progreso en los desafíos relacionados con el COVID y el reconocimiento de los numerosos desafíos de rápido movimiento a los que nos enfrentamos diariamente.\n\n<strong>Gobernanza</strong>\n\nPara mantener la confianza y realizar nuestra visión a largo plazo, hemos adoptado la Propiedad de Administradores como nuestra estructura de grupo central. La propiedad de administradores es...\n",
-      "initialDocuments": "Enlaces y documentos iniciales"
+      "initialDocuments": "Enlaces y documentos iniciales",
+      "referencesHelp": "Los enlaces de referencia y los archivos adjuntos siguen disponibles como referencias, pero el colaborador virtual no lee su contenido. Para utilizar esa información, copia el texto relevante en el título y el contenido de una publicación."
     },
     "existingSpace": {
-      "intro": "Elige un Space para usarlo como cuerpo de conocimiento.",
-      "empty": "No hay Spaces disponibles."
+      "intro": "Solo se pueden vincular espacios públicos como fuentes de conocimiento. Solo se indexa el contenido público. Si tu fuente es restringida, elige un espacio público o vuelve atrás y escribe el conocimiento.",
+      "empty": "Esta cuenta no tiene espacios públicos que puedas leer. Los espacios restringidos no se pueden vincular, aunque seas miembro. Para continuar, elige un espacio público o vuelve atrás y escribe el conocimiento."
     },
     "external": {
       "intro": "Conecta un proveedor de IA externo.",
       "engine": "Proveedor",
       "apiKey": "Clave API",
-      "assistantId": "ID del asistente",
       "engines": {
         "genericOpenai": "OpenAI",
         "openaiAssistant": "OpenAI Assistant"
-      }
+      },
+      "instructions": "Instrucciones"
     },
     "chooseCommunity": {
       "intro": "Añade tu Virtual Contributor a una comunidad, u omítelo por ahora.",
@@ -1090,7 +1091,8 @@
       "acceptInvitationConfirmTitle": "¿Aceptar invitación?",
       "acceptInvitationConfirmBody": "¿Aceptar la invitación para unirse a {{name}}?",
       "acceptInvitationConfirmAction": "Aceptar",
-      "invitationNoLongerAvailable": "Esta invitación ya no está disponible."
+      "invitationNoLongerAvailable": "Esta invitación ya no está disponible.",
+      "accepted": "Invitación aceptada."
     },
     "visibility": {
       "title": "Visibilidad",
@@ -1111,7 +1113,12 @@
       "privacyToggleHelper": "Cuando está activado, el contenido subyacente se oculta a los usuarios sin acceso.",
       "refreshLabel": "Actualizar conocimiento",
       "lastUpdated": "Última actualización:",
-      "never": "nunca"
+      "never": "nunca",
+      "refreshQueued": "Actualización de conocimientos en cola. La finalización se registrará tras el procesamiento.",
+      "linkedRefreshHelp": "Después de editar el espacio vinculado o cambiar quién puede leerlo, confirma que sea público, selecciona Actualizar conocimiento y espera a que cambie la hora de Última actualización antes de volver a intentarlo. La actualización se realiza en segundo plano.",
+      "refreshInProgress": "Actualización en curso",
+      "refreshSubmitting": "Poniendo la actualización en cola…",
+      "checkStatus": "Comprobar estado"
     },
     "prompt": {
       "title": "Prompt",
@@ -1123,8 +1130,13 @@
       "apiKeyLabel": "Clave API",
       "apiKeyPlaceholder": "Introduce una nueva clave API",
       "apiKeyHelper": "Las claves existentes nunca se devuelven. Deja en blanco para mantener la clave actual.",
-      "assistantIdLabel": "ID del asistente",
-      "modelLabel": "Modelo"
+      "modelLabel": "Modelo",
+      "providerDefault": "Predeterminado del proveedor",
+      "otherModel": "Otro…",
+      "customModelLabel": "ID del modelo",
+      "customModelInvalid": "Usa de 1 a 64 letras, dígitos, puntos, guiones, guiones bajos o dos puntos.",
+      "retiredAssistant": "El asistente retirado {{id}} no puede responder. Guarda las instrucciones y elige un modelo; después migra explícitamente y guarda la configuración.",
+      "migrateAssistant": "Migrar a modelo e instrucciones"
     }
   },
   "shared": {

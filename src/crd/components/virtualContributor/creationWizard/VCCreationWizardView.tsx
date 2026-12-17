@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { type ImageCropConfig, ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
+import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
+import { VcModelSelect } from '@/crd/components/virtualContributor/VcModelSelect';
 import { MarkdownEditor } from '@/crd/forms/markdown/MarkdownEditor';
 import { RowAttachFileButton } from '@/crd/forms/references/RowAttachFileButton';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
@@ -13,6 +15,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/crd/primitives/input';
 import { Label } from '@/crd/primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/crd/primitives/select';
+import { Textarea } from '@/crd/primitives/textarea';
 import type {
   VCCreationWizardViewProps,
   VcWizardDocument,
@@ -86,7 +89,8 @@ function WizardFooter(props: VCCreationWizardViewProps) {
         </Button>
       );
     case 'addKnowledge': {
-      const postsValid = props.posts.length > 0 && props.posts.every(p => p.title.trim().length >= 3);
+      const postsValid =
+        props.posts.length > 0 && props.posts.every(p => p.title.trim().length >= 3 && p.description.trim().length > 0);
       return (
         <>
           <Button type="button" variant="ghost" onClick={props.onBack}>
@@ -305,6 +309,10 @@ function AddKnowledgeStep(props: VCCreationWizardViewProps) {
 
       <section className="flex flex-col gap-2">
         <span className="text-body-emphasis">{t('wizard.addKnowledge.postsTitle')}</span>
+        <div className="rounded-lg border border-dashed p-3 text-caption text-muted-foreground">
+          <p className="text-caption font-semibold">{t('wizard.addKnowledge.exampleTitle')}</p>
+          <MarkdownContent content={t('wizard.addKnowledge.exampleDescription')} />
+        </div>
         {props.posts.map((post, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: list rows have no stable id
           <div key={i} className="flex flex-col gap-2 rounded-lg border bg-card p-3">
@@ -350,6 +358,7 @@ function AddKnowledgeStep(props: VCCreationWizardViewProps) {
 
       <section className="flex flex-col gap-2">
         <span className="text-body-emphasis">{t('wizard.addKnowledge.documentsTitle')}</span>
+        <p className="text-body text-muted-foreground">{t('wizard.addKnowledge.referencesHelp')}</p>
         {props.documents.map((doc, i) => (
           <div key={doc.id} className="flex items-center gap-2 rounded-lg border bg-card p-3">
             <Input
@@ -473,7 +482,7 @@ function ExternalProviderStep(props: VCCreationWizardViewProps) {
         </Select>
       </Field>
 
-      <Field label={t('wizard.external.apiKey')} required={true}>
+      <Field label={t('wizard.external.apiKey')} required={externalConfig.engine === 'openaiAssistant'}>
         <Input
           type="password"
           value={externalConfig.apiKey}
@@ -482,15 +491,24 @@ function ExternalProviderStep(props: VCCreationWizardViewProps) {
         />
       </Field>
 
-      {externalConfig.engine === 'openaiAssistant' && (
-        <Field label={t('wizard.external.assistantId')} required={true}>
-          <Input
-            value={externalConfig.assistantId}
-            onChange={e => props.onChangeExternalConfig({ assistantId: e.target.value })}
-            aria-label={t('wizard.external.assistantId')}
-          />
-        </Field>
-      )}
+      <Field label={t('vc.externalConfig.modelLabel')}>
+        <VcModelSelect
+          id="vc-wizard-model"
+          options={props.modelOptions}
+          choice={externalConfig.model}
+          onChangeChoice={model => props.onChangeExternalConfig({ model })}
+          customModel={externalConfig.customModel}
+          onChangeCustomModel={customModel => props.onChangeExternalConfig({ customModel })}
+          customModelError={props.customModelError}
+        />
+      </Field>
+      <Field label={t('wizard.external.instructions')} required={externalConfig.engine === 'openaiAssistant'}>
+        <Textarea
+          value={externalConfig.instructions}
+          onChange={event => props.onChangeExternalConfig({ instructions: event.target.value })}
+          aria-label={t('wizard.external.instructions')}
+        />
+      </Field>
 
       {props.comingSoonSlot}
     </div>
