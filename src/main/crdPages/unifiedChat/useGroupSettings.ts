@@ -36,6 +36,14 @@ export const useGroupSettings = (
   const [updateError, setUpdateError] = useState<string | null>();
   const userId = client?.getUserId();
   const roomId = client && conversationId ? nativeMatrixId(conversationId, '!', client) : undefined;
+  const dialogSession = useRef<{ client: typeof client; roomId: typeof roomId }>();
+  useEffect(
+    () => () => {
+      const session = dialogSession.current;
+      if (session?.client === client && session?.roomId === roomId) dialogSession.current = undefined;
+    },
+    [client, roomId]
+  );
   const readLevels = () => {
     if (!open || !client || !roomId) return undefined;
     return client
@@ -60,8 +68,10 @@ export const useGroupSettings = (
   const canChangeAvatar = mayEditState(levels, EventType.RoomAvatar);
   const canRemoveMember = hasPower(levels, levels?.kick ?? 50);
 
-  const reportUpdateError = (error: unknown) =>
+  const reportUpdateError = (session: (typeof dialogSession)['current'], error: unknown) => {
+    if (!session || dialogSession.current !== session) return;
     setUpdateError(error instanceof MatrixError && typeof error.data.error === 'string' ? error.data.error : null);
+  };
 
   // The name as edited so far, re-seeded whenever the dialog (re)opens for a conversation.
   const [name, setName] = useState(initial.displayName);
@@ -142,7 +152,8 @@ export const useGroupSettings = (
     const member = nativeMatrixId(userId, '@', client);
     if (!member) throw new Error('Invalid Matrix member');
     setUpdateError(undefined);
-    await client.kick(roomId, member).catch(reportUpdateError);
+    const session = dialogSession.current;
+    await client.kick(roomId, member).catch(error => reportUpdateError(session, error));
   };
 
   const onAvatarFileSelected = (file: File) => {
@@ -192,30 +203,33 @@ export const useGroupSettings = (
     const { client, roomId } = groupRoom();
     setUpdateError(undefined);
     setSaving(true);
+    const session = dialogSession.current;
     try {
       if (rename) await client.setRoomName(roomId, name);
       if (avatar) await client.sendStateEvent(roomId, EventType.RoomAvatar, { url: avatar.mxc });
-      setOpen(false);
+      if (session === dialogSession.current) onOpenChange(false);
     } catch (error) {
-      reportUpdateError(error);
+      reportUpdateError(session, error);
     } finally {
-      setSaving(false);
+      if (session === dialogSession.current) setSaving(false);
     }
   };
 
-  const openDialog = () => {
-    clearSearch();
-    setUpdateError(undefined);
-    setOpen(true);
-  };
-
   const onOpenChange = (next: boolean) => {
+    dialogSession.current = next ? { client, roomId } : undefined;
+    setUpdateError(undefined);
+    setSaving(false);
     setOpen(next);
     if (!next) {
       clearSearch();
       setCropOpen(false);
       setCropFile(undefined);
     }
+  };
+
+  const openDialog = () => {
+    clearSearch();
+    onOpenChange(true);
   };
 
   const avatarUrl = avatar?.preview ?? initial.avatarUrl;

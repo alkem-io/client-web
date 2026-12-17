@@ -57,6 +57,24 @@ test('adds and removes group participants through the room Matrix routes', async
   expect(client.kick).toHaveBeenCalledExactlyOnceWith(mxid, `@${member}:hs.example`);
 });
 
+test('a late removal refusal cannot surface after settings is closed and reopened', async () => {
+  const request = Promise.withResolvers<unknown>();
+  client.kick.mockReturnValueOnce(request.promise);
+  const { result } = renderHook(() => useGroupSettings(room, [], initial));
+  act(() => result.current.openDialog());
+  const removal = result.current.onRemoveMember?.(member);
+
+  act(() => result.current.onOpenChange(false));
+  act(() => result.current.openDialog());
+  await act(async () => {
+    request.reject(new Error('Removal refused'));
+    await removal;
+  });
+
+  expect(result.current.open).toBe(true);
+  expect(result.current.updateError).toBeUndefined();
+});
+
 test('stages the cropped avatar and applies native name and avatar only on Save', async () => {
   const { result } = renderHook(() => useGroupSettings(room, [], initial));
   const file = new File(['image'], 'avatar.png', { type: 'image/png' });
