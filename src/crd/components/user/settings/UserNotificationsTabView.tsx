@@ -1,7 +1,6 @@
 import { Bell, Info, Mail, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { SoundSet } from '@/core/sound/soundPlayer';
 import { SettingsSection, type SettingsSectionIconColor } from '@/crd/components/common/SettingsSection';
 import { Label } from '@/crd/primitives/label';
 import { RadioGroup, RadioGroupItem } from '@/crd/primitives/radio-group';
@@ -37,6 +36,9 @@ export type NotificationGroupData = {
 /** The two independent sound preferences. A plain string-literal union so the
  * consumer's toggle handler is typed end-to-end and needs no cast. */
 export type SoundSettingKey = 'chatMessage' | 'inAppNotification';
+
+/** The sound style the user picks; the integration layer maps it to the sound player's set. */
+export type SoundSetOption = 'subtle' | 'clear';
 
 export type SoundRowData = {
   property: SoundSettingKey;
@@ -86,8 +88,8 @@ export type UserNotificationsTabViewProps = {
   onToggleSound: (property: SoundSettingKey, next: boolean) => void;
 
   /** Which set of sounds plays; kept in this browser, not on the server. */
-  soundSet: SoundSet;
-  onSoundSetChange: (soundSet: SoundSet) => void;
+  soundSet: SoundSetOption;
+  onSoundSetChange: (soundSet: SoundSetOption) => void;
 };
 
 /**
@@ -144,7 +146,7 @@ export function UserNotificationsTabView(props: UserNotificationsTabViewProps) {
 
 // ─── Sounds group (single-switch rows, then the sound set) ───────────────
 
-const SOUND_SETS: SoundSet[] = ['subtle', 'clear'];
+const SOUND_SETS: SoundSetOption[] = ['subtle', 'clear'];
 
 function SoundGroupSection({
   group,
@@ -154,8 +156,8 @@ function SoundGroupSection({
 }: {
   group: SoundGroupData;
   onToggle: (property: SoundSettingKey, next: boolean) => void;
-  soundSet: SoundSet;
-  onSoundSetChange: (soundSet: SoundSet) => void;
+  soundSet: SoundSetOption;
+  onSoundSetChange: (soundSet: SoundSetOption) => void;
 }) {
   const { t } = useTranslation(NS);
   const labelId = `${group.groupId}-sound-set-label`;
@@ -179,7 +181,7 @@ function SoundGroupSection({
           <RadioGroup
             aria-labelledby={labelId}
             value={soundSet}
-            onValueChange={value => onSoundSetChange(value as SoundSet)}
+            onValueChange={value => onSoundSetChange(value as SoundSetOption)}
             className="flex flex-wrap gap-4"
           >
             {SOUND_SETS.map(option => {
