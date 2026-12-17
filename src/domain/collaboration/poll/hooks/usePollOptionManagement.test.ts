@@ -2,11 +2,13 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { usePollOptionManagement } from './usePollOptionManagement';
 
+const mockReadPost = vi.fn();
 const mockAddPollOption = vi.fn().mockResolvedValue({ data: {} });
 const mockUpdatePollOptions = vi.fn().mockResolvedValue({ data: {} });
 const mutationHookOptions = vi.fn();
 
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', () => ({
+  usePostDetailLazyQuery: () => [mockReadPost, { loading: false }],
   usePollAddOptionMutation: (options: unknown) => {
     mutationHookOptions(options);
     return [mockAddPollOption, { loading: false }];

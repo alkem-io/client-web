@@ -84,10 +84,9 @@ const signIn = async (browser: Browser, email: string): Promise<Who> => {
   const who: Who = { email, context, page, lastReceivedAt: 0 };
   page.on('request', request => {
     const headers = request.headers();
-    if (!who.headers && request.url().includes('/_matrix/') && headers['x-alkemio-client'] && headers['x-alkemio-client-instance']) {
+    if (!who.headers && request.url().includes('/_matrix/') && headers['x-alkemio-client']) {
       who.headers = {
         'X-Alkemio-Client': headers['x-alkemio-client'],
-        'X-Alkemio-Client-Instance': headers['x-alkemio-client-instance'],
       };
     }
   });
@@ -105,7 +104,7 @@ const signIn = async (browser: Browser, email: string): Promise<Who> => {
   return who;
 };
 
-/** A raw Matrix request from the signed-in page, with the session headers the client itself sent. */
+/** A raw Matrix request from the signed-in page, with the session header the client itself sent. */
 const matrix = (who: Who, method: string, path: string, body?: unknown) =>
   who.page.evaluate(
     async ({ url, method, headers, body }) => {
