@@ -381,6 +381,22 @@ describe('useConversationView — writes use the native Matrix API', () => {
     expect(sendEventMock.mock.lastCall?.[2]).toMatchObject({ 'm.mentions': { user_ids: ['@ann-id:hs'] } });
   });
 
+  it('uses a fresh transaction for an edit if the people the message mentions already change before retry', async () => {
+    vi.spyOn(matrixClient, 'makeTxnId').mockReturnValueOnce('first').mockReturnValue('second');
+    sendEventMock.mockRejectedValueOnce(new Error('connection lost'));
+    const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
+
+    await act(async () => {
+      expect(await result.current.handleSendMessage('hi @Ann', undefined, undefined, mention, '$orig', [])).toBe(false);
+      expect(
+        await result.current.handleSendMessage('hi @Ann', undefined, undefined, mention, '$orig', ['@ann-id:hs'])
+      ).toBe(true);
+    });
+
+    expect(sendEventMock.mock.calls.map(args => args[3])).toEqual(['first', 'second']);
+    expect(sendEventMock.mock.lastCall?.[2]).not.toHaveProperty('m.mentions');
+  });
+
   it('leaves the actual Matrix room and calls the completion handler only after acceptance', async () => {
     const onLeave = vi.fn();
     const { result } = renderHook(() => useConversationView(conversation, null, onLeave));

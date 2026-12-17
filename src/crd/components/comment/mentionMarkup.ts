@@ -270,8 +270,13 @@ export const draftOfMessage = (
     const bare = name.replace(/^@/, '');
     if (!bare) continue;
     let nameAt = body.indexOf(bare, from);
-    const typedBefore = formattedBody.slice(seen, match.index).split(encodedName.replace(/^@/, '')).length - 1;
-    for (let skip = typedBefore; skip > 0 && nameAt >= 0; skip--) nameAt = body.indexOf(bare, nameAt + 1);
+    // Only text a reader sees counts, never a tag's attributes such as a link's address.
+    const typedBefore =
+      formattedBody
+        .slice(seen, match.index)
+        .replace(/<[^>]*>/g, '')
+        .split(encodedName.replace(/^@/, '')).length - 1;
+    for (let skip = typedBefore; skip > 0 && nameAt >= 0; skip--) nameAt = body.indexOf(bare, nameAt + bare.length);
     if (nameAt < 0) continue;
     const at = nameAt > cursor && body[nameAt - 1] === '@' ? nameAt - 1 : nameAt;
     from = nameAt + bare.length;

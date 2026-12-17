@@ -381,18 +381,20 @@ const stripReplyFallback = (body: string): string => {
 
 const NO_RICH_TEXT: RichText = { formattedBody: undefined, mentionedUserIds: undefined, mentionsRoom: undefined };
 
+/**
+ * The HTML body and the people a message declares. A message without an HTML body still declares its
+ * people, as a mention sent before mentions were HTML does: its text links to them, and an edit of it
+ * keeps them as mentions.
+ */
 const richTextOf = (content: Record<string, unknown>): RichText => {
-  if (content.format !== 'org.matrix.custom.html' || typeof content.formatted_body !== 'string') {
-    return {};
-  }
   const mentions = (content['m.mentions'] ?? {}) as { user_ids?: unknown; room?: unknown };
-  return {
-    formattedBody: content.formatted_body,
-    mentionedUserIds: Array.isArray(mentions.user_ids)
-      ? mentions.user_ids.filter((id): id is string => typeof id === 'string')
-      : [],
-    mentionsRoom: mentions.room === true,
-  };
+  const mentionedUserIds = Array.isArray(mentions.user_ids)
+    ? mentions.user_ids.filter((id): id is string => typeof id === 'string')
+    : [];
+  if (content.format !== 'org.matrix.custom.html' || typeof content.formatted_body !== 'string') {
+    return mentionedUserIds.length > 0 ? { mentionedUserIds } : {};
+  }
+  return { formattedBody: content.formatted_body, mentionedUserIds, mentionsRoom: mentions.room === true };
 };
 
 const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | undefined => {

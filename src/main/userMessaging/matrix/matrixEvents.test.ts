@@ -286,7 +286,7 @@ describe('the html form of a message', () => {
     ]);
   });
 
-  it('carries none of them for a message without the html format', () => {
+  it('carries only the declared people for a message without the html format, so an edit keeps them', () => {
     const plain = event('m.room.message', {
       msgtype: 'm.text',
       body: 'hi [@Bob](https://x/user/bob)',
@@ -297,7 +297,7 @@ describe('the html form of a message', () => {
       {
         body: 'hi [@Bob](https://x/user/bob)',
         formattedBody: undefined,
-        mentionedUserIds: undefined,
+        mentionedUserIds: [BOB],
         mentionsRoom: undefined,
       },
     ]);

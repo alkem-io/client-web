@@ -155,7 +155,9 @@ export const useConversationView = (
       replyToEventId,
       attachmentUpload?.externalReference,
       mention?.formattedBody,
+      mention?.userIds,
       replacesEventId,
+      alreadyMentioned,
     ]);
     let attempt = pendingText.current;
     if (attempt?.key !== key) {

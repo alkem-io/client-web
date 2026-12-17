@@ -183,6 +183,18 @@ describe('draftOfMessage', () => {
     return draftOfMessage(message?.body ?? '', message?.formattedBody, toActorId);
   };
 
+  it('gives back the draft of a name typed as text that overlaps itself, or inside a link address', () => {
+    for (const draft of [
+      `JoJoJo and ${draftMention('JoJo', ANN)}`,
+      `[site][ref] and ${draftMention('Ann', ANN)}\n\n[ref]: https://example.org/@Ann`,
+    ]) {
+      const message = serializeMentions(draft, toMatrixId);
+      expect(draftOfMessage(message?.body ?? '', message?.formattedBody, toActorId)).toContain(
+        draft.includes('JoJo') ? `JoJoJo and ${draftMention('JoJo', ANN)}` : `and ${draftMention('Ann', ANN)}`
+      );
+    }
+  });
+
   it('writes body text that reads as a mention token so that it is sent as the link it is', () => {
     const draft = draftOfMessage('hi [@Ann](https://alkem.io/user/ann)', undefined, toActorId);
     expect(draft).toBe('hi [\\@Ann](https://alkem.io/user/ann)');
