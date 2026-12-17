@@ -40,6 +40,7 @@
     "nameHint": "Sin nombre, el grupo muestra los nombres de sus miembros",
     "nameLengthError": "Usa de 3 a 128 caracteres o déjalo vacío",
     "updateError": "No se pudieron actualizar los ajustes del grupo.",
+    "unavailableChanges": "Ya no tienes permiso para guardar algunos cambios. Descártalos para continuar.",
     "members": "Miembros",
     "addPlaceholder": "Añadir personas…",
     "noResults": "No se encontraron personas",

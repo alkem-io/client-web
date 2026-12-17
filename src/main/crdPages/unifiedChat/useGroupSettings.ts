@@ -36,29 +36,29 @@ export const useGroupSettings = (
   const [updateError, setUpdateError] = useState<string | null>();
   const userId = client?.getUserId();
   const roomId = client && conversationId ? nativeMatrixId(conversationId, '!', client) : undefined;
-  const levels = useSyncExternalStore(
-    listener => {
-      if (!open || !client || !roomId) return () => {};
-      client.on(ClientEvent.Room, listener);
-      client.on(RoomStateEvent.Update, listener);
-      return () => {
-        client.off(ClientEvent.Room, listener);
-        client.off(RoomStateEvent.Update, listener);
-      };
-    },
-    () => {
-      if (!open || !client || !roomId) return undefined;
-      return client
-        .getRoom(roomId)
-        ?.currentState.getStateEvents(EventType.RoomPowerLevels, '')
-        ?.getContent<IPowerLevelsContent>();
-    }
-  );
-  const power = levels && userId ? (levels.users?.[userId] ?? levels.users_default ?? 0) : -Infinity;
-  const stateDefault = levels?.state_default ?? 50;
-  const canRename = power >= (levels?.events?.[EventType.RoomName] ?? stateDefault);
-  const canChangeAvatar = power >= (levels?.events?.[EventType.RoomAvatar] ?? stateDefault);
-  const canRemoveMember = power >= (levels?.kick ?? 50);
+  const readLevels = () => {
+    if (!open || !client || !roomId) return undefined;
+    return client
+      .getRoom(roomId)
+      ?.currentState.getStateEvents(EventType.RoomPowerLevels, '')
+      ?.getContent<IPowerLevelsContent>();
+  };
+  const levels = useSyncExternalStore(listener => {
+    if (!open || !client || !roomId) return () => {};
+    client.on(ClientEvent.Room, listener);
+    client.on(RoomStateEvent.Update, listener);
+    return () => {
+      client.off(ClientEvent.Room, listener);
+      client.off(RoomStateEvent.Update, listener);
+    };
+  }, readLevels);
+  const hasPower = (current: IPowerLevelsContent | undefined, required: number) =>
+    Boolean(current && userId && (current.users?.[userId] ?? current.users_default ?? 0) >= required);
+  const mayEditState = (current: IPowerLevelsContent | undefined, event: EventType) =>
+    hasPower(current, current?.events?.[event] ?? current?.state_default ?? 50);
+  const canRename = mayEditState(levels, EventType.RoomName);
+  const canChangeAvatar = mayEditState(levels, EventType.RoomAvatar);
+  const canRemoveMember = hasPower(levels, levels?.kick ?? 50);
 
   const reportUpdateError = (error: unknown) =>
     setUpdateError(error instanceof MatrixError && typeof error.data.error === 'string' ? error.data.error : null);
@@ -75,6 +75,15 @@ export const useGroupSettings = (
   const avatarUpload = useRef<AbortController>(undefined);
   const [cropFile, setCropFile] = useState<File>();
   const [cropOpen, setCropOpen] = useState(false);
+  const discardName = !canRename && name.trim() !== initial.displayName.trim();
+  const discardAvatar = !canChangeAvatar && Boolean(avatar);
+
+  useEffect(() => {
+    if (canChangeAvatar) return;
+    avatarUpload.current?.abort();
+    setCropOpen(false);
+    setCropFile(undefined);
+  }, [canChangeAvatar]);
 
   const searchPending = searchQuery.trim() !== terms;
   const {
@@ -142,6 +151,7 @@ export const useGroupSettings = (
   };
 
   const onCropSave = async (file: File) => {
+    if (!mayEditState(readLevels(), EventType.RoomAvatar)) return;
     const { client } = groupRoom();
     avatarUpload.current?.abort();
     const upload = new AbortController();
@@ -149,7 +159,7 @@ export const useGroupSettings = (
     setUploadingAvatar(true);
     try {
       const mxc = await uploadNativeRoomMedia(client, file, upload.signal);
-      if (upload.signal.aborted) return;
+      if (upload.signal.aborted || !mayEditState(readLevels(), EventType.RoomAvatar)) return;
       setAvatar({ mxc, preview: URL.createObjectURL(file) });
       setCropOpen(false);
       setCropFile(undefined);
@@ -170,12 +180,20 @@ export const useGroupSettings = (
   };
 
   const onSave = async (displayName: string) => {
-    const { client, roomId } = groupRoom();
     const name = displayName.trim();
+    const rename = name !== initial.displayName.trim();
+    const currentLevels = readLevels();
+    if (
+      (rename && !mayEditState(currentLevels, EventType.RoomName)) ||
+      (avatar && !mayEditState(currentLevels, EventType.RoomAvatar))
+    ) {
+      return;
+    }
+    const { client, roomId } = groupRoom();
     setUpdateError(undefined);
     setSaving(true);
     try {
-      if (name !== initial.displayName) await client.setRoomName(roomId, name);
+      if (rename) await client.setRoomName(roomId, name);
       if (avatar) await client.sendStateEvent(roomId, EventType.RoomAvatar, { url: avatar.mxc });
       setOpen(false);
     } catch (error) {
@@ -216,6 +234,13 @@ export const useGroupSettings = (
     onNameChange: canRename ? setName : undefined,
     nameIssue: canRename ? groupNameIssue(name) : undefined,
     onSave: canRename || canChangeAvatar ? onSave : undefined,
+    onDiscardUnavailableChanges:
+      discardName || discardAvatar
+        ? () => {
+            if (discardName) setName(initial.displayName);
+            if (discardAvatar) setAvatar(undefined);
+          }
+        : undefined,
     updateError,
     saving,
     // avatar

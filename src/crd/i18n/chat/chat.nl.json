@@ -40,6 +40,7 @@
     "nameHint": "Zonder naam toont de groep de namen van de leden",
     "nameLengthError": "Gebruik 3 tot 128 tekens, of laat het leeg",
     "updateError": "De groepsinstellingen konden niet worden bijgewerkt.",
+    "unavailableChanges": "Je hebt geen toestemming meer om sommige wijzigingen op te slaan. Verwijder deze wijzigingen om door te gaan.",
     "members": "Leden",
     "addPlaceholder": "Mensen toevoegen…",
     "noResults": "Geen mensen gevonden",

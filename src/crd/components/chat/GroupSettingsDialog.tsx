@@ -34,6 +34,7 @@ type GroupSettingsDialogProps = {
   onRemoveMember?: (userId: string) => void;
   onLeaveGroup: () => void;
   onSave?: (displayName: string) => void;
+  onDiscardUnavailableChanges?: () => void;
   saving?: boolean;
   updateError?: string | null;
 };
@@ -57,14 +58,15 @@ export function GroupSettingsDialog({
   onRemoveMember,
   onLeaveGroup,
   onSave,
+  onDiscardUnavailableChanges,
   saving,
   updateError,
 }: GroupSettingsDialogProps) {
-  const { t } = useTranslation('crd-chat');
+  const { t } = useTranslation(['crd-chat', 'crd-common']);
   const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
 
-  const isDirty = name.trim() !== displayName || Boolean(avatarDirty);
+  const isDirty = name.trim() !== displayName.trim() || Boolean(avatarDirty);
 
   const nameNoteId = useId();
   const nameError = nameIssue ? t('group.nameLengthError') : undefined;
@@ -96,7 +98,7 @@ export function GroupSettingsDialog({
                 <span className="text-body-emphasis">{t('group.nameLabel')}</span>
                 <Input
                   id="crd-group-name"
-                  value={onNameChange ? name : displayName}
+                  value={name}
                   readOnly={!onNameChange}
                   onChange={event => onNameChange?.(event.target.value)}
                   aria-invalid={Boolean(nameError) || undefined}
@@ -166,6 +168,16 @@ export function GroupSettingsDialog({
               </ul>
             </div>
 
+            {onDiscardUnavailableChanges && (
+              <div>
+                <p role="alert" className="text-caption text-destructive">
+                  {t('group.unavailableChanges')}
+                </p>
+                <Button variant="ghost" onClick={onDiscardUnavailableChanges} disabled={saving}>
+                  {t('crd-common:unsavedChanges.discard')}
+                </Button>
+              </div>
+            )}
             {updateError !== undefined && (
               <p role="alert" className="text-caption text-destructive">
                 {updateError || t('group.updateError')}
@@ -181,8 +193,8 @@ export function GroupSettingsDialog({
                 </Button>
                 {onSave && (
                   <Button
-                    onClick={() => onSave(onNameChange ? name : displayName)}
-                    disabled={saving || Boolean(nameIssue)}
+                    onClick={() => onSave(name)}
+                    disabled={saving || Boolean(nameIssue || onDiscardUnavailableChanges)}
                     aria-busy={saving}
                   >
                     {t('group.save')}

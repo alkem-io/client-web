@@ -40,6 +40,7 @@
     "nameHint": "Ohne Namen zeigt die Gruppe die Namen ihrer Mitglieder",
     "nameLengthError": "Verwende 3 bis 128 Zeichen oder lass das Feld leer",
     "updateError": "Die Gruppeneinstellungen konnten nicht aktualisiert werden.",
+    "unavailableChanges": "Du hast keine Berechtigung mehr, einige Änderungen zu speichern. Verwirf diese Änderungen, um fortzufahren.",
     "members": "Mitglieder",
     "addPlaceholder": "Personen hinzufügen…",
     "noResults": "Keine Personen gefunden",

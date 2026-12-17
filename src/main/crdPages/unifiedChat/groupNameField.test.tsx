@@ -100,6 +100,7 @@ describe('the group name field, wired to the group settings', () => {
           onRemoveMember={settings.onRemoveMember}
           onLeaveGroup={vi.fn()}
           onSave={settings.onSave}
+          onDiscardUnavailableChanges={settings.onDiscardUnavailableChanges}
           updateError={settings.updateError}
           saving={settings.saving}
         />
@@ -190,6 +191,45 @@ describe('the group name field, wired to the group settings', () => {
     expect(screen.getByLabelText('group.nameLabel')).toHaveAttribute('readonly');
     expect(screen.queryByRole('button', { name: 'group.save' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'group.removeMemberAria' })).not.toBeInTheDocument();
+  });
+
+  test('retains the edited name until it is discarded after rename permission is lost', async () => {
+    const { field, save, type } = await renderName({ displayName: ' Team ' });
+    type('New team name');
+    await press('stage photo');
+
+    getContent.mockReturnValue({ state_default: 50, users_default: 0, events: { 'm.room.avatar': 0 } });
+    await act(async () => on.mock.calls.find(([event]) => event === 'RoomState.update')?.[1]());
+    expect(field).toHaveValue('New team name');
+    expect(field).toHaveAttribute('readonly');
+    expect(save).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'crd-common:unsavedChanges.discard' }));
+    expect(field).toHaveValue(' Team ');
+    expect(save).toBeEnabled();
+    await act(async () => save.click());
+    expect(client.setRoomName).not.toHaveBeenCalled();
+    expect(client.sendStateEvent).toHaveBeenCalledExactlyOnceWith(mxid, 'm.room.avatar', {
+      url: 'mxc://hs.example/avatar',
+    });
+  });
+
+  test('keeps the name edit when discarding a photo the member can no longer change', async () => {
+    const { save, type } = await renderName();
+    type('New team name');
+    await press('stage photo');
+
+    getContent.mockReturnValue({ state_default: 50, users_default: 0, events: { 'm.room.name': 0 } });
+    await act(async () => on.mock.calls.find(([event]) => event === 'RoomState.update')?.[1]());
+    expect(save).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'crd-common:unsavedChanges.discard' }));
+    // A crop callback that arrives after permission was lost cannot stage another photo.
+    await press('stage photo');
+    expect(save).toBeEnabled();
+    await act(async () => save.click());
+    expect(client.setRoomName).toHaveBeenCalledExactlyOnceWith(mxid, 'New team name');
+    expect(client.sendStateEvent).not.toHaveBeenCalled();
   });
 
   test('shows a server refusal inside the open settings dialog', async () => {

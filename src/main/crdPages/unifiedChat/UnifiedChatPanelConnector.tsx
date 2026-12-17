@@ -727,6 +727,7 @@ export const UnifiedChatPanelConnector = ({
         onRemoveMember={groupSettings.onRemoveMember}
         onLeaveGroup={handleLeaveGroupConfirmed}
         onSave={groupSettings.onSave}
+        onDiscardUnavailableChanges={groupSettings.onDiscardUnavailableChanges}
         updateError={groupSettings.updateError}
         saving={groupSettings.saving}
       />

@@ -40,6 +40,7 @@
     "nameHint": "Without a name, the group shows its members' names",
     "nameLengthError": "Use 3 to 128 characters, or leave it empty",
     "updateError": "Could not update group settings.",
+    "unavailableChanges": "You no longer have permission to save some changes. Discard those changes to continue.",
     "members": "Members",
     "addPlaceholder": "Add people…",
     "noResults": "No people found",
