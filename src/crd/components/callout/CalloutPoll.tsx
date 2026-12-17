@@ -237,7 +237,7 @@ export function CalloutPoll({
   const [customOptionActive, setCustomOptionActive] = useState(false);
   // A cast vote locks the options: it is changed by removing it and voting again.
   const locked = isClosed || !canVote || hasVoted;
-  // Adding an option votes for it, so the row goes with the lock.
+  // An added option becomes part of the vote, so the row goes with the lock.
   const canAddOption = showAddCustomOption && !locked;
 
   const handleCustomOptionSubmit = (text: string) => {

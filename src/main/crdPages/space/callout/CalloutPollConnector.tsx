@@ -223,10 +223,14 @@ function CalloutPollConnectorInner({ poll }: { poll: PollDetailsModel }) {
       const newOption = updatedPoll.options.find(o => !currentOptionIds.has(o.id));
       if (!newOption) return;
 
-      setAddingOptionStatus('voting');
+      if (!isSingleChoice) {
+        // Ticked like any other option: saving it at once would lock the poll before the voter is done.
+        handleChange([...selectedOptionIdsRef.current, newOption.id]);
+        return;
+      }
 
-      const voteOptionIds = isSingleChoice ? [newOption.id] : [...selectedOptionIdsRef.current, newOption.id];
-      await castVote(voteOptionIds);
+      setAddingOptionStatus('voting');
+      await castVote([newOption.id]);
       setVoteRevoked(false);
     } catch (err) {
       handleError(err as ApolloError);
