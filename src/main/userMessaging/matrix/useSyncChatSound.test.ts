@@ -8,7 +8,12 @@ const harness = vi.hoisted(() => ({
   selectedRoomId: null as string | null,
   platformRoles: [] as string[],
   callsConfigured: true,
-  alkemioRoomIdFor: vi.fn((matrixRoomId: string) => (matrixRoomId === '!conv' ? 'alk-conv' : undefined)),
+  alkemioRoomIdFor: vi.fn((matrixRoomId: string) =>
+    new Map([
+      ['!conv', 'alk-conv'],
+      ['!second', 'alk-second'],
+    ]).get(matrixRoomId)
+  ),
   summaries: new Map<string, { muted: boolean }>(),
   summaryListeners: new Set<() => void>(),
 }));
@@ -61,7 +66,7 @@ const live = { liveEvent: true };
 
 describe('useSyncChatSound', () => {
   beforeEach(() => {
-    harness.playSound.mockClear();
+    harness.playSound.mockReset().mockReturnValue(true);
     localStorage.clear();
     harness.selectedRoomId = null;
     harness.platformRoles = [];
@@ -251,6 +256,30 @@ describe('useSyncChatSound', () => {
       client.emit('Room.tags', {}, room);
     }
 
+    expect(harness.stopSound).toHaveBeenCalledExactlyOnceWith('call');
+  });
+
+  it('keeps the active ring tied to the audible call when another ring is debounced', () => {
+    const client = makeClient(true);
+    harness.client = client;
+    harness.platformRoles = ['feature-beta-tester'];
+    harness.playSound.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    renderHook(() => useSyncChatSound());
+    harness.stopSound.mockClear();
+    const callStarted = {
+      getType: () => 'org.matrix.msc4075.rtc.notification',
+      getSender: () => '@other:hs',
+      isRelation: () => false,
+    };
+
+    client.emit('Room.timeline', callStarted, { roomId: '!conv', tags: {} }, false, false, live);
+    client.emit('Room.timeline', callStarted, { roomId: '!second', tags: {} }, false, false, live);
+    harness.summaries.set('alk-second', { muted: true });
+    for (const listener of harness.summaryListeners) listener();
+    expect(harness.stopSound).not.toHaveBeenCalled();
+
+    harness.summaries.set('alk-conv', { muted: true });
+    for (const listener of harness.summaryListeners) listener();
     expect(harness.stopSound).toHaveBeenCalledExactlyOnceWith('call');
   });
 

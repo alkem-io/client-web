@@ -115,10 +115,10 @@ export const useSyncChatSound = () => {
           enabled: chatSoundEnabledRef.current && !isConversationMuted(alkemioRoomId, room),
         })
       ) {
-        if (isCallStarted) {
+        const played = playSound(isCallStarted ? 'call' : 'chat');
+        if (isCallStarted && played) {
           ringing = { room, alkemioRoomId, ringer: event.getSender() ?? '' };
         }
-        playSound(isCallStarted ? 'call' : 'chat');
       }
     };
 

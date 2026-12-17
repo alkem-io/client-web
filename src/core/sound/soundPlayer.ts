@@ -97,14 +97,16 @@ export const previewSound = (key: SoundKey): void => {
   }
 };
 
-export const playSound = (key: SoundKey): void => {
+/** Returns whether playback was requested after applying the debounce. */
+export const playSound = (key: SoundKey): boolean => {
   const now = Date.now();
   const last = lastPlayedAt[key];
   if (last !== undefined && now - last < DEBOUNCE_MS) {
-    return;
+    return false;
   }
   lastPlayedAt[key] = now;
   previewSound(key);
+  return true;
 };
 
 /** Cuts a sound short, e.g. the call sound once the call is answered; nothing happens if it is not playing. */

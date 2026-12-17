@@ -33,15 +33,15 @@ describe('soundPlayer', () => {
   it('debounces within the rolling 5s window and plays again exactly at the boundary', async () => {
     const { playSound } = await import('./soundPlayer');
 
-    playSound('chat'); // t=0 → plays
+    expect(playSound('chat')).toBe(true);
     expect(playMock).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(4999);
-    playSound('chat'); // t=4999 → skipped (4999 < 5000)
+    expect(playSound('chat')).toBe(false);
     expect(playMock).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(1);
-    playSound('chat'); // t=5000 → plays (5000 is not < 5000)
+    expect(playSound('chat')).toBe(true);
     expect(playMock).toHaveBeenCalledTimes(2);
   });
 
