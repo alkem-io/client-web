@@ -469,11 +469,16 @@ describe('edits', () => {
     ]);
   });
 
-  it('a mention sent as a link before mentions were HTML is edited as that link, never as a mention', () => {
-    const old = message('$old', 'hi [@Ann](https://alkem.io/user/ann) there', true);
+  it('a mention sent as a link before mentions were HTML is edited as a mention of the person it declares', () => {
+    const ann = '11111111-2222-3333-4444-555555555555';
+    const old: ChatMessage = {
+      ...message('$old', 'hi [@Ann](https://alkem.io/user/ann) and [@Zed](https://alkem.io/user/zed)', true),
+      mentions: { [`@${ann}:hs`]: { name: 'Ann', href: 'https://alkem.io/user/ann' } },
+    };
     renderThread({ messages: [...messages, old], mentionSearch: vi.fn() });
     act(() => renderedView().onEdit?.('$old'));
-    expect(renderedView().draft).toBe('hi [\\@Ann](https://alkem.io/user/ann) there');
+    // A link to someone the message does not declare stays a link, never an unresolvable mention.
+    expect(renderedView().draft).toBe(`hi [@Ann](${ann}) and [\\@Zed](https://alkem.io/user/zed)`);
   });
 
   it('cancelling an edit tells the host the composer changed', () => {

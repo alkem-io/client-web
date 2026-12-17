@@ -94,8 +94,18 @@ export function ConversationThread({
     // Only where the composer offers mentions: elsewhere a mention is sent as the text it reads as.
     const content = message?.content ?? '';
     const initial = view.mentionSearch
-      ? draftOfMessage(content, message?.formattedBody, userId =>
-          message?.mentions && userId in message.mentions ? actorIdOf(userId) : undefined
+      ? draftOfMessage(
+          content,
+          message?.formattedBody,
+          userId => (message?.mentions && userId in message.mentions ? actorIdOf(userId) : undefined),
+          // A mention sent before mentions were HTML is a link to the profile of a person the message declares.
+          (name, target) => {
+            const [userId] =
+              Object.entries(message?.mentions ?? {}).find(
+                ([, person]) => person && (person.href === target || person.name === name)
+              ) ?? [];
+            return userId && actorIdOf(userId);
+          }
         )
       : content;
     setEditing({ id: messageId, text: initial, initial });

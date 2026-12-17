@@ -222,8 +222,17 @@ const unescapeHtml = (text: string): string =>
         : (ENTITIES[name] ?? entity)
   );
 
-const tokensAsText = (text: string): string =>
-  replaceMentions(text, ({ name, target }) => `[\\@${escapeMentionName(name)}](${target})`);
+type OldMention = (name: string, target: string) => string | undefined;
+
+/**
+ * `text` with each part that reads as a mention token made a mention of the actor `oldMention` names for it,
+ * or else written so the composer keeps it as the link it is.
+ */
+const tokensAsText = (text: string, oldMention: OldMention): string =>
+  replaceMentions(text, ({ name, target }) => {
+    const actorId = oldMention(name, target);
+    return actorId ? `[@${escapeMentionName(name)}](${actorId})` : `[\\@${escapeMentionName(name)}](${target})`;
+  });
 
 /**
  * A sent message as the draft it is edited from: the opposite of `serializeMentions`. Each `matrix.to`
@@ -231,15 +240,16 @@ const tokensAsText = (text: string): string =>
  * reads as in `body`, after as many of the same name as were typed as text before it. The name is
  * found with or without an `@` before it, as other Matrix clients write a mention without one. A
  * mention not found in `body`, or one that cannot be read, stays the text it is. Text of `body` that reads as a
- * mention token is no mention, as in a message from before mentions were sent as HTML: it is written
- * so the composer keeps it as the link it is.
+ * mention token, as a mention sent before mentions were HTML does, is a mention of the actor `oldMention`
+ * names for its name and link, and otherwise written so the composer keeps it as the link it is.
  */
 export const draftOfMessage = (
   body: string,
   formattedBody: string | undefined,
-  toActorId: (matrixUserId: string) => string | undefined
+  toActorId: (matrixUserId: string) => string | undefined,
+  oldMention: OldMention = () => undefined
 ): string => {
-  if (!formattedBody) return tokensAsText(body);
+  if (!formattedBody) return tokensAsText(body, oldMention);
   const parts: string[] = [];
   // `cursor` is how far `body` is written into the draft; `from` and `seen` are how far `body` and
   // `formattedBody` are matched, which a mention left as text moves too.
@@ -267,8 +277,8 @@ export const draftOfMessage = (
     from = nameAt + bare.length;
     seen = match.index + anchor.length;
     if (!actorId) continue;
-    parts.push(tokensAsText(body.slice(cursor, at)), `[@${escapeMentionName(bare)}](${actorId})`);
+    parts.push(tokensAsText(body.slice(cursor, at), oldMention), `[@${escapeMentionName(bare)}](${actorId})`);
     cursor = from;
   }
-  return parts.join('') + tokensAsText(body.slice(cursor));
+  return parts.join('') + tokensAsText(body.slice(cursor), oldMention);
 };
