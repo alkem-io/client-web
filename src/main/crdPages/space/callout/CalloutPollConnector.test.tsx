@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthorizationPrivilege, PollResultsDetail, PollStatus } from '@/core/apollo/generated/graphql-schema';
+import { PollResultsDetail, PollStatus } from '@/core/apollo/generated/graphql-schema';
 import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
 import type { PollDetailsModel } from '@/domain/collaboration/poll/models/PollModels';
 import { CalloutPollConnector } from './CalloutPollConnector';
@@ -46,6 +46,7 @@ const poll = (maxResponses: number): PollDetailsModel => ({
     resultsDetail: PollResultsDetail.Full,
   },
   totalVotes: 1,
+  canVote: true,
   canSeeDetailedResults: true,
   options: [
     { id: 'opt-1', text: 'Pizza', sortOrder: 0 },
@@ -60,7 +61,6 @@ const renderConnector = (maxResponses: number) =>
       callout={
         {
           framing: { poll: poll(maxResponses) },
-          authorization: { myPrivileges: [AuthorizationPrivilege.Contribute] },
         } as unknown as CalloutDetailsModelExtended
       }
     />
@@ -81,6 +81,18 @@ const addedPost = {
     },
   },
 };
+
+describe('CalloutPollConnector — who may vote', () => {
+  it.each([true, false])("passes the server's vote verdict (%s) to the poll", canVote => {
+    render(
+      <CalloutPollConnector
+        callout={{ framing: { poll: { ...poll(0), canVote } } } as unknown as CalloutDetailsModelExtended}
+      />
+    );
+
+    expect((harness.pollProps as { canVote?: boolean }).canVote).toBe(canVote);
+  });
+});
 
 describe('CalloutPollConnector — add a custom option', () => {
   beforeEach(() => {

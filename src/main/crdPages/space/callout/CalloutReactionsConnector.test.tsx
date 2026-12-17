@@ -37,7 +37,6 @@ vi.mock('@/crd/primitives/avatar', () => ({
 }));
 
 const { CalloutReactionsConnector } = await import('./CalloutReactionsConnector');
-const { AuthorizationPrivilege } = await import('@/core/apollo/generated/graphql-schema');
 
 const baseSummary = {
   total: 2,
@@ -46,15 +45,10 @@ const baseSummary = {
   allowedEmojis: ['heart', 'rocket'],
 };
 
-describe('CalloutReactionsConnector privilege gating', () => {
+describe('CalloutReactionsConnector gating', () => {
   it('renders nothing when reactionsSummary is null (wave-2-before-wave-1 guard)', () => {
     const { container } = render(
-      <CalloutReactionsConnector
-        calloutId="callout-1"
-        reactionsSummary={null}
-        myPrivileges={[AuthorizationPrivilege.Contribute]}
-        isPublished={true}
-      />
+      <CalloutReactionsConnector calloutId="callout-1" reactionsSummary={null} canReact={true} isPublished={true} />
     );
     expect(container.firstChild).toBeNull();
   });
@@ -64,20 +58,20 @@ describe('CalloutReactionsConnector privilege gating', () => {
       <CalloutReactionsConnector
         calloutId="callout-1"
         reactionsSummary={undefined}
-        myPrivileges={[AuthorizationPrivilege.Contribute]}
+        canReact={true}
         isPublished={true}
       />
     );
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders the reactions bar with canReact=false when viewer lacks CONTRIBUTE privilege', () => {
-    // Non-contributor can see who reacted (total pill) but not add a reaction
+  it('renders the reactions bar without the picker when the server says the viewer may not react', () => {
+    // The viewer can see who reacted (total pill) but not add a reaction
     render(
       <CalloutReactionsConnector
         calloutId="callout-1"
         reactionsSummary={baseSummary}
-        myPrivileges={[]}
+        canReact={false}
         isPublished={true}
       />
     );
@@ -89,12 +83,12 @@ describe('CalloutReactionsConnector privilege gating', () => {
   });
 
   it('renders the reactions bar with canReact=false when callout is not published', () => {
-    // Even with CONTRIBUTE, a draft callout must not show the add affordance
+    // Even when the server allows reacting, a draft callout must not show the add affordance
     render(
       <CalloutReactionsConnector
         calloutId="callout-1"
         reactionsSummary={baseSummary}
-        myPrivileges={[AuthorizationPrivilege.Contribute]}
+        canReact={true}
         isPublished={false}
       />
     );
@@ -103,12 +97,12 @@ describe('CalloutReactionsConnector privilege gating', () => {
     expect(screen.queryByRole('button', { name: 'addReaction' })).not.toBeInTheDocument();
   });
 
-  it('renders the reactions bar with canReact=true when viewer has CONTRIBUTE and callout is published', () => {
+  it('renders the picker when the server says the viewer may react and the callout is published', () => {
     render(
       <CalloutReactionsConnector
         calloutId="callout-1"
         reactionsSummary={baseSummary}
-        myPrivileges={[AuthorizationPrivilege.Contribute]}
+        canReact={true}
         isPublished={true}
       />
     );

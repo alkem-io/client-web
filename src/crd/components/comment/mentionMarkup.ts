@@ -210,3 +210,80 @@ export const serializeMentions = (
   if (html.children.length === 1 && only.type === 'element' && only.tagName === 'p') html.children = only.children;
   return { body: mentionsAsPlainText(draft), formattedBody: markdownToHtml.stringify(html), userIds: [...userIds] };
 };
+
+const MENTION_ANCHOR = /<a href="https:\/\/matrix\.to\/#\/([^"/?]+)"[^>]*>([^<]*)<\/a>/g;
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const unescapeHtml = (text: string): string =>
+  text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (entity, decimal, hex, name) =>
+    decimal
+      ? String.fromCodePoint(Number(decimal))
+      : hex
+        ? String.fromCodePoint(parseInt(hex, 16))
+        : (ENTITIES[name] ?? entity)
+  );
+
+type OldMention = (name: string, target: string) => string | undefined;
+
+/**
+ * `text` with each part that reads as a mention token made a mention of the actor `oldMention` names for it,
+ * or else written so the composer keeps it as the link it is.
+ */
+const tokensAsText = (text: string, oldMention: OldMention): string =>
+  replaceMentions(text, ({ name, target }) => {
+    const actorId = oldMention(name, target);
+    return actorId ? `[@${escapeMentionName(name)}](${actorId})` : `[\\@${escapeMentionName(name)}](${target})`;
+  });
+
+/**
+ * A sent message as the draft it is edited from: the opposite of `serializeMentions`. Each `matrix.to`
+ * anchor of `formattedBody` whose user `toActorId` knows is put back as a mention token, at the name it
+ * reads as in `body`, after as many of the same name as were typed as text before it. The name is
+ * found with or without an `@` before it, as other Matrix clients write a mention without one. A
+ * mention not found in `body`, or one that cannot be read, stays the text it is. Text of `body` that reads as a
+ * mention token, as a mention sent before mentions were HTML does, is a mention of the actor `oldMention`
+ * names for its name and link, and otherwise written so the composer keeps it as the link it is.
+ */
+export const draftOfMessage = (
+  body: string,
+  formattedBody: string | undefined,
+  toActorId: (matrixUserId: string) => string | undefined,
+  oldMention: OldMention = () => undefined
+): string => {
+  if (!formattedBody) return tokensAsText(body, oldMention);
+  const parts: string[] = [];
+  // `cursor` is how far `body` is written into the draft; `from` and `seen` are how far `body` and
+  // `formattedBody` are matched, which a mention left as text moves too.
+  let cursor = 0;
+  let from = 0;
+  let seen = 0;
+  for (const match of formattedBody.matchAll(MENTION_ANCHOR)) {
+    const [anchor, encodedId, encodedName] = match;
+    let actorId: string | undefined;
+    let name: string;
+    try {
+      actorId = toActorId(decodeURIComponent(encodedId));
+      name = unescapeHtml(encodedName);
+    } catch {
+      continue;
+    }
+    // The anchor reads `Name` or `@Name`; the token always shows `@Name`.
+    const bare = name.replace(/^@/, '');
+    if (!bare) continue;
+    let nameAt = body.indexOf(bare, from);
+    // Only text a reader sees counts, never a tag's attributes such as a link's address.
+    const typedBefore =
+      formattedBody
+        .slice(seen, match.index)
+        .replace(/<[^>]*>/g, '')
+        .split(encodedName.replace(/^@/, '')).length - 1;
+    for (let skip = typedBefore; skip > 0 && nameAt >= 0; skip--) nameAt = body.indexOf(bare, nameAt + bare.length);
+    if (nameAt < 0) continue;
+    const at = nameAt > cursor && body[nameAt - 1] === '@' ? nameAt - 1 : nameAt;
+    from = nameAt + bare.length;
+    seen = match.index + anchor.length;
+    if (!actorId) continue;
+    parts.push(tokensAsText(body.slice(cursor, at), oldMention), `[@${escapeMentionName(bare)}](${actorId})`);
+    cursor = from;
+  }
+  return parts.join('') + tokensAsText(body.slice(cursor), oldMention);
+};

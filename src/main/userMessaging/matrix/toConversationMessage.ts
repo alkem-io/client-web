@@ -78,6 +78,7 @@ const toConversationMessage = (message: ParsedMessage, context: MappingContext):
   attachments: mapMessageAttachments(message.media ? [message.media] : [], context.attachmentBucketId),
   call: message.call,
   replyTo: message.replyToEventId ? { eventId: message.replyToEventId } : undefined,
+  editedAt: message.editedAt,
 });
 
 /** Actor ids of senders (and reactors) who are not current members. */

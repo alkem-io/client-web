@@ -81,8 +81,9 @@ export type Activity = {
   /** The current comment or space update text, if available. */
   messageText?: Maybe<Scalars['String']['output']>;
   /**
-   * For an activity whose subject is a document directly held by a post (a contribution's whiteboard or memo): that
-   * post, when the reader may read it. Its parentPost is the collection. Null for any other subject.
+   * The post that directly holds the activity's document, when readable. For a response document this is the
+   * response post, whose parentPost is the collection. For a callout's own whiteboard it is the callout itself.
+   * Null for subjects without a holding post.
    */
   parentPost?: Maybe<Post>;
   payload: Scalars['JSON']['output'];
@@ -5580,6 +5581,8 @@ export type ResponseCreatedSubscription = {
       update: boolean;
       delete: boolean;
       respond: boolean;
+      vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -6275,6 +6278,8 @@ export type PollVoteMutation = {
       update: boolean;
       delete: boolean;
       respond: boolean;
+      vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -6791,6 +6796,8 @@ export type PollAddOptionMutation = {
       update: boolean;
       delete: boolean;
       respond: boolean;
+      vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -7307,6 +7314,8 @@ export type PollUpdateOptionsMutation = {
       update: boolean;
       delete: boolean;
       respond: boolean;
+      vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -7822,6 +7831,8 @@ export type PollPostChangedSubscription = {
       update: boolean;
       delete: boolean;
       respond: boolean;
+      vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -8351,6 +8362,8 @@ export type PostDetailQuery = {
           update: boolean;
           delete: boolean;
           respond: boolean;
+          vote: boolean;
+          react: boolean;
           comment: boolean;
           move: boolean;
           moveTask: boolean;
@@ -14167,6 +14180,8 @@ export type SpacePageWithPostQuery = {
           update: boolean;
           delete: boolean;
           respond: boolean;
+          vote: boolean;
+          react: boolean;
           comment: boolean;
           move: boolean;
           moveTask: boolean;
@@ -15411,6 +15426,8 @@ export type SpacePostResponsesQuery = {
             update: boolean;
             delete: boolean;
             respond: boolean;
+            vote: boolean;
+            react: boolean;
             comment: boolean;
             move: boolean;
             moveTask: boolean;
@@ -16120,6 +16137,8 @@ export type SpaceTreeQuery = {
               update: boolean;
               delete: boolean;
               respond: boolean;
+              vote: boolean;
+              react: boolean;
               comment: boolean;
               move: boolean;
               moveTask: boolean;
@@ -17552,6 +17571,8 @@ export type PostBodyFragment = {
     update: boolean;
     delete: boolean;
     respond: boolean;
+    vote: boolean;
+    react: boolean;
     comment: boolean;
     move: boolean;
     moveTask: boolean;
@@ -18001,6 +18022,8 @@ export type PostCardFragment = {
     update: boolean;
     delete: boolean;
     respond: boolean;
+    vote: boolean;
+    react: boolean;
     comment: boolean;
     move: boolean;
     moveTask: boolean;
@@ -18450,6 +18473,8 @@ export type PostDetailFragment = {
     update: boolean;
     delete: boolean;
     respond: boolean;
+    vote: boolean;
+    react: boolean;
     comment: boolean;
     move: boolean;
     moveTask: boolean;

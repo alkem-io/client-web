@@ -620,6 +620,11 @@
           "chatMessage": "Speel een geluid af wanneer een chatbericht wordt ontvangen",
           "inAppNotification": "Speel een geluid af wanneer een in-app melding wordt ontvangen"
         }
+      },
+      "soundSet": {
+        "label": "Geluidsstijl",
+        "subtle": "Subtiel",
+        "clear": "Helder (aanbevolen)"
       }
     },
     "organizations": {

@@ -620,6 +620,11 @@
           "chatMessage": "Einen Ton abspielen, wenn eine Chatnachricht empfangen wird",
           "inAppNotification": "Einen Ton abspielen, wenn eine In-App-Benachrichtigung empfangen wird"
         }
+      },
+      "soundSet": {
+        "label": "Klangstil",
+        "subtle": "Dezent",
+        "clear": "Klar (empfohlen)"
       }
     },
     "organizations": {

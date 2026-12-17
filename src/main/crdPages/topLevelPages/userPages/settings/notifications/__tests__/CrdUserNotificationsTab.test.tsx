@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The tab reads natively: Actor.notificationPrefs and core/user_settings (useNativeUserSettingsFace).
@@ -60,6 +60,11 @@ vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
       loading: !viewer.roles,
     };
   },
+}));
+const previewSound = vi.hoisted(() => vi.fn());
+vi.mock('@/core/sound/soundPlayer', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/sound/soundPlayer')>()),
+  previewSound,
 }));
 vi.mock('@/main/pushNotifications/PushNotificationProvider', () => ({ usePushNotificationContext: () => ({}) }));
 vi.mock('../../../useUserPageRouteContext', () => ({ default: () => ({ userId: 'user-1' }) }));
@@ -177,5 +182,50 @@ describe('CrdUserNotificationsTab — role-based groups follow the viewer', () =
   it('shows no role-based group while the roles load', () => {
     viewer.roles = undefined;
     expect(shownRoleGroups()).toEqual([]);
+  });
+});
+
+describe('CrdUserNotificationsTab — the sound set', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    previewSound.mockClear();
+    face.value = { settings: undefined, notificationPrefs: {}, loading: false, error: undefined };
+  });
+
+  it('shows Subtle when nothing is stored, and the stored set otherwise', () => {
+    const { unmount } = render(<CrdUserNotificationsTab />);
+    expect(viewProps.value?.soundSet).toBe('subtle');
+    unmount();
+
+    localStorage.setItem('alkemio.sound.set', 'clear');
+    render(<CrdUserNotificationsTab />);
+    expect(viewProps.value?.soundSet).toBe('clear');
+  });
+
+  it('keeps a changed set, shows it and plays one preview from it', () => {
+    render(<CrdUserNotificationsTab />);
+    const onSoundSetChange = viewProps.value?.onSoundSetChange as (soundSet: string) => void;
+
+    act(() => onSoundSetChange('clear'));
+
+    expect(localStorage.getItem('alkemio.sound.set')).toBe('clear');
+    expect(viewProps.value?.soundSet).toBe('clear');
+    expect(previewSound).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays on Subtle when the choice cannot be stored', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    try {
+      render(<CrdUserNotificationsTab />);
+      const onSoundSetChange = viewProps.value?.onSoundSetChange as (soundSet: string) => void;
+
+      act(() => onSoundSetChange('clear'));
+
+      expect(viewProps.value?.soundSet).toBe('subtle');
+    } finally {
+      setItem.mockRestore();
+    }
   });
 });

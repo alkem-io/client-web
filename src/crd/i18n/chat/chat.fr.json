@@ -119,6 +119,14 @@
     "loading": "Chargement du message d'origine…",
     "attachment": "Pièce jointe"
   },
+  "edit": {
+    "action": "Modifier",
+    "editing": "Modification du message",
+    "cancel": "Annuler la modification",
+    "save": "Enregistrer",
+    "edited": "Modifié",
+    "editedAt": "Modifié {{time}}"
+  },
   "sendConfirmation": {
     "title": "Message envoyé",
     "description": "Votre message a été envoyé sous forme de discussion privée.",
@@ -143,8 +151,7 @@
     }
   },
   "call": {
-    "startAudio": "Démarrer un appel audio",
-    "startVideo": "Démarrer un appel vidéo",
+    "start": "Démarrer un appel",
     "join": "Rejoindre",
     "joinVideo": "Rejoindre avec la vidéo",
     "joinAudio": "Rejoindre en audio uniquement",
