@@ -620,6 +620,11 @@
           "chatMessage": "Play a sound when a chat message is received",
           "inAppNotification": "Play a sound when an in-app notification is received"
         }
+      },
+      "soundSet": {
+        "label": "Sound style",
+        "subtle": "Subtle",
+        "clear": "Clear (recommended)"
       }
     },
     "organizations": {

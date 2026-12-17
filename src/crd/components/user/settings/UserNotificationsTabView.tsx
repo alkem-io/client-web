@@ -1,7 +1,10 @@
 import { Bell, Info, Mail, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { SoundSet } from '@/core/sound/soundPlayer';
 import { SettingsSection, type SettingsSectionIconColor } from '@/crd/components/common/SettingsSection';
+import { Label } from '@/crd/primitives/label';
+import { RadioGroup, RadioGroupItem } from '@/crd/primitives/radio-group';
 import { Skeleton } from '@/crd/primitives/skeleton';
 import { Switch } from '@/crd/primitives/switch';
 
@@ -81,6 +84,10 @@ export type UserNotificationsTabViewProps = {
 
   /** Called when a sound switch flips. Same optimistic state + revert handling. */
   onToggleSound: (property: SoundSettingKey, next: boolean) => void;
+
+  /** Which set of sounds plays; kept in this browser, not on the server. */
+  soundSet: SoundSet;
+  onSoundSetChange: (soundSet: SoundSet) => void;
 };
 
 /**
@@ -116,7 +123,12 @@ export function UserNotificationsTabView(props: UserNotificationsTabViewProps) {
 
       <InfoBanner />
 
-      <SoundGroupSection group={props.soundGroup} onToggle={props.onToggleSound} />
+      <SoundGroupSection
+        group={props.soundGroup}
+        onToggle={props.onToggleSound}
+        soundSet={props.soundSet}
+        onSoundSetChange={props.onSoundSetChange}
+      />
 
       {props.groups.map(group => (
         <NotificationGroupSection
@@ -130,15 +142,23 @@ export function UserNotificationsTabView(props: UserNotificationsTabViewProps) {
   );
 }
 
-// ─── Sounds group (single-switch rows) ───────────────────────────────────
+// ─── Sounds group (single-switch rows, then the sound set) ───────────────
+
+const SOUND_SETS: SoundSet[] = ['subtle', 'clear'];
 
 function SoundGroupSection({
   group,
   onToggle,
+  soundSet,
+  onSoundSetChange,
 }: {
   group: SoundGroupData;
   onToggle: (property: SoundSettingKey, next: boolean) => void;
+  soundSet: SoundSet;
+  onSoundSetChange: (soundSet: SoundSet) => void;
 }) {
+  const { t } = useTranslation(NS);
+  const labelId = `${group.groupId}-sound-set-label`;
   return (
     <SettingsSection title={group.title} description={group.description} icon={group.icon} iconColor={group.iconColor}>
       <ul className="divide-y divide-border/60 rounded-lg border">
@@ -152,6 +172,29 @@ function SoundGroupSection({
             />
           </li>
         ))}
+        <li className="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between">
+          <p id={labelId} className="flex-1 text-body">
+            {t('user.notifications.soundSet.label')}
+          </p>
+          <RadioGroup
+            aria-labelledby={labelId}
+            value={soundSet}
+            onValueChange={value => onSoundSetChange(value as SoundSet)}
+            className="flex flex-wrap gap-4"
+          >
+            {SOUND_SETS.map(option => {
+              const itemId = `${group.groupId}-sound-set-${option}`;
+              return (
+                <div key={option} className="flex items-center gap-2">
+                  <RadioGroupItem id={itemId} value={option} />
+                  <Label htmlFor={itemId} className="text-body font-normal">
+                    {t(`user.notifications.soundSet.${option}`)}
+                  </Label>
+                </div>
+              );
+            })}
+          </RadioGroup>
+        </li>
       </ul>
     </SettingsSection>
   );
