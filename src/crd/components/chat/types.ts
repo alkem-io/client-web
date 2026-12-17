@@ -99,6 +99,8 @@ export type ChatMessage = {
     isMissing?: boolean;
     isLoading?: boolean;
   };
+  /** Epoch ms of the newest edit; set only for an edited message. */
+  editedAtMs?: number;
 };
 
 /** A member shown in group settings / used by the group composite avatar. */

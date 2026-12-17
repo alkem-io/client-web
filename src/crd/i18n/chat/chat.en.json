@@ -119,6 +119,14 @@
     "loading": "Loading original message…",
     "attachment": "Attachment"
   },
+  "edit": {
+    "action": "Edit",
+    "editing": "Editing message",
+    "cancel": "Cancel editing",
+    "save": "Save",
+    "edited": "Edited",
+    "editedAt": "Edited {{time}}"
+  },
   "sendConfirmation": {
     "title": "Message sent",
     "description": "Your message has been sent as a private chat.",
@@ -143,8 +151,7 @@
     }
   },
   "call": {
-    "startAudio": "Start audio call",
-    "startVideo": "Start video call",
+    "start": "Start call",
     "join": "Join",
     "joinVideo": "Join with video",
     "joinAudio": "Join with audio only",

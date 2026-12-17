@@ -27,6 +27,8 @@ const baseProps = {
   onPushMasterToggle: vi.fn(),
   soundGroup,
   onToggleSound: vi.fn(),
+  soundSet: 'subtle' as const,
+  onSoundSetChange: vi.fn(),
 };
 
 // Locates the row's outer container from its label text so the two switches
@@ -157,5 +159,35 @@ describe('UserNotificationsTabView — the push column in app mode (SC-009, US4)
 
     expect(pushColumnHeader()).toBeInTheDocument();
     expect(masterSwitchLabel()).toBeInTheDocument();
+  });
+});
+
+describe('UserNotificationsTabView — the sound set', () => {
+  const subtle = () => screen.getByRole('radio', { name: 'user.notifications.soundSet.subtle' });
+  const clear = () => screen.getByRole('radio', { name: 'user.notifications.soundSet.clear' });
+
+  it('offers Subtle and Clear inside the Sounds section, with the given set selected', () => {
+    render(<UserNotificationsTabView {...baseProps} groups={[]} onToggle={vi.fn()} />);
+
+    expect(screen.getByRole('radiogroup', { name: 'user.notifications.soundSet.label' })).toBeInTheDocument();
+    expect(subtle()).toHaveAttribute('aria-checked', 'true');
+    expect(clear()).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('reports the picked set and leaves the choice to the consumer', async () => {
+    const onSoundSetChange = vi.fn();
+    render(
+      <UserNotificationsTabView
+        {...baseProps}
+        groups={[]}
+        onToggle={vi.fn()}
+        soundSet="clear"
+        onSoundSetChange={onSoundSetChange}
+      />
+    );
+    expect(clear()).toHaveAttribute('aria-checked', 'true');
+
+    await userEvent.click(subtle());
+    expect(onSoundSetChange).toHaveBeenCalledWith('subtle');
   });
 });

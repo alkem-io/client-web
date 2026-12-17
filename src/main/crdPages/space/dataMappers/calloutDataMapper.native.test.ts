@@ -308,6 +308,13 @@ describe('native post card mapper parity (021 FR-008)', () => {
     expect(mapCalloutModelToEditFormValues(automatic)).toMatchObject({ selectionMode: 'auto', selectedIds: [] });
   });
 
+  // A poll has no responses, so `respond` says nothing about reacting on it (server-go#290).
+  test.each([true, false])('takes the reaction verdict (%s) from can.react, not can.respond', react => {
+    const can = { ...nativePost('p1').can, react, respond: !react };
+
+    expect(mapPostToCallout(post({ contentKind: 'poll', content: poll, can }), []).canReact).toBe(react);
+  });
+
   test('the poll model carries the served poll', () => {
     expect(mapPostToCallout(post({ contentKind: 'poll', content: poll }), []).framing.poll).toEqual({
       id: 'p1',
@@ -321,6 +328,7 @@ describe('native post card mapper parity (021 FR-008)', () => {
         resultsDetail: PollResultsDetail.Percentage,
       },
       totalVotes: 3,
+      canVote: false,
       canSeeDetailedResults: true,
       options: [
         { id: 'o1', text: 'A', sortOrder: 0, voteCount: 2, votePercentage: 67, voters: undefined },
