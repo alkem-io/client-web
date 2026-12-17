@@ -2,7 +2,8 @@
  * Autoplay-safe, self-debouncing player for the notification cues.
  *
  * - One lazily-constructed, preloaded `HTMLAudioElement` per key, reused across
- *   plays (`currentTime = 0; play()`).
+ *   plays (`currentTime = 0; play()`), and re-pointed at the current sound set's
+ *   file when the set has changed since it last played.
  * - `play()` rejections are swallowed so the browser autoplay policy's
  *   `NotAllowedError` never surfaces or blocks the page (FR-011).
  * - A module-level, per-key rolling 5-second debounce (FR-012). The debounce
@@ -15,26 +16,72 @@
 
 export type SoundKey = 'chat' | 'notification' | 'call';
 
-const SOUND_SOURCES: Record<SoundKey, string> = {
-  chat: '/sounds/chat.mp3',
-  notification: '/sounds/notification.mp3',
-  // The chat ping's tone and key as a three-note rise: three rings a second apart (under 5 s); once, not looped.
-  call: '/sounds/call.wav',
+/** `subtle` is the original set and the default; `clear` is brighter and easier to tell apart. */
+export type SoundSet = 'subtle' | 'clear';
+
+const SOUND_SOURCES: Record<SoundSet, Record<SoundKey, string>> = {
+  subtle: {
+    chat: '/sounds/chat.mp3',
+    notification: '/sounds/notification.mp3',
+    // The chat ping's tone and key as a three-note rise: three rings a second apart (under 5 s); once, not looped.
+    call: '/sounds/call.wav',
+  },
+  clear: {
+    chat: '/sounds/clear/chat.wav',
+    notification: '/sounds/clear/notification.wav',
+    call: '/sounds/clear/call.wav',
+  },
 };
+
+/**
+ * The chosen set is kept in this browser only: it does not follow the user to
+ * another device, and clearing site data resets it to `subtle`.
+ */
+const SOUND_SET_STORAGE_KEY = 'alkemio.sound.set';
 
 const DEBOUNCE_MS = 5000;
 
 const audioElements: Partial<Record<SoundKey, HTMLAudioElement>> = {};
 const lastPlayedAt: Partial<Record<SoundKey, number>> = {};
 
+/** Never throws: nothing stored, an unknown value or unavailable storage reads as `subtle`. */
+export const getSoundSet = (): SoundSet => {
+  try {
+    return localStorage.getItem(SOUND_SET_STORAGE_KEY) === 'clear' ? 'clear' : 'subtle';
+  } catch {
+    return 'subtle';
+  }
+};
+
+/** Never throws: with storage unavailable the choice is not kept and `subtle` plays. */
+export const setSoundSet = (soundSet: SoundSet): void => {
+  try {
+    localStorage.setItem(SOUND_SET_STORAGE_KEY, soundSet);
+  } catch {
+    // Private mode or a full quota.
+  }
+};
+
 const getAudio = (key: SoundKey): HTMLAudioElement => {
+  const source = SOUND_SOURCES[getSoundSet()][key];
   let audio = audioElements[key];
   if (!audio) {
-    audio = new Audio(SOUND_SOURCES[key]);
+    audio = new Audio(source);
     audio.preload = 'auto';
     audioElements[key] = audio;
+  } else if (audio.getAttribute('src') !== source) {
+    audio.src = source;
   }
   return audio;
+};
+
+/** Plays a sound from the current set at once, e.g. after the set is changed; it neither waits for nor uses up the debounce. */
+export const previewSound = (key: SoundKey): void => {
+  const audio = getAudio(key);
+  audio.currentTime = 0;
+  // Swallow the rejection — the autoplay policy rejects with NotAllowedError
+  // until the page has had a user gesture, and that must never surface (FR-011).
+  void audio.play().catch(() => {});
 };
 
 export const playSound = (key: SoundKey): void => {
@@ -44,12 +91,7 @@ export const playSound = (key: SoundKey): void => {
     return;
   }
   lastPlayedAt[key] = now;
-
-  const audio = getAudio(key);
-  audio.currentTime = 0;
-  // Swallow the rejection — the autoplay policy rejects with NotAllowedError
-  // until the page has had a user gesture, and that must never surface (FR-011).
-  void audio.play().catch(() => {});
+  previewSound(key);
 };
 
 /** Cuts a sound short, e.g. the call sound once the call is answered; nothing happens if it is not playing. */
