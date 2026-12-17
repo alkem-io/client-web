@@ -222,7 +222,9 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   // ────────────────── Prompt + External Config (saved from the unsaved-changes bar) ──────────────────
   const [promptDraft, setPromptDraft] = useState<string | null>(null);
   const serverPrompt = config?.prompts?.[0] ?? '';
-  const promptChanged = promptDraft !== null && promptDraft !== serverPrompt;
+  // The markdown editor ends its output with a line break that the stored text may not have.
+  const editedPrompt = promptDraft?.replace(/[\r\n]+$/, '');
+  const promptChanged = editedPrompt !== undefined && editedPrompt !== serverPrompt.replace(/[\r\n]+$/, '');
 
   const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [assistantIdDraft, setAssistantIdDraft] = useState<string | null>(null);
@@ -262,7 +264,7 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     };
     const configUpdate = {
       ...(externalChanges > 0 && { external, model: modelId }),
-      ...(promptChanged && { prompts: [promptDraft, ...(config?.prompts?.slice(1) ?? [])] }),
+      ...(promptChanged && { prompts: [editedPrompt, ...(config?.prompts?.slice(1) ?? [])] }),
     };
     try {
       await updateAgent({ variables: { id: vcId, config: configUpdate } });
