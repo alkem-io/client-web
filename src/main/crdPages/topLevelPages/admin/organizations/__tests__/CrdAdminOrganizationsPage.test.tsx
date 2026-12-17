@@ -100,9 +100,14 @@ describe('CrdAdminOrganizationsPage', () => {
     expect(handleVerification).toHaveBeenCalledWith(expect.objectContaining({ id: 'o1' }));
   });
 
-  test('an organization owner can scrub but cannot keep data', async () => {
+  test('organization deletion requires the row privilege and always sends SCRUB', async () => {
+    accessGuardMock.mockReturnValue({ canParkKeepingData: true });
+    orgHookMock.mockReturnValue({
+      ...baseReturn,
+      organizations: [baseReturn.organizations[0], { ...baseReturn.organizations[1], orgPrivileges: ['READ'] }],
+    });
     render(<CrdAdminOrganizationsPage />);
-    await userEvent.click(screen.getAllByRole('button', { name: 'table.delete' })[0]);
+    await userEvent.click(screen.getByRole('button', { name: 'table.delete' }));
     expect(onDelete).not.toHaveBeenCalled();
     const dialog = screen.getByRole('alertdialog');
     expect(within(dialog).queryByRole('checkbox', { name: 'table.scrubActorOption' })).not.toBeInTheDocument();
