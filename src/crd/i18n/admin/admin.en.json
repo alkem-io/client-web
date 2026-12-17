@@ -10,7 +10,8 @@
     "authorization": "Authorisation",
     "authorization-policies": "Authorisation Policies",
     "transfer": "Conversions & Transfers",
-    "licensing": "Licensing"
+    "licensing": "Licensing",
+    "logo": "Logo"
   },
   "placeholder": {
     "title": "Coming soon",
@@ -361,5 +362,22 @@
     "noPlans": "No plans",
     "visibilityOf": "Visibility of {{name}}",
     "visibilityUpdated": "Visibility updated"
+  },
+  "logo": {
+    "title": "Top bar logo",
+    "description": "Choose the logo everyone sees in the top bar, including visitors who are not signed in. Others see the change the next time they load the platform.",
+    "save": "Save",
+    "saved": "Logo saved",
+    "options": {
+      "standard": "Standard",
+      "lunar-new-year": "Lunar New Year",
+      "valentine": "Valentine",
+      "easter": "Easter",
+      "kings-day": "King's Day",
+      "pride": "Pride",
+      "halloween": "Halloween",
+      "sinterklaas": "Sinterklaas",
+      "christmas": "Christmas"
+    }
   }
 }

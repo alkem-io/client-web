@@ -31,6 +31,7 @@ const CrdAdminShellPage = () => {
     'authorization-policies': t('sections.authorization-policies'),
     transfer: t('sections.transfer'),
     licensing: t('sections.licensing'),
+    logo: t('sections.logo'),
   };
 
   // Only the sections this user can actually operate. A `platform-roles-admin`
