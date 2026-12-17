@@ -21,6 +21,7 @@ const harness = vi.hoisted(() => ({
   modal: undefined as CapturedModalProps | undefined,
   handleCreateCallout: vi.fn(),
   updatePost: vi.fn(),
+  readOptions: vi.fn(),
   updateOptions: vi.fn(),
   renderSlots: false,
   onFileUpload: vi.fn(),
@@ -119,7 +120,7 @@ vi.mock('@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals', () =
 }));
 
 vi.mock('@/domain/collaboration/poll/hooks/usePollOptionManagement', () => ({
-  usePollOptionManagement: () => ({ updateOptions: harness.updateOptions }),
+  usePollOptionManagement: () => ({ readOptions: harness.readOptions, updateOptions: harness.updateOptions }),
 }));
 
 vi.mock('@/domain/collaboration/calloutContributions/collaboraDocument/useRenameCollaboraDocument', () => ({
@@ -319,7 +320,7 @@ describe('CalloutFormConnector — replacing the content from a template', () =>
   });
 });
 
-test('saving a poll that drops votes waits for confirmation and cancel keeps the edits', async () => {
+test('saving a poll confirms deliberate vote removal and preserves options added since opening', async () => {
   harness.uploading = false;
   harness.renderSlots = true;
   harness.updatePost.mockClear();
@@ -337,6 +338,10 @@ test('saving a poll that drops votes waits for confirmation and cancel keeps the
     ],
   };
   await renderEdit({ ...post, framing: { ...post.framing, type: CalloutFramingType.Poll, poll } });
+  harness.readOptions.mockResolvedValue([
+    ...poll.options.map(({ id, text, voteCount }) => ({ id, value: text, votes: voteCount })),
+    { id: 'later', value: 'Added while open', votes: 4 },
+  ]);
   fireEvent.click(screen.getByRole('button', { name: 'Remove poll options' }));
   await act(async () => harness.modal?.onSubmit());
   expect(screen.getByRole('alertdialog')).toHaveTextContent('pollForm.removalDescription 5');
@@ -352,5 +357,6 @@ test('saving a poll that drops votes waits for confirmation and cancel keeps the
   expect(harness.updateOptions).toHaveBeenCalledExactlyOnceWith([
     { id: 'keep1', value: 'First' },
     { id: 'keep2', value: 'Second' },
+    { id: 'later', value: 'Added while open' },
   ]);
 });
