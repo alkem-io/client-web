@@ -70,7 +70,7 @@ function createImagePasteHandler(
     for (const file of files) {
       try {
         const source = await onImageUpload(file);
-        if (view.isDestroyed) return;
+        if (view.isDestroyed || !view.editable) return;
         const { schema } = view.state;
         const node = schema.nodes.image?.create({ src: source, alt: file.name });
         if (!node) continue;
