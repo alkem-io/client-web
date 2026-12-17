@@ -488,22 +488,28 @@ export const UnifiedChatPanelConnector = ({
         );
       }
     }
-    if (isGroup) {
-      headerActions = (
-        <div className="flex items-center gap-1">
-          {callActions}
-          <ChatOptionsMenu
-            label={t('thread.options')}
-            settingsLabel={t('group.settings')}
-            onOpenSettings={groupSettings.openDialog}
-            leaveLabel={t('group.leave')}
-            onLeave={() => setLeaveConfirmOpen(true)}
-          />
-        </div>
-      );
-    } else if (callActions) {
-      headerActions = <div className="flex items-center gap-1">{callActions}</div>;
-    }
+    const pinned = selectedListItem?.userPinned ?? false;
+    const muted = selectedListItem?.userMuted ?? false;
+    headerActions = (
+      <div className="flex items-center gap-1">
+        {callActions}
+        <ChatOptionsMenu
+          label={t('thread.options')}
+          pinned={pinned}
+          pinLabel={pinned ? t('list.unpin') : t('list.pin')}
+          onTogglePin={() => handleToggleTag(selectedConversation.id, 'Pin')}
+          muted={muted}
+          muteLabel={muted ? t('list.unmute') : t('list.mute')}
+          onToggleMute={() => handleToggleTag(selectedConversation.id, 'Mute')}
+          {...(isGroup && {
+            settingsLabel: t('group.settings'),
+            onOpenSettings: groupSettings.openDialog,
+            leaveLabel: t('group.leave'),
+            onLeave: () => setLeaveConfirmOpen(true),
+          })}
+        />
+      </div>
+    );
   }
   const isGroupThread = view === 'thread' && Boolean(selectedConversation?.isGroup);
 

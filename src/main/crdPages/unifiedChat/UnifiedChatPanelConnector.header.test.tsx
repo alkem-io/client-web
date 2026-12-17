@@ -148,7 +148,13 @@ vi.mock('@/crd/components/chat/SetStatusDialog', () => ({
   },
 }));
 
-type MenuProps = { label: string; onOpenSettings: () => void; onLeave: () => void };
+type MenuProps = {
+  label: string;
+  pinLabel: string;
+  muteLabel: string;
+  onOpenSettings?: () => void;
+  onLeave?: () => void;
+};
 let menuProps: MenuProps | undefined;
 vi.mock('@/crd/components/chat/ChatOptionsMenu', () => ({
   ChatOptionsMenu: (props: MenuProps) => {
@@ -365,10 +371,14 @@ describe('UnifiedChatPanelConnector header', () => {
     expect(panelProps.collapseLabel).toBe('panel.collapse');
   });
 
-  it('a 1:1 chat header has no options menu and no title action', () => {
+  it('a 1:1 chat header options menu offers pin and mute only, and there is no title action', () => {
     state.selectedConversationId = 'direct';
     render(<UnifiedChatPanelConnector />);
-    expect(menuProps).toBeUndefined();
+    expect(menuProps?.label).toBe('thread.options');
+    expect(menuProps?.pinLabel).toBe('list.pin');
+    expect(menuProps?.muteLabel).toBe('list.mute');
+    expect(menuProps?.onOpenSettings).toBeUndefined();
+    expect(menuProps?.onLeave).toBeUndefined();
     expect(panelProps.onTitleClick).toBeUndefined();
   });
 
@@ -395,7 +405,7 @@ describe('UnifiedChatPanelConnector header', () => {
     render(<UnifiedChatPanelConnector />);
 
     expect(menuProps?.label).toBe('thread.options');
-    menuProps?.onOpenSettings();
+    menuProps?.onOpenSettings?.();
     expect(openGroupSettings).toHaveBeenCalledTimes(1);
 
     expect(panelProps.titleActionLabel).toBe('group.settings');
@@ -408,7 +418,7 @@ describe('UnifiedChatPanelConnector header', () => {
     const { rerender } = render(<UnifiedChatPanelConnector />);
     expect(lastLeaveConfirmation()?.open).toBe(false);
 
-    menuProps?.onLeave();
+    menuProps?.onLeave?.();
     rerender(<UnifiedChatPanelConnector />);
     expect(leaveGroup).not.toHaveBeenCalled();
     expect(lastLeaveConfirmation()?.open).toBe(true);

@@ -105,6 +105,12 @@ describe('ChatPanel', () => {
             <CallControls label="Start call" onStart={vi.fn()} />
             <ChatOptionsMenu
               label="Chat options"
+              pinned={false}
+              pinLabel="Pin"
+              onTogglePin={vi.fn()}
+              muted={false}
+              muteLabel="Mute"
+              onToggleMute={vi.fn()}
               settingsLabel="Chat settings"
               onOpenSettings={vi.fn()}
               leaveLabel="Leave chat"

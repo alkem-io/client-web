@@ -9,6 +9,7 @@ const mute = vi.hoisted(() => ({
   toggleMute: vi.fn(),
   notify: vi.fn(),
   conversations: [] as UnifiedConversation[],
+  selectedId: null as string | null,
 }));
 vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
   useMentionableContributors: () => ({ searchMentions: async () => [], mentionedUsers: () => [] }),
@@ -45,7 +46,7 @@ vi.mock('@/main/userMessaging/UserMessagingContext', () => ({
   useUserMessagingContext: () => ({
     isOpen: true,
     setIsOpen: vi.fn(),
-    selectedConversationId: null,
+    selectedConversationId: mute.selectedId,
     setSelectedConversationId: vi.fn(),
     setSelectedRoomId: vi.fn(),
     newlyCreatedConversationId: null,
@@ -82,7 +83,22 @@ vi.mock('@/crd/components/chat/ChatConversationList', () => ({
     return null;
   },
 }));
-vi.mock('@/crd/components/chat/ChatPanel', () => ({ ChatPanel: ({ children }: { children: ReactNode }) => children }));
+type MenuProps = { muteLabel: string; onToggleMute: () => void; onLeave?: () => void };
+let menuProps: MenuProps | undefined;
+vi.mock('@/crd/components/chat/ChatOptionsMenu', () => ({
+  ChatOptionsMenu: (props: MenuProps) => {
+    menuProps = props;
+    return null;
+  },
+}));
+vi.mock('@/crd/components/chat/ChatPanel', () => ({
+  ChatPanel: ({ children, headerActions }: { children: ReactNode; headerActions?: ReactNode }) => (
+    <>
+      {headerActions}
+      {children}
+    </>
+  ),
+}));
 vi.mock('@/crd/components/chat/ConversationAvatar', () => ({ ConversationAvatar: () => null }));
 vi.mock('@/crd/components/chat/GroupSettingsDialog', () => ({ GroupSettingsDialog: () => null }));
 vi.mock('@/crd/components/chat/GuidanceInfoDialog', () => ({ GuidanceInfoDialog: () => null }));
@@ -109,6 +125,8 @@ describe('UnifiedChatPanelConnector muting', () => {
     mute.toggleMute.mockReset();
     mute.notify.mockReset();
     mute.conversations = [conversation('newer'), conversation('older')];
+    mute.selectedId = null;
+    menuProps = undefined;
   });
 
   it("toggles the mute of the conversation's room in the summary store", async () => {
@@ -138,5 +156,18 @@ describe('UnifiedChatPanelConnector muting', () => {
 
     expect(mute.toggleMute).not.toHaveBeenCalled();
     expect(mute.notify).toHaveBeenCalledExactlyOnceWith('list.muteError', 'error');
+  });
+
+  it("the open 1:1 chat's header menu offers Unmute when muted and toggles that conversation's room", async () => {
+    mute.toggleMute.mockResolvedValue(undefined);
+    mute.conversations = [conversation('newer'), { ...conversation('older'), userMuted: true }];
+    mute.selectedId = 'older';
+    render(<UnifiedChatPanelConnector />);
+
+    expect(menuProps?.muteLabel).toBe('list.unmute');
+    expect(menuProps?.onLeave).toBeUndefined();
+    await act(async () => menuProps?.onToggleMute());
+
+    expect(mute.toggleMute).toHaveBeenCalledExactlyOnceWith('room-older');
   });
 });

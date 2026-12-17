@@ -1,4 +1,4 @@
-import { EllipsisVertical, LogOut, Settings2 } from 'lucide-react';
+import { Bell, BellOff, EllipsisVertical, LogOut, Pin, PinOff, Settings2 } from 'lucide-react';
 import { chatHeaderIconButtonClass, chatHeaderLargeIconClass } from '@/crd/components/chat/CallControls';
 import {
   DropdownMenu,
@@ -12,19 +12,40 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/toolti
 type ChatOptionsMenuProps = {
   /** Tooltip and accessible name of the trigger. */
   label: string;
-  settingsLabel: string;
-  onOpenSettings: () => void;
-  leaveLabel: string;
+  pinned: boolean;
+  /** "Pin" or "Unpin", matching `pinned`. */
+  pinLabel: string;
+  onTogglePin: () => void;
+  muted: boolean;
+  /** "Mute" or "Unmute", matching `muted`. */
+  muteLabel: string;
+  onToggleMute: () => void;
+  /** Group chats only: settings and leave are omitted when not given. */
+  settingsLabel?: string;
+  onOpenSettings?: () => void;
+  leaveLabel?: string;
   /** Called when "leave" is chosen; the consumer confirms before leaving. */
-  onLeave: () => void;
+  onLeave?: () => void;
 };
 
 /**
  * The "more" menu in a conversation's header: the one place a chat's own
- * options live (settings, leave), so further options can join it without
- * another header icon.
+ * options live (pin, mute and, for a group, settings and leave), so further
+ * options can join it without another header icon.
  */
-export function ChatOptionsMenu({ label, settingsLabel, onOpenSettings, leaveLabel, onLeave }: ChatOptionsMenuProps) {
+export function ChatOptionsMenu({
+  label,
+  pinned,
+  pinLabel,
+  onTogglePin,
+  muted,
+  muteLabel,
+  onToggleMute,
+  settingsLabel,
+  onOpenSettings,
+  leaveLabel,
+  onLeave,
+}: ChatOptionsMenuProps) {
   return (
     <DropdownMenu>
       <Tooltip>
@@ -38,15 +59,32 @@ export function ChatOptionsMenu({ label, settingsLabel, onOpenSettings, leaveLab
         <TooltipContent>{label}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="z-[60] min-w-44">
-        <DropdownMenuItem onSelect={onOpenSettings}>
-          <Settings2 aria-hidden="true" />
-          {settingsLabel}
+        <DropdownMenuItem onSelect={onTogglePin}>
+          {pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+          {pinLabel}
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={onLeave}>
-          <LogOut aria-hidden="true" />
-          {leaveLabel}
+        <DropdownMenuItem onSelect={onToggleMute}>
+          {muted ? <Bell aria-hidden="true" /> : <BellOff aria-hidden="true" />}
+          {muteLabel}
         </DropdownMenuItem>
+        {onOpenSettings && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onOpenSettings}>
+              <Settings2 aria-hidden="true" />
+              {settingsLabel}
+            </DropdownMenuItem>
+          </>
+        )}
+        {onLeave && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onLeave}>
+              <LogOut aria-hidden="true" />
+              {leaveLabel}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
