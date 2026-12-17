@@ -48,6 +48,28 @@ describe('CalloutPoll — option lock', () => {
     }
   );
 
+  // Adding an option votes for it, so the row is part of the lock.
+  it.each([
+    ['multiple choice', false],
+    ['single choice', true],
+  ] as const)(
+    '%s: adding an option is offered before the viewer votes, and not once they have',
+    (_name, isSingleChoice) => {
+      const addOption = { name: 'poll.customOption.placeholder' };
+      const { unmount } = render(<CalloutPoll {...props({ isSingleChoice, showAddCustomOption: true })} />);
+      expect(screen.getByRole('button', addOption)).toBeEnabled();
+      unmount();
+
+      render(
+        <CalloutPoll
+          {...props({ isSingleChoice, showAddCustomOption: true, hasVoted: true, selectedOptionIds: ['o1'] })}
+        />
+      );
+      expect(screen.queryByRole('button', addOption)).not.toBeInTheDocument();
+      expect(screen.getAllByRole(isSingleChoice ? 'radio' : 'checkbox')).toHaveLength(2);
+    }
+  );
+
   it('options are disabled for a viewer who may not vote, and for a closed poll', () => {
     const { unmount } = render(<CalloutPoll {...props({ canVote: false })} />);
     for (const option of screen.getAllByRole('checkbox')) expect(option).toBeDisabled();
