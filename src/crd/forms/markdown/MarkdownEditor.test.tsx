@@ -288,4 +288,27 @@ describe('MarkdownEditor — pasted and dropped image uploads', () => {
       expect(onError).not.toHaveBeenCalled();
     }
   );
+
+  test('a failed upload in a read-only editor does not start the next one', async () => {
+    let failUpload: (error: Error) => void = () => {};
+    const onImageUpload = vi.fn(
+      () =>
+        new Promise<string>((_resolve, reject) => {
+          failUpload = reject;
+        })
+    );
+    const onError = vi.fn();
+    const props = { value: 'first', onChange: vi.fn(), onImageUpload, onError };
+    const { rerender } = render(<MarkdownEditor {...props} />);
+    const editor = await findEditorWithText('first');
+    fireEvent.paste(editor.view.dom, {
+      clipboardData: { ...transfer, items: [...transfer.items, ...transfer.items] },
+    });
+    expect(onImageUpload).toHaveBeenCalledTimes(1);
+    rerender(<MarkdownEditor {...props} disabled={true} />);
+    expect(editor.isEditable).toBe(false);
+    await act(async () => failUpload(new Error('Upload failed')));
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onImageUpload).toHaveBeenCalledTimes(1);
+  });
 });
