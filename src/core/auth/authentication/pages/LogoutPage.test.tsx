@@ -141,31 +141,32 @@ function CacheFixture({ children }: { children: ReactNode }) {
   return children;
 }
 
-const renderLogout = (platformOrigin?: string) =>
-  render(
-    <V2ApolloProvider uri="/unserved-graphql">
-      <CacheFixture>
-        <BrowserRouter>
-          <CookiesProvider>
-            <Routes>
-              <Route
-                path="/logout"
-                element={
-                  <PlatformOriginContext value={platformOrigin}>
-                    <LogoutPage />
-                  </PlatformOriginContext>
-                }
-              />
-              <Route path="/home" element={<output>Usable home</output>} />
-            </Routes>
-          </CookiesProvider>
-        </BrowserRouter>
-      </CacheFixture>
-    </V2ApolloProvider>
-  );
+const logoutTree = (platformOrigin?: string) => (
+  <V2ApolloProvider uri="/unserved-graphql">
+    <CacheFixture>
+      <BrowserRouter>
+        <CookiesProvider>
+          <Routes>
+            <Route
+              path="/logout"
+              element={
+                <PlatformOriginContext value={platformOrigin}>
+                  <LogoutPage />
+                </PlatformOriginContext>
+              }
+            />
+            <Route path="/home" element={<output>Usable home</output>} />
+          </Routes>
+        </CookiesProvider>
+      </BrowserRouter>
+    </CacheFixture>
+  </V2ApolloProvider>
+);
+
+const renderLogout = (platformOrigin?: string) => render(logoutTree(platformOrigin));
 
 describe('current logout consumer and retained notification cleanup obligation', () => {
-  it('moves a hub logout link to the main site before starting either logout leg', async () => {
+  it.each([true, false])('cleans up hub push before leaving for provider logout (released: %s)', async released => {
     vi.stubEnv('MODE', 'production');
     window.history.replaceState({}, '', '/logout?signInAgain=true');
     vi.stubGlobal('location', {
@@ -176,14 +177,43 @@ describe('current logout consumer and retained notification cleanup obligation',
       search: '?signInAgain=true',
       replace,
     });
+    localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, 'saved-browser-subscription');
+    let finish: (value: boolean) => void = () => {};
+    const unsubscribe = vi.fn(
+      () =>
+        new Promise<boolean>(resolve => {
+          finish = resolve;
+        })
+    );
+    vi.stubGlobal('navigator', {
+      serviceWorker: {
+        getRegistration: vi.fn().mockResolvedValue({
+          pushManager: { getSubscription: vi.fn().mockResolvedValue({ unsubscribe }) },
+        }),
+      },
+    });
     foundation.data = { viewer: { session: { authenticated: true } } };
     renderLogout('https://platform.test');
 
+    await waitFor(() => expect(unsubscribe).toHaveBeenCalledTimes(1));
+    expect(replace).not.toHaveBeenCalled();
+    finish(released);
+    if (!released) {
+      expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.pushCleanupBeforeSignOut');
+      expect(replace).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'pages.logout.continue' }));
+    }
     await waitFor(() =>
       expect(replace).toHaveBeenCalledExactlyOnceWith('https://platform.test/logout?signInAgain=true')
     );
-    expect(fetchLogout).not.toHaveBeenCalled();
+    expect(fetchLogout.mock.calls.map(([url]) => url)).toEqual(['/unserved-graphql']);
+    expect(JSON.parse(String(fetchLogout.mock.calls[0][1]?.body))).toMatchObject({
+      operationName: 'V2UnsubscribePush',
+      variables: { id: 'saved-browser-subscription' },
+    });
+    expect(localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY)).toBe(released ? null : 'saved-browser-subscription');
     expect(getFlow).not.toHaveBeenCalled();
+    expect(endKratosSsoSession).not.toHaveBeenCalled();
   });
 
   it('clears the real Apollo cache before starting the registered RP/Hydra return', async () => {
@@ -449,20 +479,7 @@ describe('current logout consumer and retained notification cleanup obligation',
     foundation.data = { viewer: { session: { authenticated: false } } };
     foundation.loading = false;
     queueLogout(new Response(null, { status: 204 }));
-    view.rerender(
-      <V2ApolloProvider uri="/unserved-graphql">
-        <CacheFixture>
-          <BrowserRouter>
-            <CookiesProvider>
-              <Routes>
-                <Route path="/logout" element={<LogoutPage />} />
-                <Route path="/home" element={<output>Usable home</output>} />
-              </Routes>
-            </CookiesProvider>
-          </BrowserRouter>
-        </CacheFixture>
-      </V2ApolloProvider>
-    );
+    view.rerender(logoutTree());
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/home'));
     expect(nonPushCalls()).toEqual([logoutPath]);
     expect(client.cache.extract()).toEqual({});
@@ -478,20 +495,7 @@ describe('current logout consumer and retained notification cleanup obligation',
     expect(foundation.refetch).toHaveBeenCalledTimes(1);
     foundation.error = undefined;
     queueLogout(new Response(null, { status: 204 }));
-    view.rerender(
-      <V2ApolloProvider uri="/unserved-graphql">
-        <CacheFixture>
-          <BrowserRouter>
-            <CookiesProvider>
-              <Routes>
-                <Route path="/logout" element={<LogoutPage />} />
-                <Route path="/home" element={<output>Usable home</output>} />
-              </Routes>
-            </CookiesProvider>
-          </BrowserRouter>
-        </CacheFixture>
-      </V2ApolloProvider>
-    );
+    view.rerender(logoutTree());
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/home'));
     expect(nonPushCalls()).toHaveLength(1);
     expect(getFlow).toHaveBeenCalledTimes(1);
@@ -554,20 +558,8 @@ describe('current logout consumer and retained notification cleanup obligation',
     expect(replace).not.toHaveBeenCalled();
     expect(getFlow).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'apollo.errors.network.retry' })).not.toBeInTheDocument();
-    page.rerender(
-      <V2ApolloProvider uri="/unserved-graphql">
-        <CacheFixture>
-          <BrowserRouter>
-            <CookiesProvider>
-              <Routes>
-                <Route path="/logout" element={<LogoutPage />} />
-                <Route path="/home" element={<output>Usable home</output>} />
-              </Routes>
-            </CookiesProvider>
-          </BrowserRouter>
-        </CacheFixture>
-      </V2ApolloProvider>
-    );
+    page.rerender(logoutTree());
+    expect(screen.getByRole('alert')).toHaveTextContent('pages.logout.unknown');
     expect(nonPushCalls()).toHaveLength(1);
     expect(foundation.refetch).not.toHaveBeenCalled();
   });

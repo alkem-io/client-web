@@ -5,7 +5,13 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { UnifiedChatLauncher } from './UnifiedChatLauncher';
 import { UnifiedChatPanelConnector } from './UnifiedChatPanelConnector';
 
-const messaging = { isEnabled: true, isOpen: false, setIsOpen: vi.fn(), openRequestCount: 0 };
+const messaging = {
+  isEnabled: true,
+  isOpen: false,
+  setIsOpen: vi.fn(),
+  openRequestCount: 0,
+  selectedConversationId: null as string | null,
+};
 let syncState = 'SYNCING';
 const client = Object.assign(new EventEmitter(), { getSyncState: () => syncState });
 
@@ -43,18 +49,22 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   messaging.isOpen = false;
+  messaging.selectedConversationId = null;
 });
 
 it.each([
-  ['', ''],
-  ['?chat=conversation-1', 'conversation-1'],
-])('opens chat on the main site from a hub (%s)', (search, chat) => {
+  ['', null, ''],
+  ['', 'a&b=c#d', 'a%26b%3Dc%23d'],
+  ['?chat=conversation-1', 'conversation-2', 'conversation-1'],
+  ['?chat=', 'conversation-2', ''],
+])('opens chat on the main site from a hub (search %j, selection %j)', (search, selectedConversationId, chat) => {
   vi.stubEnv('MODE', 'production');
   vi.stubGlobal('location', { hostname: 'hub.platform.test', protocol: 'https:', search });
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
   vi.mocked(UnifiedChatPanelConnector).mockClear();
   messaging.isOpen = true;
+  messaging.selectedConversationId = selectedConversationId;
 
   render(<UnifiedChatLauncher />);
 

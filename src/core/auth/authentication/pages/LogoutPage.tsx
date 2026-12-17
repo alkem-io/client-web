@@ -23,6 +23,7 @@ import { AuthCard } from '@/crd/components/auth/AuthCard';
 import { Button } from '@/crd/primitives/button';
 import { ROUTE_HOME } from '@/domain/platform/routes/constants';
 import usePlatformOrigin from '@/domain/platform/routes/usePlatformOrigin';
+import { platformBaseAddress } from '@/main/constants/endpoints';
 import { AuthShellWrapper } from '@/main/crdPages/auth/AuthShellWrapper';
 import {
   DEVICE_PUSH_SUBSCRIPTION_ID_KEY,
@@ -94,7 +95,8 @@ const LogoutPage = () => {
   const signInAgain = params.get(PARAM_NAME_LOGOUT_SIGN_IN_AGAIN) === 'true';
   const platformOrigin = usePlatformOrigin();
   const logoutPath = AUTH_LOGOUT_PATH + window.location.search;
-  const logoutHref = absolutiseToMainDomain(logoutPath, platformOrigin);
+  const logoutHref = absolutiseToMainDomain(logoutPath, platformOrigin ?? platformBaseAddress);
+  const hubLogout = logoutHref !== logoutPath;
   const returnTo = resolveInternalReturnPath(params.get(PARAM_NAME_RETURN_URL) ?? undefined, platformOrigin);
   const { clearReturnUrl } = useReturnUrl();
   const { clearArmed } = useSignUpRoundTrip();
@@ -102,6 +104,7 @@ const LogoutPage = () => {
   const [cleanup, setCleanup] = useState({ local: false, push: false });
   // Runs unasked on sign-out; a failure is reported as incomplete cleanup, not as a message.
   const [unsubscribeMutation] = useV2UnsubscribePushMutation();
+  const unsubscribe = (id: string) => unsubscribeMutation({ variables: { id } });
   const started = useRef(false);
   const invalidSession = isInvalidSession(foundation.error);
   const factorRequired = isSecondFactorRequired(foundation.error?.networkError);
@@ -128,7 +131,7 @@ const LogoutPage = () => {
         sessionStorage.removeItem(OIDC_RECOVERY_ATTEMPTED_KEY);
       }),
     ]);
-    const push = await cleanupPushSubscription(id => unsubscribeMutation({ variables: { id } }));
+    const push = await cleanupPushSubscription(unsubscribe);
     const localIncomplete = local.some(result => result.status === 'rejected');
     setCleanup({ local: localIncomplete, push });
     const next = await getLogoutUrl(session, signInAgain, returnTo ?? undefined);
@@ -144,15 +147,34 @@ const LogoutPage = () => {
 
   useEffect(() => {
     if (started.current) return;
-    if (logoutHref !== logoutPath) {
+    if (hubLogout) {
       started.current = true;
-      window.location.replace(logoutHref);
+      // Only the hub can release its browser's push subscription before leaving for provider logout.
+      void cleanupPushSubscription(unsubscribe).then(push => {
+        if (push) setCleanup({ local: false, push });
+        else window.location.replace(logoutHref);
+      });
       return;
     }
     if (foundation.loading || foundationUnavailable || session === undefined) return;
     started.current = true;
     void begin();
-  }, [begin, foundation.loading, foundationUnavailable, logoutHref, logoutPath, session]);
+  }, [begin, foundation.loading, foundationUnavailable, hubLogout, logoutHref, session, unsubscribe]);
+
+  if (hubLogout) {
+    return (
+      <AuthShellWrapper>
+        {cleanup.push ? (
+          <AuthCard title={t('pages.logout.loading')}>
+            <p role="alert">{t('pages.logout.pushCleanupBeforeSignOut')}</p>
+            <Button onClick={() => window.location.replace(logoutHref)}>{t('pages.logout.continue')}</Button>
+          </AuthCard>
+        ) : (
+          <Loading text={t('pages.logout.loading')} />
+        )}
+      </AuthShellWrapper>
+    );
+  }
 
   return (
     <AuthShellWrapper>

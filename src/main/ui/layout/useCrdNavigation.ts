@@ -34,11 +34,7 @@ export function useCrdNavigation() {
   // The native client has no global error link: a failed save is reported here, with the server's reason.
   const handleError = useApolloErrorHandler();
 
-  // When the visitor is on a hub subdomain (e.g. `acme.alkemio.org`), every
-  // top-nav / platform link must hop them off the subdomain back to the main
-  // domain. `absolutiseToMainDomain` is a no-op on dev and on the canonical
-  // host — it only prepends `<protocol>//<canonical-domain>` when we're on a
-  // sub-host of the canonical domain in production.
+  // Platform navigation from a hub uses the main domain. Logout starts on the hub to release its push subscription.
   const absolutise = (path: string) => absolutiseToMainDomain(path, canonicalDomain);
 
   const navigationHrefs = {
@@ -49,7 +45,7 @@ export function useCrdNavigation() {
     account: absolutise(STATIC_NAVIGATION_HREFS.account),
     admin: absolutise(STATIC_NAVIGATION_HREFS.admin),
     login: absolutise(`${OIDC_LOGIN_PATH}?${returnTo}`),
-    logout: absolutise(AUTH_LOGOUT_PATH),
+    logout: AUTH_LOGOUT_PATH,
   };
 
   const footerLinks = {

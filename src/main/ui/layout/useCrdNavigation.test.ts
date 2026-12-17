@@ -58,7 +58,7 @@ describe('increment1 local navigation boundary', () => {
     expect(result.current.navigationHrefs.login).toBe(
       `${origin}/api/auth/oidc/login?returnTo=%2Fspaces%3Fview%3Dall%23cards`
     );
-    expect(result.current.navigationHrefs.logout).toBe(`${origin}/logout`);
+    expect(result.current.navigationHrefs.logout).toBe('/logout');
   });
 
   it('uses the real same-origin BFF login with the issued return path and does not assert a viewer', () => {

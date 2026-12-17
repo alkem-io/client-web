@@ -28,7 +28,7 @@ type UnifiedChatLauncherProps = {
 export const UnifiedChatLauncher = ({ hidden }: UnifiedChatLauncherProps) => {
   const { t } = useTranslation('crd-chat');
   const { locations } = useConfig();
-  const { isEnabled, isOpen, setIsOpen, openRequestCount } = useUserMessagingContext();
+  const { isEnabled, isOpen, setIsOpen, openRequestCount, selectedConversationId } = useUserMessagingContext();
   const { isSmallScreen } = useScreenSize();
   const unreadCount = useUnreadConversationsCount();
   // A call not dealt with yet turns the launcher into a ringing phone, named as the tab title names it.
@@ -47,7 +47,8 @@ export const UnifiedChatLauncher = ({ hidden }: UnifiedChatLauncherProps) => {
     return null;
   }
 
-  const conversation = new URLSearchParams(window.location.search).get(CHAT_DEEP_LINK_PARAM) ?? '';
+  const conversation =
+    new URLSearchParams(window.location.search).get(CHAT_DEEP_LINK_PARAM) ?? selectedConversationId ?? '';
   const chatPath = `${ROUTE_HOME}?${new URLSearchParams({ [CHAT_DEEP_LINK_PARAM]: conversation })}`;
   const chatHref = absolutiseToMainDomain(chatPath, locations?.domain);
 
