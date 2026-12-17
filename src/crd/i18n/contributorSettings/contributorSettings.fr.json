@@ -620,6 +620,11 @@
           "chatMessage": "Jouer un son lorsqu'un message de chat est reçu",
           "inAppNotification": "Jouer un son lorsqu'une notification dans l'application est reçue"
         }
+      },
+      "soundSet": {
+        "label": "Style de son",
+        "subtle": "Discret",
+        "clear": "Clair (recommandé)"
       }
     },
     "organizations": {

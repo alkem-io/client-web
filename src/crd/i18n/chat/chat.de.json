@@ -151,8 +151,7 @@
     }
   },
   "call": {
-    "startAudio": "Audioanruf starten",
-    "startVideo": "Videoanruf starten",
+    "start": "Anruf starten",
     "join": "Beitreten",
     "joinVideo": "Mit Video beitreten",
     "joinAudio": "Nur mit Audio beitreten",

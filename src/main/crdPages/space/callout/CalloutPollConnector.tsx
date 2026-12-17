@@ -1,12 +1,7 @@
 import type { ApolloError } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  AuthorizationPrivilege,
-  PlatformFeatureFlagName,
-  PollResultsDetail,
-  PollStatus,
-} from '@/core/apollo/generated/graphql-schema';
+import { PlatformFeatureFlagName, PollResultsDetail, PollStatus } from '@/core/apollo/generated/graphql-schema';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import type { PollOptionData, PollVoterData } from '@/crd/components/callout/CalloutPoll';
 import { CalloutPoll } from '@/crd/components/callout/CalloutPoll';
@@ -122,21 +117,15 @@ export function CalloutPollConnector({ callout }: CalloutPollConnectorProps) {
 
   if (!poll) return null;
 
-  return <CalloutPollConnectorInner callout={callout} poll={poll} />;
+  return <CalloutPollConnectorInner poll={poll} />;
 }
 
-function CalloutPollConnectorInner({
-  callout,
-  poll,
-}: {
-  callout: CalloutDetailsModelExtended;
-  poll: PollDetailsModel;
-}) {
+function CalloutPollConnectorInner({ poll }: { poll: PollDetailsModel }) {
   const { t } = useTranslation('crd-space');
   // A refused option shows the server's reason; the native client has no global error link (#10654).
   const handleError = useApolloErrorHandler();
 
-  const canVote = callout.authorization?.myPrivileges?.includes(AuthorizationPrivilege.Contribute) ?? false;
+  const canVote = poll.canVote;
   const mySelectedOptionIds = poll.myVote?.selectedOptions.map(o => o.id) ?? [];
   const hasVoted = !!poll.myVote;
   const isClosed = poll.status === PollStatus.Closed;
@@ -234,10 +223,14 @@ function CalloutPollConnectorInner({
       const newOption = updatedPoll.options.find(o => !currentOptionIds.has(o.id));
       if (!newOption) return;
 
-      setAddingOptionStatus('voting');
+      if (!isSingleChoice) {
+        // Ticked like any other option: saving it at once would lock the poll before the voter is done.
+        handleChange([...selectedOptionIdsRef.current, newOption.id]);
+        return;
+      }
 
-      const voteOptionIds = isSingleChoice ? [newOption.id] : [...selectedOptionIdsRef.current, newOption.id];
-      await castVote(voteOptionIds);
+      setAddingOptionStatus('voting');
+      await castVote([newOption.id]);
       setVoteRevoked(false);
     } catch (err) {
       handleError(err as ApolloError);

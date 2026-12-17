@@ -235,6 +235,10 @@ export function CalloutPoll({
 }: CalloutPollProps) {
   const { t } = useTranslation('crd-space');
   const [customOptionActive, setCustomOptionActive] = useState(false);
+  // A cast vote locks the options: it is changed by removing it and voting again.
+  const locked = isClosed || !canVote || hasVoted;
+  // An added option becomes part of the vote, so the row goes with the lock.
+  const canAddOption = showAddCustomOption && !locked;
 
   const handleCustomOptionSubmit = (text: string) => {
     onSubmitCustomOption?.(text);
@@ -243,7 +247,7 @@ export function CalloutPoll({
 
   // Single-choice: RadioGroup
   if (isSingleChoice) {
-    const radioValue = customOptionActive ? CUSTOM_OPTION_SENTINEL : (selectedOptionIds[0] ?? '');
+    const radioValue = canAddOption && customOptionActive ? CUSTOM_OPTION_SENTINEL : (selectedOptionIds[0] ?? '');
 
     return (
       <div className={cn('space-y-3', className)}>
@@ -268,7 +272,7 @@ export function CalloutPoll({
               onChange([value]);
             }
           }}
-          disabled={isClosed || !canVote}
+          disabled={locked}
           className="gap-0"
           aria-label={title}
         >
@@ -278,7 +282,7 @@ export function CalloutPoll({
               <OptionLabel option={option} showResults={showResults} resultsDetail={resultsDetail} />
             </label>
           ))}
-          {showAddCustomOption && (
+          {canAddOption && (
             <div className="flex items-start gap-3 cursor-pointer py-1">
               <RadioGroupItem value={CUSTOM_OPTION_SENTINEL} className="mt-2.5" />
               <CustomOptionRow
@@ -332,7 +336,7 @@ export function CalloutPoll({
         </div>
       )}
 
-      <fieldset disabled={isClosed || !canVote} aria-label={title}>
+      <fieldset disabled={locked} aria-label={title}>
         <div className="space-y-0">
           {options.map(option => {
             const isSelected = selectedOptionIds.includes(option.id);
@@ -348,7 +352,7 @@ export function CalloutPoll({
               </label>
             );
           })}
-          {showAddCustomOption && (
+          {canAddOption && (
             <div className="flex items-start gap-3 cursor-pointer py-1">
               <Checkbox
                 checked={customOptionActive}

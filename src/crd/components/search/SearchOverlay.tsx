@@ -1,5 +1,5 @@
 import { Loader2, Search } from 'lucide-react';
-import type { ComponentType } from 'react';
+import type { ComponentType, UIEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -7,7 +7,12 @@ import { useScreenSize } from '@/crd/hooks/useMediaQuery';
 import { claimEscape } from '@/crd/lib/claimEscape';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
-import { type SearchCategoryId, SearchCategorySidebar, type SidebarCategory } from './SearchCategorySidebar';
+import {
+  type SearchCategoryId,
+  SearchCategorySidebar,
+  type SearchFilterId,
+  type SidebarCategory,
+} from './SearchCategorySidebar';
 import type { SearchFilterOption } from './SearchResultSection';
 import { SearchResultSection } from './SearchResultSection';
 import { type SearchScopeData, SearchTagInput } from './SearchTagInput';
@@ -23,6 +28,9 @@ export type SearchOverlayCategory = {
   activeFilter: string;
   onFilterChange: (value: string) => void;
   hasMore: boolean;
+  autoLoad: boolean;
+  /** A page asked through Load more is on its way. */
+  loadingMore?: boolean;
   onLoadMore: () => void;
   children: React.ReactNode;
 };
@@ -40,9 +48,8 @@ export type SearchOverlayProps = {
   scope?: SearchScopeData;
   onScopeChange?: (scope: 'all' | string) => void;
   categories: SearchOverlayCategory[];
-  /** All categories including those with 0 results, shown in the sidebar */
-  allSidebarCategories?: SidebarCategory[];
-  totalResults?: number;
+  /** All categories including those with 0 results, shown in the sidebar; their counts sum to the results found. */
+  allSidebarCategories: SidebarCategory[];
   disclaimer: string;
   noResultsTerms: string;
   /** The search's refusal, shown in the 'unavailable' state (the server does not serve it, or refused it). */
@@ -64,7 +71,6 @@ export function SearchOverlay({
   onScopeChange,
   categories,
   allSidebarCategories,
-  totalResults,
   disclaimer,
   noResultsTerms,
   unavailableMessage,
@@ -73,7 +79,9 @@ export function SearchOverlay({
   const { t } = useTranslation('crd-search');
   const { isSmallScreen } = useScreenSize();
   const [visible, setVisible] = useState(false);
-  const [activeCategoryId, setActiveCategoryId] = useState<SearchCategoryId | null>(null);
+  const [selected, setSelected] = useState<SearchFilterId>('all');
+  // The section in view while All is selected; null at the top of the pane.
+  const [scrolledId, setScrolledId] = useState<SearchCategoryId | null>(null);
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
   const resultsRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -99,15 +107,10 @@ export function SearchOverlay({
       });
     } else {
       setVisible(false);
+      setSelected('all');
+      setScrolledId(null);
     }
   }, [isOpen]);
-
-  // Set first category as active when results appear
-  useEffect(() => {
-    if (state === 'results' && categories.length > 0 && !activeCategoryId) {
-      setActiveCategoryId(categories[0].id);
-    }
-  }, [state, categories, activeCategoryId]);
 
   // Escape key + focus trap
   useEffect(() => {
@@ -145,9 +148,12 @@ export function SearchOverlay({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
+  // Results are shown afresh in a new pane at its top, so the border goes back to All.
+  if (state !== 'results' && scrolledId !== null) setScrolledId(null);
+
   if (!isOpen) return null;
 
-  const resultCount = totalResults ?? categories.reduce((sum, c) => sum + c.count, 0);
+  const resultCount = allSidebarCategories.reduce((sum, c) => sum + c.count, 0);
   const statusMessage =
     state === 'loading'
       ? t('search.loading')
@@ -159,39 +165,34 @@ export function SearchOverlay({
             ? (unavailableMessage ?? '')
             : '';
 
-  const sidebarCategories: SidebarCategory[] =
-    allSidebarCategories ??
-    categories.map(c => ({
-      id: c.id,
-      label: c.label,
-      icon: c.icon,
-      count: c.count,
-    }));
+  const shownCategories = selected === 'all' ? categories : categories.filter(category => category.id === selected);
+  const visibleId: SearchFilterId = selected === 'all' ? (scrolledId ?? 'all') : selected;
 
-  const handleScroll = () => {
-    const container = resultsRef.current;
-    if (!container) return;
-
-    const scrollTop = container.scrollTop + 120;
+  // The section in view is the last one whose top is within 120px of the pane's top, or the last one at the bottom.
+  const handleScroll = (event: UIEvent<HTMLElement>) => {
+    if (selected !== 'all') return;
+    const pane = event.currentTarget;
+    if (pane.scrollTop === 0) {
+      setScrolledId(null);
+      return;
+    }
+    const atBottom = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1;
+    const line = pane.getBoundingClientRect().top + 120;
     let currentId: SearchCategoryId | null = null;
-
-    for (const category of categories) {
+    for (const category of shownCategories) {
       const section = sectionRefs.current[category.id];
-      if (section && section.offsetTop <= scrollTop) {
+      if (section && (atBottom || section.getBoundingClientRect().top <= line)) {
         currentId = category.id;
       }
     }
-
-    if (currentId) {
-      setActiveCategoryId(currentId);
-    }
+    setScrolledId(currentId);
   };
 
-  const handleCategoryClick = (id: SearchCategoryId) => {
-    setActiveCategoryId(id);
-    const section = sectionRefs.current[id];
-    if (section) {
-      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const handleSelect = (id: SearchFilterId) => {
+    setSelected(id);
+    setScrolledId(null);
+    if (resultsRef.current) {
+      resultsRef.current.scrollTop = 0;
     }
   };
 
@@ -297,21 +298,14 @@ export function SearchOverlay({
 
             {state === 'results' && (
               <div className="grid grid-cols-10 gap-0 min-h-0 overflow-hidden h-full">
-                {/* Desktop sidebar */}
-                <div className="hidden md:block col-span-2">
+                {/* Sidebar on a wide screen, category tabs on a small one */}
+                <div className="col-span-10 md:col-span-2">
                   <SearchCategorySidebar
-                    categories={sidebarCategories}
-                    activeCategoryId={activeCategoryId}
-                    onCategoryClick={handleCategoryClick}
-                  />
-                </div>
-
-                {/* Mobile category tabs */}
-                <div className="md:hidden col-span-10">
-                  <SearchCategorySidebar
-                    categories={sidebarCategories}
-                    activeCategoryId={activeCategoryId}
-                    onCategoryClick={handleCategoryClick}
+                    categories={allSidebarCategories}
+                    allCount={resultCount}
+                    selectedId={selected}
+                    visibleId={visibleId}
+                    onSelect={handleSelect}
                   />
                 </div>
 
@@ -328,7 +322,7 @@ export function SearchOverlay({
                   </div>
 
                   {/* Category sections */}
-                  {categories.map(category => (
+                  {shownCategories.map(category => (
                     <SearchResultSection
                       key={category.id}
                       ref={el => {
@@ -342,11 +336,18 @@ export function SearchOverlay({
                       activeFilter={category.activeFilter}
                       onFilterChange={category.onFilterChange}
                       hasMore={category.hasMore}
+                      autoLoad={category.autoLoad}
+                      loadingMore={category.loadingMore}
                       onLoadMore={category.onLoadMore}
                     >
                       {category.children}
                     </SearchResultSection>
                   ))}
+                  {shownCategories.length === 0 && (
+                    <p className="px-5 md:px-6 py-5 text-body text-muted-foreground">
+                      {t('search.a11y.noResultsFound')}
+                    </p>
+                  )}
                 </section>
               </div>
             )}
