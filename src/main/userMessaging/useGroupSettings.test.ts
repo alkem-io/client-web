@@ -7,7 +7,11 @@ const member = '22222222-2222-4222-8222-222222222222';
 const mxid = `!${room}:hs.example`;
 const mxc = 'mxc://hs.example/avatar';
 const initial = { displayName: 'Group', avatarUrl: '' };
+const levels = { users: { '@44444444-4444-4444-8444-444444444444:hs.example': 100 } };
 const client = {
+  on: vi.fn(),
+  off: vi.fn(),
+  getRoom: () => ({ currentState: { getStateEvents: () => ({ getContent: () => levels }) } }),
   getUserId: () => '@44444444-4444-4444-8444-444444444444:hs.example',
   invite: vi.fn().mockResolvedValue({}),
   kick: vi.fn().mockResolvedValue({}),
@@ -44,9 +48,10 @@ afterEach(() => vi.unstubAllGlobals());
 
 test('adds and removes group participants through the room Matrix routes', async () => {
   const { result } = renderHook(() => useGroupSettings(room, [], initial));
+  act(() => result.current.openDialog());
   await act(async () => {
     await result.current.onAddMember(member);
-    await result.current.onRemoveMember(member);
+    await result.current.onRemoveMember?.(member);
   });
   expect(client.invite).toHaveBeenCalledExactlyOnceWith(mxid, `@${member}:hs.example`);
   expect(client.kick).toHaveBeenCalledExactlyOnceWith(mxid, `@${member}:hs.example`);
@@ -60,7 +65,7 @@ test('stages the cropped avatar and applies native name and avatar only on Save'
   expect(upload).toHaveBeenCalledExactlyOnceWith(client, file, expect.any(AbortSignal));
   expect(result.current.avatarUrl).toBe('blob:avatar');
   expect(client.sendStateEvent).not.toHaveBeenCalled();
-  await act(async () => result.current.onSave(' New name '));
+  await act(async () => result.current.onSave?.(' New name '));
   expect(client.setRoomName).toHaveBeenCalledExactlyOnceWith(mxid, 'New name');
   expect(client.sendStateEvent).toHaveBeenCalledExactlyOnceWith(mxid, 'm.room.avatar', { url: mxc });
   expect(result.current.open).toBe(false);
@@ -69,14 +74,16 @@ test('stages the cropped avatar and applies native name and avatar only on Save'
 
 test('clearing the group name sends an empty name', async () => {
   const { result } = renderHook(() => useGroupSettings(room, [], initial));
-  await act(async () => result.current.onSave('  '));
+  act(() => result.current.openDialog());
+  await act(async () => result.current.onSave?.('  '));
   expect(client.setRoomName).toHaveBeenCalledExactlyOnceWith(mxid, '');
   expect(client.sendStateEvent).not.toHaveBeenCalled();
 });
 
 test('saving an unnamed group with its name still empty sends no name', async () => {
   const { result } = renderHook(() => useGroupSettings(room, [], { displayName: '', avatarUrl: '' }));
-  await act(async () => result.current.onSave(''));
+  act(() => result.current.openDialog());
+  await act(async () => result.current.onSave?.(''));
   expect(client.setRoomName).not.toHaveBeenCalled();
   expect(result.current.open).toBe(false);
 });

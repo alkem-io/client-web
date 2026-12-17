@@ -1,6 +1,6 @@
 import { debounce } from 'lodash-es';
-import type { EventType } from 'matrix-js-sdk';
-import { useEffect, useRef, useState } from 'react';
+import { ClientEvent, EventType, type IPowerLevelsContent, MatrixError, RoomStateEvent } from 'matrix-js-sdk';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useReportedQueryError } from '@/core/apollo/hooks/useReportedQueryError';
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import { useVisualConstraints } from '@/domain/common/visual/v2/useVisualConstraints';
@@ -33,6 +33,35 @@ export const useGroupSettings = (
   const [searchQuery, setSearchQuery] = useState('');
   const [terms, setTerms] = useState('');
   const [saving, setSaving] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>();
+  const userId = client?.getUserId();
+  const roomId = client && conversationId ? nativeMatrixId(conversationId, '!', client) : undefined;
+  const levels = useSyncExternalStore(
+    listener => {
+      if (!open || !client || !roomId) return () => {};
+      client.on(ClientEvent.Room, listener);
+      client.on(RoomStateEvent.Update, listener);
+      return () => {
+        client.off(ClientEvent.Room, listener);
+        client.off(RoomStateEvent.Update, listener);
+      };
+    },
+    () => {
+      if (!open || !client || !roomId) return undefined;
+      return client
+        .getRoom(roomId)
+        ?.currentState.getStateEvents(EventType.RoomPowerLevels, '')
+        ?.getContent<IPowerLevelsContent>();
+    }
+  );
+  const power = levels && userId ? (levels.users?.[userId] ?? levels.users_default ?? 0) : -Infinity;
+  const stateDefault = levels?.state_default ?? 50;
+  const canRename = power >= (levels?.events?.[EventType.RoomName] ?? stateDefault);
+  const canChangeAvatar = power >= (levels?.events?.[EventType.RoomAvatar] ?? stateDefault);
+  const canRemoveMember = power >= (levels?.kick ?? 50);
+
+  const reportUpdateError = (error: unknown) =>
+    setUpdateError(error instanceof MatrixError && typeof error.data.error === 'string' ? error.data.error : null);
 
   // The name as edited so far, re-seeded whenever the dialog (re)opens for a conversation.
   const [name, setName] = useState(initial.displayName);
@@ -87,7 +116,6 @@ export const useGroupSettings = (
   };
 
   const groupRoom = () => {
-    const roomId = client && conversationId && nativeMatrixId(conversationId, '!', client);
     if (!client || !roomId) throw new Error('No Matrix room for the group');
     return { client, roomId };
   };
@@ -104,7 +132,8 @@ export const useGroupSettings = (
     const { client, roomId } = groupRoom();
     const member = nativeMatrixId(userId, '@', client);
     if (!member) throw new Error('Invalid Matrix member');
-    await client.kick(roomId, member);
+    setUpdateError(undefined);
+    await client.kick(roomId, member).catch(reportUpdateError);
   };
 
   const onAvatarFileSelected = (file: File) => {
@@ -143,11 +172,14 @@ export const useGroupSettings = (
   const onSave = async (displayName: string) => {
     const { client, roomId } = groupRoom();
     const name = displayName.trim();
+    setUpdateError(undefined);
     setSaving(true);
     try {
       if (name !== initial.displayName) await client.setRoomName(roomId, name);
-      if (avatar) await client.sendStateEvent(roomId, 'm.room.avatar' as EventType.RoomAvatar, { url: avatar.mxc });
+      if (avatar) await client.sendStateEvent(roomId, EventType.RoomAvatar, { url: avatar.mxc });
       setOpen(false);
+    } catch (error) {
+      reportUpdateError(error);
     } finally {
       setSaving(false);
     }
@@ -155,6 +187,7 @@ export const useGroupSettings = (
 
   const openDialog = () => {
     clearSearch();
+    setUpdateError(undefined);
     setOpen(true);
   };
 
@@ -178,18 +211,18 @@ export const useGroupSettings = (
     searchResults,
     loading: loading || searchPending,
     onAddMember,
-    onRemoveMember,
+    onRemoveMember: canRemoveMember ? onRemoveMember : undefined,
     name,
-    onNameChange: setName,
-    // A group with a photo, saved or pending, must keep a name.
-    nameIssue: groupNameIssue(name, Boolean(avatarUrl)),
-    onSave,
+    onNameChange: canRename ? setName : undefined,
+    nameIssue: canRename ? groupNameIssue(name) : undefined,
+    onSave: canRename || canChangeAvatar ? onSave : undefined,
+    updateError,
     saving,
     // avatar
     avatarUrl,
     avatarDirty: Boolean(avatar),
     isUploadingAvatar,
-    onAvatarFileSelected,
+    onAvatarFileSelected: canChangeAvatar ? onAvatarFileSelected : undefined,
     cropFile,
     cropOpen,
     onCropSave,

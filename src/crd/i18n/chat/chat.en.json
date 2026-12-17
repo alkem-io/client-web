@@ -39,7 +39,7 @@
     "nameLabel": "Group name",
     "nameHint": "Without a name, the group shows its members' names",
     "nameLengthError": "Use 3 to 128 characters, or leave it empty",
-    "namePhotoError": "A group with a photo needs a name",
+    "updateError": "Could not update group settings.",
     "members": "Members",
     "addPlaceholder": "Add people…",
     "noResults": "No people found",
