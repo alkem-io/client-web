@@ -115,7 +115,7 @@ export function VCCreationWizardDemoPage() {
         goToCommunity();
       }}
       externalConfig={externalConfig}
-        modelOptions={['gpt-5.4-mini']}
+        modelOptions={['gpt-6.2-sol']}
       onChangeExternalConfig={patch => setExternalConfig(prev => ({ ...prev, ...patch }))}
       externalValid={externalValid}
       onSubmitExternal={goToCommunity}
