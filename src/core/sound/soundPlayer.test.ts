@@ -33,15 +33,15 @@ describe('soundPlayer', () => {
   it('debounces within the rolling 5s window and plays again exactly at the boundary', async () => {
     const { playSound } = await import('./soundPlayer');
 
-    playSound('chat'); // t=0 → plays
+    expect(playSound('chat')).toBe(true);
     expect(playMock).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(4999);
-    playSound('chat'); // t=4999 → skipped (4999 < 5000)
+    expect(playSound('chat')).toBe(false);
     expect(playMock).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(1);
-    playSound('chat'); // t=5000 → plays (5000 is not < 5000)
+    expect(playSound('chat')).toBe(true);
     expect(playMock).toHaveBeenCalledTimes(2);
   });
 
@@ -187,6 +187,22 @@ describe('soundPlayer', () => {
       vi.advanceTimersByTime(29_999);
       expect(pauseMock).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);
+      expect(pauseMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('can silence and restore the active ring within its original playback window', async () => {
+      const { playSound, setCallSoundMuted } = await import('./soundPlayer');
+      playSound('call');
+      const call = playMock.mock.contexts[0] as HTMLAudioElement;
+      vi.advanceTimersByTime(10_000);
+      setCallSoundMuted(true);
+      expect(call.muted).toBe(true);
+
+      vi.advanceTimersByTime(10_000);
+      setCallSoundMuted(false);
+      expect(call.muted).toBe(false);
+      expect(playMock).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(10_000);
       expect(pauseMock).toHaveBeenCalledTimes(1);
     });
 

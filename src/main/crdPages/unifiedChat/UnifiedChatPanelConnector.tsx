@@ -229,19 +229,21 @@ export const UnifiedChatPanelConnector = ({
   const { searchMentions } = useMentionableContributors(mentionRoom);
   // The conversation whose last send was stopped because a mention in it is not a picked actor.
   const [unresolvedMentionIn, setUnresolvedMentionIn] = useState<string>();
-  const handleTogglePin = (id: string) => {
+  // The store shows a pin or mute at once and takes it back if the write fails.
+  const handleToggleTag = (id: string, tag: 'Pin' | 'Mute') => {
     const conversation = conversations.find(item => item.id === id);
     if (!conversation) {
       return;
     }
+    const errorKey = tag === 'Pin' ? 'list.pinError' : 'list.muteError';
     if (!matrixClient) {
-      notify(t('list.pinError'), 'error');
+      notify(t(errorKey), 'error');
       return;
     }
-    // The store shows the pin at once and takes it back if the write fails.
-    storeFor(matrixClient)
-      .togglePin(conversation.roomId)
-      .catch(() => notify(t('list.pinError'), 'error'));
+    const store = storeFor(matrixClient);
+    (tag === 'Pin' ? store.togglePin(conversation.roomId) : store.toggleMute(conversation.roomId)).catch(() =>
+      notify(t(errorKey), 'error')
+    );
   };
 
   // The link the backend puts in chat push and email notifications.
@@ -486,22 +488,29 @@ export const UnifiedChatPanelConnector = ({
         );
       }
     }
-    if (isGroup) {
-      headerActions = (
-        <div className="flex items-center gap-1">
-          {callActions}
-          <ChatOptionsMenu
-            label={t('thread.options')}
-            settingsLabel={t('group.settings')}
-            onOpenSettings={groupSettings.openDialog}
-            leaveLabel={t('group.leave')}
-            onLeave={() => setLeaveConfirmOpen(true)}
-          />
-        </div>
-      );
-    } else if (callActions) {
-      headerActions = <div className="flex items-center gap-1">{callActions}</div>;
-    }
+    const pinned = selectedListItem?.userPinned ?? false;
+    const muted = selectedListItem?.userMuted ?? false;
+    headerActions = (
+      <div className="flex items-center gap-1">
+        {callActions}
+        <ChatOptionsMenu
+          label={t('thread.options')}
+          pinned={pinned}
+          pinLabel={pinned ? t('list.unpin') : t('list.pin')}
+          onTogglePin={() => handleToggleTag(selectedConversation.id, 'Pin')}
+          muted={muted}
+          mutePending={selectedListItem?.mutePending}
+          muteLabel={muted ? t('list.unmute') : t('list.mute')}
+          onToggleMute={() => handleToggleTag(selectedConversation.id, 'Mute')}
+          {...(isGroup && {
+            settingsLabel: t('group.settings'),
+            onOpenSettings: groupSettings.openDialog,
+            leaveLabel: t('group.leave'),
+            onLeave: () => setLeaveConfirmOpen(true),
+          })}
+        />
+      </div>
+    );
   }
   const isGroupThread = view === 'thread' && Boolean(selectedConversation?.isGroup);
 
@@ -682,7 +691,8 @@ export const UnifiedChatPanelConnector = ({
             isLoading={isLoading}
             onSelectConversation={handleSelect}
             onNewMessage={newChat.openDialog}
-            onTogglePin={handleTogglePin}
+            onTogglePin={id => handleToggleTag(id, 'Pin')}
+            onToggleMute={id => handleToggleTag(id, 'Mute')}
             onCopyLink={handleCopyLink}
           />
         )}

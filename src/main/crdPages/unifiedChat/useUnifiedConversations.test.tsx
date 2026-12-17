@@ -9,7 +9,7 @@ import { useUnifiedConversations } from './useUnifiedConversations';
 const mocks = vi.hoisted(() => ({
   me: 'a40dcc42-d33c-435b-878d-d2524f63c222',
   selectedRoomId: null as string | null,
-  summaries: new Map<string, { unreadCount: number; lastMessage?: unknown; pinned?: boolean }>(),
+  summaries: new Map<string, { unreadCount: number; lastMessage?: unknown; pinned?: boolean; muted?: boolean }>(),
 }));
 
 vi.mock('@/domain/community/userCurrent/useCurrentUserContext', () => ({
@@ -252,5 +252,26 @@ describe('useUnifiedConversations', () => {
     const { result } = renderHook(useUnifiedConversations);
 
     expect(result.current.conversations).toMatchObject([{ id: groupId, userPinned: true }]);
+  });
+
+  it("flags a conversation the user muted, from its room's summary", () => {
+    const client = makeClient();
+    storeRoom(client, groupId, 'join', 'Muted group');
+    setActiveClient(client);
+    mocks.summaries.set(groupId, { unreadCount: 0, muted: true });
+
+    const { result } = renderHook(useUnifiedConversations);
+
+    expect(result.current.conversations).toMatchObject([{ id: groupId, userMuted: true }]);
+  });
+
+  it('a room with no summary yet is not muted', () => {
+    const client = makeClient();
+    storeRoom(client, groupId, 'join', 'New group');
+    setActiveClient(client);
+
+    const { result } = renderHook(useUnifiedConversations);
+
+    expect(result.current.conversations).toMatchObject([{ id: groupId, userMuted: false }]);
   });
 });

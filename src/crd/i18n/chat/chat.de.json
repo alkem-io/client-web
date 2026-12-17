@@ -80,8 +80,12 @@
     "pin": "Anheften",
     "unpin": "Lösen",
     "pinned": "Angeheftet",
+    "mute": "Stummschalten",
+    "unmute": "Stummschaltung aufheben",
+    "muted": "Stummgeschaltet",
     "rowOptions": "Optionen für {{name}}",
     "pinError": "Anheften konnte nicht aktualisiert werden. Bitte versuche es erneut.",
+    "muteError": "Stummschaltung konnte nicht aktualisiert werden. Bitte versuche es erneut.",
     "copyLink": "Link kopieren",
     "linkCopied": "Link in die Zwischenablage kopiert",
     "copyLinkError": "Link konnte nicht kopiert werden. Bitte versuche es erneut."

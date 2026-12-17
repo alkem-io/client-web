@@ -162,7 +162,7 @@ vi.mock('@/crd/components/chat/ChatPanel', () => ({
   },
 }));
 
-type MenuProps = { label: string; onOpenSettings: () => void; onLeave: () => void };
+type MenuProps = { label: string; onOpenSettings?: () => void; onLeave?: () => void };
 let menuProps: MenuProps | undefined;
 vi.mock('@/crd/components/chat/ChatOptionsMenu', () => ({
   ChatOptionsMenu: (props: MenuProps) => {
@@ -388,8 +388,9 @@ describe('UnifiedChatPanelConnector calls', () => {
       matrixRoomId: '!direct:hs',
       intent: 'start_call_dm_voice',
     });
-    // A 1:1 conversation has no group options menu.
-    expect(menuProps).toBeUndefined();
+    // A 1:1 conversation's options menu has no group options.
+    expect(menuProps).toBeDefined();
+    expect(menuProps?.onLeave).toBeUndefined();
   });
 
   const directCallRunning = () => {

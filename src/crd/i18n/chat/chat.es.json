@@ -80,8 +80,12 @@
     "pin": "Fijar",
     "unpin": "Desfijar",
     "pinned": "Fijada",
+    "mute": "Silenciar",
+    "unmute": "Dejar de silenciar",
+    "muted": "Silenciada",
     "rowOptions": "Opciones de {{name}}",
     "pinError": "No se pudo actualizar la fijación. Inténtalo de nuevo.",
+    "muteError": "No se pudo actualizar el silencio. Inténtalo de nuevo.",
     "copyLink": "Copiar enlace",
     "linkCopied": "Enlace copiado al portapapeles",
     "copyLinkError": "No se pudo copiar el enlace. Inténtalo de nuevo."
