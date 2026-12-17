@@ -10,7 +10,8 @@
     "authorization": "Autorisatie",
     "authorization-policies": "Autorisatiebeleid",
     "transfer": "Conversies & Overdrachten",
-    "licensing": "Licenties"
+    "licensing": "Licenties",
+    "logo": "Logo"
   },
   "placeholder": {
     "title": "Binnenkort beschikbaar",
@@ -361,5 +362,22 @@
     "noPlans": "Geen plannen",
     "visibilityOf": "Zichtbaarheid van {{name}}",
     "visibilityUpdated": "Zichtbaarheid bijgewerkt"
+  },
+  "logo": {
+    "title": "Logo in de bovenbalk",
+    "description": "Kies het logo dat iedereen in de bovenbalk ziet, ook bezoekers die niet zijn ingelogd. Anderen zien de wijziging de volgende keer dat ze het platform laden.",
+    "save": "Opslaan",
+    "saved": "Logo opgeslagen",
+    "options": {
+      "standard": "Standaard",
+      "lunar-new-year": "Chinees Nieuwjaar",
+      "valentine": "Valentijnsdag",
+      "easter": "Pasen",
+      "kings-day": "Koningsdag",
+      "pride": "Pride",
+      "halloween": "Halloween",
+      "sinterklaas": "Sinterklaas",
+      "christmas": "Kerstmis"
+    }
   }
 }
