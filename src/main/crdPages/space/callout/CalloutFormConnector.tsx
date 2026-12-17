@@ -674,14 +674,16 @@ function CalloutFormConnectorInner({
   // --- Edit path ---------------------------------------------------------
   const pollId = editCallout?.framing.poll?.id ?? values.editMeta?.pollId;
   const pollMgmt = usePollOptionManagement({ pollId: calloutId ?? '' });
+  const [savingEdit, setSavingEdit] = useState(false);
   const submitting =
     creating ||
     updating ||
     mediaGalleryUploading ||
     framingWhiteboardDraft.loading ||
     defaultWhiteboardDraft.loading ||
-    pollMgmt.loading;
-  const [confirmVoteRemoval, setConfirmVoteRemoval] = useState<number>();
+    pollMgmt.loading ||
+    savingEdit;
+  const [confirmVoteRemoval, setConfirmVoteRemoval] = useState<{ options: number; votes: number }>();
 
   // Poll open/closed status. Unlike the option edits (which are diffed and flushed
   // on save), the status toggle applies immediately on confirm — matching the
@@ -734,45 +736,34 @@ function CalloutFormConnectorInner({
   const { save: saveFormDefinition } = useCalloutFormDefinitionSave();
   const formDefinitionDirty = formDefinitionChanged(values, form.initialValues);
 
-  const saveEdit = async (confirmedVotes = 0) => {
-    if (!calloutId || referenceUpload.uploading || pollMgmt.loading) return;
+  const saveEdit = async (confirmed = { options: 0, votes: 0 }) => {
+    if (!calloutId || referenceUpload.uploading) return;
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) return;
 
-    let beforePollOptions = form.initialValues.pollOptions.map(option => ({ id: option.id ?? '', text: option.text }));
-    let pollOptionsToSave: typeof values.pollOptions | undefined;
-    if (pollId) {
-      const { toAdd, toRemove, toUpdate, orderedIds } = diffPollOptions(beforePollOptions, values.pollOptions);
-      if (toAdd.length || toRemove.length || toUpdate.length || orderedIds.length) {
-        try {
-          const latest = await pollMgmt.readOptions();
-          const removedVotes = latest.reduce(
-            (count, option) => count + (toRemove.includes(option.id) ? (option.votes ?? 0) : 0),
-            0
-          );
-          if (removedVotes > confirmedVotes) {
-            setConfirmVoteRemoval(removedVotes);
-            return;
-          }
+    const originalPollOptions = form.initialValues.pollOptions.map(option => ({
+      id: option.id ?? '',
+      text: option.text,
+    }));
+    const { toAdd, toRemove, toUpdate, orderedIds } = diffPollOptions(originalPollOptions, values.pollOptions);
+    const needsVoteConfirmation = (latest: Awaited<ReturnType<typeof pollMgmt.readOptions>>) => {
+      const removed = latest.filter(option => toRemove.includes(option.id));
+      const votes = removed.reduce((count, option) => count + (option.votes ?? 0), 0);
+      if (votes > 0 && (votes > confirmed.votes || removed.length > confirmed.options)) {
+        setConfirmVoteRemoval({ options: removed.length, votes });
+        return true;
+      }
+      return false;
+    };
 
-          const originalById = new Map(beforePollOptions.map(option => [option.id, option.text]));
-          const latestById = new Map(latest.map(option => [option.id, option.value]));
-          beforePollOptions = latest.map(option => ({ id: option.id, text: option.value }));
-          pollOptionsToSave = [
-            ...values.pollOptions.flatMap(option => {
-              if (!option.id) return [option];
-              const currentText = latestById.get(option.id);
-              if (currentText === undefined) return [];
-              return [{ ...option, text: option.text === originalById.get(option.id) ? currentText : option.text }];
-            }),
-            ...beforePollOptions.filter(option => !originalById.has(option.id)),
-          ];
-        } catch (error) {
-          setConfirmVoteRemoval(undefined);
-          if (error instanceof ApolloError) handleError(error);
-          else notify(tCore('apollo.errors.generic'), 'error');
-          return;
-        }
+    if (pollId && toRemove.length > 0) {
+      try {
+        if (needsVoteConfirmation(await pollMgmt.readOptions())) return;
+      } catch (error) {
+        setConfirmVoteRemoval(undefined);
+        if (error instanceof ApolloError) handleError(error);
+        else notify(tCore('apollo.errors.generic'), 'error');
+        return;
       }
     }
     setConfirmVoteRemoval(undefined);
@@ -887,9 +878,24 @@ function CalloutFormConnectorInner({
 
     // Poll option diff — leave the dialog open on failure so the user can
     // retry; everything else has already been persisted.
-    if (pollOptionsToSave) {
+    if (pollId && (toAdd.length || toRemove.length || toUpdate.length || orderedIds.length)) {
       try {
-        await applyPollOptionDiff(pollMgmt, beforePollOptions, pollOptionsToSave);
+        const latest = await pollMgmt.readOptions();
+        if (needsVoteConfirmation(latest)) return;
+
+        const originalById = new Map(originalPollOptions.map(option => [option.id, option.text]));
+        const latestById = new Map(latest.map(option => [option.id, option.value]));
+        const before = latest.map(option => ({ id: option.id, text: option.value }));
+        const after = [
+          ...values.pollOptions.flatMap(option => {
+            if (!option.id) return [option];
+            const currentText = latestById.get(option.id);
+            if (currentText === undefined) return [];
+            return [{ ...option, text: option.text === originalById.get(option.id) ? currentText : option.text }];
+          }),
+          ...before.filter(option => !originalById.has(option.id)),
+        ];
+        await applyPollOptionDiff(pollMgmt, before, after);
       } catch (err) {
         logError(new Error('Poll option save failed', { cause: err as Error }));
         // One message with the server's reason, as upstream's global error link shows it (#10654); the native
@@ -907,7 +913,15 @@ function CalloutFormConnectorInner({
 
   const handlePublish = () => createAndUpload(CalloutVisibility.Published);
   const handleSaveDraft = () => createAndUpload(CalloutVisibility.Draft);
-  const handleSaveEdit = () => saveEdit();
+  const handleSaveEdit = async (confirmed?: typeof confirmVoteRemoval) => {
+    if (submitting) return;
+    setSavingEdit(true);
+    try {
+      await saveEdit(confirmed);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const discardWhiteboardDrafts = async () => {
     const [framingDiscarded, defaultDiscarded] = await Promise.all([
@@ -922,6 +936,7 @@ function CalloutFormConnectorInner({
       onOpenChange(true);
       return;
     }
+    if (mode === 'edit' && submitting) return;
     if (dirty && !submitting) {
       setDiscardOpen(true);
       return;
@@ -1284,13 +1299,13 @@ function CalloutFormConnectorInner({
         open={open && confirmVoteRemoval !== undefined}
         onOpenChange={next => !next && setConfirmVoteRemoval(undefined)}
         title={t('pollForm.removalTitle')}
-        description={t('pollForm.removalDescription', { count: confirmVoteRemoval ?? 0 })}
+        description={t('pollForm.removalDescription', confirmVoteRemoval ?? { options: 0, votes: 0 })}
         confirmLabel={t('forms.save')}
         variant="destructive"
-        loading={pollMgmt.loading}
+        loading={savingEdit}
         onConfirm={event => {
           event.preventDefault();
-          void saveEdit(confirmVoteRemoval);
+          void handleSaveEdit(confirmVoteRemoval);
         }}
       />
       <DiscardChangesDialog open={discardOpen} onOpenChange={setDiscardOpen} onConfirm={handleDiscardConfirm} />

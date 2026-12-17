@@ -52,7 +52,8 @@ const editedCallout = {
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, values?: { count?: number }) => (values?.count === undefined ? key : `${key} ${values.count}`),
+    t: (key: string, values?: { options?: number; votes?: number }) =>
+      values?.votes === undefined ? key : `${key} ${values.options} ${values.votes}`,
   }),
 }));
 
@@ -186,10 +187,11 @@ const renderCreate = async () => {
 };
 
 const renderEdit = async (callout: unknown = editedCallout.lookup.callout) => {
+  const onOpenChange = vi.fn();
   render(
     <CalloutFormConnector
       open={true}
-      onOpenChange={vi.fn()}
+      onOpenChange={onOpenChange}
       mode="edit"
       calloutId="callout-1"
       calloutsSetId="set-1"
@@ -199,6 +201,7 @@ const renderEdit = async (callout: unknown = editedCallout.lookup.callout) => {
   await waitFor(() => expect(harness.modal).toBeDefined());
   // an edit, so the save has something to write
   await act(async () => harness.modal?.title.onChange('A renamed post'));
+  return onOpenChange;
 };
 
 describe('CalloutFormConnector — no save while reference files upload', () => {
@@ -337,14 +340,21 @@ test('saving a poll confirms deliberate vote removal and preserves options added
       { id: 'drop2', text: 'Fourth', sortOrder: 3, voteCount: 3 },
     ],
   };
-  await renderEdit({ ...post, framing: { ...post.framing, type: CalloutFramingType.Poll, poll } });
-  harness.readOptions.mockResolvedValue([
-    ...poll.options.map(({ id, text, voteCount }) => ({ id, value: text, votes: voteCount })),
-    { id: 'later', value: 'Added while open', votes: 4 },
-  ]);
+  const onOpenChange = await renderEdit({ ...post, framing: { ...post.framing, type: CalloutFramingType.Poll, poll } });
+  const originalOptions = poll.options.map(({ id, text, voteCount }) => ({ id, value: text, votes: voteCount }));
+  harness.readOptions.mockImplementation(async () =>
+    harness.updatePost.mock.calls.length
+      ? [...originalOptions, { id: 'later', value: 'Added while open', votes: 4 }]
+      : originalOptions
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Remove poll options' }));
-  await act(async () => harness.modal?.onSubmit());
-  expect(screen.getByRole('alertdialog')).toHaveTextContent('pollForm.removalDescription 5');
+  const pendingRead = Promise.withResolvers<typeof originalOptions>();
+  harness.readOptions.mockReturnValueOnce(pendingRead.promise);
+  act(() => harness.modal?.onSubmit());
+  await act(async () => harness.modal?.onOpenChange(false));
+  expect(onOpenChange).not.toHaveBeenCalled();
+  await act(async () => pendingRead.resolve(originalOptions));
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('pollForm.removalDescription 2 5');
   expect(harness.updatePost).not.toHaveBeenCalled();
   expect(harness.updateOptions).not.toHaveBeenCalled();
 
