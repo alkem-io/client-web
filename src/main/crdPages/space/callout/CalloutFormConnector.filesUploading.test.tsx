@@ -350,11 +350,14 @@ test('saving a poll confirms deliberate vote removal and preserves options added
   fireEvent.click(screen.getByRole('button', { name: 'Remove poll options' }));
   const pendingRead = Promise.withResolvers<typeof originalOptions>();
   harness.readOptions.mockReturnValueOnce(pendingRead.promise);
-  act(() => harness.modal?.onSubmit());
+  act(() => {
+    void harness.modal?.onSubmit();
+  });
+  expect(harness.readOptions).toHaveBeenCalledOnce();
   await act(async () => harness.modal?.onOpenChange(false));
   expect(onOpenChange).not.toHaveBeenCalled();
   await act(async () => pendingRead.resolve(originalOptions));
-  expect(screen.getByRole('alertdialog')).toHaveTextContent('pollForm.removalDescription 2 5');
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent('pollForm.removalDescription 2 5');
   expect(harness.updatePost).not.toHaveBeenCalled();
   expect(harness.updateOptions).not.toHaveBeenCalled();
 
