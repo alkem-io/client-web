@@ -10,6 +10,7 @@ const harness = vi.hoisted(() => ({
   callsConfigured: true,
   alkemioRoomIdFor: vi.fn((matrixRoomId: string) => (matrixRoomId === '!conv' ? 'alk-conv' : undefined)),
   summaries: new Map<string, { muted: boolean }>(),
+  summaryListeners: new Set<() => void>(),
 }));
 
 vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => harness.client }));
@@ -25,7 +26,14 @@ vi.mock('../UserMessagingContext', () => ({
   useUserMessagingContext: () => ({ selectedRoomId: harness.selectedRoomId }),
 }));
 vi.mock('./conversationSummaryStore', () => ({
-  storeFor: () => ({ alkemioRoomIdFor: harness.alkemioRoomIdFor, getSnapshot: () => harness.summaries }),
+  storeFor: () => ({
+    alkemioRoomIdFor: harness.alkemioRoomIdFor,
+    getSnapshot: () => harness.summaries,
+    subscribe: (listener: () => void) => {
+      harness.summaryListeners.add(listener);
+      return () => harness.summaryListeners.delete(listener);
+    },
+  }),
 }));
 
 import { closeCall, getCallOverlay, openCall } from '../calls/callOverlayStore';
@@ -214,6 +222,36 @@ describe('useSyncChatSound', () => {
     client.emit('Room.timeline', callStarted, { roomId: '!conv', tags: {} }, false, false, live);
 
     expect(harness.playSound).not.toHaveBeenCalled();
+  });
+
+  it.each(['local toggle', 'synced tag'] as const)('stops the current ring when muted by %s', source => {
+    const client = makeClient(true);
+    const room = { roomId: '!conv', tags: {} as Record<string, object> };
+    harness.client = client;
+    harness.platformRoles = ['feature-beta-tester'];
+    renderHook(() => useSyncChatSound());
+    harness.stopSound.mockClear();
+    const callStarted = {
+      getType: () => 'org.matrix.msc4075.rtc.notification',
+      getSender: () => '@other:hs',
+      isRelation: () => false,
+    };
+
+    client.emit('Room.timeline', callStarted, room, false, false, live);
+    expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('call');
+    harness.summaries.set('other-conversation', { muted: true });
+    for (const listener of harness.summaryListeners) listener();
+    expect(harness.stopSound).not.toHaveBeenCalled();
+
+    if (source === 'local toggle') {
+      harness.summaries.set('alk-conv', { muted: true });
+      for (const listener of harness.summaryListeners) listener();
+    } else {
+      room.tags['io.alkemio.muted'] = {};
+      client.emit('Room.tags', {}, room);
+    }
+
+    expect(harness.stopSound).toHaveBeenCalledExactlyOnceWith('call');
   });
 
   it('cuts the call sound short when the call is answered here, and when no call is left to deal with', () => {

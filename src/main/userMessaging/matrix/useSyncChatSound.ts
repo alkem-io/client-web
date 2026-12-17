@@ -12,7 +12,7 @@ import { useUserMessagingContext } from '../UserMessagingContext';
 import { useChatSoundEnabled } from '../useChatSound';
 import { storeFor } from './conversationSummaryStore';
 import { endsRing, isMessageLike } from './matrixEvents';
-import { CLIENT_SYNC, isMuted, ROOM_TIMELINE } from './matrixRooms';
+import { CLIENT_SYNC, isMuted, ROOM_TAGS, ROOM_TIMELINE } from './matrixRooms';
 
 // Sent once by whoever joins an empty call: `ring` for a 1:1 call, `notification` for a group call.
 const CALL_STARTED_EVENT_TYPES = new Set(['org.matrix.msc4075.rtc.notification', 'org.matrix.msc4075.call.notify']);
@@ -22,7 +22,8 @@ const CALL_STARTED_EVENT_TYPES = new Set(['org.matrix.msc4075.rtc.notification',
  * when chat sounds are enabled. Own events, the conversation open in a focused
  * tab, and the initial sync backlog stay silent. Users with call controls hear
  * a distinct ring that stops when the caller leaves, the user joins on any
- * device, the call is declined, or no incoming call needs attention.
+ * device, the call is declined, no incoming call needs attention, or the
+ * conversation is muted.
  */
 export const useSyncChatSound = () => {
   const client = useMatrixClient();
@@ -58,7 +59,17 @@ export const useSyncChatSound = () => {
     const store = storeFor(client);
     let live = client.isInitialSyncComplete();
     // The room the call sound is ringing for, and who started that call.
-    let ringing: { roomId: string; ringer: string } | null = null;
+    let ringing: { room: Room; alkemioRoomId: string; ringer: string } | null = null;
+
+    // The local toggle takes effect at once, ahead of the tag from sync.
+    const isConversationMuted = (alkemioRoomId: string, room: Room) =>
+      store.getSnapshot().get(alkemioRoomId)?.muted ?? isMuted(room);
+    const stopMutedRing = () => {
+      if (ringing && isConversationMuted(ringing.alkemioRoomId, ringing.room)) {
+        ringing = null;
+        stopSound('call');
+      }
+    };
 
     const onSync = (state: string) => {
       if (state === 'PREPARED') {
@@ -77,7 +88,7 @@ export const useSyncChatSound = () => {
         ringing &&
         live &&
         data?.liveEvent &&
-        room?.roomId === ringing.roomId &&
+        room?.roomId === ringing.room.roomId &&
         endsRing(
           { type, sender: event.getSender() ?? '', content: event.getContent() },
           ringing.ringer,
@@ -96,27 +107,29 @@ export const useSyncChatSound = () => {
       if (!alkemioRoomId || event.isRelation('m.replace')) {
         return;
       }
-      // The store's mute shows the user's toggle at once, before the tag syncs back.
-      const muted = store.getSnapshot().get(alkemioRoomId)?.muted ?? isMuted(room);
       if (
         shouldPlayChatSound({
           isOwnMessage: event.getSender() === client.getUserId(),
           isViewing: alkemioRoomId === selectedRoomIdRef.current,
           hasFocus: document.hasFocus(),
-          enabled: chatSoundEnabledRef.current && !muted,
+          enabled: chatSoundEnabledRef.current && !isConversationMuted(alkemioRoomId, room),
         })
       ) {
         if (isCallStarted) {
-          ringing = { roomId: room.roomId, ringer: event.getSender() ?? '' };
+          ringing = { room, alkemioRoomId, ringer: event.getSender() ?? '' };
         }
         playSound(isCallStarted ? 'call' : 'chat');
       }
     };
 
+    const unsubscribe = store.subscribe(stopMutedRing);
     client.on(CLIENT_SYNC as never, onSync as never);
+    client.on(ROOM_TAGS as never, stopMutedRing as never);
     client.on(ROOM_TIMELINE as never, onTimeline as never);
     return () => {
+      unsubscribe();
       client.removeListener(CLIENT_SYNC as never, onSync as never);
+      client.removeListener(ROOM_TAGS as never, stopMutedRing as never);
       client.removeListener(ROOM_TIMELINE as never, onTimeline as never);
     };
   }, [client]);
