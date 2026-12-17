@@ -425,6 +425,7 @@ describe('ChatPanel', () => {
           onTagRemove={() => {}}
           maxTags={5}
           categories={[]}
+          allSidebarCategories={[]}
           disclaimer=""
           noResultsTerms=""
         />

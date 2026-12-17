@@ -43,6 +43,8 @@ type CrdLayoutProps = {
   fullWidth?: boolean;
   /** When true the header renders transparently over a hero banner below it. */
   overlayBanner?: boolean;
+  /** A seasonal artwork shown in the header instead of the standard logo. */
+  logoSrc?: string;
   /** Full-width notice rendered between the header and the page content. */
   topBanner?: ReactNode;
   children: ReactNode;
@@ -75,6 +77,7 @@ export function CrdLayout({
   showGridToggle,
   fullWidth,
   overlayBanner,
+  logoSrc,
   topBanner,
   children,
 }: CrdLayoutProps) {
@@ -112,6 +115,7 @@ export function CrdLayout({
         showGridToggle={showGridToggle}
         fullWidth={fullWidth}
         overlayBanner={overlayBanner}
+        logoSrc={logoSrc}
       />
       {topBanner}
       <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 flex flex-col outline-none">

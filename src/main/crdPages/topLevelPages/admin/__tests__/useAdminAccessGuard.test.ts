@@ -110,11 +110,16 @@ describe('useAdminAccessGuard', () => {
    * these is a recorded server-side gap; when a gap closes, the fix belongs in
    * `ROLE_ADMIN_SECTIONS` and this expectation flips there, not here.
    */
-  test.each([
-    ['Platform Settings Admin', { platform: ['PLATFORM_SETTINGS_ADMIN'] }],
-    ['Feature Beta Tester', { myRoles: [RoleName.FeatureBetaTester] }],
-  ])('denies %s — no usable section', (_role, fixture) => {
-    expect(guard(fixture).isPlatformAdmin).toBe(false);
+  test.each([['Feature Beta Tester', { myRoles: [RoleName.FeatureBetaTester] }]])(
+    'denies %s — no usable section',
+    (_role, fixture) => {
+      expect(guard(fixture).isPlatformAdmin).toBe(false);
+    }
+  );
+
+  // 151-seasonal-logo closed Settings Admin's gap for one setting: the logo section.
+  test('admits Platform Settings Admin to the logo section', () => {
+    expect(guard({ platform: ['PLATFORM_SETTINGS_ADMIN'] }).isPlatformAdmin).toBe(true);
   });
 
   test('passes through loading and denies while privileges are unknown', () => {

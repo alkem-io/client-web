@@ -48,7 +48,7 @@ describe('CalloutPoll — option lock', () => {
     }
   );
 
-  // Adding an option votes for it, so the row is part of the lock.
+  // An added option becomes part of the vote, so the row is part of the lock.
   it.each([
     ['multiple choice', false],
     ['single choice', true],

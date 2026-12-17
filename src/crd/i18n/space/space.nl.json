@@ -1120,6 +1120,8 @@
     }
   },
   "pollForm": {
+    "removalTitle": "Stemmen verwijderen?",
+    "removalDescription": "Als je opslaat, worden opties ({{options}}) en stemmen ({{votes}}) verwijderd. De stemmers krijgen een melding.",
     "settings": "Instellingen",
     "settings.title": "Peilinginstellingen",
     "settings.votingOptions": "Stemopties",

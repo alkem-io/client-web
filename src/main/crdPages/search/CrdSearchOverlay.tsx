@@ -30,8 +30,16 @@ import { toSearchTerm } from './searchTerm';
 
 const MAX_TAGS = 5;
 const PAGE_SIZE = 4;
-const CATEGORIES = ['SPACES', 'COLLABORATION_TOOLS', 'FRAMINGS', 'CONTRIBUTIONS', 'CONTRIBUTORS'] as const;
-type Category = (typeof CATEGORIES)[number];
+// Pages a section loads by itself on scroll after its first one; then a Load more button asks for the next.
+const AUTO_PAGES = 3;
+const CATEGORIES = ['SPACES', 'COLLABORATION_TOOLS', 'FRAMINGS', 'CONTRIBUTIONS'] as const;
+type Category = (typeof CATEGORIES)[number] | 'CONTRIBUTORS';
+// Users and organizations are each one type of the server's CONTRIBUTORS category, asked in their own search.
+const contributorTypes = { USERS: SearchResultType.User, ORGANIZATIONS: SearchResultType.Organization };
+type Contributor = keyof typeof contributorTypes;
+type BucketKey = (typeof CATEGORIES)[number] | Contributor;
+const isContributor = (key: BucketKey): key is Contributor => key in contributorTypes;
+const serverCategory = (key: BucketKey): Category => (isContributor(key) ? 'CONTRIBUTORS' : key);
 type SpaceFilter = 'all' | 'space' | 'subspace';
 
 const contentTypes = {
@@ -81,6 +89,8 @@ export function CrdSearchOverlay() {
   const [responseFilter, setResponseFilter] = useState<ContentFilter>('all');
   // A page that failed is not asked again for this search; a page is asked once while it is in flight.
   const [failedCursors, setFailedCursors] = useState<string[]>([]);
+  // The pages in flight, so a section's Load more button can say it is busy.
+  const [pendingPages, setPendingPages] = useState<string[]>([]);
   const requestedPages = useRef({ base: new Set<string>(), posts: new Set<string>(), responses: new Set<string>() });
 
   useEffect(() => {
@@ -117,7 +127,7 @@ export function CrdSearchOverlay() {
 
   // A section filter restarts only its narrowed pages. The unfiltered results stay, and so does their failed page,
   // which `requestedPages.base` still holds as asked.
-  const forgetNarrowedFailures = (category: Category) => {
+  const forgetNarrowedFailures = (category: BucketKey) => {
     const section = `["${category}",`;
     setFailedCursors(current => current.filter(key => !key.startsWith(section) || key.startsWith(`${section}"all",`)));
   };
@@ -145,34 +155,53 @@ export function CrdSearchOverlay() {
     fetchPolicy: 'no-cache',
     skip: skip || responseFilter === 'all',
   });
+  // Declared before the base search, which stays the last search of a render.
+  const usersSearch = useSearchOverlayQuery({
+    variables: searchInput(['CONTRIBUTORS'], undefined, [contributorTypes.USERS]),
+    fetchPolicy: 'no-cache',
+    skip,
+  });
+  const organizationsSearch = useSearchOverlayQuery({
+    variables: searchInput(['CONTRIBUTORS'], undefined, [contributorTypes.ORGANIZATIONS]),
+    fetchPolicy: 'no-cache',
+    skip,
+  });
   const baseSearch = useSearchOverlayQuery({
     variables: searchInput([...CATEGORIES]),
     fetchPolicy: 'no-cache',
     skip,
   });
-  const { data, loading, networkStatus, error } = baseSearch;
-  const sectionFilter = (category: Category) => {
-    if (category === 'FRAMINGS') return postFilter;
-    if (category === 'CONTRIBUTIONS') return responseFilter;
+  const sectionFilter = (key: BucketKey) => {
+    if (key === 'FRAMINGS') return postFilter;
+    if (key === 'CONTRIBUTIONS') return responseFilter;
     return 'all';
   };
-  const searchFor = (category: Category) => {
-    if (sectionFilter(category) === 'all') return baseSearch;
-    return category === 'FRAMINGS' ? filteredPosts : filteredResponses;
+  const searchFor = (key: BucketKey) => {
+    if (key === 'USERS') return usersSearch;
+    if (key === 'ORGANIZATIONS') return organizationsSearch;
+    if (sectionFilter(key) === 'all') return baseSearch;
+    return key === 'FRAMINGS' ? filteredPosts : filteredResponses;
   };
-  const bucket = (category: Category) => {
-    if (category === 'COLLABORATION_TOOLS' && postFilter !== 'all') return;
-    const source = searchFor(category);
+  const bucket = (key: BucketKey) => {
+    if (key === 'COLLABORATION_TOOLS' && postFilter !== 'all') return;
+    const source = searchFor(key);
     if ((source.loading || source.error) && source.networkStatus !== NetworkStatus.fetchMore) return;
-    return source.data?.search.find(found => found.category === category);
+    return source.data?.search.find(found => found.category === serverCategory(key));
   };
-  const pageKey = (category: Category, cursor: string) => JSON.stringify([category, sectionFilter(category), cursor]);
-  const hitsOf = (category: Category) => bucket(category)?.hits ?? [];
-  const cursorOf = (category: Category) => {
-    const cursor = bucket(category)?.cursor;
-    return cursor && !failedCursors.includes(pageKey(category, cursor)) ? cursor : undefined;
+  const pageKey = (key: BucketKey, cursor: string) => JSON.stringify([key, sectionFilter(key), cursor]);
+  const hitsOf = (key: BucketKey) => bucket(key)?.hits ?? [];
+  const cursorOf = (key: BucketKey) => {
+    const cursor = bucket(key)?.cursor;
+    return cursor && !failedCursors.includes(pageKey(key, cursor)) ? cursor : undefined;
   };
-  const countOf = (category: Category) => bucket(category)?.total ?? hitsOf(category).length;
+  const countOf = (key: BucketKey) => bucket(key)?.total ?? hitsOf(key).length;
+  const autoLoadOf = (...keys: BucketKey[]) =>
+    keys.every(key => !cursorOf(key) || hitsOf(key).length < PAGE_SIZE * (1 + AUTO_PAGES));
+  const loadingMoreOf = (...keys: BucketKey[]) =>
+    keys.some(key => {
+      const cursor = cursorOf(key);
+      return !!cursor && pendingPages.includes(pageKey(key, cursor));
+    });
   const errorMessage = (cause: unknown) => {
     const fallback = tErrors('apollo.errors.generic');
     const { refused, unexpected } = classifySearchErrors(cause instanceof ApolloError ? cause : undefined);
@@ -188,18 +217,21 @@ export function CrdSearchOverlay() {
     );
   };
 
-  const loadMore = (category: Category) => {
-    const cursor = cursorOf(category);
+  const loadMore = (key: BucketKey) => {
+    const cursor = cursorOf(key);
     if (!cursor) return;
-    const page = pageKey(category, cursor);
-    const filter = sectionFilter(category);
-    const slot = filter === 'all' ? 'base' : category === 'FRAMINGS' ? 'posts' : 'responses';
+    const page = pageKey(key, cursor);
+    const filter = sectionFilter(key);
+    const slot = filter === 'all' ? 'base' : key === 'FRAMINGS' ? 'posts' : 'responses';
     const execution = requestedPages.current[slot];
     if (execution.has(page)) return;
     execution.add(page);
-    searchFor(category)
+    setPendingPages(current => [...current, page]);
+    const category = serverCategory(key);
+    const pageTypes = isContributor(key) ? [contributorTypes[key]] : filter === 'all' ? types : [contentTypes[filter]];
+    searchFor(key)
       .fetchMore({
-        variables: searchInput([category], { [category]: cursor }, filter === 'all' ? types : [contentTypes[filter]]),
+        variables: searchInput([category], { [category]: cursor }, pageTypes),
         updateQuery: (previous, { fetchMoreResult }) => {
           const next = fetchMoreResult.search.find(found => found.category === category);
           if (!next || execution !== requestedPages.current[slot]) return previous;
@@ -216,14 +248,15 @@ export function CrdSearchOverlay() {
         if (execution !== requestedPages.current[slot]) return;
         setFailedCursors(current => [...current, page]);
         notify(errorMessage(cause), 'error');
-      });
+      })
+      .finally(() => setPendingPages(current => current.filter(pending => pending !== page)));
   };
 
   const spaces = mapSpaceHits(hitsOf('SPACES'));
   const posts = mapPostHits(hitsOf('COLLABORATION_TOOLS'), hitsOf('FRAMINGS'));
   const responses = mapResponseHits(hitsOf('CONTRIBUTIONS'));
-  const users = mapUserHits(hitsOf('CONTRIBUTORS'));
-  const organizations = mapOrgHits(hitsOf('CONTRIBUTORS'), { organization: t('search.fallback.organization') });
+  const users = mapUserHits(hitsOf('USERS'));
+  const organizations = mapOrgHits(hitsOf('ORGANIZATIONS'), { organization: t('search.fallback.organization') });
 
   const handleCardClick = (href: string) => {
     closeSearch();
@@ -232,7 +265,6 @@ export function CrdSearchOverlay() {
   const noFilter = { activeFilter: 'all', onFilterChange: () => {} };
   const options = (values: ContentFilter[]) => values.map(value => ({ value, label: t(`search.filters.${value}`) }));
 
-  // Users and organizations share one bucket, whose total cannot be split: they count what is loaded.
   const sections: (SearchOverlayCategory & { shown: boolean })[] = [
     {
       id: 'spaces',
@@ -247,6 +279,8 @@ export function CrdSearchOverlay() {
       activeFilter: spaceFilter,
       onFilterChange: value => setSpaceFilter(value as SpaceFilter),
       hasMore: !!cursorOf('SPACES'),
+      autoLoad: autoLoadOf('SPACES'),
+      loadingMore: loadingMoreOf('SPACES'),
       onLoadMore: () => loadMore('SPACES'),
       shown: spaces.length > 0 || spaceFilter !== 'all' || !!cursorOf('SPACES'),
       children: spaces.map(space => (
@@ -264,6 +298,8 @@ export function CrdSearchOverlay() {
       activeFilter: postFilter,
       onFilterChange: value => setPostFilter(value as ContentFilter),
       hasMore: !!cursorOf('COLLABORATION_TOOLS') || !!cursorOf('FRAMINGS'),
+      autoLoad: autoLoadOf('COLLABORATION_TOOLS', 'FRAMINGS'),
+      loadingMore: loadingMoreOf('COLLABORATION_TOOLS', 'FRAMINGS'),
       onLoadMore: () => {
         loadMore('COLLABORATION_TOOLS');
         loadMore('FRAMINGS');
@@ -286,6 +322,8 @@ export function CrdSearchOverlay() {
       activeFilter: responseFilter,
       onFilterChange: value => setResponseFilter(value as ContentFilter),
       hasMore: !!cursorOf('CONTRIBUTIONS'),
+      autoLoad: autoLoadOf('CONTRIBUTIONS'),
+      loadingMore: loadingMoreOf('CONTRIBUTIONS'),
       onLoadMore: () => loadMore('CONTRIBUTIONS'),
       shown: responses.length > 0 || responseFilter !== 'all' || !!cursorOf('CONTRIBUTIONS'),
       children:
@@ -300,11 +338,13 @@ export function CrdSearchOverlay() {
       id: 'users',
       label: t('search.categories.users'),
       icon: Users,
-      count: users.length,
+      count: countOf('USERS'),
       ...noFilter,
-      hasMore: !!cursorOf('CONTRIBUTORS'),
-      onLoadMore: () => loadMore('CONTRIBUTORS'),
-      shown: users.length > 0 || !!cursorOf('CONTRIBUTORS'),
+      hasMore: !!cursorOf('USERS'),
+      autoLoad: autoLoadOf('USERS'),
+      loadingMore: loadingMoreOf('USERS'),
+      onLoadMore: () => loadMore('USERS'),
+      shown: users.length > 0 || !!cursorOf('USERS'),
       children: users.map(user => (
         <li key={user.id}>
           <UserResultCard user={user} onClick={() => handleCardClick(user.href)} />
@@ -315,11 +355,13 @@ export function CrdSearchOverlay() {
       id: 'organizations',
       label: t('search.categories.organizations'),
       icon: Building2,
-      count: organizations.length,
+      count: countOf('ORGANIZATIONS'),
       ...noFilter,
-      hasMore: !!cursorOf('CONTRIBUTORS'),
-      onLoadMore: () => loadMore('CONTRIBUTORS'),
-      shown: organizations.length > 0 || !!cursorOf('CONTRIBUTORS'),
+      hasMore: !!cursorOf('ORGANIZATIONS'),
+      autoLoad: autoLoadOf('ORGANIZATIONS'),
+      loadingMore: loadingMoreOf('ORGANIZATIONS'),
+      onLoadMore: () => loadMore('ORGANIZATIONS'),
+      shown: organizations.length > 0 || !!cursorOf('ORGANIZATIONS'),
       children: organizations.map(organization => (
         <li key={organization.id}>
           <OrgResultCard org={organization} onClick={() => handleCardClick(organization.href)} />
@@ -338,11 +380,15 @@ export function CrdSearchOverlay() {
   let state: SearchOverlayState = 'empty';
   let unavailableMessage: string | undefined;
   if (terms.length > 0) {
-    const failure = scopePending ? preparedRoute?.error : error;
+    const firstPages = [baseSearch, usersSearch, organizationsSearch];
+    const failure = scopePending ? preparedRoute?.error : firstPages.find(source => source.error)?.error;
     if (failure) {
       state = 'unavailable';
       unavailableMessage = errorMessage(failure);
-    } else if (scopePending || !data || (loading && networkStatus !== NetworkStatus.fetchMore)) {
+    } else if (
+      scopePending ||
+      firstPages.some(source => !source.data || (source.loading && source.networkStatus !== NetworkStatus.fetchMore))
+    ) {
       // A next page never hides the results. Apollo leaves the status at fetchMore after a page fails, so a later
       // page that succeeds still reports loading.
       state = 'loading';
@@ -372,7 +418,6 @@ export function CrdSearchOverlay() {
       onSearchAll={levelZeroSpaceId && scope === 'space' ? () => setScope('all') : undefined}
       categories={categories}
       allSidebarCategories={allSidebarCategories}
-      totalResults={CATEGORIES.reduce((sum, category) => sum + countOf(category), 0)}
       disclaimer={t('search.disclaimer')}
       noResultsTerms={tags.join(', ')}
       unavailableMessage={unavailableMessage}

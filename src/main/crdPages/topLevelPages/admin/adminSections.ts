@@ -9,6 +9,7 @@ import {
   type LucideIcon,
   Package,
   ShieldCheck,
+  Sparkles,
   Users,
 } from 'lucide-react';
 
@@ -33,6 +34,7 @@ export const ADMIN_SECTION_IDS = [
   'authorization-policies',
   'transfer',
   'licensing',
+  'logo',
 ] as const;
 
 export type AdminSectionId = (typeof ADMIN_SECTION_IDS)[number];
@@ -58,6 +60,7 @@ export const ADMIN_SECTIONS: readonly AdminSectionDescriptor[] = [
   // 027 R-F.3 (2026-09-18): the Platform License Manager's section. `BadgeCheck`,
   // not `KeyRound` — that one already marks authorization-policies.
   { id: 'licensing', path: '/admin/licensing', icon: BadgeCheck },
+  { id: 'logo', path: '/admin/logo', icon: Sparkles },
 ];
 
 export const isAdminSectionId = (value: string): value is AdminSectionId =>

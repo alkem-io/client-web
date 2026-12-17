@@ -139,6 +139,7 @@
   "contactLeads": {
     "title": "Contactar con los responsables",
     "explanation": "Este mensaje se enviará a cada responsable de forma individual. Para contactar con un responsable concreto, visita su perfil directamente.",
+    "noOtherLeads": "No hay otros responsables con quienes contactar.",
     "messageLabel": "Mensaje",
     "messagePlaceholder": "Escribe tu mensaje…",
     "recipientsLabel": "Destinatarios",

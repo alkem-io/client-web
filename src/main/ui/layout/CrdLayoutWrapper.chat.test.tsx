@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   },
   signedIn: true,
   messagingAvailable: true,
+  logo: undefined as string | undefined,
   trackChatOpen: vi.fn(),
 }));
 
@@ -28,7 +29,10 @@ vi.mock('react-i18next', async importOriginal => ({
 }));
 vi.mock('@/core/foundation/NativeFoundationProvider', () => ({
   useNativeFoundation: () => ({
-    data: { viewer: { actor: mocks.signedIn ? mocks.actor : null, session: { authenticated: mocks.signedIn } } },
+    data: {
+      viewer: { actor: mocks.signedIn ? mocks.actor : null, session: { authenticated: mocks.signedIn } },
+      config: { logo: mocks.logo },
+    },
   }),
 }));
 // The header's user menu reads the current user as NativeCurrentUserProvider maps the Viewer (useCrdUser).
@@ -98,6 +102,21 @@ describe('native chat header action', () => {
   afterEach(() => {
     mocks.signedIn = true;
     mocks.messagingAvailable = true;
+    mocks.logo = undefined;
+  });
+
+  it('the header shows the configured seasonal logo', () => {
+    mocks.logo = 'halloween';
+    const { unmount } = render(<ChatEntryPoints />);
+    const seasonal = screen.getByRole('link', { name: 'header.home' });
+    expect(seasonal.querySelector('img[src="/logo-seasonal/halloween.svg"]')).not.toBeNull();
+    unmount();
+
+    mocks.logo = undefined;
+    render(<ChatEntryPoints />);
+    const standard = screen.getByRole('link', { name: 'header.home' });
+    expect(standard.querySelector('svg')).not.toBeNull();
+    expect(standard.querySelector('img')).toBeNull();
   });
 
   it('renders the signed-in viewer avatar using the file id in the avatar facet', () => {

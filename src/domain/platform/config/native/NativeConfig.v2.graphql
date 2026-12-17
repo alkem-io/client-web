@@ -17,6 +17,7 @@ fragment NativeStartupConfig on Config {
   authentication { kratosPublicUrl issuer }
   links { key url }
   iframeAllowlist
+  logo
   telemetry {
     environment
     sentry { enabled endpoint submitPII environment }
