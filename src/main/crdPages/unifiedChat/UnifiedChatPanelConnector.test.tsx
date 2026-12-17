@@ -124,7 +124,8 @@ type ThreadProps = {
     text: string,
     attachmentUpload?: unknown,
     replyToEventId?: string,
-    replacesEventId?: string
+    replacesEventId?: string,
+    alreadyMentioned?: readonly string[]
   ) => Promise<boolean | undefined>;
   onAddReaction: (id: string, emoji: string) => void;
   onRemoveReaction: (id: string, e: string) => void;
@@ -401,14 +402,15 @@ describe('UnifiedChatPanelConnector mentions', () => {
     render(<UnifiedChatPanelConnector />);
 
     await act(async () => {
-      await threadProps.sendEvent(`hi [@Ann](${actor})`, { id: 'file' }, 'm1', '$orig');
+      await threadProps.sendEvent(`hi [@Ann](${actor})`, { id: 'file' }, 'm1', '$orig', ['@old:hs']);
     });
     expect(view.handleSendMessage).toHaveBeenCalledExactlyOnceWith(
       'hi @Ann',
       undefined,
       undefined,
       { formattedBody: `hi <a href="https://matrix.to/#/@${actor}:hs">Ann</a>`, userIds: [`@${actor}:hs`] },
-      '$orig'
+      '$orig',
+      ['@old:hs']
     );
   });
 
@@ -430,6 +432,13 @@ describe('UnifiedChatPanelConnector mentions', () => {
     await act(async () => {
       await threadProps.sendEvent('fixed', undefined, undefined, '$orig');
     });
-    expect(view.handleSendMessage).toHaveBeenCalledExactlyOnceWith('fixed', undefined, undefined, undefined, '$orig');
+    expect(view.handleSendMessage).toHaveBeenCalledExactlyOnceWith(
+      'fixed',
+      undefined,
+      undefined,
+      undefined,
+      '$orig',
+      undefined
+    );
   });
 });

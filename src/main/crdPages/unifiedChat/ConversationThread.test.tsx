@@ -418,7 +418,7 @@ describe('edits', () => {
     await act(async () => {
       await renderedView().onSendMessage('hello world');
     });
-    expect(send).toHaveBeenCalledExactlyOnceWith('hello world', undefined, undefined, '$hello');
+    expect(send).toHaveBeenCalledExactlyOnceWith('hello world', undefined, undefined, '$hello', []);
     expect(renderedView().editTarget).toBeUndefined();
     expect(renderedView().draft).toBe('unsent');
     expect(drafts.set).not.toHaveBeenCalled();
@@ -458,6 +458,15 @@ describe('edits', () => {
     });
     expect(send).not.toHaveBeenCalled();
     expect(renderedView().editTarget).toBeUndefined();
+
+    // A changed edit names the people the message mentions already, so they are not told again.
+    act(() => renderedView().onEdit?.('$mention'));
+    await act(async () => {
+      await renderedView().onSendMessage(`hey [@Ann](${ann}) and @Bo`);
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith(`hey [@Ann](${ann}) and @Bo`, undefined, undefined, '$mention', [
+      `@${ann}:hs`,
+    ]);
   });
 
   it('a mention sent as a link before mentions were HTML is edited as that link, never as a mention', () => {

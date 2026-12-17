@@ -650,12 +650,12 @@ export const UnifiedChatPanelConnector = ({
             // Background-tracked, but only shown while the guidance thread is open.
             isAwaitingGuidanceResponse={isGuidanceThread && guidanceResponse.awaiting}
             mentionSearch={mentionRoom ? searchMentions : undefined}
-            sendEvent={async (message, attachmentUpload, replyToEventId, replacesEventId) => {
+            sendEvent={async (message, attachmentUpload, replyToEventId, replacesEventId, alreadyMentioned) => {
               if (isGuidanceThread) guidanceResponse.markSent();
               // An edit carries no media and no reply.
               const send = (body: string, mention?: { formattedBody: string; userIds: readonly string[] }) =>
                 replacesEventId
-                  ? handleSendMessage(body, undefined, undefined, mention, replacesEventId)
+                  ? handleSendMessage(body, undefined, undefined, mention, replacesEventId, alreadyMentioned)
                   : handleSendMessage(body, attachmentUpload, replyToEventId, mention);
               if (!mentionRoom) {
                 return replacesEventId ? send(message) : handleSendMessage(message, attachmentUpload, replyToEventId);

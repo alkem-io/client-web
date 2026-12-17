@@ -204,10 +204,17 @@ describe('draftOfMessage', () => {
     expect(sent(draft)).toBe(draft);
   });
 
-  it('leaves as text a mention of someone it is not told of, and one the body does not show', () => {
+  it('leaves as text a mention of someone it is not told of, and one the body does not show at all', () => {
     const html = `<a href="https://matrix.to/#/@x:other.org">Xi</a> <a href="https://matrix.to/#/@${ANN}:alkem.io">Ann</a>`;
     expect(draftOfMessage('@Xi @Ann', html, toActorId)).toBe(`@Xi ${draftMention('Ann', ANN)}`);
-    expect(draftOfMessage('Xi, Ann', html, toActorId)).toBe('Xi, Ann');
+    expect(draftOfMessage('hello both', html, toActorId)).toBe('hello both');
+  });
+
+  it('puts back a mention another Matrix client wrote without an @, or with the @ inside the link', () => {
+    const html = `<a href="https://matrix.to/#/@x:other.org">Xi</a>, <a href="https://matrix.to/#/@${ANN}:alkem.io">Ann</a>: hi Ann`;
+    expect(draftOfMessage('Xi, Ann: hi Ann', html, toActorId)).toBe(`Xi, ${draftMention('Ann', ANN)}: hi Ann`);
+    const at = `hi <a href="https://matrix.to/#/@${ANN}:alkem.io">@Ann</a>`;
+    expect(draftOfMessage('hi @Ann', at, toActorId)).toBe(`hi ${draftMention('Ann', ANN)}`);
   });
 
   it('puts a mention after one of the same name that it is not told of', () => {

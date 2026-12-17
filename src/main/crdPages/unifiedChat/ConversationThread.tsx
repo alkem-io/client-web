@@ -18,9 +18,17 @@ type Props = Omit<
   attachmentsAllowed: boolean;
   /** Messages can be replied to. Not while attachments are staged, since an attachment send carries no reply. */
   canReply?: boolean;
-  /** `replyToEventId` rides only on a text send; an attachment send carries no reply. `replacesEventId` makes it an edit. */
+  /**
+   * `replyToEventId` rides only on a text send; an attachment send carries no reply. `replacesEventId` makes
+   * it an edit, and `alreadyMentioned` names the people the edited message mentions already.
+   */
   sendEvent: (
-    ...args: [...Parameters<SendEvent>, replyToEventId?: string, replacesEventId?: string]
+    ...args: [
+      ...Parameters<SendEvent>,
+      replyToEventId?: string,
+      replacesEventId?: string,
+      alreadyMentioned?: readonly string[],
+    ]
   ) => ReturnType<SendEvent>;
 };
 
@@ -159,11 +167,13 @@ export function ConversationThread({
         }
         // An edit ends when the server confirms it; one that changes nothing is not sent.
         if (text.trim() === editing?.initial.trim()) return setEditing(undefined);
-        return sendEvent(text, undefined, undefined, editTarget.id).then(confirmed => {
-          // An edit the reader chose while this one was being saved stands.
-          if (confirmed) setEditing(current => (current?.id === editTarget.id ? undefined : current));
-          return confirmed;
-        });
+        return sendEvent(text, undefined, undefined, editTarget.id, Object.keys(editTarget.mentions ?? {})).then(
+          confirmed => {
+            // An edit the reader chose while this one was being saved stands.
+            if (confirmed) setEditing(current => (current?.id === editTarget.id ? undefined : current));
+            return confirmed;
+          }
+        );
       }}
       attachmentsEnabled={files.enabled}
       attachments={files.attachments}

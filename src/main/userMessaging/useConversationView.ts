@@ -138,7 +138,9 @@ export const useConversationView = (
      */
     mention?: { formattedBody: string; userIds: readonly string[] },
     /** The message this text replaces: an edit carries no media and no reply. */
-    replacesEventId?: string
+    replacesEventId?: string,
+    /** The Matrix ids of the people the replaced message already mentions: an edit does not tell them again. */
+    alreadyMentioned: readonly string[] = []
   ) => {
     const text = message.trim();
     if (!conversation?.roomId || (!text && !attachmentUpload)) return;
@@ -174,12 +176,15 @@ export const useConversationView = (
         ...(mention && { format: 'org.matrix.custom.html' as const, formatted_body: mention.formattedBody }),
       };
       const mentions = mention && { 'm.mentions': { user_ids: [...mention.userIds] } };
-      // An edit names its mentions in the new content only: the top level is for people newly told, and an edit tells nobody.
+      // An edit names everyone it mentions in the new content, and at the top level only the people it
+      // mentions for the first time: Matrix tells those, and never tells anyone twice.
+      const newlyMentioned = mention?.userIds.filter(userId => !alreadyMentioned.includes(userId)) ?? [];
       const content = replacesEventId
         ? {
             msgtype: TEXT,
             body: `* ${text}`,
             'm.new_content': { ...textContent, body: text, ...mentions },
+            ...(newlyMentioned.length > 0 && { 'm.mentions': { user_ids: newlyMentioned } }),
             'm.relates_to': { rel_type: REPLACE, event_id: replacesEventId },
           }
         : {

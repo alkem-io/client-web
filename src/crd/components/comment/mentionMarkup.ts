@@ -227,9 +227,10 @@ const tokensAsText = (text: string): string =>
 
 /**
  * A sent message as the draft it is edited from: the opposite of `serializeMentions`. Each `matrix.to`
- * anchor of `formattedBody` whose user `toActorId` knows is put back as a mention token, at the `@Name`
- * it reads as in `body`, after as many of the same `@Name` as were typed as text before it. A mention
- * not found in `body`, or one that cannot be read, stays the text it is. Text of `body` that reads as a
+ * anchor of `formattedBody` whose user `toActorId` knows is put back as a mention token, at the name it
+ * reads as in `body`, after as many of the same name as were typed as text before it. The name is
+ * found with or without an `@` before it, as other Matrix clients write a mention without one. A
+ * mention not found in `body`, or one that cannot be read, stays the text it is. Text of `body` that reads as a
  * mention token is no mention, as in a message from before mentions were sent as HTML: it is written
  * so the composer keeps it as the link it is.
  */
@@ -255,14 +256,18 @@ export const draftOfMessage = (
     } catch {
       continue;
     }
-    let at = body.indexOf(`@${name}`, from);
-    const typedBefore = formattedBody.slice(seen, match.index).split(`@${encodedName}`).length - 1;
-    for (let skip = typedBefore; skip > 0 && at >= 0; skip--) at = body.indexOf(`@${name}`, at + 1);
-    if (at < 0) continue;
-    from = at + name.length + 1;
+    // The anchor reads `Name` or `@Name`; the token always shows `@Name`.
+    const bare = name.replace(/^@/, '');
+    if (!bare) continue;
+    let nameAt = body.indexOf(bare, from);
+    const typedBefore = formattedBody.slice(seen, match.index).split(encodedName.replace(/^@/, '')).length - 1;
+    for (let skip = typedBefore; skip > 0 && nameAt >= 0; skip--) nameAt = body.indexOf(bare, nameAt + 1);
+    if (nameAt < 0) continue;
+    const at = nameAt > cursor && body[nameAt - 1] === '@' ? nameAt - 1 : nameAt;
+    from = nameAt + bare.length;
     seen = match.index + anchor.length;
     if (!actorId) continue;
-    parts.push(tokensAsText(body.slice(cursor, at)), `[@${escapeMentionName(name)}](${actorId})`);
+    parts.push(tokensAsText(body.slice(cursor, at)), `[@${escapeMentionName(bare)}](${actorId})`);
     cursor = from;
   }
   return parts.join('') + tokensAsText(body.slice(cursor));

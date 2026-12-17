@@ -276,12 +276,14 @@ describe('useConversationView — edits', () => {
     expect(JSON.stringify(sendEventMock.mock.calls)).not.toMatch(/m\.mentions|m\.in_reply_to/);
   });
 
-  it('an edit names the people it mentions in the new content only', async () => {
+  it('an edit names everyone it mentions in the new content, and at the top level only those it newly mentions', async () => {
     const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
     const mention = { formattedBody: 'hi <a href="https://matrix.to/#/@ann:hs">Ann</a>', userIds: ['@ann:hs'] };
 
     await act(async () => {
-      expect(await result.current.handleSendMessage('hi @Ann', undefined, undefined, mention, '$orig')).toBe(true);
+      expect(
+        await result.current.handleSendMessage('hi @Ann', undefined, undefined, mention, '$orig', ['@ann:hs'])
+      ).toBe(true);
     });
 
     expect(sendEventMock.mock.calls[0]?.[2]).toEqual({
@@ -295,6 +297,15 @@ describe('useConversationView — edits', () => {
         'm.mentions': { user_ids: ['@ann:hs'] },
       },
       'm.relates_to': { rel_type: 'm.replace', event_id: '$orig' },
+    });
+
+    const both = { formattedBody: 'x', userIds: ['@ann:hs', '@bo:hs'] };
+    await act(async () => {
+      await result.current.handleSendMessage('hi @Ann @Bo', undefined, undefined, both, '$orig', ['@ann:hs']);
+    });
+    expect(sendEventMock.mock.calls[1]?.[2]).toMatchObject({
+      'm.mentions': { user_ids: ['@bo:hs'] },
+      'm.new_content': { 'm.mentions': { user_ids: ['@ann:hs', '@bo:hs'] } },
     });
   });
 });
