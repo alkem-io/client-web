@@ -538,3 +538,14 @@ it('keeps a refused typed model out of the save', async () => {
   expect(await result.current.unsaved.saveAll()).toBe(false);
   expect(updateAgent).not.toHaveBeenCalled();
 });
+
+it('removes only the trailing line breaks from edited instructions', async () => {
+  const { result } = renderHook(() => useVcSettingsTabData({ vcId: 'vc-1' }));
+  act(() => result.current.prompt?.onChange('\n  First\n\nSecond  \n\n'));
+  await act(async () => {
+    await result.current.unsaved.saveAll();
+  });
+  expect(updateAgent).toHaveBeenLastCalledWith({
+    variables: { id: 'vc-1', config: { prompts: ['\n  First\n\nSecond  '] } },
+  });
+});

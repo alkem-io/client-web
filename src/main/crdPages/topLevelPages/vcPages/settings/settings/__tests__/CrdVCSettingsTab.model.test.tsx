@@ -230,7 +230,7 @@ it.each(['generic', 'openai-assistant', 'libra-flow'])(
     expect(screen.queryByRole('button', { name: settings.shared.save })).not.toBeInTheDocument();
     await userEvent.click(within(bar()).getByRole('button', { name: common.unsavedChanges.save }));
     expect(updateAgent).toHaveBeenCalledExactlyOnceWith({
-      variables: { id: 'vc-1', config: { prompts: ['Always Be helpful.\n'] } },
+      variables: { id: 'vc-1', config: { prompts: ['Always Be helpful.'] } },
     });
   }
 );
@@ -249,7 +249,7 @@ it('saves changed instructions and model together, as two changes in one request
   expect(updateAgent).toHaveBeenCalledExactlyOnceWith({
     variables: {
       id: 'vc-1',
-      config: { external: { assistant_id: null }, model: 'gpt-6-luna', prompts: ['Always Be helpful.\n'] },
+      config: { external: { assistant_id: null }, model: 'gpt-6-luna', prompts: ['Always Be helpful.'] },
     },
   });
 });
@@ -263,3 +263,32 @@ it('shows no unsaved change for stored instructions the editor writes differentl
     'true'
   );
 });
+
+it.each([
+  ['without a trailing newline', 'Be helpful.'],
+  ['with a trailing newline', 'Be helpful.\n'],
+])(
+  'counts no change when an edit ends at the instructions stored %s, and saves only the model',
+  async (_case, stored) => {
+    source.config = { prompts: [stored], model: 'gpt-6.2-sol' };
+    renderPage();
+    const unsavedBar = () => screen.getByLabelText(common.unsavedChanges.regionLabel, { selector: 'section' });
+    const editor = await promptEditor('Be helpful.');
+    expect(unsavedBar()).toHaveAttribute('aria-hidden', 'true');
+    act(() => {
+      editor.commands.insertContentAt(1, 'x');
+    });
+    expect(within(bar()).getByText('1 unsaved change')).toBeInTheDocument();
+    act(() => {
+      editor.commands.deleteRange({ from: 1, to: 2 });
+    });
+    expect(unsavedBar()).toHaveAttribute('aria-hidden', 'true');
+
+    await pickModel('gpt-6-luna');
+    expect(within(bar()).getByText('1 unsaved change')).toBeInTheDocument();
+    await userEvent.click(within(bar()).getByRole('button', { name: common.unsavedChanges.save }));
+    expect(updateAgent).toHaveBeenCalledExactlyOnceWith({
+      variables: { id: 'vc-1', config: { external: {}, model: 'gpt-6-luna' } },
+    });
+  }
+);
