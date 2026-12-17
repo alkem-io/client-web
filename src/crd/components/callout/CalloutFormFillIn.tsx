@@ -107,6 +107,8 @@ export function CalloutFormFillIn({
 
   const readOnly = !canSubmit || submitting;
   const hasInput = questions.some(question => isAnswered(question, drafts[question.id]));
+  // A blank form with required questions stays submittable so Submit can mark them.
+  const hasRequired = questions.some(question => question.required);
   const draftOf = (id: string) => drafts[id] ?? emptyDraft();
   const setDraft = (id: string, patch: Partial<DraftAnswer>) => {
     setDrafts(prev => ({ ...prev, [id]: { ...(prev[id] ?? emptyDraft()), ...patch } }));
@@ -130,16 +132,19 @@ export function CalloutFormFillIn({
     setMissing(nextMissing);
     if (Object.keys(nextMissing).length > 0) return;
 
-    onSubmit(
-      questions
-        .filter(question => isAnswered(question, drafts[question.id]))
-        .map(question => {
-          const draft = draftOf(question.id);
-          return isChoiceKind(question.type)
-            ? { questionID: question.id, selectedOptionIDs: draft.selected }
-            : { questionID: question.id, text: draft.text.trim() };
-        })
-    );
+    const answers = questions
+      .filter(question => isAnswered(question, drafts[question.id]))
+      .map(question => {
+        const draft = draftOf(question.id);
+        return isChoiceKind(question.type)
+          ? { questionID: question.id, selectedOptionIDs: draft.selected }
+          : { questionID: question.id, text: draft.text.trim() };
+      });
+    // Every submit creates a new response, so an empty one (Enter in a blank
+    // form with no required question) would only add a row of "No answer given".
+    if (answers.length === 0) return;
+
+    onSubmit(answers);
   };
 
   const statusMessage = !published
@@ -312,7 +317,7 @@ export function CalloutFormFillIn({
                 <Button
                   type="submit"
                   className="normal-case!"
-                  disabled={submitting}
+                  disabled={submitting || (!hasInput && !hasRequired)}
                   aria-busy={submitting || undefined}
                 >
                   {submitting ? t('formFillIn.submitting') : t('formFillIn.submit')}

@@ -1,7 +1,9 @@
+import i18n from 'i18next';
 import { v4 as uuid } from 'uuid';
 import { getActiveClient, setActiveClient, setSessionEstablishing, setSyncState } from './activeClient';
 import { registerActiveSession, unregisterActiveSession } from './activeSession';
 import { matrixSessionFetch, sessionEndpoint, withTabInstance } from './nativeMatrixSessionFetch';
+import { ROOM_NAME_NAMESPACE, roomNameGenerator } from './roomNameGenerator';
 import { quietSdkLogging } from './sdkLogging';
 
 type MatrixAccess = { userId: string; sessionBaseUrl: string };
@@ -67,6 +69,9 @@ export async function establishSession(
   setSessionEstablishing(true);
   try {
     await quietSdkLogging();
+    // The SDK names rooms as soon as it syncs, so the texts of a computed name are loaded first.
+    // Without them the generator leaves the name to the SDK.
+    await i18n.loadNamespaces(ROOM_NAME_NAMESPACE).catch(() => undefined);
     const { ClientEvent, HttpApiEvent, SyncState, createClient } = await import('matrix-js-sdk');
     await withTabInstance(signal, async instance => {
       tabInstance = instance;
@@ -83,6 +88,7 @@ export async function establishSession(
         userId: identity.user_id,
         deviceId: identity.device_id,
         disableVoip: true,
+        roomNameGenerator,
       });
       // Tabs share a Matrix device, so their transaction IDs must share one namespace.
       client.makeTxnId = uuid;

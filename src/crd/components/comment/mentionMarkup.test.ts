@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { countMentionsOf, mapPlainIndexToMarkupIndex, mentionIds, mentionsAsPlainText } from './mentionMarkup';
+import {
+  countMentionsOf,
+  escapeMentionName,
+  MENTION_REGEX,
+  mapPlainIndexToMarkupIndex,
+  mentionIds,
+  mentionsAsPlainText,
+  serializeMentions,
+} from './mentionMarkup';
 
 // Markup `[@John](abc-123) hello` renders as plain `@John hello`.
 const VALUE = '[@John](abc-123) hello';
@@ -76,5 +84,92 @@ describe('mentionsAsPlainText', () => {
   it('preserves a long tail of unclosed openers', () => {
     const tail = '[@'.repeat(16_384);
     expect(mentionsAsPlainText(`[@Ann](id) ${tail}`)).toBe(`@Ann ${tail}`);
+  });
+});
+
+const ANN = '0b6f2c1e-5d0e-4c58-9d55-0d5f6f1f6a11';
+const BO = '1c7a6b2f-3d4e-4f60-9bac-1d2e3f4a5b6c';
+const toMatrixId = (actorId: string) => `@${actorId}:alkem.io`;
+const draftMention = (name: string, actorId: string) => `[@${escapeMentionName(name)}](${actorId})`;
+
+describe('draft token with markup characters in the name', () => {
+  const NAME = 'A*b_c [d] (e) \\f';
+  const draft = `hi ${draftMention(NAME, ANN)}!`;
+
+  it('reads the actor and shows the name as it is', () => {
+    expect(mentionIds(draft)).toEqual([ANN]);
+    expect(countMentionsOf(draft, ANN)).toBe(1);
+    expect(mentionsAsPlainText(draft)).toBe(`hi @${NAME}!`);
+  });
+
+  it('maps the caret after the mention past the whole markup', () => {
+    // Plain text is `hi @<name>!`; the index after the name is the end of the markup token.
+    expect(mapPlainIndexToMarkupIndex(draft, 3 + 1 + NAME.length)).toEqual({
+      markupIndex: draft.length - 1,
+      plainIndex: 3 + 1 + NAME.length,
+    });
+  });
+
+  it('is the token the composer reads back', () => {
+    const match = draft.match(MENTION_REGEX);
+    expect(match?.[1]).toBe(escapeMentionName(NAME));
+    expect(match?.[2]).toBe(ANN);
+  });
+});
+
+describe('serializeMentions', () => {
+  it('writes the name in the body and a pill in the rich form', () => {
+    expect(serializeMentions(`${draftMention('Anton Starikov', ANN)}, there is **nothing** here`, toMatrixId)).toEqual({
+      body: '@Anton Starikov, there is **nothing** here',
+      formattedBody: `<a href="https://matrix.to/#/@${ANN}:alkem.io">Anton Starikov</a>, there is <strong>nothing</strong> here`,
+      userIds: [`@${ANN}:alkem.io`],
+    });
+  });
+
+  it('declares an actor once however often the message mentions it', () => {
+    const result = serializeMentions(
+      `${draftMention('Ann', ANN)} and ${draftMention('Bo', BO)} and ${draftMention('Ann', ANN)}`,
+      toMatrixId
+    );
+    expect(result?.userIds).toEqual([`@${ANN}:alkem.io`, `@${BO}:alkem.io`]);
+    expect(result?.formattedBody?.match(/<a href="https:\/\/matrix\.to\/#\/@/g)).toHaveLength(3);
+    expect(result?.body).toBe('@Ann and @Bo and @Ann');
+  });
+
+  it('keeps a name with markup characters literal, escaped for HTML', () => {
+    const result = serializeMentions(`${draftMention('<b>*A*</b> [x] & _y_', ANN)} hi`, toMatrixId);
+    expect(result?.body).toBe('@<b>*A*</b> [x] & _y_ hi');
+    expect(result?.body).not.toContain('](');
+    expect(result?.formattedBody).toBe(
+      `<a href="https://matrix.to/#/@${ANN}:alkem.io">&#x3C;b>*A*&#x3C;/b> [x] &#x26; _y_</a> hi`
+    );
+  });
+
+  it('keeps typed line breaks and shows a typed tag as text', () => {
+    expect(serializeMentions(`${draftMention('Ann', ANN)} one\ntwo <i>x</i>`, toMatrixId)?.formattedBody).toBe(
+      `<a href="https://matrix.to/#/@${ANN}:alkem.io">Ann</a> one<br>\ntwo &#x3C;i>x&#x3C;/i>`
+    );
+  });
+
+  it('keeps digits in code and in text as they are written', () => {
+    expect(
+      serializeMentions(`Ask ${draftMention('Ann', ANN)} about \`v2\` and 0\n\n\`\`\`\nx = 10\n\`\`\``, toMatrixId)
+        ?.formattedBody
+    ).toBe(
+      `<p>Ask <a href="https://matrix.to/#/@${ANN}:alkem.io">Ann</a> about <code>v2</code> and 0</p>\n<pre><code>x = 10\n</code></pre>`
+    );
+  });
+
+  it('returns nothing when a mention is not an actor that has a Matrix id', () => {
+    expect(serializeMentions('hi [@Ann](/user/ann)', toMatrixId)).toBeUndefined();
+    expect(serializeMentions(`hi [@Ann](/user/ann#alkemio-mention=${ANN})`, toMatrixId)).toBeUndefined();
+    expect(serializeMentions(`hi ${draftMention('Ann', ANN)}`, () => undefined)).toBeUndefined();
+    expect(serializeMentions(`${draftMention('Ann', ANN)} [@Bo](https://x/user/bo)`, toMatrixId)).toBeUndefined();
+  });
+
+  it('leaves a message with no mention as it is', () => {
+    expect(serializeMentions('plain **text**, [docs](https://x/docs)', toMatrixId)).toEqual({
+      body: 'plain **text**, [docs](https://x/docs)',
+    });
   });
 });

@@ -16,7 +16,11 @@ const mocks = vi.hoisted(() => ({
   can: vi.fn(),
 }));
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) => (options ? `${key} ${JSON.stringify(options)}` : key),
+  }),
+}));
 vi.mock('@/core/apollo/hooks/useApolloErrorHandler', () => ({
   useServerErrorMessage: () => (error: Error) => error.message,
 }));
@@ -150,4 +154,12 @@ test('uses the organization invite verdict and the server request events', async
   await act(async () => result.current.onConfirm());
   expect(mocks.archive).toHaveBeenCalledExactlyOnceWith('closed', 'ARCHIVE');
   expect(mocks.cancel).not.toHaveBeenCalled();
+});
+
+test('removing an associate names them in the success message (client-web#10803)', async () => {
+  mocks.setRoles.mockResolvedValue({});
+  const { result } = renderHook(() => useOrgAssociatesTabData('org-1'));
+  act(() => result.current.onRequestRemoveAll('user-1', 'Ada'));
+  await act(async () => result.current.onConfirm());
+  expect(mocks.notify).toHaveBeenCalledExactlyOnceWith('org.associates.editor.removeSuccess {"name":"Ada"}', 'success');
 });

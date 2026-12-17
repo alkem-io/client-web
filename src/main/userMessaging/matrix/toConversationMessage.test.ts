@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationMember } from '../models';
 import type { ParsedMessage } from './matrixEvents';
-import { nonMemberActorIds, toConversationMessage } from './toConversationMessage';
+import { mentionedActorIds, nonMemberActorIds, toConversationMessage } from './toConversationMessage';
 
 const member = (id: string, displayName: string): ConversationMember =>
   ({
@@ -121,5 +121,34 @@ describe('nonMemberActorIds', () => {
         [member('alice', 'Alice')]
       ).sort()
     ).toEqual(['bob', 'carol']);
+  });
+});
+
+describe('the html form', () => {
+  const html = parsed({
+    body: '@Ann @Gone',
+    formattedBody: '<a href="https://matrix.to/#/@ann:hs">Ann</a> <a href="https://matrix.to/#/@gone:hs">Gone</a>',
+    mentionedUserIds: ['@ann:hs', '@gone:hs'],
+  });
+
+  it('lists the mentioned actors of the messages, once each', () => {
+    expect(mentionedActorIds([html, html, parsed()])).toEqual(['ann', 'gone']);
+  });
+
+  it('carries the html and each declared person, resolved to the current name and profile where known', () => {
+    const message = toConversationMessage(html, {
+      members: [],
+      otherProfiles: new Map(),
+      mentionProfiles: new Map([['ann', { displayName: 'Ann Now', url: '/user/ann' }]]),
+    });
+    expect(message.formattedBody).toBe(html.formattedBody);
+    expect(message.mentions).toEqual({ '@ann:hs': { name: 'Ann Now', href: '/user/ann' }, '@gone:hs': undefined });
+    expect(Object.keys(message.mentions ?? {})).toEqual(['@ann:hs', '@gone:hs']);
+  });
+
+  it('carries neither for a message without it', () => {
+    const message = toConversationMessage(parsed(), { members: [], otherProfiles: new Map() });
+    expect(message.formattedBody).toBeUndefined();
+    expect(message.mentions).toBeUndefined();
   });
 });

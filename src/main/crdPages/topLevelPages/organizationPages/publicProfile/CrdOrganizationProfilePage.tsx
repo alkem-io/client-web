@@ -345,7 +345,7 @@ export const CrdOrganizationProfilePage = () => {
           organizationAvatarUrl={avatar}
           organizationColor={color}
           offeredRoleLabel={t(
-            `orgProfile.invitationDialog.offeredRole.${offeredRoleLabelKey(pendingInvitation.roles.map(role => role.toUpperCase() as RoleName))}`
+            `orgProfile.invitationDialog.offeredRole.${offeredRoleLabelKey(pendingInvitation.roles as RoleName[])}`
           )}
           invitedByLabel={inviterName ? t('orgProfile.invitationDialog.invitedBy', { name: inviterName }) : undefined}
           message={pendingInvitation.message ?? undefined}
