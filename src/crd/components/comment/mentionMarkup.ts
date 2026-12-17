@@ -225,7 +225,8 @@ const unescapeHtml = (text: string): string =>
 /**
  * A sent message as the draft it is edited from: the opposite of `serializeMentions`. Each `matrix.to`
  * anchor of `formattedBody` whose user `toActorId` knows is put back as a mention token, at the `@Name`
- * it reads as in `body`. A mention not found in `body` stays the text it is.
+ * it reads as in `body`, after as many of the same `@Name` as were typed as text before it. A mention
+ * not found in `body`, or one that cannot be read, stays the text it is.
  */
 export const draftOfMessage = (
   body: string,
@@ -234,19 +235,30 @@ export const draftOfMessage = (
 ): string => {
   if (!formattedBody) return body;
   const parts: string[] = [];
+  // `cursor` is how far `body` is written into the draft; `from` and `seen` are how far `body` and
+  // `formattedBody` are matched, which a mention left as text moves too.
   let cursor = 0;
-  for (const [, encodedId, encodedName] of formattedBody.matchAll(MENTION_ANCHOR)) {
+  let from = 0;
+  let seen = 0;
+  for (const match of formattedBody.matchAll(MENTION_ANCHOR)) {
+    const [anchor, encodedId, encodedName] = match;
     let actorId: string | undefined;
+    let name: string;
     try {
       actorId = toActorId(decodeURIComponent(encodedId));
+      name = unescapeHtml(encodedName);
     } catch {
       continue;
     }
-    const name = unescapeHtml(encodedName);
-    const at = body.indexOf(`@${name}`, cursor);
-    if (!actorId || at < 0) continue;
+    let at = body.indexOf(`@${name}`, from);
+    const typedBefore = formattedBody.slice(seen, match.index).split(`@${encodedName}`).length - 1;
+    for (let skip = typedBefore; skip > 0 && at >= 0; skip--) at = body.indexOf(`@${name}`, at + 1);
+    if (at < 0) continue;
+    from = at + name.length + 1;
+    seen = match.index + anchor.length;
+    if (!actorId) continue;
     parts.push(body.slice(cursor, at), `[@${escapeMentionName(name)}](${actorId})`);
-    cursor = at + name.length + 1;
+    cursor = from;
   }
   return parts.join('') + body.slice(cursor);
 };

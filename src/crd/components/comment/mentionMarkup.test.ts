@@ -188,6 +188,8 @@ describe('draftOfMessage', () => {
     ['the same person twice, among markdown', `**${draftMention('Ann', ANN)}** and ${draftMention('Ann', ANN)}\n- x`],
     ['a name with markup characters', `${draftMention('A & <b> [x]', ANN)} hi`],
     ['no mention', 'plain **text**'],
+    ['the name typed as text before its mention', `@Ann and ${draftMention('Ann', ANN)}`],
+    ['a longer name typed as text before the mention', `@Anna and ${draftMention('Ann', ANN)}, @Ann`],
   ])('gives back the draft a message was sent from: %s', (_name, draft) => {
     expect(sent(draft)).toBe(draft);
   });
@@ -196,5 +198,15 @@ describe('draftOfMessage', () => {
     const html = `<a href="https://matrix.to/#/@x:other.org">Xi</a> <a href="https://matrix.to/#/@${ANN}:alkem.io">Ann</a>`;
     expect(draftOfMessage('@Xi @Ann', html, toActorId)).toBe(`@Xi ${draftMention('Ann', ANN)}`);
     expect(draftOfMessage('Xi, Ann', html, toActorId)).toBe('Xi, Ann');
+  });
+
+  it('puts a mention after one of the same name that it is not told of', () => {
+    const html = `<a href="https://matrix.to/#/@x:other.org">Ann</a> <a href="https://matrix.to/#/@${ANN}:alkem.io">Ann</a>`;
+    expect(draftOfMessage('@Ann @Ann', html, toActorId)).toBe(`@Ann ${draftMention('Ann', ANN)}`);
+  });
+
+  it('leaves as text a mention whose name is not readable HTML', () => {
+    const html = `<a href="https://matrix.to/#/@${ANN}:alkem.io">&#1114112;</a> <a href="https://matrix.to/#/@${ANN}:alkem.io">&#x110000;</a> <a href="https://matrix.to/#/@${ANN}:alkem.io">Ann</a>`;
+    expect(draftOfMessage('@x @y @Ann', html, toActorId)).toBe(`@x @y ${draftMention('Ann', ANN)}`);
   });
 });
