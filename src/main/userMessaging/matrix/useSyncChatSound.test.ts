@@ -9,6 +9,7 @@ const harness = vi.hoisted(() => ({
   platformRoles: [] as string[],
   callsConfigured: true,
   alkemioRoomIdFor: vi.fn((matrixRoomId: string) => (matrixRoomId === '!conv' ? 'alk-conv' : undefined)),
+  summaries: new Map<string, { muted: boolean }>(),
 }));
 
 vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => harness.client }));
@@ -24,7 +25,7 @@ vi.mock('../UserMessagingContext', () => ({
   useUserMessagingContext: () => ({ selectedRoomId: harness.selectedRoomId }),
 }));
 vi.mock('./conversationSummaryStore', () => ({
-  storeFor: () => ({ alkemioRoomIdFor: harness.alkemioRoomIdFor }),
+  storeFor: () => ({ alkemioRoomIdFor: harness.alkemioRoomIdFor, getSnapshot: () => harness.summaries }),
 }));
 
 import { closeCall, getCallOverlay, openCall } from '../calls/callOverlayStore';
@@ -57,6 +58,7 @@ describe('useSyncChatSound', () => {
     harness.selectedRoomId = null;
     harness.platformRoles = [];
     harness.callsConfigured = true;
+    harness.summaries.clear();
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   });
 
@@ -163,6 +165,45 @@ describe('useSyncChatSound', () => {
     client.emit('Room.timeline', callStarted, { roomId: '!conv' }, false, false, live);
 
     expect(harness.playSound).not.toHaveBeenCalled();
+  });
+
+  it('stays silent for a conversation the user just muted, before the tag syncs back', () => {
+    const client = makeClient(true);
+    harness.client = client;
+    harness.summaries.set('alk-conv', { muted: true });
+    renderHook(() => useSyncChatSound());
+
+    client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, false, false, live);
+
+    expect(harness.playSound).not.toHaveBeenCalled();
+  });
+
+  it('plays for a conversation the user just unmuted, before the tag syncs back', () => {
+    const client = makeClient(true);
+    harness.client = client;
+    harness.summaries.set('alk-conv', { muted: false });
+    renderHook(() => useSyncChatSound());
+
+    client.emit('Room.timeline', message(), { roomId: '!conv', tags: { 'io.alkemio.muted': {} } }, false, false, live);
+
+    expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('chat');
+  });
+
+  it('still plays the call sound when a call starts in a muted conversation', () => {
+    const client = makeClient(true);
+    harness.client = client;
+    harness.platformRoles = ['feature-beta-tester'];
+    harness.summaries.set('alk-conv', { muted: true });
+    renderHook(() => useSyncChatSound());
+    const callStarted = {
+      getType: () => 'org.matrix.msc4075.rtc.notification',
+      getSender: () => '@other:hs',
+      isRelation: () => false,
+    };
+
+    client.emit('Room.timeline', callStarted, { roomId: '!conv' }, false, false, live);
+
+    expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('call');
   });
 
   it('cuts the call sound short when the call is answered here, and when no call is left to deal with', () => {

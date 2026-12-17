@@ -19,6 +19,8 @@ const SPACE_PARENT = 'm.space.parent';
 // A pin is the user's own favourite tag on the room, so every client of the
 // account sees it; other members of the room do not.
 const FAVOURITE_TAG = 'm.favourite';
+// A mute is the user's own tag on the room in the same way: the chat sound and push skip the room.
+const MUTED_TAG = 'io.alkemio.muted';
 const HISTORY_DEPTH = 1000;
 const HISTORY_PAGE_SIZE = 100;
 
@@ -63,6 +65,8 @@ const nativeEntityId = (matrixId: string, sigil: '@' | '!', client: MatrixClient
 };
 
 const isFavourite = (room: Room): boolean => FAVOURITE_TAG in room.tags;
+
+const isMuted = (room: Room): boolean => MUTED_TAG in room.tags;
 
 // The platform places a Space's own rooms (its updates, the comments of its posts and forum discussions) in that
 // Space with a parent edge; a direct or group conversation never has one. A page showing such a room keeps it in the
@@ -144,8 +148,10 @@ export {
   homeserverOf,
   isConversationRoom,
   isFavourite,
+  isMuted,
   liveEvents,
   type MatrixHistoryResponse,
+  MUTED_TAG,
   nativeEntityId,
   nativeMatrixId,
   nativeMatrixIdForServer,
