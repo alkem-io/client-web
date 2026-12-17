@@ -37,13 +37,14 @@ export const useGroupSettings = (
   const userId = client?.getUserId();
   const roomId = client && conversationId ? nativeMatrixId(conversationId, '!', client) : undefined;
   const dialogSession = useRef<{ client: typeof client; roomId: typeof roomId } | undefined>(undefined);
-  useEffect(
-    () => () => {
-      const session = dialogSession.current;
-      if (session?.client === client && session?.roomId === roomId) dialogSession.current = undefined;
-    },
-    [client, roomId]
-  );
+  useEffect(() => {
+    const session = dialogSession.current;
+    if (session && (session.client !== client || session.roomId !== roomId)) {
+      dialogSession.current = { client, roomId };
+      setSaving(false);
+      setUpdateError(undefined);
+    }
+  }, [client, roomId]);
   const readLevels = () => {
     if (!open || !client || !roomId) return undefined;
     return client

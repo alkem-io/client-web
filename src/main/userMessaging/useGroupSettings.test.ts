@@ -75,6 +75,24 @@ test('a late removal refusal cannot surface after settings is closed and reopene
   expect(result.current.updateError).toBeUndefined();
 });
 
+test('changing rooms releases a pending save without closing the new settings', async () => {
+  const request = Promise.withResolvers<{ event_id: string }>();
+  client.setRoomName.mockReturnValueOnce(request.promise);
+  const { result, rerender } = renderHook(({ id }) => useGroupSettings(id, [], initial), {
+    initialProps: { id: room },
+  });
+  act(() => result.current.openDialog());
+  act(() => {
+    void result.current.onSave?.('New name');
+  });
+  expect(result.current.saving).toBe(true);
+
+  rerender({ id: '33333333-3333-4333-8333-333333333333' });
+  expect(result.current.saving).toBe(false);
+  await act(async () => request.resolve({ event_id: '$name' }));
+  expect(result.current.open).toBe(true);
+});
+
 test('stages the cropped avatar and applies native name and avatar only on Save', async () => {
   const { result } = renderHook(() => useGroupSettings(room, [], initial));
   const file = new File(['image'], 'avatar.png', { type: 'image/png' });
