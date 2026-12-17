@@ -36,7 +36,7 @@ export const useGroupSettings = (
   const [updateError, setUpdateError] = useState<string | null>();
   const userId = client?.getUserId();
   const roomId = client && conversationId ? nativeMatrixId(conversationId, '!', client) : undefined;
-  const dialogSession = useRef<{ client: typeof client; roomId: typeof roomId }>();
+  const dialogSession = useRef<{ client: typeof client; roomId: typeof roomId } | undefined>(undefined);
   useEffect(
     () => () => {
       const session = dialogSession.current;
