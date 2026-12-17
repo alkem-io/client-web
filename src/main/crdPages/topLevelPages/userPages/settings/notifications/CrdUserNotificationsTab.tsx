@@ -110,7 +110,8 @@ const CrdUserNotificationsTab = () => {
 
   const handleSoundSetChange = (next: SoundSet) => {
     setSoundSet(next);
-    setSoundSetState(next);
+    // Show what was kept, not what was asked for: with storage unavailable Subtle still plays.
+    setSoundSetState(getSoundSet());
     previewSound('chat');
   };
 

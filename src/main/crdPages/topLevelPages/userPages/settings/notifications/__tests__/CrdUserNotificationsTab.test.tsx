@@ -212,4 +212,20 @@ describe('CrdUserNotificationsTab — the sound set', () => {
     expect(viewProps.value?.soundSet).toBe('clear');
     expect(previewSound).toHaveBeenCalledTimes(1);
   });
+
+  it('stays on Subtle when the choice cannot be stored', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    try {
+      render(<CrdUserNotificationsTab />);
+      const onSoundSetChange = viewProps.value?.onSoundSetChange as (soundSet: string) => void;
+
+      act(() => onSoundSetChange('clear'));
+
+      expect(viewProps.value?.soundSet).toBe('subtle');
+    } finally {
+      setItem.mockRestore();
+    }
+  });
 });
