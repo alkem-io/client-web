@@ -588,5 +588,6 @@ export function mapPostToCallout(
           allowedEmojis: post.reactions.allowed,
         }
       : null,
+    canReact: post.can.react,
   };
 }

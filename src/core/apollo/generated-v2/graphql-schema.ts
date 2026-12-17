@@ -5582,6 +5582,7 @@ export type ResponseCreatedSubscription = {
       delete: boolean;
       respond: boolean;
       vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -6278,6 +6279,7 @@ export type PollVoteMutation = {
       delete: boolean;
       respond: boolean;
       vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -6795,6 +6797,7 @@ export type PollAddOptionMutation = {
       delete: boolean;
       respond: boolean;
       vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -7312,6 +7315,7 @@ export type PollUpdateOptionsMutation = {
       delete: boolean;
       respond: boolean;
       vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -7828,6 +7832,7 @@ export type PollPostChangedSubscription = {
       delete: boolean;
       respond: boolean;
       vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -8358,6 +8363,7 @@ export type PostDetailQuery = {
           delete: boolean;
           respond: boolean;
           vote: boolean;
+          react: boolean;
           comment: boolean;
           move: boolean;
           moveTask: boolean;
@@ -14175,6 +14181,7 @@ export type SpacePageWithPostQuery = {
           delete: boolean;
           respond: boolean;
           vote: boolean;
+          react: boolean;
           comment: boolean;
           move: boolean;
           moveTask: boolean;
@@ -15420,6 +15427,7 @@ export type SpacePostResponsesQuery = {
             delete: boolean;
             respond: boolean;
             vote: boolean;
+            react: boolean;
             comment: boolean;
             move: boolean;
             moveTask: boolean;
@@ -16130,6 +16138,7 @@ export type SpaceTreeQuery = {
               delete: boolean;
               respond: boolean;
               vote: boolean;
+              react: boolean;
               comment: boolean;
               move: boolean;
               moveTask: boolean;
@@ -17563,6 +17572,7 @@ export type PostBodyFragment = {
     delete: boolean;
     respond: boolean;
     vote: boolean;
+    react: boolean;
     comment: boolean;
     move: boolean;
     moveTask: boolean;
@@ -18013,6 +18023,7 @@ export type PostCardFragment = {
     delete: boolean;
     respond: boolean;
     vote: boolean;
+    react: boolean;
     comment: boolean;
     move: boolean;
     moveTask: boolean;
@@ -18463,6 +18474,7 @@ export type PostDetailFragment = {
     delete: boolean;
     respond: boolean;
     vote: boolean;
+    react: boolean;
     comment: boolean;
     move: boolean;
     moveTask: boolean;

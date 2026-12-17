@@ -67,6 +67,7 @@ export const nativePost = (id: string, overrides: Partial<PostCardFragment> = {}
     delete: false,
     respond: false,
     vote: false,
+    react: false,
     comment: false,
     move: false,
     moveTask: false,
