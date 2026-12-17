@@ -52,17 +52,18 @@ export const SearchResultSection = ({
 
   // The Load more button is disabled while its page loads, and leaves the page when that was the last page. Either
   // can drop focus to the document body, outside the search dialog. Once the page is in, focus goes back to the
-  // button, or to the last result when the button is gone, unless the person moved it elsewhere meanwhile.
+  // button, or to the last result when the button is gone, unless the person moved it elsewhere meanwhile. Only a
+  // button that had focus when it was pressed gets it back: a tap, or a mouse click in some browsers, gives it none.
   const showLoadMore = hasMore && !autoLoad;
   const listRef = useRef<HTMLUListElement>(null);
   const loadMoreRef = useRef<HTMLButtonElement>(null);
-  const loadMoreClicked = useRef(false);
+  const loadMoreHadFocus = useRef(false);
   const wasLoadingMore = useRef(false);
   useEffect(() => {
     const pageArrived = wasLoadingMore.current && !loadingMore;
     wasLoadingMore.current = loadingMore;
-    if (loadingMore || !loadMoreClicked.current || (showLoadMore && !pageArrived)) return;
-    loadMoreClicked.current = false;
+    if (loadingMore || !loadMoreHadFocus.current || (showLoadMore && !pageArrived)) return;
+    loadMoreHadFocus.current = false;
     if (document.activeElement && document.activeElement !== document.body) return;
     if (showLoadMore) {
       loadMoreRef.current?.focus();
@@ -130,8 +131,8 @@ export const SearchResultSection = ({
               size="sm"
               aria-busy={loadingMore}
               disabled={loadingMore}
-              onClick={() => {
-                loadMoreClicked.current = true;
+              onClick={event => {
+                loadMoreHadFocus.current = document.activeElement === event.currentTarget;
                 onLoadMore();
               }}
             >

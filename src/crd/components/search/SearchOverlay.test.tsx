@@ -442,10 +442,33 @@ describe('SearchOverlay — category filters', () => {
     const firstCard = () => section().querySelector<HTMLElement>('ul button') as HTMLElement;
 
     const { rerender } = render(<SearchOverlay {...posts({})} />);
-    fireEvent.click(within(section()).getByRole('button', { name: 'search.loadMore' }));
+    const loadMore = within(section()).getByRole('button', { name: 'search.loadMore' });
+    loadMore.focus();
+    fireEvent.click(loadMore);
     firstCard().focus();
     rerender(<SearchOverlay {...posts({ hasMore: false })} />);
     expect(firstCard()).toHaveFocus();
+  });
+
+  it('does not take focus when Load more was pressed without having it', () => {
+    const posts = (overrides: Partial<SearchOverlayCategory>) =>
+      resultsProps({
+        categories: [category('posts', { hasMore: true, autoLoad: false, children: cards, ...overrides })],
+      });
+    const loadMore = () => within(region('Posts') as HTMLElement).queryByRole('button', { name: 'search.loadMore' });
+
+    // A tap, or a mouse click in a browser that does not focus a button on click.
+    const { rerender } = render(<SearchOverlay {...posts({})} />);
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.click(loadMore() as HTMLElement);
+    rerender(<SearchOverlay {...posts({ loadingMore: true })} />);
+    rerender(<SearchOverlay {...posts({})} />);
+    expect(document.body).toHaveFocus();
+
+    fireEvent.click(loadMore() as HTMLElement);
+    rerender(<SearchOverlay {...posts({ hasMore: false })} />);
+    expect(loadMore()).toBeNull();
+    expect(document.body).toHaveFocus();
   });
 
   it('Load more is busy while its page loads, and takes focus back when the page is in', () => {
