@@ -440,15 +440,10 @@ export const UnifiedChatPanelConnector = ({
     };
     let callActions: ReactNode = null;
     if (callEligibility.eligible && callSession.participantCount === 0) {
-      callBack = () => openSelectedCall('start', 'video');
-      callActions = (
-        <CallControls
-          startAudioLabel={t('call.startAudio')}
-          startVideoLabel={t('call.startVideo')}
-          onStartAudio={() => openSelectedCall('start', 'voice')}
-          onStartVideo={() => openSelectedCall('start', 'video')}
-        />
-      );
+      // One start mode: the call opens with the camera off, and the camera is turned on inside the call.
+      const startCall = () => openSelectedCall('start', 'voice');
+      callBack = startCall;
+      callActions = <CallControls label={t('call.start')} onStart={startCall} />;
     }
     // A running call gets the banner under the header, unless this tab is in it: the call is open here.
     if (callEligibility.eligible && callSession.participantCount > 0 && !callSession.isJoinedHere) {

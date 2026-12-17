@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
 import { useCalloutReactMutation, useCalloutReactorsLazyQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { error as logError } from '@/core/logging/sentry/log';
 import { CalloutReactionsBar } from '@/crd/components/reactions/CalloutReactionsBar';
@@ -14,8 +13,8 @@ type CalloutReactionsConnectorProps = {
    *  (CalloutDetails fragment). When undefined the bar is not rendered — the
    *  server module may not yet be deployed. */
   reactionsSummary?: CalloutReactionsSummaryModel | null;
-  /** The callout's authorization privileges for the current viewer */
-  myPrivileges?: string[];
+  /** The server's verdict on reacting (Post.can.react) */
+  canReact?: boolean;
   /**
    * Whether the callout is published. Must be true for reactions to be
    * allowed — draft and template callouts reject reactions server-side as
@@ -34,7 +33,7 @@ type CalloutReactionsConnectorProps = {
 export function CalloutReactionsConnector({
   calloutId,
   reactionsSummary,
-  myPrivileges = [],
+  canReact = false,
   isPublished,
 }: CalloutReactionsConnectorProps) {
   const [whoReactedRows, setWhoReactedRows] = useState<WhoReactedRow[]>([]);
@@ -42,9 +41,6 @@ export function CalloutReactionsConnector({
   // > 0 — for a viewer who can't react, that can be a later refetch, and suspending then
   // would swap the rendered card for its skeleton. Load the namespace at mount instead.
   useTranslation('crd-reactions');
-
-  // CONTRIBUTE permission + published callout required to react
-  const canReact = isPublished && myPrivileges.includes(AuthorizationPrivilege.Contribute);
 
   // The viewer's one reaction on the callout's post (Post.reactions): an emoji sets it, a null emoji removes it.
   const [react] = useCalloutReactMutation();
@@ -88,7 +84,7 @@ export function CalloutReactionsConnector({
   return (
     <CalloutReactionsBar
       summary={reactionsSummary}
-      canReact={canReact}
+      canReact={isPublished && canReact}
       onAdd={handleAdd}
       onRemove={handleRemove}
       onLoadWhoReacted={handleLoadWhoReacted}

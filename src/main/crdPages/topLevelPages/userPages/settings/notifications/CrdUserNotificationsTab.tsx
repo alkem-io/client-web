@@ -1,9 +1,11 @@
 import type { ApolloError } from '@apollo/client';
 import { Bot, Building2, Globe, Layers, type LucideIcon, Shield, ShieldCheck, User, Volume2 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotificationGroupsViewerRolesQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { isAppMode } from '@/core/appMode/isAppMode';
+import { getSoundSet, previewSound, type SoundSet, setSoundSet } from '@/core/sound/soundPlayer';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import type { SettingsSectionIconColor } from '@/crd/components/common/SettingsSection';
@@ -31,6 +33,7 @@ import useUserNotificationsTabData from './useUserNotificationsTabData';
  *   Space Admin / Platform Admin / Organization groups).
  * - `useUserNotificationsTabData` (optimistic-overrides + onToggle with
  *   hard-failure revert per FR-064 / Q5).
+ * - The sound set, kept in this browser by the sound player; a change plays one preview.
  *
  * On hard failure the hook re-throws and the tab reports it once, with the
  * server's reason (the native client has no global error link). The failed channel snaps back to the server
@@ -103,6 +106,15 @@ const CrdUserNotificationsTab = () => {
     }
   };
 
+  const [soundSet, setSoundSetState] = useState(getSoundSet);
+
+  const handleSoundSetChange = (next: SoundSet) => {
+    setSoundSet(next);
+    // Show what was kept, not what was asked for: with storage unavailable Subtle still plays.
+    setSoundSetState(getSoundSet());
+    previewSound('chat');
+  };
+
   const handlePushMasterToggle = async () => {
     try {
       if (isPushSubscribed) {
@@ -131,6 +143,8 @@ const CrdUserNotificationsTab = () => {
       soundGroup={withSectionIcon(soundGroup, 'sound')}
       onToggle={handleToggle}
       onToggleSound={handleToggleSound}
+      soundSet={soundSet}
+      onSoundSetChange={handleSoundSetChange}
     />
   );
 };
