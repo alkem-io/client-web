@@ -1,5 +1,4 @@
-import { Phone, Video } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Phone } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
 
 /** Same footprint as the conversation's options trigger, so the header icons line up. */
@@ -11,49 +10,30 @@ export const chatHeaderIconClass = 'size-6 sm:size-4';
 /** As `chatHeaderIconClass`, for the header glyphs whose desktop size is one step larger. */
 export const chatHeaderLargeIconClass = 'size-6 sm:size-5';
 
-type HeaderIconButtonProps = {
+type CallControlsProps = {
   label: string;
-  onClick: () => void;
-  testId: string;
-  children: ReactNode;
+  onStart: () => void;
 };
 
-function HeaderIconButton({ label, onClick, testId, children }: HeaderIconButtonProps) {
+/**
+ * The one start-call button in a conversation header. The call starts with the camera off;
+ * the camera is turned on inside the call, so there is no separate video button.
+ */
+export function CallControls({ label, onStart }: CallControlsProps) {
   return (
     <Tooltip>
       <TooltipTrigger asChild={true}>
         <button
           type="button"
           aria-label={label}
-          onClick={onClick}
-          data-testid={testId}
+          onClick={onStart}
+          data-testid="call-start"
           className={chatHeaderIconButtonClass}
         >
-          {children}
+          <Phone aria-hidden="true" className={chatHeaderIconClass} />
         </button>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
-  );
-}
-
-type CallControlsProps = {
-  startAudioLabel: string;
-  startVideoLabel: string;
-  onStartAudio: () => void;
-  onStartVideo: () => void;
-};
-
-/** Start-call buttons in a conversation header: audio (camera off) and video. */
-export function CallControls({ startAudioLabel, startVideoLabel, onStartAudio, onStartVideo }: CallControlsProps) {
-  return (
-    <div className="flex items-center" data-testid="call-controls">
-      <HeaderIconButton label={startAudioLabel} onClick={onStartAudio} testId="call-start-audio">
-        <Phone aria-hidden="true" className={chatHeaderIconClass} />
-      </HeaderIconButton>
-      <HeaderIconButton label={startVideoLabel} onClick={onStartVideo} testId="call-start-video">
-        <Video aria-hidden="true" className={chatHeaderIconClass} />
-      </HeaderIconButton>
-    </div>
   );
 }
