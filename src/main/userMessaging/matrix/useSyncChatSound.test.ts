@@ -43,7 +43,11 @@ const makeClient = (initialSyncComplete: boolean) => {
   };
 };
 
-const message = (sender = '@other:hs') => ({ getType: () => 'm.room.message', getSender: () => sender });
+const message = (sender = '@other:hs', content: { 'm.relates_to'?: { rel_type: string } } = {}) => ({
+  getType: () => 'm.room.message',
+  getSender: () => sender,
+  isRelation: (relType: string) => content['m.relates_to']?.rel_type === relType,
+});
 const live = { liveEvent: true };
 
 describe('useSyncChatSound', () => {
@@ -64,6 +68,17 @@ describe('useSyncChatSound', () => {
     client.emit('Room.timeline', message(), { roomId: '!conv' }, false, false, live);
 
     expect(harness.playSound).toHaveBeenCalledWith('chat');
+  });
+
+  it('an incoming edit plays no sound', () => {
+    const client = makeClient(true);
+    harness.client = client;
+    renderHook(() => useSyncChatSound());
+
+    const edit = message('@other:hs', { 'm.relates_to': { rel_type: 'm.replace' } });
+    client.emit('Room.timeline', edit, { roomId: '!conv' }, false, false, live);
+
+    expect(harness.playSound).not.toHaveBeenCalled();
   });
 
   it('stays silent once the sound is muted from another tab, though this tab’s saved setting still says on', () => {
@@ -124,6 +139,7 @@ describe('useSyncChatSound', () => {
     const callStarted = (sender = '@other:hs') => ({
       getType: () => 'org.matrix.msc4075.rtc.notification',
       getSender: () => sender,
+      isRelation: () => false,
     });
 
     client.emit('Room.timeline', callStarted('@me:hs'), { roomId: '!conv' }, false, false, live);

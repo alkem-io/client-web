@@ -250,6 +250,66 @@ describe('useConversationView — plain Matrix replies', () => {
   });
 });
 
+describe('useConversationView — edits', () => {
+  it('an edit is sent as a Matrix replacement of the original', async () => {
+    vi.spyOn(matrixClient, 'makeTxnId').mockReturnValueOnce('edit-1').mockReturnValue('edit-2');
+    sendEventMock.mockRejectedValueOnce(new Error('connection lost'));
+    const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
+
+    await act(async () => {
+      expect(await result.current.handleSendMessage(' fixed ', undefined, undefined, undefined, '$orig')).toBe(false);
+      expect(await result.current.handleSendMessage(' fixed ', undefined, undefined, undefined, '$orig')).toBe(true);
+      expect(await result.current.handleSendMessage(' fixed ', undefined, undefined, undefined, '$other')).toBe(true);
+    });
+
+    const content = {
+      msgtype: 'm.text',
+      body: '* fixed',
+      'm.new_content': { msgtype: 'm.text', body: 'fixed' },
+      'm.relates_to': { rel_type: 'm.replace', event_id: '$orig' },
+    };
+    expect(sendEventMock.mock.calls.slice(0, 2)).toEqual([
+      ['!matrix-room-1', 'm.room.message', content, 'edit-1'],
+      ['!matrix-room-1', 'm.room.message', content, 'edit-1'],
+    ]);
+    expect(sendEventMock.mock.calls[2]?.[3]).toBe('edit-2');
+    expect(JSON.stringify(sendEventMock.mock.calls)).not.toMatch(/m\.mentions|m\.in_reply_to/);
+  });
+
+  it('an edit names everyone it mentions in the new content, and at the top level only those it newly mentions', async () => {
+    const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
+    const mention = { formattedBody: 'hi <a href="https://matrix.to/#/@ann:hs">Ann</a>', userIds: ['@ann:hs'] };
+
+    await act(async () => {
+      expect(
+        await result.current.handleSendMessage('hi @Ann', undefined, undefined, mention, '$orig', ['@ann:hs'])
+      ).toBe(true);
+    });
+
+    expect(sendEventMock.mock.calls[0]?.[2]).toEqual({
+      msgtype: 'm.text',
+      body: '* hi @Ann',
+      'm.new_content': {
+        msgtype: 'm.text',
+        format: 'org.matrix.custom.html',
+        formatted_body: mention.formattedBody,
+        body: 'hi @Ann',
+        'm.mentions': { user_ids: ['@ann:hs'] },
+      },
+      'm.relates_to': { rel_type: 'm.replace', event_id: '$orig' },
+    });
+
+    const both = { formattedBody: 'x', userIds: ['@ann:hs', '@bo:hs'] };
+    await act(async () => {
+      await result.current.handleSendMessage('hi @Ann @Bo', undefined, undefined, both, '$orig', ['@ann:hs']);
+    });
+    expect(sendEventMock.mock.calls[1]?.[2]).toMatchObject({
+      'm.mentions': { user_ids: ['@bo:hs'] },
+      'm.new_content': { 'm.mentions': { user_ids: ['@ann:hs', '@bo:hs'] } },
+    });
+  });
+});
+
 describe('useConversationView — writes use the native Matrix API', () => {
   it('sends trimmed text through Matrix', async () => {
     const { result } = renderHook(() => useConversationView(conversation, null));
@@ -319,6 +379,22 @@ describe('useConversationView — writes use the native Matrix API', () => {
 
     expect(sendEventMock.mock.calls.map(args => args[3])).toEqual(['before-lookup', 'with-mention']);
     expect(sendEventMock.mock.lastCall?.[2]).toMatchObject({ 'm.mentions': { user_ids: ['@ann-id:hs'] } });
+  });
+
+  it('uses a fresh transaction for an edit if the people the message mentions already change before retry', async () => {
+    vi.spyOn(matrixClient, 'makeTxnId').mockReturnValueOnce('first').mockReturnValue('second');
+    sendEventMock.mockRejectedValueOnce(new Error('connection lost'));
+    const { result } = renderHook(() => useConversationView({ ...conversation, isGroup: true }, null));
+
+    await act(async () => {
+      expect(await result.current.handleSendMessage('hi @Ann', undefined, undefined, mention, '$orig', [])).toBe(false);
+      expect(
+        await result.current.handleSendMessage('hi @Ann', undefined, undefined, mention, '$orig', ['@ann-id:hs'])
+      ).toBe(true);
+    });
+
+    expect(sendEventMock.mock.calls.map(args => args[3])).toEqual(['first', 'second']);
+    expect(sendEventMock.mock.lastCall?.[2]).not.toHaveProperty('m.mentions');
   });
 
   it('leaves the actual Matrix room and calls the completion handler only after acceptance', async () => {

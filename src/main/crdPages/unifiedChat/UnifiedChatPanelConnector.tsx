@@ -440,15 +440,10 @@ export const UnifiedChatPanelConnector = ({
     };
     let callActions: ReactNode = null;
     if (callEligibility.eligible && callSession.participantCount === 0) {
-      callBack = () => openSelectedCall('start', 'video');
-      callActions = (
-        <CallControls
-          startAudioLabel={t('call.startAudio')}
-          startVideoLabel={t('call.startVideo')}
-          onStartAudio={() => openSelectedCall('start', 'voice')}
-          onStartVideo={() => openSelectedCall('start', 'video')}
-        />
-      );
+      // One start mode: the call opens with the camera off, and the camera is turned on inside the call.
+      const startCall = () => openSelectedCall('start', 'voice');
+      callBack = startCall;
+      callActions = <CallControls label={t('call.start')} onStart={startCall} />;
     }
     // A running call gets the banner under the header, unless this tab is in it: the call is open here.
     if (callEligibility.eligible && callSession.participantCount > 0 && !callSession.isJoinedHere) {
@@ -650,9 +645,16 @@ export const UnifiedChatPanelConnector = ({
             // Background-tracked, but only shown while the guidance thread is open.
             isAwaitingGuidanceResponse={isGuidanceThread && guidanceResponse.awaiting}
             mentionSearch={mentionRoom ? searchMentions : undefined}
-            sendEvent={async (message, attachmentUpload, replyToEventId) => {
+            sendEvent={async (message, attachmentUpload, replyToEventId, replacesEventId, alreadyMentioned) => {
               if (isGuidanceThread) guidanceResponse.markSent();
-              if (!mentionRoom) return handleSendMessage(message, attachmentUpload, replyToEventId);
+              // An edit carries no media and no reply.
+              const send = (body: string, mention?: { formattedBody: string; userIds: readonly string[] }) =>
+                replacesEventId
+                  ? handleSendMessage(body, undefined, undefined, mention, replacesEventId, alreadyMentioned)
+                  : handleSendMessage(body, attachmentUpload, replyToEventId, mention);
+              if (!mentionRoom) {
+                return replacesEventId ? send(message) : handleSendMessage(message, attachmentUpload, replyToEventId);
+              }
               const serialized = serializeMentions(
                 message,
                 actorId => (matrixClient && nativeMatrixId(actorId, '@', matrixClient)) ?? undefined
@@ -661,12 +663,7 @@ export const UnifiedChatPanelConnector = ({
               setUnresolvedMentionIn(serialized ? undefined : selectedConversationId);
               if (!serialized) return false;
               const { body, formattedBody, userIds } = serialized;
-              return handleSendMessage(
-                body,
-                attachmentUpload,
-                replyToEventId,
-                formattedBody && userIds ? { formattedBody, userIds } : undefined
-              );
+              return send(body, formattedBody && userIds ? { formattedBody, userIds } : undefined);
             }}
             mentionUnresolved={unresolvedMentionIn === selectedConversationId}
             // Told of a change and not of the draft itself: reading the draft here would rebuild the thread on every keystroke.

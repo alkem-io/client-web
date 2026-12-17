@@ -72,6 +72,8 @@ type ParsedMessage = {
   readonly call?: ParsedCall;
   /** The event this message replies to (`m.in_reply_to`). */
   readonly replyToEventId?: string;
+  /** When the newest applied edit was sent. */
+  readonly editedAt?: number;
 } & RichText;
 
 /** Set together, and only on a message sent in the HTML format. */
@@ -320,7 +322,13 @@ const projectMessages = (
     const original = byId.get(target);
     const content = event.content['m.new_content'] as Record<string, unknown> | undefined;
     if (original?.sender === event.sender && typeof content?.body === 'string' && content.body) {
-      byId.set(original.eventId, { ...original, body: content.body, ...NO_RICH_TEXT, ...richTextOf(content) });
+      byId.set(original.eventId, {
+        ...original,
+        body: content.body,
+        ...NO_RICH_TEXT,
+        ...richTextOf(content),
+        editedAt: event.timestamp,
+      });
     }
   }
 
@@ -373,18 +381,20 @@ const stripReplyFallback = (body: string): string => {
 
 const NO_RICH_TEXT: RichText = { formattedBody: undefined, mentionedUserIds: undefined, mentionsRoom: undefined };
 
+/**
+ * The HTML body and the people a message declares. A message without an HTML body still declares its
+ * people, as a mention sent before mentions were HTML does: its text links to them, and an edit of it
+ * keeps them as mentions.
+ */
 const richTextOf = (content: Record<string, unknown>): RichText => {
-  if (content.format !== 'org.matrix.custom.html' || typeof content.formatted_body !== 'string') {
-    return {};
-  }
   const mentions = (content['m.mentions'] ?? {}) as { user_ids?: unknown; room?: unknown };
-  return {
-    formattedBody: content.formatted_body,
-    mentionedUserIds: Array.isArray(mentions.user_ids)
-      ? mentions.user_ids.filter((id): id is string => typeof id === 'string')
-      : [],
-    mentionsRoom: mentions.room === true,
-  };
+  const mentionedUserIds = Array.isArray(mentions.user_ids)
+    ? mentions.user_ids.filter((id): id is string => typeof id === 'string')
+    : [];
+  if (content.format !== 'org.matrix.custom.html' || typeof content.formatted_body !== 'string') {
+    return mentionedUserIds.length > 0 ? { mentionedUserIds } : {};
+  }
+  return { formattedBody: content.formatted_body, mentionedUserIds, mentionsRoom: mentions.room === true };
 };
 
 const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | undefined => {
@@ -414,22 +424,26 @@ const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | unde
   };
 };
 
-/** The newest non-blank message or call entry among `events` (oldest first), if any. */
+/**
+ * The newest non-blank message or call entry among `events` (oldest first), if any. An edit is
+ * never one: the message it edits is, with the edits loaded after it applied.
+ */
 const lastMessageOf = (
   events: RawEvent[],
   homeserver: string,
-  { withCalls = false, inGroup = false, now = Date.now() }: EntryOptions = {}
+  options: EntryOptions = {}
 ): ParsedMessage | undefined => {
+  const { withCalls = false, inGroup = false, now = Date.now() } = options;
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index];
     const call = withCalls ? callEntryOf(event, events.slice(index + 1), now, inGroup) : undefined;
     if (call) {
       return call;
     }
-    if (isMessageLike(event.type)) {
-      const message = parseMessage(event, homeserver);
-      if (message) {
-        return message;
+    if (isMessageLike(event.type) && !editTarget(event) && parseMessage(event, homeserver)) {
+      const entry = projectMessages(events.slice(index), homeserver, options)[0];
+      if (entry) {
+        return entry;
       }
     }
   }
