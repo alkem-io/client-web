@@ -1,56 +1,4 @@
-import { v4 as uuid } from 'uuid';
 import { appendMatrixSyncRooms, onMatrixSyncRoomsChange } from './matrixSyncRooms';
-
-const tabKey = 'alkemio-matrix-client-instance';
-const instancePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-let tabInstance: Promise<string> | undefined;
-
-function claimTabInstance(): Promise<string> {
-  const ready = Promise.withResolvers<string>();
-  const released = Promise.withResolvers<void>();
-  const lifetime = new AbortController();
-  const release = () => {
-    lifetime.abort();
-    released.resolve();
-    ready.reject(lifetime.signal.reason);
-    if (tabInstance === ready.promise) tabInstance = undefined;
-  };
-  window.addEventListener('pagehide', release, { once: true });
-
-  void (async () => {
-    const stored = sessionStorage.getItem(tabKey);
-    let candidate = stored && instancePattern.test(stored) ? stored : uuid();
-    while (!lifetime.signal.aborted) {
-      const claimed = await navigator.locks.request(
-        `alkemio-matrix-instance:${candidate}`,
-        { ifAvailable: true },
-        async lock => {
-          if (!lock || lifetime.signal.aborted) return false;
-          sessionStorage.setItem(tabKey, candidate);
-          ready.resolve(candidate);
-          await released.promise;
-          return true;
-        }
-      );
-      if (claimed) return;
-      candidate = uuid();
-    }
-  })().catch(error => {
-    ready.reject(error);
-    window.removeEventListener('pagehide', release);
-    release();
-  });
-  return ready.promise;
-}
-
-export async function withTabInstance(signal: AbortSignal, run: (id: string) => Promise<void>) {
-  if (signal.aborted) return;
-  // All Matrix operations in this document share the claim, even while it is being acquired.
-  tabInstance ??= claimTabInstance();
-  const claim = tabInstance;
-  const instance = await claim;
-  if (!signal.aborted && claim === tabInstance) await run(instance);
-}
 
 export function sessionEndpoint(value: string): string {
   const url = new URL(value, window.location.origin);
@@ -84,11 +32,7 @@ const roomChangeWindowMs = 100;
  * The server answers a changed room list at once, so a replacement does not
  * extend the caller's wait by another long-poll.
  */
-export function matrixSessionFetch(
-  base: string,
-  instance: string,
-  lifetime: AbortSignal
-): typeof fetch & { abortSync: () => void } {
+export function matrixSessionFetch(base: string, lifetime: AbortSignal): typeof fetch & { abortSync: () => void } {
   const endpoint = sessionEndpoint(base);
   const syncPath = new URL(`${endpoint}/_matrix/client/v3/sync`).pathname;
   let sync: AbortController | undefined;
@@ -162,7 +106,6 @@ export function matrixSessionFetch(
       return Promise.reject(new Error('Matrix request outside platform session'));
     }
     headers.set('X-Alkemio-Client', 'web');
-    headers.set('X-Alkemio-Client-Instance', instance);
     const signals = [lifetime];
     const caller = init?.signal ?? request?.signal;
     if (caller) signals.push(caller);
