@@ -293,11 +293,11 @@ describe('CalloutFormConnector — replacing the content from a template', () =>
 
   test('an upload still running for the replaced pre-populated links does not land in the template content', async () => {
     const emptyLink = { title: '', url: '', description: '' };
-    await act(async () => harness.onTemplateSelected?.({ responseType: 'link', prePopulateLinkRows: [emptyLink] }));
+    await act(async () => harness.onTemplateSelected?.({ responseTypes: ['link'], prePopulateLinkRows: [emptyLink] }));
     const responses = screen.getByRole('region', { name: 'responses' });
     pickTwoFiles(responses);
 
-    await act(async () => harness.onTemplateSelected?.({ responseType: 'link', prePopulateLinkRows: [] }));
+    await act(async () => harness.onTemplateSelected?.({ responseTypes: ['link'], prePopulateLinkRows: [] }));
     await finishAll();
 
     expect(within(responses).getByText('contributionSettings.prePopulate.empty')).toBeInTheDocument();

@@ -67,9 +67,14 @@ import { filenameWithoutExtension } from '@/domain/collaboration/calloutContribu
 import { useRenameCollaboraDocument } from '@/domain/collaboration/calloutContributions/collaboraDocument/useRenameCollaboraDocument';
 import { validateCollaboraImportFile } from '@/domain/collaboration/calloutContributions/collaboraDocument/validateCollaboraImportFile';
 import { buildFlowStateClassificationTagsets } from '@/domain/collaboration/calloutsSet/Classification/ClassificationTagset.utils';
-import { useCalloutCreation } from '@/domain/collaboration/calloutsSet/useCalloutCreation/useCalloutCreation';
+import { calloutBlueprint } from '@/domain/collaboration/calloutsSet/useCalloutCreation/calloutBlueprint';
+import {
+  type CalloutTemplateCopy,
+  useCalloutCreation,
+} from '@/domain/collaboration/calloutsSet/useCalloutCreation/useCalloutCreation';
 import useUploadMediaGalleryVisuals from '@/domain/collaboration/mediaGallery/useUploadMediaGalleryVisuals';
 import { usePollOptionManagement } from '@/domain/collaboration/poll/hooks/usePollOptionManagement';
+import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { useWhiteboardDraft } from '@/domain/collaboration/whiteboard/WhiteboardDraft/useWhiteboardDraft';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
@@ -87,8 +92,6 @@ import { useBeforeUnloadGuard } from '../hooks/useBeforeUnloadGuard';
 import {
   type CalloutFormValues,
   formQuestionErrors,
-  framingExcludesResponses,
-  NO_RESPONSE_SELECTION,
   referenceRowErrors,
   useCrdCalloutForm,
 } from '../hooks/useCrdCalloutForm';
@@ -585,8 +588,14 @@ function CalloutFormConnectorInner({
   };
 
   // --- Create path -------------------------------------------------------
+  const officeChoiceUnavailable =
+    !officeDocumentsEnabled && (values.framingChip === 'document' || values.responseTypes.includes('document'));
   const createAndUpload = async (visibility: CalloutVisibility) => {
     if (referenceUpload.uploading) return;
+    if (officeChoiceUnavailable) {
+      notify(t('framing.officeDocumentsNotEnabled'), 'error');
+      return;
+    }
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) return;
 
@@ -621,6 +630,42 @@ function CalloutFormConnectorInner({
       collaboraFallbackDisplayName: t('callout.defaultDocumentName'),
     });
 
+    const selectedTemplate = values.sourceTemplate;
+    let templateCopy: CalloutTemplateCopy | undefined;
+    if (selectedTemplate) {
+      const initial = form.initialValues;
+      const overrides = new Set<keyof CalloutFormValues>(['title', 'description', 'responseTypes', 'notifyMembers']);
+      if (values.taskBoard) {
+        overrides.add('contributorCollection').add('cardVariant');
+      }
+      const onlyOverrides = (Object.keys(values) as (keyof CalloutFormValues)[]).every(
+        key => overrides.has(key) || isEqual(values[key], initial[key])
+      );
+      const allowedSubset = values.responseTypes.every(type => initial.responseTypes.includes(type));
+      if (onlyOverrides && allowedSubset) {
+        const changedTypes = !isEqual(values.responseTypes, initial.responseTypes);
+        const changedBoardSettings =
+          values.taskBoard &&
+          (!isEqual(values.contributorCollection, initial.contributorCollection) ||
+            values.cardVariant !== initial.cardVariant);
+        const post = changedTypes || changedBoardSettings ? calloutBlueprint(input).post : undefined;
+        templateCopy = {
+          id: selectedTemplate.id,
+          profile: {
+            ...(values.title !== initial.title && { display_name: values.title.trim() }),
+            ...(values.description !== initial.description && { description: values.description }),
+          },
+          data: {
+            ...(changedTypes && { allowed_response_types: post?.allowed_response_types }),
+            ...(changedBoardSettings && { settings: post?.settings }),
+          },
+        };
+      } else if (selectedTemplate.maskedFraming) {
+        notify(t('tabs.unavailable'), 'error');
+        return;
+      }
+    }
+
     // Flow-state classification: tag the new callout with the active phase so it
     // appears under the right tab. No-op when called from a non-flow-state page.
     const flowStateTagsets = buildFlowStateClassificationTagsets(activeFlowStateName);
@@ -632,7 +677,7 @@ function CalloutFormConnectorInner({
     // becomes the form's draft first, which the new callout adopts. A refused copy has been reported by the draft
     // hook's request; the form stays open.
     const defaults = input.contributionDefaults;
-    if (defaults?.sourceCalloutID) {
+    if (!templateCopy && defaults?.sourceCalloutID) {
       const draft = await defaultWhiteboardDraft.materialize();
       if (!draft) return;
       input.contributionDefaults = { ...defaults, draftWhiteboardID: draft.whiteboardID };
@@ -642,7 +687,7 @@ function CalloutFormConnectorInner({
     try {
       // Collabora-document framing's upload path passes the file as the second arg; the
       // hook imports it as the created document.
-      result = await handleCreateCallout(input, collaboraUploadFile);
+      result = await handleCreateCallout(input, collaboraUploadFile, templateCopy);
     } catch (err) {
       handleSubmitError(err);
       return;
@@ -650,7 +695,7 @@ function CalloutFormConnectorInner({
     if (!result) return;
 
     try {
-      if (input.framing.type === CalloutFramingType.MediaGallery) {
+      if (!templateCopy && input.framing.type === CalloutFramingType.MediaGallery) {
         // Natively the gallery is the created post itself.
         if (values.mediaGalleryVisuals.length > 0) {
           await uploadMediaGalleryVisuals({
@@ -721,6 +766,7 @@ function CalloutFormConnectorInner({
     fetchPolicy: 'network-only',
   });
   const formResponsesScope = formResponsesData?.post;
+  const formSummary = postFraming(formResponsesScope?.content);
   const formEditContext: FormEditContext | undefined =
     mode === 'edit' && persistedForm
       ? {
@@ -729,8 +775,7 @@ function CalloutFormConnectorInner({
           spaceName: subspace?.about.profile.displayName || space?.about.profile.displayName || '',
           // Until the lookup answers, the count is unknown: treat it like an editor who cannot read it.
           canReadAll: formResponsesScope?.can.readAllResponses ?? false,
-          responseCount:
-            formResponsesScope?.content?.__typename === 'FormContent' ? formResponsesScope.content.responseCount : 0,
+          responseCount: formSummary?.__typename === 'FormContent' ? formSummary.responseCount : 0,
         }
       : undefined;
   const { save: saveFormDefinition } = useCalloutFormDefinitionSave();
@@ -990,10 +1035,13 @@ function CalloutFormConnectorInner({
       </div>
     ) : null;
 
-  // The response zone is omitted for a framing that collects its own responses.
-  const hideResponsesZone = framingExcludesResponses(values.framingChip);
-  const responseTypeSupportsDefaults =
-    values.responseType === 'post' || values.responseType === 'memo' || values.responseType === 'whiteboard';
+  const defaultsType = values.responseTypes.includes('whiteboard')
+    ? 'whiteboard'
+    : values.responseTypes.includes('post')
+      ? 'post'
+      : values.responseTypes.includes('memo')
+        ? 'memo'
+        : 'none';
 
   return (
     <>
@@ -1046,12 +1094,6 @@ function CalloutFormConnectorInner({
                   }
                   if (chip !== 'whiteboard' && values.framingChip === 'whiteboard') {
                     void framingWhiteboardDraft.discard();
-                  }
-                  // A Form's entries are its contributions: picking it drops any
-                  // response type or Tasks board chosen before.
-                  if (framingExcludesResponses(chip)) {
-                    setValues(prev => ({ ...prev, framingChip: chip, ...NO_RESPONSE_SELECTION }));
-                    return;
                   }
                   setField('framingChip', chip);
                 }}
@@ -1182,78 +1224,57 @@ function CalloutFormConnectorInner({
           )
         }
         responsesZoneSlot={
-          hideResponsesZone ? undefined : (
-            <div className="space-y-4">
-              <ResponseTypeChipStrip
-                value={values.responseType}
-                allowedChips={responseAllowList}
-                disabledChips={responseDisabledChips}
-                onChange={type => {
-                  // Locked in edit mode (see framing strip) — only fires during
-                  // create, so the response type can't be changed or cleared on
-                  // an existing callout. Picking a real response type also leaves
-                  // the Tasks board (they are mutually exclusive selections).
-                  setValues(prev => ({ ...prev, responseType: type, taskBoard: false }));
-                }}
-                // Tasks is a sibling chip of the response types (create only), not a
-                // separate switch. Selecting it makes the callout a POST-only board;
-                // it seeds responseType='post' so the Posts config panel (members /
-                // admins / comments / defaults) renders. Deselecting clears both.
-                // A Tasks board is post-based (selecting it seeds responseType='post'),
-                // so only offer it when posts are actually allowed by the response
-                // restrictions — otherwise it would create a post board the
-                // restriction forbids.
-                showTasksChip={
-                  mode === 'create' &&
-                  isTaskBoardEnabled() &&
-                  (!responseAllowList || responseAllowList.includes('post'))
-                }
-                tasksActive={values.taskBoard}
-                tasksLabel={tTaskBoard('create.option')}
-                onSelectTasks={() =>
-                  setValues(prev =>
-                    prev.taskBoard
-                      ? { ...prev, taskBoard: false, responseType: 'none' }
-                      : { ...prev, taskBoard: true, responseType: 'post' }
-                  )
-                }
-                locked={mode === 'edit'}
-              />
-              {values.taskBoard && values.framingChip !== 'none' && errors.taskBoard && (
-                <p role="alert" className="text-caption text-destructive">
-                  {errors.taskBoard}
-                </p>
-              )}
-              <ResponsePanel
-                key={contentGeneration}
-                type={values.responseType}
-                allowedActors={values.allowedActors}
-                onAllowedActorsChange={v => setField('allowedActors', v)}
-                contributionCommentsEnabled={values.contributionCommentsEnabled}
-                onContributionCommentsEnabledChange={v => setField('contributionCommentsEnabled', v)}
-                showContributionComments={showContributionComments}
-                prePopulateLinkRows={mode === 'create' ? values.prePopulateLinkRows : undefined}
-                onPrePopulateLinkRowsChange={mode === 'create' ? v => setField('prePopulateLinkRows', v) : undefined}
-                prePopulateLinkErrors={errors as Record<string, string | undefined>}
-                prePopulateLinkFileUpload={referenceUpload.onFileUpload}
-                prePopulateLinkUploadAccept={referenceUpload.accept}
-                onSetDefaults={responseTypeSupportsDefaults ? () => setDefaultsOpen(true) : undefined}
+          <div className="space-y-4">
+            <ResponseTypeChipStrip
+              values={values.responseTypes}
+              allowedChips={responseAllowList}
+              disabledChips={responseDisabledChips}
+              onChange={responseTypes => setValues(prev => ({ ...prev, responseTypes, taskBoard: false }))}
+              showTasksChip={
+                isTaskBoardEnabled() &&
+                (values.taskBoard || (mode === 'create' && (!responseAllowList || responseAllowList.includes('post'))))
+              }
+              tasksActive={values.taskBoard}
+              tasksLabel={tTaskBoard('create.option')}
+              onSelectTasks={() =>
+                setValues(prev => ({
+                  ...prev,
+                  taskBoard: !prev.taskBoard,
+                  responseTypes: prev.taskBoard ? [] : ['post'],
+                  taskBoardCardType: undefined,
+                }))
+              }
+              locked={mode === 'edit'}
+            />
+            <ResponsePanel
+              key={contentGeneration}
+              types={values.responseTypes}
+              allowedActors={values.allowedActors}
+              onAllowedActorsChange={v => setField('allowedActors', v)}
+              contributionCommentsEnabled={values.contributionCommentsEnabled}
+              onContributionCommentsEnabledChange={v => setField('contributionCommentsEnabled', v)}
+              showContributionComments={showContributionComments}
+              prePopulateLinkRows={mode === 'create' ? values.prePopulateLinkRows : undefined}
+              onPrePopulateLinkRowsChange={mode === 'create' ? v => setField('prePopulateLinkRows', v) : undefined}
+              prePopulateLinkErrors={errors as Record<string, string | undefined>}
+              prePopulateLinkFileUpload={referenceUpload.onFileUpload}
+              prePopulateLinkUploadAccept={referenceUpload.accept}
+              onSetDefaults={defaultsType !== 'none' ? () => setDefaultsOpen(true) : undefined}
+              disabled={submitting}
+            />
+            {mode === 'create' && values.taskBoard && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setColumnsDraftOpen(true)}
                 disabled={submitting}
-              />
-              {values.taskBoard && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setColumnsDraftOpen(true)}
-                  disabled={submitting}
-                >
-                  <Columns3 className="w-4 h-4" aria-hidden="true" />
-                  {tTaskBoard('columns.manage')}
-                </Button>
-              )}
-            </div>
-          )
+              >
+                <Columns3 className="w-4 h-4" aria-hidden="true" />
+                {tTaskBoard('columns.manage')}
+              </Button>
+            )}
+          </div>
         }
         moreOptionsSlot={
           <div className="space-y-4">
@@ -1318,7 +1339,8 @@ function CalloutFormConnectorInner({
       <ResponseDefaultsConnector
         open={defaultsOpen}
         onOpenChange={setDefaultsOpen}
-        type={values.responseType}
+        type={defaultsType}
+        showDescription={values.responseTypes.includes('post') || values.responseTypes.includes('memo')}
         spaceId={space.levelZeroSpaceId}
         values={values.contributionDefaults}
         onSave={next => setField('contributionDefaults', next)}

@@ -98,6 +98,8 @@ describe('CalloutDetailDialogConnector response window (021 FR-009, D4)', () => 
       responseCount: 2,
       content: {
         __typename: 'TaskBoardContent',
+        framingKind: 'text',
+        framing: null,
         columns: [{ __typename: 'Stage', id: 'todo', name: 'To do', sortOrder: 0 }],
         tasks: [0, 1].map(i => nativeResponse(`r${i}`, { contentKind: 'task', room: null, sortOrder: i })),
       },

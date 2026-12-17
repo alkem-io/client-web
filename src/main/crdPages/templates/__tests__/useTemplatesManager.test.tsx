@@ -213,7 +213,7 @@ describe('native templates manager', () => {
         'template',
         'body-1',
         common,
-        expect.objectContaining({ title: 'Post body-1', framingChip: 'none', responseType: 'document' })
+        expect.objectContaining({ title: 'Post body-1', framingChip: 'none', responseTypes: ['document'] })
       );
     });
 

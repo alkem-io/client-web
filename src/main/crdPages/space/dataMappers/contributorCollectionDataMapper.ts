@@ -89,8 +89,9 @@ export function contributorsSettingsFromPost(stored: unknown) {
   );
 }
 
-export function nativeContributorCollection(content: PostBodyFragment['content']) {
-  const collection = content?.__typename === 'ContributorsContent' ? content : undefined;
+export function nativeContributorCollection(
+  collection?: Extract<NonNullable<PostBodyFragment['content']>, { __typename: 'ContributorsContent' }> | null
+) {
   const settings = (collection?.settings ?? null) as ContributorsSettings | null;
   const config = contributorCollectionFromServer(contributorsSettingsFromPost(settings));
   const countOf = (type: string) => collection?.counts?.find(entry => entry.type === type)?.count ?? 0;

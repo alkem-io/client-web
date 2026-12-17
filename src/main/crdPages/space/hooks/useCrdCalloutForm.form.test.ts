@@ -40,7 +40,7 @@ test('reports duplicate trimmed poll answers before submission and allows distin
 });
 
 test.each(['whiteboard', 'document', 'memo'] as const)(
-  'blocks combining a task board with %s framing without discarding either choice',
+  'allows a task board with %s framing without discarding either choice',
   framing => {
     const { result } = renderHook(() => useCrdCalloutForm(), { wrapper });
     act(() => {
@@ -48,7 +48,7 @@ test.each(['whiteboard', 'document', 'memo'] as const)(
       result.current.setField('taskBoard', true);
       result.current.setField('framingChip', framing);
     });
-    act(() => expect(result.current.validate().taskBoard).toMatch('A task board cannot be combined with content'));
+    act(() => expect(result.current.validate()).toEqual({}));
     expect(result.current.values.framingChip).toBe(framing);
     expect(result.current.values.taskBoard).toBe(true);
 

@@ -1,13 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import { CalloutSelectionMode } from '@/core/apollo/generated/graphql-schema';
-import { MembershipStatus, type PostBodyFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import { MembershipStatus } from '@/core/apollo/generated-v2/graphql-schema';
 import useNavigate from '@/core/routing/useNavigate';
 import { SpaceCollection } from '@/crd/components/callout/SpaceCollection/SpaceCollection';
 import type { SpaceCardData } from '@/crd/components/space/SpaceCard';
 import { useCachedPost } from '@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails';
+import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { nativeSubspaceCard, nativeSubspaceExcerpt } from '@/main/crdPages/space/dataMappers/subspaceCardDataMapper';
-
-type SpacesContent = Extract<NonNullable<PostBodyFragment['content']>, { __typename: 'SpacesContent' }>;
 
 /**
  * Integration layer for a Spaces-collection callout (feature 013). Fetches the
@@ -49,7 +48,8 @@ export function SpaceCollectionConnector({
   // 021 F081-F099: the spaces arrive in the post's own SpacesContent; pinned first, then by name, as legacy
   // (the pinned spaces' own sort order is not served, so they too go by name).
   const post = useCachedPost(calloutId);
-  const content = post?.contentKind === 'spaces' ? (post.content as SpacesContent | null) : undefined;
+  const frame = postFraming(post?.content);
+  const content = frame?.__typename === 'SpacesContent' ? frame : undefined;
   const isCustom = selectionMode === CalloutSelectionMode.Custom;
   const spaces = [...(content?.spaces ?? [])].sort(
     (a, b) =>

@@ -194,6 +194,43 @@ describe('usePollVote', () => {
     expect(result.current.voteRemoved).toBe(true);
   });
 
+  test.each([false, true])('board voting preserves columns, tasks and masked results (remove: %s)', async remove => {
+    const post = cachedPost({
+      totalVotes: null,
+      myVotes: ['opt-1'],
+      options: [option('opt-1', null, null, true), option('opt-2', null, null)],
+    });
+    const board = {
+      __typename: 'TaskBoardContent',
+      columns: [{ id: 'doing' }],
+      tasks: [{ id: 'task-1', columnId: 'doing' }],
+      framing: post.content,
+    };
+    mockApolloClient.readFragment.mockReturnValue({ ...post, contentKind: 'task_board', content: board });
+    const { result } = renderHook(() => usePollVote({ pollId: 'poll-1' }));
+
+    await act(async () => {
+      if (remove) {
+        result.current.removeVote();
+      } else {
+        result.current.castVote(['opt-2']);
+      }
+    });
+
+    const selection = remove ? [] : ['opt-2'];
+    expect(mockVoteMutation).toHaveBeenCalledWith(
+      expect.objectContaining({ variables: { post: 'poll-1', options: selection } })
+    );
+    expect(optimisticPoll()).toEqual({
+      ...board,
+      framing: {
+        ...post.content,
+        myVotes: selection,
+        options: [option('opt-1', null, null), option('opt-2', null, null, !remove)],
+      },
+    });
+  });
+
   test('removeVote does nothing when the cached post holds no vote (removed from another tab)', async () => {
     const { result } = renderHook(() => usePollVote({ pollId: 'poll-1' }));
 

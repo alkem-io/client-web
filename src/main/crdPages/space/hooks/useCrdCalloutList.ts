@@ -35,7 +35,8 @@ export function useCrdCalloutList({ tabPosition, skip }: UseCrdCalloutListParams
       virtualContributors:
         sidebar.includes('virtualContributors') &&
         Boolean(entitlements?.includes(LicenseEntitlementType.SpaceFlagVirtualContributorAccess)),
-    }
+    },
+    true
   );
 
   return {

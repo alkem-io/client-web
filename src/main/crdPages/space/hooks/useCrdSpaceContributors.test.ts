@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ContributorTypeId } from '@/crd/forms/callout/types';
 import { useCrdSpaceContributors } from './useCrdSpaceContributors';
 
@@ -75,4 +75,80 @@ it('waits for the cold post settings and keeps withheld cards undisclosed', () =
   });
   rerender();
   expect(result.current.getCards('organization')).toBeUndefined();
+});
+
+const directoryKinds = [
+  ['user', 'user'],
+  ['organization', 'organization'],
+  ['virtualContributor', 'virtual_contributor'],
+] as const;
+
+describe.each(['standalone', 'board'] as const)('#172 directory in a %s post', shape => {
+  const framing = <T>(content: T) =>
+    shape === 'board' ? { __typename: 'TaskBoardContent', framing: content } : content;
+
+  it.each([
+    { mode: 'Follow space visibility', viewer: 'signed out', users: 1, organizations: 1, virtualContributors: 1 },
+    {
+      mode: 'Follow space visibility',
+      viewer: 'guest denied metadata on one organization',
+      users: 1,
+      organizations: 0,
+      virtualContributors: 1,
+    },
+    { mode: 'Members only', viewer: 'signed out', users: 0, organizations: 1, virtualContributors: 1 },
+    {
+      mode: 'Members only',
+      viewer: 'nonmember denied metadata on one VC',
+      users: 0,
+      organizations: 1,
+      virtualContributors: 0,
+    },
+    { mode: 'Members only', viewer: 'member', users: 1, organizations: 1, virtualContributors: 1 },
+  ])(
+    'renders the served cards and counts with $mode for a $viewer',
+    ({ users, organizations, virtualContributors }) => {
+      const expected = { users, organizations, virtualContributors };
+      const countByKind = { user: users, organization: organizations, virtual_contributor: virtualContributors };
+
+      usePost.mockReturnValue({
+        content: framing({
+          __typename: 'ContributorsContent',
+          settings: { types: directoryKinds.map(([, wire]) => wire), default_type: 'user' },
+          counts: directoryKinds.map(([, wire]) => ({ type: wire, count: countByKind[wire] })),
+        }),
+      });
+      useCards.mockImplementation(({ variables }: { variables: { actorType: keyof typeof countByKind } }) => {
+        const { actorType } = variables;
+        return {
+          data: {
+            post: {
+              content: framing({
+                __typename: 'ContributorsContent',
+                contributorDetails: countByKind[actorType]
+                  ? [
+                      {
+                        actor: { id: actorType, actorType, about: { displayName: 'Admitted contributor' } },
+                        roleLabel: 'lead',
+                      },
+                    ]
+                  : [],
+              }),
+            },
+          },
+        };
+      });
+
+      const { result, rerender } = renderHook(
+        ({ type }: { type: ContributorTypeId }) => useCrdSpaceContributors('post', type),
+        { initialProps: { type: 'user' } }
+      );
+      for (const [type, wire] of directoryKinds) {
+        rerender({ type });
+        expect(useCards).toHaveBeenLastCalledWith({ variables: { post: 'post', actorType: wire }, skip: false });
+        expect(result.current.counts).toEqual(expected);
+        expect(result.current.getCards(type)?.map(card => card.id)).toEqual(countByKind[wire] ? [wire] : []);
+      }
+    }
+  );
 });

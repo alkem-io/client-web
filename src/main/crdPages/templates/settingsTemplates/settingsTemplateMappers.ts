@@ -13,6 +13,7 @@ import type {
 } from '@/crd/components/templates/types';
 import type { FormQuestionKind } from '@/crd/forms/callout/types';
 import { pickColorFromId } from '@/crd/lib/pickColorFromId';
+import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 
 type LibraryNode = SettingsPostTemplateLibraryQuery['library']['edges'][number]['node'];
@@ -150,29 +151,14 @@ function mapFormPreview(responseDefaults: unknown): TemplateFormPreview {
   };
 }
 
-/**
- * The response type the post accepts (A4.10: `response_kind` is the one allowed type or NULL): text → post,
- * link → link, document → whiteboard / memo by `response_policy.allowed_document_types` (excalidraw / richtext).
- * Office document responses have no CRD contribution type, as legacy's mapAllowedContributionTypes dropped them.
- */
-function allowedContributionTypes(body: PostTemplateBody): ContributionType[] {
-  switch (body.responseKind) {
-    case 'text':
-      return ['post'];
-    case 'link':
-      return ['link'];
-    case 'document': {
-      const policy = isRecord(body.responsePolicy) ? body.responsePolicy : {};
-      const docTypes = Array.isArray(policy.allowed_document_types) ? policy.allowed_document_types : [];
-      const types: ContributionType[] = [];
-      if (docTypes.includes('excalidraw')) types.push('whiteboard');
-      if (docTypes.includes('richtext')) types.push('memo');
-      return types;
-    }
-    default:
-      return [];
-  }
-}
+const contributionType: Record<string, ContributionType> = {
+  post: 'post',
+  task: 'post',
+  link: 'link',
+  whiteboard: 'whiteboard',
+  memo: 'memo',
+  collabora_document: 'document',
+};
 
 /**
  * The POST template's body → the callout preview (templates-screens "callout template preview": Template.body →
@@ -181,11 +167,15 @@ function allowedContributionTypes(body: PostTemplateBody): ContributionType[] {
  * RESPONSE_DEFAULT whiteboard document.
  */
 export function mapPostTemplateContent({ body, documents, memoMarkdown }: NativePostTemplate): CalloutTemplateContent {
-  const content = body.content;
+  const content = postFraming(body.content);
   const document = content && 'document' in content ? content.document : undefined;
-  const framingKind = postFramingKind(body.contentKind, document?.docType);
+  const framingKind = postFramingKind(
+    body.content?.__typename === 'TaskBoardContent' ? body.content.framingKind : body.contentKind,
+    document?.docType
+  );
   const defaults = isRecord(body.responseDefaults) ? body.responseDefaults : {};
   const isForm = framingKind === 'form';
+  const ordinary = isForm ? (isRecord(defaults.ordinary) ? defaults.ordinary : {}) : defaults;
   const startingBoard = documents.find(doc => doc.role === 'RESPONSE_DEFAULT' && doc.docType === 'EXCALIDRAW');
   const links = [...body.links].sort((a, b) => a.sortOrder - b.sortOrder);
   return {
@@ -225,15 +215,13 @@ export function mapPostTemplateContent({ body, documents, memoMarkdown }: Native
             description: link.description || undefined,
           }))
         : undefined,
-    allowedContributionTypes: allowedContributionTypes(body),
+    allowedContributionTypes: [
+      ...new Set(body.allowedResponseTypes.flatMap(type => (contributionType[type] ? [contributionType[type]] : []))),
+    ],
     commentsEnabled: body.commentsEnabled,
-    defaultPostDescription: isForm
-      ? undefined
-      : optionalString(defaults, 'description', 'response_defaults') || undefined,
+    defaultPostDescription: optionalString(ordinary, 'description', 'response_defaults') || undefined,
     defaultWhiteboardAvailable: Boolean(startingBoard),
-    defaultWhiteboardName: isForm
-      ? undefined
-      : optionalString(defaults, 'display_name', 'response_defaults') || undefined,
+    defaultWhiteboardName: optionalString(ordinary, 'display_name', 'response_defaults') || undefined,
   };
 }
 
@@ -256,15 +244,18 @@ export function mapLiveSpaceStructure(
   return {
     type: 'space',
     phases: stages.map(stage => ({ name: stage.name, description: stage.description || undefined })),
-    starterCallouts: posts.map(post => ({
-      name: post.about.displayName ?? '',
-      framingKind: postFramingKind(
-        post.contentKind,
-        post.content && 'document' in post.content ? post.content.document.docType : undefined
-      ),
-      flowStateName: post.stage?.name,
-      description: post.about.description || undefined,
-    })),
+    starterCallouts: posts.map(post => {
+      const framing = postFraming(post.content);
+      return {
+        name: post.about.displayName ?? '',
+        framingKind: postFramingKind(
+          post.content?.__typename === 'TaskBoardContent' ? post.content.framingKind : post.contentKind,
+          framing?.__typename === 'DocumentContent' ? framing.document.docType : undefined
+        ),
+        flowStateName: post.stage?.name,
+        description: post.about.description || undefined,
+      };
+    }),
     subspaceTemplates: children.map(space => ({
       id: space.id,
       name: space.about.displayName ?? '',

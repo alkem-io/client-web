@@ -14,7 +14,7 @@ import {
   useCalloutFormSubmitResponseMutation,
   useCalloutFormSummaryQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import { type PostBodyFragment, PostOrder } from '@/core/apollo/generated-v2/graphql-schema';
+import { PostOrder, PostResponseChannel } from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useApolloErrorHandler, useServerErrorMessage } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { error as logError } from '@/core/logging/sentry/log';
@@ -36,6 +36,7 @@ import type {
   CalloutFormResponseModel,
 } from '@/domain/collaboration/callout-form/models/CalloutFormModels';
 import { CalloutFormErrorCode, getCalloutFormError } from '@/domain/collaboration/callout-form/utils/calloutFormErrors';
+import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { useSpace } from '@/domain/space/context/useSpace';
 import { usePostResponses } from '@/domain/space/hooks/useSpacePage';
 import { useSubSpace } from '@/domain/space/hooks/useSubSpace';
@@ -45,8 +46,6 @@ import { useFormResponsesCsvExport } from './useFormResponsesCsvExport';
 
 /** Rows per page of the review table (upstream :42). */
 const RESPONSES_PAGE_SIZE = 50;
-
-type FormContent = Extract<NonNullable<PostBodyFragment['content']>, { __typename: 'FormContent' }>;
 
 type CalloutFramingFormConnectorProps = {
   callout: CalloutDetailsModelExtended;
@@ -96,9 +95,11 @@ function CalloutFramingFormConnectorInner({
   const canSubmit = hasContribute && published && isOpen;
 
   // The card reads the viewer's newest response and the summary. Review/export page the full visible set.
-  const content = useCachedPost(callout.id)?.content as FormContent | null | undefined;
+  const framing = postFraming(useCachedPost(callout.id)?.content);
+  const content = framing?.__typename === 'FormContent' ? framing : undefined;
   const ownPage = usePostResponses(callout.calloutsSetId, callout.id, {
     mine: true,
+    channel: PostResponseChannel.Submissions,
     limit: 1,
     order: PostOrder.Newest,
     // A failed read stays in this card; thrown, it would replace the whole Space with the error page.

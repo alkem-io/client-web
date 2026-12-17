@@ -25,6 +25,8 @@ import { Hash } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePublicWhiteboardDocumentQuery } from '@/core/apollo/generated-v2/apollo-hooks';
+import { TaskColumnsDraftDialog } from '@/crd/components/callout/task-board/TaskColumnsDraftDialog';
+import { isTaskBoardEnabled } from '@/crd/components/callout/task-board/taskBoard';
 import { AllowCommentsField } from '@/crd/forms/callout/AllowCommentsField';
 import type { DocumentImportError } from '@/crd/forms/callout/DocumentImportZone';
 import { type FramingChipId, FramingChipStrip } from '@/crd/forms/callout/FramingChipStrip';
@@ -33,6 +35,7 @@ import { ResponseTypeChipStrip } from '@/crd/forms/callout/ResponseTypeChipStrip
 import { MarkdownEditor, type MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
 import { ReferencesEditor } from '@/crd/forms/references/ReferencesEditor';
 import { TagsInput } from '@/crd/forms/tags-input';
+import { Button } from '@/crd/primitives/button';
 import { Label } from '@/crd/primitives/label';
 import {
   COLLABORA_IMPORT_ACCEPT_ATTR,
@@ -48,8 +51,6 @@ import { FramingEditorConnector } from '@/main/crdPages/space/callout/FramingEdi
 import { ResponseDefaultsConnector } from '@/main/crdPages/space/callout/ResponseDefaultsConnector';
 import {
   formQuestionErrors,
-  framingExcludesResponses,
-  NO_RESPONSE_SELECTION,
   referenceRowErrors,
   type UseCrdCalloutFormResult,
 } from '@/main/crdPages/space/hooks/useCrdCalloutForm';
@@ -66,9 +67,6 @@ const TEMPLATE_FRAMING_CHIPS: FramingChipId[] = [
   'spaces',
   'form',
 ];
-
-/** Framing kinds that cannot be cleared once the template exists, as on a live Post. */
-const FIXED_KIND_FRAMING_CHIPS: FramingChipId[] = ['form'];
 
 export type CalloutTemplateFormProps = {
   /** The `useCrdCalloutForm` instance owned by `useTemplateForms` (controlled). */
@@ -108,7 +106,9 @@ export function CalloutTemplateForm({
   onError,
 }: CalloutTemplateFormProps) {
   const { t } = useTranslation('crd-space');
+  const { t: tTaskBoard } = useTranslation('crd-taskBoard');
   const { values, errors, setField, setValues } = form;
+  const [columnsOpen, setColumnsOpen] = useState(false);
   const [defaultsOpen, setDefaultsOpen] = useState(false);
   const [importError, setImportError] = useState<DocumentImportError | null>(null);
   const editableWhiteboardId = editMode ? values.editMeta?.whiteboardId : undefined;
@@ -120,8 +120,13 @@ export function CalloutTemplateForm({
   const board = whiteboardData?.node && 'can' in whiteboardData.node ? whiteboardData.node : undefined;
   const editableWhiteboard = board && nativeWhiteboard(board, board.about?.displayName ?? values.title);
 
-  const responseTypeSupportsDefaults =
-    values.responseType === 'post' || values.responseType === 'memo' || values.responseType === 'whiteboard';
+  const defaultsType = values.responseTypes.includes('whiteboard')
+    ? 'whiteboard'
+    : values.responseTypes.includes('post')
+      ? 'post'
+      : values.responseTypes.includes('memo')
+        ? 'memo'
+        : 'none';
 
   // Collabora upload staging, copied from the third shipped consumer of these primitives
   // (`DocumentContributionAddConnector`). The file is held on the form values and sent with the
@@ -155,11 +160,6 @@ export function CalloutTemplateForm({
     if (chip !== 'document' && values.framingChip === 'document') {
       setField('collaboraUploadFile', null);
       setImportError(null);
-    }
-    // A Form's entries are its contributions: picking it drops any response type chosen before.
-    if (framingExcludesResponses(chip)) {
-      setValues(prev => ({ ...prev, framingChip: chip, ...NO_RESPONSE_SELECTION }));
-      return;
     }
     setField('framingChip', chip);
   };
@@ -201,9 +201,7 @@ export function CalloutTemplateForm({
         <FramingChipStrip
           value={values.framingChip}
           onChange={handleFramingChipChange}
-          editMode={editMode}
           allowedChips={TEMPLATE_FRAMING_CHIPS}
-          fixedKindChips={FIXED_KIND_FRAMING_CHIPS}
         />
         <FramingEditorConnector
           mode={editMode ? 'edit' : 'create'}
@@ -284,26 +282,48 @@ export function CalloutTemplateForm({
         />
       </div>
 
-      {/* Zone 2 — responses. Omitted for a framing that collects its own responses. */}
-      {!framingExcludesResponses(values.framingChip) && (
-        <div className="space-y-4">
-          <ResponseTypeChipStrip
-            value={values.responseType}
-            onChange={type => setField('responseType', type)}
-            locked={editMode}
-          />
-          <ResponsePanel
-            type={values.responseType}
-            allowedActors={values.allowedActors}
-            onAllowedActorsChange={v => setField('allowedActors', v)}
-            contributionCommentsEnabled={values.contributionCommentsEnabled}
-            onContributionCommentsEnabledChange={v => setField('contributionCommentsEnabled', v)}
-            prePopulateLinkErrors={errors as Record<string, string | undefined>}
-            onSetDefaults={responseTypeSupportsDefaults ? () => setDefaultsOpen(true) : undefined}
-            disabled={disabled}
-          />
-        </div>
-      )}
+      {/* Zone 2 — ordinary responses. */}
+      <div className="space-y-4">
+        <ResponseTypeChipStrip
+          values={values.responseTypes}
+          onChange={responseTypes => setValues(prev => ({ ...prev, taskBoard: false, responseTypes }))}
+          showTasksChip={values.taskBoard || (!editMode && isTaskBoardEnabled())}
+          tasksActive={values.taskBoard}
+          tasksLabel={tTaskBoard('create.option')}
+          onSelectTasks={() =>
+            setValues(prev => ({
+              ...prev,
+              taskBoard: !prev.taskBoard,
+              responseTypes: prev.taskBoard ? [] : ['post'],
+              taskBoardCardType: undefined,
+            }))
+          }
+          locked={Boolean(editMode && values.taskBoard)}
+        />
+        <ResponsePanel
+          types={values.responseTypes}
+          allowedActors={values.allowedActors}
+          onAllowedActorsChange={v => setField('allowedActors', v)}
+          contributionCommentsEnabled={values.contributionCommentsEnabled}
+          onContributionCommentsEnabledChange={v => setField('contributionCommentsEnabled', v)}
+          prePopulateLinkErrors={errors as Record<string, string | undefined>}
+          onSetDefaults={defaultsType !== 'none' ? () => setDefaultsOpen(true) : undefined}
+          disabled={disabled}
+        />
+        {values.taskBoard && !editMode && (
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => setColumnsOpen(true)} disabled={disabled}>
+              {tTaskBoard('columns.manage')}
+            </Button>
+            <TaskColumnsDraftDialog
+              open={columnsOpen}
+              onOpenChange={setColumnsOpen}
+              columns={values.taskBoardColumns}
+              onSave={columns => setField('taskBoardColumns', columns)}
+            />
+          </>
+        )}
+      </div>
 
       {/* Zone 3 — more options.
           NOTE — there are **two** tag sets in a Callout template (FR-020):
@@ -347,7 +367,8 @@ export function CalloutTemplateForm({
       <ResponseDefaultsConnector
         open={defaultsOpen}
         onOpenChange={setDefaultsOpen}
-        type={values.responseType}
+        type={defaultsType}
+        showDescription={values.responseTypes.includes('post') || values.responseTypes.includes('memo')}
         spaceId={spaceId}
         values={values.contributionDefaults}
         onSave={next => setField('contributionDefaults', next)}

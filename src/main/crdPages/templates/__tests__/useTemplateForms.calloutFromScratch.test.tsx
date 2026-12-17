@@ -117,7 +117,7 @@ describe('useTemplateForms: a collaboration tool template from scratch', () => {
   });
 
   it('creates the template with the blueprint of the form, then its tags, and closes', async () => {
-    await fillAndSave({ responseType: 'post' });
+    await fillAndSave({ responseTypes: ['post'] });
     save();
     await waitFor(() => expect(harness.onSaved).toHaveBeenCalled());
 
@@ -130,7 +130,7 @@ describe('useTemplateForms: a collaboration tool template from scratch', () => {
     expect(post).toMatchObject({
       type: 'post',
       profile: { display_name: 'What went well?', description: 'Share one thing' },
-      data: { content_kind: 'text', response_kind: 'text' },
+      data: { content_kind: 'text', allowed_response_types: ['post'] },
     });
     expect(harness.updateTemplate).toHaveBeenCalledWith({ variables: { id: 'template-1', tags: ['agile'] } });
     expect(harness.updatePost).not.toHaveBeenCalled();
@@ -181,7 +181,7 @@ describe('useTemplateForms: a collaboration tool template from scratch', () => {
 
   it('copies a whiteboard default picked from a template into the created template', async () => {
     await fillAndSave({
-      responseType: 'whiteboard',
+      responseTypes: ['whiteboard'],
       contributionDefaults: { defaultDisplayName: '', postDescription: '', sourceWhiteboardId: 'template-board' },
     });
     save();

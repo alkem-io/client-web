@@ -35,7 +35,7 @@ import type { CalloutMoveActions } from '@/main/crdPages/space/hooks/useCrdCallo
 import { useMessageContributor } from '@/main/crdPages/topLevelPages/common/useSendMessageHandler';
 import type { MemoSigningRestoreIntent } from '@/main/ui/layout/MemoSigningReturnContext';
 import {
-  getCalloutContributionType,
+  documentContributionType,
   mapCalloutDetailsToDialogData,
   mapReferenceToStripData,
 } from '../dataMappers/calloutDataMapper';
@@ -45,6 +45,7 @@ import {
   mapContributionToLinkItem,
   mapResponseToCardData,
 } from '../dataMappers/contributionDataMapper';
+import { AddOrdinaryContribution } from './AddOrdinaryContribution';
 import { CalloutCommentsConnector } from './CalloutCommentsConnector';
 import { CalloutFramingFormConnector } from './CalloutFramingFormConnector';
 import { CalloutPollConnector } from './CalloutPollConnector';
@@ -57,21 +58,17 @@ import { CollaboraFramingEditorOverlay } from './CollaboraFramingEditorOverlay';
 import { ContributionGridConnector } from './ContributionGridConnector';
 import { ContributorCollectionConnector } from './ContributorCollectionConnector';
 import { toCollaboraPreviewType } from './collaboraDocumentTypeMap';
-import { DocumentContributionAddConnector } from './DocumentContributionAddConnector';
 import { DocumentContributionConnector } from './DocumentContributionConnector';
 import { LinkContributionAddConnector } from './LinkContributionAddConnector';
 import { LinkContributionEditConnector } from './LinkContributionEditConnector';
 import { MediaGalleryFramingConnector } from './MediaGalleryFramingConnector';
-import { MemoContributionAddConnector } from './MemoContributionAddConnector';
 import { MemoContributionConnector } from './MemoContributionConnector';
 import { MemoFramingConnector } from './MemoFramingConnector';
-import { PostContributionAddConnector } from './PostContributionAddConnector';
 import { PostContributionConnector } from './PostContributionConnector';
 import { SpaceCollectionConnector } from './SpaceCollectionConnector';
 import { cardVariantFromServer } from './spaceCollectionCardVariant';
 import { TaskBoardConnector } from './TaskBoardConnector';
 import { TaskBoardDialog } from './TaskBoardDialog';
-import { WhiteboardContributionAddConnector } from './WhiteboardContributionAddConnector';
 import { WhiteboardContributionConnector } from './WhiteboardContributionConnector';
 import { WhiteboardFramingConnector } from './WhiteboardFramingConnector';
 
@@ -129,6 +126,16 @@ type CalloutDetailDialogLayerProps = Omit<CalloutDetailDialogConnectorProps, 'ta
   };
 };
 
+function actualContributionType(response: ResponseCardFragment | undefined) {
+  if (!response) return undefined;
+  if (response.content?.__typename === 'DocumentContent') {
+    return documentContributionType(response.content.document.docType);
+  }
+  if (response.contentKind === 'link') return CalloutContributionType.Link;
+  if (response.contentKind === 'text' || response.contentKind === 'task') return CalloutContributionType.Post;
+  return undefined;
+}
+
 function ContributionsSlot({
   callout,
   responses,
@@ -146,80 +153,40 @@ function ContributionsSlot({
 }) {
   const { i18n } = useTranslation('crd-space');
   const locale = resolveDateFnsLocale(i18n.language);
-  const contributionType = getCalloutContributionType(callout);
+  const types = [...new Set(callout.settings.contribution.allowedTypes)];
+  const linkOnly = types.length === 1 && types[0] === CalloutContributionType.Link;
   const { canCreateContribution } = useCalloutCollaborationPermissions({
     callout,
-    contributionType: contributionType ?? CalloutContributionType.Post,
+    contributionType: CalloutContributionType.Link,
   });
 
-  // Visibility follows MUI: presence of `allowedTypes` (i.e. `contributionType`)
-  // is what marks the callout as collecting contributions. `enabled: false`
-  // (turning both Members/Admins switches off) is a soft-disable — existing
-  // contributions stay visible and the section header is still there; only the
-  // Add tile is suppressed via `canCreateContribution`.
-  if (!contributionType) {
-    return null;
-  }
-
+  if (loading || types.length === 0) return null;
   const mapped = responses.map(response => mapResponseToCardData(response, locale));
-
-  const defaults = callout.contributionDefaults;
-  const trailingSlot = canCreateContribution ? (
-    contributionType === CalloutContributionType.Whiteboard ? (
-      <WhiteboardContributionAddConnector
-        calloutId={callout.id}
-        spaceId={callout.calloutsSetId}
-        defaultDisplayName={defaults?.defaultDisplayName}
-        onCreated={onContributionCreated}
-      />
-    ) : contributionType === CalloutContributionType.Memo ? (
-      <MemoContributionAddConnector
-        calloutId={callout.id}
-        spaceId={callout.calloutsSetId}
-        defaultDisplayName={defaults?.defaultDisplayName}
-        onCreated={onContributionCreated}
-      />
-    ) : contributionType === CalloutContributionType.Post ? (
-      <PostContributionAddConnector
-        calloutId={callout.id}
-        defaultDisplayName={defaults?.defaultDisplayName}
-        defaultDescription={defaults?.postDescription}
-        onCreated={onContributionCreated}
-      />
-    ) : contributionType === CalloutContributionType.CollaboraDocument ? (
-      <DocumentContributionAddConnector
-        calloutId={callout.id}
-        spaceId={callout.calloutsSetId}
-        onCreated={onContributionCreated}
-      />
-    ) : null
-  ) : null;
-
-  // Link contributions render as a list (not a card grid), with inline add + edit / delete
-  // affordances gated by per-link authorization.
-  if (contributionType === CalloutContributionType.Link) {
-    return (
-      <div>
-        {!loading && (
-          <LinkContributionListSlot
-            calloutId={callout.id}
-            contributions={mapped}
-            canCreateContribution={canCreateContribution}
-            onContributionCreated={onContributionCreated}
-          />
-        )}
-      </div>
-    );
-  }
 
   return (
     <div>
-      {!loading && (
+      {linkOnly && (
+        <LinkContributionListSlot
+          calloutId={callout.id}
+          contributions={mapped}
+          canCreateContribution={canCreateContribution}
+          onContributionCreated={onContributionCreated}
+        />
+      )}
+      {!linkOnly && (
         <ContributionGridConnector
           contributions={mapped}
+          renderLink={link => (
+            <LinkContributionListSlot
+              key={link.id}
+              calloutId={callout.id}
+              contributions={[link]}
+              canCreateContribution={false}
+            />
+          )}
           onContributionClick={onContributionClick}
           onOpenMemoSignedCopies={onOpenMemoSignedCopies}
-          trailingSlot={trailingSlot}
+          trailingSlot={<AddOrdinaryContribution callout={callout} onCreated={onContributionCreated} />}
         />
       )}
     </div>
@@ -254,7 +221,7 @@ function LinkContributionListSlot({
 
   const openTarget = (contributionId: string, intent: 'edit' | 'delete') => {
     const c = contributions.find(item => item.id === contributionId);
-    if (!c || !c.linkId) return;
+    if (!c?.linkId) return;
     setEditTarget({
       contributionId: c.id,
       url: c.linkUrl ?? '',
@@ -415,7 +382,8 @@ function CalloutDetailDialogLayer({
         },
       }
     : {};
-  const contributionType = getCalloutContributionType(callout);
+  const types = [...new Set(callout.settings.contribution.allowedTypes)];
+  const contributionType = types.length === 1 ? types[0] : undefined;
   const initialIsMemo = contributionType === CalloutContributionType.Memo;
   const initialIsPost = contributionType === CalloutContributionType.Post;
   const initialIsWhiteboard = contributionType === CalloutContributionType.Whiteboard;
@@ -477,12 +445,14 @@ function CalloutDetailDialogLayer({
   // The dialog reads the selected post's responses. A board already carries its typed tasks.
   const post = useCachedPost(callout.id);
   const boardTasks = post?.contentKind === 'task_board' ? (post.content as TaskBoardContent | null)?.tasks : undefined;
-  const hasContributionType = Boolean(getCalloutContributionType(callout));
+  const hasContributionType = types.length > 0;
   const readsResponses = open && hasContributionType && !boardTasks && !taskBoardView;
   const treeWindow = usePostResponses(readsResponses ? callout.calloutsSetId : undefined, callout.id);
   const windowLoading = readsResponses && !treeWindow.responses && !treeWindow.notServed;
   const responses = boardTasks ?? treeWindow.responses ?? [];
   const restoreResponse = responses.find(response => response.id === restoreContributionId);
+  const initialResponse = responses.find(response => response.id === initialContributionId);
+  const initialType = actualContributionType(initialResponse) ?? contributionType;
 
   const handleFramingMemoClose = () => {
     setFramingMemoOpen(false);
@@ -492,19 +462,19 @@ function CalloutDetailDialogLayer({
   // Sync when the parent passes a new initial contribution ID (e.g. feed thumbnail click)
   useEffect(() => {
     if (!open || !initialContributionId) return;
-    if (contributionType === CalloutContributionType.Memo) {
+    if (initialType === CalloutContributionType.Memo) {
       setMemoContributionId(initialContributionId);
-      setMemoId(initialMemoId);
-    } else if (contributionType === CalloutContributionType.Post) {
+      setMemoId(initialMemoId ?? documentOf(initialResponse)?.id);
+    } else if (initialType === CalloutContributionType.Post) {
       setPostContributionId(initialContributionId);
-      setPostId(initialPostId);
-    } else if (contributionType === CalloutContributionType.Whiteboard) {
+      setPostId(initialPostId ?? initialResponse?.id);
+    } else if (initialType === CalloutContributionType.Whiteboard) {
       // Deep-linked whiteboard contributions open the editor immediately —
       // MUI parity (`openContributionDialogOnLoad`). The inline preview slot
       // becomes visible after the user closes the editor.
       setWhiteboardContributionId(initialContributionId);
       setWhiteboardEditorOpen(true);
-    } else if (contributionType === CalloutContributionType.CollaboraDocument) {
+    } else if (initialType === CalloutContributionType.CollaboraDocument) {
       // Document responses open their editor directly on load too — same
       // pattern as Whiteboard (spec FR-012).
       setDocumentContributionId(initialContributionId);
@@ -512,7 +482,7 @@ function CalloutDetailDialogLayer({
     }
     // Other contribution types (Link) don't have a dedicated overlay; the
     // grid card itself owns the navigation.
-  }, [open, initialContributionId, initialMemoId, initialPostId, contributionType]);
+  }, [open, initialContributionId, initialMemoId, initialPostId, initialType, initialResponse]);
 
   useEffect(() => {
     if (!open || !memoSigningRestore || consumedSigningRestore.current === memoSigningRestore.attemptId) return;
@@ -554,7 +524,11 @@ function CalloutDetailDialogLayer({
       whiteboard: CalloutContributionType.Whiteboard,
       collabora: CalloutContributionType.CollaboraDocument,
     }[documentKind];
-    if (contributionType !== restoredType || initialContributionId !== memoSigningRestore.contributionId) {
+    if (windowLoading) return;
+    if (
+      (actualContributionType(restoreResponse) ?? initialType) !== restoredType ||
+      initialContributionId !== memoSigningRestore.contributionId
+    ) {
       consumedSigningRestore.current = attemptId;
       onMemoSigningRestoreConsumed?.(attemptId);
       return;
@@ -585,7 +559,7 @@ function CalloutDetailDialogLayer({
     callout.framing.memo?.id,
     callout.framing.whiteboard?.id,
     callout.framing.collaboraDocument?.id,
-    contributionType,
+    initialType,
     initialContributionId,
     memoSigningRestore,
     onMemoSigningRestoreConsumed,
@@ -730,6 +704,7 @@ function CalloutDetailDialogLayer({
     );
 
   const handleContributionClick = (contributionId: string, clickedEntityId?: string) => {
+    const contributionType = actualContributionType(responses.find(response => response.id === contributionId));
     if (contributionType === CalloutContributionType.Memo) {
       setMemoContributionId(contributionId);
       setMemoId(clickedEntityId);
@@ -765,7 +740,10 @@ function CalloutDetailDialogLayer({
       onOpenMemoSignedCopies={setSignedCopiesMemoId}
     />
   );
-  const contributionsCount = post?.responseCount ?? responses.length;
+  const contributionsCount =
+    taskBoardView && post?.content?.__typename === 'TaskBoardContent'
+      ? post.content.tasks.length
+      : (treeWindow.data?.post?.responses.totalCount ?? post?.responseCount ?? responses.length);
   // A board's responses are tasks: head them as the feed does, count included.
   const contributionsTitle = taskBoardView ? t('callout.tasksHeader', { count: contributionsCount }) : undefined;
   const contributionsActionSlot = taskBoardView ? (
@@ -786,10 +764,7 @@ function CalloutDetailDialogLayer({
   // where clicking a post card swaps the contributions grid for a read-only
   // preview of the chosen post (`CalloutContributionPreview` + `CalloutContributionPreviewPost`).
   // One response renders from the post's window (021 FR-009).
-  const selectedPost =
-    contributionType === CalloutContributionType.Post
-      ? responses.find(response => response.id === postContributionId)
-      : undefined;
+  const selectedPost = responses.find(response => response.id === postContributionId);
   const loadingPostContribution = windowLoading;
   const selectedPostUrl = selectedPost?.url ?? undefined;
   const canEditSelectedPost = selectedPost?.can.update ?? false;
@@ -799,10 +774,7 @@ function CalloutDetailDialogLayer({
   // + click-to-open overlay). MUI parity: clicking a whiteboard card surfaces
   // this preview first; the full collaborative editor only mounts when the user
   // clicks through. The preview uses the existing response window.
-  const selectedWhiteboard =
-    contributionType === CalloutContributionType.Whiteboard
-      ? responses.find(response => response.id === whiteboardContributionId)
-      : undefined;
+  const selectedWhiteboard = responses.find(response => response.id === whiteboardContributionId);
   const loadingWhiteboardContribution = windowLoading;
   const canEditSelectedWhiteboard = selectedWhiteboard?.can.update ?? false;
   const canDeleteSelectedWhiteboard = selectedWhiteboard?.can.delete ?? false;
@@ -814,7 +786,7 @@ function CalloutDetailDialogLayer({
       await deleteContribution({
         variables: { id: confirmDeleteContribution.id },
         awaitRefetchQueries: true,
-        refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail'],
+        refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail', 'SpaceStageFeed'],
       });
       // Clear the inline preview/editor too — otherwise the grid refreshes without the
       // contribution but the preview keeps rendering its cached snapshot.
@@ -864,107 +836,104 @@ function CalloutDetailDialogLayer({
     />
   );
 
-  const selectedWhiteboardContributionSlot =
-    whiteboardContributionId && contributionType === CalloutContributionType.Whiteboard ? (
-      <CalloutWhiteboardContributionPreview
-        loading={loadingWhiteboardContribution && !selectedWhiteboard}
-        whiteboard={{
-          id: documentOf(selectedWhiteboard)?.id ?? whiteboardContributionId,
-          title: selectedWhiteboard?.about.displayName ?? '',
-          author: actorAuthor(selectedWhiteboard?.author),
-          timestamp: formatRelativeFromNow(selectedWhiteboard?.createdAt, resolveDateFnsLocale(i18n.language)),
-          previewUrl: documentOf(selectedWhiteboard)?.preview?.url,
-        }}
-        onOpen={() => setWhiteboardEditorOpen(true)}
-        onEdit={canEditSelectedWhiteboard ? () => setWhiteboardEditorOpen(true) : undefined}
-        onDelete={
-          canDeleteSelectedWhiteboard
-            ? () =>
-                setConfirmDeleteContribution({
-                  id: whiteboardContributionId,
-                  title: selectedWhiteboard?.about.displayName ?? '',
-                  kind: 'whiteboard',
-                })
-            : undefined
-        }
-        onClose={() => setWhiteboardContributionId(undefined)}
-        shareSlot={
-          selectedWhiteboard?.url ? (
-            <ShareButton
-              url={selectedWhiteboard.url}
-              tooltip={t('whiteboardPreview.share')}
-              dialogTitle={t('whiteboardPreview.share')}
-            />
-          ) : undefined
-        }
-      />
-    ) : undefined;
+  const selectedWhiteboardContributionSlot = whiteboardContributionId ? (
+    <CalloutWhiteboardContributionPreview
+      loading={loadingWhiteboardContribution && !selectedWhiteboard}
+      whiteboard={{
+        id: documentOf(selectedWhiteboard)?.id ?? whiteboardContributionId,
+        title: selectedWhiteboard?.about.displayName ?? '',
+        author: actorAuthor(selectedWhiteboard?.author),
+        timestamp: formatRelativeFromNow(selectedWhiteboard?.createdAt, resolveDateFnsLocale(i18n.language)),
+        previewUrl: documentOf(selectedWhiteboard)?.preview?.url,
+      }}
+      onOpen={() => setWhiteboardEditorOpen(true)}
+      onEdit={canEditSelectedWhiteboard ? () => setWhiteboardEditorOpen(true) : undefined}
+      onDelete={
+        canDeleteSelectedWhiteboard
+          ? () =>
+              setConfirmDeleteContribution({
+                id: whiteboardContributionId,
+                title: selectedWhiteboard?.about.displayName ?? '',
+                kind: 'whiteboard',
+              })
+          : undefined
+      }
+      onClose={() => setWhiteboardContributionId(undefined)}
+      shareSlot={
+        selectedWhiteboard?.url ? (
+          <ShareButton
+            url={selectedWhiteboard.url}
+            tooltip={t('whiteboardPreview.share')}
+            dialogTitle={t('whiteboardPreview.share')}
+          />
+        ) : undefined
+      }
+    />
+  ) : undefined;
 
-  const selectedPostContributionSlot =
-    postContributionId && contributionType === CalloutContributionType.Post ? (
-      <CalloutPostPreview
-        loading={loadingPostContribution && !selectedPost}
-        // On a Tasks board (elevated) the task is worked by several assignees, so
-        // de-emphasise the single creator: drop the avatar, prefix "Created by".
-        deEmphasizeCreator={elevated}
-        post={{
-          id: selectedPost?.id ?? postContributionId,
-          title: selectedPost?.about.displayName ?? '',
-          author: actorAuthor(selectedPost?.author),
-          // Match MUI's contribution-preview header ("1 hour ago" / "5 minutes ago")
-          // — the precise date is shown on the contribution card itself; in the
-          // inline preview we want the at-a-glance relative distance.
-          timestamp: formatRelativeFromNow(selectedPost?.createdAt, resolveDateFnsLocale(i18n.language)),
-          description: selectedPost?.about.description ?? undefined,
-          tags: selectedPost?.tags ?? [],
-          references: selectedPost?.links.map(link =>
-            mapReferenceToStripData({
-              id: link.id,
-              name: link.title ?? '',
-              uri: link.uri,
-              description: link.description,
-            })
-          ),
-        }}
-        onEdit={canEditSelectedPost ? () => setPostEditOpen(true) : undefined}
-        onDelete={
-          canDeleteSelectedPost
-            ? () =>
-                setConfirmDeleteContribution({
-                  id: postContributionId,
-                  title: selectedPost?.about.displayName ?? '',
-                  kind: 'post',
-                })
-            : undefined
+  const selectedPostContributionSlot = postContributionId ? (
+    <CalloutPostPreview
+      loading={loadingPostContribution && !selectedPost}
+      // On a Tasks board (elevated) the task is worked by several assignees, so
+      // de-emphasise the single creator: drop the avatar, prefix "Created by".
+      deEmphasizeCreator={elevated}
+      post={{
+        id: selectedPost?.id ?? postContributionId,
+        title: selectedPost?.about.displayName ?? '',
+        author: actorAuthor(selectedPost?.author),
+        // Match MUI's contribution-preview header ("1 hour ago" / "5 minutes ago")
+        // — the precise date is shown on the contribution card itself; in the
+        // inline preview we want the at-a-glance relative distance.
+        timestamp: formatRelativeFromNow(selectedPost?.createdAt, resolveDateFnsLocale(i18n.language)),
+        description: selectedPost?.about.description ?? undefined,
+        tags: selectedPost?.tags ?? [],
+        references: selectedPost?.links.map(link =>
+          mapReferenceToStripData({
+            id: link.id,
+            name: link.title ?? '',
+            uri: link.uri,
+            description: link.description,
+          })
+        ),
+      }}
+      onEdit={canEditSelectedPost ? () => setPostEditOpen(true) : undefined}
+      onDelete={
+        canDeleteSelectedPost
+          ? () =>
+              setConfirmDeleteContribution({
+                id: postContributionId,
+                title: selectedPost?.about.displayName ?? '',
+                kind: 'post',
+              })
+          : undefined
+      }
+      onClose={() => {
+        // In focused mode the preview IS the dialog (no grid to fall back to),
+        // so its close control closes the whole dialog.
+        if (elevated) {
+          requestClose();
+          return;
         }
-        onClose={() => {
-          // In focused mode the preview IS the dialog (no grid to fall back to),
-          // so its close control closes the whole dialog.
-          if (elevated) {
-            requestClose();
-            return;
-          }
-          setPostContributionId(undefined);
-          setPostId(undefined);
-        }}
-        shareSlot={
-          selectedPostUrl ? (
-            <ShareButton
-              url={selectedPostUrl}
-              tooltip={t('postPreview.share')}
-              dialogTitle={t('postPreview.share')}
-              // Over the fullscreen board the share dialog must clear the board.
-              dialogClassName={elevated ? 'z-[120]' : undefined}
-              overlayClassName={elevated ? 'z-[120]' : undefined}
-            />
-          ) : undefined
-        }
-      />
-    ) : undefined;
+        setPostContributionId(undefined);
+        setPostId(undefined);
+      }}
+      shareSlot={
+        selectedPostUrl ? (
+          <ShareButton
+            url={selectedPostUrl}
+            tooltip={t('postPreview.share')}
+            dialogTitle={t('postPreview.share')}
+            // Over the fullscreen board the share dialog must clear the board.
+            dialogClassName={elevated ? 'z-[120]' : undefined}
+            overlayClassName={elevated ? 'z-[120]' : undefined}
+          />
+        ) : undefined
+      }
+    />
+  ) : undefined;
 
   // Single slot consumed by `CalloutDetailDialog` — either the post preview or
-  // the whiteboard preview, never both (the contribution-type strip is uniform
-  // per callout, so only one of these is set at a time).
+  // the whiteboard preview. Selecting a card clears any previous preview.
   const selectedContributionSlot = selectedWhiteboardContributionSlot ?? selectedPostContributionSlot;
 
   const whiteboardOverlay =
@@ -1141,7 +1110,7 @@ function CalloutDetailDialogLayer({
   // - 2a (enabled + any count)  → thread + input shown.
   // - 2b (disabled + count > 0) → thread shown read-only (we pass commentInputSlot={null}).
   // - 2c (disabled + count = 0) → entire section hidden by `showDiscussion`.
-  const isPostSelected = Boolean(postContributionId) && contributionType === CalloutContributionType.Post;
+  const isPostSelected = Boolean(postContributionId);
   const calloutCommentsEnabled = callout.settings.framing.commentsEnabled;
   const postCommentsEnabled = callout.settings.contribution.commentsEnabled ?? false;
   const activeCommentsEnabled = isPostSelected ? postCommentsEnabled : calloutCommentsEnabled;

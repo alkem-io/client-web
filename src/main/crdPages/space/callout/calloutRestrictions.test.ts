@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import type { CalloutFormValues } from '../hooks/useCrdCalloutForm';
 import {
   clampFormValuesToRestrictions,
   restrictionsForPickedTemplate,
@@ -7,7 +8,7 @@ import {
 
 describe('clampFormValuesToRestrictions', () => {
   test('returns values unchanged when no restrictions are supplied', () => {
-    const values = { framingChip: 'whiteboard' as const, responseType: 'memo' as const };
+    const values: Partial<CalloutFormValues> = { framingChip: 'whiteboard' as const, responseTypes: ['memo'] };
     expect(clampFormValuesToRestrictions(values, undefined)).toEqual(values);
   });
 
@@ -18,19 +19,23 @@ describe('clampFormValuesToRestrictions', () => {
 
   test('VC preset: a disallowed template response type (memo/whiteboard) is clamped to none', () => {
     expect(
-      clampFormValuesToRestrictions({ responseType: 'memo' }, VC_KNOWLEDGE_BASE_CALLOUT_RESTRICTIONS).responseType
-    ).toBe('none');
+      clampFormValuesToRestrictions({ responseTypes: ['memo'] }, VC_KNOWLEDGE_BASE_CALLOUT_RESTRICTIONS)
+        .responseTypes?.[0]
+    ).toBeUndefined();
     expect(
-      clampFormValuesToRestrictions({ responseType: 'whiteboard' }, VC_KNOWLEDGE_BASE_CALLOUT_RESTRICTIONS).responseType
-    ).toBe('none');
+      clampFormValuesToRestrictions({ responseTypes: ['whiteboard'] }, VC_KNOWLEDGE_BASE_CALLOUT_RESTRICTIONS)
+        .responseTypes?.[0]
+    ).toBeUndefined();
   });
 
   test('VC preset: an allowed response type (post / link) is preserved', () => {
     expect(
-      clampFormValuesToRestrictions({ responseType: 'post' }, VC_KNOWLEDGE_BASE_CALLOUT_RESTRICTIONS).responseType
+      clampFormValuesToRestrictions({ responseTypes: ['post'] }, VC_KNOWLEDGE_BASE_CALLOUT_RESTRICTIONS)
+        .responseTypes?.[0]
     ).toBe('post');
     expect(
-      clampFormValuesToRestrictions({ responseType: 'link' }, VC_KNOWLEDGE_BASE_CALLOUT_RESTRICTIONS).responseType
+      clampFormValuesToRestrictions({ responseTypes: ['link'] }, VC_KNOWLEDGE_BASE_CALLOUT_RESTRICTIONS)
+        .responseTypes?.[0]
     ).toBe('link');
   });
 
@@ -45,13 +50,13 @@ describe('clampFormValuesToRestrictions', () => {
 
   test('only the configured dimensions are clamped (partial restriction leaves others intact)', () => {
     const result = clampFormValuesToRestrictions(
-      { framingChip: 'whiteboard', responseType: 'memo', framingCommentsEnabled: true },
+      { framingChip: 'whiteboard', responseTypes: ['memo'], framingCommentsEnabled: true },
       { allowedResponseChips: ['post', 'link'] }
     );
     // framing + comments untouched; only the response type is clamped.
     expect(result.framingChip).toBe('whiteboard');
     expect(result.framingCommentsEnabled).toBe(true);
-    expect(result.responseType).toBe('none');
+    expect(result.responseTypes?.[0]).toBeUndefined();
   });
 });
 
@@ -61,7 +66,7 @@ describe('restrictionsForPickedTemplate', () => {
 
   test('a non-admin picking a Form template never gets the Form framing', () => {
     const clamped = clampFormValuesToRestrictions(
-      { framingChip: 'form', responseType: 'none' },
+      { framingChip: 'form', responseTypes: [] },
       restrictionsForPickedTemplate(undefined, [...NON_ADMIN_FRAMINGS])
     );
     expect(clamped.framingChip).toBe('none');

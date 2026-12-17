@@ -14,6 +14,7 @@ import type {
   TemplatePickerSelectProps,
   TemplatePickerSource,
 } from '@/crd/components/templates/types';
+import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { fetchMemoPreviewMarkdown } from '@/main/crdPages/memo/memoPreview';
 import type { UseTemplatePickerResult } from '../useTemplatePicker';
 import {
@@ -158,7 +159,8 @@ export async function readPostTemplate(
     page = await readPage(after);
     if (!page) throw new Error(`Post template ${templateId} has no readable subtree`);
   }
-  const document = body.content && 'document' in body.content ? body.content.document : undefined;
+  const framing = postFraming(body.content);
+  const document = framing?.__typename === 'DocumentContent' ? framing.document : undefined;
   const previewUrl = document?.docType === 'RICHTEXT' ? document.preview?.url : undefined;
   const memoMarkdown = previewUrl ? await fetchMemoPreviewMarkdown(previewUrl) : undefined;
   return { body, documents, memoMarkdown };

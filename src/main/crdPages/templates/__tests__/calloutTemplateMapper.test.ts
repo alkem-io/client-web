@@ -59,7 +59,7 @@ describe('calloutTemplateContentToFormValues', () => {
       tags: ['alpha', 'beta'],
       framingChip: 'none',
       framingCommentsEnabled: false,
-      responseType: 'post',
+      responseTypes: ['post'],
       allowedActors: { members: true, admins: true },
       contributionCommentsEnabled: true,
       contributionDefaults: {
@@ -79,6 +79,8 @@ describe('calloutTemplateContentToFormValues', () => {
       contentKind: 'task_board',
       content: content({
         __typename: 'TaskBoardContent',
+        framingKind: 'text',
+        framing: null,
         columns: [
           { id: 'c3', name: 'Done', sortOrder: 2 },
           { id: 'c1', name: 'To do', sortOrder: 0 },
@@ -248,18 +250,18 @@ describe('calloutTemplateContentToFormValues', () => {
       calloutTemplateContentToFormValues(
         body({ responseKind, responsePolicy: allowed ? { allowed_document_types: allowed } : {} }),
         noDocuments
-      ).responseType;
+      ).responseTypes?.[0];
     expect(responds('document', ['office_text', 'pdf'])).toBe('document');
     expect(responds('document', ['richtext'])).toBe('memo');
     expect(responds('document', ['excalidraw'])).toBe('whiteboard');
     expect(responds('link')).toBe('link');
-    expect(responds(null)).toBe('none');
+    expect(responds(null)).toBeUndefined();
   });
 
   it('keeps the response type when no one may respond (D14)', () => {
     const closed = body({ responsePolicy: { accept_new: false } });
     expect(calloutTemplateContentToFormValues(closed, noDocuments)).toMatchObject({
-      responseType: 'post',
+      responseTypes: ['post'],
       allowedActors: { members: false, admins: false },
     });
   });

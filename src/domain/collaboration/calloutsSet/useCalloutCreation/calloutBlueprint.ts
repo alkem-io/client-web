@@ -15,19 +15,14 @@ type Json = Record<string, unknown>;
 
 // Wire values are the lower-cased legacy enum values (server post_kind / core.poll_option schemas).
 const lower = (value: string | undefined) => value?.toLowerCase().replace('_', '-');
-// An office response takes every office type and a PDF import, as the importer maps legacy's collabora_document
-// (server-go cmd/importer/posts/source.sql:47).
-const RESPONSE_DOCUMENTS: Partial<Record<CalloutContributionType, string[]>> = {
-  [CalloutContributionType.Whiteboard]: ['excalidraw'],
-  [CalloutContributionType.Memo]: ['richtext'],
-  [CalloutContributionType.CollaboraDocument]: [
-    'office_text',
-    'office_sheet',
-    'office_slides',
-    'office_drawing',
-    'pdf',
-  ],
+const RESPONSE_TYPES: Record<CalloutContributionType, string> = {
+  [CalloutContributionType.Post]: 'post',
+  [CalloutContributionType.Link]: 'link',
+  [CalloutContributionType.Whiteboard]: 'whiteboard',
+  [CalloutContributionType.Memo]: 'memo',
+  [CalloutContributionType.CollaboraDocument]: 'collabora_document',
 };
+
 export const OFFICE_DOC_TYPE: Record<CollaboraDocumentType, DocType> = {
   [CollaboraDocumentType.Wordprocessing]: DocType.OfficeText,
   [CollaboraDocumentType.Spreadsheet]: DocType.OfficeSheet,
@@ -73,7 +68,8 @@ export const calloutBlueprint = (
   const links: Json[] = [];
   const responseDefaults: Json = { display_name: defaults?.defaultDisplayName, description: defaults?.postDescription };
   const policy: Json = {};
-  const responseType = contribution?.allowedTypes?.[0];
+  const responseTypes = contribution?.allowedTypes ?? [];
+  data.allowed_response_types = responseTypes.map(type => RESPONSE_TYPES[type]);
   const selected = settings?.framing?.selection?.selectedIds ?? [];
   const selection = settings?.framing?.selection && { mode: lower(settings.framing.selection.mode) };
 
@@ -152,7 +148,11 @@ export const calloutBlueprint = (
       data.content_kind = 'form';
       const form = framing.form;
       const formSettings = form?.settings;
+      const ordinary = Object.values(responseDefaults).some(value => value !== undefined)
+        ? { ...responseDefaults }
+        : undefined;
       Object.assign(responseDefaults, {
+        ordinary,
         title: form?.title,
         description: form?.description,
         default_collapsed: formSettings?.defaultCollapsed,
@@ -198,12 +198,19 @@ export const calloutBlueprint = (
       }
       break;
     default:
-      data.content_kind = callout.taskBoard ? 'task_board' : 'text';
+      data.content_kind = 'text';
   }
   if (selection?.mode === 'custom') {
     for (const id of selected) references.push({ owner: 'post', role: 'item', target: { external: id } });
   }
 
+  if (callout.taskBoard) {
+    data.board_framing = data.content_kind;
+    data.content_kind = 'task_board';
+    // The form's Tasks chip makes a posted-card board. Other native callers can omit the list for tasks.
+    if (callout.taskBoard.cardType) data.allowed_response_types = [callout.taskBoard.cardType];
+    else if (!contribution?.allowedTypes) delete data.allowed_response_types;
+  }
   const columns = callout.taskBoard?.columns ?? [];
   if (columns.length > 0) {
     choiceSets.push({
@@ -219,21 +226,23 @@ export const calloutBlueprint = (
       })),
     });
   }
-  if (responseType && !callout.taskBoard && data.content_kind !== 'form') {
-    const documentTypes = RESPONSE_DOCUMENTS[responseType];
-    data.response_kind = documentTypes ? 'document' : responseType === CalloutContributionType.Link ? 'link' : 'text';
-    if (documentTypes) policy.allowed_document_types = documentTypes;
+  const formFraming = framing.type === CalloutFramingType.Form;
+  if (responseTypes.length > 0) {
     const actors = contribution?.canAddContributions;
-    if (actors === CalloutAllowedActors.None || contribution?.enabled === false) policy.accept_new = false;
-    else
-      Object.assign(policy, { accept_new: true, who: actors === CalloutAllowedActors.Admins ? 'admins' : 'members' });
+    const ordinary = {
+      accept_new: actors !== CalloutAllowedActors.None && contribution?.enabled !== false,
+      ...(actors !== CalloutAllowedActors.None && {
+        who: actors === CalloutAllowedActors.Admins ? 'admins' : 'members',
+      }),
+      comments_on_responses: contribution?.commentsEnabled,
+      ...(contribution?.allowedDocumentTypes && { allowed_document_types: contribution.allowedDocumentTypes }),
+    };
+    if (formFraming) policy.ordinary = ordinary;
+    else Object.assign(policy, ordinary);
     const defaultDraft = drafts?.responseDefault ?? defaults?.draftWhiteboardID;
     if (defaultDraft) nodes.push(adoptNode('response_default', defaultDraft));
     if (!defaultDraft && (defaults?.sourceWhiteboardID || defaults?.sourceCalloutID))
       unsupported.push('contributionDefaults.sourceWhiteboardID');
-  }
-  if (contribution?.commentsEnabled !== undefined && data.content_kind !== 'form') {
-    policy.comments_on_responses = contribution.commentsEnabled;
   }
   data.response_policy = policy;
   if (Object.values(responseDefaults).some(value => value !== undefined)) data.response_defaults = responseDefaults;

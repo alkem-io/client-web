@@ -8,16 +8,17 @@ import {
   SpaceStageNavigation,
   SpaceStageWidgets,
   useSpaceNavigation,
+  useSpaceStageRows,
   useSpaceVirtualContributors,
 } from '@/domain/space/hooks/useSpacePage';
 import useCalendarEvents from '@/domain/timeline/calendar/useCalendarEvents';
 import { CalloutListConnector } from '../callout/CalloutListConnector';
 import { nativePost, nativeResponseRow } from '../dataMappers/nativePostFixtures.test-utils';
-import { useSpaceFeed } from './useCrdCalloutList';
 
 const viewport = vi.hoisted(() => ({ visible: false }));
 vi.mock('react-intersection-observer', () => ({ useInView: () => ({ ref: vi.fn(), inView: viewport.visible }) }));
-vi.mock('@/domain/collaboration/calloutContributions/post/useResponseCreatedSubscription', () => ({
+vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
   useResponseCreatedSubscription: () => undefined,
 }));
 vi.mock('react-i18next', () => ({
@@ -46,15 +47,30 @@ const connection = <T,>(nodes: T[], hasNextPage = false) => ({
   pageInfo: { __typename: 'PageInfo', hasNextPage, endCursor: hasNextPage ? 'next' : null },
   totalCount: nodes.length,
 });
-const rows = (first: number, last: number) =>
-  Array.from({ length: last - first }, (_, i) => ({
-    __typename: 'Post',
-    id: `post-${first + i}`,
-    sortOrder: first + i,
-  }));
+const rows = (first: number, last: number, phaseMetadata: boolean) =>
+  Array.from({ length: last - first }, (_, i) => {
+    const id = `post-${first + i}`;
+    const sortOrder = first + i;
+    if (!phaseMetadata) return { __typename: 'Post', id, sortOrder };
+    const post = nativePost(id, { sortOrder });
+    return { ...post, status: post.postStatus };
+  });
 
 function setup({ many = false, refused = false, withheldWidget = false } = {}) {
   const operations: Array<{ name: string; variables: Record<string, unknown> }> = [];
+  const previews = () => [
+    {
+      ...nativePost('post-0', { responseKind: 'text', responseCount: 9 }),
+      responses: {
+        ...connection(
+          Array.from({ length: 6 }, (_, index) =>
+            nativeResponseRow('post-0', `r${index}`, { room: null, sortOrder: index })
+          )
+        ),
+        totalCount: 9,
+      },
+    },
+  ];
   const members = {
     __typename: 'MemberConnection',
     edges: [],
@@ -77,8 +93,10 @@ function setup({ many = false, refused = false, withheldWidget = false } = {}) {
                         data: {
                           spacePosts: {
                             ...(operation.variables.after
-                              ? connection(rows(100, 101))
-                              : connection(rows(0, many ? 100 : 1), many)),
+                              ? connection(rows(100, 101, operation.variables.phaseMetadata))
+                              : operation.variables.withCards
+                                ? connection(previews())
+                                : connection(rows(0, many ? 100 : 1, operation.variables.phaseMetadata), many)),
                             ...(operation.variables.withTags ? { tagCounts: [{ tag: 'shared', count: 2 }] } : {}),
                           },
                           ...(operation.variables.withCalendar ? { spaceEvents: connection([]) } : {}),
@@ -139,7 +157,7 @@ function setup({ many = false, refused = false, withheldWidget = false } = {}) {
 describe('Space feed load boundaries', () => {
   test('requests the active tab’s lean list and follows its cursor without requesting bodies', async () => {
     const { operations, wrapper } = setup({ many: true });
-    const { result } = renderHook(() => useSpaceFeed(SPACE, stage), { wrapper });
+    const { result } = renderHook(() => useSpaceStageRows(SPACE, stage), { wrapper });
     await waitFor(() => expect(result.current.posts).toHaveLength(101));
     expect(result.current.posts[100].id).toBe('post-100');
     expect(operations).toEqual([
@@ -150,6 +168,7 @@ describe('Space feed load boundaries', () => {
           stage,
           first: 100,
           phaseMetadata: false,
+          withCards: false,
           withTags: false,
           withNavigation: false,
           treeFirst: 500,
@@ -165,6 +184,7 @@ describe('Space feed load boundaries', () => {
           stage,
           first: 100,
           phaseMetadata: false,
+          withCards: false,
           after: 'next',
           withTags: false,
           withNavigation: false,
@@ -179,7 +199,7 @@ describe('Space feed load boundaries', () => {
 
   test('retains the active subspace phase’s list metadata', async () => {
     const { operations, wrapper } = setup();
-    renderHook(() => useSpaceFeed(SPACE, stage, true), { wrapper });
+    renderHook(() => useSpaceStageRows(SPACE, stage, true), { wrapper });
     await waitFor(() => expect(operations).toHaveLength(1));
     expect(operations[0]).toMatchObject({
       name: 'SpaceStageFeed',
@@ -189,10 +209,10 @@ describe('Space feed load boundaries', () => {
 
   test('a refused feed is shown as unavailable without retrying when remounted', async () => {
     const { operations, wrapper } = setup({ refused: true });
-    const { result, unmount } = renderHook(() => useSpaceFeed(SPACE, stage), { wrapper });
+    const { result, unmount } = renderHook(() => useSpaceStageRows(SPACE, stage), { wrapper });
     await waitFor(() => expect(result.current.notServed).toBe(true));
     unmount();
-    const again = renderHook(() => useSpaceFeed(SPACE, stage), { wrapper });
+    const again = renderHook(() => useSpaceStageRows(SPACE, stage), { wrapper });
     expect(again.result.current).toMatchObject({ posts: [], loading: false, notServed: true });
     expect(operations).toHaveLength(1);
   });
@@ -204,7 +224,7 @@ describe('Space feed load boundaries', () => {
       return <output>Navigation {tree?.totalCount}</output>;
     }
     function Feed() {
-      const feed = useSpaceFeed(SPACE, stage, false, true, true);
+      const feed = useSpaceStageRows(SPACE, stage, false, true, true);
       return (
         <SpaceStageNavigation value={feed.navigation}>
           <Navigation />
@@ -231,7 +251,7 @@ describe('Space feed load boundaries', () => {
       return <output>{!state.loading && members ? 'widgets ready' : 'waiting'}</output>;
     }
     function Feed() {
-      const feed = useSpaceFeed(SPACE, stage, false, false, false, { calendar: true, virtualContributors: true });
+      const feed = useSpaceStageRows(SPACE, stage, false, false, false, { calendar: true, virtualContributors: true });
       return (
         <SpaceStageWidgets value={feed.sidebar}>
           <Widgets />
@@ -255,7 +275,7 @@ describe('Space feed load boundaries', () => {
       return <output>{members ? 'roster ready' : 'waiting'}</output>;
     }
     function Feed() {
-      const feed = useSpaceFeed(SPACE, stage, false, false, false, { calendar: false, virtualContributors: true });
+      const feed = useSpaceStageRows(SPACE, stage, false, false, false, { calendar: false, virtualContributors: true });
       return (
         <SpaceStageWidgets value={feed.sidebar}>
           <Roster />
@@ -273,11 +293,11 @@ describe('Space feed load boundaries', () => {
     ]);
   });
 
-  test('the body and six-response preview load on the first viewport intersection', async () => {
+  test('renders the bundled body and six-response preview without a per-card read', async () => {
     viewport.visible = false;
     const { operations, wrapper } = setup();
     const Feed = () => {
-      const feed = useSpaceFeed(SPACE, stage);
+      const feed = useSpaceStageRows(SPACE, stage, false, false, false, undefined, true);
       return <CalloutListConnector callouts={feed.posts} calloutsSetId={SPACE} />;
     };
     const { rerender } = render(<Feed />, { wrapper });
@@ -288,11 +308,8 @@ describe('Space feed load boundaries', () => {
     viewport.visible = true;
     rerender(<Feed />);
     expect(await screen.findByText('Post post-0')).toBeInTheDocument();
-    await waitFor(() => expect(operations).toHaveLength(3));
-    expect(operations.slice(1)).toEqual([
-      { name: 'PostDetail', variables: { id: 'post-0' } },
-      { name: 'SpacePostResponses', variables: { post: 'post-0', first: 6, mine: false, order: 'MANUAL' } },
-    ]);
+    expect(operations).toHaveLength(1);
+    expect(operations[0].variables.withCards).toBe(true);
     expect(screen.getAllByText(/^Response r\d$/)).toHaveLength(3);
   });
 });

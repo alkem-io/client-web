@@ -11,7 +11,8 @@ import type { CalloutDetailsModelExtended } from '@/domain/collaboration/callout
 import { usePollOptionManagement } from '@/domain/collaboration/poll/hooks/usePollOptionManagement';
 import { usePollSubscriptions } from '@/domain/collaboration/poll/hooks/usePollSubscriptions';
 import { usePollVote } from '@/domain/collaboration/poll/hooks/usePollVote';
-import type { PollDetailsModel, PollPostContent } from '@/domain/collaboration/poll/models/PollModels';
+import type { PollDetailsModel } from '@/domain/collaboration/poll/models/PollModels';
+import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { useConfig } from '@/domain/platform/config/useConfig';
 
@@ -216,8 +217,8 @@ function CalloutPollConnectorInner({ poll }: { poll: PollDetailsModel }) {
     try {
       const result = await addOption(text);
       // The answer is the poll's post; the new option is the one the poll did not have.
-      const updatedPoll = result.data?.addPollOption.content as PollPostContent | null | undefined;
-      if (!updatedPoll) return;
+      const updatedPoll = postFraming(result.data?.addPollOption.content);
+      if (updatedPoll?.__typename !== 'PollContent') return;
 
       const currentOptionIds = new Set(poll.options.map(o => o.id));
       const newOption = updatedPoll.options.find(o => !currentOptionIds.has(o.id));

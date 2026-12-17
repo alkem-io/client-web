@@ -148,7 +148,9 @@ export function useCrdSubspace(): CrdSubspacePageData {
     activePhaseId,
     true,
     !sidebarSkips.search,
-    !sidebarSkips.subspaceLinks || !sidebarSkips.updates
+    !sidebarSkips.subspaceLinks || !sidebarSkips.updates,
+    undefined,
+    true
   );
 
   // The collapsed rail and the 7 rows share the active phase's first navigation page.

@@ -50,6 +50,20 @@ export const nativePost = (id: string, overrides: Partial<PostCardFragment> = {}
   tags: ['alpha'],
   commentsEnabled: true,
   responseKind: null,
+  allowedResponseTypes:
+    overrides.responseKind === 'text'
+      ? ['post']
+      : overrides.responseKind === 'link'
+        ? ['link']
+        : overrides.responseKind === 'task'
+          ? ['task']
+          : overrides.responseKind === 'document'
+            ? (
+                (overrides.responsePolicy as { allowed_document_types?: string[] } | null)?.allowed_document_types ?? []
+              ).map(type =>
+                type === 'excalidraw' ? 'whiteboard' : type === 'richtext' ? 'memo' : 'collabora_document'
+              )
+            : [],
   responsePolicy: null,
   responseDefaults: null,
   responseCount: 0,

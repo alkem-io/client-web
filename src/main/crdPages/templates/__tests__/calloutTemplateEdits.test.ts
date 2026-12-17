@@ -23,9 +23,9 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
   });
 
   it('writes post response defaults as display_name and description', () => {
-    const initial = base({ responseType: 'post' });
+    const initial = base({ responseTypes: ['post'] });
     const values = base({
-      responseType: 'post',
+      responseTypes: ['post'],
       contributionDefaults: {
         ...initial.contributionDefaults,
         defaultDisplayName: 'Idea',
@@ -39,7 +39,7 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
 
   it('writes the changed default text of a collection of memos', () => {
     const initial = base({
-      responseType: 'memo',
+      responseTypes: ['memo'],
       contributionDefaults: {
         ...EMPTY_CALLOUT_FORM_VALUES.contributionDefaults,
         defaultDisplayName: 'Note',
@@ -47,7 +47,7 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
       },
     });
     const values = base({
-      responseType: 'memo',
+      responseTypes: ['memo'],
       contributionDefaults: { ...initial.contributionDefaults, postDescription: 'Changed default text' },
     });
     const { edit, unsaved } = calloutEditsToPostUpdate(values, initial);
@@ -56,9 +56,9 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
   });
 
   it("copies an edited whiteboard default's draft into the response-default document, with its name", () => {
-    const initial = base({ responseType: 'whiteboard' });
+    const initial = base({ responseTypes: ['whiteboard'] });
     const values = base({
-      responseType: 'whiteboard',
+      responseTypes: ['whiteboard'],
       contributionDefaults: {
         ...initial.contributionDefaults,
         defaultDisplayName: 'Board',
@@ -77,12 +77,12 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
 
   it('copies a chosen template whiteboard alone, and removes a cleared default', () => {
     const initial = base({
-      responseType: 'whiteboard',
+      responseTypes: ['whiteboard'],
       contributionDefaults: { ...base().contributionDefaults, whiteboardContentAvailable: true },
     });
     const chosen = calloutEditsToPostUpdate(
       base({
-        responseType: 'whiteboard',
+        responseTypes: ['whiteboard'],
         contributionDefaults: { ...initial.contributionDefaults, sourceWhiteboardId: 'template-board' },
       }),
       initial
@@ -92,7 +92,7 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
     });
     const cleared = calloutEditsToPostUpdate(
       base({
-        responseType: 'whiteboard',
+        responseTypes: ['whiteboard'],
         contributionDefaults: {
           ...initial.contributionDefaults,
           whiteboardContentAvailable: false,
@@ -105,10 +105,10 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
   });
 
   it('keeps a source callout default as unsaved', () => {
-    const initial = base({ responseType: 'whiteboard' });
+    const initial = base({ responseTypes: ['whiteboard'] });
     const { edit, unsaved } = calloutEditsToPostUpdate(
       base({
-        responseType: 'whiteboard',
+        responseTypes: ['whiteboard'],
         contributionDefaults: { ...initial.contributionDefaults, sourceCalloutId: 'callout-2' },
       }),
       initial
@@ -120,7 +120,7 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
   it('only updates the captured whiteboard default when replaced or cleared', async () => {
     const initial = base({
       title: 'Callout',
-      responseType: 'whiteboard',
+      responseTypes: ['whiteboard'],
       contributionDefaults: {
         ...base().contributionDefaults,
         sourceWhiteboardId: 'original-board',
@@ -128,7 +128,7 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
       },
     });
     const defaults = { ...initial.contributionDefaults, defaultDisplayName: 'Renamed' };
-    const upload = { gallery: vi.fn(), memo: vi.fn(), office: vi.fn() };
+    const upload = { gallery: vi.fn(), office: vi.fn() };
     const renamed = await capturedTemplatePostUpdate({ ...initial, contributionDefaults: defaults }, initial, upload);
     expect(renamed.responseDefaults).toEqual({ display_name: 'Renamed', description: '' });
 
@@ -145,6 +145,18 @@ describe('calloutEditsToPostUpdate (USER 2026-12-03 "Keep it editable")', () => 
       upload
     );
     expect(cleared.responseDefaults?.document).toBeNull();
+  });
+
+  it('clears captured board framing through its selector and keeps the board and its admission', async () => {
+    const initial = base({ title: 'Board', taskBoard: true, framingChip: 'whiteboard', responseTypes: ['post'] });
+    const cleared = { ...initial, framingChip: 'none' } as const;
+
+    const edit = await capturedTemplatePostUpdate(cleared, initial, {
+      gallery: vi.fn(),
+      office: vi.fn(),
+    });
+
+    expect(edit).toEqual({ content: { board_framing: 'text' } });
   });
 
   it("copies an edited framing whiteboard's draft into the content document", () => {

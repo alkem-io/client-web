@@ -16,7 +16,12 @@ import {
   useSpaceTreeQuery,
   useSpaceVirtualContributorsQuery,
 } from '@/core/apollo/generated-v2/apollo-hooks';
-import { PostOrder, type SpaceNavigationQuery, type SpaceTreeQuery } from '@/core/apollo/generated-v2/graphql-schema';
+import {
+  PostOrder,
+  PostResponseChannel,
+  type SpaceNavigationQuery,
+  type SpaceTreeQuery,
+} from '@/core/apollo/generated-v2/graphql-schema';
 import { OWN_ERROR_HANDLING } from '@/core/apollo/graphqlLinks/ownErrorHandling';
 import { useNotServed, useWasNotServed } from '@/core/apollo/v2/readAvailability';
 import { compareIds } from '@/core/utils/sortBySortOrder';
@@ -180,7 +185,8 @@ export function useSpaceStageRows(
   phaseMetadata = false,
   withTags = false,
   withNavigation = false,
-  widgets?: { calendar: boolean; virtualContributors: boolean }
+  widgets?: { calendar: boolean; virtualContributors: boolean },
+  withCards = false
 ) {
   const client = useApolloClient();
   const { cache } = client;
@@ -238,9 +244,10 @@ export function useSpaceStageRows(
       stage,
       first: POST_CONNECTION_FIRST,
       phaseMetadata,
+      withCards,
       ...(withTags ? { withTags } : {}),
     }),
-    [space, stage, phaseMetadata, withTags]
+    [space, stage, phaseMetadata, withCards, withTags]
   );
   const { data, fetchMore, error, loading, networkStatus } = useSpaceStageFeedQuery({
     variables: {
@@ -290,7 +297,7 @@ export function useSpaceStageRows(
   const connection = data?.spacePosts;
   useCompletePages(
     'stage-feed',
-    space && JSON.stringify([space, stage, phaseMetadata]),
+    space && JSON.stringify([space, stage, phaseMetadata, withCards]),
     loading && networkStatus !== NetworkStatus.fetchMore ? undefined : connection?.pageInfo,
     after =>
       fetchMore({
@@ -416,16 +423,18 @@ export const usePostResponses = (
     mine = false,
     order = PostOrder.Manual,
     ownError = false,
-  }: { limit?: number; mine?: boolean; order?: PostOrder; ownError?: boolean } = {}
+    channel = PostResponseChannel.Ordinary,
+  }: { limit?: number; mine?: boolean; order?: PostOrder; ownError?: boolean; channel?: PostResponseChannel } = {}
 ) => {
   const id = space ? postId : undefined;
-  const refused = useWasNotServed('post-responses', id);
+  const subject = id && JSON.stringify([id, channel]);
+  const refused = useWasNotServed('post-responses', subject);
   const { data, error, fetchMore, refetch, subscribeToMore } = useSpacePostResponsesQuery({
-    variables: { post: id ?? '', first: limit ?? POST_CONNECTION_FIRST, mine, order },
+    variables: { post: id ?? '', first: limit ?? POST_CONNECTION_FIRST, mine, order, channel },
     skip: !id || refused,
     context: ownError ? OWN_ERROR_HANDLING : undefined,
   });
-  const notServed = useNotServed('post-responses', id, error);
+  const notServed = useNotServed('post-responses', subject, error);
   const connection = data?.post?.responses;
   const fetchNextPage = (after: string, first = limit ?? POST_CONNECTION_FIRST) =>
     fetchMore({
@@ -439,7 +448,7 @@ export const usePostResponses = (
     });
   useCompletePages(
     'post-responses',
-    limit === undefined && id ? JSON.stringify([id, mine, order]) : undefined,
+    limit === undefined && id ? JSON.stringify([id, channel, mine, order]) : undefined,
     connection?.pageInfo,
     fetchNextPage
   );

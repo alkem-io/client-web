@@ -2,6 +2,7 @@ import { ApolloError } from '@apollo/client';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { CalloutAllowedActors } from '@/core/apollo/generated/graphql-schema';
 import {
   useSpaceMoveLayoutPostMutation,
   useSpaceReorderLayoutPostsMutation,
@@ -71,15 +72,21 @@ function TaskBoardBody({
   // A task is a post in its board's columns (stages): a move is movePost to the column, an order is the board's
   // reorderPosts (the MOVE_TASK gate); the page's space tree is read again for the server's sort orders.
   const [moveTask] = useSpaceMoveLayoutPostMutation();
-  const [reorderTasks] = useSpaceReorderLayoutPostsMutation({ refetchQueries: ['SpaceTree', 'PostDetail'] });
+  const [reorderTasks] = useSpaceReorderLayoutPostsMutation({
+    refetchQueries: ['SpaceTree', 'PostDetail', 'SpaceStageFeed'],
+  });
   // Creation dialog state: closed when undefined. When open, `column` is the
   // per-column add's pre-targeted column. Using an explicit open flag keeps an
   // add with no column distinct from the closed state.
   const [addState, setAddState] = useState<{ column?: string } | undefined>();
 
   const canMove = board.can.moveTask;
-  const canAdd = board.can.respond;
-  const { contributionDefaults } = mapPostToCallout(board, []);
+  const { contributionDefaults, settings } = mapPostToCallout(board, []);
+  const canAdd =
+    board.can.respond &&
+    settings.contribution.enabled &&
+    settings.contribution.allowedTypes.length > 0 &&
+    (settings.contribution.canAddContributions !== CalloutAllowedActors.Admins || board.can.update);
   const tasks = [...content.tasks].sort((a, b) => a.sortOrder - b.sortOrder);
   const columns = [...content.columns]
     .sort((a, b) => a.sortOrder - b.sortOrder)

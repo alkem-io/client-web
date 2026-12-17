@@ -1,4 +1,4 @@
-import { useFragment } from '@apollo/client';
+import { useApolloClient, useFragment } from '@apollo/client';
 import { Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useInView } from 'react-intersection-observer';
@@ -7,13 +7,17 @@ import {
   CalloutContributionType,
   CalloutFramingType,
 } from '@/core/apollo/generated/graphql-schema';
-import { PostCardFragmentDoc, usePostDetailQuery } from '@/core/apollo/generated-v2/apollo-hooks';
-import type { PostCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
+import {
+  PostCardFragmentDoc,
+  StagePostPreviewFragmentDoc,
+  usePostDetailQuery,
+  useResponseCreatedSubscription,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import type { PostCardFragment, StagePostPreviewFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { isTaskBoardEnabled } from '@/crd/components/callout/task-board/taskBoard';
 import { PostCard } from '@/crd/components/space/PostCard';
 import { PostCardSkeleton } from '@/crd/components/space/PostCardSkeleton';
 import { canRenameCollaboraDocument } from '@/domain/collaboration/calloutContributions/collaboraDocument/canRenameCollaboraDocument';
-import { useResponseCreatedSubscription } from '@/domain/collaboration/calloutContributions/post/useResponseCreatedSubscription';
 import type { FlowStateLayout } from '@/domain/collaboration/InnovationFlow/utils/resolveFlowStateLayout';
 import buildGuestShareUrl from '@/domain/collaboration/whiteboard/utils/buildGuestShareUrl';
 import { isPostNode, usePostResponses } from '@/domain/space/hooks/useSpacePage';
@@ -23,10 +27,9 @@ import { useMemoPreviewMarkdown } from '@/main/crdPages/memo/memoPreview';
 import { useMessageContributor } from '@/main/crdPages/topLevelPages/common/useSendMessageHandler';
 import CrdWhiteboardView from '@/main/crdPages/whiteboard/CrdWhiteboardView';
 import {
-  getCalloutContributionType,
   mapCalloutDetailsToPostCard,
   mapPostToCallout,
-  responseContributionType,
+  ordinaryContributionTypes,
 } from '../dataMappers/calloutDataMapper';
 import { useCrdCalloutMoveActions } from '../hooks/useCrdCalloutMoveActions';
 import { useMediaGalleryDirectUpload } from '../hooks/useMediaGalleryDirectUpload';
@@ -84,7 +87,7 @@ export function LazyCalloutItem({
     fragmentName: 'PostCard',
     from: { __typename: 'Post', id: calloutId },
   });
-  const { data: detail, error } = usePostDetailQuery({ variables: { id: calloutId }, skip: !inView });
+  const { data: detail, error } = usePostDetailQuery({ variables: { id: calloutId }, skip: !inView || complete });
   if (error) throw error;
   const post = complete
     ? (data as PostCardFragment)
@@ -146,30 +149,46 @@ function LazyCalloutItemContent({
   // A Tasks board (content kind task_board, H19) opens to the same detail dialog as any callout, with the board in
   // place of the responses; the board-only dialog opens from the fullscreen control or a task click in the inline board.
   const isBoard = post.contentKind === 'task_board' && isTaskBoardEnabled();
-  const responseType = responseContributionType(post.responseKind, post.responsePolicy);
+  const responseTypes = ordinaryContributionTypes(post.allowedResponseTypes);
+  const onlyType = responseTypes.length === 1 ? responseTypes[0] : undefined;
+  const client = useApolloClient();
+  const { data: stagePreview, complete: hasStagePreview } = useFragment<StagePostPreviewFragment>({
+    fragment: StagePostPreviewFragmentDoc,
+    fragmentName: 'StagePostPreview',
+    from: { __typename: 'Post', id: post.id },
+  });
   const { ref: previewRef, inView: previewInView } = useInView({
     delay: 500,
     trackVisibility: true,
     triggerOnce: true,
   });
   const postResponses = usePostResponses(
-    !isBoard && responseType && previewInView ? calloutsSetId : undefined,
+    !hasStagePreview && !isBoard && responseTypes.length > 0 && previewInView ? calloutsSetId : undefined,
     post.id,
-    {
-      limit:
-        responseType === CalloutContributionType.CollaboraDocument
-          ? undefined
-          : responseType === CalloutContributionType.Link
-            ? 4
-            : PREVIEW_RESPONSES_PAGE,
-    }
+    { limit: onlyType === CalloutContributionType.Link ? 4 : PREVIEW_RESPONSES_PAGE }
   );
-  const responses = postResponses.responses ?? [];
-  const callout = mapPostToCallout(post, responses.slice(0, PREVIEW_RESPONSES_PAGE), calloutsSetId);
-  // As upstream's useCalloutContributions: a callout that collects posts shows a new one live.
-  useResponseCreatedSubscription(postResponses.data, data => data?.post?.responses, postResponses.subscribeToMore, {
+  const preview = hasStagePreview ? stagePreview.responses : undefined;
+  const responses = preview?.edges.map(edge => edge.node) ?? postResponses.responses ?? [];
+  const callout = mapPostToCallout(post, responses, calloutsSetId);
+  useResponseCreatedSubscription({
     variables: { post: post.id },
-    skip: responseType !== CalloutContributionType.Post,
+    skip: !responseTypes.includes(CalloutContributionType.Post),
+    onData: ({ data }) => {
+      if (data.data?.responseCreated.contentKind === 'form_response') return;
+      if (!hasStagePreview && !isBoard) {
+        if (previewInView && calloutsSetId) void postResponses.refetch().catch(() => undefined);
+        return;
+      }
+      void client
+        .refetchQueries({
+          include: ['SpaceStageFeed', 'PostDetail'],
+          onQueryUpdated: query =>
+            query.queryName === 'SpaceStageFeed'
+              ? query.variables?.space === calloutsSetId
+              : query.variables?.id === post.id,
+        })
+        .catch(() => undefined);
+    },
   });
   const [boardDialogOpen, setBoardDialogOpen] = useState(false);
   // The task shown in its focused dialog on top of the board-only dialog.
@@ -233,14 +252,11 @@ function LazyCalloutItemContent({
   // postContributionId` and silently no-op.
   const openDialog = (contributionId?: string, entityId?: string) => {
     setInitialContributionId(contributionId);
-    const contributionType = getCalloutContributionType(callout);
-    if (contributionType === CalloutContributionType.Post) {
-      setInitialPostId(entityId);
-      setInitialMemoId(undefined);
-    } else {
-      setInitialMemoId(entityId);
-      setInitialPostId(undefined);
-    }
+    const response = responses.find(item => item.id === contributionId);
+    setInitialPostId(
+      response?.contentKind === 'text' || response?.contentKind === 'task' ? (entityId ?? response.id) : undefined
+    );
+    setInitialMemoId(response?.content?.__typename === 'DocumentContent' ? response.content.document.id : undefined);
     setDialogOpen(true);
   };
 
@@ -327,8 +343,8 @@ function LazyCalloutItemContent({
       <ContributionsPreviewConnector
         callout={callout}
         responses={responses}
-        total={post.responseCount}
-        responsesLoaded={postResponses.responses !== undefined}
+        total={preview?.totalCount ?? postResponses.data?.post?.responses.totalCount ?? post.responseCount}
+        responsesLoaded={Boolean(preview) || postResponses.responses !== undefined}
         onContributionClick={(contributionId, memoId) => openDialog(contributionId, memoId)}
         onShowRemaining={() => openDialog()}
         onOpenMemoSignedCopies={setSignedCopiesMemoId}

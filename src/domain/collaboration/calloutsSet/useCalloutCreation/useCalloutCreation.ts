@@ -100,6 +100,7 @@ export interface CalloutCreationType {
     contribution?: {
       enabled?: boolean;
       allowedTypes?: CalloutContributionType[];
+      allowedDocumentTypes?: string[];
       canAddContributions?: CalloutAllowedActors;
       commentsEnabled?: boolean;
     };
@@ -108,7 +109,7 @@ export interface CalloutCreationType {
   contributions?: CreateCalloutContributionInput[];
   contributionDefaults?: ContributionDefaultsModel;
   /** Creates the callout as a Tasks board, with these columns or the server's default ones. */
-  taskBoard?: CreateCalloutTaskBoardInput;
+  taskBoard?: CreateCalloutTaskBoardInput & { cardType?: 'post' | 'task' };
   sendNotification?: boolean;
 }
 
@@ -117,8 +118,18 @@ export interface CalloutCreationParams {
   initialOpened?: boolean;
 }
 
+export type CalloutTemplateCopy = {
+  id: string;
+  profile: { display_name?: string; description?: string };
+  data: Record<string, unknown>;
+};
+
 export interface CalloutCreationUtils {
-  handleCreateCallout: (callout: CalloutCreationType, file?: File) => Promise<{ id: string } | undefined>;
+  handleCreateCallout: (
+    callout: CalloutCreationType,
+    file?: File,
+    template?: CalloutTemplateCopy
+  ) => Promise<{ id: string } | undefined>;
   loading: boolean;
   canCreateCallout: boolean;
 }
@@ -144,7 +155,7 @@ export const useCalloutCreation = ({ calloutsSetId }: CalloutCreationParams): Ca
   const [upsertLink] = useSpaceSettingsUpsertLinkMutation();
   const importDocument = useOfficeDocumentImport();
 
-  const handleCreateCallout = async (callout: CalloutCreationType, file?: File) => {
+  const handleCreateCallout = async (callout: CalloutCreationType, file?: File, template?: CalloutTemplateCopy) => {
     if (!calloutsSetId) {
       return;
     }
@@ -153,6 +164,32 @@ export const useCalloutCreation = ({ calloutsSetId }: CalloutCreationParams): Ca
 
     setIsCreating(true);
     try {
+      if (template) {
+        const { data } = await createPost({
+          variables: {
+            input: {
+              parent: calloutsSetId,
+              stage,
+              template: template.id,
+              blueprint: {
+                root: 'post',
+                nodes: [
+                  {
+                    key: 'post',
+                    profile: template.profile,
+                    ...(Object.keys(template.data).length > 0 && { data: template.data }),
+                  },
+                ],
+              },
+              publish: callout.settings?.visibility === Visibility.Published,
+              notify: callout.sendNotification,
+            },
+          },
+          refetchQueries: ['SpaceTree', 'SpaceStageFeed', 'PostDetail', 'SpacePostResponses'],
+          awaitRefetchQueries: true,
+        });
+        return data?.createPost.node;
+      }
       const createDraft = (
         source: { sourceDocument: string } | { initialMarkdown: string },
         docType: DocType,
@@ -190,8 +227,7 @@ export const useCalloutCreation = ({ calloutsSetId }: CalloutCreationParams): Ca
         );
       }
       if (
-        callout.settings?.contribution?.allowedTypes?.[0] === CalloutContributionType.Whiteboard &&
-        framing.type !== CalloutFramingType.Form &&
+        callout.settings?.contribution?.allowedTypes?.includes(CalloutContributionType.Whiteboard) &&
         !callout.taskBoard &&
         !defaults?.draftWhiteboardID &&
         defaults?.sourceWhiteboardID

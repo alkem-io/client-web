@@ -43,15 +43,13 @@ query SettingsPostTemplateContent($template: UUID!, $after: String) {
               about { displayName description }
               contentKind
               links { id uri title description sortOrder }
-              responseKind
+              allowedResponseTypes
               responsePolicy
               responseDefaults
               commentsEnabled
               content {
-                ... on DocumentContent { document { id docType about { displayName } preview { url } } }
-                ... on LinkContent { link { id uri title } }
-                ... on GalleryContent { images { alt file { url } } }
-                ... on PollContent { question options { id value sortOrder } }
+                ...TemplateFramingPreview
+                ... on TaskBoardContent { framingKind framing { ...TemplateFramingPreview } }
               }
             }
           }
@@ -61,6 +59,14 @@ query SettingsPostTemplateContent($template: UUID!, $after: String) {
     }
     pageInfo { hasNextPage endCursor }
   }
+}
+
+fragment TemplateFramingPreview on PostContent {
+  __typename
+  ... on DocumentContent { document { id docType about { displayName } preview { url } } }
+  ... on LinkContent { link { id uri title } }
+  ... on GalleryContent { images { alt file { url } } }
+  ... on PollContent { question options { id value sortOrder } }
 }
 
 mutation SettingsSetStageTemplateDefault($scope: UUID!, $stage: UUID!, $template: UUID) {
@@ -102,7 +108,11 @@ query SettingsSaveAsSource($space: UUID!, $after: String) {
           contentKind
           sortOrder
           stage { name }
-          content { ... on DocumentContent { document { id docType } } }
+          content {
+            __typename
+            ... on DocumentContent { document { id docType } }
+            ... on TaskBoardContent { framingKind framing { __typename ... on DocumentContent { document { id docType } } } }
+          }
         }
       }
     }

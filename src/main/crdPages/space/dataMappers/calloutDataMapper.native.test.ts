@@ -218,6 +218,51 @@ const kinds: [string, Partial<PostCardFragment>, Partial<CalloutDetailsModelExte
   ['task board', { contentKind: 'task_board', responseKind: 'task' }, {}],
 ];
 
+test.each(kinds.filter(([name]) => !['event', 'task board'].includes(name)))(
+  'reads %s framing on a board through the same mapper as a standalone post',
+  (_, intrinsic, framing) => {
+    const board = post({
+      contentKind: 'task_board',
+      allowedResponseTypes: ['post'],
+      content: {
+        __typename: 'TaskBoardContent',
+        framingKind: intrinsic.contentKind ?? 'text',
+        framing: intrinsic.content?.__typename === 'TaskBoardContent' ? null : intrinsic.content,
+        columns: [],
+        tasks: [],
+      },
+    });
+    const result = mapPostToCallout(board, []);
+    expect(result.framing.type).toBe(framing.type ?? CalloutFramingType.None);
+    expect(result.settings.contribution.allowedTypes).toEqual([CalloutContributionType.Post]);
+  }
+);
+
+test('a form-framed board reads form controls separately from the ordinary policy and defaults', () => {
+  const board = post({
+    contentKind: 'task_board',
+    allowedResponseTypes: ['post'],
+    content: {
+      __typename: 'TaskBoardContent',
+      framingKind: 'form',
+      framing: { __typename: 'FormContent', questions: [], responseCount: 2, myResponseCount: 1 },
+      columns: [],
+      tasks: [],
+    },
+    responsePolicy: { accept_new: true, read: 'admins', ordinary: { accept_new: false, who: 'members' } },
+    responseDefaults: {
+      title: 'Private survey',
+      description: 'Answer privately',
+      ordinary: { description: 'Describe the card' },
+    },
+  });
+  const result = mapPostToCallout(board, []);
+  expect(result.framing.form?.description).toBe('Answer privately');
+  expect(result.framing.form?.settings.state).toBe(CalloutFormState.Open);
+  expect(result.contributionDefaults.postDescription).toBe('Describe the card');
+  expect(result.settings.contribution).toMatchObject({ enabled: false, allowedTypes: [CalloutContributionType.Post] });
+});
+
 describe('native post card mapper parity (021 FR-008)', () => {
   test.each(kinds)('%s: the native post fills the same PostCardData as the legacy callout', (_, native, framing) => {
     expect(mapCalloutDetailsToPostCard(mapPostToCallout(post(native), []), t)).toEqual(
@@ -390,7 +435,7 @@ describe('native post card mapper parity (021 FR-008)', () => {
     ['link', CalloutContributionType.Link, null],
     ['document', CalloutContributionType.Whiteboard, ['excalidraw']],
     ['document', CalloutContributionType.Memo, ['richtext']],
-    ['document', CalloutContributionType.CollaboraDocument, ['office_text', 'pdf']],
+    ['document', CalloutContributionType.CollaboraDocument, ['office_text']],
   ])('response kind %s (%s) is the legacy contribution type', (responseKind, type, documentTypes) => {
     const native = post({ responseKind, responsePolicy: documentTypes && { allowed_document_types: documentTypes } });
     expect(mapPostToCallout(native, []).settings.contribution.allowedTypes).toEqual([type]);

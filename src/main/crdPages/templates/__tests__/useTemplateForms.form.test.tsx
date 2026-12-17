@@ -129,16 +129,22 @@ describe('useTemplateForms — editing a Form template', () => {
     harness.updateCalloutTemplate.mockResolvedValue({ data: { updateCallout: { framing: {} } } });
   });
 
-  it('saves template metadata and reports the unavailable form definition edit', async () => {
+  it('saves template metadata and the changed form definition', async () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'Open form template' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit question' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
-      expect(harness.notify).toHaveBeenCalledWith('apollo.errors.userMessages.operations.notAvailableYet', 'warning')
+      expect(harness.updateCalloutTemplate).toHaveBeenCalledWith({
+        variables: expect.objectContaining({
+          responseDefaults: expect.objectContaining({
+            questions: [expect.objectContaining({ prompt: 'Your full name' })],
+          }),
+        }),
+      })
     );
+    expect(harness.notify).not.toHaveBeenCalled();
     expect(harness.updateTemplate).toHaveBeenCalledOnce();
-    expect(harness.updateCalloutTemplate).not.toHaveBeenCalled();
   });
 
   it('saves without a warning if the body definition is unchanged', async () => {

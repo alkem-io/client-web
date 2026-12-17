@@ -53,7 +53,7 @@ export function LinkContributionEditConnector({
   const editFormOpen = Boolean(target) && !showDeleteConfirm;
 
   const [deleteContribution] = useCalloutDeletePostMutation({
-    refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail'],
+    refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail', 'SpaceStageFeed'],
     awaitRefetchQueries: true,
   });
 
@@ -133,7 +133,7 @@ function LinkEditDialog({
   // The client never deletes an upload: an abandoned one stays stored.
   const referenceUpload = useReferenceFileUpload(storageConfig);
   const [updatePost] = useSettingsUpdateTemplatePostMutation({
-    refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail'],
+    refetchQueries: ['SpaceTree', 'SpacePostResponses', 'PostDetail', 'SpaceStageFeed'],
     awaitRefetchQueries: true,
   });
 

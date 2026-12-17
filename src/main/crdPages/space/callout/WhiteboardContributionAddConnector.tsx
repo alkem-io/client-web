@@ -82,7 +82,9 @@ export function WhiteboardContributionAddConnector({
       variables: { input: { parent: calloutId, blueprint: documentResponseBlueprint(trimmed, DocType.Excalidraw) } },
     });
     // The whiteboard exists; a failed tree reload only delays seeing it.
-    void client.refetchQueries({ include: ['SpacePostResponses', 'SpaceTree'] }).catch(() => undefined);
+    void client
+      .refetchQueries({ include: ['SpacePostResponses', 'SpaceTree', 'SpaceStageFeed'] })
+      .catch(() => undefined);
     onCreated?.();
     handleClose();
     const created = createdResponseDocument(data);

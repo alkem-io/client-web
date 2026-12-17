@@ -1,8 +1,9 @@
 import { CalloutContributionType } from '@/core/apollo/generated/graphql-schema';
 import { DocType, type PostCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import type { CalloutListItem } from '@/crd/components/callout/CalloutListView';
+import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { buildSpaceSectionUrl } from '@/main/routing/urlBuilders';
-import { type CrdSpaceTranslator, responseContributionType } from './calloutDataMapper';
+import { type CrdSpaceTranslator, ordinaryContributionTypes } from './calloutDataMapper';
 
 /**
  * Bracketed response count i18n keys — kept in parity with
@@ -20,8 +21,6 @@ const CONTRIBUTION_COUNT_KEY = {
 /** An index row: one of the space's own posts in its space tree (SpaceTree). */
 type IndexRow = PostCardFragment;
 
-type IndexDocument = { document?: { docType: DocType } } | null | undefined;
-
 /** 021 D9: the index rows of one stage, in server order, with the legacy response-count meta. */
 export function mapPostIndexRowsToListItems(
   rows: IndexRow[],
@@ -29,16 +28,19 @@ export function mapPostIndexRowsToListItems(
   t: CrdSpaceTranslator
 ): CalloutListItem[] {
   return rows.map(row => {
-    const responseType = responseContributionType(row.responseKind, row.responsePolicy);
-    const docType = row.contentKind === 'document' ? (row.content as IndexDocument)?.document?.docType : undefined;
+    const types = [...new Set(ordinaryContributionTypes(row.allowedResponseTypes))];
+    const framing = postFraming(row.content);
+    const docType = framing?.__typename === 'DocumentContent' ? framing.document.docType : undefined;
     return {
       id: row.id,
       title: row.about.displayName ?? '',
       type: docType === DocType.Excalidraw ? 'whiteboard' : 'text',
       href: row.url ? buildSpaceSectionUrl(row.url, tabSectionNumber) : undefined,
       meta:
-        responseType && row.responseCount > 0
-          ? t(CONTRIBUTION_COUNT_KEY[responseType], { count: row.responseCount })
+        row.responseCount > 0 && types.length > 0
+          ? t(types.length === 1 ? CONTRIBUTION_COUNT_KEY[types[0]] : 'callout.contributionsHeader', {
+              count: row.responseCount,
+            })
           : undefined,
     };
   });

@@ -16,10 +16,12 @@ const V2_MERGED_VALUE_TYPES = [
   'DocumentCan',
   'EventContent',
   'FileRef',
+  'FormContent',
   'HostedResources',
   'Membership',
   'PostCan',
   'SpaceCan',
+  'TaskBoardContent',
   'StorageLimits',
   'RoomCan',
 ] as const satisfies ReadonlyArray<keyof StrictTypedTypePolicies>;

@@ -36,10 +36,8 @@ const PRIMARY_CHIP_IDS: ResponseTypeChipId[] = ['link', 'post'];
 export type DisabledResponseChipMap = Partial<Record<ResponseTypeChipId, { tooltip?: string }>>;
 
 export type ResponseTypeChipStripProps = {
-  /** Currently-selected response-type id, or `'none'` if nothing is selected. */
-  value: ResponseTypeChipId | 'none';
-  /** Called when the user activates a chip. `'none'` means "deselect". */
-  onChange: (next: ResponseTypeChipId | 'none') => void;
+  values: ResponseTypeChipId[];
+  onChange: (next: ResponseTypeChipId[]) => void;
   /**
    * Marks specific chips as non-interactive with an optional tooltip explaining
    * why. Mirrors `FramingChipStrip.disabledChips` — the consumer uses it to gate
@@ -79,7 +77,7 @@ export type ResponseTypeChipStripProps = {
 };
 
 export function ResponseTypeChipStrip({
-  value,
+  values,
   onChange,
   locked = false,
   disabledChips,
@@ -94,69 +92,51 @@ export function ResponseTypeChipStrip({
   const hintIdPrefix = useId();
 
   const chips = allowedChips ? CHIPS.filter(chip => allowedChips.includes(chip.id)) : CHIPS;
-  // While the board is selected, no response chip reads as active — the Tasks
-  // chip owns the selection — so a click on any response chip switches to it.
-  const effectiveValue = tasksActive ? 'none' : value;
-
-  // Without Tasks (edit mode, or the flag is off) the strip is five chips. A
-  // row of three would leave two behind More, and one of those in the row
-  // whenever it is selected — a menu of one — so every type stays on the row.
-  const primaryIds = showTasksChip ? PRIMARY_CHIP_IDS : chips.map(chip => chip.id);
-  const { rowChips, menuChips, keepInRow } = useChipOverflow(chips, primaryIds, effectiveValue);
-
-  const handleClick = (chip: Chip) => {
-    // Edit-mode lock: the response type is fixed once the callout exists — the
-    // old UI never allowed changing or removing it, so every click is a no-op.
-    if (locked) return;
-    // Entitlement gate (mirrors FramingChipStrip): a chip the consumer marked
-    // disabled — e.g. `document` when the space lacks the office-documents
-    // feature — is inert.
-    if (disabledChips?.[chip.id]) return;
-    if (chip.id === effectiveValue) {
-      keepInRow(chip.id);
-      onChange('none');
+  const selected = tasksActive ? [] : values;
+  const primaryIds = showTasksChip ? [...PRIMARY_CHIP_IDS, ...selected] : chips.map(chip => chip.id);
+  const { rowChips, menuChips, keepInRow } = useChipOverflow(chips, primaryIds, 'none');
+  const handleClick = (id: ResponseTypeChipId) => {
+    if (locked || (disabledChips?.[id] && !selected.includes(id))) return;
+    if (selected.includes(id)) {
+      keepInRow(id);
+      onChange(selected.filter(type => type !== id));
     } else {
       keepInRow(undefined);
-      onChange(chip.id);
+      onChange([...selected, id]);
     }
   };
 
   return (
     <div className="space-y-3">
       <span className="text-label text-muted-foreground uppercase">{t('contributionSettings.heading')}</span>
-      {/* The menu trigger sits beside the radiogroup, not inside it: "More" is a
-          way to reach the other options, not an option. */}
       <div className="flex flex-wrap items-center gap-2">
-        <div
-          role="radiogroup"
+        <fieldset
           aria-label={t('contributionSettings.heading')}
           className={cn('flex flex-wrap gap-2 overflow-x-auto', className)}
         >
           {rowChips.map(chip => {
-            const active = effectiveValue === chip.id;
+            const active = selected.includes(chip.id);
             const disabledInfo = disabledChips?.[chip.id];
             const isDisabled = Boolean(disabledInfo);
             // When locked, every chip is inert — the active one too, since the
             // response type can't be cleared (only fully fixed). Keep them all
             // aria-disabled so assistive tech doesn't read the active chip as a
             // live control that silently does nothing.
-            const isInert = isDisabled || locked;
+            const isInert = (isDisabled && !active) || locked;
             const hint = disabledInfo?.tooltip ?? (locked ? t('contributionSettings.typeLockedHint') : undefined);
             const hintId = `${hintIdPrefix}-${chip.id}-hint`;
             return (
-              // biome-ignore lint/a11y/useSemanticElements: styled <button>, not <input type="radio">
               <button
                 key={chip.id}
                 type="button"
-                role="radio"
-                aria-checked={active}
+                aria-pressed={active}
                 aria-disabled={isInert ? 'true' : undefined}
                 aria-label={t(chip.labelKey as 'contributionSettings.types.link')}
                 // The hint is the chip's description, as a menu item's reason
                 // is, not only a hover `title`.
                 title={hint}
                 aria-describedby={hint ? hintId : undefined}
-                onClick={() => handleClick(chip)}
+                onClick={() => handleClick(chip.id)}
                 className={cn(
                   chipBaseClass,
                   // Selected fills with the chip's own hue rather than a flat
@@ -187,13 +167,13 @@ export function ResponseTypeChipStrip({
           {/* Tasks board is a sibling of the response types, not a separate switch.
             Selecting it makes the callout a board of columns for posts. */}
           {showTasksChip && (
-            // biome-ignore lint/a11y/useSemanticElements: styled <button>, not <input type="radio">
             <button
               type="button"
-              role="radio"
-              aria-checked={tasksActive}
+              aria-pressed={tasksActive}
+              aria-disabled={locked || undefined}
               aria-label={tasksLabel}
               onClick={() => {
+                if (locked) return;
                 keepInRow(undefined);
                 onSelectTasks?.();
               }}
@@ -207,7 +187,7 @@ export function ResponseTypeChipStrip({
               {tasksActive && <X className="w-3 h-3 ml-0.5 opacity-70" aria-hidden="true" />}
             </button>
           )}
-        </div>
+        </fieldset>
         {menuChips.length > 0 && (
           <ChipOverflowMenu
             chips={menuChips.map(chip => {
@@ -223,10 +203,7 @@ export function ResponseTypeChipStrip({
             heading={t('contributionSettings.moreTypesHeading')}
             locked={locked}
             lockedHint={t('contributionSettings.typeLockedHint')}
-            onSelect={id => {
-              keepInRow(undefined);
-              onChange(id);
-            }}
+            onSelect={handleClick}
           />
         )}
       </div>

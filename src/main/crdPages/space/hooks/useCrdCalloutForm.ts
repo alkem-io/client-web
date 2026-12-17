@@ -57,15 +57,6 @@ export type {
   ResponseType,
 };
 
-/**
- * A Form framing collects its own responses: the form entries are the callout's
- * contributions, so it cannot also take a response type or a Tasks board.
- */
-export const framingExcludesResponses = (chip: FramingChip): boolean => chip === 'form';
-
-/** The response selection a framing that excludes responses is left with. */
-export const NO_RESPONSE_SELECTION = { responseType: 'none', taskBoard: false } as const;
-
 export type CalloutFormValues = {
   title: string;
   description: string;
@@ -152,13 +143,16 @@ export type CalloutFormValues = {
   /** Optional file staged for the upload-path of Document framing. Mutually exclusive with the blank-create card selection. */
   collaboraUploadFile: File | null;
   // Zone 2 — responses
-  responseType: ResponseType;
+  responseTypes: Exclude<ResponseType, 'none'>[];
+  allowedDocumentTypes?: string[];
   /**
    * Create-mode only: build this callout as a Tasks board. When set, the mapper
    * forces the POST-only contribution type and sends `taskBoard: {}` so the
    * server seeds the default columns. Columns are managed post-create.
    */
   taskBoard: boolean;
+  sourceTemplate?: { id: string; maskedFraming: boolean };
+  taskBoardCardType?: 'post' | 'task';
   /**
    * Create-mode only: the ordered column list to seed a Tasks board with. Empty
    * means "seed the default columns" (the plain toggle path). It is populated
@@ -283,7 +277,7 @@ export const EMPTY_CALLOUT_FORM_VALUES: CalloutFormValues = {
   mediaGalleryVisuals: [],
   collaboraDocumentType: CollaboraDocumentType.Wordprocessing,
   collaboraUploadFile: null,
-  responseType: 'none',
+  responseTypes: [],
   taskBoard: false,
   taskBoardColumns: [],
   allowedActors: { members: true, admins: true },
@@ -439,9 +433,6 @@ export function useCrdCalloutForm(initialOverrides?: Partial<CalloutFormValues>)
   });
 
   const validateFraming = (v: CalloutFormValues, next: CalloutFormErrors) => {
-    if (v.taskBoard && v.framingChip !== 'none' && !framingExcludesResponses(v.framingChip)) {
-      next.taskBoard = t('validation.taskBoardFraming');
-    }
     if (v.framingChip === 'cta') {
       // Display name (link.profile.displayName) — required, min 3, max SMALL_TEXT_LENGTH.
       const displayName = v.linkDisplayName.trim();
@@ -522,7 +513,7 @@ export function useCrdCalloutForm(initialOverrides?: Partial<CalloutFormValues>)
   };
 
   const validatePrePopulateLinks = (v: CalloutFormValues, next: CalloutFormErrors) => {
-    if (v.responseType !== 'link' || framingExcludesResponses(v.framingChip)) return;
+    if (!v.responseTypes.includes('link')) return;
     v.prePopulateLinkRows.forEach((row, idx) => {
       const url = row.url.trim();
       const title = row.title.trim();

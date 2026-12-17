@@ -32,6 +32,7 @@ type ResponseDefaultsDialogProps = {
    * `link` / `none` should not open this dialog.
    */
   type: ResponseType;
+  showDescription?: boolean;
   /** Parent-form value — used as the initial draft state each time the dialog opens. */
   values: ContributionDefaults;
   /** Commits draft values back to the parent form. */
@@ -66,6 +67,7 @@ export function ResponseDefaultsDialog({
   open,
   onOpenChange,
   type,
+  showDescription = type === 'post' || type === 'memo',
   values,
   onSave,
   templateSlot,
@@ -197,7 +199,7 @@ export function ResponseDefaultsDialog({
             />
           </div>
 
-          {(type === 'post' || type === 'memo') && (
+          {showDescription && (
             <div className="space-y-1.5">
               <Label className="text-body text-foreground">{t('responseDefaults.defaultDescription')}</Label>
               <MarkdownEditor

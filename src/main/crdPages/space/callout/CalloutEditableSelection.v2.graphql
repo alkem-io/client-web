@@ -2,14 +2,20 @@ query CalloutEditableSelection($id: UUID!) {
   post(id: $id) {
     id
     content {
-      ... on ContributorsContent {
-        selectedIds
-        contributors { id }
-      }
-      ... on SpacesContent {
-        selectedIds
-        spaces { id }
-      }
+      ...EditableFramingSelection
+      ... on TaskBoardContent { framing { ...EditableFramingSelection } }
     }
+  }
+}
+
+fragment EditableFramingSelection on PostContent {
+  __typename
+  ... on ContributorsContent {
+    selectedIds
+    contributors { id }
+  }
+  ... on SpacesContent {
+    selectedIds
+    spaces { id }
   }
 }

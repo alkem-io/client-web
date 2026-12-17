@@ -30,9 +30,9 @@ const IGNORED = new Set<keyof CalloutFormValues>(['notifyMembers']);
 
 // Omission keeps the captured default. A changed draft or an explicit clear edits the document slot.
 function responseDefaultDocument(values: CalloutFormValues, initial: CalloutFormValues) {
-  if (values.responseType !== 'whiteboard') return {};
+  if (!values.responseTypes.includes('whiteboard')) return {};
   const defaults = values.contributionDefaults;
-  const before = initial.responseType === 'whiteboard' ? initial.contributionDefaults : undefined;
+  const before = initial.responseTypes.includes('whiteboard') ? initial.contributionDefaults : undefined;
   if (defaults.clearWhiteboardContent && !before?.clearWhiteboardContent) return { document: null };
   const source = defaults.whiteboardDraft?.whiteboardID ?? defaults.sourceWhiteboardId;
   const previous = before?.whiteboardDraft?.whiteboardID ?? before?.sourceWhiteboardId;
@@ -75,7 +75,8 @@ export const calloutEditsToPostUpdate = (
       Object.assign(policy, { accept_new: true, who: actors === CalloutAllowedActors.Admins ? 'admins' : 'members' });
   }
   if (take('contributionCommentsEnabled')) policy.comments_on_responses = values.contributionCommentsEnabled;
-  if (Object.keys(policy).length > 0) edit.responsePolicy = policy;
+  if (Object.keys(policy).length > 0)
+    edit.responsePolicy = values.framingChip === 'form' ? { ordinary: policy } : policy;
 
   const defaults = values.contributionDefaults;
   const before = initial.contributionDefaults;
@@ -84,7 +85,7 @@ export const calloutEditsToPostUpdate = (
     defaults.defaultDisplayName !== before.defaultDisplayName || defaults.postDescription !== before.postDescription;
   // A whiteboard default is the post's RESPONSE_DEFAULT document: a draft or chosen whiteboard is copied into it and a
   // cleared one removed (server post_update.go takePostDocumentEdits, e363757dc).
-  const whiteboard = values.responseType === 'whiteboard';
+  const whiteboard = values.responseTypes.includes('whiteboard');
   // The defaults without the fields this edit carries: anything else edited stays unsaved.
   const unwritten = (fields: typeof defaults) => ({
     ...fields,
@@ -102,11 +103,12 @@ export const calloutEditsToPostUpdate = (
   if (
     edited('contributionDefaults') &&
     isEqual(unwritten(defaults), unwritten(before)) &&
-    (values.responseType === 'post' || values.responseType === 'memo' || values.responseType === 'link' || whiteboard)
+    values.responseTypes.some(type => type !== 'document')
   ) {
     written.add('contributionDefaults');
+    const editedText = whiteboard && !textEdited ? {} : textDefaults;
     const responseDefaults = {
-      ...(whiteboard && !textEdited ? {} : textDefaults),
+      ...(values.framingChip === 'form' ? { ordinary: editedText } : editedText),
       ...responseDefaultDocument(values, initial),
     };
     if (Object.keys(responseDefaults).length > 0) edit.responseDefaults = responseDefaults;
@@ -160,8 +162,11 @@ export const capturedTemplatePostUpdate = async (
   });
   const { blueprint, post: data } = calloutBlueprint(input);
   const body: Record<string, unknown> = {};
-  if (framingChanged) body.kind = data.content_kind;
   const content = { ...edit.content };
+  if (framingChanged) {
+    if (values.taskBoard) content.board_framing = data.board_framing;
+    else body.kind = data.content_kind;
+  }
 
   if (
     values.framingChip === 'poll' &&
@@ -230,24 +235,17 @@ export const capturedTemplatePostUpdate = async (
   const formChanged =
     values.framingChip === 'form' &&
     (framingChanged || changed('formTitle', 'formDescription', 'formQuestions', 'formSettings'));
-  if (formChanged || (framingChanged && initial.framingChip === 'form') || changed('responseType')) {
-    body.responses = {
-      kind: values.framingChip === 'form' ? 'form_response' : (data.response_kind ?? null),
-      policy: data.response_policy,
-    };
-    delete edit.responsePolicy;
-    edit.responseDefaults = (data.response_defaults as Record<string, unknown> | undefined) ?? {};
-  }
-  const { defaultDisplayName, postDescription } = values.contributionDefaults;
-  if (
-    values.framingChip !== 'form' &&
-    (changed('contributionDefaults') || changed('responseType')) &&
-    ['post', 'memo', 'whiteboard'].includes(values.responseType)
-  ) {
+  if (formChanged || (framingChanged && initial.framingChip === 'form')) {
+    edit.responsePolicy = data.response_policy as Record<string, unknown>;
     edit.responseDefaults = {
-      display_name: defaultDisplayName,
-      description: postDescription,
+      ...(data.response_defaults as Record<string, unknown> | undefined),
       ...responseDefaultDocument(values, initial),
+    };
+  }
+  if (changed('responseTypes')) {
+    edit.responsePolicy = {
+      ...(data.response_policy as Record<string, unknown>),
+      allowed_response_types: data.allowed_response_types,
     };
   }
   if (Object.keys(body).length > 0) content.templateBody = body;

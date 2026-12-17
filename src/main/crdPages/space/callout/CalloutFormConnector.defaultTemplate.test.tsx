@@ -224,7 +224,7 @@ describe("CalloutFormConnector — a template's response-default whiteboard", ()
     mocks.loadTemplate.mockReset().mockResolvedValue({
       framingChip: 'none',
       title: 'From template',
-      responseType: 'whiteboard',
+      responseTypes: ['whiteboard'],
       contributionDefaults: {
         defaultDisplayName: '',
         postDescription: '',

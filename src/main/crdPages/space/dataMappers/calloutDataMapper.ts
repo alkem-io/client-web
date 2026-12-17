@@ -21,6 +21,7 @@ import {
 import {
   DocType,
   type PostBodyFragment,
+  type PostFramingFragment,
   PostStatus,
   type ResponseCardFragment,
 } from '@/core/apollo/generated-v2/graphql-schema';
@@ -36,6 +37,7 @@ import type {
 } from '@/domain/collaboration/callout/models/CalloutDetailsModel';
 import { signedCopies } from '@/domain/collaboration/memo/model/MemoModel';
 import type { PollDetailsModel } from '@/domain/collaboration/poll/models/PollModels';
+import { postFraming } from '@/domain/collaboration/post/postFraming';
 import { nativeWhiteboard } from '@/domain/collaboration/whiteboard/nativeWhiteboard';
 import { aboutImage } from '@/domain/common/visual/v2/aboutImage';
 import { mapLinkToCallToActionProps } from './callToActionDataMapper';
@@ -213,11 +215,6 @@ export function mapCalloutDetailsToPostCard(callout: CalloutDetailsModelExtended
   };
 }
 
-export function getCalloutContributionType(callout: CalloutDetailsModelExtended): CalloutContributionType | undefined {
-  const allowedTypes = callout.settings.contribution.allowedTypes;
-  return allowedTypes.length > 0 ? allowedTypes[0] : undefined;
-}
-
 export function formatRelativeDate(date: Date, t: CrdSpaceTranslator): string {
   const now = new Date();
   const diff = now.getTime() - date.getTime();
@@ -254,10 +251,13 @@ export function mapCalloutDetailsToDialogData(
   };
 }
 
-type NativeContent = NonNullable<PostBodyFragment['content']>;
+type NativeContent = PostFramingFragment;
+type FramedPost = Omit<PostBodyFragment, 'content'> & { content: PostFramingFragment | null | undefined };
+
 type ContentOf<K extends NativeContent['__typename']> = Extract<NativeContent, { __typename: K }> | null | undefined;
 type NativeFraming = Omit<CalloutDetailsModel['framing'], 'profile'>;
 type ResponsePolicy = {
+  ordinary?: ResponsePolicy;
   who?: 'members' | 'admins';
   read?: 'all' | 'admins' | 'own';
   max_per_contributor?: number | null;
@@ -266,7 +266,13 @@ type ResponsePolicy = {
   allowed_document_types?: string[];
 };
 /** The post's served response defaults: a form's heading, else the defaults of a new response (import:008). */
-type ResponseDefaults = { title?: string; description?: string; default_collapsed?: boolean; display_name?: string };
+type ResponseDefaults = {
+  ordinary?: ResponseDefaults;
+  title?: string;
+  description?: string;
+  default_collapsed?: boolean;
+  display_name?: string;
+};
 type FormQuestion = {
   id: string;
   prompt: string;
@@ -306,6 +312,10 @@ export const collaboraDocumentType = (docType: DocType): string => COLLABORA_TYP
 
 const RESPONSE_TYPE: Record<string, CalloutContributionType> = {
   text: CalloutContributionType.Post,
+  post: CalloutContributionType.Post,
+  whiteboard: CalloutContributionType.Whiteboard,
+  memo: CalloutContributionType.Memo,
+  collabora_document: CalloutContributionType.CollaboraDocument,
   task: CalloutContributionType.Post,
   link: CalloutContributionType.Link,
 };
@@ -333,7 +343,7 @@ const nativeActor = (actor: PostBodyFragment['author']) =>
       }
     : undefined;
 
-function documentFraming(post: PostBodyFragment): NativeFraming {
+function documentFraming(post: FramedPost): NativeFraming {
   const document = (post.content as ContentOf<'DocumentContent'>)?.document;
   if (!document) return { type: CalloutFramingType.None };
   const displayName = document.about?.displayName ?? post.about.displayName ?? '';
@@ -366,7 +376,7 @@ function documentFraming(post: PostBodyFragment): NativeFraming {
   };
 }
 
-function linkFraming(post: PostBodyFragment): NativeFraming {
+function linkFraming(post: FramedPost): NativeFraming {
   const link = (post.content as ContentOf<'LinkContent'>)?.link;
   return {
     type: CalloutFramingType.Link,
@@ -378,7 +388,7 @@ function linkFraming(post: PostBodyFragment): NativeFraming {
   };
 }
 
-function nativePoll(post: PostBodyFragment, poll: NonNullable<ContentOf<'PollContent'>>): PollDetailsModel {
+function nativePoll(post: FramedPost, poll: NonNullable<ContentOf<'PollContent'>>): PollDetailsModel {
   const settings = (poll.settings ?? {}) as PollSettings;
   return {
     id: post.id,
@@ -418,7 +428,7 @@ function nativePoll(post: PostBodyFragment, poll: NonNullable<ContentOf<'PollCon
 }
 
 /** One framing per content kind (021 FR-008); a kind without its own treatment renders as a plain post. */
-const FRAMING_BY_KIND: Record<string, (post: PostBodyFragment) => NativeFraming> = {
+const FRAMING_BY_KIND: Record<string, (post: FramedPost) => NativeFraming> = {
   document: documentFraming,
   link: linkFraming,
   cta: linkFraming,
@@ -478,7 +488,7 @@ const FRAMING_BY_KIND: Record<string, (post: PostBodyFragment) => NativeFraming>
  * from the post settings (post_kind contributors/spaces selection.mode), a custom selection's items being the ones its
  * content serves the viewer, a contributors post's collection settings and a spaces post's card variant.
  */
-function collectionFramingSettings(post: PostBodyFragment): Partial<CalloutDetailsModel['settings']['framing']> {
+function collectionFramingSettings(post: FramedPost): Partial<CalloutDetailsModel['settings']['framing']> {
   if (post.contentKind !== 'contributors' && post.contentKind !== 'spaces') return {};
   const spaces = post.contentKind === 'spaces' ? (post.content as ContentOf<'SpacesContent'>) : undefined;
   const contributors =
@@ -507,14 +517,8 @@ function collectionFramingSettings(post: PostBodyFragment): Partial<CalloutDetai
   };
 }
 
-/** The legacy contribution type a post collects, from its response kind (and allowed document types). */
-export function responseContributionType(
-  responseKind: string | null | undefined,
-  responsePolicy: unknown
-): CalloutContributionType | undefined {
-  const firstDocumentType = (responsePolicy as ResponsePolicy | null)?.allowed_document_types?.[0];
-  if (responseKind === 'document') return firstDocumentType ? documentContributionType(firstDocumentType) : undefined;
-  return responseKind ? RESPONSE_TYPE[responseKind] : undefined;
+export function ordinaryContributionTypes(types: readonly string[]): CalloutContributionType[] {
+  return types.flatMap(type => (RESPONSE_TYPE[type] ? [RESPONSE_TYPE[type]] : []));
 }
 
 /**
@@ -527,13 +531,24 @@ export function mapPostToCallout(
   responses: ResponseCardFragment[],
   calloutsSetId?: string
 ): CalloutDetailsModelExtended {
-  const policy = (post.responsePolicy ?? {}) as ResponsePolicy;
+  const board = post.content?.__typename === 'TaskBoardContent' ? post.content : undefined;
+  const framed: FramedPost = {
+    ...post,
+    contentKind: board?.framingKind ?? post.contentKind,
+    content: postFraming(post.content),
+  };
+  const form = framed.contentKind === 'form';
+  const storedPolicy = post.responsePolicy as ResponsePolicy | null;
+  const policy = (form ? storedPolicy?.ordinary : storedPolicy) ?? {};
   const visibility = post.postStatus === PostStatus.Draft ? CalloutVisibility.Draft : CalloutVisibility.Published;
   const acceptsNew = policy.accept_new !== false;
-  const responseType = responseContributionType(post.responseKind, post.responsePolicy);
-  const defaults = (post.responseDefaults ?? {}) as ResponseDefaults;
+  const allowedTypes = ordinaryContributionTypes(post.allowedResponseTypes);
+  const storedDefaults = post.responseDefaults as ResponseDefaults | null;
+  const defaults = (form ? storedDefaults?.ordinary : storedDefaults) ?? {};
   return {
     id: post.id,
+    ordinaryContributionCount: post.responseCount,
+    boardCardType: board ? (post.allowedResponseTypes.includes('task') ? 'task' : 'post') : undefined,
     sortOrder: post.sortOrder,
     calloutsSetId,
     authorization: { myPrivileges: CAN_PRIVILEGES.flatMap(([can, privileges]) => (post.can[can] ? privileges : [])) },
@@ -561,12 +576,12 @@ export function mapPostToCallout(
         url: post.url ?? '',
         storageBucket: NO_BUCKET,
       },
-      ...(FRAMING_BY_KIND[post.contentKind]?.(post) ?? { type: CalloutFramingType.None }),
+      ...(FRAMING_BY_KIND[framed.contentKind]?.(framed) ?? { type: CalloutFramingType.None }),
     },
     settings: {
       contribution: {
         enabled: acceptsNew,
-        allowedTypes: responseType ? [responseType] : [],
+        allowedTypes,
         canAddContributions: !acceptsNew
           ? CalloutAllowedActors.None
           : policy.who === 'admins'
@@ -574,12 +589,35 @@ export function mapPostToCallout(
             : CalloutAllowedActors.Members,
         commentsEnabled: policy.comments_on_responses ?? true,
       },
-      framing: { commentsEnabled: post.commentsEnabled, ...collectionFramingSettings(post) },
+      framing: { commentsEnabled: post.commentsEnabled, ...collectionFramingSettings(framed) },
       visibility,
     },
     contributionDefaults: { defaultDisplayName: defaults.display_name, postDescription: defaults.description },
     comments: postCommentRoom(post),
-    contributions: responses.map(({ id, sortOrder }) => ({ id, sortOrder })),
+    contributions: responses.map(({ id, sortOrder, about, content }) => {
+      const row = { id, sortOrder };
+      if (content?.__typename === 'LinkContent') {
+        const { link } = content;
+        return { ...row, link: { id: link.id, uri: link.uri, profile: { displayName: link.title ?? '' } } };
+      }
+      if (content?.__typename === 'DocumentContent') {
+        const { document } = content;
+        const stub = {
+          id: document.id,
+          profile: { id: document.id, displayName: document.about?.displayName ?? about.displayName ?? '' },
+        };
+        if (document.docType === DocType.Excalidraw) return { ...row, whiteboard: stub };
+        if (document.docType === DocType.Richtext) return { ...row, memo: stub };
+        return { ...row, collaboraDocument: stub };
+      }
+      return {
+        ...row,
+        post: {
+          id,
+          profile: { id, displayName: about.displayName ?? '', description: about.description ?? undefined },
+        },
+      };
+    }),
     reactionsSummary: post.reactions
       ? {
           total: post.reactions.total,

@@ -1618,6 +1618,7 @@ export type PollOptionFieldPolicy = {
 };
 export type PostKeySpecifier = (
   | 'about'
+  | 'allowedResponseTypes'
   | 'author'
   | 'availableEvents'
   | 'can'
@@ -1652,6 +1653,7 @@ export type PostKeySpecifier = (
 )[];
 export type PostFieldPolicy = {
   about?: FieldPolicy<any> | FieldReadFunction<any>;
+  allowedResponseTypes?: FieldPolicy<any> | FieldReadFunction<any>;
   author?: FieldPolicy<any> | FieldReadFunction<any>;
   availableEvents?: FieldPolicy<any> | FieldReadFunction<any>;
   can?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -2278,9 +2280,17 @@ export type TagCountFieldPolicy = {
   count?: FieldPolicy<any> | FieldReadFunction<any>;
   tag?: FieldPolicy<any> | FieldReadFunction<any>;
 };
-export type TaskBoardContentKeySpecifier = ('columns' | 'tasks' | TaskBoardContentKeySpecifier)[];
+export type TaskBoardContentKeySpecifier = (
+  | 'columns'
+  | 'framing'
+  | 'framingKind'
+  | 'tasks'
+  | TaskBoardContentKeySpecifier
+)[];
 export type TaskBoardContentFieldPolicy = {
   columns?: FieldPolicy<any> | FieldReadFunction<any>;
+  framing?: FieldPolicy<any> | FieldReadFunction<any>;
+  framingKind?: FieldPolicy<any> | FieldReadFunction<any>;
   tasks?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type TemplateKeySpecifier = (

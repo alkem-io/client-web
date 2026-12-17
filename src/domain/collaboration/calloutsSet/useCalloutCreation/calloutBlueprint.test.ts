@@ -39,9 +39,8 @@ describe('calloutBlueprint', () => {
         data: {
           content_kind: 'text',
           settings: {},
-          response_kind: 'document',
+          allowed_response_types: ['whiteboard'],
           response_policy: {
-            allowed_document_types: ['excalidraw'],
             accept_new: true,
             who: 'admins',
             comments_on_responses: true,
@@ -143,11 +142,119 @@ describe('calloutBlueprint', () => {
     });
     expect(blueprint.nodes[0]).toMatchObject({
       data: {
-        response_kind: 'document',
-        response_policy: {
-          allowed_document_types: ['office_text', 'office_sheet', 'office_slides', 'office_drawing', 'pdf'],
-        },
+        allowed_response_types: ['collabora_document'],
       },
     });
+  });
+});
+
+it.each([
+  [CalloutFramingType.Whiteboard, 'excalidraw', 'yjs'],
+  [CalloutFramingType.Memo, 'richtext', 'yjs'],
+  [CalloutFramingType.CollaboraDocument, 'office_text', 'wopi'],
+])('owns the %s framing document separately from board cards', (type, docType, engine) => {
+  const values = { framing: { type, profile }, taskBoard: { columns: ['Ready', 'Done'] } };
+  const blank = calloutBlueprint(values);
+  const existing = calloutBlueprint(values, { content: 'draft-1' });
+
+  expect(blank.post).toMatchObject({ content_kind: 'task_board', board_framing: 'document' });
+  expect(blank.post).not.toHaveProperty('allowed_response_types');
+  expect(blank.blueprint.nodes[1]).toMatchObject({
+    parent: 'post',
+    type: 'document',
+    data: { role: 'content', doc_type: docType, engine },
+  });
+  expect(existing.blueprint.nodes[1]).toMatchObject({ parent: 'post', adopt: 'draft-1', role: 'CONTENT' });
+});
+
+const ordinaryChoices = [
+  [CalloutContributionType.Post, 'post'],
+  [CalloutContributionType.Link, 'link'],
+  [CalloutContributionType.Whiteboard, 'whiteboard'],
+  [CalloutContributionType.Memo, 'memo'],
+  [CalloutContributionType.CollaboraDocument, 'collabora_document'],
+] as const;
+
+const framingChoices = [
+  [CalloutFramingType.None, 'text'],
+  [CalloutFramingType.Link, 'cta'],
+  [CalloutFramingType.Whiteboard, 'document'],
+  [CalloutFramingType.Memo, 'document'],
+  [CalloutFramingType.CollaboraDocument, 'document'],
+  [CalloutFramingType.MediaGallery, 'gallery'],
+  [CalloutFramingType.Poll, 'poll'],
+  [CalloutFramingType.Contributors, 'contributors'],
+  [CalloutFramingType.Spaces, 'spaces'],
+  [CalloutFramingType.Form, 'form'],
+] as const;
+
+it.each(Array.from({ length: 32 }, (_, subset) => [subset]))(
+  'keeps the complete ordered ordinary admission list for mask %i with every framing',
+  subset => {
+    const choices = ordinaryChoices.filter((_, index) => subset & (1 << index));
+    for (const leading of choices.length ? choices : [undefined]) {
+      const ordered = leading ? [leading, ...choices.filter(choice => choice !== leading)] : [];
+      for (const [type] of framingChoices) {
+        const { post } = calloutBlueprint({
+          framing: { type, profile },
+          settings: { contribution: { allowedTypes: ordered.map(([kind]) => kind) } },
+        });
+        expect(post.allowed_response_types).toEqual(ordered.map(([, wire]) => wire));
+      }
+    }
+  }
+);
+
+it.each(framingChoices)('keeps framing %s independent of the posted-card column set', (type, wire) => {
+  const { blueprint, post } = calloutBlueprint({
+    framing: {
+      type,
+      profile,
+      link: { uri: 'https://example.test/a', profile: { displayName: 'Open' } },
+      poll: {
+        title: 'Choose',
+        options: ['A', 'B'],
+        settings: {
+          allowContributorsAddOptions: false,
+          minResponses: 1,
+          maxResponses: 1,
+          resultsVisibility: PollResultsVisibility.Visible,
+          resultsDetail: PollResultsDetail.Count,
+        },
+      },
+    },
+    settings: { contribution: { allowedTypes: [CalloutContributionType.Post] } },
+    taskBoard: { columns: ['Ready', 'Done'] },
+  });
+  expect(post).toMatchObject({
+    content_kind: 'task_board',
+    board_framing: wire,
+    allowed_response_types: ['post'],
+  });
+  expect(blueprint.choiceSets).toContainEqual(
+    expect.objectContaining({
+      type: 'core.stage',
+      values: [expect.objectContaining({ value: 'Ready' }), expect.objectContaining({ value: 'Done' })],
+    })
+  );
+});
+
+it('carries closed administration-only contributions independently of a form submission policy', () => {
+  const { post } = calloutBlueprint({
+    framing: { type: CalloutFramingType.Form, profile },
+    settings: {
+      contribution: {
+        allowedTypes: [CalloutContributionType.Link, CalloutContributionType.Memo],
+        canAddContributions: CalloutAllowedActors.Admins,
+        enabled: false,
+      },
+    },
+  });
+  expect(post).toMatchObject({
+    allowed_response_types: ['link', 'memo'],
+    response_policy: {
+      accept_new: true,
+      ordinary: { accept_new: false, who: 'admins' },
+    },
   });
 });

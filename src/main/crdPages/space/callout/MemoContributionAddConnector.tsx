@@ -78,7 +78,9 @@ export function MemoContributionAddConnector({
       variables: { input: { parent: calloutId, blueprint: documentResponseBlueprint(trimmed, DocType.Richtext) } },
     });
     // The memo exists; a failed tree reload only delays seeing it.
-    await client.refetchQueries({ include: ['SpacePostResponses', 'SpaceTree'] }).catch(() => undefined);
+    await client
+      .refetchQueries({ include: ['SpacePostResponses', 'SpaceTree', 'SpaceStageFeed'] })
+      .catch(() => undefined);
     onCreated?.();
     handleCloseCreate();
     const memo = createdResponseDocument(data);
