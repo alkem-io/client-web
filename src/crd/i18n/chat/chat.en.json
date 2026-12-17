@@ -138,6 +138,7 @@
   "contactLeads": {
     "title": "Contact the leads",
     "explanation": "This message will be sent to each lead individually. To contact a specific lead, visit their profile directly.",
+    "noOtherLeads": "There are no other leads to contact.",
     "messageLabel": "Message",
     "messagePlaceholder": "Write your message…",
     "recipientsLabel": "Recipients",
