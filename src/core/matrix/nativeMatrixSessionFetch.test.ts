@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { retainMatrixSyncRoom } from './matrixSyncRooms';
-import { matrixSessionFetch, withTabInstance } from './nativeMatrixSessionFetch';
+import { matrixSessionFetch } from './nativeMatrixSessionFetch';
 
 describe('Matrix platform session transport', () => {
   // A session that has sent a sync watches the mounted rooms until it ends, so every test's session ends with it.
@@ -8,52 +8,14 @@ describe('Matrix platform session transport', () => {
   const startSession = () => {
     const lifetime = new AbortController();
     lifetimes.push(lifetime);
-    return { lifetime, request: matrixSessionFetch('/', 'web-tab', lifetime.signal) };
+    return { lifetime, request: matrixSessionFetch('/', lifetime.signal) };
   };
   afterEach(() => {
     for (const lifetime of lifetimes.splice(0)) lifetime.abort();
     vi.unstubAllGlobals();
   });
 
-  it('shares the tab claim while operations overlap and reuses the saved ID after pagehide', async () => {
-    const key = 'alkemio-matrix-client-instance';
-    const pending = Promise.withResolvers<void>();
-    const released = vi.fn();
-    const request = vi.fn(async (name: string, _options: LockOptions, callback: LockGrantedCallback<boolean>) => {
-      await pending.promise;
-      const result = await callback({ name, mode: 'exclusive' });
-      released(name);
-      return result;
-    });
-    vi.stubGlobal('navigator', { locks: { request } });
-
-    const { signal } = new AbortController();
-    const first = vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined);
-    const second = vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined);
-    try {
-      const operations = [withTabInstance(signal, first), withTabInstance(signal, second)];
-      expect(request).toHaveBeenCalledOnce();
-      pending.resolve();
-      await Promise.all(operations);
-      const id = sessionStorage.getItem(key);
-      expect(id).toBeTruthy();
-      expect(first).toHaveBeenCalledWith(id);
-      expect(second).toHaveBeenCalledWith(id);
-      expect(released).not.toHaveBeenCalled();
-
-      window.dispatchEvent(new Event('pagehide'));
-      await vi.waitFor(() => expect(released).toHaveBeenCalledWith(`alkemio-matrix-instance:${id}`));
-      const restored = vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined);
-      await withTabInstance(signal, restored);
-      expect(request).toHaveBeenCalledTimes(2);
-      expect(restored).toHaveBeenCalledWith(id);
-    } finally {
-      window.dispatchEvent(new Event('pagehide'));
-      sessionStorage.removeItem(key);
-    }
-  });
-
-  it('sends browser credentials and one tab instance only to the issued Matrix path', async () => {
+  it('sends browser credentials only to the issued Matrix path', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('{}'));
     vi.stubGlobal('fetch', fetch);
     const { request } = startSession();
@@ -65,7 +27,7 @@ describe('Matrix platform session transport', () => {
     expect(init.credentials).toBe('same-origin');
     expect(init.redirect).toBe('error');
     expect(init.headers.get('X-Alkemio-Client')).toBe('web');
-    expect(init.headers.get('X-Alkemio-Client-Instance')).toBe('web-tab');
+    expect(init.headers.has('X-Alkemio-Client-Instance')).toBe(false);
     expect(init.headers.get('Accept')).toBe('application/json');
     expect(init.headers.has('Authorization')).toBe(false);
 
@@ -169,7 +131,7 @@ describe('Matrix platform session transport', () => {
       expect(resent.searchParams.getAll('io.alkemio.rooms')).toEqual([room]);
       expect(resent.searchParams.get('since')).toBe('cursor');
       expect(resent.searchParams.get('timeout')).toBe('30000');
-      expect(new Headers(fetch.mock.calls[1][1].headers).get('X-Alkemio-Client-Instance')).toBe('web-tab');
+      expect(new Headers(fetch.mock.calls[1][1].headers).has('X-Alkemio-Client-Instance')).toBe(false);
       expect(signalOf(1).aborted).toBe(false);
 
       const response = new Response('{}');
@@ -269,7 +231,7 @@ describe('Matrix platform session transport', () => {
       expect(roomsOf(resent)).toEqual([room]);
       expect(new URL(resent.url).searchParams.get('since')).toBe('cursor');
       expect(resent.headers.get('Accept')).toBe('application/json');
-      expect(new Headers(fetch.mock.calls[1][1].headers).get('X-Alkemio-Client-Instance')).toBe('web-tab');
+      expect(new Headers(fetch.mock.calls[1][1].headers).has('X-Alkemio-Client-Instance')).toBe(false);
     });
 
     it('does not watch the rooms for an instance that has sent no sync', async () => {

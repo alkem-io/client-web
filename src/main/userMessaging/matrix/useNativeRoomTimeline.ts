@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNativeConfigurationQuery } from '@/core/apollo/generated-v2/apollo-hooks';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import { useMatrixClient } from '@/core/matrix/activeClient';
-import { matrixSessionFetch, sessionEndpoint, withTabInstance } from '@/core/matrix/nativeMatrixSessionFetch';
+import { matrixSessionFetch, sessionEndpoint } from '@/core/matrix/nativeMatrixSessionFetch';
 import { useIsDocumentActive } from '../useIsDocumentActive';
 import { type ParsedMessage, projectMessages } from './matrixEvents';
 import {
@@ -30,8 +30,8 @@ function usePublicRoomHistory(
     if (!matrixRoomId) return;
     const lifetime = new AbortController();
     const { signal } = lifetime;
-    void withTabInstance(signal, async instance => {
-      const request = matrixSessionFetch(base, instance, signal);
+    void (async () => {
+      const request = matrixSessionFetch(base, signal);
       const endpoint = `${sessionEndpoint(base)}/_matrix/client/v3/rooms/${encodeURIComponent(matrixRoomId)}/messages`;
       const { events, truncated } = await readRoomHistory(
         async (from, limit) => {
@@ -45,7 +45,7 @@ function usePublicRoomHistory(
         newestOnly
       );
       if (!signal.aborted) setHistory({ roomId, messages: projectMessages(events, server), truncated });
-    }).catch((error: unknown) => {
+    })().catch((error: unknown) => {
       if (!signal.aborted) {
         setHistory({
           roomId,
@@ -101,18 +101,13 @@ export function useNativeRoomTimeline(roomId: string | undefined, newestOnly = f
     const base = matrix?.sessionBaseUrl;
     const server = matrix?.serverName;
     if (!base || !server) throw new Error('Matrix media is unavailable');
-    let blob: Blob | undefined;
-    await withTabInstance(signal, async instance => {
-      const request = matrixSessionFetch(base, instance, signal);
-      const query = rendition ? `?${new URLSearchParams(nativeRoomScreenThumbnail)}` : '';
-      const response = await request(
-        `${sessionEndpoint(base)}${prefix}${nativeRoomMediaPath(server, id, rendition)}${query}`
-      );
-      if (!response.ok) throw new Error(`Matrix media failed with HTTP ${response.status}`);
-      blob = await response.blob();
-    });
-    if (!blob) throw new Error('Matrix media response has no body');
-    return blob;
+    const request = matrixSessionFetch(base, signal);
+    const query = rendition ? `?${new URLSearchParams(nativeRoomScreenThumbnail)}` : '';
+    const response = await request(
+      `${sessionEndpoint(base)}${prefix}${nativeRoomMediaPath(server, id, rendition)}${query}`
+    );
+    if (!response.ok) throw new Error(`Matrix media failed with HTTP ${response.status}`);
+    return response.blob();
   };
 
   const pending = Boolean(roomId && (loading || timeline.isLoading || (publicRoom && config.loading)));
