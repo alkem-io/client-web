@@ -39,11 +39,17 @@ import { clearMessagingDrafts } from '@/main/userMessaging/messagingDrafts';
  * again, natively by registration id (V2UnsubscribePush: a browser registration is disabled, a native-app one removed);
  * a binding the server did not release stays reported, so the page says the cleanup is incomplete.
  */
-async function cleanupPushSubscription(unsubscribe: (id: string) => Promise<unknown>): Promise<boolean> {
+async function cleanupPushSubscription(
+  unsubscribe: (id: string) => Promise<unknown>,
+  requireServerRelease = false
+): Promise<boolean> {
   try {
     const subscriptionId = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY);
+    let serverReleaseUnconfirmed = false;
     if (subscriptionId) {
-      await unsubscribe(subscriptionId).catch(() => {});
+      await unsubscribe(subscriptionId).catch(() => {
+        serverReleaseUnconfirmed = requireServerRelease;
+      });
     }
     // The cross-user-leak control: a bound device keeps delivering this user's notifications. A token whose bind left
     // no registration id cannot be released by id, so it stays reported.
@@ -64,14 +70,15 @@ async function cleanupPushSubscription(unsubscribe: (id: string) => Promise<unkn
       const registration = await navigator.serviceWorker.getRegistration();
       const subscription = await registration?.pushManager?.getSubscription();
       if (!subscription || (await subscription.unsubscribe())) {
-        localStorage.removeItem(PUSH_SUBSCRIPTION_ID_KEY);
+        // Keep the ID of an unconfirmed binding so it can still be released from this origin.
+        if (!serverReleaseUnconfirmed) localStorage.removeItem(PUSH_SUBSCRIPTION_ID_KEY);
         localStorage.removeItem(PUSH_USER_DISABLED_KEY);
         browserBinding = false;
       } else {
         browserBinding = true;
       }
     }
-    return nativeBinding || browserBinding;
+    return nativeBinding || browserBinding || serverReleaseUnconfirmed;
   } catch {
     return true;
   }
@@ -150,7 +157,7 @@ const LogoutPage = () => {
     if (hubLogout) {
       started.current = true;
       // Only the hub can release its browser's push subscription before leaving for provider logout.
-      void cleanupPushSubscription(unsubscribe).then(push => {
+      void cleanupPushSubscription(unsubscribe, true).then(push => {
         if (push) setCleanup({ local: false, push });
         else window.location.replace(logoutHref);
       });

@@ -166,7 +166,11 @@ const logoutTree = (platformOrigin?: string) => (
 const renderLogout = (platformOrigin?: string) => render(logoutTree(platformOrigin));
 
 describe('current logout consumer and retained notification cleanup obligation', () => {
-  it.each([true, false])('cleans up hub push before leaving for provider logout (released: %s)', async released => {
+  it.each([
+    { serverReleased: true, browserReleased: true },
+    { serverReleased: true, browserReleased: false },
+    { serverReleased: false, browserReleased: true },
+  ])('cleans up hub push before provider logout (%j)', async ({ serverReleased, browserReleased }) => {
     vi.stubEnv('MODE', 'production');
     window.history.replaceState({}, '', '/logout?signInAgain=true');
     vi.stubGlobal('location', {
@@ -178,6 +182,20 @@ describe('current logout consumer and retained notification cleanup obligation',
       replace,
     });
     localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, 'saved-browser-subscription');
+    if (serverReleased) {
+      fetchLogout.mockResolvedValue(
+        Response.json({
+          data: { unsubscribePush: true },
+          extensions: {
+            requestContext: {
+              requester: '10000000-0000-0000-0000-000000000001',
+              effective: '10000000-0000-0000-0000-000000000001',
+              anonymous: false,
+            },
+          },
+        })
+      );
+    }
     let finish: (value: boolean) => void = () => {};
     const unsubscribe = vi.fn(
       () =>
@@ -197,8 +215,9 @@ describe('current logout consumer and retained notification cleanup obligation',
 
     await waitFor(() => expect(unsubscribe).toHaveBeenCalledTimes(1));
     expect(replace).not.toHaveBeenCalled();
-    finish(released);
-    if (!released) {
+    finish(browserReleased);
+    const cleanupComplete = serverReleased && browserReleased;
+    if (!cleanupComplete) {
       expect(await screen.findByRole('alert')).toHaveTextContent('pages.logout.pushCleanupBeforeSignOut');
       expect(replace).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole('button', { name: 'pages.logout.continue' }));
@@ -211,7 +230,7 @@ describe('current logout consumer and retained notification cleanup obligation',
       operationName: 'V2UnsubscribePush',
       variables: { id: 'saved-browser-subscription' },
     });
-    expect(localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY)).toBe(released ? null : 'saved-browser-subscription');
+    expect(localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY)).toBe(cleanupComplete ? null : 'saved-browser-subscription');
     expect(getFlow).not.toHaveBeenCalled();
     expect(endKratosSsoSession).not.toHaveBeenCalled();
   });
