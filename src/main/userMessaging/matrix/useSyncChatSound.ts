@@ -18,14 +18,11 @@ import { CLIENT_SYNC, isMuted, ROOM_TIMELINE } from './matrixRooms';
 const CALL_STARTED_EVENT_TYPES = new Set(['org.matrix.msc4075.rtc.notification', 'org.matrix.msc4075.call.notify']);
 
 /**
- * Plays the chat sound for a new message arriving by sync in one of the
- * user's conversations, with the same rules as before: not for own messages,
- * not for the conversation being viewed in a focused tab, not for a conversation
- * the user muted (a call start still sounds), and only when the user's
- * chat-sound setting is on. The initial sync backlog never sounds.
- * A call starting follows the same rules with its own, longer sound, for those who
- * see the call controls; that sound is cut short once the call needs no more attention, and once the
- * call's own events end the ring: the caller leaves, the user joins on any device, or someone declines.
+ * Plays sounds for live messages and incoming calls in unmuted conversations
+ * when chat sounds are enabled. Own events, the conversation open in a focused
+ * tab, and the initial sync backlog stay silent. Users with call controls hear
+ * a distinct ring that stops when the caller leaves, the user joins on any
+ * device, the call is declined, or no incoming call needs attention.
  */
 export const useSyncChatSound = () => {
   const client = useMatrixClient();
