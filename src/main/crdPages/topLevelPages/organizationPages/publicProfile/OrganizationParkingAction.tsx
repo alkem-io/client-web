@@ -14,15 +14,13 @@ import { ROUTE_HOME } from '@/domain/platform/routes/constants';
 type OrganizationParkingActionProps = {
   id: string;
   name: string;
-  canKeepData: boolean;
 };
 
-export function OrganizationParkingAction({ id, name, canKeepData }: OrganizationParkingActionProps) {
+export function OrganizationParkingAction({ id, name }: OrganizationParkingActionProps) {
   const { t } = useTranslation('crd-admin');
   const navigate = useNavigate();
   const reportError = useApolloErrorHandler();
   const [open, setOpen] = useState(false);
-  const [removeData, setRemoveData] = useState(false);
   const [park, { loading }] = useNativeAdminParkOrganizationMutation({
     context: OWN_ERROR_HANDLING,
     update: (cache, { data }) => {
@@ -33,9 +31,8 @@ export function OrganizationParkingAction({ id, name, canKeepData }: Organizatio
   });
 
   const confirm = async () => {
-    const mode = canKeepData && !removeData ? ParkMode.Kept : ParkMode.Scrub;
     try {
-      await park({ variables: { id, mode } });
+      await park({ variables: { id, mode: ParkMode.Scrub } });
       setOpen(false);
       navigate(ROUTE_HOME, { replace: true });
     } catch (error) {
@@ -47,8 +44,8 @@ export function OrganizationParkingAction({ id, name, canKeepData }: Organizatio
     <ActorParkingDialog
       open={open}
       name={name}
-      canKeepData={canKeepData}
-      removeData={removeData}
+      canKeepData={false}
+      removeData={false}
       loading={loading}
       trigger={
         <Button
@@ -62,10 +59,9 @@ export function OrganizationParkingAction({ id, name, canKeepData }: Organizatio
       }
       onOpenChange={nextOpen => {
         if (loading) return;
-        if (nextOpen) setRemoveData(false);
         setOpen(nextOpen);
       }}
-      onRemoveDataChange={event => setRemoveData(event.target.checked)}
+      onRemoveDataChange={() => {}}
       onConfirm={event => {
         event.preventDefault();
         void confirm();

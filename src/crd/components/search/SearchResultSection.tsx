@@ -1,8 +1,9 @@
 import { Filter } from 'lucide-react';
-import type { ComponentType, ReactNode, Ref } from 'react';
+import { type ComponentType, type ReactNode, type Ref, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { cn } from '@/crd/lib/utils';
+import { Button } from '@/crd/primitives/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,6 +23,10 @@ export type SearchResultSectionProps = {
   activeFilter?: string;
   onFilterChange?: (value: string) => void;
   hasMore: boolean;
+  /** Load the next page when the section's end is in view; otherwise a Load more button loads it on click. */
+  autoLoad: boolean;
+  /** A page asked through Load more is on its way: the button is busy. */
+  loadingMore?: boolean;
   onLoadMore: () => void;
   children: ReactNode;
 };
@@ -36,12 +41,37 @@ export const SearchResultSection = ({
   activeFilter,
   onFilterChange,
   hasMore,
+  autoLoad,
+  loadingMore = false,
   onLoadMore,
   children,
 }: SearchResultSectionProps) => {
   const { t } = useTranslation('crd-search');
   const activeFilterLabel = filterOptions?.find(f => f.value === activeFilter)?.label;
   const isFilterActive = activeFilter && activeFilter !== 'all';
+
+  // The Load more button is disabled while its page loads, and leaves the page when that was the last page. Either
+  // can drop focus to the document body, outside the search dialog. Once the page is in, focus goes back to the
+  // button, or to the last result when the button is gone, unless the person moved it elsewhere meanwhile. Only a
+  // button that had focus when it was pressed gets it back: a tap, or a mouse click in some browsers, gives it none.
+  const showLoadMore = hasMore && !autoLoad;
+  const listRef = useRef<HTMLUListElement>(null);
+  const loadMoreRef = useRef<HTMLButtonElement>(null);
+  const loadMoreHadFocus = useRef(false);
+  const wasLoadingMore = useRef(false);
+  useEffect(() => {
+    const pageArrived = wasLoadingMore.current && !loadingMore;
+    wasLoadingMore.current = loadingMore;
+    if (loadingMore || !loadMoreHadFocus.current || (showLoadMore && !pageArrived)) return;
+    loadMoreHadFocus.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    if (showLoadMore) {
+      loadMoreRef.current?.focus();
+      return;
+    }
+    const results = listRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+    results?.[results.length - 1]?.focus();
+  }, [showLoadMore, loadingMore]);
 
   return (
     <section ref={ref} id={id} aria-label={t('search.a11y.categoryResults', { category: label })}>
@@ -88,9 +118,28 @@ export const SearchResultSection = ({
         </div>
 
         {/* Result grid */}
-        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 list-none p-0 m-0">{children}</ul>
+        <ul ref={listRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 list-none p-0 m-0">
+          {children}
+        </ul>
 
-        <EndSentinel onVisible={hasMore ? onLoadMore : undefined} />
+        <EndSentinel onVisible={hasMore && autoLoad ? onLoadMore : undefined} />
+        {showLoadMore && (
+          <div className="mt-4 flex justify-center">
+            <Button
+              ref={loadMoreRef}
+              variant="outline"
+              size="sm"
+              aria-busy={loadingMore}
+              disabled={loadingMore}
+              onClick={event => {
+                loadMoreHadFocus.current = document.activeElement === event.currentTarget;
+                onLoadMore();
+              }}
+            >
+              {t('search.loadMore')}
+            </Button>
+          </div>
+        )}
       </div>
     </section>
   );

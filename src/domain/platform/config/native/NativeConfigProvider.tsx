@@ -10,6 +10,7 @@ import Loading from '@/core/ui/loading/Loading';
 import { SessionStoreUnavailableNotice } from '@/crd/components/common/SessionStoreUnavailableNotice';
 import { PlatformOriginContext } from '@/domain/platform/routes/PlatformOriginContext';
 import { platformBaseAddress } from '@/main/constants/endpoints';
+import { isOnHubSubdomain } from '@/main/routing/urlBuilders';
 import { ConfigContext } from '../ConfigProvider';
 import { toLegacyConfiguration } from './legacyConfigDataMapper';
 
@@ -104,7 +105,9 @@ export function NativeConfigProvider({
       <PlatformOriginContext value={origin}>
         <KratosPublicUrlContext value={kratosPublicUrl}>
           {notice}
-          {current.config.matrix?.sessionBaseUrl && matrixSession?.(current.config.matrix.sessionBaseUrl)}
+          {!isOnHubSubdomain(origin) &&
+            current.config.matrix?.sessionBaseUrl &&
+            matrixSession?.(current.config.matrix.sessionBaseUrl)}
           {children}
         </KratosPublicUrlContext>
       </PlatformOriginContext>

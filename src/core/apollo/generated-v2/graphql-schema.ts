@@ -81,8 +81,9 @@ export type Activity = {
   /** The current comment or space update text, if available. */
   messageText?: Maybe<Scalars['String']['output']>;
   /**
-   * For an activity whose subject is a document directly held by a post (a contribution's whiteboard or memo): that
-   * post, when the reader may read it. Its parentPost is the collection. Null for any other subject.
+   * The post that directly holds the activity's document, when readable. For a response document this is the
+   * response post, whose parentPost is the collection. For a callout's own whiteboard it is the callout itself.
+   * Null for subjects without a holding post.
    */
   parentPost?: Maybe<Post>;
   payload: Scalars['JSON']['output'];
@@ -484,6 +485,7 @@ export type Config = {
   iframeAllowlist: Array<Scalars['String']['output']>;
   languages: Array<Scalars['String']['output']>;
   links: Array<ConfigLink>;
+  logo: Scalars['String']['output'];
   matrix: ConfigMatrix;
   notificationKinds: Array<NotificationKindInfo>;
   platformId: Scalars['UUID']['output'];
@@ -3153,6 +3155,7 @@ export type V2FoundationQuery = {
     authProviders: Array<string>;
     vapidPublicKey?: string | null;
     iframeAllowlist: Array<string>;
+    logo: string;
     matrix: { __typename?: 'ConfigMatrix'; sessionBaseUrl: string; serverName: string };
     activityKinds: Array<{ __typename?: 'ActivityKindInfo'; type: string }>;
     pointers: {
@@ -3846,6 +3849,7 @@ export type V2SpaceStartupQuery = {
     authProviders: Array<string>;
     vapidPublicKey?: string | null;
     iframeAllowlist: Array<string>;
+    logo: string;
     matrix: { __typename?: 'ConfigMatrix'; sessionBaseUrl: string; serverName: string };
     activityKinds: Array<{ __typename?: 'ActivityKindInfo'; type: string }>;
     pointers: {
@@ -4174,6 +4178,7 @@ export type NativeViewerStartupFragment = {
     authProviders: Array<string>;
     vapidPublicKey?: string | null;
     iframeAllowlist: Array<string>;
+    logo: string;
     matrix: { __typename?: 'ConfigMatrix'; sessionBaseUrl: string; serverName: string };
     activityKinds: Array<{ __typename?: 'ActivityKindInfo'; type: string }>;
     pointers: {
@@ -5580,6 +5585,8 @@ export type ResponseCreatedSubscription = {
       update: boolean;
       delete: boolean;
       respond: boolean;
+      vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -6275,6 +6282,8 @@ export type PollVoteMutation = {
       update: boolean;
       delete: boolean;
       respond: boolean;
+      vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -6791,6 +6800,8 @@ export type PollAddOptionMutation = {
       update: boolean;
       delete: boolean;
       respond: boolean;
+      vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -7307,6 +7318,8 @@ export type PollUpdateOptionsMutation = {
       update: boolean;
       delete: boolean;
       respond: boolean;
+      vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -7822,6 +7835,8 @@ export type PollPostChangedSubscription = {
       update: boolean;
       delete: boolean;
       respond: boolean;
+      vote: boolean;
+      react: boolean;
       comment: boolean;
       move: boolean;
       moveTask: boolean;
@@ -8351,6 +8366,8 @@ export type PostDetailQuery = {
           update: boolean;
           delete: boolean;
           respond: boolean;
+          vote: boolean;
+          react: boolean;
           comment: boolean;
           move: boolean;
           moveTask: boolean;
@@ -11367,6 +11384,7 @@ export type NativeConfigurationQuery = {
     authProviders: Array<string>;
     vapidPublicKey?: string | null;
     iframeAllowlist: Array<string>;
+    logo: string;
     matrix: { __typename?: 'ConfigMatrix'; sessionBaseUrl: string; serverName: string };
     activityKinds: Array<{ __typename?: 'ActivityKindInfo'; type: string }>;
     pointers: {
@@ -11416,6 +11434,7 @@ export type NativeStartupConfigFragment = {
   authProviders: Array<string>;
   vapidPublicKey?: string | null;
   iframeAllowlist: Array<string>;
+  logo: string;
   matrix: { __typename?: 'ConfigMatrix'; sessionBaseUrl: string; serverName: string };
   activityKinds: Array<{ __typename?: 'ActivityKindInfo'; type: string }>;
   pointers: {
@@ -14167,6 +14186,8 @@ export type SpacePageWithPostQuery = {
           update: boolean;
           delete: boolean;
           respond: boolean;
+          vote: boolean;
+          react: boolean;
           comment: boolean;
           move: boolean;
           moveTask: boolean;
@@ -15411,6 +15432,8 @@ export type SpacePostResponsesQuery = {
             update: boolean;
             delete: boolean;
             respond: boolean;
+            vote: boolean;
+            react: boolean;
             comment: boolean;
             move: boolean;
             moveTask: boolean;
@@ -16120,6 +16143,8 @@ export type SpaceTreeQuery = {
               update: boolean;
               delete: boolean;
               respond: boolean;
+              vote: boolean;
+              react: boolean;
               comment: boolean;
               move: boolean;
               moveTask: boolean;
@@ -17552,6 +17577,8 @@ export type PostBodyFragment = {
     update: boolean;
     delete: boolean;
     respond: boolean;
+    vote: boolean;
+    react: boolean;
     comment: boolean;
     move: boolean;
     moveTask: boolean;
@@ -18001,6 +18028,8 @@ export type PostCardFragment = {
     update: boolean;
     delete: boolean;
     respond: boolean;
+    vote: boolean;
+    react: boolean;
     comment: boolean;
     move: boolean;
     moveTask: boolean;
@@ -18450,6 +18479,8 @@ export type PostDetailFragment = {
     update: boolean;
     delete: boolean;
     respond: boolean;
+    vote: boolean;
+    react: boolean;
     comment: boolean;
     move: boolean;
     moveTask: boolean;
@@ -23382,6 +23413,32 @@ export type NativeAccessInspectionMutation = {
       implicationId?: number | null;
     }> | null;
   };
+};
+
+export type SetPlatformLogoMutationVariables = Exact<{
+  platformId: Scalars['UUID']['input'];
+  value: Scalars['JSON']['input'];
+}>;
+
+export type SetPlatformLogoMutation = {
+  __typename?: 'Mutation';
+  setAttribute:
+    | { __typename?: 'Agent'; id: string }
+    | { __typename?: 'Classification'; id: string }
+    | { __typename?: 'Document'; id: string }
+    | { __typename?: 'Forum'; id: string }
+    | { __typename?: 'ForumCategory'; id: string }
+    | { __typename?: 'GenericActor'; id: string }
+    | { __typename?: 'GenericNode'; id: string }
+    | { __typename?: 'InnovationHub'; id: string }
+    | { __typename?: 'InnovationPack'; id: string }
+    | { __typename?: 'Member'; id: string }
+    | { __typename?: 'Organization'; id: string }
+    | { __typename?: 'Post'; id: string }
+    | { __typename?: 'Room'; id: string }
+    | { __typename?: 'Space'; id: string }
+    | { __typename?: 'Template'; id: string }
+    | { __typename?: 'User'; id: string };
 };
 
 export type ForumPointersQueryVariables = Exact<{ [key: string]: never }>;

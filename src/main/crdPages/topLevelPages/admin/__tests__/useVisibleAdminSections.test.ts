@@ -158,7 +158,24 @@ describe('useVisibleAdminSections', () => {
     });
 
     test('Platform Settings Admin — defines plans but does not get the licensing section', () => {
-      expect(arrange({ platform: ['PLATFORM_SETTINGS_ADMIN'], myRoles: [RoleName.PlatformSettingsAdmin] })).toEqual([]);
+      expect(arrange({ platform: ['PLATFORM_SETTINGS_ADMIN'], myRoles: [RoleName.PlatformSettingsAdmin] })).toEqual([
+        'logo',
+      ]);
+    });
+
+    // 151-seasonal-logo: the top-bar logo is a platform setting, written under PLATFORM_SETTINGS_ADMIN.
+    test('PLATFORM_SETTINGS_ADMIN alone admits exactly the logo section', () => {
+      expect(arrange({ platform: ['PLATFORM_SETTINGS_ADMIN'] })).toEqual(['logo']);
+    });
+
+    test('Platform Support without the settings privilege does not get the logo section', () => {
+      expect(
+        arrange({
+          platform: ['CREATE_ORGANIZATION', 'PLATFORM_FORUM_MANAGE', 'PLATFORM_SUPPORT_LISTS_READ'],
+          roleSet: ['PLATFORM_FORUM_MANAGE'],
+          myRoles: [RoleName.PlatformSupport],
+        })
+      ).toEqual(['organizations', 'innovation-packs', 'innovation-hubs']);
     });
 
     test('Platform Audit Reader — the holder lists, view-only', () => {
@@ -178,14 +195,13 @@ describe('useVisibleAdminSections', () => {
      * points at the role whose matrix entry is now stale. That is the intent:
      * an empty entry must be revisited, not preserved.
      *
-     * Beta Tester reports nothing at platform level at all (F1). Settings Admin
-     * has no section to see. (Support left this table on 2026-09-16 — R-F.2;
+     * Beta Tester reports nothing at platform level at all (F1). (Settings Admin
+     * left this table with the logo section — 151; Support on 2026-09-16 — R-F.2;
      * License Manager on 2026-09-18 — R-F.3; Operations Admin at Slice B — T074
      * re-gated the inspector queries onto its own privilege. All three positive
      * cases are above.)
      */
     test.each([
-      ['Platform Settings Admin', { platform: ['PLATFORM_SETTINGS_ADMIN'], myRoles: [RoleName.PlatformSettingsAdmin] }],
       ['Platform Spaces Reader', { myRoles: [RoleName.PlatformSpacesReader] }],
       ['Feature Beta Tester', { myRoles: [RoleName.FeatureBetaTester] }],
       [

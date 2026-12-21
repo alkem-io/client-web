@@ -66,6 +66,8 @@ export type CalloutDetailsModel = CalloutModelLight & {
   /** Tier-1 reactions summary. Optional — absent when the server reaction
    *  module is not yet deployed. */
   reactionsSummary?: CalloutReactionsSummaryModel | null;
+  /** The server's verdict on reacting (Post.can.react), the same on every read of the post. */
+  canReact?: boolean;
 };
 
 type TitledStub = {

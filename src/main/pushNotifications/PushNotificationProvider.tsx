@@ -8,13 +8,17 @@ import {
   useEffect,
   useState,
 } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useV2PushSubscriptionsLazyQuery, useV2SubscribePushMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import { AUTH_LOGOUT_PATH } from '@/core/auth/authentication/constants/authentication.constants';
 import { useAuthenticationContext } from '@/core/auth/authentication/hooks/useAuthenticationContext';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
+import usePlatformOrigin from '@/domain/platform/routes/usePlatformOrigin';
+import { platformBaseAddress } from '@/main/constants/endpoints';
 import { PUSH_SUBSCRIPTION_ID_KEY, PUSH_USER_DISABLED_KEY } from '@/main/pushNotifications/constants';
 import { useNativePushRegistration } from '@/main/pushNotifications/useNativePushRegistration';
 import { type PushNotificationState, usePushNotifications } from '@/main/pushNotifications/usePushNotifications';
+import { isOnHubSubdomain } from '@/main/routing/urlBuilders';
 
 const defaultState: PushNotificationState = {
   isSupported: false,
@@ -147,9 +151,14 @@ export const PushNotificationProvider: FC<PropsWithChildren> = ({ children }) =>
   const { isAuthenticated } = useCurrentUserContext();
   // A refused session is on its way to /second-factor and asks the server nothing meanwhile.
   const { secondFactorRequired } = useAuthenticationContext();
+  const { pathname } = useLocation();
+  const platformOrigin = usePlatformOrigin();
 
   const [sessionState, setSessionState] = useState(defaultState);
-  const signedIn = isAuthenticated && !secondFactorRequired;
+  // The hub cleanup happens before provider logout, so a live session must not rebind push on this page.
+  const cleaningHubPush =
+    matchPath(AUTH_LOGOUT_PATH, pathname) && isOnHubSubdomain(platformOrigin ?? platformBaseAddress);
+  const signedIn = isAuthenticated && !secondFactorRequired && !cleaningHubPush;
 
   // One element tree before and after sign-in: the session's push logic mounts beside the children, never around them, so the
   // routed app below is not remounted when the session resolves (spec 027 T034: a signing return captured before it was lost).

@@ -5,6 +5,7 @@
     "unreadLabel": "Vous avez des messages non lus"
   },
   "panel": {
+    "openOnMainSite": "Ouvrir le chat sur le site principal",
     "title": "Chat",
     "settings": "Paramètres de notification",
     "muteSound": "Couper le son du chat",
@@ -39,7 +40,8 @@
     "nameLabel": "Nom du groupe",
     "nameHint": "Sans nom, le groupe affiche les noms de ses membres",
     "nameLengthError": "Utilisez 3 à 128 caractères, ou laissez le champ vide",
-    "namePhotoError": "Un groupe avec une photo doit avoir un nom",
+    "updateError": "Impossible de mettre à jour les paramètres du groupe.",
+    "unavailableChanges": "Vous ne pouvez plus enregistrer certaines modifications. Annulez-les pour continuer.",
     "members": "Membres",
     "addPlaceholder": "Ajouter des personnes…",
     "noResults": "Aucune personne trouvée",
@@ -78,8 +80,12 @@
     "pin": "Épingler",
     "unpin": "Désépingler",
     "pinned": "Épinglée",
+    "mute": "Mettre en sourdine",
+    "unmute": "Réactiver le son",
+    "muted": "En sourdine",
     "rowOptions": "Options pour {{name}}",
     "pinError": "Impossible de mettre à jour l'épingle. Veuillez réessayer.",
+    "muteError": "Impossible de mettre à jour la sourdine. Veuillez réessayer.",
     "copyLink": "Copier le lien",
     "linkCopied": "Lien copié dans le presse-papiers",
     "copyLinkError": "Impossible de copier le lien. Veuillez réessayer."
@@ -119,6 +125,14 @@
     "loading": "Chargement du message d'origine…",
     "attachment": "Pièce jointe"
   },
+  "edit": {
+    "action": "Modifier",
+    "editing": "Modification du message",
+    "cancel": "Annuler la modification",
+    "save": "Enregistrer",
+    "edited": "Modifié",
+    "editedAt": "Modifié {{time}}"
+  },
   "sendConfirmation": {
     "title": "Message envoyé",
     "description": "Votre message a été envoyé sous forme de discussion privée.",
@@ -130,6 +144,7 @@
   "contactLeads": {
     "title": "Contacter les responsables",
     "explanation": "Ce message sera envoyé à chaque responsable individuellement. Pour contacter un responsable en particulier, consultez directement son profil.",
+    "noOtherLeads": "Il n’y a pas d’autres responsables à contacter.",
     "messageLabel": "Message",
     "messagePlaceholder": "Rédigez votre message…",
     "recipientsLabel": "Destinataires",
@@ -143,8 +158,7 @@
     }
   },
   "call": {
-    "startAudio": "Démarrer un appel audio",
-    "startVideo": "Démarrer un appel vidéo",
+    "start": "Démarrer un appel",
     "join": "Rejoindre",
     "joinVideo": "Rejoindre avec la vidéo",
     "joinAudio": "Rejoindre en audio uniquement",

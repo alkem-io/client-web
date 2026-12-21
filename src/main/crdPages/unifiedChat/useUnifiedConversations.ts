@@ -118,6 +118,8 @@ export const useUnifiedConversations = () => {
               isGuidance: false,
               pinned: false,
               userPinned: summary?.pinned ?? false,
+              userMuted: summary?.muted ?? false,
+              mutePending: summary?.mutePending,
               ringing: summary?.ringing,
             },
           ];

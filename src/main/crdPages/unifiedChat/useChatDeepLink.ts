@@ -4,7 +4,7 @@ import useNavigate from '@/core/routing/useNavigate';
 import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
 import type { UnifiedConversation } from './dataMapper';
 
-/** Query param carrying the deep-linked conversation id (contract C-6). */
+/** Query param carrying a conversation id (contract C-6), or empty to open the list. */
 export const CHAT_DEEP_LINK_PARAM = 'chat';
 
 /**
@@ -12,9 +12,8 @@ export const CHAT_DEEP_LINK_PARAM = 'chat';
  * (contract C-6 / US1). Lives wherever the always-mounted launcher is (unlike
  * `UnifiedChatPanelConnector`, which only renders once the panel is open) so it
  * is the one place that can flip `isOpen` from a cold load. Fires at most once
- * per param instance — conversation SELECTION and stripping the param happen
- * downstream, once the panel connector's conversation list resolves
- * (`useChatDeepLinkSelect`).
+ * per param instance. The main site's connector selects the conversation once its list resolves
+ * (`useChatDeepLinkSelect`). A hub stores the ID for the link to the main site and consumes the param here.
  *
  * "Once per param instance" is why the latch stores the consumed ID rather than
  * a boolean. This hook's host (`UnifiedChatLauncher`) is mounted for the whole
@@ -24,17 +23,19 @@ export const CHAT_DEEP_LINK_PARAM = 'chat';
  * cleared once the param is gone (stripped downstream), so a later link to the
  * SAME conversation is treated as a new instance and works too.
  */
-export const useChatDeepLinkOpen = () => {
-  const { search } = useLocation();
-  const { isEnabled, setIsOpen } = useUserMessagingContext();
+export const useChatDeepLinkOpen = (forwardToMainSite = false) => {
+  const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
+  const { isEnabled, setIsOpen, setSelectedConversationId } = useUserMessagingContext();
   const consumedIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!isEnabled) {
       return;
     }
-    const chatId = new URLSearchParams(search).get(CHAT_DEEP_LINK_PARAM);
-    if (!chatId) {
+    const params = new URLSearchParams(search);
+    const chatId = params.get(CHAT_DEEP_LINK_PARAM);
+    if (chatId === null) {
       consumedIdRef.current = null;
       return;
     }
@@ -42,8 +43,14 @@ export const useChatDeepLinkOpen = () => {
       return;
     }
     consumedIdRef.current = chatId;
+    if (forwardToMainSite) {
+      // The hub has no conversation connector to consume this intent. Later actions can change the selection.
+      setSelectedConversationId(chatId || null);
+      params.delete(CHAT_DEEP_LINK_PARAM);
+      navigate({ pathname, search: params.toString(), hash }, { replace: true });
+    }
     setIsOpen(true);
-  }, [search, isEnabled, setIsOpen]);
+  }, [forwardToMainSite, hash, isEnabled, navigate, pathname, search, setIsOpen, setSelectedConversationId]);
 };
 
 /**
@@ -70,7 +77,7 @@ export const useChatDeepLinkSelect = (conversations: UnifiedConversation[], isLo
   useEffect(() => {
     const params = new URLSearchParams(search);
     const chatId = params.get(CHAT_DEEP_LINK_PARAM);
-    if (!chatId) {
+    if (chatId === null) {
       consumedIdRef.current = null;
       return;
     }

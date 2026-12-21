@@ -10,7 +10,8 @@
     "authorization": "Autorización",
     "authorization-policies": "Políticas de autorización",
     "transfer": "Conversiones y transferencias",
-    "licensing": "Licencias"
+    "licensing": "Licencias",
+    "logo": "Logotipo"
   },
   "placeholder": {
     "title": "Próximamente",
@@ -361,5 +362,22 @@
     "noPlans": "Sin planes",
     "visibilityOf": "Visibilidad de {{name}}",
     "visibilityUpdated": "Visibilidad actualizada"
+  },
+  "logo": {
+    "title": "Logotipo de la barra superior",
+    "description": "Elige el logotipo que todos ven en la barra superior, incluidos los visitantes que no han iniciado sesión. Los demás verán el cambio la próxima vez que carguen la plataforma.",
+    "save": "Guardar",
+    "saved": "Logotipo guardado",
+    "options": {
+      "standard": "Estándar",
+      "lunar-new-year": "Año Nuevo Lunar",
+      "valentine": "San Valentín",
+      "easter": "Pascua",
+      "kings-day": "Día del Rey",
+      "pride": "Orgullo",
+      "halloween": "Halloween",
+      "sinterklaas": "Sinterklaas",
+      "christmas": "Navidad"
+    }
   }
 }

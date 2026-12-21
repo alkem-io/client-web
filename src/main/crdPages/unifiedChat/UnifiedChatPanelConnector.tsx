@@ -229,19 +229,21 @@ export const UnifiedChatPanelConnector = ({
   const { searchMentions } = useMentionableContributors(mentionRoom);
   // The conversation whose last send was stopped because a mention in it is not a picked actor.
   const [unresolvedMentionIn, setUnresolvedMentionIn] = useState<string>();
-  const handleTogglePin = (id: string) => {
+  // The store shows a pin or mute at once and takes it back if the write fails.
+  const handleToggleTag = (id: string, tag: 'Pin' | 'Mute') => {
     const conversation = conversations.find(item => item.id === id);
     if (!conversation) {
       return;
     }
+    const errorKey = tag === 'Pin' ? 'list.pinError' : 'list.muteError';
     if (!matrixClient) {
-      notify(t('list.pinError'), 'error');
+      notify(t(errorKey), 'error');
       return;
     }
-    // The store shows the pin at once and takes it back if the write fails.
-    storeFor(matrixClient)
-      .togglePin(conversation.roomId)
-      .catch(() => notify(t('list.pinError'), 'error'));
+    const store = storeFor(matrixClient);
+    (tag === 'Pin' ? store.togglePin(conversation.roomId) : store.toggleMute(conversation.roomId)).catch(() =>
+      notify(t(errorKey), 'error')
+    );
   };
 
   // The link the backend puts in chat push and email notifications.
@@ -440,15 +442,10 @@ export const UnifiedChatPanelConnector = ({
     };
     let callActions: ReactNode = null;
     if (callEligibility.eligible && callSession.participantCount === 0) {
-      callBack = () => openSelectedCall('start', 'video');
-      callActions = (
-        <CallControls
-          startAudioLabel={t('call.startAudio')}
-          startVideoLabel={t('call.startVideo')}
-          onStartAudio={() => openSelectedCall('start', 'voice')}
-          onStartVideo={() => openSelectedCall('start', 'video')}
-        />
-      );
+      // One start mode: the call opens with the camera off, and the camera is turned on inside the call.
+      const startCall = () => openSelectedCall('start', 'voice');
+      callBack = startCall;
+      callActions = <CallControls label={t('call.start')} onStart={startCall} />;
     }
     // A running call gets the banner under the header, unless this tab is in it: the call is open here.
     if (callEligibility.eligible && callSession.participantCount > 0 && !callSession.isJoinedHere) {
@@ -491,22 +488,29 @@ export const UnifiedChatPanelConnector = ({
         );
       }
     }
-    if (isGroup) {
-      headerActions = (
-        <div className="flex items-center gap-1">
-          {callActions}
-          <ChatOptionsMenu
-            label={t('thread.options')}
-            settingsLabel={t('group.settings')}
-            onOpenSettings={groupSettings.openDialog}
-            leaveLabel={t('group.leave')}
-            onLeave={() => setLeaveConfirmOpen(true)}
-          />
-        </div>
-      );
-    } else if (callActions) {
-      headerActions = <div className="flex items-center gap-1">{callActions}</div>;
-    }
+    const pinned = selectedListItem?.userPinned ?? false;
+    const muted = selectedListItem?.userMuted ?? false;
+    headerActions = (
+      <div className="flex items-center gap-1">
+        {callActions}
+        <ChatOptionsMenu
+          label={t('thread.options')}
+          pinned={pinned}
+          pinLabel={pinned ? t('list.unpin') : t('list.pin')}
+          onTogglePin={() => handleToggleTag(selectedConversation.id, 'Pin')}
+          muted={muted}
+          mutePending={selectedListItem?.mutePending}
+          muteLabel={muted ? t('list.unmute') : t('list.mute')}
+          onToggleMute={() => handleToggleTag(selectedConversation.id, 'Mute')}
+          {...(isGroup && {
+            settingsLabel: t('group.settings'),
+            onOpenSettings: groupSettings.openDialog,
+            leaveLabel: t('group.leave'),
+            onLeave: () => setLeaveConfirmOpen(true),
+          })}
+        />
+      </div>
+    );
   }
   const isGroupThread = view === 'thread' && Boolean(selectedConversation?.isGroup);
 
@@ -524,7 +528,18 @@ export const UnifiedChatPanelConnector = ({
     }
   };
 
-  const groupAvatarSlot = (
+  const groupAvatar = groupSettings.isUploadingAvatar ? (
+    <span className="flex size-12 items-center justify-center rounded-full bg-muted">
+      <Loader2 aria-hidden="true" className="size-5 animate-spin text-muted-foreground" />
+    </span>
+  ) : groupSettings.avatarUrl ? (
+    <Avatar className="size-12">
+      <AvatarImage src={groupSettings.avatarUrl} alt="" />
+    </Avatar>
+  ) : (
+    <GroupAvatar members={selectedListItem?.memberAvatars ?? []} size="lg" />
+  );
+  const groupAvatarSlot = groupSettings.onAvatarFileSelected ? (
     <>
       <button
         type="button"
@@ -532,17 +547,7 @@ export const UnifiedChatPanelConnector = ({
         aria-label={t('group.avatar.edit')}
         className="flex items-center gap-3 rounded-md p-1 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {groupSettings.isUploadingAvatar ? (
-          <span className="flex size-12 items-center justify-center rounded-full bg-muted">
-            <Loader2 aria-hidden="true" className="size-5 animate-spin text-muted-foreground" />
-          </span>
-        ) : groupSettings.avatarUrl ? (
-          <Avatar className="size-12">
-            <AvatarImage src={groupSettings.avatarUrl} alt="" />
-          </Avatar>
-        ) : (
-          <GroupAvatar members={selectedListItem?.memberAvatars ?? []} size="lg" />
-        )}
+        {groupAvatar}
         <span className="text-control text-muted-foreground">{t('group.avatar.edit')}</span>
       </button>
       <input
@@ -553,12 +558,14 @@ export const UnifiedChatPanelConnector = ({
         onChange={event => {
           const file = event.target.files?.[0];
           if (file) {
-            groupSettings.onAvatarFileSelected(file);
+            groupSettings.onAvatarFileSelected?.(file);
           }
           event.target.value = '';
         }}
       />
     </>
+  ) : (
+    groupAvatar
   );
 
   return (
@@ -650,9 +657,16 @@ export const UnifiedChatPanelConnector = ({
             // Background-tracked, but only shown while the guidance thread is open.
             isAwaitingGuidanceResponse={isGuidanceThread && guidanceResponse.awaiting}
             mentionSearch={mentionRoom ? searchMentions : undefined}
-            sendEvent={async (message, attachmentUpload, replyToEventId) => {
+            sendEvent={async (message, attachmentUpload, replyToEventId, replacesEventId, alreadyMentioned) => {
               if (isGuidanceThread) guidanceResponse.markSent();
-              if (!mentionRoom) return handleSendMessage(message, attachmentUpload, replyToEventId);
+              // An edit carries no media and no reply.
+              const send = (body: string, mention?: { formattedBody: string; userIds: readonly string[] }) =>
+                replacesEventId
+                  ? handleSendMessage(body, undefined, undefined, mention, replacesEventId, alreadyMentioned)
+                  : handleSendMessage(body, attachmentUpload, replyToEventId, mention);
+              if (!mentionRoom) {
+                return replacesEventId ? send(message) : handleSendMessage(message, attachmentUpload, replyToEventId);
+              }
               const serialized = serializeMentions(
                 message,
                 actorId => (matrixClient && nativeMatrixId(actorId, '@', matrixClient)) ?? undefined
@@ -661,12 +675,7 @@ export const UnifiedChatPanelConnector = ({
               setUnresolvedMentionIn(serialized ? undefined : selectedConversationId);
               if (!serialized) return false;
               const { body, formattedBody, userIds } = serialized;
-              return handleSendMessage(
-                body,
-                attachmentUpload,
-                replyToEventId,
-                formattedBody && userIds ? { formattedBody, userIds } : undefined
-              );
+              return send(body, formattedBody && userIds ? { formattedBody, userIds } : undefined);
             }}
             mentionUnresolved={unresolvedMentionIn === selectedConversationId}
             // Told of a change and not of the draft itself: reading the draft here would rebuild the thread on every keystroke.
@@ -682,7 +691,8 @@ export const UnifiedChatPanelConnector = ({
             isLoading={isLoading}
             onSelectConversation={handleSelect}
             onNewMessage={newChat.openDialog}
-            onTogglePin={handleTogglePin}
+            onTogglePin={id => handleToggleTag(id, 'Pin')}
+            onToggleMute={id => handleToggleTag(id, 'Mute')}
             onCopyLink={handleCopyLink}
           />
         )}
@@ -724,9 +734,11 @@ export const UnifiedChatPanelConnector = ({
         searchResults={groupSettings.searchResults}
         loadingSearch={groupSettings.loading}
         onAddMember={id => groupSettings.onAddMember(id).catch(notifyMatrixFailed)}
-        onRemoveMember={id => groupSettings.onRemoveMember(id).catch(notifyMatrixFailed)}
+        onRemoveMember={groupSettings.onRemoveMember}
         onLeaveGroup={handleLeaveGroupConfirmed}
-        onSave={name => groupSettings.onSave(name).catch(notifyMatrixFailed)}
+        onSave={groupSettings.onSave}
+        onDiscardUnavailableChanges={groupSettings.onDiscardUnavailableChanges}
+        updateError={groupSettings.updateError}
         saving={groupSettings.saving}
       />
       <ImageCropDialog

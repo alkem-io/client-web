@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   countMentionsOf,
+  draftOfMessage,
   escapeMentionName,
   MENTION_REGEX,
   mapPlainIndexToMarkupIndex,
@@ -171,5 +172,70 @@ describe('serializeMentions', () => {
     expect(serializeMentions('plain **text**, [docs](https://x/docs)', toMatrixId)).toEqual({
       body: 'plain **text**, [docs](https://x/docs)',
     });
+  });
+});
+
+describe('draftOfMessage', () => {
+  const toActorId = (userId: string) =>
+    userId.endsWith(':alkem.io') ? userId.slice(1, userId.indexOf(':')) : undefined;
+  const sent = (draft: string) => {
+    const message = serializeMentions(draft, toMatrixId);
+    return draftOfMessage(message?.body ?? '', message?.formattedBody, toActorId);
+  };
+
+  it('gives back the draft of a name typed as text that overlaps itself, or inside a link address', () => {
+    for (const draft of [
+      `JoJoJo and ${draftMention('JoJo', ANN)}`,
+      `[site][ref] and ${draftMention('Ann', ANN)}\n\n[ref]: https://example.org/@Ann`,
+    ]) {
+      const message = serializeMentions(draft, toMatrixId);
+      expect(draftOfMessage(message?.body ?? '', message?.formattedBody, toActorId)).toContain(
+        draft.includes('JoJo') ? `JoJoJo and ${draftMention('JoJo', ANN)}` : `and ${draftMention('Ann', ANN)}`
+      );
+    }
+  });
+
+  it('writes body text that reads as a mention token so that it is sent as the link it is', () => {
+    const draft = draftOfMessage('hi [@Ann](https://alkem.io/user/ann)', undefined, toActorId);
+    expect(draft).toBe('hi [\\@Ann](https://alkem.io/user/ann)');
+    expect(serializeMentions(`${draft}!`, toMatrixId)).toEqual({ body: `${draft}!` });
+    const mixed = serializeMentions(`[\\@Old](https://x/y) ${draftMention('Ann', ANN)}`, toMatrixId);
+    expect(draftOfMessage(mixed?.body ?? '', mixed?.formattedBody, toActorId)).toBe(
+      `[\\@Old](https://x/y) ${draftMention('Ann', ANN)}`
+    );
+  });
+
+  it.each([
+    ['one mention', `hi ${draftMention('Ann', ANN)}`],
+    ['the same person twice, among markdown', `**${draftMention('Ann', ANN)}** and ${draftMention('Ann', ANN)}\n- x`],
+    ['a name with markup characters', `${draftMention('A & <b> [x]', ANN)} hi`],
+    ['no mention', 'plain **text**'],
+    ['the name typed as text before its mention', `@Ann and ${draftMention('Ann', ANN)}`],
+    ['a longer name typed as text before the mention', `@Anna and ${draftMention('Ann', ANN)}, @Ann`],
+  ])('gives back the draft a message was sent from: %s', (_name, draft) => {
+    expect(sent(draft)).toBe(draft);
+  });
+
+  it('leaves as text a mention of someone it is not told of, and one the body does not show at all', () => {
+    const html = `<a href="https://matrix.to/#/@x:other.org">Xi</a> <a href="https://matrix.to/#/@${ANN}:alkem.io">Ann</a>`;
+    expect(draftOfMessage('@Xi @Ann', html, toActorId)).toBe(`@Xi ${draftMention('Ann', ANN)}`);
+    expect(draftOfMessage('hello both', html, toActorId)).toBe('hello both');
+  });
+
+  it('puts back a mention another Matrix client wrote without an @, or with the @ inside the link', () => {
+    const html = `<a href="https://matrix.to/#/@x:other.org">Xi</a>, <a href="https://matrix.to/#/@${ANN}:alkem.io">Ann</a>: hi Ann`;
+    expect(draftOfMessage('Xi, Ann: hi Ann', html, toActorId)).toBe(`Xi, ${draftMention('Ann', ANN)}: hi Ann`);
+    const at = `hi <a href="https://matrix.to/#/@${ANN}:alkem.io">@Ann</a>`;
+    expect(draftOfMessage('hi @Ann', at, toActorId)).toBe(`hi ${draftMention('Ann', ANN)}`);
+  });
+
+  it('puts a mention after one of the same name that it is not told of', () => {
+    const html = `<a href="https://matrix.to/#/@x:other.org">Ann</a> <a href="https://matrix.to/#/@${ANN}:alkem.io">Ann</a>`;
+    expect(draftOfMessage('@Ann @Ann', html, toActorId)).toBe(`@Ann ${draftMention('Ann', ANN)}`);
+  });
+
+  it('leaves as text a mention whose name is not readable HTML', () => {
+    const html = `<a href="https://matrix.to/#/@${ANN}:alkem.io">&#1114112;</a> <a href="https://matrix.to/#/@${ANN}:alkem.io">&#x110000;</a> <a href="https://matrix.to/#/@${ANN}:alkem.io">Ann</a>`;
+    expect(draftOfMessage('@x @y @Ann', html, toActorId)).toBe(`@x @y ${draftMention('Ann', ANN)}`);
   });
 });

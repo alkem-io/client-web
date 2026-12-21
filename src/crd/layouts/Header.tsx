@@ -103,6 +103,8 @@ type HeaderProps = {
    * background. Default: false.
    */
   overlayBanner?: boolean;
+  /** A seasonal artwork shown instead of the standard logo; it grows on hover and keyboard focus. Default: none. */
+  logoSrc?: string;
   className?: string;
 };
 
@@ -137,6 +139,7 @@ export function Header({
   showGridToggle,
   fullWidth = false,
   overlayBanner = false,
+  logoSrc,
   className,
 }: HeaderProps) {
   const { t } = useTranslation('crd-layout');
@@ -183,20 +186,31 @@ export function Header({
           >
             {/* Left: Logo + breadcrumbs. The pill padding (`px-3 py-1`) is unconditional: toggling
                 it with the pill moved the contents 12px sideways / 8px down on every transition. */}
-            <div className={cn('flex items-center gap-2 md:gap-4 min-w-0 px-1 md:px-3 py-1', pillClasses)}>
+            {/* `lg:-ml-6` cancels the 12px `lg:px-3` + 12px pill `md:px-3` so the logo slot sits on the content
+                column on every page; the dashboard's side-menu icons sit further in (product#2230). */}
+            <div
+              className={cn(
+                'flex items-center gap-2 md:gap-4 min-w-0 px-1 md:px-3 py-1',
+                currentPath === navigationHrefs.home ? 'lg:-ml-[17px]' : 'lg:-ml-6',
+                pillClasses
+              )}
+            >
               <HeaderLink
                 href={navigationHrefs.home}
-                className="flex items-center justify-center shrink-0 max-md:size-11"
+                className="group flex items-center justify-center shrink-0 max-md:size-11"
                 aria-label={t('header.home')}
               >
-                <AlkemioLogo className="w-8 h-8" />
+                {logoSrc ? (
+                  <img
+                    src={logoSrc}
+                    alt=""
+                    className="size-8 object-contain relative z-10 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:group-hover:scale-150 motion-safe:group-focus-visible:scale-150"
+                  />
+                ) : (
+                  <AlkemioLogo variant="shapes" className="w-8 h-8" />
+                )}
               </HeaderLink>
-              {breadcrumbs && (
-                <>
-                  <div className={cn('h-6 w-px hidden md:block', isTransparent ? 'bg-foreground/20' : 'bg-border')} />
-                  <div className="min-w-0">{breadcrumbs}</div>
-                </>
-              )}
+              {breadcrumbs && <div className="min-w-0">{breadcrumbs}</div>}
             </div>
 
             {/* Right: icon row — same unconditional pill padding as the left group. */}

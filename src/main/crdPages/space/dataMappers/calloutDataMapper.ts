@@ -394,6 +394,7 @@ function nativePoll(post: PostBodyFragment, poll: NonNullable<ContentOf<'PollCon
       resultsDetail: (settings.results_detail ?? 'full').toUpperCase() as PollResultsDetail,
     },
     totalVotes: poll.totalVotes ?? undefined,
+    canVote: post.can.vote,
     canSeeDetailedResults: poll.options.some(option => option.votes != null || option.percentage != null),
     options: poll.options.map(option => ({
       id: option.id,
@@ -587,5 +588,6 @@ export function mapPostToCallout(
           allowedEmojis: post.reactions.allowed,
         }
       : null,
+    canReact: post.can.react,
   };
 }

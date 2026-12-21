@@ -17,6 +17,7 @@ const mediaTypes: Record<string, MsgType.Image | MsgType.Video | MsgType.Audio> 
   audio: 'm.audio' as MsgType.Audio,
 };
 const ANNOTATION = 'm.annotation' as RelationType.Annotation;
+const REPLACE = 'm.replace' as RelationType.Replace;
 // Synapse's answer to a second identical reaction from the same user.
 const DUPLICATE_ANNOTATION = 'M_DUPLICATE_ANNOTATION';
 
@@ -135,7 +136,11 @@ export const useConversationView = (
      * Set when the message mentions someone: the message as HTML with each mention a `matrix.to` anchor, and
      * the Matrix ids of the people mentioned, sent as `m.mentions`, the only place the server reads them.
      */
-    mention?: { formattedBody: string; userIds: readonly string[] }
+    mention?: { formattedBody: string; userIds: readonly string[] },
+    /** The message this text replaces: an edit carries no media and no reply. */
+    replacesEventId?: string,
+    /** The Matrix ids of the people the replaced message already mentions: an edit does not tell them again. */
+    alreadyMentioned: readonly string[] = []
   ) => {
     const text = message.trim();
     if (!conversation?.roomId || (!text && !attachmentUpload)) return;
@@ -150,6 +155,9 @@ export const useConversationView = (
       replyToEventId,
       attachmentUpload?.externalReference,
       mention?.formattedBody,
+      mention?.userIds,
+      replacesEventId,
+      alreadyMentioned,
     ]);
     let attempt = pendingText.current;
     if (attempt?.key !== key) {
@@ -165,15 +173,28 @@ export const useConversationView = (
         url: attachmentUpload.externalReference,
         filename: attachmentUpload.displayName,
       };
-      const content = {
-        ...(media ?? {
-          msgtype: TEXT,
-          ...(mention && { format: 'org.matrix.custom.html' as const, formatted_body: mention.formattedBody }),
-        }),
-        body: text,
-        ...(mention && { 'm.mentions': { user_ids: [...mention.userIds] } }),
-        ...(replyToEventId ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyToEventId } } } : {}),
+      const textContent = {
+        msgtype: TEXT,
+        ...(mention && { format: 'org.matrix.custom.html' as const, formatted_body: mention.formattedBody }),
       };
+      const mentions = mention && { 'm.mentions': { user_ids: [...mention.userIds] } };
+      // An edit names everyone it mentions in the new content, and at the top level only the people it
+      // mentions for the first time: Matrix tells those, and never tells anyone twice.
+      const newlyMentioned = mention?.userIds.filter(userId => !alreadyMentioned.includes(userId)) ?? [];
+      const content = replacesEventId
+        ? {
+            msgtype: TEXT,
+            body: `* ${text}`,
+            'm.new_content': { ...textContent, body: text, ...mentions },
+            ...(newlyMentioned.length > 0 && { 'm.mentions': { user_ids: newlyMentioned } }),
+            'm.relates_to': { rel_type: REPLACE, event_id: replacesEventId },
+          }
+        : {
+            ...(media ?? textContent),
+            body: text,
+            ...mentions,
+            ...(replyToEventId ? { 'm.relates_to': { 'm.in_reply_to': { event_id: replyToEventId } } } : {}),
+          };
       await sendDirect(
         roomId,
         (client, matrixRoomId, txnId) => client.sendEvent(matrixRoomId, ROOM_MESSAGE, content, txnId),

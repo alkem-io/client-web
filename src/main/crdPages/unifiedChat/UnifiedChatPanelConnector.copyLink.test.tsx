@@ -98,6 +98,7 @@ const conversation = (id: string): UnifiedConversation => ({
   isGuidance: false,
   pinned: false,
   userPinned: false,
+  userMuted: false,
 });
 
 const setClipboard = (clipboard: Pick<Clipboard, 'writeText'> | undefined) =>

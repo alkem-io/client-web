@@ -111,10 +111,11 @@ export const ROLE_ADMIN_SECTIONS: Record<PlatformRoleNames, readonly AdminSectio
   // beta-tester. Each row's edit/delete still meets its own server gate.
   [RoleName.PlatformSupport]: ['organizations', 'innovation-packs', 'innovation-hubs'],
 
-  // GAP (product). Platform settings, integrations, notification config and
-  // license-plan DEFINITION have no CRD admin section at all — there is nothing
-  // to show, not merely nothing it may see.
-  [RoleName.PlatformSettingsAdmin]: [],
+  // The top-bar logo (151-seasonal-logo) is the one platform setting with a
+  // CRD section; its write is the settings attribute this role's privilege
+  // admits. Integrations, notification config and license-plan DEFINITION still
+  // have no CRD section (GAP, product).
+  [RoleName.PlatformSettingsAdmin]: ['logo'],
 
   // The `authorization-policies` section is a read-only INSPECTOR whose two
   // queries (`lookup.authorizationPolicy`, `lookup.authorizationPrivilegesForUser`)
@@ -215,6 +216,8 @@ export const SECTION_ADMITTING_PRIVILEGES: Partial<Record<AdminSectionId, Author
   // (server T074). NOT AUTHORIZATION_RESET: that mapping once fired for a role
   // whose every inspector query the server then refused.
   'authorization-policies': [AuthorizationPrivilege.PlatformOperationsAdmin],
+  // The declared write privilege of `core.platform_settings`, where the logo is stored.
+  logo: [AuthorizationPrivilege.PlatformSettingsAdmin],
 };
 
 /**

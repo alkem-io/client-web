@@ -6,7 +6,9 @@ Brief descriptions of each component in this directory.
 
 ### AlkemioLogo (`common/AlkemioLogo.tsx`)
 
-SVG rendering of the Alkemio brand logo. Accepts `className` for sizing.
+SVG rendering of the Alkemio brand logo. Accepts `className` for sizing. `variant` defaults to `'square'` (the
+white shapes on the teal square); `'shapes'` draws only the three shapes in teal, 1.15x inside the same box, for the
+top bar.
 
 ### StackedAvatars (`common/StackedAvatars.tsx`)
 
@@ -171,3 +173,11 @@ via the unified pipeline. CRD toolbar with lucide-react icons (bold, italic, hea
 lists, blockquote, code block, horizontal rule, table operations, link, emoji). Accepts
 `value` (markdown string), `onChange`, `placeholder`, `maxLength`, `disabled`. Used as
 the callout description field via `descriptionSlot` on `AddPostModal`.
+
+## admin/logo/
+
+### PlatformLogoPicker (`admin/logo/PlatformLogoPicker.tsx`)
+
+The top-bar logo choice of the admin Logo section: a radio group of cards, each with its preview (the artwork `src`,
+or the teal `AlkemioLogo` shapes when absent) and label, then a Save button. Translated `title`, `description` and
+`saveLabel`, the selection (`value`/`onChange`), `onSave` and `saveDisabled` are props.

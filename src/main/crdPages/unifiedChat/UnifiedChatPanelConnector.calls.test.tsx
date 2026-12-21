@@ -162,7 +162,7 @@ vi.mock('@/crd/components/chat/ChatPanel', () => ({
   },
 }));
 
-type MenuProps = { label: string; onOpenSettings: () => void; onLeave: () => void };
+type MenuProps = { label: string; onOpenSettings?: () => void; onLeave?: () => void };
 let menuProps: MenuProps | undefined;
 vi.mock('@/crd/components/chat/ChatOptionsMenu', () => ({
   ChatOptionsMenu: (props: MenuProps) => {
@@ -241,30 +241,38 @@ describe('UnifiedChatPanelConnector calls', () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<UnifiedChatPanelConnector />);
 
-    await user.click(screen.getByRole('button', { name: 'call.startVideo' }));
-    await user.click(screen.getByRole('button', { name: 'call.startAudio' }));
+    await user.click(screen.getByRole('button', { name: 'call.start' }));
     expect(calls.openCall).not.toHaveBeenCalled();
-    expect(calls.notify).toHaveBeenCalledTimes(2);
+    expect(calls.notify).toHaveBeenCalledTimes(1);
     expect(calls.notify).toHaveBeenLastCalledWith('call.webRtcUnavailable', 'error');
   });
 
-  it('offers start-call controls before the options menu in an eligible group with no call', async () => {
+  it('offers one start-call button before the options menu in an eligible group with no call', async () => {
     eligible();
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<UnifiedChatPanelConnector />);
 
     expect(calls.eligibilityInput[calls.eligibilityInput.length - 1]).toEqual(groupChat);
-    await user.click(screen.getByRole('button', { name: 'call.startVideo' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({
-      matrixRoomId: '!group:hs',
-      intent: 'start_call',
-    });
-    await user.click(screen.getByRole('button', { name: 'call.startAudio' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({
+    await user.click(screen.getByRole('button', { name: 'call.start' }));
+    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
       matrixRoomId: '!group:hs',
       intent: 'start_call_voice',
     });
     expect(menuProps).toBeDefined();
+  });
+
+  it('renders exactly one start-call button, with no separate video button, and starts with the camera off', async () => {
+    eligible();
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<UnifiedChatPanelConnector />);
+
+    expect(screen.getAllByTestId(/^call-start/)).toHaveLength(1);
+    expect(screen.queryByTestId('call-start-video')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /video/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('call-start'));
+    // The voice intent opens the call with the camera off; the camera is turned on inside the call.
+    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({ matrixRoomId: '!group:hs', intent: 'start_call_voice' });
   });
 
   it('calls back from a missed call while no call runs, and offers no call back while one does', async () => {
@@ -274,7 +282,7 @@ describe('UnifiedChatPanelConnector calls', () => {
     const { rerender } = render(<UnifiedChatPanelConnector />);
 
     await user.click(screen.getByRole('button', { name: 'call.row.callBack' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!group:hs', intent: 'start_call_dm' });
+    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!group:hs', intent: 'start_call_dm_voice' });
 
     calls.session = { participants: ['@u1:hs'], participantCount: 1, isJoinedOnThisDevice: false, isJoinedHere: false };
     rerender(<UnifiedChatPanelConnector />);
@@ -286,15 +294,13 @@ describe('UnifiedChatPanelConnector calls', () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<UnifiedChatPanelConnector />);
 
-    await user.click(screen.getByRole('button', { name: 'call.startVideo' }));
-    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({ matrixRoomId: '!group:hs', intent: 'start_call' });
-    await user.click(screen.getByRole('button', { name: 'call.startAudio' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!group:hs', intent: 'start_call_voice' });
+    await user.click(screen.getByRole('button', { name: 'call.start' }));
+    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({ matrixRoomId: '!group:hs', intent: 'start_call_voice' });
   });
 
   it('shows nothing call-related when the conversation is not eligible', () => {
     render(<UnifiedChatPanelConnector />);
-    expect(screen.queryByTestId('call-controls')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('call-start')).not.toBeInTheDocument();
     expect(screen.queryByTestId('call-banner')).not.toBeInTheDocument();
     expect(menuProps).toBeDefined();
   });
@@ -311,7 +317,7 @@ describe('UnifiedChatPanelConnector calls', () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<UnifiedChatPanelConnector />);
 
-    expect(screen.queryByTestId('call-controls')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('call-start')).not.toBeInTheDocument();
     expect(screen.getByTestId('call-banner')).toHaveTextContent('call.banner.inProgress');
     expect(screen.getByTestId('call-banner')).toHaveTextContent('call.banner.participantsTwo · 00:00');
 
@@ -332,7 +338,7 @@ describe('UnifiedChatPanelConnector calls', () => {
     calls.session = { participants: ['@me:hs'], participantCount: 1, isJoinedOnThisDevice: true, isJoinedHere: true };
     render(<UnifiedChatPanelConnector />);
     expect(screen.queryByTestId('call-banner')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('call-controls')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('call-start')).not.toBeInTheDocument();
   });
 
   it('says the call is joined on this device in another tab, instead of offering to join it twice', () => {
@@ -370,19 +376,21 @@ describe('UnifiedChatPanelConnector calls', () => {
     });
   });
 
-  it('offers start-call controls in an eligible 1:1 conversation, opening direct calls', async () => {
+  it('offers the start-call button in an eligible 1:1 conversation, opening a direct call', async () => {
     state.selectedConversationId = 'direct';
     calls.eligibility = { eligible: true, matrixRoomId: '!direct:hs' };
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<UnifiedChatPanelConnector />);
 
     expect(calls.eligibilityInput[calls.eligibilityInput.length - 1]).toEqual(directChat);
-    await user.click(screen.getByRole('button', { name: 'call.startVideo' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!direct:hs', intent: 'start_call_dm' });
-    await user.click(screen.getByRole('button', { name: 'call.startAudio' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!direct:hs', intent: 'start_call_dm_voice' });
-    // A 1:1 conversation has no group options menu.
-    expect(menuProps).toBeUndefined();
+    await user.click(screen.getByRole('button', { name: 'call.start' }));
+    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      matrixRoomId: '!direct:hs',
+      intent: 'start_call_dm_voice',
+    });
+    // A 1:1 conversation's options menu has no group options.
+    expect(menuProps).toBeDefined();
+    expect(menuProps?.onLeave).toBeUndefined();
   });
 
   const directCallRunning = () => {
@@ -479,7 +487,7 @@ describe('UnifiedChatPanelConnector calls', () => {
   it('shows nothing call-related in a 1:1 conversation that is not eligible', () => {
     state.selectedConversationId = 'direct';
     render(<UnifiedChatPanelConnector />);
-    expect(screen.queryByTestId('call-controls')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('call-start')).not.toBeInTheDocument();
     expect(screen.queryByTestId('call-banner')).not.toBeInTheDocument();
   });
 

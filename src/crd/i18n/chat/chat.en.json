@@ -5,6 +5,7 @@
     "unreadLabel": "You have unread messages"
   },
   "panel": {
+    "openOnMainSite": "Open chat on the main site",
     "title": "Chat",
     "settings": "Notification settings",
     "muteSound": "Mute chat sound",
@@ -39,7 +40,8 @@
     "nameLabel": "Group name",
     "nameHint": "Without a name, the group shows its members' names",
     "nameLengthError": "Use 3 to 128 characters, or leave it empty",
-    "namePhotoError": "A group with a photo needs a name",
+    "updateError": "Could not update group settings.",
+    "unavailableChanges": "You no longer have permission to save some changes. Discard those changes to continue.",
     "members": "Members",
     "addPlaceholder": "Add people…",
     "noResults": "No people found",
@@ -78,8 +80,12 @@
     "pin": "Pin",
     "unpin": "Unpin",
     "pinned": "Pinned",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "muted": "Muted",
     "rowOptions": "Options for {{name}}",
     "pinError": "Couldn't update the pin. Please try again.",
+    "muteError": "Couldn't update the mute. Please try again.",
     "copyLink": "Copy link",
     "linkCopied": "Link copied to clipboard",
     "copyLinkError": "Couldn't copy the link. Please try again."
@@ -119,6 +125,14 @@
     "loading": "Loading original message…",
     "attachment": "Attachment"
   },
+  "edit": {
+    "action": "Edit",
+    "editing": "Editing message",
+    "cancel": "Cancel editing",
+    "save": "Save",
+    "edited": "Edited",
+    "editedAt": "Edited {{time}}"
+  },
   "sendConfirmation": {
     "title": "Message sent",
     "description": "Your message has been sent as a private chat.",
@@ -130,6 +144,7 @@
   "contactLeads": {
     "title": "Contact the leads",
     "explanation": "This message will be sent to each lead individually. To contact a specific lead, visit their profile directly.",
+    "noOtherLeads": "There are no other leads to contact.",
     "messageLabel": "Message",
     "messagePlaceholder": "Write your message…",
     "recipientsLabel": "Recipients",
@@ -143,8 +158,7 @@
     }
   },
   "call": {
-    "startAudio": "Start audio call",
-    "startVideo": "Start video call",
+    "start": "Start call",
     "join": "Join",
     "joinVideo": "Join with video",
     "joinAudio": "Join with audio only",

@@ -120,7 +120,13 @@ type ThreadProps = {
   mentionSearch?: unknown;
   mentionUnresolved?: boolean;
   onDraftChange?: (value: string) => void;
-  sendEvent: (text: string, attachmentUpload?: unknown, replyToEventId?: string) => Promise<boolean | undefined>;
+  sendEvent: (
+    text: string,
+    attachmentUpload?: unknown,
+    replyToEventId?: string,
+    replacesEventId?: string,
+    alreadyMentioned?: readonly string[]
+  ) => Promise<boolean | undefined>;
   onAddReaction: (id: string, emoji: string) => void;
   onRemoveReaction: (id: string, e: string) => void;
   onFollowingChange: (following: boolean) => void;
@@ -388,5 +394,51 @@ describe('UnifiedChatPanelConnector mentions', () => {
       await threadProps.sendEvent('hi [@Ann](/user/ann)');
     });
     expect(view.handleSendMessage).toHaveBeenLastCalledWith('hi [@Ann](/user/ann)', undefined, undefined);
+  });
+
+  it('an edit carries its mentions as a new message does, and no media or reply', async () => {
+    state.conversations = [{ ...conversation, isGroup: true }];
+    activeMatrix.client = createClient({ baseUrl: 'https://matrix.test', userId: '@me:hs' });
+    render(<UnifiedChatPanelConnector />);
+
+    await act(async () => {
+      await threadProps.sendEvent(`hi [@Ann](${actor})`, { id: 'file' }, 'm1', '$orig', ['@old:hs']);
+    });
+    expect(view.handleSendMessage).toHaveBeenCalledExactlyOnceWith(
+      'hi @Ann',
+      undefined,
+      undefined,
+      { formattedBody: `hi <a href="https://matrix.to/#/@${actor}:hs">Ann</a>`, userIds: [`@${actor}:hs`] },
+      '$orig',
+      ['@old:hs']
+    );
+  });
+
+  it('an edit whose mention is not a picked actor is not sent', async () => {
+    state.conversations = [{ ...conversation, isGroup: true }];
+    activeMatrix.client = createClient({ baseUrl: 'https://matrix.test', userId: '@me:hs' });
+    render(<UnifiedChatPanelConnector />);
+
+    await act(async () => {
+      await expect(threadProps.sendEvent('hi [@Ann](/user/ann)', undefined, undefined, '$orig')).resolves.toBe(false);
+    });
+    expect(view.handleSendMessage).not.toHaveBeenCalled();
+    expect(threadProps.mentionUnresolved).toBe(true);
+  });
+
+  it('an edit in a 1:1 conversation is sent as a replacement', async () => {
+    state.conversations = [conversation];
+    render(<UnifiedChatPanelConnector />);
+    await act(async () => {
+      await threadProps.sendEvent('fixed', undefined, undefined, '$orig');
+    });
+    expect(view.handleSendMessage).toHaveBeenCalledExactlyOnceWith(
+      'fixed',
+      undefined,
+      undefined,
+      undefined,
+      '$orig',
+      undefined
+    );
   });
 });
