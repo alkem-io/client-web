@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ChatMessage, ChatThreadHeader } from './types';
 
@@ -636,6 +637,56 @@ describe('ChatThreadView — deletes', () => {
     renderDeleteThread([msg(at(14, 9, 0), { content: '', isOwn: true, deleted: true })]);
     const row = screen.getByText('delete.deleted').closest('[data-chat-message]') as HTMLElement;
     expect(within(row).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  test('a deleted message is its placeholder alone, whatever it still carries', () => {
+    renderDeleteThread([
+      msg(at(14, 9, 0), {
+        content: 'secret',
+        isOwn: true,
+        deleted: true,
+        attachments: [photo],
+        reactions: [{ emoji: '👍', count: 1, hasReacted: true }],
+        replyTo: { id: 'parent', excerpt: 'quoted' },
+      }),
+    ]);
+    const row = screen.getByText('delete.deleted').closest('[data-chat-message]') as HTMLElement;
+    expect(within(row).queryAllByRole('button')).toHaveLength(0);
+    for (const gone of ['secret', 'quoted', '👍', 'photo.png']) expect(row).not.toHaveTextContent(gone);
+    expect(within(row).queryByRole('img')).not.toBeInTheDocument();
+  });
+
+  test('confirming moves focus to the placeholder; a message deleted elsewhere takes no focus', async () => {
+    const mine = msg(at(14, 9, 0), { content: 'mine', isOwn: true });
+    const other = msg(at(14, 9, 1), { content: 'other', isOwn: true });
+    const Host = ({ gone }: { gone: string[] }) => {
+      const [deleted, setDeleted] = useState<string[]>([]);
+      const messages = [mine, other].map(message =>
+        [...gone, ...deleted].includes(message.id) ? { ...message, content: '', deleted: true } : message
+      );
+      return (
+        <ChatThreadView
+          conversation={direct}
+          messages={messages}
+          messagesLoading={false}
+          locale="en-GB"
+          onDelete={id => setDeleted([id])}
+        />
+      );
+    };
+    const { rerender } = render(<Host gone={[]} />);
+    rerender(<Host gone={[other.id]} />);
+    expect(screen.getByText('delete.deleted')).not.toHaveFocus();
+
+    const deleteButton = within(rowFor('mine')).getByRole('button', { name: 'delete.action' });
+    deleteButton.focus();
+    fireEvent.click(deleteButton);
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'delete.confirm' }));
+    // Past the dialog's own focus handling, which runs a tick after it closes.
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+    expect(screen.getAllByText('delete.deleted')[0]).toHaveFocus();
   });
 
   test('a reply to a deleted message says so in its quote', () => {

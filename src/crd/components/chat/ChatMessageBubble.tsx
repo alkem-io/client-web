@@ -1,5 +1,5 @@
 import { Pencil, Reply, Smile, Trash2 } from 'lucide-react';
-import { type PointerEvent, type ReactElement, type ReactNode, useRef, useState } from 'react';
+import { type PointerEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentReactions } from '@/crd/components/comment/CommentReactions';
 import { MessageAttachments } from '@/crd/components/comment/MessageAttachments';
@@ -119,11 +119,19 @@ export function ChatMessageBubble({
   const swipeRef = useRef<{ pointerId: number; x: number; y: number; dragging: boolean } | null>(null);
   const [swipeX, setSwipeX] = useState(0);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // Confirming takes the Delete button away, so focus moves to what stands in the message's place.
+  const placeholderRef = useRef<HTMLParagraphElement>(null);
+  const deletedHereRef = useRef(false);
+  useEffect(() => {
+    if (message.deleted && deletedHereRef.current) placeholderRef.current?.focus();
+    deletedHereRef.current = false;
+  }, [message.deleted]);
   // No reactions on optimistic/pending messages, deleted ones or the synthetic guidance intro (FR-016a).
   const effectiveCanReact = canReact && !message.isPending && !message.deleted;
-  const hasAttachments = Boolean(message.attachments && message.attachments.length > 0);
+  // A deleted message is its placeholder alone, whatever else it still carries.
+  const hasAttachments = !message.deleted && Boolean(message.attachments && message.attachments.length > 0);
   // Shared with CommentItem — see `hasRenderableText` for the MSC2530 filename-echo rule.
-  const hasText = hasRenderableText(message.content, message.attachments);
+  const hasText = !message.deleted && hasRenderableText(message.content, message.attachments);
   // Not a default parameter: React Compiler cannot compile a component with an arrow function as one.
   const wrap = (box: ReactElement) => (wrapBubble ? wrapBubble(box) : box);
 
@@ -144,7 +152,7 @@ export function ChatMessageBubble({
     revealed ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:hidden'
   );
 
-  const replyAction = onReply && (
+  const replyAction = onReply && !message.deleted && (
     <button
       type="button"
       aria-label={t('reply.action')}
@@ -155,7 +163,7 @@ export function ChatMessageBubble({
     </button>
   );
 
-  const editAction = onEdit && (
+  const editAction = onEdit && !message.deleted && (
     <button
       type="button"
       aria-label={t('edit.action')}
@@ -166,8 +174,8 @@ export function ChatMessageBubble({
     </button>
   );
 
-  // The Delete button is the dialog's trigger, so focus returns to it when the dialog closes.
-  const deleteAction = onDelete && (
+  // The Delete button is the dialog's trigger, so focus returns to it when the dialog is cancelled.
+  const deleteAction = onDelete && !message.deleted && (
     <ConfirmationDialog
       open={confirmingDelete}
       onOpenChange={setConfirmingDelete}
@@ -181,7 +189,10 @@ export function ChatMessageBubble({
       description={t('delete.confirmBody')}
       confirmLabel={t('delete.confirm')}
       cancelLabel={t('delete.cancel')}
-      onConfirm={() => onDelete(message.id)}
+      onConfirm={() => {
+        deletedHereRef.current = true;
+        onDelete(message.id);
+      }}
     />
   );
 
@@ -199,6 +210,7 @@ export function ChatMessageBubble({
 
   const quote =
     replyTo &&
+    !message.deleted &&
     (replyTo.isMissing || replyTo.isLoading || replyTo.isDeleted ? (
       <p className="mb-1 rounded-md border-l-2 border-muted-foreground/40 bg-background/60 px-2 py-1 text-caption text-muted-foreground italic">
         {replyTo.isDeleted ? t('delete.deleted') : t(replyTo.isLoading ? 'reply.loading' : 'reply.missing')}
@@ -345,6 +357,7 @@ export function ChatMessageBubble({
           {message.deleted &&
             wrap(
               <p
+                ref={placeholderRef}
                 className={cn(
                   'rounded-2xl border border-border px-3 py-2 text-body text-muted-foreground italic',
                   GROUP_CORNERS[isOwn ? 'own' : 'other'][groupPosition]
@@ -375,7 +388,7 @@ export function ChatMessageBubble({
             </div>
           )
         ))}
-      {message.reactions.length > 0 && (
+      {!message.deleted && message.reactions.length > 0 && (
         <CommentReactions
           reactions={message.reactions}
           canReact={effectiveCanReact}
