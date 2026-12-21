@@ -3,6 +3,7 @@ import type { ChatCall, ChatListItem, ChatMessage, GroupMember } from '@/crd/com
 import { mentionsAsPlainText } from '@/crd/components/comment/mentionMarkup';
 import type { CommentAuthor, CommentReaction } from '@/crd/components/comment/types';
 import type { RingingRing } from '@/main/userMessaging/matrix/matrixEvents';
+import type { ReplyPreview } from '@/main/userMessaging/matrix/useConversationTimeline';
 import type {
   ConversationMember,
   ConversationMessage,
@@ -186,7 +187,7 @@ type MessageOptions = {
   /** The thread's loaded messages by id, where a reply finds the message it quotes. */
   loadedMessages: ReadonlyMap<string, ConversationMessage>;
   /** Excerpts of parents that are not loaded; `null` while one is still being looked up. */
-  replyPreviews?: ReadonlyMap<string, string | null>;
+  replyPreviews?: ReadonlyMap<string, ReplyPreview | null>;
 };
 
 /** Quote a loaded parent first, then use an authorized room-context excerpt. */
@@ -200,9 +201,9 @@ const replyToOf = (
   const parent = loadedMessages.get(message.replyTo.eventId);
   if (!parent) {
     const id = message.replyTo.eventId;
-    const excerpt = replyPreviews?.get(id);
-    if (excerpt === null) return { id, isLoading: true };
-    return excerpt === undefined ? { id, isMissing: true } : { id, excerpt };
+    const preview = replyPreviews?.get(id);
+    if (preview === null) return { id, isLoading: true };
+    return preview === undefined ? { id, isMissing: true } : { id, excerpt: preview.excerpt };
   }
   return {
     id: parent.id,

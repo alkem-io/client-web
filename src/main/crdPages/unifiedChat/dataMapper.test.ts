@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ActorType } from '@/core/apollo/generated/graphql-schema';
+import type { ReplyPreview } from '@/main/userMessaging/matrix/useConversationTimeline';
 import type { ConversationMessage, MessageReaction } from '@/main/userMessaging/models';
 import {
   GUIDANCE_INTRO_ID,
@@ -199,7 +200,11 @@ describe('mapMessageToChatMessage — replies', () => {
     const reply = message('r1', { replyTo: { eventId: '$far' } });
     const pending = { currentUserId: ME, loadedMessages: new Map(), replyPreviews: new Map([['$far', null]]) };
     expect(mapMessageToChatMessage(reply, pending).replyTo).toEqual({ id: '$far', isLoading: true });
-    const answered = { currentUserId: ME, loadedMessages: new Map(), replyPreviews: new Map<string, string | null>() };
+    const answered = {
+      currentUserId: ME,
+      loadedMessages: new Map(),
+      replyPreviews: new Map<string, ReplyPreview | null>(),
+    };
     expect(mapMessageToChatMessage(reply, answered).replyTo).toEqual({ id: '$far', isMissing: true });
   });
 
@@ -207,7 +212,7 @@ describe('mapMessageToChatMessage — replies', () => {
     const options = {
       currentUserId: ME,
       loadedMessages: new Map(),
-      replyPreviews: new Map([['$parent', 'edited context']]),
+      replyPreviews: new Map([['$parent', { excerpt: 'edited context' }]]),
     };
     expect(mapMessageToChatMessage(message('r1', { replyTo: { eventId: '$parent' } }), options).replyTo).toEqual({
       id: '$parent',

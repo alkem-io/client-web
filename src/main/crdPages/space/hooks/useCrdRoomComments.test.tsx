@@ -61,7 +61,7 @@ vi.mock('@/main/userMessaging/matrix/useNativeRoomTimeline', () => ({
   useNativeRoomTimeline: () => {
     const [events, setEvents] = useState(harness.events ?? seeded);
     return {
-      messages: projectMessages(events, host),
+      messages: projectMessages(events, host).filter(message => !message.deleted),
       loading: false,
       unavailable: false,
       truncated: harness.truncated,

@@ -30,6 +30,8 @@ type RawEvent = {
   readonly timestamp: number;
   readonly content: Record<string, unknown>;
   readonly redacts?: string;
+  /** Set on an event the server has already stripped (`redacted_because`). */
+  readonly unsigned?: { readonly redacted_because?: unknown };
 };
 
 /** A media reference as the event carries it; resolved to an attachment elsewhere. */
@@ -74,6 +76,8 @@ type ParsedMessage = {
   readonly replyToEventId?: string;
   /** When the newest applied edit was sent. */
   readonly editedAt?: number;
+  /** The sender deleted it: it keeps its place, with no body, attachment or reactions. */
+  readonly deleted?: boolean;
 } & RichText;
 
 /** Set together, and only on a message sent in the HTML format. */
@@ -297,8 +301,9 @@ const editTarget = (event: RawEvent) => {
 
 /**
  * Message-like events become messages carrying their body verbatim; blank ones
- * (no body, no attachment — e.g. redacted) are skipped, and reactions attach to
- * the message they annotate. A call becomes an entry at its time.
+ * (no body, no attachment) are skipped, and reactions attach to the message they
+ * annotate. A deleted message keeps its place, without its edits or reactions.
+ * A call becomes an entry at its time.
  */
 const projectMessages = (
   events: RawEvent[],
@@ -308,9 +313,22 @@ const projectMessages = (
   // Calls and messages in event order; a message is kept by id so a later edit replaces it in place.
   const order: (ParsedMessage | string)[] = [];
   const byId = new Map<string, ParsedMessage>();
-  const redacted = new Set(
-    events.filter(event => event.type === EVENT_REDACTION).map(event => event.redacts ?? event.content.redacts)
+  // When each loaded redaction was sent, by the event it redacts.
+  const redacted = new Map(
+    events
+      .filter(event => event.type === EVENT_REDACTION)
+      .map(event => [event.redacts ?? event.content.redacts, event.timestamp])
   );
+  // The server strips a deleted message's edits along with it. Such an edit sits between an older message of its
+  // sender and that message's redaction; any other stripped message was deleted by a redaction not loaded.
+  const isStrippedEdit = (event: RawEvent) =>
+    events.some(
+      other =>
+        isMessageLike(other.type) &&
+        other.sender === event.sender &&
+        other.timestamp < event.timestamp &&
+        (redacted.get(other.eventId) ?? Number.NEGATIVE_INFINITY) > event.timestamp
+    );
 
   for (const [index, event] of events.entries()) {
     const call = withCalls ? callEntryOf(event, events.slice(index + 1), now, inGroup) : undefined;
@@ -318,10 +336,13 @@ const projectMessages = (
       order.push(call);
       continue;
     }
-    if (!isMessageLike(event.type) || redacted.has(event.eventId)) {
+    if (!isMessageLike(event.type) || editTarget(event)) continue;
+    if (redacted.has(event.eventId) || (event.unsigned?.redacted_because && !isStrippedEdit(event))) {
+      const { eventId, timestamp, sender } = event;
+      byId.set(eventId, { eventId, body: '', timestamp, sender, reactions: [], deleted: true });
+      order.push(eventId);
       continue;
     }
-    if (editTarget(event)) continue;
     const message = parseMessage(event, homeserver);
     if (message) {
       byId.set(message.eventId, message);
@@ -334,7 +355,7 @@ const projectMessages = (
     if (!target || redacted.has(event.eventId)) continue;
     const original = byId.get(target);
     const content = event.content['m.new_content'] as Record<string, unknown> | undefined;
-    if (original?.sender === event.sender && typeof content?.body === 'string' && content.body) {
+    if (original?.sender === event.sender && !original.deleted && typeof content?.body === 'string' && content.body) {
       byId.set(original.eventId, {
         ...original,
         body: content.body,
@@ -351,7 +372,7 @@ const projectMessages = (
     }
     const relation = (event.content['m.relates_to'] ?? {}) as Record<string, unknown>;
     const parent = typeof relation.event_id === 'string' ? byId.get(relation.event_id) : undefined;
-    if (parent) {
+    if (parent && !parent.deleted) {
       parent.reactions.push({
         eventId: event.eventId,
         emoji: typeof relation.key === 'string' ? relation.key : '',
@@ -439,7 +460,8 @@ const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | unde
 
 /**
  * The newest non-blank message or call entry among `events` (oldest first), if any. An edit is
- * never one: the message it edits is, with the edits loaded after it applied.
+ * never one: the message it edits is, with the edits loaded after it applied. A deleted message
+ * is not one either: the message before it is.
  */
 const lastMessageOf = (
   events: RawEvent[],
@@ -455,7 +477,7 @@ const lastMessageOf = (
     }
     if (isMessageLike(event.type) && !editTarget(event) && parseMessage(event, homeserver)) {
       const entry = projectMessages(events.slice(index), homeserver, options)[0];
-      if (entry) {
+      if (entry && !entry.deleted) {
         return entry;
       }
     }

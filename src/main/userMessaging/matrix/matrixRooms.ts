@@ -31,6 +31,7 @@ const toRawEvent = (event: MatrixEvent): RawEvent => ({
   timestamp: event.getTs(),
   content: event.getOriginalContent() as Record<string, unknown>,
   redacts: event.event?.redacts,
+  unsigned: event.event?.unsigned,
 });
 
 // The SDK puts our own unsent events (local echoes) into the live timeline
@@ -83,6 +84,7 @@ const fromRoomEvent = (event: MatrixHistoryResponse['chunk'][number]): RawEvent 
   timestamp: event.origin_server_ts,
   content: event.content as Record<string, unknown>,
   redacts: (event as { redacts?: string }).redacts,
+  unsigned: event.unsigned,
 });
 
 const historyPage = (response: MatrixHistoryResponse): { events: RawEvent[]; end?: string } => ({
@@ -98,7 +100,7 @@ async function readReplyContext(client: MatrixClient, roomId: string, eventId: s
     undefined,
     { abortSignal: signal }
   );
-  if (event?.event_id !== eventId || event.room_id !== roomId || event.unsigned?.redacted_because) return [];
+  if (event?.event_id !== eventId || event.room_id !== roomId) return [];
   const replacement: IEvent | undefined = event.unsigned?.['m.relations']?.['m.replace'];
   const original = fromRoomEvent(event);
   return replacement?.room_id === roomId && !replacement.unsigned?.redacted_because
