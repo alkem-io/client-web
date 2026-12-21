@@ -1,3 +1,4 @@
+import { useApolloClient } from '@apollo/client';
 import { createContext, type ReactNode, useLayoutEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import type { SpaceLevel, UrlType } from '@/core/apollo/generated/graphql-schema';
@@ -117,18 +118,30 @@ const UrlResolverContext = createContext<UrlResolverContextValue>(emptyResult);
 
 function UnresolvedRoute({
   resolution,
+  resolvedUrl,
   isAuthenticated,
 }: {
   resolution: NonNullable<NativeRouteResolutionQuery['resolve']>;
+  resolvedUrl: string;
   isAuthenticated: boolean;
 }) {
   const { pathname, search, hash } = useLocation();
   const path = pathname + search + hash;
   const notFound = resolution.state === ResolveState.NotFound;
+  const { cache } = useApolloClient();
   useLayoutEffect(() => {
     setNavigationHistoryError(path);
     if (notFound) log404NotFound({ logToConsole: false });
   }, [path, notFound]);
+  // A not-found answer holds only while it is shown: the URL may be taken later in the same session (an entity
+  // created with the name of a deleted one), so the next visit must ask the server instead of reading this answer.
+  // Dropped quietly: the reads of the route being left must not ask again on their way out.
+  useLayoutEffect(() => {
+    if (!notFound) return;
+    return () => {
+      cache.evict({ id: 'ROOT_QUERY', fieldName: 'resolve', args: { url: resolvedUrl }, broadcast: false });
+    };
+  }, [cache, resolvedUrl, notFound]);
 
   // As legacy: only FORBIDDEN asks an anonymous visitor to sign in; NOT_FOUND redirects to the closest ancestor.
   if (!isAuthenticated && !notFound) return <Navigate to={`${AUTH_REQUIRED_PATH}${buildReturnUrlParam(path)}`} />;
@@ -173,7 +186,7 @@ const UrlResolverProvider = ({ children, withSpacePage }: { children: ReactNode;
     resolution.node?.entityType === 'space' &&
     Boolean(resolution.space);
   if (resolution?.state === ResolveState.NotFound || (resolution?.state === ResolveState.Forbidden && !faceOnlySpace)) {
-    return <UnresolvedRoute resolution={resolution} isAuthenticated={isAuthenticated} />;
+    return <UnresolvedRoute resolution={resolution} resolvedUrl={variables.url} isAuthenticated={isAuthenticated} />;
   }
 
   const value: UrlResolverContextValue = {

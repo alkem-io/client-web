@@ -8,10 +8,17 @@ import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { Error40XBoundary } from '@/core/40XErrorHandler/ErrorBoundary';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
 import { foundationTestData, memberFoundationTestData } from '@/core/foundation/foundationTestData';
-import { NativeFoundationContext } from '@/core/foundation/NativeFoundationProvider';
+import {
+  NativeFoundationContext,
+  NativeFoundationProvider,
+  useNativeFoundation,
+} from '@/core/foundation/NativeFoundationProvider';
 import * as sentryLog from '@/core/logging/sentry/log';
+import { RouteWorkProviders } from '@/core/routing/RouteWorkProviders';
+import { routeResolutionQuery, routeResolutionVariables } from '@/core/routing/routeResolutionQuery';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import { useNativeSubspaces } from '@/domain/space/hooks/useNativeSubspaces';
+import { spaceRoute } from '@/domain/space/routing/spaceRouteDefinitions';
 import { CrdAwareErrorComponent } from '@/main/crdPages/error/CrdAwareErrorComponent';
 import { UrlResolverProvider } from '../UrlResolverProvider';
 import useUrlResolver from '../useUrlResolver';
@@ -302,6 +309,161 @@ describe('native canonical routes', () => {
       consoleError.mockRestore();
       log404.mockRestore();
       captureEvent.mockClear();
+      client.stop();
+    }
+  });
+
+  // A URL name freed by a delete can be taken again in the same session: the earlier not-found answer must not be
+  // what the next visit to that URL renders.
+  test.each([
+    ['an organisation page', false],
+    ['a space page, whose route read is prepared above the lazy page', true],
+  ])('asks again for a URL that resolved not found on an earlier visit (%s)', async (_name, prepared) => {
+    let exists = false;
+    const requests: string[] = [];
+    const client = new ApolloClient({
+      cache: createV2Cache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            if (operation.operationName !== 'NativeRouteResolution') return;
+            requests.push(new URL(operation.variables.url).pathname);
+            const found = { ...resolved('reborn', '/reused'), ancestors: [] };
+            observer.next({
+              data: { resolve: exists ? found : { ...found, state: 'NOT_FOUND', node: null, space: null } },
+            });
+            observer.complete();
+          })
+      ),
+    });
+    function Page() {
+      const { pathname } = useLocation();
+      const page = (
+        <UrlResolverProvider withSpacePage={prepared}>
+          <Probe />
+        </UrlResolverProvider>
+      );
+      return prepared ? (
+        <routeResolutionQuery.Provider variables={routeResolutionVariables(pathname)}>
+          {page}
+        </routeResolutionQuery.Provider>
+      ) : (
+        page
+      );
+    }
+    try {
+      render(
+        <AppProviders authenticated={true}>
+          <ApolloProvider client={client}>
+            <MemoryRouter initialEntries={['/reused']}>
+              <Link to="/elsewhere">away</Link>
+              <Link to="/reused">back</Link>
+              <Routes>
+                <Route path="/elsewhere" element={<main>Elsewhere</main>} />
+                <Route path="*" element={<Page />} />
+              </Routes>
+            </MemoryRouter>
+          </ApolloProvider>
+        </AppProviders>
+      );
+      expect(
+        await screen.findByRole('heading', { name: /page not found|notFound.title/, hidden: true })
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('away'));
+      expect(await screen.findByText('Elsewhere')).toBeVisible();
+      exists = true;
+      fireEvent.click(screen.getByText('back'));
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('"spaceId":"reborn"'));
+      expect(screen.queryByRole('heading', { name: /page not found|notFound.title/, hidden: true })).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(requests).toEqual(['/reused', '/reused']);
+    } finally {
+      client.stop();
+    }
+  });
+
+  // The session's first page shares its route read with the viewer's startup read, and that read is watched again
+  // when the person comes back to the same URL.
+  test('asks again for a not-found URL the session started on, and keeps the viewer', async () => {
+    let exists = false;
+    const requests: string[] = [];
+    const client = new ApolloClient({
+      cache: createV2Cache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            requests.push(operation.operationName);
+            const found = { ...resolved('reborn', '/reused'), ancestors: [] };
+            const resolve = exists ? found : { ...found, state: 'NOT_FOUND', node: null, space: null };
+            const viewer = memberFoundationTestData();
+            observer.next({
+              data:
+                operation.operationName === 'V2SpaceStartup'
+                  ? { ...viewer, resolve }
+                  : operation.operationName === 'NativeRouteResolution'
+                    ? { resolve }
+                    : viewer,
+            });
+            observer.complete();
+          })
+      ),
+    });
+    const signedIn: boolean[] = [];
+    function ViewerProbe() {
+      const { data, loading } = useNativeFoundation();
+      if (!loading) signedIn.push(Boolean(data?.viewer.session.authenticated));
+      return null;
+    }
+    try {
+      render(
+        <CookiesProvider>
+          <GlobalStateProvider>
+            <ApolloProvider client={client}>
+              <MemoryRouter initialEntries={['/reused']}>
+                <NativeFoundationProvider coldSpacePath="/reused">
+                  <RouteWorkProviders
+                    routes={[
+                      { path: '/elsewhere' },
+                      { path: '*', handle: { preparation: { ...spaceRoute, children: [] } } },
+                    ]}
+                  >
+                    <Link to="/elsewhere">away</Link>
+                    <Link to="/reused">back</Link>
+                    <ViewerProbe />
+                    <Routes>
+                      <Route path="/elsewhere" element={<main>Elsewhere</main>} />
+                      <Route
+                        path="*"
+                        element={
+                          <UrlResolverProvider withSpacePage={true}>
+                            <Probe />
+                          </UrlResolverProvider>
+                        }
+                      />
+                    </Routes>
+                  </RouteWorkProviders>
+                </NativeFoundationProvider>
+              </MemoryRouter>
+            </ApolloProvider>
+          </GlobalStateProvider>
+        </CookiesProvider>
+      );
+      expect(
+        await screen.findByRole('heading', { name: /page not found|notFound.title/, hidden: true })
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('away'));
+      expect(await screen.findByText('Elsewhere')).toBeVisible();
+      exists = true;
+      fireEvent.click(screen.getByText('back'));
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('"spaceId":"reborn"'));
+      expect(screen.queryByRole('heading', { name: /page not found|notFound.title/, hidden: true })).toBeNull();
+      expect(signedIn).not.toContain(false);
+      expect(requests.at(-1)).toBe('NativeRouteResolution');
+    } finally {
       client.stop();
     }
   });
