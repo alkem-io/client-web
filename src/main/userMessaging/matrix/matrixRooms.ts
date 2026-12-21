@@ -1,6 +1,7 @@
 import type { IEvent, MatrixClient, MatrixEvent, Room, RoomEvent } from 'matrix-js-sdk';
 import type { IContextResponse } from 'matrix-js-sdk/lib/@types/requests';
 import { Method } from 'matrix-js-sdk/lib/http-api/method';
+import { contentOf } from '@/core/matrix/editRelations';
 import type { RawEvent } from './matrixEvents';
 import { serverNameOf } from './matrixEvents';
 
@@ -29,7 +30,7 @@ const toRawEvent = (event: MatrixEvent): RawEvent => ({
   type: event.getType(),
   sender: event.getSender() ?? '',
   timestamp: event.getTs(),
-  content: event.getOriginalContent() as Record<string, unknown>,
+  content: contentOf(event),
   redacts: event.event?.redacts,
   unsigned: event.event?.unsigned,
 });

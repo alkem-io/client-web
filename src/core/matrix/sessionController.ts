@@ -1,7 +1,9 @@
 import i18n from 'i18next';
+import type { RoomEvent } from 'matrix-js-sdk';
 import { v4 as uuid } from 'uuid';
 import { getActiveClient, setActiveClient, setSessionEstablishing, setSyncState } from './activeClient';
 import { registerActiveSession, unregisterActiveSession } from './activeSession';
+import { rememberEdit } from './editRelations';
 import { matrixSessionFetch, sessionEndpoint } from './nativeMatrixSessionFetch';
 import { ROOM_NAME_NAMESPACE, roomNameGenerator } from './roomNameGenerator';
 import { quietSdkLogging } from './sdkLogging';
@@ -88,6 +90,7 @@ export async function establishSession(
       signal.addEventListener('abort', () => resolve(), { once: true });
     });
     client.on(HttpApiEvent.SessionLoggedOut, stop);
+    client.on('Room.timeline' as RoomEvent.Timeline, rememberEdit);
     // On a wake, abandon a sync that hung and skip the SDK's 2-7 s wait before it reconnects:
     // at once if it is already waiting, otherwise when the abandoned sync fails.
     let retryOnFailure = false;
