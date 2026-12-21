@@ -1,7 +1,8 @@
-import { useApolloClient } from '@apollo/client';
+import { ApolloError, useApolloClient } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useV2UnsubscribePushMutation } from '@/core/apollo/generated-v2/apollo-hooks';
+import { NativeErrorCode } from '@/core/apollo/hooks/nativeErrorWording';
 import { isInvalidSession, isSecondFactorRequired } from '@/core/apollo/v2/isSessionStoreUnavailable';
 import { useRetireV2ForNavigation } from '@/core/apollo/v2/V2ApolloProvider';
 import {
@@ -49,8 +50,10 @@ async function cleanupPushSubscription(
     const subscriptionId = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY);
     let serverReleaseUnconfirmed = false;
     if (subscriptionId) {
-      await unsubscribe(subscriptionId).catch(() => {
-        serverReleaseUnconfirmed = requireServerRelease;
+      await unsubscribe(subscriptionId).catch((error: unknown) => {
+        const alreadyReleased =
+          error instanceof ApolloError && error.graphQLErrors[0]?.extensions?.code === NativeErrorCode.NOT_FOUND;
+        serverReleaseUnconfirmed = requireServerRelease && !alreadyReleased;
       });
     }
     // The cross-user-leak control: a bound device keeps delivering this user's notifications. A token whose bind left
