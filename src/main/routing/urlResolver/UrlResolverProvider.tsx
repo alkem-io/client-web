@@ -135,11 +135,20 @@ function UnresolvedRoute({
   }, [path, notFound]);
   // A not-found answer holds only while it is shown: the URL may be taken later in the same session (an entity
   // created with the name of a deleted one), so the next visit must ask the server instead of reading this answer.
-  // Dropped quietly: the reads of the route being left must not ask again on their way out.
+  // Dropped quietly: the reads of the route being left must not ask again on their way out. A newer answer that a
+  // refresh wrote while this page was shown is kept.
   useLayoutEffect(() => {
     if (!notFound) return;
+    const url = JSON.stringify(resolvedUrl);
     return () => {
-      cache.evict({ id: 'ROOT_QUERY', fieldName: 'resolve', args: { url: resolvedUrl }, broadcast: false });
+      cache.modify({
+        id: 'ROOT_QUERY',
+        broadcast: false,
+        fields: {
+          resolve: (value, { storeFieldName, readField, DELETE }) =>
+            storeFieldName.includes(url) && readField('state', value) === ResolveState.NotFound ? DELETE : value,
+        },
+      });
     };
   }, [cache, resolvedUrl, notFound]);
 

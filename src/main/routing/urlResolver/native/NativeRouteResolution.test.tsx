@@ -384,6 +384,68 @@ describe('native canonical routes', () => {
     }
   });
 
+  // A refresh of the active reads can replace the not-found answer while its page is still shown (the entity was
+  // created meanwhile). Leaving that page must keep the newer answer.
+  test('keeps a newer answer that replaced the not-found one while its page was shown', async () => {
+    let exists = false;
+    const requests: string[] = [];
+    const client = new ApolloClient({
+      cache: createV2Cache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            if (operation.operationName !== 'NativeRouteResolution') return;
+            requests.push(new URL(operation.variables.url).pathname);
+            const found = { ...resolved('reborn', '/reused'), ancestors: [] };
+            observer.next({
+              data: { resolve: exists ? found : { ...found, state: 'NOT_FOUND', node: null, space: null } },
+            });
+            observer.complete();
+          })
+      ),
+    });
+    try {
+      render(
+        <AppProviders authenticated={true}>
+          <ApolloProvider client={client}>
+            <MemoryRouter initialEntries={['/reused']}>
+              <Link to="/elsewhere">away</Link>
+              <Routes>
+                <Route path="/elsewhere" element={<main>Elsewhere</main>} />
+                <Route
+                  path="*"
+                  element={
+                    <UrlResolverProvider>
+                      <Probe />
+                    </UrlResolverProvider>
+                  }
+                />
+              </Routes>
+            </MemoryRouter>
+          </ApolloProvider>
+        </AppProviders>
+      );
+      expect(
+        await screen.findByRole('heading', { name: /page not found|notFound.title/, hidden: true })
+      ).toBeInTheDocument();
+
+      exists = true;
+      await client.refetchQueries({ include: 'active' });
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('"spaceId":"reborn"'));
+
+      fireEvent.click(screen.getByText('away'));
+      expect(await screen.findByText('Elsewhere')).toBeVisible();
+
+      const cached = Object.entries(client.cache.extract().ROOT_QUERY ?? {}).filter(([field]) =>
+        field.startsWith('resolve(')
+      );
+      expect(cached).toEqual([[expect.stringContaining('/reused'), expect.objectContaining({ state: 'OK' })]]);
+      expect(requests).toEqual(['/reused', '/reused']);
+    } finally {
+      client.stop();
+    }
+  });
+
   // The session's first page shares its route read with the viewer's startup read, and that read is watched again
   // when the person comes back to the same URL.
   test('asks again for a not-found URL the session started on, and keeps the viewer', async () => {
