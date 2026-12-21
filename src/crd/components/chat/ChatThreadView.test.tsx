@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ChatMessage, ChatThreadHeader } from './types';
 
@@ -610,14 +610,18 @@ describe('ChatThreadView — deletes', () => {
     expect(screen.getAllByRole('button', { name: 'delete.action' })).toHaveLength(2);
   });
 
-  test('Cancel does not delete; Confirm deletes once', () => {
+  test('Cancel does not delete and returns focus to Delete; Confirm deletes once', async () => {
     const mine = msg(at(14, 9, 0), { content: 'mine', isOwn: true });
     const { onDelete } = renderDeleteThread([mine]);
 
-    fireEvent.click(within(rowFor('mine')).getByRole('button', { name: 'delete.action' }));
+    const deleteButton = within(rowFor('mine')).getByRole('button', { name: 'delete.action' });
+    deleteButton.focus();
+    fireEvent.click(deleteButton);
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'delete.cancel' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(onDelete).not.toHaveBeenCalled();
+    // Focus goes back to the Delete button the dialog was opened from.
+    await waitFor(() => expect(deleteButton).toHaveFocus());
 
     fireEvent.click(within(rowFor('mine')).getByRole('button', { name: 'delete.action' }));
     const dialog = screen.getByRole('alertdialog');

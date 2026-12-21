@@ -166,27 +166,23 @@ export function ChatMessageBubble({
     </button>
   );
 
+  // The Delete button is the dialog's trigger, so focus returns to it when the dialog closes.
   const deleteAction = onDelete && (
-    <>
-      <button
-        type="button"
-        aria-label={t('delete.action')}
-        onClick={() => setConfirmingDelete(true)}
-        className={actionButtonClass}
-      >
-        <Trash2 aria-hidden="true" className="size-4" />
-      </button>
-      <ConfirmationDialog
-        open={confirmingDelete}
-        onOpenChange={setConfirmingDelete}
-        variant="destructive"
-        title={t('delete.confirmTitle')}
-        description={t('delete.confirmBody')}
-        confirmLabel={t('delete.confirm')}
-        cancelLabel={t('delete.cancel')}
-        onConfirm={() => onDelete(message.id)}
-      />
-    </>
+    <ConfirmationDialog
+      open={confirmingDelete}
+      onOpenChange={setConfirmingDelete}
+      trigger={
+        <button type="button" aria-label={t('delete.action')} className={actionButtonClass}>
+          <Trash2 aria-hidden="true" className="size-4" />
+        </button>
+      }
+      variant="destructive"
+      title={t('delete.confirmTitle')}
+      description={t('delete.confirmBody')}
+      confirmLabel={t('delete.confirm')}
+      cancelLabel={t('delete.cancel')}
+      onConfirm={() => onDelete(message.id)}
+    />
   );
 
   const addReactionTrigger = effectiveCanReact && onAddReaction && (

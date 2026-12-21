@@ -129,6 +129,8 @@ type ThreadProps = {
   ) => Promise<boolean | undefined>;
   onAddReaction: (id: string, emoji: string) => void;
   onRemoveReaction: (id: string, e: string) => void;
+  onDelete?: (id: string) => void;
+  messages: { id: string; deleted?: boolean; reactions: unknown[] }[];
   onFollowingChange: (following: boolean) => void;
   hasOlder?: boolean;
   isLoadingOlder?: boolean;
@@ -252,6 +254,22 @@ describe('UnifiedChatPanelConnector', () => {
     await act(async () => reject(new Error('refused')));
 
     expect(notifyMock).toHaveBeenCalledWith('apollo.errors.generic', 'error');
+  });
+
+  it('shows a message as deleted while its deletion is sent, sends it once, and restores it when refused', async () => {
+    let reject: (reason: Error) => void = () => {};
+    removeReaction.mockClear().mockReturnValue(new Promise<void>((_, rej) => (reject = rej)));
+    render(<UnifiedChatPanelConnector />);
+
+    act(() => threadProps.onDelete?.('m1'));
+    expect(threadProps.messages[0]).toMatchObject({ id: 'm1', deleted: true, reactions: [] });
+    act(() => threadProps.onDelete?.('m1'));
+    expect(removeReaction).toHaveBeenCalledExactlyOnceWith('m1');
+
+    await act(async () => reject(new Error('refused')));
+    expect(notifyMock).toHaveBeenCalledWith('apollo.errors.generic', 'error');
+    expect(threadProps.messages[0]).toMatchObject({ id: 'm1', reactions: [{ id: 'r1' }] });
+    expect(threadProps.messages[0].deleted).toBeUndefined();
   });
 });
 

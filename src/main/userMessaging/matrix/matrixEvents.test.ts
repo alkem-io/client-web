@@ -323,6 +323,39 @@ describe('deleted messages', () => {
     ]);
   });
 
+  it('shows no deleted message for a stripped edit until the message it edits is loaded, then one in its place', () => {
+    const original = stripped();
+    const before = text('before');
+    const edit = stripped();
+    const newer = [edit, text('after'), redaction(original)];
+    const deletedIds = (events: RawEvent[]) =>
+      projectMessages(events, HS).flatMap(message => (message.deleted ? [message.eventId] : []));
+    expect(deletedIds(newer)).toEqual([]);
+    expect(deletedIds([original, before, ...newer])).toEqual([original.eventId]);
+  });
+
+  it('keeps a stripped message deleted when its sender later removes a reaction', () => {
+    const target = stripped();
+    const reaction = event('m.reaction', {
+      'm.relates_to': { rel_type: 'm.annotation', event_id: '$elsewhere', key: '👍' },
+    });
+    const messages = projectMessages([reaction, target, text('after'), redaction(reaction)], HS);
+    expect(messages.map(({ eventId, deleted }) => ({ eventId, deleted }))).toEqual([
+      { eventId: target.eventId, deleted: true },
+      { eventId: expect.any(String), deleted: undefined },
+    ]);
+  });
+
+  it('keeps a stripped message deleted when its sender later deletes a newer message', () => {
+    const target = stripped();
+    const newer = text('newer');
+    const messages = projectMessages([target, newer, redaction(newer)], HS);
+    expect(messages.map(({ eventId, deleted }) => ({ eventId, deleted }))).toEqual([
+      { eventId: target.eventId, deleted: true },
+      { eventId: newer.eventId, deleted: true },
+    ]);
+  });
+
   it('a deleted media message has no attachment', () => {
     const image = event('m.room.message', {
       msgtype: 'm.image',

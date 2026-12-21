@@ -313,22 +313,31 @@ const projectMessages = (
   // Calls and messages in event order; a message is kept by id so a later edit replaces it in place.
   const order: (ParsedMessage | string)[] = [];
   const byId = new Map<string, ParsedMessage>();
+  const redactions = events.filter(event => event.type === EVENT_REDACTION);
+  const targetOf = (redaction: RawEvent) => redaction.redacts ?? redaction.content.redacts;
   // When each loaded redaction was sent, by the event it redacts.
-  const redacted = new Map(
-    events
-      .filter(event => event.type === EVENT_REDACTION)
-      .map(event => [event.redacts ?? event.content.redacts, event.timestamp])
-  );
-  // The server strips a deleted message's edits along with it. Such an edit sits between an older message of its
-  // sender and that message's redaction; any other stripped message was deleted by a redaction not loaded.
+  const redacted = new Map(redactions.map(redaction => [targetOf(redaction), redaction.timestamp]));
+  const loaded = new Map(events.map(event => [event.eventId, event]));
+  // The server strips a deleted message's edits along with it, and a stripped edit no longer says what it edits.
+  // It is told by its sender deleting another message after it: an older one of theirs, or one not loaded (older
+  // than the events loaded). Any other stripped message was deleted by a redaction not loaded.
   const isStrippedEdit = (event: RawEvent) =>
-    events.some(
-      other =>
-        isMessageLike(other.type) &&
-        other.sender === event.sender &&
-        other.timestamp < event.timestamp &&
-        (redacted.get(other.eventId) ?? Number.NEGATIVE_INFINITY) > event.timestamp
-    );
+    redactions.some(redaction => {
+      const target = targetOf(redaction);
+      if (
+        typeof target !== 'string' ||
+        target === event.eventId ||
+        redaction.sender !== event.sender ||
+        redaction.timestamp <= event.timestamp
+      ) {
+        return false;
+      }
+      const original = loaded.get(target);
+      return (
+        !original ||
+        (isMessageLike(original.type) && original.sender === event.sender && original.timestamp < event.timestamp)
+      );
+    });
 
   for (const [index, event] of events.entries()) {
     const call = withCalls ? callEntryOf(event, events.slice(index + 1), now, inGroup) : undefined;

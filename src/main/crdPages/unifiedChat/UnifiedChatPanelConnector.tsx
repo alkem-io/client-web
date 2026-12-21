@@ -49,6 +49,7 @@ import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
 import { useActorProfiles } from '@/main/userMessaging/matrix/useActorProfiles';
 import { useOwnStatusMessage } from '@/main/userMessaging/matrix/useMatrixPresence';
 import { useShowOnlinePreference } from '@/main/userMessaging/matrix/useShowOnlinePreference';
+import type { ConversationMessage } from '@/main/userMessaging/models';
 import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
 import { useChatSound } from '@/main/userMessaging/useChatSound';
 import { useConversationMessages } from '@/main/userMessaging/useConversationMessages';
@@ -80,6 +81,19 @@ type UnifiedChatPanelConnectorProps = {
   /** Sync has stayed lost past the notice delay (computed by the always-mounted launcher). */
   connectionLost?: boolean;
 };
+
+/** A message as it shows once deleted: in its place, with nothing of what it said. */
+const asDeleted = (message: ConversationMessage): ConversationMessage => ({
+  ...message,
+  message: '',
+  formattedBody: undefined,
+  mentions: undefined,
+  reactions: [],
+  attachments: [],
+  replyTo: undefined,
+  editedAt: undefined,
+  deleted: true,
+});
 
 /**
  * The conversation list with each unsent draft in place of its conversation's last message. The drafts are
@@ -229,6 +243,8 @@ export const UnifiedChatPanelConnector = ({
   const { searchMentions } = useMentionableContributors(mentionRoom);
   // The conversation whose last send was stopped because a mention in it is not a picked actor.
   const [unresolvedMentionIn, setUnresolvedMentionIn] = useState<string>();
+  // A message being deleted shows as deleted until sync brings its redaction, so it offers no second Delete.
+  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(new Set());
   // The store shows a pin or mute at once and takes it back if the write fails.
   const handleToggleTag = (id: string, tag: 'Pin' | 'Mute') => {
     const conversation = conversations.find(item => item.id === id);
@@ -347,8 +363,9 @@ export const UnifiedChatPanelConnector = ({
       }
     : undefined;
 
-  const loadedMessages = new Map(rawMessages.map(message => [message.id, message]));
-  let chatMessages = rawMessages.map(message =>
+  const shownMessages = rawMessages.map(message => (deletingIds.has(message.id) ? asDeleted(message) : message));
+  const loadedMessages = new Map(shownMessages.map(message => [message.id, message]));
+  let chatMessages = shownMessages.map(message =>
     mapMessageToChatMessage(message, { currentUserId, loadedMessages, replyPreviews })
   );
   if (isGuidanceThread && selectedConversation) {
@@ -393,7 +410,13 @@ export const UnifiedChatPanelConnector = ({
   };
 
   const onDeleteMessage = (messageId: string) => {
-    handleRedact(messageId)?.catch(notifyMatrixFailed);
+    const redaction = deletingIds.has(messageId) ? undefined : handleRedact(messageId);
+    if (!redaction) return;
+    setDeletingIds(ids => new Set(ids).add(messageId));
+    redaction.catch(() => {
+      setDeletingIds(ids => new Set([...ids].filter(id => id !== messageId)));
+      notifyMatrixFailed();
+    });
   };
 
   // Promise chains rather than `try`/`finally`: React Compiler skips a component that has one.

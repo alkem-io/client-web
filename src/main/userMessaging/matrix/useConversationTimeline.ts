@@ -191,6 +191,10 @@ const useConversationTimeline = (
                   ] as const
               )
           : []),
+        // A parent is the message replied to, never an edit: stripped, it was deleted.
+        ...quotes
+          .filter(quote => missing.has(quote.eventId) && quote.unsigned?.redacted_because)
+          .map(quote => [quote.eventId, { deleted: true }] as const),
       ]);
     };
     refreshRef.current = refresh;

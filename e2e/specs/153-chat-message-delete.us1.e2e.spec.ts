@@ -16,12 +16,10 @@ import { LoginPage } from '../fixtures/loginPage';
  *  - The chat list no longer shows the deleted text as the last message (it shows the message before it).
  *  - Deleting tells no one: no unread badge, no sound (HTMLMediaElement.play calls counted, with a control send
  *    that does play), no mail (optional E2E_MAIL_URL), and the sender sends nothing besides the redaction.
- *  - Someone else's message offers no Delete, in the sender's and the other members' views. A raw redaction of it
- *    by another member is sent and its answer recorded (not asserted: the room's power levels decide it).
+ *  - Someone else's message offers no Delete, in the sender's and the other members' views.
  *
  * Every message text carries a per-run token, so the walk can run again against the same accounts.
- * Raw Matrix requests (/context fillers, the other-member redaction probe) run from the signed-in page with the session header the
- * client sent.
+ * Raw Matrix requests (/context fillers) run from the signed-in page with the session header the client sent.
  *
  * Headless by default (root playwright.config.ts, UI_HEADLESS unset or true); never run headed. Needs a live
  * stack and three accounts that can chat with each other (verified Kratos identities, English, used by no
@@ -255,7 +253,6 @@ let third: Session;
 const TARGET = text('delete me please');
 const KEEP = text('keep me');
 const REPLY = text('a reply to it');
-const NOT_YOURS = text('not yours to delete');
 const ids: Record<Kind, { target: string; keep: string; reply: string }> = {
   direct: { target: '', keep: '', reply: '' },
   group: { target: '', keep: '', reply: '' },
@@ -347,32 +344,7 @@ test('Delete is offered on my own messages only', async () => {
   }
   log('AC1', seen.filter(s => s.includes("own")).join('; '));
 
-  // The check is about the client: it offers no Delete on someone else's message (asserted above). What the server does
-  // with a raw redaction of it by another member is recorded, not asserted: the room's Matrix power levels decide
-  // it, and a server-go change is out of scope here.
-  const probes: string[] = [];
-  for (const kind of KINDS) {
-    const [peer, who] = kind === DIRECT ? [reader, 'reader'] : [third, 'third'];
-    await open.sender(kind);
-    const probeId = await send(sender.page, NOT_YOURS);
-    if (peer === reader) await open.reader(kind);
-    else await open.third();
-    await expect(rowById(peer.page, probeId)).toBeVisible();
-    await hover(peer.page, rowById(peer.page, probeId));
-    await expect(deleteButton(rowById(peer.page, probeId))).toHaveCount(0);
-    const room = roomPathOf(sender, NOT_YOURS);
-    const levels = await rawMatrix(peer, 'GET', `${room}/state/m.room.power_levels/`);
-    const raw = await rawMatrix(peer, 'PUT', `${room}/redact/${encodeURIComponent(probeId)}/us1-probe-${kind}-${RUN}`, {});
-    await peer.page.waitForTimeout(3_000);
-    const shown = ((await rowById(sender.page, probeId).textContent()) ?? '').trim();
-    await evidence(sender.page, `AC8-${kind}-after-raw-peer-redaction`);
-    probes.push(
-      `${kind}: ${who}'s raw PUT redact of the sender's '${NOT_YOURS}' -> ${raw.status} ${JSON.stringify(raw.json)}; power levels ${JSON.stringify(levels.json)}; sender's row then reads '${shown}'`
-    );
-    // The next kind's probe finds its own send.
-    sender.requests = sender.requests.filter(r => !r.body.includes(NOT_YOURS));
-  }
-  log('AC8', `${seen.join('; ')}; server probe (recorded): ${probes.join('; ')}`);
+  log('AC8', seen.join('; '));
 });
 
 test('confirm first; then everyone sees the placeholder, live and after reload; replies stay', async () => {

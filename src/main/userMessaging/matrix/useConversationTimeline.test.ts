@@ -184,6 +184,33 @@ describe('useConversationTimeline', () => {
     expect(result.current.messages.map(({ eventId, body }) => [eventId, body])).toEqual([['$0', 'reply']]);
   });
 
+  it('quotes a stripped parent as deleted though its sender later deleted another message', async () => {
+    const { client, room } = makeClient(2, 2);
+    const [reply, redaction] = room.getLiveTimeline().getEvents();
+    reply.getOriginalContent = () => ({
+      msgtype: 'm.text',
+      body: 'reply',
+      'm.relates_to': { 'm.in_reply_to': { event_id: '$old' } },
+    });
+    redaction.getType = () => 'm.room.redaction';
+    redaction.getOriginalContent = () => ({ redacts: '$unloaded' });
+    const authedRequest = vi.fn().mockResolvedValue({
+      event: {
+        room_id: matrixRoomId,
+        event_id: '$old',
+        type: 'm.room.message',
+        sender: `@a:${HS}`,
+        origin_server_ts: 0,
+        content: {},
+        unsigned: { redacted_because: { type: 'm.room.redaction', content: {} } },
+      },
+    });
+    harness.client = { ...client, http: { authedRequest } };
+    const { result } = renderHook(() => useConversationTimeline(roomId));
+    await waitFor(() => expect(authedRequest).toHaveBeenCalledOnce());
+    await waitFor(() => expect(result.current.replyPreviews?.get('$old')).toEqual({ deleted: true }));
+  });
+
   it('shows an acknowledged send before sync and replaces it with one canonical event', async () => {
     const consoleError = vi.spyOn(console, 'error');
     const { client } = makeClient(0, 0);
