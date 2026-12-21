@@ -203,8 +203,10 @@ const replyToOf = (
     const id = message.replyTo.eventId;
     const preview = replyPreviews?.get(id);
     if (preview === null) return { id, isLoading: true };
-    return preview === undefined ? { id, isMissing: true } : { id, excerpt: preview.excerpt };
+    if (preview === undefined) return { id, isMissing: true };
+    return preview.deleted ? { id, isDeleted: true } : { id, excerpt: preview.excerpt };
   }
+  if (parent.deleted) return { id: parent.id, isDeleted: true };
   return {
     id: parent.id,
     authorName: parent.sender?.displayName,
@@ -238,6 +240,7 @@ export const mapMessageToChatMessage = (message: ConversationMessage, options: M
   call: chatCallOf(message, options.currentUserId),
   replyTo: replyToOf(message, options),
   editedAtMs: message.editedAt,
+  deleted: message.deleted,
 });
 
 /** Sentinel id for the synthetic Guidance introduction message. */

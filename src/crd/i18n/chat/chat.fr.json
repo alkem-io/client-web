@@ -133,6 +133,14 @@
     "edited": "Modifié",
     "editedAt": "Modifié {{time}}"
   },
+  "delete": {
+    "action": "Supprimer",
+    "confirmTitle": "Supprimer ce message ?",
+    "confirmBody": "Il sera supprimé pour tous les participants de cette discussion. Cette action est irréversible.",
+    "confirm": "Supprimer",
+    "cancel": "Annuler",
+    "deleted": "Message supprimé"
+  },
   "sendConfirmation": {
     "title": "Message envoyé",
     "description": "Votre message a été envoyé sous forme de discussion privée.",

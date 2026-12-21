@@ -219,6 +219,21 @@ describe('mapMessageToChatMessage — replies', () => {
       excerpt: 'edited context',
     });
   });
+
+  it('quotes a deleted parent as deleted, without its author or text, loaded or not', () => {
+    const reply = message('r1', { replyTo: { eventId: '$parent' } });
+    const loaded = {
+      currentUserId: ME,
+      loadedMessages: new Map([['$parent', message('$parent', { deleted: true })]]),
+    };
+    expect(mapMessageToChatMessage(reply, loaded).replyTo).toEqual({ id: '$parent', isDeleted: true });
+    const fromContext = {
+      currentUserId: ME,
+      loadedMessages: new Map(),
+      replyPreviews: new Map([['$parent', { deleted: true }]]),
+    };
+    expect(mapMessageToChatMessage(reply, fromContext).replyTo).toEqual({ id: '$parent', isDeleted: true });
+  });
 });
 
 describe('the html form of a message', () => {

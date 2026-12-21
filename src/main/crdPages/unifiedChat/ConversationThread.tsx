@@ -80,13 +80,15 @@ export function ConversationThread({
     setReplyToEventId(messageId);
   };
   const replyEnabled = Boolean(canReply) && files.attachments.length === 0;
-  // A message that has gone from the thread is no longer replied to.
-  const replyTarget = replyEnabled ? shown.find(message => message.id === replyToEventId) : undefined;
+  // A message that has gone from the thread, or was deleted, is no longer replied to.
+  const replyTarget = replyEnabled
+    ? shown.find(message => message.id === replyToEventId && !message.deleted)
+    : undefined;
   // The edited text is held apart from the conversation draft, which it never overwrites.
   // `initial` is the draft the edit started from, to tell an edit that changes nothing.
   const [editing, setEditing] = useState<{ id: string; text: string; initial: string }>();
-  // A message that has gone from the thread is no longer edited.
-  const editTarget = editing && shown.find(message => message.id === editing.id);
+  // A message that has gone from the thread, or was deleted, is no longer edited.
+  const editTarget = editing && shown.find(message => message.id === editing.id && !message.deleted);
   const chooseEdit = (messageId: string) => {
     chooseReply(undefined);
     const message = shown.find(candidate => candidate.id === messageId);

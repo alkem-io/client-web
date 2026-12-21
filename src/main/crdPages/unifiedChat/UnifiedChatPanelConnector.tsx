@@ -203,7 +203,7 @@ export const UnifiedChatPanelConnector = ({
   // Not inline in the thread's props: the thread's rows are memoized on it, and the props are rebuilt on every render.
   const handleFollowingChange = (following: boolean) =>
     setScrolledUpIn(following ? null : (selectedConversationId ?? null));
-  const { isSending, handleSendMessage, handleAddReaction, handleRemoveReaction, handleLeaveGroup, clearGuidance } =
+  const { isSending, handleSendMessage, handleAddReaction, handleRedact, handleLeaveGroup, clearGuidance } =
     useUnifiedConversationView(selectedConversation ?? null, isReadingOlder ? null : readUpToEventId);
 
   const groupSettings = useGroupSettings(selectedConversation?.id, selectedConversation?.members ?? [], {
@@ -388,8 +388,12 @@ export const UnifiedChatPanelConnector = ({
     const raw = rawMessages.find(message => message.id === messageId);
     const reaction = raw?.reactions.find(item => item.emoji === emoji && item.sender?.id === currentUserId);
     if (reaction) {
-      handleRemoveReaction(reaction.id)?.catch(notifyMatrixFailed);
+      handleRedact(reaction.id)?.catch(notifyMatrixFailed);
     }
+  };
+
+  const onDeleteMessage = (messageId: string) => {
+    handleRedact(messageId)?.catch(notifyMatrixFailed);
   };
 
   // Promise chains rather than `try`/`finally`: React Compiler skips a component that has one.
@@ -682,6 +686,7 @@ export const UnifiedChatPanelConnector = ({
             onDraftChange={() => setUnresolvedMentionIn(undefined)}
             onAddReaction={onAddReaction}
             onRemoveReaction={onRemoveReaction}
+            onDelete={selectedConversation && !isGuidanceThread ? onDeleteMessage : undefined}
             onCallBack={callBack}
           />
         ) : (

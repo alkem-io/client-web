@@ -107,7 +107,7 @@ const view = {
   isSending: false,
   handleSendMessage: vi.fn(),
   handleAddReaction: () => addReaction,
-  handleRemoveReaction: removeReaction,
+  handleRedact: removeReaction,
   handleLeaveGroup: vi.fn(),
   clearGuidance: vi.fn(),
 };

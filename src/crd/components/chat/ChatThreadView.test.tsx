@@ -572,3 +572,72 @@ describe('ChatThreadView — edits', () => {
     expect(rowFor('plain one')).not.toHaveTextContent('edit.editedAt');
   });
 });
+
+describe('ChatThreadView — deletes', () => {
+  const photo = { displayName: 'photo.png', mimeType: 'image/png', url: 'https://example.test/photo.png' };
+  const deleteButtonIn = (row: HTMLElement) => within(row).queryByRole('button', { name: 'delete.action' });
+  const renderDeleteThread = (messages: ChatMessage[]) => {
+    const onDelete = vi.fn();
+    render(
+      <ChatThreadView
+        conversation={direct}
+        messages={messages}
+        messagesLoading={false}
+        locale="en-GB"
+        canReact={true}
+        onAddReaction={vi.fn()}
+        onReply={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={onDelete}
+      />
+    );
+    return { onDelete };
+  };
+
+  test('offers Delete only on own sent messages, attachments included', () => {
+    renderDeleteThread([
+      msg(at(14, 9, 0), { content: 'mine', isOwn: true }),
+      msg(at(14, 9, 1), { content: 'theirs' }),
+      msg(at(14, 9, 2), { content: 'mine with a file', isOwn: true, attachments: [photo] }),
+      msg(at(14, 9, 3), { content: 'mine on its way', isOwn: true, isPending: true }),
+      msg(at(14, 9, 4), { content: '', isOwn: true, call: { kind: 'call' } }),
+    ]);
+    expect(deleteButtonIn(rowFor('mine'))).toBeInTheDocument();
+    expect(deleteButtonIn(rowFor('theirs'))).not.toBeInTheDocument();
+    expect(deleteButtonIn(rowFor('mine with a file'))).toBeInTheDocument();
+    expect(deleteButtonIn(rowFor('mine on its way'))).not.toBeInTheDocument();
+    expect(deleteButtonIn(screen.getByTestId('chat-call-row'))).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'delete.action' })).toHaveLength(2);
+  });
+
+  test('Cancel does not delete; Confirm deletes once', () => {
+    const mine = msg(at(14, 9, 0), { content: 'mine', isOwn: true });
+    const { onDelete } = renderDeleteThread([mine]);
+
+    fireEvent.click(within(rowFor('mine')).getByRole('button', { name: 'delete.action' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'delete.cancel' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(onDelete).not.toHaveBeenCalled();
+
+    fireEvent.click(within(rowFor('mine')).getByRole('button', { name: 'delete.action' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('delete.confirmTitle');
+    expect(dialog).toHaveTextContent('delete.confirmBody');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'delete.confirm' }));
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith(mine.id);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  test('a deleted message shows a placeholder with no actions', () => {
+    renderDeleteThread([msg(at(14, 9, 0), { content: '', isOwn: true, deleted: true })]);
+    const row = screen.getByText('delete.deleted').closest('[data-chat-message]') as HTMLElement;
+    expect(within(row).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  test('a reply to a deleted message says so in its quote', () => {
+    renderDeleteThread([msg(at(14, 9, 0), { content: 'my reply', replyTo: { id: 'gone', isDeleted: true } })]);
+    const row = rowFor('my reply');
+    expect(within(row).getByText('delete.deleted')).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /reply.inReplyTo/ })).not.toBeInTheDocument();
+  });
+});

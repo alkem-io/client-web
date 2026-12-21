@@ -133,6 +133,14 @@
     "edited": "Edited",
     "editedAt": "Edited {{time}}"
   },
+  "delete": {
+    "action": "Delete",
+    "confirmTitle": "Delete this message?",
+    "confirmBody": "It will be removed for everyone in this chat. This cannot be undone.",
+    "confirm": "Delete",
+    "cancel": "Cancel",
+    "deleted": "Message deleted"
+  },
   "sendConfirmation": {
     "title": "Message sent",
     "description": "Your message has been sent as a private chat.",

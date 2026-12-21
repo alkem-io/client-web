@@ -551,6 +551,20 @@ describe('edits', () => {
     expect(send).toHaveBeenCalledExactlyOnceWith('next', undefined, undefined);
   });
 
+  it('deleting the message being edited or replied to ends that mode', () => {
+    const deleted = (target: ChatMessage) => ({ ...target, content: '', deleted: true });
+    const { rerender } = renderThread();
+    act(() => renderedView().onEdit?.('$hello'));
+    rerender({ messages: [deleted(messages[0]), messages[1]] });
+    expect(renderedView().editTarget).toBeUndefined();
+    expect(renderedView().draft).toBe('unsent');
+
+    act(() => renderedView().onReply?.('$other'));
+    expect(renderedView().replyTarget?.id).toBe('$other');
+    rerender({ messages: [messages[0], deleted(messages[1])] });
+    expect(renderedView().replyTarget).toBeUndefined();
+  });
+
   it('offers Edit exactly when Reply is offered', () => {
     const { rerender } = renderThread();
     expect(renderedView().onEdit).toBeDefined();
