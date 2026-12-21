@@ -96,7 +96,7 @@ describe('the group name field, wired to the group settings', () => {
           searchQuery={settings.searchQuery}
           onSearchChange={settings.onSearchChange}
           searchResults={[]}
-          onAddMember={vi.fn()}
+          onAddMember={settings.onAddMember}
           onRemoveMember={settings.onRemoveMember}
           onLeaveGroup={vi.fn()}
           onSave={settings.onSave}
@@ -191,6 +191,17 @@ describe('the group name field, wired to the group settings', () => {
     expect(screen.getByLabelText('group.nameLabel')).toHaveAttribute('readonly');
     expect(screen.queryByRole('button', { name: 'group.save' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'group.removeMemberAria' })).not.toBeInTheDocument();
+  });
+
+  test('shows Add people only when the member reaches the invite level', async () => {
+    getContent.mockReturnValue({ users_default: 0, invite: 50 });
+    render(<Wired displayName="Team" avatarUrl="" />);
+    await press('open settings');
+    expect(screen.queryByRole('textbox', { name: 'group.addPlaceholder' })).not.toBeInTheDocument();
+
+    getContent.mockReturnValue({ users: { [client.getUserId()]: 50 }, invite: 50 });
+    await act(async () => on.mock.calls.find(([event]) => event === 'RoomState.update')?.[1]());
+    expect(screen.getByRole('textbox', { name: 'group.addPlaceholder' })).toBeVisible();
   });
 
   test('retains the edited name until it is discarded after rename permission is lost', async () => {
