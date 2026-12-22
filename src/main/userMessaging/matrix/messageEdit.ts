@@ -23,9 +23,9 @@ export const editDraftOf = (body: string, formattedBody: string | undefined, men
  * content, and at the top level only the people it mentions for the first time: Matrix tells those, and
  * never tells anyone twice.
  */
-export const editContentOf = <T extends RoomMessageTextEventContent>(
+export const editContentOf = (
   eventId: string,
-  newContent: T,
+  newContent: RoomMessageTextEventContent,
   alreadyMentioned: readonly string[] = []
 ) => {
   const newlyMentioned = newContent['m.mentions']?.user_ids?.filter(userId => !alreadyMentioned.includes(userId)) ?? [];

@@ -25,9 +25,7 @@ type CommentThreadProps = CommentsContainerData & {
   onMessageContributor?: ComponentProps<typeof CommentItem>['onMessageContributor'];
 };
 
-type CommentEditorProps = ComponentProps<typeof CommentInput> & { onCancel: () => void };
-
-function CommentEditor({ onCancel, ...inputProps }: CommentEditorProps) {
+function CommentEditor({ onCancel, ...inputProps }: ComponentProps<typeof CommentInput> & { onCancel: () => void }) {
   const { t } = useTranslation('crd-space');
   const editorRef = useRef<HTMLDivElement | null>(null);
   const { disabled } = inputProps;
@@ -124,7 +122,7 @@ export function CommentThread({
 
   const startEdit = (commentId: string) => {
     // An edit being saved keeps its editor until the save settles.
-    if (editingCommentId && editInputProps?.disabled) return;
+    if (editInputProps?.disabled) return;
     setEditTarget(commentId);
   };
 

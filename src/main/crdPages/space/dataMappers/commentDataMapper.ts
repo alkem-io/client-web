@@ -102,7 +102,7 @@ export function mapRoomToCommentData(
       reactions: mapReactions(message.reactions, currentUserId),
       attachments: mapMessageAttachments(message.attachments, room?.attachmentBucketId),
       canDelete,
-      canEdit: Boolean(mayEdit) && isOwn && !message.attachments?.length,
+      canEdit: mayEdit && isOwn && !message.attachments?.length,
       editedAt: message.editedAt ? formatTimeElapsed(new Date(message.editedAt), t, 'long') : undefined,
     };
   });
