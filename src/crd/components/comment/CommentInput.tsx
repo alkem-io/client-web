@@ -40,6 +40,8 @@ import type { CommentAuthor, ComposerAttachment, CrdMentionSearch, CrdMentionSug
 
 type CommentInputProps = {
   currentUser?: CommentAuthor;
+  /** Leaves out the avatar, where the composer already sits beside its author's. */
+  hideAvatar?: boolean;
   onSubmit: (content: string) => void;
   /**
    * A send is in flight (or the composer is otherwise busy). The textarea is
@@ -185,6 +187,7 @@ const mentionStyle: CSSProperties = {
 
 export function CommentInput({
   currentUser,
+  hideAvatar = false,
   onSubmit,
   disabled,
   maxLength = 2000,
@@ -341,6 +344,8 @@ export function CommentInput({
     if (!textarea) return;
 
     textarea.focus({ preventScroll: true });
+    // A prefilled text is continued at its end.
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [autoFocus]);
 
@@ -422,10 +427,12 @@ export function CommentInput({
 
   return (
     <div className="flex gap-3">
-      <Avatar className="h-8 w-8 shrink-0">
-        {currentUser?.avatarUrl && <AvatarImage src={currentUser.avatarUrl} alt={currentUser.name} />}
-        <AvatarFallback className="text-caption">{currentUser?.name?.charAt(0) ?? '?'}</AvatarFallback>
-      </Avatar>
+      {!hideAvatar && (
+        <Avatar className="h-8 w-8 shrink-0">
+          {currentUser?.avatarUrl && <AvatarImage src={currentUser.avatarUrl} alt={currentUser.name} />}
+          <AvatarFallback className="text-caption">{currentUser?.name?.charAt(0) ?? '?'}</AvatarFallback>
+        </Avatar>
+      )}
 
       {/* biome-ignore lint/a11y/noStaticElementInteractions: drop/paste wrapper — the keyboard path is the attach button, and pastes come from the textarea inside */}
       <div

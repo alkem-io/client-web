@@ -19,6 +19,7 @@ import { CalloutWhiteboardContributionPreview } from '@/crd/components/callout/C
 import { ShareButton } from '@/crd/components/common/ShareButton';
 import { ContributionLinkList } from '@/crd/components/contribution/ContributionLinkList';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
+import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
 import { formatRelativeFromNow } from '@/crd/lib/dateTimeFormat';
 import { Button } from '@/crd/primitives/button';
@@ -387,6 +388,17 @@ function CalloutDetailDialogLayer({
   // any dialog it spawns (edit, delete, share) at z-[120] so it clears both.
   const elevatedDialog = elevated ? { overlayClassName: 'z-[110]', contentClassName: 'z-[110]' } : {};
   const elevatedNested = elevated ? { overlayClassName: 'z-[120]', contentClassName: 'z-[120]' } : {};
+  const [hasUnsavedComment, setHasUnsavedComment] = useState(false);
+  // The feed keeps this connector mounted while its dialog is closed, so discarding remounts the comments to clear them.
+  const [discardCount, setDiscardCount] = useState(0);
+  const { handleOpenChange, requestClose, guardElement } = useDialogCloseGuard({
+    isDirty: hasUnsavedComment,
+    onClose: () => {
+      if (hasUnsavedComment) setDiscardCount(count => count + 1);
+      onOpenChange(false);
+    },
+    ...elevatedNested,
+  });
   // A task's focused dialog has no trigger, so focus would drop to the page
   // body on close: send it back to where it was when the dialog opened — the
   // task that was clicked, or the dialog beneath when nothing was (a deep link).
@@ -929,7 +941,7 @@ function CalloutDetailDialogLayer({
           // In focused mode the preview IS the dialog (no grid to fall back to),
           // so its close control closes the whole dialog.
           if (elevated) {
-            onOpenChange(false);
+            requestClose();
             return;
           }
           setPostContributionId(undefined);
@@ -1037,7 +1049,7 @@ function CalloutDetailDialogLayer({
         // is a useful landing spot and stays.
         onUpdated={() => {
           if (elevated) {
-            onOpenChange(false);
+            requestClose();
           }
         }}
         // Deleting the post must clear the inline preview too — otherwise the
@@ -1140,7 +1152,7 @@ function CalloutDetailDialogLayer({
       <>
         <CalloutDetailDialog
           open={open}
-          onOpenChange={onOpenChange}
+          onOpenChange={handleOpenChange}
           {...elevatedDialog}
           {...restoreFocusToOpener}
           focusedPost={elevated && isPostSelected}
@@ -1190,11 +1202,12 @@ function CalloutDetailDialogLayer({
   return (
     <>
       <CalloutCommentsConnector
-        key={activeCommentsRoomId}
+        key={`${activeCommentsRoomId}:${discardCount}`}
         roomId={activeCommentsRoomId}
         roomData={activeRoomData}
         open={open && !postEditOpen && (activeCommentsEnabled || Boolean(activeRoomData?.messagesCount))}
         onMessageContributor={onMessageContributor}
+        onUnsavedTextChange={setHasUnsavedComment}
         // In the focused-task dialog on a board (elevated, z-[110]) the comment
         // delete-confirmation would otherwise open behind it and block the UI —
         // lift it to the same nested tier as the dialog's other confirmations.
@@ -1204,7 +1217,7 @@ function CalloutDetailDialogLayer({
         {({ thread, commentInput, commentCount }) => (
           <CalloutDetailDialog
             open={open}
-            onOpenChange={onOpenChange}
+            onOpenChange={handleOpenChange}
             {...elevatedDialog}
             {...restoreFocusToOpener}
             focusedPost={elevated && isPostSelected}
@@ -1240,6 +1253,7 @@ function CalloutDetailDialogLayer({
           />
         )}
       </CalloutCommentsConnector>
+      {guardElement}
       {signedCopiesDialog}
       {whiteboardOverlay}
       {documentOverlay}

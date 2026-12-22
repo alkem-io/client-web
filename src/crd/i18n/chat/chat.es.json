@@ -133,6 +133,14 @@
     "edited": "Editado",
     "editedAt": "Editado {{time}}"
   },
+  "delete": {
+    "action": "Eliminar",
+    "confirmTitle": "¿Eliminar este mensaje?",
+    "confirmBody": "Se eliminará para todos en este chat. Esta acción no se puede deshacer.",
+    "confirm": "Eliminar",
+    "cancel": "Cancelar",
+    "deleted": "Mensaje eliminado"
+  },
   "sendConfirmation": {
     "title": "Mensaje enviado",
     "description": "Tu mensaje se ha enviado como un chat privado.",

@@ -1,6 +1,8 @@
 import { Loader2 } from 'lucide-react';
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { claimEscape } from '@/crd/lib/claimEscape';
+import { Button } from '@/crd/primitives/button';
 import { CommentInput } from './CommentInput';
 import { CommentItem } from './CommentItem';
 import type { CommentData, CommentsContainerData, CrdMentionSearch } from './types';
@@ -14,8 +16,60 @@ type CommentThreadProps = CommentsContainerData & {
   replyInputProps?: Partial<ComponentProps<typeof CommentInput>>;
   /** Ignores reply open/close toggles, e.g. while a reply is being sent. */
   replyTogglesLocked?: boolean;
+  /** Saves an edited text. The editor closes when this resolves `true` and stays open, with its text, on `false`. */
+  onEdit?: (commentId: string, content: string) => Promise<boolean>;
+  /** Called when the editor opens or closes, with the edited comment's id or undefined. */
+  onEditTargetChange?: (commentId: string | undefined) => void;
+  /** Extra editor props, with the text being edited in `value`. While `disabled`, the open editor cannot be left. */
+  editInputProps?: Partial<ComponentProps<typeof CommentInput>>;
   onMessageContributor?: ComponentProps<typeof CommentItem>['onMessageContributor'];
 };
+
+function CommentEditor({ onCancel, ...inputProps }: ComponentProps<typeof CommentInput> & { onCancel: () => void }) {
+  const { t } = useTranslation('crd-space');
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  const { disabled } = inputProps;
+
+  // A window capture listener runs before Radix's document-level one, which would close the dialog around the thread.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const { target } = event;
+      if (!(target instanceof Element) || !editorRef.current?.contains(target)) return;
+      const expanded = target.getAttribute('aria-expanded') === 'true';
+      // An open emoji picker keeps focus on its button and closes itself.
+      if (expanded && !(target instanceof HTMLTextAreaElement)) return;
+      if (!claimEscape(event)) return;
+      // With the mention list open, or text being composed by an input method, this Escape ends only that.
+      if (disabled || expanded || event.isComposing) return;
+      onCancel();
+    };
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
+  }, [onCancel, disabled]);
+
+  return (
+    <div ref={editorRef} className="space-y-1.5 py-1">
+      <CommentInput
+        hideAvatar={true}
+        autoFocus={true}
+        refocusAfterSubmit={true}
+        placeholder={t('comments.editing')}
+        submitLabel={t('comments.editSave')}
+        {...inputProps}
+      />
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-6 px-2 text-caption"
+        disabled={disabled}
+        onClick={onCancel}
+      >
+        {t('comments.editCancel')}
+      </Button>
+    </div>
+  );
+}
 
 /**
  * Thread list component: comment count header + comment items + reply indentation.
@@ -41,6 +95,9 @@ export function CommentThread({
   onReplyTargetChange,
   replyInputProps,
   replyTogglesLocked = false,
+  onEdit,
+  onEditTargetChange,
+  editInputProps,
   onMessageContributor,
 }: CommentThreadProps) {
   const { t } = useTranslation('crd-space');
@@ -59,6 +116,35 @@ export function CommentThread({
     if (replyTogglesLocked) return;
     setReplyTarget(replyingToCommentId === commentId ? undefined : commentId);
   };
+
+  const [editingCommentId, setEditingCommentId] = useState<string | undefined>(undefined);
+
+  const setEditTarget = (commentId: string | undefined) => {
+    setEditingCommentId(commentId);
+    onEditTargetChange?.(commentId);
+  };
+
+  const startEdit = (commentId: string) => {
+    // An edit being saved keeps its editor until the save settles.
+    if (editInputProps?.disabled) return;
+    setEditTarget(commentId);
+  };
+
+  const editorOf = (comment: CommentData) =>
+    onEdit &&
+    editingCommentId === comment.id &&
+    !comment.isDeleted && (
+      <CommentEditor
+        mentionSearch={mentionSearch}
+        {...editInputProps}
+        onCancel={() => setEditTarget(undefined)}
+        onSubmit={content => {
+          void onEdit(comment.id, content).then(saved => {
+            if (saved) setEditTarget(undefined);
+          });
+        }}
+      />
+    );
 
   const topLevel = comments.filter(comment => !comment.parentId);
   const repliesByParent = new Map<string, CommentData[]>();
@@ -110,6 +196,8 @@ export function CommentThread({
                   replyInputId={replyInputId}
                   onToggleReply={canComment ? () => toggleReply(comment.id) : undefined}
                   onDelete={onDelete}
+                  onEdit={onEdit && startEdit}
+                  editor={editorOf(comment)}
                   onAddReaction={onAddReaction}
                   onRemoveReaction={onRemoveReaction}
                   onMessageContributor={onMessageContributor}
@@ -135,6 +223,8 @@ export function CommentThread({
                             replyInputId={isLastReply ? replyInputId : undefined}
                             onToggleReply={isLastReply && canComment ? () => toggleReply(comment.id) : undefined}
                             onDelete={onDelete}
+                            onEdit={onEdit && startEdit}
+                            editor={editorOf(reply)}
                             onAddReaction={onAddReaction}
                             onRemoveReaction={onRemoveReaction}
                             onMessageContributor={onMessageContributor}

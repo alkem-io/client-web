@@ -108,6 +108,7 @@
           "formatNotSupported": "Format not supported.",
           "forumDiscussionCategory": "Invalid discussion category.",
           "groupNotInitialized": "Group not initialized.",
+          "handleTaken": "Този URL вече е зает. Изберете друг.",
           "inputValidation": "Input validation error.",
           "invalidStateTransition": "Invalid state transition.",
           "invalidTemplateType": "Invalid template type.",
@@ -788,6 +789,12 @@
         },
         "NATIVE_MENTION": {
           "subject": "{{triggeredByName}} ви спомена."
+        },
+        "NATIVE_CHAT_MENTION": {
+          "subject": "{{triggeredByName}} ви спомена в {{chatName}}."
+        },
+        "NATIVE_CHAT_MENTION_UNNAMED": {
+          "subject": "{{triggeredByName}} ви спомена в групов чат."
         },
         "NATIVE_ORGANIZATION_MENTION": {
           "subject": "{{triggeredByName}} спомена вашата организация."

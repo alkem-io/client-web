@@ -99,11 +99,15 @@ describe('ChatPanel', () => {
     test('every header control is enlarged on phones and keeps its compact size from the sm breakpoint', () => {
       renderPanel({
         onBack: vi.fn(),
-        settingsMenu,
         headerActions: (
           <TooltipProvider>
             <CallControls label="Start call" onStart={vi.fn()} />
+          </TooltipProvider>
+        ),
+        optionsMenu: toggles => (
+          <TooltipProvider>
             <ChatOptionsMenu
+              {...toggles}
               label="Chat options"
               pinned={false}
               pinLabel="Pin"
@@ -115,6 +119,10 @@ describe('ChatPanel', () => {
               onOpenSettings={vi.fn()}
               leaveLabel="Leave chat"
               onLeave={vi.fn()}
+              statusLabel="Set status"
+              onEditStatus={vi.fn()}
+              notificationSettingsLabel="Notification settings"
+              onOpenNotificationSettings={vi.fn()}
             />
           </TooltipProvider>
         ),
@@ -122,9 +130,8 @@ describe('ChatPanel', () => {
 
       const desktopIconSizeByControl: Record<string, string> = {
         'Back to conversations': 'sm:size-5',
-        'Start call': 'sm:size-4',
+        'Start call': 'sm:size-5',
         'Chat options': 'sm:size-5',
-        'Notification settings': 'sm:size-5',
         'Close chat': 'sm:size-5',
       };
 
@@ -139,6 +146,13 @@ describe('ChatPanel', () => {
           desktopIconSizeByControl[button.getAttribute('aria-label') ?? '']
         );
       }
+    });
+
+    test('the gear is enlarged on phones and keeps its compact size from the sm breakpoint', () => {
+      renderPanel({ settingsMenu });
+      const gear = screen.getByRole('button', { name: 'Notification settings' });
+      expect(gear).toHaveClass('size-9', 'sm:size-8');
+      expect(gear.querySelector('svg')).toHaveClass('size-6', 'sm:size-5');
     });
 
     test('shows the settings control only when the consumer passes one, just before close', () => {

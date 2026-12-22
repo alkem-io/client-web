@@ -56,7 +56,9 @@ describe('ChatSettingsMenu', () => {
 
   test('given the expand toggle, lists it first and calls only the chosen one', async () => {
     const onExpand = vi.fn();
-    const { user, onEditStatus } = renderMenu({ expand: { label: 'Expand chat', onSelect: onExpand } });
+    const { user, onEditStatus } = renderMenu({
+      expand: { label: 'Expand chat', expanded: false, onSelect: onExpand },
+    });
     await user.click(screen.getByRole('button', { name: 'Notification settings' }));
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
       'Expand chat',

@@ -9,6 +9,8 @@ export const PLATFORM_LOGO_IDS = [
   'halloween',
   'sinterklaas',
   'christmas',
+  'new-year-fireworks',
+  'winter',
 ] as const;
 
 export type PlatformLogoId = (typeof PLATFORM_LOGO_IDS)[number];

@@ -114,6 +114,19 @@ describe('toConversationMessage — edits', () => {
   });
 });
 
+describe('toConversationMessage — deleted', () => {
+  it('carries that the message was deleted, with no text or attachments', () => {
+    const context = { members: [], otherProfiles: new Map(), attachmentBucketId: undefined };
+    expect(toConversationMessage(parsed({ body: '', deleted: true }), context)).toMatchObject({
+      message: '',
+      attachments: [],
+      reactions: [],
+      deleted: true,
+    });
+    expect(toConversationMessage(parsed(), context).deleted).toBeUndefined();
+  });
+});
+
 describe('nonMemberActorIds', () => {
   it('lists senders and reactors who are not members, once each', () => {
     expect(
