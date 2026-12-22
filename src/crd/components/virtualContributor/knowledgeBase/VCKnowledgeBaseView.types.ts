@@ -7,6 +7,12 @@ export type VcKnowledgeBaseRefresh = {
   /** Pre-formatted last-ingestion date (formatted by the integration layer),
    *  or undefined when it has never run. */
   lastUpdatedValue?: string;
+  /** A refresh is queued or running. */
+  refreshInProgress?: boolean;
+  /** A status read is in flight. */
+  checkingStatus?: boolean;
+  /** Reads the refresh status again; offered while a refresh is in progress. */
+  onCheckStatus?: () => void;
   onRefresh: () => void;
   refreshing: boolean;
 };

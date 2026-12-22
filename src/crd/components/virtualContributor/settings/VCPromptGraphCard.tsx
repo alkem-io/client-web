@@ -74,7 +74,9 @@ export function VCPromptGraphCard({
                   <NodeItem
                     node={node}
                     onChangePrompt={prompt => onChangeNodePrompt(node.name, prompt)}
-                    onChangeProperties={props => onChangeNodeProperties(node.name, props)}
+                    onChangeProperties={
+                      onChangeNodeProperties ? props => onChangeNodeProperties(node.name, props) : undefined
+                    }
                   />
                 </Suspense>
               ))}
@@ -134,7 +136,7 @@ function NodeItem({
 }: {
   node: VcPromptGraphNode;
   onChangePrompt: (prompt: string) => void;
-  onChangeProperties: (properties: VcPromptGraphProperty[]) => void;
+  onChangeProperties?: (properties: VcPromptGraphProperty[]) => void;
 }) {
   const { t } = useTranslation('crd-contributorSettings');
 
@@ -185,7 +187,11 @@ function NodeItem({
             </div>
           )}
 
-          <PropertyEditor properties={node.outputProperties} readOnly={node.system} onChange={onChangeProperties} />
+          <PropertyEditor
+            properties={node.outputProperties}
+            readOnly={node.system || !onChangeProperties}
+            onChange={onChangeProperties}
+          />
         </AccordionContent>
       </AccordionItem>
       <ArrowDown aria-hidden="true" className="mx-4 my-2" />
@@ -200,15 +206,15 @@ function PropertyEditor({
 }: {
   properties: VcPromptGraphProperty[];
   readOnly: boolean;
-  onChange: (properties: VcPromptGraphProperty[]) => void;
+  onChange?: (properties: VcPromptGraphProperty[]) => void;
 }) {
   const { t } = useTranslation('crd-contributorSettings');
 
   const update = (index: number, patch: Partial<VcPromptGraphProperty>) => {
-    onChange(properties.map((p, i) => (i === index ? { ...p, ...patch } : p)));
+    onChange?.(properties.map((p, i) => (i === index ? { ...p, ...patch } : p)));
   };
-  const remove = (index: number) => onChange(properties.filter((_, i) => i !== index));
-  const add = () => onChange([...properties, { name: '', type: 'string', optional: false, description: '' }]);
+  const remove = (index: number) => onChange?.(properties.filter((_, i) => i !== index));
+  const add = () => onChange?.([...properties, { name: '', type: 'string', optional: false, description: '' }]);
 
   return (
     <div className="flex flex-col gap-2">

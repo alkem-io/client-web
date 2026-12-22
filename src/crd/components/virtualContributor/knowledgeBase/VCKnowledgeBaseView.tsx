@@ -75,6 +75,12 @@ export function VCKnowledgeBaseView({
           <div className="flex items-center gap-3">
             {refresh.canRefresh && (
               <>
+                {refresh.refreshInProgress && (
+                  <span role="status" className="flex items-center text-caption text-primary">
+                    <RefreshCw aria-hidden="true" className="mr-1.5 size-4 animate-spin" />
+                    {t('knowledgeBase.refreshInProgress')}
+                  </span>
+                )}
                 <span className="text-caption text-muted-foreground">
                   {t('knowledgeBase.lastUpdated')} {refresh.lastUpdatedValue ?? t('knowledgeBase.never')}
                 </span>
@@ -83,7 +89,7 @@ export function VCKnowledgeBaseView({
                   variant="outline"
                   size="sm"
                   onClick={refresh.onRefresh}
-                  disabled={refresh.refreshing}
+                  disabled={refresh.refreshing || refresh.refreshInProgress}
                   aria-busy={refresh.refreshing}
                 >
                   <RefreshCw
@@ -92,6 +98,18 @@ export function VCKnowledgeBaseView({
                   />
                   {t('knowledgeBase.refresh')}
                 </Button>
+                {refresh.refreshInProgress && refresh.onCheckStatus && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={refresh.onCheckStatus}
+                    disabled={refresh.checkingStatus}
+                    aria-busy={refresh.checkingStatus}
+                  >
+                    {t('knowledgeBase.checkStatus')}
+                  </Button>
+                )}
               </>
             )}
             {canAddCallout && (

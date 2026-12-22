@@ -22,6 +22,9 @@ export const NativeErrorCode = {
   DELEGATION_UNSUPPORTED: 'DELEGATION_UNSUPPORTED',
   DOCUMENT_ACTION_UNAVAILABLE: 'DOCUMENT_ACTION_UNAVAILABLE',
   UNSUPPORTED_DOCUMENT_SESSION: 'UNSUPPORTED_DOCUMENT_SESSION',
+  KNOWLEDGE_REFRESH_PUBLIC_SPACE_REQUIRED: 'KNOWLEDGE_REFRESH_PUBLIC_SPACE_REQUIRED',
+  KNOWLEDGE_REFRESH_SOURCE_REQUIRED: 'KNOWLEDGE_REFRESH_SOURCE_REQUIRED',
+  KNOWLEDGE_REFRESH_UNSUPPORTED_ENGINE: 'KNOWLEDGE_REFRESH_UNSUPPORTED_ENGINE',
 } as const;
 
 export type NativeErrorCode = (typeof NativeErrorCode)[keyof typeof NativeErrorCode];
@@ -32,7 +35,7 @@ const BARE_VALIDATION_MESSAGE = 'invalid';
 /**
  * Each native code shown with the LEGACY wording of the same situation: the legacy server's AlkemioErrorStatus →
  * userMessage key (server@f155cae22 src/common/exceptions/error.status.metadata.ts), translated under
- * `apollo.errors.` exactly as legacy errors were. No new wording.
+ * `apollo.errors.` exactly as legacy errors were. Native actionable refusals use their own wording.
  */
 const NATIVE_TO_LEGACY_KEY: Record<Exclude<NativeErrorCode, 'VALIDATION'>, string> = {
   // UNSPECIFIED / fallback (metadata.ts:510)
@@ -59,6 +62,9 @@ const NATIVE_TO_LEGACY_KEY: Record<Exclude<NativeErrorCode, 'VALIDATION'>, strin
   DELEGATION_UNSUPPORTED: 'apollo.errors.userMessages.validation.notSupported',
   DOCUMENT_ACTION_UNAVAILABLE: 'apollo.errors.userMessages.validation.notSupported',
   UNSUPPORTED_DOCUMENT_SESSION: 'apollo.errors.userMessages.validation.notSupported',
+  KNOWLEDGE_REFRESH_PUBLIC_SPACE_REQUIRED: 'apollo.errors.KNOWLEDGE_REFRESH_PUBLIC_SPACE_REQUIRED',
+  KNOWLEDGE_REFRESH_SOURCE_REQUIRED: 'apollo.errors.KNOWLEDGE_REFRESH_SOURCE_REQUIRED',
+  KNOWLEDGE_REFRESH_UNSUPPORTED_ENGINE: 'apollo.errors.KNOWLEDGE_REFRESH_UNSUPPORTED_ENGINE',
 };
 
 const NATIVE_CODES = new Set<string>(Object.values(NativeErrorCode));
@@ -80,7 +86,7 @@ const UPLOAD_REFUSAL_KEY: Readonly<Record<string, string>> = {
 };
 
 /**
- * The legacy i18n key for a native error. VALIDATION with a field message is legacy BAD_USER_INPUT (a
+ * The i18n key for a native error. VALIDATION with a field message is legacy BAD_USER_INPUT (a
  * ValidationException, validation.exception.ts:11), whose wording is the server's message; a bare VALIDATION is
  * legacy INPUT_VALIDATION_ERROR (metadata.ts:192). A bare VALIDATION located in the document but on no field path
  * is the server's schema validation (HTTP 422) refusing an operation or field it does not serve yet; an UNAVAILABLE on

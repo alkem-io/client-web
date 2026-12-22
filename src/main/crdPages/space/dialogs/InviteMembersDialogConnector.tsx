@@ -363,6 +363,8 @@ export function InviteMembersDialogConnector({
   const [vcAccountItems, setVcAccountItems] = useState<VcInviteItem[]>([]);
   const [vcLibraryItems, setVcLibraryItems] = useState<VcInviteItem[]>([]);
   const [vcFetchedItems, setVcFetchedItems] = useState<SpaceCommunityCandidate[]>([]);
+  const [vcAccountError, setVcAccountError] = useState<string>();
+  const [vcLibraryError, setVcLibraryError] = useState<string>();
   const [vcLoading, setVcLoading] = useState(false);
   const [vcBusyId, setVcBusyId] = useState<string | null>(null);
   const [vcPreviewData, setVcPreviewData] = useState<VcPreviewData | undefined>(undefined);
@@ -384,26 +386,24 @@ export function InviteMembersDialogConnector({
     let cancelled = false;
     setVcLoading(true);
     void (async () => {
-      try {
-        const [account, library] = await Promise.all([
-          libraryOnly ? Promise.resolve([]) : vcLookup.getAvailable(trimmedQuery || undefined),
-          vcLookup.getAvailableInLibrary(trimmedQuery || undefined),
-        ]);
-        if (cancelled) return;
-        setVcAccountItems(account.map(toVcItem));
-        setVcLibraryItems(library.map(toVcItem));
-        setVcFetchedItems([...account, ...library]);
-      } catch {
-        // A failed lookup must render as "no results", not as an unhandled rejection
-        // that leaves the previous query's candidates on screen once the spinner clears.
-        if (!cancelled) {
-          setVcAccountItems([]);
-          setVcLibraryItems([]);
-          setVcFetchedItems([]);
-        }
-      } finally {
-        if (!cancelled) setVcLoading(false);
-      }
+      const [accountResult, libraryResult] = await Promise.allSettled([
+        libraryOnly ? Promise.resolve([]) : vcLookup.getAvailable(trimmedQuery || undefined),
+        vcLookup.getAvailableInLibrary(trimmedQuery || undefined),
+      ]);
+      if (cancelled) return;
+      const account = accountResult.status === 'fulfilled' ? accountResult.value : [];
+      const library = libraryResult.status === 'fulfilled' ? libraryResult.value : [];
+      const lookupError = t('inviteMembers.dialog.virtualContributor.lookupError');
+      setVcAccountError(
+        accountResult.status === 'rejected' ? serverErrorMessage(accountResult.reason, lookupError) : undefined
+      );
+      setVcLibraryError(
+        libraryResult.status === 'rejected' ? serverErrorMessage(libraryResult.reason, lookupError) : undefined
+      );
+      setVcAccountItems(account.map(toVcItem));
+      setVcLibraryItems(library.map(toVcItem));
+      setVcFetchedItems([...account, ...library]);
+      setVcLoading(false);
     })();
     return () => {
       cancelled = true;
@@ -728,6 +728,8 @@ export function InviteMembersDialogConnector({
         suggestedLanguageNoPreferenceLabel: t('inviteMembers.dialog.suggestedLanguagePlaceholder'),
       }}
       vcAccountItems={vcAccountItems}
+      vcAccountError={vcAccountError}
+      vcLibraryError={vcLibraryError}
       vcLibraryItems={vcLibraryItems}
       onAddAccountVc={handleAddAccountVc}
       onInviteLibraryVc={handleInviteLibraryVc}

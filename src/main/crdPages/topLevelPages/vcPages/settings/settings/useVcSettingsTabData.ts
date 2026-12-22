@@ -1,6 +1,7 @@
 import type { ApolloError } from '@apollo/client';
 import { useEffect, useRef, useState } from 'react';
-import { AuthorizationPrivilege, type PromptGraph } from '@/core/apollo/generated/graphql-schema';
+import { useTranslation } from 'react-i18next';
+import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
 import {
   useV2VcDiscoverySettingsQuery,
   useV2VcKnowledgeVisibilityQuery,
@@ -24,16 +25,23 @@ import type {
   VcVisibilityCardProps,
 } from '@/crd/components/virtualContributor/settings/VCSettingsTabView.types';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
-import { useKnowledgeUnavailable } from '@/domain/community/virtualContributor/knowledgeBase/useKnowledgeUnavailable';
+import { useAgentKnowledgeRefreshStatus } from '@/domain/community/virtualContributor/knowledgeBase/useAgentKnowledgeRefreshStatus';
+import { useRefreshAgentKnowledge } from '@/domain/community/virtualContributor/knowledgeBase/useRefreshAgentKnowledge';
+import { NO_UNSAVED_CHANGES, type TabUnsavedChanges } from '@/main/crdPages/utils/tabUnsavedChanges';
 import {
   computeEngineCardVisibility,
+  isUnifiedPromptGraph,
+  type ModelSelection,
   mapBokTypeToView,
   mapEngineToView,
   mapNodesToPromptGraph,
   mapPromptGraphToNodes,
   mapSearchVisibilityToServer,
   mapSearchVisibilityToView,
+  modelIdFor,
+  modelSelectionFor,
   OPENAI_MODEL_OPTIONS,
+  type SavedPromptGraph,
 } from './vcSettingsMapper';
 
 /**
@@ -50,14 +58,15 @@ type UseVcSettingsTabDataResult = {
   prompt?: Omit<VcPromptCardProps, 'helpText'>;
   externalConfig?: VcExternalConfigCardProps;
   promptGraph?: Omit<VcPromptGraphCardProps, 'labels'>;
+  /** The Prompt and External Config changes, saved through the settings page's unsaved-changes bar. */
+  unsaved: TabUnsavedChanges;
 };
 
 /**
  * Integration hook for the VC Settings tab. Implements Decision #17:
  * engine-conditional sub-section presence with the optimistic-revert
  * commit-on-change pattern for Visibility + BoK privacy (parity with User
- * Notifications) and the per-section Save pattern for Prompt + External
- * Config.
+ * Notifications), and the page's unsaved-changes bar for Prompt and External Config.
  *
  * `apiKey` is **never echoed back** — the field is rendered empty regardless
  * of server state. Only NEW values are sent in the mutation payload (matches
@@ -68,6 +77,7 @@ export type UseVcSettingsTabDataArgs = {
 };
 
 export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcSettingsTabDataResult => {
+  const { t } = useTranslation('crd-contributorSettings');
   const {
     data: discoveryData,
     error: discoveryError,
@@ -86,9 +96,9 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   const config = discovery?.config as
     | {
         prompts?: string[];
-        model?: string;
-        external?: { assistant_id?: string };
-        prompt_graph?: PromptGraph;
+        model?: string | null;
+        external?: { assistant_id?: string | null };
+        prompt_graph?: SavedPromptGraph;
       }
     | undefined;
   const engine = mapEngineToView(discovery?.engine?.name);
@@ -147,7 +157,38 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
   };
 
   // ────────────────── BoK ──────────────────
-  const onRefresh = useKnowledgeUnavailable();
+  const { refreshKnowledge } = useRefreshAgentKnowledge();
+  const canRefresh = Boolean(
+    vcId &&
+      discovery?.id === vcId &&
+      !discoveryLoading &&
+      !discoveryError &&
+      discovery.can.privileges.includes('UPDATE')
+  );
+  const refreshStatus = useAgentKnowledgeRefreshStatus(vcId, cards.showBodyOfKnowledge && canRefresh);
+  const [pendingRefreshes, setPendingRefreshes] = useState(() => new Set<string>());
+  const refreshing = Boolean(vcId && pendingRefreshes.has(vcId));
+  const onRefresh = async () => {
+    if (
+      !vcId ||
+      !canRefresh ||
+      !cards.showBodyOfKnowledge ||
+      refreshing ||
+      refreshStatus.refreshInProgress ||
+      refreshStatus.checkingStatus
+    )
+      return;
+    setPendingRefreshes(previous => new Set(previous).add(vcId));
+    try {
+      if (await refreshKnowledge(vcId)) refreshStatus.checkStatus(vcId);
+    } finally {
+      setPendingRefreshes(previous => {
+        const pending = new Set(previous);
+        pending.delete(vcId);
+        return pending;
+      });
+    }
+  };
   // Keep discovery refetches from overwriting the visibility returned by a successful save.
   const { data: knowledgeVisibility } = useV2VcKnowledgeVisibilityQuery({
     variables: { id: vcId ?? '' },
@@ -178,97 +219,63 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
     }
   };
 
-  // ────────────────── Prompt (per-section save) ──────────────────
+  // ────────────────── Prompt + External Config (saved from the unsaved-changes bar) ──────────────────
   const [promptDraft, setPromptDraft] = useState<string | null>(null);
-  const [promptStatus, setPromptStatus] = useState<SectionSaveStatus>({ kind: 'idle' });
-  const promptFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const serverPrompt = config?.prompts?.[0] ?? '';
-  const promptValue = promptDraft ?? serverPrompt;
-  const promptDirty = promptDraft !== null && promptDraft !== serverPrompt;
+  // The markdown editor ends its output with a line break that the stored text may not have.
+  const editedPrompt = promptDraft?.replace(/[\r\n]+$/, '');
+  const promptChanged = editedPrompt !== undefined && editedPrompt !== serverPrompt.replace(/[\r\n]+$/, '');
 
-  useEffect(
-    () => () => {
-      if (promptFlashTimer.current) clearTimeout(promptFlashTimer.current);
-    },
-    []
-  );
-
-  const flashPromptSaved = () => {
-    setPromptStatus({ kind: 'saved', at: Date.now() });
-    if (promptFlashTimer.current) clearTimeout(promptFlashTimer.current);
-    promptFlashTimer.current = setTimeout(() => setPromptStatus({ kind: 'idle' }), SAVED_FLASH_MS);
-  };
-
-  const onChangePrompt = (next: string) => {
-    setPromptDraft(next);
-    if (promptStatus.kind === 'error') setPromptStatus({ kind: 'idle' });
-  };
-
-  const onSavePrompt = async () => {
-    if (!vcId || promptDraft === null) return;
-    setPromptStatus({ kind: 'saving' });
-    try {
-      await updateAgent({ variables: { id: vcId, config: { prompts: [promptDraft] } } });
-      await refetchDiscovery();
-      setPromptDraft(null);
-      flashPromptSaved();
-    } catch (err) {
-      setPromptStatus({
-        kind: 'error',
-        message: serverErrorMessage(err, err instanceof Error ? err.message : 'Save failed'),
-      });
-    }
-  };
-
-  // ────────────────── External Config (per-section save) ──────────────────
   const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [assistantIdDraft, setAssistantIdDraft] = useState<string | null>(null);
-  const [modelDraft, setModelDraft] = useState<string | null>(null);
-  const [externalStatus, setExternalStatus] = useState<SectionSaveStatus>({ kind: 'idle' });
-  const externalFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (externalFlashTimer.current) clearTimeout(externalFlashTimer.current);
-    },
-    []
-  );
+  const [modelDraft, setModelDraft] = useState<ModelSelection | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const serverAssistantId = config?.external?.assistant_id ?? '';
-  const serverModel = config?.model ?? OPENAI_MODEL_OPTIONS[0]?.value ?? '';
   const assistantIdValue = assistantIdDraft ?? serverAssistantId;
-  const modelValue = modelDraft ?? serverModel;
+  const modelSelection = modelDraft ?? modelSelectionFor(config?.model);
+  const modelId = modelIdFor(modelSelection);
+  const modelRefused = modelId === undefined;
+  const customModelError =
+    modelRefused && modelSelection.customModel.trim() !== '' ? t('vc.externalConfig.customModelInvalid') : undefined;
 
-  const externalDirty =
-    apiKeyDraft.trim() !== '' ||
-    (assistantIdDraft !== null && assistantIdDraft !== serverAssistantId) ||
-    (modelDraft !== null && modelDraft !== serverModel);
+  // One per changed field; a stored legacy model id counts until it is saved as its provider id.
+  const externalChanges = [
+    apiKeyDraft.trim() !== '',
+    modelId !== (config?.model ?? null),
+    assistantIdDraft !== null && assistantIdDraft !== serverAssistantId,
+  ].filter(Boolean).length;
 
-  const flashExternalSaved = () => {
-    setExternalStatus({ kind: 'saved', at: Date.now() });
-    if (externalFlashTimer.current) clearTimeout(externalFlashTimer.current);
-    externalFlashTimer.current = setTimeout(() => setExternalStatus({ kind: 'idle' }), SAVED_FLASH_MS);
+  const reset = () => {
+    setPromptDraft(null);
+    setApiKeyDraft('');
+    setAssistantIdDraft(null);
+    setModelDraft(null);
+    setSaveError(null);
   };
 
-  const onSaveExternal = async () => {
-    if (!vcId) return;
-    setExternalStatus({ kind: 'saving' });
+  const onSave = async () => {
+    if (!vcId || modelRefused) return false;
+    setSaving(true);
     const external = {
       ...(apiKeyDraft.trim() !== '' && { api_key: apiKeyDraft }),
-      ...(engine === 'openaiAssistant' && { assistant_id: assistantIdValue }),
+      ...(engine === 'openaiAssistant' && { assistant_id: assistantIdValue || null }),
+    };
+    const configUpdate = {
+      ...(externalChanges > 0 && { external, model: modelId }),
+      ...(promptChanged && { prompts: [editedPrompt, ...(config?.prompts?.slice(1) ?? [])] }),
     };
     try {
-      await updateAgent({ variables: { id: vcId, config: { external, model: modelValue } } });
+      await updateAgent({ variables: { id: vcId, config: configUpdate } });
       await refetchDiscovery();
-      setApiKeyDraft('');
-      setAssistantIdDraft(null);
-      setModelDraft(null);
-      flashExternalSaved();
+      reset();
+      return true;
     } catch (err) {
-      setExternalStatus({
-        kind: 'error',
-        message: serverErrorMessage(err, err instanceof Error ? err.message : 'Save failed'),
-      });
+      setSaveError(serverErrorMessage(err, err instanceof Error ? err.message : 'Save failed'));
+      return false;
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -390,42 +397,44 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
           contentVisible: optimisticContentVisible ?? serverContentVisible,
           onToggleContentVisible,
           contentVisibleSaving: optimisticContentVisible !== undefined,
-          lastUpdatedUnavailable: true,
+          lastUpdatedIso: refreshStatus.lastUpdatedIso,
+          lastUpdatedUnavailable: refreshStatus.lastUpdatedUnavailable,
+          refreshInProgress: refreshStatus.refreshInProgress,
+          checkingStatus: refreshStatus.checkingStatus,
+          onCheckStatus: vcId && canRefresh ? () => refreshStatus.checkStatus(vcId) : undefined,
+          canRefresh,
+          refreshHelp:
+            canRefresh && engine !== 'guidance' && bokType === 'alkemioSpace'
+              ? t('vc.bodyOfKnowledge.linkedRefreshHelp')
+              : undefined,
           onRefresh,
-          refreshing: false,
+          refreshing,
         }
       : undefined,
     prompt: cards.showPrompt
+      ? { value: promptDraft ?? serverPrompt, onChange: setPromptDraft, disabled: saving }
+      : undefined,
+    externalConfig: cards.showExternalConfig
       ? {
-          value: promptValue,
-          onChange: onChangePrompt,
-          dirty: promptDirty,
-          status: promptStatus,
-          onSave: onSavePrompt,
+          apiKey: apiKeyDraft,
+          onChangeApiKey: setApiKeyDraft,
+          retiredAssistantId: engine === 'openaiAssistant' ? assistantIdValue : undefined,
+          onMigrateAssistant: () => setAssistantIdDraft(''),
+          modelOptions: OPENAI_MODEL_OPTIONS,
+          modelChoice: modelSelection.choice,
+          onChangeModelChoice: choice => setModelDraft({ ...modelSelection, choice }),
+          customModel: modelSelection.customModel,
+          onChangeCustomModel: customModel => setModelDraft({ ...modelSelection, customModel }),
+          customModelError,
+          disabled: saving,
         }
       : undefined,
-    externalConfig:
-      cards.showExternalConfig && (engine === 'libraFlow' || engine === 'openaiAssistant' || engine === 'genericOpenai')
-        ? {
-            engine,
-            apiKey: apiKeyDraft,
-            onChangeApiKey: setApiKeyDraft,
-            assistantId: engine === 'openaiAssistant' ? assistantIdValue : undefined,
-            onChangeAssistantId: engine === 'openaiAssistant' ? setAssistantIdDraft : undefined,
-            modelOptions: OPENAI_MODEL_OPTIONS,
-            modelValue,
-            onChangeModel: setModelDraft,
-            dirty: externalDirty,
-            status: externalStatus,
-            onSave: onSaveExternal,
-          }
-        : undefined,
     promptGraph:
       editingEnabled || isPlatformAdmin
         ? {
             nodes: graphNodes,
             onChangeNodePrompt,
-            onChangeNodeProperties,
+            onChangeNodeProperties: isUnifiedPromptGraph(config?.prompt_graph) ? undefined : onChangeNodeProperties,
             onSave: onSaveGraph,
             onReset: onResetGraph,
             dirty: graphDirty,
@@ -436,6 +445,17 @@ export const useVcSettingsTabData = ({ vcId }: UseVcSettingsTabDataArgs): UseVcS
             toggleSaving: togglingPlatformSetting,
           }
         : undefined,
+    unsaved: cards.showExternalConfig
+      ? {
+          count: externalChanges + (promptChanged ? 1 : 0),
+          canSave: !modelRefused,
+          saveBlockedReason: modelRefused ? t('vc.externalConfig.customModelInvalid') : undefined,
+          saving,
+          error: saveError,
+          saveAll: onSave,
+          reset,
+        }
+      : NO_UNSAVED_CHANGES,
   };
 };
 

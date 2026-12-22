@@ -1,4 +1,5 @@
 query V2VcOwnedKnowledge($id: UUID!) {
+  node(id: $id) { id ... on Agent { can { privileges } } }
   subtree(root: $id, maxDepth: 1, types: ["knowledge_base"], first: 1) {
     edges {
       node {
@@ -7,5 +8,16 @@ query V2VcOwnedKnowledge($id: UUID!) {
         ... on GenericNode { about { description } privileges }
       }
     }
+  }
+}
+
+mutation V2RefreshAgentKnowledge($id: UUID!) {
+  refreshAgentKnowledge(id: $id) { id }
+}
+
+query V2AgentKnowledgeRefresh($id: UUID!) {
+  agentKnowledgeRefresh(id: $id) {
+    lastCompletedAt
+    inProgress
   }
 }

@@ -16,11 +16,11 @@
       "paths": {
         "writtenKnowledge": {
           "title": "Connaissances écrites",
-          "subtitle": "Ajouter des publications et des documents"
+          "subtitle": "Rédigez du texte dans des publications"
         },
         "existingSpace": {
           "title": "Space existant",
-          "subtitle": "Utiliser un Space auquel vous avez accès"
+          "subtitle": "Utilisez un espace public que vous pouvez lire"
         },
         "external": {
           "title": "IA externe",
@@ -29,13 +29,13 @@
       }
     },
     "addKnowledge": {
-      "intro": "Quelles connaissances voulez-vous que votre Virtual Contributor possède ? Écrivez-les dans des posts ou téléchargez-les dans des documents. Vous pourrez mettre à jour, ajouter et supprimer du contenu plus tard.",
+      "intro": "Seul le texte que vous rédigez dans les publications est indexé. Rédigez les connaissances que votre Virtual Contributor doit utiliser dans les titres et le contenu des publications. Vous pourrez mettre à jour, ajouter et supprimer du contenu plus tard.",
       "postsTitle": "Publications",
       "postTitle": "Titre",
       "postDescription": "Contenu",
       "removePost": "Supprimer la publication",
       "addPost": "Ajouter une publication",
-      "documentsTitle": "Documents",
+      "documentsTitle": "Liens de référence et fichiers joints",
       "documentName": "Nom",
       "documentUrl": "URL",
       "attachDocument": "Joindre un fichier",
@@ -43,21 +43,22 @@
       "addDocument": "Ajouter un document",
       "exampleTitle": "Example: About Alkemio",
       "exampleDescription": "Tip: Create a structured and specific text, for example:\n\n<strong>Background</strong>\n\nAlkemio, founded in 2020, was born out of frustration with slow progress on COVID-related challenges and a recognition of the numerous fast-moving challenges we face daily.\n\n<strong>Governance</strong>\n\nTo maintain trust and realize our long-term vision, we’ve adopted Steward Ownership as our core group structure. Steward ownership is...\n",
-      "initialDocuments": "Initial Links and Documents"
+      "initialDocuments": "Initial Links and Documents",
+      "referencesHelp": "Les liens et les fichiers joints restent disponibles comme références, mais le contributeur ne lit pas leur contenu. Pour lui permettre d’utiliser ces informations, copiez le texte pertinent dans le titre et le contenu d’une publication."
     },
     "existingSpace": {
-      "intro": "Choisissez un Space à utiliser comme base de connaissances.",
-      "empty": "Aucun Space disponible."
+      "intro": "Seuls les espaces publics peuvent être liés comme sources de connaissances. Seul le contenu public est indexé. Si votre source est restreinte, choisissez un espace public ou revenez en arrière pour rédiger les connaissances.",
+      "empty": "Ce compte ne dispose d’aucun espace public que vous pouvez lire. Les espaces restreints ne peuvent pas être liés, même si vous en êtes membre. Pour continuer, choisissez un espace public ou revenez en arrière pour rédiger les connaissances."
     },
     "external": {
       "intro": "Connectez un fournisseur d’IA externe.",
       "engine": "Fournisseur",
       "apiKey": "Clé API",
-      "assistantId": "ID de l’assistant",
       "engines": {
         "genericOpenai": "OpenAI",
         "openaiAssistant": "OpenAI Assistant"
-      }
+      },
+      "instructions": "Instructions"
     },
     "chooseCommunity": {
       "intro": "Ajoutez votre Virtual Contributor à une communauté, ou passez pour l’instant.",
@@ -1090,7 +1091,8 @@
       "acceptInvitationConfirmTitle": "Accepter l'invitation ?",
       "acceptInvitationConfirmBody": "Accepter l'invitation à rejoindre {{name}} ?",
       "acceptInvitationConfirmAction": "Accepter",
-      "invitationNoLongerAvailable": "Cette invitation n’est plus disponible."
+      "invitationNoLongerAvailable": "Cette invitation n’est plus disponible.",
+      "accepted": "Invitation acceptée."
     },
     "visibility": {
       "title": "Visibilité",
@@ -1111,7 +1113,12 @@
       "privacyToggleHelper": "Lorsqu'activé, le contenu sous-jacent est caché aux utilisateurs sans accès.",
       "refreshLabel": "Rafraîchir les connaissances",
       "lastUpdated": "Dernière mise à jour :",
-      "never": "jamais"
+      "never": "jamais",
+      "refreshQueued": "Actualisation des connaissances mise en file d’attente. La fin sera enregistrée après le traitement.",
+      "linkedRefreshHelp": "Après avoir modifié l’espace lié ou changé qui peut le lire, vérifiez qu’il est public, sélectionnez Rafraîchir les connaissances et attendez que l’heure de Dernière mise à jour change avant de réessayer. L’actualisation s’effectue en arrière-plan.",
+      "refreshInProgress": "Actualisation en cours",
+      "refreshSubmitting": "Mise en file de l’actualisation…",
+      "checkStatus": "Vérifier le statut"
     },
     "prompt": {
       "title": "Prompt",
@@ -1123,8 +1130,13 @@
       "apiKeyLabel": "Clé API",
       "apiKeyPlaceholder": "Saisissez une nouvelle clé API",
       "apiKeyHelper": "Les clés existantes ne sont jamais renvoyées. Laissez vide pour conserver la clé actuelle.",
-      "assistantIdLabel": "ID de l'assistant",
-      "modelLabel": "Modèle"
+      "modelLabel": "Modèle",
+      "providerDefault": "Valeur par défaut du fournisseur",
+      "otherModel": "Autre…",
+      "customModelLabel": "ID du modèle",
+      "customModelInvalid": "Utilisez de 1 à 64 lettres, chiffres, points, tirets, traits de soulignement ou deux-points.",
+      "retiredAssistant": "L’assistant retiré {{id}} ne peut pas répondre. Enregistrez les instructions et choisissez un modèle, puis migrez explicitement et enregistrez la configuration.",
+      "migrateAssistant": "Migrer vers un modèle et des instructions"
     }
   },
   "shared": {

@@ -54,7 +54,8 @@
         "previewAriaLabel": "Преглед на {{name}}",
         "searchAriaLabel": "Търсене на виртуални сътрудници по име",
         "noResultsLabel": "Няма съвпадащи виртуални сътрудници",
-        "loadingLabel": "Зареждане на виртуални сътрудници…"
+        "loadingLabel": "Зареждане на виртуални сътрудници…",
+        "lookupError": "Виртуалните сътрудници не можаха да бъдат заредени."
       },
       "resultsSummary_one": "{{count}} покана е обработена за {{spaceName}}.",
       "resultsSummary_other": "{{count}} покани са обработени за {{spaceName}}.",

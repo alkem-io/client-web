@@ -14,13 +14,8 @@ type PendingInvitationCardData = {
   /** Deterministic accent colour, shown as the avatar fallback when
    * `spaceAvatarUrl` is missing. */
   color?: string;
-  /**
-   * Set for an organization invitation — the invited organization's name.
-   * When present, the card leads with this (the decision-relevant fact for
-   * an org admin skimming several invitations) and demotes `spaceName` to
-   * the subtitle row `senderName` normally occupies.
-   */
-  organizationName?: string;
+  /** The organization or Virtual Contributor receiving the invitation. */
+  invitedActorName?: string;
 };
 
 type PendingInvitationCardProps = {
@@ -30,8 +25,8 @@ type PendingInvitationCardProps = {
 };
 
 function PendingInvitationCard({ invitation, onClick, className }: PendingInvitationCardProps) {
-  const primaryLabel = invitation.organizationName ?? invitation.spaceName;
-  const secondaryLabel = invitation.organizationName ? invitation.spaceName : invitation.senderName;
+  const primaryLabel = invitation.invitedActorName || invitation.spaceName;
+  const secondaryLabel = invitation.invitedActorName ? invitation.spaceName : invitation.senderName;
 
   return (
     <button
@@ -44,8 +39,8 @@ function PendingInvitationCard({ invitation, onClick, className }: PendingInvita
       )}
     >
       {/* The avatar is always the Space's card banner, on both the Space and the
-          organization variant of this card — so it is described by the Space name, never
-          by `primaryLabel` (which is the organization on an org invitation). */}
+          organization or contributor variant of this card — so it is described by the Space name, never
+          by `primaryLabel` (which is the invited actor on an invitation). */}
       <Avatar className="size-10 shrink-0 rounded-lg">
         {invitation.spaceAvatarUrl ? (
           <AvatarImage src={invitation.spaceAvatarUrl} alt={invitation.spaceName} className="rounded-lg object-cover" />

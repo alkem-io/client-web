@@ -12,6 +12,7 @@
 
 import type { SectionSaveStatus } from '@/crd/components/common/FieldFooter';
 import type { MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
+import type { VcModelSelectProps } from '../VcModelSelect';
 import type { VcPromptGraphCardProps } from './VCPromptGraphCard.types';
 
 export type { SectionSaveStatus };
@@ -38,35 +39,42 @@ export type VcBodyOfKnowledgeCardProps = {
   contentVisibleSaving: boolean;
   lastUpdatedIso?: string;
   lastUpdatedUnavailable?: boolean;
+  refreshInProgress?: boolean;
+  checkingStatus?: boolean;
+  onCheckStatus?: () => void;
   /** Pre-localized refresh-button label. */
   refreshLabel: string;
+  canRefresh: boolean;
+  refreshHelp?: string;
   onRefresh: () => void;
   refreshing: boolean;
 };
 
+/** Saved from the settings page's unsaved-changes bar, so the card has no Save of its own. */
 export type VcPromptCardProps = {
   value: string;
   onChange: (next: string) => void;
-  dirty: boolean;
-  status: SectionSaveStatus;
-  onSave: () => void;
   /** Pre-localized helper copy + variable list. */
   helpText: string;
+  /** True while the save runs, so no edit can be made that the finished save would clear. */
+  disabled?: boolean;
 } & MarkdownUploadProps;
 
 export type VcExternalConfigCardProps = {
-  engine: 'libraFlow' | 'openaiAssistant' | 'genericOpenai';
   /** Always rendered empty; the parent never reads the current key from the server. */
   apiKey: string;
   onChangeApiKey: (next: string) => void;
-  assistantId?: string;
-  onChangeAssistantId?: (next: string) => void;
-  modelOptions: Array<{ value: string; label: string }>;
-  modelValue: string;
-  onChangeModel: (next: string) => void;
-  dirty: boolean;
-  status: SectionSaveStatus;
-  onSave: () => void;
+  retiredAssistantId?: string;
+  onMigrateAssistant?: () => void;
+  /** Saved from the settings page's unsaved-changes bar, so the card has no Save of its own. */
+  modelOptions: VcModelSelectProps['options'];
+  modelChoice: VcModelSelectProps['choice'];
+  onChangeModelChoice: VcModelSelectProps['onChangeChoice'];
+  customModel: VcModelSelectProps['customModel'];
+  onChangeCustomModel: VcModelSelectProps['onChangeCustomModel'];
+  customModelError?: VcModelSelectProps['customModelError'];
+  /** True while the save runs, so no edit can be made that the finished save would clear. */
+  disabled?: boolean;
 };
 
 export type VcSettingsViewProps = {

@@ -93,6 +93,7 @@ query V2VcDiscoverySettings($id: UUID!) {
     entityType
     ... on Agent {
       id
+      can { privileges }
       listed
       searchVisibility
       knowledgeKind

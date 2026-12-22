@@ -1,4 +1,4 @@
-import { OpenAiModel, type PromptGraph } from '@/core/apollo/generated/graphql-schema';
+import type { OpenAiModel, PromptGraph } from '@/core/apollo/generated/graphql-schema';
 import { SearchVisibility } from '@/core/apollo/generated-v2/graphql-schema';
 import type {
   VcPromptGraphNode,
@@ -9,6 +9,7 @@ import type {
   VcBodyOfKnowledgeType,
   VcSearchVisibility,
 } from '@/crd/components/virtualContributor/settings/VCSettingsTabView.types';
+import { OTHER_MODEL_CHOICE, PROVIDER_DEFAULT_MODEL_CHOICE } from '@/crd/components/virtualContributor/VcModelSelect';
 import type {
   FormNodeValue,
   PromptGraphNode as LegacyPromptGraphNode,
@@ -90,16 +91,87 @@ export const computeEngineCardVisibility = (params: {
   bodyOfKnowledgeType: VcBodyOfKnowledgeType | undefined;
 }): EngineCardVisibility => {
   const { engine, bodyOfKnowledgeType } = params;
+  const showPrompt = engine === 'genericOpenai' || engine === 'libraFlow' || engine === 'openaiAssistant';
   return {
     showBodyOfKnowledge:
       bodyOfKnowledgeType === 'alkemioSpace' || bodyOfKnowledgeType === 'alkemioKnowledgeBase' || engine === 'guidance',
-    showPrompt: engine === 'genericOpenai' || engine === 'libraFlow',
-    showExternalConfig: engine === 'libraFlow' || engine === 'openaiAssistant' || engine === 'genericOpenai',
+    showPrompt,
+    showExternalConfig: showPrompt,
   };
 };
 
-/** Static model options sourced from the generated `OpenAiModel` enum. */
-export const OPENAI_MODEL_OPTIONS = Object.values(OpenAiModel).map(value => ({ value, label: value }));
+export const PROVIDER_DEFAULT_MODEL = PROVIDER_DEFAULT_MODEL_CHOICE;
+export const OTHER_MODEL = OTHER_MODEL_CHOICE;
+
+export const OPENAI_MODEL_OPTIONS = ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'];
+
+const MODEL_ID = /^[A-Za-z0-9._:-]{1,64}$/;
+
+/** The model field: the provider default, an offered model, or Other with the typed id. */
+export type ModelSelection = { choice: string; customModel: string };
+
+/** The selection that shows a stored model id: one not offered is shown in the Other field. */
+export const modelSelectionFor = (stored: string | null | undefined): ModelSelection => {
+  const model = (stored && LEGACY_OPENAI_MODEL_IDS.get(stored)) || stored;
+  if (!model) return { choice: PROVIDER_DEFAULT_MODEL, customModel: '' };
+  if (OPENAI_MODEL_OPTIONS.includes(model)) return { choice: model, customModel: '' };
+  return { choice: OTHER_MODEL, customModel: model };
+};
+
+/** The model id a selection stores: null for the provider default, undefined for a refused typed id. */
+export const modelIdFor = ({ choice, customModel }: ModelSelection): string | null | undefined => {
+  if (choice === PROVIDER_DEFAULT_MODEL) return null;
+  if (choice !== OTHER_MODEL) return choice;
+  const model = customModel.trim();
+  return MODEL_ID.test(model) ? model : undefined;
+};
+
+// Stored enum values remain readable independently of the models offered for new choices.
+export const LEGACY_OPENAI_MODEL_IDS = new Map<string, string>(
+  Object.entries({
+    GPT_5: 'gpt-5',
+    GPT_5_1: 'gpt-5.1',
+    GPT_5_1_MINI: 'gpt-5.1-mini',
+    GPT_5_2: 'gpt-5.2',
+    GPT_5_2_PRO: 'gpt-5.2-pro',
+    GPT_5_4: 'gpt-5.4',
+    GPT_5_4_MINI: 'gpt-5.4-mini',
+    GPT_5_4_NANO: 'gpt-5.4-nano',
+    GPT_5_4_PRO: 'gpt-5.4-pro',
+    GPT_5_5: 'gpt-5.5',
+    GPT_5_5_PRO: 'gpt-5.5-pro',
+    GPT_5_MINI: 'gpt-5-mini',
+    GPT_5_NANO: 'gpt-5-nano',
+    GPT_5_PRO: 'gpt-5-pro',
+    O3: 'o3',
+    O3_MINI: 'o3-mini',
+    O3_PRO: 'o3-pro',
+    O4_MINI: 'o4-mini',
+  } satisfies Record<OpenAiModel, string>)
+);
+
+type UnifiedPromptGraph = {
+  state: { properties: Record<string, unknown>; [key: string]: unknown };
+  nodes: {
+    name: string;
+    type: string;
+    input_variables?: string[];
+    prompt?: string;
+    output?: {
+      properties: Record<string, { type: string; description?: string; [key: string]: unknown }>;
+      required?: string[];
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  }[];
+  edges: unknown[];
+  [key: string]: unknown;
+};
+
+export type SavedPromptGraph = PromptGraph | UnifiedPromptGraph;
+
+export const isUnifiedPromptGraph = (graph: SavedPromptGraph | null | undefined): graph is UnifiedPromptGraph =>
+  Boolean(graph?.state?.properties && !Array.isArray(graph.state.properties));
 
 /** Variables always available at the START of the graph (matches the legacy editor). */
 const BASE_INPUT_VARIABLES = ['conversation', 'display_name', 'description'];
@@ -112,8 +184,24 @@ const BASE_INPUT_VARIABLES = ['conversation', 'display_name', 'description'];
  * accumulating `availableInputVariables` — the base START variables plus every
  * upstream node's output properties, matching the legacy editor.
  */
-export const mapPromptGraphToNodes = (promptGraph: PromptGraph | null | undefined): VcPromptGraphNode[] => {
+export const mapPromptGraphToNodes = (promptGraph: SavedPromptGraph | null | undefined): VcPromptGraphNode[] => {
   if (!promptGraph?.nodes?.length) return [];
+
+  if (isUnifiedPromptGraph(promptGraph)) {
+    return promptGraph.nodes.map(node => ({
+      name: node.name,
+      system: node.type !== 'llm',
+      inputVariables: node.input_variables ?? [],
+      availableInputVariables: Object.keys(promptGraph.state.properties),
+      prompt: node.prompt ?? '',
+      outputProperties: Object.entries(node.output?.properties ?? {}).map(([name, property]) => ({
+        name,
+        type: property.type,
+        description: property.description ?? '',
+        optional: !node.output?.required?.includes(name),
+      })),
+    }));
+  }
 
   const byName = new Map<string, LegacyPromptGraphNode>();
   for (const node of promptGraph.nodes) {
@@ -175,7 +263,21 @@ export const mapPromptGraphToNodes = (promptGraph: PromptGraph | null | undefine
  * Replacing the whole array (the previous behaviour) silently deleted START/END
  * while the edges still referenced them, corrupting the graph topology.
  */
-export const mapNodesToPromptGraph = (nodes: VcPromptGraphNode[], original: PromptGraph | null | undefined) => {
+export const mapNodesToPromptGraph = (nodes: VcPromptGraphNode[], original: SavedPromptGraph | null | undefined) => {
+  if (original && isUnifiedPromptGraph(original)) {
+    return {
+      ...original,
+      nodes: original.nodes.map(node => {
+        const edited = nodes.find(edit => edit.name === node.name);
+        if (!edited || node.type !== 'llm') return node;
+        return {
+          ...node,
+          ...(edited.prompt !== (node.prompt ?? '') && { prompt: edited.prompt }),
+        };
+      }),
+    };
+  }
+
   const edited: Record<string, FormNodeValue> = {};
   for (const node of nodes) {
     edited[node.name] = {
