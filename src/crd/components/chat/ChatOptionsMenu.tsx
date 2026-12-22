@@ -1,5 +1,6 @@
 import { Bell, BellOff, EllipsisVertical, LogOut, Pin, PinOff, Settings2 } from 'lucide-react';
 import { chatHeaderIconButtonClass, chatHeaderLargeIconClass } from '@/crd/components/chat/CallControls';
+import { ChatSettingsMenuItems, type ChatSettingsMenuItemsProps } from '@/crd/components/chat/ChatSettingsMenu';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,7 +10,7 @@ import {
 } from '@/crd/primitives/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
 
-type ChatOptionsMenuProps = {
+type ChatOptionsMenuProps = ChatSettingsMenuItemsProps & {
   /** Tooltip and accessible name of the trigger. */
   label: string;
   pinned: boolean;
@@ -21,7 +22,7 @@ type ChatOptionsMenuProps = {
   /** "Mute" or "Unmute", matching `muted`. */
   muteLabel: string;
   onToggleMute: () => void;
-  /** Group chats only: settings and leave are omitted when not given. */
+  /** Group chats only: the group's settings and leave are omitted when not given. */
   settingsLabel?: string;
   onOpenSettings?: () => void;
   leaveLabel?: string;
@@ -30,9 +31,9 @@ type ChatOptionsMenuProps = {
 };
 
 /**
- * The "more" menu in a conversation's header: the one place a chat's own
- * options live (pin, mute and, for a group, settings and leave), so further
- * options can join it without another header icon.
+ * The "more" menu in a conversation's header, and its only menu: the chat's own
+ * options (pin, mute and, for a group, settings and leave) and the items about
+ * chat in general, so none of them needs another header icon.
  */
 export function ChatOptionsMenu({
   label,
@@ -47,6 +48,7 @@ export function ChatOptionsMenu({
   onOpenSettings,
   leaveLabel,
   onLeave,
+  ...chatSettings
 }: ChatOptionsMenuProps) {
   return (
     <DropdownMenu>
@@ -78,6 +80,8 @@ export function ChatOptionsMenu({
             </DropdownMenuItem>
           </>
         )}
+        <DropdownMenuSeparator />
+        <ChatSettingsMenuItems {...chatSettings} />
         {onLeave && (
           <>
             <DropdownMenuSeparator />

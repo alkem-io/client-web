@@ -145,6 +145,7 @@ type PanelProps = {
   expandLabel: string;
   collapseLabel: string;
   headerActions?: ReactNode;
+  optionsMenu?: (toggles: object) => ReactNode;
   banner?: ReactNode;
   notice?: ReactNode;
   children: ReactNode;
@@ -154,6 +155,7 @@ vi.mock('@/crd/components/chat/ChatPanel', () => ({
     return (
       <>
         {props.headerActions}
+        {props.optionsMenu?.({})}
         {props.banner}
         {props.notice}
         {props.children}
