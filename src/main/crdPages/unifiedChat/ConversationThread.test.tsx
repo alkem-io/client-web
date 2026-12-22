@@ -578,6 +578,15 @@ describe('edits', () => {
     expect(renderedView().draft).toBe('typed meanwhile');
   });
 
+  it('a refused deletion does not bring back the reply it ended', () => {
+    const { rerender } = renderThread();
+    act(() => renderedView().onReply?.('$other'));
+    expect(renderedView().replyTarget?.id).toBe('$other');
+    rerender({ messages: [messages[0], { ...messages[1], content: '', deleted: true }] });
+    rerender({ messages: [...messages] });
+    expect(renderedView().replyTarget).toBeUndefined();
+  });
+
   it('offers Edit exactly when Reply is offered', () => {
     const { rerender } = renderThread();
     expect(renderedView().onEdit).toBeDefined();
