@@ -696,9 +696,11 @@ describe('useConversationTimeline', () => {
 
     const onReceipt = client.on.mock.calls.find(([name]) => name === 'Room.receipt')?.[1];
     readUpTo = '$0';
-    act(() => onReceipt({}, { roomId: '!other:hs.test' }));
+    // The client appends the room to every room event it passes on.
+    const otherRoom = { roomId: '!other:hs.test' };
+    act(() => onReceipt({}, otherRoom, otherRoom));
     expect(result.current.seenBy).toBeUndefined();
-    act(() => onReceipt({}, room));
+    act(() => onReceipt({}, room, room));
     expect(result.current.seenBy).toEqual({ messageId: '$0', readerIds: [`@a:${HS}`] });
 
     unmount();

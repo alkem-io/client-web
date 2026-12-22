@@ -283,8 +283,9 @@ const useConversationTimeline = (
         refresh();
       }
     };
-    // A sent event swaps its temporary id for the server's without a timeline event.
-    const onLocalEcho = (_event: MatrixEvent, echoRoom: Room) => onTimeline(_event, echoRoom);
+    // A sent event swaps its temporary id for the server's, and a receipt arrives, without a timeline event.
+    // Their third argument is not `toStartOfTimeline`: the client appends the room to every room event.
+    const onRoomEvent = (event: MatrixEvent, eventRoom: Room) => onTimeline(event, eventRoom);
     // A gap in sync replaces the live timeline; page it back one page again.
     const onReset = (resetRoom: Room | undefined) => {
       if (room && resetRoom?.roomId === room.roomId) {
@@ -302,10 +303,10 @@ const useConversationTimeline = (
     setState({ roomKey, messages: [], readUpToEventId: null, isLoading: Boolean(room) || onDemand });
     client.on(ROOM_TIMELINE as never, onTimeline as never);
     client.on(ROOM_REDACTION as never, onTimeline as never);
-    client.on(ROOM_LOCAL_ECHO_UPDATED as never, onLocalEcho as never);
+    client.on(ROOM_LOCAL_ECHO_UPDATED as never, onRoomEvent as never);
     client.on(ROOM_TIMELINE_RESET as never, onReset as never);
     client.on(CLIENT_ROOM as never, onRoom as never);
-    if (!onDemand) client.on(ROOM_RECEIPT as never, onTimeline as never);
+    if (!onDemand) client.on(ROOM_RECEIPT as never, onRoomEvent as never);
     if (room || onDemand) void load();
 
     return () => {
@@ -315,10 +316,10 @@ const useConversationTimeline = (
       release?.();
       client.removeListener(ROOM_TIMELINE as never, onTimeline as never);
       client.removeListener(ROOM_REDACTION as never, onTimeline as never);
-      client.removeListener(ROOM_LOCAL_ECHO_UPDATED as never, onLocalEcho as never);
+      client.removeListener(ROOM_LOCAL_ECHO_UPDATED as never, onRoomEvent as never);
       client.removeListener(ROOM_TIMELINE_RESET as never, onReset as never);
       client.removeListener(CLIENT_ROOM as never, onRoom as never);
-      client.removeListener(ROOM_RECEIPT as never, onTimeline as never);
+      client.removeListener(ROOM_RECEIPT as never, onRoomEvent as never);
     };
   }, [client, roomKey, onDemand, newestOnly]);
 
