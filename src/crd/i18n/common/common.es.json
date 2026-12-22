@@ -108,6 +108,7 @@
           "formatNotSupported": "Format not supported.",
           "forumDiscussionCategory": "Invalid discussion category.",
           "groupNotInitialized": "Group not initialized.",
+          "handleTaken": "Esta URL ya está en uso. Elige otra.",
           "inputValidation": "Input validation error.",
           "invalidStateTransition": "Invalid state transition.",
           "invalidTemplateType": "Invalid template type.",

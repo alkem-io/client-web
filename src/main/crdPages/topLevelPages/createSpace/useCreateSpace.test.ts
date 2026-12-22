@@ -1,3 +1,4 @@
+import { ApolloError } from '@apollo/client';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NAMEID_MAX_LENGTH } from '@/core/ui/forms/validator/nameIdValidator';
@@ -81,7 +82,8 @@ vi.mock('@/domain/space/components/CreateSpace/utils', () => ({
 }));
 
 const createSpaceMock = vi.fn();
-vi.mock('@/domain/space/components/CreateSpace/hooks/useSpaceCreation/useSpaceCreation', () => ({
+vi.mock('@/domain/space/components/CreateSpace/hooks/useSpaceCreation/useSpaceCreation', async importOriginal => ({
+  ...(await importOriginal<object>()),
   useSpaceCreation: () => ({ createSpace: createSpaceMock, loading: false }),
 }));
 
@@ -297,5 +299,41 @@ describe('useCreateSpace', () => {
 
     expect(onClose).not.toHaveBeenCalled();
     expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  const refusal = (code: string) =>
+    new ApolloError({ graphQLErrors: [{ message: 'conflict', path: ['createSpace'], extensions: { code } }] });
+
+  it('shows a taken URL on the URL field, keeping the dialog open and the input intact', async () => {
+    createSpaceMock.mockRejectedValue(refusal('HANDLE_TAKEN'));
+    const onClose = vi.fn();
+    const { result } = setup(onClose);
+
+    act(() => result.current.onChange({ displayName: 'Climate Hub', acceptedTerms: true }));
+    await act(async () => {
+      await result.current.onSubmit();
+    });
+
+    expect(result.current.errors.nameId).toBe('apollo.errors.userMessages.validation.handleTaken');
+    expect(result.current.values.displayName).toBe('Climate Hub');
+    expect(result.current.values.nameId).toBe('climatehub');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(notifyMock).not.toHaveBeenCalled();
+
+    // Editing the URL clears the message, as for any other field error.
+    act(() => result.current.onChange({ nameId: 'climatehub-2' }));
+    expect(result.current.errors.nameId).toBeUndefined();
+  });
+
+  it('puts nothing on the URL field for any other conflict', async () => {
+    createSpaceMock.mockRejectedValue(refusal('CONFLICT'));
+    const { result } = setup();
+
+    act(() => result.current.onChange({ displayName: 'Climate Hub', acceptedTerms: true }));
+    await act(async () => {
+      await result.current.onSubmit();
+    });
+
+    expect(result.current.errors.nameId).toBeUndefined();
   });
 });
