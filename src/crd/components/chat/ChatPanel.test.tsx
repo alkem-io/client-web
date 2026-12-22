@@ -122,7 +122,7 @@ describe('ChatPanel', () => {
 
       const desktopIconSizeByControl: Record<string, string> = {
         'Back to conversations': 'sm:size-5',
-        'Start call': 'sm:size-4',
+        'Start call': 'sm:size-5',
         'Chat options': 'sm:size-5',
         'Notification settings': 'sm:size-5',
         'Close chat': 'sm:size-5',
