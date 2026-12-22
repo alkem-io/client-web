@@ -141,6 +141,10 @@
     "cancel": "Annuleren",
     "deleted": "Bericht verwijderd"
   },
+  "seen": {
+    "label": "Gezien",
+    "by": "Gezien door {{names}}"
+  },
   "sendConfirmation": {
     "title": "Bericht verzonden",
     "description": "Je bericht is verzonden als een privéchat.",

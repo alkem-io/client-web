@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ChatMessage } from './types';
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, opts?: { names?: string }) => (opts?.names ? `${key} ${opts.names}` : key),
+  }),
 }));
 
 // Shared jsdom-safe avatar double from src/crd/primitives/__mocks__/avatar.tsx.
@@ -659,5 +661,55 @@ describe('ChatMessageBubble — edits', () => {
 
     rerender(<ChatMessageBubble message={baseMessage} wrapBubble={wrapBubble} />);
     expect(queryByText('edit.edited')).not.toBeInTheDocument();
+  });
+});
+
+describe('ChatMessageBubble — seen', () => {
+  const seenOwn: ChatMessage = { ...baseMessage, isOwn: true, seen: {} };
+  const photo = { displayName: 'photo.png', mimeType: 'image/png', url: 'https://example.test/photo.png' };
+
+  test('a one-to-one message says it was seen, without names', () => {
+    const { getByText, queryByText, rerender } = render(<ChatMessageBubble message={seenOwn} />);
+    expect(getByText('seen.label')).toBeVisible();
+
+    rerender(<ChatMessageBubble message={{ ...seenOwn, seen: undefined }} />);
+    expect(queryByText(/^seen\./)).not.toBeInTheDocument();
+  });
+
+  test.each([
+    [['Anna'], 'seen.by Anna'],
+    [['Anna', 'Bob', 'Carl'], 'seen.by Anna, Bob, Carl'],
+    [['Anna', 'Bob', 'Carl', 'Dana', 'Eve'], 'seen.by Anna, Bob, Carl +2'],
+  ])('a group message names up to three readers and counts the rest: %j', (readerNames, label) => {
+    const { getByText } = render(<ChatMessageBubble message={{ ...seenOwn, seen: { readerNames } }} />);
+    expect(getByText(label)).toBeVisible();
+  });
+
+  test.each([
+    ["someone else's", { isOwn: false }],
+    ['a pending', { isPending: true }],
+    ['a deleted', { deleted: true }],
+  ])('%s message shows no label', (_name, overrides) => {
+    const { queryByText } = render(<ChatMessageBubble message={{ ...seenOwn, ...overrides }} />);
+    expect(queryByText(/^seen\./)).not.toBeInTheDocument();
+  });
+
+  test('an attachment-only message shows the label below its attachments and reactions', () => {
+    const { getByText, getByRole } = render(
+      <ChatMessageBubble
+        message={{
+          ...seenOwn,
+          content: '',
+          attachments: [photo],
+          reactions: [{ emoji: '👍', count: 1, hasReacted: false }],
+        }}
+      />
+    );
+    const label = getByText('seen.label');
+    for (const above of [
+      getByRole('img', { name: 'messageAttachments.imageAlt' }),
+      getByRole('button', { name: /^👍/ }),
+    ])
+      expect(above.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

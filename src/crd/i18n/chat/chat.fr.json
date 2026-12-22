@@ -141,6 +141,10 @@
     "cancel": "Annuler",
     "deleted": "Message supprimé"
   },
+  "seen": {
+    "label": "Vu",
+    "by": "Vu par {{names}}"
+  },
   "sendConfirmation": {
     "title": "Message envoyé",
     "description": "Votre message a été envoyé sous forme de discussion privée.",
