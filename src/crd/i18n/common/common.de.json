@@ -789,6 +789,12 @@
         "NATIVE_MENTION": {
           "subject": "{{triggeredByName}} hat dich erwähnt."
         },
+        "NATIVE_CHAT_MENTION": {
+          "subject": "{{triggeredByName}} hat dich in {{chatName}} erwähnt."
+        },
+        "NATIVE_CHAT_MENTION_UNNAMED": {
+          "subject": "{{triggeredByName}} hat dich in einem Gruppenchat erwähnt."
+        },
         "NATIVE_ORGANIZATION_MENTION": {
           "subject": "{{triggeredByName}} hat deine Organisation erwähnt."
         },
