@@ -20,8 +20,8 @@ export const editDraftOf = (body: string, formattedBody: string | undefined, men
 
 /**
  * The content of an edit that makes `eventId` read `newContent`. It names everyone it mentions in the new
- * content, and at the top level only the people it mentions for the first time: Matrix tells those, and
- * never tells anyone twice.
+ * content, and at the top level only the people the current text does not mention yet: those are the
+ * ones to notify.
  */
 export const editContentOf = (
   eventId: string,
