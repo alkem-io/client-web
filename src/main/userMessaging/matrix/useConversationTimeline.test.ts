@@ -18,6 +18,7 @@ const roomId = '019435a6-8be3-7d28-a5f2-b05f03f76455';
 const matrixRoomId = `!${roomId}:${HS}`;
 
 const noReceipts = {
+  loadMembersIfNeeded: () => Promise.resolve(true),
   getJoinedMembers: (): { userId: string }[] => [],
   getEventReadUpTo: (_userId: string): string | null => null,
 };
@@ -702,6 +703,33 @@ describe('useConversationTimeline', () => {
 
     unmount();
     expect(client.removeListener).toHaveBeenCalledWith('Room.receipt', onReceipt);
+  });
+
+  it('counts a reader sync did not name once the members have loaded, and goes on without them when that fails', async () => {
+    const { client, room } = makeClient(1, 1);
+    room.getLiveTimeline().getEvents()[0].getSender = () => `@me:${HS}`;
+    room.getEventReadUpTo = userId => (userId === `@a:${HS}` ? '$0' : null);
+    let loadMembers = () => {};
+    room.loadMembersIfNeeded = () =>
+      new Promise(resolve => {
+        loadMembers = () => {
+          room.getJoinedMembers = () => [{ userId: `@a:${HS}` }];
+          resolve(true);
+        };
+      });
+    harness.client = client;
+    const { result, unmount } = renderHook(() => useConversationTimeline(roomId, true));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.seenBy).toBeUndefined();
+    await act(async () => loadMembers());
+    expect(result.current.seenBy).toEqual({ messageId: '$0', readerIds: [`@a:${HS}`] });
+    unmount();
+
+    room.loadMembersIfNeeded = () => Promise.reject(new Error('offline'));
+    const failed = renderHook(() => useConversationTimeline(roomId, true));
+    await waitFor(() => expect(failed.result.current.isLoading).toBe(false));
+    expect(failed.result.current.messages).toHaveLength(1);
+    expect(failed.result.current.error).toBeUndefined();
   });
 
   it('does not follow receipts on demand', async () => {

@@ -260,6 +260,8 @@ const useConversationTimeline = (
             truncated = read.truncated;
           }
         } else if (room) {
+          // Sync names only some members of a large group, and the receipts of the others count too.
+          void room.loadMembersIfNeeded().then(refresh, () => {});
           atStart = false;
           pageFailed = false;
           if (room.getLiveTimeline().getEvents().length < HISTORY_PAGE_SIZE && hasOlder()) await pageBack(room);

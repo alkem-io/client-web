@@ -1,4 +1,4 @@
-import type { ClientEvent, EventType, MatrixClient, MatrixEvent, Room, RoomEvent } from 'matrix-js-sdk';
+import type { ClientEvent, EventType, MatrixClient, MatrixEvent, Room, RoomEvent, RoomStateEvent } from 'matrix-js-sdk';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import { useIncomingCallRooms } from './calls/incomingCallStore';
@@ -19,6 +19,8 @@ const roomListEvents = [
   'accountData' as ClientEvent.AccountData,
   'Room.name' as RoomEvent.Name,
   'Room.myMembership' as RoomEvent.MyMembership,
+  // The members of an opened room load outside sync.
+  'RoomState.update' as RoomStateEvent.Update,
 ];
 
 type ConversationSnapshot = {
