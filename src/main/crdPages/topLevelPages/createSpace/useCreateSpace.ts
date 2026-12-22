@@ -370,6 +370,10 @@ export function useCreateSpace({
       for (const key of Object.keys(patch) as (keyof CreateSpaceFormValues)[]) {
         delete next[key];
       }
+      // A name edit that writes a different URL answers the URL's error as well.
+      if ('displayName' in patch && !isSlugEdited && createNameId(patch.displayName ?? '') !== values.nameId) {
+        delete next.nameId;
+      }
       return next;
     });
   };

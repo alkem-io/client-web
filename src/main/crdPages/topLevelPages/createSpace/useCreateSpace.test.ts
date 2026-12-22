@@ -325,6 +325,24 @@ describe('useCreateSpace', () => {
     expect(result.current.errors.nameId).toBeUndefined();
   });
 
+  it('clears the taken-URL message when a name edit writes a different URL, and keeps it when the URL stays', async () => {
+    createSpaceMock.mockRejectedValue(refusal('HANDLE_TAKEN'));
+    const { result } = setup();
+
+    act(() => result.current.onChange({ displayName: 'Climate Hub', acceptedTerms: true }));
+    await act(async () => {
+      await result.current.onSubmit();
+    });
+
+    act(() => result.current.onChange({ displayName: 'CLIMATE HUB' }));
+    expect(result.current.values.nameId).toBe('climatehub');
+    expect(result.current.errors.nameId).toBe('apollo.errors.userMessages.validation.handleTaken');
+
+    act(() => result.current.onChange({ displayName: 'Ocean Hub' }));
+    expect(result.current.values.nameId).toBe('oceanhub');
+    expect(result.current.errors.nameId).toBeUndefined();
+  });
+
   it('puts nothing on the URL field for any other conflict', async () => {
     createSpaceMock.mockRejectedValue(refusal('CONFLICT'));
     const { result } = setup();
