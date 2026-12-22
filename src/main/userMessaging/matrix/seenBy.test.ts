@@ -7,12 +7,14 @@ const me = `@me:${HS}`;
 const anna = `@anna:${HS}`;
 const bob = `@bob:${HS}`;
 
+// The server orders events in the order the tests make them.
+let clock = 0;
 const event = (eventId: string, sender: string, type: string, content: Record<string, unknown>): RawEvent => ({
   eventId,
   sender,
   type,
   content,
-  timestamp: 0,
+  timestamp: ++clock,
 });
 const text = (eventId: string, sender: string) =>
   event(eventId, sender, 'm.room.message', { msgtype: 'm.text', body: eventId });
@@ -45,7 +47,10 @@ describe('seenByOf', () => {
     ['a reaction', reaction('$later', bob, '$1')],
     ['an edit', edit('$later', me, '$1')],
   ])('counts a receipt that points at %s', (_name, later) => {
-    expect(seenBy([text('$1', me), later], { [anna]: '$later' })).toEqual({ messageId: '$1', readerIds: [anna] });
+    expect(seenBy([{ ...text('$1', me), timestamp: 0 }, later], { [anna]: '$later' })).toEqual({
+      messageId: '$1',
+      readerIds: [anna],
+    });
   });
 
   it("counts a member's own later event, though their receipt is older, missing or not loaded", () => {
@@ -53,6 +58,22 @@ describe('seenByOf', () => {
     for (const receipt of ['$0', null, '$unloaded']) {
       expect(seenBy(events, { [anna]: receipt })).toEqual({ messageId: '$1', readerIds: [anna] });
     }
+  });
+
+  it('goes by the order of the server when an own message was loaded before an older one', () => {
+    const older = text('$older', bob);
+    const events = [text('$mine', me), older];
+    expect(seenBy(events, { [bob]: '$older' })).toBeUndefined();
+    expect(seenBy(events, { [bob]: '$mine' })).toEqual({ messageId: '$mine', readerIds: [bob] });
+
+    const fromAnotherDevice = text('$1', me);
+    expect(seenBy([text('$2', me), fromAnotherDevice], { [bob]: '$2' })?.messageId).toBe('$2');
+  });
+
+  it("does not count a member's later call event, but counts their receipt for one", () => {
+    const events = [text('$1', me), event('$leave', bob, 'org.matrix.msc3401.call.member', {})];
+    expect(seenBy(events, { [bob]: null })).toBeUndefined();
+    expect(seenBy(events, { [bob]: '$leave' })).toEqual({ messageId: '$1', readerIds: [bob] });
   });
 
   it('tells nothing from a receipt that is missing, not loaded or before every own message', () => {
