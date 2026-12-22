@@ -228,11 +228,11 @@ it('sends a comment with no mention without a rich form', async () => {
   });
 });
 
-it('an image caption with a mention names it in the body and the mention set, without a rich form', async () => {
+it('an image caption with a mention carries the rich form and the mention set, as a text comment does', async () => {
   render(<Harness />);
   const box = topLevel();
   await box.findByRole('button', { name: 'comments.attachments.addImage' });
-  typeText(box, `See [@Guest](${guest})`);
+  typeText(box, `Hello [@Guest](${guest})`);
   pickImage(box);
   await clickSend(box);
 
@@ -242,10 +242,46 @@ it('an image caption with a mention names it in the body and the mention set, wi
       url: media.content_uri,
       filename: file.name,
       info: { mimetype: file.type },
-      body: 'See @Guest',
-      'm.mentions': mentioned['m.mentions'],
+      body: 'Hello @Guest',
+      ...mentioned,
     })
   );
+});
+
+it('your own sent image caption shows its mention as a chip to the current name and profile', async () => {
+  harness.profiles = new Map([[guest, { displayName: 'Guest Now', url: '/user/guest' }]]);
+  render(<Harness />);
+  const box = topLevel();
+  await box.findByRole('button', { name: 'comments.attachments.addImage' });
+  typeText(box, `Hello [@Guest](${guest})`);
+  pickImage(box);
+  await clickSend(box);
+
+  expect(await screen.findByRole('link', { name: '@Guest Now' })).toHaveAttribute('href', '/user/guest');
+});
+
+it('shows a received image caption sent as html with its mention as a chip to the current name and profile', () => {
+  harness.events = [
+    {
+      ...baseEvent('$image', 'Hello @Guest'),
+      content: {
+        msgtype: 'm.image',
+        url: media.content_uri,
+        filename: file.name,
+        info: { mimetype: file.type },
+        body: 'Hello @Guest',
+        ...mentioned,
+      },
+    },
+  ];
+  harness.profiles = new Map([[guest, { displayName: 'Guest Now', url: '/user/guest' }]]);
+  harness.loadMedia = () => new Promise(() => undefined);
+  render(<Harness />);
+
+  const chip = screen.getByRole('link', { name: '@Guest Now' });
+  expect(chip).toHaveAttribute('href', '/user/guest');
+  const comment = within(chip.closest('.group\\/comment') as HTMLElement);
+  expect(comment.getByRole('list', { name: 'messageAttachments.listLabel' })).toBeInTheDocument();
 });
 
 it('shows a comment sent as html with its mention as a chip to the current name and profile', () => {
