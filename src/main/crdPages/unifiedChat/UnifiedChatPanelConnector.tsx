@@ -224,6 +224,7 @@ export const UnifiedChatPanelConnector = ({
     displayName: selectedConversation?.roomDisplayName ?? '',
     avatarUrl: selectedConversation?.avatarUri ?? '',
   });
+  const { onAddMember } = groupSettings;
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const [infoOpen, setInfoOpen] = useState(false);
@@ -761,7 +762,7 @@ export const UnifiedChatPanelConnector = ({
         onSearchChange={groupSettings.onSearchChange}
         searchResults={groupSettings.searchResults}
         loadingSearch={groupSettings.loading}
-        onAddMember={id => groupSettings.onAddMember(id).catch(notifyMatrixFailed)}
+        onAddMember={onAddMember ? id => onAddMember(id).catch(notifyMatrixFailed) : undefined}
         onRemoveMember={groupSettings.onRemoveMember}
         onLeaveGroup={handleLeaveGroupConfirmed}
         onSave={groupSettings.onSave}
