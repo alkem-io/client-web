@@ -35,16 +35,19 @@ import { useMentionableContributors } from './useMentionableContributors';
  */
 const COMMENT_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
-const mentionSetOf = ({ userIds }: SerializedMessage) => userIds && { 'm.mentions': { user_ids: userIds } };
-
-const textContentOf = (message: SerializedMessage) => ({
-  msgtype: 'm.text' as MsgType.Text,
+/** The text of a comment, or the caption of its image: the rich form only when it mentions someone. */
+const captionOf = (message: SerializedMessage) => ({
   ...(message.formattedBody && {
     format: 'org.matrix.custom.html' as const,
     formatted_body: message.formattedBody,
   }),
   body: message.body,
-  ...mentionSetOf(message),
+  ...(message.userIds && { 'm.mentions': { user_ids: message.userIds } }),
+});
+
+const textContentOf = (message: SerializedMessage) => ({
+  msgtype: 'm.text' as MsgType.Text,
+  ...captionOf(message),
 });
 
 type UseCrdRoomCommentsParams = {
@@ -245,9 +248,7 @@ export function useCrdRoomComments({
               filename: upload.displayName,
               // The sender's own copy is drawn from this content until sync returns the server's; without the type it is a file chip.
               info: { mimetype: upload.mimeType },
-              // The rich form belongs to a text message; an image caption names its mentions in the body and the set.
-              body: message.body,
-              ...mentionSetOf(message),
+              ...captionOf(message),
             }
           : textContentOf(message)),
         ...(parentId &&
