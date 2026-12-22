@@ -12,13 +12,16 @@ import {
   homeserverOf,
   liveEvents,
   nativeMatrixId,
+  ownUserId,
   ROOM_LOCAL_ECHO_UPDATED,
+  ROOM_RECEIPT,
   ROOM_REDACTION,
   ROOM_TIMELINE,
   ROOM_TIMELINE_RESET,
   readReplyContext,
   readRoomHistory,
 } from './matrixRooms';
+import { type SeenBy, seenByOf } from './seenBy';
 
 /** A quoted parent that is not loaded: its text, or that its sender deleted it. */
 type ReplyPreview = { readonly excerpt?: string; readonly deleted?: boolean };
@@ -32,6 +35,8 @@ type TimelineState = {
   readonly truncated?: boolean;
   /** Where the read marker goes once the thread is seen. */
   readonly readUpToEventId: string | null;
+  /** Sync path: the newest own message another member has read. */
+  readonly seenBy?: SeenBy;
   readonly isLoading: boolean;
   readonly error?: Error;
   readonly acceptSentEvent?: (event: RawEvent) => void;
@@ -43,6 +48,11 @@ type TimelineState = {
   /** Sync path: loads one older page; resolves to whether older history remains. */
   readonly loadOlder?: () => Promise<boolean>;
 };
+
+// Only the receipts the server sent: the SDK also makes one up for each live event a member sends, which can hide a
+// newer real one after a gap in sync.
+const receiptsOf = (room: Room) =>
+  new Map(room.getJoinedMembers().map(({ userId }) => [userId, room.getEventReadUpTo(userId, true)]));
 
 /**
  * The open conversation's messages, read from sync: the room is paged back
@@ -134,6 +144,7 @@ const useConversationTimeline = (
           acknowledged.size ? events.filter(event => !acknowledged.has(event.eventId)) : events,
           { withCalls, inGroup, now }
         ),
+        seenBy: room && !onDemand ? seenByOf(events, messages, ownUserId(client), receiptsOf(room)) : undefined,
         isLoading: loading,
         error: pageError,
         acceptSentEvent: onDemand ? acceptSentEvent : undefined,
@@ -272,6 +283,9 @@ const useConversationTimeline = (
     };
     // A sent event swaps its temporary id for the server's without a timeline event.
     const onLocalEcho = (_event: MatrixEvent, echoRoom: Room) => onTimeline(_event, echoRoom);
+    const onReceipt = (_event: MatrixEvent, receiptRoom: Room) => {
+      if (receiptRoom.roomId === room?.roomId) refresh();
+    };
     // A gap in sync replaces the live timeline; page it back one page again.
     const onReset = (resetRoom: Room | undefined) => {
       if (room && resetRoom?.roomId === room.roomId) {
@@ -292,6 +306,7 @@ const useConversationTimeline = (
     client.on(ROOM_LOCAL_ECHO_UPDATED as never, onLocalEcho as never);
     client.on(ROOM_TIMELINE_RESET as never, onReset as never);
     client.on(CLIENT_ROOM as never, onRoom as never);
+    if (!onDemand) client.on(ROOM_RECEIPT as never, onReceipt as never);
     if (room || onDemand) void load();
 
     return () => {
@@ -304,6 +319,7 @@ const useConversationTimeline = (
       client.removeListener(ROOM_LOCAL_ECHO_UPDATED as never, onLocalEcho as never);
       client.removeListener(ROOM_TIMELINE_RESET as never, onReset as never);
       client.removeListener(CLIENT_ROOM as never, onRoom as never);
+      client.removeListener(ROOM_RECEIPT as never, onReceipt as never);
     };
   }, [client, roomKey, onDemand, newestOnly]);
 
@@ -326,6 +342,7 @@ const useConversationTimeline = (
     replyPreviews: state.replyPreviews,
     truncated: state.truncated,
     readUpToEventId: state.readUpToEventId,
+    seenBy: state.seenBy,
     isLoading: state.isLoading,
     error: state.error,
     acceptSentEvent: state.acceptSentEvent,
