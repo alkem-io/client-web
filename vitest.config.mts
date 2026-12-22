@@ -1,7 +1,10 @@
 import path from 'node:path';
+import svgr from 'vite-plugin-svgr';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // As in the app build, so `*.svg?react` imports render as components in tests.
+  plugins: [svgr()],
   resolve: {
     alias: {
       react: path.resolve('./node_modules/react'),

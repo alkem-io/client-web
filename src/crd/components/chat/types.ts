@@ -91,7 +91,8 @@ export type ChatMessage = {
   call?: ChatCall;
   /** The message this one replies to, quoted above its content. `isMissing` when that
    *  message is not loaded or was removed: the quote then says it is not available.
-   *  `isLoading` while it is still being looked up: the quote then says so. */
+   *  `isLoading` while it is still being looked up, `isDeleted` once its sender deleted it:
+   *  the quote then says so. */
   replyTo?: {
     id: string;
     authorName?: string;
@@ -101,9 +102,12 @@ export type ChatMessage = {
     mentions?: MessageMentions;
     isMissing?: boolean;
     isLoading?: boolean;
+    isDeleted?: boolean;
   };
   /** Epoch ms of the newest edit; set only for an edited message. */
   editedAtMs?: number;
+  /** The sender deleted it: shown as a placeholder, without text, attachments, reactions or actions. */
+  deleted?: boolean;
 };
 
 /** A member shown in group settings / used by the group composite avatar. */

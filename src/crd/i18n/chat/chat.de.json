@@ -133,6 +133,14 @@
     "edited": "Bearbeitet",
     "editedAt": "Bearbeitet {{time}}"
   },
+  "delete": {
+    "action": "Löschen",
+    "confirmTitle": "Diese Nachricht löschen?",
+    "confirmBody": "Sie wird für alle in diesem Chat entfernt. Das kann nicht rückgängig gemacht werden.",
+    "confirm": "Löschen",
+    "cancel": "Abbrechen",
+    "deleted": "Nachricht gelöscht"
+  },
   "sendConfirmation": {
     "title": "Nachricht gesendet",
     "description": "Deine Nachricht wurde als privater Chat gesendet.",

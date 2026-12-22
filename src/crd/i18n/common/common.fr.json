@@ -108,6 +108,7 @@
           "formatNotSupported": "Format not supported.",
           "forumDiscussionCategory": "Invalid discussion category.",
           "groupNotInitialized": "Group not initialized.",
+          "handleTaken": "Cette URL est déjà utilisée. Choisissez-en une autre.",
           "inputValidation": "Input validation error.",
           "invalidStateTransition": "Invalid state transition.",
           "invalidTemplateType": "Invalid template type.",
@@ -788,6 +789,12 @@
         },
         "NATIVE_MENTION": {
           "subject": "{{triggeredByName}} vous a mentionné."
+        },
+        "NATIVE_CHAT_MENTION": {
+          "subject": "{{triggeredByName}} vous a mentionné dans {{chatName}}."
+        },
+        "NATIVE_CHAT_MENTION_UNNAMED": {
+          "subject": "{{triggeredByName}} vous a mentionné dans une discussion de groupe."
         },
         "NATIVE_ORGANIZATION_MENTION": {
           "subject": "{{triggeredByName}} a mentionné votre organisation."
