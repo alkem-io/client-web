@@ -115,16 +115,19 @@ const relation = {
 function Harness({
   privileges = writer,
   onMessageContributor,
+  onUnsavedTextChange,
   messagesCount,
 }: {
   privileges?: AuthorizationPrivilege[];
   messagesCount?: number;
   onMessageContributor?: (contributor: { id: string }) => void;
+  onUnsavedTextChange?: (hasUnsavedText: boolean) => void;
 } = {}) {
   const { thread, commentInput, commentCount } = useCrdRoomComments({
     roomId,
     room: { authorization: { myPrivileges: privileges }, messagesCount },
     onMessageContributor,
+    onUnsavedTextChange,
   });
   return (
     <>
@@ -763,4 +766,56 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name: 'comments.editCancel' }));
   expect(screen.getByText('First comment')).toBeVisible();
   expect(screen.queryByText('comments.edited')).not.toBeInTheDocument();
+});
+
+it('reports typed text in the comment box until it is cleared or sent', async () => {
+  const unsaved = vi.fn();
+  render(<Harness onUnsavedTextChange={unsaved} />);
+  expect(unsaved).toHaveBeenLastCalledWith(false);
+  typeText(topLevel(), '   ');
+  expect(unsaved).toHaveBeenLastCalledWith(false);
+  typeText(topLevel(), 'Half a thought');
+  expect(unsaved).toHaveBeenLastCalledWith(true);
+  await clickSend(topLevel());
+  expect(unsaved).toHaveBeenLastCalledWith(false);
+});
+
+it('reports typed text in a reply until its box closes', () => {
+  const unsaved = vi.fn();
+  render(<Harness onUnsavedTextChange={unsaved} />);
+  toggle();
+  expect(unsaved).toHaveBeenLastCalledWith(false);
+  typeText(replyBox(), 'Half a reply');
+  expect(unsaved).toHaveBeenLastCalledWith(true);
+  toggle();
+  expect(unsaved).toHaveBeenLastCalledWith(false);
+});
+
+it('reports an open edit only while its text differs from what it started with', () => {
+  const unsaved = vi.fn();
+  render(<Harness onUnsavedTextChange={unsaved} />);
+  startEdit('First comment');
+  expect(unsaved).toHaveBeenLastCalledWith(false);
+  fireEvent.change(editBox(), { target: { value: 'First comment, better' } });
+  expect(unsaved).toHaveBeenLastCalledWith(true);
+  fireEvent.change(editBox(), { target: { value: 'First comment' } });
+  expect(unsaved).toHaveBeenLastCalledWith(false);
+  fireEvent.change(editBox(), { target: { value: '' } });
+  expect(unsaved).toHaveBeenLastCalledWith(true);
+  fireEvent.click(screen.getByRole('button', { name: 'comments.editCancel' }));
+  expect(unsaved).toHaveBeenLastCalledWith(false);
+});
+
+it('stops reporting a reply whose comment is deleted, since its box is gone', async () => {
+  const unsaved = vi.fn();
+  render(<Harness onUnsavedTextChange={unsaved} />);
+  toggle();
+  typeText(replyBox(), 'Half a reply');
+  expect(unsaved).toHaveBeenLastCalledWith(true);
+  toggle('First comment', 'comments.delete');
+  await act(async () =>
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'comments.delete' }))
+  );
+  expect(document.getElementById('comment-reply-input-$root')).toBeNull();
+  expect(unsaved).toHaveBeenLastCalledWith(false);
 });

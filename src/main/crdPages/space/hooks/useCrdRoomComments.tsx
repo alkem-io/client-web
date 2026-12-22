@@ -57,6 +57,11 @@ type UseCrdRoomCommentsParams = {
   confirmContentClassName?: string;
   /** Message action on the author hover card; without it the button hides. */
   onMessageContributor?: (contributor: ContributorPreviewData) => void;
+  /**
+   * Tells a dialog around the comments whether closing it would lose typed text: a comment, a reply or a changed edit.
+   * Pass a stable function, such as a state setter. Reports `false` when the comments unmount.
+   */
+  onUnsavedTextChange?: (hasUnsavedText: boolean) => void;
 };
 
 export type CrdRoomCommentsSlots = {
@@ -73,6 +78,7 @@ export function useCrdRoomComments({
   confirmOverlayClassName,
   confirmContentClassName,
   onMessageContributor,
+  onUnsavedTextChange,
 }: UseCrdRoomCommentsParams): CrdRoomCommentsSlots {
   const { t } = useTranslation('crd-space');
   const { t: tMain } = useTranslation();
@@ -167,7 +173,25 @@ export function useCrdRoomComments({
   const [replyDraft, setReplyDraft] = useState('');
   const [replyTarget, setReplyTarget] = useState<string>();
   // `initial` is the draft the edit started from, to tell an edit that changes nothing.
-  const [edit, setEdit] = useState<{ text: string; initial: string }>();
+  const [edit, setEdit] = useState<{ commentId: string; text: string; initial: string }>();
+  // The reply box and the editor live in the thread and close with it, so their drafts go too.
+  const threadShown = open && !timeline.unavailable;
+  useEffect(() => {
+    if (threadShown) return;
+    setReplyTarget(undefined);
+    setReplyDraft('');
+    setEdit(undefined);
+  }, [threadShown]);
+  // A comment deleted meanwhile takes its reply box or editor with it.
+  const isShown = (id: string | undefined) => comments.some(comment => comment.id === id && !comment.isDeleted);
+  const hasUnsavedText =
+    Boolean(draft.trim()) ||
+    (isShown(replyTarget) && Boolean(replyDraft.trim())) ||
+    (edit !== undefined && isShown(edit.commentId) && edit.text.trim() !== edit.initial.trim());
+  useEffect(() => {
+    onUnsavedTextChange?.(hasUnsavedText);
+    return () => onUnsavedTextChange?.(false);
+  }, [hasUnsavedText, onUnsavedTextChange]);
   const mediaLimit = useNativeRoomMediaLimit(canComment || canReply);
   const imagePolicy = mediaLimit ? { allowedMimeTypes: COMMENT_IMAGE_MIME_TYPES, maxFileSize: mediaLimit } : undefined;
   const imageOptions = {
@@ -335,7 +359,7 @@ export function useCrdRoomComments({
         onEditTargetChange={id => {
           const comment = comments.find(item => item.id === id);
           const initial = comment && editDraftOf(comment.content, comment.formattedBody, comment.mentions);
-          setEdit(initial === undefined ? undefined : { text: initial, initial });
+          setEdit(id === undefined || initial === undefined ? undefined : { commentId: id, text: initial, initial });
           setUnresolvedMentionIn(undefined);
         }}
         editInputProps={{

@@ -281,6 +281,7 @@ const { handleOpenChange, requestClose, guardElement } = useDialogCloseGuard({
   isDirty,                       // what "unsaved" means — you compute this
   onClose: () => onOpenChange(false), // the real close (and any onCancel())
   blockClose: submitting,        // optional: ignore close entirely while a mutation is in flight
+  // overlayClassName / contentClassName: raise the prompt (z-[90]) above an elevated dialog
 });
 
 return (
