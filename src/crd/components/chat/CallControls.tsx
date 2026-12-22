@@ -1,5 +1,5 @@
-import { Phone } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
+import CallAudioVideoIcon from './icons/call-audio-video.svg?react';
 
 /** Same footprint as the conversation's options trigger, so the header icons line up. */
 export const chatHeaderIconButtonClass =
@@ -30,7 +30,7 @@ export function CallControls({ label, onStart }: CallControlsProps) {
           data-testid="call-start"
           className={chatHeaderIconButtonClass}
         >
-          <Phone aria-hidden="true" className={chatHeaderIconClass} />
+          <CallAudioVideoIcon aria-hidden="true" className={chatHeaderLargeIconClass} />
         </button>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
