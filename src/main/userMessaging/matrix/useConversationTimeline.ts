@@ -283,9 +283,6 @@ const useConversationTimeline = (
     };
     // A sent event swaps its temporary id for the server's without a timeline event.
     const onLocalEcho = (_event: MatrixEvent, echoRoom: Room) => onTimeline(_event, echoRoom);
-    const onReceipt = (_event: MatrixEvent, receiptRoom: Room) => {
-      if (receiptRoom.roomId === room?.roomId) refresh();
-    };
     // A gap in sync replaces the live timeline; page it back one page again.
     const onReset = (resetRoom: Room | undefined) => {
       if (room && resetRoom?.roomId === room.roomId) {
@@ -306,7 +303,7 @@ const useConversationTimeline = (
     client.on(ROOM_LOCAL_ECHO_UPDATED as never, onLocalEcho as never);
     client.on(ROOM_TIMELINE_RESET as never, onReset as never);
     client.on(CLIENT_ROOM as never, onRoom as never);
-    if (!onDemand) client.on(ROOM_RECEIPT as never, onReceipt as never);
+    if (!onDemand) client.on(ROOM_RECEIPT as never, onTimeline as never);
     if (room || onDemand) void load();
 
     return () => {
@@ -319,7 +316,7 @@ const useConversationTimeline = (
       client.removeListener(ROOM_LOCAL_ECHO_UPDATED as never, onLocalEcho as never);
       client.removeListener(ROOM_TIMELINE_RESET as never, onReset as never);
       client.removeListener(CLIENT_ROOM as never, onRoom as never);
-      client.removeListener(ROOM_RECEIPT as never, onReceipt as never);
+      client.removeListener(ROOM_RECEIPT as never, onTimeline as never);
     };
   }, [client, roomKey, onDemand, newestOnly]);
 
