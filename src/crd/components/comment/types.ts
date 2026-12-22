@@ -76,6 +76,10 @@ export type CommentData = {
   isDeleted?: boolean;
   reactions: CommentReaction[];
   canDelete: boolean;
+  /** Offers Edit: the viewer's own text comment, while they may comment. */
+  canEdit?: boolean;
+  /** Pre-formatted time of the newest edit; set only for an edited comment. */
+  editedAt?: string;
   /** Media attachments on this comment (feature 013). Empty/omitted when the
    *  feature is off or the message has none. */
   attachments?: MessageAttachment[];

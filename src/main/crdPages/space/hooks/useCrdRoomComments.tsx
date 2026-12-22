@@ -1,5 +1,6 @@
 import { useApolloClient } from '@apollo/client';
 import type { EventType, MsgType, RelationType } from 'matrix-js-sdk';
+import type { RoomMessageEventContent } from 'matrix-js-sdk/lib/types';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AuthorizationPrivilege, VisualType } from '@/core/apollo/generated/graphql-schema';
@@ -8,7 +9,7 @@ import { useMatrixClient } from '@/core/matrix/activeClient';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { CommentInput } from '@/crd/components/comment/CommentInput';
 import { CommentThread } from '@/crd/components/comment/CommentThread';
-import { serializeMentions } from '@/crd/components/comment/mentionMarkup';
+import { type SerializedMessage, serializeMentions } from '@/crd/components/comment/mentionMarkup';
 import type { ContributorPreviewData } from '@/crd/components/contributor/ContributorHoverCard';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { useNow } from '@/crd/hooks/useNow';
@@ -18,6 +19,7 @@ import useLoadingState from '@/domain/shared/utils/useLoadingState';
 import { useConversationAttachments } from '@/main/crdPages/unifiedChat/attachments/useConversationAttachments';
 import { actorIdOf, EVENT_MESSAGE } from '@/main/userMessaging/matrix/matrixEvents';
 import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
+import { editContentOf, editDraftOf } from '@/main/userMessaging/matrix/messageEdit';
 import { type UploadedRoomAttachment, useNativeRoomMediaLimit } from '@/main/userMessaging/matrix/nativeRoomMedia';
 import { mentionedActorIds, mentionsOf, nonMemberActorIds } from '@/main/userMessaging/matrix/toConversationMessage';
 import { useActorProfiles } from '@/main/userMessaging/matrix/useActorProfiles';
@@ -32,6 +34,18 @@ import { useMentionableContributors } from './useMentionableContributors';
  * out. The server enforces the same set.
  */
 const COMMENT_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
+const mentionSetOf = ({ userIds }: SerializedMessage) => userIds && { 'm.mentions': { user_ids: userIds } };
+
+const textContentOf = (message: SerializedMessage) => ({
+  msgtype: 'm.text' as MsgType.Text,
+  ...(message.formattedBody && {
+    format: 'org.matrix.custom.html' as const,
+    formatted_body: message.formattedBody,
+  }),
+  body: message.body,
+  ...mentionSetOf(message),
+});
 
 type UseCrdRoomCommentsParams = {
   roomId: string;
@@ -100,6 +114,7 @@ export function useCrdRoomComments({
       id: message.eventId,
       message: message.body,
       timestamp: message.timestamp,
+      editedAt: message.editedAt,
       threadID: message.threadRoot ?? message.replyToEventId,
       sender: {
         id,
@@ -139,7 +154,7 @@ export function useCrdRoomComments({
   }, [apollo, roomId, liveCount]);
   const mapped = mapRoomToCommentData(
     { messages, authorization: room?.authorization },
-    { currentUserId: user?.id, t: tMain }
+    { currentUserId: user?.id, mayEdit: canComment || canReply, t: tMain }
   );
   const sources = new Map(timeline.messages.map(message => [message.eventId, message]));
   const comments = mapped.map(comment => ({
@@ -151,6 +166,8 @@ export function useCrdRoomComments({
   const [draft, setDraft] = useState('');
   const [replyDraft, setReplyDraft] = useState('');
   const [replyTarget, setReplyTarget] = useState<string>();
+  // `initial` is the draft the edit started from, to tell an edit that changes nothing.
+  const [edit, setEdit] = useState<{ text: string; initial: string }>();
   const mediaLimit = useNativeRoomMediaLimit(canComment || canReply);
   const imagePolicy = mediaLimit ? { allowedMimeTypes: COMMENT_IMAGE_MIME_TYPES, maxFileSize: mediaLimit } : undefined;
   const imageOptions = {
@@ -169,11 +186,29 @@ export function useCrdRoomComments({
   );
   const [deleteId, setDeleteId] = useState<string>();
   // The composer whose last send was stopped because a mention in it is not a picked actor.
-  const [unresolvedMentionIn, setUnresolvedMentionIn] = useState<'comment' | 'reply'>();
+  const [unresolvedMentionIn, setUnresolvedMentionIn] = useState<'comment' | 'reply' | 'edit'>();
   const toMatrixUserId = (actorId: string) => (client ? nativeMatrixId(actorId, '@', client) : undefined);
   const reportFailure = () => notify(tMain('apollo.errors.network.generic'), 'error');
+  const sendMessage = async (content: RoomMessageEventContent & Record<string, unknown>, threadRoot?: string) => {
+    if (!client || !matrixRoomId) return false;
+    const { event_id } = await client.sendEvent(
+      matrixRoomId,
+      threadRoot || null,
+      EVENT_MESSAGE as EventType.RoomMessage,
+      content
+    );
+    if (!event_id) return false;
+    timeline.acceptSentEvent?.({
+      eventId: event_id,
+      type: EVENT_MESSAGE,
+      sender: client.getUserId() ?? '',
+      timestamp: Date.now(),
+      content,
+    });
+    return true;
+  };
   const [send, sending] = useLoadingState(async (body: string, parentId?: string, upload?: UploadedRoomAttachment) => {
-    if (!client || !matrixRoomId || !(parentId ? canReply : canComment)) return false;
+    if (!(parentId ? canReply : canComment)) return false;
     const root = parentId && (timeline.messages.find(message => message.eventId === parentId)?.threadRoot ?? parentId);
     const message = serializeMentions(body, toMatrixUserId);
     if (!message) return false;
@@ -186,17 +221,11 @@ export function useCrdRoomComments({
               filename: upload.displayName,
               // The sender's own copy is drawn from this content until sync returns the server's; without the type it is a file chip.
               info: { mimetype: upload.mimeType },
-            }
-          : {
-              msgtype: 'm.text' as MsgType.Text,
               // The rich form belongs to a text message; an image caption names its mentions in the body and the set.
-              ...(message.formattedBody && {
-                format: 'org.matrix.custom.html' as const,
-                formatted_body: message.formattedBody,
-              }),
-            }),
-        body: message.body,
-        ...(message.userIds && { 'm.mentions': { user_ids: message.userIds } }),
+              body: message.body,
+              ...mentionSetOf(message),
+            }
+          : textContentOf(message)),
         ...(parentId &&
           root && {
             'm.relates_to': {
@@ -207,21 +236,7 @@ export function useCrdRoomComments({
             },
           }),
       };
-      const { event_id } = await client.sendEvent(
-        matrixRoomId,
-        root || null,
-        EVENT_MESSAGE as EventType.RoomMessage,
-        content
-      );
-      if (!event_id) return false;
-      timeline.acceptSentEvent?.({
-        eventId: event_id,
-        type: EVENT_MESSAGE,
-        sender: client.getUserId() ?? '',
-        timestamp: Date.now(),
-        content,
-      });
-      return true;
+      return await sendMessage(content, root);
     } catch {
       reportFailure();
       return false;
@@ -233,6 +248,22 @@ export function useCrdRoomComments({
     setUnresolvedMentionIn(resolved ? undefined : composer);
     return resolved;
   };
+  // Sent even when commenting has closed since the editor opened: the server refuses it, and its answer is shown.
+  const [saveEdit, savingEdit] = useLoadingState(async (commentId: string, text: string) => {
+    if (text.trim() === edit?.initial.trim()) return true;
+    const message = serializeMentions(text, toMatrixUserId);
+    setUnresolvedMentionIn(message ? undefined : 'edit');
+    if (!message) return false;
+    try {
+      return await sendMessage(
+        editContentOf(commentId, textContentOf(message), sources.get(commentId)?.mentionedUserIds)
+      );
+    } catch (error) {
+      if ((error as { errcode?: string })?.errcode === 'M_FORBIDDEN') notify(t('comments.editRefused'), 'error');
+      else reportFailure();
+      return false;
+    }
+  });
   const [confirmDelete, deleting] = useLoadingState(async () => {
     if (!client || !matrixRoomId || !deleteId) return;
     try {
@@ -300,6 +331,22 @@ export function useCrdRoomComments({
           mentionUnresolved: unresolvedMentionIn === 'reply',
         }}
         replyTogglesLocked={replyFiles.isSending}
+        onEdit={saveEdit}
+        onEditTargetChange={id => {
+          const comment = comments.find(item => item.id === id);
+          const initial = comment && editDraftOf(comment.content, comment.formattedBody, comment.mentions);
+          setEdit(initial === undefined ? undefined : { text: initial, initial });
+          setUnresolvedMentionIn(undefined);
+        }}
+        editInputProps={{
+          value: edit?.text ?? '',
+          onValueChange: text => {
+            setEdit(current => current && { ...current, text });
+            setUnresolvedMentionIn(undefined);
+          },
+          mentionUnresolved: unresolvedMentionIn === 'edit',
+          disabled: savingEdit,
+        }}
         onDelete={setDeleteId}
         onAddReaction={(messageId, emoji) => {
           const content = {

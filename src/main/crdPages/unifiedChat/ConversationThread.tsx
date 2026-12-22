@@ -3,9 +3,8 @@ import { type ComponentProps, useRef, useState } from 'react';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { ChatThreadView } from '@/crd/components/chat/ChatThreadView';
 import type { ChatMessage } from '@/crd/components/chat/types';
-import { draftOfMessage } from '@/crd/components/comment/mentionMarkup';
 import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
-import { actorIdOf } from '@/main/userMessaging/matrix/matrixEvents';
+import { editDraftOf } from '@/main/userMessaging/matrix/messageEdit';
 import { type SendEvent, useConversationAttachments } from './attachments/useConversationAttachments';
 import { useConversationStorageConfig } from './attachments/useConversationStorageConfig';
 
@@ -96,21 +95,7 @@ export function ConversationThread({
     // The people the message mentions go back into the composer as mentions, so saving keeps them.
     // Only where the composer offers mentions: elsewhere a mention is sent as the text it reads as.
     const content = message?.content ?? '';
-    const initial = view.mentionSearch
-      ? draftOfMessage(
-          content,
-          message?.formattedBody,
-          userId => (message?.mentions && userId in message.mentions ? actorIdOf(userId) : undefined),
-          // A mention sent before mentions were HTML is a link to the profile of a person the message declares.
-          (name, target) => {
-            const [userId] =
-              Object.entries(message?.mentions ?? {}).find(
-                ([, person]) => person && (person.href === target || person.name === name)
-              ) ?? [];
-            return userId && actorIdOf(userId);
-          }
-        )
-      : content;
+    const initial = view.mentionSearch ? editDraftOf(content, message?.formattedBody, message?.mentions) : content;
     setEditing({ id: messageId, text: initial, initial });
   };
   // The composer goes back to the conversation's draft, and the host hears of it as of any change.

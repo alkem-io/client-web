@@ -50,7 +50,7 @@ test('adds and removes group participants through the room Matrix routes', async
   const { result } = renderHook(() => useGroupSettings(room, [], initial));
   act(() => result.current.openDialog());
   await act(async () => {
-    await result.current.onAddMember(member);
+    await result.current.onAddMember?.(member);
     await result.current.onRemoveMember?.(member);
   });
   expect(client.invite).toHaveBeenCalledExactlyOnceWith(mxid, `@${member}:hs.example`);

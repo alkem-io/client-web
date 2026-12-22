@@ -30,7 +30,7 @@ type GroupSettingsDialogProps = {
   onSearchChange: (query: string) => void;
   searchResults: ShareUser[];
   loadingSearch?: boolean;
-  onAddMember: (userId: string) => void;
+  onAddMember?: (userId: string) => void;
   onRemoveMember?: (userId: string) => void;
   onLeaveGroup: () => void;
   onSave?: (displayName: string) => void;
@@ -118,20 +118,22 @@ export function GroupSettingsDialog({
 
             <div className="flex flex-col gap-2">
               <span className="text-body-emphasis">{t('group.members')}</span>
-              <UserSelector
-                inlineResults={true}
-                selectedUsers={[]}
-                searchResults={searchResults}
-                searchQuery={searchQuery}
-                onSearchChange={onSearchChange}
-                onSelect={user => onAddMember(user.id)}
-                onRemove={() => {}}
-                loading={loadingSearch}
-                placeholder={t('group.addPlaceholder')}
-                searchAriaLabel={t('group.addPlaceholder')}
-                noResultsLabel={t('group.noResults')}
-                loadingLabel={t('list.loading')}
-              />
+              {onAddMember && (
+                <UserSelector
+                  inlineResults={true}
+                  selectedUsers={[]}
+                  searchResults={searchResults}
+                  searchQuery={searchQuery}
+                  onSearchChange={onSearchChange}
+                  onSelect={user => onAddMember(user.id)}
+                  onRemove={() => {}}
+                  loading={loadingSearch}
+                  placeholder={t('group.addPlaceholder')}
+                  searchAriaLabel={t('group.addPlaceholder')}
+                  noResultsLabel={t('group.noResults')}
+                  loadingLabel={t('list.loading')}
+                />
+              )}
               <ul className="flex flex-col gap-1">
                 {members.map(member => (
                   <li key={member.id} className="flex items-center gap-3 rounded-md px-1 py-1.5">

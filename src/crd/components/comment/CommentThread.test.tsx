@@ -1,12 +1,17 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { type ComponentProps, useState } from 'react';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import type { ContributorPreviewData } from '@/crd/components/contributor/ContributorHoverCard';
+import { Dialog, DialogContent, DialogTitle } from '@/crd/primitives/dialog';
 import type { CommentData } from './types';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, opts?: { name?: string }) => (opts?.name ? `${key}:${opts.name}` : key),
+    t: (key: string, opts?: { name?: string; time?: string }) => {
+      const detail = opts?.name ?? opts?.time;
+      return detail ? `${key}:${detail}` : key;
+    },
   }),
 }));
 
@@ -184,5 +189,213 @@ describe('CommentThread onMessageContributor', () => {
     await userEvent.hover(screen.getByRole('link', { name: 'Bob Builder' }));
     await userEvent.click(await screen.findByRole('button', { name: 'contributors.card.message' }));
     expect(onMessageContributor).toHaveBeenCalledWith(preview);
+  });
+});
+
+describe('CommentThread editing', () => {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  const root: CommentData = { ...comment, canEdit: true, canDelete: true };
+  const reply: CommentData = {
+    ...comment,
+    id: 'c2',
+    parentId: 'c1',
+    content: 'a reply',
+    timestampMs: 2000,
+    canEdit: true,
+  };
+
+  // Holds the edited text the way the page does: filled in when an editor opens.
+  const EditableThread = ({
+    comments,
+    editInputProps,
+    ...props
+  }: Partial<ComponentProps<typeof CommentThread>> & Pick<ComponentProps<typeof CommentThread>, 'comments'>) => {
+    const [text, setText] = useState('');
+    return (
+      <Dialog defaultOpen={true}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Post</DialogTitle>
+          <CommentThread
+            comments={comments}
+            onReply={noop}
+            onDelete={noop}
+            onAddReaction={noop}
+            onRemoveReaction={noop}
+            onEdit={async () => true}
+            onEditTargetChange={id => setText(comments.find(item => item.id === id)?.content ?? '')}
+            editInputProps={{ value: text, onValueChange: setText, ...editInputProps }}
+            {...props}
+          />
+        </DialogContent>
+      </Dialog>
+    );
+  };
+
+  const editButtons = () => screen.queryAllByRole('button', { name: 'comments.edit' });
+  const editor = () => screen.queryByRole('textbox', { name: 'comments.editing' });
+  const dialog = () => screen.queryByRole('dialog', { name: 'Post' });
+
+  test('Edit is offered on comments and replies that can be edited, and on no other', () => {
+    const others: CommentData = { ...comment, id: 'c3', canDelete: true };
+    const { rerender } = render(<EditableThread comments={[others]} />);
+    expect(screen.getByRole('button', { name: 'comments.delete' })).toBeInTheDocument();
+    expect(editButtons()).toHaveLength(0);
+    rerender(<EditableThread comments={[others, root, reply]} />);
+    expect(editButtons()).toHaveLength(2);
+    rerender(<EditableThread comments={[others, { ...root, isDeleted: true }]} />);
+    expect(editButtons()).toHaveLength(0);
+  });
+
+  test.each([
+    ['comment', 0, 'c1', 'hello there'],
+    ['reply', 1, 'c2', 'a reply'],
+  ])('a %s is edited in place and saved, and focus returns to Edit', async (_kind, index, id, text) => {
+    const onEdit = vi.fn(async () => true);
+    render(<EditableThread comments={[root, reply]} onEdit={onEdit} />);
+    await userEvent.click(editButtons()[index]);
+    const field = editor() as HTMLTextAreaElement;
+    expect(field).toHaveValue(text);
+    expect(field).toHaveFocus();
+    expect(field.selectionStart).toBe(text.length);
+    expect(screen.queryByText(text, { selector: 'p' })).not.toBeInTheDocument();
+
+    await userEvent.type(field, ', changed');
+    await userEvent.click(screen.getByRole('button', { name: 'comments.editSave' }));
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(id, `${text}, changed`);
+    expect(editor()).not.toBeInTheDocument();
+    expect(editButtons()[index]).toHaveFocus();
+  });
+
+  test('a save that fails keeps the editor and its text', async () => {
+    render(<EditableThread comments={[root]} onEdit={async () => false} />);
+    await userEvent.click(editButtons()[0]);
+    await userEvent.type(editor() as HTMLElement, '!{Enter}');
+    expect(editor()).toHaveValue('hello there!');
+    expect(editor()).toHaveFocus();
+  });
+
+  test('a blank text cannot be saved', async () => {
+    const onEdit = vi.fn(async () => true);
+    render(<EditableThread comments={[root]} onEdit={onEdit} />);
+    await userEvent.click(editButtons()[0]);
+    await userEvent.clear(editor() as HTMLElement);
+    await userEvent.type(editor() as HTMLElement, '  {Enter}');
+    expect(screen.getByRole('button', { name: 'comments.editSave' })).toBeDisabled();
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['Cancel', () => userEvent.click(screen.getByRole('button', { name: 'comments.editCancel' }))],
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+  ])('%s leaves the comment as it was and the dialog open, and focus returns to Edit', async (_name, leave) => {
+    const onEdit = vi.fn(async () => true);
+    render(<EditableThread comments={[root]} onEdit={onEdit} />);
+    await userEvent.click(editButtons()[0]);
+    await userEvent.type(editor() as HTMLElement, ' and more');
+    await leave();
+    expect(editor()).not.toBeInTheDocument();
+    expect(screen.getByText('hello there')).toBeInTheDocument();
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(dialog()).toBeInTheDocument();
+    expect(editButtons()[0]).toHaveFocus();
+    // With the editor closed, Escape is the dialog's again.
+    await userEvent.keyboard('{Escape}');
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  test('Escape with the mention list open closes that list and keeps the edit', async () => {
+    const mentionSearch = vi.fn(async () => [{ id: 'u2', displayName: 'Neil' }]);
+    render(<EditableThread comments={[root]} mentionSearch={mentionSearch} />);
+    await userEvent.click(editButtons()[0]);
+    const field = editor() as HTMLElement;
+    await userEvent.type(field, ' @ne');
+    await screen.findByText('Neil');
+    // react-mentions reads the keyCode, which user-event leaves out.
+    fireEvent.keyDown(field, { key: 'Escape', keyCode: 27 });
+    expect(screen.queryByText('Neil')).not.toBeInTheDocument();
+    expect(editor()).toHaveValue('hello there @ne');
+    await userEvent.keyboard('{Escape}');
+    expect(editor()).not.toBeInTheDocument();
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  test('Escape with the emoji picker opened by mouse closes the picker and keeps the edit', async () => {
+    render(<EditableThread comments={[root]} />);
+    await userEvent.click(editButtons()[0]);
+    const trigger = screen.getByRole('button', { name: 'comments.reactions.add' });
+    await userEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    trigger.focus();
+    await userEvent.keyboard('{Escape}');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(editor()).toHaveValue('hello there');
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  test('Escape while an input method composes text keeps the edit and the dialog', async () => {
+    render(<EditableThread comments={[root]} />);
+    await userEvent.click(editButtons()[0]);
+    fireEvent.keyDown(editor() as HTMLElement, { key: 'Escape', isComposing: true });
+    expect(editor()).toHaveValue('hello there');
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  test('a confirmed save leaves focus where the author has moved it', async () => {
+    const pending = deferred<boolean>();
+    render(<EditableThread comments={[root, reply]} onEdit={() => pending.promise} />);
+    await userEvent.click(editButtons()[0]);
+    await userEvent.type(editor() as HTMLElement, '!{Enter}');
+    const [elsewhere] = editButtons();
+    elsewhere.focus();
+    await act(async () => pending.resolve(true));
+    expect(editor()).not.toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+  });
+
+  test('while an edit is being saved the editor can be neither left nor moved to another comment', async () => {
+    const { rerender } = render(<EditableThread comments={[root, reply]} />);
+    await userEvent.click(editButtons()[0]);
+    rerender(<EditableThread comments={[root, reply]} editInputProps={{ disabled: true }} />);
+    expect(screen.getByRole('button', { name: 'comments.editCancel' })).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(editButtons()[0]);
+    expect(editor()).toHaveValue('hello there');
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  test('opening another editor closes the first: one comment is edited at a time', async () => {
+    render(<EditableThread comments={[root, reply]} />);
+    await userEvent.click(editButtons()[0]);
+    await userEvent.click(editButtons()[0]);
+    expect(editor()).toHaveValue('a reply');
+    expect(editor()).toHaveFocus();
+    expect(screen.getByText('hello there')).toBeInTheDocument();
+  });
+
+  test('the editor takes no files', async () => {
+    render(<EditableThread comments={[root]} />);
+    await userEvent.click(editButtons()[0]);
+    expect(screen.queryByRole('button', { name: /comments\.attachments/ })).not.toBeInTheDocument();
+  });
+
+  test('an edited comment says so, with the time for keyboard and assistive technology', async () => {
+    const { rerender } = renderThread();
+    expect(screen.queryByText('comments.edited')).not.toBeInTheDocument();
+    rerender(
+      <CommentThread
+        comments={[{ ...comment, editedAt: '1m ago' }]}
+        onReply={noop}
+        onDelete={noop}
+        onAddReaction={noop}
+        onRemoveReaction={noop}
+      />
+    );
+    const label = screen.getByRole('button', { name: 'comments.editedAt:1m ago' });
+    expect(label).toHaveTextContent('comments.edited');
+    act(() => label.focus());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('comments.editedAt:1m ago');
   });
 });

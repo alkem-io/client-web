@@ -67,6 +67,7 @@ export const useGroupSettings = (
     hasPower(current, current?.events?.[event] ?? current?.state_default ?? 50);
   const canRename = mayEditState(levels, EventType.RoomName);
   const canChangeAvatar = mayEditState(levels, EventType.RoomAvatar);
+  const canAddMember = hasPower(levels, levels?.invite ?? 0);
   const canRemoveMember = hasPower(levels, levels?.kick ?? 50);
 
   const reportUpdateError = (session: (typeof dialogSession)['current'], error: unknown) => {
@@ -101,7 +102,7 @@ export const useGroupSettings = (
     searchResults: candidates,
     loading,
     error,
-  } = useChatRecipientDirectory(open && !searchPending ? terms : '', currentUser?.id);
+  } = useChatRecipientDirectory(canAddMember && !searchPending ? terms : '', currentUser?.id);
   useReportedQueryError(error);
 
   const { constraintsFor } = useVisualConstraints({ skip: !open });
@@ -243,7 +244,7 @@ export const useGroupSettings = (
     onSearchChange,
     searchResults,
     loading: loading || searchPending,
-    onAddMember,
+    onAddMember: canAddMember ? onAddMember : undefined,
     onRemoveMember: canRemoveMember ? onRemoveMember : undefined,
     name,
     onNameChange: canRename ? setName : undefined,
