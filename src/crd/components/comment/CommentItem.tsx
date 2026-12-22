@@ -67,10 +67,14 @@ export function CommentItem({
   const isEditing = Boolean(editor);
   const editButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  // The Edit button is back by the time this cleanup runs, so focus returns to it when the editor closes.
+  // The Edit button is back by the time this cleanup runs, so focus returns to it when the editor closes. Focus the
+  // closed editor held is by then on the page or the dialog around the button; anywhere else, the reader moved it.
   useEffect(() => {
     if (!isEditing) return;
-    return () => editButtonRef.current?.focus();
+    return () => {
+      const editButton = editButtonRef.current;
+      if (document.activeElement?.contains(editButton)) editButton?.focus();
+    };
   }, [isEditing]);
 
   // Guard against duplicate reactions. The legacy MUI picker silently no-ops

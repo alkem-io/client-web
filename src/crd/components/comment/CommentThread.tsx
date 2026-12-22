@@ -34,9 +34,13 @@ function CommentEditor({ onCancel, ...inputProps }: ComponentProps<typeof Commen
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const { target } = event;
-      if (!(target instanceof Element) || !editorRef.current?.contains(target) || !claimEscape(event)) return;
-      // With the mention list open, this Escape closes that list only.
-      if (disabled || target.getAttribute('aria-expanded') === 'true') return;
+      if (!(target instanceof Element) || !editorRef.current?.contains(target)) return;
+      const expanded = target.getAttribute('aria-expanded') === 'true';
+      // An open emoji picker keeps focus on its button and closes itself.
+      if (expanded && !(target instanceof HTMLTextAreaElement)) return;
+      if (!claimEscape(event)) return;
+      // With the mention list open, or text being composed by an input method, this Escape ends only that.
+      if (disabled || expanded || event.isComposing) return;
       onCancel();
     };
     window.addEventListener('keydown', handleKeyDown, { capture: true });

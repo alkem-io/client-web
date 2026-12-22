@@ -322,6 +322,39 @@ describe('CommentThread editing', () => {
     expect(dialog()).toBeInTheDocument();
   });
 
+  test('Escape with the emoji picker opened by mouse closes the picker and keeps the edit', async () => {
+    render(<EditableThread comments={[root]} />);
+    await userEvent.click(editButtons()[0]);
+    const trigger = screen.getByRole('button', { name: 'comments.reactions.add' });
+    await userEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    trigger.focus();
+    await userEvent.keyboard('{Escape}');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(editor()).toHaveValue('hello there');
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  test('Escape while an input method composes text keeps the edit and the dialog', async () => {
+    render(<EditableThread comments={[root]} />);
+    await userEvent.click(editButtons()[0]);
+    fireEvent.keyDown(editor() as HTMLElement, { key: 'Escape', isComposing: true });
+    expect(editor()).toHaveValue('hello there');
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  test('a confirmed save leaves focus where the author has moved it', async () => {
+    const pending = deferred<boolean>();
+    render(<EditableThread comments={[root, reply]} onEdit={() => pending.promise} />);
+    await userEvent.click(editButtons()[0]);
+    await userEvent.type(editor() as HTMLElement, '!{Enter}');
+    const [elsewhere] = editButtons();
+    elsewhere.focus();
+    await act(async () => pending.resolve(true));
+    expect(editor()).not.toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+  });
+
   test('while an edit is being saved the editor can be neither left nor moved to another comment', async () => {
     const { rerender } = render(<EditableThread comments={[root, reply]} />);
     await userEvent.click(editButtons()[0]);
