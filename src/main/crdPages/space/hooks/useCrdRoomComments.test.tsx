@@ -660,6 +660,26 @@ it('a mention sent as a link to a profile is a mention again in the editor', () 
   expect(editBox()).toHaveValue(`Hi [@Guest](${guest})`);
 });
 
+it('a mention sent as a link is the person it links to, not another with the same name', () => {
+  harness.events = [
+    {
+      ...baseEvent('$old', 'Hi'),
+      content: {
+        msgtype: 'm.text',
+        body: 'Hi [@Sam](https://alkem.io/user/sam-2) and [@Sam](https://alkem.io/user/sam-1)',
+        'm.mentions': { user_ids: [`@${guest}:${host}`, `@${bo}:${host}`] },
+      },
+    },
+  ];
+  harness.profiles = new Map([
+    [guest, { displayName: 'Sam', url: 'https://alkem.io/user/sam-1' }],
+    [bo, { displayName: 'Sam', url: 'https://alkem.io/user/sam-2' }],
+  ]);
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'comments.edit' }));
+  expect(editBox()).toHaveValue(`Hi [@Sam](${bo}) and [@Sam](${guest})`);
+});
+
 it('offers Edit only on your own text comments, to an admin too', () => {
   harness.events = [
     ...seeded.slice(0, 1),

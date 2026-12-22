@@ -11,9 +11,13 @@ export const editDraftOf = (body: string, formattedBody: string | undefined, men
     formattedBody,
     userId => (userId in mentions ? actorIdOf(userId) : undefined),
     // A mention sent before mentions were HTML is a link to the profile of a person the message declares.
+    // The link decides, as two of them may have the same name; the name serves when the link has changed since.
     (name, target) => {
+      const people = Object.entries(mentions);
       const [userId] =
-        Object.entries(mentions).find(([, person]) => person && (person.href === target || person.name === name)) ?? [];
+        people.find(([, person]) => person?.href === target) ??
+        people.find(([, person]) => person?.name === name) ??
+        [];
       return userId && actorIdOf(userId);
     }
   );
