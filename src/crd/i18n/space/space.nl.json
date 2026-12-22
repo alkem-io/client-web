@@ -1032,6 +1032,7 @@
     "editCancel": "Annuleren",
     "edited": "Bewerkt",
     "editedAt": "Bewerkt {{time}}",
+    "editRefused": "Je wijzigingen zijn niet opgeslagen. Je kunt hier op dit moment geen opmerkingen bewerken.",
     "delete": "Verwijderen",
     "deleted": "Deze opmerking is verwijderd",
     "deleteConfirmTitle": "Opmerking verwijderen?",

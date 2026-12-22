@@ -1032,6 +1032,7 @@
     "editCancel": "Annuler",
     "edited": "Modifié",
     "editedAt": "Modifié {{time}}",
+    "editRefused": "Vos modifications n'ont pas été enregistrées. Vous ne pouvez pas modifier de commentaires ici pour le moment.",
     "delete": "Supprimer",
     "deleted": "Ce commentaire a été supprimé",
     "deleteConfirmTitle": "Supprimer le commentaire ?",

@@ -38,6 +38,8 @@ type RoomWithMessages = Pick<CommentsWithMessagesModel, 'messages' | 'authorizat
 
 type MapRoomToCommentDataOptions = {
   currentUserId?: string;
+  /** The viewer may comment or reply now, so may edit their own text comments. */
+  mayEdit?: boolean;
   /** `t` from `useTranslation()` (default `translation` namespace). Required —
    *  the mapper now pre-formats `timestamp` into a relative "X minutes ago"
    *  string via `common.time.long.*` so the CRD component can render it
@@ -53,7 +55,7 @@ export function mapRoomToCommentData(
     return [];
   }
 
-  const { currentUserId, t } = options;
+  const { currentUserId, mayEdit, t } = options;
   const canDeleteAny = room.authorization?.myPrivileges?.includes(AuthorizationPrivilege.Delete) ?? false;
 
   const messageIds = new Set(room.messages.map(message => message.id));
@@ -61,7 +63,8 @@ export function mapRoomToCommentData(
   const comments: CommentData[] = room.messages.map(message => {
     const sender = message.sender;
     const authorId = sender?.id;
-    const canDelete = canDeleteAny || (Boolean(currentUserId) && authorId === currentUserId);
+    const isOwn = Boolean(currentUserId) && authorId === currentUserId;
+    const canDelete = canDeleteAny || isOwn;
     const kind = contributorTypeFromActor(sender?.type);
     const preview =
       sender?.profile && kind
@@ -99,6 +102,8 @@ export function mapRoomToCommentData(
       reactions: mapReactions(message.reactions, currentUserId),
       attachments: mapMessageAttachments(message.attachments, room?.attachmentBucketId),
       canDelete,
+      canEdit: Boolean(mayEdit) && isOwn && !message.attachments?.length,
+      editedAt: message.editedAt ? formatTimeElapsed(new Date(message.editedAt), t, 'long') : undefined,
     };
   });
 

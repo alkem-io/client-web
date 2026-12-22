@@ -1032,6 +1032,7 @@
     "editCancel": "Abbrechen",
     "edited": "Bearbeitet",
     "editedAt": "Bearbeitet {{time}}",
+    "editRefused": "Deine Änderungen wurden nicht gespeichert. Du kannst hier im Moment keine Kommentare bearbeiten.",
     "delete": "Löschen",
     "deleted": "Dieser Kommentar wurde gelöscht",
     "deleteConfirmTitle": "Kommentar löschen?",

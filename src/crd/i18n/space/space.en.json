@@ -1032,6 +1032,7 @@
     "editCancel": "Cancel",
     "edited": "Edited",
     "editedAt": "Edited {{time}}",
+    "editRefused": "Your changes were not saved. You can't edit comments here right now.",
     "delete": "Delete",
     "deleted": "This comment was deleted",
     "deleteConfirmTitle": "Delete comment?",
