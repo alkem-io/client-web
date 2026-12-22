@@ -480,7 +480,7 @@ describe('useConversationView — writes use the native Matrix API', () => {
 
     await act(async () => {
       await result.current.handleAddReaction('$msg')('👍');
-      await result.current.handleRemoveReaction('$reaction');
+      await result.current.handleRedact('$reaction');
     });
 
     expect(sendEventMock).toHaveBeenCalledWith(
@@ -490,6 +490,17 @@ describe('useConversationView — writes use the native Matrix API', () => {
       'txn-1'
     );
     expect(redactEventMock).toHaveBeenCalledWith('!matrix-room-1', '$reaction', 'txn-1');
+  });
+
+  it('deleting a message redacts it once and sends nothing else', async () => {
+    const { result } = renderHook(() => useConversationView(conversation, null));
+
+    await act(async () => {
+      await result.current.handleRedact('$msg');
+    });
+
+    expect(redactEventMock).toHaveBeenCalledExactlyOnceWith('!matrix-room-1', '$msg', 'txn-1');
+    expect(sendEventMock).not.toHaveBeenCalled();
   });
 });
 

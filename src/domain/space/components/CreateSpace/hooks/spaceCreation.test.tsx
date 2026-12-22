@@ -16,7 +16,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
-import { useSpaceCreation } from './useSpaceCreation/useSpaceCreation';
+import { isHandleTakenError, useSpaceCreation } from './useSpaceCreation/useSpaceCreation';
 import { useSubspaceCreation } from './useSubspaceCreation/useSubspaceCreation';
 
 // 023 contracts/create-space.graphql: the selection both client documents send.
@@ -273,5 +273,50 @@ describe('create refusals (023 refusal table; FR-016)', () => {
     // Native UNAVAILABLE in the legacy NOT_ENABLED wording (nativeErrorWording.ts), shown once.
     expect(notifyMock).toHaveBeenCalledTimes(1);
     expect(notifyMock).toHaveBeenCalledWith('apollo.errors.userMessages.operations.notEnabled', 'error', undefined);
+  });
+
+  const submit = (createSpace: ReturnType<typeof useSpaceCreation>['createSpace']) =>
+    createSpace({
+      accountId: 'account-1',
+      nameId: 'my-space',
+      planId: 'plan-1',
+      profile: { displayName: 'My space', tagline: '', tags: [] },
+      addTutorialCallouts: false,
+      visuals: {},
+    });
+
+  it('raises no notice for a taken URL: the dialog shows that one on its URL field', async () => {
+    const { wrapper } = setup({
+      errors: [{ message: 'handle taken', path: ['createSpace'], extensions: { code: 'HANDLE_TAKEN' } }],
+    } as FetchResult);
+    const { result } = renderHook(() => useSpaceCreation(), { wrapper });
+
+    let rejection: unknown;
+    await act(async () => {
+      rejection = await submit(result.current.createSpace).catch((error: unknown) => error);
+    });
+
+    expect(isHandleTakenError(rejection)).toBe(true);
+    expect(notifyMock).not.toHaveBeenCalled();
+  });
+
+  it('still shows the operation-not-allowed notice for any other conflict', async () => {
+    const { wrapper } = setup({
+      errors: [{ message: 'conflict', path: ['createSpace'], extensions: { code: 'CONFLICT' } }],
+    } as FetchResult);
+    const { result } = renderHook(() => useSpaceCreation(), { wrapper });
+
+    let rejection: unknown;
+    await act(async () => {
+      rejection = await submit(result.current.createSpace).catch((error: unknown) => error);
+    });
+
+    expect(isHandleTakenError(rejection)).toBe(false);
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    expect(notifyMock).toHaveBeenCalledWith(
+      'apollo.errors.userMessages.operations.operationNotAllowed',
+      'error',
+      undefined
+    );
   });
 });

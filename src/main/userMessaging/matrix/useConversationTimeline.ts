@@ -20,11 +20,14 @@ import {
   readRoomHistory,
 } from './matrixRooms';
 
+/** A quoted parent that is not loaded: its text, or that its sender deleted it. */
+type ReplyPreview = { readonly excerpt?: string; readonly deleted?: boolean };
+
 type TimelineState = {
   readonly roomKey: string | null;
   readonly messages: ParsedMessage[];
   /** Quotes of parents that are not loaded, by event id; `null` while a parent is still being looked up. */
-  readonly replyPreviews?: ReadonlyMap<string, string | null>;
+  readonly replyPreviews?: ReadonlyMap<string, ReplyPreview | null>;
   /** The on-demand history stopped before the start of the room. */
   readonly truncated?: boolean;
   /** Where the read marker goes once the thread is seen. */
@@ -147,10 +150,6 @@ const useConversationTimeline = (
     };
     const resolveReplies = (messages: ParsedMessage[], events: RawEvent[]) => {
       const loaded = new Set(events.map(event => event.eventId));
-      for (const event of events) {
-        const redacted = event.redacts ?? event.content.redacts;
-        if (event.type === 'm.room.redaction' && typeof redacted === 'string') loaded.add(redacted);
-      }
       const missing = new Set(
         messages.flatMap(({ replyToEventId }) =>
           replyToEventId && !loaded.has(replyToEventId) ? [replyToEventId] : []
@@ -176,7 +175,7 @@ const useConversationTimeline = (
       // A parent not asked for yet, or not answered yet, is pending: it is not known to be unavailable.
       const pending = [...missing].filter(id => !replyContexts.has(id)).map(id => [id, null] as const);
       // Project with live edits and redactions so a cached quote follows the current timeline.
-      return new Map<string, string | null>([
+      return new Map<string, ReplyPreview | null>([
         ...pending,
         ...(quotes.length
           ? projectMessages(
@@ -184,8 +183,18 @@ const useConversationTimeline = (
               homeserver
             )
               .filter(message => missing.has(message.eventId))
-              .map(message => [message.eventId, message.body || message.media?.displayName || ''] as const)
+              .map(
+                message =>
+                  [
+                    message.eventId,
+                    message.deleted ? { deleted: true } : { excerpt: message.body || message.media?.displayName || '' },
+                  ] as const
+              )
           : []),
+        // A parent is the message replied to, never an edit: stripped, it was deleted.
+        ...quotes
+          .filter(quote => missing.has(quote.eventId) && quote.unsigned?.redacted_because)
+          .map(quote => [quote.eventId, { deleted: true }] as const),
       ]);
     };
     refreshRef.current = refresh;
@@ -327,4 +336,5 @@ const useConversationTimeline = (
   };
 };
 
+export type { ReplyPreview };
 export { HISTORY_DEPTH, useConversationTimeline };

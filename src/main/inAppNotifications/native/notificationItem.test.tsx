@@ -22,6 +22,12 @@ it.each(Object.entries({ bg, de, en, es, fr, nl }))('has a subject in %s for eve
   for (const key of notificationSubjects.values()) {
     expect(subjects[key]?.subject, key).toBeTruthy();
   }
+  const named = subjects.NATIVE_CHAT_MENTION?.subject;
+  const unnamed = subjects.NATIVE_CHAT_MENTION_UNNAMED?.subject;
+  expect(named).toContain('{{triggeredByName}}');
+  expect(named).toContain('{{chatName}}');
+  expect(unnamed).toContain('{{triggeredByName}}');
+  expect(unnamed).not.toContain('{{chatName}}');
 });
 
 it.each([
@@ -184,4 +190,59 @@ it.each([
   );
   expect(screen.getByText(title)).toBeVisible();
   expect(screen.getByText(excerpt)).toBeVisible();
+});
+
+const [mentioner, mentionRoom, mentionMessage, mentionPost] = [
+  '0b5b2f7e-6c1f-4a8e-9a43-2f4f0c7d1a11',
+  '03851ac3-549d-4fce-afad-39237fd6c0e6',
+  '452071d2-4280-46c4-989a-e2e1a05e4fb8',
+  '2d7d4a9a-8e3b-4caa-9c65-4b6b2e9f3c33',
+];
+
+it.each([
+  [
+    'names the group chat in a chat mention',
+    {
+      refs: { actors: [mentioner], rooms: [mentionRoom], messages: [mentionMessage] },
+      chat_name: 'Design team',
+    },
+    'Ada mentioned you in Design team.',
+  ],
+  [
+    'calls an unnamed chat a group chat in a chat mention',
+    { refs: { actors: [mentioner], rooms: [mentionRoom], messages: [mentionMessage] } },
+    'Ada mentioned you in a group chat.',
+  ],
+  [
+    'keeps the comment mention sentence when the mention is on a post',
+    { refs: { actors: [mentioner], posts: [mentionPost], rooms: [mentionRoom], messages: [mentionMessage] } },
+    'Ada mentioned you in a comment on Weekly update:',
+  ],
+])('%s', async (_, payload, title) => {
+  const i18n = createInstance();
+  await i18n.init({
+    lng: 'en',
+    defaultNS: 'crd-common',
+    resources: { en: { 'crd-common': en, 'crd-notifications': notifications } },
+  });
+  const item = notificationItem(
+    {
+      id: mentionMessage,
+      type: 'mention',
+      category: NotificationCategory.Messages,
+      state: NotificationState.Unread,
+      createdAt: '2026-11-29T21:00:00Z',
+      payload,
+      messageText: null,
+    },
+    noticeContent(payload),
+    new Map([
+      [mentioner, { displayName: 'Ada', avatar: [] }],
+      [mentionPost, { displayName: 'Weekly update', avatar: [] }],
+    ]),
+    i18n.getFixedT('en', 'crd-notifications'),
+    i18n.getFixedT('en', 'crd-common')
+  );
+  render(<I18nextProvider i18n={i18n}>{item.title}</I18nextProvider>);
+  expect(screen.getByText(title)).toBeVisible();
 });

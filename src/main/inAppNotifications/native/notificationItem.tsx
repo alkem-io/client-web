@@ -46,6 +46,7 @@ export function noticeContent(payload: unknown) {
   const destination = place ?? (chat ? undefined : actor);
   const contact = 'message' in value && typeof value.message === 'string' ? value.message.trim() : undefined;
   const emoji = 'emoji' in value && typeof value.emoji === 'string' ? glyphForSlug(value.emoji) : undefined;
+  const chatName = 'chat_name' in value && typeof value.chat_name === 'string' ? value.chat_name : undefined;
   const outcome =
     'outcome' in value && (value.outcome === 'accepted' || value.outcome === 'declined') ? value.outcome : undefined;
   return {
@@ -55,6 +56,7 @@ export function noticeContent(payload: unknown) {
     space,
     destination,
     chat,
+    chatName,
     message: ref(refs, 'messages'),
     request: ref(refs, 'requests'),
     target: ref(refs, 'actors', 1),
@@ -104,6 +106,9 @@ export function notificationItem(
       : undefined;
   const subject =
     (content.outcome && invitation?.[content.outcome]) ||
+    (notice.type === 'mention' &&
+      content.chat &&
+      (content.chatName ? 'NATIVE_CHAT_MENTION' : 'NATIVE_CHAT_MENTION_UNNAMED')) ||
     (notice.type === 'mention' && !post && 'NATIVE_MENTION') ||
     (notice.type === 'organization_mention' && !space && 'NATIVE_ORGANIZATION_MENTION') ||
     (notice.type === 'space_collaboration_callout_reaction' && !content.emoji && 'NATIVE_REACTION') ||
@@ -124,6 +129,7 @@ export function notificationItem(
     spaceName: space ?? undefined,
     organizationName: organization ?? undefined,
     emoji: content.emoji,
+    chatName: content.chatName,
   };
   const template = type && tCommon(type, { skipInterpolation: true });
   const complete =

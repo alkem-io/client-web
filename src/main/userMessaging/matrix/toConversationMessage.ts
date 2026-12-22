@@ -79,6 +79,7 @@ const toConversationMessage = (message: ParsedMessage, context: MappingContext):
   call: message.call,
   replyTo: message.replyToEventId ? { eventId: message.replyToEventId } : undefined,
   editedAt: message.editedAt,
+  deleted: message.deleted,
 });
 
 /** Actor ids of senders (and reactors) who are not current members. */

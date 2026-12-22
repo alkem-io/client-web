@@ -3,6 +3,7 @@ import type { ChatCall, ChatListItem, ChatMessage, GroupMember } from '@/crd/com
 import { mentionsAsPlainText } from '@/crd/components/comment/mentionMarkup';
 import type { CommentAuthor, CommentReaction } from '@/crd/components/comment/types';
 import type { RingingRing } from '@/main/userMessaging/matrix/matrixEvents';
+import type { ReplyPreview } from '@/main/userMessaging/matrix/useConversationTimeline';
 import type {
   ConversationMember,
   ConversationMessage,
@@ -186,7 +187,7 @@ type MessageOptions = {
   /** The thread's loaded messages by id, where a reply finds the message it quotes. */
   loadedMessages: ReadonlyMap<string, ConversationMessage>;
   /** Excerpts of parents that are not loaded; `null` while one is still being looked up. */
-  replyPreviews?: ReadonlyMap<string, string | null>;
+  replyPreviews?: ReadonlyMap<string, ReplyPreview | null>;
 };
 
 /** Quote a loaded parent first, then use an authorized room-context excerpt. */
@@ -200,10 +201,12 @@ const replyToOf = (
   const parent = loadedMessages.get(message.replyTo.eventId);
   if (!parent) {
     const id = message.replyTo.eventId;
-    const excerpt = replyPreviews?.get(id);
-    if (excerpt === null) return { id, isLoading: true };
-    return excerpt === undefined ? { id, isMissing: true } : { id, excerpt };
+    const preview = replyPreviews?.get(id);
+    if (preview === null) return { id, isLoading: true };
+    if (preview === undefined) return { id, isMissing: true };
+    return preview.deleted ? { id, isDeleted: true } : { id, excerpt: preview.excerpt };
   }
+  if (parent.deleted) return { id: parent.id, isDeleted: true };
   return {
     id: parent.id,
     authorName: parent.sender?.displayName,
@@ -237,6 +240,7 @@ export const mapMessageToChatMessage = (message: ConversationMessage, options: M
   call: chatCallOf(message, options.currentUserId),
   replyTo: replyToOf(message, options),
   editedAtMs: message.editedAt,
+  deleted: message.deleted,
 });
 
 /** Sentinel id for the synthetic Guidance introduction message. */

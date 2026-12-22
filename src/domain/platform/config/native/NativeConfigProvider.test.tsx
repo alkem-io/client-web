@@ -129,12 +129,14 @@ describe('foundation configuration through the existing context', () => {
   });
 
   test.each([
-    ['/logout', 401, true],
-    ['/home', 401, false],
-    ['/logout/extra', 401, false],
-    ['/logout', 403, false],
-  ])('keeps management reachability precise at %s with HTTP %s', async (path, status, permitted) => {
+    ['/logout', 401, 'served'],
+    ['/home', 401, 'sign-in'],
+    ['/logout/extra', 401, 'sign-in'],
+    ['/logout', 403, 'error'],
+  ] as const)('keeps management reachability precise at %s with HTTP %s', async (path, status, outcome) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace });
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -156,12 +158,47 @@ describe('foundation configuration through the existing context', () => {
         </V2ApolloProvider>
       </MemoryRouter>
     );
-    if (permitted) expect(await screen.findByText('Existing management consumer')).toBeVisible();
-    else {
-      await screen.findByRole('alert');
-      expect(screen.queryByText('Existing management consumer')).not.toBeInTheDocument();
-    }
+    if (outcome === 'served') expect(await screen.findByText('Existing management consumer')).toBeVisible();
+    else if (outcome === 'error') await screen.findByRole('alert');
+    else await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+    if (outcome !== 'served') expect(screen.queryByText('Existing management consumer')).not.toBeInTheDocument();
+    if (outcome !== 'sign-in') expect(replace).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('takes a member whose session ended to the sign-in, with the page to come back to, instead of an error page', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ errors: [{ message: 'Unauthenticated', extensions: { code: 'UNAUTHENTICATED' } }] }),
+            { status: 401, headers: { 'Content-Type': 'application/json' } }
+          )
+      )
+    );
+    render(
+      <MemoryRouter initialEntries={['/user/me/settings/profile?tab=about#bio']}>
+        <V2ApolloProvider uri="/api/private/graphql">
+          <Error40XBoundary errorComponent={({ error }) => <p role="alert">{error?.message}</p>}>
+            <NativeConfigProvider>
+              <p>Existing management consumer</p>
+            </NativeConfigProvider>
+          </Error40XBoundary>
+        </V2ApolloProvider>
+      </MemoryRouter>
+    );
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith(
+        '/logout?signInAgain=true&returnUrl=%2Fuser%2Fme%2Fsettings%2Fprofile%3Ftab%3Dabout%23bio'
+      )
+    );
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText('Existing management consumer')).not.toBeInTheDocument();
   });
 
   test('uses one anonymous public configuration request and reuses its cache on revisit', async () => {

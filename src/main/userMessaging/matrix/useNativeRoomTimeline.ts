@@ -116,7 +116,8 @@ export function useNativeRoomTimeline(roomId: string | undefined, newestOnly = f
     ? !matrixRoomId
     : !publicRoom || !matrix?.sessionBaseUrl || !matrix?.serverName;
   return {
-    messages: timeline.messages,
+    // A deleted comment leaves no placeholder.
+    messages: timeline.messages.filter(message => !message.deleted),
     /** The loaded history does not reach the start of the room, so `messages` is not all of them. */
     truncated: Boolean(timeline.truncated),
     loading: pending,

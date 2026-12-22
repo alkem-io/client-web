@@ -5,6 +5,7 @@ import { useNativeConfigurationQuery } from '@/core/apollo/generated-v2/apollo-h
 import { isInvalidSession, isSessionStoreUnavailable } from '@/core/apollo/v2/isSessionStoreUnavailable';
 import { AUTH_LOGOUT_PATH } from '@/core/auth/authentication/constants/authentication.constants';
 import { KratosPublicUrlContext } from '@/core/auth/authentication/hooks/KratosPublicUrlContext';
+import { routeToSignInAgain } from '@/core/auth/authentication/routeToSignInAgain';
 import { NativeFoundationContext } from '@/core/foundation/NativeFoundationProvider';
 import Loading from '@/core/ui/loading/Loading';
 import { SessionStoreUnavailableNotice } from '@/crd/components/common/SessionStoreUnavailableNotice';
@@ -65,7 +66,13 @@ export function NativeConfigProvider({
     );
     return () => clearTimeout(timer);
   }, [unreachable, loading, failures, refetch]);
-  const { pathname } = useLocation();
+  const { pathname, search, hash } = useLocation();
+  // A session the server ended is refused with 401 on every route but the sign-out, which is the way to the sign-in.
+  const signedOut = isInvalidSession(query.error);
+  const signingOut = Boolean(matchPath(AUTH_LOGOUT_PATH, pathname));
+  useEffect(() => {
+    if (signedOut && !signingOut) routeToSignInAgain({ pathname, search, hash });
+  }, [signedOut, signingOut, pathname, search, hash]);
   const unavailable = isSessionStoreUnavailable(query.error);
   const current = query.data ?? (unavailable ? query.previousData : undefined);
   const notice = unavailable ? (
@@ -76,7 +83,7 @@ export function NativeConfigProvider({
       }}
     />
   ) : null;
-  if (isInvalidSession(query.error) && matchPath(AUTH_LOGOUT_PATH, pathname)) return children;
+  if (signedOut) return signingOut ? children : <Loading />;
   // Unreachable: the one retry runs behind the loading view, then the maintenance page stays until a re-check loads.
   if (unreachable && !current)
     return failures === 0 ? <Loading text="Loading configuration ..." /> : <MaintenanceFrame />;

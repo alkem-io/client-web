@@ -8,12 +8,6 @@ import contributorSettingsEn from '@/crd/i18n/contributorSettings/contributorSet
 import { UserProfileTabView } from './UserProfileTabView';
 import type { UserProfileFormValues } from './UserProfileTabView.types';
 
-// The brand icons are `*.svg?react` imports, which the test transform does not turn into components.
-vi.mock('@/crd/components/contributor/settings/ProfileFormFields', async importOriginal => ({
-  ...(await importOriginal<typeof import('@/crd/components/contributor/settings/ProfileFormFields')>()),
-  SocialLinksFields: () => null,
-}));
-
 const i18n = createInstance();
 
 beforeAll(async () => {
