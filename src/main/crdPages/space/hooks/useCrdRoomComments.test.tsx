@@ -538,3 +538,229 @@ it('keeps the server total when the thread is too long to load whole', async () 
   expect(screen.queryByText('First comment')).not.toBeInTheDocument();
   expect(cachedCount()).toBe(1200);
 });
+
+const bo = '5d1f1a53-0f3f-4c0e-9d53-3d0cf2c1a7b2';
+const pill = (id: string, name: string) => `<a href="https://matrix.to/#/@${id}:${host}">${name}</a>`;
+const startEdit = (text: string) => fireEvent.click(within(card(text)).getByRole('button', { name: 'comments.edit' }));
+const editBox = () => screen.getByRole('textbox', { name: 'comments.editing' });
+const saveEdit = async (text?: string) => {
+  if (text !== undefined) fireEvent.change(editBox(), { target: { value: text } });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'comments.editSave' })));
+};
+const editOf = (eventId: string, body: string) => ({
+  msgtype: 'm.text',
+  body: `* ${body}`,
+  'm.new_content': { msgtype: 'm.text', body },
+  'm.relates_to': { rel_type: 'm.replace', event_id: eventId },
+});
+const replyEvent: RawEvent = {
+  ...baseEvent('$reply', 'A reply'),
+  timestamp: 2,
+  content: { msgtype: 'm.text', body: 'A reply', ...relation },
+};
+
+it('an edited comment shows its new text at once and keeps its place, replies, reactions and the count', async () => {
+  harness.events = [
+    baseEvent('$root', 'First comment'),
+    { ...baseEvent('$other', 'Other comment'), timestamp: 3 },
+    replyEvent,
+    {
+      eventId: '$reaction',
+      type: 'm.reaction',
+      sender: `@peer:${host}`,
+      timestamp: 4,
+      content: { 'm.relates_to': { rel_type: 'm.annotation', event_id: '$root', key: '👍' } },
+    },
+  ];
+  render(<Harness />);
+  const order = () => [...document.querySelectorAll('.group\\/comment p')].map(({ textContent }) => textContent);
+  expect(order()).toEqual(['Other comment', 'First comment', 'A reply']);
+  startEdit('First comment');
+  expect(editBox()).toHaveValue('First comment');
+  await saveEdit('Corrected comment');
+
+  expect(client.sendEvent).toHaveBeenCalledExactlyOnceWith(
+    matrixRoomId,
+    null,
+    'm.room.message',
+    editOf('$root', 'Corrected comment')
+  );
+  expect(screen.queryByRole('textbox', { name: 'comments.editing' })).not.toBeInTheDocument();
+  expect(order()).toEqual(['Other comment', 'Corrected comment', 'A reply']);
+  const edited = within(card('Corrected comment'));
+  expect(edited.getByRole('button', { name: 'comments.editedAt' })).toBeVisible();
+  expect(edited.getByText(/👍/)).toBeVisible();
+  expect(within(card('Other comment')).queryByText('comments.edited')).not.toBeInTheDocument();
+  expect(screen.getByTestId('count')).toHaveTextContent('3');
+  expect(cachedCount()).toBe(3);
+  expect(notify).not.toHaveBeenCalled();
+});
+
+it('an edited reply is sent without its thread relation and stays in its thread', async () => {
+  harness.events = [...seeded, replyEvent];
+  render(<Harness />);
+  startEdit('A reply');
+  await saveEdit('A better reply');
+
+  expect(client.sendEvent).toHaveBeenCalledExactlyOnceWith(
+    matrixRoomId,
+    null,
+    'm.room.message',
+    editOf('$reply', 'A better reply')
+  );
+  const root = screen.getByText('First comment').closest('li') as HTMLElement;
+  expect(within(root).getByText('A better reply')).toBeVisible();
+});
+
+it('an edit names everyone in the new content, and at the top level only the people it newly mentions', async () => {
+  harness.events = [
+    { ...baseEvent('$html', 'Hello @Guest'), content: { msgtype: 'm.text', body: 'Hello @Guest', ...mentioned } },
+  ];
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'comments.edit' }));
+  expect(editBox()).toHaveValue(`Hello [@Guest](${guest})`);
+  await saveEdit(`Hello [@Guest](${guest}) and [@Bo](${bo})`);
+
+  expect(client.sendEvent.mock.lastCall?.[3]).toEqual({
+    msgtype: 'm.text',
+    body: '* Hello @Guest and @Bo',
+    'm.new_content': {
+      msgtype: 'm.text',
+      body: 'Hello @Guest and @Bo',
+      format: 'org.matrix.custom.html',
+      formatted_body: `Hello ${pill(guest, 'Guest')} and ${pill(bo, 'Bo')}`,
+      'm.mentions': { user_ids: [`@${guest}:${host}`, `@${bo}:${host}`] },
+    },
+    'm.mentions': { user_ids: [`@${bo}:${host}`] },
+    'm.relates_to': { rel_type: 'm.replace', event_id: '$html' },
+  });
+
+  // Both are mentioned now, so the next edit has nobody new to tell.
+  fireEvent.click(screen.getByRole('button', { name: 'comments.edit' }));
+  await saveEdit(`Bye [@Guest](${guest}) and [@Bo](${bo})`);
+  const second = client.sendEvent.mock.lastCall?.[3];
+  expect(second['m.new_content']['m.mentions'].user_ids).toHaveLength(2);
+  expect(second).not.toHaveProperty(['m.mentions']);
+});
+
+it('a mention sent as a link to a profile is a mention again in the editor', () => {
+  harness.events = [
+    {
+      ...baseEvent('$old', 'Hi'),
+      content: {
+        msgtype: 'm.text',
+        body: 'Hi [@Guest](https://alkem.io/user/guest)',
+        'm.mentions': { user_ids: [`@${guest}:${host}`] },
+      },
+    },
+  ];
+  harness.profiles = new Map([[guest, { displayName: 'Guest', url: 'https://alkem.io/user/guest' }]]);
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'comments.edit' }));
+  expect(editBox()).toHaveValue(`Hi [@Guest](${guest})`);
+});
+
+it('a mention sent as a link is the person it links to, not another with the same name', () => {
+  harness.events = [
+    {
+      ...baseEvent('$old', 'Hi'),
+      content: {
+        msgtype: 'm.text',
+        body: 'Hi [@Sam](https://alkem.io/user/sam-2) and [@Sam](https://alkem.io/user/sam-1)',
+        'm.mentions': { user_ids: [`@${guest}:${host}`, `@${bo}:${host}`] },
+      },
+    },
+  ];
+  harness.profiles = new Map([
+    [guest, { displayName: 'Sam', url: 'https://alkem.io/user/sam-1' }],
+    [bo, { displayName: 'Sam', url: 'https://alkem.io/user/sam-2' }],
+  ]);
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'comments.edit' }));
+  expect(editBox()).toHaveValue(`Hi [@Sam](${bo}) and [@Sam](${guest})`);
+});
+
+it('offers Edit only on your own text comments, to an admin too', () => {
+  harness.events = [
+    ...seeded.slice(0, 1),
+    { ...baseEvent('$peer', 'Peer comment'), sender: `@peer:${host}` },
+    {
+      ...baseEvent('$image', 'My image'),
+      content: { msgtype: 'm.image', body: 'My image', filename: file.name, url: media.content_uri },
+    },
+    {
+      ...baseEvent('$orphan', 'Reply to a removed one'),
+      content: {
+        ...replyEvent.content,
+        body: 'Reply to a removed one',
+        'm.relates_to': { rel_type: 'm.thread', event_id: '$gone' },
+      },
+    },
+  ];
+  render(<Harness privileges={[...writer, AuthorizationPrivilege.Delete]} />);
+  const editIn = (text: string) => within(card(text)).queryByRole('button', { name: 'comments.edit' });
+
+  expect(editIn('First comment')).toBeVisible();
+  expect(editIn('Reply to a removed one')).toBeVisible();
+  expect(within(card('Peer comment')).getByRole('button', { name: 'comments.delete' })).toBeVisible();
+  expect(editIn('Peer comment')).not.toBeInTheDocument();
+  expect(editIn('My image')).not.toBeInTheDocument();
+  expect(editIn('comments.deleted')).not.toBeInTheDocument();
+});
+
+it('does not offer Edit when the viewer may neither comment nor reply', () => {
+  const { rerender } = render(<Harness privileges={[AuthorizationPrivilege.Read]} />);
+  expect(screen.queryByRole('button', { name: 'comments.edit' })).not.toBeInTheDocument();
+  rerender(<Harness privileges={[AuthorizationPrivilege.Read, AuthorizationPrivilege.CreateMessageReply]} />);
+  expect(screen.getAllByRole('button', { name: 'comments.edit' })).toHaveLength(2);
+});
+
+it('an edit that changes nothing closes the editor and sends nothing', async () => {
+  render(<Harness />);
+  startEdit('First comment');
+  await saveEdit('First comment ');
+  expect(client.sendEvent).not.toHaveBeenCalled();
+  expect(screen.queryByRole('textbox', { name: 'comments.editing' })).not.toBeInTheDocument();
+  expect(screen.getByText('First comment')).toBeVisible();
+});
+
+it('an edit leaves the comment and reply drafts alone', async () => {
+  render(<Harness />);
+  typeText(topLevel(), 'Unsent comment');
+  toggle('Other comment');
+  typeText(replyBox('$other'), 'Unsent reply');
+  startEdit('First comment');
+  await saveEdit('Corrected comment');
+  expect(topLevel().getByRole('textbox')).toHaveValue('Unsent comment');
+  expect(replyBox('$other').getByRole('textbox')).toHaveValue('Unsent reply');
+});
+
+it('an edit with a mention that is not a picked actor is not sent, and the editor asks to pick again', async () => {
+  render(<Harness />);
+  startEdit('First comment');
+  await saveEdit('Hello [@Guest](/user/guest)');
+  expect(client.sendEvent).not.toHaveBeenCalled();
+  expect(editBox()).toHaveValue('Hello [@Guest](/user/guest)');
+  expect(screen.getAllByRole('alert')).toHaveLength(1);
+  expect(screen.getByRole('alert')).toHaveTextContent('comments.mentionUnresolved');
+  fireEvent.change(editBox(), { target: { value: 'Hello Guest' } });
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it.each([
+  ['a refusal', { errcode: 'M_FORBIDDEN' }, 'comments.editRefused'],
+  ['any other failure', new Error('M_FORBIDDEN'), 'apollo.errors.network.generic'],
+])('after commenting closed, %s keeps the editor and its text and says so once', async (_name, error, message) => {
+  client.sendEvent.mockRejectedValueOnce(error);
+  const { rerender } = render(<Harness />);
+  startEdit('First comment');
+  rerender(<Harness privileges={[AuthorizationPrivilege.Read]} />);
+  await saveEdit('Corrected comment');
+
+  expect(client.sendEvent).toHaveBeenCalledOnce();
+  expect(notify).toHaveBeenCalledExactlyOnceWith(message, 'error');
+  expect(editBox()).toHaveValue('Corrected comment');
+  fireEvent.click(screen.getByRole('button', { name: 'comments.editCancel' }));
+  expect(screen.getByText('First comment')).toBeVisible();
+  expect(screen.queryByText('comments.edited')).not.toBeInTheDocument();
+});

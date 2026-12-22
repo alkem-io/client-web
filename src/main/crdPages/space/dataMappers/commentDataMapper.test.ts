@@ -62,6 +62,24 @@ describe('mapRoomToCommentData', () => {
     vi.useRealTimers();
   });
 
+  it('gives the time of the newest edit, and none for a comment never edited', () => {
+    const [edited, plain] = mapRoomToCommentData(
+      {
+        messages: [
+          baseMessage({
+            id: 'edited',
+            timestamp: Date.parse('2026-05-13T10:00:00.000Z'),
+            editedAt: Date.parse('2026-05-13T11:58:00.000Z'),
+          }),
+          baseMessage({ id: 'plain', timestamp: Date.parse('2026-05-13T10:00:00.000Z') }),
+        ],
+      },
+      { t: tStub }
+    );
+    expect(edited).toMatchObject({ timestamp: '2 hours ago', editedAt: '2 minutes ago' });
+    expect(plain.editedAt).toBeUndefined();
+  });
+
   it('uses owning room metadata for comment and reply attachment URLs', () => {
     const media = { externalReference: 'shared-media', displayName: 'file.pdf', mimeType: 'application/pdf' };
     const room = {
