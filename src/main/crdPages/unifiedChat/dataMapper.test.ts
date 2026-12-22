@@ -29,6 +29,7 @@ const makeConversation = (overrides: Partial<UnifiedConversation> = {}): Unified
   isGuidance: false,
   pinned: false,
   userPinned: false,
+  userMuted: false,
   ...overrides,
 });
 
@@ -138,6 +139,20 @@ describe('mapMessageToChatMessage', () => {
       presence: 'away',
       statusMessage: 'In a workshop',
     });
+  });
+
+  it('maps the edit time to editedAtMs', () => {
+    const msg: ConversationMessage = {
+      id: 'm4',
+      message: 'fixed',
+      timestamp: 1,
+      sender: { id: ME, displayName: 'Me', presence: 'unknown' },
+      reactions: [],
+      attachments: [],
+    };
+    const options = { currentUserId: ME, loadedMessages: new Map() };
+    expect(mapMessageToChatMessage({ ...msg, editedAt: 7 }, options).editedAtMs).toBe(7);
+    expect(mapMessageToChatMessage(msg, options).editedAtMs).toBeUndefined();
   });
 });
 
@@ -263,6 +278,14 @@ describe('mapConversationToListItem presence', () => {
   ])('%s row carries no presence', (_name, overrides) => {
     const conversation = makeConversation({ ...overrides, members: [member(ME, 'online'), member('ann', 'online')] });
     expect(mapConversationToListItem(conversation, options).presence).toBeUndefined();
+  });
+});
+
+describe('mapConversationToListItem mute', () => {
+  it('carries the user mute to the row', () => {
+    const options = { currentUserId: ME, formatTimestamp: String };
+    expect(mapConversationToListItem(makeConversation({ userMuted: true }), options).userMuted).toBe(true);
+    expect(mapConversationToListItem(makeConversation(), options).userMuted).toBe(false);
   });
 });
 

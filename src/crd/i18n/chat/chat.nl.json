@@ -5,6 +5,7 @@
     "unreadLabel": "Je hebt ongelezen berichten"
   },
   "panel": {
+    "openOnMainSite": "Open de chat op de hoofdsite",
     "title": "Chat",
     "settings": "Meldingsinstellingen",
     "muteSound": "Chatgeluid dempen",
@@ -39,7 +40,8 @@
     "nameLabel": "Groepsnaam",
     "nameHint": "Zonder naam toont de groep de namen van de leden",
     "nameLengthError": "Gebruik 3 tot 128 tekens, of laat het leeg",
-    "namePhotoError": "Een groep met een foto heeft een naam nodig",
+    "updateError": "De groepsinstellingen konden niet worden bijgewerkt.",
+    "unavailableChanges": "Je hebt geen toestemming meer om sommige wijzigingen op te slaan. Verwijder deze wijzigingen om door te gaan.",
     "members": "Leden",
     "addPlaceholder": "Mensen toevoegen…",
     "noResults": "Geen mensen gevonden",
@@ -78,8 +80,12 @@
     "pin": "Vastzetten",
     "unpin": "Losmaken",
     "pinned": "Vastgezet",
+    "mute": "Dempen",
+    "unmute": "Dempen opheffen",
+    "muted": "Gedempt",
     "rowOptions": "Opties voor {{name}}",
     "pinError": "Kon het vastzetten niet bijwerken. Probeer het opnieuw.",
+    "muteError": "Kon het dempen niet bijwerken. Probeer het opnieuw.",
     "copyLink": "Link kopiëren",
     "linkCopied": "Link gekopieerd naar het klembord",
     "copyLinkError": "Kon de link niet kopiëren. Probeer het opnieuw."
@@ -119,6 +125,14 @@
     "loading": "Oorspronkelijk bericht laden…",
     "attachment": "Bijlage"
   },
+  "edit": {
+    "action": "Bewerken",
+    "editing": "Bericht bewerken",
+    "cancel": "Bewerken annuleren",
+    "save": "Opslaan",
+    "edited": "Bewerkt",
+    "editedAt": "Bewerkt {{time}}"
+  },
   "sendConfirmation": {
     "title": "Bericht verzonden",
     "description": "Je bericht is verzonden als een privéchat.",
@@ -130,6 +144,7 @@
   "contactLeads": {
     "title": "Contact opnemen met de Leads",
     "explanation": "Dit bericht wordt naar elke Lead afzonderlijk verzonden. Bezoek het profiel van een specifieke Lead om rechtstreeks contact op te nemen.",
+    "noOtherLeads": "Er zijn geen andere Leads om contact mee op te nemen.",
     "messageLabel": "Bericht",
     "messagePlaceholder": "Schrijf je bericht…",
     "recipientsLabel": "Ontvangers",
@@ -143,8 +158,7 @@
     }
   },
   "call": {
-    "startAudio": "Audiogesprek starten",
-    "startVideo": "Videogesprek starten",
+    "start": "Gesprek starten",
     "join": "Deelnemen",
     "joinVideo": "Deelnemen met video",
     "joinAudio": "Alleen met audio deelnemen",

@@ -18,7 +18,7 @@ type GroupSettingsDialogProps = {
   displayName: string;
   /** The name as edited so far. */
   name: string;
-  onNameChange: (name: string) => void;
+  onNameChange?: (name: string) => void;
   /** Why the edited name cannot be saved, as the consumer's rules decide; Save is disabled while it is set. */
   nameIssue?: GroupNameIssue;
   members: GroupMember[];
@@ -31,10 +31,12 @@ type GroupSettingsDialogProps = {
   searchResults: ShareUser[];
   loadingSearch?: boolean;
   onAddMember: (userId: string) => void;
-  onRemoveMember: (userId: string) => void;
+  onRemoveMember?: (userId: string) => void;
   onLeaveGroup: () => void;
-  onSave: (displayName: string) => void;
+  onSave?: (displayName: string) => void;
+  onDiscardUnavailableChanges?: () => void;
   saving?: boolean;
+  updateError?: string | null;
 };
 
 /** Group settings: rename, change avatar (slot), add/remove members, leave. */
@@ -56,23 +58,20 @@ export function GroupSettingsDialog({
   onRemoveMember,
   onLeaveGroup,
   onSave,
+  onDiscardUnavailableChanges,
   saving,
+  updateError,
 }: GroupSettingsDialogProps) {
-  const { t } = useTranslation('crd-chat');
+  const { t } = useTranslation(['crd-chat', 'crd-common']);
   const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
 
-  const isDirty = name.trim() !== displayName || Boolean(avatarDirty);
+  const isDirty = name.trim() !== displayName.trim() || Boolean(avatarDirty);
 
   const nameNoteId = useId();
-  const nameError =
-    nameIssue === 'length'
-      ? t('group.nameLengthError')
-      : nameIssue === 'photoNeedsName'
-        ? t('group.namePhotoError')
-        : undefined;
+  const nameError = nameIssue ? t('group.nameLengthError') : undefined;
   // An empty name is allowed: say what the group shows instead.
-  const nameHint = !nameError && name.trim() === '' ? t('group.nameHint') : undefined;
+  const nameHint = onNameChange && !nameError && name.trim() === '' ? t('group.nameHint') : undefined;
 
   const { handleOpenChange, requestClose, guardElement } = useDialogCloseGuard({
     isDirty,
@@ -100,7 +99,8 @@ export function GroupSettingsDialog({
                 <Input
                   id="crd-group-name"
                   value={name}
-                  onChange={event => onNameChange(event.target.value)}
+                  readOnly={!onNameChange}
+                  onChange={event => onNameChange?.(event.target.value)}
                   aria-invalid={Boolean(nameError) || undefined}
                   aria-describedby={nameError || nameHint ? nameNoteId : undefined}
                 />
@@ -153,7 +153,7 @@ export function GroupSettingsDialog({
                         </span>
                       )}
                     </span>
-                    {!member.isCurrentUser && (
+                    {onRemoveMember && !member.isCurrentUser && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -168,6 +168,21 @@ export function GroupSettingsDialog({
               </ul>
             </div>
 
+            {onDiscardUnavailableChanges && (
+              <div>
+                <p role="alert" className="text-caption text-destructive">
+                  {t('group.unavailableChanges')}
+                </p>
+                <Button variant="ghost" onClick={onDiscardUnavailableChanges} disabled={saving}>
+                  {t('crd-common:unsavedChanges.discard')}
+                </Button>
+              </div>
+            )}
+            {updateError !== undefined && (
+              <p role="alert" className="text-caption text-destructive">
+                {updateError || t('group.updateError')}
+              </p>
+            )}
             <div className="flex items-center justify-between border-t border-border pt-3">
               <Button variant="ghost" className="text-destructive" onClick={() => setLeaveOpen(true)}>
                 {t('group.leave')}
@@ -176,9 +191,15 @@ export function GroupSettingsDialog({
                 <Button variant="ghost" onClick={requestClose} disabled={saving}>
                   {t('actions.cancel')}
                 </Button>
-                <Button onClick={() => onSave(name)} disabled={saving || Boolean(nameIssue)} aria-busy={saving}>
-                  {t('group.save')}
-                </Button>
+                {onSave && (
+                  <Button
+                    onClick={() => onSave(name)}
+                    disabled={saving || Boolean(nameIssue || onDiscardUnavailableChanges)}
+                    aria-busy={saving}
+                  >
+                    {t('group.save')}
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -187,7 +208,7 @@ export function GroupSettingsDialog({
       {guardElement}
 
       <ConfirmationDialog
-        open={Boolean(pendingRemoveId)}
+        open={Boolean(onRemoveMember && pendingRemoveId)}
         onOpenChange={openState => !openState && setPendingRemoveId(null)}
         title={t('group.removeMemberConfirm.title')}
         description={t('group.removeMemberConfirm.description')}
@@ -195,7 +216,7 @@ export function GroupSettingsDialog({
         variant="destructive"
         onConfirm={() => {
           if (pendingRemoveMember) {
-            onRemoveMember(pendingRemoveMember.id);
+            onRemoveMember?.(pendingRemoveMember.id);
           }
           setPendingRemoveId(null);
         }}

@@ -57,6 +57,7 @@ const conversation = (overrides: Partial<UnifiedConversation> = {}): UnifiedConv
   isGuidance: false,
   pinned: false,
   userPinned: false,
+  userMuted: false,
   ...overrides,
 });
 
@@ -76,9 +77,22 @@ beforeEach(() => {
 // ─── useChatDeepLinkOpen ────────────────────────────────────────────────────
 
 describe('useChatDeepLinkOpen', () => {
-  it('opens the panel when the URL carries ?chat=<id>', () => {
-    renderHook(() => useChatDeepLinkOpen(), { wrapper: wrapperAt('/?chat=conv-1') });
+  it.each(['/?chat=conv-1', '/?chat='])('opens the panel for %s', path => {
+    renderHook(() => useChatDeepLinkOpen(), { wrapper: wrapperAt(path) });
     expect(setIsOpenMock).toHaveBeenCalledWith(true);
+  });
+
+  it.each([
+    ['conv-1', 'conv-1'],
+    ['', null],
+  ])('consumes hub chat links into the current selection (%j)', (id, selectedId) => {
+    renderHook(() => useChatDeepLinkOpen(true), { wrapper: wrapperAt(`/home?view=all&chat=${id}`) });
+    expect(setSelectedConversationIdMock).toHaveBeenCalledExactlyOnceWith(selectedId);
+    expect(navigateMock).toHaveBeenCalledExactlyOnceWith(
+      { pathname: '/home', search: 'view=all', hash: '' },
+      { replace: true }
+    );
+    expect(setIsOpenMock).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it('is a no-op when there is no chat param', () => {
@@ -152,9 +166,9 @@ describe('useChatDeepLinkSelect', () => {
     expect(navigateMock).toHaveBeenCalledWith('/', { replace: true });
   });
 
-  it('strips the param and falls back to the default list on an unknown id (no error UI)', () => {
+  it.each(['unknown-id', ''])('strips the param and shows the default list for chat=%s', id => {
     const conversations = [conversation({ id: 'conv-2' })];
-    renderHook(() => useChatDeepLinkSelect(conversations, false), { wrapper: wrapperAt('/?chat=unknown-id') });
+    renderHook(() => useChatDeepLinkSelect(conversations, false), { wrapper: wrapperAt(`/?chat=${id}`) });
 
     expect(setSelectedConversationIdMock).not.toHaveBeenCalled();
     expect(setSelectedRoomIdMock).not.toHaveBeenCalled();

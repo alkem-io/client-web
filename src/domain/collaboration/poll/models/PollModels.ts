@@ -42,6 +42,8 @@ export type PollDetailsModel = {
   status: PollStatus;
   settings: PollSettingsModel;
   totalVotes?: number;
+  /** The server's verdict on voting (Post.can.vote), the same on every read of the post. */
+  canVote: boolean;
   canSeeDetailedResults: boolean;
   options: PollOptionModel[];
   myVote?: PollVoteModel;

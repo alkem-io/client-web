@@ -620,6 +620,11 @@
           "chatMessage": "Reproducir un sonido cuando se recibe un mensaje de chat",
           "inAppNotification": "Reproducir un sonido cuando se recibe una notificación en la aplicación"
         }
+      },
+      "soundSet": {
+        "label": "Estilo de sonido",
+        "subtle": "Sutil",
+        "clear": "Claro (recomendado)"
       }
     },
     "organizations": {

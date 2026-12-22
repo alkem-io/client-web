@@ -6,7 +6,6 @@ import { trackChatOpen } from '@/core/analytics/events/unifiedChat';
 import { isSessionStoreUnavailable } from '@/core/apollo/v2/isSessionStoreUnavailable';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { isStandaloneDisplay } from '@/core/appMode/isStandaloneDisplay';
-import { AUTH_LOGOUT_PATH } from '@/core/auth/authentication/constants/authentication.constants';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
 import { lazyWithGlobalErrorHandler } from '@/core/lazyLoading/lazyWithGlobalErrorHandler';
 import { useIsFullscreenEditorOpen } from '@/core/ui/fullscreen/FullscreenEditorContext';
@@ -35,6 +34,7 @@ import { BannerOverlayProvider, useBannerOverlay } from '@/main/ui/layout/Banner
 import { LayoutWidthProvider, useSpaceFullWidthActive } from '@/main/ui/layout/LayoutWidthContext';
 import { MemoSigningReturnProvider } from '@/main/ui/layout/MemoSigningReturnContext';
 import { MemoSigningReturnDialogConnector } from '@/main/ui/layout/MemoSigningReturnDialogConnector';
+import { platformLogoSrc, toPlatformLogoId } from '@/main/ui/layout/platformLogo';
 import { useCrdNavigation } from '@/main/ui/layout/useCrdNavigation';
 import { useCrdUser } from '@/main/ui/layout/useCrdUser';
 import { useDownNoticeBanner } from '@/main/ui/layout/useDownNoticeBanner';
@@ -103,7 +103,7 @@ function CrdLayoutConnector({ children }: { children?: ReactNode }) {
 
   // Signing out leaves the client: the platform session ends at the identity gateway's logout route.
   const handleLogout = () => {
-    window.location.assign(AUTH_LOGOUT_PATH);
+    window.location.assign(navigationHrefs.logout);
   };
 
   // FC-I4: a session-store outage is a retryable notice, never a silent sign-out.
@@ -153,6 +153,7 @@ function CrdLayoutConnector({ children }: { children?: ReactNode }) {
         pendingInvitationsCount={pendingInvitationsCount}
         platformNavigationItems={platformNavigationItems}
         currentPath={currentPath}
+        logoSrc={platformLogoSrc(toPlatformLogoId(foundation.data?.config?.logo))}
         unreadNotificationsCount={inbox?.unread}
         unreadMessagesCount={unreadMessagesCount}
         incomingCallLabel={incomingCallLabel}

@@ -103,7 +103,6 @@ export const CrdOrganizationProfilePage = () => {
     references,
     unavailable,
     canReadUsers,
-    canKeepOrganizationData,
   } = useCrdOrganizationProfilePageData();
   const name = org?.about.displayName ?? '';
   const url = org?.url ?? undefined;
@@ -240,7 +239,7 @@ export const CrdOrganizationProfilePage = () => {
         onSendMessage: isAuthenticated && org?.can.message ? onSendMessage : null,
         parkingAction:
           isAuthenticated && org?.can.privileges.includes('PARK_ACTOR_SCRUB') ? (
-            <OrganizationParkingAction key={org.id} id={org.id} name={name} canKeepData={canKeepOrganizationData} />
+            <OrganizationParkingAction key={org.id} id={org.id} name={name} />
           ) : undefined,
         associateAction: (
           <OrganizationAssociateAction

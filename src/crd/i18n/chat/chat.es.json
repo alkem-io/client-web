@@ -5,6 +5,7 @@
     "unreadLabel": "Tienes mensajes sin leer"
   },
   "panel": {
+    "openOnMainSite": "Abrir el chat en el sitio principal",
     "title": "Chat",
     "settings": "Configuración de notificaciones",
     "muteSound": "Silenciar el sonido del chat",
@@ -39,7 +40,8 @@
     "nameLabel": "Nombre del grupo",
     "nameHint": "Sin nombre, el grupo muestra los nombres de sus miembros",
     "nameLengthError": "Usa de 3 a 128 caracteres o déjalo vacío",
-    "namePhotoError": "Un grupo con foto necesita un nombre",
+    "updateError": "No se pudieron actualizar los ajustes del grupo.",
+    "unavailableChanges": "Ya no tienes permiso para guardar algunos cambios. Descártalos para continuar.",
     "members": "Miembros",
     "addPlaceholder": "Añadir personas…",
     "noResults": "No se encontraron personas",
@@ -78,8 +80,12 @@
     "pin": "Fijar",
     "unpin": "Desfijar",
     "pinned": "Fijada",
+    "mute": "Silenciar",
+    "unmute": "Dejar de silenciar",
+    "muted": "Silenciada",
     "rowOptions": "Opciones de {{name}}",
     "pinError": "No se pudo actualizar la fijación. Inténtalo de nuevo.",
+    "muteError": "No se pudo actualizar el silencio. Inténtalo de nuevo.",
     "copyLink": "Copiar enlace",
     "linkCopied": "Enlace copiado al portapapeles",
     "copyLinkError": "No se pudo copiar el enlace. Inténtalo de nuevo."
@@ -119,6 +125,14 @@
     "loading": "Cargando el mensaje original…",
     "attachment": "Archivo adjunto"
   },
+  "edit": {
+    "action": "Editar",
+    "editing": "Editando mensaje",
+    "cancel": "Cancelar edición",
+    "save": "Guardar",
+    "edited": "Editado",
+    "editedAt": "Editado {{time}}"
+  },
   "sendConfirmation": {
     "title": "Mensaje enviado",
     "description": "Tu mensaje se ha enviado como un chat privado.",
@@ -130,6 +144,7 @@
   "contactLeads": {
     "title": "Contactar con los responsables",
     "explanation": "Este mensaje se enviará a cada responsable de forma individual. Para contactar con un responsable concreto, visita su perfil directamente.",
+    "noOtherLeads": "No hay otros responsables con quienes contactar.",
     "messageLabel": "Mensaje",
     "messagePlaceholder": "Escribe tu mensaje…",
     "recipientsLabel": "Destinatarios",
@@ -143,8 +158,7 @@
     }
   },
   "call": {
-    "startAudio": "Iniciar llamada de audio",
-    "startVideo": "Iniciar videollamada",
+    "start": "Iniciar llamada",
     "join": "Unirse",
     "joinVideo": "Unirse con vídeo",
     "joinAudio": "Unirse solo con audio",

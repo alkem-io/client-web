@@ -1,4 +1,15 @@
-import { AtSign, CircleAlert, Image as ImageIcon, ImagePlus, Loader2, Paperclip, Send, Smile, X } from 'lucide-react';
+import {
+  AtSign,
+  Check,
+  CircleAlert,
+  Image as ImageIcon,
+  ImagePlus,
+  Loader2,
+  Paperclip,
+  Send,
+  Smile,
+  X,
+} from 'lucide-react';
 import {
   type ClipboardEvent,
   type CSSProperties,
@@ -98,6 +109,8 @@ type CommentInputProps = {
    * accepted types still come from `acceptMimeTypes`.
    */
   imagesOnly?: boolean;
+  /** Names the send button and shows a check on it, for a composer that saves rather than sends. */
+  submitLabel?: string;
 };
 
 type EnrichedSuggestion = SuggestionDataItem & CrdMentionSuggestion;
@@ -189,6 +202,7 @@ export function CommentInput({
   attachmentError,
   acceptMimeTypes,
   imagesOnly = false,
+  submitLabel,
 }: CommentInputProps) {
   const { t } = useTranslation('crd-space');
   const fieldLabel = placeholder ?? t('comments.addComment');
@@ -280,12 +294,36 @@ export function CommentInput({
     const textarea = textareaRef.current;
     if (!textarea) return;
 
+    // With mentions the textarea is stretched over its container, which takes
+    // its height from the text layer. Release the layer's last height first, or
+    // the measurement cannot fall below it and a cleared draft keeps its height.
+    const textLayer = mentionsEnabled ? textarea.previousElementSibling : null;
+    // Releasing the heights lets the content fit, which resets the scroll to
+    // the top; keep the reader where they were (at the caret while typing).
+    const scrollTop = textarea.scrollTop;
+    if (textLayer instanceof HTMLElement) {
+      textLayer.style.height = 'auto';
+    }
     textarea.style.height = 'auto';
-    const lineHeight = Number.parseInt(window.getComputedStyle(textarea).lineHeight || '20', 10);
-    const maxHeight = lineHeight * MAX_ROWS;
+    const style = window.getComputedStyle(textarea);
+    const lineHeight = Number.parseFloat(style.lineHeight) || 20;
+    const paddingY = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
+    // scrollHeight includes the padding, so the cap does too: five whole rows.
+    const maxHeight = lineHeight * MAX_ROWS + paddingY;
 
-    textarea.style.height = `${Math.min(textarea.scrollHeight, maxHeight)}px`;
+    const height = `${Math.min(textarea.scrollHeight, maxHeight)}px`;
+    textarea.style.height = height;
     textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+    textarea.scrollTop = scrollTop;
+
+    // With mentions, react-mentions lays the textarea over its text layer (the
+    // previous sibling), and that layer is what gives the field its height.
+    // Capping it at the textarea's height keeps the two one surface: the
+    // textarea scrolls, and react-mentions scrolls the layer along with it.
+    if (textLayer instanceof HTMLElement) {
+      textLayer.style.height = height;
+      textLayer.scrollTop = textarea.scrollTop;
+    }
   };
 
   useEffect(() => {
@@ -630,9 +668,14 @@ export function CommentInput({
               className="h-6 w-6 md:h-7 md:w-7"
               disabled={!canSend}
               onClick={handleSubmit}
-              aria-label={t('comments.send')}
+              aria-label={submitLabel ?? t('comments.send')}
+              title={submitLabel}
             >
-              <Send className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
+              {submitLabel ? (
+                <Check className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
+              ) : (
+                <Send className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
+              )}
             </Button>
           </div>
         </div>

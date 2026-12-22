@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   callOf,
+  endsRing,
   lastMessageOf,
   newestEntryId,
   projectMessages,
@@ -51,6 +52,32 @@ describe('projectMessages', () => {
     ]);
     expect(projectMessages([original, edit, redact], HS).map(message => [message.eventId, message.body])).toEqual([
       [original.eventId, 'before'],
+    ]);
+  });
+
+  it('an applied edit records the time of the newest edit', () => {
+    const original = event('m.room.message', { msgtype: 'm.text', body: 'before' }, { timestamp: 1000 });
+    const editOf = (body: string, timestamp: number, sender = ALICE) =>
+      event(
+        'm.room.message',
+        {
+          msgtype: 'm.text',
+          body: `* ${body}`,
+          'm.new_content': { msgtype: 'm.text', body },
+          'm.relates_to': { rel_type: 'm.replace', event_id: original.eventId },
+        },
+        { timestamp, sender }
+      );
+    const first = editOf('first', 2000);
+    const second = editOf('second', 3000);
+    const foreign = editOf('foreign', 4000, BOB);
+    const project = (events: RawEvent[]) =>
+      projectMessages(events, HS).map(({ body, timestamp, editedAt }) => ({ body, timestamp, editedAt }));
+
+    expect(project([original, first, second])).toEqual([{ body: 'second', timestamp: 1000, editedAt: 3000 }]);
+    expect(project([original, first, second, foreign])).toEqual([{ body: 'second', timestamp: 1000, editedAt: 3000 }]);
+    expect(project([original, first, second, event('m.room.redaction', {}, { redacts: second.eventId })])).toEqual([
+      { body: 'first', timestamp: 1000, editedAt: 2000 },
     ]);
   });
 
@@ -260,7 +287,7 @@ describe('the html form of a message', () => {
     ]);
   });
 
-  it('carries none of them for a message without the html format', () => {
+  it('carries only the declared people for a message without the html format, so an edit keeps them', () => {
     const plain = event('m.room.message', {
       msgtype: 'm.text',
       body: 'hi [@Bob](https://x/user/bob)',
@@ -271,7 +298,7 @@ describe('the html form of a message', () => {
       {
         body: 'hi [@Bob](https://x/user/bob)',
         formattedBody: undefined,
-        mentionedUserIds: undefined,
+        mentionedUserIds: [BOB],
         mentionsRoom: undefined,
       },
     ]);
@@ -314,6 +341,36 @@ describe('lastMessageOf', () => {
       HS
     );
     expect(last?.body).toBe('latest');
+  });
+
+  it('the last message is the edited message, not the edit, and keeps its send time', () => {
+    const original = event('m.room.message', { msgtype: 'm.text', body: 'hello' }, { timestamp: 1000 });
+    const m2 = event('m.room.message', { msgtype: 'm.text', body: 'fixd' }, { timestamp: 1500 });
+    const editOf = (target: RawEvent, body: string, timestamp: number) =>
+      event(
+        'm.room.message',
+        {
+          msgtype: 'm.text',
+          body: `* ${body}`,
+          'm.new_content': { msgtype: 'm.text', body },
+          'm.relates_to': { rel_type: 'm.replace', event_id: target.eventId },
+        },
+        { timestamp }
+      );
+    const editOfM2 = editOf(m2, 'fixed', 5000);
+    const editOfOriginal = editOf(original, 'hello there', 6000);
+
+    expect(lastMessageOf([original, m2, editOfM2], HS)).toMatchObject({
+      eventId: m2.eventId,
+      body: 'fixed',
+      timestamp: 1500,
+    });
+    expect(lastMessageOf([original, editOfOriginal], HS)).toMatchObject({
+      eventId: original.eventId,
+      body: 'hello there',
+      timestamp: 1000,
+    });
+    expect(lastMessageOf([editOfM2], HS)).toBeUndefined();
   });
 });
 
@@ -501,5 +558,28 @@ describe('group calls', () => {
 
   it('is no entry where calls do not show', () => {
     expect(projectMessages([started(1_000)], HS, { inGroup: true })).toEqual([]);
+  });
+});
+
+describe('endsRing', () => {
+  const member = 'org.matrix.msc3401.call.member';
+  const ringer = '@ringer:hs';
+  const me = '@me:hs';
+  const ends = (type: string, sender: string, content: Record<string, unknown> = {}) =>
+    endsRing({ type, sender, content }, ringer, me);
+
+  it('ends the ring when the caller leaves, the user joins on any device, or the call is declined', () => {
+    expect(ends(member, ringer)).toBe(true);
+    expect(ends(member, me, { application: 'm.call' })).toBe(true);
+    expect(ends('org.matrix.msc4143.rtc.member', me, { member: { membership: 'join' } })).toBe(true);
+    expect(ends('org.matrix.msc4310.rtc.decline', me)).toBe(true);
+  });
+
+  it('keeps ringing for the caller joining, someone else joining or leaving, and anything else', () => {
+    expect(ends(member, ringer, { application: 'm.call' })).toBe(false);
+    expect(ends(member, '@third:hs', { application: 'm.call' })).toBe(false);
+    expect(ends(member, '@third:hs')).toBe(false);
+    expect(ends('org.matrix.msc4310.rtc.decline', ringer)).toBe(false);
+    expect(ends('m.room.message', ringer, { body: 'hi' })).toBe(false);
   });
 });

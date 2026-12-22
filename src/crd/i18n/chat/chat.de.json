@@ -5,6 +5,7 @@
     "unreadLabel": "Sie haben ungelesene Nachrichten"
   },
   "panel": {
+    "openOnMainSite": "Chat auf der Hauptseite öffnen",
     "title": "Chat",
     "settings": "Benachrichtigungseinstellungen",
     "muteSound": "Chat-Ton stummschalten",
@@ -39,7 +40,8 @@
     "nameLabel": "Gruppenname",
     "nameHint": "Ohne Namen zeigt die Gruppe die Namen ihrer Mitglieder",
     "nameLengthError": "Verwende 3 bis 128 Zeichen oder lass das Feld leer",
-    "namePhotoError": "Eine Gruppe mit Foto braucht einen Namen",
+    "updateError": "Die Gruppeneinstellungen konnten nicht aktualisiert werden.",
+    "unavailableChanges": "Du hast keine Berechtigung mehr, einige Änderungen zu speichern. Verwirf diese Änderungen, um fortzufahren.",
     "members": "Mitglieder",
     "addPlaceholder": "Personen hinzufügen…",
     "noResults": "Keine Personen gefunden",
@@ -78,8 +80,12 @@
     "pin": "Anheften",
     "unpin": "Lösen",
     "pinned": "Angeheftet",
+    "mute": "Stummschalten",
+    "unmute": "Stummschaltung aufheben",
+    "muted": "Stummgeschaltet",
     "rowOptions": "Optionen für {{name}}",
     "pinError": "Anheften konnte nicht aktualisiert werden. Bitte versuche es erneut.",
+    "muteError": "Stummschaltung konnte nicht aktualisiert werden. Bitte versuche es erneut.",
     "copyLink": "Link kopieren",
     "linkCopied": "Link in die Zwischenablage kopiert",
     "copyLinkError": "Link konnte nicht kopiert werden. Bitte versuche es erneut."
@@ -119,6 +125,14 @@
     "loading": "Ursprüngliche Nachricht wird geladen…",
     "attachment": "Anhang"
   },
+  "edit": {
+    "action": "Bearbeiten",
+    "editing": "Nachricht wird bearbeitet",
+    "cancel": "Bearbeiten abbrechen",
+    "save": "Speichern",
+    "edited": "Bearbeitet",
+    "editedAt": "Bearbeitet {{time}}"
+  },
   "sendConfirmation": {
     "title": "Nachricht gesendet",
     "description": "Deine Nachricht wurde als privater Chat gesendet.",
@@ -130,6 +144,7 @@
   "contactLeads": {
     "title": "Die Leads kontaktieren",
     "explanation": "Diese Nachricht wird an jeden Lead einzeln gesendet. Um einen bestimmten Lead zu kontaktieren, besuche direkt dessen Profil.",
+    "noOtherLeads": "Es gibt keine weiteren Leads, die du kontaktieren kannst.",
     "messageLabel": "Nachricht",
     "messagePlaceholder": "Schreibe deine Nachricht…",
     "recipientsLabel": "Empfänger",
@@ -143,8 +158,7 @@
     }
   },
   "call": {
-    "startAudio": "Audioanruf starten",
-    "startVideo": "Videoanruf starten",
+    "start": "Anruf starten",
     "join": "Beitreten",
     "joinVideo": "Mit Video beitreten",
     "joinAudio": "Nur mit Audio beitreten",

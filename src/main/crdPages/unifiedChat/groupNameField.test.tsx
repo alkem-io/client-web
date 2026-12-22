@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { MatrixError } from 'matrix-js-sdk';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { GroupSettingsDialog } from '@/crd/components/chat/GroupSettingsDialog';
 import { groupNameIssue } from './groupName';
@@ -6,7 +7,12 @@ import { useGroupSettings } from './useGroupSettings';
 
 const room = '11111111-1111-4111-8111-111111111111';
 const mxid = `!${room}:hs.example`;
+const getContent = vi.fn();
+const on = vi.fn();
 const client = {
+  on,
+  off: vi.fn(),
+  getRoom: () => ({ currentState: { getStateEvents: () => ({ getContent }) } }),
   getUserId: () => '@44444444-4444-4444-8444-444444444444:hs.example',
   setRoomName: vi.fn().mockResolvedValue({ event_id: '$name' }),
   sendStateEvent: vi.fn().mockResolvedValue({ event_id: '$avatar' }),
@@ -31,6 +37,7 @@ vi.mock('@/main/crdPages/unifiedChat/useChatRecipientDirectory', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  getContent.mockReturnValue({ users: { [client.getUserId()]: 100 }, state_default: 50, kick: 50 });
   vi.stubGlobal(
     'URL',
     class extends URL {
@@ -43,24 +50,19 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('groupNameIssue', () => {
   test.each([
-    ['', false, undefined],
-    ['   ', false, undefined],
-    ['', true, 'photoNeedsName'],
-    ['   ', true, 'photoNeedsName'],
-    ['ab', false, 'length'],
-    ['  ab  ', false, 'length'],
-    ['ab', true, 'length'],
-    ['abc', false, undefined],
-    ['abc', true, undefined],
-    ['  abc  ', false, undefined],
-    ['a'.repeat(128), false, undefined],
-    ['a'.repeat(129), false, 'length'],
-    // Counted in characters, as the server counts them, not in UTF-16 units.
-    ['😀😀', false, 'length'],
-    ['😀😀😀', false, undefined],
-    ['😀'.repeat(128), false, undefined],
-  ] as const)('the name %j of a group with a photo: %s gives %s', (name, hasPhoto, issue) => {
-    expect(groupNameIssue(name, hasPhoto)).toBe(issue);
+    ['', undefined],
+    ['   ', undefined],
+    ['ab', 'length'],
+    ['  ab  ', 'length'],
+    ['abc', undefined],
+    ['  abc  ', undefined],
+    ['a'.repeat(128), undefined],
+    ['a'.repeat(129), 'length'],
+    ['😀😀', 'length'],
+    ['😀😀😀', undefined],
+    ['😀'.repeat(128), undefined],
+  ] as const)('the group name %j gives %s', (name, issue) => {
+    expect(groupNameIssue(name)).toBe(issue);
   });
 });
 
@@ -90,14 +92,16 @@ describe('the group name field, wired to the group settings', () => {
           onNameChange={settings.onNameChange}
           nameIssue={settings.nameIssue}
           avatarDirty={settings.avatarDirty}
-          members={[]}
+          members={[{ id: 'other', name: 'Other member' }]}
           searchQuery={settings.searchQuery}
           onSearchChange={settings.onSearchChange}
           searchResults={[]}
           onAddMember={vi.fn()}
-          onRemoveMember={vi.fn()}
+          onRemoveMember={settings.onRemoveMember}
           onLeaveGroup={vi.fn()}
-          onSave={name => void settings.onSave(name)}
+          onSave={settings.onSave}
+          onDiscardUnavailableChanges={settings.onDiscardUnavailableChanges}
+          updateError={settings.updateError}
           saving={settings.saving}
         />
       </>
@@ -158,29 +162,83 @@ describe('the group name field, wired to the group settings', () => {
     expect(client.setRoomName).toHaveBeenCalledExactlyOnceWith(mxid, '');
   });
 
-  test('clearing the name of a group with a photo is refused, because the photo needs a name', async () => {
-    const { field, save, type, clickSave } = await renderName({ avatarUrl: 'https://example.org/photo.png' });
+  test('clearing the name of a group with a photo keeps the photo', async () => {
+    const { save, type, clickSave } = await renderName({ avatarUrl: 'https://example.org/photo.png' });
     type('   ');
-    const error = screen.getByText('group.namePhotoError');
-    expect(field).toHaveAttribute('aria-invalid', 'true');
-    expect(field.getAttribute('aria-describedby')).toBe(error.id);
-    expect(save).toBeDisabled();
+    expect(save).toBeEnabled();
     await clickSave();
-    expect(client.setRoomName).not.toHaveBeenCalled();
+    expect(client.setRoomName).toHaveBeenCalledExactlyOnceWith(mxid, '');
+    expect(client.sendStateEvent).not.toHaveBeenCalled();
   });
 
-  test('an unnamed group cannot be given a photo until it has a name', async () => {
-    const { save, type, clickSave } = await renderName({ displayName: '' });
-    expect(screen.getByText('group.nameHint')).toBeInTheDocument();
+  test('an unnamed group can be given a photo', async () => {
+    const { save, clickSave } = await renderName({ displayName: '' });
     await press('stage photo');
-    expect(screen.getByText('group.namePhotoError')).toBeInTheDocument();
-    expect(save).toBeDisabled();
+    expect(save).toBeEnabled();
     await clickSave();
     expect(client.setRoomName).not.toHaveBeenCalled();
-    expect(client.sendStateEvent).not.toHaveBeenCalled();
-    type('Team');
-    expect(screen.queryByText('group.namePhotoError')).not.toBeInTheDocument();
+    expect(client.sendStateEvent).toHaveBeenCalledExactlyOnceWith(mxid, 'm.room.avatar', {
+      url: 'mxc://hs.example/avatar',
+    });
+  });
+
+  test('updates controls when the member loses permission', async () => {
+    await renderName();
+    expect(screen.getByRole('button', { name: 'group.removeMemberAria' })).toBeVisible();
+
+    getContent.mockReturnValue({ state_default: 50, users_default: 0, kick: 50 });
+    await act(async () => on.mock.calls.find(([event]) => event === 'RoomState.update')?.[1]());
+    expect(screen.getByLabelText('group.nameLabel')).toHaveAttribute('readonly');
+    expect(screen.queryByRole('button', { name: 'group.save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'group.removeMemberAria' })).not.toBeInTheDocument();
+  });
+
+  test('retains the edited name until it is discarded after rename permission is lost', async () => {
+    const { field, save, type } = await renderName({ displayName: ' Team ' });
+    type('New team name');
+    await press('stage photo');
+
+    getContent.mockReturnValue({ state_default: 50, users_default: 0, events: { 'm.room.avatar': 0 } });
+    await act(async () => on.mock.calls.find(([event]) => event === 'RoomState.update')?.[1]());
+    expect(field).toHaveValue('New team name');
+    expect(field).toHaveAttribute('readonly');
+    expect(save).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'crd-common:unsavedChanges.discard' }));
+    expect(field).toHaveValue(' Team ');
     expect(save).toBeEnabled();
+    await act(async () => save.click());
+    expect(client.setRoomName).not.toHaveBeenCalled();
+    expect(client.sendStateEvent).toHaveBeenCalledExactlyOnceWith(mxid, 'm.room.avatar', {
+      url: 'mxc://hs.example/avatar',
+    });
+  });
+
+  test('keeps the name edit when discarding a photo the member can no longer change', async () => {
+    const { save, type } = await renderName();
+    type('New team name');
+    await press('stage photo');
+
+    getContent.mockReturnValue({ state_default: 50, users_default: 0, events: { 'm.room.name': 0 } });
+    await act(async () => on.mock.calls.find(([event]) => event === 'RoomState.update')?.[1]());
+    expect(save).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'crd-common:unsavedChanges.discard' }));
+    // A crop callback that arrives after permission was lost cannot stage another photo.
+    await press('stage photo');
+    expect(save).toBeEnabled();
+    await act(async () => save.click());
+    expect(client.setRoomName).toHaveBeenCalledExactlyOnceWith(mxid, 'New team name');
+    expect(client.sendStateEvent).not.toHaveBeenCalled();
+  });
+
+  test('shows a server refusal inside the open settings dialog', async () => {
+    client.setRoomName.mockRejectedValueOnce(new MatrixError({ errcode: 'M_FORBIDDEN', error: 'Forbidden' }, 403));
+    const { type, clickSave } = await renderName();
+    type('New team name');
+    await clickSave();
+    expect(screen.getByRole('alert')).toHaveTextContent('Forbidden');
+    expect(screen.getByLabelText('group.nameLabel')).toHaveValue('New team name');
   });
 
   test('an empty name field says that the group then shows the names of its members', async () => {

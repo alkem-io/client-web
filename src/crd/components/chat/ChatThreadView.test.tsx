@@ -1,9 +1,9 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ChatMessage, ChatThreadHeader } from './types';
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string, opts?: { time?: string }) => (opts?.time ? `${key} ${opts.time}` : key) }),
 }));
 vi.mock('@/crd/primitives/avatar');
 
@@ -457,5 +457,118 @@ describe('ChatThreadView reactions', () => {
     fireEvent.click(within(rowFor(others.content)).getByRole('button', { pressed: false }));
     expect(onRemoveReaction).toHaveBeenCalledExactlyOnceWith(reacted.id, '👍');
     expect(onAddReaction).toHaveBeenCalledExactlyOnceWith(others.id, '🎉');
+  });
+});
+
+describe('ChatThreadView — edits', () => {
+  const renderEditThread = (messages: ChatMessage[], props: Partial<Parameters<typeof ChatThreadView>[0]> = {}) => {
+    const onSendMessage = vi.fn();
+    const onEdit = vi.fn();
+    const onCancelEdit = vi.fn();
+    render(
+      <ChatThreadView
+        conversation={direct}
+        messages={messages}
+        messagesLoading={false}
+        locale="en-GB"
+        onEdit={onEdit}
+        onCancelEdit={onCancelEdit}
+        onSendMessage={onSendMessage}
+        draft="fixed text"
+        onDraftChange={vi.fn()}
+        {...props}
+      />
+    );
+    return { onSendMessage, onEdit, onCancelEdit };
+  };
+  const photo = { displayName: 'photo.png', mimeType: 'image/png', url: 'https://example.test/photo.png' };
+  const editButtonIn = (row: HTMLElement) => within(row).queryByRole('button', { name: 'edit.action' });
+
+  test('offers Edit only on own sent text messages', () => {
+    renderEditThread([
+      msg(at(14, 9, 0), { content: 'mine', isOwn: true }),
+      msg(at(14, 9, 1), { content: 'theirs' }),
+      msg(at(14, 9, 2), { content: 'mine with a file', isOwn: true, attachments: [photo] }),
+      msg(at(14, 9, 3), { content: 'mine on its way', isOwn: true, isPending: true }),
+      msg(at(14, 9, 4), { content: '', isOwn: true, call: { kind: 'call' } }),
+    ]);
+    expect(editButtonIn(rowFor('mine'))).toBeInTheDocument();
+    expect(editButtonIn(rowFor('theirs'))).not.toBeInTheDocument();
+    expect(editButtonIn(rowFor('mine with a file'))).not.toBeInTheDocument();
+    expect(editButtonIn(rowFor('mine on its way'))).not.toBeInTheDocument();
+    expect(editButtonIn(screen.getByTestId('chat-call-row'))).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'edit.action' })).toHaveLength(1);
+  });
+
+  test('edit mode shows the banner, labels the send control Save and hides attachments', () => {
+    const mine = msg(at(14, 9, 0), { content: 'mine', isOwn: true });
+    const onAttachFiles = vi.fn();
+    const { onCancelEdit } = renderEditThread([mine], {
+      editTarget: mine,
+      replyTarget: mine,
+      draft: ' ',
+      attachmentsEnabled: true,
+      onAttachFiles,
+    });
+
+    const banner = screen.getByTestId('chat-edit-banner');
+    expect(banner).toHaveTextContent('edit.editing');
+    expect(screen.queryByTestId('chat-reply-banner')).not.toBeInTheDocument();
+
+    const save = screen.getByRole('button', { name: 'edit.save' });
+    expect(save).toHaveAttribute('title', 'edit.save');
+    expect(save.querySelector('svg.lucide-check')).toBeInTheDocument();
+    expect(save.querySelector('svg.lucide-send')).toBeNull();
+    expect(save).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'comments.attachments.attach' })).not.toBeInTheDocument();
+
+    const image = new File(['png'], 'image.png', { type: 'image/png' });
+    fireEvent.paste(screen.getByRole('textbox'), {
+      clipboardData: { files: [image], types: ['Files'], getData: () => '' },
+    });
+    expect(onAttachFiles).not.toHaveBeenCalled();
+
+    fireEvent.click(within(banner).getByRole('button', { name: 'edit.cancel' }));
+    expect(onCancelEdit).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+  });
+
+  test('Escape cancels the edit without closing the panel', () => {
+    const mine = msg(at(14, 9, 0), { content: 'mine', isOwn: true });
+    const { onEdit } = renderEditThread([mine]);
+    fireEvent.click(within(rowFor('mine')).getByRole('button', { name: 'edit.action' }));
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(mine.id);
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+
+    cleanup();
+    const { onCancelEdit } = renderEditThread([mine], { editTarget: mine });
+    const escapeKey = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => {
+      screen.getByRole('textbox').dispatchEvent(escapeKey);
+    });
+    expect(onCancelEdit).toHaveBeenCalledTimes(1);
+    expect(escapeKey.defaultPrevented).toBe(true);
+  });
+
+  test('the time of an edited message also shows its edit time', async () => {
+    renderThread([
+      msg(at(14, 9, 12), { content: 'edited one', editedAtMs: at(14, 9, 30) }),
+      msg(at(14, 9, 13), { content: 'plain one' }),
+    ]);
+    const exactTime = 'Today, 09:12 edit.editedAt Today, 09:30';
+    const row = rowFor('edited one');
+    expect(within(row).getByText(exactTime)).toHaveClass('sr-only');
+    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+
+    const bubble = row.querySelector('[tabindex="0"]') as HTMLElement;
+    await act(async () => {
+      bubble.focus();
+    });
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(exactTime);
+
+    fireEvent.pointerUp(row, { pointerType: 'touch' });
+    expect(row.querySelector('[data-testid="chat-revealed-time"]')).toHaveTextContent(exactTime);
+
+    expect(rowFor('plain one')).not.toHaveTextContent('edit.editedAt');
   });
 });

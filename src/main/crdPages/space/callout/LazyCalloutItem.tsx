@@ -317,7 +317,7 @@ function LazyCalloutItemContent({
       <CalloutReactionsConnector
         calloutId={callout.id}
         reactionsSummary={callout.reactionsSummary}
-        myPrivileges={callout.authorization?.myPrivileges?.map(p => p as string)}
+        canReact={callout.canReact}
         isPublished={!callout.draft}
       />
     );

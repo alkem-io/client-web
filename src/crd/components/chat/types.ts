@@ -5,7 +5,7 @@ import type { MessageMentions } from '@/crd/components/common/MessageHtml';
 export type ChatPresence = 'online' | 'away' | 'offline' | 'busy' | 'unknown';
 
 /** Why a group name cannot be saved: it is too short or too long, or the group has a photo and so needs a name. */
-export type GroupNameIssue = 'length' | 'photoNeedsName';
+export type GroupNameIssue = 'length';
 
 /** A message author, with what the avatar popover shows. */
 export type ChatAuthor = CommentAuthor & {
@@ -55,6 +55,9 @@ export type ChatListItem = {
   pinned?: boolean;
   /** Pinned by the user: shows the pin indicator and offers Unpin. */
   userPinned?: boolean;
+  /** Muted by the user: shows the muted indicator and offers Unmute. */
+  userMuted?: boolean;
+  mutePending?: boolean;
   /** A call is running in this conversation: the preview line says so. */
   hasActiveCall?: boolean;
   /** Joins the running call; the row shows a Join chip only when set. */
@@ -99,6 +102,8 @@ export type ChatMessage = {
     isMissing?: boolean;
     isLoading?: boolean;
   };
+  /** Epoch ms of the newest edit; set only for an edited message. */
+  editedAtMs?: number;
 };
 
 /** A member shown in group settings / used by the group composite avatar. */

@@ -102,14 +102,15 @@ describe('ChatPanel', () => {
         settingsMenu,
         headerActions: (
           <TooltipProvider>
-            <CallControls
-              startAudioLabel="Start audio call"
-              startVideoLabel="Start video call"
-              onStartAudio={vi.fn()}
-              onStartVideo={vi.fn()}
-            />
+            <CallControls label="Start call" onStart={vi.fn()} />
             <ChatOptionsMenu
               label="Chat options"
+              pinned={false}
+              pinLabel="Pin"
+              onTogglePin={vi.fn()}
+              muted={false}
+              muteLabel="Mute"
+              onToggleMute={vi.fn()}
               settingsLabel="Chat settings"
               onOpenSettings={vi.fn()}
               leaveLabel="Leave chat"
@@ -121,8 +122,7 @@ describe('ChatPanel', () => {
 
       const desktopIconSizeByControl: Record<string, string> = {
         'Back to conversations': 'sm:size-5',
-        'Start audio call': 'sm:size-4',
-        'Start video call': 'sm:size-4',
+        'Start call': 'sm:size-4',
         'Chat options': 'sm:size-5',
         'Notification settings': 'sm:size-5',
         'Close chat': 'sm:size-5',
@@ -431,6 +431,7 @@ describe('ChatPanel', () => {
           onTagRemove={() => {}}
           maxTags={5}
           categories={[]}
+          allSidebarCategories={[]}
           disclaimer=""
           noResultsTerms=""
         />

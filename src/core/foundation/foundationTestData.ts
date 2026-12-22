@@ -31,6 +31,7 @@ export const foundationTestData = (): V2FoundationQuery & NativeConfigurationQue
       { __typename: 'ConfigLink', key: 'privacy', url: 'https://platform.example.test/legal/privacy' },
     ],
     iframeAllowlist: [],
+    logo: '',
     telemetry: null,
     geo: null,
     versions: null,

@@ -16,7 +16,7 @@ const CrdAdminOrganizationsPage = () => {
   const { t } = useTranslation('crd-admin');
   const { t: translate } = useTranslation();
   const navigate = useNavigate();
-  const { canCreateOrganization, canParkKeepingData } = useAdminAccessGuard();
+  const { canCreateOrganization } = useAdminAccessGuard();
   const { allowed: canManageLicensePlans, unavailable: plansUnavailable } = useLicensePlanAuthority();
   const {
     organizations,
@@ -131,14 +131,9 @@ const CrdAdminOrganizationsPage = () => {
             )}
           </>
         )}
-        actorParking={canParkKeepingData ? 'admin' : 'owner'}
-        onDelete={(row, removeActorData) =>
-          onDelete(
-            { id: row.id, value: row.name, url: row.url },
-            canParkKeepingData && !removeActorData ? ParkMode.Kept : ParkMode.Scrub
-          )
-        }
-        canDelete={row => canParkKeepingData || row.canDelete}
+        actorParking="owner"
+        onDelete={row => onDelete({ id: row.id, value: row.name, url: row.url }, ParkMode.Scrub)}
+        canDelete={row => row.canDelete}
       />
 
       <AccountLicensePlansDialog

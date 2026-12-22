@@ -1,0 +1,3 @@
+mutation SetPlatformLogo($platformId: UUID!, $value: JSON!) {
+  setAttribute(input: { entity: $platformId, namespace: "core", name: "platform_settings", value: $value }) { id }
+}
