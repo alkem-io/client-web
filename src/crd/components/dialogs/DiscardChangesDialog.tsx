@@ -6,13 +6,23 @@ type DiscardChangesDialogProps = {
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
   onCancel?: () => void;
+  /** Raise the prompt above an elevated dialog (e.g. a task's dialog over the fullscreen board). */
+  overlayClassName?: string;
+  contentClassName?: string;
 };
 
 /**
  * Discard-on-close dialog. Thin wrapper over `ConfirmationDialog` with hard-coded
  * copy from the `crd-space` namespace (spec FR-91, plan D21).
  */
-export function DiscardChangesDialog({ open, onOpenChange, onConfirm, onCancel }: DiscardChangesDialogProps) {
+export function DiscardChangesDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+  onCancel,
+  overlayClassName,
+  contentClassName,
+}: DiscardChangesDialogProps) {
   const { t } = useTranslation('crd-space');
 
   return (
@@ -26,6 +36,8 @@ export function DiscardChangesDialog({ open, onOpenChange, onConfirm, onCancel }
       onConfirm={onConfirm}
       onCancel={onCancel}
       variant="destructive"
+      overlayClassName={overlayClassName}
+      contentClassName={contentClassName}
     />
   );
 }

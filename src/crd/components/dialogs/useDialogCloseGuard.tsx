@@ -16,6 +16,9 @@ type DialogCloseGuardOptions = {
    * submitting" behaviour several dialogs already had.
    */
   blockClose?: boolean;
+  /** Raise the prompt above an elevated dialog (e.g. a task's dialog over the fullscreen board). */
+  overlayClassName?: string;
+  contentClassName?: string;
 };
 
 type DialogCloseGuard = {
@@ -40,7 +43,13 @@ type DialogCloseGuard = {
  * Esc / overlay-click / X-button interception and the confirmation flow live
  * here so no dialog re-implements it.
  */
-export function useDialogCloseGuard({ isDirty, onClose, blockClose }: DialogCloseGuardOptions): DialogCloseGuard {
+export function useDialogCloseGuard({
+  isDirty,
+  onClose,
+  blockClose,
+  overlayClassName,
+  contentClassName,
+}: DialogCloseGuardOptions): DialogCloseGuard {
   const [discardOpen, setDiscardOpen] = useState(false);
 
   const requestClose = () => {
@@ -67,6 +76,8 @@ export function useDialogCloseGuard({ isDirty, onClose, blockClose }: DialogClos
         onClose();
       }}
       onCancel={() => setDiscardOpen(false)}
+      overlayClassName={overlayClassName}
+      contentClassName={contentClassName}
     />
   );
 

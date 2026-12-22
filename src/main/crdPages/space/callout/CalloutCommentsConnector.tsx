@@ -13,6 +13,8 @@ type CalloutCommentsConnectorProps = {
   confirmContentClassName?: string;
   /** Forwarded to `useCrdRoomComments`; see there for why only non-modal hosts pass it. */
   onMessageContributor?: (contributor: ContributorPreviewData) => void;
+  /** Forwarded to `useCrdRoomComments`; a dialog host passes it to ask before closing over typed text. */
+  onUnsavedTextChange?: (hasUnsavedText: boolean) => void;
   children?: (slots: {
     thread: ReactNode;
     commentInput: ReactNode | null;
@@ -28,6 +30,7 @@ export function CalloutCommentsConnector({
   confirmOverlayClassName,
   confirmContentClassName,
   onMessageContributor,
+  onUnsavedTextChange,
   children,
 }: CalloutCommentsConnectorProps) {
   const { thread, commentInput, commentCount } = useCrdRoomComments({
@@ -37,6 +40,7 @@ export function CalloutCommentsConnector({
     confirmOverlayClassName,
     confirmContentClassName,
     onMessageContributor,
+    onUnsavedTextChange,
   });
 
   if (children) {
