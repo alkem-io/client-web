@@ -113,7 +113,7 @@ vi.mock('./useUnifiedConversationView', () => ({
     isSending: false,
     handleSendMessage: vi.fn(),
     handleAddReaction: () => vi.fn(),
-    handleRemoveReaction: vi.fn(),
+    handleRedact: vi.fn(),
     handleLeaveGroup: leaveGroup,
     clearGuidance: vi.fn(),
   }),

@@ -81,6 +81,8 @@ export interface ConversationMessage {
   replyTo?: { eventId: string };
   /** When the newest edit was sent; set only for an edited message. */
   editedAt?: number;
+  /** The sender deleted it; it has no text, attachments or reactions. */
+  deleted?: boolean;
 }
 
 // GraphQL sender type (from generated types)

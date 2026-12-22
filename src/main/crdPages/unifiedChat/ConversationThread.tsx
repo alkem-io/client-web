@@ -87,6 +87,9 @@ export function ConversationThread({
   const [editing, setEditing] = useState<{ id: string; text: string; initial: string }>();
   // A message that has gone from the thread is no longer edited.
   const editTarget = editing && shown.find(message => message.id === editing.id);
+  // Deleting the message ends the reply or the edit for good: a refused deletion brings back the message only.
+  if (replyTarget?.deleted) setReplyToEventId(undefined);
+  if (editTarget?.deleted) setEditing(undefined);
   const chooseEdit = (messageId: string) => {
     chooseReply(undefined);
     const message = shown.find(candidate => candidate.id === messageId);

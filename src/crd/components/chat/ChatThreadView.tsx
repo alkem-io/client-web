@@ -50,6 +50,8 @@ type ChatThreadViewProps = {
   /** The message being edited: the composer saves its text instead of sending a new message. */
   editTarget?: ChatMessage;
   onCancelEdit?: () => void;
+  /** Own sent messages can be deleted: each offers a Delete action that calls this, once confirmed, with its id. */
+  onDelete?: (messageId: string) => void;
   /** Which links in messages open in a new tab; see `ChatMessageBubble`. */
   newTabLinks?: NewTabLinks;
   /** Guidance only: the assistant is generating a reply — show a loader, disable input. */
@@ -126,6 +128,7 @@ export function ChatThreadView({
   onEdit,
   editTarget,
   onCancelEdit,
+  onDelete,
   newTabLinks,
   isAwaitingGuidanceResponse,
   draft,
@@ -291,16 +294,18 @@ export function ChatThreadView({
   // A consumer may pass new handlers on every render; the rows get handlers that keep their identity, so a new
   // message re-renders only the rows it changes. Picked outside the rows: a render with new handlers and the same
   // messages does not map the rows again.
-  const handlers = useRef({ onAddReaction, onRemoveReaction, onCallBack });
+  const handlers = useRef({ onAddReaction, onRemoveReaction, onCallBack, onDelete });
   useLayoutEffect(() => {
-    handlers.current = { onAddReaction, onRemoveReaction, onCallBack };
+    handlers.current = { onAddReaction, onRemoveReaction, onCallBack, onDelete };
   });
   const addReaction = (id: string, emoji: string) => handlers.current.onAddReaction?.(id, emoji);
   const removeReaction = (id: string, emoji: string) => handlers.current.onRemoveReaction?.(id, emoji);
   const callBack = () => handlers.current.onCallBack?.();
+  const deleteMessage = (id: string) => handlers.current.onDelete?.(id);
   const rowAddReaction = onAddReaction ? addReaction : undefined;
   const rowRemoveReaction = onRemoveReaction ? removeReaction : undefined;
   const rowCallBack = onCallBack ? callBack : undefined;
+  const rowDelete = onDelete ? deleteMessage : undefined;
 
   const runFlags = computeMessageRunFlags(messages, conversation?.isGroup ?? false);
 
@@ -355,6 +360,7 @@ export function ChatThreadView({
                 onRemoveReaction={rowRemoveReaction}
                 onReply={onReply ? startReply : undefined}
                 onEdit={onEdit ? startEdit : undefined}
+                onDelete={rowDelete}
                 onJumpToMessage={jumpToMessage}
                 onTap={toggleRevealedOnTap}
                 onCallBack={message.call?.kind === 'missed' ? rowCallBack : undefined}
@@ -485,6 +491,7 @@ type ThreadRowProps = MessageRunFlags & {
   onRemoveReaction?: (messageId: string, emoji: string) => void;
   onReply?: (messageId: string) => void;
   onEdit?: (messageId: string) => void;
+  onDelete?: (messageId: string) => void;
   onJumpToMessage: (id: string) => void;
   onTap: (id: string) => (event: PointerEvent<HTMLDivElement>) => void;
   onCallBack?: () => void;
@@ -508,6 +515,7 @@ function ThreadRow({
   onRemoveReaction,
   onReply,
   onEdit,
+  onDelete,
   onJumpToMessage,
   onTap,
   onCallBack,
@@ -515,6 +523,9 @@ function ThreadRow({
   const { t } = useTranslation('crd-chat');
   const ms = message.timestampMs;
   const hasTime = ms > 0;
+  // A sent message that is still there; only those offer actions.
+  const actionable = hasTime && !message.isPending && !message.deleted;
+  const ownSent = actionable && message.isOwn && !message.call;
   const isFirstOfGroup = groupPosition === 'single' || groupPosition === 'first';
   const exactTime = message.editedAtMs
     ? `${time.exact(ms)} ${t('edit.editedAt', { time: time.exact(message.editedAtMs) })}`
@@ -549,12 +560,9 @@ function ThreadRow({
       newTabLinks={newTabLinks}
       onAddReaction={onAddReaction ? emoji => onAddReaction(message.id, emoji) : undefined}
       onRemoveReaction={onRemoveReaction ? emoji => onRemoveReaction(message.id, emoji) : undefined}
-      onReply={onReply && hasTime && !message.isPending ? onReply : undefined}
-      onEdit={
-        onEdit && message.isOwn && hasTime && !message.isPending && !message.call && !message.attachments?.length
-          ? onEdit
-          : undefined
-      }
+      onReply={actionable ? onReply : undefined}
+      onEdit={ownSent && !message.attachments?.length ? onEdit : undefined}
+      onDelete={ownSent ? onDelete : undefined}
       onJumpToMessage={onJumpToMessage}
       wrapBubble={hasTime ? withTimeTooltip : undefined}
     />
