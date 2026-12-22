@@ -377,7 +377,9 @@
       "pride": "Pride",
       "halloween": "Halloween",
       "sinterklaas": "Sinterklaas",
-      "christmas": "Weihnachten"
+      "christmas": "Weihnachten",
+      "new-year-fireworks": "Neujahr",
+      "winter": "Winter"
     }
   }
 }

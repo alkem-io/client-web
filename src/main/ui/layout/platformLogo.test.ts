@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { PLATFORM_LOGO_IDS, platformLogoSrc, toPlatformLogoId } from './platformLogo';
 
 describe('platformLogo', () => {
-  test('lists the nine logos in order', () => {
+  test('lists the eleven logos in order', () => {
     expect(PLATFORM_LOGO_IDS).toEqual([
       'standard',
       'lunar-new-year',
@@ -13,6 +13,8 @@ describe('platformLogo', () => {
       'halloween',
       'sinterklaas',
       'christmas',
+      'new-year-fireworks',
+      'winter',
     ]);
   });
 

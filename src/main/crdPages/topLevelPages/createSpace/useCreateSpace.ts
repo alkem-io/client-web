@@ -21,7 +21,10 @@ import {
 import type { VisualConstraints } from '@/domain/common/visual/model/VisualModel';
 import { useVisualConstraints } from '@/domain/common/visual/v2/useVisualConstraints';
 import { useSpacePlans } from '@/domain/space/components/CreateSpace/hooks/spacePlans/useSpacePlans';
-import { useSpaceCreation } from '@/domain/space/components/CreateSpace/hooks/useSpaceCreation/useSpaceCreation';
+import {
+  isHandleTakenError,
+  useSpaceCreation,
+} from '@/domain/space/components/CreateSpace/hooks/useSpaceCreation/useSpaceCreation';
 import { addSpaceWelcomeCache } from '@/domain/space/components/CreateSpace/utils';
 import { useSpaceTemplatePicker } from '@/main/crdPages/templates/spaceTemplates/useSpaceTemplatePicker';
 
@@ -99,6 +102,7 @@ export function useCreateSpace({
   onSpaceCreated,
 }: UseCreateSpaceOptions): UseCreateSpaceResult {
   const { t } = useTranslation('crd-createSpace');
+  const { t: tCore } = useTranslation();
   const notify = useNotification();
   const navigate = useNavigate();
   // Monotonic counter guarding against out-of-order template fetches: only the
@@ -366,6 +370,10 @@ export function useCreateSpace({
       for (const key of Object.keys(patch) as (keyof CreateSpaceFormValues)[]) {
         delete next[key];
       }
+      // A name edit that writes a different URL answers the URL's error as well.
+      if ('displayName' in patch && !isSlugEdited && createNameId(patch.displayName ?? '') !== values.nameId) {
+        delete next.nameId;
+      }
       return next;
     });
   };
@@ -455,10 +463,14 @@ export function useCreateSpace({
       } else {
         navigate(spaceUrl);
       }
-    } catch {
+    } catch (error) {
       // Keep the dialog open with the user's input intact so they can retry.
       // useSpaceCreation reports a failed createSpace mutation through useApolloErrorHandler (silent while the
       // browser is offline); a failure after the space is created is not reported here.
+      // A taken URL is the one failure it leaves to this dialog: it is shown on the URL field.
+      if (isHandleTakenError(error)) {
+        setErrors(prev => ({ ...prev, nameId: tCore('apollo.errors.userMessages.validation.handleTaken') }));
+      }
     }
   };
 

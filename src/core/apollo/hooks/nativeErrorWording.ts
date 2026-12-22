@@ -13,6 +13,7 @@ export const NativeErrorCode = {
   FORBIDDEN_OPERATION: 'FORBIDDEN_OPERATION',
   NOT_FOUND: 'NOT_FOUND',
   CONFLICT: 'CONFLICT',
+  HANDLE_TAKEN: 'HANDLE_TAKEN',
   ENTITLEMENT: 'ENTITLEMENT',
   UNAVAILABLE: 'UNAVAILABLE',
   TEMPLATE_NOT_READY: 'TEMPLATE_NOT_READY',
@@ -45,6 +46,9 @@ const NATIVE_TO_LEGACY_KEY: Record<Exclude<NativeErrorCode, 'VALIDATION'>, strin
   NOT_FOUND: 'apollo.errors.userMessages.notFound.entity',
   // A write the current state refuses: OPERATION_NOT_ALLOWED (metadata.ts:256)
   CONFLICT: 'apollo.errors.userMessages.operations.operationNotAllowed',
+  // The requested handle (the URL segment) is already in use. Legacy has no userMessage for it, so it has its own
+  // sentence; the create-space dialog shows the same sentence on its URL field instead of as a notice.
+  HANDLE_TAKEN: 'apollo.errors.userMessages.validation.handleTaken',
   // LICENSE_ENTITLEMENT_NOT_AVAILABLE (metadata.ts:321)
   ENTITLEMENT: 'apollo.errors.userMessages.operations.licenseEntitlementNotAvailable',
   // NOT_ENABLED (metadata.ts:261)
