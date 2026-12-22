@@ -1,4 +1,5 @@
 import { Smile } from 'lucide-react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EmojiPicker } from '@/crd/components/common/EmojiPicker';
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
@@ -8,6 +9,7 @@ import { ContributorHoverCard, type ContributorPreviewData } from '@/crd/compone
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
 import { CommentReactions } from './CommentReactions';
 import { MessageAttachments } from './MessageAttachments';
 import { hasRenderableText } from './messageText';
@@ -16,6 +18,10 @@ import type { CommentData } from './types';
 type CommentItemProps = {
   comment: CommentData;
   onDelete: (commentId: string) => void;
+  /** Starts editing this comment; offered when the comment's `canEdit` is set. */
+  onEdit?: (commentId: string) => void;
+  /** The open editor, shown in place of the text and the actions. */
+  editor?: ReactNode;
   onAddReaction: (commentId: string, emoji: string) => void;
   onRemoveReaction: (commentId: string, emoji: string) => void;
   isReply?: boolean;
@@ -45,6 +51,8 @@ type CommentItemProps = {
 export function CommentItem({
   comment,
   onDelete,
+  onEdit,
+  editor,
   onAddReaction,
   onRemoveReaction,
   isReply,
@@ -56,6 +64,14 @@ export function CommentItem({
   onMessageContributor,
 }: CommentItemProps) {
   const { t } = useTranslation('crd-space');
+  const isEditing = Boolean(editor);
+  const editButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  // The Edit button is back by the time this cleanup runs, so focus returns to it when the editor closes.
+  useEffect(() => {
+    if (!isEditing) return;
+    return () => editButtonRef.current?.focus();
+  }, [isEditing]);
 
   // Guard against duplicate reactions. The legacy MUI picker silently no-ops
   // when the user picks an emoji they already reacted with; the backend
@@ -69,7 +85,7 @@ export function CommentItem({
   // Long or multi-line comments stretch to the full column so the text has
   // room to breathe; short single-line comments keep the chat-bubble shape
   // so the hover toolbar stays next to the text.
-  const isLongComment = comment.content.length > 120 || comment.content.includes('\n');
+  const isWide = isEditing || comment.content.length > 120 || comment.content.includes('\n');
 
   // Same rule the chat bubbles use: an empty body renders no markdown block, and a
   // caption-less media event's filename body is not echoed above its own attachment.
@@ -108,15 +124,28 @@ export function CommentItem({
         )}
 
         <div className="min-w-0 flex-1 space-y-1.5">
-          <div className={cn(isLongComment ? 'w-full' : 'w-fit max-w-[min(460px,100%)]')}>
+          <div className={cn(isWide ? 'w-full' : 'w-fit max-w-[min(460px,100%)]')}>
             <div className="rounded-lg bg-muted/50 px-3 py-2">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="text-body-emphasis text-foreground">{comment.author.name}</span>
                 {comment.author.isVirtualContributor && <VirtualContributorBadge />}
                 <span className="text-caption text-muted-foreground">{comment.timestamp}</span>
+                {comment.editedAt && (
+                  <Tooltip>
+                    <TooltipTrigger
+                      aria-label={t('comments.editedAt', { time: comment.editedAt })}
+                      className="rounded-sm text-caption text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {t('comments.edited')}
+                    </TooltipTrigger>
+                    <TooltipContent>{t('comments.editedAt', { time: comment.editedAt })}</TooltipContent>
+                  </Tooltip>
+                )}
               </div>
 
-              {comment.isDeleted ? (
+              {editor ? (
+                editor
+              ) : comment.isDeleted ? (
                 <p className="text-body italic text-muted-foreground">{t('comments.deleted')}</p>
               ) : (
                 hasText &&
@@ -153,7 +182,7 @@ export function CommentItem({
             />
           )}
 
-          {!comment.isDeleted && (
+          {!comment.isDeleted && !isEditing && (
             <div className="flex items-center gap-1">
               {canReact && (
                 <EmojiPicker
@@ -184,6 +213,17 @@ export function CommentItem({
                   {t('comments.reply')}
                 </Button>
               )}
+              {comment.canEdit && onEdit && (
+                <Button
+                  ref={editButtonRef}
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-caption"
+                  onClick={() => onEdit(comment.id)}
+                >
+                  {t('comments.edit')}
+                </Button>
+              )}
               {comment.canDelete && (
                 <Button
                   variant="ghost"
@@ -197,7 +237,7 @@ export function CommentItem({
               {/* On the LAST reply of a thread the same reply box is reachable
                   from the bottom of the group — so the user doesn't have to
                   scroll back up to the root comment's Reply button. Rendered
-                  after Delete (Emoji · Delete · Reply in this thread). */}
+                  after Delete (Emoji · Edit · Delete · Reply in this thread). */}
               {canComment && isReply && onToggleReply && (
                 <Button
                   variant="ghost"
