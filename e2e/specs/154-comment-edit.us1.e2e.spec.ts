@@ -59,6 +59,7 @@ type Content = {
 type Sent = { status: number; content: Content; eventId?: string };
 type Who = { context: BrowserContext; page: Page; sent: Sent[] };
 
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const text = (words: string) => `${words} ${RUN}`;
 const record: { check: string; seen: string }[] = [];
 const note = (check: string, seen: string) => {
@@ -130,7 +131,7 @@ const edits = (who: Who) => who.sent.filter(({ content }) => content['m.relates_
 const pickMention = async (page: Page, field: Locator, name: string) => {
   await field.press('End');
   await field.pressSequentially(` @${name.slice(0, 9)}`, { delay: 40 });
-  await page.getByRole('option', { name: new RegExp(name) }).first().click();
+  await page.getByRole('option', { name }).first().click();
 };
 
 /** The number the post's card shows in the space. */
@@ -389,7 +390,7 @@ test('a saved edit shows at once and live, names the right people and leaves the
   for (let i = 0; i < `**${FIRST}**`.length; i++) await page.keyboard.press('Shift+ArrowRight');
   await page.keyboard.insertText(`**${FIXED}**`);
   await pickMention(page, editor(page), OTHER_NAME);
-  await expect(editor(page)).toHaveValue(new RegExp(`^\\*\\*${FIXED}\\*\\* @${MEMBER_NAME} +@${OTHER_NAME} ?$`));
+  await expect(editor(page)).toHaveValue(new RegExp(`^\\*\\*${FIXED}\\*\\* @${escapeRe(MEMBER_NAME)} +@${escapeRe(OTHER_NAME)} ?$`));
   await shot(page, 'saved-before-save');
   const before = edits(author).length;
   await button(editing(page), 'Save').click();

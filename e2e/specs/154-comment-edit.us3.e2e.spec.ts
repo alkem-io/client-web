@@ -164,6 +164,8 @@ test.describe('Editing a comment: who may, and when', () => {
   let author: Who;
   let member: Who;
   let post: { id: string; url: string; room: { id: string } };
+  /** The messages of the notification test, whose events the test after it reads. */
+  let mentions: { first: string; edit: string; second: string };
 
   const comment = (who: Who, text: string): Locator =>
     who.page.getByRole('dialog', { name: title }).getByRole('listitem').filter({ hasText: text });
@@ -201,7 +203,7 @@ test.describe('Editing a comment: who may, and when', () => {
     await box.fill(`${text} `);
     if (mention) {
       await box.pressSequentially(`@${mention}`, { delay: 40 });
-      await who.page.getByRole('option', { name: new RegExp(mention) }).click();
+      await who.page.getByRole('option', { name: mention }).click();
     }
     const { status, eventId } = await nextSend(who, () =>
       who.page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -302,7 +304,7 @@ test.describe('Editing a comment: who may, and when', () => {
     await evidence(author, 'us3-author-comment-unchanged-after-refusals');
   });
 
-  test('an edit notifies nobody it already mentioned and is no new message, while a new comment is both', async () => {
+  test('an edit notifies nobody it already mentioned, while a new comment does', async () => {
     const mention = MEMBER.split('@')[0];
     const first = `First mention ${run}`;
     const event = await addComment(author, first, mention);
@@ -325,23 +327,25 @@ test.describe('Editing a comment: who may, and when', () => {
     await member.page.waitForTimeout(3000);
     expect(await mentionsOf(member, run)).toHaveLength(2);
 
-    await test.step('events behind the notifications and the virtual contributor answers', async () => {
-      if (!PSQL) return;
-      const events = (id: string) =>
-        sql(
-          `select kind || '=' || count(*) from outbox where payload->>'message_id'='${id.slice(1)}' and kind like 'chat.%' group by kind order by kind`
-        ).split('\n');
-      // The comment that was edited has the one event from being posted, and one for its changed text.
-      expect(events(event)).toEqual(['chat.message.changed.v1=1', 'chat.message.text.changed.v1=1']);
-      expect(events(second)).toEqual(['chat.message.changed.v1=1']);
-      // The edit is not announced as a message of its own either.
-      expect(events(edit.eventId as string)).toEqual(['']);
-      expect(
-        sql(
-          `select count(*) from notification n join outbox o on o.id=n.outbox_id where o.kind='chat.message.text.changed.v1' and o.payload->>'room_id'='${post.room.id}'`
-        )
-      ).toBe('0');
-    });
+    mentions = { first: event, edit: edit.eventId as string, second };
+  });
+
+  test('an edit is no new message, which virtual contributors would answer, while a new comment is', async () => {
+    test.skip(!PSQL, 'Set E2E_PSQL to check the events in the database.');
+    const events = (id: string) =>
+      sql(
+        `select kind || '=' || count(*) from outbox where payload->>'message_id'='${id.slice(1)}' and kind like 'chat.%' group by kind order by kind`
+      ).split('\n');
+    // The comment that was edited has the one event from being posted, and one for its changed text.
+    expect(events(mentions.first)).toEqual(['chat.message.changed.v1=1', 'chat.message.text.changed.v1=1']);
+    expect(events(mentions.second)).toEqual(['chat.message.changed.v1=1']);
+    // The edit is not announced as a message of its own either.
+    expect(events(mentions.edit)).toEqual(['']);
+    expect(
+      sql(
+        `select count(*) from notification n join outbox o on o.id=n.outbox_id where o.kind='chat.message.text.changed.v1' and o.payload->>'room_id'='${post.room.id}'`
+      )
+    ).toBe('0');
   });
 
   test('closing comments stops an edit that is already open, with one message and the text kept', async () => {
