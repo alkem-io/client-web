@@ -220,12 +220,13 @@ export const useConversationView = (
     });
   };
 
-  // The reaction id is the Matrix reaction event id, and only the user's own
-  // reaction is ever removed, so this is a plain self-redaction.
-  const handleRemoveReaction = (reactionId: string) => {
+  // Removes a reaction or deletes a message by its Matrix event id. Only the
+  // user's own are ever redacted, so this is a plain self-redaction, and it is
+  // the only event sent: the server tells no one of it.
+  const handleRedact = (eventId: string) => {
     if (!conversation?.roomId) return;
     return sendDirect(conversation.roomId, (client, matrixRoomId, txnId) =>
-      client.redactEvent(matrixRoomId, reactionId, txnId)
+      client.redactEvent(matrixRoomId, eventId, txnId)
     );
   };
 
@@ -234,6 +235,6 @@ export const useConversationView = (
     handleLeaveGroup,
     handleSendMessage,
     handleAddReaction,
-    handleRemoveReaction,
+    handleRedact,
   };
 };

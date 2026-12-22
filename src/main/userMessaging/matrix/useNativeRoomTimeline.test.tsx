@@ -116,6 +116,20 @@ describe('useNativeRoomTimeline', () => {
     ]);
   });
 
+  it('leaves no placeholder for a deleted comment', () => {
+    harness.signedIn = true;
+    harness.signedTimeline.mockReturnValue({
+      messages: [
+        { eventId: '$gone', body: '', timestamp: 1, sender: '@user:matrix.test', reactions: [], deleted: true },
+        { eventId: '$kept', body: 'Kept', timestamp: 2, sender: '@user:matrix.test', reactions: [] },
+      ],
+      readUpToEventId: null,
+      isLoading: false,
+    });
+    const { result } = renderHook(() => useNativeRoomTimeline(roomId));
+    expect(result.current.messages.map(message => message.eventId)).toEqual(['$kept']);
+  });
+
   it('reads only the newest page for the sidebar even when the room has a continuation', async () => {
     harness.readHistory.mockResolvedValueOnce({
       ok: true,
