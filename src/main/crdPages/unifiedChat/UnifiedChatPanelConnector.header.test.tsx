@@ -90,6 +90,7 @@ vi.mock('@/crd/components/common/ImageCropDialog', () => ({ ImageCropDialog: () 
 
 type PanelProps = {
   settingsMenu?: (toggles: object) => ReactNode;
+  optionsMenu?: (toggles: object) => ReactNode;
   subtitle?: ReactNode;
   onToggleSound?: () => void;
   soundMuted?: boolean;
@@ -111,7 +112,7 @@ vi.mock('@/crd/components/chat/ChatPanel', () => ({
       <>
         {props.subtitle}
         {props.headerActions}
-        {props.settingsMenu?.({})}
+        {(props.optionsMenu ?? props.settingsMenu)?.({})}
         {props.children}
       </>
     );
@@ -152,6 +153,7 @@ type MenuProps = {
   label: string;
   pinLabel: string;
   muteLabel: string;
+  statusLabel: string;
   onOpenSettings?: () => void;
   onLeave?: () => void;
 };
@@ -348,21 +350,23 @@ describe('UnifiedChatPanelConnector header', () => {
   it.each([
     ['a 1:1 chat', 'direct'],
     ['a group chat', 'group'],
-  ])('%s header does not show your status, and its gear menu still offers to change it', (_name, conversationId) => {
+  ])('%s header does not show your status, and its options menu still offers to change it', (_name, conversationId) => {
     ownStatus.statusMessage = 'Out for lunch';
     state.selectedConversationId = conversationId;
     render(<UnifiedChatPanelConnector />);
     expect(screen.queryByText('Out for lunch')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'status.edit' })).not.toBeInTheDocument();
-    expect(settingsMenuProps?.statusLabel).toBe('status.change');
+    expect(menuProps?.statusLabel).toBe('status.change');
   });
 
-  it('hands the panel toggles it is given on to the gear menu', () => {
+  it('hands the panel toggles it is given on to the gear menu and to the options menu', () => {
     state.selectedConversationId = 'direct';
     render(<UnifiedChatPanelConnector />);
     const expand = { label: 'panel.expand', onSelect: vi.fn() };
     render(<div>{panelProps.settingsMenu?.({ expand })}</div>);
     expect(settingsMenuProps).toMatchObject({ expand, label: 'panel.settings' });
+    render(<div>{panelProps.optionsMenu?.({ expand })}</div>);
+    expect(menuProps).toMatchObject({ expand, label: 'thread.options' });
   });
 
   it('passes translated expand / collapse labels to the panel', () => {
@@ -371,7 +375,7 @@ describe('UnifiedChatPanelConnector header', () => {
     expect(panelProps.collapseLabel).toBe('panel.collapse');
   });
 
-  it('a 1:1 chat header options menu offers pin and mute only, and there is no title action', () => {
+  it('a 1:1 chat header options menu has no group settings or leave, and there is no title action', () => {
     state.selectedConversationId = 'direct';
     render(<UnifiedChatPanelConnector />);
     expect(menuProps?.label).toBe('thread.options');

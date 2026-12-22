@@ -27,6 +27,9 @@ type ChatPanelProps = {
   /** Renders the settings control (e.g. a gear menu), shown in the header just before close. In a thread at the
    * collapsed width it is given the expand toggle, which then has no header icon of its own. */
   settingsMenu?: (toggles: ChatSettingsMenuToggles) => ReactNode;
+  /** Renders the open conversation's own menu in place of `settingsMenu`. It is always given the expand / collapse
+   * toggle (desktop only), so the header has no icon for it at either width. */
+  optionsMenu?: (toggles: ChatSettingsMenuToggles) => ReactNode;
   /** When provided, a mute / unmute toggle for the chat sound is shown in the header. */
   onToggleSound?: () => void;
   /** Whether the chat sound is currently off. */
@@ -45,7 +48,7 @@ type ChatPanelProps = {
   titleActionLabel?: string;
   /** A line under the title in small muted text, truncated to one line. Not for use with onTitleClick when interactive. */
   subtitle?: ReactNode;
-  /** Conversation-specific actions (e.g. group/guidance menu) shown in the header. */
+  /** Conversation-specific actions (e.g. the call button, the guidance icons) shown in the header. */
   headerActions?: ReactNode;
   /** The open conversation's call strip (e.g. CallBanner), shown directly under the header. */
   banner?: ReactNode;
@@ -82,6 +85,7 @@ export function ChatPanel({
   onBack,
   backLabel,
   settingsMenu,
+  optionsMenu,
   onToggleSound,
   soundMuted = false,
   muteSoundLabel,
@@ -104,9 +108,15 @@ export function ChatPanel({
   // Full screen on a phone: follow the visible area so the composer at the
   // bottom of the panel stays above the on-screen keyboard.
   const visibleArea = useVisibleViewportArea(open && isSmallScreen);
-  // A thread header at the collapsed width is short of room for the name, so its
-  // expand toggle moves into the settings menu.
-  const togglesInMenu = Boolean(onBack && settingsMenu) && !isExpanded;
+  const expandToggle = {
+    label: isExpanded ? collapseLabel : expandLabel,
+    expanded: isExpanded,
+    onSelect: () => setExpanded(!expanded),
+  };
+  // A conversation's own menu always holds the expand toggle. With only the settings menu, a thread header
+  // moves it there at the collapsed width, where it is short of room for the name.
+  const expandInMenu = Boolean(optionsMenu) || (Boolean(onBack && settingsMenu) && !isExpanded);
+  const headerMenu = optionsMenu ?? settingsMenu;
 
   useEffect(() => {
     if (!coversPage) {
@@ -216,11 +226,11 @@ export function ChatPanel({
                   {headerActions}
                 </div>
               )}
-              {!isSmallScreen && !togglesInMenu && (
+              {!isSmallScreen && !expandInMenu && (
                 <button
                   type="button"
-                  onClick={() => setExpanded(!expanded)}
-                  aria-label={isExpanded ? collapseLabel : expandLabel}
+                  onClick={expandToggle.onSelect}
+                  aria-label={expandToggle.label}
                   aria-expanded={isExpanded}
                   className={chatHeaderIconButtonClass}
                 >
@@ -245,11 +255,7 @@ export function ChatPanel({
                   )}
                 </button>
               )}
-              {settingsMenu?.(
-                togglesInMenu && !isSmallScreen
-                  ? { expand: { label: expandLabel, onSelect: () => setExpanded(true) } }
-                  : {}
-              )}
+              {headerMenu?.(expandInMenu && !isSmallScreen ? { expand: expandToggle } : {})}
               <button type="button" onClick={onClose} aria-label={closeLabel} className={chatHeaderIconButtonClass}>
                 <X aria-hidden="true" className={chatHeaderLargeIconClass} />
               </button>

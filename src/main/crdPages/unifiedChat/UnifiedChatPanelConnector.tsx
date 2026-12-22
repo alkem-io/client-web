@@ -435,7 +435,22 @@ export const UnifiedChatPanelConnector = ({
       });
   };
 
+  // About chat in general: in the open conversation's own menu, or in the gear where there is none.
+  const chatSettings = {
+    statusLabel: ownStatusMessage ? t('status.change') : t('status.set'),
+    onEditStatus: () => setStatusDialogOpen(true),
+    notificationSettingsLabel: t('panel.settings'),
+    onOpenNotificationSettings: () => {
+      // Close first: the panel lives outside <Routes> and the messaging context has
+      // no route listener, so navigating alone leaves it mounted. On a small screen
+      // it is `fixed inset-0`, which would cover the settings page it just opened.
+      setIsOpen(false);
+      navigate(buildUserNotificationSettingsUrl());
+    },
+  };
+
   let headerActions: ReactNode;
+  let optionsMenu: ComponentProps<typeof ChatPanel>['optionsMenu'];
   let callBanner: ReactNode;
   // A missed call's row offers a call back while a call could be started from the header.
   let callBack: (() => void) | undefined;
@@ -468,12 +483,11 @@ export const UnifiedChatPanelConnector = ({
         openCallWith(selectedConversation, matrixRoomId, action, media);
       }
     };
-    let callActions: ReactNode = null;
     if (callEligibility.eligible && callSession.participantCount === 0) {
       // One start mode: the call opens with the camera off, and the camera is turned on inside the call.
       const startCall = () => openSelectedCall('start', 'voice');
       callBack = startCall;
-      callActions = <CallControls label={t('call.start')} onStart={startCall} />;
+      headerActions = <CallControls label={t('call.start')} onStart={startCall} />;
     }
     // A running call gets the banner under the header, unless this tab is in it: the call is open here.
     if (callEligibility.eligible && callSession.participantCount > 0 && !callSession.isJoinedHere) {
@@ -518,26 +532,25 @@ export const UnifiedChatPanelConnector = ({
     }
     const pinned = selectedListItem?.userPinned ?? false;
     const muted = selectedListItem?.userMuted ?? false;
-    headerActions = (
-      <div className="flex items-center gap-1">
-        {callActions}
-        <ChatOptionsMenu
-          label={t('thread.options')}
-          pinned={pinned}
-          pinLabel={pinned ? t('list.unpin') : t('list.pin')}
-          onTogglePin={() => handleToggleTag(selectedConversation.id, 'Pin')}
-          muted={muted}
-          mutePending={selectedListItem?.mutePending}
-          muteLabel={muted ? t('list.unmute') : t('list.mute')}
-          onToggleMute={() => handleToggleTag(selectedConversation.id, 'Mute')}
-          {...(isGroup && {
-            settingsLabel: t('group.settings'),
-            onOpenSettings: groupSettings.openDialog,
-            leaveLabel: t('group.leave'),
-            onLeave: () => setLeaveConfirmOpen(true),
-          })}
-        />
-      </div>
+    optionsMenu = toggles => (
+      <ChatOptionsMenu
+        {...toggles}
+        {...chatSettings}
+        label={t('thread.options')}
+        pinned={pinned}
+        pinLabel={pinned ? t('list.unpin') : t('list.pin')}
+        onTogglePin={() => handleToggleTag(selectedConversation.id, 'Pin')}
+        muted={muted}
+        mutePending={selectedListItem?.mutePending}
+        muteLabel={muted ? t('list.unmute') : t('list.mute')}
+        onToggleMute={() => handleToggleTag(selectedConversation.id, 'Mute')}
+        {...(isGroup && {
+          settingsLabel: t('group.settings'),
+          onOpenSettings: groupSettings.openDialog,
+          leaveLabel: t('group.leave'),
+          onLeave: () => setLeaveConfirmOpen(true),
+        })}
+      />
     );
   }
   const isGroupThread = view === 'thread' && Boolean(selectedConversation?.isGroup);
@@ -605,24 +618,9 @@ export const UnifiedChatPanelConnector = ({
         closeLabel={t('launcher.close')}
         onBack={view === 'thread' ? handleBack : undefined}
         backLabel={t('thread.back')}
-        // The gear is about chat in general; a conversation's own options are in its header menu.
-        // In a thread the panel hands the gear its expand and sound toggles.
-        settingsMenu={toggles => (
-          <ChatSettingsMenu
-            {...toggles}
-            label={t('panel.settings')}
-            statusLabel={ownStatusMessage ? t('status.change') : t('status.set')}
-            onEditStatus={() => setStatusDialogOpen(true)}
-            notificationSettingsLabel={t('panel.settings')}
-            onOpenNotificationSettings={() => {
-              // Close first: the panel lives outside <Routes> and the messaging context has
-              // no route listener, so navigating alone leaves it mounted. On a small screen
-              // it is `fixed inset-0`, which would cover the settings page it just opened.
-              setIsOpen(false);
-              navigate(buildUserNotificationSettingsUrl());
-            }}
-          />
-        )}
+        // The gear, for a header without a conversation's own menu: the list, the assistant, a thread still being resolved.
+        settingsMenu={toggles => <ChatSettingsMenu {...toggles} {...chatSettings} label={t('panel.settings')} />}
+        optionsMenu={optionsMenu}
         // The sound is on or off for the whole chat, never per conversation, so only the list offers it.
         onToggleSound={
           view === 'list' && chatSound.setEnabled
