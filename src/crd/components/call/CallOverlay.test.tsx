@@ -1,6 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { type ReactNode, useEffect } from 'react';
 import { describe, expect, test, vi } from 'vitest';
+import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
+import { Dialog, DialogContent, DialogTitle } from '@/crd/primitives/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/crd/primitives/dropdown-menu';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/crd/primitives/hover-card';
+import { Popover, PopoverContent, PopoverTrigger } from '@/crd/primitives/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
 import { CallOverlay } from './CallOverlay';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -102,5 +109,127 @@ describe('CallOverlay', () => {
     expect(onCancel).toHaveBeenCalled();
     expect(onConfirm).not.toHaveBeenCalled();
     expect(screen.getByText('call ui')).toBeInTheDocument();
+  });
+
+  test('toggling the side panel leaves the call UI mounted, in the same place in the page', () => {
+    const onMount = vi.fn();
+    const CallUi = () => {
+      useEffect(() => onMount(), []);
+      return <iframe title="call ui" />;
+    };
+    const ui = (sidePanel?: ReactNode) => (
+      <CallOverlay {...baseProps} open={true} onRequestClose={vi.fn()} sidePanel={sidePanel}>
+        <CallUi />
+      </CallOverlay>
+    );
+    const { rerender } = render(ui());
+    const frame = screen.getByTitle('call ui');
+    // The same node taken out and put back would reload the frame, so removals count too.
+    const observer = new MutationObserver(() => {});
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    for (let i = 0; i < 2; i++) {
+      rerender(ui(<p>chat</p>));
+      expect(screen.getByText('chat').contains(frame)).toBe(false);
+      rerender(ui());
+      expect(screen.queryByText('chat')).not.toBeInTheDocument();
+    }
+
+    const moved = observer.takeRecords().flatMap(record => [...record.removedNodes, ...record.addedNodes]);
+    observer.disconnect();
+    expect(moved.length).toBeGreaterThan(0);
+    expect(moved.some(node => node.contains(frame))).toBe(false);
+    expect(screen.getByTitle('call ui')).toBe(frame);
+    expect(onMount).toHaveBeenCalledTimes(1);
+  });
+
+  test('header actions sit before the close button', () => {
+    render(
+      <CallOverlay
+        {...baseProps}
+        open={true}
+        onRequestClose={vi.fn()}
+        headerActions={<button type="button">Chat</button>}
+      >
+        <p>call ui</p>
+      </CallOverlay>
+    );
+    expect(
+      screen.getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent)
+    ).toEqual(['Chat', 'Close call']);
+  });
+
+  describe('what the side panel opens', () => {
+    const popups: [name: string, slot: string, popup: ReactNode][] = [
+      [
+        'menu',
+        'dropdown-menu-content',
+        <DropdownMenu key="menu" open={true}>
+          <DropdownMenuTrigger>open</DropdownMenuTrigger>
+          <DropdownMenuContent>popup</DropdownMenuContent>
+        </DropdownMenu>,
+      ],
+      [
+        'popover',
+        'popover-content',
+        <Popover key="popover" open={true}>
+          <PopoverTrigger>open</PopoverTrigger>
+          <PopoverContent>popup</PopoverContent>
+        </Popover>,
+      ],
+      [
+        'hover card',
+        'hover-card-content',
+        <HoverCard key="hover-card" open={true}>
+          <HoverCardTrigger>open</HoverCardTrigger>
+          <HoverCardContent>popup</HoverCardContent>
+        </HoverCard>,
+      ],
+      [
+        'tooltip',
+        'tooltip-content',
+        <Tooltip key="tooltip" open={true}>
+          <TooltipTrigger>open</TooltipTrigger>
+          <TooltipContent>popup</TooltipContent>
+        </Tooltip>,
+      ],
+      [
+        'dialog',
+        'dialog-content',
+        <Dialog key="dialog" open={true}>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>popup</DialogTitle>
+          </DialogContent>
+        </Dialog>,
+      ],
+      [
+        'confirmation backdrop',
+        'alert-dialog-overlay',
+        <ConfirmationDialog
+          key="confirmation"
+          open={true}
+          onOpenChange={vi.fn()}
+          title="popup"
+          description="popup"
+          confirmLabel="Delete"
+          onConfirm={vi.fn()}
+        />,
+      ],
+    ];
+    const popupIn = (slot: string) => document.querySelector(`[data-slot="${slot}"]`);
+
+    test.each(popups)('a %s shows above the call window, and keeps its layer elsewhere', (_name, slot, popup) => {
+      const { unmount } = render(
+        <CallOverlay {...baseProps} open={true} onRequestClose={vi.fn()} sidePanel={popup}>
+          <p>call ui</p>
+        </CallOverlay>
+      );
+      expect(popupIn(slot)).toHaveClass('z-[90]');
+      expect(popupIn(slot)).not.toHaveClass('z-50');
+      unmount();
+
+      render(popup);
+      expect(popupIn(slot)).toHaveClass('z-50');
+    });
   });
 });

@@ -1,6 +1,6 @@
 import { Phone, PhoneIncoming, PhoneOff, Video } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useElapsedTime } from '@/crd/hooks/useElapsedTime';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
 
 type CallMedia = 'video' | 'voice';
@@ -33,15 +33,7 @@ const filledButtonClass =
  */
 export function CallBanner(props: CallBannerProps) {
   const { t } = useTranslation('crd-chat');
-  const startedAt = props.variant === 'running' ? props.startedAt : undefined;
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (startedAt === undefined) {
-      return;
-    }
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [startedAt]);
+  const elapsed = useElapsedTime(props.variant === 'running' ? props.startedAt : undefined);
 
   if (props.variant === 'ringing') {
     return (
@@ -73,13 +65,6 @@ export function CallBanner(props: CallBannerProps) {
     who = t('call.banner.participantsTwo', { first, second });
   } else if (names.length > 2) {
     who = t('call.banner.participantsMore', { first, second, count: names.length - 2 });
-  }
-  let elapsed = '';
-  if (startedAt !== undefined) {
-    const total = Math.max(0, Math.floor((now - startedAt) / 1000));
-    const hours = Math.floor(total / 3600);
-    const minutesAndSeconds = `${String(Math.floor((total % 3600) / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-    elapsed = hours > 0 ? `${hours}:${minutesAndSeconds}` : minutesAndSeconds;
   }
 
   return (

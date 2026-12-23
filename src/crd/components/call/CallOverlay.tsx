@@ -1,7 +1,11 @@
 import { ExternalLinkIcon, XIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
+import { OverlayLayerContext } from '@/crd/lib/overlayLayer';
 import { Dialog, DialogContentRaw, DialogOverlay, DialogPortal, DialogTitle } from '@/crd/primitives/dialog';
+
+export const callHeaderIconButtonClass =
+  'flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 type CallOverlayConfirm = {
   open: boolean;
@@ -32,6 +36,10 @@ type CallOverlayProps = CallOverlayLicenseLink & {
   onRequestClose: () => void;
   /** Shown above the overlay when closing needs a confirmation. */
   confirm?: CallOverlayConfirm;
+  /** Controls shown in the top bar, just before close. */
+  headerActions?: ReactNode;
+  /** Shown with the call: a sibling of the call region, never around it, so the call UI stays mounted in place. */
+  sidePanel?: ReactNode;
   /** The call UI itself. */
   children: ReactNode;
 };
@@ -50,6 +58,8 @@ export function CallOverlay({
   licenseLabel,
   licenseNewTabLabel,
   confirm,
+  headerActions,
+  sidePanel,
   children,
 }: CallOverlayProps) {
   return (
@@ -85,18 +95,24 @@ export function CallOverlay({
                     <ExternalLinkIcon aria-hidden="true" className="size-3" />
                   </a>
                 )}
+                {headerActions}
                 <button
                   type="button"
                   aria-label={closeLabel}
                   onClick={onRequestClose}
                   data-testid="call-overlay-close"
-                  className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className={callHeaderIconButtonClass}
                 >
                   <XIcon aria-hidden="true" className="size-4" />
                 </button>
               </div>
             </div>
-            <div className="min-h-0 flex-1">{children}</div>
+            <div className="relative flex min-h-0 flex-1">
+              {/* Moving or remounting the call UI reloads it and drops the call: this region only changes width. */}
+              <div className="min-w-0 flex-1">{children}</div>
+              {/* What the panel opens is portalled out of this window, so it needs a layer above it. */}
+              <OverlayLayerContext value="z-[90]">{sidePanel}</OverlayLayerContext>
+            </div>
           </DialogContentRaw>
         </DialogPortal>
       </Dialog>
