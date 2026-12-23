@@ -587,6 +587,69 @@ describe('useConversationTimeline', () => {
     expect(result.current.readUpToEventId).toBe('$blank');
   });
 
+  it('keeps the read marker where it is when the reader sends a message, and moves it for a newer one from someone else', async () => {
+    const message = (id: string, sender: string) => ({
+      getId: () => id,
+      getTxnId: (): string | undefined => undefined,
+      getType: () => 'm.room.message',
+      getSender: () => sender,
+      getTs: () => 0,
+      getOriginalContent: () => ({ msgtype: 'm.text', body: id }),
+    });
+    const events = [message('$hello', `@a:${HS}`)];
+    const room = {
+      ...noReceipts,
+      roomId: matrixRoomId,
+      oldState: { paginationToken: null },
+      getLiveTimeline: () => ({ getEvents: () => events }),
+    };
+    const { client } = makeClient(0, 0);
+    harness.client = { ...client, getRoom: () => room };
+
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.readUpToEventId).toBe('$hello');
+
+    const onTimeline = client.on.mock.calls.find(([name]) => name === 'Room.timeline')?.[1];
+    events.push(message('$mine', `@me:${HS}`));
+    act(() => onTimeline?.({}, room));
+    expect(result.current.messages.map(entry => entry.eventId)).toEqual(['$hello', '$mine']);
+    expect(result.current.readUpToEventId).toBe('$hello');
+
+    events.push(message('$reply', `@a:${HS}`));
+    act(() => onTimeline?.({}, room));
+    expect(result.current.readUpToEventId).toBe('$reply');
+  });
+
+  it('marks the reader’s own newest message when the loaded page holds only theirs and older history is not loaded', async () => {
+    const message = (id: string) => ({
+      getId: () => id,
+      getTxnId: (): string | undefined => undefined,
+      getType: () => 'm.room.message',
+      getSender: () => `@me:${HS}`,
+      getTs: () => 0,
+      getOriginalContent: () => ({ msgtype: 'm.text', body: id }),
+    });
+    const events = [message('$mine'), message('$again')];
+    const room = {
+      ...noReceipts,
+      roomId: matrixRoomId,
+      oldState: { paginationToken: 'older' as string | null },
+      getLiveTimeline: () => ({ getEvents: () => events }),
+    };
+    const { client } = makeClient(0, 0);
+    // The page back loads one more of the reader's messages; the room has more before it.
+    const scrollback = vi.fn(async () => {
+      events.unshift(message('$first'));
+    });
+    harness.client = { ...client, getRoom: () => room, scrollback };
+
+    const { result } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(scrollback).toHaveBeenCalled();
+    expect(result.current.readUpToEventId).toBe('$again');
+  });
+
   it('makes a ring an entry in a 1:1 conversation only, never in a group where any member could send one', async () => {
     const ring = {
       getId: () => '$ring',
@@ -847,7 +910,8 @@ describe('useConversationTimeline — a message of ours while it is sent', () =>
     expect(rows(result.current.messages)).toEqual([
       { eventId: '$server', txnId: 'txn-a', body: 'hello', pending: false },
     ]);
-    expect(result.current.readUpToEventId).toBe('$server');
+    // The reader's own message is never the read marker: the unread count never includes it.
+    expect(result.current.readUpToEventId).toBeNull();
 
     // Sync delivers it back.
     await act(async () => {
@@ -870,7 +934,7 @@ describe('useConversationTimeline — a message of ours while it is sent', () =>
     expect(rows(result.current.messages)).toEqual([
       { eventId: '$server', txnId: 'txn-a', body: 'hello', pending: false },
     ]);
-    expect(result.current.readUpToEventId).toBe('$server');
+    expect(result.current.readUpToEventId).toBeNull();
   });
 
   it('takes it out again when the server refuses it, and never puts the read marker on it', async () => {

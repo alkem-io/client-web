@@ -519,22 +519,29 @@ const lastMessageOf = (
 };
 
 /**
- * The newest entry among `events` (oldest first), rendered or not: the read
- * marker must reach every event the unread count would count. An event of ours
- * still being sent is passed over: the server does not know its temporary id.
+ * The newest entry among `events` (oldest first) from someone other than
+ * `reader`, rendered or not: the read marker must reach every event the
+ * unread count would count, and that count never includes the reader's own.
+ * An event of ours still being sent is passed over as well: the server does not
+ * know its temporary id. When `events` may not reach the start of the room
+ * (`partial`) and hold no such entry, the reader's own newest entry is the
+ * marker: it still covers an unread message from someone else before them.
  */
 const newestEntryId = (
   events: RawEvent[],
-  { withCalls = false, inGroup = false, now = Date.now() }: EntryOptions = {}
+  reader: string,
+  { withCalls = false, inGroup = false, now = Date.now(), partial = false }: EntryOptions & { partial?: boolean } = {}
 ): string | null => {
+  let own: string | null = null;
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index];
     if (event.pending) continue;
     if (isMessageLike(event.type) || (withCalls && callEntryOf(event, events.slice(index + 1), now, inGroup))) {
-      return event.eventId;
+      if (event.sender !== reader) return event.eventId;
+      own ??= event.eventId;
     }
   }
-  return null;
+  return partial ? own : null;
 };
 
 export type { MediaRef, ParsedCall, ParsedMessage, ParsedReaction, RawEvent, RingingRing };
