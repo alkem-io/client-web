@@ -175,9 +175,6 @@ describe('EmojiPicker focus on open', () => {
   });
 });
 
-// A reaction wants one of a handful of emojis, and the library builds its whole
-// grid on every open, so reactions open on a short bar and load the library
-// only when the full grid is asked for.
 describe('EmojiPicker theme', () => {
   afterEach(() => document.documentElement.classList.remove('dark'));
 
@@ -193,6 +190,9 @@ describe('EmojiPicker theme', () => {
   });
 });
 
+// A reaction wants one of a handful of emojis, and the library builds its whole
+// grid on every open, so reactions open on a short bar and load the library
+// only when the full grid is asked for.
 describe('EmojiPicker modes', () => {
   const renderReactionPicker = (onSelect = vi.fn()) =>
     render(<EmojiPicker onSelect={onSelect} mode="reaction" trigger={<button type="button">open</button>} />);
