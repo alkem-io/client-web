@@ -108,6 +108,8 @@ export type ChatMessage = {
   editedAtMs?: number;
   /** The sender deleted it: shown as a placeholder, without text, attachments, reactions or actions. */
   deleted?: boolean;
+  /** Set on the newest own message someone else has read. A group names its readers; a one-to-one chat has no names. */
+  seen?: { readerNames?: string[] };
 };
 
 /** A member shown in group settings / used by the group composite avatar. */

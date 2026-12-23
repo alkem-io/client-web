@@ -49,6 +49,14 @@ const SWIPE_REPLY_PX = 64;
 /** The message follows the finger no further than this. */
 const SWIPE_MAX_PX = 88;
 
+/** A group's seen label names this many readers and counts the rest. */
+const MAX_SEEN_NAMES = 3;
+
+const seenNames = (names: string[]) => {
+  const shown = names.slice(0, MAX_SEEN_NAMES).join(', ');
+  return names.length > MAX_SEEN_NAMES ? `${shown} +${names.length - MAX_SEEN_NAMES}` : shown;
+};
+
 type ChatMessageBubbleProps = {
   /** Which links open in a new tab. Every web link unless the host says otherwise. */
   newTabLinks?: NewTabLinks;
@@ -114,7 +122,7 @@ export function ChatMessageBubble({
   wrapBubble,
 }: ChatMessageBubbleProps) {
   const { t } = useTranslation('crd-chat');
-  const { isOwn, author, replyTo } = message;
+  const { isOwn, author, replyTo, seen } = message;
   // The touch being tracked; it becomes a drag once it has moved past the slop to the right.
   const swipeRef = useRef<{ pointerId: number; x: number; y: number; dragging: boolean } | null>(null);
   const [swipeX, setSwipeX] = useState(0);
@@ -395,6 +403,11 @@ export function ChatMessageBubble({
           onAdd={emoji => onAddReaction?.(emoji)}
           onRemove={emoji => onRemoveReaction?.(emoji)}
         />
+      )}
+      {seen && isOwn && !message.isPending && !message.deleted && (
+        <span className="max-w-[85%] px-1 text-right text-caption text-muted-foreground [overflow-wrap:anywhere]">
+          {seen.readerNames ? t('seen.by', { names: seenNames(seen.readerNames) }) : t('seen.label')}
+        </span>
       )}
       {/* With media the actions sit below the attachments and their reactions. */}
       {hasAttachments && (replyAction || deleteAction || addReactionTrigger) && (

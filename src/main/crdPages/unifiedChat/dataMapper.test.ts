@@ -157,6 +157,47 @@ describe('mapMessageToChatMessage', () => {
   });
 });
 
+describe('mapMessageToChatMessage — seen', () => {
+  const messages: ConversationMessage[] = ['m1', 'm2', 'm3'].map((id, index) => ({
+    id,
+    message: id,
+    timestamp: index,
+    sender: { id: ME, displayName: 'Me', presence: 'unknown' },
+    reactions: [],
+    attachments: [],
+  }));
+  const seenOf = (isGroup: boolean, readerNames: string[]) =>
+    messages.map(
+      message =>
+        mapMessageToChatMessage(message, {
+          currentUserId: ME,
+          loadedMessages: new Map(),
+          seenBy: { messageId: 'm2', readerNames },
+          isGroup,
+        }).seen
+    );
+
+  it('marks only the named message, without names in a one-to-one chat', () => {
+    expect(seenOf(false, ['Anna'])).toEqual([undefined, {}, undefined]);
+  });
+
+  it.each([[['Anna']], [['Anna', 'Bob', 'Carl']], [['Anna', 'Bob', 'Carl', 'Dana', 'Eve']]])(
+    'carries every reader name in a group: %j',
+    readerNames => {
+      expect(seenOf(true, readerNames)).toEqual([undefined, { readerNames }, undefined]);
+    }
+  );
+
+  it('marks nothing when nobody has read a message', () => {
+    const options = { currentUserId: ME, loadedMessages: new Map(), isGroup: true };
+    expect(messages.map(message => mapMessageToChatMessage(message, options).seen)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+});
+
 describe('mapMessageToChatMessage — replies', () => {
   const message = (id: string, overrides: Partial<ConversationMessage> = {}): ConversationMessage => ({
     id,

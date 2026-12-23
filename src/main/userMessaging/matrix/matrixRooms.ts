@@ -10,6 +10,7 @@ const ROOM_TIMELINE = 'Room.timeline';
 const ROOM_TIMELINE_RESET = 'Room.timelineReset';
 const ROOM_REDACTION = 'Room.redaction';
 const ROOM_LOCAL_ECHO_UPDATED = 'Room.localEchoUpdated';
+const ROOM_RECEIPT = 'Room.receipt';
 const ROOM_TAGS = 'Room.tags';
 const ROOM_UNREAD_NOTIFICATIONS = 'Room.UnreadNotifications' as RoomEvent.UnreadNotifications;
 const CLIENT_ROOM = 'Room';
@@ -161,6 +162,7 @@ export {
   notificationCount,
   ownUserId,
   ROOM_LOCAL_ECHO_UPDATED,
+  ROOM_RECEIPT,
   ROOM_REDACTION,
   ROOM_TAGS,
   ROOM_TIMELINE,
