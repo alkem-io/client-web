@@ -9,7 +9,7 @@ type CallChatPanelProps = {
   onBackToCall: () => void;
   /** When the call started (epoch ms). The running time is left out when unknown. */
   startedAt?: number;
-  /** The conversation itself. */
+  /** The conversation itself; fills the height left. */
   children: ReactNode;
 };
 
@@ -39,7 +39,7 @@ export function CallChatPanel({ label, backToCallLabel, onBackToCall, startedAt,
         <span className="flex-1 text-left">{backToCallLabel}</span>
         <span className="tabular-nums">{elapsed}</span>
       </button>
-      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      {children}
     </section>
   );
 }

@@ -71,7 +71,7 @@ export const useConversationThread = (
   const mentionRoom = isPeopleThread && conversation.isGroup ? conversation.roomId : undefined;
   const { searchMentions } = useMentionableContributors(mentionRoom);
   // The conversation whose last send was stopped because a mention in it is not a picked actor.
-  const [unresolvedMentionIn, setUnresolvedMentionIn] = useState<string | null>(null);
+  const [unresolvedMentionIn, setUnresolvedMentionIn] = useState<string | null>();
   // A message being deleted shows as deleted until sync brings its redaction, so it offers no second Delete.
   const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(new Set());
 
@@ -134,7 +134,7 @@ export const useConversationThread = (
       actorId => (matrixClient && nativeMatrixId(actorId, '@', matrixClient)) ?? undefined
     );
     // A draft whose mention is not a picked actor is not sent: it stays, and the composer says why.
-    setUnresolvedMentionIn(serialized ? null : conversationId);
+    setUnresolvedMentionIn(serialized ? undefined : conversationId);
     if (!serialized) return false;
     const { body, formattedBody, userIds } = serialized;
     return send(body, formattedBody && userIds ? { formattedBody, userIds } : undefined);
@@ -169,9 +169,9 @@ export const useConversationThread = (
     canReply: isPeopleThread,
     mentionSearch: mentionRoom ? searchMentions : undefined,
     sendEvent,
-    mentionUnresolved: unresolvedMentionIn !== null && unresolvedMentionIn === conversationId,
+    mentionUnresolved: unresolvedMentionIn === conversationId,
     // Told of a change and not of the draft itself: reading the draft here would rebuild the thread on every keystroke.
-    onDraftChange: () => setUnresolvedMentionIn(null),
+    onDraftChange: () => setUnresolvedMentionIn(undefined),
     onAddReaction,
     onRemoveReaction,
     onDelete: isPeopleThread ? onDeleteMessage : undefined,
