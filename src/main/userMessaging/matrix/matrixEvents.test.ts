@@ -603,7 +603,7 @@ describe('calls', () => {
       eventId: call.eventId,
       call: { outcome: 'answered' },
     });
-    expect(newestEntryId(events, { withCalls: true, now: 100_000 })).toBe(call.eventId);
+    expect(newestEntryId(events, BOB, { withCalls: true, now: 100_000 })).toBe(call.eventId);
   });
 
   it('makes no entry, preview or read marker from a ring still ringing, and says when it stops', () => {
@@ -613,12 +613,12 @@ describe('calls', () => {
     const at = { withCalls: true, now: 20_000 };
     expect(projectMessages(events, HS, at).map(message => message.eventId)).toEqual([hello.eventId]);
     expect(lastMessageOf(events, HS, at)?.eventId).toBe(hello.eventId);
-    expect(newestEntryId(events, at)).toBe(hello.eventId);
+    expect(newestEntryId(events, BOB, at)).toBe(hello.eventId);
     expect(ringingUntil(events, 20_000)).toBe(32_000);
 
     const later = { withCalls: true, now: 32_000 };
     expect(lastMessageOf(events, HS, later)).toMatchObject({ eventId: call.eventId, call: { outcome: 'unanswered' } });
-    expect(newestEntryId(events, later)).toBe(call.eventId);
+    expect(newestEntryId(events, BOB, later)).toBe(call.eventId);
     expect(ringingUntil(events, 32_000)).toBeUndefined();
   });
 
@@ -640,7 +640,7 @@ describe('calls', () => {
     const events = [hello, ring(2_000), rtcMember(6_000, BOB, 'join')];
     expect(projectMessages(events, HS, { now: 100_000 }).map(message => message.eventId)).toEqual([hello.eventId]);
     expect(lastMessageOf(events, HS, { now: 100_000 })?.eventId).toBe(hello.eventId);
-    expect(newestEntryId(events)).toBe(hello.eventId);
+    expect(newestEntryId(events, BOB)).toBe(hello.eventId);
   });
 });
 
@@ -669,7 +669,7 @@ describe('group calls', () => {
     const over = [...running, member(721_000, BOB, false)];
     expect(projectMessages(over, HS, group)[1].call).toEqual({ outcome: 'answered', durationMs: 720_000 });
     expect(lastMessageOf(over, HS, group)?.eventId).toBe(call.eventId);
-    expect(newestEntryId(over, group)).toBe(call.eventId);
+    expect(newestEntryId(over, BOB, group)).toBe(call.eventId);
   });
 
   it('ends when its starter leaves a call nobody else joined', () => {
@@ -680,7 +680,7 @@ describe('group calls', () => {
   it('never makes a ring an entry in a group, nor a group call an entry in a 1:1', () => {
     const ring = at(1_000, 'org.matrix.msc4075.rtc.notification', { notification_type: 'ring', lifetime: 30_000 });
     expect(projectMessages([ring], HS, group)).toEqual([]);
-    expect(newestEntryId([ring], group)).toBeNull();
+    expect(newestEntryId([ring], BOB, group)).toBeNull();
     expect(projectMessages([started(1_000)], HS, { withCalls: true, now: 10_000_000 })).toEqual([]);
   });
 
@@ -709,5 +709,19 @@ describe('endsRing', () => {
     expect(ends(member, '@third:hs')).toBe(false);
     expect(ends('org.matrix.msc4310.rtc.decline', ringer)).toBe(false);
     expect(ends('m.room.message', ringer, { body: 'hi' })).toBe(false);
+  });
+});
+
+describe('newestEntryId', () => {
+  const text = (sender: string, body: string) => event('m.room.message', { msgtype: 'm.text', body }, { sender });
+
+  it('keeps the read marker off the reader’s own newest message, and moves it to a newer one from someone else', () => {
+    const hello = text(ALICE, 'hello');
+    const mine = text(BOB, 'mine');
+    expect(newestEntryId([hello, mine], BOB)).toBe(hello.eventId);
+    expect(newestEntryId([mine], BOB)).toBeNull();
+    const reply = text(ALICE, 'reply');
+    expect(newestEntryId([hello, mine, reply], BOB)).toBe(reply.eventId);
+    expect(newestEntryId([hello, mine, reply], ALICE)).toBe(mine.eventId);
   });
 });

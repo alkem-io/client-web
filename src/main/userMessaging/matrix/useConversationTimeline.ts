@@ -109,6 +109,7 @@ const useConversationTimeline = (
     let pageFailed = false;
     let older: Promise<boolean> | undefined;
     const homeserver = homeserverOf(client);
+    const reader = ownUserId(client);
 
     const refresh = () => {
       if (cancelled || (!room && !onDemand)) return;
@@ -143,6 +144,7 @@ const useConversationTimeline = (
         truncated,
         readUpToEventId: newestEntryId(
           acknowledged.size ? events.filter(event => !acknowledged.has(event.eventId)) : events,
+          reader,
           { withCalls, inGroup, now }
         ),
         seenBy: room && !onDemand ? seenByOf(events, messages, ownUserId(client), receiptsOf(room)) : undefined,

@@ -519,17 +519,20 @@ const lastMessageOf = (
 };
 
 /**
- * The newest entry among `events` (oldest first), rendered or not: the read
- * marker must reach every event the unread count would count. An event of ours
- * still being sent is passed over: the server does not know its temporary id.
+ * The newest entry among `events` (oldest first) from someone other than
+ * `reader`, rendered or not: the read marker must reach every event the
+ * unread count would count, and that count never includes the reader's own.
+ * An event of ours still being sent is passed over as well: the server does not
+ * know its temporary id.
  */
 const newestEntryId = (
   events: RawEvent[],
+  reader: string,
   { withCalls = false, inGroup = false, now = Date.now() }: EntryOptions = {}
 ): string | null => {
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index];
-    if (event.pending) continue;
+    if (event.pending || event.sender === reader) continue;
     if (isMessageLike(event.type) || (withCalls && callEntryOf(event, events.slice(index + 1), now, inGroup))) {
       return event.eventId;
     }
