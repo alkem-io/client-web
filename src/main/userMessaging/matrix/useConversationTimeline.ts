@@ -145,7 +145,7 @@ const useConversationTimeline = (
         readUpToEventId: newestEntryId(
           acknowledged.size ? events.filter(event => !acknowledged.has(event.eventId)) : events,
           reader,
-          { withCalls, inGroup, now }
+          { withCalls, inGroup, now, partial: onDemand ? truncated : hasOlderEvents() }
         ),
         seenBy: room && !onDemand ? seenByOf(events, messages, ownUserId(client), receiptsOf(room)) : undefined,
         isLoading: loading,
@@ -213,7 +213,8 @@ const useConversationTimeline = (
     };
     refreshRef.current = refresh;
 
-    const hasOlder = () => !atStart && !pageFailed && room !== null && room.oldState.paginationToken !== null;
+    const hasOlderEvents = () => !atStart && room !== null && room.oldState.paginationToken !== null;
+    const hasOlder = () => !pageFailed && hasOlderEvents();
     // A page that outlived its timeline (a gap in sync replaced it) says nothing about the start of the room.
     const pageBack = (current: Room) => {
       const timeline = current.getLiveTimeline();

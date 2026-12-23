@@ -724,4 +724,13 @@ describe('newestEntryId', () => {
     expect(newestEntryId([hello, mine, reply], BOB)).toBe(reply.eventId);
     expect(newestEntryId([hello, mine, reply], ALICE)).toBe(mine.eventId);
   });
+
+  it('puts the read marker on the reader’s own newest message when the loaded events may not reach the start of the room and hold none from someone else', () => {
+    const mine = text(BOB, 'mine');
+    const sending = { ...text(BOB, 'sending'), pending: true };
+    expect(newestEntryId([mine, sending], BOB, { partial: true })).toBe(mine.eventId);
+    expect(newestEntryId([mine, sending], BOB)).toBeNull();
+    const hello = text(ALICE, 'hello');
+    expect(newestEntryId([hello, mine], BOB, { partial: true })).toBe(hello.eventId);
+  });
 });
