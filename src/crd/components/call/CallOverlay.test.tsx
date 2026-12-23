@@ -76,7 +76,7 @@ describe('CallOverlay', () => {
     expect(onRequestClose).toHaveBeenCalledTimes(2);
   });
 
-  describe('the on-screen keyboard', () => {
+  describe('the on-screen keyboard, and a call the side panel covers', () => {
     afterEach(() => {
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
@@ -105,6 +105,8 @@ describe('CallOverlay', () => {
         </CallOverlay>
       );
       expect(screen.getByTestId('call-overlay').style.height).toBe(height);
+      // Only a call the panel covers is taken out of reach; beside the panel it stays usable.
+      expect(screen.getByTestId('call-region').hasAttribute('inert')).toBe(height !== '');
     });
   });
 

@@ -73,7 +73,8 @@ export function CallOverlay({
   // Below `md` the window is full screen and the side panel covers the call: follow the visible area so the
   // panel's composer stays above the on-screen keyboard.
   const isFullScreen = useMediaQuery('(max-width: 767px)');
-  const visibleArea = useVisibleViewportArea(open && isFullScreen && Boolean(sidePanel) && !sidePanelHidden);
+  const sidePanelCoversCall = isFullScreen && Boolean(sidePanel) && !sidePanelHidden;
+  const visibleArea = useVisibleViewportArea(open && sidePanelCoversCall);
   return (
     <>
       <Dialog
@@ -123,7 +124,10 @@ export function CallOverlay({
             </div>
             <div className="relative flex min-h-0 flex-1">
               {/* Moving or remounting the call UI reloads it and drops the call: this region only changes width. */}
-              <div className="min-w-0 flex-1">{children}</div>
+              {/* Covered, it is out of sight: keyboard and assistive technology must not reach its controls. */}
+              <div inert={sidePanelCoversCall} data-testid="call-region" className="min-w-0 flex-1">
+                {children}
+              </div>
               {/* What the panel opens is portalled out of this window, so it needs a layer above it. */}
               <OverlayLayerContext value="z-[90]">{sidePanel}</OverlayLayerContext>
             </div>
