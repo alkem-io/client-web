@@ -235,7 +235,12 @@ function ProviderRow({
     <li className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-center gap-3">
         {row.iconSrc ? (
-          <img src={row.iconSrc} alt="" aria-hidden="true" className="size-6 shrink-0" />
+          <img
+            src={row.iconSrc}
+            alt=""
+            aria-hidden="true"
+            className="size-6 shrink-0 dark:rounded-xs dark:bg-white dark:ring-4 dark:ring-white"
+          />
         ) : (
           <Link2 aria-hidden="true" className="size-6 shrink-0 text-muted-foreground" />
         )}

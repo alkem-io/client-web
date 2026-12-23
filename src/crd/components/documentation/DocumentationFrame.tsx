@@ -11,6 +11,7 @@ export function DocumentationFrame({ src, title, iframeRef, initialHeight }: Doc
       src={src}
       title={title}
       sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      className="scheme-light dark:bg-white"
       style={{ width: '100%', height: initialHeight ?? '100vh', border: 'none' }}
     />
   );

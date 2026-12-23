@@ -1,12 +1,8 @@
 /**
  * One hue per kind of content, shared by both callout chip strips.
  *
- * Light values only. `theme.css` defines a `.dark` block, but nothing in the
- * app ever sets that class — there is no theme provider, toggle or media query
- * behind it — so a `dark:` variant here would be a claim the product does not
- * support. The `dark:` utilities elsewhere in `crd/primitives` are shadcn
- * boilerplate, not a dark mode. If one ever ships, adding the variants back is
- * mechanical.
+ * No `dark:` variants: `theme.css` gives these colour steps their dark values,
+ * so one class serves both themes.
  *
  * The point of the colour is recognition: a kind of content should be findable
  * by its hue before its label is read, and should look the same wherever it

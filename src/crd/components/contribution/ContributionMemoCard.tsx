@@ -55,7 +55,7 @@ export function ContributionMemoCard({
       </div>
 
       {/* Hover "Open Memo" button overlay */}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 group-hover/memo:opacity-100 transition-opacity duration-200 bg-primary/40">
+      <div className="keep-dark pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 group-hover/memo:opacity-100 transition-opacity duration-200 bg-primary/40">
         <span className="inline-flex items-center justify-center rounded-md bg-secondary text-secondary-foreground shadow-lg h-8 px-3 text-caption font-semibold">
           {openMemoLabel}
         </span>
@@ -64,7 +64,7 @@ export function ContributionMemoCard({
       {/* Title/author gradient overlay */}
       <div
         data-slot="memo-meta"
-        className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-primary/80 via-primary/20 to-transparent p-3"
+        className="keep-dark pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-primary/80 via-primary/20 to-transparent p-3"
       >
         <div className="min-w-0">
           <p className="truncate text-caption font-semibold text-white">{title}</p>

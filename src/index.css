@@ -212,7 +212,7 @@
    overlay indicator, which these rules would otherwise replace with a permanently visible bar. */
 @media (hover: hover) and (pointer: fine) {
   * {
-    scrollbar-color: #1d384a transparent;
+    scrollbar-color: var(--page-scrollbar, #1d384a) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -220,11 +220,11 @@
   }
 
   *::-webkit-scrollbar-track {
-    box-shadow: inset 0 0 6px #c3c3c3;
+    box-shadow: inset 0 0 6px var(--page-scrollbar, #c3c3c3);
   }
 
   *::-webkit-scrollbar-thumb {
-    background-color: #1d384a;
+    background-color: var(--page-scrollbar, #1d384a);
   }
 }
 

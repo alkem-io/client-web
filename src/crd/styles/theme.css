@@ -107,15 +107,15 @@
   --secondary: rgba(51, 65, 85, 1.00);
   --secondary-foreground: rgba(255, 255, 255, 1.00);
   --muted: rgba(51, 65, 85, 1.00);
-  --muted-foreground: rgba(148, 163, 184, 1.00);
+  --muted-foreground: rgba(168, 182, 202, 1.00);
   --accent: rgba(51, 65, 85, 1.00);
   --accent-foreground: rgba(255, 255, 255, 1.00);
-  --destructive: rgba(220, 38, 38, 1.00);
-  --destructive-foreground: rgba(255, 255, 255, 1.00);
-  --border: rgba(51, 65, 85, 1.00);
-  --input: rgba(51, 65, 85, 1.00);
+  --destructive: rgba(248, 128, 128, 1.00);
+  --destructive-foreground: rgba(29, 56, 74, 1.00);
+  --border: rgba(71, 85, 105, 1.00);
+  --input: rgba(71, 85, 105, 1.00);
   --input-background: rgba(30, 41, 59, 1.00);
-  --ring: rgba(226, 232, 240, 0.5);
+  --ring: rgba(226, 232, 240, 1.00);
   --font-weight-medium: 500;
   --font-weight-normal: 400;
   --chart-1: rgba(255, 255, 255, 1.00);
@@ -129,15 +129,53 @@
   --sidebar-primary-foreground: rgba(29, 56, 74, 1.00);
   --sidebar-accent: rgba(51, 65, 85, 1.00);
   --sidebar-accent-foreground: rgba(255, 255, 255, 1.00);
-  --sidebar-border: rgba(51, 65, 85, 1.00);
-  --sidebar-ring: rgba(226, 232, 240, 0.5);
+  --sidebar-border: rgba(71, 85, 105, 1.00);
+  --sidebar-ring: rgba(226, 232, 240, 1.00);
   /* Semantic status colors - dark */
   --success: rgba(34, 197, 94, 1.00);
-  --success-foreground: rgba(255, 255, 255, 1.00);
+  --success-foreground: rgba(29, 56, 74, 1.00);
   --warning: rgba(245, 158, 11, 1.00);
-  --warning-foreground: rgba(255, 255, 255, 1.00);
+  --warning-foreground: rgba(29, 56, 74, 1.00);
   --info: rgba(96, 165, 250, 1.00);
-  --info-foreground: rgba(255, 255, 255, 1.00);
+  --info-foreground: rgba(29, 56, 74, 1.00);
+  /* The page scrollbar (src/index.css). */
+  --page-scrollbar: var(--muted-foreground);
+  /* The Tailwind colour steps used without a `dark:` partner: tints turn translucent, text turns light. */
+  --color-amber-50: color-mix(in oklab, var(--color-amber-500) 10%, transparent);
+  --color-blue-50: color-mix(in oklab, var(--color-blue-500) 10%, transparent);
+  --color-gray-50: color-mix(in oklab, var(--color-gray-500) 10%, transparent);
+  --color-amber-100: color-mix(in oklab, var(--color-amber-500) 15%, transparent);
+  --color-blue-100: color-mix(in oklab, var(--color-blue-500) 15%, transparent);
+  --color-emerald-100: color-mix(in oklab, var(--color-emerald-500) 15%, transparent);
+  --color-indigo-100: color-mix(in oklab, var(--color-indigo-500) 15%, transparent);
+  --color-orange-100: color-mix(in oklab, var(--color-orange-500) 15%, transparent);
+  --color-purple-100: color-mix(in oklab, var(--color-purple-500) 15%, transparent);
+  --color-rose-100: color-mix(in oklab, var(--color-rose-500) 15%, transparent);
+  --color-slate-100: color-mix(in oklab, var(--color-slate-500) 15%, transparent);
+  --color-teal-100: color-mix(in oklab, var(--color-teal-500) 15%, transparent);
+  --color-amber-600: var(--color-amber-300);
+  --color-amber-700: var(--color-amber-300);
+  --color-amber-800: var(--color-amber-300);
+  --color-blue-600: var(--color-blue-300);
+  --color-blue-800: var(--color-blue-300);
+  --color-emerald-600: var(--color-emerald-300);
+  --color-emerald-700: var(--color-emerald-300);
+  --color-gray-800: var(--color-gray-300);
+  --color-green-600: var(--color-green-300);
+  --color-green-700: var(--color-green-300);
+  --color-indigo-600: var(--color-indigo-300);
+  --color-orange-600: var(--color-orange-300);
+  --color-purple-600: var(--color-purple-300);
+  --color-red-600: var(--color-red-300);
+  --color-rose-600: var(--color-rose-300);
+  --color-slate-600: var(--color-slate-300);
+  --color-teal-600: var(--color-teal-300);
+}
+
+/* A panel or a picture dimmer painted with primary: it stays dark, and its text white, instead of inverting. */
+.dark .keep-dark {
+  --primary: var(--card);
+  --primary-foreground: var(--card-foreground);
 }
 
 @theme inline {

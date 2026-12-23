@@ -201,7 +201,7 @@ export function SearchOverlay({
       {/* Backdrop */}
       <div
         className={cn(
-          'fixed inset-0 z-[100] bg-foreground/50 backdrop-blur-sm transition-opacity duration-200',
+          'keep-dark fixed inset-0 z-[100] bg-primary/50 backdrop-blur-sm transition-opacity duration-200',
           visible ? 'opacity-100' : 'opacity-0'
         )}
         onClick={onClose}

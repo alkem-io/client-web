@@ -91,6 +91,7 @@ export function EmojiPicker({ onSelect, trigger, mode = 'insert' }: EmojiPickerP
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [side, setSide] = useState<'top' | 'bottom'>('top');
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const triggerRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const openedByPointer = useRef(false);
@@ -106,6 +107,7 @@ export function EmojiPicker({ onSelect, trigger, mode = 'insert' }: EmojiPickerP
       const below = window.innerHeight - trigger.bottom;
       setSide(above < PICKER_MAX_HEIGHT_PX + SCREEN_EDGE_MARGIN_PX && below > above ? 'bottom' : 'top');
     }
+    if (next) setTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
     setOpen(next);
     if (!next) setExpanded(false);
   };
@@ -196,6 +198,7 @@ export function EmojiPicker({ onSelect, trigger, mode = 'insert' }: EmojiPickerP
                 >
                   <EmojiPickerLib
                     onEmojiClick={handleEmojiClick}
+                    theme={theme}
                     emojiStyle={'native' as EmojiStyle}
                     autoFocusSearch={false}
                     lazyLoadEmojis={true}

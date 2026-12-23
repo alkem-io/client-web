@@ -68,10 +68,10 @@ export function SpaceCardIdentity({
             <div className="w-full h-full" style={backgroundGradient(space.avatarColor)} aria-hidden="true" />
           )}
           <div
-            className="absolute inset-0"
+            className="keep-dark absolute inset-0"
             style={{
               background:
-                'linear-gradient(to top, color-mix(in srgb, var(--foreground) 25%, transparent) 0%, transparent 50%)',
+                'linear-gradient(to top, color-mix(in srgb, var(--primary) 25%, transparent) 0%, transparent 50%)',
             }}
           />
         </div>
@@ -87,7 +87,7 @@ export function SpaceCardIdentity({
         {/* Member badge */}
         {space.isMember && (
           <div className="absolute top-3 left-4 z-[3]">
-            <output className="flex items-center gap-1 px-2 py-1 rounded-full bg-white text-primary text-badge">
+            <output className="flex items-center gap-1 px-2 py-1 rounded-full bg-card text-primary text-badge">
               <UserCheck aria-hidden="true" className="size-2.5" />
               <span>{t('crd-common:member')}</span>
             </output>
@@ -107,7 +107,7 @@ export function SpaceCardIdentity({
               className={cn(
                 'flex items-center gap-1 px-2 py-1 rounded-full backdrop-blur-sm text-badge',
                 space.isLocked || space.isPrivate
-                  ? 'bg-foreground/50 text-primary-foreground'
+                  ? 'keep-dark bg-primary/50 text-primary-foreground'
                   : 'bg-background/85 text-foreground'
               )}
             >

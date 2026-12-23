@@ -12,7 +12,7 @@ export function ForumBanner({ titleNode, subtitleNode, iconNode, className }: Fo
   return (
     <header
       className={cn(
-        'relative overflow-hidden rounded-xl bg-gradient-to-br from-primary to-primary/70 px-8 py-8 text-white',
+        'keep-dark relative overflow-hidden rounded-xl bg-gradient-to-br from-primary to-primary/70 px-8 py-8 text-white',
         className
       )}
     >

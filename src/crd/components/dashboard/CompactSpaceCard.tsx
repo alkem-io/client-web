@@ -79,8 +79,8 @@ export function CompactSpaceCard({
         {isPrivate && (
           <div
             role="img"
-            className="absolute top-2.5 right-2.5 flex items-center rounded-full p-1.5"
-            style={{ background: 'color-mix(in srgb, var(--foreground) 50%, transparent)' }}
+            className="keep-dark absolute top-2.5 right-2.5 flex items-center rounded-full p-1.5"
+            style={{ background: 'color-mix(in srgb, var(--primary) 50%, transparent)' }}
             aria-label={t('recentSpaces.private')}
           >
             <Lock size={12} className="text-primary-foreground" aria-hidden="true" />
@@ -89,8 +89,8 @@ export function CompactSpaceCard({
         {isHomeSpace && (
           <button
             type="button"
-            className="absolute top-2 left-2 rounded-full p-1.5 transition-colors hover:bg-white/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            style={{ background: 'color-mix(in srgb, var(--foreground) 50%, transparent)' }}
+            className="keep-dark absolute top-2 left-2 rounded-full p-1.5 transition-colors hover:bg-white/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            style={{ background: 'color-mix(in srgb, var(--primary) 50%, transparent)' }}
             onClick={e => {
               e.preventDefault();
               e.stopPropagation();

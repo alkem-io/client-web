@@ -41,7 +41,7 @@ export function MediaGalleryFeedGrid({ thumbnails, totalCount, onOpenAt, classNa
             alt={thumbnail.alternativeText ?? ''}
             className="w-full h-full object-cover transition-transform duration-500 group-hover/mg:scale-105"
           />
-          <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/mg:opacity-100 transition-opacity duration-200 bg-primary/40">
+          <div className="keep-dark absolute inset-0 flex items-center justify-center opacity-0 group-hover/mg:opacity-100 transition-opacity duration-200 bg-primary/40">
             <span className="inline-flex items-center justify-center rounded-md bg-secondary text-secondary-foreground shadow-lg h-8 px-3 text-caption font-semibold">
               {t('mediaGallery.openImage')}
             </span>
@@ -58,7 +58,7 @@ export function MediaGalleryFeedGrid({ thumbnails, totalCount, onOpenAt, classNa
           aria-label={t('mediaGallery.more', { count: moreCount })}
         >
           <img src={fileImageSize(overflowThumbnail.url, 'card')} alt="" className="w-full h-full object-cover" />
-          <div className="absolute inset-0 flex items-center justify-center bg-primary/60 backdrop-blur-[2px]">
+          <div className="keep-dark absolute inset-0 flex items-center justify-center bg-primary/60 backdrop-blur-[2px]">
             <span className="text-white font-bold text-subsection-title">
               {t('mediaGallery.more', { count: moreCount })}
             </span>

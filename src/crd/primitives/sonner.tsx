@@ -12,15 +12,22 @@ const CLOSE_BUTTON_TOP_RIGHT = {
   '--toast-close-button-transform': 'translate(35%, -35%)',
 } as CSSProperties;
 
+// For the same reason the dark colours are important, which does outrank an unlayered rule. The light
+// toast keeps sonner's own colours.
+const DARK_SURFACE =
+  'dark:[--normal-bg:var(--popover)]! dark:[--normal-text:var(--popover-foreground)]! dark:[--normal-border:var(--border)]!';
+
 const Toaster = ({ style, toastOptions, ...props }: ToasterProps) => (
   <Sonner
     theme="light"
     closeButton={true}
-    className="toaster group [--normal-bg:var(--popover)] [--normal-text:var(--popover-foreground)] [--normal-border:var(--border)]"
+    className={`toaster group ${DARK_SURFACE}`}
     style={{ ...CLOSE_BUTTON_TOP_RIGHT, ...style }}
     toastOptions={{
       ...toastOptions,
       classNames: {
+        description: 'dark:text-popover-foreground!',
+        closeButton: 'dark:hover:border-border! dark:hover:bg-muted!',
         error: '!border-l-4 !border-l-destructive',
         success: '!border-l-4 !border-l-success',
         warning: '!border-l-4 !border-l-warning',

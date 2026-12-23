@@ -87,7 +87,7 @@ export const ExcalidrawEditorBinding = ({
     <div className="relative h-full grow">
       <Suspense fallback={<Loading />}>
         {loading && (
-          <div className="absolute inset-0 z-[1302] bg-white">
+          <div className="absolute inset-0 z-[1302] bg-card">
             <Loading text={t('pages.whiteboard.loadingScene')} />
           </div>
         )}

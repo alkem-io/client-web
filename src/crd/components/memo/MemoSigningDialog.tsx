@@ -256,7 +256,7 @@ function SuccessHeader() {
       <div aria-hidden="true" className="absolute inset-x-0 top-0 h-28 bg-primary/5 blur-3xl" />
       <div
         data-testid="memo-signing-success-mark"
-        className="relative mx-auto flex size-20 animate-in items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg duration-500 zoom-in-50 motion-reduce:animate-none"
+        className="relative mx-auto flex size-20 animate-in items-center justify-center rounded-full bg-emerald-600 text-white dark:text-emerald-950 shadow-lg duration-500 zoom-in-50 motion-reduce:animate-none"
       >
         <BadgeCheck aria-hidden="true" className="size-10" />
       </div>

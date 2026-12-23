@@ -1,6 +1,6 @@
 import type { CSSProperties, Ref } from 'react';
 import { Link as ReactRouterLink, type LinkProps as ReactRouterLinkProps } from 'react-router-dom';
-import { resolveColor, resolveSx } from '@/core/ui/typography/sx';
+import { resolveSx } from '@/core/ui/typography/sx';
 import { isAbsoluteUrl, normalizeLink } from '@/core/utils/links';
 import { useUrlBase } from './UrlBase';
 
@@ -17,7 +17,7 @@ export interface RouterLinkProps extends Omit<ReactRouterLinkProps, 'target'> {
 }
 
 // MUI `Link` defaults: primary palette colour + `underline="always"`.
-const LINK_COLOR = resolveColor('primary.main');
+const LINK_COLOR = 'var(--primary)';
 
 /**
  * Constructs a link choosing between a native anchor and ReactRouter Link.
