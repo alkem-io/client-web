@@ -122,6 +122,18 @@ describe('dark palette', () => {
     expect(contrast('rgba(255, 255, 255, 1)', [token(ground), fade('destructive', 60)])).toBeGreaterThanOrEqual(4.5);
   });
 
+  test('a destructive menu item is readable while focused', () => {
+    // Drawn as `text-destructive` on `focus:bg-destructive/10` over the menu.
+    expect(contrast(token('destructive'), [token('popover'), fade('destructive', 10)])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('icons are readable on the header pill over a white banner', () => {
+    // The pill is `dark:bg-background/95` over the banner picture.
+    expect(
+      contrast(token('muted-foreground'), ['rgba(255, 255, 255, 1)', fade('background', 95)])
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
   test.each(GROUNDS)('the focus ring stands out on %s', ground => {
     // Drawn as `ring-ring/50`.
     expect(contrast(fade('ring', 50), [token(ground)])).toBeGreaterThanOrEqual(3);

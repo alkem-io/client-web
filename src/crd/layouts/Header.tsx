@@ -167,7 +167,7 @@ export function Header({
   const isTransparent = overlayBanner && !scrolledPastBanner;
   // Only the pill's paint toggles; its padding is always on (see the groups below) so the
   // header contents never move on a banner-overlay / scroll transition.
-  const pillClasses = isTransparent ? 'bg-white/75 dark:bg-black/40 backdrop-blur-md rounded-lg' : undefined;
+  const pillClasses = isTransparent ? 'bg-white/75 dark:bg-background/95 backdrop-blur-md rounded-lg' : undefined;
 
   return (
     <header
