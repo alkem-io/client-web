@@ -18,6 +18,12 @@ const HS = 'hs.test';
 const roomId = '019435a6-8be3-7d28-a5f2-b05f03f76455';
 const matrixRoomId = `!${roomId}:${HS}`;
 
+const noReceipts = {
+  loadMembersIfNeeded: () => Promise.resolve(true),
+  getJoinedMembers: (): { userId: string }[] => [],
+  getEventReadUpTo: (_userId: string): string | null => null,
+};
+
 // A room holding `total` text events, of which the newest `live` are loaded;
 // scrollback loads older ones and, like Synapse, drops the token at the start of the room.
 const makeClient = (total: number, live: number) => {
@@ -35,6 +41,7 @@ const makeClient = (total: number, live: number) => {
     roomId: matrixRoomId,
     oldState: { paginationToken: loadedFrom > 0 ? 'older' : (null as string | null) },
     getLiveTimeline: () => timeline,
+    ...noReceipts,
   };
   const scrollback = vi.fn(async (_room: unknown, limit: number) => {
     loadedFrom = Math.max(0, loadedFrom - limit);
@@ -566,6 +573,7 @@ describe('useConversationTimeline', () => {
     harness.client = {
       ...client,
       getRoom: () => ({
+        ...noReceipts,
         roomId: matrixRoomId,
         oldState: { paginationToken: null },
         getLiveTimeline: () => ({ getEvents: () => events }),
@@ -592,6 +600,7 @@ describe('useConversationTimeline', () => {
     harness.client = {
       ...client,
       getRoom: () => ({
+        ...noReceipts,
         roomId: matrixRoomId,
         oldState: { paginationToken: null },
         getLiveTimeline: () => ({ getEvents: () => [ring] }),
@@ -629,6 +638,7 @@ describe('useConversationTimeline', () => {
     harness.client = {
       ...client,
       getRoom: () => ({
+        ...noReceipts,
         roomId: matrixRoomId,
         oldState: { paginationToken: null },
         getLiveTimeline: () => ({ getEvents: () => [ring] }),
@@ -661,6 +671,7 @@ describe('useConversationTimeline', () => {
     harness.client = {
       ...client,
       getRoom: () => ({
+        ...noReceipts,
         roomId: matrixRoomId,
         oldState: { paginationToken: null },
         getLiveTimeline: () => ({ getEvents: () => [ring] }),
@@ -678,6 +689,68 @@ describe('useConversationTimeline', () => {
     expect(result.current.isLoading).toBe(false);
     expect(client.on.mock.calls.length).toBe(subscriptions);
     harness.callsShown = false;
+  });
+
+  it('follows the receipts of the open room only, and stops when the conversation closes', async () => {
+    const { client, room } = makeClient(2, 2);
+    for (const event of room.getLiveTimeline().getEvents()) event.getSender = () => `@me:${HS}`;
+    let readUpTo: string | null = null;
+    room.getJoinedMembers = () => [{ userId: `@me:${HS}` }, { userId: `@a:${HS}` }];
+    room.getEventReadUpTo = userId => (userId === `@a:${HS}` ? readUpTo : '$1');
+    harness.client = client;
+    const { result, unmount } = renderHook(() => useConversationTimeline(roomId, false));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.seenBy).toBeUndefined();
+
+    const onReceipt = client.on.mock.calls.find(([name]) => name === 'Room.receipt')?.[1];
+    readUpTo = '$0';
+    // The client appends the room to every room event it passes on.
+    const otherRoom = { roomId: '!other:hs.test' };
+    act(() => onReceipt({}, otherRoom, otherRoom));
+    expect(result.current.seenBy).toBeUndefined();
+    act(() => onReceipt({}, room, room));
+    expect(result.current.seenBy).toEqual({ messageId: '$0', readerIds: [`@a:${HS}`] });
+
+    unmount();
+    expect(client.removeListener).toHaveBeenCalledWith('Room.receipt', onReceipt);
+  });
+
+  it('counts a reader sync did not name once the members have loaded, and goes on without them when that fails', async () => {
+    const { client, room } = makeClient(1, 1);
+    room.getLiveTimeline().getEvents()[0].getSender = () => `@me:${HS}`;
+    room.getEventReadUpTo = userId => (userId === `@a:${HS}` ? '$0' : null);
+    let loadMembers = () => {};
+    room.loadMembersIfNeeded = () =>
+      new Promise(resolve => {
+        loadMembers = () => {
+          room.getJoinedMembers = () => [{ userId: `@a:${HS}` }];
+          resolve(true);
+        };
+      });
+    harness.client = client;
+    const { result, unmount } = renderHook(() => useConversationTimeline(roomId, true));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.seenBy).toBeUndefined();
+    await act(async () => loadMembers());
+    expect(result.current.seenBy).toEqual({ messageId: '$0', readerIds: [`@a:${HS}`] });
+    unmount();
+
+    room.loadMembersIfNeeded = () => Promise.reject(new Error('offline'));
+    const failed = renderHook(() => useConversationTimeline(roomId, true));
+    await waitFor(() => expect(failed.result.current.isLoading).toBe(false));
+    expect(failed.result.current.messages).toHaveLength(1);
+    expect(failed.result.current.error).toBeUndefined();
+  });
+
+  it('does not follow receipts on demand', async () => {
+    const { client } = makeClient(1, 1);
+    harness.client = { ...client, createMessagesRequest: vi.fn().mockResolvedValue({ chunk: [] }) };
+    const { result, unmount } = renderHook(() => useConversationTimeline(roomId, false, true));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.messages).toHaveLength(1);
+    expect(result.current.seenBy).toBeUndefined();
+    expect(client.on.mock.calls.map(([name]) => name)).not.toContain('Room.receipt');
+    unmount();
   });
 
   it('does nothing without an opened conversation or without a Matrix session', () => {

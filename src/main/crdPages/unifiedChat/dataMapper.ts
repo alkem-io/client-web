@@ -188,6 +188,10 @@ type MessageOptions = {
   loadedMessages: ReadonlyMap<string, ConversationMessage>;
   /** Excerpts of parents that are not loaded; `null` while one is still being looked up. */
   replyPreviews?: ReadonlyMap<string, ReplyPreview | null>;
+  /** The one message to show as seen, and who read it. */
+  seenBy?: { messageId: string; readerNames: string[] };
+  /** A group names the readers of a seen message. */
+  isGroup?: boolean;
 };
 
 /** Quote a loaded parent first, then use an authorized room-context excerpt. */
@@ -243,6 +247,10 @@ export const mapMessageToChatMessage = (message: ConversationMessage, options: M
   replyTo: replyToOf(message, options),
   editedAtMs: message.editedAt,
   deleted: message.deleted,
+  seen:
+    options.seenBy?.messageId === message.id
+      ? { readerNames: options.isGroup ? options.seenBy.readerNames : undefined }
+      : undefined,
 });
 
 /** Sentinel id for the synthetic Guidance introduction message. */

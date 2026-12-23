@@ -6,6 +6,7 @@ import { useConversationMessages } from './useConversationMessages';
 
 const fixture = vi.hoisted(() => ({
   messages: [] as ReturnType<typeof projectMessages>,
+  seenBy: undefined as { messageId: string; readerIds: string[] } | undefined,
   resolver: vi.fn(),
   authedRequest: vi.fn(),
 }));
@@ -14,7 +15,12 @@ vi.mock('@/core/matrix/activeClient', () => ({
 }));
 vi.mock('@apollo/client', () => ({ useApolloClient: () => ({ query: fixture.resolver }) }));
 vi.mock('./matrix/useConversationTimeline', () => ({
-  useConversationTimeline: () => ({ messages: fixture.messages, readUpToEventId: '$image', isLoading: false }),
+  useConversationTimeline: () => ({
+    messages: fixture.messages,
+    readUpToEventId: '$image',
+    seenBy: fixture.seenBy,
+    isLoading: false,
+  }),
 }));
 vi.mock('./matrix/useActorProfiles', () => ({ useActorProfiles: () => new Map() }));
 
@@ -49,13 +55,18 @@ const media = () =>
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  fixture.seenBy = undefined;
   fixture.resolver.mockReset();
   fixture.authedRequest.mockReset();
 });
 
 describe('thread order', () => {
   it("keeps a message being sent after the messages before it when this device's clock is behind", () => {
-    const text = (eventId: string, timestamp: number, extra: { txnId?: string; pending?: boolean } = {}) => ({
+    const text = (
+      eventId: string,
+      timestamp: number,
+      extra: { txnId?: string; pending?: boolean; unsynced?: boolean } = {}
+    ) => ({
       eventId,
       ...extra,
       type: 'm.room.message',
@@ -65,11 +76,29 @@ describe('thread order', () => {
     });
     // The timeline's order: the echo is last, and carries this device's time, two minutes behind the server's.
     fixture.messages = projectMessages(
-      [text('$first', 1_000_000), text('$second', 1_060_000), text('~local', 940_000, { txnId: 'txn', pending: true })],
+      [
+        text('$first', 1_000_000),
+        text('$second', 1_060_000),
+        text('~local', 940_000, { txnId: 'txn', pending: true, unsynced: true }),
+      ],
       'matrix.example'
     );
     const { result } = renderHook(() => useConversationMessages(conversation));
     expect(result.current.messages.map(message => message.id)).toEqual(['$first', '$second', '~local']);
+  });
+
+  it('puts an older message that synced after a sent one before it, by the server time', () => {
+    const text = (eventId: string, timestamp: number) => ({
+      eventId,
+      type: 'm.room.message',
+      sender: '@alice:matrix.example',
+      timestamp,
+      content: { msgtype: 'm.text', body: eventId },
+    });
+    // The timeline's order: our message stays where it was sent, the other's older one arrived after it.
+    fixture.messages = projectMessages([text('$ours', 1_060_000), text('$theirs', 1_000_000)], 'matrix.example');
+    const { result } = renderHook(() => useConversationMessages(conversation));
+    expect(result.current.messages.map(message => message.id)).toEqual(['$theirs', '$ours']);
   });
 });
 
@@ -130,5 +159,23 @@ describe('native conversation attachment integration', () => {
     );
     expect(result.current.messages[0].attachments[0].retryKey).toBe(1);
     expect(fixture.resolver).not.toHaveBeenCalled();
+  });
+});
+
+describe('who has seen the newest read message', () => {
+  const withBob = {
+    ...conversation,
+    members: [...conversation.members, { id: 'bob', displayName: 'Bob', presence: 'unknown' as const }],
+  };
+
+  it('names the readers who are current members', () => {
+    fixture.messages = media();
+    fixture.seenBy = { messageId: '$image', readerIds: ['@bob:matrix.example', '@gone:matrix.example'] };
+    const { result, rerender } = renderHook(() => useConversationMessages(withBob));
+    expect(result.current.seenBy).toEqual({ messageId: '$image', readerNames: ['Bob'] });
+
+    fixture.seenBy = { messageId: '$image', readerIds: ['@gone:matrix.example'] };
+    rerender();
+    expect(result.current.seenBy).toBeUndefined();
   });
 });

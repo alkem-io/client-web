@@ -1,5 +1,13 @@
 import { act, renderHook } from '@testing-library/react';
-import { ClientEvent, createClient, EventType, MatrixEvent, NotificationCountType, Room } from 'matrix-js-sdk';
+import {
+  ClientEvent,
+  createClient,
+  EventType,
+  MatrixEvent,
+  NotificationCountType,
+  Room,
+  RoomStateEvent,
+} from 'matrix-js-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ActorType } from '@/core/apollo/generated/graphql-schema';
 import { setActiveClient, setSessionEstablishing } from '@/core/matrix/activeClient';
@@ -106,6 +114,34 @@ describe('useUnifiedConversations', () => {
     expect(result.current.conversations).toMatchObject([
       { id: groupId, roomId: groupId, displayName: 'New conversation' },
     ]);
+  });
+
+  it('lists the members of a room that load after sync', async () => {
+    const client = makeClient();
+    const room = new Room(`!${groupId}:test.example`, client, me, { lazyLoadMembers: true });
+    client.reEmitter.reEmit(room, [RoomStateEvent.Update]);
+    room.updateMyMembership('join');
+    client.store.storeRoom(room);
+    vi.spyOn(client, 'members').mockResolvedValue({
+      chunk: [
+        {
+          type: EventType.RoomMember,
+          event_id: '$member',
+          room_id: room.roomId,
+          state_key: matrixPeer,
+          sender: matrixPeer,
+          origin_server_ts: at,
+          content: { membership: 'join', displayname: 'Morgan' },
+        },
+      ],
+    } as never);
+    setActiveClient(client);
+    const { result } = renderHook(useUnifiedConversations);
+    expect(result.current.conversations[0].members).toEqual([]);
+
+    await act(() => room.loadMembersIfNeeded());
+
+    expect(result.current.conversations[0].members).toMatchObject([{ id: peer, displayName: 'Morgan' }]);
   });
 
   it('lists joined native rooms and updates direct identity, previews and badges from sync', () => {

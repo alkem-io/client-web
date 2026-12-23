@@ -141,6 +141,10 @@
     "cancel": "Cancel",
     "deleted": "Message deleted"
   },
+  "seen": {
+    "label": "Seen",
+    "by": "Seen by {{names}}"
+  },
   "sendConfirmation": {
     "title": "Message sent",
     "description": "Your message has been sent as a private chat.",

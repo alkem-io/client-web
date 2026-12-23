@@ -180,6 +180,7 @@ export const UnifiedChatPanelConnector = ({
     messages: rawMessages,
     replyPreviews,
     readUpToEventId,
+    seenBy,
     isLoading: messagesLoading,
     hasOlder,
     canSeekOlder,
@@ -367,7 +368,13 @@ export const UnifiedChatPanelConnector = ({
   const shownMessages = rawMessages.map(message => (deletingIds.has(message.id) ? asDeleted(message) : message));
   const loadedMessages = new Map(shownMessages.map(message => [message.id, message]));
   let chatMessages = shownMessages.map(message =>
-    mapMessageToChatMessage(message, { currentUserId, loadedMessages, replyPreviews })
+    mapMessageToChatMessage(message, {
+      currentUserId,
+      loadedMessages,
+      replyPreviews,
+      seenBy,
+      isGroup: selectedConversation?.isGroup,
+    })
   );
   if (isGuidanceThread && selectedConversation) {
     const vcMember = selectedConversation.members.find(member => member.id === guidanceVcId);

@@ -29,6 +29,8 @@ type RawEvent = {
   readonly txnId?: string;
   /** An event of ours still being sent: `eventId` is temporary, so nothing may be aimed at it. */
   readonly pending?: boolean;
+  /** An event of ours that sync has not delivered back yet: `timestamp` is this device's time, not the server's. */
+  readonly unsynced?: boolean;
   readonly type: string;
   readonly sender: string;
   readonly timestamp: number;
@@ -71,6 +73,8 @@ type ParsedMessage = {
   readonly txnId?: string;
   /** Still being sent: `eventId` is temporary until the server answers. */
   readonly pending?: boolean;
+  /** Not delivered back by sync yet: `timestamp` is this device's time. */
+  readonly unsynced?: boolean;
   readonly body: string;
   /** The root of the thread this message belongs to (`m.thread`). */
   readonly threadRoot?: string;
@@ -112,6 +116,15 @@ type EntryOptions = {
   /** The time a ring's outcome is judged at. */
   readonly now?: number;
 };
+
+type Timed = { readonly timestamp: number; readonly unsynced?: boolean };
+
+/**
+ * Oldest first by the server's time. An event of ours that sync has not delivered back is the newest there is
+ * and carries this device's time, so it goes last whatever that time says.
+ */
+const byServerTime = (a: Timed, b: Timed): number =>
+  Number(a.unsynced ?? false) - Number(b.unsynced ?? false) || (a.unsynced ? 0 : a.timestamp - b.timestamp);
 
 const isMessageLike = (type: string): boolean => type === EVENT_MESSAGE || type === EVENT_STICKER;
 
@@ -466,6 +479,7 @@ const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | unde
     eventId: event.eventId,
     txnId: event.txnId,
     ...(event.pending ? { pending: true } : {}),
+    ...(event.unsynced ? { unsynced: true } : {}),
     body,
     timestamp: event.timestamp,
     sender: event.sender,
@@ -526,6 +540,7 @@ const newestEntryId = (
 export type { MediaRef, ParsedCall, ParsedMessage, ParsedReaction, RawEvent, RingingRing };
 export {
   actorIdOf,
+  byServerTime,
   callOf,
   EVENT_MESSAGE,
   EVENT_REACTION,

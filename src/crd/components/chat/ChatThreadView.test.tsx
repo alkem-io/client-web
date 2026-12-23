@@ -727,3 +727,25 @@ describe('ChatThreadView — a message being sent', () => {
     expect(sent).toBe(row);
   });
 });
+
+describe('ChatThreadView — seen', () => {
+  test('the thread shows one seen label, which moves down when a newer message is read', () => {
+    const messages = [
+      msg(at(14, 9, 0), { content: 'first', isOwn: true }),
+      msg(at(14, 9, 1), { content: 'theirs' }),
+      msg(at(14, 9, 2), { content: 'second', isOwn: true }),
+    ];
+    const threadSeenAt = (content: string) => (
+      <ChatThreadView
+        conversation={direct}
+        messages={messages.map(message => (message.content === content ? { ...message, seen: {} } : message))}
+        messagesLoading={false}
+      />
+    );
+    const { rerender } = render(threadSeenAt('first'));
+    expect(rowFor('first')).toContainElement(screen.getByText('seen.label'));
+
+    rerender(threadSeenAt('second'));
+    expect(rowFor('second')).toContainElement(screen.getByText('seen.label'));
+  });
+});
