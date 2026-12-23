@@ -35,22 +35,22 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
   const loadMedia = client
     ? (id: string, signal: AbortSignal, rendition?: 'screen') => downloadNativeRoomMedia(client, id, signal, rendition)
     : undefined;
-  const messages = parsed
-    .map(message => {
-      const mapped = toConversationMessage(message, {
-        members,
-        otherProfiles,
-        mentionProfiles,
-        attachmentBucketId: conversation?.attachmentBucketId,
-      });
-      return {
-        ...mapped,
-        attachments: mapped.attachments.map(attachment =>
-          attachment.url && !attachment.mimeType?.startsWith('image/') ? attachment : { ...attachment, load: loadMedia }
-        ),
-      };
-    })
-    .sort((a, b) => a.timestamp - b.timestamp);
+  // The timeline's order is the thread's order. A message of ours carries this device's time until sync delivers it,
+  // so ordering by time would place it above earlier messages on a device whose clock is behind.
+  const messages = parsed.map(message => {
+    const mapped = toConversationMessage(message, {
+      members,
+      otherProfiles,
+      mentionProfiles,
+      attachmentBucketId: conversation?.attachmentBucketId,
+    });
+    return {
+      ...mapped,
+      attachments: mapped.attachments.map(attachment =>
+        attachment.url && !attachment.mimeType?.startsWith('image/') ? attachment : { ...attachment, load: loadMedia }
+      ),
+    };
+  });
 
   return {
     messages: useAttachmentReadiness(messages, conversation?.roomId),
