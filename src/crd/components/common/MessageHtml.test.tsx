@@ -76,6 +76,19 @@ describe('MessageHtml mentions', () => {
     expect(screen.getByRole('link', { name: 'docs' })).toHaveAttribute('target', '_blank');
   });
 
+  test('where the page must not be left, links and chips to this site show as text', () => {
+    const { container } = render(
+      <MessageHtml
+        html={`${pill} see <a href="${window.location.origin}/space">space</a> and <a href="https://x.test/docs">docs</a>`}
+        mentions={{ [ANN]: { name: 'Ann Now', href: '/user/ann' } }}
+        newTabLinks="externalElseText"
+      />
+    );
+
+    expect(container).toHaveTextContent('@Ann Now see space and docs');
+    expect(screen.getAllByRole('link')).toEqual([screen.getByRole('link', { name: 'docs' })]);
+  });
+
   test('as text, a line break is a space', () => {
     const { container } = render(<MessageHtml html={'first<br>second'} linksAsText={true} />);
 

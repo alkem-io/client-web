@@ -36,8 +36,11 @@ const sanitizeSchema = {
   },
 };
 
-/** `all`: every web link, wherever it points. `external`: web links to another origin only. */
-export type NewTabLinks = 'all' | 'external';
+/**
+ * `all`: every web link, wherever it points. `external`: web links to another origin only.
+ * `externalElseText`: as `external`, and a link to this origin shows as text, for a page that must not be left.
+ */
+export type NewTabLinks = 'all' | 'external' | 'externalElseText';
 
 export type MarkdownContentProps = {
   /** Raw markdown string — rendered via react-markdown, not dangerouslySetInnerHTML */
@@ -148,17 +151,26 @@ export function MarkdownContent({
   );
 }
 
-export function opensInNewTab(href: string | undefined, newTabLinks: NewTabLinks): boolean {
+/** The origin a web link leads to; none for a link that is not one. */
+function webOriginOf(href: string | undefined): string | undefined {
   // An in-page reference, such as a GFM footnote, must move within this page.
-  if (!href || href.startsWith('#')) return false;
+  if (!href || href.startsWith('#')) return undefined;
   let url: URL;
   try {
     url = new URL(href, window.location.href);
   } catch {
-    return false;
+    return undefined;
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
-  return newTabLinks === 'all' || url.origin !== window.location.origin;
+  return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : undefined;
+}
+
+export function opensInNewTab(href: string | undefined, newTabLinks: NewTabLinks): boolean {
+  const origin = webOriginOf(href);
+  return origin !== undefined && (newTabLinks === 'all' || origin !== window.location.origin);
+}
+
+export function showsAsText(href: string | undefined, newTabLinks: NewTabLinks): boolean {
+  return newTabLinks === 'externalElseText' && webOriginOf(href) === window.location.origin;
 }
 
 // Built once per mode: react-markdown uses these as component types, so a new function
@@ -167,9 +179,15 @@ const buildComponents = (mode: NewTabLinks | undefined, imagesAsLinks: boolean):
   // `node` is the hast node react-markdown passes alongside DOM props; pluck it off so it never
   // reaches the DOM. The sanitize schema has already stripped any authored `target`, so the
   // decision here is the only one.
-  const Link: Components['a'] = ({ node: _node, ...props }) => (
-    <a {...props} {...(mode && opensInNewTab(props.href, mode) && { target: '_blank', rel: 'noopener noreferrer' })} />
-  );
+  const Link: Components['a'] = ({ node: _node, ...props }) =>
+    mode && showsAsText(props.href, mode) ? (
+      <span>{props.children}</span>
+    ) : (
+      <a
+        {...props}
+        {...(mode && opensInNewTab(props.href, mode) && { target: '_blank', rel: 'noopener noreferrer' })}
+      />
+    );
   return {
     iframe: IframeRenderer,
     ...(mode && { a: Link }),
@@ -181,7 +199,12 @@ const buildPair = (mode: NewTabLinks | undefined) => ({
   images: buildComponents(mode, false),
   imagesAsLinks: buildComponents(mode, true),
 });
-const COMPONENTS = { none: buildPair(undefined), all: buildPair('all'), external: buildPair('external') };
+const COMPONENTS = {
+  none: buildPair(undefined),
+  all: buildPair('all'),
+  external: buildPair('external'),
+  externalElseText: buildPair('externalElseText'),
+};
 
 // Iframe rendering branches on the authored width/height attributes:
 //   1. Both pixel (e.g. pasted Figma `width="800" height="450"`) — passthrough so the iframe
