@@ -4,12 +4,10 @@ import { useEffect, useState } from 'react';
 export function useElapsedTime(startedAt: number | undefined): string {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    if (startedAt === undefined) {
-      return;
-    }
+    // Also while the start is unknown: one that turns up later is then measured from the present, not from mounting.
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, [startedAt]);
+  }, []);
 
   if (startedAt === undefined) {
     return '';

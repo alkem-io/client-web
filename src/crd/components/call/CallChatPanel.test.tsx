@@ -38,6 +38,21 @@ describe('CallChatPanel', () => {
     expect(screen.getByRole('button', { name: 'Back to call' })).toHaveTextContent(/^Back to call$/);
   });
 
+  test('a start that turns up later is measured from the present', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 23, 12, 0, 0) });
+    const ui = (startedAt?: number) => (
+      <CallChatPanel {...baseProps} onBackToCall={vi.fn()} startedAt={startedAt}>
+        <p>thread</p>
+      </CallChatPanel>
+    );
+    const { rerender } = render(ui());
+    act(() => {
+      vi.advanceTimersByTime(5 * 60_000);
+    });
+    rerender(ui(new Date(2026, 11, 23, 12, 1, 0).getTime()));
+    expect(screen.getByRole('button', { name: /Back to call/ })).toHaveTextContent('04:00');
+  });
+
   test('takes focus each time it is shown, and hidden keeps its content but stops a playing video', () => {
     const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
     const ui = (open: boolean) => (
