@@ -1,5 +1,5 @@
 import { ChevronLeft } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useElapsedTime } from '@/crd/hooks/useElapsedTime';
 
 type CallChatPanelProps = {
@@ -15,15 +15,20 @@ type CallChatPanelProps = {
 
 /**
  * The chat of a call, for the `sidePanel` of `CallOverlay`: a column beside the call from `md` up. On a narrower
- * window there is no room for both, so it covers the call, under a bar that leads back to it.
+ * window there is no room for both, so it covers the call, under a bar that leads back to it. Takes focus when shown.
  */
 export function CallChatPanel({ label, backToCallLabel, onBackToCall, startedAt, children }: CallChatPanelProps) {
   const elapsed = useElapsedTime(startedAt);
+  const panelRef = useRef<HTMLElement>(null);
+  // The panel and not its composer: that may still be loading, and would raise a phone's keyboard over the messages.
+  useEffect(() => panelRef.current?.focus(), []);
   return (
     <section
+      ref={panelRef}
+      tabIndex={-1}
       aria-label={label}
       data-testid="call-chat-panel"
-      className="absolute inset-0 z-10 flex flex-col bg-background md:static md:w-[360px] md:shrink-0 md:border-l md:border-border"
+      className="absolute inset-0 z-10 flex flex-col bg-background outline-none md:static md:w-[360px] md:shrink-0 md:border-l md:border-border"
     >
       <button
         type="button"

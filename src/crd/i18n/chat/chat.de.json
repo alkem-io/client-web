@@ -189,6 +189,10 @@
     "close": "Anruf schließen",
     "license": "Open-Source-Lizenz",
     "opensInNewTab": "öffnet in einem neuen Tab",
+    "chat": {
+      "backToCall": "Zurück zum Anruf",
+      "newMessages": "Neue Nachrichten"
+    },
     "leaveConfirm": {
       "title": "Anruf verlassen?",
       "description": "Du verlässt den Anruf. Die anderen können ohne dich weitermachen.",

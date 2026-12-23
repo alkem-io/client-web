@@ -189,6 +189,10 @@
     "close": "Fermer l’appel",
     "license": "Licence open source",
     "opensInNewTab": "ouvre un nouvel onglet",
+    "chat": {
+      "backToCall": "Retour à l’appel",
+      "newMessages": "Nouveaux messages"
+    },
     "leaveConfirm": {
       "title": "Quitter l’appel ?",
       "description": "Vous allez quitter l’appel. Les autres peuvent continuer sans vous.",

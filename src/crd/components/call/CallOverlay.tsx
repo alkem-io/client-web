@@ -1,6 +1,8 @@
 import { ExternalLinkIcon, XIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
+import { useMediaQuery } from '@/crd/hooks/useMediaQuery';
+import { useVisibleViewportArea } from '@/crd/hooks/useVisibleViewportArea';
 import { OverlayLayerContext } from '@/crd/lib/overlayLayer';
 import { Dialog, DialogContentRaw, DialogOverlay, DialogPortal, DialogTitle } from '@/crd/primitives/dialog';
 
@@ -34,6 +36,8 @@ type CallOverlayProps = CallOverlayLicenseLink & {
   closeLabel: string;
   /** The close button or Escape; the consumer decides whether to confirm first. */
   onRequestClose: () => void;
+  /** Set while Escape has something to close before the call itself: it then does this instead. */
+  onEscape?: () => void;
   /** Shown above the overlay when closing needs a confirmation. */
   confirm?: CallOverlayConfirm;
   /** Controls shown in the top bar, just before close. */
@@ -54,6 +58,7 @@ export function CallOverlay({
   label,
   closeLabel,
   onRequestClose,
+  onEscape,
   licenseHref,
   licenseLabel,
   licenseNewTabLabel,
@@ -62,13 +67,18 @@ export function CallOverlay({
   sidePanel,
   children,
 }: CallOverlayProps) {
+  // Below `md` the window is full screen and the side panel covers the call: follow the visible area so the
+  // panel's composer stays above the on-screen keyboard.
+  const isFullScreen = useMediaQuery('(max-width: 767px)');
+  const visibleArea = useVisibleViewportArea(open && isFullScreen && Boolean(sidePanel));
   return (
     <>
       <Dialog
         open={open}
         onOpenChange={next => {
+          // Only Escape gets here: a press outside is ignored, and the close button asks by itself.
           if (!next) {
-            onRequestClose();
+            (onEscape ?? onRequestClose)();
           }
         }}
       >
@@ -78,6 +88,7 @@ export function CallOverlay({
             aria-describedby={undefined}
             data-testid="call-overlay"
             onInteractOutside={event => event.preventDefault()}
+            style={visibleArea ? { ...visibleArea, bottom: 'auto' } : undefined}
             className="fixed inset-0 z-[80] flex flex-col overflow-hidden bg-background md:inset-auto md:top-1/2 md:left-1/2 md:h-[90vh] md:w-[90vw] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:border md:border-border md:shadow-lg"
           >
             <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-3">

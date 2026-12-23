@@ -16,16 +16,18 @@ type FakeMembership = {
   sender: string;
   deviceId: string;
   expiresAt: number;
+  createdTs(): number;
   isExpired(): boolean;
   getMsUntilExpiry(): number;
 };
 
-const membership = (sender: string, deviceId: string, ttlMs: number): FakeMembership => {
+const membership = (sender: string, deviceId: string, ttlMs: number, createdTs = 1_000): FakeMembership => {
   const expiresAt = Date.now() + ttlMs;
   return {
     sender,
     deviceId,
     expiresAt,
+    createdTs: () => createdTs,
     isExpired: () => Date.now() >= expiresAt,
     getMsUntilExpiry: () => expiresAt - Date.now(),
   };
@@ -68,6 +70,7 @@ describe('useRoomCallSession', () => {
     expect(result.current).toEqual({
       participants: ['@ann:hs'],
       participantCount: 1,
+      startedTs: 1_000,
       isJoinedOnThisDevice: false,
       isJoinedHere: false,
     });
@@ -93,6 +96,17 @@ describe('useRoomCallSession', () => {
 
     act(() => session.setMemberships([]));
     expect(result.current.participantCount).toBe(0);
+  });
+
+  it('tells when the call started: when the earliest of those in it joined', () => {
+    const session = new FakeSession();
+    session.memberships = [membership('@ann:hs', 'A1', 60_000, 5_000), membership('@bob:hs', 'B1', 60_000, 3_000)];
+    harness.client = makeClient(session);
+    const { result } = renderHook(() => useRoomCallSession(ROOM));
+    expect(result.current.startedTs).toBe(3_000);
+
+    act(() => session.setMemberships([]));
+    expect(result.current.startedTs).toBeUndefined();
   });
 
   it('drops a membership when it expires, without any event', () => {

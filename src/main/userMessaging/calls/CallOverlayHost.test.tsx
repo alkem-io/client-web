@@ -51,13 +51,45 @@ vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => harness.cl
 vi.mock('./useRoomCallSession', () => ({
   useRoomCallSession: () => ({ participants: [], participantCount: 0, isJoinedHere: harness.isJoinedHere }),
 }));
+vi.mock('@/main/crdPages/unifiedChat/CallChat', () => ({
+  default: ({ conversationId }: { conversationId: string }) => (
+    <>
+      <textarea aria-label={`chat of ${conversationId}`} />
+      <DropdownMenu>
+        <DropdownMenuTrigger>message menu</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem>reply</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  ),
+}));
 vi.mock('./callConfig', () => ({ getCallConfig: () => ({ livekitServiceUrl: 'https://hs.example/livekit/jwt' }) }));
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/crd/primitives/dropdown-menu';
 import { CallOverlayHost } from './CallOverlayHost';
 import { closeCall, getCallOverlay, openCall } from './callOverlayStore';
 
-const makeClient = () =>
+const makeRoom = () => {
+  let unread = 0;
+  const room = Object.assign(new EventEmitter(), {
+    getUnreadNotificationCount: () => unread,
+    setUnread: (count: number) => {
+      unread = count;
+      room.emit('Room.UnreadNotifications');
+    },
+  });
+  return room;
+};
+
+const makeClient = (room = makeRoom()) =>
   Object.assign(new EventEmitter(), {
+    getRoom: (roomId: string) => (roomId === '!room:hs.example' ? room : null),
     getUserId: () => '@me:hs.example',
     getDeviceId: () => 'DEV1',
     _unstable_sendDelayedStateEvent: vi.fn(async () => ({ delay_id: 'leave-1' })),
@@ -279,6 +311,97 @@ describe('CallOverlayHost', () => {
     expect(getCallOverlay()).not.toBeNull();
     expect(api.transport.send).not.toHaveBeenCalled();
     expect(api.stop).not.toHaveBeenCalled();
+  });
+
+  describe('the chat of the call', () => {
+    const chatButton = (name = 'launcher.open') => screen.getByRole('button', { name });
+    const chat = () => screen.queryByRole('textbox', { name: 'chat of conversation-1' });
+
+    const startCallWithChat = async () => {
+      const user = userEvent.setup({ pointerEventsCheck: 0 });
+      render(<CallOverlayHost />);
+      await startCall();
+      await user.click(chatButton());
+      await screen.findByRole('textbox', { name: 'chat of conversation-1' });
+      return user;
+    };
+
+    it('is hidden when a call starts, and shows and hides without touching the call UI', async () => {
+      const user = userEvent.setup({ pointerEventsCheck: 0 });
+      render(<CallOverlayHost />);
+      const api = await startCall();
+      const iframe = screen.getByTitle('call.overlayLabel');
+      expect(chatButton()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByTestId('call-chat-panel')).not.toBeInTheDocument();
+
+      await user.click(chatButton());
+      expect(await screen.findByRole('textbox', { name: 'chat of conversation-1' })).toBeInTheDocument();
+      await user.click(chatButton('launcher.close'));
+      expect(chat()).not.toBeInTheDocument();
+
+      expect(screen.getByTitle('call.overlayLabel')).toBe(iframe);
+      expect(harness.apis).toEqual([api]);
+      expect(api.stop).not.toHaveBeenCalled();
+    });
+
+    it('is hidden again in the next call', async () => {
+      await startCallWithChat();
+      act(() => openCall({ conversationId: 'conversation-2', matrixRoomId: '!next:hs.example', intent: 'start_call' }));
+      expect(screen.queryByTestId('call-chat-panel')).not.toBeInTheDocument();
+    });
+
+    it('takes focus when shown, and the button gets it back', async () => {
+      const user = await startCallWithChat();
+      expect(screen.getByTestId('call-chat-panel')).toHaveFocus();
+      await user.click(screen.getByRole('button', { name: 'call.chat.backToCall' }));
+      expect(chat()).not.toBeInTheDocument();
+      expect(chatButton()).toHaveFocus();
+    });
+
+    it('Escape closes an open menu, then the chat, and only then asks to leave the call', async () => {
+      harness.isJoinedHere = true;
+      const user = await startCallWithChat();
+      await user.click(screen.getByRole('button', { name: 'message menu' }));
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(chat()).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      expect(chat()).not.toBeInTheDocument();
+      expect(chatButton()).toHaveFocus();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('alertdialog', { name: 'call.leaveConfirm.title' })).toBeInTheDocument();
+      expect(getCallOverlay()).not.toBeNull();
+    });
+
+    it('the close button asks to leave the call also while the chat shows', async () => {
+      harness.isJoinedHere = true;
+      const user = await startCallWithChat();
+      await user.click(screen.getByRole('button', { name: 'call.close' }));
+      expect(screen.getByRole('alertdialog', { name: 'call.leaveConfirm.title' })).toBeInTheDocument();
+    });
+
+    it('unread messages of the conversation show as a dot on its button and are announced', async () => {
+      const room = makeRoom();
+      harness.client = makeClient(room);
+      render(<CallOverlayHost />);
+      await startCall();
+      expect(screen.queryByTestId('call-chat-unread-dot')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+      act(() => room.setUnread(1));
+      expect(screen.getByTestId('call-chat-unread-dot')).toBeInTheDocument();
+      expect(chatButton('launcher.open, call.chat.newMessages')).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('call.chat.newMessages');
+
+      act(() => room.setUnread(0));
+      expect(screen.queryByTestId('call-chat-unread-dot')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
   });
 
   it('closes when the chat session goes away', async () => {

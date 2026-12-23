@@ -189,6 +189,10 @@
     "close": "Cerrar llamada",
     "license": "Licencia de código abierto",
     "opensInNewTab": "se abre en una pestaña nueva",
+    "chat": {
+      "backToCall": "Volver a la llamada",
+      "newMessages": "Mensajes nuevos"
+    },
     "leaveConfirm": {
       "title": "¿Salir de la llamada?",
       "description": "Saldrás de la llamada. Los demás pueden continuar sin ti.",

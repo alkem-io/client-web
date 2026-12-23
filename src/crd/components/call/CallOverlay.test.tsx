@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useEffect } from 'react';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { Dialog, DialogContent, DialogTitle } from '@/crd/primitives/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/crd/primitives/dropdown-menu';
@@ -74,6 +74,31 @@ describe('CallOverlay', () => {
     expect(onRequestClose).toHaveBeenCalledTimes(1);
     await user.keyboard('{Escape}');
     expect(onRequestClose).toHaveBeenCalledTimes(2);
+  });
+
+  describe('the on-screen keyboard', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    test.each([
+      ['a full-screen window with the side panel stays above it', true, <p key="chat">chat</p>, '460px'],
+      ['a full-screen window without the side panel is left alone', true, undefined, ''],
+      ['a window beside which there is room is left alone', false, <p key="chat">chat</p>, ''],
+    ])('%s', (_case, isFullScreen, sidePanel, height) => {
+      const { matchMedia } = window;
+      vi.spyOn(window, 'matchMedia').mockImplementation(query =>
+        Object.assign(matchMedia(query), { matches: isFullScreen })
+      );
+      vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { offsetTop: 24, height: 460 }));
+      render(
+        <CallOverlay {...baseProps} open={true} onRequestClose={vi.fn()} sidePanel={sidePanel}>
+          <p>call ui</p>
+        </CallOverlay>
+      );
+      expect(screen.getByTestId('call-overlay').style.height).toBe(height);
+    });
   });
 
   const renderWithConfirm = () => {
