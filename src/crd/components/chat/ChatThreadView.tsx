@@ -7,7 +7,7 @@ import type { CommentAuthor, ComposerAttachment, CrdMentionSearch } from '@/crd/
 import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import type { NewTabLinks } from '@/crd/components/common/MarkdownContent';
-import { claimEscape } from '@/crd/lib/claimEscape';
+import { useComposerEscape } from '@/crd/hooks/useComposerEscape';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
@@ -197,6 +197,12 @@ export function ChatThreadView({
   };
 
   const focusComposer = () => composerRef.current?.querySelector('textarea')?.focus();
+
+  // Escape drops the edit or the reply before it reaches what the thread is in, which would otherwise step back or close.
+  useComposerEscape(
+    composerRef,
+    editTarget ? () => onCancelEdit?.() : replyTarget ? () => onCancelReply?.() : undefined
+  );
 
   const startReply = (id: string) => {
     onReply?.(id);
@@ -391,17 +397,7 @@ export function ChatThreadView({
         )}
       </div>
       {onSendMessage && (
-        // biome-ignore lint/a11y/noStaticElementInteractions: catches Escape from the textarea inside; the cancel button is the keyboard path
-        <div
-          ref={composerRef}
-          className="shrink-0 border-t border-border p-2"
-          // Escape drops the edit or the reply before it reaches the panel, which would otherwise step back or close.
-          onKeyDown={event => {
-            if (!(editTarget || replyTarget) || !claimEscape(event.nativeEvent)) return;
-            if (editTarget) onCancelEdit?.();
-            else onCancelReply?.();
-          }}
-        >
+        <div ref={composerRef} className="shrink-0 border-t border-border p-2">
           {editTarget && (
             <div
               data-testid="chat-edit-banner"
