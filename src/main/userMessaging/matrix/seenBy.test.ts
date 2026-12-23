@@ -30,6 +30,19 @@ const seenBy = (events: RawEvent[], receipts: Record<string, string | null>, opt
   seenByOf(events, projectMessages(events, HS, options), me, new Map(Object.entries(receipts)));
 
 describe('seenByOf', () => {
+  it("does not show a message being sent as seen when this device's clock is behind", () => {
+    const read = text('$1', me);
+    const theirs = text('$2', anna);
+    // Still on its way: it carries this device's time, which is behind the server's and so before Anna's message.
+    const sending: RawEvent = {
+      ...text('~local', me),
+      timestamp: theirs.timestamp - 0.5,
+      pending: true,
+      unsynced: true,
+    };
+    expect(seenBy([read, theirs, sending], { [anna]: '$2' })).toEqual({ messageId: '$1', readerIds: [anna] });
+  });
+
   it('names the newest own message read, not a newer one that is unread', () => {
     const events = [text('$1', me), text('$2', me), text('$3', me)];
     expect(seenBy(events, { [anna]: '$2' })).toEqual({ messageId: '$2', readerIds: [anna] });

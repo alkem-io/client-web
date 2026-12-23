@@ -697,6 +697,37 @@ describe('ChatThreadView — deletes', () => {
   });
 });
 
+describe('ChatThreadView — a message being sent', () => {
+  test('keeps its row when the server gives it its id', () => {
+    const sending = msg(1_700_000_000_000, {
+      id: '~room:txn',
+      rowKey: 'txn',
+      content: 'on its way',
+      isOwn: true,
+      isPending: true,
+    });
+    const view = renderThread([sending]);
+    const row = screen.getByText('on its way').closest('[data-message-id]');
+    expect(row).toHaveAttribute('data-message-id', '~room:txn');
+
+    view.rerender(
+      <ChatThreadView
+        conversation={direct}
+        messages={[{ ...sending, id: '$server', isPending: false }]}
+        messagesLoading={false}
+        locale="en-GB"
+        canReact={true}
+        onAddReaction={vi.fn()}
+      />
+    );
+
+    const sent = screen.getByText('on its way').closest('[data-message-id]');
+    expect(sent).toHaveAttribute('data-message-id', '$server');
+    // The same element: the row was updated in place, not removed and put back.
+    expect(sent).toBe(row);
+  });
+});
+
 describe('ChatThreadView — seen', () => {
   test('the thread shows one seen label, which moves down when a newer message is read', () => {
     const messages = [

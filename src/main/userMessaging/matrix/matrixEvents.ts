@@ -25,6 +25,12 @@ const MEDIA_MSGTYPES = new Set(['m.image', 'm.file', 'm.video', 'm.audio']);
 
 type RawEvent = {
   readonly eventId: string;
+  /** The transaction an event of ours was sent in by this session: the same before and after the server gives it its id. */
+  readonly txnId?: string;
+  /** An event of ours still being sent: `eventId` is temporary, so nothing may be aimed at it. */
+  readonly pending?: boolean;
+  /** An event of ours that sync has not delivered back yet: `timestamp` is this device's time, not the server's. */
+  readonly unsynced?: boolean;
   readonly type: string;
   readonly sender: string;
   readonly timestamp: number;
@@ -63,6 +69,12 @@ type ParsedCall = {
 
 type ParsedMessage = {
   readonly eventId: string;
+  /** The transaction it was sent in by this session: an identity that outlives the temporary `eventId`. */
+  readonly txnId?: string;
+  /** Still being sent: `eventId` is temporary until the server answers. */
+  readonly pending?: boolean;
+  /** Not delivered back by sync yet: `timestamp` is this device's time. */
+  readonly unsynced?: boolean;
   readonly body: string;
   /** The root of the thread this message belongs to (`m.thread`). */
   readonly threadRoot?: string;
@@ -104,6 +116,15 @@ type EntryOptions = {
   /** The time a ring's outcome is judged at. */
   readonly now?: number;
 };
+
+type Timed = { readonly timestamp: number; readonly unsynced?: boolean };
+
+/**
+ * Oldest first by the server's time. An event of ours that sync has not delivered back is the newest there is
+ * and carries this device's time, so it goes last whatever that time says.
+ */
+const byServerTime = (a: Timed, b: Timed): number =>
+  Number(a.unsynced ?? false) - Number(b.unsynced ?? false) || (a.unsynced ? 0 : a.timestamp - b.timestamp);
 
 const isMessageLike = (type: string): boolean => type === EVENT_MESSAGE || type === EVENT_STICKER;
 
@@ -347,8 +368,8 @@ const projectMessages = (
     }
     if (!isMessageLike(event.type) || editTarget(event)) continue;
     if (redacted.has(event.eventId) || (event.unsigned?.redacted_because && !isStrippedEdit(event))) {
-      const { eventId, timestamp, sender } = event;
-      byId.set(eventId, { eventId, body: '', timestamp, sender, reactions: [], deleted: true });
+      const { eventId, txnId, timestamp, sender } = event;
+      byId.set(eventId, { eventId, txnId, body: '', timestamp, sender, reactions: [], deleted: true });
       order.push(eventId);
       continue;
     }
@@ -456,6 +477,9 @@ const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | unde
   }
   return {
     eventId: event.eventId,
+    txnId: event.txnId,
+    ...(event.pending ? { pending: true } : {}),
+    ...(event.unsynced ? { unsynced: true } : {}),
     body,
     timestamp: event.timestamp,
     sender: event.sender,
@@ -496,7 +520,8 @@ const lastMessageOf = (
 
 /**
  * The newest entry among `events` (oldest first), rendered or not: the read
- * marker must reach every event the unread count would count.
+ * marker must reach every event the unread count would count. An event of ours
+ * still being sent is passed over: the server does not know its temporary id.
  */
 const newestEntryId = (
   events: RawEvent[],
@@ -504,6 +529,7 @@ const newestEntryId = (
 ): string | null => {
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index];
+    if (event.pending) continue;
     if (isMessageLike(event.type) || (withCalls && callEntryOf(event, events.slice(index + 1), now, inGroup))) {
       return event.eventId;
     }
@@ -514,6 +540,7 @@ const newestEntryId = (
 export type { MediaRef, ParsedCall, ParsedMessage, ParsedReaction, RawEvent, RingingRing };
 export {
   actorIdOf,
+  byServerTime,
   callOf,
   EVENT_MESSAGE,
   EVENT_REACTION,

@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { createClient, EventStatus, EventType, MatrixEvent, MsgType, Room, RoomEvent } from 'matrix-js-sdk';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { appendMatrixSyncRooms } from '@/core/matrix/matrixSyncRooms';
 
@@ -31,6 +32,7 @@ const makeClient = (total: number, live: number) => {
     getType: (): string => 'm.room.message',
     getSender: (): string => `@a:${HS}`,
     getTs: () => index,
+    getTxnId: (): string | undefined => undefined,
     getOriginalContent: (): Record<string, unknown> => ({ msgtype: 'm.text', body: `m${index}` }),
   }));
   let loadedFrom = total - live;
@@ -69,6 +71,7 @@ describe('useConversationTimeline', () => {
       getType: () => type,
       getSender: () => `@a:${HS}`,
       getTs: () => 1,
+      getTxnId: (): string | undefined => undefined,
       getOriginalContent: () => content,
     });
     const reply = (id: string, target: string) =>
@@ -264,6 +267,7 @@ describe('useConversationTimeline', () => {
               getType: () => 'm.room.message',
               getSender: () => `@a:${HS}`,
               getTs: () => 3,
+              getTxnId: (): string | undefined => undefined,
               getOriginalContent: () => ({ body: 'New' }),
             },
           ],
@@ -556,6 +560,7 @@ describe('useConversationTimeline', () => {
       getType: () => type,
       getSender: () => `@a:${HS}`,
       getTs: () => 0,
+      getTxnId: (): string | undefined => undefined,
       getOriginalContent: () => content,
     });
     const events = [
@@ -588,6 +593,7 @@ describe('useConversationTimeline', () => {
       getType: () => 'org.matrix.msc4075.rtc.notification',
       getSender: () => `@a:${HS}`,
       getTs: () => 0,
+      getTxnId: (): string | undefined => undefined,
       getOriginalContent: () => ({ notification_type: 'ring', lifetime: 1 }),
     };
     const { client } = makeClient(0, 0);
@@ -625,6 +631,7 @@ describe('useConversationTimeline', () => {
       getType: () => 'org.matrix.msc4075.rtc.notification',
       getSender: () => `@a:${HS}`,
       getTs: () => rungAt,
+      getTxnId: (): string | undefined => undefined,
       getOriginalContent: () => ({ notification_type: 'ring', lifetime: 60_000 }),
     };
     const { client } = makeClient(0, 0);
@@ -657,6 +664,7 @@ describe('useConversationTimeline', () => {
       getType: () => 'org.matrix.msc4075.rtc.notification',
       getSender: () => `@a:${HS}`,
       getTs: () => 0,
+      getTxnId: (): string | undefined => undefined,
       getOriginalContent: () => ({ notification_type: 'ring', lifetime: 1 }),
     };
     const { client } = makeClient(0, 0);
@@ -776,5 +784,138 @@ describe('useConversationTimeline', () => {
     const { result } = renderHook(() => useConversationTimeline(null, false));
     expect(result.current).toEqual({ messages: [], readUpToEventId: null, isLoading: false });
     harness.establishing = false;
+  });
+});
+
+// A real matrix-js-sdk client and Room (default chronological pending-event ordering, as the session client
+// uses), with a fake HTTP layer that answers when the test says so.
+describe('useConversationTimeline — a message of ours while it is sent', () => {
+  const ME = `@me:${HS}`;
+  let respond: (status: number, body: object) => void = () => {};
+
+  const realClient = () => {
+    const client = createClient({
+      baseUrl: 'http://synapse.test',
+      userId: ME,
+      accessToken: 'token',
+      fetchFn: (() =>
+        new Promise<Response>(resolve => {
+          respond = (status, body) =>
+            resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+        })) as typeof fetch,
+    });
+    const room = new Room(matrixRoomId, client, ME);
+    client.store.storeRoom(room);
+    // Sync announces a room's events on the client, where the hook listens.
+    client.reEmitter.reEmit(room, [RoomEvent.Timeline, RoomEvent.LocalEchoUpdated, RoomEvent.Redaction]);
+    harness.client = client;
+    return { client, room };
+  };
+  const send = (client: ReturnType<typeof createClient>, body: string, txnId: string) =>
+    client.sendEvent(matrixRoomId, EventType.RoomMessage, { msgtype: MsgType.Text, body }, txnId);
+  const rows = (messages: { eventId: string; txnId?: string; body: string; pending?: boolean }[]) =>
+    messages.map(({ eventId, txnId, body, pending }) => ({ eventId, txnId, body, pending: Boolean(pending) }));
+
+  it('shows it at once and keeps it as one row until sync has delivered it back', async () => {
+    const { client, room } = realClient();
+    const { result } = renderHook(() => useConversationTimeline(roomId));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.messages).toEqual([]);
+
+    // Sent: the request has not been answered.
+    let sent: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      sent = send(client, 'hello', 'txn-a');
+    });
+    await waitFor(() => expect(result.current.messages).toHaveLength(1));
+    const [echo] = room.getLiveTimeline().getEvents();
+    expect(echo.status).toBe(EventStatus.SENDING);
+    const temporaryId = echo.getId() as string;
+    expect(temporaryId.startsWith('~')).toBe(true);
+    expect(rows(result.current.messages)).toEqual([
+      { eventId: temporaryId, txnId: 'txn-a', body: 'hello', pending: true },
+    ]);
+    // Nothing is aimed at the temporary id.
+    expect(result.current.readUpToEventId).toBeNull();
+
+    // The server answers with the event's id; sync has not delivered it yet.
+    await act(async () => {
+      respond(200, { event_id: '$server' });
+      await sent;
+    });
+    expect(echo.status).toBe(EventStatus.SENT);
+    expect(rows(result.current.messages)).toEqual([
+      { eventId: '$server', txnId: 'txn-a', body: 'hello', pending: false },
+    ]);
+    expect(result.current.readUpToEventId).toBe('$server');
+
+    // Sync delivers it back.
+    await act(async () => {
+      await room.addLiveEvents(
+        [
+          new MatrixEvent({
+            event_id: '$server',
+            type: 'm.room.message',
+            sender: ME,
+            room_id: matrixRoomId,
+            origin_server_ts: 5,
+            content: { msgtype: 'm.text', body: 'hello' },
+            unsigned: { transaction_id: 'txn-a' },
+          }),
+        ],
+        { addToState: false }
+      );
+    });
+    expect(echo.status).toBeNull();
+    expect(rows(result.current.messages)).toEqual([
+      { eventId: '$server', txnId: 'txn-a', body: 'hello', pending: false },
+    ]);
+    expect(result.current.readUpToEventId).toBe('$server');
+  });
+
+  it('takes it out again when the server refuses it, and never puts the read marker on it', async () => {
+    const { client, room } = realClient();
+    const { result } = renderHook(() => useConversationTimeline(roomId));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let sent: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      sent = send(client, 'refused', 'txn-b');
+    });
+    await waitFor(() => expect(rows(result.current.messages)).toMatchObject([{ body: 'refused', pending: true }]));
+    expect(result.current.readUpToEventId).toBeNull();
+
+    await act(async () => {
+      respond(403, { errcode: 'M_FORBIDDEN', error: 'no' });
+      await sent.catch(() => {});
+    });
+
+    // The SDK keeps the failed event in the timeline, for a retry.
+    expect(
+      room
+        .getLiveTimeline()
+        .getEvents()
+        .map(event => event.status)
+    ).toEqual([EventStatus.NOT_SENT]);
+    expect(result.current.messages).toEqual([]);
+    expect(result.current.readUpToEventId).toBeNull();
+  });
+
+  it('leaves the on-demand path to its own acknowledged writes', async () => {
+    const { client } = realClient();
+    client.createMessagesRequest = vi.fn().mockResolvedValue({ chunk: [] });
+    const { result } = renderHook(() => useConversationTimeline(roomId, false, true));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let sent: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      sent = send(client, 'a comment', 'txn-c');
+    });
+    await act(async () => {
+      respond(200, { event_id: '$comment' });
+      await sent;
+    });
+
+    expect(result.current.messages).toEqual([]);
   });
 });

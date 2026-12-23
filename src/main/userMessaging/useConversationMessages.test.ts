@@ -60,6 +60,48 @@ afterEach(() => {
   fixture.authedRequest.mockReset();
 });
 
+describe('thread order', () => {
+  it("keeps a message being sent after the messages before it when this device's clock is behind", () => {
+    const text = (
+      eventId: string,
+      timestamp: number,
+      extra: { txnId?: string; pending?: boolean; unsynced?: boolean } = {}
+    ) => ({
+      eventId,
+      ...extra,
+      type: 'm.room.message',
+      sender: '@alice:matrix.example',
+      timestamp,
+      content: { msgtype: 'm.text', body: eventId },
+    });
+    // The timeline's order: the echo is last, and carries this device's time, two minutes behind the server's.
+    fixture.messages = projectMessages(
+      [
+        text('$first', 1_000_000),
+        text('$second', 1_060_000),
+        text('~local', 940_000, { txnId: 'txn', pending: true, unsynced: true }),
+      ],
+      'matrix.example'
+    );
+    const { result } = renderHook(() => useConversationMessages(conversation));
+    expect(result.current.messages.map(message => message.id)).toEqual(['$first', '$second', '~local']);
+  });
+
+  it('puts an older message that synced after a sent one before it, by the server time', () => {
+    const text = (eventId: string, timestamp: number) => ({
+      eventId,
+      type: 'm.room.message',
+      sender: '@alice:matrix.example',
+      timestamp,
+      content: { msgtype: 'm.text', body: eventId },
+    });
+    // The timeline's order: our message stays where it was sent, the other's older one arrived after it.
+    fixture.messages = projectMessages([text('$ours', 1_060_000), text('$theirs', 1_000_000)], 'matrix.example');
+    const { result } = renderHook(() => useConversationMessages(conversation));
+    expect(result.current.messages.map(message => message.id)).toEqual(['$theirs', '$ours']);
+  });
+});
+
 describe('native conversation attachment integration', () => {
   it('downloads a native room attachment through the Matrix session on demand', async () => {
     fixture.messages = media();

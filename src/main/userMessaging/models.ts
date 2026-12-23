@@ -66,6 +66,10 @@ export type MessageAttachmentModel = MessageAttachment;
 // Message type used for conversation messages
 export interface ConversationMessage {
   id: string;
+  /** The same before and after a message being sent gets its `id` from the server; set only for this session's own. */
+  txnId?: string;
+  /** Still being sent: `id` is temporary. */
+  isPending?: boolean;
   message: string;
   /** The message as HTML, when it was sent in that form. Not sanitised: only `MessageHtml` renders it. */
   formattedBody?: string;

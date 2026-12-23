@@ -1,12 +1,10 @@
-import { EVENT_REACTION, isMessageLike, type ParsedMessage, type RawEvent } from './matrixEvents';
+import { byServerTime, EVENT_REACTION, isMessageLike, type ParsedMessage, type RawEvent } from './matrixEvents';
 
 type SeenBy = {
   readonly messageId: string;
   /** Matrix ids of the members who read it. */
   readonly readerIds: string[];
 };
-
-const byTime = (a: { readonly timestamp: number }, b: { readonly timestamp: number }) => a.timestamp - b.timestamp;
 
 /**
  * The newest message of `ownUserId` that another member has read, and who read it. A member has read up to
@@ -22,7 +20,7 @@ const seenByOf = (
   receipts: ReadonlyMap<string, string | null>
 ): SeenBy | undefined => {
   // The live timeline keeps a message just sent where it was sent, before an older one that synced after it.
-  const ordered = [...events].sort(byTime);
+  const ordered = [...events].sort(byServerTime);
   const positions = new Map(ordered.map((event, index) => [event.eventId, index]));
   const newestBySender = new Map(
     ordered.flatMap((event, index) =>
@@ -38,7 +36,7 @@ const seenByOf = (
   const readersOf = ({ eventId }: ParsedMessage) =>
     readUpTo.filter(({ position }) => position >= (positions.get(eventId) ?? Number.POSITIVE_INFINITY));
   const seen = [...messages]
-    .sort(byTime)
+    .sort(byServerTime)
     .findLast(
       message => message.sender === ownUserId && !message.deleted && !message.call && readersOf(message).length > 0
     );

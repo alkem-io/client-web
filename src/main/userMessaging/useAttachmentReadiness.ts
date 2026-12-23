@@ -21,7 +21,7 @@ const probe = async (url: string, signal: AbortSignal): Promise<boolean | undefi
 };
 
 /** A failed media load may precede placement. Probe that resource only after the error. */
-export function useAttachmentReadiness<T extends { id: string; attachments?: MessageAttachment[] }>(
+export function useAttachmentReadiness<T extends { id: string; txnId?: string; attachments?: MessageAttachment[] }>(
   messages: T[],
   roomId: string | null | undefined
 ): (T & { attachments: MessageAttachment[] })[] {
@@ -29,7 +29,11 @@ export function useAttachmentReadiness<T extends { id: string; attachments?: Mes
   const activeKeys = useRef(new Set<string>());
   const [retryKeys, setRetryKeys] = useState<Record<string, number>>({});
   const keyFor = (messageId: string, url: string | undefined) => JSON.stringify([roomId, messageId, url]);
-  const keys = messages.flatMap(message => (message.attachments ?? []).map(item => keyFor(message.id, item.url)));
+  // A message being sent gets its `id` once the server answers; its transaction keeps a retry that began before.
+  const identityOf = (message: T) => message.txnId ?? message.id;
+  const keys = messages.flatMap(message =>
+    (message.attachments ?? []).map(item => keyFor(identityOf(message), item.url))
+  );
   const scope = JSON.stringify(keys);
 
   useLayoutEffect(() => {
@@ -85,7 +89,7 @@ export function useAttachmentReadiness<T extends { id: string; attachments?: Mes
     ...message,
     attachments: (message.attachments ?? []).map(attachment => {
       const url = attachment.url;
-      const key = keyFor(message.id, url);
+      const key = keyFor(identityOf(message), url);
       return {
         ...attachment,
         retryKey: retryKeys[key] ?? 0,

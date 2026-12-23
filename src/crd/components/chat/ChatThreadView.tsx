@@ -348,7 +348,7 @@ export function ChatThreadView({
             )}
             {messages.map((message, index) => (
               <ThreadRow
-                key={message.id}
+                key={message.rowKey ?? message.id}
                 message={message}
                 {...runFlags[index]}
                 revealed={message.timestampMs > 0 && revealedIds.has(message.id)}

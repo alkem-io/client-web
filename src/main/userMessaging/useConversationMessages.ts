@@ -1,4 +1,4 @@
-import { actorIdOf } from './matrix/matrixEvents';
+import { actorIdOf, byServerTime } from './matrix/matrixEvents';
 import { mentionedActorIds, nonMemberActorIds, toConversationMessage } from './matrix/toConversationMessage';
 import { useActorProfiles } from './matrix/useActorProfiles';
 import { useConversationTimeline } from './matrix/useConversationTimeline';
@@ -37,22 +37,21 @@ export const useConversationMessages = (conversation: ConversationRef | null) =>
   const loadMedia = client
     ? (id: string, signal: AbortSignal, rendition?: 'screen') => downloadNativeRoomMedia(client, id, signal, rendition)
     : undefined;
-  const messages = parsed
-    .map(message => {
-      const mapped = toConversationMessage(message, {
-        members,
-        otherProfiles,
-        mentionProfiles,
-        attachmentBucketId: conversation?.attachmentBucketId,
-      });
-      return {
-        ...mapped,
-        attachments: mapped.attachments.map(attachment =>
-          attachment.url && !attachment.mimeType?.startsWith('image/') ? attachment : { ...attachment, load: loadMedia }
-        ),
-      };
-    })
-    .sort((a, b) => a.timestamp - b.timestamp);
+  // The live timeline keeps a message just sent where it was sent, before an older one that synced after it.
+  const messages = [...parsed].sort(byServerTime).map(message => {
+    const mapped = toConversationMessage(message, {
+      members,
+      otherProfiles,
+      mentionProfiles,
+      attachmentBucketId: conversation?.attachmentBucketId,
+    });
+    return {
+      ...mapped,
+      attachments: mapped.attachments.map(attachment =>
+        attachment.url && !attachment.mimeType?.startsWith('image/') ? attachment : { ...attachment, load: loadMedia }
+      ),
+    };
+  });
   const readerIds = new Set(seenBy?.readerIds.map(actorIdOf));
   const readerNames = members.filter(member => readerIds.has(member.id)).map(member => member.displayName);
 

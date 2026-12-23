@@ -43,6 +43,19 @@ describe('attachment readiness after a media error', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2); // Decode failures after 200 are terminal.
   });
 
+  it('keeps a retry that began while the message was being sent, through the change of its id', async () => {
+    fetchMock.mockResolvedValueOnce({ status: 200, ok: true });
+    const sending = [{ ...messages[0], id: '~room:txn', txnId: 'txn' }];
+    const { result, rerender } = renderHook(({ list }) => useAttachmentReadiness(list, 'room'), {
+      initialProps: { list: sending },
+    });
+    act(() => result.current[0].attachments[0].onLoadError?.());
+    rerender({ list: [{ ...sending[0], id: '$server' }] });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.current[0].attachments[0].retryKey).toBe(1);
+  });
+
   it.each([401, 403])('stops immediately on denied status %s', async status => {
     fetchMock.mockResolvedValue({ status, ok: false });
     const { result } = renderHook(() => useAttachmentReadiness(messages, 'room'));
