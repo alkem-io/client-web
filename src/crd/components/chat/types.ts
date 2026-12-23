@@ -69,6 +69,8 @@ export type ChatListItem = {
 /** A single message in a thread. Shape compatible with the comment system. */
 export type ChatMessage = {
   id: string;
+  /** Identifies the row when `id` changes under it: a message being sent gets its `id` once the server answers. */
+  rowKey?: string;
   /** Undefined for synthetic/system messages. */
   author?: ChatAuthor;
   content: string;

@@ -3,7 +3,7 @@ import type { IContextResponse } from 'matrix-js-sdk/lib/@types/requests';
 import { Method } from 'matrix-js-sdk/lib/http-api/method';
 import { contentOf } from '@/core/matrix/editRelations';
 import type { RawEvent } from './matrixEvents';
-import { serverNameOf } from './matrixEvents';
+import { isMessageLike, serverNameOf } from './matrixEvents';
 
 // matrix-js-sdk enum values, as strings so the SDK stays a lazily loaded chunk.
 const ROOM_TIMELINE = 'Room.timeline';
@@ -25,8 +25,13 @@ const MUTED_TAG = 'io.alkemio.muted';
 const HISTORY_DEPTH = 1000;
 const HISTORY_PAGE_SIZE = 100;
 
+// The statuses of an event of ours the server has not answered yet: it still has its temporary id.
+const IN_FLIGHT = new Set(['sending', 'queued', 'encrypting']);
+
 const toRawEvent = (event: MatrixEvent): RawEvent => ({
   eventId: event.getId() ?? '',
+  txnId: event.getTxnId(),
+  ...(IN_FLIGHT.has(event.status ?? '') ? { pending: true } : {}),
   type: event.getType(),
   sender: event.getSender() ?? '',
   timestamp: event.getTs(),
@@ -35,13 +40,23 @@ const toRawEvent = (event: MatrixEvent): RawEvent => ({
   unsigned: event.event?.unsigned,
 });
 
-// The SDK puts our own unsent events (local echoes) into the live timeline
-// under a temporary id; only events the server has accepted are rendered.
-const liveEvents = (room: Room): RawEvent[] =>
+// The SDK puts our own events into the live timeline as it sends them (local echoes): under a temporary id
+// while the request runs, under the server's id once it has answered (`sent`), and without a status once sync
+// delivers them back. A message or an edit shows from the moment it is sent, so it is on screen as soon as the
+// composer is empty. A reaction or a removal shows once the server has accepted it: until then a reaction has
+// no id to remove it by, and a message shown as deleted would come back if the removal failed. An event that
+// was not sent, or was cancelled, is never shown. Without `ownEchoes`, only what sync delivered is returned.
+const isShown = (event: MatrixEvent, ownEchoes: boolean): boolean => {
+  if (!event.status) return true;
+  if (!ownEchoes) return false;
+  return event.status === 'sent' || (IN_FLIGHT.has(event.status) && isMessageLike(event.getType()));
+};
+
+const liveEvents = (room: Room, ownEchoes = true): RawEvent[] =>
   room
     .getLiveTimeline()
     .getEvents()
-    .filter(event => !event.status)
+    .filter(event => isShown(event, ownEchoes))
     .map(toRawEvent);
 
 const ownUserId = (client: MatrixClient): string => client.getUserId() ?? '';

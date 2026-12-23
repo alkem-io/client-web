@@ -61,6 +61,8 @@ const mentionsOf = (
 
 const toConversationMessage = (message: ParsedMessage, context: MappingContext): ConversationMessage => ({
   id: message.eventId,
+  txnId: message.txnId,
+  isPending: message.pending,
   message: message.body,
   formattedBody: message.formattedBody,
   mentions: mentionsOf(message, context.mentionProfiles),

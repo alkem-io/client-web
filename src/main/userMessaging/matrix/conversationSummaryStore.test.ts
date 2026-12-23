@@ -8,7 +8,15 @@ const roomAId = '019435a6-8be3-7d28-a5f2-b05f03f76455';
 const roomBId = '019435a6-8be3-7d28-a5f2-b05f03f76456';
 const matrixRoom = (id: string) => `!${id}:${HS}`;
 
-type FakeEvent = { eventId: string; type: string; sender: string; ts: number; content: Record<string, unknown> };
+type FakeEvent = {
+  eventId: string;
+  type: string;
+  sender: string;
+  ts: number;
+  content: Record<string, unknown>;
+  /** Set on an event of ours the SDK is still sending, or failed to send. */
+  status?: string;
+};
 
 type FakeRoom = {
   roomId: string;
@@ -56,6 +64,8 @@ const makeClient = (rooms: FakeRoom[], delaysMs: number[] = []) => {
                   getType: () => event.type,
                   getSender: () => event.sender,
                   getTs: () => event.ts,
+                  getTxnId: (): string | undefined => undefined,
+                  status: event.status,
                   getOriginalContent: () => event.content,
                 })),
             }),
@@ -102,6 +112,25 @@ describe('ConversationSummaryStore', () => {
       muted: false,
     });
     expect(store.alkemioRoomIdFor(matrixRoom(roomAId))).toBe(roomAId);
+  });
+
+  it('previews a message of ours from the moment it is sent, and not one that failed', async () => {
+    const room: FakeRoom = { roomId: matrixRoom(roomAId), events: [text('$1', 'hello')], notifications: 0 };
+    const { client, emit } = makeClient([room]);
+    const store = new ConversationSummaryStore(client);
+    store.watch([roomAId]);
+    await vi.waitFor(() => expect(store.getSnapshot().get(roomAId)?.lastMessage?.body).toBe('hello'));
+
+    const mine = { ...text(`~${room.roomId}:txn`, 'on its way', ME, 2), status: 'sending' };
+    room.events.push(mine);
+    emit('Room.timeline', {}, { roomId: room.roomId });
+    await vi.waitFor(() => expect(store.getSnapshot().get(roomAId)?.lastMessage?.body).toBe('on its way'));
+    // The unread count is the server's: our own message never adds to it.
+    expect(store.getSnapshot().get(roomAId)?.unreadCount).toBe(0);
+
+    mine.status = 'not_sent';
+    emit('Room.localEchoUpdated', {}, { roomId: room.roomId });
+    await vi.waitFor(() => expect(store.getSnapshot().get(roomAId)?.lastMessage?.body).toBe('hello'));
   });
 
   it('summarizes a watched room when sync first delivers it', async () => {

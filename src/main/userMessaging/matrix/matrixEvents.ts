@@ -25,6 +25,10 @@ const MEDIA_MSGTYPES = new Set(['m.image', 'm.file', 'm.video', 'm.audio']);
 
 type RawEvent = {
   readonly eventId: string;
+  /** The transaction an event of ours was sent in by this session: the same before and after the server gives it its id. */
+  readonly txnId?: string;
+  /** An event of ours still being sent: `eventId` is temporary, so nothing may be aimed at it. */
+  readonly pending?: boolean;
   readonly type: string;
   readonly sender: string;
   readonly timestamp: number;
@@ -63,6 +67,10 @@ type ParsedCall = {
 
 type ParsedMessage = {
   readonly eventId: string;
+  /** The transaction it was sent in by this session: an identity that outlives the temporary `eventId`. */
+  readonly txnId?: string;
+  /** Still being sent: `eventId` is temporary until the server answers. */
+  readonly pending?: boolean;
   readonly body: string;
   /** The root of the thread this message belongs to (`m.thread`). */
   readonly threadRoot?: string;
@@ -347,8 +355,8 @@ const projectMessages = (
     }
     if (!isMessageLike(event.type) || editTarget(event)) continue;
     if (redacted.has(event.eventId) || (event.unsigned?.redacted_because && !isStrippedEdit(event))) {
-      const { eventId, timestamp, sender } = event;
-      byId.set(eventId, { eventId, body: '', timestamp, sender, reactions: [], deleted: true });
+      const { eventId, txnId, timestamp, sender } = event;
+      byId.set(eventId, { eventId, txnId, body: '', timestamp, sender, reactions: [], deleted: true });
       order.push(eventId);
       continue;
     }
@@ -456,6 +464,8 @@ const parseMessage = (event: RawEvent, homeserver: string): ParsedMessage | unde
   }
   return {
     eventId: event.eventId,
+    txnId: event.txnId,
+    ...(event.pending ? { pending: true } : {}),
     body,
     timestamp: event.timestamp,
     sender: event.sender,
@@ -496,7 +506,8 @@ const lastMessageOf = (
 
 /**
  * The newest entry among `events` (oldest first), rendered or not: the read
- * marker must reach every event the unread count would count.
+ * marker must reach every event the unread count would count. An event of ours
+ * still being sent is passed over: the server does not know its temporary id.
  */
 const newestEntryId = (
   events: RawEvent[],
@@ -504,6 +515,7 @@ const newestEntryId = (
 ): string | null => {
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index];
+    if (event.pending) continue;
     if (isMessageLike(event.type) || (withCalls && callEntryOf(event, events.slice(index + 1), now, inGroup))) {
       return event.eventId;
     }

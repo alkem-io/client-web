@@ -219,6 +219,8 @@ const replyToOf = (
 
 export const mapMessageToChatMessage = (message: ConversationMessage, options: MessageOptions): ChatMessage => ({
   id: message.id,
+  rowKey: message.txnId,
+  isPending: message.isPending,
   // A call has no author: it stands alone between the messages around it.
   author:
     message.sender && !message.call

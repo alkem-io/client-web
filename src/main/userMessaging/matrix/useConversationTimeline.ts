@@ -104,7 +104,8 @@ const useConversationTimeline = (
       if (cancelled || (!room && !onDemand)) return;
       const withCalls = withCallsRef.current;
       const inGroup = isGroupRef.current;
-      const live = room ? liveEvents(room) : [];
+      // The on-demand path shows its own writes through `acknowledged`, not through the SDK's echoes.
+      const live = room ? liveEvents(room, !onDemand) : [];
       const received = onDemand ? [...history, ...live] : live;
       if (acknowledged.size) {
         for (const event of received) {
