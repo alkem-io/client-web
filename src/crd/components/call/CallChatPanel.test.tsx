@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { CallChatPanel } from './CallChatPanel';
 
-const baseProps = { label: 'Chat', backToCallLabel: 'Back to call' };
+const baseProps = { open: true, label: 'Chat', backToCallLabel: 'Back to call' };
 
 describe('CallChatPanel', () => {
   afterEach(() => {
@@ -36,5 +36,30 @@ describe('CallChatPanel', () => {
       </CallChatPanel>
     );
     expect(screen.getByRole('button', { name: 'Back to call' })).toHaveTextContent(/^Back to call$/);
+  });
+
+  test('takes focus each time it is shown, and hidden keeps its content but stops a playing video', () => {
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    const ui = (open: boolean) => (
+      <CallChatPanel {...baseProps} open={open} onBackToCall={vi.fn()}>
+        <video muted={true} data-testid="video" />
+      </CallChatPanel>
+    );
+    const { rerender } = render(ui(true));
+    const panel = screen.getByTestId('call-chat-panel');
+    const video = screen.getByTestId('video');
+    expect(panel).toHaveFocus();
+    expect(panel).not.toHaveClass('invisible');
+    expect(pause).not.toHaveBeenCalled();
+
+    panel.blur();
+    rerender(ui(false));
+    expect(panel).toHaveClass('invisible');
+    expect(screen.getByTestId('video')).toBe(video);
+    expect(pause).toHaveBeenCalledTimes(1);
+
+    rerender(ui(true));
+    expect(panel).toHaveFocus();
+    pause.mockRestore();
   });
 });

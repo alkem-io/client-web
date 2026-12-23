@@ -1,5 +1,5 @@
 import type { MatrixClient, Room } from 'matrix-js-sdk';
-import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { lazyWithGlobalErrorHandler } from '@/core/lazyLoading/lazyWithGlobalErrorHandler';
@@ -7,6 +7,7 @@ import { useMatrixClient } from '@/core/matrix/activeClient';
 import { CallChatPanel } from '@/crd/components/call/CallChatPanel';
 import { CallChatToggle } from '@/crd/components/call/CallChatToggle';
 import { CallOverlay } from '@/crd/components/call/CallOverlay';
+import { SilentErrorBoundary } from '@/crd/components/common/SilentErrorBoundary';
 import { notificationCount, ROOM_UNREAD_NOTIFICATIONS } from '../matrix/matrixRooms';
 import { getCallConfig } from './callConfig';
 import { closeCall, setCallChatOpen, useCallOverlay } from './callOverlayStore';
@@ -15,8 +16,9 @@ import { buildElementCallWidgetUrl, ELEMENT_CALL_LICENSE_PAGE, isDirectCallInten
 
 // The widget API and its driver load only when a call opens.
 const CallWidgetFrame = lazyWithGlobalErrorHandler(() => import('./CallWidgetFrame'));
-// The chat loads only when it is first shown.
-const CallChat = lazyWithGlobalErrorHandler(() => import('@/main/crdPages/unifiedChat/CallChat'));
+// The chat loads only when it is first shown. Not with the global handler: its dialog offers to reload the page,
+// which would end the call, and opens behind the call window.
+const CallChat = lazy(() => import('@/main/crdPages/unifiedChat/CallChat'));
 
 /** Whether the room has messages the user has not read, as sync last told. */
 const useHasUnread = (room: Room | null): boolean =>
@@ -81,7 +83,7 @@ export const CallOverlayHost = () => {
   };
 
   const hideChat = () => {
-    // Before the chat goes, and focus with it.
+    // Before the chat is hidden, and focus lost with it.
     chatToggleRef.current?.focus();
     setCallChatOpen(false);
   };
@@ -115,19 +117,30 @@ export const CallOverlayHost = () => {
         />
       }
       sidePanel={
-        session.chatOpen && (
+        session.chatOpened && (
           <CallChatPanel
+            key={session.widgetId}
+            open={session.chatOpen}
             label={t('panel.title')}
             backToCallLabel={t('call.chat.backToCall')}
             onBackToCall={hideChat}
             startedAt={startedTs}
           >
-            <Suspense fallback={null}>
-              <CallChat conversationId={session.conversationId} />
-            </Suspense>
+            <SilentErrorBoundary
+              fallback={
+                <p role="alert" className="p-4 text-body text-muted-foreground">
+                  {t('call.chat.loadFailed')}
+                </p>
+              }
+            >
+              <Suspense fallback={null}>
+                <CallChat conversationId={session.conversationId} inView={session.chatOpen} />
+              </Suspense>
+            </SilentErrorBoundary>
           </CallChatPanel>
         )
       }
+      sidePanelHidden={!session.chatOpen}
       // The app's WebView has no second window: a new-tab link to the platform's own origin
       // would replace the page and end the call, so the app shows no license link.
       licenseHref={isAppMode() ? undefined : ELEMENT_CALL_LICENSE_PAGE}

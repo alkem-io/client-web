@@ -52,9 +52,9 @@ vi.mock('./useRoomCallSession', () => ({
   useRoomCallSession: () => ({ participants: [], participantCount: 0, isJoinedHere: harness.isJoinedHere }),
 }));
 vi.mock('@/main/crdPages/unifiedChat/CallChat', () => ({
-  default: ({ conversationId }: { conversationId: string }) => (
+  default: ({ conversationId, inView }: { conversationId: string; inView: boolean }) => (
     <>
-      <textarea aria-label={`chat of ${conversationId}`} />
+      <textarea aria-label={`chat of ${conversationId}`} data-in-view={inView} />
       <DropdownMenu>
         <DropdownMenuTrigger>message menu</DropdownMenuTrigger>
         <DropdownMenuContent>
@@ -315,7 +315,11 @@ describe('CallOverlayHost', () => {
 
   describe('the chat of the call', () => {
     const chatButton = (name = 'launcher.open') => screen.getByRole('button', { name });
-    const chat = () => screen.queryByRole('textbox', { name: 'chat of conversation-1' });
+    const chat = () => screen.getByRole('textbox', { name: 'chat of conversation-1' });
+    const expectChatShown = (shown: boolean) => {
+      expect(screen.getByTestId('call-chat-panel').classList.contains('invisible')).toBe(!shown);
+      expect(chat()).toHaveAttribute('data-in-view', String(shown));
+    };
 
     const startCallWithChat = async () => {
       const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -335,13 +339,24 @@ describe('CallOverlayHost', () => {
       expect(screen.queryByTestId('call-chat-panel')).not.toBeInTheDocument();
 
       await user.click(chatButton());
-      expect(await screen.findByRole('textbox', { name: 'chat of conversation-1' })).toBeInTheDocument();
+      await screen.findByRole('textbox', { name: 'chat of conversation-1' });
+      expectChatShown(true);
       await user.click(chatButton('launcher.close'));
-      expect(chat()).not.toBeInTheDocument();
+      expectChatShown(false);
 
       expect(screen.getByTitle('call.overlayLabel')).toBe(iframe);
       expect(harness.apis).toEqual([api]);
       expect(api.stop).not.toHaveBeenCalled();
+    });
+
+    it('hidden, keeps what the user has under way in it', async () => {
+      const user = await startCallWithChat();
+      const composer = chat();
+      await user.type(composer, 'half a reply');
+      await user.click(chatButton('launcher.close'));
+      await user.click(chatButton());
+      expect(chat()).toBe(composer);
+      expect(composer).toHaveValue('half a reply');
     });
 
     it('is hidden again in the next call', async () => {
@@ -354,7 +369,7 @@ describe('CallOverlayHost', () => {
       const user = await startCallWithChat();
       expect(screen.getByTestId('call-chat-panel')).toHaveFocus();
       await user.click(screen.getByRole('button', { name: 'call.chat.backToCall' }));
-      expect(chat()).not.toBeInTheDocument();
+      expectChatShown(false);
       expect(chatButton()).toHaveFocus();
     });
 
@@ -366,10 +381,10 @@ describe('CallOverlayHost', () => {
 
       await user.keyboard('{Escape}');
       expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-      expect(chat()).toBeInTheDocument();
+      expectChatShown(true);
 
       await user.keyboard('{Escape}');
-      expect(chat()).not.toBeInTheDocument();
+      expectChatShown(false);
       expect(chatButton()).toHaveFocus();
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
 

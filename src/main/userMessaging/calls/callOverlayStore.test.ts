@@ -31,13 +31,12 @@ describe('callOverlayStore', () => {
     const session = getCallOverlay();
     expect(session?.chatOpen).toBe(false);
     setCallChatOpen(true);
-    expect(getCallOverlay()).toEqual({ ...session, chatOpen: true });
+    expect(getCallOverlay()).toEqual({ ...session, chatOpen: true, chatOpened: true });
     setCallChatOpen(false);
-    expect(getCallOverlay()?.chatOpen).toBe(false);
+    expect(getCallOverlay()).toEqual({ ...session, chatOpen: false, chatOpened: true });
 
-    setCallChatOpen(true);
     openCall(second);
-    expect(getCallOverlay()?.chatOpen).toBe(false);
+    expect(getCallOverlay()).toMatchObject({ chatOpen: false, chatOpened: false });
   });
 
   it('closing clears the call', () => {

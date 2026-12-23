@@ -191,7 +191,8 @@
     "opensInNewTab": "отваря се в нов раздел",
     "chat": {
       "backToCall": "Обратно към разговора",
-      "newMessages": "Нови съобщения"
+      "newMessages": "Нови съобщения",
+      "loadFailed": "Чатът не можа да бъде зареден."
     },
     "leaveConfirm": {
       "title": "Напускане на разговора?",

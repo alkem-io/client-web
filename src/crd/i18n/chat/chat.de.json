@@ -191,7 +191,8 @@
     "opensInNewTab": "öffnet in einem neuen Tab",
     "chat": {
       "backToCall": "Zurück zum Anruf",
-      "newMessages": "Neue Nachrichten"
+      "newMessages": "Neue Nachrichten",
+      "loadFailed": "Der Chat konnte nicht geladen werden."
     },
     "leaveConfirm": {
       "title": "Anruf verlassen?",

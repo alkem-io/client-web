@@ -191,7 +191,8 @@
     "opensInNewTab": "se abre en una pestaña nueva",
     "chat": {
       "backToCall": "Volver a la llamada",
-      "newMessages": "Mensajes nuevos"
+      "newMessages": "Mensajes nuevos",
+      "loadFailed": "No se pudo cargar el chat."
     },
     "leaveConfirm": {
       "title": "¿Salir de la llamada?",

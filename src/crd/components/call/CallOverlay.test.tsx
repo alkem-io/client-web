@@ -83,17 +83,24 @@ describe('CallOverlay', () => {
     });
 
     test.each([
-      ['a full-screen window with the side panel stays above it', true, <p key="chat">chat</p>, '460px'],
-      ['a full-screen window without the side panel is left alone', true, undefined, ''],
-      ['a window beside which there is room is left alone', false, <p key="chat">chat</p>, ''],
-    ])('%s', (_case, isFullScreen, sidePanel, height) => {
+      ['a full-screen window with the side panel stays above it', true, <p key="chat">chat</p>, false, '460px'],
+      ['a full-screen window with the side panel hidden is left alone', true, <p key="chat">chat</p>, true, ''],
+      ['a full-screen window without the side panel is left alone', true, undefined, false, ''],
+      ['a window beside which there is room is left alone', false, <p key="chat">chat</p>, false, ''],
+    ])('%s', (_case, isFullScreen, sidePanel, sidePanelHidden, height) => {
       const { matchMedia } = window;
       vi.spyOn(window, 'matchMedia').mockImplementation(query =>
         Object.assign(matchMedia(query), { matches: isFullScreen })
       );
       vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { offsetTop: 24, height: 460 }));
       render(
-        <CallOverlay {...baseProps} open={true} onRequestClose={vi.fn()} sidePanel={sidePanel}>
+        <CallOverlay
+          {...baseProps}
+          open={true}
+          onRequestClose={vi.fn()}
+          sidePanel={sidePanel}
+          sidePanelHidden={sidePanelHidden}
+        >
           <p>call ui</p>
         </CallOverlay>
       );

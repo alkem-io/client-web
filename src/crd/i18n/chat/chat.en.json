@@ -191,7 +191,8 @@
     "opensInNewTab": "opens in a new tab",
     "chat": {
       "backToCall": "Back to call",
-      "newMessages": "New messages"
+      "newMessages": "New messages",
+      "loadFailed": "The chat could not be loaded."
     },
     "leaveConfirm": {
       "title": "Leave call?",

@@ -1,8 +1,11 @@
 import { ChevronLeft } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { useElapsedTime } from '@/crd/hooks/useElapsedTime';
+import { cn } from '@/crd/lib/utils';
 
 type CallChatPanelProps = {
+  /** Hidden, the panel keeps its content mounted and its size, out of reach of keyboard and assistive technology. */
+  open: boolean;
   /** Accessible name of the chat region. */
   label: string;
   backToCallLabel: string;
@@ -17,18 +20,26 @@ type CallChatPanelProps = {
  * The chat of a call, for the `sidePanel` of `CallOverlay`: a column beside the call from `md` up. On a narrower
  * window there is no room for both, so it covers the call, under a bar that leads back to it. Takes focus when shown.
  */
-export function CallChatPanel({ label, backToCallLabel, onBackToCall, startedAt, children }: CallChatPanelProps) {
+export function CallChatPanel({ open, label, backToCallLabel, onBackToCall, startedAt, children }: CallChatPanelProps) {
   const elapsed = useElapsedTime(startedAt);
   const panelRef = useRef<HTMLElement>(null);
-  // The panel and not its composer: that may still be loading, and would raise a phone's keyboard over the messages.
-  useEffect(() => panelRef.current?.focus(), []);
+  useEffect(() => {
+    // The panel and not its composer: that may still be loading, and would raise a phone's keyboard over the messages.
+    if (open) panelRef.current?.focus();
+    // A video left playing would sound on over the call, with nothing on screen to stop it.
+    else for (const video of panelRef.current?.querySelectorAll('video') ?? []) video.pause();
+  }, [open]);
   return (
     <section
       ref={panelRef}
       tabIndex={-1}
       aria-label={label}
       data-testid="call-chat-panel"
-      className="absolute inset-0 z-10 flex flex-col bg-background outline-none md:static md:w-[360px] md:shrink-0 md:border-l md:border-border"
+      className={cn(
+        'absolute inset-0 z-10 flex flex-col bg-background outline-none md:w-[360px] md:shrink-0 md:border-l md:border-border',
+        // `invisible` and not `hidden`: the thread measures its rows to keep the reader's place.
+        open ? 'md:static' : 'invisible'
+      )}
     >
       <button
         type="button"

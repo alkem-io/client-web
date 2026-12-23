@@ -44,6 +44,8 @@ type CallOverlayProps = CallOverlayLicenseLink & {
   headerActions?: ReactNode;
   /** Shown with the call: a sibling of the call region, never around it, so the call UI stays mounted in place. */
   sidePanel?: ReactNode;
+  /** The side panel is mounted but not shown. */
+  sidePanelHidden?: boolean;
   /** The call UI itself. */
   children: ReactNode;
 };
@@ -65,12 +67,13 @@ export function CallOverlay({
   confirm,
   headerActions,
   sidePanel,
+  sidePanelHidden,
   children,
 }: CallOverlayProps) {
   // Below `md` the window is full screen and the side panel covers the call: follow the visible area so the
   // panel's composer stays above the on-screen keyboard.
   const isFullScreen = useMediaQuery('(max-width: 767px)');
-  const visibleArea = useVisibleViewportArea(open && isFullScreen && Boolean(sidePanel));
+  const visibleArea = useVisibleViewportArea(open && isFullScreen && Boolean(sidePanel) && !sidePanelHidden);
   return (
     <>
       <Dialog

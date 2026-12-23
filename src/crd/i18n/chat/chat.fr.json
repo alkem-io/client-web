@@ -191,7 +191,8 @@
     "opensInNewTab": "ouvre un nouvel onglet",
     "chat": {
       "backToCall": "Retour à l’appel",
-      "newMessages": "Nouveaux messages"
+      "newMessages": "Nouveaux messages",
+      "loadFailed": "Impossible de charger le chat."
     },
     "leaveConfirm": {
       "title": "Quitter l’appel ?",

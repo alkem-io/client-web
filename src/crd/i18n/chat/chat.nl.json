@@ -191,7 +191,8 @@
     "opensInNewTab": "opent in een nieuw tabblad",
     "chat": {
       "backToCall": "Terug naar gesprek",
-      "newMessages": "Nieuwe berichten"
+      "newMessages": "Nieuwe berichten",
+      "loadFailed": "De chat kon niet worden geladen."
     },
     "leaveConfirm": {
       "title": "Gesprek verlaten?",
