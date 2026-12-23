@@ -89,6 +89,14 @@
  * the shell has no tabs and no back control. It is **not** on an authorization
  * path: the page is public and the predicate only picks how it is presented.
  *
+ * **Appearance, ruled in.** The app's native chrome is light only, so inside
+ * the app the page stays light and offers no Appearance choice. Two places read
+ * the signal for that: the inline script in `index.html`, which runs before this
+ * bundle and so tests `window.Capacitor` itself, and `CrdLayoutWrapper`, which
+ * leaves Appearance out of the profile menu. Both are presentation only and
+ * **not** on an authorization path: forging the predicate in a browser only
+ * gives the forger a light page without that menu entry.
+ *
  * **The tap event is also forgeable on Android, and confinement is the control.**
  * Correcting the paragraph above, which only considered browser forgery: the
  * feature's own working path is FCM relaunching the exported `MainActivity`

@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Settings,
   Shield,
+  SunMoon,
   User,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +17,7 @@ import { useGridOverlay } from '@/crd/hooks/useGridOverlay';
 import { useMediaQuery } from '@/crd/hooks/useMediaQuery';
 import { HeaderLink } from '@/crd/layouts/components/HeaderLink';
 import type {
+  CrdAppearance,
   CrdLanguageOption,
   CrdNavigationHrefs,
   CrdPlatformNavigationItem,
@@ -30,6 +32,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -53,12 +57,15 @@ type UserMenuProps = {
   /** Reloads the data of the current view. Passed only in the store app, where the browser has no reload. */
   onRefreshClick?: () => void;
   onLanguageChange?: (code: string) => void;
+  appearance?: CrdAppearance;
+  /** Without it the menu has no Appearance entry. */
+  onAppearanceChange?: (appearance: CrdAppearance) => void;
   showGridToggle?: boolean;
   showBetaBadge?: boolean;
 };
 
-/** Phones only: at least a 48px tap target for every row, including the language sub-menu's. */
-const PHONE_ROW_HEIGHT = 'max-md:[&_[role=menuitem]]:min-h-12';
+/** Phones only: at least a 48px tap target for every row, including the sub-menus'. */
+const PHONE_ROW_HEIGHT = 'max-md:[&_[role=menuitem]]:min-h-12 max-md:[&_[role=menuitemradio]]:min-h-12';
 
 export function UserMenu({
   user,
@@ -74,6 +81,8 @@ export function UserMenu({
   onHelpClick,
   onRefreshClick,
   onLanguageChange,
+  appearance,
+  onAppearanceChange,
   showGridToggle,
   showBetaBadge,
 }: UserMenuProps) {
@@ -81,6 +90,11 @@ export function UserMenu({
   const { isVisible: isGridVisible, toggle: toggleGrid } = useGridOverlay();
   const isDesktop = useMediaQuery('(min-width: 768px)');
 
+  const appearanceLabels: Record<CrdAppearance, string> = {
+    light: t('header.appearanceLight'),
+    dark: t('header.appearanceDark'),
+    system: t('header.appearanceSystem'),
+  };
   const currentLanguageLabel = languages?.find(l => currentLanguage?.startsWith(l.code))?.label;
 
   if (!authenticated || !user) {
@@ -198,6 +212,29 @@ export function UserMenu({
           </DropdownMenuSub>
         )}
 
+        {/* Appearance sub-menu */}
+        {appearance && onAppearanceChange && (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger className="cursor-pointer">
+              <SunMoon aria-hidden="true" className="mr-2 h-4 w-4" />
+              <span>{t('header.appearance')}</span>
+              <span className="ml-auto text-caption text-muted-foreground">{appearanceLabels[appearance]}</span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className={PHONE_ROW_HEIGHT}>
+              <DropdownMenuRadioGroup
+                value={appearance}
+                onValueChange={value => onAppearanceChange(value as CrdAppearance)}
+              >
+                {Object.entries(appearanceLabels).map(([value, label]) => (
+                  <DropdownMenuRadioItem key={value} value={value} className="cursor-pointer">
+                    {label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
+
         {/* Grid overlay toggle — only in standalone demo app */}
         {showGridToggle && (
           <DropdownMenuItem onClick={toggleGrid} className="cursor-pointer">
@@ -226,6 +263,7 @@ export function UserMenu({
           onHelpClick ||
           onRefreshClick ||
           showGridToggle ||
+          (appearance && onAppearanceChange) ||
           (languages && languages.length > 0 && onLanguageChange)) && <DropdownMenuSeparator />}
 
         {/* Apps menu items — phones only; not rendered on desktop so hidden rows can't catch Radix's typeahead */}

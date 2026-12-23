@@ -7,6 +7,7 @@ import { HeaderLink } from '@/crd/layouts/components/HeaderLink';
 import { PlatformNavigationMenu } from '@/crd/layouts/components/PlatformNavigationMenu';
 import { UserMenu } from '@/crd/layouts/components/UserMenu';
 import type {
+  CrdAppearance,
   CrdAuthenticationState,
   CrdLanguageOption,
   CrdNavigationHrefs,
@@ -88,6 +89,8 @@ type HeaderProps = {
   onHelpClick?: () => void;
   onRefreshClick?: () => void;
   onLanguageChange?: (code: string) => void;
+  appearance?: CrdAppearance;
+  onAppearanceChange?: (appearance: CrdAppearance) => void;
   showGridToggle?: boolean;
   /**
    * When true the header's inner content group fills all 12 grid columns
@@ -136,6 +139,8 @@ export function Header({
   onHelpClick,
   onRefreshClick,
   onLanguageChange,
+  appearance,
+  onAppearanceChange,
   showGridToggle,
   fullWidth = false,
   overlayBanner = false,
@@ -319,6 +324,8 @@ export function Header({
                   onHelpClick={onHelpClick}
                   onRefreshClick={onRefreshClick}
                   onLanguageChange={onLanguageChange}
+                  appearance={appearance}
+                  onAppearanceChange={onAppearanceChange}
                   showGridToggle={showGridToggle}
                 />
               )}

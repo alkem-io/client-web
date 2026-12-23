@@ -5,6 +5,7 @@ import { GridOverlay } from '@/crd/layouts/components/GridOverlay';
 import { Footer } from '@/crd/layouts/Footer';
 import { Header } from '@/crd/layouts/Header';
 import type {
+  CrdAppearance,
   CrdAuthenticationState,
   CrdFooterLinks,
   CrdLanguageOption,
@@ -29,6 +30,8 @@ type CrdLayoutProps = {
   currentLanguage: string;
   breadcrumbs?: ReactNode;
   onLanguageChange: (code: string) => void;
+  appearance?: CrdAppearance;
+  onAppearanceChange?: (appearance: CrdAppearance) => void;
   onLogout?: () => void;
   onMessagesClick?: () => void;
   onNotificationsClick?: () => void;
@@ -65,6 +68,8 @@ export function CrdLayout({
   currentLanguage,
   breadcrumbs,
   onLanguageChange,
+  appearance,
+  onAppearanceChange,
   onLogout,
   onMessagesClick,
   onNotificationsClick,
@@ -105,6 +110,8 @@ export function CrdLayout({
         currentLanguage={currentLanguage}
         breadcrumbs={breadcrumbs}
         onLanguageChange={onLanguageChange}
+        appearance={appearance}
+        onAppearanceChange={onAppearanceChange}
         onLogout={onLogout}
         onMessagesClick={onMessagesClick}
         onNotificationsClick={onNotificationsClick}
