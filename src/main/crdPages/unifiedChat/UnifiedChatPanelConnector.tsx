@@ -19,16 +19,14 @@ import { GuidanceInfoDialog } from '@/crd/components/chat/GuidanceInfoDialog';
 import { NewChatDialog } from '@/crd/components/chat/NewChatDialog';
 import { PresenceIndicator } from '@/crd/components/chat/PresenceIndicator';
 import { SetStatusDialog } from '@/crd/components/chat/SetStatusDialog';
-import type { ChatThreadHeader } from '@/crd/components/chat/types';
 import { UserPresencePopover } from '@/crd/components/chat/UserPresencePopover';
-import { mentionsAsPlainText, serializeMentions } from '@/crd/components/comment/mentionMarkup';
+import { mentionsAsPlainText } from '@/crd/components/comment/mentionMarkup';
 import type { CommentAuthor } from '@/crd/components/comment/types';
 import { ImageCropDialog } from '@/crd/components/common/ImageCropDialog';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { resolveDateFnsLocale } from '@/crd/lib/dateFnsLocale';
 import { Avatar, AvatarImage } from '@/crd/primitives/avatar';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
-import { useMentionableContributors } from '@/main/crdPages/space/hooks/useMentionableContributors';
 import { buildUserNotificationSettingsUrl } from '@/main/routing/urlBuilders';
 import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
 import { isWebRtcAvailable } from '@/main/userMessaging/calls/callConfig';
@@ -45,35 +43,30 @@ import { useRoomCallSession } from '@/main/userMessaging/calls/useRoomCallSessio
 import { type CallAction, type CallMedia, callIntentFor } from '@/main/userMessaging/calls/widgetUrl';
 import { storeFor } from '@/main/userMessaging/matrix/conversationSummaryStore';
 import { actorIdOf } from '@/main/userMessaging/matrix/matrixEvents';
-import { nativeMatrixId } from '@/main/userMessaging/matrix/matrixRooms';
 import { useActorProfiles } from '@/main/userMessaging/matrix/useActorProfiles';
 import { useOwnStatusMessage } from '@/main/userMessaging/matrix/useMatrixPresence';
 import { useShowOnlinePreference } from '@/main/userMessaging/matrix/useShowOnlinePreference';
-import type { ConversationMessage } from '@/main/userMessaging/models';
 import { useUserMessagingContext } from '@/main/userMessaging/UserMessagingContext';
 import { useChatSound } from '@/main/userMessaging/useChatSound';
-import { useConversationMessages } from '@/main/userMessaging/useConversationMessages';
 import { ConversationThread } from './ConversationThread';
-import { resolveChatLocale } from './chatLocale';
 import {
   injectGuidanceIntro,
   mapConversationToListItem,
   mapMembersToGroupMembers,
   mapMemberToCommentAuthor,
-  mapMessageToChatMessage,
   withActiveCallsFirst,
 } from './dataMapper';
 import { useUnifiedChatContext } from './UnifiedChatProvider';
 import { CHAT_DEEP_LINK_PARAM, useChatDeepLinkSelect } from './useChatDeepLink';
+import { useConversationThread } from './useConversationThread';
 import { useGroupSettings } from './useGroupSettings';
 import { useGuidanceResponseState } from './useGuidanceResponseState';
 import { useNewChat } from './useNewChat';
 import { useUnifiedConversations } from './useUnifiedConversations';
-import { useUnifiedConversationView } from './useUnifiedConversationView';
 
 /**
  * Wires the unified conversation list + selected thread to the CRD ChatPanel.
- * Owns list/thread selection, realtime, send + reactions, and Guidance behaviors.
+ * Owns list/thread selection, the header, group settings, calls, and Guidance behaviors.
  */
 type UnifiedChatPanelConnectorProps = {
   /** The Matrix sync is catching up. Tracked by the always-mounted launcher, so a resume that happened before the panel opened still counts. */
@@ -81,19 +74,6 @@ type UnifiedChatPanelConnectorProps = {
   /** Sync has stayed lost past the notice delay (computed by the always-mounted launcher). */
   connectionLost?: boolean;
 };
-
-/** A message as it shows once deleted: in its place, with nothing of what it said. */
-const asDeleted = (message: ConversationMessage): ConversationMessage => ({
-  ...message,
-  message: '',
-  formattedBody: undefined,
-  mentions: undefined,
-  reactions: [],
-  attachments: [],
-  replyTo: undefined,
-  editedAt: undefined,
-  deleted: true,
-});
 
 /**
  * The conversation list with each unsent draft in place of its conversation's last message. The drafts are
@@ -176,17 +156,13 @@ export const UnifiedChatPanelConnector = ({
   const selectedConversation = conversations.find(conversation => conversation.id === selectedConversationId);
   const pendingRoomId =
     !selectedConversation && selectedConversationId === newlyCreatedConversationId ? selectedRoomId : null;
-  const {
-    messages: rawMessages,
-    replyPreviews,
-    readUpToEventId,
-    seenBy,
-    isLoading: messagesLoading,
-    hasOlder,
-    canSeekOlder,
-    isLoadingOlder,
-    loadOlder,
-  } = useConversationMessages(selectedConversation ?? null);
+  // Realtime conversation events are subscribed globally by
+  // <ConversationEventsSubscriber /> (mounted in root.tsx) so they arrive with
+  // the panel closed too. The selected room's message stream is inside the thread hook.
+  const { threadProps, handleLeaveGroup, clearGuidance } = useConversationThread(
+    selectedConversationId,
+    selectedConversation ?? null
+  );
   const isGuidanceThread = selectedConversation?.isGuidance ?? false;
 
   // Calls: shown only to beta testers, in a synced session, where the environment has calls.
@@ -208,19 +184,6 @@ export const UnifiedChatPanelConnector = ({
     openCall({ matrixRoomId, intent: callIntentFor({ isGroup: conversation.isGroup, action, media }) });
   };
 
-  // Realtime conversation events are subscribed globally by
-  // <ConversationEventsSubscriber /> (mounted in root.tsx) so they arrive with
-  // the panel closed too. The selected room's message stream is inside the view hook.
-  // The conversation the reader has scrolled up in. Messages that arrive there are not on
-  // screen, so the read marker waits until the reader is back at the latest message.
-  const [scrolledUpIn, setScrolledUpIn] = useState<string | null>(null);
-  const isReadingOlder = scrolledUpIn !== null && scrolledUpIn === selectedConversationId;
-  // Not inline in the thread's props: the thread's rows are memoized on it, and the props are rebuilt on every render.
-  const handleFollowingChange = (following: boolean) =>
-    setScrolledUpIn(following ? null : (selectedConversationId ?? null));
-  const { isSending, handleSendMessage, handleAddReaction, handleRedact, handleLeaveGroup, clearGuidance } =
-    useUnifiedConversationView(selectedConversation ?? null, isReadingOlder ? null : readUpToEventId);
-
   const groupSettings = useGroupSettings(selectedConversation?.id, selectedConversation?.members ?? [], {
     displayName: selectedConversation?.roomDisplayName ?? '',
     avatarUrl: selectedConversation?.avatarUri ?? '',
@@ -240,13 +203,6 @@ export const UnifiedChatPanelConnector = ({
     formatDistanceToNowStrict(new Date(timestampMs), { addSuffix: true, locale });
 
   const matrixClient = useMatrixClient();
-  // A group thread offers mentions of the people who can read it, the room's members, as comments do (FC-D19).
-  const mentionRoom = selectedConversation?.isGroup && !isGuidanceThread ? selectedConversation.roomId : undefined;
-  const { searchMentions } = useMentionableContributors(mentionRoom);
-  // The conversation whose last send was stopped because a mention in it is not a picked actor.
-  const [unresolvedMentionIn, setUnresolvedMentionIn] = useState<string>();
-  // A message being deleted shows as deleted until sync brings its redaction, so it offers no second Delete.
-  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(new Set());
   // The store shows a pin or mute at once and takes it back if the write fails.
   const handleToggleTag = (id: string, tag: 'Pin' | 'Mute') => {
     const conversation = conversations.find(item => item.id === id);
@@ -354,28 +310,7 @@ export const UnifiedChatPanelConnector = ({
     );
   }
 
-  const threadHeader: ChatThreadHeader | undefined = selectedConversation
-    ? {
-        id: selectedConversation.id,
-        displayName: selectedConversation.displayName ?? '',
-        avatarUrl: selectedConversation.avatarUri,
-        isGroup: selectedConversation.isGroup,
-        isGuidance: selectedConversation.isGuidance,
-        memberCount: selectedConversation.members.length,
-      }
-    : undefined;
-
-  const shownMessages = rawMessages.map(message => (deletingIds.has(message.id) ? asDeleted(message) : message));
-  const loadedMessages = new Map(shownMessages.map(message => [message.id, message]));
-  let chatMessages = shownMessages.map(message =>
-    mapMessageToChatMessage(message, {
-      currentUserId,
-      loadedMessages,
-      replyPreviews,
-      seenBy,
-      isGroup: selectedConversation?.isGroup,
-    })
-  );
+  let chatMessages = threadProps.messages;
   if (isGuidanceThread && selectedConversation) {
     const vcMember = selectedConversation.members.find(member => member.id === guidanceVcId);
     const author: CommentAuthor = vcMember
@@ -384,10 +319,6 @@ export const UnifiedChatPanelConnector = ({
     chatMessages = injectGuidanceIntro(chatMessages, { text: t('guidance.intro'), author });
   }
 
-  const currentUser: CommentAuthor | undefined = userModel?.id
-    ? { id: userModel.id, name: userModel.profile?.displayName ?? '', avatarUrl: userModel.profile?.avatar?.uri }
-    : undefined;
-
   const handleSelect = (id: string) => {
     setSelectedConversationId(id);
     const conversation = conversations.find(item => item.id === id);
@@ -395,37 +326,14 @@ export const UnifiedChatPanelConnector = ({
   };
 
   const handleBack = () => {
-    setScrolledUpIn(null);
+    threadProps.onFollowingChange(true);
     setSelectedConversationId(null);
     setSelectedRoomId(null);
   };
 
-  // When Matrix refuses an event (a reaction, a decline) nothing changes, so surface the same
+  // When Matrix refuses an event (a decline, a leave) nothing changes, so surface the same
   // generic error toast a failed GraphQL mutation shows.
   const notifyMatrixFailed = () => notify(t('apollo.errors.generic', { ns: 'crd-common' }), 'error');
-
-  const onAddReaction = (messageId: string, emoji: string) => {
-    handleAddReaction(messageId)(emoji)?.catch(notifyMatrixFailed);
-  };
-
-  // CommentReactions toggles by emoji; resolve the current user's reaction id for removal.
-  const onRemoveReaction = (messageId: string, emoji: string) => {
-    const raw = rawMessages.find(message => message.id === messageId);
-    const reaction = raw?.reactions.find(item => item.emoji === emoji && item.sender?.id === currentUserId);
-    if (reaction) {
-      handleRedact(reaction.id)?.catch(notifyMatrixFailed);
-    }
-  };
-
-  const onDeleteMessage = (messageId: string) => {
-    const redaction = deletingIds.has(messageId) ? undefined : handleRedact(messageId);
-    if (!redaction) return;
-    setDeletingIds(ids => new Set(ids).add(messageId));
-    redaction.catch(() => {
-      setDeletingIds(ids => new Set([...ids].filter(id => id !== messageId)));
-      notifyMatrixFailed();
-    });
-  };
 
   // Promise chains rather than `try`/`finally`: React Compiler skips a component that has one.
   const handleClearGuidance = () => {
@@ -620,7 +528,7 @@ export const UnifiedChatPanelConnector = ({
     <>
       <ChatPanel
         open={isOpen}
-        title={view === 'thread' ? (threadHeader?.displayName ?? '') : t('panel.title')}
+        title={view === 'thread' ? (selectedConversation?.displayName ?? '') : t('panel.title')}
         onClose={() => setIsOpen(false)}
         closeLabel={t('launcher.close')}
         onBack={view === 'thread' ? handleBack : undefined}
@@ -669,53 +577,19 @@ export const UnifiedChatPanelConnector = ({
         {view === 'thread' && selectedConversationId ? (
           <ConversationThread
             key={selectedConversationId}
+            {...threadProps}
             conversationId={selectedConversationId}
-            roomId={selectedConversation?.roomId ?? pendingRoomId ?? undefined}
-            attachmentsAllowed={!isGuidanceThread && Boolean(selectedConversation?.roomId)}
-            conversation={threadHeader}
-            onFollowingChange={handleFollowingChange}
+            roomId={threadProps.roomId ?? pendingRoomId ?? undefined}
             messages={chatMessages}
             // The first page paging in, or the sync bringing newer messages: both may change what the thread shows.
-            messagesLoading={Boolean(pendingRoomId) || messagesLoading || catchingUp}
-            hasOlder={hasOlder}
-            isLoadingOlder={isLoadingOlder}
-            onLoadOlder={loadOlder}
-            canSeekOlder={canSeekOlder}
-            locale={resolveChatLocale(i18n.language, navigator.languages)}
-            currentUser={currentUser}
-            isSending={Boolean(pendingRoomId) || isSending}
-            // No reactions on the AI assistant thread (incl. the synthetic intro) — FR-016a.
-            canReact={Boolean(selectedConversation) && !isGuidanceThread}
-            canReply={Boolean(selectedConversation) && !isGuidanceThread}
+            messagesLoading={Boolean(pendingRoomId) || threadProps.messagesLoading || catchingUp}
+            isSending={Boolean(pendingRoomId) || threadProps.isSending}
             // Background-tracked, but only shown while the guidance thread is open.
             isAwaitingGuidanceResponse={isGuidanceThread && guidanceResponse.awaiting}
-            mentionSearch={mentionRoom ? searchMentions : undefined}
-            sendEvent={async (message, attachmentUpload, replyToEventId, replacesEventId, alreadyMentioned) => {
+            sendEvent={(...args) => {
               if (isGuidanceThread) guidanceResponse.markSent();
-              // An edit carries no media and no reply.
-              const send = (body: string, mention?: { formattedBody: string; userIds: readonly string[] }) =>
-                replacesEventId
-                  ? handleSendMessage(body, undefined, undefined, mention, replacesEventId, alreadyMentioned)
-                  : handleSendMessage(body, attachmentUpload, replyToEventId, mention);
-              if (!mentionRoom) {
-                return replacesEventId ? send(message) : handleSendMessage(message, attachmentUpload, replyToEventId);
-              }
-              const serialized = serializeMentions(
-                message,
-                actorId => (matrixClient && nativeMatrixId(actorId, '@', matrixClient)) ?? undefined
-              );
-              // A draft whose mention is not a picked actor is not sent: it stays, and the composer says why.
-              setUnresolvedMentionIn(serialized ? undefined : selectedConversationId);
-              if (!serialized) return false;
-              const { body, formattedBody, userIds } = serialized;
-              return send(body, formattedBody && userIds ? { formattedBody, userIds } : undefined);
+              return threadProps.sendEvent(...args);
             }}
-            mentionUnresolved={unresolvedMentionIn === selectedConversationId}
-            // Told of a change and not of the draft itself: reading the draft here would rebuild the thread on every keystroke.
-            onDraftChange={() => setUnresolvedMentionIn(undefined)}
-            onAddReaction={onAddReaction}
-            onRemoveReaction={onRemoveReaction}
-            onDelete={selectedConversation && !isGuidanceThread ? onDeleteMessage : undefined}
             onCallBack={callBack}
           />
         ) : (
