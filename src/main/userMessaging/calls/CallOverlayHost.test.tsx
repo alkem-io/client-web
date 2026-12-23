@@ -73,7 +73,7 @@ const widgetAction = (action: string) =>
   new CustomEvent(`action:${action}`, { cancelable: true, detail: { action, requestId: 'r1', data: {} } });
 
 const startCall = async () => {
-  act(() => openCall({ matrixRoomId: '!room:hs.example', intent: 'start_call' }));
+  act(() => openCall({ conversationId: 'conversation-1', matrixRoomId: '!room:hs.example', intent: 'start_call' }));
   await waitFor(() => expect(harness.apis).toHaveLength(1));
   return harness.apis[0];
 };
@@ -241,7 +241,9 @@ describe('CallOverlayHost', () => {
     expect(screen.getByText('call.leaveConfirm.description')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'call.leaveConfirm.cancel' }));
 
-    act(() => openCall({ matrixRoomId: '!direct:hs.example', intent: 'start_call_dm' }));
+    act(() =>
+      openCall({ conversationId: 'conversation-1', matrixRoomId: '!direct:hs.example', intent: 'start_call_dm' })
+    );
     await waitFor(() => expect(harness.apis).toHaveLength(2));
     await user.click(screen.getByRole('button', { name: 'call.close' }));
     expect(screen.getByText('call.leaveConfirm.descriptionDirect')).toBeInTheDocument();
@@ -258,7 +260,7 @@ describe('CallOverlayHost', () => {
     await user.click(screen.getByRole('button', { name: 'call.close' }));
     await user.click(screen.getByRole('button', { name: 'call.leaveConfirm.confirm' }));
     expect(api.transport.send).toHaveBeenCalledWith('im.vector.hangup', {});
-    act(() => openCall({ matrixRoomId: '!next:hs.example', intent: 'start_call' }));
+    act(() => openCall({ conversationId: 'conversation-1', matrixRoomId: '!next:hs.example', intent: 'start_call' }));
     const next = getCallOverlay();
     await act(async () => answerHangup({}));
 
@@ -378,7 +380,7 @@ describe('CallOverlayHost', () => {
       // Ticked in the call UI's settings during the first call.
       localStorage.setItem(DEBUG_TILE_LAYOUT_KEY, 'true');
 
-      act(() => openCall({ matrixRoomId: '!next:hs.example', intent: 'start_call' }));
+      act(() => openCall({ conversationId: 'conversation-1', matrixRoomId: '!next:hs.example', intent: 'start_call' }));
       await waitFor(() => expect(harness.apis).toHaveLength(2));
 
       expect(localStorage.getItem(DEBUG_TILE_LAYOUT_KEY)).toBeNull();

@@ -31,7 +31,7 @@ import { buildUserNotificationSettingsUrl } from '@/main/routing/urlBuilders';
 import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
 import { isWebRtcAvailable } from '@/main/userMessaging/calls/callConfig';
 import { dismissCall } from '@/main/userMessaging/calls/callDismissalStore';
-import { openCall } from '@/main/userMessaging/calls/callOverlayStore';
+import { openCall, useCallOverlay } from '@/main/userMessaging/calls/callOverlayStore';
 import { useLiveCalls } from '@/main/userMessaging/calls/useActiveCallRooms';
 import {
   membersWithoutKind,
@@ -161,7 +161,9 @@ export const UnifiedChatPanelConnector = ({
   // the panel closed too. The selected room's message stream is inside the thread hook.
   const { threadProps, handleLeaveGroup, clearGuidance } = useConversationThread(
     selectedConversationId,
-    selectedConversation ?? null
+    selectedConversation ?? null,
+    // A call open in this tab covers the panel.
+    useCallOverlay() === null
   );
   const isGuidanceThread = selectedConversation?.isGuidance ?? false;
 
@@ -181,7 +183,11 @@ export const UnifiedChatPanelConnector = ({
       notify(t('call.webRtcUnavailable'), 'error');
       return;
     }
-    openCall({ matrixRoomId, intent: callIntentFor({ isGroup: conversation.isGroup, action, media }) });
+    openCall({
+      conversationId: conversation.id,
+      matrixRoomId,
+      intent: callIntentFor({ isGroup: conversation.isGroup, action, media }),
+    });
   };
 
   const groupSettings = useGroupSettings(selectedConversation?.id, selectedConversation?.members ?? [], {

@@ -31,8 +31,13 @@ const asDeleted = (message: ConversationMessage): ConversationMessage => ({
 /**
  * One conversation's thread: its messages, read marker, sending, reactions and deletion, as props for
  * `ConversationThread`. `conversation` is null while the conversation of `conversationId` is not resolved.
+ * Nothing is marked read while the thread is not `inView`: covered by a call, or hidden beside one.
  */
-export const useConversationThread = (conversationId: string | null, conversation: UnifiedConversation | null) => {
+export const useConversationThread = (
+  conversationId: string | null,
+  conversation: UnifiedConversation | null,
+  inView: boolean
+) => {
   const { t, i18n } = useTranslation('crd-chat');
   const { userModel } = useCurrentUserContext();
   const currentUserId = userModel?.id;
@@ -58,7 +63,7 @@ export const useConversationThread = (conversationId: string | null, conversatio
   // Not inline in the thread's props: the thread's rows are memoized on it, and the props are rebuilt on every render.
   const handleFollowingChange = (following: boolean) => setScrolledUpIn(following ? null : conversationId);
   const { isSending, handleSendMessage, handleAddReaction, handleRedact, handleLeaveGroup, clearGuidance } =
-    useUnifiedConversationView(conversation, isReadingOlder ? null : readUpToEventId);
+    useUnifiedConversationView(conversation, inView && !isReadingOlder ? readUpToEventId : null);
 
   // The AI assistant's thread has no reactions, replies, deletion, attachments or mentions.
   const isPeopleThread = conversation !== null && !conversation.isGuidance;

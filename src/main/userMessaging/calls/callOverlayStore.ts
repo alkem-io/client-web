@@ -7,12 +7,15 @@ import type { CallIntent } from './widgetUrl';
  * the chat panel only writes it, the overlay host mounted at the root reads it.
  */
 type CallOverlaySession = {
+  readonly conversationId: string;
   readonly matrixRoomId: string;
   readonly intent: CallIntent;
   readonly widgetId: string;
+  /** The call's own conversation shows with the call. Everything else of the platform is covered by it. */
+  readonly chatOpen: boolean;
 };
 
-type OpenCallInput = Pick<CallOverlaySession, 'matrixRoomId' | 'intent'>;
+type OpenCallInput = Pick<CallOverlaySession, 'conversationId' | 'matrixRoomId' | 'intent'>;
 
 type Listener = () => void;
 
@@ -30,8 +33,15 @@ const publish = (next: CallOverlaySession | null): void => {
 };
 
 /** Opens the overlay for a call; a call already open in this tab is replaced. */
-const openCall = ({ matrixRoomId, intent }: OpenCallInput): void => {
-  publish({ matrixRoomId, intent, widgetId: crypto.randomUUID() });
+const openCall = ({ conversationId, matrixRoomId, intent }: OpenCallInput): void => {
+  publish({ conversationId, matrixRoomId, intent, widgetId: crypto.randomUUID(), chatOpen: false });
+};
+
+/** Shows or hides the open call's conversation. */
+const setCallChatOpen = (chatOpen: boolean): void => {
+  if (current) {
+    publish({ ...current, chatOpen });
+  }
 };
 
 /** Closes the given call; a call opened after it in the meantime stays open. */
@@ -54,4 +64,4 @@ const useCallOverlay = (): CallOverlaySession | null =>
   useSyncExternalStore(subscribeCallOverlay, getCallOverlay, () => null);
 
 export type { CallOverlaySession, OpenCallInput };
-export { closeCall, getCallOverlay, openCall, subscribeCallOverlay, useCallOverlay };
+export { closeCall, getCallOverlay, openCall, setCallChatOpen, subscribeCallOverlay, useCallOverlay };
