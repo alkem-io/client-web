@@ -49,6 +49,11 @@ export function noticeContent(payload: unknown) {
   const chatName = 'chat_name' in value && typeof value.chat_name === 'string' ? value.chat_name : undefined;
   const outcome =
     'outcome' in value && (value.outcome === 'accepted' || value.outcome === 'declined') ? value.outcome : undefined;
+  // The offered roles the invitee could not be given, on the admins' invitation-accepted notice (server-go#392).
+  const withheld =
+    'withheld_roles' in value && Array.isArray(value.withheld_roles)
+      ? value.withheld_roles.filter((role): role is string => typeof role === 'string')
+      : [];
   return {
     actor,
     post,
@@ -63,6 +68,7 @@ export function noticeContent(payload: unknown) {
     emoji,
     outcome,
     contact,
+    withheld,
   };
 }
 
@@ -136,11 +142,20 @@ export function notificationItem(
     template && template !== type && [...template.matchAll(/{{(\w+)}}/g)].every(([, name]) => values[name]);
   const label = t(`notifications.purposes.${notice.type}`, { defaultValue: t('notifications.title') });
   const mediaKind = notice.messageMediaKind;
+  // A withheld role is named on its own ("Owner"), never as "Associate + Owner": the associate role was given.
+  const withheld = content.withheld.length
+    ? tCommon('components.inAppNotifications.associateRoleWithheld', {
+        role: content.withheld
+          .map(role => tCommon(`components.inAppNotifications.withheldRole.${role === 'owner' ? 'owner' : 'admin'}`))
+          .join(', '),
+      }).trim()
+    : undefined;
   const comment =
     notice.messageText?.trim() ||
     (mediaKind
       ? t(mediaKind === NotificationMessageMediaKind.Image ? 'notifications.media.image' : 'notifications.media.file')
-      : content.contact);
+      : content.contact) ||
+    withheld;
   return {
     id: notice.id,
     title: complete ? (
