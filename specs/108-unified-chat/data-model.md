@@ -94,7 +94,7 @@ Header model passed to `ChatThreadView`.
 
 - **Panel view**: `list` ⇄ `thread(conversationId)`. Opening the panel always starts at `list` (FR-004a); selecting a row → `thread`; back → `list`.
 - **Guidance ask**: `idle` → `awaitingResponse` (loader bubble + input disabled) → `idle` on (a) a non-user message arriving, (b) error, or (c) the fixed wait window elapsing (FR-027/FR-028).
-- **Guidance clear**: `idle` → confirm → `resetting` (refetch `UserConversations` + messages; re-resolve guidance ids; re-point subscription) → `idle` with pinned guidance + fresh thread (FR-030).
+- **Guidance clear**: `idle` → confirm → `resetting` (refetch `UserConversations` + messages; re-resolve guidance ids; re-point subscription) → `idle` with pinned guidance; the thread keeps its messages and the assistant's restart notice arrives by sync (FR-030, 2026-12-24).
 - **Group settings**: `name`/`avatar` are pending-until-Save (discard guard); `addMember`/`removeMember`/`leave` apply immediately (FR-021–FR-025).
 
 ## Key entities (from spec) → where they live

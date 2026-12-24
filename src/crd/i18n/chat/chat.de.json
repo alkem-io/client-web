@@ -94,16 +94,16 @@
     "beta": "Beta",
     "intro": "Hallo! Ich helfe dir, dich in Alkemio zurechtzufinden. Frag mich alles über Spaces, Zusammenarbeit oder wie die Dinge funktionieren.",
     "infoButton": "Über den Assistenten",
-    "clear": "Chat löschen",
+    "clear": "Chat neu starten",
     "thinking": "Der Assistent denkt nach…",
     "infoDialog": {
       "title": "Über den Assistenten",
       "content": "Dieser Assistent ist ein KI-Leitfaden für Alkemio und befindet sich derzeit in der Beta-Phase. Er kann dir helfen, Funktionen zu verstehen und dich zurechtzufinden. Antworten sind möglicherweise nicht perfekt – bitte überprüfe wichtige Informationen."
     },
     "clearConfirm": {
-      "title": "Diese Unterhaltung löschen?",
-      "description": "Dadurch wird eine neue Unterhaltung mit dem Assistenten gestartet. Die aktuelle Unterhaltung wird gelöscht.",
-      "confirm": "Chat löschen"
+      "title": "Diese Unterhaltung neu starten?",
+      "description": "Der Assistent vergisst diese Unterhaltung und beginnt von vorn. Deine Nachrichten bleiben im Chat.",
+      "confirm": "Chat neu starten"
     }
   },
   "thread": {

@@ -72,18 +72,18 @@ Within a selected people/group conversation, the user reads messages, sends new 
 
 ### User Story 3 - Use the Guidance AI assistant in the unified list (Priority: P1)
 
-The user selects the pinned Guidance conversation at the top of the list. They see the assistant's introduction and any prior exchange, ask a question, and receive an AI answer. While awaiting an answer, a loading indicator is shown and input is temporarily disabled; if no answer arrives within the expected wait window, the loading state ends gracefully. The Guidance conversation is visually distinguishable as an AI assistant (assistant identity styling plus a "beta" indicator) and offers an information affordance explaining what the assistant is. The user can clear the Guidance conversation's context to start fresh; after clearing, the Guidance conversation remains pinned at the top and ready for a new exchange.
+The user selects the pinned Guidance conversation at the top of the list. They see the assistant's introduction and any prior exchange, ask a question, and receive an AI answer. While awaiting an answer, a loading indicator is shown and input is temporarily disabled; if no answer arrives within the expected wait window, the loading state ends gracefully. The Guidance conversation is visually distinguishable as an AI assistant (assistant identity styling plus a "beta" indicator) and offers an information affordance explaining what the assistant is. The user can restart the Guidance conversation so the assistant forgets it; the messages stay, the assistant posts a notice saying it restarted, and the Guidance conversation remains pinned at the top and ready for a new exchange.
 
 **Why this priority**: Guidance is a first-class part of the merged surface and has unique behaviors (AI identity, beta/info, clear-context) that must be preserved when it moves into the shared list.
 
-**Independent Test**: Open the pinned Guidance conversation, send a question and receive a reply, open the info affordance, then clear the context and confirm the conversation resets and stays pinned.
+**Independent Test**: Open the pinned Guidance conversation, send a question and receive a reply, open the info affordance, then restart the conversation and confirm the messages stay, the assistant's restart notice follows them, and the conversation stays pinned.
 
 **Acceptance Scenarios**:
 
 1. **Given** the Guidance conversation has no prior messages, **When** it is opened, **Then** an assistant introduction is shown.
 2. **Given** the Guidance conversation is open, **When** the user sends a question, **Then** a loading indicator appears, input is disabled, and the assistant's answer appears when received.
 3. **Given** the assistant does not answer within the expected wait window, **When** the wait window elapses, **Then** the loading state ends and the user can send another message.
-4. **Given** the Guidance conversation is open, **When** the user chooses to clear the context and confirms, **Then** the prior exchange is cleared, the conversation remains pinned at the top, and a fresh exchange can begin.
+4. **Given** the Guidance conversation is open, **When** the user chooses to restart the conversation and confirms, **Then** the prior exchange stays visible, followed by the assistant's notice that it restarted and does not remember the messages above; the conversation remains pinned at the top, and a fresh exchange can begin.
 5. **Given** the Guidance assistant is shown in the list, **When** the user views the row and the thread, **Then** it is identifiable as an AI assistant with a "beta" indicator and an information affordance.
 
 ---
@@ -179,7 +179,7 @@ In a group conversation the user opens its settings to rename the group, change 
 - **FR-027**: When the user sends a message to the assistant, the system MUST show a loading state and disable input until an answer arrives or the expected wait window elapses.
 - **FR-028**: If no answer arrives within the expected wait window, the system MUST end the loading state and allow the user to send again.
 - **FR-029**: The system MUST provide an information affordance for the Guidance conversation explaining what the assistant is.
-- **FR-030**: Users MUST be able to clear the Guidance conversation's context after explicit confirmation; after clearing, the Guidance conversation MUST remain pinned at the top and be ready for a fresh exchange, and the open thread MUST reset in place.
+- **FR-030**: Users MUST be able to restart the Guidance conversation after explicit confirmation: the assistant forgets the conversation, its messages stay, and the assistant's restart notice arrives like any message. After the restart the Guidance conversation MUST remain pinned at the top and be ready for a fresh exchange. (2026-12-24: the user chose to keep the messages, "ok, do 3 for now"; the open thread no longer resets.)
 - **FR-031**: The Guidance conversation MUST only appear when the assistant is available to the user (feature available and required permission held); otherwise the rest of the chat MUST continue to function.
 - **FR-032**: A multi-person group that includes the assistant alongside other people MUST be treated as a normal group, not as the pinned Guidance item.
 
