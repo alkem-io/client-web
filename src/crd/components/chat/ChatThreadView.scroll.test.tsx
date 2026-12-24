@@ -289,8 +289,10 @@ describe('ChatThreadView scrolling', () => {
     });
     const clickQuote = () => fireEvent.click(screen.getByRole('button', { name: /reply\.inReplyTo/ }));
 
-    test('a quote whose message is not loaded pages back until it is, then highlights it', () => {
-      const { onLoadOlder, update } = renderOlder([quoting('reply')], { hasOlder: true, canSeekOlder: true });
+    test('a quote whose message is not loaded pages back until it is, then shows and highlights it', () => {
+      const onFollowingChange = vi.fn();
+      const { scroller, onLoadOlder, update } = renderOlder([quoting('reply')], { hasOlder: true, canSeekOlder: true });
+      act(() => resized());
       clickQuote();
       expect(onLoadOlder).toHaveBeenCalledTimes(1);
 
@@ -300,9 +302,17 @@ describe('ChatThreadView scrolling', () => {
       update([quoting('reply')], { hasOlder: true, canSeekOlder: true });
       expect(onLoadOlder).toHaveBeenCalledTimes(2);
 
-      update([message('parent'), quoting('reply')], { hasOlder: true, canSeekOlder: true });
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(THREAD_HEIGHT + 500);
+      update([message('parent'), quoting('reply')], { hasOlder: true, canSeekOlder: true, onFollowingChange });
       expect(onLoadOlder).toHaveBeenCalledTimes(2);
       expect(document.querySelector('[data-message-id="parent"]')).toHaveClass('bg-primary/10');
+
+      // The page made the thread taller; the scroll to the message still ends following the latest one.
+      const shownAt = scroller.scrollTop;
+      fireEvent.scroll(scroller);
+      act(() => resized());
+      expect(scroller.scrollTop).toBe(shownAt);
+      expect(onFollowingChange).toHaveBeenLastCalledWith(false);
     });
 
     test('a quote whose message is shown ends the seek still pending for another', () => {

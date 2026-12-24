@@ -236,6 +236,8 @@ export function ChatThreadView({
     );
     if (!scroller || !row) return false;
     const offset = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    // A page that just loaded changed the heights: this scroll is still a move away from the latest message.
+    heightsRef.current = heightsOf(scroller);
     scroller.scrollTop += offset - scroller.clientHeight / 3;
     setHighlightedId(id);
     return true;
