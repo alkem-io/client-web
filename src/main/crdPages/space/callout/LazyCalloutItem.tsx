@@ -1,4 +1,4 @@
-import { useApolloClient, useFragment } from '@apollo/client';
+import { useFragment } from '@apollo/client';
 import { Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useInView } from 'react-intersection-observer';
@@ -11,13 +11,13 @@ import {
   PostCardFragmentDoc,
   StagePostPreviewFragmentDoc,
   usePostDetailQuery,
-  useResponseCreatedSubscription,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { PostCardFragment, StagePostPreviewFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { isTaskBoardEnabled } from '@/crd/components/callout/task-board/taskBoard';
 import { PostCard } from '@/crd/components/space/PostCard';
 import { PostCardSkeleton } from '@/crd/components/space/PostCardSkeleton';
 import { canRenameCollaboraDocument } from '@/domain/collaboration/calloutContributions/collaboraDocument/canRenameCollaboraDocument';
+import { useResponseCreatedSubscription } from '@/domain/collaboration/calloutContributions/post/useResponseCreatedSubscription';
 import type { FlowStateLayout } from '@/domain/collaboration/InnovationFlow/utils/resolveFlowStateLayout';
 import buildGuestShareUrl from '@/domain/collaboration/whiteboard/utils/buildGuestShareUrl';
 import { isPostNode, usePostResponses } from '@/domain/space/hooks/useSpacePage';
@@ -151,7 +151,6 @@ function LazyCalloutItemContent({
   const isBoard = post.contentKind === 'task_board' && isTaskBoardEnabled();
   const responseTypes = ordinaryContributionTypes(post.allowedResponseTypes);
   const onlyType = responseTypes.length === 1 ? responseTypes[0] : undefined;
-  const client = useApolloClient();
   const { data: stagePreview, complete: hasStagePreview } = useFragment<StagePostPreviewFragment>({
     fragment: StagePostPreviewFragmentDoc,
     fragmentName: 'StagePostPreview',
@@ -170,26 +169,7 @@ function LazyCalloutItemContent({
   const preview = hasStagePreview ? stagePreview.responses : undefined;
   const responses = preview?.edges.map(edge => edge.node) ?? postResponses.responses ?? [];
   const callout = mapPostToCallout(post, responses, calloutsSetId);
-  useResponseCreatedSubscription({
-    variables: { post: post.id },
-    skip: !responseTypes.includes(CalloutContributionType.Post),
-    onData: ({ data }) => {
-      if (data.data?.responseCreated.contentKind === 'form_response') return;
-      if (!hasStagePreview && !isBoard) {
-        if (previewInView && calloutsSetId) void postResponses.refetch().catch(() => undefined);
-        return;
-      }
-      void client
-        .refetchQueries({
-          include: ['SpaceStageFeed', 'PostDetail'],
-          onQueryUpdated: query =>
-            query.queryName === 'SpaceStageFeed'
-              ? query.variables?.space === calloutsSetId
-              : query.variables?.id === post.id,
-        })
-        .catch(() => undefined);
-    },
-  });
+  useResponseCreatedSubscription(post.id, responseTypes.length === 0);
   const [boardDialogOpen, setBoardDialogOpen] = useState(false);
   // The task shown in its focused dialog on top of the board-only dialog.
   const [boardTaskId, setBoardTaskId] = useState<string | undefined>();

@@ -1,9 +1,21 @@
-import { ApolloClient, ApolloLink, ApolloProvider, Observable } from '@apollo/client';
-import { render, renderHook, screen, waitFor } from '@testing-library/react';
+import { ApolloClient, ApolloLink, ApolloProvider, gql, Observable } from '@apollo/client';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { describe, expect, test, vi } from 'vitest';
-import { CalendarSpaceCanFragmentDoc } from '@/core/apollo/generated-v2/apollo-hooks';
+import {
+  CalendarSpaceCanFragmentDoc,
+  PostCardFragmentDoc,
+  SpacePostResponsesDocument,
+  StagePostPreviewFragmentDoc,
+} from '@/core/apollo/generated-v2/apollo-hooks';
+import type {
+  PostCardFragment,
+  SpacePostResponsesQuery,
+  SpacePostResponsesQueryVariables,
+  StagePostPreviewFragment,
+} from '@/core/apollo/generated-v2/graphql-schema';
 import { createV2Cache } from '@/core/apollo/v2/createV2ApolloClient';
+import { useResponseCreatedSubscription } from '@/domain/collaboration/calloutContributions/post/useResponseCreatedSubscription';
 import {
   SpaceStageNavigation,
   SpaceStageWidgets,
@@ -17,10 +29,6 @@ import { nativePost, nativeResponseRow } from '../dataMappers/nativePostFixtures
 
 const viewport = vi.hoisted(() => ({ visible: false }));
 vi.mock('react-intersection-observer', () => ({ useInView: () => ({ ref: vi.fn(), inView: viewport.visible }) }));
-vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
-  ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
-  useResponseCreatedSubscription: () => undefined,
-}));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, options?: { count?: number }) => (options?.count === undefined ? key : `${key}:${options.count}`),
@@ -58,17 +66,13 @@ const rows = (first: number, last: number, phaseMetadata: boolean) =>
 
 function setup({ many = false, refused = false, withheldWidget = false } = {}) {
   const operations: Array<{ name: string; variables: Record<string, unknown> }> = [];
+  const response = (id: string, sortOrder: number) => nativeResponseRow('post-0', id, { room: null, sortOrder });
+  const previewRows = Array.from({ length: 6 }, (_, index) => response(`r${index}`, index));
+  let pushResponse: ((response: ReturnType<typeof nativeResponseRow>) => void) | undefined;
   const previews = () => [
     {
-      ...nativePost('post-0', { responseKind: 'text', responseCount: 9 }),
-      responses: {
-        ...connection(
-          Array.from({ length: 6 }, (_, index) =>
-            nativeResponseRow('post-0', `r${index}`, { room: null, sortOrder: index })
-          )
-        ),
-        totalCount: 9,
-      },
+      ...nativePost('post-0', { allowedResponseTypes: ['post', 'link'], responseCount: 9 }),
+      responses: { ...connection(previewRows, true), totalCount: 9 },
     },
   ];
   const members = {
@@ -83,6 +87,10 @@ function setup({ many = false, refused = false, withheldWidget = false } = {}) {
         new Observable(observer => {
           operations.push({ name: operation.operationName, variables: operation.variables });
           switch (operation.operationName) {
+            case 'ResponseCreated':
+              pushResponse = response =>
+                observer.next({ data: { responseCreated: { ...response, entityType: 'post' } } });
+              return;
             case 'SpaceStageFeed':
               observer.next(
                 refused
@@ -151,7 +159,13 @@ function setup({ many = false, refused = false, withheldWidget = false } = {}) {
     data: { __typename: 'Space', can: { __typename: 'SpaceCan', createEvent: false, update: false, delete: false } },
   });
   const wrapper = ({ children }: PropsWithChildren) => <ApolloProvider client={client}>{children}</ApolloProvider>;
-  return { operations, wrapper };
+  return {
+    client,
+    operations,
+    wrapper,
+    previewRows,
+    push: (response: ReturnType<typeof nativeResponseRow>) => act(() => pushResponse?.(response)),
+  };
 }
 
 describe('Space feed load boundaries', () => {
@@ -293,9 +307,9 @@ describe('Space feed load boundaries', () => {
     ]);
   });
 
-  test('renders the bundled body and six-response preview without a per-card read', async () => {
+  test('updates the visible mixed response preview and unfiltered windows from a push without another read', async () => {
     viewport.visible = false;
-    const { operations, wrapper } = setup();
+    const { client, operations, previewRows, push, wrapper } = setup();
     const Feed = () => {
       const feed = useSpaceStageRows(SPACE, stage, false, false, false, undefined, true);
       return <CalloutListConnector callouts={feed.posts} calloutsSetId={SPACE} />;
@@ -308,8 +322,94 @@ describe('Space feed load boundaries', () => {
     viewport.visible = true;
     rerender(<Feed />);
     expect(await screen.findByText('Post post-0')).toBeInTheDocument();
-    expect(operations).toHaveLength(1);
-    expect(operations[0].variables.withCards).toBe(true);
+    await waitFor(() => expect(operations.map(({ name }) => name)).toEqual(['SpaceStageFeed', 'ResponseCreated']));
     expect(screen.getAllByText(/^Response r\d$/)).toHaveLength(3);
+
+    const post = 'post-0';
+    const preview = () =>
+      client.readFragment<StagePostPreviewFragment>({
+        id: `Post:${post}`,
+        fragment: StagePostPreviewFragmentDoc,
+        fragmentName: 'StagePostPreview',
+      });
+    const window = (variables: SpacePostResponsesQueryVariables, rows: typeof previewRows, more = false) => {
+      const query = SpacePostResponsesDocument;
+      client.writeQuery({
+        query,
+        variables,
+        data: {
+          post: {
+            __typename: 'Post',
+            id: post,
+            responses: { ...connection(rows, more), totalCount: more ? previewRows.length : rows.length },
+          },
+        },
+      });
+      return () => client.readQuery<SpacePostResponsesQuery>({ query, variables })?.post?.responses;
+    };
+    const detail = window({ post, first: 100 }, previewRows);
+    const four = window({ post, first: 4 }, previewRows.slice(0, 4), true);
+    const mine = window({ post, first: 100, mine: true, order: 'NEWEST' }, []);
+    const newest = window({ post, first: 100, order: 'NEWEST' }, previewRows);
+    const submissions = window({ post, first: 100, channel: 'SUBMISSIONS' }, []);
+    const incoming = nativeResponseRow(post, 'new', { sortOrder: -1 });
+    client.cache.writeFragment({ fragment: gql`fragment ExistingResponseID on Post { id }`, data: incoming });
+    push(incoming);
+    expect(await screen.findByText('Response new')).toBeInTheDocument();
+    push(incoming);
+    push(nativeResponseRow(post, 'r0', { sortOrder: 0 }));
+    push(nativeResponseRow(post, 'private', { contentKind: 'form_response', sortOrder: -3 }));
+    push(nativeResponseRow(post, 'a-link', { contentKind: 'link', sortOrder: -1 }));
+    const late = nativeResponseRow(post, 'late', { sortOrder: 10 });
+    push(late);
+    push(late);
+
+    const ids = (result: { edges: { node: { id: string } }[] } | null | undefined) =>
+      result?.edges.map(({ node }) => node.id);
+    expect(ids(preview()?.responses)).toEqual(['a-link', 'new', 'r0', 'r1', 'r2', 'r3']);
+    expect(preview()).toMatchObject({
+      responseCount: 12,
+      responses: {
+        totalCount: 12,
+        pageInfo: { hasNextPage: true, endCursor: 'cursor-3' },
+      },
+    });
+    expect(ids(four())).toEqual(['a-link', 'new', 'r0', 'r1']);
+    expect(four()?.pageInfo).toMatchObject({ hasNextPage: true, endCursor: 'cursor-1' });
+    expect(ids(detail())).toEqual(['a-link', 'new', ...previewRows.map(({ id }) => id), 'late']);
+    expect(detail()?.totalCount).toBe(9);
+    expect(ids(newest())).toEqual(previewRows.map(({ id }) => id));
+    expect(ids(mine())).toEqual([]);
+    expect(ids(submissions())).toEqual([]);
+    expect(operations.map(({ name }) => name)).toEqual(['SpaceStageFeed', 'ResponseCreated']);
+  });
+
+  test('updates the cached ordinary board cards and leaves the form framing intact', async () => {
+    const { client, operations, push, wrapper } = setup();
+    const id = 'board';
+    const post = nativePost(id, {
+      contentKind: 'task_board',
+      responseCount: 1,
+      content: {
+        __typename: 'TaskBoardContent',
+        framingKind: 'form',
+        framing: { __typename: 'FormContent', questions: [], responseCount: 1, myResponseCount: 0 },
+        columns: [],
+        tasks: [nativeResponseRow(id, 'task-1', { contentKind: 'task' })],
+      },
+    });
+    const fragment = { fragment: PostCardFragmentDoc, fragmentName: 'PostCard' };
+    client.writeFragment({ ...fragment, data: post });
+    renderHook(() => useResponseCreatedSubscription(id, false), { wrapper });
+    await waitFor(() => expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']));
+    const created = nativeResponseRow(id, 'task-2', { contentKind: 'task', sortOrder: -1 });
+    push(created);
+    push(created);
+    push(nativeResponseRow(id, 'answer', { contentKind: 'form_response', sortOrder: -2 }));
+    expect(client.readFragment<PostCardFragment>({ ...fragment, id: `Post:${id}` })).toMatchObject({
+      responseCount: 2,
+      content: { framing: { responseCount: 1 }, tasks: [{ id: 'task-1' }, { id: 'task-2' }] },
+    });
+    expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']);
   });
 });

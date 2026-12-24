@@ -53,7 +53,6 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/apollo/generated-v2/apollo-hooks')>()),
   usePostDetailQuery: () => ({}),
-  useResponseCreatedSubscription: () => ({}),
   useCalloutDeletePostMutation: () => [vi.fn()],
   useCalloutSetPostStatusMutation: () => [vi.fn()],
   useSpaceMoveLayoutPostMutation: () => [vi.fn()],

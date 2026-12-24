@@ -39,10 +39,7 @@ export function AddOrdinaryContribution({
   const { t } = useTranslation('crd-space');
   const { t: tCommon } = useTranslation();
   const [picked, setPicked] = useState<CalloutContributionType>();
-  const { canCreateContribution } = useCalloutCollaborationPermissions({
-    callout,
-    contributionType: CalloutContributionType.Link,
-  });
+  const { canCreateContribution } = useCalloutCollaborationPermissions({ callout });
   const choices = [...new Set(callout.settings.contribution.allowedTypes)];
   if (!canCreateContribution) return null;
   if (choices.length === 0) return null;

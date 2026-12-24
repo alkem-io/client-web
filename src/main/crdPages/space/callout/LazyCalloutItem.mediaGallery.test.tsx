@@ -18,7 +18,10 @@ vi.mock('react-i18next', () => ({
 }));
 vi.mock('@apollo/client', async importOriginal => ({
   ...(await importOriginal<typeof import('@apollo/client')>()),
-  useFragment: () => ({ complete: true, data: { id: 'callout-1', contentKind: 'media_gallery', responseCount: 0 } }),
+  useFragment: ({ fragmentName }: { fragmentName: string }) => ({
+    complete: fragmentName === 'PostCard',
+    data: { id: 'callout-1', contentKind: 'media_gallery', allowedResponseTypes: [], responseCount: 0 },
+  }),
 }));
 vi.mock('react-intersection-observer', () => ({ useInView: () => ({ ref: vi.fn(), inView: true }) }));
 vi.mock('@/core/apollo/generated-v2/apollo-hooks', async importOriginal => ({
@@ -30,9 +33,8 @@ vi.mock('@/domain/space/hooks/useSpacePage', async importOriginal => ({
   usePostResponses: () => ({ responses: [], complete: true, notServed: false }),
 }));
 
-vi.mock('../dataMappers/calloutDataMapper', () => ({
-  getCalloutContributionType: () => CalloutContributionType.Post,
-  responseContributionType: () => CalloutContributionType.Post,
+vi.mock('../dataMappers/calloutDataMapper', async importOriginal => ({
+  ...(await importOriginal<typeof import('../dataMappers/calloutDataMapper')>()),
   mapPostToCallout: () => ({
     id: 'callout-1',
     draft: false,

@@ -2,16 +2,17 @@ import { ApolloError } from '@apollo/client';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { CalloutAllowedActors } from '@/core/apollo/generated/graphql-schema';
 import {
   useSpaceMoveLayoutPostMutation,
   useSpaceReorderLayoutPostsMutation,
 } from '@/core/apollo/generated-v2/apollo-hooks';
 import type { PostBodyFragment, ResponseCardFragment } from '@/core/apollo/generated-v2/graphql-schema';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
+import { sortBySortOrder } from '@/core/utils/sortBySortOrder';
 import { TaskBoardView } from '@/crd/components/callout/task-board/TaskBoardView';
 import { cn } from '@/crd/lib/utils';
 import { useCachedPost } from '@/domain/collaboration/callout/useCalloutDetails/useCalloutDetails';
+import useCalloutCollaborationPermissions from '@/domain/collaboration/calloutContributions/useCalloutContributions/useCalloutCollaborationPermissions';
 import { mapPostToCallout } from '../dataMappers/calloutDataMapper';
 import { PostContributionAddConnector } from './PostContributionAddConnector';
 
@@ -81,13 +82,11 @@ function TaskBoardBody({
   const [addState, setAddState] = useState<{ column?: string } | undefined>();
 
   const canMove = board.can.moveTask;
-  const { contributionDefaults, settings } = mapPostToCallout(board, []);
-  const canAdd =
-    board.can.respond &&
-    settings.contribution.enabled &&
-    settings.contribution.allowedTypes.length > 0 &&
-    (settings.contribution.canAddContributions !== CalloutAllowedActors.Admins || board.can.update);
-  const tasks = [...content.tasks].sort((a, b) => a.sortOrder - b.sortOrder);
+  const callout = mapPostToCallout(board, []);
+  const { contributionDefaults, settings } = callout;
+  const { canCreateContribution } = useCalloutCollaborationPermissions({ callout });
+  const canAdd = canCreateContribution && settings.contribution.allowedTypes.length > 0;
+  const tasks = [...content.tasks].sort(sortBySortOrder);
   const columns = [...content.columns]
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map(column => {

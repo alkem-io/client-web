@@ -155,10 +155,7 @@ function ContributionsSlot({
   const locale = resolveDateFnsLocale(i18n.language);
   const types = [...new Set(callout.settings.contribution.allowedTypes)];
   const linkOnly = types.length === 1 && types[0] === CalloutContributionType.Link;
-  const { canCreateContribution } = useCalloutCollaborationPermissions({
-    callout,
-    contributionType: CalloutContributionType.Link,
-  });
+  const { canCreateContribution } = useCalloutCollaborationPermissions({ callout });
 
   if (loading || types.length === 0) return null;
   const mapped = responses.map(response => mapResponseToCardData(response, locale));

@@ -29,9 +29,9 @@ vi.mock('react-i18next', () => ({
 // The card renders from the feed's PostCard in the cache (021 FR-008); the mapped callout is stubbed below.
 vi.mock('@apollo/client', async importOriginal => ({
   ...(await importOriginal<typeof import('@apollo/client')>()),
-  useFragment: () => ({
-    complete: true,
-    data: { id: 'callout-1', contentKind: 'form', responseCount: 0 },
+  useFragment: ({ fragmentName }: { fragmentName: string }) => ({
+    complete: fragmentName === 'PostCard',
+    data: { id: 'callout-1', contentKind: 'form', allowedResponseTypes: [], responseCount: 0 },
   }),
 }));
 // The card's response preview reads the page's space tree; this card's form framing needs none of it.
@@ -59,9 +59,8 @@ const legacyCallout = () => ({
   },
 });
 
-vi.mock('../dataMappers/calloutDataMapper', () => ({
-  getCalloutContributionType: () => CalloutContributionType.Post,
-  responseContributionType: () => CalloutContributionType.Post,
+vi.mock('../dataMappers/calloutDataMapper', async importOriginal => ({
+  ...(await importOriginal<typeof import('../dataMappers/calloutDataMapper')>()),
   mapPostToCallout: () => legacyCallout(),
   mapCalloutDetailsToPostCard: () => ({ id: 'callout-1', type: 'post', title: 'Survey' }),
 }));
