@@ -19,6 +19,7 @@ import { useResponseCreatedSubscription } from '@/domain/collaboration/calloutCo
 import {
   SpaceStageNavigation,
   SpaceStageWidgets,
+  usePostResponses,
   useSpaceNavigation,
   useSpaceStageRows,
   useSpaceVirtualContributors,
@@ -137,11 +138,9 @@ function setup({ many = false, refused = false, withheldWidget = false } = {}) {
                   post: {
                     __typename: 'Post',
                     id: operation.variables.post,
-                    responses: connection(
-                      Array.from({ length: 6 }, (_, index) =>
-                        nativeResponseRow('post-0', `r${index}`, { room: null, sortOrder: index })
-                      )
-                    ),
+                    responses: operation.variables.after
+                      ? { ...connection([response('tie-after-r1', 1), previewRows[2]]), totalCount: 4 }
+                      : connection(previewRows),
                   },
                 },
               });
@@ -382,6 +381,54 @@ describe('Space feed load boundaries', () => {
     expect(ids(mine())).toEqual([]);
     expect(ids(submissions())).toEqual([]);
     expect(operations.map(({ name }) => name)).toEqual(['SpaceStageFeed', 'ResponseCreated']);
+  });
+
+  test('keeps a filled response window at its requested capacity and continues from a retained cursor', async () => {
+    const { client, operations, push, previewRows, wrapper } = setup();
+    const post = 'post-0';
+    const query = SpacePostResponsesDocument;
+    const read = (first: number) => {
+      const variables = { post, first };
+      client.writeQuery({
+        query,
+        variables,
+        data: { post: { __typename: 'Post', id: post, responses: connection(previewRows.slice(0, 3)) } },
+      });
+      return () => client.readQuery<SpacePostResponsesQuery>({ query, variables })?.post?.responses;
+    };
+    const filled = read(3);
+    const growing = read(5);
+    const continued = read(2);
+    const { result } = renderHook(
+      () => {
+        useResponseCreatedSubscription(post, false);
+        return usePostResponses(SPACE, post, { limit: 3 });
+      },
+      { wrapper }
+    );
+    await waitFor(() => expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']));
+    push(nativeResponseRow(post, 'tie-after-r1', { sortOrder: 1 }));
+    expect(filled()).toMatchObject({
+      edges: [{ node: { id: 'r0' } }, { node: { id: 'r1' } }, { node: { id: 'tie-after-r1' } }],
+      totalCount: 4,
+      pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
+    });
+    expect(growing()).toMatchObject({
+      edges: [{ node: { id: 'r0' } }, { node: { id: 'r1' } }, { node: { id: 'tie-after-r1' } }, { node: { id: 'r2' } }],
+      totalCount: 4,
+      pageInfo: { hasNextPage: false, endCursor: 'cursor-2' },
+    });
+    expect(continued()).toEqual(growing());
+    expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']);
+
+    await act(() => result.current.fetchNextPage('cursor-1').then(() => undefined));
+    expect(filled()?.edges).toMatchObject([
+      { node: { id: 'r0' } },
+      { node: { id: 'r1' } },
+      { node: { id: 'tie-after-r1' }, cursor: 'cursor-0' },
+      { node: { id: 'r2' } },
+    ]);
+    expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated', 'SpacePostResponses']);
   });
 
   test('updates the cached ordinary board cards and leaves the form framing intact', async () => {

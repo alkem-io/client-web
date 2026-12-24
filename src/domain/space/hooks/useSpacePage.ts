@@ -443,7 +443,10 @@ export const usePostResponses = (
         const next = fetchMoreResult.post;
         if (!next || next.responses.pageInfo.endCursor === after)
           throw new Error('The post response cursor did not advance');
-        return { post: { ...next, responses: appendPage(previous.post?.responses, next.responses) } };
+        const responses = appendPage(previous.post?.responses, next.responses);
+        // A live card may already be visible after the last server cursor.
+        const edges = [...new Map(responses.edges.map(edge => [edge.node.id, edge])).values()];
+        return { post: { ...next, responses: { ...responses, edges } } };
       },
     });
   useCompletePages(

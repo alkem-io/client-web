@@ -22,7 +22,7 @@ export function useResponseCreatedSubscription(post: string, skip: boolean) {
     ignoreResults: true,
     onData: ({ client: { cache }, data }) => {
       const response = data.data?.responseCreated;
-      if (!response || response.contentKind === 'form_response' || response.parentPost?.id !== post) return;
+      if (!response || response.contentKind === 'form_response') return;
       const id = cache.identify({ __typename: 'Post', id: post });
       const responseId = cache.identify({ __typename: 'Post', id: response.id });
       // The create mutation can return only the ID. A cached card, unlike that stub, already follows the server read
@@ -59,15 +59,15 @@ export function useResponseCreatedSubscription(post: string, skip: boolean) {
                 const next = [...edges];
                 // Pushes have no cursor. Keep the server cursor used to continue the loaded page.
                 next.splice(index < 0 ? edges.length : index, 0, { __typename: 'PostEdge', node, cursor: '' });
-                if (first !== 4 && first !== 6) return { ...existing, totalCount, edges: next };
-                next.length = Math.min(next.length, first);
+                // A continued list already contains more than first and keeps those pages.
+                if (edges.length === first) next.pop();
                 return {
                   ...existing,
                   totalCount,
                   edges: next,
                   pageInfo: {
                     ...pageInfo,
-                    endCursor: next.at(-1)?.cursor || pageInfo.endCursor,
+                    endCursor: next.findLast(edge => edge.cursor)?.cursor ?? null,
                     hasNextPage: totalCount > next.length,
                   },
                 };

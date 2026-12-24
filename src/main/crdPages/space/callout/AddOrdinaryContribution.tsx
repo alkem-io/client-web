@@ -44,8 +44,8 @@ export function AddOrdinaryContribution({
   if (!canCreateContribution) return null;
   if (choices.length === 0) return null;
   const [first] = choices;
-  const type = picked ?? first;
-  if (!type || !choices.includes(type)) return null;
+  const selected = picked && choices.includes(picked) ? picked : undefined;
+  const type = selected ?? first;
   const useTrigger = inline || choices.length > 1;
   const shared = {
     calloutId: callout.id,
@@ -53,7 +53,7 @@ export function AddOrdinaryContribution({
     inlineTrigger: useTrigger,
     ...(useTrigger
       ? {
-          open: Boolean(picked),
+          open: Boolean(selected),
           onOpenChange: (open: boolean) => {
             if (!open) setPicked(undefined);
           },
