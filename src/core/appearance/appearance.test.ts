@@ -103,6 +103,16 @@ describe('appearance', () => {
     expect(page()).toEqual(LIGHT);
   });
 
+  it('catches a device change made between the first paint and the app starting', async () => {
+    runAppearanceScript();
+    expect(page()).toEqual(LIGHT);
+
+    device.matches = true;
+    vi.resetModules();
+    (await import('./appearance')).startAppearance();
+    expect(page()).toEqual(DARK);
+  });
+
   it('keeps the choice for the next page load, and System clears it', async () => {
     (await loadPage()).setAppearance('dark');
     expect(page()).toEqual(DARK);

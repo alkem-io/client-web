@@ -38,7 +38,11 @@ export const setAppearance = (next: Appearance): void => {
   window.applyAppearance(next);
 };
 
-/** The inline script has already painted the page; this keeps System in step with the device from then on. */
+/**
+ * The inline script has already painted the page; this keeps System in step with the device from then on.
+ * Applying once more here covers a device change made while the bundle was still loading.
+ */
 export const startAppearance = (): void => {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => window.applyAppearance(choice));
+  window.applyAppearance(choice);
 };
