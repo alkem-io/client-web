@@ -90,7 +90,7 @@ describe('CallOverlay', () => {
     ])('%s', (_case, isFullScreen, sidePanel, sidePanelHidden, height) => {
       const { matchMedia } = window;
       vi.spyOn(window, 'matchMedia').mockImplementation(query =>
-        Object.assign(matchMedia(query), { matches: isFullScreen })
+        Object.assign(matchMedia(query), { matches: isFullScreen && query === 'not all and (min-width: 48rem)' })
       );
       vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { offsetTop: 24, height: 460 }));
       render(

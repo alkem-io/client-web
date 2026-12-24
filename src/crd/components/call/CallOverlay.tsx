@@ -72,7 +72,7 @@ export function CallOverlay({
 }: CallOverlayProps) {
   // Below `md` the window is full screen and the side panel covers the call: follow the visible area so the
   // panel's composer stays above the on-screen keyboard.
-  const isFullScreen = useMediaQuery('not all and (min-width: 768px)');
+  const isFullScreen = useMediaQuery('not all and (min-width: 48rem)');
   const sidePanelCoversCall = isFullScreen && Boolean(sidePanel) && !sidePanelHidden;
   const visibleArea = useVisibleViewportArea(open && sidePanelCoversCall);
   return (
