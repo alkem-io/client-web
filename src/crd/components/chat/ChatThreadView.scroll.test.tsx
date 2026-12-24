@@ -112,6 +112,21 @@ describe('ChatThreadView scrolling', () => {
     expect(scroller.scrollTop).toBe(BOTTOM);
   });
 
+  test('a narrower window that moves the thread is not the reader scrolling up; their next scroll is', () => {
+    const onFollowingChange = vi.fn();
+    const { scroller, scrollTo } = renderThread([message('a')], { onFollowingChange });
+    act(() => resized());
+    // The messages wrap into more lines: the thread scrolls before the resize is observed.
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(THREAD_HEIGHT + 500);
+    scrollTo(0);
+    expect(onFollowingChange).not.toHaveBeenCalled();
+    act(() => resized());
+    expect(scroller.scrollTop).toBe(THREAD_HEIGHT + 500);
+
+    scrollTo(300);
+    expect(onFollowingChange).toHaveBeenLastCalledWith(false);
+  });
+
   test('does not pull a reader who scrolled up back down when media loads', () => {
     const { scroller, scrollTo } = renderThread([message('a')]);
     scrollTo(300);

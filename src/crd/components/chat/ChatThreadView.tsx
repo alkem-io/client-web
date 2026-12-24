@@ -92,6 +92,8 @@ const bottomOf = (row: HTMLElement) => row.offsetTop + row.offsetHeight;
 
 const rowsOf = (scroller: HTMLElement) => Array.from(scroller.querySelectorAll<HTMLElement>('[data-row-id]'));
 
+const heightsOf = ({ scrollHeight, clientHeight }: HTMLElement) => `${scrollHeight}/${clientHeight}`;
+
 /** The first row with a time that is in view, and its top edge: what the reader sees keeps its place relative to it. */
 const measureAnchor = (scroller: HTMLElement) => {
   const first = rowsOf(scroller).find(row => bottomOf(row) > scroller.scrollTop);
@@ -160,6 +162,8 @@ export function ChatThreadView({
   // A quoted message that is not loaded yet, paged back for until it is.
   const [seekingId, setSeekingId] = useState<string>();
   const anchorRef = useRef<{ id: string; top: number }>(undefined);
+  // The heights of the thread and of what shows of it, when it last scrolled or was resized.
+  const heightsRef = useRef<string>(undefined);
 
   // A row without a time (an intro above the conversation) stays first while older pages go in below it.
   const firstMessageId = messages.find(message => message.timestampMs > 0)?.id ?? null;
@@ -286,6 +290,7 @@ export function ChatThreadView({
     const content = contentRef.current;
     if (!scroller || !content) return;
     const observer = new ResizeObserver(() => {
+      heightsRef.current = heightsOf(scroller);
       if (followingRef.current) {
         scroller.scrollTop = scroller.scrollHeight;
       } else {
@@ -331,6 +336,11 @@ export function ChatThreadView({
           ref={scrollerRef}
           onScroll={event => {
             const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+            const heights = heightsOf(event.currentTarget);
+            const resized = heightsRef.current !== undefined && heightsRef.current !== heights;
+            heightsRef.current = heights;
+            // The new layout moved the thread, not the reader: the resize observer takes it back to the latest message.
+            if (resized && followingRef.current) return;
             setFollowing(scrollHeight - scrollTop - clientHeight <= FOLLOW_THRESHOLD_PX);
             anchorRef.current = measureAnchor(event.currentTarget);
           }}
