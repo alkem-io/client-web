@@ -56,6 +56,28 @@ const connection = <T,>(nodes: T[], hasNextPage = false) => ({
   pageInfo: { __typename: 'PageInfo', hasNextPage, endCursor: hasNextPage ? 'next' : null },
   totalCount: nodes.length,
 });
+const responseCursor = ({ sortOrder, id }: PostCardFragment) => JSON.stringify([sortOrder, id]);
+
+const compareResponseKeys = (left: PostCardFragment, right: PostCardFragment) =>
+  left.sortOrder - right.sortOrder || (left.id < right.id ? -1 : Number(left.id > right.id));
+
+const manualResponsePage = (rows: PostCardFragment[], first: number, after?: string) => {
+  const ordered = [...rows].sort(compareResponseKeys);
+  const anchor = after ? ordered.findIndex(row => responseCursor(row) === after) : -1;
+  if (after && anchor < 0) throw new Error(`Unknown manual response cursor ${after}`);
+  const page = ordered.slice(anchor + 1, anchor + 1 + first);
+  return {
+    __typename: 'PostConnection',
+    edges: page.map(node => ({ __typename: 'PostEdge', node, cursor: responseCursor(node) })),
+    totalCount: rows.length,
+    pageInfo: {
+      __typename: 'PageInfo',
+      endCursor: page.length ? responseCursor(page[page.length - 1]) : null,
+      hasNextPage: anchor + page.length + 1 < rows.length,
+    },
+  };
+};
+
 const rows = (first: number, last: number, phaseMetadata: boolean) =>
   Array.from({ length: last - first }, (_, i) => {
     const id = `post-${first + i}`;
@@ -65,7 +87,17 @@ const rows = (first: number, last: number, phaseMetadata: boolean) =>
     return { ...post, status: post.postStatus };
   });
 
-function setup({ many = false, refused = false, withheldWidget = false } = {}) {
+function setup({
+  many = false,
+  refused = false,
+  withheldWidget = false,
+  serverResponses,
+}: {
+  many?: boolean;
+  refused?: boolean;
+  withheldWidget?: boolean;
+  serverResponses?: PostCardFragment[];
+} = {}) {
   const operations: Array<{ name: string; variables: Record<string, unknown> }> = [];
   const response = (id: string, sortOrder: number) => nativeResponseRow('post-0', id, { room: null, sortOrder });
   const previewRows = Array.from({ length: 6 }, (_, index) => response(`r${index}`, index));
@@ -138,9 +170,11 @@ function setup({ many = false, refused = false, withheldWidget = false } = {}) {
                   post: {
                     __typename: 'Post',
                     id: operation.variables.post,
-                    responses: operation.variables.after
-                      ? { ...connection([response('tie-after-r1', 1), previewRows[2]]), totalCount: 4 }
-                      : connection(previewRows),
+                    responses: manualResponsePage(
+                      serverResponses ?? previewRows,
+                      operation.variables.first,
+                      operation.variables.after
+                    ),
                   },
                 },
               });
@@ -384,15 +418,17 @@ describe('Space feed load boundaries', () => {
   });
 
   test('keeps a filled response window at its requested capacity and continues from a retained cursor', async () => {
-    const { client, operations, push, previewRows, wrapper } = setup();
     const post = 'post-0';
+    const initial = [0, 1, 2].map(sortOrder => nativeResponseRow(post, `r${sortOrder}`, { sortOrder }));
+    const serverResponses = [...initial];
+    const { client, operations, push, wrapper } = setup({ serverResponses });
     const query = SpacePostResponsesDocument;
     const read = (first: number) => {
       const variables = { post, first };
       client.writeQuery({
         query,
         variables,
-        data: { post: { __typename: 'Post', id: post, responses: connection(previewRows.slice(0, 3)) } },
+        data: { post: { __typename: 'Post', id: post, responses: manualResponsePage(initial, initial.length) } },
       });
       return () => client.readQuery<SpacePostResponsesQuery>({ query, variables })?.post?.responses;
     };
@@ -407,28 +443,77 @@ describe('Space feed load boundaries', () => {
       { wrapper }
     );
     await waitFor(() => expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']));
-    push(nativeResponseRow(post, 'tie-after-r1', { sortOrder: 1 }));
+    const tied = nativeResponseRow(post, 'tie-after-r1', { sortOrder: 1 });
+    serverResponses.push(tied);
+    push(tied);
     expect(filled()).toMatchObject({
       edges: [{ node: { id: 'r0' } }, { node: { id: 'r1' } }, { node: { id: 'tie-after-r1' } }],
       totalCount: 4,
-      pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
+      pageInfo: { hasNextPage: true, endCursor: responseCursor(initial[1]) },
     });
     expect(growing()).toMatchObject({
       edges: [{ node: { id: 'r0' } }, { node: { id: 'r1' } }, { node: { id: 'tie-after-r1' } }, { node: { id: 'r2' } }],
       totalCount: 4,
-      pageInfo: { hasNextPage: false, endCursor: 'cursor-2' },
+      pageInfo: { hasNextPage: false, endCursor: responseCursor(initial[2]) },
     });
     expect(continued()).toEqual(growing());
     expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']);
 
-    await act(() => result.current.fetchNextPage('cursor-1').then(() => undefined));
-    expect(filled()?.edges).toMatchObject([
-      { node: { id: 'r0' } },
-      { node: { id: 'r1' } },
-      { node: { id: 'tie-after-r1' }, cursor: 'cursor-0' },
-      { node: { id: 'r2' } },
-    ]);
-    expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated', 'SpacePostResponses']);
+    const after = filled()?.pageInfo.endCursor;
+    if (!after) throw new Error('Expected a continuation cursor');
+    await act(() => result.current.fetchNextPage(after).then(() => undefined));
+    const complete = filled();
+    expect(complete?.edges.map(({ node }) => node.id)).toEqual(['r0', 'r1', 'tie-after-r1', 'r2']);
+    expect(complete?.edges.map(({ cursor }) => cursor)).toEqual(
+      [...serverResponses].sort(compareResponseKeys).map(responseCursor)
+    );
+    expect(complete?.pageInfo).toMatchObject({ hasNextPage: false, endCursor: responseCursor(initial[2]) });
+    expect(operations.at(-1)).toMatchObject({ name: 'SpacePostResponses', variables: { after } });
+  });
+
+  test('continues a window that filled with pushed cards without repeating or skipping rows', async () => {
+    const post = 'post-0';
+    const first = 3;
+    const original = nativeResponseRow(post, 'r0', { sortOrder: 0 });
+    const serverResponses = [original];
+    const { client, operations, push, wrapper } = setup({ serverResponses });
+    const variables = { post, first };
+    client.writeQuery({
+      query: SpacePostResponsesDocument,
+      variables,
+      data: { post: { __typename: 'Post', id: post, responses: manualResponsePage(serverResponses, first) } },
+    });
+    const { result } = renderHook(
+      () => {
+        useResponseCreatedSubscription(post, false);
+        return usePostResponses(SPACE, post, { limit: first });
+      },
+      { wrapper }
+    );
+    await waitFor(() => expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']));
+    for (const sortOrder of [1, 2, 3]) {
+      const created = nativeResponseRow(post, `r${sortOrder}`, { sortOrder });
+      serverResponses.push(created);
+      push(created);
+    }
+    const read = () =>
+      client.readQuery<SpacePostResponsesQuery>({ query: SpacePostResponsesDocument, variables })?.post?.responses;
+    expect(read()).toMatchObject({
+      edges: [{ node: { id: 'r0' } }, { node: { id: 'r1' }, cursor: '' }, { node: { id: 'r2' }, cursor: '' }],
+      totalCount: 4,
+      pageInfo: { hasNextPage: true, endCursor: responseCursor(original) },
+    });
+    expect(operations.map(({ name }) => name)).toEqual(['ResponseCreated']);
+    const after = read()?.pageInfo.endCursor;
+    if (!after) throw new Error('Expected a continuation cursor');
+    await act(() => result.current.fetchNextPage(after).then(() => undefined));
+    const complete = read();
+    expect(complete?.edges.map(({ node }) => node.id)).toEqual(['r0', 'r1', 'r2', 'r3']);
+    expect(complete?.edges.map(({ cursor }) => cursor)).toEqual(
+      [...serverResponses].sort(compareResponseKeys).map(responseCursor)
+    );
+    expect(complete?.pageInfo).toMatchObject({ hasNextPage: false, endCursor: responseCursor(serverResponses[3]) });
+    expect(operations.at(-1)).toMatchObject({ name: 'SpacePostResponses', variables: { after } });
   });
 
   test('updates the cached ordinary board cards and leaves the form framing intact', async () => {
