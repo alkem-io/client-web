@@ -70,11 +70,13 @@ export function CallOverlay({
   sidePanelHidden,
   children,
 }: CallOverlayProps) {
-  // Below `md` the window is full screen and the side panel covers the call: follow the visible area so the
-  // panel's composer stays above the on-screen keyboard.
+  // Below 56rem the call's own controls do not fit beside the side panel, so the panel covers the call (`CallChatPanel`).
+  const isTooNarrowForBoth = useMediaQuery('not all and (min-width: 56rem)');
+  const sidePanelCoversCall = isTooNarrowForBoth && Boolean(sidePanel) && !sidePanelHidden;
+  // Below `md` the window is full screen as well: follow the visible area so the panel's composer stays above the
+  // on-screen keyboard.
   const isFullScreen = useMediaQuery('not all and (min-width: 48rem)');
-  const sidePanelCoversCall = isFullScreen && Boolean(sidePanel) && !sidePanelHidden;
-  const visibleArea = useVisibleViewportArea(open && sidePanelCoversCall);
+  const visibleArea = useVisibleViewportArea(open && isFullScreen && sidePanelCoversCall);
   return (
     <>
       <Dialog

@@ -83,15 +83,17 @@ describe('CallOverlay', () => {
     });
 
     test.each([
-      ['a full-screen window with the side panel stays above it', true, <p key="chat">chat</p>, false, '460px'],
-      ['a full-screen window with the side panel hidden is left alone', true, <p key="chat">chat</p>, true, ''],
-      ['a full-screen window without the side panel is left alone', true, undefined, false, ''],
-      ['a window beside which there is room is left alone', false, <p key="chat">chat</p>, false, ''],
-    ])('%s', (_case, isFullScreen, sidePanel, sidePanelHidden, height) => {
+      ['a full-screen window with the side panel stays above it', 40, <p key="chat">chat</p>, false, '460px', true],
+      ['a full-screen window with the side panel hidden is left alone', 40, <p key="chat">chat</p>, true, '', false],
+      ['a full-screen window without the side panel is left alone', 40, undefined, false, '', false],
+      ['a centred window too narrow for both keeps its size', 50, <p key="chat">chat</p>, false, '', true],
+      ['a window with room for both is left alone', 56, <p key="chat">chat</p>, false, '', false],
+    ])('%s', (_case, widthInRem, sidePanel, sidePanelHidden, height, covered) => {
       const { matchMedia } = window;
-      vi.spyOn(window, 'matchMedia').mockImplementation(query =>
-        Object.assign(matchMedia(query), { matches: isFullScreen && query === 'not all and (min-width: 48rem)' })
-      );
+      vi.spyOn(window, 'matchMedia').mockImplementation(query => {
+        const minWidth = Number(/^not all and \(min-width: (\d+)rem\)$/.exec(query)?.[1]);
+        return Object.assign(matchMedia(query), { matches: widthInRem < minWidth });
+      });
       vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { offsetTop: 24, height: 460 }));
       render(
         <CallOverlay
@@ -106,7 +108,7 @@ describe('CallOverlay', () => {
       );
       expect(screen.getByTestId('call-overlay').style.height).toBe(height);
       // Only a call the panel covers is taken out of reach; beside the panel it stays usable.
-      expect(screen.getByTestId('call-region').hasAttribute('inert')).toBe(height !== '');
+      expect(screen.getByTestId('call-region').hasAttribute('inert')).toBe(covered);
     });
   });
 

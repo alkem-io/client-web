@@ -17,7 +17,7 @@ type CallChatPanelProps = {
 };
 
 /**
- * The chat of a call, for the `sidePanel` of `CallOverlay`: a column beside the call from `md` up. On a narrower
+ * The chat of a call, for the `sidePanel` of `CallOverlay`: a column beside the call from 56rem up. On a narrower
  * window there is no room for both, so it covers the call, under a bar that leads back to it. Takes focus when shown.
  */
 export function CallChatPanel({ open, label, backToCallLabel, onBackToCall, startedAt, children }: CallChatPanelProps) {
@@ -36,15 +36,15 @@ export function CallChatPanel({ open, label, backToCallLabel, onBackToCall, star
       aria-label={label}
       data-testid="call-chat-panel"
       className={cn(
-        'absolute inset-0 z-10 flex flex-col bg-background outline-none md:w-[360px] md:shrink-0 md:border-l md:border-border',
+        'absolute inset-0 z-10 flex flex-col bg-background outline-none min-[56rem]:w-[360px] min-[56rem]:shrink-0 min-[56rem]:border-l min-[56rem]:border-border',
         // `invisible` and not `hidden`: the thread measures its rows to keep the reader's place.
-        open ? 'md:static' : 'invisible'
+        open ? 'min-[56rem]:static' : 'invisible'
       )}
     >
       <button
         type="button"
         onClick={onBackToCall}
-        className="flex shrink-0 items-center gap-1.5 bg-success px-3 py-2.5 text-caption font-semibold text-success-foreground hover:bg-success/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:hidden"
+        className="flex shrink-0 items-center gap-1.5 bg-success px-3 py-2.5 text-caption font-semibold text-success-foreground hover:bg-success/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring min-[56rem]:hidden"
       >
         <ChevronLeft aria-hidden="true" className="size-4" />
         <span className="flex-1 text-left">{backToCallLabel}</span>
