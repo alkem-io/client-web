@@ -8,7 +8,8 @@ import { CallChatPanel } from '@/crd/components/call/CallChatPanel';
 import { CallChatToggle } from '@/crd/components/call/CallChatToggle';
 import { CallOverlay } from '@/crd/components/call/CallOverlay';
 import { SilentErrorBoundary } from '@/crd/components/common/SilentErrorBoundary';
-import { notificationCount, ROOM_UNREAD_NOTIFICATIONS } from '../matrix/matrixRooms';
+import { isRing } from '../matrix/matrixEvents';
+import { liveEvents, notificationCount, ROOM_UNREAD_NOTIFICATIONS } from '../matrix/matrixRooms';
 import { getCallConfig } from './callConfig';
 import { closeCall, setCallChatOpen, useCallOverlay } from './callOverlayStore';
 import { useRoomCallSession } from './useRoomCallSession';
@@ -20,14 +21,26 @@ const CallWidgetFrame = lazyWithGlobalErrorHandler(() => import('./CallWidgetFra
 // which would end the call, and opens behind the call window.
 const CallChat = lazy(() => import('@/main/crdPages/unifiedChat/CallChat'));
 
-/** Whether the room has messages the user has not read, as sync last told. */
+/**
+ * The rings from someone else that the user has not read: the server counts them as unread, like messages. Judged by
+ * the receipt the server holds, as that count is: the SDK's own guess takes joining the call for reading its ring.
+ */
+const unreadRingCount = (room: Room): number => {
+  const events = liveEvents(room);
+  const readUpTo = room.getReadReceiptForUserId(room.myUserId, true)?.eventId;
+  return events
+    .slice(events.findIndex(event => event.eventId === readUpTo) + 1)
+    .filter(event => isRing(event) && event.sender !== room.myUserId).length;
+};
+
+/** Whether the room has messages the user has not read, as sync last told. The ring of the call answered is none. */
 const useHasUnread = (room: Room | null): boolean =>
   useSyncExternalStore(
     listener => {
       room?.on(ROOM_UNREAD_NOTIFICATIONS, listener);
       return () => room?.off(ROOM_UNREAD_NOTIFICATIONS, listener);
     },
-    () => room !== null && notificationCount(room) > 0
+    () => room !== null && notificationCount(room) > unreadRingCount(room)
   );
 
 /**

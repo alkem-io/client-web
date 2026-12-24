@@ -75,9 +75,28 @@ import {
 import { CallOverlayHost } from './CallOverlayHost';
 import { closeCall, getCallOverlay, openCall } from './callOverlayStore';
 
+const timelineEvent = (id: string, type: string, sender: string, content: object = {}) => ({
+  getId: () => id,
+  getTxnId: () => undefined,
+  getType: () => type,
+  getSender: () => sender,
+  getTs: () => 1,
+  getContent: () => content,
+  getOriginalContent: () => content,
+});
+
 const makeRoom = () => {
   let unread = 0;
+  const events: ReturnType<typeof timelineEvent>[] = [];
   const room = Object.assign(new EventEmitter(), {
+    myUserId: '@me:hs.example',
+    events,
+    readUpTo: undefined as string | undefined,
+    getLiveTimeline: () => ({ getEvents: () => events }),
+    // The SDK takes the user's own join for reading up to it; only the server's receipt says what is read.
+    getReadReceiptForUserId: (_userId: string, ignoreSynthesized: boolean) => ({
+      eventId: ignoreSynthesized ? room.readUpTo : events.at(-1)?.getId(),
+    }),
     getUnreadNotificationCount: () => unread,
     setUnread: (count: number) => {
       unread = count;
@@ -416,6 +435,29 @@ describe('CallOverlayHost', () => {
       act(() => room.setUnread(0));
       expect(screen.queryByTestId('call-chat-unread-dot')).not.toBeInTheDocument();
       expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
+    it('the ring of the call just answered is no message; the first message after it shows', async () => {
+      const room = makeRoom();
+      const ring = (id: string) =>
+        timelineEvent(id, 'org.matrix.msc4075.rtc.notification', '@other:hs.example', { notification_type: 'ring' });
+      room.events.push(
+        ring('$earlier'),
+        timelineEvent('$read', 'm.room.message', '@other:hs.example', { body: 'hi' }),
+        ring('$ring'),
+        timelineEvent('$join', CALL_MEMBER, '@me:hs.example', { call_id: '' })
+      );
+      room.readUpTo = '$read';
+      room.setUnread(1);
+      harness.client = makeClient(room);
+      render(<CallOverlayHost />);
+      await startCall();
+      expect(screen.queryByTestId('call-chat-unread-dot')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+      act(() => room.setUnread(2));
+      expect(screen.getByTestId('call-chat-unread-dot')).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('call.chat.newMessages');
     });
   });
 
