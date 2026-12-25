@@ -14,14 +14,14 @@ import { FAKE_MEDIA_ARGS, GroupCallPage, SYNC_TIMEOUT } from '../fixtures/groupC
  * Headless by default (root playwright.config.ts); never run headed. Needs a live stack with calls and two
  * beta testers who have a one-to-one conversation that nothing else uses at the same time:
  *   ALKEMIO_BASE_URL, AUTH_TEST_HARNESS_PASSWORD,
- *   E2E_CALL_A_EMAIL + E2E_CALL_A_NAME, E2E_CALL_B_EMAIL + E2E_CALL_B_NAME (names as the chat shows them),
- *   optional CALL_CHAT_EVIDENCE_DIR (screenshots and a JSON observation log).
+ *   E2E_CALL_CHAT_EMAIL_A + E2E_CALL_CHAT_NAME_A, E2E_CALL_CHAT_EMAIL_B + E2E_CALL_CHAT_NAME_B (names as shown),
+ *   optional E2E_CALL_CHAT_EVIDENCE_DIR (screenshots and a JSON observation log).
  */
 const BASE = process.env.ALKEMIO_BASE_URL || 'http://localhost:3000';
 const PASSWORD = process.env.AUTH_TEST_HARNESS_PASSWORD ?? '';
-const A = { email: process.env.E2E_CALL_A_EMAIL ?? '', name: process.env.E2E_CALL_A_NAME ?? '' };
-const B = { email: process.env.E2E_CALL_B_EMAIL ?? '', name: process.env.E2E_CALL_B_NAME ?? '' };
-const EVIDENCE = process.env.CALL_CHAT_EVIDENCE_DIR;
+const A = { email: process.env.E2E_CALL_CHAT_EMAIL_A ?? '', name: process.env.E2E_CALL_CHAT_NAME_A ?? '' };
+const B = { email: process.env.E2E_CALL_CHAT_EMAIL_B ?? '', name: process.env.E2E_CALL_CHAT_NAME_B ?? '' };
+const EVIDENCE = process.env.E2E_CALL_CHAT_EVIDENCE_DIR;
 const RUN = Date.now().toString(36).slice(-5);
 /** The chat cue plays at most once in this time (soundPlayer.ts). */
 const SOUND_DEBOUNCE_MS = 5_000;
@@ -260,7 +260,7 @@ const showChat = async (s: Session) => {
 };
 
 test.describe('chat beside a one-to-one call: unread and read state', () => {
-  test.skip(!A.email || !B.email || !PASSWORD, 'E2E_CALL_A_EMAIL, E2E_CALL_B_EMAIL and the password are required');
+  test.skip(!A.email || !B.email || !PASSWORD, 'the E2E_CALL_CHAT_* accounts and the password are not set');
 
   test.beforeAll(async ({ browser }) => {
     [a, b] = [await signIn(browser, A.email), await signIn(browser, B.email)];
