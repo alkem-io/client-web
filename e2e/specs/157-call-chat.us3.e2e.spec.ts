@@ -578,7 +578,9 @@ test('895px covers the call, 896px and up show the chat beside it, and the call 
         // Full screen below 768px; from there the chat covers the call inside the centred window.
         const window = await a.overlay().boundingBox();
         const border = width < 768 ? 0 : 2;
-        expect(window?.width).toBeCloseTo(width < 768 ? width : width * 0.9, 0);
+        // Full screen is the page's own width: the lane kept for its scrollbar, where the browser has one, stays free.
+        const pageWidth = await a.page.evaluate(() => document.documentElement.getBoundingClientRect().width);
+        expect(window?.width).toBeCloseTo(width < 768 ? pageWidth : width * 0.9, 0);
         expect((await a.chat().boundingBox())?.width).toBeCloseTo((window?.width ?? 0) - border, 0);
         expect(await tabReachesCall(a)).toBe(false);
       } else {
