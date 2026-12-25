@@ -127,6 +127,33 @@ describe('ChatThreadView scrolling', () => {
     expect(onFollowingChange).toHaveBeenLastCalledWith(false);
   });
 
+  test.each(['wheel', 'touchMove', 'pointerDown', 'keyDown'] as const)(
+    'a reader who scrolls up (%s) while the thread changes height is not pulled back down',
+    input => {
+      const onFollowingChange = vi.fn();
+      const { scroller, scrollTo } = renderThread([message('a')], { onFollowingChange });
+      act(() => resized());
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(THREAD_HEIGHT + 500);
+      fireEvent[input](scroller);
+      scrollTo(300);
+      expect(onFollowingChange).toHaveBeenLastCalledWith(false);
+      act(() => resized());
+      expect(scroller.scrollTop).toBe(300);
+    }
+  );
+
+  test('a reader who scrolls on down at the latest message while the thread grows still follows it', () => {
+    const onFollowingChange = vi.fn();
+    const { scroller } = renderThread([message('a')], { onFollowingChange });
+    act(() => resized());
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(THREAD_HEIGHT + 500);
+    fireEvent.wheel(scroller);
+    fireEvent.scroll(scroller);
+    act(() => resized());
+    expect(onFollowingChange).not.toHaveBeenCalled();
+    expect(scroller.scrollTop).toBe(THREAD_HEIGHT + 500);
+  });
+
   test('does not pull a reader who scrolled up back down when media loads', () => {
     const { scroller, scrollTo } = renderThread([message('a')]);
     scrollTo(300);

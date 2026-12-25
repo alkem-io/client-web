@@ -85,6 +85,10 @@ type ChatThreadViewProps = {
 
 /** How close to the bottom still counts as reading the latest message. */
 const FOLLOW_THRESHOLD_PX = 80;
+/** How long after the reader's input a scroll up can still be theirs. */
+const READER_SCROLL_MS = 500;
+/** What the reader scrolls with; `pointerdown` is for the scrollbar. */
+const READER_SCROLL_INPUTS = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
 /** How long a message brought into view from a quote stays highlighted. */
 const HIGHLIGHT_MS = 1500;
 
@@ -92,7 +96,10 @@ const bottomOf = (row: HTMLElement) => row.offsetTop + row.offsetHeight;
 
 const rowsOf = (scroller: HTMLElement) => Array.from(scroller.querySelectorAll<HTMLElement>('[data-row-id]'));
 
-const heightsOf = ({ scrollHeight, clientHeight }: HTMLElement) => `${scrollHeight}/${clientHeight}`;
+const layoutOf = ({ scrollHeight, clientHeight, scrollTop }: HTMLElement) => ({
+  heights: `${scrollHeight}/${clientHeight}`,
+  scrollTop,
+});
 
 /** The first row with a time that is in view, and its top edge: what the reader sees keeps its place relative to it. */
 const measureAnchor = (scroller: HTMLElement) => {
@@ -162,8 +169,9 @@ export function ChatThreadView({
   // A quoted message that is not loaded yet, paged back for until it is.
   const [seekingId, setSeekingId] = useState<string>();
   const anchorRef = useRef<{ id: string; top: number }>(undefined);
-  // The heights of the thread and of what shows of it, when it last scrolled or was resized.
-  const heightsRef = useRef<string>(undefined);
+  // The heights of the thread and of what shows of it, and its position, when it last scrolled or was resized.
+  const layoutRef = useRef<ReturnType<typeof layoutOf>>(undefined);
+  const readerInputAtRef = useRef(Number.NEGATIVE_INFINITY);
 
   // A row without a time (an intro above the conversation) stays first while older pages go in below it.
   const firstMessageId = messages.find(message => message.timestampMs > 0)?.id ?? null;
@@ -237,7 +245,7 @@ export function ChatThreadView({
     if (!scroller || !row) return false;
     const offset = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     // A page that just loaded changed the heights: this scroll is still a move away from the latest message.
-    heightsRef.current = heightsOf(scroller);
+    layoutRef.current = layoutOf(scroller);
     scroller.scrollTop += offset - scroller.clientHeight / 3;
     setHighlightedId(id);
     return true;
@@ -292,16 +300,28 @@ export function ChatThreadView({
     const content = contentRef.current;
     if (!scroller || !content) return;
     const observer = new ResizeObserver(() => {
-      heightsRef.current = heightsOf(scroller);
       if (followingRef.current) {
         scroller.scrollTop = scroller.scrollHeight;
       } else {
         keepPlace(scroller);
       }
+      layoutRef.current = layoutOf(scroller);
     });
     observer.observe(scroller);
     observer.observe(content);
     return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const noteInput = (event: Event) => {
+      readerInputAtRef.current = event.timeStamp;
+    };
+    for (const type of READER_SCROLL_INPUTS) scroller.addEventListener(type, noteInput, { passive: true });
+    return () => {
+      for (const type of READER_SCROLL_INPUTS) scroller.removeEventListener(type, noteInput);
+    };
   }, []);
 
   // A consumer may pass new handlers on every render; the rows get handlers that keep their identity, so a new
@@ -338,11 +358,16 @@ export function ChatThreadView({
           ref={scrollerRef}
           onScroll={event => {
             const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-            const heights = heightsOf(event.currentTarget);
-            const resized = heightsRef.current !== undefined && heightsRef.current !== heights;
-            heightsRef.current = heights;
+            const previous = layoutRef.current;
+            const layout = layoutOf(event.currentTarget);
+            layoutRef.current = layout;
+            const resized = previous !== undefined && previous.heights !== layout.heights;
+            const readerScrolledUp =
+              previous !== undefined &&
+              layout.scrollTop < previous.scrollTop &&
+              event.timeStamp - readerInputAtRef.current < READER_SCROLL_MS;
             // The new layout moved the thread, not the reader: the resize observer takes it back to the latest message.
-            if (resized && followingRef.current) return;
+            if (resized && followingRef.current && !readerScrolledUp) return;
             setFollowing(scrollHeight - scrollTop - clientHeight <= FOLLOW_THRESHOLD_PX);
             anchorRef.current = measureAnchor(event.currentTarget);
           }}
