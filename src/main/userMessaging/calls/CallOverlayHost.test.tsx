@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createClient, MatrixEvent, NotificationCountType, ReceiptType, Room } from 'matrix-js-sdk';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
@@ -75,28 +76,12 @@ import {
 import { CallOverlayHost } from './CallOverlayHost';
 import { closeCall, getCallOverlay, openCall } from './callOverlayStore';
 
-const timelineEvent = (id: string, type: string, sender: string, content: object = {}) => ({
-  getId: () => id,
-  getTxnId: () => undefined,
-  getType: () => type,
-  getSender: () => sender,
-  getTs: () => 1,
-  getContent: () => content,
-  getOriginalContent: () => content,
-});
-
 const makeRoom = () => {
   let unread = 0;
-  const events: ReturnType<typeof timelineEvent>[] = [];
   const room = Object.assign(new EventEmitter(), {
     myUserId: '@me:hs.example',
-    events,
-    readUpTo: undefined as string | undefined,
-    getLiveTimeline: () => ({ getEvents: () => events }),
-    // The SDK takes the user's own join for reading up to it; only the server's receipt says what is read.
-    getReadReceiptForUserId: (_userId: string, ignoreSynthesized: boolean) => ({
-      eventId: ignoreSynthesized ? room.readUpTo : events.at(-1)?.getId(),
-    }),
+    getLiveTimeline: () => ({ getEvents: () => [] }),
+    getEventReadUpTo: () => null,
     getUnreadNotificationCount: () => unread,
     setUnread: (count: number) => {
       unread = count;
@@ -106,7 +91,7 @@ const makeRoom = () => {
   return room;
 };
 
-const makeClient = (room = makeRoom()) =>
+const makeClient = (room: unknown = makeRoom()) =>
   Object.assign(new EventEmitter(), {
     getRoom: (roomId: string) => (roomId === '!room:hs.example' ? room : null),
     getUserId: () => '@me:hs.example',
@@ -437,27 +422,63 @@ describe('CallOverlayHost', () => {
       expect(screen.getByRole('status')).toBeEmptyDOMElement();
     });
 
-    it('the ring of the call just answered is no message; the first message after it shows', async () => {
-      const room = makeRoom();
-      const ring = (id: string) =>
-        timelineEvent(id, 'org.matrix.msc4075.rtc.notification', '@other:hs.example', { notification_type: 'ring' });
-      room.events.push(
-        ring('$earlier'),
-        timelineEvent('$read', 'm.room.message', '@other:hs.example', { body: 'hi' }),
-        ring('$ring'),
-        timelineEvent('$join', CALL_MEMBER, '@me:hs.example', { call_id: '' })
-      );
-      room.readUpTo = '$read';
-      room.setUnread(1);
-      harness.client = makeClient(room);
-      render(<CallOverlayHost />);
-      await startCall();
-      expect(screen.queryByTestId('call-chat-unread-dot')).not.toBeInTheDocument();
-      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    describe('with rings in the conversation', () => {
+      const ME = '@me:hs.example';
+      const OTHER = '@other:hs.example';
+      const dot = () => screen.queryByTestId('call-chat-unread-dot');
 
-      act(() => room.setUnread(2));
-      expect(screen.getByTestId('call-chat-unread-dot')).toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('call.chat.newMessages');
+      const event = (id: string, type: string, sender: string, content: object, stateKey?: string) =>
+        new MatrixEvent({
+          event_id: id,
+          room_id: '!room:hs.example',
+          type,
+          sender,
+          content,
+          origin_server_ts: 1,
+          ...(stateKey === undefined ? {} : { state_key: stateKey }),
+        });
+      const ring = (id: string) =>
+        event(id, 'org.matrix.msc4075.rtc.notification', OTHER, { notification_type: 'ring' });
+      const message = (id: string) => event(id, 'm.room.message', OTHER, { msgtype: 'm.text', body: 'hi' });
+      const ownJoin = (id: string) => event(id, CALL_MEMBER, ME, { call_id: '' }, OWN_MEMBERSHIP_KEY);
+
+      const read = (room: Room, id: string, type = ReceiptType.Read) =>
+        room.addReceipt(new MatrixEvent({ type: 'm.receipt', content: { [id]: { [type]: { [ME]: { ts: 1 } } } } }));
+      const countUnread = (room: Room, count: number) =>
+        room.setUnreadNotificationCount(NotificationCountType.Total, count);
+
+      /** A call in a room of the SDK itself, which decides what the user's receipts say is read. */
+      const startCallIn = async (events: MatrixEvent[], unread: number, readUpTo?: [string, ReceiptType?]) => {
+        const sdkClient = createClient({ baseUrl: 'https://hs.example', userId: ME });
+        const room = new Room('!room:hs.example', sdkClient, ME);
+        await room.addLiveEvents(events, { addToState: false });
+        if (readUpTo) read(room, ...readUpTo);
+        countUnread(room, unread);
+        harness.client = makeClient(room);
+        const view = render(<CallOverlayHost />);
+        await startCall();
+        return { room, view };
+      };
+
+      it('the ring of the call just answered is no message; the first message after it shows', async () => {
+        const { room } = await startCallIn([message('$read'), ring('$ring'), ownJoin('$join')], 1, ['$read']);
+        expect(dot()).not.toBeInTheDocument();
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+        act(() => countUnread(room, 2));
+        expect(dot()).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('call.chat.newMessages');
+      });
+
+      it('an earlier missed call shows, besides the ring of the call answered', async () => {
+        await startCallIn([message('$read'), ring('$missed'), ring('$ring'), ownJoin('$join')], 2, ['$read']);
+        expect(dot()).toBeInTheDocument();
+      });
+
+      it('a message shows when the ring before it was read with a private receipt', async () => {
+        await startCallIn([ring('$ring'), message('$new')], 1, ['$ring', ReceiptType.ReadPrivate]);
+        expect(dot()).toBeInTheDocument();
+      });
     });
   });
 

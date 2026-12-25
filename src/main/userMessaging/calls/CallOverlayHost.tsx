@@ -22,25 +22,25 @@ const CallWidgetFrame = lazyWithGlobalErrorHandler(() => import('./CallWidgetFra
 const CallChat = lazy(() => import('@/main/crdPages/unifiedChat/CallChat'));
 
 /**
- * The rings from someone else that the user has not read: the server counts them as unread, like messages. Judged by
+ * Whether the user has not read a ring from someone else: the server counts it as unread, like a message. Judged by
  * the receipt the server holds, as that count is: the SDK's own guess takes joining the call for reading its ring.
  */
-const unreadRingCount = (room: Room): number => {
+const hasUnreadRing = (room: Room): boolean => {
   const events = liveEvents(room);
-  const readUpTo = room.getReadReceiptForUserId(room.myUserId, true)?.eventId;
+  const readUpTo = room.getEventReadUpTo(room.myUserId, true);
   return events
     .slice(events.findIndex(event => event.eventId === readUpTo) + 1)
-    .filter(event => isRing(event) && event.sender !== room.myUserId).length;
+    .some(event => isRing(event) && event.sender !== room.myUserId);
 };
 
-/** Whether the room has messages the user has not read, as sync last told. The ring of the call answered is none. */
+/** Whether the room has something the user has not read, as sync last told, besides the ring of the call answered. */
 const useHasUnread = (room: Room | null): boolean =>
   useSyncExternalStore(
     listener => {
       room?.on(ROOM_UNREAD_NOTIFICATIONS, listener);
       return () => room?.off(ROOM_UNREAD_NOTIFICATIONS, listener);
     },
-    () => room !== null && notificationCount(room) > unreadRingCount(room)
+    () => room !== null && notificationCount(room) > (hasUnreadRing(room) ? 1 : 0)
   );
 
 /**
