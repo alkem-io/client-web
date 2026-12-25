@@ -7,6 +7,7 @@ import { HeaderLink } from '@/crd/layouts/components/HeaderLink';
 import { PlatformNavigationMenu } from '@/crd/layouts/components/PlatformNavigationMenu';
 import { UserMenu } from '@/crd/layouts/components/UserMenu';
 import type {
+  CrdAppearance,
   CrdAuthenticationState,
   CrdLanguageOption,
   CrdNavigationHrefs,
@@ -88,6 +89,8 @@ type HeaderProps = {
   onHelpClick?: () => void;
   onRefreshClick?: () => void;
   onLanguageChange?: (code: string) => void;
+  appearance?: CrdAppearance;
+  onAppearanceChange?: (appearance: CrdAppearance) => void;
   showGridToggle?: boolean;
   /**
    * When true the header's inner content group fills all 12 grid columns
@@ -136,6 +139,8 @@ export function Header({
   onHelpClick,
   onRefreshClick,
   onLanguageChange,
+  appearance,
+  onAppearanceChange,
   showGridToggle,
   fullWidth = false,
   overlayBanner = false,
@@ -162,7 +167,7 @@ export function Header({
   const isTransparent = overlayBanner && !scrolledPastBanner;
   // Only the pill's paint toggles; its padding is always on (see the groups below) so the
   // header contents never move on a banner-overlay / scroll transition.
-  const pillClasses = isTransparent ? 'bg-white/75 dark:bg-black/40 backdrop-blur-md rounded-lg' : undefined;
+  const pillClasses = isTransparent ? 'bg-white/75 dark:bg-background/95 backdrop-blur-md rounded-lg' : undefined;
 
   return (
     <header
@@ -319,6 +324,8 @@ export function Header({
                   onHelpClick={onHelpClick}
                   onRefreshClick={onRefreshClick}
                   onLanguageChange={onLanguageChange}
+                  appearance={appearance}
+                  onAppearanceChange={onAppearanceChange}
                   showGridToggle={showGridToggle}
                 />
               )}

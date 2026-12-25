@@ -95,7 +95,7 @@ export function CalloutCollaboraPreview({
           {typeLabel}
         </span>
       </div>
-      <div className="absolute inset-0 flex items-center justify-center gap-2 bg-primary/10 hover:bg-primary/20 transition-colors">
+      <div className="keep-dark absolute inset-0 flex items-center justify-center gap-2 bg-primary/10 hover:bg-primary/20 transition-colors">
         <Button variant="secondary" className="shadow-sm" onClick={onOpen}>
           {openLabel}
         </Button>

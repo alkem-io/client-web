@@ -54,7 +54,7 @@ export function CallBanner(props: CallBannerProps) {
           type="button"
           onClick={props.onDecline}
           aria-label={t('call.banner.decline')}
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-destructive text-white hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <PhoneOff aria-hidden="true" className="size-4" />
         </button>

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Outlet } from 'react-router-dom';
 import { trackChatOpen } from '@/core/analytics/events/unifiedChat';
 import { isSessionStoreUnavailable } from '@/core/apollo/v2/isSessionStoreUnavailable';
+import { type Appearance, getAppearance, setAppearance } from '@/core/appearance/appearance';
 import { isAppMode } from '@/core/appMode/isAppMode';
 import { isStandaloneDisplay } from '@/core/appMode/isStandaloneDisplay';
 import { useNativeFoundation } from '@/core/foundation/NativeFoundationProvider';
@@ -93,6 +94,7 @@ function CrdLayoutConnector({ children }: { children?: ReactNode }) {
   const { openSearch } = useSearch();
   const { openCookieSettings } = useCookieSettings();
   const [isHelpDialogOpen, setIsHelpDialogOpen] = useState(false);
+  const [appearance, setAppearanceState] = useState(getAppearance);
   const { visible: downNoticeVisible, notice: downNotice, dismiss: dismissDownNotice } = useDownNoticeBanner();
   const breadcrumbItems = useBreadcrumbs();
   const overlayBanner = useBannerOverlay();
@@ -116,6 +118,11 @@ function CrdLayoutConnector({ children }: { children?: ReactNode }) {
         </Button>
       </div>
     ) : null;
+
+  const handleAppearanceChange = (next: Appearance) => {
+    setAppearance(next);
+    setAppearanceState(next);
+  };
 
   const handlePendingMembershipsClick = () => {
     setOpenDialog({ type: PendingMembershipsDialogType.PendingMembershipsList });
@@ -196,6 +203,9 @@ function CrdLayoutConnector({ children }: { children?: ReactNode }) {
         }
         fullWidth={headerFullWidth}
         onLanguageChange={handleLanguageChange}
+        appearance={appearance}
+        // The app stays light, so it has nothing to choose.
+        onAppearanceChange={isAppMode() ? undefined : handleAppearanceChange}
         onLogout={handleLogout}
         onMessagesClick={
           messagingEnabled && !fullscreen

@@ -42,7 +42,12 @@ export function SocialProviderButton({
   const renderedIcon =
     icon ??
     (iconSrc ? (
-      <img src={iconSrc} alt="" aria-hidden="true" className="size-5" />
+      <img
+        src={iconSrc}
+        alt=""
+        aria-hidden="true"
+        className="size-5 dark:rounded-xs dark:bg-white dark:ring-4 dark:ring-white"
+      />
     ) : (
       <Globe aria-hidden="true" className="size-5 text-muted-foreground" />
     ));

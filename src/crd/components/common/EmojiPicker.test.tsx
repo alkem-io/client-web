@@ -175,6 +175,21 @@ describe('EmojiPicker focus on open', () => {
   });
 });
 
+describe('EmojiPicker theme', () => {
+  afterEach(() => document.documentElement.classList.remove('dark'));
+
+  it('the picker opens in the page theme', async () => {
+    await renderPicker();
+    act(() => captured.onOpenChange(true));
+    expect(captured.pickerProps.theme).toBe('light');
+    act(() => captured.onOpenChange(false));
+
+    document.documentElement.classList.add('dark');
+    act(() => captured.onOpenChange(true));
+    expect(captured.pickerProps.theme).toBe('dark');
+  });
+});
+
 // A reaction wants one of a handful of emojis, and the library builds its whole
 // grid on every open, so reactions open on a short bar and load the library
 // only when the full grid is asked for.

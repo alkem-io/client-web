@@ -156,7 +156,7 @@ function InitialStep(props: VCCreationWizardViewProps) {
         <div className="flex flex-col items-center gap-2">
           <Avatar className="size-20">
             {props.avatarPreviewUrl ? <AvatarImage src={props.avatarPreviewUrl} alt="" /> : null}
-            <AvatarFallback style={backgroundGradient('var(--chart-2)')} className="text-white">
+            <AvatarFallback style={backgroundGradient('var(--chart-2)')} className="text-primary-foreground">
               <Bot aria-hidden="true" className="size-8" />
             </AvatarFallback>
           </Avatar>

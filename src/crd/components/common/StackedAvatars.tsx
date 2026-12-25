@@ -31,7 +31,7 @@ export function StackedAvatars({ primary, secondary, className, loading }: Stack
               className="w-full h-full object-cover"
             />
           ) : (
-            <span className="text-badge text-primary-foreground">{secondary.initials}</span>
+            <span className="text-badge text-white">{secondary.initials}</span>
           )}
         </div>
         {/* Primary avatar (in front) */}
@@ -47,7 +47,7 @@ export function StackedAvatars({ primary, secondary, className, loading }: Stack
               className="w-full h-full object-cover"
             />
           ) : (
-            <span className="text-badge font-bold text-primary-foreground">{primary.initials}</span>
+            <span className="text-badge font-bold text-white">{primary.initials}</span>
           )}
         </div>
       </div>
@@ -70,7 +70,7 @@ export function StackedAvatars({ primary, secondary, className, loading }: Stack
           className="w-full h-full object-cover"
         />
       ) : (
-        <span className="text-label text-primary-foreground">{primary.initials}</span>
+        <span className="text-label text-white">{primary.initials}</span>
       )}
     </div>
   );

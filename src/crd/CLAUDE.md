@@ -777,7 +777,7 @@ When porting from the prototype or replacing inline `style` objects, use this ma
 | `height: 40` | `h-10` |
 | `background: 'linear-gradient(135deg, var(--muted), var(--accent))'` | `bg-gradient-to-br from-muted to-accent` |
 | `gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))'` | `grid-cols-[repeat(auto-fill,minmax(280px,1fr))]` |
-| Conditional bg based on `isPrivate` at 50% opacity | `bg-foreground/50` (Tailwind opacity modifier) |
+| Conditional bg based on `isPrivate` at 50% opacity | `keep-dark bg-primary/50` (Tailwind opacity modifier; `keep-dark` keeps a primary-painted panel or picture dimmer dark in the dark theme, where `--primary` is light) |
 
 **Keep as `style`** only when:
 - The value is user-provided at runtime (e.g. `avatarColor`)

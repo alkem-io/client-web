@@ -9,7 +9,7 @@ type PageContentRibbonProps = {
 const PageContentRibbon = ({ children, className }: PageContentRibbonProps) => (
   <div
     className={cn(
-      'flex items-center justify-center gap-2 bg-primary px-2 py-1.5 text-primary-foreground text-caption text-center',
+      'keep-dark flex items-center justify-center gap-2 bg-primary px-2 py-1.5 text-primary-foreground text-caption text-center',
       className
     )}
   >

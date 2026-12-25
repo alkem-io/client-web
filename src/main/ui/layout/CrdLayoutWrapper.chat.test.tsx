@@ -1,12 +1,14 @@
 import { MockedProvider } from '@apollo/client/testing';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { CookiesProvider } from 'react-cookie';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setAppearance } from '@/core/appearance/appearance';
 import { GlobalStateProvider } from '@/core/state/GlobalStateProvider';
 import { FullscreenEditorProvider, useRegisterFullscreenEditor } from '@/core/ui/fullscreen/FullscreenEditorContext';
 import { UnifiedChatLauncher } from '@/main/crdPages/unifiedChat/UnifiedChatLauncher';
 import { UserMessagingProvider } from '@/main/userMessaging/UserMessagingContext';
+import { runAppearanceScript } from '@/test/runAppearanceScript';
 import { CrdLayoutWrapper } from './CrdLayoutWrapper';
 
 const mocks = vi.hoisted(() => ({
@@ -162,5 +164,39 @@ describe('native chat header action', () => {
     expect(screen.queryByRole('button', { name: 'header.messages' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'header.messages' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'launcher.open' })).not.toBeInTheDocument();
+  });
+});
+
+describe('appearance in the profile menu', () => {
+  const openProfileMenu = () => {
+    fireEvent.click(screen.getByRole('button', { name: /Registered member/ }));
+    return screen.getByRole('menu');
+  };
+  const openAppearance = () =>
+    fireEvent.click(within(openProfileMenu()).getByRole('menuitem', { name: /header\.appearance/ }));
+
+  beforeEach(() => runAppearanceScript());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setAppearance('system');
+  });
+
+  it('choosing Dark in the profile menu makes the page dark and marks it', () => {
+    render(<ChatEntryPoints />);
+    openAppearance();
+    expect(screen.getByRole('menuitemradio', { name: 'header.appearanceSystem' })).toBeChecked();
+
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'header.appearanceDark' }));
+    expect(document.documentElement).toHaveClass('dark');
+
+    openAppearance();
+    expect(screen.getByRole('menuitemradio', { name: 'header.appearanceDark' })).toBeChecked();
+  });
+
+  it('has no Appearance entry in the app', () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    render(<ChatEntryPoints />);
+
+    expect(within(openProfileMenu()).queryByRole('menuitem', { name: /header\.appearance/ })).not.toBeInTheDocument();
   });
 });
