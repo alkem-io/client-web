@@ -246,3 +246,51 @@ it.each([
   render(<I18nextProvider i18n={i18n}>{item.title}</I18nextProvider>);
   expect(screen.getByText(title)).toBeVisible();
 });
+
+it.each([
+  ['names the offered role that was not given', { withheld_roles: ['owner'] }, 'The Owner role could not be granted.'],
+  ['adds nothing when every offered role was given', {}, undefined],
+])('%s on the admins’ invitation-accepted notice (server-go#392)', async (_, withheld, expected) => {
+  const i18n = createInstance();
+  await i18n.init({
+    lng: 'en',
+    defaultNS: 'crd-common',
+    resources: { en: { 'crd-common': en, 'crd-notifications': notifications } },
+  });
+  const [invitee, organization] = ['1c6c3f8f-7d2a-4b9f-8b54-3a5a1d8e2b22', '2d7d4a9a-8e3b-4caa-9c65-4b6b2e9f3c33'];
+  const payload = {
+    refs: { actors: [invitee, invitee], organizations: [organization] },
+    outcome: 'accepted',
+    ...withheld,
+  };
+  const item = notificationItem(
+    {
+      id: invitee,
+      type: 'organization_admin_associate_invitation_response',
+      category: NotificationCategory.Organization,
+      state: NotificationState.Unread,
+      createdAt: '2026-12-24T21:00:00Z',
+      payload,
+      messageText: null,
+    },
+    noticeContent(payload),
+    new Map([
+      [invitee, { displayName: 'Ivy Invitee', avatar: [] }],
+      [organization, { displayName: 'Garden', avatar: [] }],
+    ]),
+    i18n.getFixedT('en', 'crd-notifications'),
+    i18n.getFixedT('en', 'crd-common')
+  );
+  render(
+    <I18nextProvider i18n={i18n}>
+      {item.title}
+      {item.comment}
+    </I18nextProvider>
+  );
+  expect(screen.getByText('Ivy Invitee accepted the invitation to associate with Garden')).toBeVisible();
+  if (expected) {
+    expect(screen.getByText(expected)).toBeVisible();
+  } else {
+    expect(item.comment).toBeUndefined();
+  }
+});
