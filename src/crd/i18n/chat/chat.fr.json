@@ -94,16 +94,16 @@
     "beta": "Bêta",
     "intro": "Bonjour ! Je suis là pour vous aider à vous repérer dans Alkemio. Posez-moi toutes vos questions sur les espaces, la collaboration ou le fonctionnement des choses.",
     "infoButton": "À propos de l'assistant",
-    "clear": "Effacer la conversation",
+    "clear": "Redémarrer la conversation",
     "thinking": "L'assistant réfléchit…",
     "infoDialog": {
       "title": "À propos de l'assistant",
       "content": "Cet assistant est un guide IA pour Alkemio, actuellement en version bêta. Il peut vous aider à comprendre les fonctionnalités et à vous repérer. Les réponses peuvent être imparfaites : veuillez vérifier les informations importantes."
     },
     "clearConfirm": {
-      "title": "Effacer cette conversation ?",
-      "description": "Cela démarre une nouvelle conversation avec l'assistant. La conversation actuelle sera effacée.",
-      "confirm": "Effacer la conversation"
+      "title": "Redémarrer cette conversation ?",
+      "description": "L'assistant oubliera cette conversation et repartira de zéro. Vos messages restent dans la conversation.",
+      "confirm": "Redémarrer la conversation"
     }
   },
   "thread": {

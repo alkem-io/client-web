@@ -94,16 +94,16 @@
     "beta": "Beta",
     "intro": "Hi! I'm here to help you find your way around Alkemio. Ask me anything about spaces, collaboration, or how things work.",
     "infoButton": "About the assistant",
-    "clear": "Clear chat",
+    "clear": "Restart chat",
     "thinking": "The assistant is thinking…",
     "infoDialog": {
       "title": "About the assistant",
       "content": "This assistant is an AI guide for Alkemio, currently in beta. It can help you understand features and find your way around. Answers may be imperfect — please verify important information."
     },
     "clearConfirm": {
-      "title": "Clear this conversation?",
-      "description": "This starts a fresh conversation with the assistant. The current conversation will be cleared.",
-      "confirm": "Clear chat"
+      "title": "Restart this conversation?",
+      "description": "The assistant will forget this conversation and start fresh. Your messages stay in the chat.",
+      "confirm": "Restart chat"
     }
   },
   "thread": {
