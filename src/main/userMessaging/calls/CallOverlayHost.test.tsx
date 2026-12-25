@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createClient, MatrixEvent, NotificationCountType, ReceiptType, Room } from 'matrix-js-sdk';
+import { createClient, MatrixEvent, NotificationCountType, ReceiptType, Room, RoomEvent } from 'matrix-js-sdk';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
@@ -473,6 +473,20 @@ describe('CallOverlayHost', () => {
       it('an earlier missed call shows, besides the ring of the call answered', async () => {
         await startCallIn([message('$read'), ring('$missed'), ring('$ring'), ownJoin('$join')], 2, ['$read']);
         expect(dot()).toBeInTheDocument();
+      });
+
+      it('a message shows when the receipt that reads the ring comes after the count, until the call closes', async () => {
+        const { room, view } = await startCallIn([message('$read'), ring('$ring'), message('$new')], 2, ['$read']);
+        const listeners = () =>
+          [RoomEvent.UnreadNotifications, RoomEvent.Receipt].map(name => room.listenerCount(name));
+        const whileOpen = listeners();
+        act(() => countUnread(room, 1));
+        expect(dot()).not.toBeInTheDocument();
+        act(() => read(room, '$ring'));
+        expect(dot()).toBeInTheDocument();
+
+        view.unmount();
+        expect(listeners()).toEqual(whileOpen.map(count => count - 1));
       });
 
       it('a message shows when the ring before it was read with a private receipt', async () => {

@@ -9,7 +9,7 @@ import { CallChatToggle } from '@/crd/components/call/CallChatToggle';
 import { CallOverlay } from '@/crd/components/call/CallOverlay';
 import { SilentErrorBoundary } from '@/crd/components/common/SilentErrorBoundary';
 import { isRing } from '../matrix/matrixEvents';
-import { liveEvents, notificationCount, ROOM_UNREAD_NOTIFICATIONS } from '../matrix/matrixRooms';
+import { liveEvents, notificationCount, ROOM_RECEIPT, ROOM_UNREAD_NOTIFICATIONS } from '../matrix/matrixRooms';
 import { getCallConfig } from './callConfig';
 import { closeCall, setCallChatOpen, useCallOverlay } from './callOverlayStore';
 import { useRoomCallSession } from './useRoomCallSession';
@@ -37,8 +37,13 @@ const hasUnreadRing = (room: Room): boolean => {
 const useHasUnread = (room: Room | null): boolean =>
   useSyncExternalStore(
     listener => {
+      // One sync tells the count before the receipt that reads the ring.
       room?.on(ROOM_UNREAD_NOTIFICATIONS, listener);
-      return () => room?.off(ROOM_UNREAD_NOTIFICATIONS, listener);
+      room?.on(ROOM_RECEIPT, listener);
+      return () => {
+        room?.off(ROOM_UNREAD_NOTIFICATIONS, listener);
+        room?.off(ROOM_RECEIPT, listener);
+      };
     },
     () => room !== null && notificationCount(room) > (hasUnreadRing(room) ? 1 : 0)
   );
