@@ -44,7 +44,7 @@ export function CallChatPanel({ open, label, backToCallLabel, onBackToCall, star
       <button
         type="button"
         onClick={onBackToCall}
-        className="flex shrink-0 items-center gap-1.5 bg-success px-3 py-2.5 text-caption font-semibold text-success-foreground hover:bg-success/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring min-[56rem]:hidden"
+        className="flex shrink-0 items-center gap-1.5 border-b border-success/30 bg-success/10 px-3 py-2.5 text-caption font-semibold text-foreground hover:bg-success/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring min-[56rem]:hidden"
       >
         <ChevronLeft aria-hidden="true" className="size-4" />
         <span className="flex-1 text-left">{backToCallLabel}</span>

@@ -1,8 +1,34 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { CallChatPanel } from './CallChatPanel';
 
 const baseProps = { open: true, label: 'Chat', backToCallLabel: 'Back to call' };
+
+type Rgb = [number, number, number];
+
+const THEME = readFileSync(resolve(process.cwd(), 'src/crd/styles/theme.css'), 'utf8');
+
+/** The color of a theme token, in the block of theme.css that opens with `selector`. */
+const token = (selector: string, name: string): Rgb => {
+  const block = THEME.slice(THEME.indexOf(`${selector} {`));
+  const [, r, g, b] = block.match(new RegExp(`--${name}: rgba\\((\\d+), (\\d+), (\\d+)`)) ?? [];
+  return [Number(r), Number(g), Number(b)];
+};
+
+const luminance = (color: Rgb) => {
+  const [r, g, b] = color.map(value => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+const contrast = (a: Rgb, b: Rgb) => {
+  const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (light + 0.05) / (dark + 0.05);
+};
 
 describe('CallChatPanel', () => {
   afterEach(() => {
@@ -27,6 +53,24 @@ describe('CallChatPanel', () => {
 
     fireEvent.click(back);
     expect(onBackToCall).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([':root', '.dark'])('the text of the bar is readable on it, also under the pointer (%s)', theme => {
+    render(
+      <CallChatPanel {...baseProps} onBackToCall={vi.fn()}>
+        <p>thread</p>
+      </CallChatPanel>
+    );
+    const { className } = screen.getByRole('button', { name: 'Back to call' });
+    const text = token(theme, className.match(/(?<!\S)text-((?!caption)\S+)/)?.[1] ?? '');
+    const panel = token(theme, 'background');
+    const fills = [...className.matchAll(/(?<!\S)(?:hover:)?bg-([a-z-]+)(?:\/(\d+))?/g)];
+    expect(fills).toHaveLength(2);
+    for (const [, name, opacity = '100'] of fills) {
+      const alpha = Number(opacity) / 100;
+      const fill = token(theme, name).map((value, i) => value * alpha + panel[i] * (1 - alpha)) as Rgb;
+      expect(contrast(text, fill)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   test('the bar leaves the time out while the start of the call is unknown', () => {
