@@ -4,7 +4,7 @@ import { useMatrixClient } from '@/core/matrix/activeClient';
 import { playSound, setCallSoundMuted, stopSound } from '@/core/sound/soundPlayer';
 import { useCurrentUserContext } from '@/domain/community/userCurrent/useCurrentUserContext';
 import { isCallsConfigured } from '../calls/callConfig';
-import { useCallOverlay } from '../calls/callOverlayStore';
+import { getCallOverlay, useCallOverlay } from '../calls/callOverlayStore';
 import { useIncomingCallRooms } from '../calls/incomingCallStore';
 import { isBetaTester } from '../calls/useCallEligibility';
 import { shouldPlayChatSound } from '../shouldPlayChatSound';
@@ -64,10 +64,15 @@ export const useSyncChatSound = () => {
     // The local toggle takes effect at once, ahead of the tag from sync.
     const muteState = (alkemioRoomId: string, room: Room) =>
       store.getSnapshot().get(alkemioRoomId) ?? { muted: isMuted(room), mutePending: false };
-    const canSound = (alkemioRoomId: string, sender: string | undefined) =>
+    // An open call covers the chat panel: only the call's own chat can be in view then.
+    const isViewing = (alkemioRoomId: string, room: Room) => {
+      const call = getCallOverlay();
+      return call ? call.chatOpen && call.matrixRoomId === room.roomId : alkemioRoomId === selectedRoomIdRef.current;
+    };
+    const canSound = (alkemioRoomId: string, room: Room, sender: string | undefined) =>
       shouldPlayChatSound({
         isOwnMessage: sender === client.getUserId(),
-        isViewing: alkemioRoomId === selectedRoomIdRef.current,
+        isViewing: isViewing(alkemioRoomId, room),
         hasFocus: document.hasFocus(),
         enabled: chatSoundEnabledRef.current,
       });
@@ -77,7 +82,9 @@ export const useSyncChatSound = () => {
       }
       const { muted, mutePending } = muteState(ringing.alkemioRoomId, ringing.room);
       const becameIneligible =
-        !muted && ringing.silenced && (!callsShownRef.current || !canSound(ringing.alkemioRoomId, ringing.ringer));
+        !muted &&
+        ringing.silenced &&
+        (!callsShownRef.current || !canSound(ringing.alkemioRoomId, ringing.room, ringing.ringer));
       if ((muted && !mutePending) || becameIneligible) {
         ringing = null;
         stopSound('call');
@@ -116,7 +123,9 @@ export const useSyncChatSound = () => {
         stopSound('call');
         return;
       }
-      const isCallStarted = CALL_STARTED_EVENT_TYPES.has(type) && callsShownRef.current;
+      // The call already open in this tab does not ring in it.
+      const isCallStarted =
+        CALL_STARTED_EVENT_TYPES.has(type) && callsShownRef.current && getCallOverlay()?.matrixRoomId !== room?.roomId;
       if (!live || toStartOfTimeline || !room || !data?.liveEvent || !(isMessageLike(type) || isCallStarted)) {
         return;
       }
@@ -125,7 +134,7 @@ export const useSyncChatSound = () => {
         return;
       }
       const sender = event.getSender();
-      if (!muteState(alkemioRoomId, room).muted && canSound(alkemioRoomId, sender)) {
+      if (!muteState(alkemioRoomId, room).muted && canSound(alkemioRoomId, room, sender)) {
         const played = playSound(isCallStarted ? 'call' : 'chat');
         if (isCallStarted && played) {
           ringing = { room, alkemioRoomId, ringer: sender ?? '', silenced: false };

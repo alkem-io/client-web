@@ -22,6 +22,22 @@ describe('MarkdownContent links', () => {
     );
   });
 
+  test.each([
+    ['same-origin', `${window.location.origin}/space/a`],
+    ['relative', '/space/a'],
+  ])('where the page must not be left, a %s link shows as text', (_name, href) => {
+    const { container } = render(<MarkdownContent content={`[x](${href})`} newTabLinks="externalElseText" />);
+    expect(container.querySelector('a')).toBeNull();
+    expect(container).toHaveTextContent('x');
+  });
+
+  test('where the page must not be left, a link to another site still opens in a new tab', () => {
+    const { container } = render(
+      <MarkdownContent content="[x](https://example.com/a)" newTabLinks="externalElseText" />
+    );
+    expect(container.querySelector('a')).toHaveAttribute('target', '_blank');
+  });
+
   // A streaming assistant reply re-renders on every parse; a remounted link would
   // lose keyboard focus and any in-progress click.
   test('a re-render keeps the same anchor element', () => {

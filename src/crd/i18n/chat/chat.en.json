@@ -189,6 +189,11 @@
     "close": "Close call",
     "license": "Open-source license",
     "opensInNewTab": "opens in a new tab",
+    "chat": {
+      "backToCall": "Back to call",
+      "newMessages": "New messages",
+      "loadFailed": "The chat could not be loaded."
+    },
     "leaveConfirm": {
       "title": "Leave call?",
       "description": "You will leave the call. The others can carry on without you.",

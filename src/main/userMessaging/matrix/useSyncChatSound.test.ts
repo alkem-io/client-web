@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
   client: null as unknown,
@@ -46,7 +46,7 @@ vi.mock('./conversationSummaryStore', () => ({
   }),
 }));
 
-import { closeCall, getCallOverlay, openCall } from '../calls/callOverlayStore';
+import { closeCall, getCallOverlay, openCall, setCallChatOpen } from '../calls/callOverlayStore';
 import { setIncomingCallRooms } from '../calls/incomingCallStore';
 import { chatSoundStorageKey } from '../chatSoundPreference';
 import { useSyncChatSound } from './useSyncChatSound';
@@ -133,6 +133,45 @@ describe('useSyncChatSound', () => {
     client.emit('Room.timeline', message(), { roomId: '!unlisted', tags: {} }, false, false, live);
 
     expect(harness.playSound).not.toHaveBeenCalled();
+  });
+
+  describe('while a call is open in this tab', () => {
+    beforeEach(() => openCall({ conversationId: 'conversation-1', matrixRoomId: '!conv', intent: 'start_call' }));
+    afterEach(() => closeCall(getCallOverlay()?.widgetId ?? ''));
+
+    it('sounds for the conversation selected in the covered chat panel, until the call shows its chat', () => {
+      const client = makeClient(true);
+      harness.client = client;
+      harness.selectedRoomId = 'alk-conv';
+      renderHook(() => useSyncChatSound());
+
+      client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, false, false, live);
+      expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('chat');
+
+      act(() => setCallChatOpen(true));
+      client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, false, false, live);
+      expect(harness.playSound).toHaveBeenCalledOnce();
+      client.emit('Room.timeline', message(), { roomId: '!second', tags: {} }, false, false, live);
+      expect(harness.playSound).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not ring for that same call, and rings for another', () => {
+      const client = makeClient(true);
+      harness.client = client;
+      harness.selectedRoomId = 'alk-conv';
+      harness.platformRoles = ['feature-beta-tester'];
+      renderHook(() => useSyncChatSound());
+      const callStarted = {
+        getType: () => 'org.matrix.msc4075.rtc.notification',
+        getSender: () => '@other:hs',
+        isRelation: () => false,
+      };
+
+      client.emit('Room.timeline', callStarted, { roomId: '!conv', tags: {} }, false, false, live);
+      expect(harness.playSound).not.toHaveBeenCalled();
+      client.emit('Room.timeline', callStarted, { roomId: '!second', tags: {} }, false, false, live);
+      expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('call');
+    });
   });
 
   it('never sounds for the initial sync backlog or back-paginated history', () => {
@@ -334,7 +373,7 @@ describe('useSyncChatSound', () => {
     harness.stopSound.mockClear();
 
     // Answer: the call opens in this tab.
-    act(() => openCall({ matrixRoomId: '!conv', intent: 'join_existing_dm' }));
+    act(() => openCall({ conversationId: 'conversation-1', matrixRoomId: '!conv', intent: 'join_existing_dm' }));
     expect(harness.stopSound).toHaveBeenCalledExactlyOnceWith('call');
     act(() => closeCall(getCallOverlay()?.widgetId ?? ''));
     harness.stopSound.mockClear();

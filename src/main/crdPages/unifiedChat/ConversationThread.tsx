@@ -59,6 +59,9 @@ export function ConversationThread({
   attachmentsAllowed,
   canReply,
   sendEvent,
+  // The iOS shell opens every `_blank` link in Safari, whose separate cookie jar would leave
+  // a link back to the platform signed out, so in the app those stay in the WebView.
+  newTabLinks = isAppMode() ? 'external' : 'all',
   ...view
 }: Props) {
   const { getDraft, setDraft, clearDraft } = useConversationDrafts();
@@ -131,9 +134,7 @@ export function ConversationThread({
     <ChatThreadView
       {...view}
       messages={shown}
-      // The iOS shell opens every `_blank` link in Safari, whose separate cookie jar would leave
-      // a link back to the platform signed out, so in the app those stay in the WebView.
-      newTabLinks={isAppMode() ? 'external' : 'all'}
+      newTabLinks={newTabLinks}
       isSending={view.isSending || files.isSending}
       onReply={
         replyEnabled

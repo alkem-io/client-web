@@ -7,6 +7,8 @@ type RoomCallSession = {
   /** Distinct users with at least one unexpired membership — people, not devices. */
   readonly participants: string[];
   readonly participantCount: number;
+  /** The earliest creation time among the live memberships, in ms (server clock); none while no call runs. */
+  readonly startedTs?: number;
   /**
    * This browser's chat device is in the call. Every tab of a browser shares
    * that one device, so this holds in all of them, whichever tab joined.
@@ -25,12 +27,15 @@ const summarize = (live: MembershipLike[], userId: string | null, deviceId: stri
   return {
     participants,
     participantCount: participants.length,
+    startedTs: live.length > 0 ? Math.min(...live.map(membership => membership.createdTs())) : undefined,
     isJoinedOnThisDevice: live.some(membership => isThisDevice(membership, userId, deviceId)),
   };
 };
 
 const sameView = (a: MembershipView, b: MembershipView): boolean =>
-  a.isJoinedOnThisDevice === b.isJoinedOnThisDevice && a.participants.join('\n') === b.participants.join('\n');
+  a.isJoinedOnThisDevice === b.isJoinedOnThisDevice &&
+  a.startedTs === b.startedTs &&
+  a.participants.join('\n') === b.participants.join('\n');
 
 /**
  * The call running in one Matrix room, as the chat SDK tracks it. Expired
