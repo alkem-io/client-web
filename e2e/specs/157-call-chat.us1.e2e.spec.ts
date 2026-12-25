@@ -199,6 +199,17 @@ const membershipOf = async (reader: Person, roomId: string, userId: string) => {
 const timeline = async (reader: Person, roomId: string) =>
   (await reader.matrix<{ chunk: RoomEvent[] }>('GET', `/rooms/${encodeURIComponent(roomId)}/messages?dir=b&limit=60`)).chunk;
 
+/** The room's unread count for this person, as the server tells a client that syncs afresh. */
+const serverUnread = async (person: Person, roomId: string) => {
+  const filter = encodeURIComponent(
+    JSON.stringify({ room: { rooms: [roomId], timeline: { limit: 1 } }, presence: { limit: 0, types: [] } })
+  );
+  const sync = await person.matrix<{
+    rooms: { join: Record<string, { unread_notifications: { notification_count: number } }> };
+  }>('GET', `/sync?timeout=0&set_presence=offline&filter=${filter}`);
+  return sync.rooms.join[roomId].unread_notifications.notification_count;
+};
+
 const box = async (locator: Locator) => {
   const found = await locator.boundingBox();
   if (!found) throw new Error('no bounding box');
@@ -665,6 +676,39 @@ test.describe('US1 chat beside a call, desktop', () => {
     note(info, `messages from before and during the call are in both people's panel; no unread badge; list row reads "${(await listRow.innerText()).replace(/\s+/g, ' ')}"`);
     await shot(a, '16-conversation-list-after');
     expect(a.errors, 'uncaught page errors').toEqual([]);
+  });
+
+  test('a group call someone else started is no unread message for who joins it', async ({ browserName: _ }, info) => {
+    for (const person of [b, a]) await leaveCall(person);
+    for (const person of [a, b]) await openConversation(person, GROUP);
+    await expect.poll(() => serverUnread(b, roomId), { timeout: SYNC }).toBe(0);
+    // In the list, where nothing marks the start of the call read.
+    await b.panel().getByRole('button', { name: 'Back to conversations' }).click();
+    const listRow = b.panel().getByRole('listitem').filter({ hasText: GROUP });
+    const newestStart = async () =>
+      (await timeline(b, roomId)).find(event => /rtc\.notification|call\.notify/.test(event.type));
+    const earlier = (await newestStart())?.event_id;
+    b.sent = [];
+    await a.page.getByTestId('call-start').click();
+    await joinFromLobby(a);
+    await expect(listRow.getByText('Call in progress')).toBeVisible({ timeout: SYNC });
+    await expect.poll(async () => (await newestStart())?.event_id, { timeout: SYNC }).not.toBe(earlier);
+    const start = await newestStart();
+    expect(start?.sender).toBe(a.userId);
+    expect(b.sent.filter(request => /read_markers|\/receipt\//.test(request.url))).toEqual([]);
+    expect(await serverUnread(b, roomId)).toBe(0);
+    await expect(listRow.locator('[data-slot=badge]')).toHaveCount(0);
+
+    await openConversation(b, GROUP);
+    await b.page.getByTestId('call-banner').getByRole('button', { name: /join/i }).first().click({ timeout: SYNC });
+    await joinFromLobby(b);
+    await expect(b.toggle()).toHaveAttribute('aria-expanded', 'false');
+    await b.page.waitForTimeout(3_000);
+    await expect(b.dot()).toHaveCount(0);
+    await a.openChat();
+    await a.send(`first message ${RUN}`);
+    await expect(b.dot()).toBeVisible({ timeout: SYNC });
+    note(info, `the call's start (${start?.type}, ${start?.content.notification_type}) unread by the other person: server count 0, no badge; joined: no dot until the first message`);
   });
 });
 
