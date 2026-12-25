@@ -140,6 +140,18 @@ describe('appearance', () => {
     expect(page()).toEqual(LIGHT);
   });
 
+  it('still starts and keeps the choice when the inline script did not run', async () => {
+    vi.stubGlobal('applyAppearance', undefined);
+    vi.resetModules();
+    const { startAppearance, setAppearance, getAppearance } = await import('./appearance');
+
+    expect(() => startAppearance()).not.toThrow();
+    expect(() => setAppearance('dark')).not.toThrow();
+    setDevice(true);
+    expect(getAppearance()).toBe('dark');
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('dark');
+  });
+
   it('runs in the head, before anything is painted and before the app loads', () => {
     const scripts = [...indexHtml.querySelectorAll('script')];
 

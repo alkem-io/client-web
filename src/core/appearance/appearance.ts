@@ -2,8 +2,11 @@ export type Appearance = 'light' | 'dark' | 'system';
 
 declare global {
   interface Window {
-    /** Defined by the inline script in `index.html`, the one owner of what a choice looks like on the page. */
-    applyAppearance: (choice: Appearance) => void;
+    /**
+     * Defined by the inline script in `index.html`, the one owner of what a choice looks like on the page.
+     * Missing where inline scripts are blocked: the page then stays light and the app still starts.
+     */
+    applyAppearance?: (choice: Appearance) => void;
   }
 }
 
@@ -35,7 +38,7 @@ export const setAppearance = (next: Appearance): void => {
   } catch {
     // Storage is blocked or full: the choice lasts until the page closes.
   }
-  window.applyAppearance(next);
+  window.applyAppearance?.(next);
 };
 
 /**
@@ -43,6 +46,6 @@ export const setAppearance = (next: Appearance): void => {
  * Applying once more here covers a device change made while the bundle was still loading.
  */
 export const startAppearance = (): void => {
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => window.applyAppearance(choice));
-  window.applyAppearance(choice);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => window.applyAppearance?.(choice));
+  window.applyAppearance?.(choice);
 };
