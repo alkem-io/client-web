@@ -94,16 +94,16 @@
     "beta": "Bèta",
     "intro": "Hoi! Ik help je graag op weg in Alkemio. Stel me gerust een vraag over Spaces, samenwerken of hoe dingen werken.",
     "infoButton": "Over de assistent",
-    "clear": "Chat wissen",
+    "clear": "Chat opnieuw starten",
     "thinking": "De assistent denkt na…",
     "infoDialog": {
       "title": "Over de assistent",
       "content": "Deze assistent is een AI-gids voor Alkemio en is momenteel in bèta. Hij kan je helpen functies te begrijpen en je weg te vinden. Antwoorden kunnen onvolledig zijn — controleer belangrijke informatie."
     },
     "clearConfirm": {
-      "title": "Dit gesprek wissen?",
-      "description": "Hiermee start je een nieuw gesprek met de assistent. Het huidige gesprek wordt gewist.",
-      "confirm": "Chat wissen"
+      "title": "Dit gesprek opnieuw starten?",
+      "description": "De assistent vergeet dit gesprek en begint opnieuw. Je berichten blijven in de chat staan.",
+      "confirm": "Chat opnieuw starten"
     }
   },
   "thread": {
