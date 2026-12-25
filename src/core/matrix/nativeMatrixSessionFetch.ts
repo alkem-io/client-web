@@ -1,9 +1,12 @@
+import { isOnHubSubdomain } from '@/main/routing/urlBuilders';
 import { appendMatrixSyncRooms, onMatrixSyncRoomsChange } from './matrixSyncRooms';
 
+/** On an innovation hub's own address the chat stays on that address, where the server admits registered hubs. */
 export function sessionEndpoint(value: string): string {
   const url = new URL(value, window.location.origin);
+  const origin = isOnHubSubdomain(url.origin) ? window.location.origin : url.origin;
   if (
-    url.origin !== window.location.origin ||
+    origin !== window.location.origin ||
     url.username ||
     url.password ||
     url.search ||
@@ -12,7 +15,7 @@ export function sessionEndpoint(value: string): string {
   ) {
     throw new Error('Invalid platform Matrix endpoint');
   }
-  return url.origin;
+  return origin;
 }
 
 const replacement = Symbol('Matrix sync replaced');

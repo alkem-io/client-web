@@ -5,7 +5,6 @@
     "unreadLabel": "You have unread messages"
   },
   "panel": {
-    "openOnMainSite": "Open chat on the main site",
     "title": "Chat",
     "settings": "Notification settings",
     "muteSound": "Mute chat sound",
