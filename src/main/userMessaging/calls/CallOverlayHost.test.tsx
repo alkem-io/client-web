@@ -441,6 +441,7 @@ describe('CallOverlayHost', () => {
         event(id, 'org.matrix.msc4075.rtc.notification', OTHER, { notification_type: 'ring' });
       const message = (id: string) => event(id, 'm.room.message', OTHER, { msgtype: 'm.text', body: 'hi' });
       const ownJoin = (id: string) => event(id, CALL_MEMBER, ME, { call_id: '' }, OWN_MEMBERSHIP_KEY);
+      const otherLeave = (id: string) => event(id, CALL_MEMBER, OTHER, {}, `_${OTHER}_DEVICE_m.call`);
 
       const read = (room: Room, id: string, type = ReceiptType.Read) =>
         room.addReceipt(new MatrixEvent({ type: 'm.receipt', content: { [id]: { [type]: { [ME]: { ts: 1 } } } } }));
@@ -472,6 +473,12 @@ describe('CallOverlayHost', () => {
 
       it('an earlier missed call shows, besides the ring of the call answered', async () => {
         await startCallIn([message('$read'), ring('$missed'), ring('$ring'), ownJoin('$join')], 2, ['$read']);
+        expect(dot()).toBeInTheDocument();
+      });
+
+      it('a missed call shows in the call the user then starts', async () => {
+        const events = [message('$read'), ring('$missed'), otherLeave('$leave'), ownJoin('$join')];
+        await startCallIn(events, 1, ['$read']);
         expect(dot()).toBeInTheDocument();
       });
 

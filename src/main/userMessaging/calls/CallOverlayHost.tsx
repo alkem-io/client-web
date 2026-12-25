@@ -8,7 +8,7 @@ import { CallChatPanel } from '@/crd/components/call/CallChatPanel';
 import { CallChatToggle } from '@/crd/components/call/CallChatToggle';
 import { CallOverlay } from '@/crd/components/call/CallOverlay';
 import { SilentErrorBoundary } from '@/crd/components/common/SilentErrorBoundary';
-import { isRing } from '../matrix/matrixEvents';
+import { callOf, isRing } from '../matrix/matrixEvents';
 import { liveEvents, notificationCount, ROOM_RECEIPT, ROOM_UNREAD_NOTIFICATIONS } from '../matrix/matrixRooms';
 import { getCallConfig } from './callConfig';
 import { closeCall, setCallChatOpen, useCallOverlay } from './callOverlayStore';
@@ -22,15 +22,21 @@ const CallWidgetFrame = lazyWithGlobalErrorHandler(() => import('./CallWidgetFra
 const CallChat = lazy(() => import('@/main/crdPages/unifiedChat/CallChat'));
 
 /**
- * Whether the user has not read a ring from someone else: the server counts it as unread, like a message. Judged by
- * the receipt the server holds, as that count is: the SDK's own guess takes joining the call for reading its ring.
+ * Whether the ring of the call the user answered is unread: the server counts it, like a message. That is the newest
+ * ring from someone else, unless its caller left before the user joined: then it is a missed call. Judged by the
+ * receipt the server holds, as that count is: the SDK's own guess takes joining the call for reading its ring.
  */
-const hasUnreadRing = (room: Room): boolean => {
+const hasUnreadAnsweredRing = (room: Room): boolean => {
   const events = liveEvents(room);
   const readUpTo = room.getEventReadUpTo(room.myUserId, true);
-  return events
-    .slice(events.findIndex(event => event.eventId === readUpTo) + 1)
-    .some(event => isRing(event) && event.sender !== room.myUserId);
+  const index = events.findLastIndex(event => isRing(event) && event.sender !== room.myUserId);
+  if (index <= events.findIndex(event => event.eventId === readUpTo)) {
+    return false;
+  }
+  const ring = events[index];
+  // As of the ring itself: until the user's join arrives it still rings, however long the call takes to load.
+  const { outcome } = callOf(ring, events.slice(index + 1), ring.timestamp);
+  return outcome === 'answered' || outcome === 'ringing';
 };
 
 /** Whether the room has something the user has not read, as sync last told, besides the ring of the call answered. */
@@ -45,7 +51,7 @@ const useHasUnread = (room: Room | null): boolean =>
         room?.off(ROOM_RECEIPT, listener);
       };
     },
-    () => room !== null && notificationCount(room) > (hasUnreadRing(room) ? 1 : 0)
+    () => room !== null && notificationCount(room) > (hasUnreadAnsweredRing(room) ? 1 : 0)
   );
 
 /**
