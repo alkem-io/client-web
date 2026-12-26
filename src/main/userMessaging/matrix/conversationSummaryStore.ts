@@ -162,12 +162,6 @@ class ConversationSummaryStore {
     }
   }
 
-  /** The Alkemio room id of a watched conversation's Matrix room, if any. */
-  alkemioRoomIdFor(matrixRoomId: string): string | undefined {
-    const alkemioRoomId = nativeEntityId(matrixRoomId, '!', this.client);
-    return alkemioRoomId && this.watchers.has(alkemioRoomId) ? alkemioRoomId : undefined;
-  }
-
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => {
