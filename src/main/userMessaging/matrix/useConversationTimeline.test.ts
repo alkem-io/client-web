@@ -55,7 +55,7 @@ const makeClient = (total: number, live: number) => {
 };
 
 describe('useConversationTimeline', () => {
-  it('resolves one unloaded quote through room context, applies its edit and removes it on live redaction', async () => {
+  it('resolves one unloaded quote through room context, applies its edit and quotes it as deleted on live redaction', async () => {
     const { client, room } = makeClient(0, 0);
     const makeEvent = (id: string, type: string, content: Record<string, unknown>) => ({
       getId: () => id,
@@ -106,7 +106,7 @@ describe('useConversationTimeline', () => {
     harness.client = { ...client, http: { authedRequest } };
     const { result } = renderHook(() => useConversationTimeline(roomId));
 
-    await waitFor(() => expect(result.current.replyPreviews?.get('$old')).toBe('edited'));
+    await waitFor(() => expect(result.current.replyPreviews?.get('$old')).toEqual({ excerpt: 'edited' }));
     expect(authedRequest).toHaveBeenCalledExactlyOnceWith(
       'GET',
       `/rooms/${encodeURIComponent(matrixRoomId)}/context/%24old`,
@@ -128,11 +128,11 @@ describe('useConversationTimeline', () => {
       events.push(redact);
       onRedaction?.(redact, room);
     });
-    expect(result.current.replyPreviews?.has('$old')).toBe(false);
+    expect(result.current.replyPreviews?.get('$old')).toEqual({ deleted: true });
     expect(authedRequest).toHaveBeenCalledOnce();
   });
 
-  it.each(['foreign room', 'redacted', 'denied'])('omits a quote when context is %s', async reason => {
+  it.each(['foreign room', 'denied'])('omits a quote when context is %s', async reason => {
     const { client, room } = makeClient(1, 1);
     room.getLiveTimeline().getEvents()[0].getOriginalContent = () => ({
       msgtype: 'm.text',
@@ -150,7 +150,6 @@ describe('useConversationTimeline', () => {
               sender: `@a:${HS}`,
               origin_server_ts: 0,
               content: { body: 'hidden' },
-              unsigned: reason === 'redacted' ? { redacted_because: {} } : {},
             },
           });
     harness.client = { ...client, http: { authedRequest } };
@@ -159,6 +158,57 @@ describe('useConversationTimeline', () => {
     await waitFor(() => expect(result.current.replyPreviews?.get('$old')).toBeNull());
     await waitFor(() => expect(authedRequest).toHaveBeenCalledOnce());
     await waitFor(() => expect(result.current.replyPreviews?.size).toBe(0));
+  });
+
+  it('quotes a parent the server stripped as deleted, without its text', async () => {
+    const { client, room } = makeClient(1, 1);
+    room.getLiveTimeline().getEvents()[0].getOriginalContent = () => ({
+      msgtype: 'm.text',
+      body: 'reply',
+      'm.relates_to': { 'm.in_reply_to': { event_id: '$old' } },
+    });
+    const authedRequest = vi.fn().mockResolvedValue({
+      event: {
+        room_id: matrixRoomId,
+        event_id: '$old',
+        type: 'm.room.message',
+        sender: `@a:${HS}`,
+        origin_server_ts: 0,
+        content: {},
+        unsigned: { redacted_because: { type: 'm.room.redaction', content: {} } },
+      },
+    });
+    harness.client = { ...client, http: { authedRequest } };
+    const { result } = renderHook(() => useConversationTimeline(roomId));
+    await waitFor(() => expect(result.current.replyPreviews?.get('$old')).toEqual({ deleted: true }));
+    expect(result.current.messages.map(({ eventId, body }) => [eventId, body])).toEqual([['$0', 'reply']]);
+  });
+
+  it('quotes a stripped parent as deleted though its sender later deleted another message', async () => {
+    const { client, room } = makeClient(2, 2);
+    const [reply, redaction] = room.getLiveTimeline().getEvents();
+    reply.getOriginalContent = () => ({
+      msgtype: 'm.text',
+      body: 'reply',
+      'm.relates_to': { 'm.in_reply_to': { event_id: '$old' } },
+    });
+    redaction.getType = () => 'm.room.redaction';
+    redaction.getOriginalContent = () => ({ redacts: '$unloaded' });
+    const authedRequest = vi.fn().mockResolvedValue({
+      event: {
+        room_id: matrixRoomId,
+        event_id: '$old',
+        type: 'm.room.message',
+        sender: `@a:${HS}`,
+        origin_server_ts: 0,
+        content: {},
+        unsigned: { redacted_because: { type: 'm.room.redaction', content: {} } },
+      },
+    });
+    harness.client = { ...client, http: { authedRequest } };
+    const { result } = renderHook(() => useConversationTimeline(roomId));
+    await waitFor(() => expect(authedRequest).toHaveBeenCalledOnce());
+    await waitFor(() => expect(result.current.replyPreviews?.get('$old')).toEqual({ deleted: true }));
   });
 
   it('shows an acknowledged send before sync and replaces it with one canonical event', async () => {

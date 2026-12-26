@@ -2,6 +2,7 @@ import { isBefore, startOfDay } from 'date-fns';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
+import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
 import { DeleteEventConfirmation } from '@/crd/components/space/timeline/DeleteEventConfirmation';
 import { EventForm } from '@/crd/components/space/timeline/EventForm';
 import { EventsCalendarView } from '@/crd/components/space/timeline/EventsCalendarView';
@@ -94,14 +95,18 @@ export function CrdCalendarDialogConnector({ open, onOpenChange }: CrdCalendarDi
     return 'list';
   })();
 
-  const handleOpenChange = (next: boolean) => {
-    onOpenChange(next);
-    if (!next) {
+  const [hasUnsavedComment, setHasUnsavedComment] = useState(false);
+  const closeGuard = useDialogCloseGuard({
+    isDirty: hasUnsavedComment,
+    onClose: () => {
+      onOpenChange(false);
       // Clear local state; clear URL params/path so reopening is bookmark-fresh.
       setEditingEventId(undefined);
       urlState.navigateAwayFromCalendar();
-    }
-  };
+    },
+  });
+  // Back leaves the event for the list without closing the dialog, so it asks on its own.
+  const backGuard = useDialogCloseGuard({ isDirty: hasUnsavedComment, onClose: urlState.navigateToList });
 
   const title = (() => {
     switch (view) {
@@ -130,7 +135,7 @@ export function CrdCalendarDialogConnector({ open, onOpenChange }: CrdCalendarDi
               {t('calendar.edit')}
             </Button>
           )}
-          <Button variant="ghost" size="sm" onClick={urlState.navigateToList}>
+          <Button variant="ghost" size="sm" onClick={backGuard.requestClose}>
             {t('calendar.back')}
           </Button>
         </>
@@ -142,53 +147,58 @@ export function CrdCalendarDialogConnector({ open, onOpenChange }: CrdCalendarDi
   const showFormBody = view === 'create' || view === 'edit';
 
   return (
-    <TimelineDialog
-      open={dialogOpen}
-      onOpenChange={handleOpenChange}
-      title={title}
-      headerActions={headerActions}
-      wide={view === 'list' || view === 'detail'}
-    >
-      {readError && (view === 'list' || (view === 'detail' && !calendarEventId)) && <output>{readError}</output>}
-      {view === 'list' && (!readError || listItems.length > 0) && (
-        <EventsCalendarView
-          events={listItems}
-          highlightedDay={urlState.highlightedDay}
-          onHighlightDay={urlState.navigateToHighlight}
-          onEventClick={event => urlState.navigateToEvent(event.url)}
-          onCreateEvent={privileges.canCreateEvents ? urlState.navigateToCreate : undefined}
-          loading={loading}
-          exportSlot={<ExportEventsToIcsConnector events={futureListItems} />}
-          locale={locale}
-        />
-      )}
-      {view === 'detail' && (!readError || calendarEventId) && (
-        <EventDetailConnector
-          detail={eventDetail}
-          pending={loading && !calendarEventId}
-          initialRoom={postCommentRoom(selectedEvent?.commentsPost)}
-          onBack={urlState.navigateToList}
-        />
-      )}
-      {showFormBody && (
-        <EventFormDialogBody
-          // Remount per event id so the form state is freshly seeded from the
-          // right initialValues without manual ref gating.
-          key={editingEventId ?? 'create'}
-          mode={view === 'edit' ? 'edit' : 'create'}
-          editingEventId={editingEventId}
-          events={events}
-          actions={actions}
-          urlState={urlState}
-          parentSpaceId={parentSpaceId}
-          isCreating={creatingCalendarEvent}
-          isUpdating={updatingCalendarEvent}
-          canDeleteEvents={privileges.canDeleteEvents}
-          onExitEdit={() => setEditingEventId(undefined)}
-          locale={locale}
-        />
-      )}
-    </TimelineDialog>
+    <>
+      <TimelineDialog
+        open={dialogOpen}
+        onOpenChange={closeGuard.handleOpenChange}
+        title={title}
+        headerActions={headerActions}
+        wide={view === 'list' || view === 'detail'}
+      >
+        {readError && (view === 'list' || (view === 'detail' && !calendarEventId)) && <output>{readError}</output>}
+        {view === 'list' && (!readError || listItems.length > 0) && (
+          <EventsCalendarView
+            events={listItems}
+            highlightedDay={urlState.highlightedDay}
+            onHighlightDay={urlState.navigateToHighlight}
+            onEventClick={event => urlState.navigateToEvent(event.url)}
+            onCreateEvent={privileges.canCreateEvents ? urlState.navigateToCreate : undefined}
+            loading={loading}
+            exportSlot={<ExportEventsToIcsConnector events={futureListItems} />}
+            locale={locale}
+          />
+        )}
+        {view === 'detail' && (!readError || calendarEventId) && (
+          <EventDetailConnector
+            detail={eventDetail}
+            pending={loading && !calendarEventId}
+            initialRoom={postCommentRoom(selectedEvent?.commentsPost)}
+            onBack={backGuard.requestClose}
+            onUnsavedTextChange={setHasUnsavedComment}
+          />
+        )}
+        {showFormBody && (
+          <EventFormDialogBody
+            // Remount per event id so the form state is freshly seeded from the
+            // right initialValues without manual ref gating.
+            key={editingEventId ?? 'create'}
+            mode={view === 'edit' ? 'edit' : 'create'}
+            editingEventId={editingEventId}
+            events={events}
+            actions={actions}
+            urlState={urlState}
+            parentSpaceId={parentSpaceId}
+            isCreating={creatingCalendarEvent}
+            isUpdating={updatingCalendarEvent}
+            canDeleteEvents={privileges.canDeleteEvents}
+            onExitEdit={() => setEditingEventId(undefined)}
+            locale={locale}
+          />
+        )}
+      </TimelineDialog>
+      {closeGuard.guardElement}
+      {backGuard.guardElement}
+    </>
   );
 }
 

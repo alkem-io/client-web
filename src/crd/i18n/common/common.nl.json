@@ -108,6 +108,7 @@
           "formatNotSupported": "Format niet ondersteund.",
           "forumDiscussionCategory": "Ongeldige discussiecategorie.",
           "groupNotInitialized": "Groep niet geïnitialiseerd.",
+          "handleTaken": "Deze URL is al in gebruik. Kies een andere.",
           "inputValidation": "Invoer validatie fout.",
           "invalidStateTransition": "Ongeldige statusovergang.",
           "invalidTemplateType": "Ongeldig templatetype.",
@@ -788,6 +789,12 @@
         },
         "NATIVE_MENTION": {
           "subject": "{{triggeredByName}} heeft je genoemd."
+        },
+        "NATIVE_CHAT_MENTION": {
+          "subject": "{{triggeredByName}} heeft je genoemd in {{chatName}}."
+        },
+        "NATIVE_CHAT_MENTION_UNNAMED": {
+          "subject": "{{triggeredByName}} heeft je genoemd in een groepschat."
         },
         "NATIVE_ORGANIZATION_MENTION": {
           "subject": "{{triggeredByName}} heeft je organisatie genoemd."

@@ -7,6 +7,8 @@ type CalendarCommentsConnectorProps = {
   roomId: string;
   /** Pre-loaded room data from useCalendarEventDetail. */
   room: CommentsWithMessagesModel | undefined;
+  /** Forwarded to `useCrdRoomComments`; the dialog asks before leaving typed text. */
+  onUnsavedTextChange?: (hasUnsavedText: boolean) => void;
   children: (slots: {
     thread: ReactNode;
     commentInput: ReactNode | null;
@@ -19,8 +21,13 @@ type CalendarCommentsConnectorProps = {
  * loaded by `useCalendarEventDetail` so there's no lazy-load gating; we
  * always subscribe (skipSubscription defaults to false).
  */
-export function CalendarCommentsConnector({ roomId, room, children }: CalendarCommentsConnectorProps) {
+export function CalendarCommentsConnector({
+  roomId,
+  room,
+  onUnsavedTextChange,
+  children,
+}: CalendarCommentsConnectorProps) {
   const onMessageContributor = useMessageContributor();
-  const slots = useCrdRoomComments({ roomId, room, onMessageContributor });
+  const slots = useCrdRoomComments({ roomId, room, onMessageContributor, onUnsavedTextChange });
   return <>{children(slots)}</>;
 }

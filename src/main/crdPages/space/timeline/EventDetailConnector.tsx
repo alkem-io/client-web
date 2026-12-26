@@ -12,9 +12,17 @@ type EventDetailConnectorProps = {
   pending: boolean;
   initialRoom?: ReturnType<typeof postCommentRoom>;
   onBack: () => void;
+  /** Whether the event's comments hold typed text that leaving would lose. */
+  onUnsavedTextChange: (hasUnsavedText: boolean) => void;
 };
 
-export function EventDetailConnector({ detail, pending, initialRoom, onBack }: EventDetailConnectorProps) {
+export function EventDetailConnector({
+  detail,
+  pending,
+  initialRoom,
+  onBack,
+  onUnsavedTextChange,
+}: EventDetailConnectorProps) {
   const { t } = useTranslation('crd-space');
   const locale = useCrdSpaceLocale();
   const loading = pending || detail.loading;
@@ -38,7 +46,7 @@ export function EventDetailConnector({ detail, pending, initialRoom, onBack }: E
   }
 
   return (
-    <CalendarCommentsConnector roomId={room.id} room={room}>
+    <CalendarCommentsConnector roomId={room.id} room={room} onUnsavedTextChange={onUnsavedTextChange}>
       {({ thread, commentInput, commentCount }) => (
         <EventDetailView
           {...viewProps}

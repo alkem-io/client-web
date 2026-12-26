@@ -18,4 +18,17 @@ describe('CallControls', () => {
     await user.click(screen.getByRole('button', { name: 'Start call' }));
     expect(onStart).toHaveBeenCalledTimes(1);
   });
+
+  test('shows the audio-and-video call icon, not a plain phone', () => {
+    render(
+      <TooltipProvider>
+        <CallControls label="Start call" onStart={vi.fn()} />
+      </TooltipProvider>
+    );
+
+    const icon = screen.getByRole('button', { name: 'Start call' }).querySelector('svg');
+    expect(icon).not.toHaveClass('lucide-phone');
+    // The camera body, which a plain phone does not have.
+    expect(icon?.querySelector('rect')).toBeInTheDocument();
+  });
 });

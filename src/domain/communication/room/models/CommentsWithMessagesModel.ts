@@ -32,6 +32,8 @@ export type CommentsWithMessagesModel = {
     id: string;
     message: string;
     timestamp: number;
+    /** When the newest edit was sent; set only for an edited message. */
+    editedAt?: number;
     threadID?: string;
     reactions: {
       id: string;

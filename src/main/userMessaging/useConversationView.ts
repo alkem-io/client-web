@@ -2,6 +2,7 @@ import type { EventType, MatrixClient, MsgType, RelationType, Room } from 'matri
 import { useEffect, useRef, useState } from 'react';
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import { nativeMatrixId } from './matrix/matrixRooms';
+import { editContentOf } from './matrix/messageEdit';
 import type { UploadedRoomAttachment } from './matrix/nativeRoomMedia';
 import type { UserConversation } from './models';
 import { useIsDocumentActive } from './useIsDocumentActive';
@@ -17,7 +18,6 @@ const mediaTypes: Record<string, MsgType.Image | MsgType.Video | MsgType.Audio> 
   audio: 'm.audio' as MsgType.Audio,
 };
 const ANNOTATION = 'm.annotation' as RelationType.Annotation;
-const REPLACE = 'm.replace' as RelationType.Replace;
 // Synapse's answer to a second identical reaction from the same user.
 const DUPLICATE_ANNOTATION = 'M_DUPLICATE_ANNOTATION';
 
@@ -178,17 +178,8 @@ export const useConversationView = (
         ...(mention && { format: 'org.matrix.custom.html' as const, formatted_body: mention.formattedBody }),
       };
       const mentions = mention && { 'm.mentions': { user_ids: [...mention.userIds] } };
-      // An edit names everyone it mentions in the new content, and at the top level only the people it
-      // mentions for the first time: Matrix tells those, and never tells anyone twice.
-      const newlyMentioned = mention?.userIds.filter(userId => !alreadyMentioned.includes(userId)) ?? [];
       const content = replacesEventId
-        ? {
-            msgtype: TEXT,
-            body: `* ${text}`,
-            'm.new_content': { ...textContent, body: text, ...mentions },
-            ...(newlyMentioned.length > 0 && { 'm.mentions': { user_ids: newlyMentioned } }),
-            'm.relates_to': { rel_type: REPLACE, event_id: replacesEventId },
-          }
+        ? editContentOf(replacesEventId, { ...textContent, body: text, ...mentions }, alreadyMentioned)
         : {
             ...(media ?? textContent),
             body: text,
@@ -229,12 +220,13 @@ export const useConversationView = (
     });
   };
 
-  // The reaction id is the Matrix reaction event id, and only the user's own
-  // reaction is ever removed, so this is a plain self-redaction.
-  const handleRemoveReaction = (reactionId: string) => {
+  // Removes a reaction or deletes a message by its Matrix event id. Only the
+  // user's own are ever redacted, so this is a plain self-redaction, and it is
+  // the only event sent: the server tells no one of it.
+  const handleRedact = (eventId: string) => {
     if (!conversation?.roomId) return;
     return sendDirect(conversation.roomId, (client, matrixRoomId, txnId) =>
-      client.redactEvent(matrixRoomId, reactionId, txnId)
+      client.redactEvent(matrixRoomId, eventId, txnId)
     );
   };
 
@@ -243,6 +235,6 @@ export const useConversationView = (
     handleLeaveGroup,
     handleSendMessage,
     handleAddReaction,
-    handleRemoveReaction,
+    handleRedact,
   };
 };

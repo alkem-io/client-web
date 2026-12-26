@@ -261,6 +261,134 @@ describe('projectMessages', () => {
   });
 });
 
+describe('deleted messages', () => {
+  const text = (body: string, overrides: Partial<RawEvent> = {}) =>
+    event('m.room.message', { msgtype: 'm.text', body }, overrides);
+  const redaction = (target: RawEvent) => event('m.room.redaction', {}, { redacts: target.eventId });
+  const editOf = (target: RawEvent, body: string) =>
+    event('m.room.message', {
+      msgtype: 'm.text',
+      body: `* ${body}`,
+      'm.new_content': { msgtype: 'm.text', body },
+      'm.relates_to': { rel_type: 'm.replace', event_id: target.eventId },
+    });
+  // What the server serves for a deleted message, and for each edit of it.
+  const stripped = (overrides: Partial<RawEvent> = {}) =>
+    event(
+      'm.room.message',
+      {},
+      { unsigned: { redacted_because: { type: 'm.room.redaction', content: {} } }, ...overrides }
+    );
+
+  it('keeps a message redacted in the window as deleted, without its body, edit or reactions', () => {
+    const original = text('secret');
+    const messages = projectMessages(
+      [
+        original,
+        editOf(original, 'still secret'),
+        event('m.reaction', { 'm.relates_to': { rel_type: 'm.annotation', event_id: original.eventId, key: '👍' } }),
+        text('after'),
+        redaction(original),
+      ],
+      HS
+    );
+    expect(messages[0]).toEqual({
+      eventId: original.eventId,
+      body: '',
+      timestamp: original.timestamp,
+      sender: ALICE,
+      reactions: [],
+      deleted: true,
+    });
+    expect(messages.map(message => message.body)).toEqual(['', 'after']);
+  });
+
+  it('keeps a message the server stripped as deleted when its redaction is not loaded', () => {
+    const target = stripped();
+    expect(projectMessages([target, text('after')], HS).map(({ eventId, deleted }) => ({ eventId, deleted }))).toEqual([
+      { eventId: target.eventId, deleted: true },
+      { eventId: expect.any(String), deleted: undefined },
+    ]);
+  });
+
+  it('shows one deleted message for a stripped message and its stripped edits', () => {
+    const original = stripped();
+    const messages = projectMessages(
+      [original, stripped(), text('from bob', { sender: BOB }), stripped(), redaction(original)],
+      HS
+    );
+    expect(messages.map(({ eventId, deleted }) => ({ eventId, deleted }))).toEqual([
+      { eventId: original.eventId, deleted: true },
+      { eventId: expect.any(String), deleted: undefined },
+    ]);
+  });
+
+  it('shows no deleted message for a stripped edit until the message it edits is loaded, then one in its place', () => {
+    const original = stripped();
+    const before = text('before');
+    const edit = stripped();
+    const newer = [edit, text('after'), redaction(original)];
+    const deletedIds = (events: RawEvent[]) =>
+      projectMessages(events, HS).flatMap(message => (message.deleted ? [message.eventId] : []));
+    expect(deletedIds(newer)).toEqual([]);
+    expect(deletedIds([original, before, ...newer])).toEqual([original.eventId]);
+  });
+
+  it('keeps a stripped message deleted when its sender later removes a reaction', () => {
+    const target = stripped();
+    const reaction = event('m.reaction', {
+      'm.relates_to': { rel_type: 'm.annotation', event_id: '$elsewhere', key: '👍' },
+    });
+    const messages = projectMessages([reaction, target, text('after'), redaction(reaction)], HS);
+    expect(messages.map(({ eventId, deleted }) => ({ eventId, deleted }))).toEqual([
+      { eventId: target.eventId, deleted: true },
+      { eventId: expect.any(String), deleted: undefined },
+    ]);
+  });
+
+  it('keeps a stripped message deleted when its sender later deletes a newer message', () => {
+    const target = stripped();
+    const newer = text('newer');
+    const messages = projectMessages([target, newer, redaction(newer)], HS);
+    expect(messages.map(({ eventId, deleted }) => ({ eventId, deleted }))).toEqual([
+      { eventId: target.eventId, deleted: true },
+      { eventId: newer.eventId, deleted: true },
+    ]);
+  });
+
+  it('a deleted media message has no attachment', () => {
+    const image = event('m.room.message', {
+      msgtype: 'm.image',
+      body: 'photo.png',
+      url: `mxc://${HS}/media-1`,
+      info: { mimetype: 'image/png' },
+    });
+    const [message] = projectMessages([image, redaction(image)], HS);
+    expect(message).toMatchObject({ eventId: image.eventId, body: '', deleted: true });
+    expect(message.media).toBeUndefined();
+  });
+
+  it('a reply to a deleted message keeps its own body and still points at it', () => {
+    const original = text('secret');
+    const reply = event('m.room.message', {
+      msgtype: 'm.text',
+      body: 'answer',
+      'm.relates_to': { 'm.in_reply_to': { event_id: original.eventId } },
+    });
+    const [deleted, answer] = projectMessages([original, reply, redaction(original)], HS);
+    expect(deleted.deleted).toBe(true);
+    expect(answer).toMatchObject({ body: 'answer', replyToEventId: original.eventId });
+    expect(answer.deleted).toBeUndefined();
+  });
+
+  it('is never the last message: the message before it is', () => {
+    const newest = text('secret');
+    expect(lastMessageOf([text('older'), newest, redaction(newest)], HS)?.body).toBe('older');
+    expect(lastMessageOf([text('older'), stripped()], HS)?.body).toBe('older');
+    expect(lastMessageOf([newest, redaction(newest)], HS)).toBeUndefined();
+  });
+});
+
 describe('the html form of a message', () => {
   const pill = `<a href="https://matrix.to/#/${BOB}">Bob</a>`;
   const html = (body: string, formatted: string, mentions?: Record<string, unknown>) => ({

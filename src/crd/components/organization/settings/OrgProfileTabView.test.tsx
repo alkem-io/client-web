@@ -7,12 +7,6 @@ import type { ReferenceRow } from '@/crd/forms/references/ReferencesEditor';
 import contributorSettingsEn from '@/crd/i18n/contributorSettings/contributorSettings.en.json';
 import { type OrgProfileFormValuesData, OrgProfileTabView } from './OrgProfileTabView';
 
-// The brand icons are `*.svg?react` imports, which the test transform does not turn into components.
-vi.mock('@/crd/components/contributor/settings/ProfileFormFields', async importOriginal => ({
-  ...(await importOriginal<typeof import('@/crd/components/contributor/settings/ProfileFormFields')>()),
-  SocialLinksFields: () => null,
-}));
-
 const i18n = createInstance();
 
 beforeAll(async () => {

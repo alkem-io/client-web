@@ -92,9 +92,9 @@ vi.mock('@/crd/components/chat/ChatOptionsMenu', () => ({
   },
 }));
 vi.mock('@/crd/components/chat/ChatPanel', () => ({
-  ChatPanel: ({ children, headerActions }: { children: ReactNode; headerActions?: ReactNode }) => (
+  ChatPanel: ({ children, optionsMenu }: { children: ReactNode; optionsMenu?: (toggles: object) => ReactNode }) => (
     <>
-      {headerActions}
+      {optionsMenu?.({})}
       {children}
     </>
   ),

@@ -7,10 +7,6 @@ import i18n from '@/core/i18n/config';
 import { UserProfileTabView } from './UserProfileTabView';
 import type { UserProfileFormValues } from './UserProfileTabView.types';
 
-vi.mock('@/crd/components/common/icons/social/BlueSky.svg?react', () => ({ default: () => null }));
-vi.mock('@/crd/components/common/icons/social/GitHub.svg?react', () => ({ default: () => null }));
-vi.mock('@/crd/components/common/icons/social/LinkedIn.svg?react', () => ({ default: () => null }));
-
 const initial: UserProfileFormValues = {
   profileId: 'profile',
   displayName: 'A'.repeat(127),

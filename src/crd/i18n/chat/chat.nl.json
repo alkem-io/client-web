@@ -133,6 +133,14 @@
     "edited": "Bewerkt",
     "editedAt": "Bewerkt {{time}}"
   },
+  "delete": {
+    "action": "Verwijderen",
+    "confirmTitle": "Dit bericht verwijderen?",
+    "confirmBody": "Het wordt voor iedereen in deze chat verwijderd. Dit kan niet ongedaan worden gemaakt.",
+    "confirm": "Verwijderen",
+    "cancel": "Annuleren",
+    "deleted": "Bericht verwijderd"
+  },
   "sendConfirmation": {
     "title": "Bericht verzonden",
     "description": "Je bericht is verzonden als een privéchat.",
