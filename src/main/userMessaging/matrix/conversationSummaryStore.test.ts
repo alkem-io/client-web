@@ -111,7 +111,6 @@ describe('ConversationSummaryStore', () => {
       pinned: false,
       muted: false,
     });
-    expect(store.alkemioRoomIdFor(matrixRoom(roomAId))).toBe(roomAId);
   });
 
   it('previews a message of ours from the moment it is sent, and not one that failed', async () => {
@@ -279,7 +278,6 @@ describe('ConversationSummaryStore', () => {
     emit('Room.timeline', {}, { roomId: matrixRoom(roomAId) }, false);
     await settle();
     expect(store.getSnapshot()).toBe(snapshot);
-    expect(store.alkemioRoomIdFor(matrixRoom(roomAId))).toBeUndefined();
   });
 
   it('back-paginated events (toward the start) do not trigger a recompute', async () => {
