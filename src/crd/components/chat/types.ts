@@ -119,6 +119,8 @@ export type GroupMember = {
   id: string;
   name: string;
   avatarUrl?: string;
+  /** The member's profile page; unset while it is unknown, and the name is then plain text. */
+  profileUrl?: string;
   isCurrentUser?: boolean;
   presence?: ChatPresence;
   statusMessage?: string;

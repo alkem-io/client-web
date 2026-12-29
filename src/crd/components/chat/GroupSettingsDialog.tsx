@@ -1,8 +1,10 @@
 import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { type NewTabLinks, opensInNewTab } from '@/crd/components/common/MarkdownContent';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
 import { type ShareUser, UserSelector } from '@/crd/forms/UserSelector';
+import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
@@ -22,6 +24,8 @@ type GroupSettingsDialogProps = {
   /** Why the edited name cannot be saved, as the consumer's rules decide; Save is disabled while it is set. */
   nameIssue?: GroupNameIssue;
   members: GroupMember[];
+  /** Which of the members' profile links open in a new tab, as for links in messages; all of them by default. */
+  newTabLinks?: NewTabLinks;
   /** Integration-supplied avatar display / uploader. */
   avatarSlot?: ReactNode;
   /** True when the avatar has an unsaved change (factored into the discard guard). */
@@ -48,6 +52,7 @@ export function GroupSettingsDialog({
   onNameChange,
   nameIssue,
   members,
+  newTabLinks = 'all',
   avatarSlot,
   avatarDirty,
   searchQuery,
@@ -145,9 +150,25 @@ export function GroupSettingsDialog({
                       <PresenceIndicator presence={member.presence} />
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-body">
-                        {member.name}
-                        {member.isCurrentUser && <span className="text-muted-foreground"> ({t('group.you')})</span>}
+                      <span className={cn('text-body', member.profileUrl ? 'flex' : 'truncate')}>
+                        {member.profileUrl ? (
+                          // Truncates itself: a truncating parent would clip its focus ring.
+                          <a
+                            href={member.profileUrl}
+                            {...(opensInNewTab(member.profileUrl, newTabLinks) && {
+                              target: '_blank',
+                              rel: 'noopener noreferrer',
+                            })}
+                            className="truncate rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {member.name}
+                          </a>
+                        ) : (
+                          member.name
+                        )}
+                        {member.isCurrentUser && (
+                          <span className="shrink-0 whitespace-pre text-muted-foreground"> ({t('group.you')})</span>
+                        )}
                       </span>
                       {member.statusMessage && (
                         <span className="truncate text-caption text-muted-foreground" title={member.statusMessage}>

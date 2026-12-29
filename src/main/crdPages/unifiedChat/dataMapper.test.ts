@@ -356,7 +356,7 @@ describe('mapMembersToGroupMembers', () => {
       { id: ME, type: ActorType.User, displayName: 'Me', presence: 'online' as const, statusMessage: 'Focusing' },
       { id: 'ann', type: ActorType.User, displayName: 'Ann', presence: 'busy' as const },
     ];
-    expect(mapMembersToGroupMembers(members, ME)).toEqual([
+    expect(mapMembersToGroupMembers(members, ME, new Map())).toEqual([
       { id: ME, name: 'Me', avatarUrl: undefined, isCurrentUser: true, presence: 'online', statusMessage: 'Focusing' },
       {
         id: 'ann',
@@ -367,6 +367,22 @@ describe('mapMembersToGroupMembers', () => {
         statusMessage: undefined,
       },
     ]);
+  });
+
+  it('takes only the profile address from the looked-up profiles, and leaves it unset when there is none', () => {
+    const members = [
+      { id: 'ann', type: ActorType.User, displayName: 'Ann', avatarUri: 'matrix.png', presence: 'online' as const },
+      { id: 'bob', type: ActorType.User, displayName: 'Bob', presence: 'online' as const },
+      { id: 'cas', type: ActorType.User, displayName: 'Cas', presence: 'online' as const },
+    ];
+    const profiles = new Map([
+      ['ann', { displayName: 'Ann Directory', avatarUri: 'directory.png', url: 'https://alkem.io/user/ann' }],
+      ['bob', { displayName: 'Bob' }],
+    ]);
+    const [ann, bob, cas] = mapMembersToGroupMembers(members, ME, profiles);
+    expect(ann).toMatchObject({ name: 'Ann', avatarUrl: 'matrix.png', profileUrl: 'https://alkem.io/user/ann' });
+    expect(bob.profileUrl).toBeUndefined();
+    expect(cas.profileUrl).toBeUndefined();
   });
 });
 

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
+import type { NewTabLinks } from '@/crd/components/common/MarkdownContent';
 import { GroupSettingsDialog } from './GroupSettingsDialog';
 import { NewChatDialog } from './NewChatDialog';
 import type { GroupNameIssue } from './types';
@@ -61,6 +62,64 @@ describe('GroupSettingsDialog members', () => {
     const results = screen.getByRole('button', { name: /Alice/ }).closest('ul');
     expect(results).toHaveClass('overflow-y-auto');
     expect(results?.parentElement).not.toHaveClass('absolute');
+  });
+
+  describe('profile links', () => {
+    const profileUrl = `${window.location.origin}/user/ann`;
+    // Without onRemoveMember: someone who may not manage the group.
+    const renderMembers = (newTabLinks?: NewTabLinks, onRemoveMember?: (id: string) => void) =>
+      render(
+        <GroupSettingsDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          displayName="Team"
+          name="Team"
+          members={[
+            { id: 'me', name: 'Me', isCurrentUser: true, profileUrl: `${window.location.origin}/user/me` },
+            { id: 'ann', name: 'Ann', profileUrl },
+            { id: 'bob', name: 'Bob' },
+          ]}
+          newTabLinks={newTabLinks}
+          searchQuery=""
+          onSearchChange={vi.fn()}
+          searchResults={[]}
+          onRemoveMember={onRemoveMember}
+          onLeaveGroup={vi.fn()}
+        />
+      );
+
+    test('a name with a profile address links to it in a new tab, and one without stays plain text', () => {
+      renderMembers();
+      const link = screen.getByRole('link', { name: 'Ann' });
+      expect(link).toHaveAttribute('href', profileUrl);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(within(rowOf('Bob')).queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    test('your own name links too, with the "you" label outside the link', () => {
+      renderMembers();
+      expect(screen.getByRole('link', { name: 'Me' })).toBeInTheDocument();
+      expect(rowOf('Me')).toHaveTextContent('Me (group.you)');
+    });
+
+    test("a link to the app's own site stays in the same view when only external links open a new tab", () => {
+      renderMembers('external');
+      const link = screen.getByRole('link', { name: 'Ann' });
+      expect(link).toHaveAttribute('href', profileUrl);
+      expect(link).not.toHaveAttribute('target');
+      expect(link).not.toHaveAttribute('rel');
+    });
+
+    test('Remove sits outside the link and still asks for confirmation', () => {
+      const onRemoveMember = vi.fn();
+      renderMembers('all', onRemoveMember);
+      const remove = within(rowOf('Ann')).getByRole('button', { name: 'group.removeMemberAria' });
+      expect(remove.closest('a')).toBeNull();
+      fireEvent.click(remove);
+      expect(screen.getByText('group.removeMemberConfirm.title')).toBeInTheDocument();
+      expect(onRemoveMember).not.toHaveBeenCalled();
+    });
   });
 });
 
