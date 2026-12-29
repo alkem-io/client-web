@@ -478,24 +478,23 @@ describe('voice messages', () => {
     Array.from(container.querySelectorAll<HTMLElement>('[data-voice-bar]'), bar => bar.style.height);
   const queryAudio = (container: HTMLElement) => container.querySelector('audio');
 
-  test.each([
-    'audio/ogg',
-    'video/webm',
-    'image/png',
-  ])('plays an Element voice message inline with native controls (%s)', mimeType => {
-    const { container } = render(<MessageAttachments attachments={[{ ...voiceMsg, mimeType }]} />);
-    const player = screen.getByLabelText('Voice message');
-    expect(player.tagName).toBe('AUDIO');
-    expect(player).toHaveAttribute('controls');
-    expect(player).toHaveAttribute('preload', 'none');
-    expect(player).toHaveAttribute('src', voiceMsg.url);
-    expect(container.querySelectorAll('[data-voice-bar]')).toHaveLength(40);
-    expect(screen.getByText('0:07')).toBeInTheDocument();
-    expect(within(screen.getByRole('listitem')).queryByRole('link')).toBeNull();
-    expect(container.querySelector('video')).toBeNull();
-    expect(container.querySelector('img')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'messageAttachments.openMedia:Voice message' })).toBeNull();
-  });
+  test.each(['audio/ogg', 'video/webm', 'image/png'])(
+    'plays an Element voice message inline with native controls (%s)',
+    mimeType => {
+      const { container } = render(<MessageAttachments attachments={[{ ...voiceMsg, mimeType }]} />);
+      const player = screen.getByLabelText('Voice message');
+      expect(player.tagName).toBe('AUDIO');
+      expect(player).toHaveAttribute('controls');
+      expect(player).toHaveAttribute('preload', 'none');
+      expect(player).toHaveAttribute('src', voiceMsg.url);
+      expect(container.querySelectorAll('[data-voice-bar]')).toHaveLength(40);
+      expect(screen.getByText('0:07')).toBeInTheDocument();
+      expect(within(screen.getByRole('listitem')).queryByRole('link')).toBeNull();
+      expect(container.querySelector('video')).toBeNull();
+      expect(container.querySelector('img')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'messageAttachments.openMedia:Voice message' })).toBeNull();
+    }
+  );
 
   test('resamples a waveform to 40 bars by slice peak', () => {
     const { container, rerender } = render(

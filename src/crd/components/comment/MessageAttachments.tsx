@@ -196,7 +196,10 @@ function AttachmentResource({
       blob => {
         if (controller.signal.aborted) return;
         // A local object URL must not turn an active file type into a page on our origin.
-        const inline = /^(image\/(jpeg|png|gif|webp)|video\/(mp4|webm|ogg)|audio\/(mpeg|ogg|wav|webm|aac|flac|mp4))$/i.test(blob.type);
+        const inline =
+          /^(image\/(jpeg|png|gif|webp)|video\/(mp4|webm|ogg)|audio\/(mpeg|ogg|wav|webm|aac|flac|mp4))$/i.test(
+            blob.type
+          );
         url = URL.createObjectURL(inline ? blob : new Blob([blob], { type: 'application/octet-stream' }));
         setResource({ id, load, url });
         onResolved(url);
