@@ -35,6 +35,9 @@ const calls = vi.hoisted(() => ({
   eligibilityInput: [] as unknown[],
   profiles: new Map<string, { displayName: string; kind?: string }>(),
   profileIds: [] as string[],
+  linkedProfiles: new Map<string, { displayName: string; url?: string }>(),
+  linkedProfileIds: [] as string[],
+  groupSettingsOpen: false,
 }));
 vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
   useMentionableContributors: () => ({ searchMentions: async () => [], mentionedUsers: () => [] }),
@@ -47,9 +50,14 @@ vi.mock('@/main/userMessaging/calls/useCallEligibility', async importOriginal =>
   },
   useCallsShown: () => true,
 }));
-// The actor directory, asked for the kinds of 1:1 members the chat session does not know.
+// The actor directory, asked for the kinds of 1:1 members the chat session does not know, and with their
+// addresses for the members in the group settings.
 vi.mock('@/main/userMessaging/matrix/useActorProfiles', () => ({
-  useActorProfiles: (ids: readonly string[]) => {
+  useActorProfiles: (ids: readonly string[], withUrl = false) => {
+    if (withUrl) {
+      calls.linkedProfileIds = [...ids];
+      return calls.linkedProfiles;
+    }
     calls.profileIds = [...ids];
     return calls.profiles;
   },
@@ -97,7 +105,12 @@ vi.mock('@/main/userMessaging/UserMessagingContext', () => ({
 vi.mock('./UnifiedChatProvider', () => ({ useUnifiedChatContext: () => ({ guidanceVcId: undefined }) }));
 vi.mock('./useChatDeepLink', () => ({ useChatDeepLinkSelect: vi.fn() }));
 vi.mock('./useGroupSettings', () => ({
-  useGroupSettings: () => ({ openDialog: openGroupSettings, onOpenChange: vi.fn(), avatarUrl: '' }),
+  useGroupSettings: () => ({
+    open: calls.groupSettingsOpen,
+    openDialog: openGroupSettings,
+    onOpenChange: vi.fn(),
+    avatarUrl: '',
+  }),
 }));
 vi.mock('./useGuidanceResponseState', () => ({ useGuidanceResponseState: () => ({ awaiting: false }) }));
 vi.mock('./useNewChat', () => ({ useNewChat: () => ({}) }));
@@ -185,9 +198,17 @@ vi.mock('@/crd/components/dialogs/ConfirmationDialog', () => ({
   },
 }));
 
-type SettingsDialogProps = { avatarSlot: ReactNode };
+type SettingsDialogProps = {
+  avatarSlot: ReactNode;
+  members: { id: string; profileUrl?: string }[];
+  newTabLinks?: string;
+};
+let settingsDialogProps: SettingsDialogProps | undefined;
 vi.mock('@/crd/components/chat/GroupSettingsDialog', () => ({
-  GroupSettingsDialog: (props: SettingsDialogProps) => <>{props.avatarSlot}</>,
+  GroupSettingsDialog: (props: SettingsDialogProps) => {
+    settingsDialogProps = props;
+    return <>{props.avatarSlot}</>;
+  },
 }));
 
 vi.mock('@/crd/components/chat/GroupAvatar', () => ({ GroupAvatar: () => null }));
@@ -231,6 +252,9 @@ describe('UnifiedChatPanelConnector calls', () => {
     calls.eligibilityInput.length = 0;
     calls.profiles = new Map();
     calls.profileIds = [];
+    calls.linkedProfiles = new Map();
+    calls.linkedProfileIds = [];
+    calls.groupSettingsOpen = false;
     setSelectedConversationId.mockClear();
     state.conversations = [directChat, groupChat];
     state.selectedConversationId = 'group';
@@ -526,6 +550,29 @@ describe('UnifiedChatPanelConnector calls', () => {
     render(<UnifiedChatPanelConnector />);
     expect(screen.queryByTestId('call-start')).not.toBeInTheDocument();
     expect(screen.queryByTestId('call-banner')).not.toBeInTheDocument();
+  });
+
+  it("looks up the group members' profile addresses only while the group settings are open, and links them", () => {
+    calls.linkedProfiles = new Map([['u1', { displayName: 'Ann', url: 'https://alkem.io/user/ann' }]]);
+    const { rerender } = render(<UnifiedChatPanelConnector />);
+    expect(calls.linkedProfileIds).toEqual([]);
+
+    calls.groupSettingsOpen = true;
+    rerender(<UnifiedChatPanelConnector />);
+    expect(calls.linkedProfileIds).toEqual(['me', 'u1', 'u2']);
+    expect(settingsDialogProps?.members.map(({ id, profileUrl }) => [id, profileUrl])).toEqual([
+      ['me', undefined],
+      ['u1', 'https://alkem.io/user/ann'],
+      ['u2', undefined],
+    ]);
+    expect(settingsDialogProps?.newTabLinks).toBe('all');
+  });
+
+  it("opens the group members' profiles in the same view in the app", () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    render(<UnifiedChatPanelConnector />);
+    vi.stubGlobal('Capacitor', undefined);
+    expect(settingsDialogProps?.newTabLinks).toBe('external');
   });
 
   it('marks list rows of conversations with a running call, busy, and moves them to the top', () => {
