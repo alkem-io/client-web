@@ -170,6 +170,25 @@ describe('useVoiceMessage', () => {
     expect(result.current.startedAt).toBeUndefined();
   });
 
+  it('releases the microphone when the recorder will not start', async () => {
+    vi.spyOn(StubRecorder.prototype, 'start').mockImplementationOnce(() => {
+      throw new DOMException('', 'NotSupportedError');
+    });
+    const { result, onRecorded, onUnavailable, start } = renderVoice();
+    await start();
+    expect(onUnavailable).toHaveBeenCalledTimes(1);
+    expect(stopTrack).toHaveBeenCalledTimes(2);
+    expect(result.current.startedAt).toBeUndefined();
+
+    // The failed attempt leaves no cap timer behind to cut the next recording short.
+    await advance(1000);
+    await start();
+    await advance(899_500);
+    expect(onRecorded).not.toHaveBeenCalled();
+    await advance(1000);
+    expect(onRecorded).toHaveBeenCalledTimes(1);
+  });
+
   it('sends an empty waveform when decoding fails', async () => {
     decodeAudioData.mockRejectedValueOnce(new DOMException('', 'EncodingError'));
     const failed = renderVoice();

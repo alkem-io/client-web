@@ -152,8 +152,8 @@ export function ConversationThread({
       }
       replyTarget={replyTarget}
       onCancelReply={() => chooseReply(undefined)}
-      // Not while recording: an open edit hides the line that says a voice message failed to send.
-      onEdit={replyEnabled && voice.startedAt === undefined ? chooseEdit : undefined}
+      // Not while recording or sending: an open edit hides the line that says a voice message failed to send.
+      onEdit={replyEnabled && voice.startedAt === undefined && !files.isSending ? chooseEdit : undefined}
       editTarget={editTarget}
       onCancelEdit={leaveEdit}
       draft={editTarget ? editing?.text : getDraft(conversationId)}

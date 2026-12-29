@@ -138,6 +138,39 @@ describe('ChatThreadView — composer', () => {
     expect(screen.queryByRole('button', { name: 'voice.send' })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox')).toHaveFocus();
   });
+
+  test('Escape cancels a recording from anywhere in the thread, and from nowhere else on the page', () => {
+    const voiceRecording = { startedAt: NOW.getTime(), onCancel: vi.fn(), onSend: vi.fn() };
+    render(
+      <>
+        <input aria-label="elsewhere" />
+        <ChatThreadView
+          messages={[msg(at(14, 9, 0))]}
+          messagesLoading={false}
+          onSendMessage={vi.fn()}
+          voiceRecording={voiceRecording}
+        />
+      </>
+    );
+    // `fireEvent` answers false when the key was claimed. After a click on plain text the body has the focus.
+    expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(false);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(1);
+    expect(fireEvent.keyDown(screen.getByLabelText('elsewhere'), { key: 'Escape' })).toBe(true);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  test('a recording that ends while the user works elsewhere leaves their focus alone', () => {
+    const view = (voiceRecording?: { startedAt: number; onCancel: () => void; onSend: () => void }) => (
+      <>
+        <input aria-label="elsewhere" />
+        <ChatThreadView messages={[]} messagesLoading={false} onSendMessage={vi.fn()} voiceRecording={voiceRecording} />
+      </>
+    );
+    const { rerender } = render(view({ startedAt: NOW.getTime(), onCancel: vi.fn(), onSend: vi.fn() }));
+    screen.getByLabelText('elsewhere').focus();
+    rerender(view());
+    expect(screen.getByLabelText('elsewhere')).toHaveFocus();
+  });
 });
 
 describe('ChatThreadView — date separators and times', () => {

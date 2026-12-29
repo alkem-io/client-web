@@ -106,7 +106,15 @@ export const useVoiceMessage = ({ onRecorded, onUnavailable }: UseVoiceMessagePa
       stopTracks(stream);
       return;
     }
-    const recorder = new MediaRecorder(stream, { mimeType: format.mimeType, audioBitsPerSecond: 32000 });
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, { mimeType: format.mimeType, audioBitsPerSecond: 32000 });
+      recorder.start();
+    } catch {
+      stopTracks(stream);
+      callbacks.current.onUnavailable();
+      return;
+    }
     const chunks: Blob[] = [];
     const cap = setTimeout(finish, MAX_DURATION_MS);
     recorder.ondataavailable = event => chunks.push(event.data);
@@ -117,7 +125,6 @@ export const useVoiceMessage = ({ onRecorded, onUnavailable }: UseVoiceMessagePa
       clear();
       callbacks.current.onUnavailable();
     };
-    recorder.start();
     const now = Date.now();
     recording.current = { recorder, format, startedAt: now, chunks, cap };
     setStartedAt(now);

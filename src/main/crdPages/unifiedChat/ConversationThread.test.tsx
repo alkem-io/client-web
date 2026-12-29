@@ -21,6 +21,7 @@ type View = {
   onStartVoiceMessage?: () => void;
   voiceRecording?: { startedAt: number; onCancel: () => void; onSend: () => void };
   attachmentError?: string;
+  isSending?: boolean;
 };
 const harness = vi.hoisted(() => ({ view: null as View | null }));
 vi.mock('@/crd/components/chat/ChatThreadView', () => ({
@@ -663,6 +664,8 @@ describe('voice messages', () => {
   });
 
   it('records and sends a voice message as a voice attachment', async () => {
+    let uploaded: (value: { content_uri: string }) => void = () => {};
+    upload.mockImplementationOnce(() => new Promise(resolve => (uploaded = resolve)));
     const { send } = renderThread();
     expect(renderedView().onEdit).toBeTypeOf('function');
     await startRecording();
@@ -671,6 +674,9 @@ describe('voice messages', () => {
 
     act(() => renderedView().voiceRecording?.onSend());
     await waitFor(() => expect(renderedView().voiceRecording).toBeUndefined());
+    expect(renderedView().isSending).toBe(true);
+    expect(renderedView().onEdit).toBeUndefined();
+    await act(async () => uploaded({ content_uri: 'mxc://matrix.test/media-1' }));
     await waitFor(() =>
       expect(send).toHaveBeenCalledExactlyOnceWith('', {
         externalReference: 'mxc://matrix.test/media-1',
@@ -680,7 +686,7 @@ describe('voice messages', () => {
       })
     );
     expect(upload).toHaveBeenCalledTimes(1);
-    expect(renderedView().onEdit).toBeTypeOf('function');
+    await waitFor(() => expect(renderedView().onEdit).toBeTypeOf('function'));
   });
 
   it('offers the microphone only where the browser can record', () => {

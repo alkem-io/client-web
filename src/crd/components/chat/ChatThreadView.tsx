@@ -155,6 +155,7 @@ export function ChatThreadView({
   voiceRecording,
 }: ChatThreadViewProps) {
   const { t } = useTranslation('crd-chat');
+  const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   // Whether the reader is at the latest message; only then does the thread follow new content.
@@ -225,11 +226,27 @@ export function ChatThreadView({
     focusComposer();
   };
 
-  // The recording bar held the focus: it goes back to the composer that replaces it.
   const isRecording = voiceRecording !== undefined;
+  const onCancelRecording = voiceRecording?.onCancel;
+  // The composer that replaces the recording bar takes over its focus, unless the user is working elsewhere.
   useEffect(() => {
-    if (isRecording) return focusComposer;
+    if (!isRecording) return;
+    return () => {
+      if (document.activeElement === document.body) focusComposer();
+    };
   }, [isRecording]);
+  // On document, because a click on plain text leaves the focus on the body. It runs before the panel's own
+  // Escape, which would step back or close and lose the recording.
+  useEffect(() => {
+    if (!onCancelRecording) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as Node;
+      if (target !== document.body && !rootRef.current?.contains(target)) return;
+      if (claimEscape(event)) onCancelRecording();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onCancelRecording]);
 
   // Confined to the thread's own scroller, like `jumpToLatest`. False when the message is not shown.
   const scrollToMessage = (id: string) => {
@@ -323,7 +340,7 @@ export function ChatThreadView({
   const runFlags = computeMessageRunFlags(messages, conversation?.isGroup ?? false);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col">
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* One place for every loading state: a bar under the panel header, over the scroller, so it never moves the messages. */}
         {messagesLoading && (
@@ -408,11 +425,10 @@ export function ChatThreadView({
         <div
           ref={composerRef}
           className="shrink-0 border-t border-border p-2"
-          // Escape drops the recording, the edit or the reply before it reaches the panel, which would otherwise step back or close.
+          // Escape drops the edit or the reply before it reaches the panel, which would otherwise step back or close.
           onKeyDown={event => {
-            if (!(voiceRecording || editTarget || replyTarget) || !claimEscape(event.nativeEvent)) return;
-            if (voiceRecording) voiceRecording.onCancel();
-            else if (editTarget) onCancelEdit?.();
+            if (isRecording || !(editTarget || replyTarget) || !claimEscape(event.nativeEvent)) return;
+            if (editTarget) onCancelEdit?.();
             else onCancelReply?.();
           }}
         >
