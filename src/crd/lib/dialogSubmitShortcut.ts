@@ -26,7 +26,10 @@ const findSubmitButton = (target: EventTarget | null) => {
   // The browser moves focus to the body when the focused element is disabled or removed. Anywhere else
   // outside the dialog (a popover, the chat panel) the key belongs to whatever has the focus.
   const focusInDialog = target === document.body || target.closest('[role="dialog"], [role="alertdialog"]') === dialog;
-  return dialog && focusInDialog ? dialog.querySelector<HTMLElement>('[data-dialog-submit]') : null;
+  // A collapsed form stays mounted under `hidden`, where a mouse cannot reach its button.
+  return dialog && focusInDialog
+    ? dialog.querySelector<HTMLElement>('[data-dialog-submit]:not([hidden], [hidden] *)')
+    : null;
 };
 
 // A held press keeps repeating after the dialog it submitted is gone, onto whatever has the focus next.

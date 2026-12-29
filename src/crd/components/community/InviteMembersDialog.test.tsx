@@ -375,6 +375,7 @@ describe('InviteMembersDialog — virtualContributor kind (T019 fold parity)', (
 
   test('preview sub-view: clicking a row opens onPreviewVc(id) and renders VirtualContributorPreview data', async () => {
     const onPreviewVc = vi.fn();
+    const onAddAccountVc = vi.fn();
     const { rerender } = render(
       <InviteMembersDialog {...vcBaseProps} onPreviewVc={onPreviewVc} vcPreviewData={undefined} />
     );
@@ -385,10 +386,14 @@ describe('InviteMembersDialog — virtualContributor kind (T019 fold parity)', (
       <InviteMembersDialog
         {...vcBaseProps}
         onPreviewVc={onPreviewVc}
+        onAddAccountVc={onAddAccountVc}
         vcPreviewData={{ id: 'vc-account-1', displayName: 'Account VC', tags: [], description: 'A VC.' }}
       />
     );
     expect(screen.getByRole('heading', { name: 'Account VC' })).toBeInTheDocument();
+
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    expect(onAddAccountVc).toHaveBeenCalledExactlyOnceWith('vc-account-1');
   });
 
   test('libraryOnly hides the account section entirely', () => {

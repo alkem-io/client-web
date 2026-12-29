@@ -247,6 +247,23 @@ describe('which dialog submits', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  test('none when its submit button is collapsed out of sight', () => {
+    const onSubmit = vi.fn();
+    render(
+      <FormDialog>
+        <div hidden={true}>
+          <Button {...dialogSubmitMarker} onClick={onSubmit}>
+            Collapsed submit
+          </Button>
+        </div>
+      </FormDialog>
+    );
+
+    fireEvent.keyDown(field(), ctrlEnter);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   test('a sheet', () => {
     const onSubmit = vi.fn();
     render(
