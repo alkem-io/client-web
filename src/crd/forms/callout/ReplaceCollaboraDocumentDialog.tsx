@@ -1,5 +1,6 @@
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useId } from 'react';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import {
   Dialog,
@@ -158,7 +159,13 @@ export function ReplaceCollaboraDocumentDialog({
           <Button variant="ghost" onClick={onCancel} disabled={loading}>
             {labels.cancelLabel}
           </Button>
-          <Button variant="destructive" onClick={onConfirm} disabled={!fileStaged || loading} aria-busy={loading}>
+          <Button
+            {...dialogSubmitMarker}
+            variant="destructive"
+            onClick={onConfirm}
+            disabled={!fileStaged || loading}
+            aria-busy={loading}
+          >
             {loading && <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden="true" />}
             {labels.confirmLabel}
           </Button>

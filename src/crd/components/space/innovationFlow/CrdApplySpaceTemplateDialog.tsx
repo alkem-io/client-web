@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
 import { Label } from '@/crd/primitives/label';
@@ -165,7 +166,7 @@ export function CrdApplySpaceTemplateDialog({
             <Button type="button" variant="ghost" onClick={onClose}>
               {t('layout.replaceFlow.applyDialog.cancel')}
             </Button>
-            <Button type="button" onClick={handleApply}>
+            <Button {...dialogSubmitMarker} type="button" onClick={handleApply}>
               {t('layout.replaceFlow.applyDialog.apply')}
             </Button>
           </DialogFooter>

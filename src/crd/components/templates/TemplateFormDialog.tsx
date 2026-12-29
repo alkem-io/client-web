@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
 import { TagsInput } from '@/crd/forms/tags-input';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
 import { Input } from '@/crd/primitives/input';
@@ -98,6 +99,7 @@ export function TemplateFormDialog({
               {t(editIsPristine ? 'form.done' : 'form.cancel')}
             </Button>
             <Button
+              {...dialogSubmitMarker}
               variant="default"
               onClick={onSubmit}
               disabled={submitting || uploading || (intent === 'edit' && !isDirty)}

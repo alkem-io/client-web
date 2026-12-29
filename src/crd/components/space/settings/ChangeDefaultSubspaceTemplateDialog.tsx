@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
 import { Label } from '@/crd/primitives/label';
@@ -142,6 +143,7 @@ export function ChangeDefaultSubspaceTemplateDialog({
             {t('subspaces.defaultTemplate.dialog.cancel')}
           </Button>
           <Button
+            {...dialogSubmitMarker}
             type="button"
             onClick={() => {
               setTouched(true);

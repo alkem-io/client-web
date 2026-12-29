@@ -14,6 +14,7 @@ import {
   isChoiceKind,
 } from '@/crd/forms/callout/formValues';
 import type { FormResponseVisibilityValue, FormStateValue } from '@/crd/forms/callout/types';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Checkbox } from '@/crd/primitives/checkbox';
@@ -315,6 +316,7 @@ export function CalloutFormFillIn({
                   {t('formFillIn.cancel')}
                 </Button>
                 <Button
+                  {...dialogSubmitMarker}
                   type="submit"
                   className="normal-case!"
                   disabled={submitting || (!hasInput && !hasRequired)}

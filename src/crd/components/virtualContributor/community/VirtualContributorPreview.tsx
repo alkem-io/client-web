@@ -1,6 +1,7 @@
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
@@ -80,6 +81,7 @@ export function VirtualContributorPreview({
           {t('inviteVc.back')}
         </Button>
         <Button
+          {...dialogSubmitMarker}
           type="button"
           onClick={onAction}
           disabled={loading || !data || actionBusy}

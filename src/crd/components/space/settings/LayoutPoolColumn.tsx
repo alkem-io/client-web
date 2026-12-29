@@ -18,6 +18,7 @@ import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
 import { MarkdownEditor, type MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
@@ -596,7 +597,12 @@ function EditDetailsDialog({
             <Button type="button" variant="ghost" onClick={requestClose} disabled={saving}>
               {t('layout.column.editDetails.cancel')}
             </Button>
-            <Button type="button" onClick={handleSave} disabled={saving || titleInvalid || descriptionTooLong}>
+            <Button
+              {...dialogSubmitMarker}
+              type="button"
+              onClick={handleSave}
+              disabled={saving || titleInvalid || descriptionTooLong}
+            >
               {saving ? t('layout.column.editDetails.saving') : t('layout.column.editDetails.save')}
             </Button>
           </DialogFooter>

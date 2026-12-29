@@ -17,6 +17,7 @@ import {
 import { GripVertical, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import {
@@ -126,6 +127,7 @@ export function CalloutContributionsSortDialog({
             </Button>
           </DialogClose>
           <Button
+            {...dialogSubmitMarker}
             onClick={() => onConfirm(items.map(i => i.id))}
             disabled={loading || items.length === 0}
             aria-busy={loading}

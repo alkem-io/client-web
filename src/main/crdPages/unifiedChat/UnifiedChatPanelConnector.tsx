@@ -2,6 +2,7 @@ import { formatDistanceToNowStrict } from 'date-fns';
 import { Info, Loader2, Trash2 } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isAppMode } from '@/core/appMode/isAppMode';
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import useNavigate from '@/core/routing/useNavigate';
 import { useNotification } from '@/core/ui/notifications/useNotification';
@@ -226,6 +227,10 @@ export const UnifiedChatPanelConnector = ({
     avatarUrl: selectedConversation?.avatarUri ?? '',
   });
   const { onAddMember } = groupSettings;
+  const linkedProfiles = useActorProfiles(
+    groupSettings.open ? (selectedConversation?.members ?? []).map(member => member.id) : [],
+    true
+  );
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const [infoOpen, setInfoOpen] = useState(false);
@@ -563,7 +568,7 @@ export const UnifiedChatPanelConnector = ({
   const isGroupThread = view === 'thread' && Boolean(selectedConversation?.isGroup);
 
   const groupMembers = selectedConversation
-    ? mapMembersToGroupMembers(selectedConversation.members, currentUserId)
+    ? mapMembersToGroupMembers(selectedConversation.members, currentUserId, linkedProfiles)
     : [];
 
   const handleLeaveGroupConfirmed = async () => {
@@ -761,6 +766,7 @@ export const UnifiedChatPanelConnector = ({
         onNameChange={groupSettings.onNameChange}
         nameIssue={groupSettings.nameIssue}
         members={groupMembers}
+        newTabLinks={isAppMode() ? 'external' : 'all'}
         avatarSlot={groupAvatarSlot}
         avatarDirty={groupSettings.avatarDirty}
         searchQuery={groupSettings.searchQuery}

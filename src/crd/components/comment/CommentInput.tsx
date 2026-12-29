@@ -399,7 +399,7 @@ export function CommentInput({
     });
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement> | KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const shouldSubmit = event.key === 'Enter' && !event.shiftKey;
     const shouldSubmitWithCtrl = event.key === 'Enter' && (event.ctrlKey || event.metaKey);
 
@@ -522,6 +522,7 @@ export function CommentInput({
                   setContent(newValue);
                 }}
                 onKeyDown={handleKeyDown}
+                data-dialog-submit-ignore=""
                 aria-disabled={disabled || undefined}
                 maxLength={maxLength}
                 placeholder={fieldLabel}
@@ -611,6 +612,7 @@ export function CommentInput({
               maxLength={maxLength}
               onChange={event => setContent(event.target.value)}
               onKeyDown={handleKeyDown}
+              data-dialog-submit-ignore=""
               placeholder={fieldLabel}
               className={cn(
                 'min-h-6 min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-body ios:text-base outline-hidden placeholder:text-muted-foreground',
@@ -692,6 +694,10 @@ export function CommentInput({
               className="h-6 w-6 md:h-7 md:w-7"
               disabled={!canSend}
               onClick={handleSubmit}
+              // The shortcut on this button sends the comment, not the dialog around it. Browsers do not
+              // all click a focused button for Enter with a modifier, so it handles the key as the field does.
+              onKeyDown={handleKeyDown}
+              data-dialog-submit-ignore=""
               aria-label={submitLabel ?? t('comments.send')}
               title={submitLabel}
             >
