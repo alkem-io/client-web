@@ -17,6 +17,7 @@ import { LoginPage } from '../fixtures/loginPage';
  *   ALKEMIO_BASE_URL (default http://localhost:3000), AUTH_TEST_HARNESS_PASSWORD,
  *   E2E_GROUP_OWNER_EMAIL, E2E_GROUP_MEMBER_EMAIL, E2E_GROUP_LONG_NAME_EMAIL, E2E_GROUP_LEAVER_EMAIL,
  *   optional GROUP_LINK_EVIDENCE_DIR for screenshots and a log of what was seen.
+ * The walk is skipped unless all four accounts are set.
  * The walk gives the long-name account a 128-character display name and a status message, turns on "Show when
  * you're online" for it and the owner, and leaves these set.
  */
@@ -43,6 +44,10 @@ type Session = { context: BrowserContext; page: Page; id: string; name: string; 
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(180_000);
+test.skip(
+  Object.values(EMAILS).some(email => !email),
+  'The four E2E_GROUP_*_EMAIL accounts are not all set'
+);
 
 const observations: { step: string; seen: unknown }[] = [];
 const note = (step: string, seen: unknown) => {
@@ -213,7 +218,6 @@ let everyone: Session[];
 
 test.beforeAll(async ({ browser }, testInfo) => {
   testInfo.setTimeout(300_000);
-  if (Object.values(EMAILS).some(email => !email)) throw new Error('The four E2E_GROUP_*_EMAIL accounts are required');
   if (EVIDENCE) mkdirSync(EVIDENCE, { recursive: true });
   long = await signIn(browser, 'long');
   owner = await signIn(browser, 'owner');
