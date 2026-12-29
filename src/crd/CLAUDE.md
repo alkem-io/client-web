@@ -355,7 +355,7 @@ import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 - In a dialog with several steps or views, mark the primary action of each, with **at most one marked button mounted at a time**.
 - When a form rendered through a slot or a child component holds the submit button, mark it there.
 - **Mark nothing** in a read-only dialog (its buttons only close it or open something else), a picker where choosing a row is the action, or a full-screen editor. The shortcut then does nothing, also not in a dialog below.
-- A control that acts on the key itself puts `data-dialog-submit-ignore=""` on that control, not on a wrapper around it: the shortcut stays out while the focus is on or inside the marked element. `CommentInput` marks its text field and its Send button, so its other buttons (attach, mention, emoji) still submit the dialog.
+- A part of a dialog that sends something of its own, such as `CommentInput`, handles the key itself and puts `data-dialog-submit-ignore=""` on its root element. The shortcut stays out while the focus is anywhere inside it, so a comment being written never submits the form beside it.
 - Do not add a Cmd/Ctrl+Enter handler to a dialog: the marked button already gets a real click, with its validation, disabled and busy states.
 
 `src/crd/lib/dialogSubmitInventory.test.ts` fails for a new dialog that is neither marked nor listed there. List it under `SUBMIT_IN_CHILD` with the file that renders its submit button, or under `NO_SUBMIT` with the reason it has none.

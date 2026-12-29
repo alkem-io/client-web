@@ -393,23 +393,32 @@ describe('one press has one effect', () => {
       return { onSubmit, onComment };
     };
 
-    test.each(['Comment', 'comments.send'])(
-      'posts its comment once from %s and leaves the dialog alone',
+    test.each(['Comment', 'comments.send', 'comments.reactions.add'])(
+      'posts its comment once from %s, and a second press leaves the dialog alone',
       async label => {
         const { onSubmit, onComment } = await renderCommentDialog();
         screen.getByLabelText(label).focus();
+        await userEvent.keyboard('{Control>}{Enter}{/Control}');
+        expect(screen.getByLabelText('Comment')).toHaveFocus();
         await userEvent.keyboard('{Control>}{Enter}{/Control}');
         expect(onComment).toHaveBeenCalledTimes(1);
         expect(onSubmit).not.toHaveBeenCalled();
       }
     );
 
-    test('submits the dialog from its other buttons', async () => {
+    test('leaves the dialog alone when the focus falls from it to the dialog or the page', async () => {
       const { onSubmit, onComment } = await renderCommentDialog();
-      screen.getByLabelText('comments.reactions.add').focus();
+
+      screen.getByRole('dialog').focus();
+      await userEvent.keyboard('{Control>}{Enter}{/Control}');
+      fireEvent.keyDown(document.body, ctrlEnter);
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onComment).not.toHaveBeenCalled();
+
+      field().focus();
+      screen.getByRole('dialog').focus();
       await userEvent.keyboard('{Control>}{Enter}{/Control}');
       expect(onSubmit).toHaveBeenCalledTimes(1);
-      expect(onComment).not.toHaveBeenCalled();
     });
   });
 });

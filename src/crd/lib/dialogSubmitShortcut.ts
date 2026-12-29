@@ -11,6 +11,9 @@ export const dialogSubmitMarker = { 'data-dialog-submit': '' };
 // the chat have no `data-state`.
 const OPEN_DIALOG = ':is([role="dialog"], [role="alertdialog"])[data-state="open"]:not([data-side])';
 
+const DIALOG = '[role="dialog"], [role="alertdialog"]';
+const IGNORED = '[data-dialog-submit-ignore]';
+
 const zIndexOf = (element: Element) => Number(getComputedStyle(element).zIndex) || 0;
 
 /** The dialog painted on top: the highest z-index and, among equals, the last one opened, as each portals to the end of the body. */
@@ -20,12 +23,23 @@ const findTopDialog = () =>
     undefined
   );
 
+// The dialog in which something with its own key (a comment box) was the last thing to have the focus.
+// The focus falls from there to the dialog itself or to the body when Send is disabled, when a reply box
+// closes, and when Radix restores it after a node is removed. The user is still commenting then.
+let dialogLeftFromIgnored: Element | null = null;
+
+const handleFocusIn = ({ target }: FocusEvent) => {
+  if (!(target instanceof Element) || target.matches(DIALOG)) return;
+  dialogLeftFromIgnored = target.closest(IGNORED) && target.closest(DIALOG);
+};
+
 const findSubmitButton = (target: EventTarget | null) => {
-  if (!(target instanceof Element) || target.closest('[data-dialog-submit-ignore]')) return null;
+  if (!(target instanceof Element) || target.closest(IGNORED)) return null;
   const dialog = findTopDialog();
+  if ((target === document.body || target === dialog) && dialog === dialogLeftFromIgnored) return null;
   // The browser moves focus to the body when the focused element is disabled or removed. Anywhere else
   // outside the dialog (a popover, the chat panel) the key belongs to whatever has the focus.
-  const focusInDialog = target === document.body || target.closest('[role="dialog"], [role="alertdialog"]') === dialog;
+  const focusInDialog = target === document.body || target.closest(DIALOG) === dialog;
   // A collapsed form stays mounted under `hidden`, where a mouse cannot reach its button.
   return dialog && focusInDialog
     ? dialog.querySelector<HTMLElement>('[data-dialog-submit]:not([hidden], [hidden] *)')
@@ -60,4 +74,5 @@ const handleKeyDown = (event: KeyboardEvent) => {
 // Capturing on the document runs before the handlers of React and of the markdown editor.
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', handleKeyDown, true);
+  document.addEventListener('focusin', handleFocusIn, true);
 }
