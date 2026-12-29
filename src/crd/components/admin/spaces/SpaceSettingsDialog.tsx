@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import {
   Dialog,
@@ -99,7 +100,12 @@ export function SpaceSettingsDialog({
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
               {t('spaces.cancel')}
             </Button>
-            <Button type="submit" disabled={saving || !canUpdate || !nameId.trim()} aria-busy={saving}>
+            <Button
+              {...dialogSubmitMarker}
+              type="submit"
+              disabled={saving || !canUpdate || !nameId.trim()}
+              aria-busy={saving}
+            >
               {t('spaces.save')}
             </Button>
           </DialogFooter>

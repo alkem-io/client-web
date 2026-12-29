@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
 import { type ShareUser, UserSelector } from '@/crd/forms/UserSelector';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
@@ -195,6 +196,7 @@ export function GroupSettingsDialog({
                 </Button>
                 {onSave && (
                   <Button
+                    {...dialogSubmitMarker}
                     onClick={() => onSave(name)}
                     disabled={saving || Boolean(nameIssue || onDiscardUnavailableChanges)}
                     aria-busy={saving}

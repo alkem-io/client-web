@@ -1,6 +1,7 @@
 import { Send } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
@@ -127,6 +128,7 @@ export function ContactLeadsDialog({
             {t('contactLeads.cancel')}
           </Button>
           <Button
+            {...dialogSubmitMarker}
             type="button"
             onClick={handleSend}
             disabled={sending || !hasRecipients}

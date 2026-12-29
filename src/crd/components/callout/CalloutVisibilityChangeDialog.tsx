@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -78,6 +79,7 @@ export function CalloutVisibilityChangeDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={loading}>{t('dialogs.cancel')}</AlertDialogCancel>
           <AlertDialogAction
+            {...dialogSubmitMarker}
             onClick={() => onConfirm(isPublish ? notify : false)}
             disabled={loading}
             aria-busy={loading}

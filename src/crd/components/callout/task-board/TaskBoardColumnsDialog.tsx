@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type NameListItem, SortableNameListEditor } from '@/crd/components/common/SortableNameListEditor';
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import {
   Dialog,
@@ -235,7 +236,13 @@ export function TaskBoardColumnsDialog({
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
               {t('columns.cancel')}
             </Button>
-            <Button type="button" onClick={handleSave} disabled={hasErrors || saving} aria-busy={saving}>
+            <Button
+              {...dialogSubmitMarker}
+              type="button"
+              onClick={handleSave}
+              disabled={hasErrors || saving}
+              aria-busy={saving}
+            >
               {t('columns.save')}
             </Button>
           </DialogFooter>

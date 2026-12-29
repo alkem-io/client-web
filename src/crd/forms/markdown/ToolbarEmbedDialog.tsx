@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/react';
 import { MonitorPlay } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/crd/primitives/dialog';
 import { Textarea } from '@/crd/primitives/textarea';
@@ -103,7 +104,7 @@ export function ToolbarEmbedDialog({ editor, iframeAllowedUrls, onError, disable
           <Button variant="ghost" onClick={() => handleOpenChange(false)}>
             {t('editor.cancel')}
           </Button>
-          <Button onClick={handleInsert} disabled={!code.trim()}>
+          <Button {...dialogSubmitMarker} onClick={handleInsert} disabled={!code.trim()}>
             {t('editor.insert')}
           </Button>
         </DialogFooter>

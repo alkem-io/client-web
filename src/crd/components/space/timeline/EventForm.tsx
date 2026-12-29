@@ -9,6 +9,7 @@ import { DurationField } from '@/crd/forms/DurationField';
 import { MarkdownEditor, type MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
 import { TimeField } from '@/crd/forms/TimeField';
 import { TagsInput } from '@/crd/forms/tags-input';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Input } from '@/crd/primitives/input';
@@ -265,7 +266,7 @@ export function EventForm({
       {/* Footer */}
       <div className="mt-2 flex items-center justify-between gap-3 border-t border-border pt-4">
         <div className="flex items-center gap-2">{footerActionsLeft}</div>
-        <Button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+        <Button {...dialogSubmitMarker} type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
           {t('calendar.save')}
         </Button>

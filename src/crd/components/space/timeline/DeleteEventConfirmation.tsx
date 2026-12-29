@@ -1,5 +1,6 @@
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import {
   AlertDialog,
@@ -46,6 +47,7 @@ export function DeleteEventConfirmation({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={loading}>{t('calendar.deleteConfirm.cancel')}</AlertDialogCancel>
           <AlertDialogAction
+            {...dialogSubmitMarker}
             type="button"
             disabled={loading}
             aria-busy={loading}

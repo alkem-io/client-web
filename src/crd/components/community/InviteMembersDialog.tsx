@@ -20,6 +20,7 @@ import {
   type ContributorSelectorUserResult,
 } from '@/crd/forms/ContributorSelector';
 import { RoleMultiSelect } from '@/crd/forms/RoleMultiSelect';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
@@ -548,7 +549,14 @@ function InviteMembersFormDialog({
             </div>
 
             <div className="flex justify-end pt-2 shrink-0">
-              <Button type="button" disabled={sendDisabled} aria-busy={sending} onClick={onSend} className="gap-2">
+              <Button
+                {...dialogSubmitMarker}
+                type="button"
+                disabled={sendDisabled}
+                aria-busy={sending}
+                onClick={onSend}
+                className="gap-2"
+              >
                 <Send className="size-4" aria-hidden="true" />
                 {sending ? labels.sendingButtonLabel : labels.sendButtonLabel}
               </Button>
@@ -828,6 +836,7 @@ function VcDialogBody({
                 {labels.back}
               </Button>
               <Button
+                {...dialogSubmitMarker}
                 type="button"
                 onClick={() => onInviteLibraryVc(messageVc.id, welcomeMessage.trim())}
                 disabled={messageEmpty || busyId === messageVc.id}

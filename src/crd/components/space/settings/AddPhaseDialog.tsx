@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import {
   Dialog,
@@ -146,7 +147,13 @@ export function AddPhaseDialog({
             <Button type="button" variant="outline" onClick={requestClose} disabled={submitting}>
               {t(keys.cancel)}
             </Button>
-            <Button type="button" disabled={!canSubmit} onClick={() => void handleSubmit()} aria-busy={submitting}>
+            <Button
+              {...dialogSubmitMarker}
+              type="button"
+              disabled={!canSubmit}
+              onClick={() => void handleSubmit()}
+              aria-busy={submitting}
+            >
               {submitting && <Loader2 aria-hidden="true" className="mr-1.5 size-4 animate-spin" />}
               {t(keys.confirm)}
             </Button>
