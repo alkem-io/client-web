@@ -525,6 +525,15 @@ export function CommentInput({
                 aria-label={fieldLabel}
                 allowSpaceInQuery={true}
                 forceSuggestionsAboveCursor={true}
+                onBlur={({ relatedTarget }) => {
+                  // react-mentions removes its caret element on blur, before the browser has moved the focus on.
+                  // The focus trap of a dialog sees a node removed while nothing has the focus, and takes the
+                  // focus to the dialog. So the focus is moved here, before that removal. A pressed control
+                  // (`:active`) stays where it is, or the press would end beside it.
+                  if (relatedTarget instanceof HTMLElement) {
+                    relatedTarget.focus({ preventScroll: relatedTarget.matches(':active') });
+                  }
+                }}
                 style={mentionsInputStyle}
                 inputRef={(input: HTMLTextAreaElement | null) => {
                   textareaRef.current = input;

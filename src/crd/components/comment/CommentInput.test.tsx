@@ -190,6 +190,20 @@ describe('CommentInput refocusAfterSubmit', () => {
 // A natively disabled field loses focus in a browser, which on a phone drops
 // the on-screen keyboard. jsdom does not blur on disable, so the attribute
 // itself is what is asserted.
+// jsdom moves the focus in one step, so the gap in which a dialog takes it back does not exist here. This checks
+// that the field hands the focus on while it blurs; e2e/specs/commentBoxFocus.e2e.spec.ts checks Tab and clicks.
+test.each(['comments.mention', 'comments.reactions.add', 'comments.send'])(
+  'mentions: leaving the field with text hands the focus to %s during the blur',
+  async name => {
+    render(<CommentInput onSubmit={vi.fn()} mentionSearch={vi.fn()} />);
+    await userEvent.type(getTextarea(), 'Hello');
+    const next = screen.getByRole('button', { name });
+
+    fireEvent.focusOut(getTextarea(), { relatedTarget: next });
+    expect(next).toHaveFocus();
+  }
+);
+
 describe('CommentInput while a send is in flight', () => {
   test('the field keeps focus and is never natively disabled (Enter send)', () => {
     render(<SendingHarness onSubmit={vi.fn()} />);
