@@ -177,6 +177,8 @@ export function GroupSettingsDialog({
                               target: '_blank',
                               rel: 'noopener noreferrer',
                             })}
+                            // Cmd/Ctrl+Enter on a link opens it in a new tab; it must not save the group.
+                            data-dialog-submit-ignore=""
                             className="truncate rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             {member.name}

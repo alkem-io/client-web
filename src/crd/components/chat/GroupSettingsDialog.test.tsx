@@ -111,6 +111,28 @@ describe('GroupSettingsDialog members', () => {
       expect(link).not.toHaveAttribute('rel');
     });
 
+    test.each([{ metaKey: true }, { ctrlKey: true }])('%o with Enter on a link does not save the group', chord => {
+      const onSave = vi.fn();
+      render(
+        <GroupSettingsDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          displayName="Team"
+          name="Crew"
+          onNameChange={vi.fn()}
+          members={[{ id: 'ann', name: 'Ann', profileUrl }]}
+          searchQuery=""
+          onSearchChange={vi.fn()}
+          searchResults={[]}
+          onLeaveGroup={vi.fn()}
+          onSave={onSave}
+        />
+      );
+      // Not cancelled: the browser still opens the link in a new tab.
+      expect(fireEvent.keyDown(screen.getByRole('link', { name: 'Ann' }), { key: 'Enter', ...chord })).toBe(true);
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
     test('Remove sits outside the link and still asks for confirmation', () => {
       const onRemoveMember = vi.fn();
       renderMembers('all', onRemoveMember);
