@@ -81,7 +81,7 @@ const read = (file: string) => readFileSync(file, 'utf8');
 const isMarked = (file: string) => read(file).includes('{...dialogSubmitMarker}');
 
 const dialogFiles = readdirSync('src', { recursive: true, encoding: 'utf8' })
-  .map(file => `src/${file}`)
+  .map(file => `src/${file.replaceAll('\\', '/')}`)
   .filter(file => file.endsWith('.tsx') && !file.endsWith('.test.tsx') && !file.startsWith('src/crd/primitives/'))
   .filter(file => DIALOG_CONTENT.test(read(file)));
 

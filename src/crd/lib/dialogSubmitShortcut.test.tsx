@@ -377,18 +377,40 @@ describe('one press has one effect', () => {
     expect(onSendMessage).not.toHaveBeenCalled();
   });
 
-  test('a comment box posts its comment and leaves the dialog alone', async () => {
-    const onSubmit = vi.fn();
-    const onComment = vi.fn();
-    render(
-      <FormDialog onSubmit={onSubmit}>
-        <CommentInput onSubmit={onComment} placeholder="Comment" />
-      </FormDialog>
+  describe.each([
+    ['with mentions', { mentionSearch: vi.fn().mockResolvedValue([]) }],
+    ['without mentions', {}],
+  ])('a comment box %s', (_name, commentProps) => {
+    const renderCommentDialog = async () => {
+      const onSubmit = vi.fn();
+      const onComment = vi.fn();
+      render(
+        <FormDialog onSubmit={onSubmit}>
+          <CommentInput onSubmit={onComment} placeholder="Comment" {...commentProps} />
+        </FormDialog>
+      );
+      await userEvent.type(screen.getByLabelText('Comment'), 'Nice');
+      return { onSubmit, onComment };
+    };
+
+    test.each(['Comment', 'comments.send'])(
+      'posts its comment once from %s and leaves the dialog alone',
+      async label => {
+        const { onSubmit, onComment } = await renderCommentDialog();
+        screen.getByLabelText(label).focus();
+        await userEvent.keyboard('{Control>}{Enter}{/Control}');
+        expect(onComment).toHaveBeenCalledTimes(1);
+        expect(onSubmit).not.toHaveBeenCalled();
+      }
     );
-    await userEvent.type(screen.getByLabelText('Comment'), 'Nice');
-    await userEvent.keyboard('{Control>}{Enter}{/Control}');
-    expect(onComment).toHaveBeenCalledTimes(1);
-    expect(onSubmit).not.toHaveBeenCalled();
+
+    test('submits the dialog from its other buttons', async () => {
+      const { onSubmit, onComment } = await renderCommentDialog();
+      screen.getByLabelText('comments.reactions.add').focus();
+      await userEvent.keyboard('{Control>}{Enter}{/Control}');
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(onComment).not.toHaveBeenCalled();
+    });
   });
 });
 
