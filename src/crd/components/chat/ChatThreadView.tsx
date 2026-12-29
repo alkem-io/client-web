@@ -215,9 +215,15 @@ export function ChatThreadView({
 
   // Opening a conversation moves the focus into it: the row it was opened from is gone, which would leave the
   // focus on the page. Not to the composer, which would open the keyboard on a phone. Someone typing elsewhere
-  // when a conversation opens by itself keeps their place.
+  // when a conversation opens by itself keeps their place. A frame later: a panel that opens together with the
+  // conversation first notes what had the focus, to give it back when it closes.
   useEffect(() => {
-    if (!document.activeElement?.closest(EDITABLE)) threadRef.current?.focus({ preventScroll: true });
+    const frame = requestAnimationFrame(() => {
+      const thread = threadRef.current;
+      const focused = document.activeElement;
+      if (!thread?.contains(focused) && !focused?.closest(EDITABLE)) thread?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   // While the focus is anywhere in the chat, a pasted file goes to the draft. The composer stops the pastes it
