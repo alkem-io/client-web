@@ -749,3 +749,123 @@ describe('ChatThreadView — seen', () => {
     expect(rowFor('second')).toContainElement(screen.getByText('seen.label'));
   });
 });
+
+describe('ChatThreadView — pasting an image outside the composer', () => {
+  const image = new File(['png'], 'image.png', { type: 'image/png' });
+  const paste = (target: Element, types = ['Files'], files = [image]) =>
+    fireEvent.paste(target, { clipboardData: { files, types, getData: () => '' } });
+
+  const thread = (props: Partial<Parameters<typeof ChatThreadView>[0]> = {}) => (
+    <ChatThreadView
+      conversation={direct}
+      messages={[msg(at(14, 9, 0), { id: 'hello', content: 'hello' })]}
+      messagesLoading={false}
+      onSendMessage={vi.fn()}
+      attachmentsEnabled={true}
+      {...props}
+    />
+  );
+  const composer = () => screen.getByRole('textbox', { name: 'thread.messagePlaceholder', hidden: true });
+
+  test('a paste with nothing focused stages the image once and moves the focus to the composer', () => {
+    const onAttachFiles = vi.fn();
+    render(thread({ onAttachFiles }));
+    expect(document.body).toHaveFocus();
+
+    expect(paste(document.body)).toBe(false);
+    expect(onAttachFiles).toHaveBeenCalledExactlyOnceWith([image]);
+    expect(composer()).toHaveFocus();
+  });
+
+  test('a paste on a message or on a button of the chat stages the image once', () => {
+    const onAttachFiles = vi.fn();
+    render(
+      <div role="dialog" aria-label="Chat">
+        <button type="button">Back</button>
+        {thread({ onAttachFiles })}
+      </div>
+    );
+
+    paste(screen.getByText('hello'));
+    expect(onAttachFiles).toHaveBeenCalledTimes(1);
+
+    const back = screen.getByRole('button', { name: 'Back' });
+    act(() => back.focus());
+    paste(back);
+    expect(onAttachFiles).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    ['plain', undefined],
+    ['mentions', vi.fn()],
+  ])('a paste in the %s composer still stages the image once', (_name, mentionSearch) => {
+    const onAttachFiles = vi.fn();
+    render(thread({ onAttachFiles, mentionSearch }));
+    act(() => composer().focus());
+    paste(composer());
+    expect(onAttachFiles).toHaveBeenCalledExactlyOnceWith([image]);
+  });
+
+  test('a paste made in another field, editor or dialog is left alone', () => {
+    const onAttachFiles = vi.fn();
+    render(
+      <>
+        <textarea aria-label="comment" />
+        <div contentEditable={true} suppressContentEditableWarning={true}>
+          <p>memo text</p>
+        </div>
+        <div role="dialog" aria-label="Whiteboard">
+          <button type="button">canvas</button>
+        </div>
+        <div role="dialog" aria-label="Chat">
+          {thread({ onAttachFiles })}
+        </div>
+      </>
+    );
+
+    expect(paste(screen.getByRole('textbox', { name: 'comment' }))).toBe(true);
+    expect(paste(screen.getByText('memo text'))).toBe(true);
+    const canvas = screen.getByRole('button', { name: 'canvas' });
+    expect(paste(canvas)).toBe(true);
+    // The browser may send the paste to the page while the whiteboard has the focus.
+    act(() => canvas.focus());
+    expect(paste(document.body)).toBe(true);
+    expect(onAttachFiles).not.toHaveBeenCalled();
+  });
+
+  test('a paste something else handled is left alone', () => {
+    const onAttachFiles = vi.fn();
+    const handled = (event: Event) => event.preventDefault();
+    document.body.addEventListener('paste', handled);
+    try {
+      render(thread({ onAttachFiles }));
+      paste(document.body);
+      expect(onAttachFiles).not.toHaveBeenCalled();
+    } finally {
+      document.body.removeEventListener('paste', handled);
+    }
+  });
+
+  test.each([
+    ['sending', { isSending: true }],
+    ['waiting for the assistant', { isAwaitingGuidanceResponse: true }],
+    ['editing a message', { editTarget: msg(at(14, 9, 0), { isOwn: true }) }],
+    ['attachments are off', { attachmentsEnabled: false }],
+    ['the thread is read-only', { onSendMessage: undefined }],
+  ])('nothing is staged while %s', (_name, props) => {
+    const onAttachFiles = vi.fn();
+    render(thread({ onAttachFiles, ...props }));
+    expect(paste(document.body)).toBe(true);
+    expect(onAttachFiles).not.toHaveBeenCalled();
+  });
+
+  test('text pastes keep doing nothing, and a closed thread no longer listens', () => {
+    const onAttachFiles = vi.fn();
+    const { unmount } = render(thread({ onAttachFiles }));
+    expect(paste(document.body, ['text/plain'], [])).toBe(true);
+    expect(paste(document.body, ['text/plain', 'text/rtf', 'Files'])).toBe(true);
+    unmount();
+    expect(paste(document.body)).toBe(true);
+    expect(onAttachFiles).not.toHaveBeenCalled();
+  });
+});

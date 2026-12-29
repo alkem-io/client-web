@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { Mention, MentionsInput, type SuggestionDataItem } from 'react-mentions';
 import { EmojiPicker } from '@/crd/components/common/EmojiPicker';
 import { useScreenSize } from '@/crd/hooks/useMediaQuery';
+import { pastedFiles } from '@/crd/lib/pastedFiles';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
@@ -281,16 +282,13 @@ export function CommentInput({
     onAttachFiles?.(Array.from(event.dataTransfer.files));
   };
 
-  // Same rule as Element's composer: Office puts a bitmap of copied text next to
-  // its RTF, and that paste means the text. text/plain is no signal — a file
-  // copied from a file manager carries its name as text/plain.
   const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
-    const { files, types } = event.clipboardData;
-    if (disabled || files.length === 0 || Array.from(types).includes('text/rtf')) return;
+    const files = pastedFiles(event.clipboardData);
+    if (disabled || files.length === 0) return;
     event.preventDefault();
     // react-mentions pastes text from its own document-level listener.
     event.stopPropagation();
-    onAttachFiles?.(Array.from(files));
+    onAttachFiles?.(files);
   };
 
   const resizeTextarea = () => {

@@ -1,5 +1,13 @@
 import { ChevronDown, Loader2, Pencil, Phone, PhoneMissed, Reply, X } from 'lucide-react';
-import { type PointerEvent, type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type PointerEvent,
+  type ReactElement,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentInput } from '@/crd/components/comment/CommentInput';
 import { hasRenderableText } from '@/crd/components/comment/messageText';
@@ -8,6 +16,7 @@ import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
 import type { NewTabLinks } from '@/crd/components/common/MarkdownContent';
 import { claimEscape } from '@/crd/lib/claimEscape';
+import { pastedFiles } from '@/crd/lib/pastedFiles';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/crd/primitives/tooltip';
@@ -87,6 +96,16 @@ type ChatThreadViewProps = {
 const FOLLOW_THRESHOLD_PX = 80;
 /** How long a message brought into view from a quote stays highlighted. */
 const HIGHLIGHT_MS = 1500;
+
+const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+const DIALOG = '[role="dialog"], [role="alertdialog"]';
+
+/** The paste belongs to something else: a field, or a dialog that does not hold the thread. */
+const isElsewhere = (element: Element | null, thread: Element) => {
+  if (element?.closest(EDITABLE)) return true;
+  const dialog = element?.closest(DIALOG);
+  return Boolean(dialog && !dialog.contains(thread));
+};
 
 const bottomOf = (row: HTMLElement) => row.offsetTop + row.offsetHeight;
 
@@ -197,6 +216,30 @@ export function ChatThreadView({
   };
 
   const focusComposer = () => composerRef.current?.querySelector('textarea')?.focus();
+
+  const composerDisabled = isSending || isAwaitingGuidanceResponse;
+  const canAttach = attachmentsEnabled && !editTarget;
+
+  // A paste goes to the focused element, or to the page when nothing has focus, as after
+  // opening a conversation from the list. The composer stops the pastes it takes itself.
+  const attachPasteOutsideComposer = useEffectEvent((event: ClipboardEvent) => {
+    const composer = composerRef.current;
+    if (!composer || !canAttach || composerDisabled || !onAttachFiles || event.defaultPrevented) return;
+    // The focus is checked too: the whiteboard takes pastes by focus, whatever the event's target,
+    // and marks them handled only later.
+    const target = event.target instanceof Element ? event.target : null;
+    if (isElsewhere(target, composer) || isElsewhere(document.activeElement, composer)) return;
+    const files = pastedFiles(event.clipboardData);
+    if (files.length === 0) return;
+    event.preventDefault();
+    onAttachFiles(files);
+    focusComposer();
+  });
+  useEffect(() => {
+    const handlePaste = (event: ClipboardEvent) => attachPasteOutsideComposer(event);
+    document.addEventListener('paste', handlePaste);
+    return () => document.removeEventListener('paste', handlePaste);
+  }, []);
 
   const startReply = (id: string) => {
     onReply?.(id);
@@ -459,7 +502,7 @@ export function ChatThreadView({
               if (!editTarget) jumpToLatest();
               onSendMessage(content);
             }}
-            disabled={isSending || isAwaitingGuidanceResponse}
+            disabled={composerDisabled}
             refocusAfterSubmit={true}
             placeholder={t('thread.messagePlaceholder')}
             value={draft}
@@ -467,7 +510,7 @@ export function ChatThreadView({
             mentionSearch={mentionSearch}
             submitLabel={editTarget ? t('edit.save') : undefined}
             mentionUnresolved={mentionUnresolved}
-            attachmentsEnabled={attachmentsEnabled && !editTarget}
+            attachmentsEnabled={canAttach}
             attachments={attachments}
             onAttachFiles={onAttachFiles}
             onRemoveAttachment={onRemoveAttachment}
