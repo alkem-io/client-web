@@ -496,6 +496,27 @@ describe('ConversationSummaryStore', () => {
     expect(store.getSnapshot().get(roomAId)).toMatchObject({ muted: true, mutePending: false });
   });
 
+  it('a refused unmute keeps the accepted mute when a push rules sync changes only another room', async () => {
+    const roomA: FakeRoom = { roomId: matrixRoom(roomAId), events: [text('$1', 'a')], notifications: 0, tags: {} };
+    const roomB: FakeRoom = { roomId: matrixRoom(roomBId), events: [text('$2', 'b')], notifications: 0, tags: {} };
+    const { client, emit, deletePushRule } = makeClient([roomA, roomB]);
+    const store = new ConversationSummaryStore(client);
+    store.watch([roomAId, roomBId]);
+    await vi.waitFor(() => expect(store.getSnapshot().size).toBe(2));
+    await store.toggleMute(roomAId); // accepted; this client's push rules have not synced it yet
+    const unmute = held();
+    deletePushRule.mockReturnValueOnce(unmute.promise);
+
+    const write = store.toggleMute(roomAId);
+    roomB.muted = true;
+    pushRulesSync(emit);
+    unmute.reject(new Error('M_FORBIDDEN'));
+
+    await expect(write).rejects.toThrow('M_FORBIDDEN');
+    expect(store.getSnapshot().get(roomAId)?.muted).toBe(true);
+    expect(store.getSnapshot().get(roomBId)?.muted).toBe(true);
+  });
+
   it('a push rules change on sync sets the mute and leaves the pin; a tags change sets the pin and leaves the mute', async () => {
     const { room, store, emit } = await pinnedRoom();
 

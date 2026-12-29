@@ -72,6 +72,8 @@ class ConversationSummaryStore {
   private readonly stale = new Set<string>();
   // Pin and mute writes in flight, by `${alkemioRoomId} ${field}`, and whether the setting changed on sync meanwhile.
   private readonly tagWrites = new Map<string, boolean>();
+  // Each room's mute as the push rules last synced showed it: a push rules change touches only the rooms it changed.
+  private readonly syncedMutes = new Map<string, boolean>();
   private readonly unreadListeners = new WeakSet<Room>();
   // The rooms where a ring counts as a timeline entry.
   private ringRooms: ReadonlySet<string> = new Set();
@@ -125,8 +127,10 @@ class ConversationSummaryStore {
         }
         for (const alkemioRoomId of this.summaries.keys()) {
           const matrixRoomId = nativeMatrixId(alkemioRoomId, '!', this.client);
-          if (matrixRoomId) {
-            this.synced(alkemioRoomId, 'muted', isMuted(this.client, matrixRoomId));
+          const muted = matrixRoomId !== undefined && isMuted(this.client, matrixRoomId);
+          if (matrixRoomId && this.syncedMutes.get(alkemioRoomId) !== muted) {
+            this.syncedMutes.set(alkemioRoomId, muted);
+            this.synced(alkemioRoomId, 'muted', muted);
           }
         }
       }) as never
@@ -364,6 +368,9 @@ class ConversationSummaryStore {
       const existing = this.summaries.get(alkemioRoomId);
       const pinned = existing?.pinned ?? isFavourite(room);
       const muted = existing?.muted ?? isMuted(this.client, room.roomId);
+      if (!existing) {
+        this.syncedMutes.set(alkemioRoomId, isMuted(this.client, room.roomId));
+      }
       const ringing = withRings ? ringingRingOf(loaded, ownUserId(this.client), now) : undefined;
       const ringAt = withRings ? newestRingAt(loaded, ownUserId(this.client)) : undefined;
       this.publish(alkemioRoomId, {
