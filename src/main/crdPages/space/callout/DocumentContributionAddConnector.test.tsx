@@ -158,7 +158,9 @@ describe('DocumentContributionAddConnector — create empty document (regression
     expect(createDraftMock).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(await screen.findByTestId('document-editor')).toHaveTextContent('post-9');
-    expect(reloadSpaceTreeMock).toHaveBeenCalledWith({ include: ['SpacePostResponses', 'SpaceTree'] });
+    expect(reloadSpaceTreeMock).toHaveBeenCalledWith({
+      include: ['SpacePostResponses', 'SpaceTree', 'SpaceStageFeed'],
+    });
   });
 
   test('defaults to a Text document with the fallback title when nothing is changed', async () => {
@@ -280,7 +282,9 @@ describe('DocumentContributionAddConnector — one-file import outcomes', () => 
 
     expect(await screen.findByTestId('document-editor')).toHaveTextContent('post-42');
     expect(createResponseMock).toHaveBeenCalledWith(importInput('report', 'report.docx'));
-    expect(reloadSpaceTreeMock).toHaveBeenCalledWith({ include: ['SpacePostResponses', 'SpaceTree'] });
+    expect(reloadSpaceTreeMock).toHaveBeenCalledWith({
+      include: ['SpacePostResponses', 'SpaceTree', 'SpaceStageFeed'],
+    });
     expect(baseProps.onOpenChange).toHaveBeenCalledWith(false);
   });
 
@@ -421,7 +425,9 @@ describe('DocumentContributionAddConnector — multi-file import', () => {
     expect(calls.map(call => call.file.name).sort()).toEqual(files.map(file => file.name));
     expect(onCreated).toHaveBeenCalledTimes(1);
     expect(reloadSpaceTreeMock).toHaveBeenCalledTimes(1);
-    expect(reloadSpaceTreeMock).toHaveBeenCalledWith({ include: ['SpacePostResponses', 'SpaceTree'] });
+    expect(reloadSpaceTreeMock).toHaveBeenCalledWith({
+      include: ['SpacePostResponses', 'SpaceTree', 'SpaceStageFeed'],
+    });
     expect(screen.queryByTestId('document-editor')).not.toBeInTheDocument();
   });
 
