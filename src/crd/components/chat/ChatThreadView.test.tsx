@@ -163,6 +163,24 @@ describe('ChatThreadView — composer', () => {
     expect(voiceRecording.onCancel).toHaveBeenCalledTimes(2);
   });
 
+  test('an overlay opened over the chat takes Escape before a recording does', () => {
+    const onCancel = vi.fn();
+    render(
+      <>
+        <ChatThreadView
+          messages={[]}
+          messagesLoading={false}
+          onSendMessage={vi.fn()}
+          voiceRecording={{ startedAt: NOW.getTime(), onCancel, onSend: vi.fn() }}
+        />
+        <div role="dialog" aria-modal="true" aria-label="Search" />
+      </>
+    );
+    // Left unclaimed, so the overlay's own listener, added after the recording's, still gets it.
+    expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(true);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
   test('a recording that ends while the user works elsewhere leaves their focus alone', () => {
     const view = (voiceRecording?: { startedAt: number; onCancel: () => void; onSend: () => void }) => (
       <>

@@ -241,6 +241,8 @@ export function ChatThreadView({
     const handleKeyDown = (event: KeyboardEvent) => {
       // The chat has no text field while it records: one that holds the focus is elsewhere on the page.
       if ((event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return;
+      // An overlay opened over the chat since then (search, a drawer) closes first.
+      if (document.querySelector('[aria-modal="true"]')) return;
       if (claimEscape(event)) onCancelRecording();
     };
     document.addEventListener('keydown', handleKeyDown);
