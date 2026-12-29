@@ -110,23 +110,22 @@ afterEach(() => {
 });
 
 describe('foundation configuration through the existing context', () => {
-  test.each([
-    ['hub.platform.example.test', false],
-    ['platform.example.test', true],
-  ])('controls Matrix session startup on %s', async (hostname, startsMatrix) => {
-    vi.stubEnv('MODE', 'production');
-    vi.stubGlobal('location', { ...window.location, hostname });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => reply())
-    );
-    const matrixSession = vi.fn(() => null);
-    render(<Probe />, { wrapper: setup(matrixSession) });
+  test.each(['hub.platform.example.test', 'platform.example.test'])(
+    'starts the Matrix session on %s',
+    async hostname => {
+      vi.stubEnv('MODE', 'production');
+      vi.stubGlobal('location', { ...window.location, hostname });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => reply())
+      );
+      const matrixSession = vi.fn(() => null);
+      render(<Probe />, { wrapper: setup(matrixSession) });
 
-    await screen.findByTestId('config');
-    if (startsMatrix) expect(matrixSession).toHaveBeenCalledWith('/');
-    else expect(matrixSession).not.toHaveBeenCalled();
-  });
+      await screen.findByTestId('config');
+      expect(matrixSession).toHaveBeenCalledWith('/');
+    }
+  );
 
   test.each([
     ['/logout', 401, 'served'],

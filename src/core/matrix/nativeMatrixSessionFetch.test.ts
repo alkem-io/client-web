@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { retainMatrixSyncRoom } from './matrixSyncRooms';
-import { matrixSessionFetch } from './nativeMatrixSessionFetch';
+import { matrixSessionFetch, sessionEndpoint } from './nativeMatrixSessionFetch';
 
 describe('Matrix platform session transport', () => {
   // A session that has sent a sync watches the mounted rooms until it ends, so every test's session ends with it.
@@ -12,7 +12,18 @@ describe('Matrix platform session transport', () => {
   };
   afterEach(() => {
     for (const lifetime of lifetimes.splice(0)) lifetime.abort();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+
+  it("keeps a hub page's chat on the hub's own address", () => {
+    vi.stubEnv('MODE', 'production');
+    vi.stubGlobal('location', { origin: 'https://hub.platform.test', hostname: 'hub.platform.test' });
+    expect(sessionEndpoint('https://platform.test')).toBe('https://hub.platform.test');
+    expect(() => sessionEndpoint('https://elsewhere.test')).toThrow();
+    vi.stubGlobal('location', { origin: 'https://platform.test', hostname: 'platform.test' });
+    expect(sessionEndpoint('https://platform.test')).toBe('https://platform.test');
+    expect(() => sessionEndpoint('https://hub.platform.test')).toThrow();
   });
 
   it('sends browser credentials only to the issued Matrix path', async () => {
