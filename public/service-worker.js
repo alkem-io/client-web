@@ -84,6 +84,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   console.log('[SW] Activated');
   self.clients.claim();
+  event.waitUntil(self.registration.navigationPreload?.enable());
 });
 
 self.addEventListener('message', event => {
@@ -207,10 +208,15 @@ self.addEventListener('pushsubscriptionchange', event => {
   event.waitUntil(resubscribe());
 });
 
+// A navigation is answered with the browser's own request for it (navigation preload), not fetched again here: a
+// fetch from the worker follows the fetch layer's redirect rules, not the browser's, and Chrome 158 failed one on
+// Hydra's redirect to the Messenger's custom scheme, which the fallback below then answered with the offline page.
+// A form post has no preload, and a browser without navigation preload keeps its navigations: both stay the browser's.
 self.addEventListener('fetch', event => {
-  if (event.request.mode !== 'navigate') return;
+  const { request } = event;
+  if (request.mode !== 'navigate' || request.method !== 'GET' || !self.registration.navigationPreload) return;
   event.respondWith(
-    fetch(event.request).catch(async error => {
+    (async () => (await event.preloadResponse) ?? fetch(request))().catch(async error => {
       if (!self.navigator.onLine) throw error;
       const page = await caches.match(UNEXPECTED_PAGE, { cacheName: MAINTENANCE_CACHE });
       if (page) return page;
