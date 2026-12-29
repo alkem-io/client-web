@@ -147,29 +147,31 @@ describe('useSyncChatSound', () => {
   });
 
   describe('while a call is open in this tab', () => {
-    beforeEach(() => openCall({ conversationId: 'conversation-1', matrixRoomId: '!conv', intent: 'start_call' }));
+    beforeEach(() =>
+      openCall({ conversationId: 'conversation-1', matrixRoomId: room(CONV).roomId, intent: 'start_call' })
+    );
     afterEach(() => closeCall(getCallOverlay()?.widgetId ?? ''));
 
     it('sounds for the conversation selected in the covered chat panel, until the call shows its chat', () => {
       const client = makeClient(true);
       harness.client = client;
-      harness.selectedRoomId = 'alk-conv';
+      harness.selectedRoomId = CONV;
       renderHook(() => useSyncChatSound());
 
-      client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, false, false, live);
+      client.emit('Room.timeline', message(), room(CONV), false, false, live);
       expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('chat');
 
       act(() => setCallChatOpen(true));
-      client.emit('Room.timeline', message(), { roomId: '!conv', tags: {} }, false, false, live);
+      client.emit('Room.timeline', message(), room(CONV), false, false, live);
       expect(harness.playSound).toHaveBeenCalledOnce();
-      client.emit('Room.timeline', message(), { roomId: '!second', tags: {} }, false, false, live);
+      client.emit('Room.timeline', message(), room(SECOND), false, false, live);
       expect(harness.playSound).toHaveBeenCalledTimes(2);
     });
 
     it('does not ring for that same call, and rings for another', () => {
       const client = makeClient(true);
       harness.client = client;
-      harness.selectedRoomId = 'alk-conv';
+      harness.selectedRoomId = CONV;
       harness.platformRoles = ['feature-beta-tester'];
       renderHook(() => useSyncChatSound());
       const callStarted = {
@@ -178,9 +180,9 @@ describe('useSyncChatSound', () => {
         isRelation: () => false,
       };
 
-      client.emit('Room.timeline', callStarted, { roomId: '!conv', tags: {} }, false, false, live);
+      client.emit('Room.timeline', callStarted, room(CONV), false, false, live);
       expect(harness.playSound).not.toHaveBeenCalled();
-      client.emit('Room.timeline', callStarted, { roomId: '!second', tags: {} }, false, false, live);
+      client.emit('Room.timeline', callStarted, room(SECOND), false, false, live);
       expect(harness.playSound).toHaveBeenCalledExactlyOnceWith('call');
     });
   });
