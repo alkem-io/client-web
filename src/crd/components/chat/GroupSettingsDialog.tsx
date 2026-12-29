@@ -133,7 +133,7 @@ export function GroupSettingsDialog({
               name.trim() && (
                 <div className="flex flex-col gap-1">
                   <span className="text-body-emphasis">{t('group.nameLabel')}</span>
-                  <p className="text-body break-words">{name}</p>
+                  <p className="text-subheader break-words">{name}</p>
                 </div>
               )
             )}
