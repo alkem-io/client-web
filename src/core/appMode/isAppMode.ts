@@ -89,6 +89,11 @@
  * the shell has no tabs and no back control. It is **not** on an authorization
  * path: the page is public and the predicate only picks how it is presented.
  *
+ * **Group settings member links, ruled in.** `UnifiedChatPanelConnector` reads the
+ * predicate to open a member's profile in the same WebView instead of a new tab, as
+ * `ConversationThread` does for links in messages. It is **not** on an authorization
+ * path: it only picks how the link opens.
+ *
  * **The tap event is also forgeable on Android, and confinement is the control.**
  * Correcting the paragraph above, which only considered browser forgery: the
  * feature's own working path is FCM relaunching the exported `MainActivity`
