@@ -289,6 +289,9 @@ test('every name links to that member, for the owner and for people who may not 
     }
     const manages = viewer === owner;
     await expect(settings(page).getByRole('button', { name: /^Remove / })).toHaveCount(manages ? everyone.length - 1 : 0);
+    // Only someone who may rename the group gets a field for its name.
+    await expect(settings(page).getByRole('textbox', { name: 'Group name' })).toHaveCount(manages ? 1 : 0);
+    if (!manages) await expect(settings(page).getByText(GROUP, { exact: true })).toBeVisible();
     // Your own row carries "(You)" outside the link.
     const you = row(page, viewer).getByText('(You)');
     await expect(you).toBeVisible();
@@ -504,8 +507,8 @@ test('a very long name is cut inside the dialog, with its focus ring, "(You)" an
     await page.setViewportSize({ width, height: 900 });
     await freshSettings(page);
     await expect(nameLink(page, long)).toBeVisible();
-    // Tab from a control before the list, so that the ring is the keyboard one.
-    await settings(page).getByRole('textbox', { name: 'Group name' }).focus();
+    // Tab from the dialog itself, so that the ring is the keyboard one.
+    await settings(page).focus();
     let focused = await focusedControl(page);
     for (let i = 0; i < 10 && focused.label !== long.name; i += 1) {
       await page.keyboard.press('Tab');

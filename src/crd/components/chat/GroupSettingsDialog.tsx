@@ -20,6 +20,7 @@ type GroupSettingsDialogProps = {
   displayName: string;
   /** The name as edited so far. */
   name: string;
+  /** Absent for someone who may not rename the group: the name is then plain text, not a field. */
   onNameChange?: (name: string) => void;
   /** Why the edited name cannot be saved, as the consumer's rules decide; Save is disabled while it is set. */
   nameIssue?: GroupNameIssue;
@@ -98,28 +99,36 @@ export function GroupSettingsDialog({
           <div className="flex min-w-0 flex-col gap-4">
             {avatarSlot && <div className="flex items-center gap-3">{avatarSlot}</div>}
 
-            <div className="flex flex-col gap-1">
-              <label htmlFor="crd-group-name" className="flex flex-col gap-1">
-                <span className="text-body-emphasis">{t('group.nameLabel')}</span>
-                <Input
-                  id="crd-group-name"
-                  value={name}
-                  readOnly={!onNameChange}
-                  onChange={event => onNameChange?.(event.target.value)}
-                  aria-invalid={Boolean(nameError) || undefined}
-                  aria-describedby={nameError || nameHint ? nameNoteId : undefined}
-                />
-              </label>
-              {nameError ? (
-                <p id={nameNoteId} role="alert" className="text-caption text-destructive">
-                  {nameError}
-                </p>
-              ) : nameHint ? (
-                <p id={nameNoteId} className="text-caption text-muted-foreground">
-                  {nameHint}
-                </p>
-              ) : null}
-            </div>
+            {onNameChange ? (
+              <div className="flex flex-col gap-1">
+                <label htmlFor="crd-group-name" className="flex flex-col gap-1">
+                  <span className="text-body-emphasis">{t('group.nameLabel')}</span>
+                  <Input
+                    id="crd-group-name"
+                    value={name}
+                    onChange={event => onNameChange(event.target.value)}
+                    aria-invalid={Boolean(nameError) || undefined}
+                    aria-describedby={nameError || nameHint ? nameNoteId : undefined}
+                  />
+                </label>
+                {nameError ? (
+                  <p id={nameNoteId} role="alert" className="text-caption text-destructive">
+                    {nameError}
+                  </p>
+                ) : nameHint ? (
+                  <p id={nameNoteId} className="text-caption text-muted-foreground">
+                    {nameHint}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              name.trim() && (
+                <div className="flex flex-col gap-1">
+                  <span className="text-body-emphasis">{t('group.nameLabel')}</span>
+                  <p className="text-body break-words">{name}</p>
+                </div>
+              )
+            )}
 
             <div className="flex flex-col gap-2">
               <span className="text-body-emphasis">{t('group.members')}</span>

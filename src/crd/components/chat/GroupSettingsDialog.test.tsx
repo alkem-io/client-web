@@ -189,6 +189,34 @@ describe('GroupSettingsDialog name', () => {
     expect(field).toHaveValue('Team');
   });
 
+  const renderReadOnly = (name: string) =>
+    render(
+      <GroupSettingsDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        displayName={name}
+        name={name}
+        members={[]}
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        searchResults={[]}
+        onLeaveGroup={vi.fn()}
+      />
+    );
+
+  test('someone who may not rename the group sees its name as text, not as a field', () => {
+    renderReadOnly('Team');
+    expect(screen.getByText('group.nameLabel')).toBeInTheDocument();
+    expect(screen.getByText('Team')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  test('someone who may not rename a group without a name sees no name section', () => {
+    renderReadOnly('');
+    expect(screen.queryByText('group.nameLabel')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
   test.each([
     ['empty', ''],
     ['only spaces', '   '],
