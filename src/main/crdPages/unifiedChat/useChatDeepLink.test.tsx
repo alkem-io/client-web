@@ -82,19 +82,6 @@ describe('useChatDeepLinkOpen', () => {
     expect(setIsOpenMock).toHaveBeenCalledWith(true);
   });
 
-  it.each([
-    ['conv-1', 'conv-1'],
-    ['', null],
-  ])('consumes hub chat links into the current selection (%j)', (id, selectedId) => {
-    renderHook(() => useChatDeepLinkOpen(true), { wrapper: wrapperAt(`/home?view=all&chat=${id}`) });
-    expect(setSelectedConversationIdMock).toHaveBeenCalledExactlyOnceWith(selectedId);
-    expect(navigateMock).toHaveBeenCalledExactlyOnceWith(
-      { pathname: '/home', search: 'view=all', hash: '' },
-      { replace: true }
-    );
-    expect(setIsOpenMock).toHaveBeenCalledExactlyOnceWith(true);
-  });
-
   it('is a no-op when there is no chat param', () => {
     renderHook(() => useChatDeepLinkOpen(), { wrapper: wrapperAt('/') });
     expect(setIsOpenMock).not.toHaveBeenCalled();

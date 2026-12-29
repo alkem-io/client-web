@@ -1,6 +1,7 @@
 import { Loader2, XIcon } from 'lucide-react';
 import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import {
   AlertDialog,
@@ -123,6 +124,7 @@ export function ConfirmationDialog(props: ConfirmationDialogProps) {
             {/* Save is the safe default action — rendered last and auto-focused so Enter triggers onSave, not
                 onDiscard. A disabled Save cannot take focus, so Radix falls back to Cancel. */}
             <AlertDialogAction
+              {...dialogSubmitMarker}
               onClick={onSave}
               disabled={loading || saveDisabled}
               aria-busy={loading}
@@ -186,6 +188,7 @@ export function ConfirmationDialog(props: ConfirmationDialogProps) {
             {cancelLabel ?? t('dialogs.cancel')}
           </AlertDialogCancel>
           <AlertDialogAction
+            {...dialogSubmitMarker}
             onClick={onConfirm}
             disabled={loading || confirmDisabled}
             aria-busy={loading}

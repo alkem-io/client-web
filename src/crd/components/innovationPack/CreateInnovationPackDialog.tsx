@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
 import { MarkdownEditor } from '@/crd/forms/markdown/MarkdownEditor';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import {
   Dialog,
@@ -126,7 +127,13 @@ export function CreateInnovationPackDialog({
             <Button variant="outline" onClick={requestClose} disabled={creating}>
               {t('createPack.cancel')}
             </Button>
-            <Button variant="default" onClick={onCreate} disabled={creating || blocked} aria-busy={creating}>
+            <Button
+              {...dialogSubmitMarker}
+              variant="default"
+              onClick={onCreate}
+              disabled={creating || blocked}
+              aria-busy={creating}
+            >
               {creating && <Loader2 aria-hidden="true" className="size-4 mr-2 animate-spin" />}
               {creating ? t('createPack.creating') : t('createPack.create')}
             </Button>

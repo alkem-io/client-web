@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { DiscardChangesDialog } from '@/crd/components/dialogs/DiscardChangesDialog';
 import type { ContributionDefaults, ResponseType } from '@/crd/forms/callout/types';
 import { MarkdownEditor, type MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/crd/primitives/dialog';
 import { Label } from '@/crd/primitives/label';
@@ -260,7 +261,7 @@ export function ResponseDefaultsDialog({
           <Button variant="ghost" onClick={handleRequestClose} disabled={disabled}>
             {t('dialogs.cancel')}
           </Button>
-          <Button onClick={handleSave} disabled={disabled}>
+          <Button {...dialogSubmitMarker} onClick={handleSave} disabled={disabled}>
             {t('responseDefaults.save')}
           </Button>
         </DialogFooter>

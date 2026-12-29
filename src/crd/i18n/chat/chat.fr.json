@@ -5,7 +5,6 @@
     "unreadLabel": "Vous avez des messages non lus"
   },
   "panel": {
-    "openOnMainSite": "Ouvrir le chat sur le site principal",
     "title": "Chat",
     "settings": "Paramètres de notification",
     "muteSound": "Couper le son du chat",

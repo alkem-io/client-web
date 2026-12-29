@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import {
@@ -67,5 +67,12 @@ describe('OrgAssociateSettingsDialog — role editing', () => {
     await user.click(adminToggle());
     await user.click(screen.getByRole('button', { name: 'org.associates.editor.save' }));
     expect(onSave).toHaveBeenCalledWith({ isAssociate: true, isAdmin: true, isOwner: false });
+  });
+
+  test('the submit shortcut saves, even with the focus on Remove', () => {
+    const { onSave, onRemove } = renderDialog();
+    fireEvent.keyDown(removeButton(), { key: 'Enter', ctrlKey: true });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onRemove).not.toHaveBeenCalled();
   });
 });
