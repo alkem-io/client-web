@@ -90,7 +90,15 @@ export function GroupSettingsDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
+        <DialogContent
+          className="max-h-[85vh] overflow-y-auto"
+          onOpenAutoFocus={event => {
+            if (onNameChange) return;
+            // Without the name field, the first control to take the focus would be "Leave group".
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{t('group.settings')}</DialogTitle>
             <DialogDescription className="sr-only">{t('group.settings')}</DialogDescription>

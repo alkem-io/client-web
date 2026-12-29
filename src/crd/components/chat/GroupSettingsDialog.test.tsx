@@ -209,6 +209,8 @@ describe('GroupSettingsDialog name', () => {
     expect(screen.getByText('group.nameLabel')).toBeInTheDocument();
     expect(screen.getByText('Team')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    // The dialog itself takes the focus, not its first button, "Leave group".
+    expect(screen.getByRole('dialog')).toHaveFocus();
   });
 
   test('someone who may not rename a group without a name sees no name section', () => {
