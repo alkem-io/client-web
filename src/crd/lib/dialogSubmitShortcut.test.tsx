@@ -177,13 +177,13 @@ describe('where the focus can be', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  test('not the chat panel beside the dialog', () => {
+  test('not the chat panel above the dialog', () => {
     const onSubmit = vi.fn();
-    render(
+    const chat = (open: boolean) => (
       <>
         <FormDialog onSubmit={onSubmit} />
         <ChatPanel
-          open={true}
+          open={open}
           title="Chat"
           onClose={vi.fn()}
           closeLabel="Close"
@@ -193,11 +193,19 @@ describe('where the focus can be', () => {
           expandLabel="Expand"
           collapseLabel="Collapse"
         >
-          <input aria-label="Chat field" />
+          <input aria-label="Chat field" data-dialog-submit-ignore="" />
         </ChatPanel>
       </>
     );
+    // Opened after the dialog, the panel pauses its focus trap.
+    const { rerender } = render(chat(false));
+    rerender(chat(true));
     fireEvent.keyDown(screen.getByLabelText('Chat field'), ctrlEnter);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    // Sending disables the Send button, and the focus falls to the page.
+    screen.getByLabelText('Chat field').focus();
+    fireEvent.keyDown(document.body, ctrlEnter);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
@@ -415,18 +423,25 @@ describe('one press has one effect', () => {
       return { onSubmit, onComment };
     };
 
-    test.each(['Comment', 'comments.send', 'comments.reactions.add'])(
+    test.each(['Comment', 'comments.send'])(
       'posts its comment once from %s, and a second press leaves the dialog alone',
       async label => {
         const { onSubmit, onComment } = await renderCommentDialog();
         screen.getByLabelText(label).focus();
         await userEvent.keyboard('{Control>}{Enter}{/Control}');
-        expect(screen.getByLabelText('Comment')).toHaveFocus();
+        expect(onComment).toHaveBeenCalledTimes(1);
         await userEvent.keyboard('{Control>}{Enter}{/Control}');
         expect(onComment).toHaveBeenCalledTimes(1);
         expect(onSubmit).not.toHaveBeenCalled();
       }
     );
+
+    test('leaves the dialog alone from its other buttons', async () => {
+      const { onSubmit, onComment } = await renderCommentDialog();
+      fireEvent.keyDown(screen.getByLabelText('comments.reactions.add'), ctrlEnter);
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onComment).not.toHaveBeenCalled();
+    });
 
     test('leaves the dialog alone when the focus falls from it to the dialog or the page', async () => {
       const { onSubmit, onComment } = await renderCommentDialog();
@@ -441,6 +456,20 @@ describe('one press has one effect', () => {
       field().focus();
       dialog.focus();
       await userEvent.keyboard('{Control>}{Enter}{/Control}');
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    test('gives the key back once another control is clicked, also when a click does not focus it', async () => {
+      const { onSubmit } = await renderCommentDialog();
+      const dialog = screen.getByRole('dialog');
+      dialog.focus();
+
+      fireEvent.pointerDown(dialog);
+      fireEvent.keyDown(dialog, ctrlEnter);
+      expect(onSubmit).not.toHaveBeenCalled();
+
+      fireEvent.pointerDown(field());
+      fireEvent.keyDown(dialog, ctrlEnter);
       expect(onSubmit).toHaveBeenCalledTimes(1);
     });
   });

@@ -395,7 +395,7 @@ export function CommentInput({
     });
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement> | KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const shouldSubmit = event.key === 'Enter' && !event.shiftKey;
     const shouldSubmitWithCtrl = event.key === 'Enter' && (event.ctrlKey || event.metaKey);
 
@@ -403,17 +403,6 @@ export function CommentInput({
       event.preventDefault();
       handleSubmit();
     }
-  };
-
-  // Cmd/Ctrl+Enter on another control of the box (attach, emoji, Send) sends the comment too. The field takes
-  // the focus, because sending disables the Send button and the focus would otherwise fall out of the box.
-  const handleBoxKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const isChord = event.key === 'Enter' && (event.ctrlKey || event.metaKey);
-    // The field handles its own key, and a picker opened from the box bubbles its keys here through React.
-    if (!isChord || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
-    event.preventDefault();
-    textareaRef.current?.focus();
-    handleSubmit();
   };
 
   const handleMentionSearch = async (query: string, callback: (items: EnrichedSuggestion[]) => void) => {
@@ -437,8 +426,7 @@ export function CommentInput({
   };
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: only catches keys that bubble from the controls inside
-    <div className="flex gap-3" data-dialog-submit-ignore="" onKeyDown={handleBoxKeyDown}>
+    <div className="flex gap-3" data-dialog-submit-ignore="">
       {!hideAvatar && (
         <Avatar className="h-8 w-8 shrink-0">
           {currentUser?.avatarUrl && <AvatarImage src={currentUser.avatarUrl} alt={currentUser.name} />}
@@ -687,6 +675,8 @@ export function CommentInput({
               className="h-6 w-6 md:h-7 md:w-7"
               disabled={!canSend}
               onClick={handleSubmit}
+              // Browsers do not all click a focused button for Enter with a modifier.
+              onKeyDown={handleKeyDown}
               aria-label={submitLabel ?? t('comments.send')}
               title={submitLabel}
             >

@@ -23,21 +23,25 @@ const findTopDialog = () =>
     undefined
   );
 
-// The dialog in which something with its own key (a comment box) was the last thing to have the focus.
-// The focus falls from there to the dialog itself or to the body when Send is disabled, when a reply box
-// closes, and when Radix restores it after a node is removed. The user is still commenting then.
+// The dialog, or the chat panel, in which something with its own key (a comment box) was the last control
+// the user went to. The focus falls from there to the dialog itself or to the body when Send is disabled,
+// when a reply box closes, and when Radix restores it after a node is removed. The user is still commenting then.
 let dialogLeftFromIgnored: Element | null = null;
 
-const handleFocusIn = ({ target }: FocusEvent) => {
-  // A popover, such as the emoji picker of the comment box, belongs to whatever opened it.
-  if (!(target instanceof Element) || target.matches(DIALOG) || target.closest('[data-side]')) return;
-  dialogLeftFromIgnored = target.closest(IGNORED) && target.closest(DIALOG);
+const rememberControl = ({ target }: Event) => {
+  if (!(target instanceof Element)) return;
+  const control = target.closest('button, a, input, textarea, select, label, [contenteditable="true"], [tabindex]');
+  // The dialog itself is where the focus falls to. A popover, such as the emoji picker of the comment box,
+  // belongs to whatever opened it.
+  if (!control || control.matches(DIALOG) || control.closest('[data-side]')) return;
+  dialogLeftFromIgnored = control.closest(IGNORED) && control.closest(DIALOG);
 };
 
 const findSubmitButton = (target: EventTarget | null) => {
   if (!(target instanceof Element) || target.closest(IGNORED)) return null;
   const dialog = findTopDialog();
-  if ((target === document.body || target === dialog) && dialog === dialogLeftFromIgnored) return null;
+  if (target === dialog && dialog === dialogLeftFromIgnored) return null;
+  if (target === document.body && dialogLeftFromIgnored?.isConnected) return null;
   // The browser moves focus to the body when the focused element is disabled or removed. Anywhere else
   // outside the dialog (a popover, the chat panel) the key belongs to whatever has the focus.
   const focusInDialog = target === document.body || target.closest(DIALOG) === dialog;
@@ -75,5 +79,7 @@ const handleKeyDown = (event: KeyboardEvent) => {
 // Capturing on the document runs before the handlers of React and of the markdown editor.
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', handleKeyDown, true);
-  document.addEventListener('focusin', handleFocusIn, true);
+  document.addEventListener('focusin', rememberControl, true);
+  // Safari does not focus a button, a checkbox or a radio on a click.
+  document.addEventListener('pointerdown', rememberControl, true);
 }
