@@ -31,7 +31,17 @@ const conversationId = '019435a6-8be3-7d28-a5f2-b05f03f76455';
 
 const makeClient = () => {
   const handlers = new Map<string, ((...args: unknown[]) => void)[]>();
+  // The rooms the user's override push rules mute.
+  const muted = new Set<string>();
   return {
+    muted,
+    pushRules: {
+      global: {
+        get override() {
+          return [...muted].map(roomId => ({ rule_id: roomId, default: false, enabled: true, actions: [] }));
+        },
+      },
+    },
     getUserId: () => `@me:${HS}`,
     isInitialSyncComplete: () => true,
     on: (name: string, handler: (...args: unknown[]) => void) => {
@@ -45,16 +55,13 @@ const makeClient = () => {
 };
 
 const makeRoom = ({
-  tags = {},
   membership = 'join',
   spaceParent = false,
 }: {
-  tags?: Record<string, object>;
   membership?: string;
   spaceParent?: boolean;
 } = {}) => ({
   roomId: `!${conversationId}:${HS}`,
-  tags,
   getMyMembership: () => membership,
   currentState: {
     getStateEvents: (type: string) =>
@@ -120,7 +127,8 @@ describe('useSyncChatSound with the chat closed', () => {
     harness.platformRoles = ['feature-beta-tester'];
     const client = mountWithChatClosed();
 
-    const muted = makeRoom({ tags: { 'io.alkemio.muted': {} } });
+    const muted = makeRoom();
+    client.muted.add(muted.roomId);
     client.emit('Room.timeline', message, muted, false, false, live);
     client.emit('Room.timeline', callStarted, muted, false, false, live);
 
