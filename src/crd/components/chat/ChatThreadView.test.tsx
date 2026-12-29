@@ -139,11 +139,12 @@ describe('ChatThreadView — composer', () => {
     expect(screen.getByRole('textbox')).toHaveFocus();
   });
 
-  test('Escape cancels a recording from anywhere in the thread, and from nowhere else on the page', () => {
+  test('Escape cancels a recording from anywhere but a text field elsewhere on the page', () => {
     const voiceRecording = { startedAt: NOW.getTime(), onCancel: vi.fn(), onSend: vi.fn() };
     render(
       <>
         <input aria-label="elsewhere" />
+        <button type="button">Chat options</button>
         <ChatThreadView
           messages={[msg(at(14, 9, 0))]}
           messagesLoading={false}
@@ -155,8 +156,11 @@ describe('ChatThreadView — composer', () => {
     // `fireEvent` answers false when the key was claimed. After a click on plain text the body has the focus.
     expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(false);
     expect(voiceRecording.onCancel).toHaveBeenCalledTimes(1);
+    // The panel's header holds the focus after one of its menus closes.
+    expect(fireEvent.keyDown(screen.getByRole('button', { name: 'Chat options' }), { key: 'Escape' })).toBe(false);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(2);
     expect(fireEvent.keyDown(screen.getByLabelText('elsewhere'), { key: 'Escape' })).toBe(true);
-    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(1);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(2);
   });
 
   test('a recording that ends while the user works elsewhere leaves their focus alone', () => {

@@ -155,7 +155,6 @@ export function ChatThreadView({
   voiceRecording,
 }: ChatThreadViewProps) {
   const { t } = useTranslation('crd-chat');
-  const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   // Whether the reader is at the latest message; only then does the thread follow new content.
@@ -235,13 +234,13 @@ export function ChatThreadView({
       if (document.activeElement === document.body) focusComposer();
     };
   }, [isRecording]);
-  // On document, because a click on plain text leaves the focus on the body. It runs before the panel's own
+  // On document, because a click in the chat takes the focus off the bar. It runs before the panel's own
   // Escape, which would step back or close and lose the recording.
   useEffect(() => {
     if (!onCancelRecording) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as Node;
-      if (target !== document.body && !rootRef.current?.contains(target)) return;
+      // The chat has no text field while it records: one that holds the focus is elsewhere on the page.
+      if ((event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return;
       if (claimEscape(event)) onCancelRecording();
     };
     document.addEventListener('keydown', handleKeyDown);
@@ -340,7 +339,7 @@ export function ChatThreadView({
   const runFlags = computeMessageRunFlags(messages, conversation?.isGroup ?? false);
 
   return (
-    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* One place for every loading state: a bar under the panel header, over the scroller, so it never moves the messages. */}
         {messagesLoading && (

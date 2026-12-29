@@ -187,7 +187,14 @@ export function ConversationThread({
       onRemoveAttachment={files.removeAttachment}
       attachmentError={files.error}
       acceptMimeTypes={files.accept}
-      onStartVoiceMessage={voice.supported ? voice.start : undefined}
+      onStartVoiceMessage={
+        voice.supported
+          ? () => {
+              files.clearError();
+              void voice.start();
+            }
+          : undefined
+      }
       voiceRecording={
         voice.startedAt === undefined
           ? undefined

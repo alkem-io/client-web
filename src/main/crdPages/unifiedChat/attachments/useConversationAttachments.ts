@@ -202,6 +202,7 @@ export function useConversationAttachments(
 
   const reportMicUnavailable = () =>
     setDraft(previous => ({ ...previous, error: t('comments.attachments.micUnavailable') }));
+  const clearError = () => setDraft(previous => ({ ...previous, error: undefined }));
 
   return {
     enabled,
@@ -214,5 +215,6 @@ export function useConversationAttachments(
     send,
     sendVoice,
     reportMicUnavailable,
+    clearError,
   };
 }

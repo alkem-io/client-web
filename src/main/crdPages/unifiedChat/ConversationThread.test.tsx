@@ -704,6 +704,11 @@ describe('voice messages', () => {
     await startRecording();
     expect(renderedView().attachmentError).toBe('comments.attachments.micUnavailable');
 
+    // Trying again starts clean: the line does not outlive a recording that then works.
+    getUserMedia.mockReturnValueOnce(new Promise(() => {}));
+    await startRecording();
+    expect(renderedView().attachmentError).toBeUndefined();
+
     act(() => renderedView().onAttachFiles([new File(['text'], 'notes.txt', { type: 'text/plain' })]));
     expect(renderedView().attachmentError).toBe('comments.attachments.errorUnsupportedType');
   });
