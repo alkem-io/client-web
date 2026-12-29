@@ -1058,6 +1058,7 @@
     "cantComment": "Du hast keine Berechtigung, hier zu kommentieren, antworten oder reagieren.",
     "attachments": {
       "attach": "Dateien anhängen",
+      "recordVoice": "Sprachnachricht aufnehmen",
       "addImage": "Bild hinzufügen",
       "dropHint": "Dateien zum Anhängen hier ablegen",
       "stagedListLabel": "Zu sendende Dateien",

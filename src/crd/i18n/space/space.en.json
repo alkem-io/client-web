@@ -1058,6 +1058,7 @@
     "cantComment": "You don't have permission to comment, reply or react here.",
     "attachments": {
       "attach": "Attach files",
+      "recordVoice": "Record a voice message",
       "addImage": "Add image",
       "dropHint": "Drop files to attach",
       "stagedListLabel": "Files to send",

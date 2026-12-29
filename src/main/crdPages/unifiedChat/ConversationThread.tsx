@@ -7,6 +7,7 @@ import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsCo
 import { editDraftOf } from '@/main/userMessaging/matrix/messageEdit';
 import { type SendEvent, useConversationAttachments } from './attachments/useConversationAttachments';
 import { useConversationStorageConfig } from './attachments/useConversationStorageConfig';
+import { useVoiceMessage } from './useVoiceMessage';
 
 type Props = Omit<
   ComponentProps<typeof ChatThreadView>,
@@ -71,6 +72,12 @@ export function ConversationThread({
     attachmentsAllowed ? storageConfig : undefined,
     roomId ? { roomID: roomId } : undefined
   );
+  const voice = useVoiceMessage({
+    onRecorded: (file, meta) => {
+      void files.sendVoice(file, meta, sendEvent);
+    },
+    onUnavailable: files.reportMicUnavailable,
+  });
   const [replyToEventId, setReplyToEventId] = useState<string>();
   // Counts the reader's own choices of what to reply to, cancelling included.
   const replyChoices = useRef(0);
@@ -145,7 +152,8 @@ export function ConversationThread({
       }
       replyTarget={replyTarget}
       onCancelReply={() => chooseReply(undefined)}
-      onEdit={replyEnabled ? chooseEdit : undefined}
+      // Not while recording: an open edit hides the line that says a voice message failed to send.
+      onEdit={replyEnabled && voice.startedAt === undefined ? chooseEdit : undefined}
       editTarget={editTarget}
       onCancelEdit={leaveEdit}
       draft={editTarget ? editing?.text : getDraft(conversationId)}
@@ -179,6 +187,12 @@ export function ConversationThread({
       onRemoveAttachment={files.removeAttachment}
       attachmentError={files.error}
       acceptMimeTypes={files.accept}
+      onStartVoiceMessage={voice.supported ? voice.start : undefined}
+      voiceRecording={
+        voice.startedAt === undefined
+          ? undefined
+          : { startedAt: voice.startedAt, onCancel: voice.cancel, onSend: voice.finish }
+      }
     />
   );
 }

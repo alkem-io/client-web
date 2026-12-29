@@ -1058,6 +1058,7 @@
     "cantComment": "Je hebt geen toestemming om hier te reageren, antwoorden of een reactie te geven.",
     "attachments": {
       "attach": "Bestanden toevoegen",
+      "recordVoice": "Een spraakbericht opnemen",
       "addImage": "Afbeelding toevoegen",
       "dropHint": "Laat los om bestanden toe te voegen",
       "stagedListLabel": "Te versturen bestanden",

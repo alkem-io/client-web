@@ -15,6 +15,7 @@ import { ChatMessageBubble } from './ChatMessageBubble';
 import { type ChatTimeFormat, createChatTimeFormat } from './chatTime';
 import { computeMessageRunFlags, type MessageRunFlags } from './messageRuns';
 import type { ChatMessage, ChatThreadHeader } from './types';
+import { VoiceRecordingBar } from './VoiceRecordingBar';
 
 type ChatThreadViewProps = {
   conversation?: ChatThreadHeader;
@@ -81,6 +82,10 @@ type ChatThreadViewProps = {
   onRemoveAttachment?: (id: string) => void;
   attachmentError?: string;
   acceptMimeTypes?: string;
+  /** Voice messages can be recorded: the composer offers the microphone beside its attach control. */
+  onStartVoiceMessage?: () => void;
+  /** A voice message is being recorded: its bar takes the composer's place. */
+  voiceRecording?: { startedAt: number; onCancel: () => void; onSend: () => void };
 };
 
 /** How close to the bottom still counts as reading the latest message. */
@@ -146,6 +151,8 @@ export function ChatThreadView({
   onRemoveAttachment,
   attachmentError,
   acceptMimeTypes,
+  onStartVoiceMessage,
+  voiceRecording,
 }: ChatThreadViewProps) {
   const { t } = useTranslation('crd-chat');
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -217,6 +224,12 @@ export function ChatThreadView({
     onCancelEdit?.();
     focusComposer();
   };
+
+  // The recording bar held the focus: it goes back to the composer that replaces it.
+  const isRecording = voiceRecording !== undefined;
+  useEffect(() => {
+    if (isRecording) return focusComposer;
+  }, [isRecording]);
 
   // Confined to the thread's own scroller, like `jumpToLatest`. False when the message is not shown.
   const scrollToMessage = (id: string) => {
@@ -395,10 +408,11 @@ export function ChatThreadView({
         <div
           ref={composerRef}
           className="shrink-0 border-t border-border p-2"
-          // Escape drops the edit or the reply before it reaches the panel, which would otherwise step back or close.
+          // Escape drops the recording, the edit or the reply before it reaches the panel, which would otherwise step back or close.
           onKeyDown={event => {
-            if (!(editTarget || replyTarget) || !claimEscape(event.nativeEvent)) return;
-            if (editTarget) onCancelEdit?.();
+            if (!(voiceRecording || editTarget || replyTarget) || !claimEscape(event.nativeEvent)) return;
+            if (voiceRecording) voiceRecording.onCancel();
+            else if (editTarget) onCancelEdit?.();
             else onCancelReply?.();
           }}
         >
@@ -452,28 +466,41 @@ export function ChatThreadView({
               </button>
             </div>
           )}
-          <CommentInput
-            currentUser={currentUser}
-            // Sending takes the reader to their message, wherever they were reading; an edit stays where it is.
-            onSubmit={content => {
-              if (!editTarget) jumpToLatest();
-              onSendMessage(content);
-            }}
-            disabled={isSending || isAwaitingGuidanceResponse}
-            refocusAfterSubmit={true}
-            placeholder={t('thread.messagePlaceholder')}
-            value={draft}
-            onValueChange={onDraftChange}
-            mentionSearch={mentionSearch}
-            submitLabel={editTarget ? t('edit.save') : undefined}
-            mentionUnresolved={mentionUnresolved}
-            attachmentsEnabled={attachmentsEnabled && !editTarget}
-            attachments={attachments}
-            onAttachFiles={onAttachFiles}
-            onRemoveAttachment={onRemoveAttachment}
-            attachmentError={attachmentError}
-            acceptMimeTypes={acceptMimeTypes}
-          />
+          {voiceRecording ? (
+            <VoiceRecordingBar
+              startedAt={voiceRecording.startedAt}
+              onCancel={voiceRecording.onCancel}
+              // Sending takes the reader to their message, as the composer's own send does.
+              onSend={() => {
+                jumpToLatest();
+                voiceRecording.onSend();
+              }}
+            />
+          ) : (
+            <CommentInput
+              currentUser={currentUser}
+              // Sending takes the reader to their message, wherever they were reading; an edit stays where it is.
+              onSubmit={content => {
+                if (!editTarget) jumpToLatest();
+                onSendMessage(content);
+              }}
+              disabled={isSending || isAwaitingGuidanceResponse}
+              refocusAfterSubmit={true}
+              placeholder={t('thread.messagePlaceholder')}
+              value={draft}
+              onValueChange={onDraftChange}
+              mentionSearch={mentionSearch}
+              submitLabel={editTarget ? t('edit.save') : undefined}
+              mentionUnresolved={mentionUnresolved}
+              attachmentsEnabled={attachmentsEnabled && !editTarget}
+              attachments={attachments}
+              onAttachFiles={onAttachFiles}
+              onRemoveAttachment={onRemoveAttachment}
+              attachmentError={attachmentError}
+              acceptMimeTypes={acceptMimeTypes}
+              onStartVoiceMessage={onStartVoiceMessage}
+            />
+          )}
         </div>
       )}
     </div>

@@ -95,6 +95,49 @@ describe('ChatThreadView — composer', () => {
     expect(box).toHaveAttribute('placeholder', 'thread.messagePlaceholder');
     expect(box).toHaveAccessibleName('thread.messagePlaceholder');
   });
+
+  test('shows the recording bar in place of the composer while recording', () => {
+    const onStartVoiceMessage = vi.fn();
+    const onCancelReply = vi.fn();
+    const voiceRecording = { startedAt: NOW.getTime(), onCancel: vi.fn(), onSend: vi.fn() };
+    const target = msg(at(14, 9, 0), { isOwn: true });
+    const props = {
+      messages: [target],
+      messagesLoading: false,
+      onSendMessage: vi.fn(),
+      attachmentsEnabled: true,
+      onStartVoiceMessage,
+      onCancelReply,
+    };
+    const { rerender } = render(<ChatThreadView {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'comments.attachments.recordVoice' }));
+    expect(onStartVoiceMessage).toHaveBeenCalledTimes(1);
+
+    rerender(<ChatThreadView {...props} editTarget={target} />);
+    expect(screen.queryByRole('button', { name: 'comments.attachments.recordVoice' })).not.toBeInTheDocument();
+
+    const pressEscapeOnBar = () => {
+      const escapeKey = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      act(() => {
+        screen.getByRole('button', { name: 'voice.send' }).dispatchEvent(escapeKey);
+      });
+      expect(escapeKey.defaultPrevented).toBe(true);
+    };
+    rerender(<ChatThreadView {...props} voiceRecording={voiceRecording} />);
+    expect(screen.getByRole('button', { name: 'voice.cancel' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    pressEscapeOnBar();
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(1);
+
+    rerender(<ChatThreadView {...props} voiceRecording={voiceRecording} replyTarget={target} />);
+    pressEscapeOnBar();
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(2);
+    expect(onCancelReply).not.toHaveBeenCalled();
+
+    rerender(<ChatThreadView {...props} />);
+    expect(screen.queryByRole('button', { name: 'voice.send' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
 });
 
 describe('ChatThreadView — date separators and times', () => {

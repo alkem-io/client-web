@@ -5,6 +5,7 @@ import {
   Image as ImageIcon,
   ImagePlus,
   Loader2,
+  Mic,
   Paperclip,
   Send,
   Smile,
@@ -111,6 +112,8 @@ type CommentInputProps = {
    * accepted types still come from `acceptMimeTypes`.
    */
   imagesOnly?: boolean;
+  /** Starts recording a voice message: a microphone button sits beside the attach button when set. */
+  onStartVoiceMessage?: () => void;
   /** Names the send button and shows a check on it, for a composer that saves rather than sends. */
   submitLabel?: string;
 };
@@ -205,6 +208,7 @@ export function CommentInput({
   attachmentError,
   acceptMimeTypes,
   imagesOnly = false,
+  onStartVoiceMessage,
   submitLabel,
 }: CommentInputProps) {
   const { t } = useTranslation('crd-space');
@@ -639,6 +643,19 @@ export function CommentInput({
                 >
                   <AttachIcon className="h-3.5 w-3.5 md:h-4 md:w-4" aria-hidden="true" />
                 </Button>
+                {onStartVoiceMessage && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 text-muted-foreground hover:text-foreground md:h-7 md:w-7"
+                    disabled={disabled}
+                    onClick={onStartVoiceMessage}
+                    aria-label={t('comments.attachments.recordVoice')}
+                  >
+                    <Mic className="h-3.5 w-3.5 md:h-4 md:w-4" aria-hidden="true" />
+                  </Button>
+                )}
               </>
             )}
             {mentionsEnabled && (

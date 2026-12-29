@@ -226,5 +226,10 @@
     "showOnlineOn": "An: Personen, mit denen du chattest, sehen, wann du online bist, und deinen Status.",
     "showOnlineOff": "Aus: Andere sehen weder, dass du online bist, noch deinen Status, und du siehst ihren nicht.",
     "showOnlineSaveError": "Deine Online-Einstellung konnte nicht gespeichert werden. Bitte versuche es erneut."
+  },
+  "voice": {
+    "recording": "Sprachnachricht wird aufgenommen",
+    "cancel": "Abbrechen",
+    "send": "Sprachnachricht senden"
   }
 }

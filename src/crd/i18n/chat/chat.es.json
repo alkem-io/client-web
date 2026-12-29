@@ -226,5 +226,10 @@
     "showOnlineOn": "Activado: las personas con las que chateas ven cuándo estás en línea y tu estado.",
     "showOnlineOff": "Desactivado: nadie ve que estás en línea ni tu estado, y tú no ves los de los demás.",
     "showOnlineSaveError": "No pudimos guardar tu ajuste de presencia. Inténtalo de nuevo."
+  },
+  "voice": {
+    "recording": "Grabando mensaje de voz",
+    "cancel": "Cancelar",
+    "send": "Enviar mensaje de voz"
   }
 }

@@ -8,6 +8,7 @@ import {
 } from '@/crd/components/callout/CalloutMediaGalleryCarousel';
 import { formatBytes } from '@/crd/lib/formatBytes';
 import { cn } from '@/crd/lib/utils';
+import { formatVoiceDuration } from '@/crd/lib/voice';
 import { Dialog, DialogContent, DialogTitle } from '@/crd/primitives/dialog';
 import { MAX_WAVEFORM_VALUE, type MessageAttachment } from './types';
 
@@ -375,11 +376,6 @@ const barsOf = (waveform: number[]): number[] =>
     return Math.max(0, ...waveform.slice(start, end));
   });
 
-const formatDuration = (ms: number) => {
-  const seconds = Math.floor(ms / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-};
-
 function AttachmentVoice({
   attachment,
   voice,
@@ -413,7 +409,9 @@ function AttachmentVoice({
           ))}
         </div>
         {voice.durationMs !== undefined && (
-          <span className="text-caption tabular-nums text-muted-foreground">{formatDuration(voice.durationMs)}</span>
+          <span className="text-caption tabular-nums text-muted-foreground">
+            {formatVoiceDuration(voice.durationMs)}
+          </span>
         )}
       </div>
       {/* biome-ignore lint/a11y/useMediaCaption: no caption track is available for voice messages */}

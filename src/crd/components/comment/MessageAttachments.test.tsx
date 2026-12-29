@@ -561,6 +561,39 @@ describe('voice messages', () => {
     expect(onLoadError).not.toHaveBeenCalled();
   });
 
+  test.each(['audio/ogg', 'video/webm'])('plays a voice message the chat loads as a blob (%s)', async mimeType => {
+    const blob = new Blob(['voice'], { type: mimeType });
+    const url = 'blob:https://app.example/voice';
+    const create = URL.createObjectURL;
+    const cleanup = URL.revokeObjectURL;
+    const objectURL = vi.fn().mockReturnValue(url);
+    URL.createObjectURL = objectURL;
+    URL.revokeObjectURL = vi.fn();
+    try {
+      const load = vi.fn().mockResolvedValue(blob);
+      const { container } = render(
+        <MessageAttachments attachments={[{ ...voiceMsg, mimeType, url: undefined, load }]} />
+      );
+      const player = await screen.findByLabelText('Voice message');
+      expect(player.tagName).toBe('AUDIO');
+      expect(player).toHaveAttribute('src', url);
+      expect(objectURL.mock.calls[0][0]).toBe(blob);
+      expect(container.querySelector('video')).toBeNull();
+    } finally {
+      URL.createObjectURL = create;
+      URL.revokeObjectURL = cleanup;
+    }
+  });
+
+  test('shows the unavailable chip when a voice message cannot be loaded', async () => {
+    const load = vi.fn().mockRejectedValue(new Error('gone'));
+    const { container } = render(<MessageAttachments attachments={[{ ...voiceMsg, url: undefined, load }]} />);
+    expect(await screen.findByText('messageAttachments.unavailableNoDownload')).toBeInTheDocument();
+    expect(screen.queryByText('messageAttachments.voiceUnavailableHint')).toBeNull();
+    expect(queryAudio(container)).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
   test('renders non-voice audio as a file chip', () => {
     const mp3: MessageAttachment = { ...file, id: 'att-mp3', displayName: 'song.mp3', mimeType: 'audio/mpeg' };
     const { container } = render(<MessageAttachments attachments={[mp3]} />);
