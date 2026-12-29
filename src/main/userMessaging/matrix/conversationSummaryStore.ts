@@ -11,6 +11,7 @@ import {
   ringingUntil,
 } from './matrixEvents';
 import {
+  CLIENT_ACCOUNT_DATA,
   CLIENT_ROOM,
   CLIENT_SYNC,
   FAVOURITE_TAG,
@@ -19,17 +20,18 @@ import {
   isFavourite,
   isMuted,
   liveEvents,
-  MUTED_TAG,
   nativeEntityId,
   nativeMatrixId,
   notificationCount,
   ownUserId,
+  PUSH_RULES,
   ROOM_LOCAL_ECHO_UPDATED,
   ROOM_REDACTION,
   ROOM_TAGS,
   ROOM_TIMELINE,
   ROOM_TIMELINE_RESET,
   ROOM_UNREAD_NOTIFICATIONS,
+  writeMute,
 } from './matrixRooms';
 
 type RoomSummary = {
@@ -37,7 +39,7 @@ type RoomSummary = {
   readonly unreadCount: number;
   /** The user has pinned the conversation (its room carries their favourite tag). */
   readonly pinned: boolean;
-  /** The user muted the conversation (its room carries their muted tag). */
+  /** The user muted the conversation (their override push rule for its room). */
   readonly muted: boolean;
   readonly mutePending?: boolean;
   /** The ring from someone else still ringing there; only where a ring is an entry. */
@@ -56,7 +58,7 @@ const BATCH_SIZES = [5, 10, 20, 50, 100, 100];
  * Per-conversation latest message, unread count, pin and mute, computed from sync
  * for the rooms some hook currently watches. A room is computed once when
  * first watched (or once its Matrix room appears), then again only when its
- * own timeline changes. The badge follows sync's count; the pin and the mute follow room tags.
+ * own timeline changes. The badge follows sync's count; the pin follows room tags, the mute the push rules.
  */
 class ConversationSummaryStore {
   private readonly watchers = new Map<string, number>();
@@ -68,7 +70,7 @@ class ConversationSummaryStore {
   private readonly dirty = new Set<string>();
   // Rooms that changed while nobody watched them.
   private readonly stale = new Set<string>();
-  // Tag writes in flight, by `${alkemioRoomId} ${tag}`, and whether the room's tags changed meanwhile.
+  // Pin and mute writes in flight, by `${alkemioRoomId} ${field}`, and whether the setting changed on sync meanwhile.
   private readonly tagWrites = new Map<string, boolean>();
   private readonly unreadListeners = new WeakSet<Room>();
   // The rooms where a ring counts as a timeline entry.
@@ -104,24 +106,27 @@ class ConversationSummaryStore {
         this.touchMatrixRoom(room.roomId);
       }) as never
     );
-    // A pin or mute made on any of the user's devices arrives as a tags change on sync.
-    // While the user's own write of a tag is in flight, that write owns its field.
+    // A pin made on any of the user's devices arrives as a tags change on sync, a mute as a push rules change.
+    // While the user's own write of a setting is in flight, that write owns its field.
     client.on(
       ROOM_TAGS as never,
       ((_event: MatrixEvent, room: Room) => {
         const alkemioRoomId = nativeEntityId(room.roomId, '!', this.client);
-        if (!alkemioRoomId) {
+        if (alkemioRoomId) {
+          this.synced(alkemioRoomId, 'pinned', FAVOURITE_TAG in room.tags);
+        }
+      }) as never
+    );
+    client.on(
+      CLIENT_ACCOUNT_DATA as never,
+      ((event: MatrixEvent) => {
+        if (event.getType() !== PUSH_RULES) {
           return;
         }
-        for (const [tag, field] of [
-          [FAVOURITE_TAG, 'pinned'],
-          [MUTED_TAG, 'muted'],
-        ] as const) {
-          const key = `${alkemioRoomId} ${tag}`;
-          if (this.tagWrites.has(key)) {
-            this.tagWrites.set(key, true);
-          } else {
-            this.setTagged(alkemioRoomId, field, tag in room.tags);
+        for (const alkemioRoomId of this.summaries.keys()) {
+          const matrixRoomId = nativeMatrixId(alkemioRoomId, '!', this.client);
+          if (matrixRoomId) {
+            this.synced(alkemioRoomId, 'muted', isMuted(this.client, matrixRoomId));
           }
         }
       }) as never
@@ -196,30 +201,38 @@ class ConversationSummaryStore {
     };
   }
 
-  /** Pins or unpins at once, then writes the user's favourite tag; see `toggleTag`. */
+  /** Pins or unpins at once, then writes the user's favourite tag; see `toggle`. */
   togglePin(alkemioRoomId: string): Promise<void> {
-    return this.toggleTag(alkemioRoomId, FAVOURITE_TAG, 'pinned');
+    return this.toggle(alkemioRoomId, 'pinned', (matrixRoomId, value) =>
+      value
+        ? this.client.setRoomTag(matrixRoomId, FAVOURITE_TAG)
+        : this.client.deleteRoomTag(matrixRoomId, FAVOURITE_TAG)
+    );
   }
 
-  /** Mutes or unmutes at once, then writes the user's muted tag; see `toggleTag`. */
+  /** Mutes or unmutes at once, then writes or deletes the user's override push rule for the room; see `toggle`. */
   toggleMute(alkemioRoomId: string): Promise<void> {
-    return this.toggleTag(alkemioRoomId, MUTED_TAG, 'muted');
+    return this.toggle(alkemioRoomId, 'muted', (matrixRoomId, value) => writeMute(this.client, matrixRoomId, value));
   }
 
   /**
-   * Flips the field at once, then writes or deletes the tag. Rejects, with
-   * the field back as it was, when the room is not known yet or the
-   * write fails. A toggle during a write of the same tag is ignored, so two
-   * writes of it can never reach the homeserver out of order.
+   * Flips the field at once, then writes it. Rejects, with the field back as
+   * it was, when the room is not known yet or the write fails. A toggle during
+   * a write of the same field is ignored, so two writes of it can never reach
+   * the homeserver out of order.
    */
-  private async toggleTag(alkemioRoomId: string, tag: string, field: 'pinned' | 'muted'): Promise<void> {
+  private async toggle(
+    alkemioRoomId: string,
+    field: 'pinned' | 'muted',
+    write: (matrixRoomId: string, value: boolean) => Promise<unknown>
+  ): Promise<void> {
     const matrixRoomId = nativeMatrixId(alkemioRoomId, '!', this.client);
     const room = matrixRoomId ? this.client.getRoom(matrixRoomId) : null;
     const summary = this.summaries.get(alkemioRoomId);
     if (!matrixRoomId || !room || !summary) {
       throw new Error(`No Matrix room for conversation room ${alkemioRoomId}`);
     }
-    const key = `${alkemioRoomId} ${tag}`;
+    const key = `${alkemioRoomId} ${field}`;
     if (this.tagWrites.has(key)) {
       return;
     }
@@ -228,15 +241,26 @@ class ConversationSummaryStore {
     this.setTagged(alkemioRoomId, field, value, field === 'muted' ? true : undefined);
     let settled = value;
     try {
-      await (value ? this.client.setRoomTag(matrixRoomId, tag) : this.client.deleteRoomTag(matrixRoomId, tag));
+      await write(matrixRoomId, value);
     } catch (error) {
-      // Back to the value before this toggle: the room's own tags may not have
-      // caught up with an earlier write yet. Tags that changed meanwhile win.
-      settled = this.tagWrites.get(key) ? tag in room.tags : summary[field];
+      // Back to the value before this toggle: sync may not have caught up with
+      // an earlier write yet. A setting that changed on sync meanwhile wins.
+      const current = field === 'pinned' ? FAVOURITE_TAG in room.tags : isMuted(this.client, matrixRoomId);
+      settled = this.tagWrites.get(key) ? current : summary[field];
       throw error;
     } finally {
       this.tagWrites.delete(key);
       this.setTagged(alkemioRoomId, field, settled, field === 'muted' ? false : undefined);
+    }
+  }
+
+  // A setting arriving on sync: applied, unless the user's own write of it is in flight, which then knows it changed.
+  private synced(alkemioRoomId: string, field: 'pinned' | 'muted', value: boolean): void {
+    const key = `${alkemioRoomId} ${field}`;
+    if (this.tagWrites.has(key)) {
+      this.tagWrites.set(key, true);
+    } else {
+      this.setTagged(alkemioRoomId, field, value);
     }
   }
 
@@ -336,10 +360,10 @@ class ConversationSummaryStore {
         inGroup,
       });
       const unreadCount = notificationCount(room);
-      // An existing pin and mute are kept: tags changes and the user's own toggles own them.
+      // An existing pin and mute are kept: sync changes and the user's own toggles own them.
       const existing = this.summaries.get(alkemioRoomId);
       const pinned = existing?.pinned ?? isFavourite(room);
-      const muted = existing?.muted ?? isMuted(room);
+      const muted = existing?.muted ?? isMuted(this.client, room.roomId);
       const ringing = withRings ? ringingRingOf(loaded, ownUserId(this.client), now) : undefined;
       const ringAt = withRings ? newestRingAt(loaded, ownUserId(this.client)) : undefined;
       this.publish(alkemioRoomId, {

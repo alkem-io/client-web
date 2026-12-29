@@ -25,6 +25,8 @@ type FakeRoom = {
   older?: FakeEvent[];
   notifications: number;
   tags?: Record<string, object>;
+  /** The user's override push rule mutes the room. */
+  muted?: boolean;
 };
 
 // Each /messages call answers with the room as it was when the call was made,
@@ -46,8 +48,19 @@ const makeClient = (rooms: FakeRoom[], delaysMs: number[] = []) => {
   });
   const setRoomTag = vi.fn(async () => ({}));
   const deleteRoomTag = vi.fn(async () => ({}));
+  const addPushRule = vi.fn(async () => ({}));
+  const deletePushRule = vi.fn(async () => ({}));
   const client = {
     getUserId: () => ME,
+    get pushRules() {
+      return {
+        global: {
+          override: rooms
+            .filter(room => room.muted)
+            .map(room => ({ rule_id: room.roomId, default: false, enabled: true, actions: [] })),
+        },
+      };
+    },
     on: (name: string, handler: (...args: unknown[]) => void) => {
       handlers.set(name, [...(handlers.get(name) ?? []), handler]);
     },
@@ -79,11 +92,21 @@ const makeClient = (rooms: FakeRoom[], delaysMs: number[] = []) => {
     createMessagesRequest,
     setRoomTag,
     deleteRoomTag,
+    addPushRule,
+    deletePushRule,
   };
   const emit = (name: string, ...args: unknown[]) => {
     for (const handler of handlers.get(name) ?? []) handler(...args);
   };
-  return { client: client as unknown as MatrixClient, emit, createMessagesRequest, setRoomTag, deleteRoomTag };
+  return {
+    client: client as unknown as MatrixClient,
+    emit,
+    createMessagesRequest,
+    setRoomTag,
+    deleteRoomTag,
+    addPushRule,
+    deletePushRule,
+  };
 };
 
 const text = (eventId: string, body: string, sender = `@other:${HS}`, ts = 1) => ({
@@ -312,8 +335,8 @@ describe('ConversationSummaryStore', () => {
     expect(store.getSnapshot().get(roomAId)).toBe(before.get(roomAId));
   });
 
-  const pinnedRoom = async (tags: Record<string, object> = {}) => {
-    const room: FakeRoom = { roomId: matrixRoom(roomAId), events: [text('$1', 'x')], notifications: 0, tags };
+  const pinnedRoom = async (tags: Record<string, object> = {}, muted = false) => {
+    const room: FakeRoom = { roomId: matrixRoom(roomAId), events: [text('$1', 'x')], notifications: 0, tags, muted };
     const fake = makeClient([room]);
     const store = new ConversationSummaryStore(fake.client);
     store.watch([roomAId]);
@@ -417,8 +440,14 @@ describe('ConversationSummaryStore', () => {
     expect(setRoomTag).not.toHaveBeenCalled();
   });
 
-  const MUTED = 'io.alkemio.muted';
   const muted = (store: ConversationSummaryStore) => store.getSnapshot().get(roomAId)?.muted;
+  // The user's push rules as sync delivers them, after the SDK has taken them in.
+  const pushRulesSync = (emit: (name: string, ...args: unknown[]) => void) =>
+    emit('accountData', { getType: () => 'm.push_rules' });
+  const muteRule = {
+    actions: [],
+    conditions: [{ kind: 'event_match', key: 'room_id', pattern: matrixRoom(roomAId) }],
+  };
   const held = () => {
     let settle: { resolve: () => void; reject: (error: Error) => void } = { resolve: () => {}, reject: () => {} };
     const promise = new Promise<object>((resolve, reject) => {
@@ -427,22 +456,23 @@ describe('ConversationSummaryStore', () => {
     return { promise, ...settle };
   };
 
-  it('toggleMute mutes at once and writes the muted tag; unmute deletes it', async () => {
-    const { store, setRoomTag, deleteRoomTag } = await pinnedRoom();
+  it("toggleMute mutes at once and writes the room's override push rule, as Element does; unmute deletes it", async () => {
+    const { store, addPushRule, deletePushRule, setRoomTag } = await pinnedRoom();
 
     const write = store.toggleMute(roomAId);
     expect(muted(store)).toBe(true);
     await write;
-    expect(setRoomTag).toHaveBeenCalledWith(matrixRoom(roomAId), MUTED);
+    expect(addPushRule).toHaveBeenCalledWith('global', 'override', matrixRoom(roomAId), muteRule);
 
     await store.toggleMute(roomAId);
     expect(muted(store)).toBe(false);
-    expect(deleteRoomTag).toHaveBeenCalledWith(matrixRoom(roomAId), MUTED);
+    expect(deletePushRule).toHaveBeenCalledWith('global', 'override', matrixRoom(roomAId));
+    expect(setRoomTag).not.toHaveBeenCalled();
   });
 
   it('toggleMute takes the mute back and rejects when the homeserver refuses the write', async () => {
-    const { store, setRoomTag } = await pinnedRoom();
-    setRoomTag.mockRejectedValueOnce(new Error('M_FORBIDDEN'));
+    const { store, addPushRule } = await pinnedRoom();
+    addPushRule.mockRejectedValueOnce(new Error('M_FORBIDDEN'));
 
     await expect(store.toggleMute(roomAId)).rejects.toThrow('M_FORBIDDEN');
 
@@ -451,50 +481,58 @@ describe('ConversationSummaryStore', () => {
   });
 
   it('toggleMute ignores a second toggle while a mute write is in flight', async () => {
-    const { store, setRoomTag, deleteRoomTag } = await pinnedRoom();
+    const { store, addPushRule, deletePushRule } = await pinnedRoom();
     const write = held();
-    setRoomTag.mockReturnValueOnce(write.promise);
+    addPushRule.mockReturnValueOnce(write.promise);
 
     const first = store.toggleMute(roomAId);
     await store.toggleMute(roomAId);
 
     expect(store.getSnapshot().get(roomAId)).toMatchObject({ muted: true, mutePending: true });
-    expect(setRoomTag).toHaveBeenCalledOnce();
-    expect(deleteRoomTag).not.toHaveBeenCalled();
+    expect(addPushRule).toHaveBeenCalledOnce();
+    expect(deletePushRule).not.toHaveBeenCalled();
     write.resolve();
     await first;
     expect(store.getSnapshot().get(roomAId)).toMatchObject({ muted: true, mutePending: false });
   });
 
-  it('a tags change on sync sets the mute and leaves the pin, and the other way round', async () => {
+  it('a push rules change on sync sets the mute and leaves the pin; a tags change sets the pin and leaves the mute', async () => {
     const { room, store, emit } = await pinnedRoom();
 
-    room.tags = { [MUTED]: {} };
-    emit('Room.tags', {}, room);
+    room.muted = true;
+    pushRulesSync(emit);
     expect(store.getSnapshot().get(roomAId)).toMatchObject({ muted: true, pinned: false });
 
-    const other = await pinnedRoom({ [MUTED]: {} });
-    other.room.tags = { [MUTED]: {}, 'm.favourite': {} };
+    const other = await pinnedRoom({}, true);
+    other.room.tags = { 'm.favourite': {} };
     other.emit('Room.tags', {}, other.room);
     expect(other.store.getSnapshot().get(roomAId)).toMatchObject({ pinned: true, muted: true });
   });
 
-  it('a room whose tags already hold the mute when first watched is muted (a reload)', async () => {
-    const { store } = await pinnedRoom({ [MUTED]: {} });
+  it('a room tag is not a mute: only the push rule is', async () => {
+    const { room, store, emit } = await pinnedRoom();
+
+    room.tags = { 'io.alkemio.muted': {} };
+    emit('Room.tags', {}, room);
+    expect(muted(store)).toBe(false);
+  });
+
+  it('a room whose override rule already mutes it when first watched is muted (a reload)', async () => {
+    const { store } = await pinnedRoom({}, true);
 
     expect(muted(store)).toBe(true);
     expect(pinned(store)).toBe(false);
   });
 
   it('a mute is written while a pin write is in flight', async () => {
-    const { store, setRoomTag } = await pinnedRoom();
+    const { store, setRoomTag, addPushRule } = await pinnedRoom();
     const pinWrite = held();
     setRoomTag.mockReturnValueOnce(pinWrite.promise);
 
     const pin = store.togglePin(roomAId);
     await store.toggleMute(roomAId);
 
-    expect(setRoomTag).toHaveBeenCalledWith(matrixRoom(roomAId), MUTED);
+    expect(addPushRule).toHaveBeenCalledWith('global', 'override', matrixRoom(roomAId), muteRule);
     expect(store.getSnapshot().get(roomAId)).toMatchObject({ pinned: true, muted: true });
     pinWrite.resolve();
     await pin;
@@ -506,8 +544,8 @@ describe('ConversationSummaryStore', () => {
     setRoomTag.mockReturnValueOnce(pinWrite.promise);
 
     const pin = store.togglePin(roomAId);
-    room.tags = { [MUTED]: {} };
-    emit('Room.tags', {}, room);
+    room.muted = true;
+    pushRulesSync(emit);
 
     expect(store.getSnapshot().get(roomAId)).toMatchObject({ pinned: true, muted: true });
     pinWrite.resolve();
@@ -515,9 +553,9 @@ describe('ConversationSummaryStore', () => {
   });
 
   it('a pin echo during a mute write sets the pin and keeps the pending mute', async () => {
-    const { room, store, emit, setRoomTag } = await pinnedRoom();
+    const { room, store, emit, addPushRule } = await pinnedRoom();
     const muteWrite = held();
-    setRoomTag.mockReturnValueOnce(muteWrite.promise);
+    addPushRule.mockReturnValueOnce(muteWrite.promise);
 
     const mute = store.toggleMute(roomAId);
     room.tags = { 'm.favourite': {} };
@@ -528,24 +566,24 @@ describe('ConversationSummaryStore', () => {
     await mute;
   });
 
-  it('a failed mute write leaves the mute as tags that changed meanwhile give it', async () => {
-    const { room, store, emit, setRoomTag } = await pinnedRoom();
+  it('a failed mute write leaves the mute as push rules that changed meanwhile give it', async () => {
+    const { room, store, emit, addPushRule } = await pinnedRoom();
     const muteWrite = held();
-    setRoomTag.mockReturnValueOnce(muteWrite.promise);
+    addPushRule.mockReturnValueOnce(muteWrite.promise);
 
     const mute = store.toggleMute(roomAId);
-    room.tags = { [MUTED]: {} };
-    emit('Room.tags', {}, room);
+    room.muted = true;
+    pushRulesSync(emit);
     muteWrite.reject(new Error('timeout'));
     await expect(mute).rejects.toThrow();
 
     expect(muted(store)).toBe(true);
   });
 
-  it('a mute survives a recompute before its tag syncs back, and so does an unmute', async () => {
-    const { room, store, emit, setRoomTag, deleteRoomTag } = await pinnedRoom();
+  it('a mute survives a recompute before its push rule syncs back, and so does an unmute', async () => {
+    const { room, store, emit, addPushRule, deletePushRule } = await pinnedRoom();
     const muteWrite = held();
-    setRoomTag.mockReturnValueOnce(muteWrite.promise);
+    addPushRule.mockReturnValueOnce(muteWrite.promise);
 
     const mute = store.toggleMute(roomAId);
     room.events = [...room.events, text('$2', 'y', undefined, 2)];
@@ -555,9 +593,9 @@ describe('ConversationSummaryStore', () => {
     muteWrite.resolve();
     await mute;
 
-    room.tags = { [MUTED]: {} };
+    room.muted = true;
     const unmuteWrite = held();
-    deleteRoomTag.mockReturnValueOnce(unmuteWrite.promise);
+    deletePushRule.mockReturnValueOnce(unmuteWrite.promise);
     const unmute = store.toggleMute(roomAId);
     room.events = [...room.events, text('$3', 'z', undefined, 3)];
     emit('Room.timeline', {}, { roomId: matrixRoom(roomAId) }, false);
