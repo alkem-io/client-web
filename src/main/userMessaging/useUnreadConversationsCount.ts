@@ -5,8 +5,7 @@ import { useIncomingCallRooms } from './calls/incomingCallStore';
 import {
   CLIENT_ROOM,
   CLIENT_SYNC,
-  isConversationRoom,
-  nativeEntityId,
+  joinedConversationId,
   notificationCount,
   ROOM_UNREAD_NOTIFICATIONS,
 } from './matrix/matrixRooms';
@@ -39,8 +38,8 @@ export const useNativeConversationRooms = (isEnabled: boolean) => {
     // the client reference stays the same.
     const updateRooms = () => {
       const rooms = client.getRooms().flatMap(room => {
-        const id = nativeEntityId(room.roomId, '!', client);
-        return id && room.getMyMembership() === 'join' && isConversationRoom(room) ? [{ id, room }] : [];
+        const id = joinedConversationId(room, client);
+        return id ? [{ id, room }] : [];
       });
       setSnapshot({ client, rooms, direct: client.getAccountData('m.direct' as EventType.Direct) });
     };

@@ -12,7 +12,7 @@ import { useUserMessagingContext } from '../UserMessagingContext';
 import { useChatSoundEnabled } from '../useChatSound';
 import { storeFor } from './conversationSummaryStore';
 import { endsRing, isMessageLike } from './matrixEvents';
-import { CLIENT_SYNC, isMuted, ROOM_TAGS, ROOM_TIMELINE } from './matrixRooms';
+import { CLIENT_SYNC, isMuted, joinedConversationId, ROOM_TAGS, ROOM_TIMELINE } from './matrixRooms';
 
 // Sent once by whoever joins an empty call: `ring` for a 1:1 call, `notification` for a group call.
 const CALL_STARTED_EVENT_TYPES = new Set(['org.matrix.msc4075.rtc.notification', 'org.matrix.msc4075.call.notify']);
@@ -120,7 +120,9 @@ export const useSyncChatSound = () => {
       if (!live || toStartOfTimeline || !room || !data?.liveEvent || !(isMessageLike(type) || isCallStarted)) {
         return;
       }
-      const alkemioRoomId = store.alkemioRoomIdFor(room.roomId);
+      // Asked of the room, not of the summary store: the store knows only the conversations a mounted chat panel
+      // watches, and the sound has to play with the panel closed too. A Space's own rooms stay silent.
+      const alkemioRoomId = joinedConversationId(room, client);
       if (!alkemioRoomId || event.isRelation('m.replace')) {
         return;
       }
