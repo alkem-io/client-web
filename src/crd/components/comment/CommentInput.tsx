@@ -426,7 +426,7 @@ export function CommentInput({
   };
 
   return (
-    <div className="flex gap-3">
+    <div className="flex gap-3" data-dialog-submit-ignore="">
       {!hideAvatar && (
         <Avatar className="h-8 w-8 shrink-0">
           {currentUser?.avatarUrl && <AvatarImage src={currentUser.avatarUrl} alt={currentUser.name} />}
