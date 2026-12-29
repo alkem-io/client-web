@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import { Input } from '@/crd/primitives/input';
 import { Label } from '@/crd/primitives/label';
@@ -159,7 +160,7 @@ export const AddHubResourceByUrlForm = ({
         )}
       </div>
       <div className="flex justify-end">
-        <Button type="submit" disabled={submitDisabled}>
+        <Button {...dialogSubmitMarker} type="submit" disabled={submitDisabled}>
           {t('settings.addResourceDialog.url.submit')}
         </Button>
       </div>

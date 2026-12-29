@@ -6,6 +6,7 @@ import { TemplateContentPreview } from '@/crd/components/templates/TemplateConte
 import type { TemplateContent } from '@/crd/components/templates/types';
 import { MarkdownEditor, type MarkdownUploadProps } from '@/crd/forms/markdown/MarkdownEditor';
 import { TagsInput } from '@/crd/forms/tags-input';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import {
@@ -257,7 +258,13 @@ export function CreateSubspaceDialog({
             <Button type="button" variant="ghost" onClick={requestClose} disabled={submitting}>
               {t('subspaces.createDialog.cancel')}
             </Button>
-            <Button type="button" onClick={onSubmit} disabled={!canSubmit || submitting} aria-busy={submitting}>
+            <Button
+              {...dialogSubmitMarker}
+              type="button"
+              onClick={onSubmit}
+              disabled={!canSubmit || submitting}
+              aria-busy={submitting}
+            >
               {submitting ? (
                 <>
                   <Loader2 aria-hidden="true" className="mr-1.5 size-4 animate-spin" />

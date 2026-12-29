@@ -4,6 +4,7 @@ import { enUS } from 'date-fns/locale';
 import { CalendarIcon } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import { Calendar } from '@/crd/primitives/calendar';
 import { Checkbox } from '@/crd/primitives/checkbox';
@@ -180,7 +181,7 @@ function McpApiKeyCreateForm({
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t('user.security.mcpApiKeys.create.cancel')}
             </Button>
-            <Button type="submit" disabled={submitting} aria-busy={submitting}>
+            <Button {...dialogSubmitMarker} type="submit" disabled={submitting} aria-busy={submitting}>
               {submitting
                 ? t('user.security.mcpApiKeys.create.submitting')
                 : t('user.security.mcpApiKeys.create.submit')}

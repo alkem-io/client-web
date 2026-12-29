@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import { Textarea } from '@/crd/primitives/textarea';
 
@@ -102,7 +103,14 @@ export function MessageComposerActions({ composer, onCancel, size = 'default' }:
       <Button type="button" variant="ghost" size={size} onClick={onCancel} disabled={sending}>
         {t('common.messagePopover.cancel')}
       </Button>
-      <Button type="button" size={size} onClick={send} disabled={!isDirty || sending} aria-busy={sending}>
+      <Button
+        {...dialogSubmitMarker}
+        type="button"
+        size={size}
+        onClick={send}
+        disabled={!isDirty || sending}
+        aria-busy={sending}
+      >
         {sending ? t('common.messagePopover.sending') : t('common.messagePopover.send')}
       </Button>
     </>

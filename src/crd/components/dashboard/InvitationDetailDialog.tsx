@@ -2,6 +2,7 @@ import { ArrowLeft, Check, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CollapsibleTagList } from '@/crd/components/common/CollapsibleTagList';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { getInitials } from '@/crd/lib/getInitials';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
@@ -151,6 +152,7 @@ function InvitationDetailDialog({
             {rejectLabel}
           </Button>
           <Button
+            {...dialogSubmitMarker}
             onClick={onAccept}
             disabled={updating || !canAccept}
             aria-busy={accepting}

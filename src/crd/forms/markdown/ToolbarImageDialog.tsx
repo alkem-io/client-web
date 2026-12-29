@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/react';
 import { Image as ImageIcon, Loader2, Upload } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { fileIdFromUrl } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/crd/primitives/dialog';
@@ -159,7 +160,7 @@ export function ToolbarImageDialog({ editor, onImageUpload, attachImageSource, o
           <Button variant="ghost" onClick={() => handleOpenChange(false)} disabled={uploading}>
             {t('editor.cancel')}
           </Button>
-          <Button onClick={handleInsert} disabled={uploading || !src.trim()}>
+          <Button {...dialogSubmitMarker} onClick={handleInsert} disabled={uploading || !src.trim()}>
             {t('editor.insert')}
           </Button>
         </DialogFooter>

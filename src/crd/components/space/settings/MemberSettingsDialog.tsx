@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { GatedAction } from '@/crd/components/common/GatedAction';
 import type { MemberSettingsSubject } from '@/crd/components/space/settings/memberSettingsTypes';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { Checkbox } from '@/crd/primitives/checkbox';
@@ -235,7 +236,13 @@ export function MemberSettingsDialog({
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={saveInFlight}>
             {t('community.memberSettings.footer.cancel')}
           </Button>
-          <Button type="button" onClick={() => void handleSave()} disabled={saveInFlight} aria-busy={saveInFlight}>
+          <Button
+            {...dialogSubmitMarker}
+            type="button"
+            onClick={() => void handleSave()}
+            disabled={saveInFlight}
+            aria-busy={saveInFlight}
+          >
             {saveInFlight && <Loader2 aria-hidden="true" className="mr-1.5 size-4 animate-spin" />}
             {t('community.memberSettings.footer.save')}
           </Button>

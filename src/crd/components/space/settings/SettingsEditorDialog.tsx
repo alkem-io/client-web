@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
 
@@ -76,7 +77,13 @@ export function SettingsEditorDialog({
             <Button type="button" variant="ghost" onClick={requestClose} disabled={saving}>
               {t('dirtyGuard.cancel')}
             </Button>
-            <Button type="button" onClick={() => void handleSave()} disabled={!canSave || saving} aria-busy={saving}>
+            <Button
+              {...dialogSubmitMarker}
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={!canSave || saving}
+              aria-busy={saving}
+            >
               {saving && <Loader2 aria-hidden="true" className="mr-1.5 size-4 animate-spin" />}
               {saving ? t('community.editDialog.saving') : t('community.editDialog.save')}
             </Button>
