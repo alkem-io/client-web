@@ -81,12 +81,23 @@ test('a clicked button gets the focus, and Send posts the comment once', async (
   await expect(page.locator('[data-radix-popper-content-wrapper]')).toBeVisible();
   await page.keyboard.press('Escape');
 
+  // The press itself still does its work: dragging over the title selects it.
+  await field.click();
+  const title = dialog.getByRole('heading', { level: 2 }).first();
+  const at = await title.boundingBox();
+  if (!at) throw new Error('The title of the post is not visible');
+  await page.mouse.move(at.x + 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 150, at.y + at.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect.soft(await page.evaluate(() => String(getSelection()))).toContain('Comment');
+
   await button(boxOf(field), 'Send').click();
   await expect(comment(dialog, 'Sent with a click')).toHaveCount(1);
   await expect(field).toHaveValue('');
 });
 
-test('from the editor of a comment, Tab reaches Save, and a click goes to the other field', async ({ page }) => {
+test('from the editor of a comment, Tab reaches Save and Cancel, and a click goes to the other field', async ({ page }) => {
   const dialog = await openNewPost(page);
   const field = newComment(dialog);
 
@@ -104,6 +115,8 @@ test('from the editor of a comment, Tab reaches Save, and a click goes to the ot
     await reached(button(boxOf(editor), name));
   }
   await shot(page, 'tab-to-save');
+  await page.keyboard.press('Tab');
+  await reached(button(dialog, 'Cancel'));
 
   await editor.click();
   await field.click();
