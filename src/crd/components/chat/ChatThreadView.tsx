@@ -98,14 +98,6 @@ const FOLLOW_THRESHOLD_PX = 80;
 const HIGHLIGHT_MS = 1500;
 
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
-const DIALOG = '[role="dialog"], [role="alertdialog"]';
-
-/** The paste belongs to something else: a field, or a dialog that does not hold the thread. */
-const isElsewhere = (element: Element | null, thread: Element) => {
-  if (element?.closest(EDITABLE)) return true;
-  const dialog = element?.closest(DIALOG);
-  return Boolean(dialog && !dialog.contains(thread));
-};
 
 const bottomOf = (row: HTMLElement) => row.offsetTop + row.offsetHeight;
 
@@ -167,6 +159,7 @@ export function ChatThreadView({
   acceptMimeTypes,
 }: ChatThreadViewProps) {
   const { t } = useTranslation('crd-chat');
+  const threadRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   // Whether the reader is at the latest message; only then does the thread follow new content.
@@ -220,15 +213,20 @@ export function ChatThreadView({
   const composerDisabled = isSending || isAwaitingGuidanceResponse;
   const canAttach = attachmentsEnabled && !editTarget;
 
-  // A paste goes to the focused element, or to the page when nothing has focus, as after
-  // opening a conversation from the list. The composer stops the pastes it takes itself.
+  // Opening a conversation moves the focus into it: the row it was opened from is gone, which would leave the
+  // focus on the page. Not to the composer, which would open the keyboard on a phone. Someone typing elsewhere
+  // when a conversation opens by itself keeps their place.
+  useEffect(() => {
+    if (!document.activeElement?.closest(EDITABLE)) threadRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // While the focus is anywhere in the chat, a pasted file goes to the draft. The composer stops the pastes it
+  // takes itself. The focus decides, not the event's target: that is where the text selection is, which can be
+  // on the page behind.
   const attachPasteOutsideComposer = useEffectEvent((event: ClipboardEvent) => {
-    const composer = composerRef.current;
-    if (!composer || !canAttach || composerDisabled || !onAttachFiles || event.defaultPrevented) return;
-    // The focus is checked too: the whiteboard takes pastes by focus, whatever the event's target,
-    // and marks them handled only later.
-    const target = event.target instanceof Element ? event.target : null;
-    if (isElsewhere(target, composer) || isElsewhere(document.activeElement, composer)) return;
+    if (!onSendMessage || !canAttach || composerDisabled || !onAttachFiles || event.defaultPrevented) return;
+    const chat = threadRef.current?.closest('[role="dialog"]') ?? threadRef.current;
+    if (!chat?.contains(document.activeElement)) return;
     const files = pastedFiles(event.clipboardData);
     if (files.length === 0) return;
     event.preventDefault();
@@ -353,7 +351,7 @@ export function ChatThreadView({
   const runFlags = computeMessageRunFlags(messages, conversation?.isGroup ?? false);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={threadRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* One place for every loading state: a bar under the panel header, over the scroller, so it never moves the messages. */}
         {messagesLoading && (

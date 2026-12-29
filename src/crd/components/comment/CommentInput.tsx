@@ -289,6 +289,8 @@ export function CommentInput({
     // react-mentions pastes text from its own document-level listener.
     event.stopPropagation();
     onAttachFiles?.(files);
+    // The paste may land beside the box, e.g. on the attach button.
+    textareaRef.current?.focus();
   };
 
   const resizeTextarea = () => {

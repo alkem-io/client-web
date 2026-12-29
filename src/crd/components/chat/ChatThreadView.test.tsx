@@ -767,31 +767,48 @@ describe('ChatThreadView — pasting an image outside the composer', () => {
   );
   const composer = () => screen.getByRole('textbox', { name: 'thread.messagePlaceholder', hidden: true });
 
-  test('a paste with nothing focused stages the image once and moves the focus to the composer', () => {
+  test('opening a conversation moves the focus into it, so a paste stages the image once', () => {
     const onAttachFiles = vi.fn();
     render(thread({ onAttachFiles }));
-    expect(document.body).toHaveFocus();
+    expect(document.body).not.toHaveFocus();
+    expect(composer()).not.toHaveFocus();
 
-    expect(paste(document.body)).toBe(false);
+    expect(paste(document.activeElement as Element)).toBe(false);
     expect(onAttachFiles).toHaveBeenCalledExactlyOnceWith([image]);
     expect(composer()).toHaveFocus();
   });
 
-  test('a paste on a message or on a button of the chat stages the image once', () => {
+  test('a conversation that opens while someone types elsewhere does not take the focus', () => {
+    const page = (open: boolean) => (
+      <>
+        <textarea aria-label="comment" />
+        {open && thread()}
+      </>
+    );
+    const { rerender } = render(page(false));
+    const comment = screen.getByRole('textbox', { name: 'comment' });
+    act(() => comment.focus());
+    rerender(page(true));
+    expect(comment).toHaveFocus();
+  });
+
+  test('with the focus on a button of the chat the image is staged, wherever the event lands', () => {
     const onAttachFiles = vi.fn();
     render(
-      <div role="dialog" aria-label="Chat">
-        <button type="button">Back</button>
-        {thread({ onAttachFiles })}
-      </div>
+      <>
+        <p>page text</p>
+        <div role="dialog" aria-label="Chat">
+          <button type="button">Back</button>
+          {thread({ onAttachFiles })}
+        </div>
+      </>
     );
-
+    act(() => screen.getByRole('button', { name: 'Back' }).focus());
     paste(screen.getByText('hello'));
     expect(onAttachFiles).toHaveBeenCalledTimes(1);
 
-    const back = screen.getByRole('button', { name: 'Back' });
-    act(() => back.focus());
-    paste(back);
+    act(() => screen.getByRole('button', { name: 'Back' }).focus());
+    paste(screen.getByText('page text'));
     expect(onAttachFiles).toHaveBeenCalledTimes(2);
   });
 
@@ -806,14 +823,27 @@ describe('ChatThreadView — pasting an image outside the composer', () => {
     expect(onAttachFiles).toHaveBeenCalledExactlyOnceWith([image]);
   });
 
-  test('a paste made in another field, editor or dialog is left alone', () => {
+  test.each([
+    ['plain', undefined],
+    ['mentions', vi.fn()],
+  ])('a paste that lands beside the box in the %s composer moves the focus to the box', (_name, mentionSearch) => {
+    const onAttachFiles = vi.fn();
+    render(thread({ onAttachFiles, mentionSearch }));
+    const attach = screen.getByRole('button', { name: 'comments.attachments.attach' });
+    act(() => attach.focus());
+    paste(attach);
+    expect(onAttachFiles).toHaveBeenCalledExactlyOnceWith([image]);
+    expect(composer()).toHaveFocus();
+  });
+
+  test('with the focus outside the chat the paste is left alone', () => {
     const onAttachFiles = vi.fn();
     render(
       <>
+        <main tabIndex={-1}>
+          <p>page text</p>
+        </main>
         <textarea aria-label="comment" />
-        <div contentEditable={true} suppressContentEditableWarning={true}>
-          <p>memo text</p>
-        </div>
         <div role="dialog" aria-label="Whiteboard">
           <button type="button">canvas</button>
         </div>
@@ -823,13 +853,17 @@ describe('ChatThreadView — pasting an image outside the composer', () => {
       </>
     );
 
-    expect(paste(screen.getByRole('textbox', { name: 'comment' }))).toBe(true);
-    expect(paste(screen.getByText('memo text'))).toBe(true);
-    const canvas = screen.getByRole('button', { name: 'canvas' });
-    expect(paste(canvas)).toBe(true);
-    // The browser may send the paste to the page while the whiteboard has the focus.
-    act(() => canvas.focus());
-    expect(paste(document.body)).toBe(true);
+    for (const element of [
+      screen.getByRole('main'),
+      screen.getByRole('textbox', { name: 'comment' }),
+      screen.getByRole('button', { name: 'canvas' }),
+    ]) {
+      act(() => element.focus());
+      expect(paste(element)).toBe(true);
+      expect(paste(document.body)).toBe(true);
+    }
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(paste(screen.getByText('page text'))).toBe(true);
     expect(onAttachFiles).not.toHaveBeenCalled();
   });
 
