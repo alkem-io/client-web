@@ -3,6 +3,7 @@ import type { ChatCall, ChatListItem, ChatMessage, GroupMember } from '@/crd/com
 import { mentionsAsPlainText } from '@/crd/components/comment/mentionMarkup';
 import type { CommentAuthor, CommentReaction } from '@/crd/components/comment/types';
 import type { RingingRing } from '@/main/userMessaging/matrix/matrixEvents';
+import type { SenderProfile } from '@/main/userMessaging/matrix/toConversationMessage';
 import type { ReplyPreview } from '@/main/userMessaging/matrix/useConversationTimeline';
 import type {
   ConversationMember,
@@ -91,12 +92,14 @@ export const mapMemberToCommentAuthor = (member: ConversationMember): CommentAut
 
 export const mapMembersToGroupMembers = (
   members: ConversationMember[],
-  currentUserId: string | undefined
+  currentUserId: string | undefined,
+  profiles: ReadonlyMap<string, SenderProfile>
 ): GroupMember[] =>
   members.map(member => ({
     id: member.id,
     name: member.displayName,
     avatarUrl: member.avatarUri,
+    profileUrl: profiles.get(member.id)?.url,
     isCurrentUser: member.id === currentUserId,
     presence: member.presence,
     statusMessage: member.statusMessage,

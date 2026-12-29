@@ -188,7 +188,8 @@ describe('the group name field, wired to the group settings', () => {
 
     getContent.mockReturnValue({ state_default: 50, users_default: 0, kick: 50 });
     await act(async () => on.mock.calls.find(([event]) => event === 'RoomState.update')?.[1]());
-    expect(screen.getByLabelText('group.nameLabel')).toHaveAttribute('readonly');
+    expect(screen.queryByLabelText('group.nameLabel')).not.toBeInTheDocument();
+    expect(screen.getByText('Team')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'group.save' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'group.removeMemberAria' })).not.toBeInTheDocument();
   });
@@ -205,18 +206,18 @@ describe('the group name field, wired to the group settings', () => {
   });
 
   test('retains the edited name until it is discarded after rename permission is lost', async () => {
-    const { field, save, type } = await renderName({ displayName: ' Team ' });
+    const { save, type } = await renderName({ displayName: ' Team ' });
     type('New team name');
     await press('stage photo');
 
     getContent.mockReturnValue({ state_default: 50, users_default: 0, events: { 'm.room.avatar': 0 } });
     await act(async () => on.mock.calls.find(([event]) => event === 'RoomState.update')?.[1]());
-    expect(field).toHaveValue('New team name');
-    expect(field).toHaveAttribute('readonly');
+    expect(screen.getByText('New team name')).toBeInTheDocument();
+    expect(screen.queryByLabelText('group.nameLabel')).not.toBeInTheDocument();
     expect(save).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'crd-common:unsavedChanges.discard' }));
-    expect(field).toHaveValue(' Team ');
+    expect(screen.getByText('Team')).toBeInTheDocument();
     expect(save).toBeEnabled();
     await act(async () => save.click());
     expect(client.setRoomName).not.toHaveBeenCalled();
