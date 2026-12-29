@@ -53,10 +53,11 @@ vi.mock('@/main/userMessaging/matrix/matrixRooms', () => ({
   CLIENT_SYNC: 'sync',
   ROOM_UNREAD_NOTIFICATIONS: 'Room.UnreadNotifications',
   notificationCount: () => 0,
-  isConversationRoom: () => true,
   resolveMatrixRoomId: async (_client: unknown, alkemioRoomId: string) => `!${alkemioRoomId}:hs`,
   // The header count lists the joined native rooms: `!<alkemio room id>:<homeserver>`.
   nativeEntityId: (matrixId: string) => matrixId.slice(1, matrixId.indexOf(':')),
+  joinedConversationId: (room: { roomId: string; getMyMembership: () => string }) =>
+    room.getMyMembership() === 'join' ? room.roomId.slice(1, room.roomId.indexOf(':')) : undefined,
 }));
 vi.mock('@/main/userMessaging/matrix/conversationSummaryStore', () => ({
   useConversationSummaries: () => null,

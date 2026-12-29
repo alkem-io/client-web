@@ -93,6 +93,13 @@ const isMuted = (room: Room): boolean => MUTED_TAG in room.tags;
 const isConversationRoom = (room: Room): boolean =>
   !room.currentState.getStateEvents(SPACE_PARENT).some(parent => Array.isArray(parent.getContent().via));
 
+// The Alkemio room id of a direct or group conversation the user is in; undefined for any other room. It reads the
+// room itself, so it holds whether or not the chat panel is open.
+const joinedConversationId = (room: Room, client: MatrixClient): string | undefined => {
+  const id = nativeEntityId(room.roomId, '!', client);
+  return id && room.getMyMembership() === 'join' && isConversationRoom(room) ? id : undefined;
+};
+
 type MatrixHistoryResponse = Awaited<ReturnType<MatrixClient['createMessagesRequest']>>;
 
 const fromRoomEvent = (event: MatrixHistoryResponse['chunk'][number]): RawEvent => ({
@@ -169,6 +176,7 @@ export {
   isConversationRoom,
   isFavourite,
   isMuted,
+  joinedConversationId,
   liveEvents,
   type MatrixHistoryResponse,
   MUTED_TAG,
