@@ -601,6 +601,7 @@ export type CreateSpaceInput = {
   handle?: InputMaybe<Scalars['String']['input']>;
   parent?: InputMaybe<Scalars['UUID']['input']>;
   plan?: InputMaybe<Scalars['UUID']['input']>;
+  status?: InputMaybe<SpaceStatus>;
   template?: InputMaybe<Scalars['UUID']['input']>;
   tutorials?: InputMaybe<Scalars['Boolean']['input']>;
 };
@@ -1783,6 +1784,11 @@ export type NodeEdge = {
 
 export type Notification = {
   __typename?: 'Notification';
+  /**
+   * The first actor the notification names, when the viewer can see it. Read in one batch for the page, and only
+   * when selected.
+   */
+  actor?: Maybe<Actor>;
   category: NotificationCategory;
   createdAt: Scalars['DateTime']['output'];
   id: Scalars['UUID']['output'];
@@ -1792,7 +1798,17 @@ export type Notification = {
   messageText?: Maybe<Scalars['String']['output']>;
   payload: Scalars['JSON']['output'];
   readAt?: Maybe<Scalars['DateTime']['output']>;
+  /**
+   * The first space the notification names, when the viewer can see it. Read in one batch for the page, and only
+   * when selected.
+   */
+  space?: Maybe<Space>;
   state: NotificationState;
+  /**
+   * The first post the notification names, when the viewer can read it. Select its content for an inline poll or
+   * document card. Read in one batch for the page, and only when selected.
+   */
+  subject?: Maybe<Node>;
   type: Scalars['String']['output'];
 };
 
@@ -2246,6 +2262,10 @@ export type Query = {
   myTasks: PostConnection;
   node?: Maybe<Node>;
   notificationRecipients: NotificationRecipientResult;
+  /**
+   * The viewer's retained notifications, newest first. space keeps those whose source is in that space (its own
+   * space, not its subspaces'). states keeps those states; without it, archived notifications are left out.
+   */
   notifications: NotificationConnection;
   plans: Array<Plan>;
   post?: Maybe<Post>;
@@ -2360,6 +2380,8 @@ export type QueryNotificationsArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   categories?: InputMaybe<Array<NotificationCategory>>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  space?: InputMaybe<Scalars['UUID']['input']>;
+  states?: InputMaybe<Array<NotificationState>>;
 };
 
 export type QueryPlansArgs = {
@@ -2692,6 +2714,8 @@ export type Space = Node & {
   id: Scalars['UUID']['output'];
   isContentPublic: Scalars['Boolean']['output'];
   kind: SpaceKind;
+  /** The newest event in the space itself (not its subspaces) that its activity feed shows the reader: visible, less the activity policy's excluded types, on content the reader may open, at any age; null when there is none. */
+  lastActivityAt?: Maybe<Scalars['DateTime']['output']>;
   leads?: Maybe<Array<Actor>>;
   links?: Maybe<Array<Link>>;
   memberCount?: Maybe<Scalars['Int']['output']>;
@@ -2799,6 +2823,12 @@ export const SpaceStatus = {
 } as const;
 
 export type SpaceStatus = (typeof SpaceStatus)[keyof typeof SpaceStatus];
+export type SpaceUnreadCount = {
+  __typename?: 'SpaceUnreadCount';
+  count: Scalars['Int']['output'];
+  spaceId: Scalars['UUID']['output'];
+};
+
 export type SpacesContent = {
   __typename?: 'SpacesContent';
   hasHiddenSpaces: Scalars['Boolean']['output'];
@@ -3000,6 +3030,11 @@ export type TypeCount = {
 export type UnreadCounts = {
   __typename?: 'UnreadCounts';
   byCategory: Array<CategoryCount>;
+  /**
+   * Unread notifications per space their source is in, one entry per space with any, ordered by spaceId.
+   * Notifications about no space count only in notifications and byCategory.
+   */
+  bySpace: Array<SpaceUnreadCount>;
   notifications: Scalars['Int']['output'];
 };
 
