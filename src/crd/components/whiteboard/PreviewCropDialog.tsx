@@ -1,6 +1,7 @@
 import { RotateCcw } from 'lucide-react';
 import { type PointerEvent, useEffect, useRef, useState, type WheelEvent } from 'react';
 import ReactCrop, { type Crop } from 'react-image-crop';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import 'react-image-crop/dist/ReactCrop.css';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/crd/lib/utils';
@@ -248,7 +249,7 @@ export function PreviewCropDialog({
           <Button variant="outline" onClick={onClose}>
             {t('preview.crop.cancel')}
           </Button>
-          <Button onClick={handleConfirm} disabled={!ready}>
+          <Button {...dialogSubmitMarker} onClick={handleConfirm} disabled={!ready}>
             {t('preview.crop.confirm')}
           </Button>
         </DialogFooter>

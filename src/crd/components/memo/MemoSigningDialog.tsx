@@ -13,6 +13,7 @@ import {
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatMachineDateTime } from '@/crd/lib/dateTimeFormat';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import {
@@ -441,7 +442,7 @@ export function MemoSigningDialog(props: MemoSigningDialogProps) {
             {t('memo.close')}
           </Button>
           {isPreview && props.previewUrl && (
-            <Button type="button" onClick={props.onContinue} disabled={stage === 'continuing'}>
+            <Button {...dialogSubmitMarker} type="button" onClick={props.onContinue} disabled={stage === 'continuing'}>
               {stage === 'continuing' ? t('memo.signing.continuing') : t('memo.signing.continue')}
               <ExternalLink aria-hidden="true" />
             </Button>

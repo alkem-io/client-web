@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
 import { AdminFormField } from '@/crd/forms/AdminFormField';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { isValidEmail } from '@/crd/lib/validators';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
@@ -118,7 +119,7 @@ export function ChangeUserEmailDialog({
                 required={true}
                 aria-invalid={Boolean(values.confirmEmail) && !emailsMatch}
               />
-              {Boolean(values.confirmEmail) && !emailsMatch ? (
+              {values.confirmEmail && !emailsMatch ? (
                 <p className="text-caption text-destructive">{t('users.changeEmail.mismatch')}</p>
               ) : null}
             </AdminFormField>
@@ -184,7 +185,13 @@ export function ChangeUserEmailDialog({
             <Button type="button" variant="ghost" onClick={requestClose} disabled={submitting}>
               {t('users.changeEmail.cancel')}
             </Button>
-            <Button type="submit" form="change-email-form" disabled={!canSubmit || submitting} aria-busy={submitting}>
+            <Button
+              {...dialogSubmitMarker}
+              type="submit"
+              form="change-email-form"
+              disabled={!canSubmit || submitting}
+              aria-busy={submitting}
+            >
               {t('users.changeEmail.submit')}
             </Button>
           </div>

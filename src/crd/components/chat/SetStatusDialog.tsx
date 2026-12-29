@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import {
   Dialog,
@@ -96,7 +97,9 @@ export function SetStatusDialog({
                     {t('status.clear')}
                   </Button>
                 )}
-                <Button type="submit">{t('status.save')}</Button>
+                <Button {...dialogSubmitMarker} type="submit">
+                  {t('status.save')}
+                </Button>
               </DialogFooter>
             </form>
           ) : (

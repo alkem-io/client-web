@@ -9,6 +9,7 @@ import { CollaboraTopAlert } from '@/crd/components/collabora/CollaboraTopAlert'
 import { DocumentSigningActions } from '@/crd/components/memo/DocumentSigningActions';
 import { MemoSigningDialog } from '@/crd/components/memo/MemoSigningDialog';
 import { openLabelKey } from '@/crd/lib/collaboraDocumentPreview';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -199,7 +200,7 @@ export function CollaboraFramingEditorOverlay({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('collabora.footer.disconnect.warning.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={recovery.confirm}>
+            <AlertDialogAction {...dialogSubmitMarker} onClick={recovery.confirm}>
               {t(
                 `collabora.footer.disconnect.warning.${recovery.kind}Confirm` as 'collabora.footer.disconnect.warning.reconnectConfirm'
               )}

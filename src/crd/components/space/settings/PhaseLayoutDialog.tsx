@@ -17,6 +17,7 @@ import {
 import { GripVertical, LayoutDashboard } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Checkbox } from '@/crd/primitives/checkbox';
@@ -287,7 +288,7 @@ export function PhaseLayoutDialog({
           <Button type="button" variant="ghost" onClick={handleCancel} disabled={saving}>
             {t('layout.column.phaseLayout.cancel')}
           </Button>
-          <Button type="button" onClick={handleSave} disabled={saving} aria-busy={saving}>
+          <Button {...dialogSubmitMarker} type="button" onClick={handleSave} disabled={saving} aria-busy={saving}>
             {saving ? t('layout.column.phaseLayout.saving') : t('layout.column.phaseLayout.save')}
           </Button>
         </DialogFooter>

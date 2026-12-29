@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import * as yup from 'yup';
 import { ContentUnavailable } from '@/crd/components/common/ContentUnavailable';
 import { MarkdownContent } from '@/crd/components/common/MarkdownContent';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/crd/primitives/dialog';
@@ -225,6 +226,7 @@ export function ApplicationFormDialog({
             {t('apply.cancel')}
           </Button>
           <Button
+            {...dialogSubmitMarker}
             type="button"
             variant="default"
             onClick={handleSubmit}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/crd/primitives/dialog';
@@ -137,6 +138,7 @@ export function OrgAssociateSettingsDialog({
               {t('org.associates.editor.cancel')}
             </Button>
             <Button
+              {...dialogSubmitMarker}
               type="button"
               onClick={() => onSave({ isAssociate, isAdmin, isOwner })}
               disabled={saving}

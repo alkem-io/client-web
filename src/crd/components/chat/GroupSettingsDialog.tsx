@@ -4,6 +4,7 @@ import { type NewTabLinks, opensInNewTab } from '@/crd/components/common/Markdow
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuard';
 import { type ShareUser, UserSelector } from '@/crd/forms/UserSelector';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
@@ -233,6 +234,7 @@ export function GroupSettingsDialog({
                 </Button>
                 {onSave && (
                   <Button
+                    {...dialogSubmitMarker}
                     onClick={() => onSave(name)}
                     disabled={saving || Boolean(nameIssue || onDiscardUnavailableChanges)}
                     aria-busy={saving}
