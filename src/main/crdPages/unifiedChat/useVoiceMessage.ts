@@ -96,15 +96,12 @@ export const useVoiceMessage = ({ onRecorded, onUnavailable }: UseVoiceMessagePa
   const start = async () => {
     if (!format || pending.current || recording.current) return;
     pending.current = true;
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      pending.current = false;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => undefined);
+    pending.current = false;
+    if (!stream) {
       callbacks.current.onUnavailable();
       return;
     }
-    pending.current = false;
     if (disposed.current) {
       stopTracks(stream);
       return;
