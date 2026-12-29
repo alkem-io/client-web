@@ -1064,6 +1064,8 @@
       "removeAttachment": "{{name}} entfernen",
       "uploading": "Wird hochgeladen…",
       "uploadFailed": "Hochladen fehlgeschlagen. Sende erneut, um es noch einmal zu versuchen, oder entferne die Datei.",
+      "voiceUploadFailed": "Die Sprachnachricht konnte nicht hochgeladen werden. Nimm sie erneut auf.",
+      "micUnavailable": "Das Mikrofon ist nicht verfügbar. Prüfe, ob eines angeschlossen ist und ob Alkemio es verwenden darf.",
       "failed": "Hochladen fehlgeschlagen",
       "sendUnconfirmed": "Das Senden wurde nicht bestätigt. Prüfe das Gespräch, bevor du erneut sendest.",
       "errorTooMany_one": "Du kannst nur eine Datei anhängen.",

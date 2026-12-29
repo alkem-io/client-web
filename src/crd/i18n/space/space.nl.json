@@ -1064,6 +1064,8 @@
       "removeAttachment": "{{name}} verwijderen",
       "uploading": "Uploaden…",
       "uploadFailed": "Uploaden mislukt. Verstuur opnieuw om het nogmaals te proberen, of verwijder het bestand.",
+      "voiceUploadFailed": "Het spraakbericht kon niet worden geüpload. Neem het opnieuw op.",
+      "micUnavailable": "De microfoon is niet beschikbaar. Controleer of er een is aangesloten en of Alkemio deze mag gebruiken.",
       "failed": "Uploaden mislukt",
       "sendUnconfirmed": "Verzenden is niet bevestigd. Controleer het gesprek voordat je opnieuw verzendt.",
       "errorTooMany_one": "Je kunt maar één bestand toevoegen.",

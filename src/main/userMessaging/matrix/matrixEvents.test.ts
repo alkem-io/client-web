@@ -8,6 +8,7 @@ import {
   type RawEvent,
   ringingRingOf,
   ringingUntil,
+  voiceKeys,
 } from './matrixEvents';
 
 const HS = 'matrix.alkem.io';
@@ -520,6 +521,28 @@ describe('voice messages', () => {
     for (const container of [null, 'x', 7300, [], undefined]) {
       expect(voiceOf(elementVoice({ 'org.matrix.msc1767.audio': container }))).toEqual({ waveform: [] });
     }
+  });
+
+  it('builds an Element voice event that this client reads back as voice', () => {
+    const keys = voiceKeys({ durationMs: 3200, waveform: [0, 512, 1024] });
+    expect(keys).toEqual({
+      info: { duration: 3200 },
+      'org.matrix.msc1767.audio': { duration: 3200, waveform: [0, 512, 1024] },
+      'org.matrix.msc3245.voice': {},
+    });
+
+    // As the server serves it: a blank body becomes the file name, and `info` gains the stored type and size.
+    const served = {
+      msgtype: 'm.audio',
+      body: 'Voice message.webm',
+      filename: 'Voice message.webm',
+      url: `mxc://${HS}/voice-1`,
+      ...keys,
+      info: { duration: 3200, mimetype: 'video/webm', size: 1234 },
+    };
+    const [message] = projectMessages([event('m.room.message', served)], HS);
+    expect(message.media?.voice).toEqual({ durationMs: 3200, waveform: [0, 512, 1024] });
+    expect(message.media?.displayName).toBe(message.body);
   });
 });
 

@@ -1064,6 +1064,8 @@
       "removeAttachment": "Retirer {{name}}",
       "uploading": "Téléversement…",
       "uploadFailed": "Échec du téléversement. Envoyez à nouveau pour réessayer, ou supprimez le fichier.",
+      "voiceUploadFailed": "Le message vocal n’a pas pu être téléversé. Enregistrez-le à nouveau.",
+      "micUnavailable": "Le microphone n’est pas disponible. Vérifiez qu’un microphone est connecté et qu’Alkemio peut l’utiliser.",
       "failed": "Échec du téléversement",
       "sendUnconfirmed": "L’envoi n’a pas été confirmé. Vérifiez la conversation avant d’envoyer à nouveau.",
       "errorTooMany_one": "Vous ne pouvez joindre qu’un seul fichier.",

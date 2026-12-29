@@ -429,6 +429,34 @@ describe('useConversationView — writes use the native Matrix API', () => {
     );
   });
 
+  it('sends a recorded voice message as an Element voice event', async () => {
+    const { result } = renderHook(() => useConversationView(conversation, null));
+    await act(async () => {
+      expect(
+        await result.current.handleSendMessage('', {
+          externalReference: 'mxc://hs/voice-1',
+          displayName: 'Voice message.webm',
+          mimeType: 'audio/webm',
+          voice: { durationMs: 3200, waveform: [0, 512, 1024] },
+        })
+      ).toBe(true);
+    });
+    expect(sendEventMock).toHaveBeenCalledExactlyOnceWith(
+      '!matrix-room-1',
+      'm.room.message',
+      {
+        msgtype: 'm.audio',
+        body: '',
+        url: 'mxc://hs/voice-1',
+        filename: 'Voice message.webm',
+        info: { duration: 3200 },
+        'org.matrix.msc1767.audio': { duration: 3200, waveform: [0, 512, 1024] },
+        'org.matrix.msc3245.voice': {},
+      },
+      'txn-1'
+    );
+  });
+
   it('resolves only after Matrix accepts the event, and keeps isSending true meanwhile', async () => {
     let accept: (value: { event_id: string }) => void = () => {};
     sendEventMock.mockImplementationOnce(() => new Promise(resolve => (accept = resolve)));

@@ -570,3 +570,104 @@ describe('composer options', () => {
     expect(result.current.attachments).toHaveLength(0);
   });
 });
+
+describe('voice recordings', () => {
+  const voice = { durationMs: 3200, waveform: [0, 512, 1024] };
+  const recording = () => file('Voice message.webm', 'audio/webm');
+
+  beforeEach(() => {
+    mockUpload.mockReset();
+  });
+
+  test('uploads a voice recording and publishes it as a voice attachment', async () => {
+    mockUpload.mockResolvedValue(uploadResult('voice-1'));
+    const sendEvent = vi.fn().mockResolvedValue(true);
+    const recorded = recording();
+    const { result } = renderHook(() => useConversationAttachments(bucketConfig, roomContext));
+    let sending!: Promise<boolean>;
+    act(() => {
+      sending = result.current.sendVoice(recorded, voice, sendEvent);
+    });
+    expect(result.current.isSending).toBe(true);
+    await act(async () => {
+      expect(await sending).toBe(true);
+    });
+    expect(mockUpload).toHaveBeenCalledExactlyOnceWith(
+      'POST',
+      '/upload',
+      { filename: 'Voice message.webm' },
+      recorded,
+      expect.objectContaining({ headers: { 'Content-Type': 'audio/webm' } })
+    );
+    expect(sendEvent).toHaveBeenCalledExactlyOnceWith('', {
+      externalReference: 'mxc://matrix.test/voice-1',
+      displayName: 'Voice message.webm',
+      mimeType: 'audio/webm',
+      voice,
+    });
+    expect(result.current.isSending).toBe(false);
+    expect(result.current.attachments).toHaveLength(0);
+    expect(result.current.error).toBeUndefined();
+  });
+
+  test.each(['a rejected upload', 'a foreign media reference', 'another send in progress'])(
+    'drops a voice recording after a failed upload (%s)',
+    async reason => {
+      const sendEvent = vi.fn();
+      const { result } = renderHook(() => useConversationAttachments(bucketConfig, roomContext));
+      let finishText: (confirmed: boolean) => void = () => {};
+      let sendingText: Promise<boolean> | undefined;
+      if (reason === 'a rejected upload') mockUpload.mockRejectedValue(new Error('HTTP 500'));
+      if (reason === 'a foreign media reference')
+        mockUpload.mockResolvedValue({ content_uri: 'mxc://elsewhere.test/x' });
+      if (reason === 'another send in progress') {
+        act(() => {
+          sendingText = result.current.send('hello', () => new Promise(resolve => (finishText = resolve)), vi.fn());
+        });
+      }
+      await act(async () => {
+        expect(await result.current.sendVoice(recording(), voice, sendEvent)).toBe(false);
+      });
+      expect(mockUpload).toHaveBeenCalledTimes(sendingText ? 0 : 1);
+      await act(async () => {
+        finishText(true);
+        await sendingText;
+      });
+      expect(sendEvent).not.toHaveBeenCalled();
+      expect(result.current.error).toBe('comments.attachments.voiceUploadFailed');
+      expect(result.current.attachments).toHaveLength(0);
+    }
+  );
+
+  test('drops a voice recording silently once uploads are off', async () => {
+    const sendEvent = vi.fn();
+    const { result } = renderHook(() => useConversationAttachments({ ...bucketConfig, canUpload: false }, roomContext));
+    await act(async () => {
+      expect(await result.current.sendVoice(recording(), voice, sendEvent)).toBe(false);
+    });
+    expect(mockUpload).not.toHaveBeenCalled();
+    expect(sendEvent).not.toHaveBeenCalled();
+    expect(result.current.error).toBeUndefined();
+  });
+
+  test('drops a voice recording after an unconfirmed send', async () => {
+    mockUpload.mockResolvedValue(uploadResult('voice-1'));
+    const { result } = renderHook(() => useConversationAttachments(bucketConfig, roomContext));
+    await act(async () => {
+      expect(await result.current.sendVoice(recording(), voice, vi.fn().mockResolvedValue(false))).toBe(false);
+    });
+    expect(result.current.error).toBe('comments.attachments.sendUnconfirmed');
+    expect(result.current.attachments).toHaveLength(0);
+  });
+
+  test('shows the microphone error until the next composer action', () => {
+    const { result } = renderHook(() => useConversationAttachments(bucketConfig, roomContext));
+    act(() => result.current.reportMicUnavailable());
+    expect(result.current.error).toBe('comments.attachments.micUnavailable');
+    act(() => result.current.attachFiles([file('a.pdf', 'application/pdf')]));
+    expect(result.current.error).toBe('comments.attachments.errorUnsupportedType');
+    act(() => result.current.reportMicUnavailable());
+    act(() => result.current.attachFiles([file('a.png')]));
+    expect(result.current.error).toBeUndefined();
+  });
+});

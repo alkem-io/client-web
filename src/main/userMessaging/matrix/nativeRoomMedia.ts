@@ -2,6 +2,7 @@ import type { MatrixClient } from 'matrix-js-sdk';
 import { Method } from 'matrix-js-sdk/lib/http-api/method';
 import { useEffect, useState } from 'react';
 import { useMatrixClient } from '@/core/matrix/activeClient';
+import type { MessageAttachment } from '@/crd/components/comment/types';
 import { homeserverOf } from './matrixRooms';
 
 const uploadPrefix = '/_matrix/media/v3';
@@ -10,6 +11,8 @@ export type UploadedRoomAttachment = {
   externalReference: string;
   displayName: string;
   mimeType: string;
+  /** Set for a recorded voice message. */
+  voice?: MessageAttachment['voice'];
 };
 
 export function useNativeRoomMediaLimit(enabled: boolean) {
