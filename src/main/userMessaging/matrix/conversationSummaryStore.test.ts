@@ -517,6 +517,56 @@ describe('ConversationSummaryStore', () => {
     expect(store.getSnapshot().get(roomBId)?.muted).toBe(true);
   });
 
+  it('a mute changed on another device while the write is in flight wins once the write is accepted', async () => {
+    const { room, store, emit, addPushRule } = await pinnedRoom();
+    const mute = held();
+    addPushRule.mockReturnValueOnce(mute.promise);
+
+    const write = store.toggleMute(roomAId);
+    room.muted = true; // this write reached the homeserver
+    pushRulesSync(emit);
+    room.muted = false; // then another device unmuted the room
+    pushRulesSync(emit);
+    mute.resolve();
+    await write;
+
+    expect(muted(store)).toBe(false);
+  });
+
+  it('a room shows the mute the next push rules sync gives it, though that sync changes no mute', async () => {
+    const { store, emit, addPushRule } = await pinnedRoom();
+    const mute = held();
+    addPushRule.mockReturnValueOnce(mute.promise);
+
+    const write = store.toggleMute(roomAId);
+    pushRulesSync(emit); // this write reached the homeserver, then another device unmuted the room, both in one sync
+    mute.resolve();
+    await write;
+    expect(muted(store)).toBe(true);
+
+    pushRulesSync(emit);
+    expect(muted(store)).toBe(false);
+  });
+
+  it('an accepted mute stays when a push rules sync changes only another room while it is written', async () => {
+    const roomA: FakeRoom = { roomId: matrixRoom(roomAId), events: [text('$1', 'a')], notifications: 0, tags: {} };
+    const roomB: FakeRoom = { roomId: matrixRoom(roomBId), events: [text('$2', 'b')], notifications: 0, tags: {} };
+    const { client, emit, addPushRule } = makeClient([roomA, roomB]);
+    const store = new ConversationSummaryStore(client);
+    store.watch([roomAId, roomBId]);
+    await vi.waitFor(() => expect(store.getSnapshot().size).toBe(2));
+    const mute = held();
+    addPushRule.mockReturnValueOnce(mute.promise);
+
+    const write = store.toggleMute(roomAId);
+    roomB.muted = true;
+    pushRulesSync(emit); // read before this write reached the homeserver
+    mute.resolve();
+    await write;
+
+    expect(store.getSnapshot().get(roomAId)?.muted).toBe(true);
+  });
+
   it('a push rules change on sync sets the mute and leaves the pin; a tags change sets the pin and leaves the mute', async () => {
     const { room, store, emit } = await pinnedRoom();
 

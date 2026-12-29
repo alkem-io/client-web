@@ -72,7 +72,7 @@ class ConversationSummaryStore {
   private readonly stale = new Set<string>();
   // Pin and mute writes in flight, by `${alkemioRoomId} ${field}`, and whether the setting changed on sync meanwhile.
   private readonly tagWrites = new Map<string, boolean>();
-  // Each room's mute as the push rules last synced showed it: a push rules change touches only the rooms it changed.
+  // Each room's mute as the push rules last synced showed it: a write in flight learns only of a room a sync changed.
   private readonly syncedMutes = new Map<string, boolean>();
   private readonly unreadListeners = new WeakSet<Room>();
   // The rooms where a ring counts as a timeline entry.
@@ -125,11 +125,16 @@ class ConversationSummaryStore {
         if (event.getType() !== PUSH_RULES) {
           return;
         }
-        for (const alkemioRoomId of this.summaries.keys()) {
+        // Otherwise a room shows the mute sync gives it.
+        for (const [alkemioRoomId, summary] of this.summaries) {
           const matrixRoomId = nativeMatrixId(alkemioRoomId, '!', this.client);
-          const muted = matrixRoomId !== undefined && isMuted(this.client, matrixRoomId);
-          if (matrixRoomId && this.syncedMutes.get(alkemioRoomId) !== muted) {
-            this.syncedMutes.set(alkemioRoomId, muted);
+          if (!matrixRoomId) {
+            continue;
+          }
+          const muted = isMuted(this.client, matrixRoomId);
+          const changed = this.syncedMutes.get(alkemioRoomId) !== muted;
+          this.syncedMutes.set(alkemioRoomId, muted);
+          if (changed || (muted !== summary.muted && !this.tagWrites.has(`${alkemioRoomId} muted`))) {
             this.synced(alkemioRoomId, 'muted', muted);
           }
         }
@@ -247,12 +252,14 @@ class ConversationSummaryStore {
     try {
       await write(matrixRoomId, value);
     } catch (error) {
-      // Back to the value before this toggle: sync may not have caught up with
-      // an earlier write yet. A setting that changed on sync meanwhile wins.
-      const current = field === 'pinned' ? FAVOURITE_TAG in room.tags : isMuted(this.client, matrixRoomId);
-      settled = this.tagWrites.get(key) ? current : summary[field];
+      // Back to the value before this toggle: sync may not have caught up with an earlier write yet.
+      settled = summary[field];
       throw error;
     } finally {
+      // A setting that changed on sync meanwhile wins, whether the write was accepted or refused.
+      if (this.tagWrites.get(key)) {
+        settled = field === 'pinned' ? FAVOURITE_TAG in room.tags : isMuted(this.client, matrixRoomId);
+      }
       this.tagWrites.delete(key);
       this.setTagged(alkemioRoomId, field, settled, field === 'muted' ? false : undefined);
     }
