@@ -246,11 +246,7 @@ export function ZoomableImage({ src, original, alt, active, ref, onScaleChange, 
   const zoomed = zoom.scale > 1;
   const fullSource = wantsOriginal ? (typeof original === 'string' ? original : originalBlobUrl) : undefined;
   const transform = `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`;
-  const imageClassName = cn(
-    'pointer-events-none',
-    !gesturing && 'transition-transform duration-150 motion-reduce:transition-none',
-    className
-  );
+  const imageClassName = cn(!gesturing && 'transition-transform duration-150 motion-reduce:transition-none', className);
 
   return (
     <div
