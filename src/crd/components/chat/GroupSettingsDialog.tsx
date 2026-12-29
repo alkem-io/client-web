@@ -95,7 +95,7 @@ export function GroupSettingsDialog({
             <DialogDescription className="sr-only">{t('group.settings')}</DialogDescription>
           </DialogHeader>
 
-          <div className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             {avatarSlot && <div className="flex items-center gap-3">{avatarSlot}</div>}
 
             <div className="flex flex-col gap-1">
