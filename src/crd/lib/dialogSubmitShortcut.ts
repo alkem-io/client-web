@@ -29,7 +29,8 @@ const findTopDialog = () =>
 let dialogLeftFromIgnored: Element | null = null;
 
 const handleFocusIn = ({ target }: FocusEvent) => {
-  if (!(target instanceof Element) || target.matches(DIALOG)) return;
+  // A popover, such as the emoji picker of the comment box, belongs to whatever opened it.
+  if (!(target instanceof Element) || target.matches(DIALOG) || target.closest('[data-side]')) return;
   dialogLeftFromIgnored = target.closest(IGNORED) && target.closest(DIALOG);
 };
 

@@ -155,6 +155,28 @@ describe('where the focus can be', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  test('not the dialog itself, right after a popover opened from a part that keeps its own key', async () => {
+    const onSubmit = vi.fn();
+    render(
+      <FormDialog onSubmit={onSubmit}>
+        <div data-dialog-submit-ignore="">
+          <Popover>
+            <PopoverTrigger>Open popover</PopoverTrigger>
+            <PopoverContent>
+              <input aria-label="Popover field" />
+            </PopoverContent>
+          </Popover>
+        </div>
+      </FormDialog>
+    );
+    const dialog = screen.getByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'Open popover' }));
+    await userEvent.click(screen.getByLabelText('Popover field'));
+
+    fireEvent.keyDown(dialog, ctrlEnter);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   test('not the chat panel beside the dialog', () => {
     const onSubmit = vi.fn();
     render(
@@ -408,15 +430,16 @@ describe('one press has one effect', () => {
 
     test('leaves the dialog alone when the focus falls from it to the dialog or the page', async () => {
       const { onSubmit, onComment } = await renderCommentDialog();
+      const dialog = screen.getByRole('dialog');
 
-      screen.getByRole('dialog').focus();
+      dialog.focus();
       await userEvent.keyboard('{Control>}{Enter}{/Control}');
       fireEvent.keyDown(document.body, ctrlEnter);
       expect(onSubmit).not.toHaveBeenCalled();
       expect(onComment).not.toHaveBeenCalled();
 
       field().focus();
-      screen.getByRole('dialog').focus();
+      dialog.focus();
       await userEvent.keyboard('{Control>}{Enter}{/Control}');
       expect(onSubmit).toHaveBeenCalledTimes(1);
     });
