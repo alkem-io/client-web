@@ -1,6 +1,7 @@
 import { Search, Tags } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Badge } from '@/crd/primitives/badge';
 import { Button } from '@/crd/primitives/button';
@@ -130,6 +131,7 @@ export function ClassificationPickerDialog({
               {t('classifications.picker.cancel')}
             </Button>
             <Button
+              {...dialogSubmitMarker}
               onClick={() => onRetryWithLabel(conflict.templateId, retryLabel)}
               disabled={submitting || !retryLabel.trim()}
               aria-busy={submitting}

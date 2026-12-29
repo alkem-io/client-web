@@ -5,6 +5,7 @@ import { useDialogCloseGuard } from '@/crd/components/dialogs/useDialogCloseGuar
 import { FileSelectionStatus } from '@/crd/forms/references/FileSelectionStatus';
 import { RowAttachFileButton } from '@/crd/forms/references/RowAttachFileButton';
 import { useRowFileUploads } from '@/crd/forms/references/useRowFileUploads';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import type { RowFileUpload } from '@/crd/lib/fileSelection';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
@@ -258,7 +259,12 @@ function LinkCreateDialog({
             <Button variant="outline" onClick={requestClose} disabled={saving}>
               {t('dialogs.cancel')}
             </Button>
-            <Button onClick={handleSubmit} disabled={saving || uploadsUnsettled} aria-busy={saving}>
+            <Button
+              {...dialogSubmitMarker}
+              onClick={handleSubmit}
+              disabled={saving || uploadsUnsettled}
+              aria-busy={saving}
+            >
               {t('callout.linkCreate')}
             </Button>
           </DialogFooter>
@@ -539,7 +545,7 @@ function LinkEditDialog({
               <Button variant="outline" onClick={requestClose} disabled={saving}>
                 {t('dialogs.cancel')}
               </Button>
-              <Button onClick={handleSubmit} disabled={saving || uploading} aria-busy={saving}>
+              <Button {...dialogSubmitMarker} onClick={handleSubmit} disabled={saving || uploading} aria-busy={saving}>
                 {t('callout.linkSave')}
               </Button>
             </div>

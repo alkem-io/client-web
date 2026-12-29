@@ -6,6 +6,7 @@ import { type ImageCropConfig, ImageCropDialog } from '@/crd/components/common/I
 import { MarkdownEditor } from '@/crd/forms/markdown/MarkdownEditor';
 import { RowAttachFileButton } from '@/crd/forms/references/RowAttachFileButton';
 import { backgroundGradient } from '@/crd/lib/backgroundGradient';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
@@ -81,7 +82,12 @@ function WizardFooter(props: VCCreationWizardViewProps) {
   switch (props.step) {
     case 'initial':
       return (
-        <Button type="button" onClick={props.onSubmitInitial} disabled={!props.identityValid || !props.selectedPath}>
+        <Button
+          {...dialogSubmitMarker}
+          type="button"
+          onClick={props.onSubmitInitial}
+          disabled={!props.identityValid || !props.selectedPath}
+        >
           {t('wizard.next')}
         </Button>
       );
@@ -92,7 +98,7 @@ function WizardFooter(props: VCCreationWizardViewProps) {
           <Button type="button" variant="ghost" onClick={props.onBack}>
             {t('wizard.back')}
           </Button>
-          <Button type="button" onClick={props.onSubmitKnowledge} disabled={!postsValid}>
+          <Button {...dialogSubmitMarker} type="button" onClick={props.onSubmitKnowledge} disabled={!postsValid}>
             {t('wizard.create')}
           </Button>
         </>
@@ -110,7 +116,12 @@ function WizardFooter(props: VCCreationWizardViewProps) {
           <Button type="button" variant="ghost" onClick={props.onBack}>
             {t('wizard.back')}
           </Button>
-          <Button type="button" onClick={props.onSubmitExternal} disabled={!props.externalValid}>
+          <Button
+            {...dialogSubmitMarker}
+            type="button"
+            onClick={props.onSubmitExternal}
+            disabled={!props.externalValid}
+          >
             {t('wizard.create')}
           </Button>
         </>

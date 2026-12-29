@@ -8,6 +8,7 @@ import ReactCrop, {
   type PixelCrop,
 } from 'react-image-crop';
 import Resizer from 'react-image-file-resizer';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import 'react-image-crop/dist/ReactCrop.css';
 import { Button } from '@/crd/primitives/button';
 import {
@@ -419,6 +420,7 @@ export function ImageCropDialog({
             {cancelLabel}
           </Button>
           <Button
+            {...dialogSubmitMarker}
             type="button"
             onClick={handleSave}
             disabled={saving || !completedCrop || blockSave}

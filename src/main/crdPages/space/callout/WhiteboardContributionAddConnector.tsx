@@ -6,6 +6,7 @@ import { useCalloutCreateResponseMutation } from '@/core/apollo/generated-v2/apo
 import { DocType } from '@/core/apollo/generated-v2/graphql-schema';
 import { useApolloErrorHandler } from '@/core/apollo/hooks/useApolloErrorHandler';
 import { ContributionAddCard } from '@/crd/components/contribution/ContributionAddCard';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
 import { Input } from '@/crd/primitives/input';
@@ -118,6 +119,7 @@ export function WhiteboardContributionAddConnector({
               {t('dialogs.cancel')}
             </Button>
             <Button
+              {...dialogSubmitMarker}
               onClick={() => void handleCreate().catch(handleApolloError)}
               disabled={!whiteboardName.trim() || creating}
               aria-busy={creating}

@@ -2,6 +2,7 @@ import { ChevronRight, Settings, X } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EmojiInsertButton } from '@/crd/components/common/EmojiInsertButton';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/crd/primitives/dialog';
@@ -295,6 +296,7 @@ export function AddPostModal({
                   )}
                 {actionButton(
                   <Button
+                    {...dialogSubmitMarker}
                     onClick={runAction(onSubmit)}
                     className={cn('px-8', blocked && 'opacity-50')}
                     disabled={submitting}
@@ -312,6 +314,7 @@ export function AddPostModal({
                 </Button>
                 {actionButton(
                   <Button
+                    {...dialogSubmitMarker}
                     onClick={runAction(onSubmit)}
                     className={cn('px-8', blocked && 'opacity-50')}
                     disabled={submitting}

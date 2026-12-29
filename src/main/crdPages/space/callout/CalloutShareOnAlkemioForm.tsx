@@ -7,6 +7,7 @@ import { LONG_TEXT_LENGTH } from '@/core/ui/forms/field-length.constants';
 import { useNotification } from '@/core/ui/notifications/useNotification';
 import { SendConfirmationDialog } from '@/crd/components/chat/SendConfirmationDialog';
 import { type ShareUser, UserSelector } from '@/crd/forms/UserSelector';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import { Label } from '@/crd/primitives/label';
 import { Textarea } from '@/crd/primitives/textarea';
@@ -173,7 +174,7 @@ export function CalloutShareOnAlkemioForm({ url, entityLabel, onClose }: Callout
       </div>
 
       <div className="flex justify-end">
-        <Button type="button" onClick={handleSend} disabled={sending} aria-busy={sending}>
+        <Button {...dialogSubmitMarker} type="button" onClick={handleSend} disabled={sending} aria-busy={sending}>
           <Send className="size-4 mr-2" aria-hidden="true" />
           {t('share.alkemio.send')}
         </Button>

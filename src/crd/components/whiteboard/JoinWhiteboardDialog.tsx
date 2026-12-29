@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import {
@@ -82,7 +83,13 @@ export function JoinWhiteboardDialog({
                 {showError && <p className="text-caption text-destructive">{error}</p>}
               </div>
 
-              <Button type="submit" className="w-full py-2.5" disabled={isDisabled} aria-busy={submitting}>
+              <Button
+                {...dialogSubmitMarker}
+                type="submit"
+                className="w-full py-2.5"
+                disabled={isDisabled}
+                aria-busy={submitting}
+              >
                 {submitting ? t('join.joiningButton') : t('join.joinButton')}
               </Button>
 
