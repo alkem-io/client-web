@@ -40,8 +40,11 @@ const rememberControl = ({ target }: Event) => {
 const findSubmitButton = (target: EventTarget | null) => {
   if (!(target instanceof Element) || target.closest(IGNORED)) return null;
   const dialog = findTopDialog();
-  if (target === dialog && dialog === dialogLeftFromIgnored) return null;
-  if (target === document.body && dialogLeftFromIgnored?.isConnected) return null;
+  if (dialogLeftFromIgnored?.isConnected) {
+    // Only a dialog opened over the one the user was commenting in may still submit from its own element.
+    const openedOver = dialog !== dialogLeftFromIgnored && dialogLeftFromIgnored.matches(OPEN_DIALOG);
+    if (target === document.body || (target === dialog && !openedOver)) return null;
+  }
   // The browser moves focus to the body when the focused element is disabled or removed. Anywhere else
   // outside the dialog (a popover, the chat panel) the key belongs to whatever has the focus.
   const focusInDialog = target === document.body || target.closest(DIALOG) === dialog;

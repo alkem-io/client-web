@@ -193,7 +193,7 @@ describe('where the focus can be', () => {
           expandLabel="Expand"
           collapseLabel="Collapse"
         >
-          <input aria-label="Chat field" data-dialog-submit-ignore="" />
+          <input aria-label="Chat field" />
         </ChatPanel>
       </>
     );
@@ -203,9 +203,11 @@ describe('where the focus can be', () => {
     fireEvent.keyDown(screen.getByLabelText('Chat field'), ctrlEnter);
     expect(onSubmit).not.toHaveBeenCalled();
 
-    // Sending disables the Send button, and the focus falls to the page.
+    // A chat button that disappears on its own click, such as Back, drops the focus onto the page.
     screen.getByLabelText('Chat field').focus();
     fireEvent.keyDown(document.body, ctrlEnter);
+    // A comment field with text in the dialog sends the focus to the dialog, not to what was clicked in the chat.
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Form' }), ctrlEnter);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
