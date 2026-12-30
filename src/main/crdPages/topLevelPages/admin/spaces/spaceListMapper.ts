@@ -1,4 +1,3 @@
-import { AuthorizationPrivilege } from '@/core/apollo/generated/graphql-schema';
 import type { PlatformAdminSpacesListQuery } from '@/core/apollo/generated-v2/graphql-schema';
 import { SpaceStatus } from '@/core/apollo/generated-v2/graphql-schema';
 import type { AdminTableRow } from '@/crd/components/admin/AdminSearchableTable';
@@ -39,7 +38,7 @@ export const mapSpaceToRow = (space: SpaceListItem): AdminSpaceRow => {
     promote: space.promote,
     nameId: space.handle,
     accountOwner: space.host?.about?.displayName || 'N/A',
-    canEditPlatformSettings: space.can.privileges.includes(AuthorizationPrivilege.AccountLicenseManage),
+    canEditPlatformSettings: space.can.editPlatformSettings,
     canDelete: space.can.delete,
   };
 };

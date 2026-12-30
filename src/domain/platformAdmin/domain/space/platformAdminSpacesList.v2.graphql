@@ -3,7 +3,7 @@
 query platformAdminSpacesList($after: String) {
   spaces(filter: { depths: [0], status: [ACTIVE, DEMO, INACTIVE] }, order: NEWEST, first: 500, after: $after) {
     edges {
-      node { id handle url status promote about { displayName } host { id about { displayName } } can { delete privileges } }
+      node { id handle url status promote about { displayName } host { id about { displayName } } can { delete editPlatformSettings } }
     }
     pageInfo { hasNextPage endCursor }
   }

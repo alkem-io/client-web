@@ -8826,7 +8826,7 @@ export const PlatformAdminSpacesListDocument = gql`
         }
         can {
           delete
-          privileges
+          editPlatformSettings
         }
       }
     }

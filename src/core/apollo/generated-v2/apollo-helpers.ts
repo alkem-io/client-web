@@ -1349,6 +1349,7 @@ export type NodeEdgeFieldPolicy = {
   node?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type NotificationKeySpecifier = (
+  | 'actor'
   | 'category'
   | 'createdAt'
   | 'id'
@@ -1356,11 +1357,14 @@ export type NotificationKeySpecifier = (
   | 'messageText'
   | 'payload'
   | 'readAt'
+  | 'space'
   | 'state'
+  | 'subject'
   | 'type'
   | NotificationKeySpecifier
 )[];
 export type NotificationFieldPolicy = {
+  actor?: FieldPolicy<any> | FieldReadFunction<any>;
   category?: FieldPolicy<any> | FieldReadFunction<any>;
   createdAt?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -1368,7 +1372,9 @@ export type NotificationFieldPolicy = {
   messageText?: FieldPolicy<any> | FieldReadFunction<any>;
   payload?: FieldPolicy<any> | FieldReadFunction<any>;
   readAt?: FieldPolicy<any> | FieldReadFunction<any>;
+  space?: FieldPolicy<any> | FieldReadFunction<any>;
   state?: FieldPolicy<any> | FieldReadFunction<any>;
+  subject?: FieldPolicy<any> | FieldReadFunction<any>;
   type?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type NotificationConnectionKeySpecifier = (
@@ -2078,6 +2084,7 @@ export type SpaceKeySpecifier = (
   | 'id'
   | 'isContentPublic'
   | 'kind'
+  | 'lastActivityAt'
   | 'leads'
   | 'links'
   | 'memberCount'
@@ -2119,6 +2126,7 @@ export type SpaceFieldPolicy = {
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   isContentPublic?: FieldPolicy<any> | FieldReadFunction<any>;
   kind?: FieldPolicy<any> | FieldReadFunction<any>;
+  lastActivityAt?: FieldPolicy<any> | FieldReadFunction<any>;
   leads?: FieldPolicy<any> | FieldReadFunction<any>;
   links?: FieldPolicy<any> | FieldReadFunction<any>;
   memberCount?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -2148,6 +2156,7 @@ export type SpaceCanKeySpecifier = (
   | 'createPost'
   | 'createSubspace'
   | 'delete'
+  | 'editPlatformSettings'
   | 'invite'
   | 'join'
   | 'manageMembers'
@@ -2169,6 +2178,7 @@ export type SpaceCanFieldPolicy = {
   createPost?: FieldPolicy<any> | FieldReadFunction<any>;
   createSubspace?: FieldPolicy<any> | FieldReadFunction<any>;
   delete?: FieldPolicy<any> | FieldReadFunction<any>;
+  editPlatformSettings?: FieldPolicy<any> | FieldReadFunction<any>;
   invite?: FieldPolicy<any> | FieldReadFunction<any>;
   join?: FieldPolicy<any> | FieldReadFunction<any>;
   manageMembers?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -2197,6 +2207,11 @@ export type SpaceMembershipFieldPolicy = {
   joinedAt?: FieldPolicy<any> | FieldReadFunction<any>;
   roles?: FieldPolicy<any> | FieldReadFunction<any>;
   space?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type SpaceUnreadCountKeySpecifier = ('count' | 'spaceId' | SpaceUnreadCountKeySpecifier)[];
+export type SpaceUnreadCountFieldPolicy = {
+  count?: FieldPolicy<any> | FieldReadFunction<any>;
+  spaceId?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type SpacesContentKeySpecifier = (
   | 'hasHiddenSpaces'
@@ -2346,9 +2361,10 @@ export type TypeCountFieldPolicy = {
   count?: FieldPolicy<any> | FieldReadFunction<any>;
   type?: FieldPolicy<any> | FieldReadFunction<any>;
 };
-export type UnreadCountsKeySpecifier = ('byCategory' | 'notifications' | UnreadCountsKeySpecifier)[];
+export type UnreadCountsKeySpecifier = ('byCategory' | 'bySpace' | 'notifications' | UnreadCountsKeySpecifier)[];
 export type UnreadCountsFieldPolicy = {
   byCategory?: FieldPolicy<any> | FieldReadFunction<any>;
+  bySpace?: FieldPolicy<any> | FieldReadFunction<any>;
   notifications?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type UploadTokenKeySpecifier = (
@@ -3108,6 +3124,10 @@ export type StrictTypedTypePolicies = {
   SpaceMembership?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | SpaceMembershipKeySpecifier | (() => undefined | SpaceMembershipKeySpecifier);
     fields?: SpaceMembershipFieldPolicy;
+  };
+  SpaceUnreadCount?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | SpaceUnreadCountKeySpecifier | (() => undefined | SpaceUnreadCountKeySpecifier);
+    fields?: SpaceUnreadCountFieldPolicy;
   };
   SpacesContent?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | SpacesContentKeySpecifier | (() => undefined | SpacesContentKeySpecifier);
