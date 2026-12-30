@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { Dialog, DialogContent, DialogTitle } from '@/crd/primitives/dialog';
 import type { ChatMessage, ChatThreadHeader } from './types';
 
 vi.mock('react-i18next', () => ({
@@ -8,6 +9,7 @@ vi.mock('react-i18next', () => ({
 }));
 vi.mock('@/crd/primitives/avatar');
 
+const { ChatPanel } = await import('./ChatPanel');
 const { ChatThreadView } = await import('./ChatThreadView');
 
 const NOW = new Date(2026, 9, 14, 15, 0);
@@ -525,6 +527,37 @@ describe('ChatThreadView — replies', () => {
     expect(escapeKey.defaultPrevented).toBe(false);
   });
 
+  test('inside a dialog, Escape in the composer cancels the reply and leaves the dialog open', () => {
+    const question = msg(at(14, 9, 0), { content: 'the question' });
+    const onCancelReply = vi.fn();
+    const onOpenChange = vi.fn();
+    const thread = (replyTarget?: ChatMessage) => (
+      <Dialog open={true} onOpenChange={onOpenChange}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Call</DialogTitle>
+          <ChatThreadView
+            messages={[question]}
+            messagesLoading={false}
+            onSendMessage={vi.fn()}
+            replyTarget={replyTarget}
+            onCancelReply={onCancelReply}
+          />
+        </DialogContent>
+      </Dialog>
+    );
+    const { rerender } = render(thread(question));
+    act(() => screen.getByRole('textbox').focus());
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // With no reply under way, Escape is the dialog's again.
+    rerender(thread());
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
   test('no Reply unless the consumer takes replies', () => {
     render(
       <ChatThreadView
@@ -862,5 +895,68 @@ describe('ChatThreadView — seen', () => {
 
     rerender(threadSeenAt('second'));
     expect(rowFor('second')).toContainElement(screen.getByText('seen.label'));
+  });
+});
+
+describe('ChatThreadView — focus on opening', () => {
+  const thread = () => (
+    <ChatThreadView
+      conversation={direct}
+      messages={[msg(at(14, 9, 0), { id: 'hello', content: 'hello' })]}
+      messagesLoading={false}
+      onSendMessage={vi.fn()}
+    />
+  );
+  const nextFrame = () => act(() => new Promise(resolve => requestAnimationFrame(resolve)));
+
+  test('opening a conversation moves the focus into it, but not to the composer', async () => {
+    const { container } = render(thread());
+    await nextFrame();
+    expect(container.firstElementChild).toHaveFocus();
+  });
+
+  test('closing a chat that opened straight into a conversation returns the focus to its opener', async () => {
+    const page = (open: boolean) => (
+      <>
+        <button type="button">Message</button>
+        <ChatPanel
+          open={open}
+          title="Ada"
+          onClose={vi.fn()}
+          closeLabel="Close"
+          backLabel="Back"
+          muteSoundLabel="Mute"
+          unmuteSoundLabel="Unmute"
+          expandLabel="Expand"
+          collapseLabel="Collapse"
+        >
+          {thread()}
+        </ChatPanel>
+      </>
+    );
+    const { rerender } = render(page(false));
+    const opener = screen.getByRole('button', { name: 'Message' });
+    act(() => opener.focus());
+    rerender(page(true));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog', { name: 'Ada' })).toContainElement(document.activeElement as HTMLElement)
+    );
+    rerender(page(false));
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
+  test('a conversation that opens while someone types elsewhere does not take the focus', async () => {
+    const page = (open: boolean) => (
+      <>
+        <textarea aria-label="comment" />
+        {open && thread()}
+      </>
+    );
+    const { rerender } = render(page(false));
+    const comment = screen.getByRole('textbox', { name: 'comment' });
+    act(() => comment.focus());
+    rerender(page(true));
+    await nextFrame();
+    expect(comment).toHaveFocus();
   });
 });

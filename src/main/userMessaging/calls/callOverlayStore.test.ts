@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { closeCall, getCallOverlay, openCall, subscribeCallOverlay } from './callOverlayStore';
+import { closeCall, getCallOverlay, openCall, setCallChatOpen, subscribeCallOverlay } from './callOverlayStore';
 
-const first = { matrixRoomId: '!one:hs', intent: 'start_call' } as const;
-const second = { matrixRoomId: '!two:hs', intent: 'join_existing_voice' } as const;
+const first = { conversationId: 'one', matrixRoomId: '!one:hs', intent: 'start_call' } as const;
+const second = { conversationId: 'two', matrixRoomId: '!two:hs', intent: 'join_existing_voice' } as const;
 
 const currentWidgetId = (): string => getCallOverlay()?.widgetId ?? '';
 
@@ -24,6 +24,19 @@ describe('callOverlayStore', () => {
     openCall(second);
     expect(getCallOverlay()).toMatchObject(second);
     expect(getCallOverlay()?.widgetId).not.toBe(firstWidgetId);
+  });
+
+  it('shows and hides the chat of the same call, and starts every new call with it hidden', () => {
+    openCall(first);
+    const session = getCallOverlay();
+    expect(session?.chatOpen).toBe(false);
+    setCallChatOpen(true);
+    expect(getCallOverlay()).toEqual({ ...session, chatOpen: true, chatOpened: true });
+    setCallChatOpen(false);
+    expect(getCallOverlay()).toEqual({ ...session, chatOpen: false, chatOpened: true });
+
+    openCall(second);
+    expect(getCallOverlay()).toMatchObject({ chatOpen: false, chatOpened: false });
   });
 
   it('closing clears the call', () => {

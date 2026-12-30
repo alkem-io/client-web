@@ -16,6 +16,7 @@ import {
   type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
+  type FocusEvent as ReactFocusEvent,
   useEffect,
   useRef,
   useState,
@@ -24,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import { Mention, MentionsInput, type SuggestionDataItem } from 'react-mentions';
 import { EmojiPicker } from '@/crd/components/common/EmojiPicker';
 import { useScreenSize } from '@/crd/hooks/useMediaQuery';
+import { pastedFiles } from '@/crd/lib/pastedFiles';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
@@ -188,6 +190,19 @@ const mentionStyle: CSSProperties = {
   borderRadius: 4,
 };
 
+// react-mentions removes its caret element on blur, before the browser has focused the next control. The focus trap
+// of a dialog sees a node removed while nothing has the focus, and takes the focus to the dialog. So the field
+// learns of the blur only once the next control has the focus.
+const holdBlurUntilFocusMoved = (event: ReactFocusEvent<HTMLElement>) => {
+  if (!event.relatedTarget) return;
+  event.stopPropagation();
+  const field = event.currentTarget;
+  // React's onBlur listens to `focusout`.
+  document.addEventListener('focusin', () => field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })), {
+    once: true,
+  });
+};
+
 export function CommentInput({
   currentUser,
   hideAvatar = false,
@@ -285,16 +300,15 @@ export function CommentInput({
     onAttachFiles?.(Array.from(event.dataTransfer.files));
   };
 
-  // Same rule as Element's composer: Office puts a bitmap of copied text next to
-  // its RTF, and that paste means the text. text/plain is no signal — a file
-  // copied from a file manager carries its name as text/plain.
   const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
-    const { files, types } = event.clipboardData;
-    if (disabled || files.length === 0 || Array.from(types).includes('text/rtf')) return;
+    const files = pastedFiles(event.clipboardData);
+    if (disabled || files.length === 0) return;
     event.preventDefault();
     // react-mentions pastes text from its own document-level listener.
     event.stopPropagation();
-    onAttachFiles?.(Array.from(files));
+    onAttachFiles?.(files);
+    // The paste may land beside the box, e.g. on the attach button.
+    textareaRef.current?.focus();
   };
 
   const resizeTextarea = () => {
@@ -430,7 +444,7 @@ export function CommentInput({
   };
 
   return (
-    <div className="flex gap-3">
+    <div className="flex gap-3" data-dialog-submit-ignore="">
       {!hideAvatar && (
         <Avatar className="h-8 w-8 shrink-0">
           {currentUser?.avatarUrl && <AvatarImage src={currentUser.avatarUrl} alt={currentUser.name} />}
@@ -522,13 +536,13 @@ export function CommentInput({
                   setContent(newValue);
                 }}
                 onKeyDown={handleKeyDown}
-                data-dialog-submit-ignore=""
                 aria-disabled={disabled || undefined}
                 maxLength={maxLength}
                 placeholder={fieldLabel}
                 aria-label={fieldLabel}
                 allowSpaceInQuery={true}
                 forceSuggestionsAboveCursor={true}
+                onBlurCapture={holdBlurUntilFocusMoved}
                 style={mentionsInputStyle}
                 inputRef={(input: HTMLTextAreaElement | null) => {
                   textareaRef.current = input;
@@ -612,7 +626,6 @@ export function CommentInput({
               maxLength={maxLength}
               onChange={event => setContent(event.target.value)}
               onKeyDown={handleKeyDown}
-              data-dialog-submit-ignore=""
               placeholder={fieldLabel}
               className={cn(
                 'min-h-6 min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-body ios:text-base outline-hidden placeholder:text-muted-foreground',
@@ -694,10 +707,8 @@ export function CommentInput({
               className="h-6 w-6 md:h-7 md:w-7"
               disabled={!canSend}
               onClick={handleSubmit}
-              // The shortcut on this button sends the comment, not the dialog around it. Browsers do not
-              // all click a focused button for Enter with a modifier, so it handles the key as the field does.
+              // Browsers do not all click a focused button for Enter with a modifier.
               onKeyDown={handleKeyDown}
-              data-dialog-submit-ignore=""
               aria-label={submitLabel ?? t('comments.send')}
               title={submitLabel}
             >
