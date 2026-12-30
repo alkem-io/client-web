@@ -703,6 +703,8 @@ function ThreadRow({
             )}
           </div>
         ) : hasTime ? (
+          // biome-ignore lint/a11y/noStaticElementInteractions: a tap only shows what hover and keyboard focus already reach
+          // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users focus the bubble for the time and the actions directly
           <div
             data-chat-message={true}
             data-message-id={message.id}
