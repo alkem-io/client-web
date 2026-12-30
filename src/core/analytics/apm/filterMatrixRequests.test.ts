@@ -129,7 +129,9 @@ describe('what the Elastic agent sends about homeserver requests', () => {
 
     await vi.waitFor(() => expect(names('transaction')).toEqual([`GET ${GRAPHQL}`]), { timeout: 3000 });
     expect(names('span')).toEqual([`GET ${GRAPHQL}`]);
-    expect(lines().find(line => line.transaction)?.transaction?.duration).toBeLessThan(250);
+    // The transaction lasts as long as its request, not as long as the poll it was filed under.
+    const [span] = lines().flatMap(line => line.span ?? []);
+    expect(lines().find(line => line.transaction)?.transaction).toMatchObject({ duration: span.duration });
     expectNoIds();
     expect(sent.join('')).not.toContain('/sync');
   });
