@@ -33,6 +33,10 @@
     },
     "retry": "Try Again"
   },
+  "accessEnded": {
+    "title": "Your access to this whiteboard has ended.",
+    "message": "What you see may be out of date. If you still need it, ask the person who shared it with you."
+  },
   "editor": {
     "editDisplayName": "Edit title",
     "saveDisplayName": "Save title",
