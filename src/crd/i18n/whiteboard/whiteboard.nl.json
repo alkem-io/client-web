@@ -33,6 +33,10 @@
     },
     "retry": "Opnieuw proberen"
   },
+  "accessEnded": {
+    "title": "Je toegang tot dit whiteboard is beëindigd.",
+    "message": "Wat je ziet, kan verouderd zijn. Heb je het nog nodig? Vraag het aan degene die het met je heeft gedeeld."
+  },
   "editor": {
     "editDisplayName": "Titel bewerken",
     "saveDisplayName": "Titel opslaan",
