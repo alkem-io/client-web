@@ -354,9 +354,10 @@ export function ChatMessageBubble({
       {avatarGutter && !showAuthor && !isOwn && author && <span className="sr-only">{author.name}</span>}
       {/* Full width, so the content's cap is taken of the thread rather than of a
           row that shrinks to fit the text and wraps short messages early. */}
-      <div className={cn('flex w-full items-center gap-1', isOwn && 'flex-row-reverse')}>
+      <div className={cn('flex min-h-7 w-full items-center gap-1', isOwn && 'flex-row-reverse')}>
         {/* The cap leaves exactly the room of the two actions and their gaps, also while
-            they are hidden on touch, so showing them never moves or resizes the message. */}
+            they are hidden on touch, so showing them never moves or resizes the message.
+            The row's minimum height is theirs, for the same reason. */}
         <div
           className={cn('flex min-w-0 max-w-[calc(100%-4rem)] flex-col gap-0.5', isOwn ? 'items-end' : 'items-start')}
         >
@@ -414,9 +415,9 @@ export function ChatMessageBubble({
                 {t('delete.deleted')}
               </p>
             )}
-          {!hasText && quote}
-          {/* As wide as an attachment gets: an image's natural width or a long file name
-              would otherwise widen the content and push the actions away from it. */}
+          {/* As wide as an attachment gets: a long quote, an image's natural width or a long file
+              name would otherwise widen the content and push the actions away from it. */}
+          {!hasText && quote && <div className={cn('flex w-full max-w-80', isOwn && 'justify-end')}>{quote}</div>}
           {hasAttachments && (
             <div className={cn('mt-0.5 flex w-full max-w-80', isOwn && 'justify-end')}>
               {/* Without text the attachments are the message's visible box. */}
