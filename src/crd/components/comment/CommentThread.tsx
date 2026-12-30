@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react';
-import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { claimEscape } from '@/crd/lib/claimEscape';
+import { useComposerEscape } from '@/crd/hooks/useComposerEscape';
 import { Button } from '@/crd/primitives/button';
 import { CommentInput } from './CommentInput';
 import { CommentItem } from './CommentItem';
@@ -30,22 +30,9 @@ function CommentEditor({ onCancel, ...inputProps }: ComponentProps<typeof Commen
   const editorRef = useRef<HTMLDivElement | null>(null);
   const { disabled } = inputProps;
 
-  // A window capture listener runs before Radix's document-level one, which would close the dialog around the thread.
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const { target } = event;
-      if (!(target instanceof Element) || !editorRef.current?.contains(target)) return;
-      const expanded = target.getAttribute('aria-expanded') === 'true';
-      // An open emoji picker keeps focus on its button and closes itself.
-      if (expanded && !(target instanceof HTMLTextAreaElement)) return;
-      if (!claimEscape(event)) return;
-      // With the mention list open, or text being composed by an input method, this Escape ends only that.
-      if (disabled || expanded || event.isComposing) return;
-      onCancel();
-    };
-    window.addEventListener('keydown', handleKeyDown, { capture: true });
-    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
-  }, [onCancel, disabled]);
+  useComposerEscape(editorRef, () => {
+    if (!disabled) onCancel();
+  });
 
   return (
     <div ref={editorRef} className="space-y-1.5 py-1">
