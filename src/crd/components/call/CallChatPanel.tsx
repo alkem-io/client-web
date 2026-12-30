@@ -35,6 +35,7 @@ export function CallChatPanel({ open, label, backToCallLabel, onBackToCall, star
       tabIndex={-1}
       aria-label={label}
       data-testid="call-chat-panel"
+      data-chat=""
       className={cn(
         'absolute inset-0 z-10 flex flex-col bg-background outline-none min-[56rem]:w-[360px] min-[56rem]:shrink-0 min-[56rem]:border-l min-[56rem]:border-border',
         // `invisible` and not `hidden`: the thread measures its rows to keep the reader's place.

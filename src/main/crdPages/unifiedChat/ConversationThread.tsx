@@ -1,16 +1,25 @@
 import { isEqualWith } from 'lodash-es';
 import { type ComponentProps, useRef, useState } from 'react';
 import { isAppMode } from '@/core/appMode/isAppMode';
-import { ChatThreadView } from '@/crd/components/chat/ChatThreadView';
+import { type ChatThreadHandle, ChatThreadView } from '@/crd/components/chat/ChatThreadView';
 import type { ChatMessage } from '@/crd/components/chat/types';
 import { useConversationDrafts } from '@/main/userMessaging/ConversationDraftsContext';
 import { editDraftOf } from '@/main/userMessaging/matrix/messageEdit';
+import { useChatPaste } from './attachments/useChatPaste';
 import { type SendEvent, useConversationAttachments } from './attachments/useConversationAttachments';
 import { useConversationStorageConfig } from './attachments/useConversationStorageConfig';
 
 type Props = Omit<
   ComponentProps<typeof ChatThreadView>,
-  'onSendMessage' | 'onReply' | 'replyTarget' | 'onCancelReply' | 'onEdit' | 'editTarget' | 'onCancelEdit' | 'draft'
+  | 'ref'
+  | 'onSendMessage'
+  | 'onReply'
+  | 'replyTarget'
+  | 'onCancelReply'
+  | 'onEdit'
+  | 'editTarget'
+  | 'onCancelEdit'
+  | 'draft'
 > & {
   conversationId: string;
   roomId: string | undefined;
@@ -130,12 +139,18 @@ export function ConversationThread({
       }
     );
   };
+  const isSending = view.isSending || files.isSending;
+  const thread = useRef<ChatThreadHandle>(null);
+  const takesFiles = files.enabled && !editTarget && !isSending && !view.isAwaitingGuidanceResponse;
+  useChatPaste(thread, takesFiles ? files.attachFiles : undefined);
+
   return (
     <ChatThreadView
       {...view}
+      ref={thread}
       messages={shown}
       newTabLinks={newTabLinks}
-      isSending={view.isSending || files.isSending}
+      isSending={isSending}
       onReply={
         replyEnabled
           ? messageId => {
