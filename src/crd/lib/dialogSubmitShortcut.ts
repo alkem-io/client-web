@@ -11,6 +11,9 @@ export const dialogSubmitMarker = { 'data-dialog-submit': '' };
 // the chat have no `data-state`.
 const OPEN_DIALOG = ':is([role="dialog"], [role="alertdialog"])[data-state="open"]:not([data-side])';
 
+const DIALOG = '[role="dialog"], [role="alertdialog"]';
+const IGNORED = '[data-dialog-submit-ignore]';
+
 const zIndexOf = (element: Element) => Number(getComputedStyle(element).zIndex) || 0;
 
 /** The dialog painted on top: the highest z-index and, among equals, the last one opened, as each portals to the end of the body. */
@@ -20,12 +23,31 @@ const findTopDialog = () =>
     undefined
   );
 
+// The dialog, or the chat panel, in which something with its own key (a comment box) was the last control
+// the user went to. The focus falls from there to the dialog itself or to the body when Send is disabled,
+// when a reply box closes, and when Radix restores it after a node is removed. The user is still commenting then.
+let dialogLeftFromIgnored: Element | null = null;
+
+const rememberControl = ({ target }: Event) => {
+  if (!(target instanceof Element)) return;
+  const control = target.closest('button, a, input, textarea, select, label, [contenteditable="true"], [tabindex]');
+  // The dialog itself is where the focus falls to. A popover, such as the emoji picker of the comment box,
+  // belongs to whatever opened it.
+  if (!control || control.matches(DIALOG) || control.closest('[data-side]')) return;
+  dialogLeftFromIgnored = control.closest(IGNORED) && control.closest(DIALOG);
+};
+
 const findSubmitButton = (target: EventTarget | null) => {
-  if (!(target instanceof Element) || target.closest('[data-dialog-submit-ignore]')) return null;
+  if (!(target instanceof Element) || target.closest(IGNORED)) return null;
   const dialog = findTopDialog();
+  if (dialogLeftFromIgnored?.isConnected) {
+    // Only a dialog opened over the one the user was commenting in may still submit from its own element.
+    const openedOver = dialog !== dialogLeftFromIgnored && dialogLeftFromIgnored.matches(OPEN_DIALOG);
+    if (target === document.body || (target === dialog && !openedOver)) return null;
+  }
   // The browser moves focus to the body when the focused element is disabled or removed. Anywhere else
   // outside the dialog (a popover, the chat panel) the key belongs to whatever has the focus.
-  const focusInDialog = target === document.body || target.closest('[role="dialog"], [role="alertdialog"]') === dialog;
+  const focusInDialog = target === document.body || target.closest(DIALOG) === dialog;
   // A collapsed form stays mounted under `hidden`, where a mouse cannot reach its button.
   return dialog && focusInDialog
     ? dialog.querySelector<HTMLElement>('[data-dialog-submit]:not([hidden], [hidden] *)')
@@ -60,4 +82,7 @@ const handleKeyDown = (event: KeyboardEvent) => {
 // Capturing on the document runs before the handlers of React and of the markdown editor.
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', handleKeyDown, true);
+  document.addEventListener('focusin', rememberControl, true);
+  // Safari does not focus a button, a checkbox or a radio on a click.
+  document.addEventListener('pointerdown', rememberControl, true);
 }

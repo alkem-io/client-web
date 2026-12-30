@@ -156,7 +156,7 @@ export function CommentThread({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-dialog-submit-ignore="">
       {/* Comment list */}
       {loading ? (
         <output

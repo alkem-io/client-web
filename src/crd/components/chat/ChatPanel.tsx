@@ -191,6 +191,7 @@ export function ChatPanel({
         <RemoveScroll forwardProps={true} noIsolation={true} removeScrollBar={false}>
           <div
             role="dialog"
+            data-dialog-submit-ignore=""
             aria-label={title}
             data-expanded={isExpanded}
             style={visibleArea ? { ...visibleArea, bottom: 'auto' } : undefined}
