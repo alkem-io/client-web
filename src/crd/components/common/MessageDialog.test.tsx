@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { MessageDialog } from './MessageDialog';
 
 // Echo i18n keys so assertions don't depend on translated strings — this
@@ -17,6 +17,10 @@ const baseProps = {
   notice: "Delivered to the organisation's administrators.",
   placeholder: 'Write an email…',
 };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('MessageDialog', () => {
   test('send is disabled while the draft is empty', () => {
@@ -91,5 +95,23 @@ describe('MessageDialog', () => {
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(screen.queryByText('dialogs.discardChanges.title')).not.toBeInTheDocument();
+  });
+
+  test.each([
+    { platform: 'MacIntel', own: '{Meta>}{Enter}{/Meta}', other: '{Control>}{Enter}{/Control}' },
+    { platform: 'Win32', own: '{Control>}{Enter}{/Control}', other: '{Meta>}{Enter}{/Meta}' },
+  ])('on $platform only its own shortcut sends, exactly once', async ({ platform, own, other }) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+    const onOpenChange = vi.fn();
+    const onSendMessage = vi.fn().mockResolvedValue(undefined);
+    render(<MessageDialog open={true} onOpenChange={onOpenChange} onSendMessage={onSendMessage} {...baseProps} />);
+    await userEvent.type(screen.getByLabelText('common.messagePopover.ariaLabel'), 'Hello there');
+
+    await userEvent.keyboard(other);
+    expect(onSendMessage).not.toHaveBeenCalled();
+
+    await userEvent.keyboard(own);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onSendMessage).toHaveBeenCalledExactlyOnceWith('Hello there');
   });
 });

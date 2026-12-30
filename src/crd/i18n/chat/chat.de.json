@@ -5,7 +5,6 @@
     "unreadLabel": "Sie haben ungelesene Nachrichten"
   },
   "panel": {
-    "openOnMainSite": "Chat auf der Hauptseite öffnen",
     "title": "Chat",
     "settings": "Benachrichtigungseinstellungen",
     "muteSound": "Chat-Ton stummschalten",
@@ -189,6 +188,11 @@
     "close": "Anruf schließen",
     "license": "Open-Source-Lizenz",
     "opensInNewTab": "öffnet in einem neuen Tab",
+    "chat": {
+      "backToCall": "Zurück zum Anruf",
+      "newMessages": "Neue Nachrichten",
+      "loadFailed": "Der Chat konnte nicht geladen werden."
+    },
     "leaveConfirm": {
       "title": "Anruf verlassen?",
       "description": "Du verlässt den Anruf. Die anderen können ohne dich weitermachen.",

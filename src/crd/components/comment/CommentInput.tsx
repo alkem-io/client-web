@@ -395,7 +395,7 @@ export function CommentInput({
     });
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement> | KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const shouldSubmit = event.key === 'Enter' && !event.shiftKey;
     const shouldSubmitWithCtrl = event.key === 'Enter' && (event.ctrlKey || event.metaKey);
 
@@ -426,7 +426,7 @@ export function CommentInput({
   };
 
   return (
-    <div className="flex gap-3">
+    <div className="flex gap-3" data-dialog-submit-ignore="">
       {!hideAvatar && (
         <Avatar className="h-8 w-8 shrink-0">
           {currentUser?.avatarUrl && <AvatarImage src={currentUser.avatarUrl} alt={currentUser.name} />}
@@ -675,6 +675,8 @@ export function CommentInput({
               className="h-6 w-6 md:h-7 md:w-7"
               disabled={!canSend}
               onClick={handleSubmit}
+              // Browsers do not all click a focused button for Enter with a modifier.
+              onKeyDown={handleKeyDown}
               aria-label={submitLabel ?? t('comments.send')}
               title={submitLabel}
             >

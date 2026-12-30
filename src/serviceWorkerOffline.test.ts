@@ -24,6 +24,7 @@ let navigatorStub: { onLine: boolean };
 let put: ReturnType<typeof vi.fn>;
 let cachesStub: { open: ReturnType<typeof vi.fn>; match: ReturnType<typeof vi.fn> };
 let consoleError: ReturnType<typeof vi.spyOn>;
+let registrationStub: { navigationPreload?: { enable: ReturnType<typeof vi.fn> } };
 
 const loadServiceWorker = () => {
   listeners = {};
@@ -36,6 +37,7 @@ const loadServiceWorker = () => {
     open: vi.fn(() => Promise.resolve({ put })),
     match: vi.fn(() => Promise.resolve(undefined)),
   };
+  registrationStub = { navigationPreload: { enable: vi.fn(() => Promise.resolve()) } };
 
   const selfStub = {
     addEventListener: (type: string, handler: SwEventListener) => {
@@ -45,15 +47,17 @@ const loadServiceWorker = () => {
     navigator: navigatorStub,
     location: { origin: 'https://alkem.io' },
     clients: { matchAll, claim: vi.fn() },
+    registration: registrationStub,
   };
 
   const source = readFileSync(resolve(process.cwd(), 'public/service-worker.js'), 'utf8');
   new Function('self', 'fetch', 'caches', source)(selfStub, fetchStub, cachesStub);
 };
 
-const fireFetch = (mode: string) => {
+// `preload` is the browser's own request for the navigation (navigation preload); undefined when it made none.
+const fireFetch = (mode: string, { method = 'GET', preload = Promise.resolve(undefined) as Promise<unknown> } = {}) => {
   const respondWith = vi.fn();
-  listeners.fetch({ request: { mode, url: 'https://alkem.io/spaces' }, respondWith });
+  listeners.fetch({ request: { mode, method, url: 'https://alkem.io/spaces' }, preloadResponse: preload, respondWith });
   return respondWith;
 };
 
@@ -96,13 +100,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const failed = () => Promise.reject(new TypeError('Failed to fetch'));
+
 describe('service worker fetch — failed navigation (US4)', () => {
-  it('answers a network-rejected navigation with the stored unexpected page', async () => {
+  it("answers a navigation the browser's own request failed for with the stored unexpected page", async () => {
     const page = new Response('<html data-alkemio-maintenance></html>');
-    fetchStub.mockRejectedValue(new TypeError('Failed to fetch'));
     cachesStub.match.mockResolvedValue(page);
 
-    const respondWith = fireFetch('navigate');
+    const respondWith = fireFetch('navigate', { preload: failed() });
 
     await expect(respondedWith(respondWith)).resolves.toBe(page);
     expect(cachesStub.match).toHaveBeenCalledWith(UNEXPECTED_PAGE, { cacheName: MAINTENANCE_CACHE });
@@ -110,28 +115,71 @@ describe('service worker fetch — failed navigation (US4)', () => {
 
   it('lets the navigation fail when the browser is offline', async () => {
     navigatorStub.onLine = false;
-    fetchStub.mockRejectedValue(new TypeError('Failed to fetch'));
     cachesStub.match.mockResolvedValue(new Response('page'));
 
-    await expect(respondedWith(fireFetch('navigate'))).rejects.toThrow('Failed to fetch');
+    await expect(respondedWith(fireFetch('navigate', { preload: failed() }))).rejects.toThrow('Failed to fetch');
   });
 
   it('lets the navigation fail when nothing is stored', async () => {
-    fetchStub.mockRejectedValue(new TypeError('Failed to fetch'));
-
-    await expect(respondedWith(fireFetch('navigate'))).rejects.toThrow('Failed to fetch');
+    await expect(respondedWith(fireFetch('navigate', { preload: failed() }))).rejects.toThrow('Failed to fetch');
   });
 
   it('passes a 503 answer through unchanged', async () => {
     const unavailable = new Response('planned', { status: 503 });
-    fetchStub.mockResolvedValue(unavailable);
 
-    await expect(respondedWith(fireFetch('navigate'))).resolves.toBe(unavailable);
+    await expect(respondedWith(fireFetch('navigate', { preload: Promise.resolve(unavailable) }))).resolves.toBe(
+      unavailable
+    );
     expect(cachesStub.match).not.toHaveBeenCalled();
   });
 
   it('leaves non-navigation requests alone', () => {
     expect(fireFetch('cors')).not.toHaveBeenCalled();
+  });
+});
+
+describe("service worker fetch — the browser's own request (navigation preload)", () => {
+  // Chrome 158 failed the worker's own fetch of a navigation that redirected to the Messenger's custom scheme;
+  // the browser's request follows that redirect itself.
+  it('answers with the response the browser fetched, without fetching the navigation again', async () => {
+    const redirect = { type: 'opaqueredirect' };
+    fetchStub.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await expect(respondedWith(fireFetch('navigate', { preload: Promise.resolve(redirect) }))).resolves.toBe(redirect);
+    expect(fetchStub).not.toHaveBeenCalled();
+    expect(cachesStub.match).not.toHaveBeenCalled();
+  });
+
+  it('fetches the navigation itself only when the browser made no request for it', async () => {
+    const page = new Response('app');
+    fetchStub.mockResolvedValue(page);
+
+    await expect(respondedWith(fireFetch('navigate'))).resolves.toBe(page);
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a form post alone', () => {
+    expect(fireFetch('navigate', { method: 'POST' })).not.toHaveBeenCalled();
+    expect(fetchStub).not.toHaveBeenCalled();
+  });
+
+  it('leaves navigations alone in a browser without navigation preload', () => {
+    registrationStub.navigationPreload = undefined;
+
+    expect(fireFetch('navigate')).not.toHaveBeenCalled();
+    expect(fetchStub).not.toHaveBeenCalled();
+  });
+
+  it('turns navigation preload on when it activates', async () => {
+    let pending: Promise<unknown> = Promise.resolve();
+    listeners.activate({
+      waitUntil: (promise: Promise<unknown>) => {
+        pending = promise;
+      },
+    });
+
+    await pending;
+    expect(registrationStub.navigationPreload?.enable).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -5,7 +5,6 @@
     "unreadLabel": "Je hebt ongelezen berichten"
   },
   "panel": {
-    "openOnMainSite": "Open de chat op de hoofdsite",
     "title": "Chat",
     "settings": "Meldingsinstellingen",
     "muteSound": "Chatgeluid dempen",
@@ -189,6 +188,11 @@
     "close": "Gesprek sluiten",
     "license": "Opensourcelicentie",
     "opensInNewTab": "opent in een nieuw tabblad",
+    "chat": {
+      "backToCall": "Terug naar gesprek",
+      "newMessages": "Nieuwe berichten",
+      "loadFailed": "De chat kon niet worden geladen."
+    },
     "leaveConfirm": {
       "title": "Gesprek verlaten?",
       "description": "Je verlaat het gesprek. De anderen kunnen zonder jou verder.",

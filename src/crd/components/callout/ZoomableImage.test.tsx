@@ -51,6 +51,10 @@ describe('ZoomableImage', () => {
     const transform = preview.style.transform;
     const original = container.querySelector('img[src="/original.png"]') as HTMLImageElement;
     expect(original).toBeInTheDocument();
+    // The browser offers its image menu (copy, save) only when the pointer can hit the image itself.
+    // jsdom has no layout or stylesheet to hit-test with, so the class is what can be checked here.
+    expect(preview).not.toHaveClass('pointer-events-none');
+    expect(original).not.toHaveClass('pointer-events-none');
     expect(screen.getByRole('img', { name: 'picture' })).toBe(preview);
     fireEvent.load(original);
     expect(screen.getByRole('img', { name: 'picture' })).toBe(original);
@@ -105,7 +109,7 @@ describe('ZoomableImage', () => {
 
   // jsdom has no PointerEvent, so a pointer event is a mouse event carrying a pointer id.
   const fire = (
-    frame: HTMLElement,
+    target: HTMLElement,
     type: 'pointerdown' | 'pointermove' | 'pointerup',
     pointerId: number,
     clientX: number,
@@ -117,13 +121,13 @@ describe('ZoomableImage', () => {
     Object.defineProperty(event, 'pointerType', { value: 'touch' });
     Object.defineProperty(event, 'timeStamp', { value: timeStamp });
     act(() => {
-      frame.dispatchEvent(event);
+      target.dispatchEvent(event);
     });
   };
 
-  const tap = (frame: HTMLElement, timeStamp: number) => {
-    fire(frame, 'pointerdown', 1, 150, 100, timeStamp);
-    fire(frame, 'pointerup', 1, 150, 100, timeStamp);
+  const tap = (target: HTMLElement, timeStamp: number) => {
+    fire(target, 'pointerdown', 1, 150, 100, timeStamp);
+    fire(target, 'pointerup', 1, 150, 100, timeStamp);
   };
 
   test('starts unzoomed, leaving a swipe to its host', () => {
@@ -144,6 +148,18 @@ describe('ZoomableImage', () => {
     tap(frame, 3000);
     tap(frame, 3200);
     expect(frame).not.toHaveAttribute('data-zoomed');
+  });
+
+  test('gestures that begin on the image itself still zoom and move it', () => {
+    const { image, frame } = setup();
+
+    tap(image, 1000);
+    tap(image, 1200);
+    expect(frame).toHaveAttribute('data-zoomed');
+
+    fire(image, 'pointerdown', 1, 150, 100);
+    fire(image, 'pointermove', 1, 190, 80);
+    expect(transformOf(image)).toBe('translate(40px, -20px) scale(2.5)');
   });
 
   test('two slow taps do not zoom', () => {

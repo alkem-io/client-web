@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { Dialog, DialogContent, DialogTitle } from '@/crd/primitives/dialog';
 import type { ChatMessage, ChatThreadHeader } from './types';
 
 vi.mock('react-i18next', () => ({
@@ -408,6 +409,37 @@ describe('ChatThreadView — replies', () => {
     });
     expect(onCancelReply).not.toHaveBeenCalled();
     expect(escapeKey.defaultPrevented).toBe(false);
+  });
+
+  test('inside a dialog, Escape in the composer cancels the reply and leaves the dialog open', () => {
+    const question = msg(at(14, 9, 0), { content: 'the question' });
+    const onCancelReply = vi.fn();
+    const onOpenChange = vi.fn();
+    const thread = (replyTarget?: ChatMessage) => (
+      <Dialog open={true} onOpenChange={onOpenChange}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Call</DialogTitle>
+          <ChatThreadView
+            messages={[question]}
+            messagesLoading={false}
+            onSendMessage={vi.fn()}
+            replyTarget={replyTarget}
+            onCancelReply={onCancelReply}
+          />
+        </DialogContent>
+      </Dialog>
+    );
+    const { rerender } = render(thread(question));
+    act(() => screen.getByRole('textbox').focus());
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // With no reply under way, Escape is the dialog's again.
+    rerender(thread());
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   test('no Reply unless the consumer takes replies', () => {

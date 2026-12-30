@@ -24,6 +24,7 @@ import { ReferencesEditor } from '@/crd/forms/references/ReferencesEditor';
 import { TagsInput } from '@/crd/forms/tags-input';
 import { useScreenSize } from '@/crd/hooks/useMediaQuery';
 import { useVisibleViewportArea } from '@/crd/hooks/useVisibleViewportArea';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { ensureHttps } from '@/crd/lib/ensureHttps';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
@@ -687,6 +688,7 @@ export function CrdPostContributionDialog({
                 {t('dialogs.cancel')}
               </Button>
               <Button
+                {...dialogSubmitMarker}
                 onClick={handleSubmit}
                 disabled={submitting || deleting || referenceUpload.uploading}
                 aria-busy={submitting}

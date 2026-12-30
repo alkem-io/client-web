@@ -1,7 +1,7 @@
 export type ShouldPlayChatSoundInput = {
   /** The message was sent by the current user (from another device/tab). */
   isOwnMessage: boolean;
-  /** The message's conversation is the one currently selected in this tab. */
+  /** The message's conversation is the one this tab shows. */
   isViewing: boolean;
   /** The browser tab is focused (`document.hasFocus()`). */
   hasFocus: boolean;
@@ -13,7 +13,7 @@ export type ShouldPlayChatSoundInput = {
  * Pure predicate deciding whether the chat sound plays for a received message.
  *
  * Plays when the sound is enabled, the message is not the user's own, and the
- * conversation is not both selected and focused. The `isViewing && hasFocus`
+ * conversation is not both shown and focused. The `isViewing && hasFocus`
  * suppression here is sound-only (FR-010), and the unread BADGE stays
  * selection-based.
  *

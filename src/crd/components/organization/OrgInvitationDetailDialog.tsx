@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/crd/primitives/dialog';
@@ -70,7 +71,14 @@ export function OrgInvitationDetailDialog({
           <Button type="button" variant="outline" onClick={onDecline} disabled={busy} aria-busy={declining}>
             {t('orgProfile.invitationDialog.decline')}
           </Button>
-          <Button type="button" variant="default" onClick={onAccept} disabled={busy} aria-busy={accepting}>
+          <Button
+            {...dialogSubmitMarker}
+            type="button"
+            variant="default"
+            onClick={onAccept}
+            disabled={busy}
+            aria-busy={accepting}
+          >
             {t('orgProfile.invitationDialog.accept')}
           </Button>
         </DialogFooter>

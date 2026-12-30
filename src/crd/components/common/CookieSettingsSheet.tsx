@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CookieSaveError, CookieSettingsOptions } from '@/crd/components/common/CookieSettingsOptions';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Button } from '@/crd/primitives/button';
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/crd/primitives/sheet';
 
@@ -37,7 +38,7 @@ function SheetBody({ initialAnalysis, onSave, error, cookiePolicyHref, privacyPo
       </div>
       <SheetFooter className="border-t border-border">
         {error && <CookieSaveError message={error} />}
-        <Button className="h-11 w-full" onClick={() => onSave(analysis)}>
+        <Button {...dialogSubmitMarker} className="h-11 w-full" onClick={() => onSave(analysis)}>
           {t('cookieConsent.saveSettings')}
         </Button>
       </SheetFooter>

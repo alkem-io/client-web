@@ -1,5 +1,6 @@
 import { Loader2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { cn } from '@/crd/lib/utils';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContentRaw, DialogOverlay, DialogPortal, DialogTitle } from '@/crd/primitives/dialog';
@@ -97,6 +98,7 @@ export function ForumInitiateDiscussionDialog({
               {cancelLabel}
             </Button>
             <Button
+              {...dialogSubmitMarker}
               type="button"
               onClick={onSubmit}
               aria-busy={busy}

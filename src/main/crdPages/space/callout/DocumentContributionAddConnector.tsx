@@ -17,6 +17,7 @@ import {
 import type { DocumentImportError } from '@/crd/forms/callout/DocumentImportZone';
 import { type StagedDocumentItem, StagedDocumentList } from '@/crd/forms/callout/StagedDocumentList';
 import { FileSelectionStatus } from '@/crd/forms/references/FileSelectionStatus';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { type LeftOutFile, type LeftOutReason, MAX_CONCURRENT_UPLOADS, selectFiles } from '@/crd/lib/fileSelection';
 import { Button } from '@/crd/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/crd/primitives/dialog';
@@ -342,6 +343,7 @@ export function DocumentContributionAddConnector({
               {t('dialogs.cancel')}
             </Button>
             <Button
+              {...dialogSubmitMarker}
               onClick={handleSubmit}
               disabled={submitting || (batch.length === 0 && !file && !trimmedName)}
               aria-busy={submitting}

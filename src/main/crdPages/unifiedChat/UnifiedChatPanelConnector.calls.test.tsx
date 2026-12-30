@@ -35,6 +35,9 @@ const calls = vi.hoisted(() => ({
   eligibilityInput: [] as unknown[],
   profiles: new Map<string, { displayName: string; kind?: string }>(),
   profileIds: [] as string[],
+  linkedProfiles: new Map<string, { displayName: string; url?: string }>(),
+  linkedProfileIds: [] as string[],
+  groupSettingsOpen: false,
 }));
 vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
   useMentionableContributors: () => ({ searchMentions: async () => [], mentionedUsers: () => [] }),
@@ -47,16 +50,24 @@ vi.mock('@/main/userMessaging/calls/useCallEligibility', async importOriginal =>
   },
   useCallsShown: () => true,
 }));
-// The actor directory, asked for the kinds of 1:1 members the chat session does not know.
+// The actor directory, asked for the kinds of 1:1 members the chat session does not know, and with their
+// addresses for the members in the group settings.
 vi.mock('@/main/userMessaging/matrix/useActorProfiles', () => ({
-  useActorProfiles: (ids: readonly string[]) => {
+  useActorProfiles: (ids: readonly string[], withUrl = false) => {
+    if (withUrl) {
+      calls.linkedProfileIds = [...ids];
+      return calls.linkedProfiles;
+    }
     calls.profileIds = [...ids];
     return calls.profiles;
   },
 }));
 vi.mock('@/main/userMessaging/calls/useRoomCallSession', () => ({ useRoomCallSession: () => calls.session }));
 vi.mock('@/main/userMessaging/calls/useActiveCallRooms', () => ({ useLiveCalls: () => calls.live }));
-vi.mock('@/main/userMessaging/calls/callOverlayStore', () => ({ openCall: calls.openCall }));
+vi.mock('@/main/userMessaging/calls/callOverlayStore', () => ({
+  openCall: calls.openCall,
+  useCallOverlay: () => null,
+}));
 vi.mock('@/main/userMessaging/calls/callDismissalStore', () => ({ dismissCall: calls.dismissCall }));
 const leaveGroup = vi.fn();
 
@@ -94,7 +105,12 @@ vi.mock('@/main/userMessaging/UserMessagingContext', () => ({
 vi.mock('./UnifiedChatProvider', () => ({ useUnifiedChatContext: () => ({ guidanceVcId: undefined }) }));
 vi.mock('./useChatDeepLink', () => ({ useChatDeepLinkSelect: vi.fn() }));
 vi.mock('./useGroupSettings', () => ({
-  useGroupSettings: () => ({ openDialog: openGroupSettings, onOpenChange: vi.fn(), avatarUrl: '' }),
+  useGroupSettings: () => ({
+    open: calls.groupSettingsOpen,
+    openDialog: openGroupSettings,
+    onOpenChange: vi.fn(),
+    avatarUrl: '',
+  }),
 }));
 vi.mock('./useGuidanceResponseState', () => ({ useGuidanceResponseState: () => ({ awaiting: false }) }));
 vi.mock('./useNewChat', () => ({ useNewChat: () => ({}) }));
@@ -182,9 +198,17 @@ vi.mock('@/crd/components/dialogs/ConfirmationDialog', () => ({
   },
 }));
 
-type SettingsDialogProps = { avatarSlot: ReactNode };
+type SettingsDialogProps = {
+  avatarSlot: ReactNode;
+  members: { id: string; profileUrl?: string }[];
+  newTabLinks?: string;
+};
+let settingsDialogProps: SettingsDialogProps | undefined;
 vi.mock('@/crd/components/chat/GroupSettingsDialog', () => ({
-  GroupSettingsDialog: (props: SettingsDialogProps) => <>{props.avatarSlot}</>,
+  GroupSettingsDialog: (props: SettingsDialogProps) => {
+    settingsDialogProps = props;
+    return <>{props.avatarSlot}</>;
+  },
 }));
 
 vi.mock('@/crd/components/chat/GroupAvatar', () => ({ GroupAvatar: () => null }));
@@ -228,6 +252,9 @@ describe('UnifiedChatPanelConnector calls', () => {
     calls.eligibilityInput.length = 0;
     calls.profiles = new Map();
     calls.profileIds = [];
+    calls.linkedProfiles = new Map();
+    calls.linkedProfileIds = [];
+    calls.groupSettingsOpen = false;
     setSelectedConversationId.mockClear();
     state.conversations = [directChat, groupChat];
     state.selectedConversationId = 'group';
@@ -257,6 +284,7 @@ describe('UnifiedChatPanelConnector calls', () => {
     expect(calls.eligibilityInput[calls.eligibilityInput.length - 1]).toEqual(groupChat);
     await user.click(screen.getByRole('button', { name: 'call.start' }));
     expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'group',
       matrixRoomId: '!group:hs',
       intent: 'start_call_voice',
     });
@@ -274,7 +302,11 @@ describe('UnifiedChatPanelConnector calls', () => {
 
     await user.click(screen.getByTestId('call-start'));
     // The voice intent opens the call with the camera off; the camera is turned on inside the call.
-    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({ matrixRoomId: '!group:hs', intent: 'start_call_voice' });
+    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'group',
+      matrixRoomId: '!group:hs',
+      intent: 'start_call_voice',
+    });
   });
 
   it('calls back from a missed call while no call runs, and offers no call back while one does', async () => {
@@ -284,7 +316,11 @@ describe('UnifiedChatPanelConnector calls', () => {
     const { rerender } = render(<UnifiedChatPanelConnector />);
 
     await user.click(screen.getByRole('button', { name: 'call.row.callBack' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!group:hs', intent: 'start_call_dm_voice' });
+    expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'direct',
+      matrixRoomId: '!group:hs',
+      intent: 'start_call_dm_voice',
+    });
 
     calls.session = { participants: ['@u1:hs'], participantCount: 1, isJoinedOnThisDevice: false, isJoinedHere: false };
     rerender(<UnifiedChatPanelConnector />);
@@ -297,7 +333,11 @@ describe('UnifiedChatPanelConnector calls', () => {
     render(<UnifiedChatPanelConnector />);
 
     await user.click(screen.getByRole('button', { name: 'call.start' }));
-    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({ matrixRoomId: '!group:hs', intent: 'start_call_voice' });
+    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'group',
+      matrixRoomId: '!group:hs',
+      intent: 'start_call_voice',
+    });
   });
 
   it('shows nothing call-related when the conversation is not eligible', () => {
@@ -325,11 +365,13 @@ describe('UnifiedChatPanelConnector calls', () => {
 
     await user.click(screen.getByRole('button', { name: 'call.joinVideo' }));
     expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'group',
       matrixRoomId: '!group:hs',
       intent: 'join_existing',
     });
     await user.click(screen.getByRole('button', { name: 'call.joinAudio' }));
     expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'group',
       matrixRoomId: '!group:hs',
       intent: 'join_existing_voice',
     });
@@ -387,6 +429,7 @@ describe('UnifiedChatPanelConnector calls', () => {
     expect(calls.eligibilityInput[calls.eligibilityInput.length - 1]).toEqual(directChat);
     await user.click(screen.getByRole('button', { name: 'call.start' }));
     expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'direct',
       matrixRoomId: '!direct:hs',
       intent: 'start_call_dm_voice',
     });
@@ -415,9 +458,17 @@ describe('UnifiedChatPanelConnector calls', () => {
     expect(screen.queryByTestId('call-banner-ringing')).not.toBeInTheDocument();
     expect(screen.getByTestId('call-banner')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'call.joinVideo' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!direct:hs', intent: 'join_existing_dm' });
+    expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'direct',
+      matrixRoomId: '!direct:hs',
+      intent: 'join_existing_dm',
+    });
     await user.click(screen.getByRole('button', { name: 'call.joinAudio' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!direct:hs', intent: 'join_existing_dm_voice' });
+    expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'direct',
+      matrixRoomId: '!direct:hs',
+      intent: 'join_existing_dm_voice',
+    });
   });
 
   const ringing = (media: 'voice' | 'video' = 'video') => {
@@ -439,7 +490,11 @@ describe('UnifiedChatPanelConnector calls', () => {
     expect(screen.queryByTestId('call-banner')).not.toBeInTheDocument();
     expect(screen.getByTestId('call-banner-ringing')).toHaveTextContent('call.banner.calling');
     await user.click(screen.getByRole('button', { name: 'call.banner.answer' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!direct:hs', intent: 'join_existing_dm' });
+    expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'direct',
+      matrixRoomId: '!direct:hs',
+      intent: 'join_existing_dm',
+    });
     expect(calls.dismissCall).not.toHaveBeenCalled();
   });
 
@@ -459,7 +514,11 @@ describe('UnifiedChatPanelConnector calls', () => {
     render(<UnifiedChatPanelConnector />);
 
     await user.click(screen.getByRole('button', { name: 'call.banner.answer' }));
-    expect(calls.openCall).toHaveBeenLastCalledWith({ matrixRoomId: '!direct:hs', intent: 'join_existing_dm_voice' });
+    expect(calls.openCall).toHaveBeenLastCalledWith({
+      conversationId: 'direct',
+      matrixRoomId: '!direct:hs',
+      intent: 'join_existing_dm_voice',
+    });
   });
 
   it('declines a ringing call by sending the decline of its ring, then dismissing it in every tab, without joining', async () => {
@@ -493,6 +552,29 @@ describe('UnifiedChatPanelConnector calls', () => {
     expect(screen.queryByTestId('call-banner')).not.toBeInTheDocument();
   });
 
+  it("looks up the group members' profile addresses only while the group settings are open, and links them", () => {
+    calls.linkedProfiles = new Map([['u1', { displayName: 'Ann', url: 'https://alkem.io/user/ann' }]]);
+    const { rerender } = render(<UnifiedChatPanelConnector />);
+    expect(calls.linkedProfileIds).toEqual([]);
+
+    calls.groupSettingsOpen = true;
+    rerender(<UnifiedChatPanelConnector />);
+    expect(calls.linkedProfileIds).toEqual(['me', 'u1', 'u2']);
+    expect(settingsDialogProps?.members.map(({ id, profileUrl }) => [id, profileUrl])).toEqual([
+      ['me', undefined],
+      ['u1', 'https://alkem.io/user/ann'],
+      ['u2', undefined],
+    ]);
+    expect(settingsDialogProps?.newTabLinks).toBe('all');
+  });
+
+  it("opens the group members' profiles in the same view in the app", () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    render(<UnifiedChatPanelConnector />);
+    vi.stubGlobal('Capacitor', undefined);
+    expect(settingsDialogProps?.newTabLinks).toBe('external');
+  });
+
   it('marks list rows of conversations with a running call, busy, and moves them to the top', () => {
     state.selectedConversationId = null;
     calls.live = new Map([['r-group', { participants: ['u2'] }]]);
@@ -510,7 +592,11 @@ describe('UnifiedChatPanelConnector calls', () => {
 
     await act(async () => listProps?.conversations[0].onJoinCall?.());
     expect(setSelectedConversationId).toHaveBeenCalledWith('group');
-    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({ matrixRoomId: '!group:hs', intent: 'join_existing' });
+    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'group',
+      matrixRoomId: '!group:hs',
+      intent: 'join_existing',
+    });
   });
 
   it('joins a 1:1 call from its list row as a direct call', async () => {
@@ -519,7 +605,11 @@ describe('UnifiedChatPanelConnector calls', () => {
     render(<UnifiedChatPanelConnector />);
 
     await act(async () => listProps?.conversations[0].onJoinCall?.());
-    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({ matrixRoomId: '!direct:hs', intent: 'join_existing_dm' });
+    expect(calls.openCall).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'direct',
+      matrixRoomId: '!direct:hs',
+      intent: 'join_existing_dm',
+    });
   });
 
   it('offers no Join on a row whose call this device is already in, as the banner does', () => {

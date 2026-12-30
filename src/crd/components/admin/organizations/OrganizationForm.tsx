@@ -6,6 +6,7 @@ import { AdminFormField } from '@/crd/forms/AdminFormField';
 import { AdminFormSection } from '@/crd/forms/AdminFormSection';
 import { MarkdownEditor } from '@/crd/forms/markdown/MarkdownEditor';
 import { type ReferenceRow, ReferencesEditor } from '@/crd/forms/references/ReferencesEditor';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { isValidEmailOrEmpty, isValidNameId, isValidUrlOrEmpty } from '@/crd/lib/validators';
 import { Button } from '@/crd/primitives/button';
 import { Input } from '@/crd/primitives/input';
@@ -225,7 +226,7 @@ export function OrganizationForm({
         <Button type="button" variant="ghost" onClick={onCancel} disabled={submitting}>
           {t('orgForm.cancel')}
         </Button>
-        <Button type="submit" disabled={!canSubmit || submitting} aria-busy={submitting}>
+        <Button {...dialogSubmitMarker} type="submit" disabled={!canSubmit || submitting} aria-busy={submitting}>
           {mode === 'create' ? t('orgForm.create') : t('orgForm.save')}
         </Button>
       </div>

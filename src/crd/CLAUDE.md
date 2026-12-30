@@ -341,6 +341,25 @@ Any string that can contain markdown, HTML tags, or `<Trans>`-style placeholders
 > `onImageUpload` is wired, and the storage / `temporaryLocation` rules that decide whether an upload
 > succeeds, see **`docs/crd/markdown-editor.md`**.
 
+### 11. Every Dialog Marks Its Submit Button
+
+Cmd+Enter on macOS, or Ctrl+Enter on any other system, clicks the submit button of the top dialog. The shortcut (`@/crd/lib/dialogSubmitShortcut`) never guesses which button that is, so each dialog, alert dialog and sheet marks its own:
+
+```tsx
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
+
+<Button {...dialogSubmitMarker} onClick={onSave} disabled={!canSave} aria-busy={saving}>
+```
+
+- **Mark exactly one button** in a dialog that submits something: the visible one a user would click, never Cancel, Discard or a hidden `type="submit"`. Delete and other destructive confirmations are marked too.
+- In a dialog with several steps or views, mark the primary action of each, with **at most one marked button mounted at a time**.
+- When a form rendered through a slot or a child component holds the submit button, mark it there.
+- **Mark nothing** in a read-only dialog (its buttons only close it or open something else), a picker where choosing a row is the action, or a full-screen editor. The shortcut then does nothing, also not in a dialog below.
+- A part of a dialog that sends something of its own, such as `CommentInput` or `CommentThread`, and the chat panel above a dialog, handles the key itself and puts `data-dialog-submit-ignore=""` on its root element, around all its buttons. The shortcut stays out while the focus is anywhere inside it, and when the focus falls out of it to the dialog or the page, until the user goes to another control of the dialog.
+- Do not add a Cmd/Ctrl+Enter handler to a dialog: the marked button already gets a real click, with its validation, disabled and busy states.
+
+`src/crd/lib/dialogSubmitInventory.test.ts` fails for a new dialog that is neither marked nor listed there. List it under `SUBMIT_IN_CHILD` with the file that renders its submit button, or under `NO_SUBMIT` with the reason it has none.
+
 ---
 
 ## Accessibility (WCAG 2.1 AA)
@@ -721,6 +740,7 @@ CRD translations live in per-feature directories in `src/crd/i18n/` (e.g., `layo
 - [ ] No direct `i18n` API access — language state/changes come via props
 - [ ] State is visual only (open/close, hover, expanded)
 - [ ] Component works in both main app and standalone preview app
+- [ ] A dialog marks its one submit button with `dialogSubmitMarker`, or is listed in `dialogSubmitInventory.test.ts` (rule 11)
 
 ### Styling
 - [ ] Styling uses only Tailwind classes + `cn()`

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
+import type { NewTabLinks } from '@/crd/components/common/MarkdownContent';
 import { GroupSettingsDialog } from './GroupSettingsDialog';
 import { NewChatDialog } from './NewChatDialog';
 import type { GroupNameIssue } from './types';
@@ -61,6 +62,86 @@ describe('GroupSettingsDialog members', () => {
     const results = screen.getByRole('button', { name: /Alice/ }).closest('ul');
     expect(results).toHaveClass('overflow-y-auto');
     expect(results?.parentElement).not.toHaveClass('absolute');
+  });
+
+  describe('profile links', () => {
+    const profileUrl = `${window.location.origin}/user/ann`;
+    // Without onRemoveMember: someone who may not manage the group.
+    const renderMembers = (newTabLinks?: NewTabLinks, onRemoveMember?: (id: string) => void) =>
+      render(
+        <GroupSettingsDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          displayName="Team"
+          name="Team"
+          members={[
+            { id: 'me', name: 'Me', isCurrentUser: true, profileUrl: `${window.location.origin}/user/me` },
+            { id: 'ann', name: 'Ann', profileUrl },
+            { id: 'bob', name: 'Bob' },
+          ]}
+          newTabLinks={newTabLinks}
+          searchQuery=""
+          onSearchChange={vi.fn()}
+          searchResults={[]}
+          onRemoveMember={onRemoveMember}
+          onLeaveGroup={vi.fn()}
+        />
+      );
+
+    test('a name with a profile address links to it in a new tab, and one without stays plain text', () => {
+      renderMembers();
+      const link = screen.getByRole('link', { name: 'Ann' });
+      expect(link).toHaveAttribute('href', profileUrl);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(within(rowOf('Bob')).queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    test('your own name links too, with the "you" label outside the link', () => {
+      renderMembers();
+      expect(screen.getByRole('link', { name: 'Me' })).toBeInTheDocument();
+      expect(rowOf('Me')).toHaveTextContent('Me (group.you)');
+    });
+
+    test("a link to the app's own site stays in the same view when only external links open a new tab", () => {
+      renderMembers('external');
+      const link = screen.getByRole('link', { name: 'Ann' });
+      expect(link).toHaveAttribute('href', profileUrl);
+      expect(link).not.toHaveAttribute('target');
+      expect(link).not.toHaveAttribute('rel');
+    });
+
+    test.each([{ metaKey: true }, { ctrlKey: true }])('%o with Enter on a link does not save the group', chord => {
+      const onSave = vi.fn();
+      render(
+        <GroupSettingsDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          displayName="Team"
+          name="Crew"
+          onNameChange={vi.fn()}
+          members={[{ id: 'ann', name: 'Ann', profileUrl }]}
+          searchQuery=""
+          onSearchChange={vi.fn()}
+          searchResults={[]}
+          onLeaveGroup={vi.fn()}
+          onSave={onSave}
+        />
+      );
+      // Not cancelled: the browser still opens the link in a new tab.
+      expect(fireEvent.keyDown(screen.getByRole('link', { name: 'Ann' }), { key: 'Enter', ...chord })).toBe(true);
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    test('Remove sits outside the link and still asks for confirmation', () => {
+      const onRemoveMember = vi.fn();
+      renderMembers('all', onRemoveMember);
+      const remove = within(rowOf('Ann')).getByRole('button', { name: 'group.removeMemberAria' });
+      expect(remove.closest('a')).toBeNull();
+      fireEvent.click(remove);
+      expect(screen.getByText('group.removeMemberConfirm.title')).toBeInTheDocument();
+      expect(onRemoveMember).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -128,6 +209,36 @@ describe('GroupSettingsDialog name', () => {
     fireEvent.change(field, { target: { value: 'Crew' } });
     expect(onNameChange).toHaveBeenCalledExactlyOnceWith('Crew');
     expect(field).toHaveValue('Team');
+  });
+
+  const renderReadOnly = (name: string) =>
+    render(
+      <GroupSettingsDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        displayName={name}
+        name={name}
+        members={[]}
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        searchResults={[]}
+        onLeaveGroup={vi.fn()}
+      />
+    );
+
+  test('someone who may not rename the group sees its name as text, not as a field', () => {
+    renderReadOnly('Team');
+    expect(screen.getByText('group.nameLabel')).toBeInTheDocument();
+    expect(screen.getByText('Team')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    // The dialog itself takes the focus, not its first button, "Leave group".
+    expect(screen.getByRole('dialog')).toHaveFocus();
+  });
+
+  test('someone who may not rename a group without a name sees no name section', () => {
+    renderReadOnly('');
+    expect(screen.queryByText('group.nameLabel')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   test.each([
