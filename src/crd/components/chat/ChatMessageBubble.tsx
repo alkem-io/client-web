@@ -1,4 +1,4 @@
-import { Pencil, Reply, Smile, Trash2 } from 'lucide-react';
+import { EllipsisVertical, Pencil, Reply, Smile, Trash2 } from 'lucide-react';
 import { type PointerEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentReactions } from '@/crd/components/comment/CommentReactions';
@@ -12,6 +12,12 @@ import { VirtualContributorBadge } from '@/crd/components/common/VirtualContribu
 import { ConfirmationDialog } from '@/crd/components/dialogs/ConfirmationDialog';
 import { cn } from '@/crd/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/crd/primitives/avatar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/crd/primitives/dropdown-menu';
 import { initials } from './initials';
 import type { GroupPosition } from './messageRuns';
 import type { ChatMessage } from './types';
@@ -78,13 +84,13 @@ type ChatMessageBubbleProps = {
   onAddReaction?: (emoji: string) => void;
   onRemoveReaction?: (emoji: string) => void;
   /**
-   * Starts a reply to this message: offered as a Reply action beside the reaction
-   * trigger, and on touch by swiping the message to the right.
+   * Starts a reply to this message: offered as a Reply action beside the message, in
+   * the menu of an own one, and on touch by swiping the message to the right.
    */
   onReply?: (messageId: string) => void;
-  /** Starts editing this message: offered as an Edit action beside Reply. */
+  /** Starts editing this message: offered in the menu of an own message. */
   onEdit?: (messageId: string) => void;
-  /** Deletes this message: offered as a Delete action, called only once the reader confirms. */
+  /** Deletes this message: offered in the menu of an own message, called only once the reader confirms. */
   onDelete?: (messageId: string) => void;
   /** Brings the quoted message into view; called with its id when the quote is clicked. */
   onJumpToMessage?: (id: string) => void;
@@ -127,7 +133,8 @@ export function ChatMessageBubble({
   const swipeRef = useRef<{ pointerId: number; x: number; y: number; dragging: boolean } | null>(null);
   const [swipeX, setSwipeX] = useState(0);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  // Confirming takes the Delete button away, so focus moves to what stands in the message's place.
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  // Confirming takes the menu away, so focus moves to what stands in the message's place.
   const placeholderRef = useRef<HTMLParagraphElement>(null);
   const deletedHereRef = useRef(false);
   useEffect(() => {
@@ -160,7 +167,7 @@ export function ChatMessageBubble({
     revealed ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:hidden'
   );
 
-  const replyAction = onReply && !message.deleted && (
+  const replyAction = !isOwn && onReply && !message.deleted && (
     <button
       type="button"
       aria-label={t('reply.action')}
@@ -171,37 +178,60 @@ export function ChatMessageBubble({
     </button>
   );
 
-  const editAction = onEdit && !message.deleted && (
-    <button
-      type="button"
-      aria-label={t('edit.action')}
-      onClick={() => onEdit(message.id)}
-      className={actionButtonClass}
-    >
-      <Pencil aria-hidden="true" className="size-4" />
-    </button>
-  );
-
-  // The Delete button is the dialog's trigger, so focus returns to it when the dialog is cancelled.
-  const deleteAction = onDelete && !message.deleted && (
-    <ConfirmationDialog
-      open={confirmingDelete}
-      onOpenChange={setConfirmingDelete}
-      trigger={
-        <button type="button" aria-label={t('delete.action')} className={actionButtonClass}>
-          <Trash2 aria-hidden="true" className="size-4" />
-        </button>
-      }
-      variant="destructive"
-      title={t('delete.confirmTitle')}
-      description={t('delete.confirmBody')}
-      confirmLabel={t('delete.confirm')}
-      cancelLabel={t('delete.cancel')}
-      onConfirm={() => {
-        deletedHereRef.current = true;
-        onDelete(message.id);
-      }}
-    />
+  // Reply and Edit move the focus to the composer. A modal menu would hold it back, and a non-modal one gives it
+  // back to its button only when it did not go elsewhere. No closing animation: a pointer that crosses the menu
+  // while it fades out would take the focus into it again.
+  const ownMenu = isOwn && !message.deleted && (onReply || onEdit || onDelete) && (
+    <>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild={true}>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            aria-label={t('thread.messageOptions')}
+            className={cn(actionButtonClass, 'data-[state=open]:flex data-[state=open]:opacity-100')}
+          >
+            <EllipsisVertical aria-hidden="true" className="size-4" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="data-[state=closed]:animate-none!">
+          {onReply && (
+            <DropdownMenuItem onSelect={() => onReply(message.id)}>
+              <Reply aria-hidden="true" />
+              {t('reply.action')}
+            </DropdownMenuItem>
+          )}
+          {onEdit && (
+            <DropdownMenuItem onSelect={() => onEdit(message.id)}>
+              <Pencil aria-hidden="true" />
+              {t('edit.action')}
+            </DropdownMenuItem>
+          )}
+          {onDelete && (
+            <DropdownMenuItem variant="destructive" onSelect={() => setConfirmingDelete(true)}>
+              <Trash2 aria-hidden="true" />
+              {t('delete.action')}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {onDelete && (
+        <ConfirmationDialog
+          open={confirmingDelete}
+          onOpenChange={setConfirmingDelete}
+          onCloseAutoFocus={() => menuButtonRef.current?.focus()}
+          variant="destructive"
+          title={t('delete.confirmTitle')}
+          description={t('delete.confirmBody')}
+          confirmLabel={t('delete.confirm')}
+          cancelLabel={t('delete.cancel')}
+          onConfirm={() => {
+            deletedHereRef.current = true;
+            onDelete(message.id);
+          }}
+        />
+      )}
+    </>
   );
 
   const addReactionTrigger = effectiveCanReact && onAddReaction && (
@@ -298,6 +328,12 @@ export function ChatMessageBubble({
     setSwipeX(0);
   };
 
+  const attachments = (
+    <div className="min-w-0 rounded-lg [&_li>button]:max-w-full">
+      <MessageAttachments attachments={message.attachments ?? []} align={isOwn ? 'end' : 'start'} />
+    </div>
+  );
+
   const bubbleColumn = (
     <div
       className={cn(
@@ -316,12 +352,16 @@ export function ChatMessageBubble({
           still reach assistive technology (FR-008). No new i18n key — author.name is
           business data, not UI copy (FR-016). */}
       {avatarGutter && !showAuthor && !isOwn && author && <span className="sr-only">{author.name}</span>}
-      {(hasText || !hasAttachments) && (
-        // Full width, so the bubble's 85% cap is taken of the thread rather than
-        // of a row that shrinks to fit the text and wraps short messages early.
-        <div className={cn('flex w-full items-center gap-1', isOwn && 'flex-row-reverse')}>
+      {/* Full width, so the content's cap is taken of the thread rather than of a
+          row that shrinks to fit the text and wraps short messages early. */}
+      <div className={cn('flex w-full items-center gap-1', isOwn && 'flex-row-reverse')}>
+        {/* The cap leaves exactly the room of the two actions and their gaps, also while
+            they are hidden on touch, so showing them never moves or resizes the message. */}
+        <div
+          className={cn('flex min-w-0 max-w-[calc(100%-4rem)] flex-col gap-0.5', isOwn ? 'items-end' : 'items-start')}
+        >
           {/* The bubble exists to hold TEXT. An attachment-only message renders
-              just its attachments below, and a message with neither text nor
+              just its attachments, and a message with neither text nor
               attachments renders no bubble at all — the previous condition
               (`hasText || !hasAttachments`) painted an empty bubble around an
               empty MarkdownContent in that case. */}
@@ -332,7 +372,7 @@ export function ChatMessageBubble({
                   // `overflow-wrap:anywhere` lets an unbroken token (a long URL) wrap
                   // and, unlike `break-words`, also shrinks the bubble's minimum
                   // width, so the token cannot push the bubble past its cap.
-                  'min-w-0 max-w-[85%] rounded-2xl px-3 py-2 [overflow-wrap:anywhere]',
+                  'max-w-full rounded-2xl px-3 py-2 [overflow-wrap:anywhere]',
                   isOwn ? 'bg-primary/15' : 'bg-muted',
                   GROUP_CORNERS[isOwn ? 'own' : 'other'][groupPosition],
                   message.isPending && 'opacity-60'
@@ -374,28 +414,20 @@ export function ChatMessageBubble({
                 {t('delete.deleted')}
               </p>
             )}
-          {!hasAttachments && replyAction}
-          {!hasAttachments && editAction}
-          {!hasAttachments && deleteAction}
-          {!hasAttachments && addReactionTrigger}
-        </div>
-      )}
-      {!hasText && quote}
-      {hasAttachments &&
-        (hasText ? (
-          <MessageAttachments
-            attachments={message.attachments ?? []}
-            align={isOwn ? 'end' : 'start'}
-            className="mt-0.5"
-          />
-        ) : (
-          // Without text the attachments are the message's visible box.
-          wrap(
-            <div className="mt-0.5 rounded-lg">
-              <MessageAttachments attachments={message.attachments ?? []} align={isOwn ? 'end' : 'start'} />
+          {!hasText && quote}
+          {/* As wide as an attachment gets: an image's natural width or a long file name
+              would otherwise widen the content and push the actions away from it. */}
+          {hasAttachments && (
+            <div className={cn('mt-0.5 flex w-full max-w-80', isOwn && 'justify-end')}>
+              {/* Without text the attachments are the message's visible box. */}
+              {hasText ? attachments : wrap(attachments)}
             </div>
-          )
-        ))}
+          )}
+        </div>
+        {replyAction}
+        {ownMenu}
+        {addReactionTrigger}
+      </div>
       {!message.deleted && message.reactions.length > 0 && (
         <CommentReactions
           reactions={message.reactions}
@@ -408,14 +440,6 @@ export function ChatMessageBubble({
         <span className="max-w-[85%] px-1 text-right text-caption text-muted-foreground [overflow-wrap:anywhere]">
           {seen.readerNames ? t('seen.by', { names: seenNames(seen.readerNames) }) : t('seen.label')}
         </span>
-      )}
-      {/* With media the actions sit below the attachments and their reactions. */}
-      {hasAttachments && (replyAction || deleteAction || addReactionTrigger) && (
-        <div className={cn('flex items-center gap-1', isOwn && 'flex-row-reverse')}>
-          {replyAction}
-          {deleteAction}
-          {addReactionTrigger}
-        </div>
       )}
     </div>
   );

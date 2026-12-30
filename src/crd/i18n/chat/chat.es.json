@@ -112,6 +112,7 @@
     "jumpToLatest": "Ir a los mensajes más recientes",
     "addReaction": "Añadir reacción",
     "options": "Opciones del chat",
+    "messageOptions": "Opciones del mensaje",
     "messagePlaceholder": "Escribe un mensaje…"
   },
   "reply": {

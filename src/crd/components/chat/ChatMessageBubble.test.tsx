@@ -1,6 +1,7 @@
-import { fireEvent, render } from '@testing-library/react';
-import type { ReactElement, ReactNode } from 'react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { OverlayLayerContext } from '@/crd/lib/overlayLayer';
 import type { ChatMessage } from './types';
 
 vi.mock('react-i18next', () => ({
@@ -211,38 +212,103 @@ describe('ChatMessageBubble', () => {
     });
   });
 
-  describe('add-reaction control placement', () => {
-    const attachment = {
-      id: 'att-1',
-      url: 'https://alkem.io/storage/document/doc-1',
-      displayName: 'photo.png',
-      mimeType: 'image/png',
-      size: 1024,
+  describe('the two controls', () => {
+    const photo = { displayName: 'photo.png', mimeType: 'image/png', url: 'https://example.test/photo.png' };
+    const file = { displayName: 'notes.pdf', mimeType: 'application/pdf', url: 'https://example.test/notes.pdf' };
+    const isControl = (element: Element) => /^(reply\.action|thread\.)/.test(element.getAttribute('aria-label') ?? '');
+    const renderActionable = (
+      message: Partial<ChatMessage>,
+      props: Partial<ComponentProps<typeof ChatMessageBubble>> = {}
+    ) =>
+      render(
+        <ChatMessageBubble
+          message={{ ...baseMessage, ...message }}
+          canReact={true}
+          onAddReaction={vi.fn()}
+          onReply={vi.fn()}
+          onEdit={message.isOwn ? vi.fn() : undefined}
+          onDelete={message.isOwn ? vi.fn() : undefined}
+          {...props}
+        />
+      );
+    const menuItems = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'thread.messageOptions' }));
+      return screen.getAllByRole('menuitem').map(item => item.textContent);
     };
-    const follows = (earlier: Element, later: Element) =>
-      Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
-    const renderReactable = (message: ChatMessage) =>
-      render(<ChatMessageBubble message={message} canReact={true} onAddReaction={vi.fn()} />);
 
-    test.each([
-      ['an attachment-only', ''],
-      ['a captioned', 'look at this'],
-    ])('%s media message shows it after the media and its reactions', (_label, content) => {
-      const { getByRole } = renderReactable({
-        ...baseMessage,
-        content,
-        attachments: [attachment],
-        reactions: [{ emoji: '👍', count: 1, hasReacted: false }],
+    describe.each([
+      ['text', { content: 'hello' }],
+      ['an image', { content: '', attachments: [photo] }],
+      ['a file', { content: '', attachments: [file] }],
+      ['text with an image', { content: 'look at this', attachments: [photo] }],
+      ['an image with reactions', { attachments: [photo], reactions: [{ emoji: '👍', count: 1, hasReacted: false }] }],
+    ])('of %s', (_name, message: Partial<ChatMessage>) => {
+      test.each([
+        [true, ['thread.messageOptions', 'thread.addReaction']],
+        [false, ['reply.action', 'thread.addReaction']],
+      ])('sit beside the content, the reaction outermost (own: %s)', (isOwn, names) => {
+        const { container } = renderActionable({ ...message, isOwn });
+        const controls = [...container.querySelectorAll('button')].filter(isControl);
+        expect(controls.map(control => control.getAttribute('aria-label'))).toEqual(names);
+
+        const content = controls[0].previousElementSibling as HTMLElement;
+        expect(controls[1].parentElement).toBe(content.parentElement);
+        expect(content.parentElement).toHaveClass('items-center');
+        expect(content.parentElement?.classList.contains('flex-row-reverse')).toBe(isOwn);
+        if (message.content) expect(within(content).getByText(message.content)).toBeInTheDocument();
+        if (message.attachments) expect(within(content).getByRole('list')).toBeInTheDocument();
       });
-      const trigger = getByRole('button', { name: 'thread.addReaction' });
-      expect(follows(getByRole('img', { name: 'messageAttachments.imageAlt' }), trigger)).toBe(true);
-      expect(follows(getByRole('button', { name: /^👍/ }), trigger)).toBe(true);
     });
 
-    test('a text-only message keeps it beside the bubble', () => {
-      const { container, getByRole } = renderReactable(baseMessage);
-      const trigger = getByRole('button', { name: 'thread.addReaction' });
-      expect(trigger.parentElement).toBe(container.querySelector('.rounded-2xl')?.parentElement);
+    test('a quote shown without text stays with the content', () => {
+      renderActionable({
+        isOwn: true,
+        content: '',
+        attachments: [photo],
+        replyTo: { id: 'p1', excerpt: 'the parent' },
+      });
+      const content = screen.getByRole('button', { name: 'thread.messageOptions' }).previousElementSibling;
+      expect(content).toContainElement(screen.getByText('the parent'));
+    });
+
+    test('the menu lists Reply, Edit and Delete, in that order', () => {
+      renderActionable({ isOwn: true });
+      expect(menuItems()).toEqual(['reply.action', 'edit.action', 'delete.action']);
+    });
+
+    test.each([
+      ['Edit', { onEdit: undefined }, ['reply.action', 'delete.action']],
+      ['Reply', { onReply: undefined }, ['edit.action', 'delete.action']],
+      ['Delete', { onDelete: undefined }, ['reply.action', 'edit.action']],
+    ])('the menu leaves out %s when it is not offered', (_name, props, items) => {
+      renderActionable({ isOwn: true }, props);
+      expect(menuItems()).toEqual(items);
+    });
+
+    test.each([
+      ['nothing is offered', {}, { onReply: undefined, onEdit: undefined, onDelete: undefined }],
+      ['the message is deleted', { deleted: true }, {}],
+    ])('there is no menu when %s', (_name, message, props) => {
+      renderActionable({ isOwn: true, ...message }, props);
+      expect(screen.queryByRole('button', { name: 'thread.messageOptions' })).not.toBeInTheDocument();
+    });
+
+    test('the menu button stays visible while its menu is open', () => {
+      renderActionable({ isOwn: true });
+      menuItems();
+      const button = screen.getByRole('button', { name: 'thread.messageOptions' });
+      expect(button).toHaveAttribute('data-state', 'open');
+      expect(button).toHaveClass('data-[state=open]:flex', 'data-[state=open]:opacity-100');
+    });
+
+    test('the menu takes the layer of the window the chat is in', () => {
+      render(
+        <OverlayLayerContext value="z-[90]">
+          <ChatMessageBubble message={{ ...baseMessage, isOwn: true }} onReply={vi.fn()} />
+        </OverlayLayerContext>
+      );
+      menuItems();
+      expect(screen.getByRole('menu')).toHaveClass('z-[90]');
     });
   });
 
@@ -259,19 +325,21 @@ describe('ChatMessageBubble', () => {
   });
 
   // jsdom has no layout, so these pin the classes the browser check relies on:
-  // a long unbroken token must be allowed to break, and the 85% cap must be
-  // taken of the thread width rather than of a shrink-to-fit box.
+  // a long unbroken token must be allowed to break, and the cap that leaves room
+  // for two actions must be taken of the thread width rather than of a shrink-to-fit box.
   describe('text wrapping', () => {
     const bubbleOf = (container: HTMLElement) => container.querySelector('.rounded-2xl') as HTMLElement;
 
     test('the bubble lets an unbroken token wrap anywhere and may shrink below it', () => {
       const { container } = render(<ChatMessageBubble message={{ ...baseMessage, content: 'x'.repeat(300) }} />);
-      expect(bubbleOf(container)).toHaveClass('[overflow-wrap:anywhere]', 'min-w-0', 'max-w-[85%]');
+      expect(bubbleOf(container)).toHaveClass('[overflow-wrap:anywhere]', 'max-w-full');
     });
 
-    test.each([false, true])('the bubble row spans the column so the cap is taken of the thread (own: %s)', isOwn => {
+    test.each([false, true])('the message row spans the column so the cap is taken of the thread (own: %s)', isOwn => {
       const { container } = render(<ChatMessageBubble message={{ ...baseMessage, isOwn }} />);
-      expect(bubbleOf(container).parentElement).toHaveClass('w-full');
+      const content = bubbleOf(container).parentElement;
+      expect(content).toHaveClass('min-w-0', 'max-w-[calc(100%-4rem)]');
+      expect(content?.parentElement).toHaveClass('w-full');
     });
 
     test('in a group the bubble column fills the space beside the avatar gutter', () => {
@@ -584,6 +652,16 @@ describe('ChatMessageBubble — replies', () => {
       expect(onReply).not.toHaveBeenCalled();
     });
 
+    test('a drag on the menu button or in its open menu does not', () => {
+      const onReply = vi.fn();
+      const view = render(<ChatMessageBubble message={{ ...baseMessage, isOwn: true }} onReply={onReply} />);
+      const button = view.getByRole('button', { name: 'thread.messageOptions' });
+      drag(button, 80, 2);
+      fireEvent.click(button);
+      drag(view.getByRole('menuitem', { name: 'reply.action' }), 80, 2);
+      expect(onReply).not.toHaveBeenCalled();
+    });
+
     test('lifting one finger does not finish the swipe of another', () => {
       const { onReply, text } = renderSwipeable();
       const touch = (pointerId: number, clientX: number) => ({
@@ -639,14 +717,12 @@ describe('ChatMessageBubble — replies', () => {
 });
 
 describe('ChatMessageBubble — edits', () => {
-  test('offers Edit only when onEdit is given', () => {
+  test('Edit in the menu starts editing the message', () => {
     const own = { ...baseMessage, isOwn: true };
-    const { queryByRole, rerender, getByRole } = render(<ChatMessageBubble message={own} />);
-    expect(queryByRole('button', { name: 'edit.action' })).not.toBeInTheDocument();
-
     const onEdit = vi.fn();
-    rerender(<ChatMessageBubble message={own} onEdit={onEdit} />);
-    fireEvent.click(getByRole('button', { name: 'edit.action' }));
+    const { getByRole } = render(<ChatMessageBubble message={own} onEdit={onEdit} />);
+    fireEvent.click(getByRole('button', { name: 'thread.messageOptions' }));
+    fireEvent.click(getByRole('menuitem', { name: 'edit.action' }));
     expect(onEdit).toHaveBeenCalledExactlyOnceWith(own.id);
   });
 

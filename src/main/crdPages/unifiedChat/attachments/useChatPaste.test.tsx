@@ -167,7 +167,8 @@ describe('pasting an image into a conversation', () => {
   test('nothing is staged while editing a message', async () => {
     render(thread({ canReply: true }));
     await nextFrame();
-    fireEvent.click(screen.getByRole('button', { name: 'edit.action' }));
+    fireEvent.click(screen.getByRole('button', { name: 'thread.messageOptions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'edit.action' }));
     expect(paste(document.body)).toBe(true);
     expect(attachments.attachFiles).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'edit.cancel' }));
