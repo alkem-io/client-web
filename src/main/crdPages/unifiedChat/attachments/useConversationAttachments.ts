@@ -19,7 +19,7 @@ type SelectedFile = ComposerAttachment & { file: File; uploadedAttachment?: Uplo
 export type AttachmentContext = { roomID: string; threadID?: string };
 export type SendEvent = (text: string, attachmentUpload?: UploadedRoomAttachment) => Promise<boolean | undefined>;
 /**
- * Optional per-composer behaviour. Omitting both keeps the chat defaults: up to
+ * Optional per-composer behaviour. By default a send carries up to
  * MAX_ATTACHMENTS_PER_MESSAGE files, and the text is sent as its own message
  * before the files.
  * - maxAttachments: how many files one send may carry.
