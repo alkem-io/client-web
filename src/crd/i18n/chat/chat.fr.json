@@ -233,6 +233,7 @@
     "showOnlineSaveError": "Impossible d'enregistrer votre paramètre de présence. Veuillez réessayer."
   },
   "voice": {
+    "message": "Message vocal",
     "recording": "Enregistrement du message vocal",
     "cancel": "Annuler",
     "send": "Envoyer le message vocal"

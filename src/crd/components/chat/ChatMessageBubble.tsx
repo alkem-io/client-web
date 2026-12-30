@@ -1,4 +1,4 @@
-import { Pencil, Reply, Smile, Trash2 } from 'lucide-react';
+import { Mic, Pencil, Reply, Smile, Trash2 } from 'lucide-react';
 import { type PointerEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentReactions } from '@/crd/components/comment/CommentReactions';
@@ -234,7 +234,12 @@ export function ChatMessageBubble({
           <span className="truncate text-caption font-medium text-primary">{replyTo.authorName}</span>
         )}
         {/* The parent is markdown like any message; its links stay text, the quote being the one control. */}
-        {replyTo.formattedBody ? (
+        {replyTo.isVoice ? (
+          <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
+            <Mic aria-hidden="true" className="size-3 shrink-0" />
+            {t('voice.message')}
+          </span>
+        ) : replyTo.formattedBody ? (
           <MessageHtml
             html={replyTo.formattedBody}
             mentions={replyTo.mentions}

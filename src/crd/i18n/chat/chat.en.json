@@ -233,6 +233,7 @@
     "showOnlineSaveError": "We couldn't save your online setting. Please try again."
   },
   "voice": {
+    "message": "Voice message",
     "recording": "Recording voice message",
     "cancel": "Cancel",
     "send": "Send voice message"

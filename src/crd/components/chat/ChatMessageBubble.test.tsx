@@ -489,6 +489,16 @@ describe('ChatMessageBubble — replies', () => {
     expect(onJumpToMessage).toHaveBeenCalledWith('p1');
   });
 
+  test('a quoted voice message is named as one, not by its file name', () => {
+    const { container } = render(
+      <ChatMessageBubble
+        message={{ ...baseMessage, replyTo: { id: 'p1', excerpt: 'Voice message.ogg', isVoice: true } }}
+      />
+    );
+    expect(container).toHaveTextContent('voice.message');
+    expect(container).not.toHaveTextContent('Voice message.ogg');
+  });
+
   test('the excerpt is rendered as markdown, never as its source, and its links are not links', () => {
     const { getByRole } = render(
       <ChatMessageBubble

@@ -233,6 +233,7 @@
     "showOnlineSaveError": "Deine Online-Einstellung konnte nicht gespeichert werden. Bitte versuche es erneut."
   },
   "voice": {
+    "message": "Sprachnachricht",
     "recording": "Sprachnachricht wird aufgenommen",
     "cancel": "Abbrechen",
     "send": "Sprachnachricht senden"

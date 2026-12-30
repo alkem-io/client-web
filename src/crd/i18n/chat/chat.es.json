@@ -233,6 +233,7 @@
     "showOnlineSaveError": "No pudimos guardar tu ajuste de presencia. Inténtalo de nuevo."
   },
   "voice": {
+    "message": "Mensaje de voz",
     "recording": "Grabando mensaje de voz",
     "cancel": "Cancelar",
     "send": "Enviar mensaje de voz"

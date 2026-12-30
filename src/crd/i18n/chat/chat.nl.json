@@ -233,6 +233,7 @@
     "showOnlineSaveError": "We konden je online-instelling niet opslaan. Probeer het opnieuw."
   },
   "voice": {
+    "message": "Spraakbericht",
     "recording": "Spraakbericht wordt opgenomen",
     "cancel": "Annuleren",
     "send": "Spraakbericht verzenden"

@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentInput } from '@/crd/components/comment/CommentInput';
-import { hasRenderableText } from '@/crd/components/comment/messageText';
+import { hasRenderableText, isVoiceOnly } from '@/crd/components/comment/messageText';
 import type { CommentAuthor, ComposerAttachment, CrdMentionSearch } from '@/crd/components/comment/types';
 import { EndSentinel } from '@/crd/components/common/EndSentinel';
 import { InlineMarkdown } from '@/crd/components/common/InlineMarkdown';
@@ -547,7 +547,11 @@ export function ChatThreadView({
                     className="text-caption text-muted-foreground"
                   />
                 ) : (
-                  <span className="truncate text-caption text-muted-foreground">{t('reply.attachment')}</span>
+                  <span className="truncate text-caption text-muted-foreground">
+                    {t(
+                      isVoiceOnly(replyTarget.content, replyTarget.attachments) ? 'voice.message' : 'reply.attachment'
+                    )}
+                  </span>
                 )}
               </div>
               <button
