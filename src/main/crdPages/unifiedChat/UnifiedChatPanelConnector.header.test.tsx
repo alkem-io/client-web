@@ -1,8 +1,15 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createInstance } from 'i18next';
 import type { ReactElement, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserPresencePopover } from '@/crd/components/chat/UserPresencePopover';
+import bg from '@/crd/i18n/chat/chat.bg.json';
+import de from '@/crd/i18n/chat/chat.de.json';
+import en from '@/crd/i18n/chat/chat.en.json';
+import es from '@/crd/i18n/chat/chat.es.json';
+import fr from '@/crd/i18n/chat/chat.fr.json';
+import nl from '@/crd/i18n/chat/chat.nl.json';
 import { buildUserNotificationSettingsUrl } from '@/main/routing/urlBuilders';
 import { UnifiedChatPanelConnector } from './UnifiedChatPanelConnector';
 
@@ -25,6 +32,10 @@ vi.mock('@/main/crdPages/space/hooks/useMentionableContributors', () => ({
   useMentionableContributors: () => ({ searchMentions: async () => [], mentionedUsers: () => [] }),
 }));
 vi.mock('@/core/ui/notifications/useNotification', () => ({ useNotification: () => notify }));
+const unreadIds = new Set<string>();
+vi.mock('@/main/userMessaging/useUnreadConversationsCount', () => ({
+  useUnreadConversationsCount: (excludedId?: string | null) => [...unreadIds].filter(id => id !== excludedId).length,
+}));
 vi.mock('@/main/userMessaging/useChatSound', () => ({ useChatSound: () => chatSound }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
@@ -89,6 +100,8 @@ vi.mock('@/crd/components/chat/NewChatDialog', () => ({ NewChatDialog: () => nul
 vi.mock('@/crd/components/common/ImageCropDialog', () => ({ ImageCropDialog: () => null }));
 
 type PanelProps = {
+  backLabel: string;
+  backUnreadCount?: number;
   settingsMenu?: (toggles: object) => ReactNode;
   optionsMenu?: (toggles: object) => ReactNode;
   subtitle?: ReactNode;
@@ -216,6 +229,7 @@ describe('UnifiedChatPanelConnector header', () => {
   beforeEach(() => {
     state.conversations = [directChat, groupChat];
     state.selectedConversationId = null;
+    unreadIds.clear();
     menuProps = undefined;
     settingsMenuProps = undefined;
     statusDialogProps = undefined;
@@ -232,6 +246,35 @@ describe('UnifiedChatPanelConnector header', () => {
     chatSound.enabled = true;
     chatSound.setEnabled = vi.fn().mockResolvedValue(undefined);
   });
+
+  it('the back button of an open chat counts and names the unread chats, leaving the open one out', () => {
+    state.selectedConversationId = 'direct';
+    unreadIds.add('direct');
+    const { rerender } = render(<UnifiedChatPanelConnector />);
+    expect(panelProps).toMatchObject({ backUnreadCount: 0, backLabel: 'thread.back' });
+
+    unreadIds.add('group');
+    rerender(<UnifiedChatPanelConnector catchingUp={true} />);
+    expect(panelProps).toMatchObject({ backUnreadCount: 1, backLabel: 'thread.backUnread' });
+
+    unreadIds.delete('group');
+    rerender(<UnifiedChatPanelConnector />);
+    expect(panelProps).toMatchObject({ backUnreadCount: 0, backLabel: 'thread.back' });
+  });
+
+  it.each(Object.entries({ en, nl, es, bg, de, fr }))(
+    'the unread back label is translated in %s',
+    async (lng, chat) => {
+      const i18n = createInstance();
+      await i18n.init({ lng, resources: { [lng]: { 'crd-chat': chat } } });
+      const t = i18n.getFixedT(lng, 'crd-chat');
+      const one = t('thread.backUnread', { count: 1 });
+      const many = t('thread.backUnread', { count: 5 });
+      expect(one).toMatch(new RegExp(`^${chat.thread.back}, 1 `));
+      expect(many).toMatch(new RegExp(`^${chat.thread.back}, 5 `));
+      expect(many.replace('5', '1')).not.toBe(one);
+    }
+  );
 
   it('offers the sound toggle in the conversation list, muting when the sound is on', () => {
     render(<UnifiedChatPanelConnector />);

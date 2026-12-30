@@ -21,3 +21,12 @@ it('does not ring once the chat is open: the panel shows the call', () => {
   render(<FloatingChatLauncher {...labels} isOpen={true} incomingCallLabel="Maria is calling you" />);
   expect(screen.getByRole('button', { name: 'Close chat' })).not.toHaveAttribute('data-ringing');
 });
+
+it('shows the unread count while closed, up to 9+, and nothing once open', () => {
+  const { rerender } = render(<FloatingChatLauncher {...labels} isOpen={false} unreadCount={9} />);
+  expect(screen.getByText('9')).toBeInTheDocument();
+  rerender(<FloatingChatLauncher {...labels} isOpen={false} unreadCount={10} />);
+  expect(screen.getByText('9+')).toBeInTheDocument();
+  rerender(<FloatingChatLauncher {...labels} isOpen={true} unreadCount={10} />);
+  expect(screen.queryByText('9+')).not.toBeInTheDocument();
+});

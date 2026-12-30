@@ -80,7 +80,11 @@ const startStartupDelay = () => {
   }, DELAY_MS);
 };
 
-export const useUnreadConversationsCount = () => {
+/**
+ * How many conversations have unread messages, or a call the user has not dealt with.
+ * `excludedConversationId` leaves one conversation out altogether, its call included.
+ */
+export const useUnreadConversationsCount = (excludedConversationId?: string | null) => {
   const { isEnabled, isOpen, selectedRoomId } = useUserMessagingContext();
   const ready = useSyncExternalStore(subscribeToStartupDelay, () => startupDelayPassed);
 
@@ -108,7 +112,9 @@ export const useUnreadConversationsCount = () => {
     subscribe,
     () =>
       rooms.filter(
-        ({ id, room }) => (id !== selectedRoomId && notificationCount(room) > 0) || incomingCallRooms.has(id)
+        ({ id, room }) =>
+          id !== excludedConversationId &&
+          ((id !== selectedRoomId && notificationCount(room) > 0) || incomingCallRooms.has(id))
       ).length
   );
 };
