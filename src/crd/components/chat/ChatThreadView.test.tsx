@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { Dialog, DialogContent, DialogTitle } from '@/crd/primitives/dialog';
 import type { ChatMessage, ChatThreadHeader } from './types';
 
 vi.mock('react-i18next', () => ({
@@ -8,6 +9,7 @@ vi.mock('react-i18next', () => ({
 }));
 vi.mock('@/crd/primitives/avatar');
 
+const { CallChatPanel } = await import('@/crd/components/call/CallChatPanel');
 const { ChatPanel } = await import('./ChatPanel');
 const { ChatThreadView } = await import('./ChatThreadView');
 
@@ -409,6 +411,37 @@ describe('ChatThreadView — replies', () => {
     });
     expect(onCancelReply).not.toHaveBeenCalled();
     expect(escapeKey.defaultPrevented).toBe(false);
+  });
+
+  test('inside a dialog, Escape in the composer cancels the reply and leaves the dialog open', () => {
+    const question = msg(at(14, 9, 0), { content: 'the question' });
+    const onCancelReply = vi.fn();
+    const onOpenChange = vi.fn();
+    const thread = (replyTarget?: ChatMessage) => (
+      <Dialog open={true} onOpenChange={onOpenChange}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Call</DialogTitle>
+          <ChatThreadView
+            messages={[question]}
+            messagesLoading={false}
+            onSendMessage={vi.fn()}
+            replyTarget={replyTarget}
+            onCancelReply={onCancelReply}
+          />
+        </DialogContent>
+      </Dialog>
+    );
+    const { rerender } = render(thread(question));
+    act(() => screen.getByRole('textbox').focus());
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // With no reply under way, Escape is the dialog's again.
+    rerender(thread());
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   test('no Reply unless the consumer takes replies', () => {
@@ -830,7 +863,7 @@ describe('ChatThreadView — pasting an image outside the composer', () => {
     render(
       <>
         <p>page text</p>
-        <div role="dialog" aria-label="Chat">
+        <div role="dialog" aria-label="Chat" data-chat="">
           <button type="button">Back</button>
           {thread({ onAttachFiles })}
         </div>
@@ -880,7 +913,7 @@ describe('ChatThreadView — pasting an image outside the composer', () => {
         <div role="dialog" aria-label="Whiteboard">
           <button type="button">canvas</button>
         </div>
-        <div role="dialog" aria-label="Chat">
+        <div role="dialog" aria-label="Chat" data-chat="">
           {thread({ onAttachFiles })}
         </div>
       </>
@@ -898,6 +931,25 @@ describe('ChatThreadView — pasting an image outside the composer', () => {
     act(() => focused().blur());
     expect(paste(screen.getByText('page text'))).toBe(true);
     expect(onAttachFiles).not.toHaveBeenCalled();
+  });
+
+  test('in a call only a paste with the focus in the chat is staged, not one on the call beside it', () => {
+    const onAttachFiles = vi.fn();
+    render(
+      <div role="dialog" aria-label="Call">
+        <button type="button">Mute</button>
+        <CallChatPanel open={true} label="Chat" backToCallLabel="Back to call" onBackToCall={vi.fn()}>
+          {thread({ onAttachFiles })}
+        </CallChatPanel>
+      </div>
+    );
+    paste(focused());
+    expect(onAttachFiles).toHaveBeenCalledTimes(1);
+
+    const mute = screen.getByRole('button', { name: 'Mute' });
+    act(() => mute.focus());
+    expect(paste(mute)).toBe(true);
+    expect(onAttachFiles).toHaveBeenCalledTimes(1);
   });
 
   test('a paste something else handled is left alone', async () => {
