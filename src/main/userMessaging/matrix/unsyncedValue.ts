@@ -99,6 +99,15 @@ export const createUnsyncedValue = <T>() => {
     return result;
   };
 
+  /** Resolves once no save is queued or in flight, including any that start meanwhile. Never rejects. */
+  const settled = async (client: MatrixClient): Promise<void> => {
+    let seen: Promise<unknown> | undefined;
+    while (seen !== savesByClient.get(client)?.queue) {
+      seen = savesByClient.get(client)?.queue;
+      await seen;
+    }
+  };
+
   const subscribe = (listener: () => void) => {
     listeners.add(listener);
     return () => {
@@ -106,5 +115,5 @@ export const createUnsyncedValue = <T>() => {
     };
   };
 
-  return { current, taken, save, subscribe };
+  return { current, taken, save, settled, subscribe };
 };

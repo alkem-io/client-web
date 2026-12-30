@@ -403,6 +403,93 @@ describe('useShowOnlinePreference before sync delivers the change', () => {
     expect(client.setPresence).toHaveBeenCalledExactlyOnceWith({ presence: 'online', status_msg: 'Lunch' });
   });
 
+  it('a status message saved while switching on is in flight is shown at once and sent once that is accepted', async () => {
+    const client = makeClient({ [EVENT_TYPE]: OFF });
+    const save = heldRequest();
+    client.setAccountDataRaw.mockReturnValueOnce(save.promise);
+    harness.client = client;
+    const readers = renderReaders();
+
+    let saves: Promise<void>[] = [];
+    await act(async () => {
+      saves = [readers.setShowOnline(true), readers.setStatusMessage('In a workshop')];
+    });
+    expect(readers.shown()).toEqual(allOn);
+    expect(readers.statusMessage()).toBe('In a workshop');
+    expect(client.setPresence).not.toHaveBeenCalled();
+
+    save.resolve();
+    await act(() => Promise.all(saves));
+
+    expect(client.setPresence).toHaveBeenCalledExactlyOnceWith({ presence: 'online', status_msg: 'In a workshop' });
+    expect(readers.statusMessage()).toBe('In a workshop');
+  });
+
+  it('a status message saved while switching on is in flight is never sent, and no longer shown, once that is refused', async () => {
+    const client = makeClient({ [EVENT_TYPE]: OFF });
+    const save = heldRequest();
+    client.setAccountDataRaw.mockReturnValueOnce(save.promise);
+    harness.client = client;
+    const readers = renderReaders();
+
+    let switching: Promise<void> = Promise.resolve();
+    let savingStatus: Promise<void> = Promise.resolve();
+    await act(async () => {
+      switching = readers.setShowOnline(true);
+      savingStatus = readers.setStatusMessage('In a workshop');
+    });
+    expect(readers.statusMessage()).toBe('In a workshop');
+
+    save.reject(new Error('M_FORBIDDEN'));
+    // Only the switch reports the failure; the status message is dropped with it.
+    await act(async () => {
+      await expect(switching).rejects.toThrow('M_FORBIDDEN');
+      await expect(savingStatus).resolves.toBeUndefined();
+    });
+
+    expect(client.setPresence).not.toHaveBeenCalled();
+    expect(readers.shown()).toEqual(allOff);
+    expect(readers.statusMessage()).toBe('Lunch');
+  });
+
+  it('a clear held up by the rate limit is still sent when switching back on is refused meanwhile', async () => {
+    const client = makeClient({ [EVENT_TYPE]: ON });
+    let refuseClear: (error: unknown) => void = () => {};
+    client.setPresence.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          refuseClear = reject;
+        })
+    );
+    harness.client = client;
+    const readers = renderReaders();
+
+    let switchingOff: Promise<void> = Promise.resolve();
+    act(() => {
+      switchingOff = readers.setShowOnline(false);
+    });
+    await waitFor(() => expect(client.setPresence).toHaveBeenCalledOnce());
+    const switchOn = heldRequest();
+    client.setAccountDataRaw.mockReturnValueOnce(switchOn.promise);
+    let switchingOn: Promise<void> = Promise.resolve();
+    act(() => {
+      switchingOn = readers.setShowOnline(true);
+    });
+    refuseClear({ errcode: 'M_LIMIT_EXCEEDED', data: { retry_after_ms: 20 } });
+    // Past the wait, so the retry is due while the setting is still being saved.
+    await act(() => new Promise(resolve => setTimeout(resolve, 60)));
+    expect(client.setPresence).toHaveBeenCalledOnce();
+
+    switchOn.reject(new Error('M_FORBIDDEN'));
+    await act(async () => {
+      await expect(switchingOn).rejects.toThrow('M_FORBIDDEN');
+      await switchingOff;
+    });
+
+    expect(client.setPresence).toHaveBeenCalledTimes(2);
+    expect(client.setPresence).toHaveBeenLastCalledWith({ presence: 'offline', status_msg: '' });
+  });
+
   it('a refused change moves every reader back and rejects', async () => {
     const client = makeClient({ [EVENT_TYPE]: OFF });
     const save = heldRequest();

@@ -28,7 +28,13 @@ export const setPresenceRetryingOnce = async (
   update: PresenceUpdate,
   stillWanted: () => boolean
 ): Promise<boolean> => {
-  if (!stillWanted()) {
+  // While the "Show when you're online" setting is being saved the homeserver may still refuse it, and
+  // a presence sent on the unsaved choice would stay published. Saving the setting never waits for a presence.
+  const allowed = async () => {
+    await ownShowOnline.settled(client);
+    return stillWanted();
+  };
+  if (!(await allowed())) {
     return false;
   }
   try {
@@ -39,7 +45,7 @@ export const setPresenceRetryingOnce = async (
       throw error;
     }
     await new Promise(resolve => setTimeout(resolve, wait));
-    if (!stillWanted()) {
+    if (!(await allowed())) {
       return false;
     }
     await client.setPresence(update);
