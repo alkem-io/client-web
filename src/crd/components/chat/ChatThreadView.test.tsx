@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Dialog, DialogContent, DialogTitle } from '@/crd/primitives/dialog';
@@ -46,6 +46,30 @@ const renderThread = (messages: ChatMessage[], conversation: ChatThreadHeader = 
       onAddReaction={vi.fn()}
     />
   );
+
+const optionsButtonIn = (row: HTMLElement) => within(row).queryByRole('button', { name: 'thread.messageOptions' });
+
+const openOptions = (row: HTMLElement) => {
+  fireEvent.click(within(row).getByRole('button', { name: 'thread.messageOptions' }));
+  return screen.getByRole('menu');
+};
+
+/** The names of the actions in the message's menu, which is closed again; none without a menu. */
+const optionsOf = (row: HTMLElement) => {
+  if (!optionsButtonIn(row)) return [];
+  const menu = openOptions(row);
+  const names = within(menu)
+    .getAllByRole('menuitem')
+    .map(item => item.textContent);
+  fireEvent.keyDown(menu, { key: 'Escape' });
+  return names;
+};
+
+const chooseOption = (row: HTMLElement, name: string) =>
+  fireEvent.click(within(openOptions(row)).getByRole('menuitem', { name }));
+
+/** Past the focus handling of a menu or dialog, which runs a tick after it closes. */
+const afterClose = () => act(() => new Promise(resolve => setTimeout(resolve, 20)));
 
 // Visible text of an element, leaving out screen-reader-only and aria-hidden parts.
 const rowFor = (content: string) => screen.getByText(content).closest('[data-chat-message]') as HTMLElement;
@@ -316,6 +340,21 @@ describe('ChatThreadView — exact time on demand', () => {
     expect(row.querySelector('[data-testid="chat-revealed-time"]')).toHaveTextContent('Today, 09:12');
   });
 
+  test("a tap on an own message's menu button or in its menu does not toggle the time", () => {
+    render(
+      <ChatThreadView
+        conversation={direct}
+        messages={[msg(at(14, 9, 12), { isOwn: true })]}
+        messagesLoading={false}
+        onReply={vi.fn()}
+      />
+    );
+    const row = rowFor('message 1');
+    fireEvent.pointerUp(optionsButtonIn(row) as HTMLElement, { pointerType: 'touch' });
+    fireEvent.pointerUp(within(openOptions(row)).getByRole('menuitem'), { pointerType: 'touch' });
+    expect(row.querySelector('[data-testid="chat-revealed-time"]')).toBeNull();
+  });
+
   test("a tap on the message's own buttons does not toggle the time", () => {
     renderThread([msg(at(14, 9, 12), { reactions: [{ emoji: '👍', count: 1, hasReacted: false }] })]);
     const row = rowFor('message 1');
@@ -484,6 +523,14 @@ describe('ChatThreadView — replies', () => {
     expect(screen.queryByTestId('chat-reply-banner')).not.toBeInTheDocument();
   });
 
+  test('Reply in the menu of an own message leaves the focus in the composer', async () => {
+    const { onReply } = renderReplyThread([msg(at(14, 9, 0), { content: 'mine', isOwn: true })]);
+    chooseOption(rowFor('mine'), 'reply.action');
+    await afterClose();
+    expect(onReply).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
   test('the message being replied to shows above the composer, and sending passes the text alone', () => {
     const question = msg(at(14, 9, 0), { content: 'the question' });
     const { onSendMessage, send } = renderReplyThread([question], { replyTarget: question });
@@ -636,7 +683,6 @@ describe('ChatThreadView — edits', () => {
     return { onSendMessage, onEdit, onCancelEdit };
   };
   const photo = { displayName: 'photo.png', mimeType: 'image/png', url: 'https://example.test/photo.png' };
-  const editButtonIn = (row: HTMLElement) => within(row).queryByRole('button', { name: 'edit.action' });
 
   test('offers Edit only on own sent text messages', () => {
     renderEditThread([
@@ -646,12 +692,8 @@ describe('ChatThreadView — edits', () => {
       msg(at(14, 9, 3), { content: 'mine on its way', isOwn: true, isPending: true }),
       msg(at(14, 9, 4), { content: '', isOwn: true, call: { kind: 'call' } }),
     ]);
-    expect(editButtonIn(rowFor('mine'))).toBeInTheDocument();
-    expect(editButtonIn(rowFor('theirs'))).not.toBeInTheDocument();
-    expect(editButtonIn(rowFor('mine with a file'))).not.toBeInTheDocument();
-    expect(editButtonIn(rowFor('mine on its way'))).not.toBeInTheDocument();
-    expect(editButtonIn(screen.getByTestId('chat-call-row'))).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'edit.action' })).toHaveLength(1);
+    expect(optionsOf(rowFor('mine'))).toEqual(['edit.action']);
+    expect(screen.getAllByRole('button', { name: 'thread.messageOptions' })).toHaveLength(1);
   });
 
   test('edit mode shows the banner, labels the send control Save and hides attachments', () => {
@@ -687,14 +729,17 @@ describe('ChatThreadView — edits', () => {
     expect(document.activeElement).toBe(screen.getByRole('textbox'));
   });
 
-  test('Escape cancels the edit without closing the panel', () => {
+  test('Edit in the menu leaves the focus in the composer', async () => {
     const mine = msg(at(14, 9, 0), { content: 'mine', isOwn: true });
     const { onEdit } = renderEditThread([mine]);
-    fireEvent.click(within(rowFor('mine')).getByRole('button', { name: 'edit.action' }));
+    chooseOption(rowFor('mine'), 'edit.action');
+    await afterClose();
     expect(onEdit).toHaveBeenCalledExactlyOnceWith(mine.id);
-    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
 
-    cleanup();
+  test('Escape cancels the edit without closing the panel', () => {
+    const mine = msg(at(14, 9, 0), { content: 'mine', isOwn: true });
     const { onCancelEdit } = renderEditThread([mine], { editTarget: mine });
     const escapeKey = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     act(() => {
@@ -729,7 +774,6 @@ describe('ChatThreadView — edits', () => {
 
 describe('ChatThreadView — deletes', () => {
   const photo = { displayName: 'photo.png', mimeType: 'image/png', url: 'https://example.test/photo.png' };
-  const deleteButtonIn = (row: HTMLElement) => within(row).queryByRole('button', { name: 'delete.action' });
   const renderDeleteThread = (messages: ChatMessage[]) => {
     const onDelete = vi.fn();
     render(
@@ -756,28 +800,25 @@ describe('ChatThreadView — deletes', () => {
       msg(at(14, 9, 3), { content: 'mine on its way', isOwn: true, isPending: true }),
       msg(at(14, 9, 4), { content: '', isOwn: true, call: { kind: 'call' } }),
     ]);
-    expect(deleteButtonIn(rowFor('mine'))).toBeInTheDocument();
-    expect(deleteButtonIn(rowFor('theirs'))).not.toBeInTheDocument();
-    expect(deleteButtonIn(rowFor('mine with a file'))).toBeInTheDocument();
-    expect(deleteButtonIn(rowFor('mine on its way'))).not.toBeInTheDocument();
-    expect(deleteButtonIn(screen.getByTestId('chat-call-row'))).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'delete.action' })).toHaveLength(2);
+    expect(optionsOf(rowFor('mine'))).toEqual(['reply.action', 'edit.action', 'delete.action']);
+    expect(optionsOf(rowFor('mine with a file'))).toEqual(['reply.action', 'delete.action']);
+    expect(screen.getAllByRole('button', { name: 'thread.messageOptions' })).toHaveLength(2);
   });
 
-  test('Cancel does not delete and returns focus to Delete; Confirm deletes once', async () => {
+  test('Cancel does not delete and returns the focus to the menu button; Confirm deletes once', async () => {
     const mine = msg(at(14, 9, 0), { content: 'mine', isOwn: true });
     const { onDelete } = renderDeleteThread([mine]);
 
-    const deleteButton = within(rowFor('mine')).getByRole('button', { name: 'delete.action' });
-    deleteButton.focus();
-    fireEvent.click(deleteButton);
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'delete.cancel' }));
+    chooseOption(rowFor('mine'), 'delete.action');
+    await afterClose();
+    const cancel = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'delete.cancel' });
+    expect(cancel).toHaveFocus();
+    fireEvent.click(cancel);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(onDelete).not.toHaveBeenCalled();
-    // Focus goes back to the Delete button the dialog was opened from.
-    await waitFor(() => expect(deleteButton).toHaveFocus());
+    await waitFor(() => expect(optionsButtonIn(rowFor('mine'))).toHaveFocus());
 
-    fireEvent.click(within(rowFor('mine')).getByRole('button', { name: 'delete.action' }));
+    chooseOption(rowFor('mine'), 'delete.action');
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveTextContent('delete.confirmTitle');
     expect(dialog).toHaveTextContent('delete.confirmBody');
@@ -831,14 +872,9 @@ describe('ChatThreadView — deletes', () => {
     rerender(<Host gone={[other.id]} />);
     expect(screen.getByText('delete.deleted')).not.toHaveFocus();
 
-    const deleteButton = within(rowFor('mine')).getByRole('button', { name: 'delete.action' });
-    deleteButton.focus();
-    fireEvent.click(deleteButton);
+    chooseOption(rowFor('mine'), 'delete.action');
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'delete.confirm' }));
-    // Past the dialog's own focus handling, which runs a tick after it closes.
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 20));
-    });
+    await afterClose();
     expect(screen.getAllByText('delete.deleted')[0]).toHaveFocus();
   });
 
