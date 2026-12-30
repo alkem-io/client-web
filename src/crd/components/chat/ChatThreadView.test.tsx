@@ -147,6 +147,7 @@ describe('ChatThreadView — composer', () => {
       <>
         <input aria-label="elsewhere" />
         <button type="button">Chat options</button>
+        <input type="range" aria-label="seek" />
         <ChatThreadView
           messages={[msg(at(14, 9, 0))]}
           messagesLoading={false}
@@ -163,6 +164,9 @@ describe('ChatThreadView — composer', () => {
     expect(voiceRecording.onCancel).toHaveBeenCalledTimes(2);
     expect(fireEvent.keyDown(screen.getByLabelText('elsewhere'), { key: 'Escape' })).toBe(true);
     expect(voiceRecording.onCancel).toHaveBeenCalledTimes(2);
+    // Seeking in another voice message leaves the focus on its slider, which is no text field.
+    expect(fireEvent.keyDown(screen.getByLabelText('seek'), { key: 'Escape' })).toBe(false);
+    expect(voiceRecording.onCancel).toHaveBeenCalledTimes(3);
   });
 
   test('an overlay opened over the chat takes Escape before a recording does', () => {
