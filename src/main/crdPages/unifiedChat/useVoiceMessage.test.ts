@@ -180,7 +180,8 @@ describe('useVoiceMessage', () => {
     expect(result.current.startedAt).toBeUndefined();
   });
 
-  it('sends nothing when the browser recorded no audio', async () => {
+  it.each([WEBM, OGG])('sends nothing when the browser recorded no audio (%s)', async recordable => {
+    isTypeSupported.mockImplementation(type => type === recordable);
     recorded = [];
     const { result, onRecorded, onUnavailable, start } = renderVoice();
     await start();

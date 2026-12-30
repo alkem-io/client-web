@@ -84,6 +84,7 @@ export const useVoiceMessage = ({ onRecorded, onUnavailable }: UseVoiceMessagePa
       const recorded = await new Blob(chunks).arrayBuffer();
       let file: File;
       try {
+        if (!recorded.byteLength) throw new Error('The recording holds no audio');
         file = new File(mimeType === OGG ? chunks : webmToOgg(recorded), 'Voice message.ogg', { type: 'audio/ogg' });
       } catch {
         // Stopped before the browser recorded anything.
