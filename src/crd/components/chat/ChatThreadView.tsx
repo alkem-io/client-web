@@ -1,5 +1,14 @@
 import { ChevronDown, Loader2, Pencil, Phone, PhoneMissed, Reply, X } from 'lucide-react';
-import { type PointerEvent, type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type PointerEvent,
+  type ReactElement,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentInput } from '@/crd/components/comment/CommentInput';
 import { hasRenderableText } from '@/crd/components/comment/messageText';
@@ -16,7 +25,15 @@ import { type ChatTimeFormat, createChatTimeFormat } from './chatTime';
 import { computeMessageRunFlags, type MessageRunFlags } from './messageRuns';
 import type { ChatMessage, ChatThreadHeader } from './types';
 
+/** What a host can ask of the thread. */
+export type ChatThreadHandle = {
+  /** Whether the focus is anywhere in the chat, its header included. */
+  hasFocus: () => boolean;
+  focusComposer: () => void;
+};
+
 type ChatThreadViewProps = {
+  ref?: Ref<ChatThreadHandle>;
   conversation?: ChatThreadHeader;
   messages: ChatMessage[];
   /** Messages may be on their way (session starting, sync catching up, history loading): shows the loading bar. */
@@ -92,6 +109,11 @@ const READER_SCROLL_INPUTS = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
 /** How long a message brought into view from a quote stays highlighted. */
 const HIGHLIGHT_MS = 1500;
 
+const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+
+/** The chat around a thread, its header included. Marked, since a call's dialog holds the call as well as its chat. */
+const chatOf = (thread: Element | null) => thread?.closest('[data-chat]') ?? thread;
+
 const bottomOf = (row: HTMLElement) => row.offsetTop + row.offsetHeight;
 
 const rowsOf = (scroller: HTMLElement) => Array.from(scroller.querySelectorAll<HTMLElement>('[data-row-id]'));
@@ -120,6 +142,7 @@ const measureAnchor = (scroller: HTMLElement) => {
  * message on a tap (touch has no hover), and is always there for screen readers.
  */
 export function ChatThreadView({
+  ref,
   conversation,
   messages,
   messagesLoading,
@@ -157,6 +180,7 @@ export function ChatThreadView({
   acceptMimeTypes,
 }: ChatThreadViewProps) {
   const { t } = useTranslation('crd-chat');
+  const threadRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   // Whether the reader is at the latest message; only then does the thread follow new content.
@@ -215,6 +239,25 @@ export function ChatThreadView({
     composerRef,
     editTarget ? () => onCancelEdit?.() : replyTarget ? () => onCancelReply?.() : undefined
   );
+
+  // Opening a conversation moves the focus into it: the row it was opened from is gone, which would leave the
+  // focus on the page. Not to the composer, which would open the keyboard on a phone. Someone typing elsewhere
+  // when a conversation opens by itself keeps their place. A frame later: a panel that opens together with the
+  // conversation first notes what had the focus, to give it back when it closes.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const focused = document.activeElement;
+      if (!chatOf(threadRef.current)?.contains(focused) && !focused?.closest(EDITABLE)) {
+        threadRef.current?.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useImperativeHandle(ref, () => ({
+    hasFocus: () => chatOf(threadRef.current)?.contains(document.activeElement) ?? false,
+    focusComposer,
+  }));
 
   const startReply = (id: string) => {
     onReply?.(id);
@@ -343,7 +386,7 @@ export function ChatThreadView({
   const runFlags = computeMessageRunFlags(messages, conversation?.isGroup ?? false);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={threadRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* One place for every loading state: a bar under the panel header, over the scroller, so it never moves the messages. */}
         {messagesLoading && (
