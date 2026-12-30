@@ -119,6 +119,8 @@ interface CrdWhiteboardDialogProps {
     canEdit?: boolean;
     canDelete?: boolean;
     headerActions?: (state: CollaborationState) => ReactNode;
+    /** Strip above the canvas. While it shows, it replaces the footer's 'ended' status, so an end is announced once. */
+    notice?: (state: CollaborationState) => ReactNode;
     dialogTitle: ReactNode;
     fullscreen?: boolean;
     allowFilesAttached?: boolean;
@@ -466,6 +468,7 @@ const CrdWhiteboardDialog = ({
       >
         {({ children, lifecycle, readOnlyReason }) => {
           const active = lifecycle.kind === 'active';
+          const notice = options.notice?.(lifecycle);
           const mode = active ? lifecycle.access : null;
           const modeReason =
             readOnlyReason === 'roomCapacityReached'
@@ -576,6 +579,7 @@ const CrdWhiteboardDialog = ({
                       {options.headerActions?.(lifecycle)}
                     </>
                   }
+                  notice={notice}
                   rail={<WhiteboardAssistantRailConnector whiteboardId={whiteboard.id} />}
                   footer={
                     <WhiteboardCollabFooter
@@ -585,7 +589,7 @@ const CrdWhiteboardDialog = ({
                           ? 'finalizing'
                           : lifecycle.kind === 'active'
                             ? lifecycle.save
-                            : lifecycle.kind === 'ended'
+                            : lifecycle.kind === 'ended' && !notice
                               ? 'ended'
                               : undefined
                       }

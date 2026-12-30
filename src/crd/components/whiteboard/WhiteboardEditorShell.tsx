@@ -11,6 +11,8 @@ type WhiteboardEditorShellProps = {
   title: ReactNode;
   titleExtra?: ReactNode;
   headerActions?: ReactNode;
+  /** Full-width strip between the header and the canvas; it pushes the canvas down instead of covering it. */
+  notice?: ReactNode;
   children: ReactNode;
   /** Optional docked rail rendered to the RIGHT of the canvas (push layout). */
   rail?: ReactNode;
@@ -34,6 +36,7 @@ export function WhiteboardEditorShell({
   title,
   titleExtra,
   headerActions,
+  notice,
   children,
   rail,
   footer,
@@ -95,6 +98,8 @@ export function WhiteboardEditorShell({
               </button>
             </div>
           </div>
+
+          {notice && <div className="shrink-0">{notice}</div>}
 
           {/* Content: Excalidraw canvas (or any children) + optional docked rail.
               The rail is a flex SIBLING, so opening it shrinks the canvas (push
