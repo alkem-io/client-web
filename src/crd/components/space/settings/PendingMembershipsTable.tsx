@@ -274,7 +274,7 @@ export function PendingMembershipsTable({
               onClick={() => toggleStatus(id)}
               className={cn(
                 'rounded-md border border-border px-2 py-0.5 text-caption font-medium whitespace-nowrap text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-                active ? 'bg-muted' : 'bg-white hover:bg-muted/50',
+                active ? 'bg-muted' : 'bg-card hover:bg-muted/50',
                 emphasize && 'font-bold text-foreground'
               )}
             >

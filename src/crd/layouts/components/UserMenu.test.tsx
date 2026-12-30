@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { Compass, Lightbulb } from 'lucide-react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { Header } from '@/crd/layouts/Header';
-import type { CrdNavigationHrefs, CrdPlatformNavigationItem } from '@/crd/layouts/types';
+import type { CrdAppearance, CrdNavigationHrefs, CrdPlatformNavigationItem } from '@/crd/layouts/types';
 
 const viewport = vi.hoisted(() => ({ isDesktop: false }));
 
@@ -155,5 +155,42 @@ describe('UserMenu refresh item', () => {
     fireEvent.click(within(openProfileMenu()).getByRole('menuitem', { name: /refresh/i }));
 
     expect(onRefreshClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('UserMenu appearance item', () => {
+  const renderWithAppearance = (onAppearanceChange?: (appearance: CrdAppearance) => void) =>
+    render(
+      <Header
+        authenticated={true}
+        user={{ name: 'Ada Lovelace', initials: 'AL' }}
+        navigationHrefs={navigationHrefs}
+        appearance="dark"
+        onAppearanceChange={onAppearanceChange}
+        onLogout={() => undefined}
+      />
+    );
+
+  test('offers Light, Dark and System and marks the current one', () => {
+    const onAppearanceChange = vi.fn();
+    renderWithAppearance(onAppearanceChange);
+
+    fireEvent.click(within(openProfileMenu()).getByRole('menuitem', { name: /header\.appearance/ }));
+
+    const options = screen.getAllByRole('menuitemradio');
+    expect(options.map(option => [option.textContent, option.getAttribute('aria-checked')])).toEqual([
+      ['header.appearanceLight', 'false'],
+      ['header.appearanceDark', 'true'],
+      ['header.appearanceSystem', 'false'],
+    ]);
+
+    fireEvent.click(options[2]);
+    expect(onAppearanceChange).toHaveBeenCalledWith('system');
+  });
+
+  test('is absent without a callback', () => {
+    renderWithAppearance();
+
+    expect(within(openProfileMenu()).queryByRole('menuitem', { name: /header\.appearance/ })).not.toBeInTheDocument();
   });
 });

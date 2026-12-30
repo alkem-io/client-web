@@ -473,7 +473,7 @@ export function PostCard({
                 <Presentation className="w-12 h-12 text-muted-foreground/50" aria-hidden="true" />
               </div>
             )}
-            <div className="absolute inset-0 flex items-center justify-center bg-primary/10 group-hover:bg-primary/20 transition-colors">
+            <div className="keep-dark absolute inset-0 flex items-center justify-center bg-primary/10 group-hover:bg-primary/20 transition-colors">
               <span className="inline-flex items-center justify-center rounded-md bg-secondary text-secondary-foreground shadow-sm h-9 px-4 text-control">
                 {t('callout.openWhiteboard')}
               </span>
@@ -506,7 +506,7 @@ export function PostCard({
                   <StickyNote className="w-12 h-12 text-muted-foreground/50" aria-hidden="true" />
                 </div>
               )}
-              <div className="absolute inset-0 flex items-center justify-center bg-primary/10 group-hover:bg-primary/20 transition-colors">
+              <div className="keep-dark absolute inset-0 flex items-center justify-center bg-primary/10 group-hover:bg-primary/20 transition-colors">
                 <span className="inline-flex items-center justify-center rounded-md bg-secondary text-secondary-foreground shadow-sm h-9 px-4 text-control">
                   {t('callout.openMemo')}
                 </span>

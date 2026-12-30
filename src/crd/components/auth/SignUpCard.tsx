@@ -107,7 +107,12 @@ export function SignUpCard({
                 <h2 className="text-subsection-title flex items-center justify-center gap-2">
                   {t('signUp.continuation.heading', { provider: continuationBrand })}
                   {continuationNode.customisation?.iconSrc ? (
-                    <img src={continuationNode.customisation.iconSrc} alt="" aria-hidden="true" className="size-5" />
+                    <img
+                      src={continuationNode.customisation.iconSrc}
+                      alt=""
+                      aria-hidden="true"
+                      className="size-5 dark:rounded-xs dark:bg-white dark:ring-4 dark:ring-white"
+                    />
                   ) : null}
                 </h2>
                 <p className="text-body text-center text-muted-foreground">{t('signUp.continuation.intro')}</p>

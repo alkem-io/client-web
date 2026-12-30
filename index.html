@@ -8,6 +8,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#ffffff" />
 
+    <!-- Light or dark must be settled before the first paint, so this runs inline and ahead of the bundle.
+    src/core/appearance/appearance.ts calls the same function when the choice or the device setting changes. -->
+    <script>
+      window.applyAppearance = choice => {
+        // The mobile app's own chrome is light only, so the page inside it stays light.
+        const inApp = window.Capacitor?.isNativePlatform?.() === true;
+        const deviceIsDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const dark = !inApp && (choice === 'dark' || (choice !== 'light' && deviceIsDark));
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#1d384a' : '#ffffff';
+      };
+      {
+        let choice;
+        try {
+          choice = localStorage.getItem('alkemio.appearance');
+        } catch {
+          // Site data is blocked: follow the device.
+        }
+        window.applyAppearance(choice);
+      }
+    </script>
+
     <!-- iOS ignores the manifest for "Add to Home Screen" and reads this link instead. -->
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <!--

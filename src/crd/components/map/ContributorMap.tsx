@@ -441,7 +441,12 @@ export default function ContributorMap({
 
   return (
     <section
-      className={cn('h-96 w-full overflow-hidden rounded-lg border border-border', className)}
+      className={cn(
+        'h-96 w-full overflow-hidden rounded-lg border border-border',
+        // maplibre draws a popup's tip in a fixed white, as one border of the tip.
+        '[&_.maplibregl-popup-anchor-top_.maplibregl-popup-tip]:border-b-card! [&_.maplibregl-popup-anchor-bottom_.maplibregl-popup-tip]:border-t-card!',
+        className
+      )}
       aria-label={ariaLabel}
     >
       <MapLibreMap
@@ -650,7 +655,7 @@ export default function ContributorMap({
             offset={12}
             onClose={() => setActiveId(null)}
             closeOnClick={false}
-            className="[&_.maplibregl-popup-content]:rounded-lg [&_.maplibregl-popup-content]:border [&_.maplibregl-popup-content]:border-border [&_.maplibregl-popup-content]:bg-card [&_.maplibregl-popup-content]:p-3 [&_.maplibregl-popup-content]:shadow-md"
+            className="[&_.maplibregl-popup-content]:rounded-lg [&_.maplibregl-popup-content]:border [&_.maplibregl-popup-content]:border-border [&_.maplibregl-popup-content]:bg-card! [&_.maplibregl-popup-content]:p-3 [&_.maplibregl-popup-content]:shadow-md"
           >
             <div className="flex items-center gap-2">
               <Avatar className="size-8 border border-border">

@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { startAppearance } from '@/core/appearance/appearance';
 import { installAppBack } from '@/core/appMode/appBack';
 import { disableElementFullscreenInIosApp } from '@/core/appMode/iosAppFullscreen';
 import { preloadRouteModules } from '@/core/routing/RouteWorkProviders';
@@ -11,6 +12,7 @@ import { register as registerServiceWorker, unregister as unregisterServiceWorke
 
 // Before the first render, so the app shell's Back button can ask the page from the first press.
 installAppBack();
+startAppearance();
 // Before the first render, so no fullscreen control is ever offered in the iOS app.
 disableElementFullscreenInIosApp();
 

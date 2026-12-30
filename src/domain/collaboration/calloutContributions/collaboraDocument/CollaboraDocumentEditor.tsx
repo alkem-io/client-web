@@ -110,6 +110,7 @@ const CollaboraDocumentEditor = ({
       ref={iframeRef}
       src={editorUrl}
       title={t('collaboraDocument.editor.title')}
+      className="scheme-light dark:bg-white"
       style={{ width: '100%', flex: 1, border: 'none', minHeight: 0 }}
       allow="clipboard-read; clipboard-write"
       allowFullScreen={true}

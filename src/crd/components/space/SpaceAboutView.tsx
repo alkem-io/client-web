@@ -121,7 +121,7 @@ export function SpaceAboutView({
     <div className={cn('max-w-3xl mx-auto space-y-6', className)}>
       {/* ── Space info panel: description + meta + leads (dark accent) ── */}
       {showPanel && (
-        <div className="rounded-lg bg-primary text-primary-foreground overflow-hidden">
+        <div className="keep-dark rounded-lg bg-primary text-primary-foreground overflow-hidden">
           {hasEditPrivilege && (onEditDescription || onEditMembers) && (
             <div className="flex justify-end gap-1 px-4 pt-3">
               {onEditDescription && (

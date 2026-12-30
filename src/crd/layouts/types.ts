@@ -39,6 +39,8 @@ export type CrdLanguageOption = {
   label: string;
 };
 
+export type CrdAppearance = 'light' | 'dark' | 'system';
+
 export type CrdPlatformNavigationItem = {
   icon: ReactNode;
   label: string;

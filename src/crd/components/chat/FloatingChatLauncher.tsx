@@ -67,7 +67,7 @@ export function FloatingChatLauncher({
         <MessageCircle aria-hidden="true" className="size-5" />
       )}
       {showBadge && (
-        <span className="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full border-2 border-background bg-destructive text-badge text-white">
+        <span className="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full border-2 border-background bg-destructive text-badge text-destructive-foreground">
           <span aria-hidden="true">{unreadCount > 9 ? '9+' : unreadCount}</span>
           <span className="sr-only">{unreadLabel}</span>
         </span>

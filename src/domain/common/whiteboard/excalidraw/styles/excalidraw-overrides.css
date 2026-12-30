@@ -1,4 +1,13 @@
 /**
+ * The whiteboard stays light inside a dark page. The dialogs that Excalidraw portals to
+ * `document.body` carry the same class, so they follow.
+ */
+.excalidraw {
+  color-scheme: light;
+  --page-scrollbar: initial;
+}
+
+/**
  * Fix Mermaid dialog not showing in the right place when the page is scrolled #8038
  */
 .excalidraw.excalidraw-modal-container {

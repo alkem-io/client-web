@@ -166,7 +166,7 @@ export function CalloutWhiteboardContributionPreview({
               <Presentation className="size-12 text-muted-foreground/50" aria-hidden="true" />
             </div>
           )}
-          <div className="absolute inset-0 flex items-center justify-center bg-primary/0 group-hover:bg-primary/10 transition-colors">
+          <div className="keep-dark absolute inset-0 flex items-center justify-center bg-primary/0 group-hover:bg-primary/10 transition-colors">
             <span className="opacity-0 group-hover:opacity-100 transition-opacity text-label uppercase text-primary-foreground bg-primary px-3 py-1.5 rounded-md shadow-sm">
               {t('whiteboardPreview.openFull')}
             </span>

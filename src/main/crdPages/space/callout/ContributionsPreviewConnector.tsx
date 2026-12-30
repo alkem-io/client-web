@@ -402,7 +402,7 @@ function OverlayMoreCard({
           <CroppedMarkdown content={memoMarkdown} maxHeight="180px" />
         </div>
       )}
-      <div className="absolute inset-0 flex items-center justify-center bg-primary/60 backdrop-blur-[2px]">
+      <div className="keep-dark absolute inset-0 flex items-center justify-center bg-primary/60 backdrop-blur-[2px]">
         <span className="text-white font-bold text-subsection-title">{label}</span>
       </div>
     </button>

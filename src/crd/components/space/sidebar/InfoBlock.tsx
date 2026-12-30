@@ -80,7 +80,12 @@ export function InfoBlock({
   const leadHeading = leads.length === 1 ? t('sidebar.spaceLead') : t('sidebar.spaceLeads');
 
   return (
-    <div className={cn('group relative bg-primary text-primary-foreground rounded-lg p-5 min-h-[120px]', className)}>
+    <div
+      className={cn(
+        'keep-dark group relative bg-primary text-primary-foreground rounded-lg p-5 min-h-[120px]',
+        className
+      )}
+    >
       {description && (
         <>
           <div ref={descriptionRef} className={cn(!isExpanded && 'line-clamp-3')}>

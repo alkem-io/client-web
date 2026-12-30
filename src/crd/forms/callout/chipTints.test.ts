@@ -38,9 +38,8 @@ describe('chipTints', () => {
     expect(chipSurfaceTint(kind)).toBe(`bg-${hue}-100 border-${hue}-300`);
   });
 
-  test('no dark variants — the product has no dark mode to serve them', () => {
-    // theme.css defines `.dark`, but nothing in the app ever sets that class.
-    // Shipping `dark:` utilities here would assert support that does not exist.
+  test('no dark variants — theme.css gives the colour steps their dark values', () => {
+    // A `dark:` utility here would be a second owner of the same colour.
     for (const kind of [...new Set([...FRAMING, ...RESPONSES])]) {
       expect(chipIconTint(kind)).not.toMatch(/dark:/);
       expect(chipSurfaceTint(kind)).not.toMatch(/dark:/);

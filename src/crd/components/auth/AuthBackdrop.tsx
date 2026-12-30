@@ -131,10 +131,10 @@ export function AuthBackdrop() {
       </div>
 
       {/* Frosted-glass overlay — blurs and pales the dashboard replica behind it.
-          `backdropFilter` has no Tailwind equivalent; the bg-white/55 tint moves
+          `backdropFilter` has no Tailwind equivalent; the tint moves
           to a Tailwind class per the CRD styling rule. */}
       <div
-        className="absolute inset-0 bg-white/55"
+        className="absolute inset-0 bg-white/55 dark:bg-background/55"
         style={{
           backdropFilter: 'blur(16px) saturate(1.3)',
           WebkitBackdropFilter: 'blur(16px) saturate(1.3)',

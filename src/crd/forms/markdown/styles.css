@@ -165,7 +165,7 @@
 /* Highlight (used for overflow) */
 .crd-markdown-editor .ProseMirror mark {
   background-color: var(--destructive);
-  color: white;
+  color: var(--destructive-foreground);
   border-radius: 0.125rem;
 }
 
@@ -180,8 +180,14 @@
   word-break: normal;
 }
 
+.dark .crd-markdown-editor .collaboration-carets__caret {
+  border-color: var(--foreground);
+}
+
 .crd-markdown-editor .collaboration-carets__label {
   border-radius: 3px 3px 3px 0;
+  /* The labels are pastel in both themes. */
+  color: rgb(29, 56, 74);
   font-size: 12px;
   font-style: normal;
   font-weight: 600;

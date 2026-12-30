@@ -124,7 +124,7 @@ export function SearchTagInput({
             <DropdownMenuContent
               align="end"
               sideOffset={6}
-              className="z-[110] min-w-(--radix-dropdown-menu-trigger-width) bg-primary text-primary-foreground border-primary rounded-2xl p-1.5"
+              className="keep-dark z-[110] min-w-(--radix-dropdown-menu-trigger-width) bg-primary text-primary-foreground border-primary rounded-2xl p-1.5"
             >
               <DropdownMenuItem
                 onSelect={() => onScopeChange('all')}
