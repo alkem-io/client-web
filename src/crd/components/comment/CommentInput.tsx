@@ -15,6 +15,7 @@ import {
   type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
+  type FocusEvent as ReactFocusEvent,
   useEffect,
   useRef,
   useState,
@@ -183,6 +184,19 @@ const mentionStyle: CSSProperties = {
   color: 'var(--primary)',
   backgroundColor: 'color-mix(in srgb, var(--primary) 12%, transparent)',
   borderRadius: 4,
+};
+
+// react-mentions removes its caret element on blur, before the browser has focused the next control. The focus trap
+// of a dialog sees a node removed while nothing has the focus, and takes the focus to the dialog. So the field
+// learns of the blur only once the next control has the focus.
+const holdBlurUntilFocusMoved = (event: ReactFocusEvent<HTMLElement>) => {
+  if (!event.relatedTarget) return;
+  event.stopPropagation();
+  const field = event.currentTarget;
+  // React's onBlur listens to `focusout`.
+  document.addEventListener('focusin', () => field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })), {
+    once: true,
+  });
 };
 
 export function CommentInput({
@@ -524,6 +538,7 @@ export function CommentInput({
                 aria-label={fieldLabel}
                 allowSpaceInQuery={true}
                 forceSuggestionsAboveCursor={true}
+                onBlurCapture={holdBlurUntilFocusMoved}
                 style={mentionsInputStyle}
                 inputRef={(input: HTMLTextAreaElement | null) => {
                   textareaRef.current = input;
