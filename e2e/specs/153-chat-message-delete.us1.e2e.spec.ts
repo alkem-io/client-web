@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { type Browser, type BrowserContextOptions, type Locator, type Page, expect, test } from '@playwright/test';
+import { closeMessageMenu, messageMenuButton, messageMenuItem, pickFromMessageMenu } from '../fixtures/chatMessage';
 import { LoginPage } from '../fixtures/loginPage';
 
 /**
@@ -7,7 +8,7 @@ import { LoginPage } from '../fixtures/loginPage';
  * Deleting a chat message: delete my own message.
  *
  * Walks the checks below in a 1:1 (sender <-> reader) and a group (sender, reader, third) of the chat popup:
- *  - Delete is offered on my own sent message in a 1:1 and in a group.
+ *  - Delete is offered in the menu of my own sent message in a 1:1 and in a group.
  *  - Delete asks first: Cancel leaves the message as it was and sends nothing; Confirm sends one redaction.
  *  - Everyone sees "Message deleted" in the message's place, live, and again after a reload.
  *  - A reply to it stays, and its quote reads "Message deleted", never the deleted text; also when the deleted
@@ -16,7 +17,7 @@ import { LoginPage } from '../fixtures/loginPage';
  *  - The chat list no longer shows the deleted text as the last message (it shows the message before it).
  *  - Deleting tells no one: no unread badge, no sound (HTMLMediaElement.play calls counted, with a control send
  *    that does play), no mail (optional E2E_MAIL_URL), and the sender sends nothing besides the redaction.
- *  - Someone else's message offers no Delete, in the sender's and the other members' views.
+ *  - Someone else's message has no menu, in the sender's and the other members' views.
  *
  * Every message text carries a per-run token, so the walk can run again against the same accounts.
  * Raw Matrix requests (/context fillers) run from the signed-in page with the session header the client sent.
@@ -109,7 +110,6 @@ const panel = (page: Page): Locator =>
 const composer = (page: Page): Locator => page.getByRole('textbox', { name: 'Write a message…' });
 const rows = (page: Page): Locator => panel(page).locator('[data-message-id]');
 const rowById = (page: Page, id: string): Locator => panel(page).locator(`[data-message-id="${id}"]`);
-const deleteButton = (row: Locator): Locator => row.getByRole('button', { name: 'Delete', exact: true });
 const confirmDialog = (page: Page): Locator => page.getByRole('alertdialog', { name: 'Delete this message?' });
 
 /** The message row whose own bubble text is `body` (a reply quoting it is a different row). */
@@ -228,12 +228,12 @@ async function rawMatrix(s: Session, method: string, path: string, body?: unknow
   );
 }
 
-/** Hovers the row, clicks Delete and confirms; returns the redaction PUTs it caused. */
+/** Hovers the row, picks Delete from its menu and confirms; returns the redaction PUTs it caused. */
 async function deleteMessage(s: Session, id: string) {
   const row = rowById(s.page, id);
   const before = redactPuts(s).length;
   await hover(s.page, row);
-  await deleteButton(row).click();
+  await pickFromMessageMenu(row, 'Delete');
   await expect(confirmDialog(s.page)).toBeVisible();
   await confirmDialog(s.page).getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(confirmDialog(s.page)).toHaveCount(0);
@@ -318,15 +318,18 @@ test('Delete is offered on my own messages only', async () => {
     await open.sender(kind);
     const own = rowById(sender.page, ids[kind].target);
     await sender.page.mouse.move(0, 0);
-    await expect(deleteButton(own)).toHaveCount(1);
-    await expect(deleteButton(own)).toHaveCSS('opacity', '0');
+    await expect(messageMenuButton(own)).toHaveCount(1);
+    await expect(messageMenuButton(own)).toHaveCSS('opacity', '0');
     await hover(sender.page, own);
-    await expect(deleteButton(own)).toHaveCSS('opacity', '1');
-    await evidence(sender.page, `AC1-${kind}-own-hover-delete`);
+    await expect(messageMenuButton(own)).toHaveCSS('opacity', '1');
+    await messageMenuButton(own).click();
+    await expect(messageMenuItem(own, 'Delete')).toBeVisible();
+    await evidence(sender.page, `AC1-${kind}-own-menu-delete`);
+    await closeMessageMenu(sender.page);
     const other = rowById(sender.page, ids[kind].reply);
     await hover(sender.page, other);
     await expect(other.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(1);
-    await expect(deleteButton(other)).toHaveCount(0);
+    await expect(messageMenuButton(other)).toHaveCount(0);
     await evidence(sender.page, `AC8-${kind}-sender-sees-reader-reply-no-delete`);
     const viewers = kind === GROUP ? ([[reader, 'reader'], [third, 'third']] as const) : ([[reader, 'reader']] as const);
     for (const [viewer, who] of viewers) {
@@ -335,11 +338,11 @@ test('Delete is offered on my own messages only', async () => {
       const peer = rowById(viewer.page, ids[kind].target);
       await hover(viewer.page, peer);
       await expect(peer.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(1);
-      await expect(deleteButton(peer)).toHaveCount(0);
+      await expect(messageMenuButton(peer)).toHaveCount(0);
       await evidence(viewer.page, `AC8-${kind}-${who}-sees-sender-message-no-delete`);
     }
     seen.push(
-      `${kind}: sender's own '${TARGET}' has 1 Delete (opacity 0 -> 1 on hover); reader's reply in sender view has Reply, 0 Delete; sender's message in ${viewers.map(v => v[1]).join('+')} view has Reply, 0 Delete`
+      `${kind}: sender's own '${TARGET}' has a menu (button opacity 0 -> 1 on hover) with Delete; reader's reply in sender view has Reply, no menu; sender's message in ${viewers.map(v => v[1]).join('+')} view has Reply, no menu`
     );
   }
   log('AC1', seen.filter(s => s.includes("own")).join('; '));
@@ -361,7 +364,7 @@ test('confirm first; then everyone sees the placeholder, live and after reload; 
     const keep = rowById(sender.page, ids[kind].keep);
     const before = redactPuts(sender).length;
     await hover(sender.page, keep);
-    await deleteButton(keep).click();
+    await pickFromMessageMenu(keep, 'Delete');
     const dialog = confirmDialog(sender.page);
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('It will be removed for everyone in this chat. This cannot be undone.');
@@ -508,9 +511,6 @@ test('an image message and a file message can be deleted; the attachment is gone
     [imageId, 'image'],
     [fileId, 'file'],
   ] as const) {
-    const row = rowById(sender.page, id);
-    await hover(sender.page, row);
-    await expect(deleteButton(row)).toHaveCount(1);
     const puts = await deleteMessage(sender, id);
     expect(puts).toHaveLength(1);
     for (const [s, who] of viewersOf(DIRECT)) {

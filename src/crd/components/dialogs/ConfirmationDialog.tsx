@@ -34,6 +34,8 @@ type ConfirmationDialogConfirmProps = {
   confirmLabel: string;
   /** Trigger for dialogs that restore focus to the opener on close. */
   trigger?: ReactElement;
+  /** Moves the focus once the dialog has closed, for one opened without a `trigger` (e.g. from a menu item). */
+  onCloseAutoFocus?: () => void;
   cancelLabel?: string;
   /**
    * Called with the confirm click. The dialog closes right after it returns, unless the handler calls
@@ -145,6 +147,7 @@ export function ConfirmationDialog(props: ConfirmationDialogProps) {
     description,
     confirmLabel,
     trigger,
+    onCloseAutoFocus,
     cancelLabel,
     onConfirm,
     onCancel,
@@ -166,7 +169,11 @@ export function ConfirmationDialog(props: ConfirmationDialogProps) {
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       {trigger && <AlertDialogTrigger asChild={true}>{trigger}</AlertDialogTrigger>}
       {/* The z-[90] is necessary to ensure the dialog appears above some other dialogs like memos or whiteboards that have z-[60]. */}
-      <AlertDialogContent overlayClassName={overlayClassName} className={cn('z-[90]', contentClassName)}>
+      <AlertDialogContent
+        overlayClassName={overlayClassName}
+        className={cn('z-[90]', contentClassName)}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         {showCloseButton && (
           <button
             type="button"
