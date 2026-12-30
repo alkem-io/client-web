@@ -12,7 +12,7 @@ import { useUserMessagingContext } from '../UserMessagingContext';
 import { useChatSoundEnabled } from '../useChatSound';
 import { storeFor } from './conversationSummaryStore';
 import { endsRing, isMessageLike } from './matrixEvents';
-import { CLIENT_SYNC, isMuted, joinedConversationId, ROOM_TAGS, ROOM_TIMELINE } from './matrixRooms';
+import { CLIENT_ACCOUNT_DATA, CLIENT_SYNC, isMuted, joinedConversationId, ROOM_TIMELINE } from './matrixRooms';
 
 // Sent once by whoever joins an empty call: `ring` for a 1:1 call, `notification` for a group call.
 const CALL_STARTED_EVENT_TYPES = new Set(['org.matrix.msc4075.rtc.notification', 'org.matrix.msc4075.call.notify']);
@@ -61,9 +61,9 @@ export const useSyncChatSound = () => {
     // The room the call sound is ringing for, and who started that call.
     let ringing: { room: Room; alkemioRoomId: string; ringer: string; silenced: boolean } | null = null;
 
-    // The local toggle takes effect at once, ahead of the tag from sync.
+    // The local toggle takes effect at once, ahead of the push rule from sync.
     const muteState = (alkemioRoomId: string, room: Room) =>
-      store.getSnapshot().get(alkemioRoomId) ?? { muted: isMuted(room), mutePending: false };
+      store.getSnapshot().get(alkemioRoomId) ?? { muted: isMuted(client, room.roomId), mutePending: false };
     const canSound = (alkemioRoomId: string, sender: string | undefined) =>
       shouldPlayChatSound({
         isOwnMessage: sender === client.getUserId(),
@@ -137,12 +137,12 @@ export const useSyncChatSound = () => {
 
     const unsubscribe = store.subscribe(updateRingMute);
     client.on(CLIENT_SYNC as never, onSync as never);
-    client.on(ROOM_TAGS as never, updateRingMute as never);
+    client.on(CLIENT_ACCOUNT_DATA as never, updateRingMute as never);
     client.on(ROOM_TIMELINE as never, onTimeline as never);
     return () => {
       unsubscribe();
       client.removeListener(CLIENT_SYNC as never, onSync as never);
-      client.removeListener(ROOM_TAGS as never, updateRingMute as never);
+      client.removeListener(CLIENT_ACCOUNT_DATA as never, updateRingMute as never);
       client.removeListener(ROOM_TIMELINE as never, onTimeline as never);
     };
   }, [client]);
