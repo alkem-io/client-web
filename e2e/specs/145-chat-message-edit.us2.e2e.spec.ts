@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { pickFromMessageMenu } from '../fixtures/chatMessage';
 
 /**
  * @forge-acceptance
@@ -204,7 +205,7 @@ const editInUi = async (sender: Who, rowMarker: string, from: string, to: string
   await thread.locator('ul[role="list"] > li').filter({ hasText: rowMarker }).getByRole('button').first().click();
   const message = page.locator('[data-chat-message]').filter({ hasText: from }).last();
   await message.hover();
-  await message.getByRole('button', { name: 'Edit', exact: true }).click();
+  await pickFromMessageMenu(message, 'Edit');
   await expect(page.getByText('Editing message')).toBeVisible();
   const composer = page.locator('textarea').first();
   await expect(composer).toHaveValue(from);
