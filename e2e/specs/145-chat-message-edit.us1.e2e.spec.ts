@@ -270,6 +270,8 @@ test('probe: the edit chunk is served', async () => {
   const probe = text('probe');
   const probeOk = text('probe ok');
   await send(sender.page, probe);
+  // The row first shows with a local id, until the server has answered.
+  await expect(messageRow(sender.page, probe)).toHaveAttribute('data-message-id', /^\$/);
   const id = (await messageRow(sender.page, probe).getAttribute('data-message-id')) ?? '';
   const room = roomPathOf(sender, probe);
   const ok = await rawMatrix(sender, 'PUT', `${room}/send/m.room.message/probe-ok-${RUN}`, {
@@ -685,8 +687,8 @@ test('AS9: a reply whose edited original is not loaded quotes the edited text', 
   const late = text('late reply');
   await open.sender(GROUP);
   await send(sender.page, quoteMe);
+  await expect(messageRow(sender.page, quoteMe)).toHaveAttribute('data-message-id', /^\$/);
   const originalId = (await messageRow(sender.page, quoteMe).getAttribute('data-message-id')) ?? '';
-  expect(originalId).toMatch(/^\$/);
   await chooseEdit(sender.page, quoteMe);
   await composer(sender.page).fill(quoted);
   await composer(sender.page).press('Enter');
