@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { type ComponentProps, useState } from 'react';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import type { ContributorPreviewData } from '@/crd/components/contributor/ContributorHoverCard';
+import { dialogSubmitMarker } from '@/crd/lib/dialogSubmitShortcut';
 import { Dialog, DialogContent, DialogTitle } from '@/crd/primitives/dialog';
 import type { CommentData } from './types';
 
@@ -211,8 +212,10 @@ describe('CommentThread editing', () => {
   const EditableThread = ({
     comments,
     editInputProps,
+    onDialogSubmit,
     ...props
-  }: Partial<ComponentProps<typeof CommentThread>> & Pick<ComponentProps<typeof CommentThread>, 'comments'>) => {
+  }: Partial<ComponentProps<typeof CommentThread>> &
+    Pick<ComponentProps<typeof CommentThread>, 'comments'> & { onDialogSubmit?: () => void }) => {
     const [text, setText] = useState('');
     return (
       <Dialog defaultOpen={true}>
@@ -229,6 +232,9 @@ describe('CommentThread editing', () => {
             editInputProps={{ value: text, onValueChange: setText, ...editInputProps }}
             {...props}
           />
+          <button type="button" {...dialogSubmitMarker} onClick={onDialogSubmit}>
+            Submit form
+          </button>
         </DialogContent>
       </Dialog>
     );
@@ -237,6 +243,19 @@ describe('CommentThread editing', () => {
   const editButtons = () => screen.queryAllByRole('button', { name: 'comments.edit' });
   const editor = () => screen.queryByRole('textbox', { name: 'comments.editing' });
   const dialog = () => screen.queryByRole('dialog', { name: 'Post' });
+
+  test('the submit shortcut of the dialog around it stays out, in the editor and after cancelling it', async () => {
+    const onDialogSubmit = vi.fn();
+    render(<EditableThread comments={[root]} onDialogSubmit={onDialogSubmit} />);
+    await userEvent.click(editButtons()[0]);
+    const cancel = screen.getByRole('button', { name: 'comments.editCancel' });
+    fireEvent.keyDown(cancel, { key: 'Enter', ctrlKey: true });
+
+    await userEvent.click(cancel);
+    expect(editor()).not.toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Enter', ctrlKey: true });
+    expect(onDialogSubmit).not.toHaveBeenCalled();
+  });
 
   test('Edit is offered on comments and replies that can be edited, and on no other', () => {
     const others: CommentData = { ...comment, id: 'c3', canDelete: true };

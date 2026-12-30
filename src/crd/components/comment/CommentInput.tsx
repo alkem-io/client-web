@@ -440,7 +440,7 @@ export function CommentInput({
   };
 
   return (
-    <div className="flex gap-3">
+    <div className="flex gap-3" data-dialog-submit-ignore="">
       {!hideAvatar && (
         <Avatar className="h-8 w-8 shrink-0">
           {currentUser?.avatarUrl && <AvatarImage src={currentUser.avatarUrl} alt={currentUser.name} />}
@@ -532,7 +532,6 @@ export function CommentInput({
                   setContent(newValue);
                 }}
                 onKeyDown={handleKeyDown}
-                data-dialog-submit-ignore=""
                 aria-disabled={disabled || undefined}
                 maxLength={maxLength}
                 placeholder={fieldLabel}
@@ -623,7 +622,6 @@ export function CommentInput({
               maxLength={maxLength}
               onChange={event => setContent(event.target.value)}
               onKeyDown={handleKeyDown}
-              data-dialog-submit-ignore=""
               placeholder={fieldLabel}
               className={cn(
                 'min-h-6 min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-body ios:text-base outline-hidden placeholder:text-muted-foreground',
@@ -692,10 +690,8 @@ export function CommentInput({
               className="h-6 w-6 md:h-7 md:w-7"
               disabled={!canSend}
               onClick={handleSubmit}
-              // The shortcut on this button sends the comment, not the dialog around it. Browsers do not
-              // all click a focused button for Enter with a modifier, so it handles the key as the field does.
+              // Browsers do not all click a focused button for Enter with a modifier.
               onKeyDown={handleKeyDown}
-              data-dialog-submit-ignore=""
               aria-label={submitLabel ?? t('comments.send')}
               title={submitLabel}
             >
