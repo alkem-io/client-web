@@ -6,6 +6,7 @@ const harness = vi.hoisted(() => ({ client: null as unknown }));
 
 vi.mock('@/core/matrix/activeClient', () => ({ useMatrixClient: () => harness.client }));
 
+import { useMatrixPresence, useOwnStatusMessage } from './useMatrixPresence';
 import { useShowOnlinePreference } from './useShowOnlinePreference';
 
 const EVENT_TYPE = 'io.alkemio.chat.presence';
@@ -18,26 +19,74 @@ const accountDataEvent = (type: string, content: Record<string, unknown>): FakeE
 
 const makeClient = (accountData: Record<string, Record<string, unknown>> = {}, firstSyncDone = true) => {
   // biome-ignore lint/suspicious/noExplicitAny: handlers take an account data event or a sync state
-  const handlers = new Map<string, (payload: any) => void>();
-  return {
+  const handlers = new Map<string, Set<(payload: any) => void>>();
+  const emit = (name: string, payload: FakeEvent | SyncState) => {
+    for (const handler of [...(handlers.get(name) ?? [])]) {
+      handler(payload);
+    }
+  };
+  const client = {
+    // What sync has delivered, and what the homeserver has stored.
     accountData,
+    stored: { ...accountData },
     isInitialSyncComplete: () => firstSyncDone,
+    getUserId: () => '@me:hs',
+    getUser: () => ({ presence: 'online', events: { presence: { getContent: () => ({ status_msg: 'Lunch' }) } } }),
     getAccountData: (type: string) => (type in accountData ? accountDataEvent(type, accountData[type]) : undefined),
-    // As the SDK does: resolves once sync has echoed the change back as an account data event.
+    // The request alone: resolves when the homeserver has stored the value, which sync delivers later.
+    setAccountDataRaw: vi.fn(async (type: string, content: Record<string, unknown>) => {
+      client.stored[type] = content;
+      return {};
+    }),
+    // As the SDK does: sends nothing when sync already delivered this value, and otherwise resolves
+    // only once sync has echoed a change back.
     setAccountData: vi.fn(async (type: string, content: Record<string, unknown>) => {
-      accountData[type] = content;
-      handlers.get(ClientEvent.AccountData)?.(accountDataEvent(type, content));
+      if (JSON.stringify(accountData[type]) === JSON.stringify(content)) {
+        return {};
+      }
+      const echoed = new Promise<void>(resolve => client.on(ClientEvent.AccountData, () => resolve()));
+      await client.setAccountDataRaw(type, content);
+      await echoed;
       return {};
     }),
     setSyncPresence: vi.fn(async () => {}),
-    setPresence: vi.fn(() => Promise.resolve()),
+    setPresence: vi.fn((_update: unknown) => Promise.resolve()),
     // biome-ignore lint/suspicious/noExplicitAny: as above
-    on: vi.fn((name: string, handler: (payload: any) => void) => handlers.set(name, handler)),
-    removeListener: vi.fn((name: string) => handlers.delete(name)),
-    emit: (name: string, payload: FakeEvent | SyncState) => handlers.get(name)?.(payload),
-    listening: (name: string) => handlers.has(name),
+    on: vi.fn((name: string, handler: (payload: any) => void) => {
+      handlers.set(name, (handlers.get(name) ?? new Set()).add(handler));
+    }),
+    // biome-ignore lint/suspicious/noExplicitAny: as above
+    removeListener: vi.fn((name: string, handler: (payload: any) => void) => {
+      handlers.get(name)?.delete(handler);
+    }),
+    emit,
+    listening: (name: string) => (handlers.get(name)?.size ?? 0) > 0,
+    // One sync response. As the homeserver does, it carries the setting only when it differs from what
+    // sync delivered before. `content` stands for what was stored when a waiting request was answered.
+    sync: (content = client.stored[EVENT_TYPE]) => {
+      if (JSON.stringify(content) !== JSON.stringify(accountData[EVENT_TYPE])) {
+        accountData[EVENT_TYPE] = content;
+        emit(ClientEvent.AccountData, accountDataEvent(EVENT_TYPE, content));
+      }
+      emit(ClientEvent.Sync, SyncState.Syncing);
+    },
   };
+  return client;
 };
+
+/** A request the test settles itself. */
+const heldRequest = () => {
+  let resolve: () => void = () => {};
+  let reject: (error: unknown) => void = () => {};
+  const promise = new Promise<Record<string, unknown>>((res, rej) => {
+    resolve = () => res({});
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+
+const ON = { show_online: true };
+const OFF = { show_online: false };
 
 describe('useShowOnlinePreference', () => {
   beforeEach(() => {
@@ -153,7 +202,7 @@ describe('useShowOnlinePreference', () => {
 
     await act(() => result.current.setShowOnline(false));
 
-    expect(client.setAccountData).toHaveBeenCalledWith(EVENT_TYPE, { show_online: false });
+    expect(client.setAccountDataRaw).toHaveBeenCalledWith(EVENT_TYPE, { show_online: false });
     expect(client.setSyncPresence).toHaveBeenCalledWith('offline');
     expect(client.setPresence).toHaveBeenCalledExactlyOnceWith({ presence: 'offline', status_msg: '' });
     expect(client.setSyncPresence.mock.invocationCallOrder[0]).toBeLessThan(
@@ -209,7 +258,7 @@ describe('useShowOnlinePreference', () => {
 
     await act(() => expect(result.current.setShowOnline(false)).rejects.toThrow('network down'));
 
-    expect(client.setAccountData).toHaveBeenCalledExactlyOnceWith(EVENT_TYPE, { show_online: false });
+    expect(client.setAccountDataRaw).toHaveBeenCalledExactlyOnceWith(EVENT_TYPE, { show_online: false });
     expect(result.current.showOnline).toBe(false);
     expect(client.setSyncPresence).toHaveBeenLastCalledWith('offline');
   });
@@ -240,17 +289,19 @@ describe('useShowOnlinePreference', () => {
     expect(client.setPresence).not.toHaveBeenCalled();
   });
 
-  it('sends no presence clear when the setting is already back on by the time the save returns', async () => {
-    const client = makeClient();
-    // Another device switched it on again before this device's save came back.
-    client.setAccountData.mockImplementationOnce(async (type: string) => {
-      client.accountData[type] = { show_online: true };
-      return {};
-    });
+  it('sends no presence clear when the user is already back on by the time the save returns', async () => {
+    const client = makeClient({ [EVENT_TYPE]: ON });
+    const switchOff = heldRequest();
+    client.setAccountDataRaw.mockReturnValueOnce(switchOff.promise);
     harness.client = client;
     const { result } = renderHook(() => useShowOnlinePreference());
 
-    await act(() => result.current.setShowOnline(false));
+    await act(async () => {
+      const switchingOff = result.current.setShowOnline(false);
+      const switchingOn = result.current.setShowOnline(true);
+      switchOff.resolve();
+      await Promise.all([switchingOff, switchingOn]);
+    });
 
     expect(client.setPresence).not.toHaveBeenCalled();
   });
@@ -262,14 +313,14 @@ describe('useShowOnlinePreference', () => {
 
     await act(() => result.current.setShowOnline(true));
 
-    expect(client.setAccountData).toHaveBeenCalledWith(EVENT_TYPE, { show_online: true });
+    expect(client.setAccountDataRaw).toHaveBeenCalledWith(EVENT_TYPE, { show_online: true });
     expect(client.setSyncPresence).toHaveBeenLastCalledWith('online');
     expect(client.setPresence).not.toHaveBeenCalled();
   });
 
   it('rejects without changing anything when the homeserver refuses, and without a client', async () => {
     const client = makeClient({ [EVENT_TYPE]: { show_online: true } });
-    client.setAccountData.mockRejectedValueOnce(new Error('M_FORBIDDEN'));
+    client.setAccountDataRaw.mockRejectedValueOnce(new Error('M_FORBIDDEN'));
     harness.client = client;
     const { result, rerender } = renderHook(() => useShowOnlinePreference());
 
@@ -291,5 +342,189 @@ describe('useShowOnlinePreference', () => {
     unmount();
 
     expect(client.listening(ClientEvent.AccountData)).toBe(false);
+  });
+});
+
+describe('useShowOnlinePreference before sync delivers the change', () => {
+  // Everything that reads the setting: the chat panel, the always-mounted subscriber, and presence.
+  const renderReaders = () => {
+    const panel = renderHook(() => useShowOnlinePreference());
+    const subscriber = renderHook(() => useShowOnlinePreference());
+    const presence = renderHook(() => useMatrixPresence(['ann']));
+    const status = renderHook(() => useOwnStatusMessage());
+    return {
+      setShowOnline: (value: boolean) => panel.result.current.setShowOnline(value),
+      setStatusMessage: (text: string) => status.result.current.setStatusMessage(text),
+      statusMessage: () => status.result.current.statusMessage,
+      shown: () => [
+        panel.result.current.showOnline,
+        subscriber.result.current.showOnline,
+        presence.result.current.get('ann')?.presence === 'online',
+      ],
+    };
+  };
+  const allOn = [true, true, true];
+  const allOff = [false, false, false];
+
+  it('every reader shows the choice at once, and keeps it while an older sync response comes in', async () => {
+    const client = makeClient({ [EVENT_TYPE]: OFF });
+    const save = heldRequest();
+    client.setAccountDataRaw.mockReturnValueOnce(save.promise);
+    harness.client = client;
+    const readers = renderReaders();
+
+    let saving: Promise<void> = Promise.resolve();
+    act(() => {
+      saving = readers.setShowOnline(true);
+    });
+    expect(readers.shown()).toEqual(allOn);
+
+    client.stored[EVENT_TYPE] = ON;
+    save.resolve();
+    await act(() => saving);
+    expect(client.setSyncPresence).toHaveBeenLastCalledWith('online');
+    act(() => client.sync(OFF));
+    expect(readers.shown()).toEqual(allOn);
+
+    act(() => client.sync());
+    expect(readers.shown()).toEqual(allOn);
+  });
+
+  it('a status message saved right after switching on is sent', async () => {
+    const client = makeClient({ [EVENT_TYPE]: OFF });
+    harness.client = client;
+    const readers = renderReaders();
+
+    await act(async () => {
+      void readers.setShowOnline(true);
+      await readers.setStatusMessage('Lunch');
+    });
+
+    expect(client.setPresence).toHaveBeenCalledExactlyOnceWith({ presence: 'online', status_msg: 'Lunch' });
+  });
+
+  it('a refused change moves every reader back and rejects', async () => {
+    const client = makeClient({ [EVENT_TYPE]: OFF });
+    const save = heldRequest();
+    client.setAccountDataRaw.mockReturnValueOnce(save.promise);
+    harness.client = client;
+    const readers = renderReaders();
+
+    let saving: Promise<void> = Promise.resolve();
+    act(() => {
+      saving = readers.setShowOnline(true);
+    });
+    expect(readers.shown()).toEqual(allOn);
+
+    save.reject(new Error('M_FORBIDDEN'));
+    await act(() => expect(saving).rejects.toThrow('M_FORBIDDEN'));
+    expect(readers.shown()).toEqual(allOff);
+    expect(client.setSyncPresence).not.toHaveBeenCalledWith('online');
+  });
+
+  it('a refused change moves back to the last saved choice when sync has not delivered that one yet', async () => {
+    const client = makeClient({ [EVENT_TYPE]: ON });
+    harness.client = client;
+    const readers = renderReaders();
+    await act(() => readers.setShowOnline(false));
+
+    client.setAccountDataRaw.mockRejectedValueOnce(new Error('network down'));
+    await act(() => expect(readers.setShowOnline(true)).rejects.toThrow('network down'));
+
+    expect(readers.shown()).toEqual(allOff);
+    expect(client.setSyncPresence).toHaveBeenLastCalledWith('offline');
+  });
+
+  it('rapid clicks: the last one wins on screen and on the homeserver, whatever happens to the first', async () => {
+    for (const settleFirst of ['resolve', 'reject'] as const) {
+      const client = makeClient({ [EVENT_TYPE]: ON });
+      const first = heldRequest();
+      client.setAccountDataRaw.mockReturnValueOnce(first.promise);
+      harness.client = client;
+      const readers = renderReaders();
+
+      const saves: Promise<void>[] = [];
+      for (const value of [false, true, false, true]) {
+        await act(async () => {
+          saves.push(readers.setShowOnline(value));
+        });
+        expect(readers.shown()).toEqual(value ? allOn : allOff);
+      }
+      // Nothing overtakes the request in flight.
+      expect(client.setAccountDataRaw).toHaveBeenCalledExactlyOnceWith(EVENT_TYPE, OFF);
+
+      act(() => client.sync(OFF));
+      expect(readers.shown()).toEqual(allOn);
+
+      first[settleFirst](new Error('network down'));
+      await act(() => Promise.all(saves));
+
+      // The clicks in between were overtaken before their turn, so only the last is sent.
+      expect(client.setAccountDataRaw).toHaveBeenCalledTimes(2);
+      expect(client.stored[EVENT_TYPE]).toEqual(ON);
+      expect(client.setPresence).not.toHaveBeenCalled();
+      expect(readers.shown()).toEqual(allOn);
+
+      act(() => client.sync());
+      act(() => client.sync());
+      expect(readers.shown()).toEqual(allOn);
+    }
+  });
+
+  it('switching off syncs offline and sends the clear without waiting for sync', async () => {
+    const client = makeClient({ [EVENT_TYPE]: ON });
+    harness.client = client;
+    const readers = renderReaders();
+
+    await act(() => readers.setShowOnline(false));
+
+    expect(client.accountData[EVENT_TYPE]).toEqual(ON);
+    expect(client.setPresence).toHaveBeenCalledExactlyOnceWith({ presence: 'offline', status_msg: '' });
+    expect(client.setSyncPresence).toHaveBeenLastCalledWith('offline');
+    expect(client.setSyncPresence.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      client.setPresence.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('switching off and on again leaves no status message, since the clear removed it', async () => {
+    const client = makeClient({ [EVENT_TYPE]: ON });
+    harness.client = client;
+    const readers = renderReaders();
+    expect(readers.statusMessage()).toBe('Lunch');
+
+    await act(() => readers.setShowOnline(false));
+    await act(() => readers.setShowOnline(true));
+
+    expect(client.setPresence).toHaveBeenCalledExactlyOnceWith({ presence: 'offline', status_msg: '' });
+    expect(readers.statusMessage()).toBe('');
+  });
+
+  it('another device overriding the choice before sync delivered it wins, even when sync shows no change', async () => {
+    const client = makeClient({ [EVENT_TYPE]: OFF });
+    harness.client = client;
+    const readers = renderReaders();
+    await act(() => readers.setShowOnline(true));
+    // Back to what sync delivered last, so no response will carry the setting.
+    client.stored[EVENT_TYPE] = OFF;
+
+    act(() => client.sync());
+    act(() => client.sync());
+
+    expect(readers.shown()).toEqual(allOff);
+    expect(client.setSyncPresence).toHaveBeenLastCalledWith('offline');
+  });
+
+  it('a change from another device still comes through after the choice was delivered', async () => {
+    const client = makeClient({ [EVENT_TYPE]: OFF });
+    harness.client = client;
+    const readers = renderReaders();
+    await act(() => readers.setShowOnline(true));
+    act(() => client.sync());
+
+    client.stored[EVENT_TYPE] = OFF;
+    act(() => client.sync());
+
+    expect(readers.shown()).toEqual(allOff);
+    expect(client.setSyncPresence).toHaveBeenLastCalledWith('offline');
   });
 });

@@ -1,9 +1,15 @@
 import { ClientEvent, type MatrixClient, type MatrixEvent, type User } from 'matrix-js-sdk';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { useMatrixClient } from '@/core/matrix/activeClient';
 import type { UserPresence } from '../models';
 import { homeserverOf } from './matrixRooms';
-import { setPresenceRetryingOnce, showOnlineOf, statusShownOf } from './useShowOnlinePreference';
+import {
+  ownShowOnline,
+  ownStatusMessage,
+  setPresenceRetryingOnce,
+  showOnlineOf,
+  statusShownOf,
+} from './useShowOnlinePreference';
 
 /** A person's availability and the status message they set, if any. */
 export type UserStatus = { presence: UserPresence; statusMessage?: string };
@@ -14,7 +20,7 @@ const noop = () => {};
 // own events fire before a newly met User is stored, and Presence only fires when
 // the state changes, so a new status message alone would go unnoticed.
 // The first sync and a change of the "Show when you're online" setting decide whether
-// any status is shown at all, so they notify too.
+// any status is shown at all, so they notify too, as do the user's own unsynced changes.
 const subscribeToPresence = (client: MatrixClient | null) => (listener: () => void) => {
   if (!client) {
     return noop;
@@ -27,16 +33,23 @@ const subscribeToPresence = (client: MatrixClient | null) => (listener: () => vo
   client.on(ClientEvent.Event, onEvent);
   client.on(ClientEvent.Sync, listener);
   client.on(ClientEvent.AccountData, listener);
+  const unsubscribeShowOnline = ownShowOnline.subscribe(listener);
+  const unsubscribeStatusMessage = ownStatusMessage.subscribe(listener);
   return () => {
+    unsubscribeShowOnline();
+    unsubscribeStatusMessage();
     client.removeListener(ClientEvent.Event, onEvent);
     client.removeListener(ClientEvent.Sync, listener);
     client.removeListener(ClientEvent.AccountData, listener);
   };
 };
 
-// Read from the event itself: the SDK keeps User.presenceStatusMsg when a later
-// event clears the message.
-const statusMessageOf = (user: User | null): string => user?.events.presence?.getContent().status_msg?.trim() ?? '';
+// The user's own newest message, else the one in the event itself: the SDK keeps
+// User.presenceStatusMsg when a later event clears the message.
+const statusMessageOf = (client: MatrixClient, userId: string): string =>
+  (userId === client.getUserId() ? ownStatusMessage.current(client) : undefined) ??
+  client.getUser(userId)?.events.presence?.getContent().status_msg?.trim() ??
+  '';
 
 const presenceOf = (user: User): UserPresence => {
   switch (user.presence) {
@@ -53,11 +66,12 @@ const presenceOf = (user: User): UserPresence => {
 
 // Only a received m.presence counts: the SDK defaults a User it built from room
 // state to 'offline', and a homeserver with presence disabled sends none at all.
-const statusOf = (user: User | null): UserStatus => {
+const statusOf = (client: MatrixClient, userId: string): UserStatus => {
+  const user = client.getUser(userId);
   if (!user?.events.presence) {
     return { presence: 'unknown' };
   }
-  return { presence: presenceOf(user), statusMessage: statusMessageOf(user) || undefined };
+  return { presence: presenceOf(user), statusMessage: statusMessageOf(client, userId) || undefined };
 };
 
 /**
@@ -70,7 +84,7 @@ export const useMatrixPresence = (actorIds: readonly string[]): ReadonlyMap<stri
     JSON.stringify(
       actorIds.map(actorId =>
         client && statusShownOf(client)
-          ? statusOf(client.getUser(`@${actorId}:${homeserverOf(client)}`))
+          ? statusOf(client, `@${actorId}:${homeserverOf(client)}`)
           : { presence: 'unknown' }
       )
     );
@@ -85,15 +99,11 @@ export const useOwnStatusMessage = () => {
   const client = useMatrixClient();
   const readSnapshot = () => {
     const userId = client?.getUserId();
-    return client && userId ? statusMessageOf(client.getUser(userId)) : '';
+    return client && userId ? statusMessageOf(client, userId) : '';
   };
-  const synced = useSyncExternalStore(subscribeToPresence(client), readSnapshot, readSnapshot);
-  // What the user just saved, shown until the homeserver has taken it.
-  const [pending, setPending] = useState<string | null>(null);
-  // Counts saves, so one that a newer save overtook neither sends nor clears.
-  const latestSave = useRef(0);
+  const statusMessage = useSyncExternalStore(subscribeToPresence(client), readSnapshot, readSnapshot);
 
-  // Rejects when there is no client or the homeserver refuses the update.
+  // Shown at once. Rejects when there is no client or the homeserver refuses the update, which undoes it.
   const setStatusMessage = async (text: string) => {
     // Until the first sync is done the setting is unknown.
     if (!client?.isInitialSyncComplete()) {
@@ -104,18 +114,11 @@ export const useOwnStatusMessage = () => {
       return;
     }
     const update = { presence: 'online' as const, status_msg: text.trim().slice(0, 100) };
-    latestSave.current += 1;
-    const save = latestSave.current;
-    setPending(update.status_msg);
-    try {
-      // A newer save, or switching the setting off, now owns the value; sending this one late would undo it.
-      await setPresenceRetryingOnce(client, update, () => save === latestSave.current && showOnlineOf(client));
-    } finally {
-      if (save === latestSave.current) {
-        setPending(null);
-      }
-    }
+    // A newer save, or switching the setting off, now owns the value; sending this one late would undo it.
+    await ownStatusMessage.save(client, update.status_msg, isNewest =>
+      setPresenceRetryingOnce(client, update, () => isNewest() && showOnlineOf(client))
+    );
   };
 
-  return { statusMessage: pending ?? synced, setStatusMessage };
+  return { statusMessage, setStatusMessage };
 };

@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { ClientEvent } from 'matrix-js-sdk';
+import { ClientEvent, SyncState } from 'matrix-js-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({ client: null as unknown }));
@@ -19,7 +19,7 @@ const makeClient = (
   accountData: Record<string, unknown> = { 'io.alkemio.chat.presence': { show_online: true } },
   firstSyncDone = true
 ) => {
-  const handlers = new Map<string, (event: FakeEvent) => void>();
+  const handlers = new Map<string, Set<(payload: FakeEvent | SyncState) => void>>();
   return {
     users,
     accountData,
@@ -31,10 +31,18 @@ const makeClient = (
     getAccountData: (type: string) => (type in accountData ? { getContent: () => accountData[type] } : undefined),
     getUser: (userId: string) => users[userId] ?? null,
     setPresence: vi.fn(() => Promise.resolve()),
-    on: vi.fn((name: string, handler: (event: FakeEvent) => void) => handlers.set(name, handler)),
-    removeListener: vi.fn((name: string) => handlers.delete(name)),
-    emit: (name: string, event: FakeEvent) => handlers.get(name)?.(event),
-    listening: (name: string) => handlers.has(name),
+    on: vi.fn((name: string, handler: (payload: FakeEvent | SyncState) => void) => {
+      handlers.set(name, (handlers.get(name) ?? new Set()).add(handler));
+    }),
+    removeListener: vi.fn((name: string, handler: (payload: FakeEvent | SyncState) => void) => {
+      handlers.get(name)?.delete(handler);
+    }),
+    emit: (name: string, payload: FakeEvent | SyncState) => {
+      for (const handler of [...(handlers.get(name) ?? [])]) {
+        handler(payload);
+      }
+    },
+    listening: (name: string) => (handlers.get(name)?.size ?? 0) > 0,
   };
 };
 
@@ -269,7 +277,7 @@ describe('useOwnStatusMessage', () => {
       second = result.current.setStatusMessage('New');
     });
     await act(() => second);
-    expect(result.current.statusMessage).toBe('Lunch');
+    expect(result.current.statusMessage).toBe('New');
     await act(() => first);
 
     // The rate-limited 'Old' and the accepted 'New': 'Old' is never retried.
@@ -335,5 +343,44 @@ describe('useOwnStatusMessage', () => {
     rerender();
     expect(result.current.statusMessage).toBe('');
     await expect(result.current.setStatusMessage('Away')).rejects.toThrow();
+  });
+  // One sync response, delivering the own presence when it changed.
+  const sync = (client: ReturnType<typeof makeClient>, own?: FakeUser) => {
+    if (own) {
+      client.users['@me:hs'] = own;
+      client.emit(ClientEvent.Event, presenceEvent);
+    }
+    client.emit(ClientEvent.Sync, SyncState.Syncing);
+  };
+
+  it('keeps the saved text until sync delivers it, then follows another device', async () => {
+    const client = makeClient({ '@me:hs': reported('online', 'Lunch') });
+    harness.client = client;
+    const { result } = renderHook(() => ({ own: useOwnStatusMessage(), members: useMatrixPresence(['me']) }));
+    const shown = () => [result.current.own.statusMessage, result.current.members.get('me')?.statusMessage];
+
+    await act(() => result.current.own.setStatusMessage('In a workshop'));
+    expect(shown()).toEqual(['In a workshop', 'In a workshop']);
+
+    // Answers a request that was already waiting when the text was saved.
+    act(() => sync(client));
+    expect(shown()).toEqual(['In a workshop', 'In a workshop']);
+
+    act(() => sync(client, reported('online', 'In a workshop')));
+    expect(shown()).toEqual(['In a workshop', 'In a workshop']);
+
+    act(() => sync(client, reported('online', 'Home')));
+    expect(shown()).toEqual(['Home', 'Home']);
+  });
+
+  it('shows the synced text again when the homeserver refuses the new one', async () => {
+    const client = makeClient({ '@me:hs': reported('online', 'Lunch') });
+    client.setPresence.mockRejectedValueOnce(new Error('M_FORBIDDEN'));
+    harness.client = client;
+    const { result } = renderHook(() => useOwnStatusMessage());
+
+    await act(() => expect(result.current.setStatusMessage('Away')).rejects.toThrow('M_FORBIDDEN'));
+
+    expect(result.current.statusMessage).toBe('Lunch');
   });
 });

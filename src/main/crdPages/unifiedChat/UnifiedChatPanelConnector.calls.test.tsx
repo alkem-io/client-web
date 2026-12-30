@@ -76,7 +76,8 @@ vi.mock('@/core/matrix/activeClient', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/matrix/activeClient')>()),
   useMatrixClient: () => calls.client,
 }));
-vi.mock('@/main/userMessaging/matrix/useShowOnlinePreference', () => ({
+vi.mock('@/main/userMessaging/matrix/useShowOnlinePreference', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/main/userMessaging/matrix/useShowOnlinePreference')>()),
   useShowOnlinePreference: () => ({ showOnline: true, setShowOnline: vi.fn() }),
 }));
 vi.mock('react-i18next', () => ({

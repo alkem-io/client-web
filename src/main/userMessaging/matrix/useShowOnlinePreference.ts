@@ -1,6 +1,7 @@
 import { ClientEvent, type MatrixClient, type MatrixEvent, SetPresence, SyncState } from 'matrix-js-sdk';
 import { useSyncExternalStore } from 'react';
 import { useMatrixClient } from '@/core/matrix/activeClient';
+import { createUnsyncedValue } from './unsyncedValue';
 
 const SHOW_ONLINE_EVENT = 'io.alkemio.chat.presence';
 
@@ -21,30 +22,43 @@ const retryAfterMs = (error: unknown): number | undefined => {
   return data.errcode === 'M_LIMIT_EXCEEDED' ? (data.data?.retry_after_ms ?? 10_000) : undefined;
 };
 
-/** Sends the presence unless `stillWanted` says no, and once more after the wait a rate-limited homeserver asks for, on the same condition. */
+/** Sends the presence unless `stillWanted` says no, and once more after the wait a rate-limited homeserver asks for, on the same condition. Resolves to whether it was sent. */
 export const setPresenceRetryingOnce = async (
   client: MatrixClient,
   update: PresenceUpdate,
   stillWanted: () => boolean
-): Promise<void> => {
+): Promise<boolean> => {
   if (!stillWanted()) {
-    return;
+    return false;
   }
-  await client.setPresence(update).catch(async error => {
+  try {
+    await client.setPresence(update);
+  } catch (error) {
     const wait = retryAfterMs(error);
     if (wait === undefined) {
       throw error;
     }
     await new Promise(resolve => setTimeout(resolve, wait));
-    if (stillWanted()) {
-      await client.setPresence(update);
+    if (!stillWanted()) {
+      return false;
     }
-  });
+    await client.setPresence(update);
+  }
+  return true;
 };
 
-/** The "Show when you're online" setting from account data; off until the user turns it on. */
+/** The setting the signed-in user chose here, while sync has not delivered it yet. */
+export const ownShowOnline = createUnsyncedValue<boolean>();
+
+/** The signed-in user's status message while sync has not delivered it yet. */
+export const ownStatusMessage = createUnsyncedValue<string>();
+
+const syncedShowOnlineOf = (client: MatrixClient): boolean =>
+  client.getAccountData(SHOW_ONLINE_EVENT)?.getContent().show_online === true;
+
+/** The "Show when you're online" setting: the user's own newest choice, else the account data; off until the user turns it on. */
 export const showOnlineOf = (client: MatrixClient | null): boolean =>
-  client?.getAccountData(SHOW_ONLINE_EVENT)?.getContent().show_online === true;
+  client !== null && (ownShowOnline.current(client) ?? syncedShowOnlineOf(client));
 
 // Clients that have finished a first sync, which is when the setting is known. Kept past
 // that sync so a reconnect does not hide everyone's status for a moment.
@@ -66,15 +80,20 @@ export const statusShownOf = (client: MatrixClient | null): boolean => {
 const OFFLINE_CLEAR = { presence: 'offline', status_msg: '' } as const;
 
 const clearUnlessShown = (client: MatrixClient) =>
-  setPresenceRetryingOnce(client, OFFLINE_CLEAR, () => !showOnlineOf(client));
+  ownStatusMessage.save(client, OFFLINE_CLEAR.status_msg, isNewest =>
+    setPresenceRetryingOnce(client, OFFLINE_CLEAR, () => isNewest() && !showOnlineOf(client))
+  );
 
 // Clients whose session start has already cleared a hidden user's presence.
 const clearedAtStart = new WeakSet<MatrixClient>();
 
-const apply = (client: MatrixClient, showOnline: boolean) =>
+// Follows what the homeserver has, so a choice it refuses never reaches the sync loop.
+const apply = (client: MatrixClient) => {
+  const showOnline = ownShowOnline.taken(client) ?? syncedShowOnlineOf(client);
   void client.setSyncPresence(showOnline ? SetPresence.Online : SetPresence.Offline);
+};
 
-// Every change, from another device or echoed back from this one, reaches the
+// Every change, saved here or on another device, reaches the
 // sync loop here. The device that switched it off sends the explicit offline presence, and
 // so does each session that starts with it off.
 const subscribeToSetting = (client: MatrixClient | null) => (listener: () => void) => {
@@ -84,11 +103,11 @@ const subscribeToSetting = (client: MatrixClient | null) => (listener: () => voi
   // A session syncs offline until the setting is known, which is when the first sync is done.
   // Applied at once when that already happened.
   if (client.isInitialSyncComplete()) {
-    apply(client, showOnlineOf(client));
+    apply(client);
   }
   const onSync = (state: SyncState) => {
     if (state === SyncState.Prepared) {
-      apply(client, showOnlineOf(client));
+      apply(client);
       // A switch-off whose clear failed or was cut short by a reload left the status message
       // published, so a session that starts with the setting off clears it, once.
       if (!showOnlineOf(client) && !clearedAtStart.has(client)) {
@@ -98,15 +117,20 @@ const subscribeToSetting = (client: MatrixClient | null) => (listener: () => voi
       listener();
     }
   };
+  const onChange = () => {
+    apply(client);
+    listener();
+  };
   const onAccountData = (event: MatrixEvent) => {
     if (event.getType() === SHOW_ONLINE_EVENT) {
-      apply(client, event.getContent().show_online === true);
-      listener();
+      onChange();
     }
   };
+  const unsubscribe = ownShowOnline.subscribe(onChange);
   client.on(ClientEvent.Sync, onSync);
   client.on(ClientEvent.AccountData, onAccountData);
   return () => {
+    unsubscribe();
     client.removeListener(ClientEvent.Sync, onSync);
     client.removeListener(ClientEvent.AccountData, onAccountData);
   };
@@ -118,14 +142,17 @@ export const useShowOnlinePreference = () => {
   const readSnapshot = () => showOnlineOf(client);
   const showOnline = useSyncExternalStore(subscribeToSetting(client), readSnapshot, readSnapshot);
 
-  // Rejects when there is no client or the homeserver refuses the change.
+  // Shown at once. Rejects when there is no client or the homeserver refuses the change, which undoes it.
   const setShowOnline = async (value: boolean) => {
     if (!client) {
       throw new Error('Chat is not connected');
     }
-    // Resolves once sync has echoed the change back, which applies it to this device above.
-    await client.setAccountData(SHOW_ONLINE_EVENT, { show_online: value });
-    if (!value) {
+    // Not setAccountData: that waits for sync to echo the change back.
+    const saved = await ownShowOnline.save(client, value, async () => {
+      await client.setAccountDataRaw(SHOW_ONLINE_EVENT, { show_online: value });
+      return true;
+    });
+    if (saved && !value) {
       // Sending it before the offline sync would let the next sync say online again. A failure
       // rejects and leaves the setting off: the next session start clears again.
       await clearUnlessShown(client);
