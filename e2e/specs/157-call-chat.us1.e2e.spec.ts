@@ -1,5 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { type Browser, expect, type FrameLocator, type Locator, type Page, type TestInfo, test } from '@playwright/test';
+import { closeMessageMenu, messageMenuButton, messageMenuItem, pickFromMessageMenu } from '../fixtures/chatMessage';
 import { FAKE_MEDIA_ARGS } from '../fixtures/groupCall';
 
 /**
@@ -478,7 +479,7 @@ test.describe('US1 chat beside a call, desktop', () => {
     const own = `to be deleted ${RUN}`;
     await a.send(own);
     const ownRow = a.row(own);
-    await expect(ownRow.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(1, { timeout: SYNC });
+    await expect(messageMenuButton(ownRow)).toHaveCount(1, { timeout: SYNC });
 
     // Tooltip: the exact time over the bubble. The line saying who has seen it moves the bubble, so it comes first.
     await expect(ownRow).toContainText(`Seen by ${b.name}`, { timeout: SYNC });
@@ -488,8 +489,8 @@ test.describe('US1 chat beside a call, desktop', () => {
     await expectOnTop(tooltip, 'time tooltip', info);
     await shot(a, '08-tooltip');
 
-    // The message's action row (the thread has no dropdown: Reply, Edit, Delete and Add reaction are buttons).
-    for (const name of ['Reply', 'Edit', 'Delete', 'Add reaction']) {
+    // The two controls beside the message, then its menu.
+    for (const name of ['Message options', 'Add reaction']) {
       const action = ownRow.getByRole('button', { name, exact: true });
       await expect(action).toBeVisible();
       await expect
@@ -497,6 +498,11 @@ test.describe('US1 chat beside a call, desktop', () => {
         .toBeGreaterThan(0.9);
       await expectOnTop(action, `message action "${name}"`, info);
     }
+    await messageMenuButton(ownRow).click();
+    await expectOnTop(a.page.getByRole('menu'), 'message menu', info);
+    for (const name of ['Reply', 'Edit', 'Delete'] as const) await expect(messageMenuItem(ownRow, name)).toBeVisible();
+    await shot(a, '08b-message-menu');
+    await closeMessageMenu(a.page);
 
     // Reaction bar, then the full grid.
     await ownRow.getByRole('button', { name: 'Add reaction' }).click();
@@ -532,7 +538,7 @@ test.describe('US1 chat beside a call, desktop', () => {
 
     // Delete confirmation: Cancel, then Delete.
     await ownRow.hover();
-    await ownRow.getByRole('button', { name: 'Delete', exact: true }).click();
+    await pickFromMessageMenu(ownRow, 'Delete');
     const confirm = a.page.getByRole('alertdialog', { name: 'Delete this message?' });
     await expectOnTop(confirm, 'delete confirmation', info);
     await shot(a, '12-delete-confirmation');
@@ -540,7 +546,7 @@ test.describe('US1 chat beside a call, desktop', () => {
     await expect(confirm).toHaveCount(0);
     await expect(ownRow).toBeVisible();
     await ownRow.hover();
-    await ownRow.getByRole('button', { name: 'Delete', exact: true }).click();
+    await pickFromMessageMenu(ownRow, 'Delete');
     await confirm.getByRole('button', { name: 'Delete' }).click();
     await expect(a.chat().getByText('Message deleted').last()).toBeVisible();
     await expect(a.chat().getByText(own)).toHaveCount(0);
@@ -582,14 +588,14 @@ test.describe('US1 chat beside a call, desktop', () => {
     const parent = a.row(before);
     await parent.scrollIntoViewIfNeeded();
     await parent.hover();
-    await parent.getByRole('button', { name: 'Reply', exact: true }).click();
+    await pickFromMessageMenu(parent, 'Reply');
     await expect(a.chat().getByTestId('chat-reply-banner')).toBeVisible();
     await a.page.keyboard.press('Escape');
     await expect(a.chat().getByTestId('chat-reply-banner')).toHaveCount(0);
     await still('reply');
 
     await parent.hover();
-    await parent.getByRole('button', { name: 'Delete', exact: true }).click();
+    await pickFromMessageMenu(parent, 'Delete');
     const confirm = a.page.getByRole('alertdialog', { name: 'Delete this message?' });
     await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await settled(confirm);

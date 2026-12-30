@@ -8,7 +8,7 @@ import { type Browser, type BrowserContext, expect, type Locator, type Page, tes
  * Editing a chat message, US1-i18n: the edit UI in German (US1-AS1, US1-AS2, US1-AS8).
  *
  * Two signed-in users whose account language is German, in browser contexts with locale de-DE, in a 1:1 chat.
- * The sender sends a message and finds the Edit action on it (the receiver gets none), opens edit mode (banner,
+ * The sender sends a message and finds Edit in its menu (the receiver gets no menu), opens edit mode (banner,
  * cancel control, Save control), saves a change, and both see the Edited label; the receiver's time tooltip and
  * screen-reader time carry the German "edited at" text. Every expected string is read from
  * `src/crd/i18n/chat/chat.de.json` and must differ from the English one, so an English fallback fails the walk.
@@ -153,6 +153,7 @@ const openDirect = async (page: Page, name: string, mayCreate: boolean) => {
 test('US1-i18n: Edit, the editing banner, Save and the Edited label show the German strings', async ({ browser }) => {
   // Every string the walk asserts is translated (not the English fallback).
   for (const key of ['action', 'editing', 'cancel', 'save', 'edited']) expect(de.edit[key]).not.toBe(en.edit[key]);
+  expect(de.thread.messageOptions).not.toBe(en.thread.messageOptions);
   expect(de.edit.editedAt).toContain('{{time}}');
   const editedAtDe = de.edit.editedAt.split('{{time}}')[0];
   const editedAtEn = en.edit.editedAt.split('{{time}}')[0];
@@ -183,19 +184,20 @@ test('US1-i18n: Edit, the editing banner, Save and the Edited label show the Ger
     const theirs = messageRow(receiver.page, original);
     await expect(theirs).toBeVisible();
 
-    // US1-AS1: the Edit action on my own message is named in German; the receiver gets none on it.
+    // US1-AS1: my own message's menu and its Edit are named in German; the receiver gets no menu on it.
     await own.getByText(original, { exact: true }).hover();
-    const editButton = own.getByRole('button', { name: de.edit.action, exact: true });
-    await expect(editButton).toBeVisible();
-    await expect(own.getByRole('button', { name: en.edit.action, exact: true })).toHaveCount(0);
+    await own.getByRole('button', { name: de.thread.messageOptions, exact: true }).click();
+    const editItem = sender.page.getByRole('menuitem', { name: de.edit.action, exact: true });
+    await expect(editItem).toBeVisible();
+    await expect(sender.page.getByRole('menuitem', { name: en.edit.action, exact: true })).toHaveCount(0);
     await evidence(sender.page, 'us1-i18n-as1-sender-edit-action-de');
     await theirs.getByText(original, { exact: true }).hover();
     await expect(theirs.getByRole('button', { name: de.reply.action, exact: true })).toBeVisible();
-    await expect(theirs.getByRole('button', { name: de.edit.action, exact: true })).toHaveCount(0);
+    await expect(theirs.getByRole('button', { name: de.thread.messageOptions, exact: true })).toHaveCount(0);
     await evidence(receiver.page, 'us1-i18n-as1-receiver-no-edit-de');
 
     // US1-AS2: edit mode — the banner text, its cancel control and the Save control are German.
-    await editButton.click();
+    await editItem.click();
     const banner = sender.page.getByTestId('chat-edit-banner');
     await expect(banner).toContainText(de.edit.editing);
     await expect(banner).not.toContainText(en.edit.editing);
