@@ -7,6 +7,7 @@ import { appPlatform, isAppMode } from '@/core/appMode/isAppMode';
 import type { CurrentUserModel } from '@/domain/community/userCurrent/model/CurrentUserModel';
 import { useConfig } from '@/domain/platform/config/useConfig';
 import { APM_COOKIE_NAME, apmCookieOptions, useAlkemioCookies } from '@/main/cookies/useAlkemioCookies';
+import { filterMatrixRequests } from './filterMatrixRequests';
 
 const APM_CLIENT_TRACK_COOKIE_VALUE_PREFIX = 'apm';
 const APM_CLIENT_SERVICE_NAME = 'alkemio-client-web';
@@ -51,6 +52,7 @@ export const useApmInit = (user: CurrentUserModel | undefined) => {
       environment,
     });
 
+    apmInit.addFilter(filterMatrixRequests);
     apmInit.setUserContext({ id: apmId });
     apmInit.setCustomContext(getCustomContext(user));
     apmInit.addLabels({ app_mode: isAppMode(), app_platform: appPlatform() });

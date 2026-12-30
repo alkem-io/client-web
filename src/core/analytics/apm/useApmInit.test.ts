@@ -24,7 +24,7 @@ vi.mock('react-cookie', () => ({
 const addLabels = vi.fn();
 const setUserContext = vi.fn();
 const setCustomContext = vi.fn();
-const initApm = vi.fn(() => ({ setUserContext, setCustomContext, addLabels }));
+const initApm = vi.fn(() => ({ setUserContext, setCustomContext, addLabels, addFilter: vi.fn() }));
 
 vi.mock('@elastic/apm-rum', () => ({
   init: () => initApm(),
